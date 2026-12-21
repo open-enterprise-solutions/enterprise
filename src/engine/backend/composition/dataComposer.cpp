@@ -591,6 +591,15 @@ ibDataComposer& ibDataComposer::ClearSettings()
 	return *this;
 }
 
+bool ibDataComposer::GetParameter(const ibString& name, ibValue& value) const
+{
+	const auto it = m_params.find(name);
+	if (it == m_params.end())
+		return false;
+	value = it->second;
+	return true;
+}
+
 //////////////////////////////////////////////////////////////////////
 // render
 //////////////////////////////////////////////////////////////////////

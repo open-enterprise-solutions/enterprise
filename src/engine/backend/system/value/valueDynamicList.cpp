@@ -793,12 +793,14 @@ const ibMetaData* ibValueDynamicList::GetSourceMetaData() const
 enum Func {
 	enRefresh,
 	enGetMetadata,
+	enSetParameter,
 };
 
 void ibValueDynamicList::FillMembers(ibMemberTable& helper) const
 {
 	helper.AppendProc(ibT("Refresh"), ibT("Refresh()"));
 	helper.AppendFunc(ibT("GetMetadata"), ibT("GetMetadata()"));
+	helper.AppendProc(ibT("SetParameter"), 2, ibT("SetParameter(name : string, value)"));
 }
 
 bool ibValueDynamicList::CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray)
@@ -809,8 +811,37 @@ bool ibValueDynamicList::CallAsProc(const long lMethodNum, ibValue** paParams, c
 		RefreshComposerSettings();
 		RefetchAll();
 		return true;
+	case Func::enSetParameter:
+		SetParameter(paParams[0]->GetString(), *paParams[1]);
+		return true;
 	}
 	return false;
+}
+
+// ⭐ A PARAMETER OF THE LIST'S QUERY, GIVEN BY THE FORM (#724) — the same verb DataComposer has, over the same store:
+// the composer's parameters, which no rebuild of the source clears and no save writes, so the value is the open
+// form's and the description stays the author's. The names are the ones the query mentions (the lexer's reading,
+// ParamNames); any other is refused with them, as a list with no query of its own refuses every name. The same
+// value again reads nothing; another reads the list once, as Refresh does.
+void ibValueDynamicList::SetParameter(const ibString& name, const ibValue& value)
+{
+	const std::vector<ibString> names = IsArbitraryQuery() ? ibQueryLexer::ParamNames(GetArbitraryQueryText()) : std::vector<ibString>{};
+	const auto said = std::find_if(names.begin(), names.end(),
+		[&name](const ibString& known) { return known.IsSameAs(name, false); });
+	if (said == names.end()) {
+		if (names.empty())
+			ibBackendRuntimeException::Error(_("The list has no parameter '%s': it reads no query of its own, or its query names none"), name);
+		ibString known;
+		for (const ibString& n : names)
+			known += (known.IsEmpty() ? ibString() : ibString(ibT(", "))) + n;
+		ibBackendRuntimeException::Error(_("The list's query has no parameter '%s'; it has: %s"), name, known);
+	}
+
+	ibValue current;
+	if (m_composer.GetParameter(*said, current) && current == value)
+		return;
+	m_composer.Parameter(*said, value);
+	RefetchAll();   // another set of rows
 }
 
 bool ibValueDynamicList::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)

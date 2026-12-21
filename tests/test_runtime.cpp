@@ -5909,6 +5909,30 @@ TEST_F(BuiltInRuntime, DynamicList_GetMetadataIsCallable) {
 	EXPECT_NE(refresh, method);
 }
 
+// #724: the form gives the list's query a parameter. A name the query mentions takes the value, kept by the composer
+// the read goes through, under the query's own spelling; any other name — and every name, while the list has no query
+// of its own — is refused.
+TEST_F(BuiltInRuntime, DynamicList_AParameterOfItsQueryIsGivenByTheForm) {
+	ibValueDynamicList list;
+	const long setParameter = list.FindMethod(wxT("SetParameter"));
+	ASSERT_GE(setParameter, 0);
+
+	ibValue name(ibString(ibT("CurrentItem"))), value(42);
+	ibValue* args[] = { &name, &value };
+	EXPECT_THROW(list.CallAsProc(setParameter, args, 2), ibBackendRuntimeException);
+
+	list.GetCompositionDesc().m_arbitraryQuery = true;
+	list.GetCompositionDesc().SetQuery(ibT("SELECT 1 AS One WHERE 1 = &CurrentItem"));
+	name = ibValue(ibString(ibT("currentitem")));
+	ASSERT_TRUE(list.CallAsProc(setParameter, args, 2));
+	ibValue held;
+	ASSERT_TRUE(list.GetModelComposer().GetParameter(ibT("CurrentItem"), held));
+	EXPECT_EQ(held.GetInteger(), 42);
+
+	name = ibValue(ibString(ibT("Other")));
+	EXPECT_THROW(list.CallAsProc(setParameter, args, 2), ibBackendRuntimeException);
+}
+
 TEST_F(BuiltInRuntime, BegOfHourFloorsToTheHour) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());

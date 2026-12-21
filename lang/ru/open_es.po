@@ -6887,6 +6887,16 @@ msgstr "FindByAttribute: '%s' не иерархический - родителя
 msgid "FindByAttribute: '%s' has no list owner - there is no owner to look by"
 msgstr "FindByAttribute: у '%s' нет владельца - искать в пределах владельца нельзя"
 
+#: src/engine/backend/system/value/valueDynamicList.cpp:833
+#, c-format
+msgid "The list has no parameter '%s': it reads no query of its own, or its query names none"
+msgstr "У списка нет параметра '%s': он не читает собственный запрос, или в его запросе параметров нет"
+
+#: src/engine/backend/system/value/valueDynamicList.cpp:837
+#, c-format
+msgid "The list's query has no parameter '%s'; it has: %s"
+msgstr "В запросе списка нет параметра '%s'; в нём есть: %s"
+
 #: src/engine/backend/system/value/valueTree.cpp:395
 #: src/engine/backend/tabularModel.cpp:354
 msgid "The row does not stand among these rows"

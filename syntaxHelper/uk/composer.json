@@ -633,13 +633,13 @@
       "class_id": 161399673356296135,
       "category_keys": ["value_types", "runtime", "forms"],
       "signature": "List : DynamicList",
-      "description": "Список, що читається з бази сторінка за сторінкою, — те, що показує форма списку. Він стоїть на ОСНОВНІЙ ТАБЛИЦІ (довідник, документ, регістр), яка каже, чиї це рядки і що можна зробити з рядком: відкрити, створити, позначити на вилучення. Власний запит, якщо він є, змінює те, що читається поверх цієї таблиці, але не те, чиї це рядки. Відбір, сортування й групування — його налаштування, які правляться у вікні налаштувань і самою людиною в списку.\n\nСкрипт зустрічає його як реквізит форми — згенерована форма списку називає свій основний реквізит `List` — або як Value таблиці (Table). Питає в нього дві речі: Refresh — перечитати, GetMetadata — що він перелічує. Поточний рядок табличного поля, що його показує, — DynamicListRow.\n\n`New DynamicList()` створює порожній, без основної таблиці.",
+      "description": "Список, що читається з бази сторінка за сторінкою, — те, що показує форма списку. Він стоїть на ОСНОВНІЙ ТАБЛИЦІ (довідник, документ, регістр), яка каже, чиї це рядки і що можна зробити з рядком: відкрити, створити, позначити на вилучення. Власний запит, якщо він є, змінює те, що читається поверх цієї таблиці, але не те, чиї це рядки. Відбір, сортування й групування — його налаштування, які правляться у вікні налаштувань і самою людиною в списку.\n\nСкрипт зустрічає його як реквізит форми — згенерована форма списку називає свій основний реквізит `List` — або як Value таблиці (Table). Питає в нього три речі: Refresh — перечитати, GetMetadata — що він перелічує, SetParameter — дати параметр його запиту. Поточний рядок табличного поля, що його показує, — DynamicListRow.\n\n`New DynamicList()` створює порожній, без основної таблиці.",
       "syntax_block": "List.Refresh();\nWhat = List.GetMetadata();",
       "parameters": "",
       "return_descr": "",
       "example": "List.Refresh();   // у модулі форми списку: перечитати рядки",
       "availability": "Клієнт, Сервер",
-      "see_also": ["cls.DynamicList.Refresh", "cls.DynamicList.GetMetadata", "cls.DynamicListRow", "enum.ComparisonKind"],
+      "see_also": ["cls.DynamicList.Refresh", "cls.DynamicList.GetMetadata", "cls.DynamicList.SetParameter", "cls.DynamicListRow", "enum.ComparisonKind"],
       "reviewed": false
     },
     {
@@ -672,6 +672,22 @@
       "example": "Message(List.GetMetadata().Name);",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.DynamicList"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.DynamicList.SetParameter",
+      "name_local": "SetParameter",
+      "name_en": "SetParameter",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms"],
+      "signature": "SetParameter(name : рядок, value : довільний)",
+      "description": "Дає параметру власного запиту списку (`&Ім'я` в його тексті) значення — значення форми, поки вона відкрита: зі списком воно не зберігається. Ім'я, якого запит не називає, відхиляється з переліком тих, що він називає. Інше значення перечитує список, як Refresh; те саме значення повторно нічого не читає. Параметр, якому значення не дали, порожній.",
+      "syntax_block": "List.SetParameter(name, value);",
+      "parameters": "name — ім'я параметра, як запит пише його після `&`, без урахування регістру.\nvalue — його значення.",
+      "return_descr": "",
+      "example": "List.SetParameter(\"CurrentItem\", Items.CurrentData.Item);   // список іде за поточним рядком",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.DynamicList", "cls.DataComposer.SetParameter"],
       "reviewed": false
     },
     {

@@ -173,6 +173,10 @@ public:
 	// LIST CREATION (an ordinary serialised sort a user can remove), NOT a runtime method re-applied every fetch.
 	void AddSort(const ibString& path, bool ascending = true);
 
+	// Give a PARAMETER of the list's query a value — the form's, never saved; a name the query does not mention is
+	// refused. Another value reads the list again.
+	void SetParameter(const ibString& name, const ibValue& value);
+
 	// The FOLDER-flag column of a hierarchical list — set at creation (ibCreateHierarchyList) so folder rows render
 	// as drillable containers even when EMPTY (the DB level-fetch reports hasChildren=false for every row). The
 	// metaobject picked the column (GetDataIsFolder); the fetch reads the row's value for it. Null on a flat list.

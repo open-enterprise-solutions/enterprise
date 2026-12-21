@@ -401,6 +401,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   catalog that has none are refused. `InformationRegisters.Tasks.CreateRecordKey(New Structure("Task", Task))` makes
   the key of that record on every register, and the key's dimensions are read by name: a key made with no argument was
   empty, and none of its properties answered.
+- **A form gives its list's query a parameter.** `Substitutes.SetParameter("CurrentItem", Item)` sets `&CurrentItem` of
+  the dynamic list's own query and reads the list again; the value is the open form's, not saved with the list. A name
+  the query does not mention is refused with the names it does. A list that followed the current line of another
+  table, or showed an element's own records, could not be built: nothing could give its query a value.
 - **A script puts drawings on a sheet.** `SpreadsheetDocument.Drawings.Add(SpreadsheetDrawingType.Picture)` adds a
   drawing named D and the first free number, standing on the first cell till its `Place(row, col, toRow, toCol)` puts
   it over the cells given, both ends included, counted from 0 as `Area` counts them; `Left`, `Top`, `Width` and

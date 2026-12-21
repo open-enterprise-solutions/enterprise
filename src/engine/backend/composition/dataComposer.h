@@ -411,6 +411,8 @@ public:
 		value = (it != m_params.end()) ? it->second : ibValue();
 		return true;
 	}
+	// …and an explicit &parameter, read back by its name: the value `Parameter` put in, false while nobody did.
+	bool   GetParameter(const ibString& name, ibValue& value) const;
 	// ⭐⭐ THE ORDER IS A SETTING, AND THERE IS ONLY ONE OF IT. These three doors used to speak a FLAT
 	// STORE (`m_commonSorts`) beside the two settings sections — and the render preferred the
 	// setting, so everything written through here was DROPPED the moment the list had a sort setting

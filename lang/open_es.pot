@@ -6833,6 +6833,16 @@ msgstr ""
 msgid "FindByAttribute: '%s' has no list owner - there is no owner to look by"
 msgstr ""
 
+#: src/engine/backend/system/value/valueDynamicList.cpp:833
+#, c-format
+msgid "The list has no parameter '%s': it reads no query of its own, or its query names none"
+msgstr ""
+
+#: src/engine/backend/system/value/valueDynamicList.cpp:837
+#, c-format
+msgid "The list's query has no parameter '%s'; it has: %s"
+msgstr ""
+
 #: src/engine/backend/system/value/valueTree.cpp:395
 #: src/engine/backend/tabularModel.cpp:354
 msgid "The row does not stand among these rows"

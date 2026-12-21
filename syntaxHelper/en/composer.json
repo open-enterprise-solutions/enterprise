@@ -633,13 +633,13 @@
       "class_id": 161399673356296135,
       "category_keys": ["value_types", "runtime", "forms"],
       "signature": "List : DynamicList",
-      "description": "A list read from the base page by page — what a list form shows. It stands on a MAIN TABLE (a catalog, a document, a register), which says whose rows they are and what can be done with one: open it, create one, mark it for deletion. A query of its own, when it has one, changes what is read over that table, not whose rows they are. Its filter, sort and grouping are its settings, edited in its settings window and by the person in the list.\n\nA script meets one as a form attribute — a generated list form names its main attribute `List` — or as the Value of a table. It asks two things of it: Refresh to read again, GetMetadata for what it lists. The current row of a table showing it is a DynamicListRow.\n\n`New DynamicList()` makes an empty one, with no main table.",
+      "description": "A list read from the base page by page — what a list form shows. It stands on a MAIN TABLE (a catalog, a document, a register), which says whose rows they are and what can be done with one: open it, create one, mark it for deletion. A query of its own, when it has one, changes what is read over that table, not whose rows they are. Its filter, sort and grouping are its settings, edited in its settings window and by the person in the list.\n\nA script meets one as a form attribute — a generated list form names its main attribute `List` — or as the Value of a table. It asks three things of it: Refresh to read again, GetMetadata for what it lists, SetParameter to give its query a parameter. The current row of a table showing it is a DynamicListRow.\n\n`New DynamicList()` makes an empty one, with no main table.",
       "syntax_block": "List.Refresh();\nWhat = List.GetMetadata();",
       "parameters": "",
       "return_descr": "",
       "example": "List.Refresh();   // in the list form's module: read the rows again",
       "availability": "Client, Server",
-      "see_also": ["cls.DynamicList.Refresh", "cls.DynamicList.GetMetadata", "cls.DynamicListRow", "enum.ComparisonKind"],
+      "see_also": ["cls.DynamicList.Refresh", "cls.DynamicList.GetMetadata", "cls.DynamicList.SetParameter", "cls.DynamicListRow", "enum.ComparisonKind"],
       "reviewed": false
     },
     {
@@ -672,6 +672,22 @@
       "example": "Message(List.GetMetadata().Name);",
       "availability": "Client, Server",
       "see_also": ["cls.DynamicList"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.DynamicList.SetParameter",
+      "name_local": "SetParameter",
+      "name_en": "SetParameter",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms"],
+      "signature": "SetParameter(name : string, value : any)",
+      "description": "Gives a parameter of the list's own query (`&Name` in its text) a value — the form's, for as long as it is open: it is not saved with the list. A name the query does not mention is refused with the names it does. Another value reads the list again, as Refresh does; the same value again reads nothing. A parameter nobody gave a value is empty.",
+      "syntax_block": "List.SetParameter(name, value);",
+      "parameters": "name — the parameter's name as the query writes it after `&`, case ignored.\nvalue — its value.",
+      "return_descr": "",
+      "example": "List.SetParameter(\"CurrentItem\", Items.CurrentData.Item);   // the list follows the current line",
+      "availability": "Client, Server",
+      "see_also": ["cls.DynamicList", "cls.DataComposer.SetParameter"],
       "reviewed": false
     },
     {
