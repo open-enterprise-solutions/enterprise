@@ -1062,6 +1062,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   on the page before the components in them were loaded: the first frame showed them raw, without their tab and at
   another height, laid out a moment later. A window is now shown once what it holds has drawn itself — two seconds at
   most.
+- **A choice form's own settings open in the browser.** A choice form opened for a setting's value — a filter's — is
+  a list with settings of its own. Asked for them, the settings window waiting behind it took the question and stayed
+  aside, and the windows came up one after another only once Change form was pressed. Each window open through its
+  acts now takes its own questions only, the newest over the others.
 - **A table on a form scrolls by the strip a step uncovers.** The window holding a form's controls was drawn
   composited, and Windows then painted it whole, with every control in it, for any part of it asked for: each wheel
   step through a list painted the whole table again, 16 to 25 ms a step in the debug build. It is no longer

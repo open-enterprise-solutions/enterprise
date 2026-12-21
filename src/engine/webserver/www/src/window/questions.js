@@ -73,11 +73,15 @@ export class Questions {
 		/** @type {any} the form the person last pressed in — Change form is asked of it */
 		this.pressedForm = null;
 		/**
-		 * @type {{kind: number, window: {dialog: any, ask: (request: ProtocolNode) => void, waiting?: unknown,
-		 *   aside?: boolean}} | null} the window open through its acts — Change form's, the shelf's, a list's settings:
-		 * each act is an answer, and the server asks again of the same kind; `waiting` is the act answered, null between
+		 * @type {{kind: number, asked: string, window: {dialog: any, ask: (request: ProtocolNode) => void,
+		 *   waiting?: unknown, aside?: boolean}}[]} the windows open through their acts — Change form's, the shelf's, a
+		 * list's settings: each act is an answer, and the server asks again of the same kind; `asked` is the question it
+		 * was asked last — its own request is the frame's, patched in place, and says the Id on show now; `waiting` is
+		 * the act answered, null between. The newest last: one is asked over another as the server asks it, over the
+		 * other's question still waiting (ibClientFrame::DoRequest) — a choice form's list set up while the window it
+		 * chooses for waits set aside.
 		 */
-		this.lasting = null;
+		this.lasting = [];
 		document.addEventListener('pointerdown', (event) => {
 			this.pointer = { x: event.clientX, y: event.clientY };
 			const path = event.composedPath();
@@ -90,12 +94,21 @@ export class Questions {
 	/** @param {ProtocolNode | undefined} request */
 	ask(request) {
 		const id = request?.Id;
-		// A window open through its acts is asked again after each, of the same kind: it takes the new question — and,
-		// set aside while a choice form chooses, the same one on each frame, with what was chosen once it is.
-		const lasting = this.lasting?.window;
-		const open = lasting !== undefined && !lasting.dialog.answered;
-		if (open && request !== undefined && request.Kind === this.lasting?.kind
-			&& (id !== this.asked || lasting.aside === true)) {
+		this.lasting = this.lasting.filter((one) => !one.window.dialog.answered);
+		// ⭐ A WINDOW OPEN THROUGH ITS ACTS TAKES ITS OWN QUESTION, AND ONLY ITS OWN: asked again after its act, of the same
+		// kind — or the same one said anew, set aside while a choice form chooses, on each frame, with what was chosen
+		// once it is. Another of its kind is another window's, asked over it: a choice form opened for a setting's value
+		// has a list of its own to set up (Max, 2026-12-21: "the settings form is ignored until Change form is pressed" —
+		// the window set aside took the choice form's question and stayed aside).
+		const top = this.lasting.at(-1)?.window;
+		const own = request === undefined ? -1 : this.lasting.findIndex((one) => one.kind === request.Kind
+			&& (one.asked === id || (one.window === top && (top.waiting ?? null) !== null)));
+		if (own !== -1 && (id !== this.asked || this.lasting[own].window.aside === true)) {
+			// …and the windows over it are gone: answered, or let go by the server.
+			for (const over of this.lasting.splice(own + 1))
+				this.withdraw(over.window.dialog);
+			this.lasting[own].asked = id;
+			const lasting = this.lasting[own].window;
 			this.asked = id;
 			this.shown = lasting.dialog;
 			lasting.ask(request);
@@ -104,14 +117,19 @@ export class Questions {
 		if (id === this.asked)
 			return;
 		// The question before is not asked any more — answered, or let go by the server: it leaves the screen, and
-		// nobody answers it. A window open through its acts goes with it, unless its act asked this one on the way (a
-		// quick choice): that is asked over it.
-		const kept = open && request !== undefined && (lasting.waiting ?? null) !== null;
-		if (kept && this.shown === lasting.dialog)
+		// nobody answers it. A window open through its acts goes with it, unless this one is asked over it: its act asked
+		// this one on the way (a quick choice), or it waits set aside while a choice form chooses. None asked — the server
+		// waits for no window any more.
+		const kept = top !== undefined && request !== undefined && ((top.waiting ?? null) !== null || top.aside === true);
+		if (kept && this.shown === top.dialog)
 			this.shown = null;
 		this.withdraw();
-		if (open && !kept)
-			this.withdraw(lasting.dialog);
+		if (request === undefined) {
+			for (const one of this.lasting.splice(0))
+				this.withdraw(one.window.dialog);
+		}
+		else if (top !== undefined && !kept)
+			this.withdraw(/** @type {any} */ (this.lasting.pop()).window.dialog);
 		this.asked = id;
 		if (request === undefined || id === undefined)
 			return;
@@ -286,8 +304,9 @@ export class Questions {
 	 * @param {ProtocolNode} request
 	 */
 	search(request) {
-		this.lasting = { kind: Kind.Search, window: new SearchWindow(this, request) };
-		this.shown = this.lasting.window.dialog;
+		const opened = new SearchWindow(this, request);
+		this.lasting.push({ kind: Kind.Search, asked: request.Id, window: opened });
+		this.shown = opened.dialog;
 	}
 
 	/**
@@ -428,8 +447,9 @@ export class Questions {
 			this.respond(request, {});
 			return;
 		}
-		this.lasting = { kind: Kind.FormEditor, window: new FormEditor(this, request) };
-		this.shown = this.lasting.window.dialog;
+		const opened = new FormEditor(this, request);
+		this.lasting.push({ kind: Kind.FormEditor, asked: request.Id, window: opened });
+		this.shown = opened.dialog;
 	}
 
 	/**
@@ -438,8 +458,9 @@ export class Questions {
 	 * @param {ProtocolNode} request
 	 */
 	savedSettings(request) {
-		this.lasting = { kind: Kind.SavedSettings, window: new SavedSettings(this, request) };
-		this.shown = this.lasting.window.dialog;
+		const opened = new SavedSettings(this, request);
+		this.lasting.push({ kind: Kind.SavedSettings, asked: request.Id, window: opened });
+		this.shown = opened.dialog;
 	}
 
 	/**
@@ -453,7 +474,7 @@ export class Questions {
 		if (this.asked !== request.Id)
 			return;
 		const opened = request.Kind === Kind.ListSettings ? new ListSettings(this, request) : new ComposerSettings(this, request);
-		this.lasting = { kind: request.Kind, window: opened };
+		this.lasting.push({ kind: request.Kind, asked: request.Id, window: opened });
 		this.shown = opened.dialog;
 	}
 
