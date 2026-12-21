@@ -989,6 +989,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A date field that stops holding the time is applied on Firebird.** A field whose date was made a date alone — a
+  register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
+  from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could
+  not read it as a date. The column is now given the new type's default in the same statement.
 - **A register record read and written again is kept.** Saving a record opened in its form, or writing again a record
   manager that read one, removed the record and stored nothing, without an error: the old row's delete emptied the very
   set that held the record's line. The old row now goes out within the write, and the record stays with what it holds.

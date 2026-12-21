@@ -119,6 +119,9 @@ const ibDialectDictionary& ibDatabaseLayerFirebird::Dialect()
 		d.m_rowLockNoWaitSuffix = ibEmptyString;       // FB has no FOR UPDATE NOWAIT — noWait rides the TX (isc_tpb_nowait)
 		d.m_dropColumnClause  = ibT("DROP ");          // FB rejects the COLUMN keyword: ALTER TABLE t DROP c
 		d.m_renameColumnTemplate = ibT("ALTER TABLE {table} ALTER COLUMN {column} TO {name}");   // FB has no RENAME COLUMN
+		// A column changing its type is given the new type's default first: FB keeps the old one through TYPE and refuses
+		// it as the new type when the change commits (#909).
+		d.m_alterColumnTemplate = ibT("ALTER TABLE {table} {default}ALTER COLUMN {column} TYPE {type}");
 		d.m_ddlCommitBeforeData = true;                // legacy isc_* API can't mix CREATE/ALTER + bound INSERT in one TX
 		// FB has no CREATE INDEX IF NOT EXISTS. It does not need one: indexes diff by name between the
 		// BASELINE and TARGET snapshots, so the differ emits a CREATE only where the baseline had none.

@@ -522,6 +522,23 @@ TEST(QueryDdlRenderer, AlterColumn_TemplateShape)
 #endif
 }
 
+// #909: Firebird keeps a column's default through a change of type and reads it as the new type when the change
+// commits — a date-and-time's '0001-01-01 00:00:00' as a DATE is "conversion error from string". So its ALTER gives the
+// new type's default first, in the same statement; a column with no default changes its type alone, and PostgreSQL,
+// which converts the default itself, is told nothing more.
+TEST(QueryDdlRenderer, AlterColumn_FirebirdGivesTheNewDefaultFirst)
+{
+	const ibDdlColumn day{ wxT("day_D"), ibTypeDate(ibDatePrec::Date), true, false, ibConst(ibValue(ibDateTime())) };
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibAlterColumn(wxT("T"), day)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN day_D SET DEFAULT '0001-01-01', ALTER COLUMN day_D TYPE DATE");
+	EXPECT_EQ(ibQueryRenderer(PgDialect()).RenderDDL(ibAlterColumn(wxT("T"), day)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN day_D TYPE DATE");
+
+	const ibDdlColumn bare{ wxT("day_D"), ibTypeDate(ibDatePrec::Date), true, false };
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibAlterColumn(wxT("T"), bare)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN day_D TYPE DATE");
+}
+
 TEST(QueryDdlRenderer, AlterColumn_SqliteThrows)
 {
 	ibDdlColumn c{ wxT("flag_B"), ibTypeBoolean(), false, false };

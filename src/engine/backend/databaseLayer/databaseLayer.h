@@ -303,8 +303,10 @@ struct ibDialectDictionary
 
 	// ALTER COLUMN (type change) as a TEMPLATE — {table} {column} {type}, and {collate} for a string's order
 	// (m_stringCollateClause) where a dialect says it again: PostgreSQL, which gives the new type's default otherwise.
-	// Default = Firebird "ALTER COLUMN c TYPE t", with no {collate}: Firebird refuses COLLATE there and keeps a
-	// column's own. SQLite leaves it EMPTY (no in-place type change) so the renderer THROWS rather than emulate.
+	// {default} gives the column the new type's default first ("ALTER COLUMN c SET DEFAULT v, "), where a dialect keeps
+	// the old one through the change: Firebird, whose template is its own for that. No {collate} there: Firebird refuses
+	// COLLATE in it and keeps a column's own. SQLite leaves it EMPTY (no in-place type change) so the renderer THROWS
+	// rather than emulate.
 	ibString m_alterColumnTemplate = ibT("ALTER TABLE {table} ALTER COLUMN {column} TYPE {type}");
 
 	// RENAME COLUMN as a TEMPLATE — {table} {column} {name}. Default = PG / SQLite; Firebird spells it

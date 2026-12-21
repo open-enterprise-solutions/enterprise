@@ -118,7 +118,9 @@ void ibStructureBatch::AlterField(const std::shared_ptr<const ibBackendQueryColu
 	// and the data phase copies the values across, cut to the length when the limit comes back (as Adjust cuts them),
 	// then drops the old column. The ledger undoes the rename and the add in reverse if that phase fails.
 	if ((slot.m_type.m_kind == ibCanonicalKind::Text) == (prev.m_type.m_kind == ibCanonicalKind::Text)) {
-		m_steps.push_back(ibAlterColumn(m_table, ColumnOf(slot), ColumnOf(prev)));   // the type alone: all an ALTER and its undo read
+		// The new shape with its default, which a dialect may give the column before its type (#909); the old one the type
+		// alone, all the undo reads.
+		m_steps.push_back(ibAlterColumn(m_table, ColumnOf(*column, slot, GetMetaData()), ColumnOf(prev)));
 		return;
 	}
 	const ibString table = m_table, field = slot.m_name, held = slot.m_name + ibT("_N");
