@@ -1,7 +1,7 @@
 #include "frmclient/win/dlgs/settings/settingsAppearanceEditor.h"
 
 #include "frmclient/win/dlgs/settings/settingsStyle.h"   // ibStyleSettingsGrid — how a settings list looks
-#include "frmclient/win/dlgs/textWithDotsCell.h"         // the value cell: typed, or "..." for its own window
+#include "frmclient/win/dlgs/rowValueCell.h"             // the value cell every settings grid edits its lines through
 #include "frmclient/win/dlgs/translateConstructor/translateConstructor.h"   // a text parameter, every language of it
 #include "frmclient/win/dlgs/formatConstructor/formatConstructor.h"         // ibFormatBoxEditor — a format, a language at a time
 #include "frmclient/backend/backend_localization.h"               // ibTranslateString — a text read in the language in force
@@ -12,7 +12,6 @@
 #include "deskgui/typeconv.h"                               // WxColourToColour — a row's grey is the model view's data
 #include "core/diagnostics/journal.h"                   // ibJournalInfo — a value chosen, and what the cell commits
 
-#include "deskgui/univ/choiceDialog.h"   // ibGetSingleChoiceIndex — an alignment is one of three words
 #include <wx/colordlg.h>   // wxColourDialog — a colour is chosen in the system's window
 #include <wx/fontdlg.h>    // wxFontDialog — …and a font
 #include "deskgui/univ/dialog.h"
@@ -43,11 +42,68 @@ void SayText(ibAppearanceDescription& appearance, ibAppearanceParameter paramete
 	appearance.Say(parameter, !raw.IsEmpty(), raw.IsEmpty() ? ibDataNode() : ibStoreValue(ibValue(raw)));
 }
 
-// WHICH PARAMETERS ARE WRITTEN AS TEXT — typed into the cell, in every language. The others are a colour, a font
-// or an alignment: chosen in their own window, never typed.
+// WHICH PARAMETERS ARE WRITTEN AS TEXT — typed into the cell, in every language.
 bool IsTyped(ibAppearanceParameter parameter)
 {
 	return parameter == ibAppearanceParameter::Format || parameter == ibAppearanceParameter::Text;
+}
+
+// WHICH OPEN A WINDOW OF THEIR OWN on the "..." — a text in every language, a colour, a font. The others are picked as
+// any value is in a settings grid (ibTypeControlFactory::ChooseValue): a Yes or a No, an alignment, by the value's own list.
+bool HasWindow(ibAppearanceParameter parameter)
+{
+	switch (parameter) {
+	case ibAppearanceParameter::Format:
+	case ibAppearanceParameter::Text:
+	case ibAppearanceParameter::BackgroundColour:
+	case ibAppearanceParameter::TextColour:
+	case ibAppearanceParameter::Font:
+		return true;
+	default:
+		return false;
+	}
+}
+
+// THE VALUE THE CELL EDITS — a text in the language in force; else the value kept, and with none kept the one a
+// choice starts from: a Yes for a Yes or a No (the engine reads a bare tick so), the left for an alignment.
+ibValue HeldValue(const ibAppearanceDescription& appearance, ibAppearanceParameter parameter)
+{
+	if (IsTyped(parameter))
+		return ibValue(ibTranslateString(KeptText(appearance, parameter)).GetString());
+	if (const ibAppearanceValueDescription* said = appearance.Find(parameter)) {
+		ibValue kept = ibStoredValue(said->m_value, nullptr);
+		if (kept.GetType() != ibValueTypes::TYPE_EMPTY)
+			return kept;
+	}
+	switch (parameter) {
+	case ibAppearanceParameter::MarkNegative:
+	case ibAppearanceParameter::Visible:
+	case ibAppearanceParameter::ReadOnly:
+		return ibValue(true);
+	case ibAppearanceParameter::HorizontalAlignment:
+		return ibValue::CreateEnumObject<ibValueEnumSpreadsheetHorizontalAlignment>(ibAlignmentHorz_Left);
+	default:
+		return ibValue();
+	}
+}
+
+// …AND THE VALUE THE CELL GIVES BACK, said ticked. A text typed is the language in force, the others staying as they
+// were (the "..." edits them all), emptied that language taken out; an emptied value (the cell's "×") is forgotten.
+void SayValue(ibAppearanceDescription& appearance, ibAppearanceParameter parameter, const ibValue& value)
+{
+	if (IsTyped(parameter)) {
+		ibTranslateString translated(KeptText(appearance, parameter));
+		const ibString text = value.GetString();
+		if (text.IsEmpty())
+			translated.RemoveTranslate(ibBackendLocalization::GetUserLanguage());
+		else
+			translated.SetTranslate(text);
+		SayText(appearance, parameter, translated.GetRawText());
+	}
+	else if (value.GetType() == ibValueTypes::TYPE_EMPTY)
+		appearance.Say(parameter, false, ibDataNode());
+	else
+		appearance.Say(parameter, true, ibStoreValue(value));
 }
 
 // ONE LINE PER PARAMETER OF THE PLATFORM'S LIST — the tick, what it is called, its value.
@@ -72,50 +128,25 @@ public:
 		else if (col == kColParameter)
 			variant = ibAppearanceParameterCaption(parameter);
 		else if (col == kColValue)
-			// A TEXT IN SEVERAL LANGUAGES reads in the one in force, as a title does.
-			variant = ibTranslateString(KeptText(*m_appearance, parameter)).GetString();
+			// THE VALUE THE CELL EDITS, a line with nothing kept too — the one its tick would say (HeldValue); a text in
+			// several languages reads in the one in force, as a title does.
+			variant = HeldValue(*m_appearance, parameter).GetString();
 	}
 
 	bool SetValueByRow(const ibVariant& variant, unsigned row, unsigned col) override {
 		if (!IsRow(row) || m_readOnly)
 			return false;
+		// THE TICK alone: the value is written by its cell (ibRowValueCellRenderer — HeldValue, SayValue).
 		const ibAppearanceParameter parameter = ParameterAt(row);
-		const ibString kept = KeptText(*m_appearance, parameter);
-		if (col == kColUse) {
-			if (variant.GetBoolean() == IsTicked(*m_appearance, parameter))
-				return false;
-			// THE TICK KEEPS THE VALUE AS IT IS — a colour stays a colour; only the word "in force" changes.
-			const ibAppearanceValueDescription* said = m_appearance->Find(parameter);
-			m_appearance->Say(parameter, variant.GetBoolean(),
-				said != nullptr ? said->m_value : ibDataNode());
-			return true;
-		}
-		if (col != kColValue)
+		if (col != kColUse || variant.GetBoolean() == IsTicked(*m_appearance, parameter))
 			return false;
-
-		wxString text = variant.GetString();
-		text.Trim(true).Trim(false);
-		ibJournalInfo(wxT("ui"), wxT("appearance: the cell commits \"%s\" to %s, which keeps \"%s\""), text,
-			ibAppearanceParameterCaption(parameter).ToWxString(), kept.ToWxString());
-		// A COLOUR, A FONT, AN ALIGNMENT ARE CHOSEN, NOT TYPED — their "..." opens their window. Emptied (the
-		// cell's "×"), the parameter is forgotten.
-		if (!IsTyped(parameter)) {
-			if (!text.IsEmpty() || kept.IsEmpty())
-				return false;
-			m_appearance->Say(parameter, false, ibDataNode());
-			return true;
-		}
-
-		// TYPED IN THE CELL — the language in force; the others stay as they were (the "..." edits them all).
-		// Emptied, that language is taken out.
-		ibTranslateString translated(kept);
-		if (text == translated.GetString())
-			return false;
-		if (text.IsEmpty())
-			translated.RemoveTranslate(ibBackendLocalization::GetUserLanguage());
-		else
-			translated.SetTranslate(text);
-		SayText(*m_appearance, parameter, translated.GetRawText());
+		// THE TICK KEEPS THE VALUE AS SHOWN — a colour stays a colour, and a line with nothing kept says the value it
+		// shows (a Yes, the left), so a tick never means more than its cell says; only the word "in force" changes.
+		const ibValue shown = HeldValue(*m_appearance, parameter);
+		const ibAppearanceValueDescription* said = m_appearance->Find(parameter);
+		m_appearance->Say(parameter, variant.GetBoolean(),
+			!IsTyped(parameter) && shown.GetType() != ibValueTypes::TYPE_EMPTY ? ibStoreValue(shown)
+			: said != nullptr ? said->m_value : ibDataNode());
 		return true;
 	}
 
@@ -158,10 +189,39 @@ public:
 			ibAppearanceModel::kColUse, FromDIP(24), wxAlignment::wxALIGN_CENTER));
 		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Parameter"),
 			new ibDataViewTextRenderer(), ibAppearanceModel::kColParameter, FromDIP(160), wxAlignment::wxALIGN_LEFT));
-		// Typed in the cell for the language in force; the "..." opens the parameter's own window.
-		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Value"),
-			new ibTextWithDotsRenderer(this, [this](wxString& text) -> bool { return EditValue(text); }),
+		// THE VALUE — the cell every settings grid edits its lines through: a text typed in the language in force, a Yes or
+		// a No and an alignment picked by the value's own list; the "..." of a text, a colour or a font opens its window.
+		ibRowValueCellRenderer* valueCell = new ibRowValueCellRenderer(this, ibRowValueCellRenderer::FieldChooser(),
+			[this](const ibDataViewItem& row) -> ibValue {
+				const unsigned at = m_model->GetRow(row);
+				return ibAppearanceModel::IsRow(at) ? HeldValue(m_edited, ibAppearanceModel::ParameterAt(at)) : ibValue();
+			},
+			[this](const ibDataViewItem& row, const ibValue& value) {
+				const unsigned at = m_model->GetRow(row);
+				if (!ibAppearanceModel::IsRow(at))
+					return;
+				SayValue(m_edited, ibAppearanceModel::ParameterAt(at), value);
+				m_view->Refresh();   // the tick beside it may have changed with it
+			});
+		// A text is a String, typed straight into the cell; the others declare nothing — their value speaks for itself.
+		valueCell->SetTypeSource(
+			[this](const ibDataViewItem& row) -> ibTypeDescription {
+				const unsigned at = m_model->GetRow(row);
+				return ibAppearanceModel::IsRow(at) && IsTyped(ibAppearanceModel::ParameterAt(at))
+					? ibTypeDescription(g_valueStringCLSID) : ibTypeDescription();
+			},
+			[]() -> const ibMetaData* { return nullptr; });   // no type here is read against an application
+		valueCell->SetExpand([this](const ibDataViewItem& row) -> std::function<void()> {
+			const unsigned at = m_model->GetRow(row);
+			if (!ibAppearanceModel::IsRow(at) || !HasWindow(ibAppearanceModel::ParameterAt(at)))
+				return {};
+			const ibAppearanceParameter parameter = ibAppearanceModel::ParameterAt(at);
+			return [this, parameter] { EditValue(parameter); };
+		});
+		m_view->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Value"), valueCell,
 			ibAppearanceModel::kColValue, FromDIP(260), wxAlignment::wxALIGN_LEFT));
+		// EVERY PARAMETER IN SIGHT as the window opens — the header and a line each, nothing scrolled away.
+		m_view->SetMinSize(wxSize(FromDIP(460), m_view->GetRowHeight() * static_cast<int>(ibAppearanceParameters().size() + 2)));
 
 		// A DOUBLE-CLICK (or Enter) EDITS THE CELL under the cursor — the same gesture the settings grids use.
 		m_view->Bind(ibEVT_DATAVIEW_ITEM_ACTIVATED, [this](ibDataViewEvent& e) {
@@ -178,18 +238,11 @@ public:
 	const ibAppearanceDescription& GetAppearance() const { return m_edited; }
 
 private:
-	// THE "..." OF A LINE — the window its parameter is written in. A format: every language at once, each
-	// through the format string constructor, the way a column's Format property opens (ibFormatBoxEditor).
-	bool EditValue(wxString& text) {
-		const ibDataViewItem item = m_view->GetSelection();
-		if (!item.IsOk())
-			return false;
-		const unsigned row = m_model->GetRow(item);
-		if (!ibAppearanceModel::IsRow(row))
-			return false;
-		const ibAppearanceParameter parameter = ibAppearanceModel::ParameterAt(row);
-		ibJournalInfo(wxT("ui"), wxT("appearance: the \"...\" of row %u, %s"), row,
-			ibAppearanceParameterCaption(parameter).ToWxString());
+	// THE "..." OF A LINE THAT HAS A WINDOW (HasWindow) — the window its parameter is written in. A format: every
+	// language at once, each through the format string constructor, the way a column's Format property opens
+	// (ibFormatBoxEditor).
+	bool EditValue(ibAppearanceParameter parameter) {
+		ibJournalInfo(wxT("ui"), wxT("appearance: the \"...\" of %s"), ibAppearanceParameterCaption(parameter).ToWxString());
 
 		switch (parameter) {
 		case ibAppearanceParameter::Format: {
@@ -202,7 +255,6 @@ private:
 			if (after == before)
 				return false;
 			SayText(m_edited, parameter, after.GetRawText());
-			text = after.GetString();
 			m_view->Refresh();   // the tick beside it may have changed with it
 			return true;
 		}
@@ -217,7 +269,6 @@ private:
 			if (after == before)
 				return false;
 			SayText(m_edited, parameter, after.GetRawText());
-			text = after.GetString();
 			m_view->Refresh();
 			return true;
 		}
@@ -234,7 +285,7 @@ private:
 			wxColourDialog dialog(this, &data);
 			if (dialog.ShowModal() != wxID_OK)
 				return false;
-			return Choose(parameter, ibValue(new ibValueColour(dialog.GetColourData().GetColour())), text);
+			return Choose(parameter, ibValue(new ibValueColour(dialog.GetColourData().GetColour())));
 		}
 		// A FONT — the system's own font window, standing on the font kept, else on the REPORT'S own: what is chosen
 		// is read as what it changes of that one (ibCompositionFont::Of), so ticking italic says italic and nothing more.
@@ -250,34 +301,21 @@ private:
 			wxFontDialog dialog(this, data);
 			if (dialog.ShowModal() != wxID_OK)
 				return false;
-			return Choose(parameter, ibValue(new ibValueFont(dialog.GetFontData().GetChosenFont())), text);
+			return Choose(parameter, ibValue(new ibValueFont(dialog.GetFontData().GetChosenFont())));
 		}
-		// AN ALIGNMENT — one of three words, picked in a small window of its own (the way the other settings pick
-		// a theme), in the sheet's own vocabulary.
-		case ibAppearanceParameter::HorizontalAlignment: {
-			const ibSpreadsheetAlignmentHorz offered[] = { ibAlignmentHorz_Left, ibAlignmentHorz_Center,
-				ibAlignmentHorz_Right };
-			wxArrayString labels;
-			for (const ibSpreadsheetAlignmentHorz one : offered)
-				labels.Add(ibValue::CreateEnumObject<ibValueEnumSpreadsheetHorizontalAlignment>(one).GetString());
-			const int current = labels.Index(KeptText(m_edited, parameter));
-			const int chosen = ibGetSingleChoiceIndex(ibAppearanceParameterCaption(parameter), _("Appearance"),
-				labels, current != wxNOT_FOUND ? current : 0, this);
-			if (chosen < 0 || chosen >= static_cast<int>(labels.size()))
-				return false;
-			return Choose(parameter,
-				ibValue::CreateEnumObject<ibValueEnumSpreadsheetHorizontalAlignment>(offered[chosen]), text);
-		}
+		// A Yes or a No and an alignment have no window: their value's own list picks them (HasWindow).
+		default:
+			break;
 		}
 		return false;
 	}
 
 	// A VALUE CHOSEN IN ITS WINDOW — said ticked, and shown as its own text.
-	bool Choose(ibAppearanceParameter parameter, const ibValue& value, wxString& text) {
+	bool Choose(ibAppearanceParameter parameter, const ibValue& value) {
 		m_edited.Say(parameter, true, ibStoreValue(value));
-		text = KeptText(m_edited, parameter);
 		ibJournalInfo(wxT("ui"), wxT("appearance: %s chosen, kept as \"%s\", ticked %d"),
-			ibAppearanceParameterCaption(parameter).ToWxString(), text, IsTicked(m_edited, parameter) ? 1 : 0);
+			ibAppearanceParameterCaption(parameter).ToWxString(), KeptText(m_edited, parameter).ToWxString(),
+			IsTicked(m_edited, parameter) ? 1 : 0);
 		m_view->Refresh();
 		return true;
 	}

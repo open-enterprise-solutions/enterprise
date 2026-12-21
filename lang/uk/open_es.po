@@ -10269,6 +10269,10 @@ msgstr "Шрифт"
 msgid "Horizontal alignment"
 msgstr "Горизонтальне положення"
 
+#: src/engine/core/description/compositionDescription.cpp:1040
+msgid "Mark negative"
+msgstr "Виділяти від'ємні"
+
 #: src/engine/core/description/compositionDescription.cpp:1005
 #: src/engine/frmclient/mainFrame/mainFrame.cpp:990
 msgid "Theme"

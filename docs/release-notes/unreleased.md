@@ -650,6 +650,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A table column can be read-only, and its title can have a colour of its own.** A column's new `ReadOnly` shows its
   cells as an input would but opens no editor on them: nothing is typed, chosen or cleared, and the column stays an
   input. Its new `HeaderColour` colours its title in the header; both clients draw it alike.
+- **The conditional appearance marks negatives, hides a value and locks a cell.** Three parameters join its list,
+  each said Yes or No: `Mark negative` writes a negative number in the style's colour for negatives, `Visible` set to
+  No shows nothing of the value, `Read only` keeps a table's cell from being edited — a report, which edits nothing,
+  passes it by. A rule says them as it says a colour: when its condition holds, on the fields it names or on the
+  whole row; the appearance windows of both clients and `report_conditional_appearance` (`markNegative`, `visible`,
+  `readOnly`) set them.
 - **A list's filter, sort and grouping as tables on its form.** A dynamic list and a value table offer `Filter`,
   `Sort` and `Grouping` among their fields: placed on the form from the attribute's "+", each is a table, and what a
   person changes in it changes the list at once. Their commands are the settings window's - a new item or group,

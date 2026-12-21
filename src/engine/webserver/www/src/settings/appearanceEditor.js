@@ -16,12 +16,17 @@ import { editWindow } from './settingsWindow.js';
 
 // The platform's parameters (ibAppearanceParameter), in the order its window lists them (ibAppearanceParameters), each
 // with what it is called there — said when drawn.
-const Parameter = Object.freeze({ Format: 0, BackgroundColour: 1, TextColour: 2, Font: 3, HorizontalAlignment: 4, Text: 5 });
+const Parameter = Object.freeze({ Format: 0, BackgroundColour: 1, TextColour: 2, Font: 3, HorizontalAlignment: 4, Text: 5,
+	MarkNegative: 6, Visible: 7, ReadOnly: 8 });
 const parameters = () => /** @type {[number, string][]} */ ([
 	[Parameter.BackgroundColour, _('Background colour')], [Parameter.TextColour, _('Text colour')],
 	[Parameter.Font, _('Font')], [Parameter.HorizontalAlignment, _('Horizontal alignment')],
-	[Parameter.Format, _('Format')], [Parameter.Text, _('Text')],
+	[Parameter.Format, _('Format')], [Parameter.MarkNegative, _('Mark negative')], [Parameter.Text, _('Text')],
+	[Parameter.Visible, _('Visible')], [Parameter.ReadOnly, _('Read only')],
 ]);
+// …those said Yes or No — a flag; ticked with none kept, Yes (the engine reads it so).
+const isFlag = (/** @type {number} */ parameter) => parameter === Parameter.MarkNegative
+	|| parameter === Parameter.Visible || parameter === Parameter.ReadOnly;
 // The types a value is packed as, by their ids as Type has them: the engine's Colour (VL_COLOR) and Font (VL_FONT), the
 // sheet's SpreadsheetHorizontalAlignment (EN_SHOAL) — its members the sheet's own numbers.
 const ValueType = Object.freeze({ Colour: '215820108143635031', Font: '155522846696186765',
@@ -76,6 +81,8 @@ class AppearanceEditor extends ParameterValuesEditor {
 	 */
 	cellRow(parameter, value) {
 		const kept = value?.v;
+		if (isFlag(parameter))
+			return { Class: 'ibPropertyBoolean', Value: kept !== false };
 		switch (parameter) {
 			case Parameter.BackgroundColour:
 			case Parameter.TextColour:
@@ -100,6 +107,8 @@ class AppearanceEditor extends ParameterValuesEditor {
 	 * @returns {Packed | null}
 	 */
 	packed(parameter, changed) {
+		if (isFlag(parameter))
+			return { value: { t: Type.Boolean, v: changed === true }, use: true };
 		if (changed === '' || changed === -1)
 			return null;
 		const type = parameter === Parameter.BackgroundColour || parameter === Parameter.TextColour ? ValueType.Colour
@@ -117,6 +126,8 @@ class AppearanceEditor extends ParameterValuesEditor {
  */
 function valueText(parameter, value) {
 	const kept = value?.v;
+	if (isFlag(parameter))
+		return kept === false ? _('No') : _('Yes');
 	if (kept === undefined)
 		return '';
 	if (parameter === Parameter.Font)

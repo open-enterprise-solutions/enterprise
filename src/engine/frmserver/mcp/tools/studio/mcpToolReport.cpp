@@ -1587,6 +1587,28 @@ class ibMcpToolReportConditionalAppearance : public ibMcpTool {
 				"one out and builds one). Empty takes it away. Omit to leave it."));
 		return a;
 	}
+	// THE THREE SAID YES OR NO, and empty beside them — as the alignment's words.
+	static const ibArg& ArgMarkNegative() {
+		static const ibArg a(ibT("markNegative"), ibArg::Kind::Text,
+			ibMcpText("`yes`: a negative number in the cells is written in the style's colour for negatives (a report and "
+				"a table alike); `no` undoes an earlier rule's. Empty takes it away. Omit to leave it."),
+			false, { ibT("yes"), ibT("no"), ibEmptyString });
+		return a;
+	}
+	static const ibArg& ArgVisible() {
+		static const ibArg a(ibT("visible"), ibArg::Kind::Text,
+			ibMcpText("`no`: the cells show nothing of their value; `yes` undoes an earlier rule's. Empty takes it away. "
+				"Omit to leave it."),
+			false, { ibT("yes"), ibT("no"), ibEmptyString });
+		return a;
+	}
+	static const ibArg& ArgReadOnly() {
+		static const ibArg a(ibT("readOnly"), ibArg::Kind::Text,
+			ibMcpText("`yes`: in a table the cells are not edited - its row still is, elsewhere; a report, which edits "
+				"nothing, passes it by. `no` undoes an earlier rule's. Empty takes it away. Omit to leave it."),
+			false, { ibT("yes"), ibT("no"), ibEmptyString });
+		return a;
+	}
 
 	// WHICH ARGUMENT SAYS WHICH PARAMETER — the platform's list, in its order.
 	static const std::vector<std::pair<ibAppearanceParameter, const ibArg*>>& Words() {
@@ -1597,6 +1619,9 @@ class ibMcpToolReportConditionalAppearance : public ibMcpTool {
 			{ ibAppearanceParameter::Font,                &ArgFont() },
 			{ ibAppearanceParameter::HorizontalAlignment, &ArgHorizontalAlignment() },
 			{ ibAppearanceParameter::Text,                &ArgText() },
+			{ ibAppearanceParameter::MarkNegative,        &ArgMarkNegative() },
+			{ ibAppearanceParameter::Visible,             &ArgVisible() },
+			{ ibAppearanceParameter::ReadOnly,            &ArgReadOnly() },
 		};
 		return s_words;
 	}
@@ -1650,6 +1675,12 @@ class ibMcpToolReportConditionalAppearance : public ibMcpTool {
 				word.IsSameAs(ibT("right"), false) ? ibAlignmentHorz_Right
 				: word.IsSameAs(ibT("center"), false) ? ibAlignmentHorz_Center : ibAlignmentHorz_Left);
 			return true;
+		// (A word outside yes and no never gets here either.)
+		case ibAppearanceParameter::MarkNegative:
+		case ibAppearanceParameter::Visible:
+		case ibAppearanceParameter::ReadOnly:
+			value = ibValue(word.IsSameAs(ibT("yes"), false));
+			return true;
 		default:
 			value = ibValue(word);
 			return true;
@@ -1687,6 +1718,11 @@ class ibMcpToolReportConditionalAppearance : public ibMcpTool {
 			return horizontal == ibAlignmentHorz_Right ? ibT("right")
 				: horizontal == ibAlignmentHorz_Center ? ibT("center") : ibT("left");
 		}
+		// …ticked with no value kept, the engine reads Yes.
+		case ibAppearanceParameter::MarkNegative:
+		case ibAppearanceParameter::Visible:
+		case ibAppearanceParameter::ReadOnly:
+			return value.GetType() != ibValueTypes::TYPE_BOOLEAN || value.GetBoolean() ? ibT("yes") : ibT("no");
 		default:
 			return ibString(value.GetString());   // a colour reads `R,G,B`, a text and a format as they were said
 		}
@@ -1707,7 +1743,8 @@ public:
 			"the rows a condition holds on. A rule is a CONDITION (one line - a field, a comparison and a value - or the "
 			"whole `condition` as a tree with groups, as report_filter takes them; none = every row), the FIELDS it "
 			"paints (none = the whole line) and the APPEARANCE - a fill, a text colour, a font, an alignment, a text said "
-			"instead of the value, a format; `use` switches it off and on. Part of a variant, like the "
+			"instead of the value, a format, negatives marked, the value hidden, the cell not edited (a table's); `use` "
+			"switches it off and on. Part of a variant, like the "
 			"filter. On the report by default; name an `output` (and a `groupBy`) to set a node's, which paints that "
 			"node's rows only, over the report's. One rule per call: omit `at` to add one, give it to change that rule "
 			"(each argument omitted leaves its part as it is, an empty one takes it away), with remove:true to take it "
@@ -1719,8 +1756,8 @@ public:
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgNodeOutput(), ArgGroupBy(), ArgRuleAt(),
 			ArgConditionPath(), ArgComparison(), ibMcpValueArgument(), ArgCondition(), ArgFields(), ArgBackgroundColour(),
-			ArgTextColour(), ArgFont(), ArgHorizontalAlignment(), ArgText(), ArgFormat(), ArgUse(), ArgVariant(),
-			ArgRemove() };
+			ArgTextColour(), ArgFont(), ArgHorizontalAlignment(), ArgText(), ArgFormat(), ArgMarkNegative(), ArgVisible(),
+			ArgReadOnly(), ArgUse(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
 
@@ -1824,10 +1861,10 @@ public:
 					continue;
 				says = true;
 				const ibString text = word.second->Text(params);
-				ibValue value;   // empty — taken away
+				ibValue value;   // an empty word — taken away; a word said is said, a No as well as a Yes
 				if (!text.IsEmpty() && !ValueOfWord(word.first, text, value, refusal))
 					return false;
-				rule.m_appearance.Say(word.first, !value.IsEmpty(), ibStoreValue(value));
+				rule.m_appearance.Say(word.first, !text.IsEmpty(), ibStoreValue(value));
 			}
 
 			if (says) {

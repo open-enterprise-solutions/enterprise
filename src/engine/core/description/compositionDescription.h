@@ -423,6 +423,10 @@ enum class ibAppearanceParameter {
 	Font,                  // the typeface, size and weight — an ibValueFont
 	HorizontalAlignment,   // left, centre or right — ibSpreadsheetAlignmentHorz, the sheet's own word for it
 	Text,              // what the cell SAYS instead of its value, in every language it is written in
+	// …and three said Yes or No — a Boolean; ticked with no value is Yes:
+	MarkNegative,          // a negative number is written in the style's NegativeNumber colour
+	Visible,               // No: the cell shows nothing of its value
+	ReadOnly,              // Yes: the cell is not edited — a table's; a report, which edits nothing, passes it by
 };
 
 // THE PLATFORM'S LIST, in the order a window shows it, and what each is called there.

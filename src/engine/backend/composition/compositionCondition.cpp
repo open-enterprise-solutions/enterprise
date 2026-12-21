@@ -22,6 +22,7 @@
 #include "core/description/spreadsheetDescription.h"   // …in the sheet's own word, ibSpreadsheetAlignmentHorz
 #include "backend/backend_localization.h"       // its Text and Format, in every language
 #include "core/formatString.h"               // what its Format writes a value as
+#include "core/style/style.h"                // NegativeColour — the platform style's NegativeNumber
 
 // ⚠ NAMED, NOT INHERITED — MSVC hands these over transitively and GCC / Clang do not.
 #include <algorithm>   // std::find_if — a column's own among a line's
@@ -198,6 +199,10 @@ bool ibCompositionSayRules(const std::vector<ibCompositionRule>& rules, const ib
 // (Out of line, beside the Format it applies: the contract names ibFormatString and does not include it.)
 bool ibCompositionAttr::TextOf(const ibValue& value, ibString& text) const
 {
+	if (!IsVisible()) {
+		text.clear();
+		return true;
+	}
 	if (m_text) {
 		text = *m_text;
 		return true;
@@ -207,6 +212,17 @@ bool ibCompositionAttr::TextOf(const ibValue& value, ibString& text) const
 		return true;
 	}
 	return false;
+}
+
+bool ibCompositionAttr::MarksNegative(const ibValue& value) const
+{
+	return m_markNegative.value_or(false) && value.GetType() == ibValueTypes::TYPE_NUMBER
+		&& value.GetNumber() < ibNumber();
+}
+
+ibColour ibCompositionAttr::NegativeColour()
+{
+	return std::get<ibColour>(ibStyle::Platform().Get(ibStyleItem::NegativeNumber, ibStyleLook::Light));
 }
 
 namespace {
@@ -249,6 +265,16 @@ ibCompositionAttr AttrOfAppearance(const ibAppearanceDescription& appearance, co
 				: horizontal == ibAlignmentHorz_Center ? ibAlignment_CenterHorizontal : ibAlignment_Left;
 			break;
 		}
+		// A YES OR A NO — ticked with nothing beside it (a value not chosen yet), Yes: the tick is what was said.
+		case ibAppearanceParameter::MarkNegative:
+			attr.m_markNegative = stored.GetType() != ibValueTypes::TYPE_BOOLEAN || stored.GetBoolean();
+			break;
+		case ibAppearanceParameter::Visible:
+			attr.m_visible = stored.GetType() != ibValueTypes::TYPE_BOOLEAN || stored.GetBoolean();
+			break;
+		case ibAppearanceParameter::ReadOnly:
+			attr.m_readOnly = stored.GetType() != ibValueTypes::TYPE_BOOLEAN || stored.GetBoolean();
+			break;
 		default:
 			break;   // Format and Text are what the cell says — below, once, for both
 		}
@@ -385,6 +411,20 @@ bool ibDataComposer::ConditionalAppearance::AttrFor(const GroupNode* node,
 		ibCompositionAttr own = std::move(cell.second);
 		cell.second = attr.m_line;
 		cell.second.Say(own);
+	}
+
+	// …AND A NEGATIVE IT MARKS IS A COLOUR like any the rules say — on the cell whose value is one, asked here, where the
+	// line's values are (MarkNegative): a driver draws it as it draws every colour.
+	for (size_t i = 0; i < schema.size() && i < row.size(); ++i) {
+		if (!attr.AttrOf(i).MarksNegative(row[i]))
+			continue;
+		auto own = std::find_if(attr.m_cells.begin(), attr.m_cells.end(),
+			[i](const std::pair<size_t, ibCompositionAttr>& cell) { return cell.first == i; });
+		if (own == attr.m_cells.end()) {
+			attr.m_cells.emplace_back(i, attr.m_line);
+			own = std::prev(attr.m_cells.end());
+		}
+		own->second.m_textColour = ibCompositionAttr::NegativeColour();
 	}
 	return true;
 }

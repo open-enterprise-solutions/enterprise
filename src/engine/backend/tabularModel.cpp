@@ -592,6 +592,10 @@ bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, ibModelId 
 				own.Say(said);
 		});
 	attr.Say(own);   // the column's own over the line's, as the walk lays them
+	// …and a negative it marks is a colour, as the walk makes it one (ibDataComposer::ConditionalAppearance::AttrFor).
+	ibValue value;
+	if (attr.m_markNegative && node->GetValue(col, value) && attr.MarksNegative(value))
+		attr.m_textColour = ibCompositionAttr::NegativeColour();
 	return held && !attr.IsDefault();
 }
 
@@ -637,6 +641,14 @@ bool ibValueModel::GetAttrByRow(const ibDataViewItem& row, ibModelId col, ibData
 		return false;
 	attr = ibWidgetAttrOf(drawn);
 	return !attr.IsDefault();
+}
+
+bool ibValueModel::EditableLine(const ibDataViewItem& item, ibModelId col) const
+{
+	if (IsContainer(item))
+		return false;
+	ibCompositionAttr drawn;
+	return !(HasAttrByRow(item) && GetCompositionAttrByRow(item, col, drawn) && drawn.IsReadOnly());
 }
 
 void ibValueModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const

@@ -63,10 +63,12 @@ public:
 
 	// ⭐ …OR THE ROW OPENS SOMETHING OF ITS OWN. A cell that stands for ONE value is edited by
 	// choosing that value; a cell that stands for a WHOLE NODE — a grouping is a LIST of fields —
-	// has to open the window that edits the node. Set this and the "…" calls it instead of the
+	// has to open the window that edits the node. Set this and the "…" asks it for that window instead of the
 	// picker: same button, and it means the same thing (open what edits this cell), which is why it
-	// is one button and not two.
-	using Expand = std::function<void(const ibDataViewItem& row)>;
+	// is one button and not two. A row it gives NO window for has none of its own, and its value decides, as in a
+	// cell without one (2026-12-21: an appearance's colour opens its window, its Yes or No the value's own list).
+	// Asked while the editor is open and opened after it is closed — a modal over a live editor never sees its clicks.
+	using Expand = std::function<std::function<void()>(const ibDataViewItem& row)>;
 
 	ibRowValueCellRenderer(wxWindow* host, FieldChooser chooser, Getter get, Setter set)
 		: ibDataViewValueRenderer(nullptr), m_host(host), m_chooser(std::move(chooser)),
@@ -224,10 +226,9 @@ private:
 	void OnSelect(wxCommandEvent&) {
 		// THE ROW'S OWN WINDOW, when it has one — closing the editor first for the same reason the
 		// picker does: a modal opened over a live cell editor never sees the clicks meant for it.
-		if (m_expand) {
-			const ibDataViewItem row = m_row;
+		if (const std::function<void()> open = m_expand ? m_expand(m_row) : std::function<void()>()) {
 			FinishSelecting();
-			m_expand(row);
+			open();
 			return;
 		}
 

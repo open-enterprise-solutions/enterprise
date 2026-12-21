@@ -2745,7 +2745,9 @@ wxWindow* ibComposerSettingsPanel::BuildStructurePane(wxWindow* parent)
 				ReloadStructure(m_structureModel != nullptr ? m_structureModel->LevelAt(row) : wxNOT_FOUND);
 			});
 	// …and THAT is what the button opens: the level, whole, in the same form that made it.
-	fieldCell->SetExpand([this](const ibDataViewItem& row) { EditLevelInForm(row); });
+	fieldCell->SetExpand([this](const ibDataViewItem& row) -> std::function<void()> {
+		return [this, row] { EditLevelInForm(row); };
+	});
 	m_structureView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Field"),
 		fieldCell, ibComposerStructureModel::kColField, FromDIP(220), wxAlignment::wxALIGN_LEFT));
 

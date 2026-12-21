@@ -285,11 +285,23 @@ struct BACKEND_API ibCompositionAttr {
 	// …else the Format its value is written in, instead of its column's — parsed once, when the rule was made ready
 	// (ibCompositionRulesOf), and shared by every cell it is laid on; the text a driver writes with it anyway.
 	std::shared_ptr<const ibFormatString> m_format;
+	// …and the three said Yes or No, none where no rule said — a later rule's No undoes an earlier Yes (Say):
+	std::optional<bool> m_markNegative;   // a negative number in the colour negatives are written in (MarksNegative)
+	std::optional<bool> m_visible;        // No: the cell shows nothing of its value
+	std::optional<bool> m_readOnly;       // Yes: the cell is not edited — a table's; a report edits nothing
 
 	bool IsDefault() const {
 		return !m_backgroundColour.IsOk() && !m_textColour.IsOk() && !m_font.IsSaid()
-			&& m_horizontalAlignment == ibAlignment_Default && !m_text && !m_format;
+			&& m_horizontalAlignment == ibAlignment_Default && !m_text && !m_format
+			&& !m_markNegative && !m_visible && !m_readOnly;
 	}
+
+	bool IsVisible() const { return m_visible.value_or(true); }
+	bool IsReadOnly() const { return m_readOnly.value_or(false); }
+	// …and whether `value` is a negative number it marks — written in NegativeColour, over whatever colour is said.
+	bool MarksNegative(const ibValue& value) const;
+	// THE COLOUR A NEGATIVE NUMBER IS WRITTEN IN — the platform style's (NegativeNumber), the same in a report and a table.
+	static ibColour NegativeColour();
 
 	// …AND EVERYTHING ANOTHER SAYS, said over this — each thing `other` sets replaces this one's, the rest stands: how
 	// the rules that hold on a line lay over one another (the door ibParameterValuesDescription::Say is for a setting).
@@ -305,10 +317,16 @@ struct BACKEND_API ibCompositionAttr {
 			m_text = other.m_text;
 		if (other.m_format)
 			m_format = other.m_format;
+		if (other.m_markNegative)
+			m_markNegative = other.m_markNegative;
+		if (other.m_visible)
+			m_visible = other.m_visible;
+		if (other.m_readOnly)
+			m_readOnly = other.m_readOnly;
 	}
 
-	// …AND WHAT A CELL SAYS UNDER IT — its Text where one is in force, else `value` in its Format. False where neither
-	// is: the cell says its value as its own column writes it (the driver's own format).
+	// …AND WHAT A CELL SAYS UNDER IT — nothing where it is not Visible, its Text where one is in force, else `value` in
+	// its Format. False where none is: the cell says its value as its own column writes it (the driver's own format).
 	bool TextOf(const ibValue& value, ibString& text) const;
 };
 

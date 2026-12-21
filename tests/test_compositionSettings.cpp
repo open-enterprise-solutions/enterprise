@@ -1388,6 +1388,47 @@ TEST(CompositionConditionalAppearance, ADeeperSettingPaintsOverAndAFieldFindsIts
 	EXPECT_EQ(1u, attr.m_cells.size());
 }
 
+// ⭐ THE THREE SAID YES OR NO ARE READ AS EVERY PARAMETER IS (2026-12-21, #726, #261): a negative a rule marks is a
+// colour on the cell whose value is one, made where the line's values are; a value not Visible says nothing; ReadOnly is
+// carried for a table. Ticked with no value kept, each is Yes; a later rule's No undoes an earlier Yes.
+TEST(CompositionConditionalAppearance, TheYesOrNoParametersAreReadAsEveryOneIs)
+{
+	ibDataDBComposer composer;
+	ibSettingsDescription zeroth;
+	ibConditionalAppearanceRuleDescription marked;
+	marked.m_appearance.Say(ibAppearanceParameter::MarkNegative, true, ibDataNode());   // ticked, no value: Yes
+	marked.m_appearance.Say(ibAppearanceParameter::ReadOnly, true, ibStoreValue(ibValue(true)));
+	zeroth.m_conditionalAppearance.m_rules.push_back(marked);
+	ibConditionalAppearanceRuleDescription hidden;
+	hidden.m_fields = { wxT("Item") };
+	hidden.m_appearance.Say(ibAppearanceParameter::Visible, true, ibStoreValue(ibValue(false)));
+	zeroth.m_conditionalAppearance.m_rules.push_back(hidden);
+	DeclareZeroth(composer, zeroth);
+	ibDataComposer::Output& output = composer.Outputs().front();
+
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema(3);
+	schema[0].m_name = wxT("Item");
+	schema[1].m_name = wxT("Amount");
+	schema[2].m_name = wxT("Balance");
+	const ibDataComposer::ConditionalAppearance appearance = composer.ConditionalAppearanceFor(output);
+	ibCompositionLineAttr attr;
+	ASSERT_TRUE(appearance.AttrFor(nullptr, schema, { ibValue(ibString(wxT("Sugar"))), ibValue(-3), ibValue(5) }, attr));
+
+	EXPECT_EQ(ibCompositionAttr::NegativeColour(), attr.AttrOf(1).m_textColour);   // the negative, coloured
+	EXPECT_FALSE(attr.AttrOf(2).m_textColour.IsOk());                               // …the positive, not
+	EXPECT_TRUE(attr.AttrOf(2).IsReadOnly());                                       // the whole line's
+	ibString text = wxT("not cleared");
+	EXPECT_TRUE(attr.AttrOf(0).TextOf(ibValue(ibString(wxT("Sugar"))), text));
+	EXPECT_TRUE(text.IsEmpty());                                                     // not Visible: nothing said
+	EXPECT_TRUE(attr.AttrOf(1).IsVisible());
+
+	ibCompositionAttr undone = attr.AttrOf(0);
+	ibCompositionAttr yes;
+	yes.m_visible = true;
+	undone.Say(yes);
+	EXPECT_TRUE(undone.IsVisible());
+}
+
 // ⭐ A FIELD THROUGH A REFERENCE IS FOUND BY THE COLUMN IT IS READ AS — `Recorder.Supplier` comes back as
 // `RecorderSupplier`; asked by its literal name it was never in the row, and its rule never held (2026-09-30).
 TEST(CompositionConditionalAppearance, AFieldThroughAReferenceIsFoundByTheColumnItIsReadAs)

@@ -762,8 +762,9 @@ public:
 
 	// A CONTAINER row (a grouping header — its cell is the group's own dimension value, not a real data row) is
 	// never inline-editable; only a leaf row is. Subclasses compose this (AND their own rule). The one place the
-	// "you can't edit a group cell" rule lives.
-	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const { return !IsContainer(item); }
+	// "you can't edit a group cell" rule lives. …Nor a cell its conditional appearance says is not edited (ReadOnly —
+	// GetCompositionAttrByRow).
+	virtual bool EditableLine(const ibDataViewItem& item, ibModelId col) const;
 
 	// (ActivateItem removed — the double-click is fully a FRONT concern now: the TableBox DECIDES choice → select /
 	// editable → edit the cell / read-only → ActivateRow. The model only EXECUTES the read-only open (per type),

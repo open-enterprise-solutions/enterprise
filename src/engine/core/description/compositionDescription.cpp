@@ -1012,6 +1012,15 @@ ibAppearanceDescription ibAppearanceForPath(const std::vector<ibSelectDescriptio
 
 // --- APPEARANCE — see the header ---------------------------------------------
 
+// ⭐⭐ A NEW PARAMETER IS A LINE IN THIS LIST AND ITS READING — nothing else (2026-12-21, MarkNegative / Visible /
+// ReadOnly). It is kept as every parameter is: by its number, in the rule, in the rule's variant — the author's
+// variant and the reader's saved one are already written and read with it. A table and a report already read the rules
+// through one door each (ibValueModel::GetCompositionAttrByRow, ibDataComposer::ConditionalAppearance::AttrFor), so a
+// parameter takes: its enum member (appended — the numbers are stored), its place here and its caption, its reading
+// in AttrOfAppearance (an ibCompositionAttr field), what each side does with it, the two editors' value
+// (settingsAppearanceEditor.cpp, appearanceEditor.js) and its word in report_conditional_appearance. It takes NO
+// storage of its own, NO property on a control and NO second road to the rules: a cell's look is the rule's; what is
+// one for the whole column (its title's colour, the column read-only) is the column's property.
 const std::vector<ibAppearanceParameter>& ibAppearanceParameters()
 {
 	static const std::vector<ibAppearanceParameter> s_parameters = {
@@ -1020,7 +1029,10 @@ const std::vector<ibAppearanceParameter>& ibAppearanceParameters()
 		ibAppearanceParameter::Font,
 		ibAppearanceParameter::HorizontalAlignment,
 		ibAppearanceParameter::Format,
+		ibAppearanceParameter::MarkNegative,
 		ibAppearanceParameter::Text,
+		ibAppearanceParameter::Visible,
+		ibAppearanceParameter::ReadOnly,
 	};
 	return s_parameters;
 }
@@ -1034,6 +1046,9 @@ ibString ibAppearanceParameterCaption(ibAppearanceParameter parameter)
 		case ibAppearanceParameter::Font:                return _("Font");
 		case ibAppearanceParameter::HorizontalAlignment: return _("Horizontal alignment");
 		case ibAppearanceParameter::Text:                return _("Text");
+		case ibAppearanceParameter::MarkNegative:        return _("Mark negative");
+		case ibAppearanceParameter::Visible:             return _("Visible");
+		case ibAppearanceParameter::ReadOnly:            return _("Read only");
 	}
 	return ibEmptyString;
 }
