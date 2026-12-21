@@ -807,6 +807,30 @@ wa-dialog::part(header) {
 	touch-action: none;
 }
 
+/* …and sized by its bottom right corner, the grip drawn there: what fills it grows with it by --oes-dialog-grown, how
+   much taller it was made than it came up — each its own, a dialog opened over another starts at none. */
+wa-dialog {
+	--oes-dialog-grown: 0px;
+}
+
+wa-dialog::part(dialog)::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 12px;
+	height: 12px;
+	cursor: nwse-resize;
+	background: linear-gradient(135deg, transparent 0 50%, var(--oes-muted) 50% 58%, transparent 58% 70%,
+		var(--oes-muted) 70% 78%, transparent 78%);
+	opacity: 0.7;
+}
+
+/* One with no buttons under its body keeps the grip's strip clear: its body's scroll bar ends above the grip. */
+wa-dialog:not(:has(> [slot='footer']))::part(body) {
+	margin-block-end: 12px;
+}
+
 wa-dialog.answered-only::part(close-button) {
 	display: none;
 }
@@ -835,7 +859,7 @@ wa-dialog.answered-only::part(close-button) {
 .choice-list {
 	display: grid;
 	gap: 0.125rem;
-	max-height: 60dvh;
+	max-height: calc(60dvh + var(--oes-dialog-grown, 0px));
 	overflow: auto;
 }
 
@@ -936,7 +960,7 @@ wa-dialog.answered-only::part(close-button) {
 	display: flex;
 	flex-direction: column;
 	gap: 0.5rem;
-	min-height: 18rem;
+	min-height: calc(18rem + var(--oes-dialog-grown, 0px));
 }
 
 .job-schedule-line {
@@ -970,7 +994,7 @@ wa-dialog.answered-only::part(close-button) {
 .job-schedule-list {
 	display: flex;
 	flex-direction: column;
-	height: 9.5rem;
+	height: calc(9.5rem + var(--oes-dialog-grown, 0px));
 	overflow: auto;
 	border: 1px solid var(--oes-border);
 	background: var(--oes-table-bg);
@@ -989,7 +1013,7 @@ wa-dialog.answered-only::part(close-button) {
 }
 
 .job-schedule-columns .job-schedule-list {
-	height: 14rem;
+	height: calc(14rem + var(--oes-dialog-grown, 0px));
 }
 
 .job-schedule-sentence {
@@ -1311,7 +1335,7 @@ wa-dialog.answered-only::part(close-button) {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: 0.5rem;
-	height: 22rem;
+	height: calc(22rem + var(--oes-dialog-grown, 0px));
 	margin: 0.375rem 0;
 }
 
@@ -1320,7 +1344,7 @@ wa-dialog.answered-only::part(close-button) {
 	.form-editor-main {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: 12rem minmax(0, 1fr);
-		height: 32rem;
+		height: calc(32rem + var(--oes-dialog-grown, 0px));
 	}
 }
 
@@ -1365,7 +1389,7 @@ wa-dialog.answered-only::part(close-button) {
 	display: grid;
 	grid-template-columns: 1fr auto;
 	gap: 0.5rem;
-	height: 15rem;
+	height: calc(15rem + var(--oes-dialog-grown, 0px));
 }
 
 .saved-settings-list {
@@ -1478,7 +1502,7 @@ wa-dialog.answered-only::part(close-button) {
 	display: grid;
 	grid-template-columns: 13rem 1fr;
 	gap: 0.5rem;
-	height: 20rem;
+	height: calc(20rem + var(--oes-dialog-grown, 0px));
 }
 
 .settings-page-alone {
@@ -1501,7 +1525,7 @@ wa-dialog.answered-only::part(close-button) {
 	.settings-page {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: 9rem minmax(0, 1fr);
-		height: 28rem;
+		height: calc(28rem + var(--oes-dialog-grown, 0px));
 	}
 
 	.settings-page-alone {

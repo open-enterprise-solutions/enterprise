@@ -804,6 +804,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## The browser client
 
+- **A dialog is sized by its bottom right corner**, as a window on a desktop is — every dialog of the page, the grip
+  drawn there. It is never made smaller than it came up nor past the window's edge, and the list or the table it holds
+  grows with it.
 - **A grid sizer's cells are one size, as in the thin client.** Every column takes an equal share of
   the width rather than the width of its widest content, and every row is as tall as the tallest. An
   item that does not stretch keeps its own width at the start of its cell, as there; given `Rows`,
