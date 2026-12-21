@@ -1197,7 +1197,7 @@ class Table extends Control {
 			// The header's picture and sort are in the definition, so one changed draws the header again.
 			titleFormatter: (cell, header) => headerOf(this, cell.getValue(), header),
 			titleFormatterParams: { picture: state.HeaderPicture ?? '', sort: state.Sort ?? 0, sortable,
-				colour: child.HeaderForegroundColour ?? '' },
+				colour: child.HeaderColour ?? '' },
 			// The sort is the server's: asked of it, the arrow and the rows come back with its answer.
 			headerClick: sortable ? () => this.send(EventKind.Sort, { Column: id }) : undefined,
 			// By its header alone, as the thin client's: an edge in every cell takes the click meant for the row.
@@ -1650,7 +1650,7 @@ class Table extends Control {
 }
 
 /**
- * A column's header: its picture, its caption in its own colour if it has one (its HeaderForegroundColour, as each
+ * A column's header: its picture, its caption in its own colour if it has one (its HeaderColour, as each
  * theme paints it), and the arrow of the sort the server keeps on it — up ascending; one that sorts shows a pointer.
  * @param {Table} owner
  * @param {string} caption

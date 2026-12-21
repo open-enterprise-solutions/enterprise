@@ -555,14 +555,14 @@ class GridLines(PageTest):
 
 
 class ColumnColours(PageTest):
-    """A column's title in its own colour (HeaderForegroundColour). Its cells' colours come as their look (test_theme)."""
+    """A column's title in its own colour (HeaderColour). Its cells' colours come as their look (test_theme)."""
 
     def title_colour(self, page, text):
         return page.locator('.tabulator-col .column-header', has_text=text).first.evaluate(
             '(one) => getComputedStyle(one).color')
 
     def test_a_title_is_drawn_in_its_column_s_colour(self):
-        columns = [column(NAME, 'Name', HeaderForegroundColour='200,0,0'), column(STOCK, 'Stock')]
+        columns = [column(NAME, 'Name', HeaderColour='200,0,0'), column(STOCK, 'Stock')]
         page = self.start({'tabs': [tab(columns=columns)]})
         self.row('Item 1').wait_for()
         self.assertEqual(self.title_colour(page, 'Name'), 'rgb(200, 0, 0)')

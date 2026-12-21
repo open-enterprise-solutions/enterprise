@@ -1016,11 +1016,7 @@ private:
 	ibPropertyPicture* m_propertyFooterPicture = ibPropertyObject::CreateProperty<ibPropertyPicture>(m_categoryStyle, ibT("FooterPicture"), _("Footer picture"),
 		_("An icon in the column's footer cell, beside or instead of the footer text (see Representation)."));
 
-	ibPropertyColour* m_propertyFG = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("ForegroundColour"), _("Foreground"),
-		_("The colour of the text in the column's cells. Default: the table's. A conditional appearance that sets a colour of a cell is drawn over it."));
-	ibPropertyColour* m_propertyBG = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("BackgroundColour"), _("Background"),
-		_("The background colour of the column's cells. Default: the table's. A conditional appearance that sets a background of a cell is drawn over it."));
-	ibPropertyColour* m_propertyHeaderFG = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("HeaderForegroundColour"), _("Header foreground"),
+	ibPropertyColour* m_propertyHeaderColour = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryStyle, ibT("HeaderColour"), _("Header colour"),
 		_("The colour of the column's title in the header. Default: the header's."));
 	ibPropertyBoolean* m_propertyVisible = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryStyle, ibT("Visible"), _("Visible"),
 		_("Whether the column is shown. A hidden column keeps its data and can be shown again from code."), true);
