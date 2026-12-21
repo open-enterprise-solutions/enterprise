@@ -221,6 +221,16 @@ ibString ReferenceFieldOf(const std::shared_ptr<const ibBackendQueryColumn>& ref
 	return ibString();
 }
 
+// ⭐ …AND THE FIELD A WALK LEAVES A COLUMN BY: its reference key where the column keeps one beside its other fields, and
+// its one field where that field is the key whole — a section's `Ref`, a raw reference, has no slot of the key's role.
+// Never the first value field of a column of several kinds: one that holds a date or a number beside its references
+// leads with that field, and the walk joined the target on the date (#904).
+ibString WalkFieldOf(const std::shared_ptr<const ibBackendQueryColumn>& refColumn)
+{
+	const ibString key = ReferenceFieldOf(refColumn);
+	return key.IsEmpty() ? FirstSqlFieldOfColumn(refColumn) : key;
+}
+
 // The self-reference _RRRef field of a dot-walk TARGET queryable — its reference key (the
 // data-reference, vended as the front of GetPrimaryKeyColumns for a record) reduced to its
 // Reference field. Empty when the source is not a reference target (register / constant). This is
@@ -2342,7 +2352,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildPathExists(const std::shared_ptr<const ibBa
 				const ibQueryExprPtr inner = seg + 2 == path.size() ? test(target, alias) : hop(target, alias, seg + 1);
 				if (!inner)
 					continue;
-				const ibQueryExprPtr correlation = SelfReferenceMatch(target, alias, ibColQ(ownerQual, FirstSqlFieldOfColumn(ref)));
+				const ibQueryExprPtr correlation = SelfReferenceMatch(target, alias, ibColQ(ownerQual, WalkFieldOf(ref)));
 				// EXISTS only tests row presence -> SELECT * (a bare ibFilter renders as SELECT *; no projected
 				// const, which sidesteps FB's untyped-placeholder -804).
 				any = OrFold(any, ibExists(ibFilter(ibScan(target->GetQueryTableName(), alias), AndFold(correlation, inner))));
@@ -3118,7 +3128,7 @@ public:
 				tgtQ = CastTarget(path[i + 1]);   // a reference with several types, narrowed to one by a CAST
 			const ibString tgtRefField = (tgtQ != nullptr) ? SelfReferenceField(tgtQ) : ibString();
 			if (tgtQ == nullptr || tgtRefField.empty()) return false;
-			curQual = AddLeftJoin(tgtQ, curQual, FirstSqlFieldOfColumn(refCol));   // a prefix joined once — see there
+			curQual = AddLeftJoin(tgtQ, curQual, refCol);   // a prefix joined once — see there
 			curQ = tgtQ;
 		}
 		outAlias = curQual; outTarget = curQ;
@@ -3126,14 +3136,16 @@ public:
 	}
 
 	// Append one LEFT join to a reference TARGET, on its own reference as the index holds it
-	// (SelfReferenceMatch); returns its alias.
+	// (SelfReferenceMatch), from the walked column's key (WalkFieldOf); returns its alias.
 	//
 	// ⭐ ONE JOIN IS JOINED ONCE. It matches at most one row of the target, so the same target on the same field is the
 	// same row however many walks ask for it — and every walk through a composite hop asked again: a page filtered by
 	// `Recorder.Warehouse` and `Recorder.Counterparty` joined both recorder kinds twice, four joins over every register
 	// row where two say the same (2026-10-05). Keyed by what the join IS — the target and the field it hangs on.
-	ibString AddLeftJoin(const std::shared_ptr<const ibBackendQueryable>& target, const ibString& leftQual, const ibString& leftField)
+	ibString AddLeftJoin(const std::shared_ptr<const ibBackendQueryable>& target, const ibString& leftQual,
+	                     const std::shared_ptr<const ibBackendQueryColumn>& leftCol)
 	{
+		const ibString leftField = WalkFieldOf(leftCol);
 		const ibString key = target->GetQueryTableName() + ibT("|") + leftQual + ibT("|") + leftField;
 		const auto it = m_joinAlias.find(key);
 		if (it != m_joinAlias.end())
@@ -3177,7 +3189,7 @@ public:
 				if (const std::shared_ptr<const ibBackendQueryable> single = ownerQ->GetProvider().ResolveReferenceTarget(ownerQ, col)) {
 					const ibString f = SelfReferenceField(single);
 					if (f.empty()) return;
-					walk(AddLeftJoin(single, ownerQual, FirstSqlFieldOfColumn(col)), single, seg + 1);
+					walk(AddLeftJoin(single, ownerQual, col), single, seg + 1);
 					return;
 				}
 				sawComposite = true;
@@ -3186,7 +3198,7 @@ public:
 					if (!WalkEnters(tq, path[seg + 1])) continue;   // a CAST names the one type the walk goes into
 					const ibString f = SelfReferenceField(tq);
 					if (f.empty()) continue;
-					walk(AddLeftJoin(tq, ownerQual, FirstSqlFieldOfColumn(col)), tq, seg + 1);
+					walk(AddLeftJoin(tq, ownerQual, col), tq, seg + 1);
 				}
 			};
 		walk(m_rootTable, m_root, 0);

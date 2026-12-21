@@ -31,6 +31,7 @@
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/metaCollection/partial/reference/reference.h"
+#include "backend/metaCollection/table/metaTableObject.h"
 #include "backend/query/columnLayout.h"
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/query/queryable.h"
@@ -114,7 +115,12 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectRecordDataRef* contracts = nullptr;
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
+	ibValueMetaObjectTableDataRef* lines = nullptr;
+	ibValueMetaObjectAttribute* quantity = nullptr;
 	ibValueMetaObjectRecordDataRecorderRef* docB = nullptr;
+	// A type Settlements.Doc and an invoice's Contract hold beside their references, when a test sets it
+	// (BuildSettlements): such a column's first value field is that type's, not the reference key.
+	ibValueTypes heldBeside = ibValueTypes::TYPE_EMPTY;
 	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> amountOf;   // Build
 
 	// Two document types and a register, Payments: dimension Key (a string), resource Doc holding a reference to
@@ -194,6 +200,16 @@ struct QueryCompositeWalk : ::testing::Test {
 		contractCounterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		contractOf->SetName(wxT("Contract"));
 		contractOf->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(contracts->GetAppMetaId(), clsid_metaclass(contracts->GetClassType())));
+		if (heldBeside != ibValueTypes::TYPE_EMPTY)
+			contractOf->GetTypeDesc().AppendMetaType(heldBeside);
+		// The invoice's lines, Quantity each: a section whose `Ref` keeps the invoice's key in a field of its own.
+		lines = dynamic_cast<ibValueMetaObjectTableDataRef*>(cfg->CreateMetaObject(g_metaTableCLSID, docA, false));
+		ASSERT_NE(lines, nullptr);
+		lines->SetName(wxT("Lines"));
+		quantity = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, lines, false));
+		ASSERT_NE(quantity, nullptr);
+		quantity->SetName(wxT("Quantity"));
+		quantity->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_NUMBER);
 		settlements = dynamic_cast<ibValueMetaObjectAccumulationRegister*>(
 			cfg->CreateMetaObject(g_metaAccumulationRegisterCLSID, root, false));
 		ASSERT_NE(settlements, nullptr);
@@ -210,6 +226,8 @@ struct QueryCompositeWalk : ::testing::Test {
 		counterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		settled->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		settled->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
+		if (heldBeside != ibValueTypes::TYPE_EMPTY)
+			settled->GetTypeDesc().AppendMetaType(heldBeside);
 		settlements->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
@@ -239,6 +257,18 @@ struct QueryCompositeWalk : ::testing::Test {
 		q.SetValue(settled->GetQueryColumn(), doc);
 		q.SetValue(counterparty->GetQueryColumn(), ibValue(who));
 		q.SetValue(settlements->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(amount)));
+		ASSERT_TRUE(q.Insert()) << line;
+	}
+
+	// A line of the invoice's Lines, as the section writes it: the owner's key, the line's number, its Quantity.
+	void NewLine(const ibValue& invoice, int line, int count) {
+		ibValueReferenceDataObject* owner = nullptr;
+		ASSERT_TRUE(invoice.ConvertToValue(owner) && owner != nullptr);
+		ibDataQueryBuilder q;
+		q.From(lines->GetQueryable());
+		q.SetValue(ibOwnerRefColumn(), ibValue(owner->GetGuid()));
+		q.SetValue(lines->GetLineNumber()->GetQueryColumn(), ibValue(ibNumber(line)));
+		q.SetValue(quantity->GetQueryColumn(), ibValue(ibNumber(count)));
 		ASSERT_TRUE(q.Insert()) << line;
 	}
 
@@ -600,6 +630,50 @@ TEST_F(QueryCompositeWalk, OrderByTheDateOfACompositeDimensionOverBalanceAndTurn
 	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1"), wxT("A-2") }), Column(
 		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS T ")
 		wxT("ORDER BY T.Doc.Date"), wxT("N"), Interval()));
+}
+
+// ⭐ A WALK LEAVES A COLUMN BY ITS REFERENCE KEY (#904). A column that holds a date beside its references leads with the
+// date's field, and the walk joined the documents on that field: SQLite met no row and every number came back empty, a
+// server refused to compare a date with a key. Through the composite dimension, on through the invoice's contract (a
+// reference of one kind that holds a date too), and asked as a condition.
+TEST_F(QueryCompositeWalk, AWalkThroughAColumnHoldingADateToo_JoinsOnTheReference)
+{
+	heldBeside = ibValueTypes::TYPE_DATE;
+	FillSettlements();
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1"), wxT("A-2") }), Column(
+		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("Acme"), wxT("Beta") }), Column(
+		wxT("SELECT T.Doc.Contract.Counterparty AS C FROM AccumulationRegister.Settlements AS T ")
+		wxT("WHERE T.Doc.Contract.Counterparty <> \"\" ORDER BY C"), wxT("C")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
+		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ")
+		wxT("WHERE T.Doc.Contract.Counterparty = \"Beta\""), wxT("N")));
+}
+
+// …AND A COLUMN THAT IS ITS KEY WHOLE IS LEFT BY THAT FIELD. A section's `Ref` keeps the invoice's key in a field of its
+// own and has no slot of the key's role, so a walk that asked for that slot alone had nothing to join on. Read, grouped
+// by, asked as a condition, and on through the contract that holds a date too, where the walk forks.
+TEST_F(QueryCompositeWalk, AWalkThroughASectionsRef_JoinsOnItsOneField)
+{
+	heldBeside = ibValueTypes::TYPE_DATE;
+	BuildSettlements();
+	const ibValue acme = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"), NewContract(wxT("Acme")));
+	const ibValue beta = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"), NewContract(wxT("Beta")));
+	NewLine(acme, 1, 4);
+	NewLine(acme, 2, 6);
+	NewLine(beta, 1, 3);
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-1"), wxT("A-2") }), Column(
+		wxT("SELECT L.Ref.Number AS N FROM Document.Invoice.Lines AS L ORDER BY L.Ref.Date, L.Quantity"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("10"), wxT("3") }), Column(
+		wxT("SELECT L.Ref.Number AS N, SUM(L.Quantity) AS Q FROM Document.Invoice.Lines AS L ")
+		wxT("GROUP BY L.Ref.Number ORDER BY N"), wxT("Q")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("3") }), Column(
+		wxT("SELECT L.Quantity AS Q FROM Document.Invoice.Lines AS L WHERE L.Ref.Number = \"A-2\""), wxT("Q")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("Acme"), wxT("Acme"), wxT("Beta") }), Column(
+		wxT("SELECT L.Ref.Contract.Counterparty AS C FROM Document.Invoice.Lines AS L ORDER BY C"), wxT("C")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("3") }), Column(
+		wxT("SELECT L.Quantity AS Q FROM Document.Invoice.Lines AS L ")
+		wxT("WHERE L.Ref.Contract.Counterparty = \"Beta\""), wxT("Q")));
 }
 
 // …and filtered, inside the virtual table's own condition, by a field of the composite dimension.
