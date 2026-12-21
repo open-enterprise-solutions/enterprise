@@ -1047,6 +1047,14 @@ ibString KindOf(const ibDataValue& value)
 	return ibT("empty");
 }
 
+// ⭐ A PROPERTY THAT HOLDS A METAOBJECT OF ITS OWN — a catalog's Code, Description, Ref, its two modules — writes that
+// metaobject whole as its node, and its Id is a field of it. One question, two readers: the walk that says properties
+// names such a value rather than unfolding it, and the write does not take one (ibMcpSetProperty).
+bool HoldsMetaObject(const ibDataValue& value)
+{
+	return value.Kind() == ibDataKind::Child && value.AsChild() && value.AsChild()->FindField(ibT("Id"));
+}
+
 // WHICH GROUP EACH PROPERTY IS IN — and it is worth knowing exactly how little that means.
 //
 // ⚠ A CATEGORY IS NOT PART OF THE MODEL. It exists so the object inspector has something to draw
@@ -1892,8 +1900,7 @@ void ibMcpSayProperties(const ibPropertyObject* object, ibDataNode& node,
 		}
 		else {
 			const ibDataValue value = property->GetNodeValue();
-			const bool metaObject = value.Kind() == ibDataKind::Child && value.AsChild()
-				&& value.AsChild()->FindField(ibT("Id"));
+			const bool metaObject = HoldsMetaObject(value);
 
 			// ⭐ A METAOBJECT THAT HOLDS A TYPE IS SAID AS THE TYPE. A code's, a description's, a number's type is chosen on
 			// the owner and written into the attribute's node (ibPropertyPredefinedType, #646), so it was named below and
@@ -2336,6 +2343,23 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 	// asked about it is asked of the metadata that owns it. See ibMcpLanguageDeclared.
 	const ibPropertyObject* holder = property->GetPropertyObject();
 	const ibMetaData* owner = holder != nullptr ? holder->GetMetaData() : nullptr;
+
+	// 🛑 A METAOBJECT HELD BY ANOTHER IS NOT WRITTEN WHOLE. A catalog's Code is said by metadata_get as the type it holds,
+	// with its own id beside it; sent back here, that type was taken for the attribute's whole node — the node came back
+	// with no Id and no Guid, and the next apply dropped the column and added it anew: every code of the catalog empty
+	// (2026-12-21, a demo copy over MCP). What such a value holds is the metaobject's own: its type through
+	// metadata_set_type, its properties through this verb on its id.
+	if (const ibDataValue held = property->GetNodeValue(); HoldsMetaObject(held)) {
+		const auto id = held.AsChild()->FindField(ibT("Id"));
+		const long long heldId = id ? static_cast<long long>(id->AsInt()) : 0;
+		ibTypeDescription type;
+		refusal = ibTypeDescriptionMemory::ReadNode(held, type) && type.GetClsidCount() > 0
+			? ibString::Format(ibMcpText("'%s' is an attribute of its own, id %lld: its type is set with metadata_set_type "
+			    "{id: %lld, type, length...}, its other properties with metadata_set on that id."), name, heldId, heldId)
+			: ibString::Format(ibMcpText("'%s' is a metadata object of its own, id %lld: its properties are set with "
+			    "metadata_set on that id."), name, heldId);
+		return false;
+	}
 
 	// ⭐⭐ THE SHAPE A CAPTION IS ANSWERED IN IS THE SHAPE IT TAKES BACK — every language at once.
 	//

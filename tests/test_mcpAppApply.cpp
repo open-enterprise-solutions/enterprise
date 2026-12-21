@@ -173,3 +173,56 @@ TEST_F(McpAppApply, AnApplyOfObjectsWithNoTableCountsThem_AndKeepsTheLedgerApart
 		EXPECT_EQ(Whole(again, ibT("changes")), 0);
 	}
 }
+
+// A CATALOG'S CODE IS AN ATTRIBUTE OF ITS OWN, and metadata_set does not write it whole. metadata_get says it as the
+// type it holds, with its id beside it; sent back through metadata_set, that type was taken for the attribute's whole
+// node - no Id, no Guid - and the next apply dropped the column and added it anew, every code empty (2026-12-21). It is
+// refused with the verb that sets it, and the base has nothing to apply.
+TEST_F(McpAppApply, ACatalogsCodeIsNotWrittenWholeBySet)
+{
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	ASSERT_NE(registry, nullptr);
+	ibSessionHolder holder = registry->MintUnlisted(
+		std::make_shared<ibSession>(wxT("application-apply"), ibSessionKind::Studio));
+	ibSession* const session = holder.Get();
+	ASSERT_NE(session, nullptr);
+	ibSessionScope scope(session);
+
+	registry->NotifyAuthenticated(session);
+	struct Leave {
+		ibSessionRegistry* m_registry;
+		ibSession* m_session;
+		~Leave() { m_registry->NotifyDisconnect(m_session); }
+	} leave{ registry, session };
+
+	ibMetaDataApplicationBase* cfg = session->GetMetaData();
+	ASSERT_NE(cfg, nullptr);
+	if (cfg->IsOpen()) {
+		ASSERT_TRUE(cfg->CloseDatabase(ibRuntimeRequest(forceCloseFlag)));
+	}
+	ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+	ibValueMetaObject* const goods = cfg->CreateMetaObject(g_metaCatalogCLSID, root, false);
+	ASSERT_NE(goods, nullptr);
+	cfg->RenameMetaObject(goods, wxT("Goods"));
+	ASSERT_TRUE(cfg->RunDatabase());
+	{
+		ibDataNode result;
+		ibString refusal;
+		ASSERT_TRUE(Apply(result, refusal)) << refusal.ToStdString();
+	}
+
+	ibDataNode params;
+	params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)goods->GetMetaId()));
+	params.SetValue(ibT("property"), ibString(wxT("Code")));
+	params.Child(ibT("value")).AddField(ibT("Length"), ibDataValue::Int(12));
+	ibDataNode result;
+	ibString refusal;
+	EXPECT_FALSE(CallTool(wxT("metadata_set"), params, result, refusal));
+	EXPECT_NE(refusal.Find(wxT("metadata_set_type")), wxNOT_FOUND) << refusal.ToStdString();
+
+	ibDataNode diff;
+	ibString said;
+	ASSERT_TRUE(CallTool(wxT("database_diff"), ibDataNode(), diff, said)) << said.ToStdString();
+	EXPECT_EQ(Whole(diff, ibT("differences")), 0);
+}

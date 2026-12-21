@@ -1040,6 +1040,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   G.Number` was refused with "an arithmetic / CASE expression over a JOIN … SELECT * keeps them where they are", in a
   query with neither, while the same term written in WHERE ran. On an inner join the two say the same, and the term
   now takes the WHERE's road; an outer join's ON stays its own.
+- **MCP's `metadata_set` no longer empties a catalog's codes.** `metadata_get` says a catalog's `Code` as the type it
+  holds, with the attribute's id beside it; sent back through `metadata_set`, that type replaced the attribute whole,
+  and the next `app_apply` dropped the column and added it anew, every code empty. A property that holds a metadata
+  object of its own is refused now, with the verb that sets it: `metadata_set_type` on that id for its type,
+  `metadata_set` on that id for the rest.
 - **A date field that stops holding the time is applied on Firebird.** A field whose date was made a date alone — a
   register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
   from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could
