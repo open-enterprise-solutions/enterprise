@@ -5,6 +5,7 @@
 #include "queryParser.h"
 
 #include "core/query/queryRefusal.h"   // ibQueryRefusal — the text does not read: where and why, as data
+#include "core/query/queryRender.h"    // ibQuerySourceName — the name a joined table is read by
 #include "core/query/queryRewrite.h"   // ibQueryMentionsAggregate — a TOTALS figure has to fold something
 #include "core/description/typeDescription.h"   // ibTypeDescription — what a CAST to a primitive converts to
 #include "core/fiber/fiber.h"          // StackLow — a parenthesized expression is native recursion
@@ -92,6 +93,35 @@ bool ReadCastPrimitive(const ibQueryAstExpr& cast, ibTypeDescription& type, ibSt
 	}
 	type = ibTypeDescription(GetIdByVT(*vt), ibTypeDescription::ibTypeData(number, date, text));
 	return true;
+}
+
+// A field of one of these sources, read where it stands — `C.Price`, not under a CAST.
+bool IsFieldOf(const ibQueryAstExpr& e, const std::vector<ibString>& aliases)
+{
+	return e.m_kind == ibQueryAstExprKind::Column && !e.m_arg && e.m_path.size() > 1
+		&& std::any_of(aliases.begin(), aliases.end(), [&e](const ibString& alias) { return e.m_path.front().IsSameAs(alias, false); });
+}
+
+// Does the expression read a field of one of these sources anywhere inside it?
+bool ReadsAnyOf(const ibQueryAstExpr& e, const std::vector<ibString>& aliases)
+{
+	if (IsFieldOf(e, aliases))
+		return true;
+	bool found = false;
+	ibQueryForEachOperand(e, [&found, &aliases](const ibQueryAstExprPtr& child) {
+		if (!found && child && ReadsAnyOf(*child, aliases)) found = true;
+	});
+	return found;
+}
+
+// Does the condition refuse a row whose sources here are all NULL? A comparison with a NULL is no answer, and an AND
+// that holds one is none: `B.Ref = C.Item`, `B.Ref = C.Item AND C.Active`.
+bool RefusesTheNullOf(const ibQueryAstExpr& on, const std::vector<ibString>& aliases)
+{
+	if (on.m_kind == ibQueryAstExprKind::Logical && !on.m_isOr)
+		return (on.m_lhs && RefusesTheNullOf(*on.m_lhs, aliases)) || (on.m_rhs && RefusesTheNullOf(*on.m_rhs, aliases));
+	return on.m_kind == ibQueryAstExprKind::Compare
+		&& ((on.m_lhs && IsFieldOf(*on.m_lhs, aliases)) || (on.m_rhs && IsFieldOf(*on.m_rhs, aliases)));
 }
 
 } // namespace
@@ -788,6 +818,13 @@ void ibQueryParser::ParseJoins(ibQuerySelect& sel)
 		ibQueryAstJoin j;
 		j.m_kind = kind;
 		j.m_source = ParseSource();
+		// ⭐⭐ A JOIN MAY HOLD JOINS OF ITS OWN — the standard's joined table on the right of a join, `A JOIN B LEFT JOIN C
+		// ON B.Ref = C.Item ON A.Item = B.Ref`: the inner joins say their ON first, the outer one last. It was refused as
+		// "expected ON" at the second JOIN, and queries carried over from other systems say it (#779). The inner joins are
+		// read here as B's group and laid in the row after B (below).
+		ibQuerySelect group;
+		ParseJoins(group);
+		const ibQueryToken outerOn = Cur();
 		// ⚠ AND A JOIN ALWAYS CARRIES ITS CONDITION. `JOIN B` with nothing after it reads as a
 		// sentence somebody stopped writing, and it used to be accepted — silently meaning the
 		// product, which the comma above now says properly. Whoever wants every combination writes
@@ -795,6 +832,34 @@ void ibQueryParser::ParseJoins(ibQuerySelect& sel)
 		// table they forgot them on.
 		ExpectKw(ibQueryKeyword::On, ibT("ON after JOIN (use a comma for every combination of rows)"));
 		j.m_on = ParsePredicate();
+		if (!group.m_joins.empty()) {
+			// ⭐ THE GROUP IN THE ROW MEANS WHAT IT MEANT IN BRACKETS, or it is not laid there. Under an INNER join whose ON
+			// reads no table of the group but B, the rows of A and B that meet are the same either way, and the group joins
+			// to each of them the same. Under a LEFT one, a row of A that meets no B has the whole group empty: in the row,
+			// each LEFT join of the group then has to refuse a row whose tables before it are empty — an ON comparing a
+			// field of one of them does. An INNER join in a group under a LEFT one drops a B the row could not drop, and a
+			// group under RIGHT or FULL keeps rows the row would not — those are refused, with the form that says them.
+			std::vector<ibString> before{ ibQuerySourceName(j.m_source) };   // the group's tables, B first
+			std::vector<ibString> nested;                                       // …and those after B
+			bool inRow = j.m_kind == ibQueryJoinKindAst::Inner || j.m_kind == ibQueryJoinKindAst::Left;
+			for (const ibQueryAstJoin& inner : group.m_joins) {
+				const bool keeps = j.m_kind == ibQueryJoinKindAst::Inner
+					? inner.m_kind == ibQueryJoinKindAst::Inner || inner.m_kind == ibQueryJoinKindAst::Left
+					: inner.m_kind == ibQueryJoinKindAst::Left && inner.m_on && RefusesTheNullOf(*inner.m_on, before);
+				inRow = inRow && keeps;
+				before.push_back(ibQuerySourceName(inner.m_source));
+				nested.push_back(before.back());
+			}
+			if (!inRow || (j.m_on && ReadsAnyOf(*j.m_on, nested)))
+				ThrowQueryException(outerOn, _("a join nested in another is read as a row of joins under an INNER JOIN "
+					"whose ON reads none of the nested tables but the first, or under a LEFT JOIN whose nested joins are "
+					"LEFT and each compares a field of a table before it; any other nesting is written as a nested query: "
+					"JOIN (SELECT ... FROM B ... JOIN C ON ...) AS X ON ..."));
+			sel.m_joins.push_back(std::move(j));
+			for (ibQueryAstJoin& inner : group.m_joins)
+				sel.m_joins.push_back(std::move(inner));
+			continue;
+		}
 		sel.m_joins.push_back(std::move(j));
 	}
 }

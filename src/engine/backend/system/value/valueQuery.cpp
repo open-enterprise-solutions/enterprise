@@ -316,7 +316,10 @@ void ibValueQueryResult::FillMembers(ibMemberTable& helper) const
 
 std::unique_ptr<ibValueQuerySelect> ibValueQueryResult::MakeSelection(ibSelectKind kind, const ibString& branch)
 {
-	if (kind == ibSelectKind::ibSelectKind_Direct && !m_hasTotals)
+	// ⭐ A RESULT WITH NO TOTALS HAS NOTHING TO GROUP BY: walked by groups or by the hierarchy, it is its records, and
+	// they are read as the direct walk reads them — one reader. The selector read them a second way, and a grouped Unload
+	// gave a row per record with every field empty (#842).
+	if (!m_hasTotals)
 		return std::make_unique<ibValueQuerySelect>(std::move(m_result), m_schema, m_snapshot, m_temps);
 
 	// Select(method, branch) — walk ONE branch of a SPLIT from the top. A name nobody answers to

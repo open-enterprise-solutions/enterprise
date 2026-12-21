@@ -1023,7 +1023,7 @@ public:
 	// ⭐⭐ THE ROUTINES THIS ENGINE DOES NOT HAVE AND THE PLATFORM'S OWN SQL ASSUMES.
 	//
 	// Some vendors are missing something the generated SQL takes for granted and the dialect cannot
-	// spell around — PostgreSQL has no MAX / MIN over `uuid`, which the reference key IS, so those
+	// spell around — PostgreSQL has no MAX / MIN over `bytea`, which the reference key IS, so those
 	// aggregates have to exist before a single query that folds references can run. A driver missing
 	// nothing overrides nothing.
 	//

@@ -371,9 +371,11 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 		// parameters already reach the lowering; what was missing was that resolving a SOURCE never
 		// looked at them, so a query could take a table as a VALUE and not as a TABLE.
 		//
-		// ⚠ Owned for the whole run: the wrap must outlive the door's terminal call, and a source
-		// resolved once is read many times. The map is keyed by name so two mentions of the same
-		// parameter are ONE source rather than two snapshots of it.
+		// ⚠ ONE SOURCE FOR THE RUN, HELD BY THE RUN: a source resolved once is read many times, and the map is keyed by
+		// name so two mentions of the same parameter are ONE source rather than two snapshots of it. The map only KNOWS
+		// the wrap; whoever reads it holds it (the door, a result's later reads), and the wrap holds the table. It held
+		// both for as long as the thread lived: the last table bound under a name stayed in memory after its query, and
+		// a server's worker let its references go at thread exit, after the application was gone, and fell (#882).
 		//
 		// 🛑 …AND THE WRAP IS OF THIS TABLE, not of this name. Keyed by the name alone, the first table ever bound
 		// to `Goods` on a thread answered for `&Goods` for the rest of that thread's life: a later query handed
@@ -388,11 +390,10 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 		const auto bound = src.m_parameter ? params.find(src.m_name[0]) : params.end();
 		if (bound != params.end()) {
 			struct ibBoundTable {
-				const ibValueModelStorage*            m_table = nullptr;
-				unsigned int                          m_columns = 0;
-				const ibMetaData*                     m_metaData = nullptr;   // the application its references are read in
-				ibValue                               m_value;   // keeps the table the wrap reads alive
-				std::shared_ptr<ibTempTableQueryable> m_wrap;
+				const ibValueModelStorage*          m_table = nullptr;      // compared only while the wrap, holding it, lives
+				unsigned int                        m_columns = 0;
+				const ibMetaData*                   m_metaData = nullptr;   // the application its references are read in
+				std::weak_ptr<ibTempTableQueryable> m_wrap;
 			};
 			static thread_local std::map<ibString, ibBoundTable> s_boundTables;
 			ibValueModelStorage* table = nullptr;   // a table of values, a tree, a value list — any model whose rows are in memory
@@ -401,15 +402,16 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 				? table->GetColumnCollection()->GetColumnCount() : 0;
 			const ibMetaData* metaData = ibSourceMetaDataScope::Get();
 			ibBoundTable& held = s_boundTables[src.m_name[0]];
-			if (!held.m_wrap || held.m_table != table || held.m_columns != columns || held.m_metaData != metaData) {
+			std::shared_ptr<ibTempTableQueryable> wrap = held.m_wrap.lock();
+			if (wrap == nullptr || held.m_table != table || held.m_columns != columns || held.m_metaData != metaData) {
+				wrap = std::make_shared<ibTempTableQueryable>(bound->second, metaData);
 				held.m_table    = table;
 				held.m_columns  = columns;
 				held.m_metaData = metaData;
-				held.m_value    = bound->second;
-				held.m_wrap     = std::make_shared<ibTempTableQueryable>(bound->second, metaData);
+				held.m_wrap     = wrap;
 			}
-			if (!held.m_wrap->GetQueryColumns().empty())
-				return held.m_wrap;
+			if (!wrap->GetQueryColumns().empty())
+				return wrap;
 			// A parameter that is NOT a table vends no columns. Fall through and let the ordinary
 			// "a source must be <Kind>.<Name>" verdict be given — naming the real mistake rather
 			// than "this table has no columns", which would send the author looking at the wrong end.
@@ -1608,8 +1610,16 @@ ibAggregateFn AggFn(ibQueryKeyword kw)
 // Held as the BASE type: the run keeps them alive by holding the source, not by knowing which class it
 // is; the columns they mint are held by whoever names them.
 using ibSubqueryOwner = std::vector<std::shared_ptr<const ibBackendQueryable>>;
+// ⭐ WHO READS THE WRAPPED SELECT, and so whether it may be handed an output it did not write. A source read BY NAME —
+// `FROM (SELECT …) AS s`, a named result — takes the outputs it names and lets the rest go along: the seniors of a
+// moment a select left out go with it there (WithSeniorMomentsCarried). A reader BY PLACE — a UNION's branch, `IN
+// (SELECT …)` — counts every output and lines them up: one it did not write moved the columns after it, and a union of
+// two turnovers by recorder answered Null in every resource of its second branch, or was refused as one more column
+// than the first (#871).
+enum class ibSubqueryReader { ByName, ByPlace };
 std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& sel,
-                                                const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner);
+                                                const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner,
+                                                ibSubqueryReader reader);
 
 // --- WHERE-leaf condition builders. `path` (size > 1) = a reference dot-walk; the provider joins it
 // and qualifies the LEAF (== path.back()) by the join alias. A plain column passes path = {col}. ------
@@ -2162,7 +2172,7 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 			// and every row of it is one branch: each field equal to the select's field at its place (#692). It was
 			// refused, so a balance could not be narrowed to the pairs a document holds.
 			ibSubqueryOwner localOwner;   // the inner queryable lives only for this reading
-			const std::shared_ptr<ibSubqueryQueryable> subq = WrapSelectAsQueryable(*e.m_subquery, params, localOwner);
+			const std::shared_ptr<ibSubqueryQueryable> subq = WrapSelectAsQueryable(*e.m_subquery, params, localOwner, ibSubqueryReader::ByPlace);
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> outCols = subq->GetQueryColumns();
 			if (outCols.size() != fields.size())
 				ThrowQueryException(e.m_line, e.m_col, _("(a, b) IN (SELECT ...) needs a select with as many fields as the row: %d, not %d"),
@@ -2243,7 +2253,7 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 				if (ibQueryPredicatePtr semi = InSubqueryAsSemiJoin(sources, cols, *e.m_subquery, params, e.m_negated))
 					return semi;
 			ibSubqueryOwner localOwner;   // the inner queryable lives only for this materialisation
-			const std::shared_ptr<ibSubqueryQueryable> subq = WrapSelectAsQueryable(*e.m_subquery, params, localOwner);
+			const std::shared_ptr<ibSubqueryQueryable> subq = WrapSelectAsQueryable(*e.m_subquery, params, localOwner, ibSubqueryReader::ByPlace);
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> outCols = subq->GetQueryColumns();
 			if (outCols.size() != 1 || outCols.front() == nullptr)
 				ThrowQueryException(e.m_line, e.m_col, _("IN (subquery) must SELECT exactly one column"));
@@ -2385,6 +2395,19 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		return ibQueryPredicate::Leaf(CondEq(cols, ibValue(true)));
 	}
 
+	// ⭐ A PARAMETER STANDING ALONE IS A CONDITION WHILE IT HOLDS A BOOLEAN — KnownBeforeRows answered it then. One that
+	// reaches here holds nothing or something else, and is refused for what it holds: "unsupported WHERE expression:
+	// &Flag" sent the author to their text, while the cause was a value nobody gave (#735).
+	case ibQueryAstExprKind::Param: {
+		const ibValue* value = FindParam(params, e.m_paramName);
+		if (value == nullptr || value->IsEmpty())
+			ThrowQueryException(e.m_line, e.m_col, ibString::Format(
+				_("parameter '&%s' stands as a condition and is not set: give it True or False"), e.m_paramName));
+		ThrowQueryException(e.m_line, e.m_col, ibString::Format(
+			_("parameter '&%s' stands as a condition and holds %s: give it True or False"), e.m_paramName, value->GetClassName()));
+		return nullptr;
+	}
+
 	default:
 		// ⭐ IT SAYS WHICH ONE. A refusal that names only its own category leaves the author to find
 		// the offending fragment by bisecting their own WHERE — and the position alone is not enough
@@ -2414,6 +2437,11 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolveWhereTarget(cons
 		// does with the same path. The expansion adds the reference chain as LEFT joins and hands back
 		// the leaf as an ORDINARY column, so everything after this line goes on reading a plain column
 		// and no clause needs a dot-walk case of its own. (See ibDotWalkExpansion.)
+		// …AND A WALK THROUGH A REFERENCE OF SEVERAL KINDS, which has no one table to join, stays the walk it is where a
+		// builder reads the join: the join is read as the composite it is, one source whose statement walks every kind
+		// (OverComposite), as a projection of it is (#733). Expanded, it was refused (#366).
+		if (t_dotWalkExpansion != nullptr && OwnerOfPathLeaf(sources, e, cols) == nullptr)
+			return cols;
 		if (std::shared_ptr<const ibBackendQueryColumn> leaf = ExpandDotWalkHere(sources, cols, e))
 			return { leaf };
 		ThrowQueryException(e.m_line, e.m_col, _("a reference dot-walk here needs a single, non-aggregate source"));
@@ -3793,7 +3821,7 @@ std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
 				if (cte)
 					return cte;
 			}
-			return WrapSelectAsQueryable(*named, params, owner);   // its ROWS, read here — the old road
+			return WrapSelectAsQueryable(*named, params, owner, ibSubqueryReader::ByName);   // its ROWS, read here — the old road
 		}
 	}
 
@@ -3833,7 +3861,7 @@ std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
 		        DeclareNamedResultAsCte(*declareOn, ibString(), *src.m_subquery, params, owner))
 			return cte;
 	}
-	return WrapSelectAsQueryable(*src.m_subquery, params, owner);   // FROM (SELECT …) AS alias
+	return WrapSelectAsQueryable(*src.m_subquery, params, owner, ibSubqueryReader::ByName);   // FROM (SELECT …) AS alias
 }
 
 // ⭐ THE NAME THE SELECTION GAVE A FIELD IS A NAME TO SORT BY — `SELECT G.Description AS D … ORDER BY D`.
@@ -4180,7 +4208,8 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 					// read back by the leaf column — NOT via SelectPath (the read-path machinery).
 					// A dot-walk GROUP BY key over a JOIN expands SQL join leaves; the key IS the leaf column (read
 					// back by GetColumnId).
-					oc.m_col = (pathCols.size() > 1 && multiSource)
+					// …a walk through a reference of several kinds stays a walk, as its GROUP BY key does (#366).
+					oc.m_col = (pathCols.size() > 1 && multiSource && OwnerOfPathLeaf(sources, e, pathCols) != nullptr)
 						? ExpandDotWalkHere(sources, pathCols, e)   // JOIN -> expand the ref path, through the one door
 						: pathCols.back();
 				}
@@ -4398,7 +4427,24 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 				// beside it, so the tag can only come from what the output IS). Left empty, the read
 				// asks for a discriminator that was never projected and degrades to an empty cell —
 				// silently, 496 times per report (Max, 2026-08-24).
-				b.SelectExpr(ibQueryColumnExpr::Const(EvalValue(e, params)), alias);
+				//
+				// ⭐⭐ …AND A VALUE THAT IS AN OBJECT — a reference, a member, a type — IS ANSWERED OVER THE FINISHED ROW,
+				// as `CAST(&P AS Catalog.Goods)` of the same value always was. A computed output is one field (the codec's
+				// read of it, columnCodec.cpp), and a reference needs two — its type and its key. Sent to the engine it went
+				// out cast to a number, and `SELECT &Article AS Article` — the fixed article of
+				// a UNION's branch — came back empty: a report row with no name (#905).
+				const ibQueryColumnExprPtr constant = ibQueryColumnExpr::Const(EvalValue(e, params));
+				if (constant->m_const.GetType() >= ibValueTypes::TYPE_REFFER) {
+					if (outComputedOverRow == nullptr)
+						ThrowQueryException(e.m_line, e.m_col,
+							_("this expression is answered over the finished row and cannot be read back here"));
+					ibQueryColumnSelect ours;
+					ours.m_expr  = constant;
+					ours.m_alias = alias;
+					outComputedOverRow->push_back(std::move(ours));
+				}
+				else
+					b.SelectExpr(constant, alias);
 				oc.m_type = TypeOfExpr(sources, e, params);
 				oc.m_alias = alias;
 				oc.m_byAlias = true;
@@ -4451,7 +4497,10 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		}
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> gcols = ResolvePath(sources, *g);
 		// A dot-walk GROUP BY over a JOIN expands SQL join leaves; a single source auto-joins the ref chain.
-		if (gcols.size() > 1 && multiSource)
+		// ⭐ …AND ONE THROUGH A REFERENCE OF SEVERAL KINDS stays a walk over a JOIN too, as its projection does (#733): the
+		// join is read as the composite it is, one source, whose statement walks every kind. Expanded, it was refused as
+		// "must be a single-target reference" (#366).
+		if (gcols.size() > 1 && multiSource && OwnerOfPathLeaf(sources, *g, gcols) != nullptr)
 			b.GroupBy(ExpandDotWalkHere(sources, gcols, *g));   // JOIN -> expand the ref path, through the one door
 		else if (gcols.size() > 1)
 			b.GroupBy(gcols, GroupedWalkAlias(gcols));           // a walk keeps a name of its own — see the helper
@@ -4484,7 +4533,7 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 			}
 			if (!extendsAKey)
 				continue;
-			if (pcols.size() > 1 && multiSource)
+			if (pcols.size() > 1 && multiSource && OwnerOfPathLeaf(sources, *e, pcols) != nullptr)   // as a key (above)
 				b.GroupBy(ExpandDotWalkHere(sources, pcols, *e));
 			else if (pcols.size() > 1)
 				b.GroupBy(pcols, GroupedWalkAlias(pcols));
@@ -4765,7 +4814,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 	core0.m_hasTotals = false;
 	core0.m_top = 0;
 
-	const std::shared_ptr<ibSubqueryQueryable> b0 = WrapSelectAsQueryable(core0, params, owner);
+	const std::shared_ptr<ibSubqueryQueryable> b0 = WrapSelectAsQueryable(core0, params, owner, ibSubqueryReader::ByPlace);
 
 	b.From(b0);   // the branch is owned by the builder too, and travels on to the result it stamps
 	b.Allowed(ast.m_allowed);   // the flag reaches every read of this statement, the stack included
@@ -4815,7 +4864,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 			for (size_t i = 0; i < branch.m_projections.size(); ++i)
 				branch.m_projections[i].m_alias = outSchema[i].m_name;
 
-		const std::shared_ptr<ibSubqueryQueryable> bn = WrapSelectAsQueryable(branch, params, owner);
+		const std::shared_ptr<ibSubqueryQueryable> bn = WrapSelectAsQueryable(branch, params, owner, ibSubqueryReader::ByPlace);
 		branchNumber++;
 
 		size_t width = 0;
@@ -4938,7 +4987,7 @@ private:
 
 std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& sel,
                                                 const std::map<ibString, ibValue>& params,
-                                                ibSubqueryOwner& owner)
+                                                ibSubqueryOwner& owner, ibSubqueryReader reader)
 {
 	// ⭐⭐ A JOIN IS NO LONGER REFUSED HERE EITHER, and the CTE road's own note says why it never
 	// should have been: the refusal was about the DOOR and not about the query. This road opened its
@@ -5000,7 +5049,7 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 	std::vector<ibQueryColumnSelect> overRow;
 	const ibQuerySelectPtr spelled = WithStarsSpelled(sel, innerSources);
 	const ibQuerySelect& listed = spelled ? *spelled : sel;
-	const ibQuerySelectPtr carried = WithSeniorMomentsCarried(listed, innerSources);
+	const ibQuerySelectPtr carried = reader == ibSubqueryReader::ByName ? WithSeniorMomentsCarried(listed, innerSources) : nullptr;
 	const ibQuerySelect& read = carried ? *carried : listed;
 	PopulateBuilder(read, params, innerSources, inner, innerSchema, /*asSubquery*/true, innerSourceConditions, &overRow);
 	StampDeclaredRoles(read, innerSchema);   // what the select says its fields are, published with them
@@ -6449,6 +6498,57 @@ ibDataQueryResult ibQueryLowering::ExecuteImpl(const ibQuerySelect& astIn,
 // ibQueryLowering::ExecuteTotals — hierarchical subtotals (TOTALS … BY …)
 //////////////////////////////////////////////////////////////////////
 
+// Does an expression of the totals read the output `name` of the statement one level down — `S`, `q_rows.S`?
+static bool ReadsOutput(const ibQueryAstExpr& e, const ibString& name)
+{
+	if (e.m_kind == ibQueryAstExprKind::Column && !e.m_arg && !e.m_path.empty() && e.m_path.size() <= 2
+	    && e.m_path.back().IsSameAs(name, false))
+		return true;
+	bool reads = false;
+	ibQueryForEachOperand(e, [&reads, &name](const ibQueryAstExprPtr& child) {
+		if (!reads && child && ReadsOutput(*child, name)) reads = true;
+	});
+	return reads;
+}
+
+// ⭐ WHAT A TOTALS LEVEL'S FIELD FIXES BESIDE IT — the outputs of the statement one level down (WithSelectOneLevelDown)
+// whose expression walks on from the field's own, or names it again: `Д.Recorder.Date AS DocDate` beside `Д.Recorder AS
+// Recorder`. A walk is fixed by what it walks from (the GROUP BY completion's rule), so every record of the field's group
+// holds the same, and its heading holds it too (ibTotalLevel::m_carried, #903). A figure the totals fold is the
+// heading's own, and is not carried. `field` is the level's field as the totals read it — `q_rows.Recorder`.
+static std::vector<std::shared_ptr<const ibBackendQueryColumn>> CarriedBy(const ibQuerySelect& ast,
+	const std::vector<ibSourceBinding>& sources, const ibQueryAstExpr& field)
+{
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> carried;
+	// (A union's other branches put what they like under the first one's names: a walk in the first fixes nothing there.)
+	const std::shared_ptr<ibQuerySelect>& inner = ast.m_from.m_subquery;
+	if (inner == nullptr || !inner->m_unions.empty() || field.m_kind != ibQueryAstExprKind::Column || field.m_arg
+	    || field.m_path.size() != 2)
+		return carried;
+	const auto readsAPath = [](const ibQueryProjection& p) {
+		return !p.m_star && p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Column && !p.m_expr->m_arg;
+	};
+	const auto key = std::find_if(inner->m_projections.begin(), inner->m_projections.end(),
+		[&](const ibQueryProjection& p) { return readsAPath(p) && p.m_alias.IsSameAs(field.m_path.back(), false); });
+	if (key == inner->m_projections.end())
+		return carried;
+	const std::vector<ibString>& from = key->m_expr->m_path;
+	for (const ibQueryProjection& p : inner->m_projections) {
+		if (&p == &*key || !readsAPath(p) || p.m_expr->m_path.size() < from.size()
+		    || !std::equal(from.begin(), from.end(), p.m_expr->m_path.begin(),
+		                   [](const ibString& a, const ibString& b) { return a.IsSameAs(b, false); }))
+			continue;
+		if (std::any_of(ast.m_totalsAggregates.begin(), ast.m_totalsAggregates.end(),
+		        [&p](const ibQueryTotalAggregate& a) { return a.m_expr && ReadsOutput(*a.m_expr, p.m_alias); }))
+			continue;
+		const ibQueryAstExprPtr read = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+		read->m_path = { field.m_path.front(), p.m_alias };
+		if (const std::vector<std::shared_ptr<const ibBackendQueryColumn>> path = ResolvePath(sources, *read); path.size() == 1)
+			carried.push_back(path.front());
+	}
+	return carried;
+}
+
 ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
                                                  const std::map<ibString, ibValue>& params,
                                                  std::vector<ibQueryOutputColumn>& outSchema,
@@ -6822,6 +6922,12 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 			}
 			// This level's key joins the detail read's sort — by its PATH when it was reached through
 			// one, so the sort goes down the same join the projection did.
+			// …AND WHAT IT FIXES BESIDE IT, carried into its heading (CarriedBy). A folder or a period stands for many
+			// values and fixes none of what a walk from one reaches.
+			if (pathCols.size() == 1 && dim == ibDimensionKind::Elements && periods == nullptr)
+				for (const std::shared_ptr<const ibBackendQueryColumn>& carried : CarriedBy(ast, sources, *dimExpr))
+					if (std::find(level.m_carried.begin(), level.m_carried.end(), carried) == level.m_carried.end())
+						level.m_carried.push_back(carried);
 			if (pathCols.size() > 1)
 				levelOrder.push_back(LevelSort{ pathCols, nullptr, ibString() });
 			else if (oc.m_byAlias && !oc.m_name.IsEmpty())
@@ -6830,6 +6936,13 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 				levelOrder.push_back(LevelSort{ {}, oc.m_col, ibString() });
 			outSchema.push_back(oc);
 		}
+
+		// (A field of the level itself is its key, not something it carries.)
+		level.m_carried.erase(std::remove_if(level.m_carried.begin(), level.m_carried.end(),
+			[&level](const std::shared_ptr<const ibBackendQueryColumn>& carried) {
+				return std::any_of(level.m_fields.begin(), level.m_fields.end(),
+					[&carried](const ibTotalField& field) { return field.m_col == carried; });
+			}), level.m_carried.end());
 
 		// ⭐ WHICH SLOTS THE LEVELS HAVE CLAIMED. The fold writes a level's KEY into the slot of the
 		// column it groups by, so that slot is answered for before any aggregate runs — see where

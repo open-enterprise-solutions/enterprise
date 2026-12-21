@@ -176,8 +176,8 @@ const ibTempTableDialect* ibDatabaseLayerPostgres::GetTempTableDialect() const
 	return &TempDialect();
 }
 
-// ⭐⭐ PostgreSQL HAS NO MAX / MIN OVER `uuid`, and a reference key is exactly that here — so a fold
-// over references cannot run until these exist. Four statements, created with the database.
+// ⭐⭐ PostgreSQL HAS NO MAX / MIN OVER `uuid` NOR OVER `bytea`, and a reference key is the second here, a guid the
+// first — so a fold over references cannot run until these exist. Four statements a type, created with the database.
 //
 // They live HERE, with the vendor whose gap they fill: this was the last engine-specific DDL written
 // out anywhere in `metaCollection`, where nothing else knows one dialect from another.
@@ -196,10 +196,18 @@ bool ibDatabaseLayerPostgres::CreateMissingRoutines()
 	// failure by THROWING — that is the only signal worth reading here. (This used to test the return
 	// against DATABASE_LAYER_QUERY_RESULT_ERROR, which is 0, and passed only because this driver
 	// reported a hardcoded 1 for every statement.)
-	RunStatement(ibT("CREATE OR REPLACE FUNCTION max_uuid(uuid, uuid) RETURNS uuid AS $$ BEGIN IF $2 IS NULL OR $1 < $2 THEN RETURN $2; END IF; RETURN $1; END; $$ LANGUAGE plpgsql;"));
-	RunStatement(ibT("CREATE OR REPLACE AGGREGATE max(uuid) (sfunc = max_uuid, stype = uuid, combinefunc = max_uuid, parallel = safe, sortop = operator ( > ));"));
-	RunStatement(ibT("CREATE OR REPLACE FUNCTION min_uuid(uuid, uuid) RETURNS uuid AS $$ BEGIN IF $2 IS NULL OR $1 > $2 THEN RETURN $2; END IF; RETURN $1; END; $$ LANGUAGE plpgsql;"));
-	RunStatement(ibT("CREATE OR REPLACE AGGREGATE min(uuid) (sfunc = min_uuid, stype = uuid, combinefunc = min_uuid, parallel = safe, sortop = operator ( < ));"));
+	//
+	// ⭐ A REFERENCE'S KEY IS BYTEA (m_typeBinaryPattern): the least or greatest of a reference, folded field by field
+	// (dbTableProvider.cpp, FoldsAReference), was refused as "function max(bytea) does not exist" (#868).
+	//
+	// ⚠ STRICT, as the engine's own `max` is: a NULL is passed over, and the first value met is the state. The functions
+	// these replace were not, and with no initial state their first call compared a NULL — every fold answered NULL.
+	for (const ibChar* type : { ibT("uuid"), ibT("bytea") }) {
+		RunStatement(ibString::Format(ibT("CREATE OR REPLACE FUNCTION max_%s(%s, %s) RETURNS %s LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS 'SELECT CASE WHEN $1 < $2 THEN $2 ELSE $1 END';"), type, type, type, type));
+		RunStatement(ibString::Format(ibT("CREATE OR REPLACE AGGREGATE max(%s) (sfunc = max_%s, stype = %s, combinefunc = max_%s, parallel = safe, sortop = operator ( > ));"), type, type, type, type));
+		RunStatement(ibString::Format(ibT("CREATE OR REPLACE FUNCTION min_%s(%s, %s) RETURNS %s LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS 'SELECT CASE WHEN $1 > $2 THEN $2 ELSE $1 END';"), type, type, type, type));
+		RunStatement(ibString::Format(ibT("CREATE OR REPLACE AGGREGATE min(%s) (sfunc = min_%s, stype = %s, combinefunc = min_%s, parallel = safe, sortop = operator ( < ));"), type, type, type, type));
+	}
 	return true;
 }
 

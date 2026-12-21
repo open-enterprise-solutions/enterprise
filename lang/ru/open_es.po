@@ -6862,6 +6862,11 @@ msgstr "ключ указывает '%s', который не является �
 msgid "the key of '%s' holds no '%s'; it is made of: %s"
 msgstr "в ключе '%s' нет '%s'; ключ состоит из: %s"
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:2121
+#, c-format
+msgid "LIKE compares a string, and '%s' holds no string among its types"
+msgstr "LIKE сравнивает строку, а среди типов '%s' строки нет"
+
 #: src/engine/backend/metaCollection/partial/commonObject.cpp:1589
 #, c-format
 msgid "a record key of '%s' is said by a Structure, dimension to value"
@@ -6887,6 +6892,21 @@ msgstr "FindByAttribute: '%s' не иерархический - родителя
 msgid "FindByAttribute: '%s' has no list owner - there is no owner to look by"
 msgstr "FindByAttribute: у '%s' нет владельца - искать в пределах владельца нельзя"
 
+#: src/engine/backend/query/lowering/queryLowering.cpp:2405
+#, c-format
+msgid "parameter '&%s' stands as a condition and is not set: give it True or False"
+msgstr "параметр '&%s' стоит как условие и не задан: передайте ему True или False"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:2407
+#, c-format
+msgid "parameter '&%s' stands as a condition and holds %s: give it True or False"
+msgstr "параметр '&%s' стоит как условие и содержит %s: передайте ему True или False"
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:3834
+#, c-format
+msgid "%s(%s) - a field that holds a reference among other types has no one order to fold it by; fold a field of one type, or group by it"
+msgstr "%s(%s) - у поля, где ссылка стоит среди других типов, нет единого порядка для свёртки; сворачивайте поле одного типа или группируйте по нему"
+
 #: src/engine/backend/system/value/valueDynamicList.cpp:833
 #, c-format
 msgid "The list has no parameter '%s': it reads no query of its own, or its query names none"
@@ -6906,6 +6926,10 @@ msgstr "Строка не входит в эти строки"
 #: src/engine/backend/tabularModel.cpp:359
 msgid "Expected a row or an index"
 msgstr "Ожидается строка или индекс"
+
+#: src/engine/core/query/queryParser.cpp:854
+msgid "a join nested in another is read as a row of joins under an INNER JOIN whose ON reads none of the nested tables but the first, or under a LEFT JOIN whose nested joins are LEFT and each compares a field of a table before it; any other nesting is written as a nested query: JOIN (SELECT ... FROM B ... JOIN C ON ...) AS X ON ..."
+msgstr "соединение, вложенное в другое, читается как ряд соединений под INNER JOIN, чьё ON не читает вложенных таблиц, кроме первой, или под LEFT JOIN, чьи вложенные соединения - LEFT и каждое сравнивает поле таблицы перед ним; любое другое вложение пишется вложенным запросом: JOIN (SELECT ... FROM B ... JOIN C ON ...) AS X ON ..."
 
 #: src/engine/backend/metaCollection/partial/sequenceMetadata.cpp:181
 #: src/engine/frmclient/win/dlgs/settings/savedSettings.cpp:57

@@ -279,6 +279,58 @@ TEST(QueryL4Parser, JoinInnerAndLeft)
 	EXPECT_EQ(sel->m_joins[1].m_kind, ibQueryJoinKindAst::Left);
 }
 
+// A join may hold joins of its own, their ON first and its own last, as the standard writes a joined table on the right
+// of a join. Where the row of joins means the same, the group is laid in it after its first table; where it would not,
+// the text is refused in words that say how to write it (#779).
+TEST(QueryL4Parser, AJoinHoldingJoinsIsReadAsTheRowItMeans)
+{
+	auto inner = Parse(wxT("SELECT A.Item FROM InformationRegister.Analogues AS A "
+	                       "INNER JOIN Catalog.Products AS B "
+	                       "LEFT JOIN InformationRegister.Prices AS C ON B.Ref = C.Item "
+	                       "ON A.Item = B.Ref"));
+	ASSERT_EQ(inner->m_joins.size(), 2u);
+	EXPECT_EQ(inner->m_joins[0].m_kind, ibQueryJoinKindAst::Inner);
+	EXPECT_EQ(inner->m_joins[0].m_source.m_alias, wxT("B"));
+	ASSERT_TRUE(inner->m_joins[0].m_on != nullptr);
+	EXPECT_EQ(inner->m_joins[0].m_on->m_lhs->m_path.front(), wxT("A"));
+	EXPECT_EQ(inner->m_joins[1].m_kind, ibQueryJoinKindAst::Left);
+	EXPECT_EQ(inner->m_joins[1].m_source.m_alias, wxT("C"));
+	ASSERT_TRUE(inner->m_joins[1].m_on != nullptr);
+	EXPECT_EQ(inner->m_joins[1].m_on->m_lhs->m_path.front(), wxT("B"));
+
+	// Under a LEFT join, a nested LEFT join whose ON compares a field of a table before it goes empty with B.
+	auto left = Parse(wxT("SELECT A.Item FROM InformationRegister.Analogues AS A "
+	                      "LEFT JOIN Catalog.Products AS B "
+	                      "LEFT JOIN InformationRegister.Prices AS C ON B.Ref = C.Item AND C.Active "
+	                      "LEFT JOIN Catalog.Units AS D ON C.Unit = D.Ref "
+	                      "ON A.Item = B.Ref "
+	                      "WHERE A.Item <> &Item"));
+	ASSERT_EQ(left->m_joins.size(), 3u);
+	EXPECT_EQ(left->m_joins[0].m_source.m_alias, wxT("B"));
+	EXPECT_EQ(left->m_joins[1].m_source.m_alias, wxT("C"));
+	EXPECT_EQ(left->m_joins[2].m_source.m_alias, wxT("D"));
+	EXPECT_TRUE(left->m_where != nullptr);
+
+	const auto refused = [](const wxChar* text) {
+		try {
+			Parse(text);
+			return false;
+		}
+		catch (const ibQueryRefusal& err) {
+			return err.GetErrorDescription().Contains(wxT("nested query"));
+		}
+	};
+	EXPECT_TRUE(refused(wxT("SELECT A.Item FROM InformationRegister.Analogues AS A LEFT JOIN Catalog.Products AS B "
+		"INNER JOIN InformationRegister.Prices AS C ON B.Ref = C.Item ON A.Item = B.Ref")))
+		<< "an INNER join under a LEFT one drops a B the row could not";
+	EXPECT_TRUE(refused(wxT("SELECT A.Item FROM InformationRegister.Analogues AS A LEFT JOIN Catalog.Products AS B "
+		"LEFT JOIN InformationRegister.Prices AS C ON C.Active ON A.Item = B.Ref")))
+		<< "an ON that reads no table before it keeps C where B is empty";
+	EXPECT_TRUE(refused(wxT("SELECT A.Item FROM InformationRegister.Analogues AS A INNER JOIN Catalog.Products AS B "
+		"LEFT JOIN InformationRegister.Prices AS C ON B.Ref = C.Item ON A.Item = C.Item")))
+		<< "the outer ON reads a nested table the row has not joined yet";
+}
+
 TEST(QueryL4Parser, TotalsByDimensions)
 {
 	// TOTALS <aggregates> BY <dimension levels> — hierarchical subtotals.

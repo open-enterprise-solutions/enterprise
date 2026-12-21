@@ -112,7 +112,7 @@ TEST(DbCapabilities, TheBarrierAnswerDiffersByDriver) {
 
 TEST(DbCapabilities, NothingIsMissingOnSqlite) {
     // The vendor-routine hook defaults to "nothing to create", which is what lets the caller stop
-    // branching on the engine: only PostgreSQL overrides it (MAX/MIN over uuid).
+    // branching on the engine: only PostgreSQL overrides it (MAX/MIN over bytea and uuid).
     ibDatabaseLayerSQLite db;
     EXPECT_TRUE(db.CreateMissingRoutines());
 }

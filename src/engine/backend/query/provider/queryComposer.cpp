@@ -1216,7 +1216,8 @@ ibDataQuerySpec ComposedOver(const ibDataQuerySpec& spec, std::shared_ptr<ibMemo
 ibQueryRamTable MaterialiseLeafToRam(const std::shared_ptr<const ibBackendQueryable>& leaf, ibDatabaseConnectionHolder* holder,
                                      const std::vector<ibQueryCondition>& conds,
                                      const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cols,
-                                     const std::vector<ibValue>* keys = nullptr)
+                                     const std::vector<ibValue>* keys = nullptr,
+                                     const std::vector<ibNamedQuery>& declared = {})
 {
 	ibQueryRamTable t;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : cols)
@@ -1234,6 +1235,13 @@ ibQueryRamTable MaterialiseLeafToRam(const std::shared_ptr<const ibBackendQuerya
 
 	ibDataQueryBuilder q(holder);
 	q.From(src);
+	// ⭐ A LEAF THAT IS A NAME ITS STATEMENT DECLARED IS READ WITH THE DECLARATION. Read on its own, `FROM q_sub0` reached
+	// the server with no `WITH q_sub0 AS (…)` before it, and the engine answered "Table unknown Q_SUB0": a nested query
+	// joined to one the server cannot read — over a register's slice — read here, apart, both (#908). Only the one it
+	// names: an engine refuses a declaration nothing reads.
+	for (const ibNamedQuery& named : declared)
+		if (named.m_inner != nullptr && named.m_name.IsSameAs(src->GetQueryTableName(), false))
+			q.With(named.m_name, *named.m_inner);
 	for (const ibQueryCondition& c : conds) {
 		ibQueryCondition rc = c;
 		rc.m_col = readCol(c.m_col);
@@ -1653,8 +1661,11 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		for (const std::shared_ptr<const ibBackendQueryColumn>& key : source->GetPrimaryKeyColumns())
 			if (key != nullptr && std::find(cols.begin(), cols.end(), key) == cols.end())
 				cols.push_back(key);
-		rows[s] = MaterialiseLeafToRam(source, from, own[s], cols);
+		rows[s] = MaterialiseLeafToRam(source, from, own[s], cols, nullptr, spec.m_with);
 	}
+	// …and the statement over the copies declares nothing: what it reads is the copies, and each declaration went with the
+	// read of the leaf it named (above).
+	spec.m_with.clear();
 
 	// ⭐ A QUESTION PUT TO A VALUE — PRESENTATION, VALUETYPE, a CAST — HAS NO SQL, so a condition that asks it of ONE
 	// source's fields is answered over that source's rows before they are copied, where the values are; a statement
@@ -2940,7 +2951,7 @@ public:
 			const ibTotalLevel& level = m_levels[li];
 			if (level.m_fields.empty())
 				break;   // the detail level — handled below, where the row axis ends
-			cur = Child(cur, m_rowKeys[li], level, section.DepthOf(li), /*across*/false);
+			cur = Child(cur, row, m_rowKeys[li], level, section.DepthOf(li), /*across*/false);
 			FeedNode(cur);
 
 
@@ -3212,7 +3223,7 @@ private:
 				}
 				break;
 			}
-			cur = Child(cur, m_rowKeys[li], level, section.DepthOf(li), /*across*/ li == section.m_across);
+			cur = Child(cur, row, m_rowKeys[li], level, section.DepthOf(li), /*across*/ li == section.m_across);
 			FeedNode(cur);
 		}
 	}
@@ -3267,8 +3278,10 @@ private:
 	}
 
 	// `key` is the row's, read once for every heading it opens (Feed) — so it is copied only into a map
-	// that gains a child, which happens once per GROUP rather than once per row.
-	std::size_t Child(std::size_t parent, const ibLevelKey& key, const ibTotalLevel& level, int childLevel, bool across)
+	// that gains a child, which happens once per GROUP rather than once per row. `row` is the one that opens it, and
+	// what the level carries is read off it there (ibTotalLevel::m_carried) — once per group too.
+	std::size_t Child(std::size_t parent, const ibQueryRow& row, const ibLevelKey& key, const ibTotalLevel& level,
+	                  int childLevel, bool across)
 	{
 		if (!across && m_pool[parent].m_lastKey != nullptr && ibLevelKeyEqual()(*m_pool[parent].m_lastKey, key))
 			return m_pool[parent].m_lastChild;   // the same child as the row before — see FoldNode::m_lastKey
@@ -3302,7 +3315,7 @@ private:
 		// there to inherit at this point — the figures are written at the end, by Finish().
 		// (Room for its own key and its figures is made first, and the copy keeps it — the values are
 		// one vector, and growing it twice more per node was a reallocation each.)
-		child->m_values.reserve(parentNode->m_values.size() + level.m_fields.size() + m_aggs.size());
+		child->m_values.reserve(parentNode->m_values.size() + level.m_fields.size() + level.m_carried.size() + m_aggs.size());
 		child->m_values = parentNode->m_values;
 		// ⭐ …AND WHICH BRANCH IT STANDS IN, inherited exactly as the keys above are. A branch is a
 		// FACT ABOUT THE NODE — "the rows went this way to reach me" — and not a state of whoever is
@@ -3312,6 +3325,9 @@ private:
 		// (Outside a SPLIT there is no branch to inherit, and a new node's is already empty.)
 		if (!parentNode->m_branch.empty())
 			child->m_branch = parentNode->m_branch;
+		// …AND WHAT THE KEY FIXES BESIDE IT, off the row that opens the heading: every row of the group holds the same.
+		for (const std::shared_ptr<const ibBackendQueryColumn>& carried : level.m_carried)
+			child->m_values[carried->GetColumnId()] = row.Get(carried);
 		for (std::size_t i = 0; i < level.m_fields.size() && i < key.size(); ++i)
 			child->m_values[level.m_fields[i].m_col->GetColumnId()] = key[i];
 

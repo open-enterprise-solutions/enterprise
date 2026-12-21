@@ -228,6 +228,12 @@ struct ibTotalBranch
 struct ibTotalLevel
 {
 	std::vector<ibTotalField> m_fields;
+	// ⭐ …AND WHAT ITS KEY FIXES BESIDE IT — the outputs a walk from the key reaches, `Recorder.Date` beside `Recorder`,
+	// the same in every record of the group. A heading holds them as it holds its key, read off the row that opens it: it
+	// held NULL there, and a report that recalculates a document's amounts on the document's heading, from its date and
+	// its currency, skipped every document (#903). NOT FIELDS — the level is not grouped, named or unfolded by them, and
+	// HeadCol / IsSingleField do not see them; a server's fold groups by them beside the key, which fixes the same groups.
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_carried;
 	ibTotalsAxis              m_axis = ibTotalsAxis::Rows;
 	// WHICH BRANCH THIS LEVEL BELONGS TO — null = the common ladder, which is every level of every
 	// report written before there were branches.

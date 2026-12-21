@@ -37,6 +37,7 @@
 #include "backend/query/queryable.h"
 #include "backend/query/queryColumn.h"
 #include "backend/query/columnLayout.h"       // ColumnFieldNames — the metadata column's physical field spelling
+#include "backend/query/queryException.h"     // ibBackendQueryException — a LIKE with no string to compare
 #include "backend/query/provider/database/columnCodec.h" // ibColumnCodec — a cell written and read back as the codec spreads it
 #include "backend/databaseLayer/databaseQueryBuilder.h"   // ibScan / ibFunc — a statement written by hand (the codec test)
 #include "backend/query/queryLowering.h"      // ibQueryLowering::LowerLambdaPredicate (L4-2 lowering)
@@ -752,4 +753,62 @@ TEST_F(ComputedServerFix, Equal_AnEmptyValueIsTheSpellingItIsWritten)
 	ASSERT_FALSE(undefined.IsEmpty());
 	EXPECT_EQ(ReferenceSetFix::CountOf(undefined, wxT("_TYPE")), 1) << undefined;
 	EXPECT_EQ(ReferenceSetFix::CountOf(undefined, wxT("_RRRef")), 0) << undefined;
+}
+
+// ⭐ LIKE OVER A COLUMN OF SEVERAL TYPES COMPARES ITS STRING, in a row whose tag says it holds one (#869). It compared
+// the layout's first field — a characteristic's value is a Boolean before it is a string — and Firebird refused every
+// pattern not in Latin letters. A column of several types none of which is a string is refused in words.
+TEST_F(ComputedServerFix, Like_AColumnOfSeveralTypesComparesItsString)
+{
+	if (!ready) return;
+	ReferenceSetFix f;
+	ASSERT_TRUE(f.Ready());
+
+	const auto likeOf = [&f](const std::shared_ptr<const ibBackendQueryColumn>& column, const ibValue& pattern) {
+		const auto table = std::make_shared<MetaPhysicalQ>(wxT("T"), 352, &f.cfg);
+		table->AddCol(column);
+		ibQueryCondition like;
+		like.m_col   = column;
+		like.m_op    = ibQueryFilterOp::Like;
+		like.m_value = pattern;
+		const ibQueryExprPtr predicate = ibDbTableProvider::BuildPredicateIR(table, ibQueryPredicate::Leaf(like));
+		if (!predicate) return ibString();
+		ibDatabaseQueryBuilder q;
+		q.From(wxT("T")).Where(predicate);
+		return ibQueryRenderer(ibDatabaseLayerSQLite::Dialect()).Render(q.Build()).m_sql;
+	};
+	const auto fieldOf = [](const ibBackendQueryColumn& column, ibColumnRole role) {
+		for (const ibColumnSlot& slot : DescribeColumnLayout(column))
+			if (slot.m_role == role)
+				return slot.m_name;
+		return ibString();
+	};
+
+	ibTypeDescription several(g_valueBooleanCLSID);
+	several.AppendMetaType(g_valueNumberCLSID);
+	several.AppendMetaType(g_valueStringCLSID);
+	const auto value = std::make_shared<TypedCol>(wxT("value"), 350, several);
+	const ibString sql = likeOf(value, ibValue(ibString(wxT("Пар%"))));
+	ASSERT_FALSE(sql.IsEmpty());
+	EXPECT_EQ(ReferenceSetFix::CountOf(sql, fieldOf(*value, ibColumnRole::String)), 1) << sql;
+	EXPECT_EQ(ReferenceSetFix::CountOf(sql, fieldOf(*value, ibColumnRole::Boolean)), 0) << sql;
+	EXPECT_EQ(ReferenceSetFix::CountOf(sql, fieldOf(*value, ibColumnRole::Discriminator) + wxT(" = ")), 1) << "the row holds a string";
+
+	ibTypeDescription noText(g_valueBooleanCLSID);
+	noText.AppendMetaType(g_valueNumberCLSID);
+	const auto figure = std::make_shared<TypedCol>(wxT("figure"), 351, noText);
+	EXPECT_THROW(likeOf(figure, ibValue(ibString(wxT("1%")))), ibBackendQueryException);
+
+	// …and so is one of several references, which is ONE kind: its pattern was read as a reference instead ("is neither
+	// a reference nor a GUID" — an account dimension's value, run on the demo base 2026-12-21).
+	ibTypeDescription references(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType())));
+	references.AppendMetaType(reference_to_clsid(f.units->GetAppMetaId(), clsid_metaclass(f.units->GetClassType())));
+	const auto analytics = std::make_shared<TypedCol>(wxT("analytics"), 353, references);
+	EXPECT_THROW(likeOf(analytics, ibValue(ibString(wxT("а%")))), ibBackendQueryException);
+
+	// A column of one type, a string, is its one field, as it always was.
+	const auto name = std::make_shared<TypedCol>(wxT("name"), 354, ibTypeDescription(g_valueStringCLSID));
+	const ibString named = likeOf(name, ibValue(ibString(wxT("Пар%"))));
+	EXPECT_EQ(ReferenceSetFix::CountOf(named, fieldOf(*name, ibColumnRole::String)), 1) << named;
+	EXPECT_EQ(ReferenceSetFix::CountOf(named, wxT(" = ")), 0) << "no tag to ask: " << named;
 }

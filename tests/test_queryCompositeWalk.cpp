@@ -245,11 +245,12 @@ struct QueryCompositeWalk : ::testing::Test {
 	}
 
 	// One receipt line of the recorder, settling `doc`.
-	void Settle(const ibValue& recorder, int line, const ibValue& doc, int amount, const ibString& who = wxT("Acme")) {
+	void Settle(const ibValue& recorder, int line, const ibValue& doc, int amount, const ibString& who = wxT("Acme"),
+	            const ibDateTime& period = ibDateTime(2026, 3, 10)) {
 		ibDataQueryBuilder q;
 		q.From(settlements->GetQueryable());
 		q.SetValue(settlements->GetRegisterActive()->GetQueryColumn(), ibValue(true));
-		q.SetValue(settlements->GetRegisterPeriod()->GetQueryColumn(), ibValue(ibDateTime(2026, 3, 10)));
+		q.SetValue(settlements->GetRegisterPeriod()->GetQueryColumn(), ibValue(period));
 		q.SetValue(settlements->GetRegisterRecorder()->GetQueryColumn(), recorder);
 		q.SetValue(settlements->GetRegisterLineNumber()->GetQueryColumn(), ibValue(ibNumber(line)));
 		q.SetValue(settlements->GetRegisterRecordType()->GetQueryColumn(),
@@ -438,8 +439,10 @@ struct QueryCompositeWalk : ::testing::Test {
 	// s = New Query(text).Execute().Select(); while (s.Next()) { s.Key }.
 	std::vector<ibString> Keys(const ibString& text) const { return Column(text, wxT("Key")); }
 
+	// …walked as `kind` says — Select(QueryResultIteration.ByGroups) reads a TOTALS result's overall row first.
 	std::vector<ibString> Column(const ibString& text, const ibString& column,
-	                             const std::map<ibString, ibValue>& parameters = {}) const {
+	                             const std::map<ibString, ibValue>& parameters = {},
+	                             ibSelectKind kind = ibSelectKind::ibSelectKind_Direct) const {
 		std::vector<ibString> keys;
 		// A query resolves its sources in the application it runs on behalf of.
 		const ibSourceMetaDataScope application(cfg.get());
@@ -460,7 +463,10 @@ struct QueryCompositeWalk : ::testing::Test {
 			return keys;
 		}
 		ibValue selection;
-		EXPECT_TRUE(rows->CallAsFunc(rows->FindMethod(wxT("Select")), selection, nullptr, 0));
+		ibValue by = ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(kind);
+		ibValue* walk[] = { &by };
+		EXPECT_TRUE(rows->CallAsFunc(rows->FindMethod(wxT("Select")), selection,
+			kind == ibSelectKind::ibSelectKind_Direct ? nullptr : walk, kind == ibSelectKind::ibSelectKind_Direct ? 0 : 1));
 		ibValueQuerySelect* cursor = nullptr;
 		if (!selection.ConvertToValue(cursor) || cursor == nullptr) {
 			ADD_FAILURE() << "Select answered no QuerySelect";
@@ -518,6 +524,17 @@ TEST_F(QueryCompositeWalk, FilterByTheNumberOfACompositeReference)
 		Keys(wxT("SELECT T.Key FROM InformationRegister.Payments AS T WHERE T.Doc.Number = \"A-1\"")));
 }
 
+// …and by the type of a reference reached through it: each kind's leaf is asked its own tag. It left as a raw
+// std::logic_error, "unknown exception" to the script (#366).
+TEST_F(QueryCompositeWalk, FilterByTheTypeOfAReferenceReachedThroughACompositeOne)
+{
+	Fill();
+	EXPECT_EQ(std::vector<ibString>{ wxT("invoice") },
+		Keys(wxT("SELECT T.Key FROM InformationRegister.Payments AS T WHERE T.Doc.Ref REFS Document.Invoice")));
+	EXPECT_EQ(std::vector<ibString>{ wxT("receipt") },
+		Keys(wxT("SELECT T.Key FROM InformationRegister.Payments AS T WHERE T.Doc.Ref NOT REFS Document.Invoice")));
+}
+
 TEST_F(QueryCompositeWalk, SelectTheDateOfACompositeReference)
 {
 	Fill();
@@ -537,6 +554,23 @@ TEST_F(QueryCompositeWalk, SelectTheDateOfACompositeReferenceOverAJoin)
 	EXPECT_NE(alone[0], alone[1]) << "the two documents' dates differ";
 	EXPECT_EQ(alone, Column(wxT("SELECT T.Key AS Key, T.Doc.Date AS D FROM InformationRegister.Payments AS T ")
 		wxT("LEFT JOIN InformationRegister.Payments AS U ON T.Key = U.Key ORDER BY T.Key"), wxT("D")));
+}
+
+// …and grouped by, filtered by and asked its type over the join, as over the one table: the walk stays a walk and the
+// join is read as the composite it is. Each was refused as "must be a single-target reference" (#366).
+TEST_F(QueryCompositeWalk, GroupAndFilterByAFieldOfACompositeReferenceOverAJoin)
+{
+	Fill();
+	const ibString joined = wxT(" FROM InformationRegister.Payments AS T ")
+		wxT("LEFT JOIN InformationRegister.Payments AS U ON T.Key = U.Key");
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("B-1") }),
+		Column(wxT("SELECT T.Doc.Number AS N, COUNT(*) AS C") + joined + wxT(" GROUP BY T.Doc.Number ORDER BY N"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("B-1") }),
+		Column(wxT("SELECT T.Doc AS D, T.Doc.Number AS N, COUNT(*) AS C") + joined + wxT(" GROUP BY T.Doc ORDER BY N"), wxT("N")));
+	EXPECT_EQ(std::vector<ibString>{ wxT("invoice") },
+		Keys(wxT("SELECT T.Key AS Key") + joined + wxT(" WHERE T.Doc.Number = \"A-1\"")));
+	EXPECT_EQ(std::vector<ibString>{ wxT("receipt") },
+		Keys(wxT("SELECT T.Key AS Key") + joined + wxT(" WHERE T.Doc.Ref REFS Document.Receipt")));
 }
 
 // ⭐ A NESTED SOURCE IS THE SERVER'S, on one of two roads — never read into memory and handed over. Every composition
@@ -572,6 +606,18 @@ TEST_F(QueryCompositeWalk, ANestedSourceIsDeclaredToTheServer)
 	EXPECT_TRUE(std::any_of(sent.m_texts.begin(), sent.m_texts.end(),
 		[](const ibString& text) { return text.Contains(wxT("WITH ")); }))
 		<< "the nested query went to the server as WITH, inside the reader's statement\n" << sent;
+}
+
+// …and joined to a nested query over a register's slice, which the server cannot read: the two are read apart and
+// joined here, and the declared one is read with its declaration. Read alone it went as `SELECT * FROM q_sub0` with no
+// `WITH` before it, and the engine answered "Table unknown Q_SUB0" (#908).
+TEST_F(QueryCompositeWalk, ADeclaredNestedSourceJoinedToANestedSliceIsReadWithItsDeclaration)
+{
+	Fill(ibPeriodicity::eWithinDay);
+	EXPECT_EQ(std::vector<ibString>{ wxT("invoice") }, Keys(
+		wxT("SELECT T.K AS Key FROM (SELECT TOP 5 I.Ref AS X FROM Document.Invoice AS I) AS A ")
+		wxT("LEFT JOIN (SELECT S.Doc AS D, S.Key AS K FROM InformationRegister.Payments.SliceLast() AS S) AS T ")
+		wxT("ON A.X = T.D")));
 }
 
 // The same walk over a register's VIRTUAL table: rows the engine computes rather than reads.
@@ -746,6 +792,53 @@ TEST_F(QueryCompositeWalk, AGroupedQueryOrdersByTheDateOfItsReferenceKey)
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-2") }), Column(query, wxT("N"), Interval()));
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-2"), wxT("A-1") }),
 		Column(query + wxT(" DESC"), wxT("N"), Interval()));
+}
+
+// ⭐ A READER BY PLACE IS HANDED THE OUTPUTS IT WROTE (#871). A select that takes the recorder of turnovers by recorder
+// and leaves the period carries the period along, for a reader by name; a union's branch handed it counted one column
+// more than it wrote, the second branch's columns were not named by the first's, and its every resource came back
+// Null. `IN (SELECT S.Recorder …)` was refused as a select of two columns.
+TEST_F(QueryCompositeWalk, AUnionAndAnInReadTurnoversByRecorderAsWritten)
+{
+	FillSettlements();
+	std::vector<ibString> amounts = Column(
+		wxT("SELECT T.Recorder AS R, T.AmountReceipt AS V FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS T ")
+		wxT("UNION ALL SELECT T.Recorder, T.AmountTurnover FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS T"),
+		wxT("V"), Interval());
+	std::sort(amounts.begin(), amounts.end());
+	EXPECT_EQ((std::vector<ibString>{ wxT("10"), wxT("10"), wxT("5"), wxT("5"), wxT("7"), wxT("7") }), amounts);
+
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
+		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T WHERE T.Recorder IN ")
+		wxT("(SELECT S.Recorder FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS S WHERE S.AmountReceipt = 7)"),
+		wxT("N"), Interval()));
+}
+
+// ⭐ A TOTAL OF AN OPENING IS THE GROUP'S OPENING, once a key however many rows a join repeats it on (#834) — where the
+// field says it is one. A figure computed over a balance is a figure (a SUM of openings over several moments is no
+// opening), and `ROLE OPENING` says what it is: the receipt's opening, joined to both documents that moved it, is 5.
+TEST_F(QueryCompositeWalk, ATotalOfAFieldSaidToBeAnOpeningIsTakenOnceAKey)
+{
+	BuildSettlements();
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"));
+	const ibValue receipt = NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"));
+	const ibValue later   = NewDocument(docA, ibDateTime(2026, 3, 15), wxT("A-3"));
+	const ibValue latest  = NewDocument(docA, ibDateTime(2026, 3, 16), wxT("A-4"));
+	Settle(invoice, 1, receipt, 5);
+	Settle(later, 1, receipt, 1, wxT("Acme"), ibDateTime(2026, 3, 15));
+	Settle(latest, 1, receipt, 2, wxT("Acme"), ibDateTime(2026, 3, 16));
+	const std::map<ibString, ibValue> interval = {
+		{ wxT("From"), ibValue(ibDateTime(2026, 3, 11)) }, { wxT("To"), ibValue(ibDateTime(2026, 3, 31)) } };
+	const auto overall = [&](const ibString& role) {
+		const std::vector<ibString> read = Column(
+			ibString(wxT("SELECT T.Recorder AS R, T.Doc AS P, SUM(ISNULL(O.AmountBalance, 0)) ")) + role + wxT(" AS B ")
+			wxT("FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS T ")
+			wxT("LEFT JOIN AccumulationRegister.Settlements.Balance(&From) AS O ON T.Doc = O.Doc ")
+			wxT("GROUP BY T.Recorder, T.Doc TOTALS SUM(B) BY OVERALL"), wxT("B"), interval, ibSelectKind::ibSelectKind_ByGroups);
+		return read.empty() ? ibString() : read.front();   // the overall row, first by groups
+	};
+	EXPECT_EQ(ibString(wxT("5")), overall(wxT("ROLE OPENING"))) << "the receipt's opening, once";
+	EXPECT_EQ(ibString(wxT("10")), overall(wxT(""))) << "…and a figure unsaid is added up, a row a document";
 }
 
 // The door's own rule, asked of the door: a sort's walk is grouped by only where it goes on from a key. The query

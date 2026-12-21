@@ -232,6 +232,30 @@ TEST_F(PostgresDialect, BlobBytesAreReturnedIntact)
 	s_db->RunQuery(wxT("DROP TABLE oes_dialect_blob"));
 }
 
+TEST_F(PostgresDialect, TheLeastAndGreatestOfAReferenceKeyAreFolded)
+{
+	// A reference's key is BYTEA here, and PostgreSQL folds no bytea by MIN / MAX of its own: the routines a database
+	// is made with add them (#868), and a NULL among the keys — a row that reached no reference — is passed over, not
+	// taken for the answer. The uuid pair beside them is held to the same.
+	ASSERT_TRUE(s_db->CreateMissingRoutines());
+
+	ibResultSetGuard keys(s_db, s_db->RunQueryWithResults(wxT(
+		"SELECT encode(MIN(v), 'hex'), encode(MAX(v), 'hex') FROM (VALUES (NULL::bytea), ('\\x02'::bytea), ")
+		wxT("('\\x03'::bytea), ('\\x01'::bytea), (NULL::bytea)) AS t(v)")));
+	ASSERT_TRUE(static_cast<bool>(keys));
+	ASSERT_TRUE(keys->Next());
+	EXPECT_EQ(wxT("01"), keys->GetResultString(1));
+	EXPECT_EQ(wxT("03"), keys->GetResultString(2));
+
+	ibResultSetGuard guids(s_db, s_db->RunQueryWithResults(wxT(
+		"SELECT CAST(MIN(v) AS TEXT), CAST(MAX(v) AS TEXT) FROM (VALUES (NULL::uuid), ")
+		wxT("('00000000-0000-0000-0000-000000000002'::uuid), ('00000000-0000-0000-0000-000000000001'::uuid)) AS t(v)")));
+	ASSERT_TRUE(static_cast<bool>(guids));
+	ASSERT_TRUE(guids->Next());
+	EXPECT_EQ(wxT("00000000-0000-0000-0000-000000000001"), guids->GetResultString(1));
+	EXPECT_EQ(wxT("00000000-0000-0000-0000-000000000002"), guids->GetResultString(2));
+}
+
 TEST_F(PostgresDialect, UpsertUpdatesInsteadOfDuplicating)
 {
 	// The register (sys_job) and the shared clock both depend on this: the

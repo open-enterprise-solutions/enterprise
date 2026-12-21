@@ -1070,6 +1070,21 @@ ibString AggregateFnName(ibDataQueryBuilder::AggregateFn fn)
 	return ibT("SUM");
 }
 
+// ⭐ THE LEAST OR THE GREATEST OF A REFERENCE — `MAX(H.Partner)`, a field the same in every record of a group, taken
+// without grouping by it. A figure is folded as one field; a reference is its type and its key, so it is folded FIELD BY
+// FIELD, under the output's name and each role's suffix, and read back as the column it folds (ReadComputedOutputs). Of
+// one kind, the key alone decides: the type beside it is that kind in every row. Folded as a figure it was one field
+// read as a reference, and came back Undefined in every group (#868). A field that holds a reference among other types
+// has no one order its fields could each be folded by — BuildAggregateQuery refuses it.
+bool FoldsAReference(const ibDataQueryBuilder::AggregateItem& a)
+{
+	if ((a.m_fn != ibDataQueryBuilder::AggregateFn::Min && a.m_fn != ibDataQueryBuilder::AggregateFn::Max)
+	    || a.m_expr != nullptr || a.m_col == nullptr)
+		return false;
+	const std::vector<ibClassId>& kinds = a.m_col->GetTypeValueDesc().GetClsidList();
+	return std::any_of(kinds.begin(), kinds.end(), [](const ibClassId& clsid) { return IsReference(clsid); });
+}
+
 // ⭐⭐ WHAT THE FOLD OF THE STATEMENT BEING WRITTEN PUBLISHES, BY NAME — the provider's half of the lowering's aggregate
 // sink (queryLowering.cpp, ibAggregateSink). A condition on the groups reads a fold by the name it is published under
 // (ibQueryColumnExpr::OutputRef), and no engine but SQLite takes an output's name in a HAVING — so there the fold is
@@ -1791,6 +1806,10 @@ void ReadComputedOutputs(ibDataQueryResult& result, const ibDataQuerySpec& spec,
 		else if (ExprAnswersBoolean(spec.m_groupExprs[i]))
 			reads.push_back({ alias, alias, BooleanOutputReader() });
 	}
+	// …and the least or greatest of a reference, folded field by field under its name (FoldsAReference).
+	for (const ibDataQueryBuilder::AggregateItem& a : spec.m_aggregates)
+		if (FoldsAReference(a))
+			reads.push_back({ a.m_alias, a.m_alias, a.m_col });
 	if (!reads.empty())
 		result.SetComputedSpreads(std::move(reads));
 }
@@ -2086,6 +2105,23 @@ ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const i
 		// equality path. A plain reference is one _RRRef field, so this is `_RRRef OP <blob>` — the guid
 		// order the paged anchor cursor needs (and the runtime's ibValue reference order mirrors it).
 		return DecomposeOrdered(c.m_col, queryable->GetMetaData(), c.m_value, op, mainQual);
+	}
+	// ⭐ LIKE COMPARES A STRING — of a column of several types, its string field, in a row whose tag says it holds a
+	// string; a row holding a number or a reference does not match. It compared the layout's first field, the Boolean of
+	// a characteristic's value, and Firebird refused any pattern not in Latin letters (#869). A column of several types
+	// none of which is a string has nothing LIKE could compare, and is refused; a column of one type is its one field, as
+	// it always was. Asked of every column, not only of one of several kinds: a characteristic's value whose types are
+	// all references is one kind, and its pattern was then read as a reference ("is neither a reference nor a GUID").
+	if (op == ibQueryBinOp::Like && !c.m_col->IsRawColumn()) {
+		const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*c.m_col);
+		const auto text = std::find_if(layout.begin(), layout.end(),
+			[](const ibColumnSlot& slot) { return slot.m_role == ibColumnRole::String; });
+		if (text == layout.end())
+			ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibString::Format(
+				_("LIKE compares a string, and '%s' holds no string among its types"), c.m_col->GetName()));
+		if (KindsOf(*c.m_col, layout).size() > 1)
+			return AndFold(ibBinOp(ibQueryBinOp::Eq, ibColQ(mainQual, layout.front().m_name), ibConst(ibValue(ibNumber(ibFieldTypes_String)))),
+			               ibBinOp(op, ibColQ(mainQual, text->m_name), ibConst(c.m_value)));
 	}
 	// RAW column (direct single physical field) OR ordered / inequality / LIKE compare —
 	// the field name derives from the column itself (physical, type), no attribute needed.
@@ -3521,6 +3557,21 @@ public:
 		// (it carries its walk in the same field; PredicateHasPath asks of the pair). It had no case here, and
 		// a read that walked anywhere dropped it: every type passed.
 		case ibQueryPredicateKind::RefType: {
+			// ⭐ …AND THROUGH A REFERENCE OF SEVERAL KINDS each kind's leaf is asked its own tag — `Doc.Contract REFS
+			// Catalog.Contracts`: a row reached one kind, so one test answers and the others are NULL by their join. It
+			// left as the raw std::logic_error below (#366).
+			if (!p->m_path.empty()) {
+				bool sawComposite = false;
+				const std::vector<LeafOccurrence> leaves = LeafOccurrences(p->m_path, sawComposite);
+				if (sawComposite && !leaves.empty()) {
+					ibQueryExprPtr any;
+					for (const LeafOccurrence& at : leaves)
+						any = OrFold(any, TypeTagTest(at.m_col, p->m_refTypeClsid, at.m_alias));
+					if (!any)
+						return AlwaysPredicate(p->m_negated, leaves.front().m_col, leaves.front().m_alias);
+					return p->m_negated ? ibNot(any) : any;
+				}
+			}
 			ibString qual = mainQual;
 			if (!p->m_path.empty()) {
 				ibString a; std::shared_ptr<const ibBackendQueryable> tq;
@@ -3775,6 +3826,26 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 						ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
 							_("a dot-walk GROUP BY / aggregate path did not resolve its reference join"));
 				}
+			}
+			// A reference: each field folded under the output's name and its role (FoldsAReference).
+			if (FoldsAReference(a)) {
+				if (a.m_col->GetTypeValueDesc().GetClsidCount() > 1)
+					ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibString::Format(
+						_("%s(%s) - a field that holds a reference among other types has no one order to fold it by; "
+						  "fold a field of one type, or group by it"), AggregateFnName(a.m_fn), a.m_alias));
+				const ibString sqlAlias = ibSqlAliasOf(a.m_alias);
+				if (!spread.empty()) {   // through several kinds: the leaf's fields merged across them (above)
+					for (const ibRefJoinChain::SpreadField& sf : spread)
+						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { sf.m_expr }, a.m_distinct),
+							sqlAlias + ibFieldSuffix(sf.m_role) });
+				}
+				else {
+					for (const ibColumnSlot& slot : DescribeColumnLayout(*a.m_col))
+						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { qualCol(qual, slot.m_name) }, a.m_distinct),
+							sqlAlias + ibFieldSuffix(slot.m_role) });
+				}
+				projectedAliases.push_back(sqlAlias);
+				continue;
 			}
 			// What is folded is a figure: a composite column gives its number field (FirstSqlFieldOfColumn).
 			std::vector<ibQueryExprPtr> args;
@@ -4169,6 +4240,11 @@ static bool TotalsShapeFoldable(const ibDataQuerySpec& spec, bool rollup)
 		for (const ibDataQueryBuilder::AggregateItem& a : RollupAggregatesOf(spec))
 			if (a.m_balance != ibBalanceRole::None)
 				RollupDecline(ibT("'%s' is a balance, taken at each key's first or last moment"), a.m_alias);
+		// …AND THE LEAST OR GREATEST OF A REFERENCE is its fields folded each (FoldsAReference), which the ladder below
+		// folds as one figure. The result's fold takes it whole.
+		for (const ibDataQueryBuilder::AggregateItem& a : RollupAggregatesOf(spec))
+			if (FoldsAReference(a))
+				RollupDecline(ibT("'%s' is the least or greatest of a reference, folded field by field"), a.m_alias);
 
 		// A HAVING reads the folds the GROUP BY declares, by their names (OutputRef) — and a fold of the TOTALS' own set
 		// publishes none of them: written here it would name a figure this statement does not have.
@@ -4506,6 +4582,11 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 			ibJournalInfo(ibT("query.road"), ibT("SERVER: detail records lowered to the phantom level (%u identity fields)"),
 			              static_cast<unsigned>(levels[i].m_fields.size()));
 		}
+	// ⭐ …AND WHAT A LEVEL'S KEY FIXES BESIDE IT (ibTotalLevel::m_carried) is grouped by in the key's element: the groups
+	// are the same, and the heading reads it back as it reads the key — a field of its element.
+	for (ibTotalLevel& level : levels)
+		for (const std::shared_ptr<const ibBackendQueryColumn>& carried : level.m_carried)
+			level.m_fields.push_back(ibTotalField{ carried, ibDimensionKind::Elements });
 
 	std::vector<LevelPlan>       levelPlans;
 	std::vector<ibQueryProjItem> projection;
@@ -4995,7 +5076,8 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 static std::shared_ptr<const ibBackendQueryColumn> HopToFoldFirst(const ibDataQuerySpec& spec)
 {
 	const std::vector<ibTotalLevel> levels = RollupLevelsOf(spec);
-	if (levels.size() != 1 || levels.front().m_fields.size() != 1)
+	// (A level that carries what its key fixes reads it off the source's rows, which a fold by the hop does not keep.)
+	if (levels.size() != 1 || levels.front().m_fields.size() != 1 || !levels.front().m_carried.empty())
 		return nullptr;
 	const ibTotalField& field = levels.front().m_fields.front();
 	if (field.m_path.size() != 2 || field.m_path.front() == nullptr || field.ByPeriods())

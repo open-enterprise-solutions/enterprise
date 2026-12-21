@@ -1021,6 +1021,54 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
   from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could
   not read it as a date. The column is now given the new type's default in the same statement.
+- **A reference handed to a query and selected is the reference.** `SELECT &Article AS Article` — the fixed article
+  of a UNION's branch in a report — came back empty, and the row had no name; `CAST(&Article AS …)` was needed. A
+  parameter or a `VALUE(…)` that is a reference, an enumeration member or any other object is now answered as it is.
+- **MAX and MIN of a reference are references.** `MAX(H.Partner)` — a field the same in every record of a group, taken
+  without grouping by it — came back Undefined in every group. The reference is folded by its key and read back
+  whole; a field that holds a reference among other types is refused with a sentence, as it has no one order. On
+  PostgreSQL a base is made with the MIN and MAX of a reference's key, which the engine has not, and those of a guid
+  pass over an empty value: they answered nothing in every group.
+- **LIKE over a field of several types compares its string.** `I.Value LIKE &Text` over a characteristic's value
+  compared the value's Boolean, and Firebird refused every pattern not in Latin letters. A record whose value is a
+  string is compared, one holding a number or a reference does not match; a field whose types hold no string is refused
+  with a sentence.
+- **A nested query joined to a nested query over a register's slice is read.** `FROM (SELECT …) AS A LEFT JOIN (SELECT
+  … FROM InformationRegister.Prices.SliceLast(&Date) AS S) AS T` — the current prices or the current owner joined to a
+  list — was refused with "Table unknown Q_SUB0": the left query was read on its own without the declaration its name
+  stood for. It is now read with it.
+- **REFS through a reference of several kinds is answered.** `WHERE T.Doc.Contract REFS Catalog.Contracts`, with `Doc`
+  an invoice or a receipt, failed as an unknown exception; each kind's field is now asked its own type.
+- **A field of a reference of several kinds is grouped and filtered by over a JOIN.** `GROUP BY O.Doc.Number`, `WHERE
+  O.Doc.Number = "A-1"` and `O.Doc.Ref REFS Document.Invoice` in a query that joins another table were refused as "must
+  be a single-target reference", while the same walk was selected; they are read as over the one table.
+- **A join's condition walks through a reference.** `LEFT JOIN Document.Sale AS Other ON A.Ref.Number = Other.Number`
+  — a join on a field of the document a row refers to — was refused, as an ON reads only the tables' own fields. The
+  table it walks from is now read one level down with the field it walks to, and the join compares that.
+- **A parameter standing as a condition says what it lacks.** `WHERE &OnlyActive` with no value given was refused as
+  "unsupported WHERE expression"; it now says the parameter stands as a condition and is not set, or which type it
+  holds instead of True or False.
+- **A join holding joins of its own is read.** `A INNER JOIN B LEFT JOIN C ON B.Ref = C.Item ON A.Item = B.Ref` — the
+  standard's joined table on the right of a join, as queries carried over from other systems write it — was a syntax
+  error at the second JOIN. It reads as the row of joins it means: under an INNER join whose ON reads no nested table
+  but the first, and under a LEFT join whose nested joins are LEFT and each compare a field of a table before them.
+  Any other nesting is refused with the form that says it, a nested query.
+- **A union of turnovers by recorder adds up its second branch.** `SELECT T.Recorder, T.QuantityExpense … Turnovers(, ,
+  Recorder) UNION ALL SELECT T.Recorder, T.QuantityReceipt …` gave Null in every resource of the second branch, and a
+  branch over the register itself was refused as one column more than the first; `IN (SELECT S.Recorder … Turnovers(,
+  , Recorder))` was refused as a select of two columns. The period a select of the recorder carried along for a query
+  over it now goes only where it is read by name.
+- **A heading of TOTALS holds what its key fixes.** `SELECT R.Recorder AS Recorder, R.Recorder.Date AS DocDate … TOTALS
+  SUM(S) BY Recorder` held NULL in `DocDate` on the document's heading, so a report that recalculates a document's
+  amounts there, from its date and its currency, skipped every document. A field that walks on from a level's key holds
+  its value in the level's heading and in every heading under it; a field that walks from no key stays NULL there.
+- **A query without TOTALS unloads by groups with its values.** `Execute().Unload(QueryResultIteration.ByGroups)` gave
+  a tree with a row per record and every field of it empty, and `Select(ByGroups)` read the same nothing: with no totals
+  there is nothing to group, and the walk now reads the records as `Unload()` does — a flat tree, a row per record.
+- **A table handed to a query is let go with the query.** `FROM &Goods` kept the last table bound under each name for as
+  long as the thread lived: the table stayed in memory after its query, and a web server being stopped let its
+  references go after the application was gone and crashed. The query that reads the table now holds it, and nothing
+  else.
 - **A register record read and written again is kept.** Saving a record opened in its form, or writing again a record
   manager that read one, removed the record and stored nothing, without an error: the old row's delete emptied the very
   set that held the record's line. The old row now goes out within the write, and the record stays with what it holds.

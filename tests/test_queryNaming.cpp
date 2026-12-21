@@ -896,6 +896,44 @@ TEST(QueryAggregateCondition, AnAggregateWrittenInWhereBecomesHaving)
 	EXPECT_EQ(ibQueryAstExprKind::Compare, rewritten->m_having->m_kind);
 }
 
+TEST(QueryLinkWalk, ASourceALinkWalksFromIsReadOneLevelDown)
+{
+	// #836: a link cannot hold a walk, a select list can — so the source the walk starts on is read one level down,
+	// every field of it and the walk beside them, and the link compares the walk as a field of those rows. The source
+	// keeps its name; the one the link does not walk from stays as it was.
+	const ibQuerySelectPtr parsed = Parse(
+		wxT("SELECT T.Number FROM Document.Sale AS T ")
+		wxT("LEFT JOIN Catalog.Goods AS G ON T.Item.Producer = G.Producer"));
+	ASSERT_NE(nullptr, parsed);
+
+	const ibQuerySelectPtr rewritten = ibQueryRewrite::Rewrite(*parsed);
+	ASSERT_NE(nullptr, rewritten);
+	ASSERT_NE(nullptr, rewritten->m_from.m_subquery);
+	EXPECT_EQ(ibString(wxT("T")), rewritten->m_from.m_alias);
+	const ibQuerySelect& rows = *rewritten->m_from.m_subquery;
+	ASSERT_EQ(2u, rows.m_projections.size());
+	EXPECT_TRUE(rows.m_projections[0].m_star);
+	ASSERT_NE(nullptr, rows.m_projections[1].m_expr);
+	EXPECT_EQ((std::vector<ibString>{ wxT("T"), wxT("Item"), wxT("Producer") }), rows.m_projections[1].m_expr->m_path);
+
+	ASSERT_EQ(1u, rewritten->m_joins.size());
+	EXPECT_EQ(nullptr, rewritten->m_joins[0].m_source.m_subquery);
+	const ibQueryAstExprPtr& on = rewritten->m_joins[0].m_on;
+	ASSERT_NE(nullptr, on);
+	ASSERT_NE(nullptr, on->m_lhs);
+	EXPECT_EQ((std::vector<ibString>{ wxT("T"), rows.m_projections[1].m_alias }), on->m_lhs->m_path);
+}
+
+TEST(QueryLinkWalk, ALinkOfFieldsLeavesItsSourcesAsTheyAre)
+{
+	const ibQuerySelectPtr parsed = Parse(
+		wxT("SELECT T.Number FROM Document.Sale AS T LEFT JOIN Catalog.Goods AS G ON T.Item = G.Ref"));
+	ASSERT_NE(nullptr, parsed);
+	const ibQuerySelectPtr rewritten = ibQueryRewrite::Rewrite(*parsed);
+	ASSERT_NE(nullptr, rewritten);
+	EXPECT_EQ(nullptr, rewritten->m_from.m_subquery);
+}
+
 TEST(QueryAggregateCondition, ThePlainTermsStayInWhere)
 {
 	// Split per AND-TERM: a row filter and a group filter written side by side are both kept, each

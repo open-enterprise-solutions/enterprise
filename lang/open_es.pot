@@ -6802,10 +6802,16 @@ msgstr ""
 #: src/engine/backend/metaCollection/partial/sequenceManager.cpp:69
 #, c-format
 msgid "the key names '%s', which is not a dimension of '%s'"
+msgstr ""
 
 #: src/engine/backend/metaCollection/partial/commonObject.cpp:1602
 #, c-format
 msgid "the key of '%s' holds no '%s'; it is made of: %s"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:2121
+#, c-format
+msgid "LIKE compares a string, and '%s' holds no string among its types"
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/commonObject.cpp:1589
@@ -6833,6 +6839,21 @@ msgstr ""
 msgid "FindByAttribute: '%s' has no list owner - there is no owner to look by"
 msgstr ""
 
+#: src/engine/backend/query/lowering/queryLowering.cpp:2405
+#, c-format
+msgid "parameter '&%s' stands as a condition and is not set: give it True or False"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:2407
+#, c-format
+msgid "parameter '&%s' stands as a condition and holds %s: give it True or False"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:3834
+#, c-format
+msgid "%s(%s) - a field that holds a reference among other types has no one order to fold it by; fold a field of one type, or group by it"
+msgstr ""
+
 #: src/engine/backend/system/value/valueDynamicList.cpp:833
 #, c-format
 msgid "The list has no parameter '%s': it reads no query of its own, or its query names none"
@@ -6852,6 +6873,9 @@ msgstr ""
 #: src/engine/backend/tabularModel.cpp:359
 msgid "Expected a row or an index"
 msgstr ""
+
+#: src/engine/core/query/queryParser.cpp:854
+msgid "a join nested in another is read as a row of joins under an INNER JOIN whose ON reads none of the nested tables but the first, or under a LEFT JOIN whose nested joins are LEFT and each compares a field of a table before it; any other nesting is written as a nested query: JOIN (SELECT ... FROM B ... JOIN C ON ...) AS X ON ..."
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/sequenceMetadata.cpp:181

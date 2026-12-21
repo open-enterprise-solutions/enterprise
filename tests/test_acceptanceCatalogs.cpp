@@ -733,6 +733,19 @@ TEST_F(AcceptanceCatalogs, EveryDynamicListIsItsOwn)
 	EXPECT_EQ(list.GetSourceMetaObject(), goods);
 }
 
+// ⭐ WHETHER AN ITEM IS PREDEFINED IS ITS PredefinedName, a query field as Code is (#768): `<> ""` selects the items the
+// application declares — the root folder here — and `= ""` the ones people made. One fact, one field: no second name.
+TEST_F(AcceptanceCatalogs, APredefinedItemIsSelectedByItsPredefinedName)
+{
+	if (!ready) return;
+	EXPECT_EQ((std::vector<ibString>{ wxT("GOODS") }), HierarchyWalk(
+		wxT("SELECT T.Ref AS R FROM Catalog.Goods AS T WHERE T.PredefinedName <> \"\"")));
+	const std::vector<ibString> made = HierarchyWalk(
+		wxT("SELECT T.Ref AS R FROM Catalog.Goods AS T WHERE T.PredefinedName = \"\" AND T.IsFolder"));
+	EXPECT_TRUE(std::find(made.begin(), made.end(), wxT("GOODS")) == made.end());
+	EXPECT_FALSE(made.empty());
+}
+
 // Disabled, not skipped on a mismatch: known gap #234 — the choice still offers an item
 // marked for deletion. Enabled by the change that closes it.
 TEST_F(AcceptanceCatalogs, DISABLED_ADeletionMarkStaysInTheTreeAndTheChoiceStillShowsIt)

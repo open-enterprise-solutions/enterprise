@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <optional>
 
 // DOES THIS EXPRESSION FOLD ROWS — is there an aggregate call anywhere inside it?
 //
@@ -1006,6 +1007,62 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 	ibJournalInfo(ibT("query.rewrite"), ibT("the rows are read one level down for: %s"), said);
 }
 
+// ⭐⭐ A LINK MAY WALK THROUGH A REFERENCE (#836). `LEFT JOIN M ON T.Recorder.Counterparty = M.Counterparty` relates M to
+// a field of the document T's recorder points at — a join of its own, which a link (columns the door compares) cannot
+// hold, and the query was refused: "walks through a reference, which this clause does not carry yet". A select list
+// carries a walk, so the source it starts from is read one level down, where the walk is one:
+// `(SELECT T.*, T.Recorder.Counterparty AS q_carried0 FROM … AS T) AS T`, and the link compares `T.q_carried0`. The rest
+// of the statement reads T by the names it did — the star publishes every field, and keeps the nested query from being
+// flattened back (InnerIsFlattenable) — and a walk elsewhere walks on from the field one level down.
+//
+// Only a walk that names its source (`T.Recorder.Counterparty`): this pass does not resolve names, and a bare one says
+// nothing about the table it starts on. The source is any the link may name — the FROM, a join before it, its own.
+void ReadLinkedWalksOneLevelDown(ibQuerySelect& s)
+{
+	if (s.m_joins.empty())
+		return;
+	std::vector<ibQuerySource*> sources{ &s.m_from };   // 0 = the FROM, i + 1 = joins[i]
+	for (ibQueryAstJoin& j : s.m_joins)
+		sources.push_back(&j.m_source);
+
+	std::vector<std::shared_ptr<ibQuerySelect>> inners(sources.size());
+	std::vector<std::optional<ibRowsOneLevelDown>> rows(sources.size());
+	for (size_t j = 0; j < s.m_joins.size(); ++j) {
+		WalkColumns(s.m_joins[j].m_on, [&](ibQueryAstExpr& e) {
+			if (!IsWalk(s, e) || !NamesASource(s, e.m_path.front()))
+				return;
+			for (size_t k = 0; k <= j + 1; ++k) {
+				const ibString name = ibQuerySourceName(*sources[k]);
+				if (name.IsEmpty() || !name.IsSameAs(e.m_path.front(), false))
+					continue;
+				if (!rows[k]) {
+					inners[k] = std::make_shared<ibQuerySelect>();
+					inners[k]->m_allowed = s.m_allowed;   // the read it was, under the word it was read with
+					inners[k]->m_from    = *sources[k];
+					ibQueryProjection every;
+					every.m_star = true;
+					every.m_expr = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+					every.m_expr->m_path = { name };
+					inners[k]->m_projections.push_back(every);
+					rows[k].emplace(ibRowsOneLevelDown{ *inners[k], name });
+				}
+				rows[k]->Carry(e);
+				return;
+			}
+		});
+	}
+
+	for (size_t k = 0; k < sources.size(); ++k) {
+		if (!inners[k])
+			continue;
+		ibQuerySource read;
+		read.m_subquery = inners[k];
+		read.m_alias    = ibQuerySourceName(*sources[k]);
+		*sources[k] = read;
+		ibJournalInfo(ibT("query.rewrite"), ibT("'%s' is read one level down for the walk a link reads"), read.m_alias);
+	}
+}
+
 #undef LiftDecline
 
 //////////////////////////////////////////////////////////////////////
@@ -1381,6 +1438,9 @@ void RewriteSelectInPlace(ibQuerySelect& s)
 	ReorderInnerJoins(s);
 
 	FlattenFrom(s);
+
+	// AFTER the flattening, over the links as they finally stand — a flattened nested query brought its joins up.
+	ReadLinkedWalksOneLevelDown(s);
 
 	// LAST: over the WHERE as it finally stands — a flattened nested query brought its own conditions up with it.
 	ReadRowsOneLevelDown(s);
