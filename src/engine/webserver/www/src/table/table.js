@@ -495,7 +495,7 @@ class Table extends Control {
 			this.enter(record);
 			return;
 		}
-		if (mayEdit(cell, this.pressedColumn))
+		if (!this.isSubscribed(EventKind.Open) && mayEdit(cell, this.pressedColumn))
 			this.send(EventKind.Open, { Row: record.handle });
 		else
 			this.activateRow(record.handle);
@@ -504,11 +504,12 @@ class Table extends Control {
 	/**
 	 * The desktop's ActivateRow, a double click's and Enter's: the row's current or first cell that may be edited opens its
 	 * editor, and with none the server opens one if it will. What else activating it is the server decides — the row's
-	 * object opened, a choice made.
+	 * object opened, a choice made. The server opens the editor too while the form answers the activation first (its
+	 * Selection — subscribed to Open): the handler may leave the row as it is (#883).
 	 * @param {number} handle
 	 */
 	activateRow(handle) {
-		if (!this.editCurrentRow())
+		if (this.isSubscribed(EventKind.Open) || !this.editCurrentRow())
 			this.awaitEdit = true;
 		this.send(EventKind.Open, { Row: handle });
 	}
@@ -1204,7 +1205,8 @@ class Table extends Control {
 			formatter: (cell, drawn) => formatCell(this, cell, drawn),
 			formatterParams: { parts: [part], grouping: sideBySide },
 			editor: cellEditor(this),
-			editable: (cell) => mayEdit(cell, this.pressedColumn),
+			// A double click opens it while the form does not answer the row's activation first (activate).
+			editable: (cell) => !this.isSubscribed(EventKind.Open) && mayEdit(cell, this.pressedColumn),
 		};
 		// The footer, when the table shows one: the column's text and picture — the picture alone when its representation
 		// says so, as the header's — where its FooterAlign puts them.
@@ -1260,7 +1262,7 @@ class Table extends Control {
 			formatter: (cell, drawn) => formatCell(this, cell, drawn),
 			formatterParams: { parts, grouping, placed: laid },
 			editor: cellEditor(this),
-			editable: (cell) => mayEdit(cell, this.pressedColumn),
+			editable: (cell) => !this.isSubscribed(EventKind.Open) && mayEdit(cell, this.pressedColumn),
 		};
 		return definition;
 	}

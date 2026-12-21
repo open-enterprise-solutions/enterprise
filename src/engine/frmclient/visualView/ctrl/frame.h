@@ -110,8 +110,9 @@ public:
 	virtual wxString GetControlTitle() const { return !m_title.IsEmpty() ? m_title : wxString(ibGetTranslation(m_className)); }
 	void SetControlTitle(const wxString& title) { m_title = title; }
 
-	// The state events the server is subscribed to on it — its State's Subscribed (protocol 3): something there runs on
-	// them. Any other state event waits for the client's next call (Send).
+	// The events the server is subscribed to on it — its State's Subscribed (protocol 3): something there runs on them.
+	// Any other state event waits for the client's next call (Send); an event done that is listed the server answers
+	// before the client acts on it (a table's Open).
 	void SetSubscribedEvents(const std::vector<ibProtocolNode>& events);
 	bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const { return (m_subscribedEvents & (1u << static_cast<int>(event))) != 0; }
 

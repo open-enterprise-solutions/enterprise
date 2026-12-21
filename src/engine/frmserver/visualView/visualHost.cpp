@@ -214,11 +214,11 @@ void ibVisualHost::RefreshControl(ibValueFrame* control, ibDataNode& node, const
 	const long long updating = NowUs();
 	ibDataNode& state = node.Child(ibProtocol::ibForm::ibState::State);
 	control->OnUpdate(state, this);
-	// The state events the server is subscribed to on it — the client sends these at once, and holds the others.
+	// The events the server is subscribed to on it — a state event the client sends at once (and holds the others); an
+	// event done it leaves to the server's answer (a table's Open: no editor before the form's Selection says).
 	std::vector<ibDataValue> subscribed;
 	for (int number = 1; number < 32; ++number) {
-		const ibProtocol::ibEvent::ibKind event = static_cast<ibProtocol::ibEvent::ibKind>(number);
-		if (ibProtocol::ibEvent::IsStateEvent(event) && control->IsSubscribed(event))
+		if (control->IsSubscribed(static_cast<ibProtocol::ibEvent::ibKind>(number)))
 			subscribed.push_back(ibDataValue::Int(number));
 	}
 	if (!subscribed.empty())

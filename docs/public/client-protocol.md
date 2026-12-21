@@ -378,12 +378,17 @@ From protocol 3. A **state event** says where the person is: `Focus` (1), `Input
 set up in the print window's Page Setup, `PrintParameters` how it goes on paper now, which the server's document takes,
 printed or not.
 
-- A control's `State` may carry `Subscribed`: the state events the server is subscribed to on it, by number —
-  something there runs on them. These go at once.
+- A control's `State` may carry `Subscribed`: the events the server is subscribed to on it, by number — something
+  there runs on them. A state event listed goes at once.
 - Any other state event is held by the client: the latest per control and event (`Move` and `Resize` per column), in
   the order last done.
-- A table subscribes to `Input` on a cell only as it does to `Row` — when a selection handler is hung on it. Without
-  one, a cell's `Input` is held and rides with the `Change` that commits the edit.
+- A table is always subscribed to `Row`. It subscribes to `Input` on a cell when an `OnActivateRow` handler is hung on
+  it — the cell's `Input` moves the current row. Without one, a cell's `Input` is held and rides with the `Change` that
+  commits the edit.
+- An event done that is listed is the server's to answer before the client acts on it. A table lists `Open` while a
+  `Selection` handler is hung on it: a double click or Enter on a row opens no cell editor of the client's own — the
+  client sends `Open` and waits, and the server's answer names the cell to edit (`Edit`) when the handler left the row
+  to the platform. A client that does not read it opens its editor first, as before.
 - A tab's text handed back — a module's `Change {Text}`, as the focus leaves the editor or before Save, a syntax
   check, a close — is held too, the latest per tab: what reads the text on the server is a call, and carries it.
 - A form designer's form handed back (`Change {Form}`) is held the same way, apart from the text of the same tab.

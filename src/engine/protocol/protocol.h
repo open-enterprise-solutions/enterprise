@@ -1399,8 +1399,10 @@ namespace ibProtocol {
 		namespace ibState {
 
 			inline constexpr const char* State          = "State";
-			inline constexpr const char* Subscribed     = "Subscribed";       // the state events the server is subscribed to
-			                                                                  // on it — sent at once, by number
+			inline constexpr const char* Subscribed     = "Subscribed";       // the events the server is subscribed to on
+			                                                                  // it, by number: a state event is sent at once;
+			                                                                  // a table's Open — the server answers the row's
+			                                                                  // activation first, so no editor opens before it
 			inline constexpr const char* Visible        = "Visible";
 			inline constexpr const char* Stretch        = "Stretch";          // the axes it takes the room along in its
 			                                                                  // holder, as the server decided them (wx's

@@ -263,10 +263,11 @@ public:
 	// only through the form's door (ibValueForm::DispatchEvent), which has already refused a control that is not
 	// enabled or not shown.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
-	// …and of the state events (ibProtocol::ibEvent::IsStateEvent), the ones it is subscribed to: something here runs on them, so
-	// the client sends them at once (its State's Subscribed); any other one waits for the client's next call. Asked
-	// at each frame, so a handler a script hangs on at run time subscribes with the frame it draws. The base: Focus, on
-	// a control with a view of its own — the form's menu and toolbar become that view's.
+	// …and the events it is subscribed to: something here runs on them (its State's Subscribed). A state event
+	// (ibProtocol::ibEvent::IsStateEvent) the client then sends at once — any other one waits for its next call; an event
+	// done it leaves to the server's answer rather than acting on it first (a table's Open). Asked at each frame, so a
+	// handler a script hangs on at run time subscribes with the frame it draws. The base: Focus, on a control with a view
+	// of its own — the form's menu and toolbar become that view's.
 	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const {
 		return event == ibProtocol::ibEvent::ibKind::Focus && GetControlView() != nullptr;
 	}

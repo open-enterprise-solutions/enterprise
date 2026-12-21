@@ -163,6 +163,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   (`AccumulationRegisterRecordKey.X`) — and is compared with a type: `if (Source.Type == Type("CatalogRef.Product"))`.
   `Source` compared with its name as a string (`Source == "Catalog.Product"`) now raises, and the query is denied:
   a name written wrong matched nothing and left the source unrestricted. Rewrite the comparison.
+- **A table's two row events trade places (#883).** `OnActivateRow (Control)` is heard when a row HAS BECOME the
+  current one, so `CurrentRow` is already that row: a panel beside the table that shows the row's detail is filled
+  there. `Selection (Control, RowSelected, Field, StandardProcessing)` is heard on a double click or Enter, before the
+  platform opens, edits or chooses the row: `Field` is the column the cursor stands on, and `StandardProcessing = False`
+  leaves the row to the handler — the product's card opened from a document line, not the line. While a form handles
+  `Selection`, a double click on a cell that may be edited opens its editor only after the handler, and only when it
+  left the row to the platform. Moving to another row can no longer be refused. A handler written for the old
+  meanings: move it to the other event.
 
 ## Application
 

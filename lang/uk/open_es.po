@@ -17171,16 +17171,16 @@ msgid "Whether the table works as a picker: double-click or Enter hands the curr
 msgstr "Чи працює таблиця для вибору: подвійне клацання або Enter повертає поточний рядок тому, хто відкрив форму, замість його відкриття чи редагування, а першою в командній панелі стоїть команда Вибрати. Встановлюється автоматично для списку форми вибору."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:446
-msgid "When the current row changes. Turning standard processing off keeps the row where it was."
-msgstr "Під час зміни поточного рядка. Відмова від стандартної обробки залишає рядок на місці."
+msgid "On a double click or Enter on a row, before the platform opens, edits or chooses it. Field is the column the cursor stands on; turning standard processing off leaves the row to the handler."
+msgstr "При подвійному клацанні або Enter на рядку, до того як платформа відкриє, почне редагувати або вибере його. Field — колонка, на якій стоїть курсор; відмова від стандартної обробки залишає рядок обробнику."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:447
 msgid "Activate row"
 msgstr "Активувати рядок"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:447
-msgid "On double mouse click or pressing of Enter."
-msgstr "При подвійному клацанні мишею або натисканні Enter."
+msgid "When a row has become the current one: the table's CurrentRow is that row."
+msgstr "Коли рядок став поточним: CurrentRow таблиці — уже цей рядок."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:448
 msgid "Before add row"

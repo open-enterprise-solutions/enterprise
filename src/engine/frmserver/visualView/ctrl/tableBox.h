@@ -287,9 +287,9 @@ public:
 	// column's, the field's events on a row (OnCellEvent). Everything else is the composite's (the
 	// command bar).
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
-	// Input always — a cell's editor opens only when the table takes it (Edit in the frame that answers); Row while
-	// the script handles Selection. Nothing on the server reads the current row until the next call, which brings the
-	// held Row first.
+	// Row always — the row the cursor stands on is the server's current row; Input while the script handles
+	// OnActivateRow, which a cell's Input moving the cursor fires; Open while it handles Selection, which may keep the
+	// platform's editor shut. A cell's editor opens only when the table takes it (Edit in the frame that answers).
 	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
 
 	// ⭐ THE ROWS A CLIENT SHOWS, written by the table itself. `request`: Direction (std::int32_t: 0 reset,
@@ -363,13 +363,13 @@ private:
 	// WHAT THE CLIENT DID — the table's model methods its events map onto (OnClientEvent); each keeps
 	// the model half of what the window's handler did.
 
-	// The cursor moved to a row: the script's Selection event, and unless it refuses (standard
-	// processing off), the row becomes the current line. True at once when it already is. False — an
-	// unknown handle, or refused.
+	// The cursor moved to a row: the row becomes the current line, and then the script hears OnActivateRow — with
+	// CurrentRow the new row, which is what a panel beside the table reads. True, and nothing heard, when it already
+	// is. False — an unknown handle.
 	bool OnCurrentRowChanged(std::int32_t rowHandle);
 	// ⭐ A CELL'S EVENT — Input, Change, Select, Open, Clear naming Row and Column: the field's events,
 	// and the column's. Its editor and its buttons work on the current line's value, as the window's
-	// did, so the row named becomes the current line first (unless the script refuses it).
+	// did, so the row named becomes the current line first.
 	bool OnCellEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
 	// …and the column it stands on across — what the by-column verbs and the Edit command read.
 	void OnCurrentColumnChanged(const ibFormId& columnId);
@@ -400,9 +400,10 @@ private:
 	// below the current one, or above it — holding the text in a cell shown, as the cell reads, becomes the current one;
 	// nothing is narrowed. None holds it: said.
 	void OnFind(const ibDataNode& args);
-	// Double-click / Enter on a row, which becomes the current line: choice → the row is returned; a row
-	// with an editable cell → that cell's editor opens (Edit); a read-only row → the model opens the row's
-	// value (a list opens its object form). Then the script's OnActivateRow.
+	// Double-click / Enter on a row, which becomes the current line. The script's Selection first — the row, the
+	// column the cursor stands on, and standard processing, which off leaves the row to it. Then the platform's own:
+	// choice → the row is returned; a row with an editable cell → that cell's editor opens (Edit); a read-only row →
+	// the model opens the row's value (a list opens its object form).
 	void OnRowActivated(std::int32_t rowHandle);
 	// May the client open its inline editor on this cell?
 	bool OnCellEditStarting(std::int32_t rowHandle, const ibFormId& columnId) const;
@@ -525,8 +526,8 @@ private:
 		_("Whether the table works as a picker: double-click or Enter hands the current row back to whoever opened the form, instead of opening or editing it, and a Select command leads its command bar. Set automatically on a choice form's list."),
 		false);
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
-	ibEventControl* m_eventSelection = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Selection"), _("Selection"), _("When the current row changes. Turning standard processing off keeps the row where it was."), std::vector<ibString>{ ibT("Control"), ibT("RowSelected"), ibT("StandardProcessing") });
-	ibEventControl* m_eventOnActivateRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnActivateRow"), _("Activate row"), _("On double mouse click or pressing of Enter."), std::vector<ibString>{ {ibT("Control")} });
+	ibEventControl* m_eventSelection = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Selection"), _("Selection"), _("On a double click or Enter on a row, before the platform opens, edits or chooses it. Field is the column the cursor stands on; turning standard processing off leaves the row to the handler."), std::vector<ibString>{ ibT("Control"), ibT("RowSelected"), ibT("Field"), ibT("StandardProcessing") });
+	ibEventControl* m_eventOnActivateRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnActivateRow"), _("Activate row"), _("When a row has become the current one: the table's CurrentRow is that row."), std::vector<ibString>{ {ibT("Control")} });
 	ibEventControl* m_eventBeforeAddRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("BeforeAddRow"), _("Before add row"), _("When row addition mode is called"), std::vector<ibString>{ ibT("Control"), ibT("Cancel"), ibT("Clone") });
 	ibEventControl* m_eventBeforeDeleteRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("BeforeDeleteRow"), _("Before delete row"), _("When row deletion is called"), std::vector<ibString>{ ibT("Control"), ibT("Cancel") });
 	// After-add / after-delete pair — fires when the MODEL says a row was added / deleted (the model's

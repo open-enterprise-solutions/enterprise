@@ -17063,7 +17063,7 @@ msgid "Whether the table works as a picker: double-click or Enter hands the curr
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:446
-msgid "When the current row changes. Turning standard processing off keeps the row where it was."
+msgid "On a double click or Enter on a row, before the platform opens, edits or chooses it. Field is the column the cursor stands on; turning standard processing off leaves the row to the handler."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:447
@@ -17071,7 +17071,7 @@ msgid "Activate row"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:447
-msgid "On double mouse click or pressing of Enter."
+msgid "When a row has become the current one: the table's CurrentRow is that row."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:448

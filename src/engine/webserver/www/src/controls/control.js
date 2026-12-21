@@ -140,6 +140,15 @@ export class Control extends HTMLElement {
 	}
 
 	/**
+	 * The server subscribed to the event on it — its State's Subscribed: something there runs on it. A state event goes
+	 * at once; an event done that is listed the server answers before the client acts on it (a table's Open).
+	 * @param {number} kind
+	 */
+	isSubscribed(kind) {
+		return (this.state(this.node).Subscribed ?? []).includes(kind);
+	}
+
+	/**
 	 * ⭐ A KEY PRESSED ANYWHERE IN ITS FORM (ClientForm) — the command whose key it is run where it stands on this control:
 	 * an entry of its command bar (a form's, a table's, a spreadsheet's), a button's command. False: none here
 	 * (ibValueFrame::ProcessAccelEvent).

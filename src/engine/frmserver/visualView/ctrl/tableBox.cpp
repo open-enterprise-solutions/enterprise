@@ -384,7 +384,7 @@ void ibValueModelTableBox::ApplyCurrentLine(ibValueModel::ibValueModelReturnLine
 	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
 		host->UpdateControl(GetOwnerForm());
 
-	// Selection script event is intentionally NOT fired here — the line
+	// OnActivateRow is intentionally NOT fired here — the line
 	// passed in for programmatic restore is often a stub from
 	// FindRowValue (GUID-only, body empty) and the user-side handler
 	// would crash reading unpopulated columns.  The client's cursor
@@ -1916,12 +1916,15 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 bool ibValueModelTableBox::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
 {
 	switch (event) {
-	// A cell's Input moves the current line as Row does, and only the selection handler runs on it: the client knows
+	// A cell's Input moves the current line as Row does, and only the handler of the move runs on it: the client knows
 	// which cells take an editor (the frame's editable cells), so held, it rides with the Change it comes before.
-	case ibProtocol::ibEvent::ibKind::Input:  return HasHandler(m_eventSelection);
+	case ibProtocol::ibEvent::ibKind::Input:  return HasHandler(m_eventOnActivateRow);
 	// …and the row the cursor moves to is the server's at once: it is the table's current row, and what the form shows
 	// through it (Box.CurrentRow.X) the server redraws itself (ApplyCurrentLine).
 	case ibProtocol::ibEvent::ibKind::Row:    return true;
+	// …and a double click or Enter is the form's to answer first while it handles Selection: the client opens no editor
+	// of its own on it — the server opens one (Edit) when the handler leaves the row to it (#883).
+	case ibProtocol::ibEvent::ibKind::Open:   return HasHandler(m_eventSelection);
 	default:                     return ibValueWindowCompositeSearch::IsSubscribed(event);
 	}
 }
@@ -1978,19 +1981,13 @@ bool ibValueModelTableBox::OnCurrentRowChanged(std::int32_t rowHandle)
 	if (m_tableCurrentLine != nullptr && m_tableCurrentLine->GetLineItem() == item)
 		return true;
 
-	// The script hears it first and may refuse it: standard processing off keeps the current line where it
-	// was, and the next frame puts the client's cursor back on it.
+	// ⭐ THE ROW IS CURRENT FIRST, AND THEN IT IS SAID (#883): a handler reads CurrentRow, and so do the procedures it
+	// shares with other places — heard before the move, they all read the row being left.
 	const ibValuePtr<ibValueModel::ibValueModelReturnLine> line(m_tableModel->GetRowAt(item));
-	ibValue standardProcessing = true;
-	CallAsEvent(m_eventSelection,
-		GetValue(), // control
-		ibValue(line), // rowSelected
-		standardProcessing //standardProcessing
-	);
-	if (!standardProcessing.GetBoolean())
-		return false;
-
 	ApplyCurrentLine(line);
+	CallAsEvent(m_eventOnActivateRow,
+		GetValue() // control
+	);
 	return true;
 }
 
@@ -2115,15 +2112,25 @@ void ibValueModelTableBox::OnRowActivated(std::int32_t rowHandle)
 	if (!OnCurrentRowChanged(rowHandle))
 		return;
 
+	// ⭐ THE SCRIPT IS ASKED BEFORE THE PLATFORM ACTS (#883): a row that opens something of its own — the card of the
+	// product in the column clicked — says so with standard processing off, and the platform neither opens the row nor
+	// edits it nor chooses it. Field is the column the cursor stands on, Undefined when it stands on none.
+	const ibValueModelTableBoxColumn* const column = FindColumn(m_currentColumn);
+	ibValue standardProcessing = true;
+	CallAsEvent(m_eventSelection,
+		GetValue(), // control
+		ibValue(m_tableCurrentLine), // rowSelected
+		column != nullptr ? column->GetValue() : ibValue(), // field
+		standardProcessing // standardProcessing
+	);
+	if (!standardProcessing.GetBoolean())
+		return;
+
 	const ibFormId editColumn = ActivateRow(FindRow(rowHandle));
 	if (editColumn.IsOk()) {
 		m_editRow = rowHandle;
 		m_editColumn = editColumn;
 	}
-
-	CallAsEvent(m_eventOnActivateRow,
-		GetValue() // control
-	);
 }
 
 // Double-click / Enter dispatch: choice → SELECT; a row with an editable cell → the client's inline editor

@@ -605,7 +605,9 @@ void ibValueModelTableBox::OnItemActivated(ibDataViewEvent& event)
 	// The desktop's ActivateRow: an editable cell opens here, at once, as F2 opens it (EditCurrentRow) — and its Input
 	// says the row and the column (OnItemEditingStarted), so no Row goes before it. Otherwise the server opens its
 	// editor in the column it has current, and a move across one row was never said (Row is sent when the row changes).
-	if (!EditCurrentRow(event.GetItem())) {
+	// The server opens it too while the form answers the activation first (its Selection — subscribed to Open): the
+	// handler may leave the row as it is, and an editor opened here would already stand (#883).
+	if (IsSubscribed(ibProtocol::ibEvent::ibKind::Open) || !EditCurrentRow(event.GetItem())) {
 		if (column != nullptr) {
 			ibProtocolNode cell;
 			cell.SetValue(ibProtocol::ibForm::ibTable::Row, handle).SetValue(ibProtocol::ibForm::ibTable::Column, m_currentColumn);
