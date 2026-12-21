@@ -277,4 +277,11 @@ TEST_F(InformationRegisterGet, ARecordReadAndWrittenAgainIsKept)
 	Set(again, wxT("Key"), ibValue(ibString(wxT("a"))));
 	ASSERT_TRUE(Call(again, wxT("Read")));
 	EXPECT_EQ(7, Prop(again, wxT("Value")).GetInteger()) << "with what it was given";
+
+	// …and given another key, it moves: the row under the key it was read by goes, as a write and not a delete.
+	Set(again, wxT("Key"), ibValue(ibString(wxT("c"))));
+	ASSERT_TRUE(Call(again, wxT("Write")));
+	EXPECT_EQ(2, StoredRows()) << "moved, it is still one record";
+	EXPECT_EQ(0, RowsOf(Get({ KeyFilter(wxT("a")) })));
+	EXPECT_EQ(1, RowsOf(Get({ KeyFilter(wxT("c")) })));
 }
