@@ -458,6 +458,136 @@ ibDatabaseQueryBuilder& ibDatabaseQueryBuilder::Having(ibQueryExprPtr predicate)
 }
 
 // ==========================================================================
+// ⭐ A WINDOW INSIDE A FOLD IS RANKED A LEVEL DOWN — `MIN(CASE WHEN ROW_NUMBER() OVER (ORDER BY …) = 1 THEN r END)`,
+// the least of a reference by its order (BuildAggregateQuery, #868). SQL computes a window after the groups, so no
+// statement may put one inside a fold's argument: the fold level reads a derived table instead (`q_fold`) — each column
+// it reads and each such window, over the rows the WHERE leaves, the window ranked within the fold's group (the group's
+// keys put first in its partition). The groups, the HAVING, the sort and the names put out stay what they were.
+// ==========================================================================
+namespace {
+
+const ibChar* const kFoldInput = ibT("q_fold");
+
+// What the fold level reads of `q_fold`, gathered as its expressions are rewritten.
+struct ibFoldInput {
+	const std::vector<ibQueryExprPtr>& m_groupKeys;   // the partition a window ranked there is put within
+	std::vector<ibString> m_outputs;                  // the fold level's own names: a HAVING or a sort may read one
+	std::vector<ibQueryProjItem> m_items;             // what q_fold projects, in the order met
+	std::vector<std::pair<const ibQueryExpr*, ibString>> m_windows;   // a window ranked there, and its name
+};
+
+// Does it hold a window inside a fold's argument — below SUM / MIN / … and no window between?
+bool HoldsWindowInFold(const ibQueryExprPtr& e, bool inFold)
+{
+	if (!e)
+		return false;
+	if (inFold && e->m_kind == ibQueryExprKind::Func && e->m_over)
+		return true;
+	const bool below = inFold || ibIsAggregate(*e);
+	if (HoldsWindowInFold(e->m_lhs, below) || HoldsWindowInFold(e->m_rhs, below) || HoldsWindowInFold(e->m_else, below))
+		return true;
+	for (const ibQueryExprPtr& arg : e->m_args)
+		if (HoldsWindowInFold(arg, below))
+			return true;
+	for (const auto& branch : e->m_cases)
+		if (HoldsWindowInFold(branch.first, below) || HoldsWindowInFold(branch.second, below))
+			return true;
+	return false;
+}
+
+// The expression as the fold level reads it over `q_fold`: a qualified column by the name q_fold gives it, an
+// unqualified one by its own (q_fold puts it out under it), a window inside a fold by the name of its ranking there.
+// `named` — a HAVING or a sort, where a bare name outside a fold may be one the fold level puts out, and is left to it.
+ibQueryExprPtr FoldLevelExpr(const ibQueryExprPtr& e, ibFoldInput& in, bool inFold, bool named)
+{
+	if (!e)
+		return e;
+	// A nested query's columns are its own sources' or the outer row's, and nothing here tells which.
+	if (e->m_subquery || e->m_with)
+		ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+			_("a window inside a fold is ranked a level down, and a nested query cannot stand beside it"));
+	if (e->m_kind == ibQueryExprKind::Column) {
+		if (e->m_name.IsSameAs(ibT("*")))
+			return e;
+		if (e->m_qualifier.IsEmpty()) {
+			if (named && !inFold && std::any_of(in.m_outputs.begin(), in.m_outputs.end(),
+					[&](const ibString& name) { return name.IsSameAs(e->m_name, false); }))
+				return e;
+			if (std::none_of(in.m_items.begin(), in.m_items.end(),
+					[&](const ibQueryProjItem& item) { return item.m_alias.IsSameAs(e->m_name, false); }))
+				in.m_items.push_back(ibQueryProjItem{ ibCol(e->m_name), e->m_name });
+			return e;
+		}
+		for (const ibQueryProjItem& item : in.m_items)
+			if (item.m_expr->m_kind == ibQueryExprKind::Column && item.m_expr->m_qualifier.IsSameAs(e->m_qualifier, false)
+			    && item.m_expr->m_name.IsSameAs(e->m_name, false))
+				return ibCol(kFoldInput, item.m_alias);
+		const ibString name = ibString::Format(ibT("q_c%d"), static_cast<int>(in.m_items.size()));
+		in.m_items.push_back(ibQueryProjItem{ ibCol(e->m_qualifier, e->m_name), name });
+		return ibCol(kFoldInput, name);
+	}
+	if (inFold && e->m_kind == ibQueryExprKind::Func && e->m_over) {
+		for (const auto& [window, name] : in.m_windows)
+			if (window == e.get())
+				return ibCol(kFoldInput, name);
+		const ibString name = ibString::Format(ibT("q_w%d"), static_cast<int>(in.m_windows.size()));
+		auto ranked = std::make_shared<ibQueryExpr>(*e);
+		ranked->m_over = std::make_shared<ibQueryWindow>(*e->m_over);
+		ranked->m_over->m_partitionBy.insert(ranked->m_over->m_partitionBy.begin(), in.m_groupKeys.begin(), in.m_groupKeys.end());
+		in.m_windows.push_back({ e.get(), name });
+		in.m_items.push_back(ibQueryProjItem{ ranked, name });
+		return ibCol(kFoldInput, name);
+	}
+	const bool below = inFold || ibIsAggregate(*e);
+	auto read = std::make_shared<ibQueryExpr>(*e);
+	read->m_lhs  = FoldLevelExpr(e->m_lhs, in, below, named);
+	read->m_rhs  = FoldLevelExpr(e->m_rhs, in, below, named);
+	read->m_else = FoldLevelExpr(e->m_else, in, below, named);
+	for (ibQueryExprPtr& arg : read->m_args)
+		arg = FoldLevelExpr(arg, in, below, named);
+	for (auto& branch : read->m_cases) {
+		branch.first  = FoldLevelExpr(branch.first, in, below, named);
+		branch.second = FoldLevelExpr(branch.second, in, below, named);
+	}
+	if (e->m_over) {   // a window over the groups — `SUM(SUM(x)) OVER ()` — reads them as the fold level does
+		read->m_over = std::make_shared<ibQueryWindow>(*e->m_over);
+		for (ibQueryExprPtr& key : read->m_over->m_partitionBy)
+			key = FoldLevelExpr(key, in, inFold, named);
+		for (ibQuerySortKey& key : read->m_over->m_orderBy)
+			key.m_expr = FoldLevelExpr(key.m_expr, in, inFold, named);
+	}
+	return read;
+}
+
+} // namespace
+
+// The fold level over `q_fold`, when a window stands inside one of its folds (above); the input as it was otherwise.
+static ibQueryRelPtr ibLiftWindowsOutOfFolds(ibQueryRelPtr input, std::vector<ibQueryProjItem>& projection,
+	std::vector<ibQueryExprPtr>& groupKeys, ibQueryExprPtr& having, std::vector<ibQuerySortKey>& sortKeys)
+{
+	if (std::none_of(projection.begin(), projection.end(), [](const ibQueryProjItem& item) { return HoldsWindowInFold(item.m_expr, false); })
+	    && !HoldsWindowInFold(having, false))
+		return input;
+	const std::vector<ibQueryExprPtr> keys = groupKeys;   // as the input reads them: a window's partition
+	ibFoldInput in{ keys, {}, {}, {} };
+	for (const ibQueryProjItem& item : projection)
+		if (!item.m_alias.IsEmpty())
+			in.m_outputs.push_back(item.m_alias);
+	for (ibQueryExprPtr& key : groupKeys)
+		key = FoldLevelExpr(key, in, false, false);
+	for (ibQueryProjItem& item : projection) {
+		// …and a column put out under no name keeps the one it was read by, not the one q_fold gives it.
+		if (item.m_alias.IsEmpty() && item.m_expr && item.m_expr->m_kind == ibQueryExprKind::Column)
+			item.m_alias = item.m_expr->m_name;
+		item.m_expr = FoldLevelExpr(item.m_expr, in, false, false);
+	}
+	having = FoldLevelExpr(having, in, false, true);
+	for (ibQuerySortKey& key : sortKeys)
+		key.m_expr = FoldLevelExpr(key.m_expr, in, false, true);
+	return ibSubquery(ibProject(std::move(input), std::move(in.m_items)), kFoldInput);
+}
+
+// ==========================================================================
 // Build() — fluent state -> ibQueryIR. Pure; no connection, no dialect.
 // Wrap order Scan -> Filter -> Project -> Sort -> Limit; the renderer flattens
 // the linear chain, so the predicates fold to a single AND-chain WHERE.
@@ -474,27 +604,34 @@ ibQueryIR ibDatabaseQueryBuilder::Build() const
 		rel = ibFilter(rel, pred);
 	}
 
+	// A window inside a fold is ranked a level down: the fold level then reads q_fold (ibLiftWindowsOutOfFolds).
+	std::vector<ibQueryProjItem> projection = m_projection;
+	std::vector<ibQueryExprPtr> groupKeys = m_groupKeys;
+	ibQueryExprPtr having = m_having;
+	std::vector<ibQuerySortKey> sortKeys = m_sortKeys;
+	rel = ibLiftWindowsOutOfFolds(std::move(rel), projection, groupKeys, having, sortKeys);
+
 	// GROUP BY -> Aggregate (explicit projection is the SELECT list); else an explicit
 	// Project() projection (dot-walk: main.* + aliased leaf columns); else a plain
 	// column projection from Select(columns).
 	// …and a HAVING folds with no GROUP BY, the whole input one group (as the interpreter reads it, and every engine). Built
 	// as a projection, the statement lost its HAVING and gave the one row whatever its condition said (#873).
-	if (!m_groupKeys.empty() || m_having) {
-		rel = ibAggregate(rel, m_projection, m_groupKeys, m_having);
+	if (!groupKeys.empty() || having) {
+		rel = ibAggregate(rel, projection, groupKeys, having);
 	}
-	else if (!m_projection.empty()) {
-		rel = ibProject(rel, m_projection);
+	else if (!projection.empty()) {
+		rel = ibProject(rel, projection);
 	}
 	else if (!m_select.empty()) {
-		std::vector<ibQueryProjItem> projection;
-		projection.reserve(m_select.size());
+		std::vector<ibQueryProjItem> columns;
+		columns.reserve(m_select.size());
 		for (const ibString& col : m_select)
-			projection.push_back(ibQueryProjItem{ ibCol(col), ibString() });
-		rel = ibProject(rel, std::move(projection));
+			columns.push_back(ibQueryProjItem{ ibCol(col), ibString() });
+		rel = ibProject(rel, std::move(columns));
 	}
 
-	if (!m_sortKeys.empty())
-		rel = ibSort(rel, m_sortKeys);
+	if (!sortKeys.empty())
+		rel = ibSort(rel, std::move(sortKeys));
 
 	if (m_hasLimit)
 		rel = ibLimit(rel, m_limitCount, m_limitOffset);

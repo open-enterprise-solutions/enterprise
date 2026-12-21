@@ -2988,6 +2988,10 @@ msgstr ""
 msgid "Query layer could not obtain a database connection from the holder."
 msgstr "Слой запросов не получил соединение с базой данных от держателя."
 
+#: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:508
+msgid "a window inside a fold is ranked a level down, and a nested query cannot stand beside it"
+msgstr "окно внутри свёртки считается уровнем ниже, и вложенный запрос рядом с ним стоять не может"
+
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:528
 msgid "ExecuteReturning needs a RETURNING column list - use ibReturning(), or Execute() for a plain write."
 msgstr "Для ExecuteReturning нужен список колонок RETURNING - используйте ibReturning() или Execute() для обычной записи."

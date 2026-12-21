@@ -1094,8 +1094,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   of a UNION's branch in a report — came back empty, and the row had no name; `CAST(&Article AS …)` was needed. A
   parameter or a `VALUE(…)` that is a reference, an enumeration member or any other object is now answered as it is.
 - **MAX and MIN of a reference are references.** `MAX(H.Partner)` — a field the same in every record of a group, taken
-  without grouping by it — came back Undefined in every group. The reference is folded by its key and read back
-  whole; a field that holds a reference among other types is refused with a sentence, as it has no one order. On
+  without grouping by it — came back Undefined in every group. The least and the greatest are the ones the
+  reference's order puts first and last, as an `ORDER BY` by it sorts them: a document by its moment, a catalog by its
+  description, then the reference; a reference whose kind has no order of its own is folded by its key. A field that
+  holds a reference among other types is refused with a sentence, as it has no one order. On
   PostgreSQL a base is made with the MIN and MAX of a reference's key, which the engine has not, and those of a guid
   pass over an empty value: they answered nothing in every group.
 - **LIKE over a field of several types compares its string.** `I.Value LIKE &Text` over a characteristic's value

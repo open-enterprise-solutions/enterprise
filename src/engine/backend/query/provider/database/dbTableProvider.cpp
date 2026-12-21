@@ -3654,8 +3654,8 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 		const std::vector<std::vector<std::shared_ptr<const ibBackendQueryColumn>>>& groupPaths = spec.m_groupPaths;
 		bool hasDotWalk = false;
 		for (const auto& p : groupPaths)            if (!p.empty())        { hasDotWalk = true; break; }
-		if (!hasDotWalk)
-			for (const auto& a : spec.m_aggregates) if (!a.m_path.empty()) { hasDotWalk = true; break; }
+		if (!hasDotWalk)   // …an input's walk, or the walk to what a reference folded by its order is ordered by
+			for (const auto& a : spec.m_aggregates) if (!a.m_path.empty() || a.m_orderPath.size() > 1) { hasDotWalk = true; break; }
 		// …and the FILTER's walks — `WHERE A.Employee.Department = &Department` over a grouped read.
 		if (!hasDotWalk)
 			for (const ibQueryCondition& c : spec.m_conditions) if (!c.m_path.empty()) { hasDotWalk = true; break; }
@@ -3857,10 +3857,33 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { sf.m_expr }, a.m_distinct),
 							sqlAlias + ibFieldSuffix(sf.m_role) });
 				}
-				else {
+				else if (a.m_orderPath.empty()) {   // a kind with no order of its own: the reference is its identity
 					for (const ibColumnSlot& slot : DescribeColumnLayout(*a.m_col))
 						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { qualCol(qual, slot.m_name) }, a.m_distinct),
 							sqlAlias + ibFieldSuffix(slot.m_role) });
+				}
+				else {
+					// ⭐ THE ONE ITS ORDER PUTS FIRST — or last, for MAX: the reference a sort by it would put there, a
+					// document by its moment, a catalog by its description, each then by its reference (m_orderPath).
+					// Folded by its key, MIN(S.Ref) was the smallest guid, which no order of the language knows, and
+					// matched a sort by the reference by chance (#868). The group's rows are numbered by that order and
+					// the fields of the first are taken; a window inside a fold is ranked a level down (Build).
+					ibString at = mainQual;   // where the order lies: in the source's own row, or past the reference
+					if (a.m_orderPath.size() > 1) {
+						std::shared_ptr<const ibBackendQueryable> tq;
+						if (!chain.Resolve(a.m_orderPath, at, tq) || tq == nullptr)
+							ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+								_("a dot-walk GROUP BY / aggregate path did not resolve its reference join"));
+					}
+					ibQueryWindow window;
+					for (ibQueryExprPtr& field : SortFieldsOf(a.m_orderPath.back(), at))
+						window.m_orderBy.push_back(ibQuerySortKey{ std::move(field),
+							a.m_fn == ibDataQueryBuilder::AggregateFn::Max ? ibQuerySortDir::Desc : ibQuerySortDir::Asc });
+					const ibQueryExprPtr first = ibBinOp(ibQueryBinOp::Eq,
+						ibWindowed(ibFunc(ibT("ROW_NUMBER")), std::move(window)), ibConst(ibValue(ibNumber(1))));
+					for (const ibColumnSlot& slot : DescribeColumnLayout(*a.m_col))
+						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn),
+							{ ibCase({ { first, qualCol(qual, slot.m_name) } }) }, a.m_distinct), sqlAlias + ibFieldSuffix(slot.m_role) });
 				}
 				projectedAliases.push_back(sqlAlias);
 				continue;

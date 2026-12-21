@@ -458,6 +458,11 @@ inline ibQueryExprPtr ibWindowed(ibQueryExprPtr func, ibQueryWindow window)
 	return func;
 }
 
+// Is this call a FOLD — SUM / COUNT / MIN / MAX / AVG over the rows of a group, no window on it? One answer for the
+// interpreter, which folds them, and for the builder, which ranks a window inside one a level down (Build).
+// Defined beside the interpreter's list of the folds (databaseQueryInterpreter.cpp).
+bool ibIsAggregate(const ibQueryExpr& e);
+
 struct ibQueryProjItem
 {
 	ibQueryExprPtr m_expr;

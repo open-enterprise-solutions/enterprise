@@ -694,18 +694,13 @@ bool IsAggregateName(const ibString& name)
 		|| name.IsSameAs(ibT("MAX"), false) || name.IsSameAs(ibT("AVG"), false);
 }
 
-bool IsAggregate(const ibQueryExpr& e)
-{
-	return e.m_kind == ibQueryExprKind::Func && !e.m_over && IsAggregateName(e.m_name);
-}
-
 // Does a select fold its rows — an aggregate outside a window, here or under it (SUM(SUM(x)) OVER folds the group
 // first)? A subquery's aggregates are its own.
 bool HasAggregate(const ibQueryExprPtr& e)
 {
 	if (!e)
 		return false;
-	if (IsAggregate(*e))
+	if (ibIsAggregate(*e))
 		return true;
 	if (HasAggregate(e->m_lhs) || HasAggregate(e->m_rhs) || HasAggregate(e->m_else))
 		return true;
@@ -1755,7 +1750,7 @@ ibMemoryCell Statement::Eval(const ibQueryExprPtr& ptr, const Scope& s)
 	// IN A GROUPED SELECT an aggregate folds the group, GROUPING says whether its key was rolled away, and a key is
 	// the group's — NULL in a level that rolled it away.
 	if (s.m_group != nullptr) {
-		if (IsAggregate(e))
+		if (ibIsAggregate(e))
 			return Aggregate(e, s);
 		if (e.m_kind == ibQueryExprKind::Func && !e.m_over && e.m_name.IsSameAs(ibT("GROUPING"), false)) {
 			const int f = e.m_args.empty() || !e.m_args.front() ? -1 : KeyOf(*e.m_args.front(), s);
@@ -1933,6 +1928,11 @@ int FieldIndex(const ibMemoryTable& table, const ibString& field)
 }
 
 } // namespace
+
+bool ibIsAggregate(const ibQueryExpr& e)
+{
+	return e.m_kind == ibQueryExprKind::Func && !e.m_over && IsAggregateName(e.m_name);
+}
 
 // ==========================================================================
 // ibQueryInterpreter

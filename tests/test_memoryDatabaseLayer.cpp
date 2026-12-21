@@ -345,6 +345,35 @@ TEST_F(MemoryBaseParity, Windows)
 	EXPECT_EQ(rows[4][7], "5");
 }
 
+// A window inside a fold is ranked a level down (ibDatabaseQueryBuilder::Build): the first and the last good of each group
+// by the date it was born, taken where its row number is 1 — within the group, over the rows the WHERE leaves, and
+// alike with no group at all, the whole set one. How the least and the greatest of a reference are folded (#868).
+TEST_F(MemoryBaseParity, AWindowInsideAFoldIsRankedALevelDown)
+{
+	const auto taken = [](ibQuerySortKey by) {
+		return ibCase({ { Op(ibQueryBinOp::Eq, ibWindowed(ibFunc(ibT("ROW_NUMBER")),
+			ibQueryWindow{ {}, { std::move(by) }, ibQueryFrame::NoFrame }), Num(1)), Col("_Code") } });
+	};
+	ibDatabaseQueryBuilder grouped(&m_memory.m_holder);
+	grouped.From(ibT("Goods")).Where(Op(ibQueryBinOp::Ne, Col("_Code"), Str("B-002")))
+		.GroupBy(Col("_GroupRRef"))
+		.Project({ As(Col("_GroupRRef")),   // put out under no name: it keeps the one it is read by
+		           As(ibFunc(ibT("MIN"), { taken(Asc(Col("_Born"))) }), "First"),
+		           As(ibFunc(ibT("MAX"), { taken(Desc(Col("_Born"))) }), "Last") })
+		.AddSortKey(Asc(Col("_GroupRRef")));
+	Rows firstAndLast;
+	for (const std::vector<std::string>& row : Same(grouped.Build(), "XSS"))
+		firstAndLast.push_back({ row[1], row[2] });
+	EXPECT_EQ(firstAndLast, (Rows{ { "A-001", "A-002" }, { "B-001", "B-001" }, { "C-001", "C-001" } }));
+
+	ibDatabaseQueryBuilder whole(&m_memory.m_holder);
+	whole.From(ibT("Goods")).Where(Op(ibQueryBinOp::Ne, Col("_Code"), Str("B-002")))
+		.Project({ As(ibFunc(ibT("MIN"), { taken(Asc(Col("_Born"))) }), "First"),
+		           As(ibFunc(ibT("MAX"), { taken(Desc(Col("_Born"))) }), "Last"),
+		           As(ibFunc(ibT("COUNT"), { Col("*") }), "Counted") });
+	EXPECT_EQ(Same(whole.Build(), "SSN"), (Rows{ { "C-001", "B-001", "4" } }));
+}
+
 // A named query, and a recursive one walking the groups down from Food: the goods under it.
 TEST_F(MemoryBaseParity, NamedAndRecursiveQueries)
 {

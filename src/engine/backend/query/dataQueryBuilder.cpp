@@ -357,6 +357,35 @@ ibDataQueryBuilder& ibDataQueryBuilder::WhereCompare(const std::vector<std::shar
 	return Where(path, op, value);   // identical now (one m_op) — kept as a named alias for ordered/LIKE callers
 }
 
+// ⭐ WHAT A REFERENCE IS ORDERED BY, AND WHERE THAT LIES — the column its kind is ordered by (the provider's
+// ResolveReferenceSortColumn) and the way to it: `{order}` in the source's own row, `{col, by}` through the reference.
+// Empty — one source of several, or a kind with no order of its own: the reference stands for itself. One answer for
+// a sort by it (OrderBy) and for its least and greatest (Aggregate), so the two cannot put references in two orders.
+//
+// THE SOURCE'S OWN REFERENCE is ordered by its own fields, where they lie — a document by its moment, the date and
+// the reference in its own row. Walked like a foreign one, it joined the table to itself.
+// ⚠ BY THE SOURCE'S OWN ORDER, not its kind's: a journal's reference is of the documents it lists, and their order
+// lies in their tables — `fld1202_D` asked of the journal's row (2026-11-24). Of a document the two are the same
+// column's; a source with no order of its own keeps its kind's.
+// ⚠ …AND ONLY WHERE THAT ORDER LIES IN THE ROW. A declaration that does not publish its inner order — a catalog read
+// one level down for its totals, `q_sub0` of its reference alone — was sorted by the catalog's column it never wrote
+// (`-206 Column unknown FLD2588_S`, #744): it walks to it, as a foreign reference does.
+static std::vector<std::shared_ptr<const ibBackendQueryColumn>> ReferenceOrderPath(const ibDataQuerySpec& spec,
+	const std::shared_ptr<const ibBackendQueryColumn>& col)
+{
+	const bool oneSource = spec.m_root == nullptr || spec.m_root->m_kind == ibQueryNode::Kind::Source;
+	if (col == nullptr || !oneSource || spec.m_queryable == nullptr)
+		return {};
+	const std::shared_ptr<const ibBackendQueryColumn> by = spec.m_queryable->GetProvider().ResolveReferenceSortColumn(spec.m_queryable, col);
+	if (by == nullptr || by == col)
+		return {};
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = spec.m_queryable->GetPrimaryKeyColumns();
+	const std::shared_ptr<const ibBackendQueryColumn> own = spec.m_queryable->GetSortColumn();
+	if (keys.size() == 1 && keys.front() == col && (own != nullptr || spec.m_queryable->ContainColumn(by)))
+		return { own != nullptr ? own : by };
+	return { col, by };
+}
+
 // ⭐⭐ A SORT BY A REFERENCE IS A SORT BY WHAT ITS KIND IS ORDERED BY — the engine's own knowledge, so no caller
 // writes `Account.Code` to have accounts in order (Max, 2026-09-29: "a sort by a reference must be understood by
 // the engine without a tambourine"). Sorted by the column itself, a reference came out by its identity — 92, 64,
@@ -373,36 +402,22 @@ ibDataQueryBuilder& ibDataQueryBuilder::WhereCompare(const std::vector<std::shar
 // since a sort may name only what it groups by — it decides nothing, the target's field being one per reference.
 ibDataQueryBuilder& ibDataQueryBuilder::OrderBy(const std::shared_ptr<const ibBackendQueryColumn>& col, bool ascending)
 {
-	const bool oneSource = m_spec.m_root == nullptr || m_spec.m_root->m_kind == ibQueryNode::Kind::Source;
-	if (col != nullptr && oneSource) {
-		const std::shared_ptr<const ibBackendQueryColumn> by = m_spec.m_queryable != nullptr
-			? m_spec.m_queryable->GetProvider().ResolveReferenceSortColumn(m_spec.m_queryable, col) : nullptr;
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> order = ReferenceOrderPath(m_spec, col);
+	if (!order.empty()) {
 		const bool grouped = !m_spec.m_groupBy.empty() || !m_spec.m_aggregates.empty();
 		bool aKey = false;
 		for (size_t i = 0; i < m_spec.m_groupBy.size() && !aKey; ++i)
 			aKey = m_spec.m_groupBy[i] == col && m_spec.m_groupPaths[i].empty() && !m_spec.m_groupExprs[i];
-		if (by != nullptr && by != col && (!grouped || aKey)) {
-			// THE SOURCE'S OWN REFERENCE is sorted by its own fields, where they lie — a document by its moment,
-			// the date and the reference in its own row. Walked like a foreign one, it joined the table to itself.
-			// ⚠ BY THE SOURCE'S OWN ORDER, not its kind's: a journal's reference is of the documents it lists, and
-			// their order lies in their tables — `fld1202_D` asked of the journal's row (2026-11-24). Of a document
-			// the two are the same column's; a source with no order of its own keeps its kind's.
-			// ⚠ …AND ONLY WHERE THAT ORDER LIES IN THE ROW. A declaration that does not publish its inner order — a
-			// catalog read one level down for its totals, `q_sub0` of its reference alone — was sorted by the catalog's
-			// column it never wrote (`-206 Column unknown FLD2588_S`, #744): it walks to it, as a foreign reference does.
-			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = m_spec.m_queryable->GetPrimaryKeyColumns();
-			const std::shared_ptr<const ibBackendQueryColumn> own = m_spec.m_queryable->GetSortColumn();
-			if (keys.size() == 1 && keys.front() == col && (own != nullptr || m_spec.m_queryable->ContainColumn(by))) {
-				const std::shared_ptr<const ibBackendQueryColumn>& order = own != nullptr ? own : by;
+		if (!grouped || aKey) {
+			if (order.size() == 1) {
 				if (grouped)
-					GroupBy(order);
-				m_spec.m_sorts.push_back(ibQuerySortItem{ order, ascending });
+					GroupBy(order.front());
+				m_spec.m_sorts.push_back(ibQuerySortItem{ order.front(), ascending });
 			}
 			else {
-				const std::vector<std::shared_ptr<const ibBackendQueryColumn>> walk{ col, by };
 				if (grouped)
-					GroupBy(walk);
-				OrderBy(walk, ascending);
+					GroupBy(order);
+				OrderBy(order, ascending);
 			}
 		}
 	}
@@ -539,6 +554,8 @@ ibDataQueryBuilder& ibDataQueryBuilder::Aggregate(AggregateFn fn,
 	// Route to the current context: Totals() → the TotalBy common set, else the GroupBy set.
 	AggregateItem item{ fn, col, alias, {} };
 	item.m_distinct = distinct;
+	if (fn == AggregateFn::Min || fn == AggregateFn::Max)
+		item.m_orderPath = ReferenceOrderPath(m_spec, col);   // the least or greatest of a reference: by its order
 	(m_aggInTotals ? m_spec.m_totalAggregates : m_spec.m_aggregates).push_back(std::move(item));
 	return *this;
 }
@@ -614,6 +631,14 @@ ibDataQueryBuilder& ibDataQueryBuilder::Aggregate(AggregateFn fn,
 	if (path.size() == 1) return Aggregate(fn, path.front(), alias, distinct);   // not a dot-walk — plain input
 	AggregateItem item{ fn, path.back(), alias, path };
 	item.m_distinct = distinct;
+	// …reached through a walk, its order lies past the reference the walk ends on: that walk, then the order.
+	if (fn == AggregateFn::Min || fn == AggregateFn::Max) {
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> order = ReferenceOrderPath(m_spec, path.back());
+		if (order.size() == 2) {
+			item.m_orderPath = path;
+			item.m_orderPath.push_back(order.back());
+		}
+	}
 	(m_aggInTotals ? m_spec.m_totalAggregates : m_spec.m_aggregates).push_back(std::move(item));
 	return *this;
 }

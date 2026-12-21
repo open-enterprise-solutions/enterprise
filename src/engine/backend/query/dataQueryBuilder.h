@@ -92,6 +92,12 @@ using ibWriteRow = std::vector<std::pair<std::shared_ptr<const ibBackendQueryCol
 // statement's own DISTINCT is a different question about the whole row).
 struct ibAggregateItem { ibAggregateFn m_fn; std::shared_ptr<const ibBackendQueryColumn> m_col; ibString m_alias;
                          std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_path;
+                         // ⭐ THE LEAST OR THE GREATEST OF A REFERENCE IS THE ONE ITS ORDER PUTS FIRST OR LAST — the
+                         // walk to what its kind is ordered by, the one a sort by it walks (OrderBy): `{order}` lying
+                         // in the source's own row (its own reference — a document by its moment), the input's walk
+                         // and `order` through the reference (a catalog by its description, then its guid). Empty —
+                         // its kind has no order of its own, and the reference is folded by its identity.
+                         std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_orderPath;
                          ibQueryColumnExprPtr m_expr;
                          bool m_distinct = false;
                          // ⭐⭐ THE AREA THIS FIGURE IS COMPUTED OVER — `TOTALS SUM(x) OVER Item`.
