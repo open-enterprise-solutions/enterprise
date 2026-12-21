@@ -377,6 +377,22 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   does: `Goods.FindRows(New Structure("Item", Item))` returns the section's own rows, `RecordSet.Total("Amount")` adds
   a column of the movements. A record set answered none of the three and a tabular section only `Total`; asking meant
   copying the rows into a value table with `Unload` first.
+- **`Find` with no column looks in every column.** `Table.Find(Document)` on a value table, a tabular section or a
+  value tree's rows returns the first row that holds the value in any column, as `FillValues` takes no column for every
+  one. It looked in a column named "" and found nothing, without a word, so a walk that adds every neighbour `Find` does
+  not report never ended. A name that is not a column raises, in `Find` and `UnloadColumn` alike, as in `Total` and
+  `FindRows`; both answered as if the column were empty.
+- **A value tree's rows have a table's `Total`, `UnloadColumn` and `Sort`.** `Group.Rows.Total("Amount")` adds the
+  rows of that level, the rows under them not counted; `UnloadColumn` gives their values; `Sort("Item")` re-seats them
+  by one column, every row keeping the rows under it and every other level its order. A tree's level had to be walked
+  by hand for a sum, and could not be ordered at all. And the tree has the table's `Clone`: the same columns and the
+  same rows, each under the copy of its parent, nothing shared.
+- **A value table and an object's tabular section have `Insert` and `Move`.** `Goods.Insert(Goods.Index(Source) + 1)`
+  puts a new row right after `Source`, and `Goods.Move(Row, -1)` moves a row one place up, the row given as itself or
+  as its place, as a value list's `Move` takes it; a tabular section's `LineNumber` follows the place. A value tree's
+  rows move the same way among the rows of their level (`Group.Rows.Move(Row, -1)`), the rows under one going with it.
+  A document that splits a line could only add the new one at the end, and the code that moved it stopped on "'Move'
+  is not a member".
 - **A script puts drawings on a sheet.** `SpreadsheetDocument.Drawings.Add(SpreadsheetDrawingType.Picture)` adds a
   drawing named D and the first free number, standing on the first cell till its `Place(row, col, toRow, toCol)` puts
   it over the cells given, both ends included, counted from 0 as `Area` counts them; `Left`, `Top`, `Width` and

@@ -4,16 +4,17 @@
 // What these pin down:
 //
 //   Rows      - a tree's Rows are its top rows, a row's Rows the rows under it; Add puts a row last, Insert(i) at
-//               its place among them; Count, Index and a walk read the same rows;
+//               its place among them, Move(row, offset) shifts one among them; Count, Index and a walk read the same rows;
 //   Parent    - the row above, nothing at the top; Level - 0 at the top; both, and Rows, are only read;
 //   Find      - Find and FindRows look among the rows of their level, as a table's do; the rows under them are not
-//               looked at;
+//               looked at; Total, UnloadColumn and Sort answer for that level the same way;
 //   Delete    - takes the row with every row under it; a row standing elsewhere is refused, and nothing is put
 //               under a row that is gone;
 //   the view  - a level is the rows under the row opened, and a row with rows under it opens; a walk over the
 //               tree itself is every row;
 //   AddChild  - the command puts a row under the selected one; Add, beside a row with nothing under it;
 //   Copy      - the copy stands after the row, in its level, and the rows under the row stay its own;
+//   Clone     - the whole tree again, each row under the copy of its parent, nothing shared;
 //   Move      - the row passes the next row of its level, and the rows under it go with it.
 //
 // Pure RAM: no database, no session, no application.
@@ -23,6 +24,7 @@
 #include <wx/string.h>   // wxT - the engine's headers include no wx
 
 #include "backend/backend_exception.h"
+#include "backend/system/value/valueArray.h"   // UnloadColumn's answer
 #include "backend/system/value/valueTree.h"
 #include "core/core.h"
 
@@ -126,6 +128,47 @@ TEST_F(ValueTree, Insert_PutsTheRowAtItsPlaceAmongItsLevel)
     EXPECT_THROW(Func(Rows(), wxT("Insert"), { ibValue(4u) }), ibBackendException);
 }
 
+// The table's Clone: the same columns and rows, each under the copy of its parent, in its order; nothing shared.
+TEST_F(ValueTree, Clone_CopiesTheRowsUnderTheirParents)
+{
+    const ibValue a = Add(Rows(), wxT("A"));
+    Add(Prop(a, wxT("Rows")), wxT("A1"));
+    Add(Prop(a, wxT("Rows")), wxT("A2"));
+    Add(Rows(), wxT("B"));
+
+    const ibValue copy = Func(m_holder, wxT("Clone"));
+    ASSERT_FALSE(copy.IsEmpty());
+    const ibValue copied = Prop(copy, wxT("Rows"));
+    EXPECT_EQ(Names(copied), ibString(wxT("A,B")));
+    const ibValue copiedA = Func(copied, wxT("Find"), { ibValue(ibString(wxT("A"))), ibValue(ibString(wxT("Name"))) });
+    EXPECT_EQ(Names(Prop(copiedA, wxT("Rows"))), ibString(wxT("A1,A2")));
+
+    Add(copied, wxT("C"));
+    EXPECT_EQ(Names(Rows()), ibString(wxT("A,B")));
+}
+
+// The table's Move, among the rows of a level: the row given as itself or as its place, the rows under it going with
+// it, the rows of another level staying; a place past an end, or a row of another level, is refused.
+TEST_F(ValueTree, Move_ShiftsTheRowAmongItsLevel)
+{
+    const ibValue a = Add(Rows(), wxT("A"));
+    const ibValue a1 = Add(Prop(a, wxT("Rows")), wxT("A1"));
+    Add(Rows(), wxT("B"));
+    const ibValue c = Add(Rows(), wxT("C"));
+
+    Proc(Rows(), wxT("Move"), { a, ibValue(2) });
+    EXPECT_EQ(Names(Rows()), ibString(wxT("B,C,A")));
+    EXPECT_EQ(Names(Prop(a, wxT("Rows"))), ibString(wxT("A1")));
+
+    Proc(Rows(), wxT("Move"), { ibValue(1u), ibValue(-1) });
+    EXPECT_EQ(Names(Rows()), ibString(wxT("C,B,A")));
+    EXPECT_EQ(Func(Rows(), wxT("Index"), { c }).GetInteger(), 0);
+
+    EXPECT_THROW(Proc(Rows(), wxT("Move"), { c, ibValue(-1) }), ibBackendException);
+    EXPECT_THROW(Proc(Rows(), wxT("Move"), { a1, ibValue(1) }), ibBackendException);
+    EXPECT_EQ(Names(Rows()), ibString(wxT("C,B,A")));
+}
+
 TEST_F(ValueTree, Index_OfARowStandingElsewhere_IsMinusOne)
 {
     const ibValue a = Add(Rows(), wxT("A"));
@@ -172,6 +215,68 @@ TEST_F(ValueTree, Find_LooksAmongItsLevel_NotUnderIt)
     ASSERT_EQ(underRows->Count(), 1u);
     underRows->GetAt(ibValue(0.0), row);
     EXPECT_EQ(Prop(Prop(row, wxT("Parent")), wxT("Name")).GetString(), ibString(wxT("A")));
+}
+
+// …AND WITH NO COLUMN NAMED, IN ANY COLUMN of the level; a name that is not a column raises (#709). A Find that named no
+// column looked in a column named "" and found nothing, without a word. (The interpreter hands an argument not given as
+// an empty value, so the test passes one.)
+TEST_F(ValueTree, Find_WithoutAColumn_LooksInEveryColumn_AnUnknownOneRaises)
+{
+    ASSERT_NE(m_tree->GetColumnCollection()->AddColumn(wxT("Code"), ibTypeDescription(), wxT("Code")), nullptr);
+    const ibValue a = Add(Rows(), wxT("A"));
+    Add(Prop(a, wxT("Rows")), wxT("P"));
+    ibValue b = Add(Rows(), wxT("B"));
+    b.SetPropVal(b.FindProp(wxT("Code")), ibValue(ibString(wxT("P"))));
+
+    const ibValue p(ibString(wxT("P")));
+    // At the top P is only B's code; under A it is a row's name.
+    EXPECT_EQ(Prop(Func(Rows(), wxT("Find"), { p, ibValue() }), wxT("Name")).GetString(), ibString(wxT("B")));
+    EXPECT_EQ(Prop(Func(Prop(a, wxT("Rows")), wxT("Find"), { p, ibValue() }), wxT("Name")).GetString(), ibString(wxT("P")));
+    EXPECT_TRUE(Func(Rows(), wxT("Find"), { ibValue(ibString(wxT("Z"))), ibValue() }).IsEmpty());
+    EXPECT_THROW(Func(Rows(), wxT("Find"), { p, ibValue(ibString(wxT("Nmae"))) }), ibBackendException)
+        << "a typo must not read as \"no such row\"";
+}
+
+// ⭐ A LEVEL'S TOTAL, ITS VALUES AND ITS ORDER — the table's Total, UnloadColumn and Sort over the rows of one level: the
+// rows under them are neither counted nor moved, and stay under their rows; another level keeps its order (#829, #835).
+TEST_F(ValueTree, TotalUnloadColumnAndSort_AnswerForTheirLevel)
+{
+    ASSERT_NE(m_tree->GetColumnCollection()->AddColumn(wxT("Sum"), ibTypeDescription(), wxT("Sum")), nullptr);
+    const auto sum = [](ibValue row, double value) { row.SetPropVal(row.FindProp(wxT("Sum")), ibValue(value)); };
+    const ibValue name(ibString(wxT("Name")));
+
+    const ibValue b = Add(Rows(), wxT("B"));
+    sum(b, 2);
+    sum(Add(Prop(b, wxT("Rows")), wxT("B1")), 100);
+    sum(Add(Rows(), wxT("A")), 3);
+    const ibValue c = Add(Rows(), wxT("C"));
+    sum(c, 1);
+    Add(Prop(c, wxT("Rows")), wxT("C2"));
+    Add(Prop(c, wxT("Rows")), wxT("C1"));
+
+    EXPECT_EQ(Func(Rows(), wxT("Total"), { ibValue(ibString(wxT("Sum"))) }).GetNumber().ToInt(), 6)
+        << "B1's 100 stands under B and is not counted";
+    const ibValue names = Func(Rows(), wxT("UnloadColumn"), { name });
+    ibValueArray* const values = names.ConvertToType<ibValueArray>();
+    ASSERT_NE(values, nullptr);
+    ASSERT_EQ(values->Count(), 3u);
+    ibValue first;
+    values->GetAt(ibValue(0.0), first);
+    EXPECT_EQ(first.GetString(), ibString(wxT("B")));
+
+    Proc(Rows(), wxT("Sort"), { name });
+    EXPECT_EQ(Names(Rows()), ibString(wxT("A,B,C")));
+    EXPECT_EQ(Names(Prop(b, wxT("Rows"))), ibString(wxT("B1"))) << "B1 stays under B";
+    EXPECT_EQ(Names(Prop(c, wxT("Rows"))), ibString(wxT("C2,C1"))) << "the level under C is not sorted";
+
+    Proc(Rows(), wxT("Sort"), { name, ibValue(false) });
+    EXPECT_EQ(Names(Rows()), ibString(wxT("C,B,A")));
+    Proc(Prop(c, wxT("Rows")), wxT("Sort"), { name });
+    EXPECT_EQ(Names(Prop(c, wxT("Rows"))), ibString(wxT("C1,C2")));
+    EXPECT_EQ(Names(Rows()), ibString(wxT("C,B,A"))) << "the top level keeps its order";
+
+    EXPECT_THROW(Proc(Rows(), wxT("Sort"), { ibValue(ibString(wxT("Nmae"))) }), ibBackendException);
+    EXPECT_THROW(Func(Rows(), wxT("Total"), { ibValue(ibString(wxT("Nmae"))) }), ibBackendException);
 }
 
 TEST_F(ValueTree, Delete_TakesTheRowWithEveryRowUnderIt)

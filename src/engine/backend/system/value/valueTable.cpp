@@ -86,19 +86,7 @@ ibValueModelTable::ibValueModelTable() : ibValueModelTableBase()
 ibValuePtr<ibValueModelTable> ibValueModelTable::Clone() const
 {
 	ibValuePtr<ibValueModelTable> copy(new ibValueModelTable());
-
-	std::vector<std::pair<ibModelId, ibModelId>> columns;   // a column here -> the same column there
-	for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); ++i) {
-		const ibValueModelColumnCollection::ibValueModelColumnInfo* const from = m_tableColumnCollection->GetColumnInfo(i);
-		if (from == nullptr)
-			continue;
-		ibValueModelColumnCollection::ibValueModelColumnInfo* const made = copy->m_tableColumnCollection->AddColumn(
-			from->GetColumnName(), from->GetColumnType(), from->GetColumnCaption(), from->GetColumnWidth());
-		if (made == nullptr)
-			continue;
-		made->SetColumnIndexed(from->IsColumnIndexed());
-		columns.emplace_back(from->GetColumnId(), made->GetColumnId());
-	}
+	const std::vector<std::pair<ibModelId, ibModelId>> columns = CloneColumns(*copy);
 
 	for (long row = 0; row < GetRowCount(); ++row) {
 		ibComposerNode* const from = GetViewData<ibComposerNode>(GetItem(row));
@@ -112,6 +100,23 @@ ibValuePtr<ibValueModelTable> ibValueModelTable::Clone() const
 			to->SetValue(column.second, from->GetTableValue(column.first));
 	}
 	return copy;
+}
+
+std::vector<std::pair<ibModelId, ibModelId>> ibValueModelTableBase::CloneColumns(ibValueModelTableBase& copy) const
+{
+	std::vector<std::pair<ibModelId, ibModelId>> columns;   // a column here -> the same column there
+	for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); ++i) {
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* const from = m_tableColumnCollection->GetColumnInfo(i);
+		if (from == nullptr)
+			continue;
+		ibValueModelColumnCollection::ibValueModelColumnInfo* const made = copy.m_tableColumnCollection->AddColumn(
+			from->GetColumnName(), from->GetColumnType(), from->GetColumnCaption(), from->GetColumnWidth());
+		if (made == nullptr)
+			continue;
+		made->SetColumnIndexed(from->IsColumnIndexed());
+		columns.emplace_back(from->GetColumnId(), made->GetColumnId());
+	}
+	return columns;
 }
 
 ibValueModelTableBase::~ibValueModelTableBase()
@@ -146,7 +151,7 @@ void ibValueModelTable::FillMembers(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("Add"), ibT("Add()"));
 	helper.AppendFunc(ibT("Clone"), ibT("Clone()"));
 	helper.AppendFunc(ibT("Count"), ibT("Count()"));
-	helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, column : string)"));
+	helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, column = \"\" : string)"));
 	helper.AppendFunc(ibT("Delete"), 1, ibT("Delete(row : tableRow)"));
 	helper.AppendFunc(ibT("Clear"), ibT("Clear()"));
 	helper.AppendFunc(ibT("Sort"), 2, ibT("Sort(column : string, ascending = true : boolean)"));
@@ -156,6 +161,8 @@ void ibValueModelTable::FillMembers(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("Index"), 1, ibT("Index(row : tableRow) : number"));
 	helper.AppendFunc(ibT("GroupBy"), 2, ibT("GroupBy(groupColumns : string, sumColumns = \"\" : string)"));
 	helper.AppendFunc(ibT("FillValues"), 2, ibT("FillValues(value : any, columns = \"\" : string)"));
+	helper.AppendFunc(ibT("Insert"), 1, ibT("Insert(index : number) : tableRow"));
+	helper.AppendFunc(ibT("Move"), 2, ibT("Move(row : tableRow | number, offset : number)"));
 
 	helper.AppendProp(ibT("Columns"));
 }
@@ -190,16 +197,28 @@ bool ibValueModelTable::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
 	case enAddRow:
 		pvarRetValue = GetRowAt(AppendRow());
 		return true;
+	case enInsert:
+	{
+		// A row made as Add makes it, put at its place: 0 is the first, Count() after the last (#713). A place past
+		// that raises before a row is made.
+		const long at = paParams[0]->GetInteger();
+		const long count = GetRowCount();
+		if (at < 0 || at > count)
+			ibBackendRuntimeException::Error(_("Index goes beyond array"));
+		const ibValue row = GetRowAt(AppendRow());
+		MoveRow(row, at - count);
+		pvarRetValue = row;
+		return true;
+	}
+	case enMove:
+		MoveRow(*paParams[0], paParams[1]->GetInteger());
+		return true;
 	case enClone:
 		pvarRetValue = Clone();
 		return true;
 	case enFind:
-	{
-		const ibDataViewItem& item = FindRowValue(*paParams[0], paParams[1]->GetString());
-		if (item.IsOk())
-			pvarRetValue = GetRowAt(item);
+		pvarRetValue = FindRow(*paParams[0], paParams[1]->GetString());
 		return true;
-	}
 	case enCount:
 		pvarRetValue = (unsigned int)GetRowCount();
 		return true;

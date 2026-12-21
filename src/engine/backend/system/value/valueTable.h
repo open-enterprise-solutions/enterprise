@@ -412,6 +412,10 @@ protected:
 	// person is inside.
 	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context);
 
+	// The columns declared again in `copy` — name, type, caption, width, index — each paired with its twin there: what a
+	// Clone copies the cells of the rows by, a table's and a tree's.
+	std::vector<std::pair<ibModelId, ibModelId>> CloneColumns(ibValueModelTableBase& copy) const;
+
 	ibValuePtr<ibValueModelTableColumnCollection> m_tableColumnCollection;
 
 private:
@@ -551,6 +555,9 @@ private:
 		enGroupBy,
 		// Issue #435: one value into the listed columns of every row (all columns when none are listed).
 		enFillValues,
+		// Issue #713: a new row at its place, and a row moved among the rows — a value list's Insert and Move.
+		enInsert,
+		enMove,
 	};
 	//attributes:
 	enum Prop {

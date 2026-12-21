@@ -6857,6 +6857,16 @@ msgstr "Последовательность '%s': восстановление 
 msgid "the key names '%s', which is not a dimension of '%s'"
 msgstr "ключ указывает '%s', который не является измерением '%s'"
 
+#: src/engine/backend/system/value/valueTree.cpp:395
+#: src/engine/backend/tabularModel.cpp:354
+msgid "The row does not stand among these rows"
+msgstr "Строка не входит в эти строки"
+
+#: src/engine/backend/system/value/valueTree.cpp:452
+#: src/engine/backend/tabularModel.cpp:359
+msgid "Expected a row or an index"
+msgstr "Ожидается строка или индекс"
+
 #: src/engine/backend/metaCollection/partial/sequenceMetadata.cpp:181
 #: src/engine/frmclient/win/dlgs/settings/savedSettings.cpp:57
 msgid "Restore"

@@ -7,6 +7,7 @@
 #include "backend/backend_picture.h"
 
 #include <algorithm>
+#include <functional>
 
 //////////////////////////////////////////////////////////////////////
 //                         ibValueModelTree                         //
@@ -149,6 +150,46 @@ void ibValueModelTree::FillMembers(ibMemberTable& helper) const
 {
 	helper.AppendProp(ibT("Columns"));
 	helper.AppendProp(ibT("Rows"));
+	helper.AppendFunc(ibT("Clone"), ibT("Clone() : ValueTree"));
+}
+
+bool ibValueModelTree::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
+{
+	switch (lMethodNum)
+	{
+	case enClone:
+		pvarRetValue = Clone();
+		return true;
+	}
+	return false;
+}
+
+ibValuePtr<ibValueModelTree> ibValueModelTree::Clone() const
+{
+	ibValuePtr<ibValueModelTree> copy(new ibValueModelTree());
+	const std::vector<std::pair<ibModelId, ibModelId>> columns = CloneColumns(*copy);
+
+	// Level by level from the top: a row goes in under the copy of its parent, at the end of that level, so each level
+	// keeps its order.
+	const std::function<void(const ibDataViewItem&, const ibDataViewItem&)> copyLevel =
+		[&](const ibDataViewItem& from, const ibDataViewItem& into) {
+			const std::vector<ibDataViewItem>* const rows = GetChildRows(from);
+			if (rows == nullptr)
+				return;
+			for (const ibDataViewItem& item : *rows) {
+				const ibComposerNode* const node = GetViewData<ibComposerNode>(item);
+				if (node == nullptr)
+					continue;
+				ibComposerNode* const made = copy->Storage().GetNode(copy->AppendRow(0, into));
+				if (made == nullptr)
+					continue;
+				for (const std::pair<ibModelId, ibModelId>& column : columns)
+					made->SetValue(column.second, node->GetTableValue(column.first));
+				copyLevel(item, ibDataViewItem(made));
+			}
+		};
+	copyLevel(ibDataViewItem(), ibDataViewItem());
+	return copy;
 }
 
 ibPicture ibValueModelTree::GetIconGroup()
@@ -197,8 +238,12 @@ void ibValueModelTree::ibValueModelTreeRowCollection::FillMembers(ibMemberTable&
 	helper.AppendFunc(ibT("Index"), 1, ibT("Index(row : treeRow) : number"));
 	helper.AppendProc(ibT("Delete"), 1, ibT("Delete(row : treeRow)"));
 	helper.AppendProc(ibT("Clear"), ibT("Clear()"));
-	helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, column : string) : treeRow"));
+	helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, column = \"\" : string) : treeRow"));
 	helper.AppendFunc(ibT("FindRows"), 1, ibT("FindRows(filter : structure) : array"));
+	helper.AppendFunc(ibT("Total"), 1, ibT("Total(column : string) : number"));
+	helper.AppendFunc(ibT("UnloadColumn"), 1, ibT("UnloadColumn(column : string) : array"));
+	helper.AppendProc(ibT("Sort"), 2, ibT("Sort(column : string, ascending = true : boolean)"));
+	helper.AppendProc(ibT("Move"), 2, ibT("Move(row : treeRow | number, offset : number)"));
 }
 
 bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
@@ -251,21 +296,34 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 	// other row are not looked at, however deep this group goes.
 	case enFind:
 	{
-		// The table's Find (FindRowValue): the column's index answers first where it keeps one, else these rows are
-		// looked through. No such column, or no rows here — nothing is found.
+		// The table's Find (FindRow): in the column named — its index answers first where it keeps one, else these rows
+		// are looked through — or, none named, in any column; a name that is not a column raises. No rows here — nothing
+		// is found.
 		ibValueModelColumnCollection* const columns = tree->GetColumnCollection();
+		const ibString column = paParams[1]->GetString();
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
-			columns != nullptr ? columns->GetColumnByName(paParams[1]->GetString()) : nullptr;
-		if (colInfo == nullptr || rows == nullptr)
+			columns != nullptr && !column.IsEmpty() ? columns->GetColumnByName(column) : nullptr;
+		if (!column.IsEmpty() && colInfo == nullptr)
+			ibBackendRuntimeException::Error(_("Table column '%s' not found"), column);
+		if (rows == nullptr || columns == nullptr)
 			return true;
-		const ibModelId id = colInfo->GetColumnId();
 		const ibValue& value = *paParams[0];
-		const std::vector<ibDataViewItem>* const candidates = colInfo->IsColumnIndexed()
+		const auto holds = [&](const ibComposerNode& node) {
+			if (colInfo != nullptr)
+				return value == node.GetTableValue(colInfo->GetColumnId());
+			for (unsigned int i = 0; i < columns->GetColumnCount(); ++i) {
+				const ibValueModelColumnCollection::ibValueModelColumnInfo* const one = columns->GetColumnInfo(i);
+				if (one != nullptr && value == node.GetTableValue(one->GetColumnId()))
+					return true;
+			}
+			return false;
+		};
+		const std::vector<ibDataViewItem>* const candidates = colInfo != nullptr && colInfo->IsColumnIndexed()
 			? tree->GetRowsByValue(colInfo->GetColumnId(), value) : rows;
 		if (candidates != nullptr)
 			for (const ibDataViewItem& item : *candidates) {
 				const ibComposerNode* const node = tree->GetViewData<ibComposerNode>(item);
-				if (node != nullptr && value == node->GetTableValue(id) && tree->GetParentRow(item) == m_parent) {
+				if (node != nullptr && holds(*node) && tree->GetParentRow(item) == m_parent) {
 					pvarRetValue = tree->GetRowAt(item);
 					break;
 				}
@@ -287,6 +345,21 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 			}
 		ibValuePtr<ibValueArray> inGroup(new ibValueArray(here));   // born held (development.md)
 		pvarRetValue = inGroup;
+		return true;
+	}
+
+	// ⭐ A LEVEL'S TOTAL AND ITS VALUES — the table's Total and UnloadColumn, over these rows: the rows under them are not
+	// counted (#829, #835).
+	case enTotal:
+	{
+		const std::vector<ibDataViewItem> none;   // no rows here
+		pvarRetValue = tree->TotalOf(paParams[0]->GetString(), rows != nullptr ? *rows : none);
+		return true;
+	}
+	case enUnloadColumn:
+	{
+		const std::vector<ibDataViewItem> none;   // no rows here
+		pvarRetValue = tree->UnloadColumn(paParams[0]->GetString(), rows != nullptr ? *rows : none);
 		return true;
 	}
 	}
@@ -336,6 +409,58 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsProc(const long lMet
 			rows = *level;
 		for (const ibDataViewItem& item : rows)
 			tree->DeleteValue(item);
+		return true;
+	}
+
+	// ⭐ THE TABLE'S SORT, OVER THESE ROWS (#835): one column, the second argument its way; the rows under each row stay
+	// under it, and the other levels as they were. An order over several keys is a query's (`orderby A, B`), as it is for
+	// a table.
+	case enSort:
+	{
+		ibDataViewColumnItem column;
+		column.m_name = paParams[0]->GetString();
+		if (tree->GetColumnIdByName(column.m_name) == ibNOT_FOUND)
+			ibBackendRuntimeException::Error(_("Table column '%s' not found"), column.m_name);
+		std::vector<ibDataViewItem> rows;   // a copy: the sort changes the tree the index's vector stands for
+		if (const std::vector<ibDataViewItem>* const level = tree->GetChildRows(m_parent))
+			rows = *level;
+		if (!ibBackendException::IsEvalMode())
+			tree->SortRows(column, lSizeArray > 1 ? paParams[1]->GetBoolean() : true, rows);
+		return true;
+	}
+	// ⭐ THE TABLE'S MOVE, AMONG THESE ROWS (ibValueModelStorage::MoveRow): the row given as itself or as its place from 0,
+	// the offset counted among the rows of this group. It takes the place of the row it passes, as the tree's own move
+	// does (MoveValue); the rows under it go with it, the rows of other groups stay.
+	case enMove:
+	{
+		const std::vector<ibDataViewItem>* const rows = tree->GetChildRows(m_parent);
+		const long count = rows != nullptr ? static_cast<long>(rows->size()) : 0;
+		long from = ibNOT_FOUND;
+		ibValueModelReturnLine* line = nullptr;
+		if (paParams[0]->ConvertToValue(line)) {
+			if (rows != nullptr && line->GetOwnerModel() == tree) {
+				const auto it = std::find(rows->begin(), rows->end(), line->GetLineItem());
+				if (it != rows->end())
+					from = static_cast<long>(it - rows->begin());
+			}
+			if (from < 0)
+				ibBackendRuntimeException::Error(_("The row does not stand among these rows"));
+		}
+		else if (paParams[0]->GetType() == ibValueTypes::TYPE_NUMBER)
+			from = paParams[0]->GetInteger();
+		else
+			ibBackendRuntimeException::Error(_("Expected a row or an index"));
+
+		const long offset = paParams[1]->GetInteger();
+		const long to = from + offset;
+		if (from < 0 || from >= count || to < 0 || to >= count)
+			ibBackendRuntimeException::Error(_("Index goes beyond array"));
+		if (offset != 0) {
+			ibComposerNode* const node = tree->GetViewData<ibComposerNode>((*rows)[from]);
+			ibComposerNode* const passed = tree->GetViewData<ibComposerNode>((*rows)[to]);
+			tree->Move(node, static_cast<int>(tree->Storage().IndexOf(passed) - tree->Storage().IndexOf(node)),
+				!ibBackendException::IsEvalMode());
+		}
 		return true;
 	}
 	}

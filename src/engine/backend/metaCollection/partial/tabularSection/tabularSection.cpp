@@ -300,12 +300,25 @@ bool ibValueTabularSectionDataObjectBase::CallAsFunc(const long lMethodNum, ibVa
 	case enAddValue:
 		pvarRetValue = new ibValueTabularSectionDataObjectReturnLine(this, GetItem(AppendRow()));
 		return true;
-	case enFind: {
-		const ibDataViewItem& item = FindRowValue(*paParams[0], paParams[1]->GetString());
-		if (item.IsOk())
-			pvarRetValue = GetRowAt(item);
+	case enInsert:
+	{
+		// A line made as Add makes it, put at its place: 0 is the first, Count() after the last (#713). A place past
+		// that raises before a line is made. The line numbers are the lines' places, so they follow.
+		const long at = paParams[0]->GetInteger();
+		const long count = GetRowCount();
+		if (at < 0 || at > count)
+			ibBackendRuntimeException::Error(_("Index goes beyond array"));
+		const ibValue line = new ibValueTabularSectionDataObjectReturnLine(this, GetItem(AppendRow()));
+		MoveRow(line, at - count);
+		pvarRetValue = line;
 		return true;
 	}
+	case enMove:
+		MoveRow(*paParams[0], paParams[1]->GetInteger());
+		return true;
+	case enFind:
+		pvarRetValue = FindRow(*paParams[0], paParams[1]->GetString());
+		return true;
 	case enCount:
 		pvarRetValue = (unsigned int)GetRowCount();
 		return true;
@@ -713,7 +726,7 @@ void ibValueTabularSectionDataObjectBase::FillMembers(ibMemberTable& helper) con
 {
 	if (m_readOnly) {
 		helper.AppendFunc(ibT("Count"), ibT("Count()"), enCount, eTabularSection);
-		helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, columnName : string)"), enFind, eTabularSection);
+		helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, columnName = \"\" : string)"), enFind, eTabularSection);
 		helper.AppendFunc(ibT("Unload"), ibT("Unload()"), enUnload, eTabularSection);
 		helper.AppendFunc(ibT("GetMetadata"), ibT("GetMetadata()"), enGetMetadata, eTabularSection);
 		helper.AppendFunc(ibT("Index"), 1, ibT("Index(row : tabularSectionRow) : number"), enIndex, eTabularSection);
@@ -723,8 +736,10 @@ void ibValueTabularSectionDataObjectBase::FillMembers(ibMemberTable& helper) con
 	}
 	else {
 		helper.AppendFunc(ibT("Add"), ibT("Add()"), enAddValue, eTabularSection);
+		helper.AppendFunc(ibT("Insert"), 1, ibT("Insert(index : number) : tabularSectionRow"), enInsert, eTabularSection);
+		helper.AppendFunc(ibT("Move"), 2, ibT("Move(row : tabularSectionRow | number, offset : number)"), enMove, eTabularSection);
 		helper.AppendFunc(ibT("Count"), ibT("Count()"), enCount, eTabularSection);
-		helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, columnName : string)"), enFind, eTabularSection);
+		helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, columnName = \"\" : string)"), enFind, eTabularSection);
 		helper.AppendFunc(ibT("Delete"), 1, ibT("delete(row : tabularSectionRow)"), enDelete, eTabularSection);
 		helper.AppendFunc(ibT("Clear"), ibT("Clear()"), enClear, eTabularSection);
 		helper.AppendFunc(ibT("Load"), 1, ibT("Load(table : any table)"), enLoad, eTabularSection);

@@ -24,8 +24,8 @@ public:
 		ibValueModelTreeRowCollection(ibValueModelTree* ownerTree = nullptr, const ibDataViewItem& parent = ibDataViewItem());
 		virtual ~ibValueModelTreeRowCollection();
 
-		virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;   // Add, Insert, Count, Index, Find, FindRows
-		virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray) override;                          // Delete, Clear
+		virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;   // Add, Insert, Count, Index, Find, FindRows, Total, UnloadColumn
+		virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray) override;                          // Delete, Clear, Sort, Move
 		virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;                                                 // Rows[i]
 		// The rows as they stand when the walk begins: a row added or deleted inside the loop does not move it.
 		virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;
@@ -35,7 +35,7 @@ public:
 	private:
 
 		// Positions in the member table (FillMembers), listed in this order; a new verb is appended, as a table's is.
-		enum Func { enAdd = 0, enInsert, enCount, enIndex, enDelete, enClear, enFind, enFindRows };
+		enum Func { enAdd = 0, enInsert, enCount, enIndex, enDelete, enClear, enFind, enFindRows, enTotal, enUnloadColumn, enSort, enMove };
 
 		ibValuePtr<ibValueModelTree> m_ownerTree;   // held, as a row holds its model
 		ibDataViewItem               m_parent;      // whose rows; empty — the top
@@ -99,6 +99,7 @@ public:
 	// its parent by it, before the row goes in.
 	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context) override;
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;   // Columns, Rows
+	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;   // Clone
 	virtual ibClassId GetSourceClassType() const override { return g_valueTreeCLSID; }
 	virtual ibPicture GetIcon() const override;
 
@@ -110,11 +111,15 @@ public:
 
 	void FillMembers(ibMemberTable& helper) const;   // bound in ctor
 
+	// The table's Clone: the same columns and the same rows, each under the copy of the row it stood under, nothing shared.
+	ibValuePtr<ibValueModelTree> Clone() const;
+
 	static ibPicture GetIconGroup();
 
 private:
 
 	enum Prop { enColumns = 0, enRows };
+	enum Func { enClone = 0 };
 
 	// The row's key — minted the first time a row is put under it.
 	ibValue KeyOf(ibComposerNode& row);

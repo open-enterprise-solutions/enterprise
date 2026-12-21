@@ -219,7 +219,7 @@ bool ibValueTabularSectionDataObjectRef::CallAsFunc(const long lMethodNum, ibVal
 		return false;
 
 	const long lMethodData = m_members.GetMethodData(lMethodNum);
-	if ((lMethodData == enDelete || lMethodData == enClear) && !ibBackendException::IsEvalMode())
+	if ((lMethodData == enDelete || lMethodData == enClear || lMethodData == enMove) && !ibBackendException::IsEvalMode())
 		m_objectValue->Modify(true);
 	return true;
 }

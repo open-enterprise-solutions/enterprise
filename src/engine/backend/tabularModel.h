@@ -1888,9 +1888,17 @@ public:
 	// nothing. A column that is not there raises - a wrong total that looks right is the worst answer a sum can give -
 	// and so does a cell holding something that is not a number, naming the row. No rows total zero.
 	ibValue TotalOf(const ibString& column) const;
+	// …over the rows given only — a tree's level (#829).
+	ibValue TotalOf(const ibString& column, const std::vector<ibDataViewItem>& rows) const;
 	// ⭐ THE BARE VALUES OF ONE COLUMN (UnloadColumn(column)), as an array in row order, so it lines up with the
-	// rows it came from. A column that is not there gives an empty array - the answer Find gives for it.
+	// rows it came from. A column that is not there raises, as it does for Total.
 	ibValue UnloadColumn(const ibString& column) const;
+	// …of the rows given only — a tree's level (#835).
+	ibValue UnloadColumn(const ibString& column, const std::vector<ibDataViewItem>& rows) const;
+	// ⭐ THE FIRST ROW THAT HOLDS A VALUE (Find(value, column)), as this model's own row, or Undefined. In the column named
+	// - its index answering where it keeps one - or, none named, in any column, as FillValues takes none. A name that is
+	// not a column raises, as FindRows does: "no such row" would read a typo as an answer.
+	ibValue FindRow(const ibValue& value, const ibString& column);
 	// ⭐ THE ROWS THAT MATCH A FILTER (FindRows(filter)), as an array of this model's own rows (change one and the
 	// model changes), in row order. The filter is a Structure of `column = value` - anything else raises, so a
 	// string handed in by mistake is told so; a row matches when EVERY term does, and an empty filter matches every
@@ -1976,12 +1984,19 @@ public:
 		if (node != nullptr)
 			Move(node, delta);
 	}
+	// …the script's Move(row, offset) (#713): the row given as this model's own row or as its place from 0, `offset`
+	// places down, up when negative — as a value list's Move. A place past either end raises, and so does a value that
+	// is neither a row nor a number: read as a place, it moved the first row.
+	void MoveRow(const ibValue& row, long offset);
 
 	// ORDER THE ROWS BY ONE COLUMN — the rows themselves: L5-2 says the order (NOT a compare loop; Max: sorting
 	// lives on L5), the rows are re-seated into it, and nothing is left on the composer, so the stored order IS the
 	// sorted one afterwards. What a value table's Sort, a tabular section's sort command and a value list's
 	// SortByValue all do. BY THE COLUMN'S NAME, hops and all — that dotted name is what the composer splits and walks.
 	bool SortRows(const ibDataViewColumnItem& column, bool ascending);
+	// …or THE ROWS GIVEN, among themselves — a tree's level (#835): re-seated in the order L5 says from where the first
+	// of them stands; every other row keeps its order.
+	bool SortRows(const ibDataViewColumnItem& column, bool ascending, const std::vector<ibDataViewItem>& rows);
 
 	// The name door — what the script's Sort("Column") says. A plain column of this table, no hop: it must
 	// be one of ours, and then it resolves to the one road above.

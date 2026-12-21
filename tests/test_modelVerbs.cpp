@@ -216,11 +216,11 @@ TEST_F(ModelVerbs, TabularSection_UnloadColumn_IsTheColumnInRowOrder)
 	EXPECT_EQ(values[2].GetString(), wxT("Paper"));
 }
 
-TEST_F(ModelVerbs, TabularSection_UnloadColumn_OfAColumnThatIsNotThere_IsEmpty)
+// A column that is not there raises, as Total and FindRows do: an empty array would read a typo as "no values" (#709).
+TEST_F(ModelVerbs, TabularSection_UnloadColumn_OfAColumnThatIsNotThere_Raises)
 {
 	Fill();
-	EXPECT_TRUE(Items(Call(Lines(), wxT("UnloadColumn"), { ibValue(ibString(wxT("Colour"))) })).empty())
-		<< "the value table's answer: an empty array";
+	EXPECT_THROW(Call(Lines(), wxT("UnloadColumn"), { ibValue(ibString(wxT("Colour"))) }), ibBackendException);
 }
 
 TEST_F(ModelVerbs, TabularSection_FindRows_AreTheSectionsOwnRows)
@@ -240,6 +240,51 @@ TEST_F(ModelVerbs, TabularSection_FindRows_AreTheSectionsOwnRows)
 	ibValue cell;
 	ASSERT_TRUE(lines->GetValueByMetaId(lines->GetItem(2), qty->GetAppMetaId(), cell));
 	EXPECT_EQ(cell.GetNumber().ToInt(), 7);
+}
+
+// Find with no column named looks in every column, as a value table's does; a column that is not there raises (#709).
+// (The interpreter hands an argument not given as an empty value, so the test passes one.)
+TEST_F(ModelVerbs, TabularSection_Find_WithoutAColumn_LooksInEveryColumn)
+{
+	Fill();
+	EXPECT_EQ(Field(Call(Lines(), wxT("Find"), { ibValue(5.0), ibValue() }), wxT("Item")).GetString(), wxT("Ink"));
+	EXPECT_EQ(Field(Call(Lines(), wxT("Find"), { ibValue(ibString(wxT("Paper"))), ibValue(ibString(wxT("Item"))) }),
+		wxT("Qty")).GetNumber().ToInt(), 2) << "the column named, the first row";
+	EXPECT_TRUE(Call(Lines(), wxT("Find"), { ibValue(ibString(wxT("Glue"))), ibValue() }).IsEmpty());
+	EXPECT_THROW(Call(Lines(), wxT("Find"), { ibValue(ibString(wxT("Paper"))), ibValue(ibString(wxT("Itme"))) }),
+		ibBackendException) << "a typo must not read as \"no such row\"";
+}
+
+// A line is put at its place and moved among the lines, as a value list's item is; its number is its place, so it
+// follows. A place past the ends, a line of no section and a value that is neither raise, and nothing moves (#713).
+TEST_F(ModelVerbs, TabularSection_InsertAndMove_PutTheLineWhereTheyAreTold)
+{
+	Fill();   // Paper 2, Ink 5, Paper 3
+	const auto items = [this] {
+		ibString out;
+		for (const ibValue& one : Items(Call(Lines(), wxT("UnloadColumn"), { ibValue(ibString(wxT("Item"))) })))
+			out += (out.empty() ? ibString() : ibString(wxT(","))) + one.GetString();
+		return out;
+	};
+
+	ibValue glue = Call(Lines(), wxT("Insert"), { ibValue(1.0) });
+	glue.SetPropVal(glue.FindProp(wxT("Item")), ibValue(ibString(wxT("Glue"))));
+	EXPECT_EQ(items(), ibString(wxT("Paper,Glue,Ink,Paper")));
+	EXPECT_EQ(Field(glue, wxT("LineNumber")).GetNumber().ToInt(), 2);
+	Call(Lines(), wxT("Insert"), { ibValue(4.0) });
+	EXPECT_EQ(items(), ibString(wxT("Paper,Glue,Ink,Paper,"))) << "Count() is after the last";
+
+	Call(Lines(), wxT("Move"), { glue, ibValue(2.0) });
+	EXPECT_EQ(items(), ibString(wxT("Paper,Ink,Paper,Glue,")));
+	EXPECT_EQ(Field(glue, wxT("LineNumber")).GetNumber().ToInt(), 4) << "the number is the place";
+	Call(Lines(), wxT("Move"), { ibValue(3.0), ibValue(-3.0) });
+	EXPECT_EQ(items(), ibString(wxT("Glue,Paper,Ink,Paper,"))) << "a line given by its place";
+
+	EXPECT_THROW(Call(Lines(), wxT("Move"), { glue, ibValue(-1.0) }), ibBackendException);
+	EXPECT_THROW(Call(Lines(), wxT("Move"), { ibValue(ibString(wxT("Glue"))), ibValue(1.0) }), ibBackendException)
+		<< "a string read as a place moved the first line";
+	EXPECT_THROW(Call(Lines(), wxT("Insert"), { ibValue(6.0) }), ibBackendException);
+	EXPECT_EQ(items(), ibString(wxT("Glue,Paper,Ink,Paper,"))) << "nothing moved, nothing was made";
 }
 
 TEST_F(ModelVerbs, TabularSection_FindRows_NamingAColumnThatIsNotThere_Raises)

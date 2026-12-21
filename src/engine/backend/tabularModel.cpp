@@ -23,6 +23,7 @@
 #include "backend/system/value/valueMap.h"     // ibValueMap — the filter FindRows reads
 #include "backend/value_ptr.h"                 // ibValuePtr — a new array is born held
 #include <deque>   // GetCompositionAttrByRow — the values a condition is handed stay put while it is read
+#include <unordered_set>   // SortRows — the rows it is given
 
 // (ibValueModelRamTreeBase::PopulateFromTree + its MirrorQueryNodes helper were DELETED with the dead
 // RamTreeBase class — the in-memory mirror tree is superseded by hierarchy GROUPING over the composer.)
@@ -179,18 +180,25 @@ long ibValueModelStorage::IndexOf(const ibValue& row) const
 	return row.ConvertToValue(line) ? GetRow(line->GetLineItem()) : ibNOT_FOUND;
 }
 
-ibValue ibValueModelStorage::TotalOf(const ibString& column) const
-{
-	ibValueModelColumnCollection* const columns = GetColumnCollection();
-	const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
-		columns != nullptr ? columns->GetColumnByName(column) : nullptr;
-	if (colInfo == nullptr)
-		ibBackendRuntimeException::Error(_("Table column '%s' not found"), column);
+namespace {
 
-	const ibModelId id = colInfo->GetColumnId();
+// The column a verb of the RAM base reads, by its name. A name that is not a column raises: an answer for a typo that
+// looks like an answer is the worst a verb can give.
+ibModelId ibColumnIdNamed(const ibValueModel& model, const ibString& column)
+{
+	const ibModelId id = model.GetColumnIdByName(column);
+	if (id == ibNOT_FOUND)
+		ibBackendRuntimeException::Error(_("Table column '%s' not found"), column);
+	return id;
+}
+
+// THE TOTAL of a column over `count` rows, the n-th read by `nodeAt(n)` — every row of a model, or a tree's level.
+template <class NodeAt>
+ibValue ibTotalOver(ibModelId id, const ibString& column, long count, NodeAt nodeAt)
+{
 	ibNumber total(0);
-	for (long row = 0; row < GetRowCount(); ++row) {
-		ibComposerNode* const node = m_storage.GetNode(row);
+	for (long row = 0; row < count; ++row) {
+		const ibValueModel::ibComposerNode* const node = nodeAt(row);
 		if (node == nullptr)
 			continue;
 		const ibValue cell = node->GetTableValue(id);
@@ -206,23 +214,72 @@ ibValue ibValueModelStorage::TotalOf(const ibString& column) const
 	return ibValue(total);
 }
 
-ibValue ibValueModelStorage::UnloadColumn(const ibString& column) const
+// THE VALUES of a column over `count` rows, the n-th read by `nodeAt(n)`, as an array in that order.
+template <class NodeAt>
+ibValue ibColumnOver(ibModelId id, long count, NodeAt nodeAt)
 {
 	ibValuePtr<ibValueArray> values(new ibValueArray());   // born held (development.md)
-
-	ibValueModelColumnCollection* const columns = GetColumnCollection();
-	const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
-		columns != nullptr ? columns->GetColumnByName(column) : nullptr;
-	if (colInfo == nullptr)
-		return values;   // no such column: an empty array, not an error - the same answer Find gives
-
-	const ibModelId id = colInfo->GetColumnId();
-	for (long row = 0; row < GetRowCount(); ++row) {
-		ibComposerNode* const node = m_storage.GetNode(row);
-		if (node != nullptr)
+	for (long row = 0; row < count; ++row)
+		if (const ibValueModel::ibComposerNode* const node = nodeAt(row))
 			values->Add(node->GetTableValue(id));
-	}
 	return values;
+}
+
+}   // namespace
+
+ibValue ibValueModelStorage::TotalOf(const ibString& column) const
+{
+	return ibTotalOver(ibColumnIdNamed(*this, column), column, GetRowCount(),
+		[this](long row) { return m_storage.GetNode(row); });
+}
+
+ibValue ibValueModelStorage::TotalOf(const ibString& column, const std::vector<ibDataViewItem>& rows) const
+{
+	return ibTotalOver(ibColumnIdNamed(*this, column), column, static_cast<long>(rows.size()),
+		[this, &rows](long row) { return GetViewData<ibComposerNode>(rows[static_cast<size_t>(row)]); });
+}
+
+ibValue ibValueModelStorage::UnloadColumn(const ibString& column) const
+{
+	return ibColumnOver(ibColumnIdNamed(*this, column), GetRowCount(),
+		[this](long row) { return m_storage.GetNode(row); });
+}
+
+ibValue ibValueModelStorage::UnloadColumn(const ibString& column, const std::vector<ibDataViewItem>& rows) const
+{
+	return ibColumnOver(ibColumnIdNamed(*this, column), static_cast<long>(rows.size()),
+		[this, &rows](long row) { return GetViewData<ibComposerNode>(rows[static_cast<size_t>(row)]); });
+}
+
+ibValue ibValueModelStorage::FindRow(const ibValue& value, const ibString& column)
+{
+	// A Find that named no column searched a column named "" and found nothing, without a word: a walk over a link graph
+	// that adds every neighbour Find does not report added them again on every visit, and a document write ran for hours
+	// (#709).
+	ibDataViewItem item;
+	if (!column.IsEmpty()) {
+		ibColumnIdNamed(*this, column);   // a name that is not a column raises
+		item = FindRowValue(value, column);
+	}
+	else if (ibValueModelColumnCollection* const columns = GetColumnCollection()) {
+		for (long row = 0; row < GetRowCount() && !item.IsOk(); ++row) {
+			const ibComposerNode* const node = m_storage.GetNode(row);
+			if (node == nullptr)
+				continue;
+			for (unsigned int i = 0; i < columns->GetColumnCount(); ++i) {
+				const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo = columns->GetColumnInfo(i);
+				if (colInfo != nullptr && value == node->GetTableValue(colInfo->GetColumnId())) {
+					item = GetItem(row);
+					break;
+				}
+			}
+		}
+	}
+
+	ibValue line;
+	if (item.IsOk())
+		line = GetRowAt(item);
+	return line;
 }
 
 ibValue ibValueModelStorage::FindRows(const ibValue& argument)
@@ -287,7 +344,37 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 	return found;
 }
 
+void ibValueModelStorage::MoveRow(const ibValue& row, long offset)
+{
+	long from = ibNOT_FOUND;
+	ibValueModelReturnLine* line = nullptr;
+	if (row.ConvertToValue(line)) {
+		from = IndexOf(row);
+		if (from < 0)
+			ibBackendRuntimeException::Error(_("The row does not stand among these rows"));
+	}
+	else if (row.GetType() == ibValueTypes::TYPE_NUMBER)
+		from = row.GetInteger();
+	else
+		ibBackendRuntimeException::Error(_("Expected a row or an index"));
+
+	const long to = from + offset;
+	if (from < 0 || from >= GetRowCount() || to < 0 || to >= GetRowCount())
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
+	if (offset != 0)
+		Move(m_storage.GetNode(from), static_cast<int>(offset), !ibBackendException::IsEvalMode());
+}
+
 bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool ascending)
+{
+	std::vector<ibDataViewItem> rows;
+	rows.reserve(static_cast<size_t>(GetRowCount()));
+	for (long row = 0; row < GetRowCount(); ++row)
+		rows.push_back(GetItem(row));
+	return SortRows(column, ascending, rows);
+}
+
+bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool ascending, const std::vector<ibDataViewItem>& rows)
 {
 	if (!column.IsOk())
 		return false;
@@ -305,20 +392,36 @@ bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool asce
 	const std::vector<long> order = m_composer.ComputeOrder();
 	m_composer.ClearSorts();
 
-	// The rows in their new sequence, taken BEFORE anything moves — every move shifts the indices under it.
+	// The rows given in their new sequence, taken BEFORE anything moves — every move shifts the indices under it.
+	std::unordered_set<const ibComposerNode*> given;
+	for (const ibDataViewItem& item : rows)
+		if (const ibComposerNode* node = GetViewData<ibComposerNode>(item))
+			given.insert(node);
+	// …to be seated from where the first of them stands. A row that is not one of them keeps its order among its own:
+	// the rows under a tree's row stand under it by its key, wherever they are stored.
+	long from = 0;
+	while (from < m_storage.RowCount() && given.count(m_storage.GetNode(from)) == 0)
+		++from;
 	std::vector<ibComposerNode*> seated;
-	seated.reserve(order.size());
-	for (const long index : order)
-		if (ibComposerNode* node = m_storage.GetNode(index))
+	seated.reserve(given.size());
+	for (const long index : order) {
+		ibComposerNode* const node = m_storage.GetNode(index);
+		if (node != nullptr && given.erase(node) != 0)
 			seated.push_back(node);
-
+	}
 	// ⚠ Rows a FILTER hides are not in the order, so they come to rest AFTER the sorted ones, keeping their
 	// own relative order among themselves. Sorting what is shown cannot avoid saying something about what is not.
+	for (const ibDataViewItem& item : rows) {
+		ibComposerNode* const node = GetViewData<ibComposerNode>(item);
+		if (node != nullptr && given.erase(node) != 0)
+			seated.push_back(node);
+	}
+
 	for (size_t position = 0; position < seated.size(); ++position) {
+		const long target = from + static_cast<long>(position);
 		const long current = m_storage.IndexOf(seated[position]);
-		if (current >= 0 && current != static_cast<long>(position))
-			m_storage.MoveValue(this, seated[position],
-				static_cast<int>(static_cast<long>(position) - current), /*notify*/ false);
+		if (current >= 0 && current != target)
+			m_storage.MoveValue(this, seated[position], static_cast<int>(target - current), /*notify*/ false);
 	}
 
 	RefetchAll();   // another order — read from the top, as a heading's sort is

@@ -335,6 +335,66 @@ TEST_F(ValueTableVerbs, FindRows_OnAnIndexedColumn_AnswersAsTheScanDoes)
     EXPECT_EQ(Joined(indexed), Joined(scanned)) << "the index answers what the scan answered";
 }
 
+// ------------------------------------- Find -----------------------------------------
+
+// No column named is every column, as FillValues takes none: the first row, in row order, that holds the value in any
+// of them. A Find that named no column looked in a column named "" and found nothing, without a word, and a walk that
+// adds every neighbour Find does not report never ended (#709). (The interpreter hands an argument not given as an empty
+// value, so the test passes one.)
+TEST_F(ValueTableVerbs, Find_WithoutAColumn_LooksInEveryColumn)
+{
+    Column(wxT("Code")); Column(wxT("Name"));
+    AddRow({ Text(wxT("A")), Text(wxT("one")) });
+    AddRow({ Text(wxT("B")), Text(wxT("A")) });
+
+    EXPECT_EQ(Cell(Call(wxT("Find"), { Text(wxT("A")), ibValue() }), wxT("Name")), wxT("one")) << "the first row that holds it";
+    EXPECT_EQ(Cell(Call(wxT("Find"), { Text(wxT("A")), Text(wxT("Name")) }), wxT("Code")), wxT("B")) << "the column named";
+    EXPECT_TRUE(Call(wxT("Find"), { Text(wxT("Z")), ibValue() }).IsEmpty());
+}
+
+TEST_F(ValueTableVerbs, Find_NamingAColumnThatIsNotThere_Raises_NotNoRow)
+{
+    Column(wxT("Code"));
+    AddRow({ Text(wxT("A")) });
+    EXPECT_THROW(Call(wxT("Find"), { Text(wxT("A")), Text(wxT("Kode")) }), ibBackendException)
+        << "a typo must not read as \"no such row\"";
+}
+
+// ---------------------------------- Insert, Move -------------------------------------
+
+// A row is put at its place and moved among the rows, as a value list's item is: Insert(0) is the first, Insert(Count())
+// after the last; Move takes the row or its place. A place past the ends, a row of another table and a value that is
+// neither raise, and nothing moves (#713).
+TEST_F(ValueTableVerbs, InsertAndMove_PutTheRowWhereTheyAreTold)
+{
+    Column(wxT("Name"));
+    AddRow({ Text(wxT("a")) });
+    AddRow({ Text(wxT("b")) });
+
+    ibValue first = Call(wxT("Insert"), { ibValue(0.0) });
+    first.SetPropVal(first.FindProp(wxT("Name")), Text(wxT("x")));
+    ibValue last = Call(wxT("Insert"), { ibValue(3.0) });
+    last.SetPropVal(last.FindProp(wxT("Name")), Text(wxT("y")));
+    EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), wxT("x,a,b,y"));
+
+    Call(wxT("Move"), { first, ibValue(2.0) });
+    EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), wxT("a,b,x,y"));
+    Call(wxT("Move"), { ibValue(3.0), ibValue(-3.0) });
+    EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), wxT("y,a,b,x")) << "a row given by its place";
+
+    ibValueModelTable* const other = new ibValueModelTable();
+    const ibValue otherHolder = other;
+    other->GetColumnCollection()->AddColumn(wxT("Name"), ibTypeDescription(), wxT("Name"));
+    const ibValue stranger = other->GetRowAt(other->AppendRow());
+
+    EXPECT_THROW(Call(wxT("Move"), { first, ibValue(1.0) }), ibBackendException) << "past the last";
+    EXPECT_THROW(Call(wxT("Move"), { stranger, ibValue(1.0) }), ibBackendException);
+    EXPECT_THROW(Call(wxT("Move"), { Text(wxT("x")), ibValue(1.0) }), ibBackendException)
+        << "a string read as a place moved the first row";
+    EXPECT_THROW(Call(wxT("Insert"), { ibValue(5.0) }), ibBackendException);
+    EXPECT_EQ(Joined(ColumnInOrder(wxT("Name"))), wxT("y,a,b,x")) << "nothing moved, nothing was made";
+}
+
 // The surface a script and the syntax helper see.
 TEST_F(ValueTableVerbs, TheTable_ExposesTheNewVerbs)
 {

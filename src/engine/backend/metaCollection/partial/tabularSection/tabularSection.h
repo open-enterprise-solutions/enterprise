@@ -26,6 +26,9 @@ protected:
 		enTotal,
 		enUnloadColumn,
 		enFindRows,
+		// A new line at its place, and a line moved among the lines — a value table's Insert and Move (#713).
+		enInsert,
+		enMove,
 	};
 
 	enum {
