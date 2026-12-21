@@ -174,6 +174,47 @@ struct InformationRegisterGet : ::testing::Test {
 		return answer;
 	}
 
+	// A record manager as a script drives it: properties by name, methods by name.
+	static void Set(ibValue& on, const ibString& name, const ibValue& to) {
+		const long prop = on.FindProp(name);
+		ASSERT_GE(prop, 0) << name;
+		on.SetPropVal(prop, to);
+	}
+	static ibValue Prop(ibValue& on, const ibString& name) {
+		ibValue out;
+		on.GetPropVal(on.FindProp(name), out);
+		return out;
+	}
+	static bool Answer(ibValue& on, const ibString& method) {
+		ibValue answer;
+		std::vector<ibValue*> none;
+		EXPECT_TRUE(on.CallAsFunc(on.FindMethod(method), answer, none.data(), 0)) << method;
+		return answer.GetBoolean();
+	}
+	static bool Call(ibValue& on, const ibString& method, std::vector<ibValue> args = {}) {
+		std::vector<ibValue*> params;
+		for (ibValue& arg : args)
+			params.push_back(&arg);
+		ibValue answer;
+		return on.CallAsFunc(on.FindMethod(method), answer, params.data(), static_cast<long>(params.size()));
+	}
+	ibValue NewRecordManager() const {
+		const ibValueMetaObjectGenericData& data = *reg;
+		const ibValuePtr<ibValueManagerDataObject> manager = data.CreateManagerDataObjectValue();
+		ibValue made;
+		std::vector<ibValue*> none;
+		EXPECT_TRUE(manager->CallAsFunc(manager->FindMethod(wxT("CreateRecordManager")), made, none.data(), 0));
+		return made;
+	}
+	long StoredRows() const {
+		ibDataQueryBuilder q;
+		q.From(reg->GetQueryable());
+		ibDataQueryResult rows = q.Execute(ibReadPageRequest());
+		long n = 0;
+		while (rows.Next()) n++;
+		return n;
+	}
+
 	long RowsOf(const ibValue& answer) const {
 		ibValueModelTable* table = nullptr;
 		if (!answer.ConvertToValue(table) || table == nullptr) {
@@ -208,4 +249,39 @@ TEST_F(InformationRegisterGet, AnUndefinedPeriodOnAPeriodicRegisterReadsEveryPer
 		<< "no period given is no period's condition, not the empty date";
 	EXPECT_EQ(1, RowsOf(Get({ ibValue(ibDateTime(2026, 4, 1)), KeyFilter(wxT("a")) })))
 		<< "a period given still keys the read";
+}
+
+// A record read and written again is still there, and holds what it was given (2026-12-19). The manager took its old
+// row out by deleting the record, and the delete empties the set it reads into - the very set its line lives in - so
+// the write that followed stored no line: the record a form opened and saved was gone, without a word.
+TEST_F(InformationRegisterGet, ARecordReadAndWrittenAgainIsKept)
+{
+	Build(ibPeriodicity::eNonPeriodic);
+	Insert(wxT("a"), 1);
+	Insert(wxT("b"), 2);
+
+	ibValue record = NewRecordManager();
+	Set(record, wxT("Key"), ibValue(ibString(wxT("a"))));
+	ASSERT_TRUE(Call(record, wxT("Read")));
+	ASSERT_TRUE(Answer(record, wxT("Selected"))) << "the record is there to read";
+
+	ASSERT_TRUE(Call(record, wxT("Write")));
+	EXPECT_EQ(2, StoredRows()) << "written again unchanged, the record stays";
+
+	Set(record, wxT("Value"), ibValue(ibNumber(7)));
+	ASSERT_TRUE(Call(record, wxT("Write")));
+	EXPECT_EQ(2, StoredRows()) << "written again changed, it is still one record";
+	EXPECT_TRUE(Answer(record, wxT("Selected"))) << "and the manager still holds a stored record";
+	EXPECT_EQ(1, RowsOf(Get({ KeyFilter(wxT("a")) })));
+	ibValue again = NewRecordManager();
+	Set(again, wxT("Key"), ibValue(ibString(wxT("a"))));
+	ASSERT_TRUE(Call(again, wxT("Read")));
+	EXPECT_EQ(7, Prop(again, wxT("Value")).GetInteger()) << "with what it was given";
+
+	// …and given another key, it moves: the row under the key it was read by goes, as a write and not a delete.
+	Set(again, wxT("Key"), ibValue(ibString(wxT("c"))));
+	ASSERT_TRUE(Call(again, wxT("Write")));
+	EXPECT_EQ(2, StoredRows()) << "moved, it is still one record";
+	EXPECT_EQ(0, RowsOf(Get({ KeyFilter(wxT("a")) })));
+	EXPECT_EQ(1, RowsOf(Get({ KeyFilter(wxT("c")) })));
 }

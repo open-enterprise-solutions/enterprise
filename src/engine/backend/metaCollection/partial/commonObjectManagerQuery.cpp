@@ -169,8 +169,12 @@ ibUniqueKeyPair ibRecordKeyOf(const ibValueMetaObjectRegisterData* meta, ibValue
 
 bool ibValueRecordManagerObject::SaveData(bool replace)
 {
+	// ⭐ A RECORD WRITTEN AGAIN TAKES ITS OLD ROW OUT AT THE DATA LEVEL, NOT BY DELETING THE RECORD: under the key it was
+	// read by (ReadData), in the write's own transaction, and no delete event fires for what is a write. The manager's
+	// Delete() empties the set once the delete is durable (aae07b089), and the set is where this record's line lives:
+	// the write below found no line and stored nothing - a record read and written again was gone, without a word (#910).
 	if (m_recordSet->Selected()
-		&& !DeleteData())
+		&& !m_recordSet->DeleteData())
 		return false;
 
 	// ⭐⭐ A RECORD UNDER A KEY THAT IS TAKEN IS A REPLACEMENT WHEN REPLACEMENT WAS ASKED FOR. `Write(True)`

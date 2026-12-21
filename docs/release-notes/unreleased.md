@@ -976,6 +976,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A register record read and written again is kept.** Saving a record opened in its form, or writing again a record
+  manager that read one, removed the record and stored nothing, without an error: the old row's delete emptied the very
+  set that held the record's line. The old row now goes out within the write, and the record stays with what it holds.
 - **A spreadsheet document scrolls without making a cell's look over and over.** A paint asks for a cell's look for its
   size, its text and its borders, and for the cells beside it, and the sheet made it afresh each time — with a new
   Windows font, then compared with the last by its face name. The borders were drawn up to three times a paint: each
