@@ -676,6 +676,17 @@ TEST_F(QueryCompositeWalk, AWalkThroughASectionsRef_JoinsOnItsOneField)
 		wxT("WHERE L.Ref.Contract.Counterparty = \"Beta\""), wxT("Q")));
 }
 
+// Grouped by a walk through the reference of several kinds and sorted by it: the key binds the kind's typed empty
+// (`COALESCE(…, ?)`), so the sort names it by its place, as the GROUP BY does — written out again, Firebird refused
+// the statement (-104, 2026-12-21).
+TEST_F(QueryCompositeWalk, AGroupedWalkThroughSeveralKindsIsSortedByItsPlace)
+{
+	FillSettlements();
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-2"), wxT("B-1") }), Column(
+		wxT("SELECT T.Doc.Number AS N, COUNT(*) AS C FROM AccumulationRegister.Settlements AS T ")
+		wxT("GROUP BY T.Doc.Number ORDER BY N"), wxT("N")));
+}
+
 // …and filtered, inside the virtual table's own condition, by a field of the composite dimension.
 TEST_F(QueryCompositeWalk, AConditionOfBalanceAndTurnoversWalksTheCompositeDimension)
 {

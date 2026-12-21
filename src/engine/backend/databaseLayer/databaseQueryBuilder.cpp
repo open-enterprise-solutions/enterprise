@@ -1325,6 +1325,33 @@ ibString ibQueryRenderer::RenderSelect(const ibQueryRelPtr& root)
 		}
 	}
 
+	// ⭐ A KEY THAT BINDS A VALUE IS NAMED BY ITS POSITION. Written out a second time, `CASE WHEN
+	// k = ? …` is not the SELECT's expression to the engine — each `?` is its own parameter — and
+	// Firebird refuses the statement (-104). That is the breakdown of an account by an analytics KIND
+	// (the kind is bound), which could not be read at all (2026-09-15). The key is the SAME expression
+	// object as its projection item (the provider builds them as one), so the position is the item's;
+	// the parameters the second rendering appended are taken back, so the bind plan binds it once.
+	// ⭐ …AND THE ORDER BY OF A STATEMENT THAT GROUPS SO NAMES THEM THE SAME WAY: the engine holds a grouped sort to
+	// the same test. A walk through a reference of several kinds, grouped by and sorted by, is `COALESCE(<each kind's
+	// field>, ?)` in both, and the sort was written out again — -104 on `GROUP BY 1 ORDER BY COALESCE(…, ?)`
+	// (2026-12-21, `Recorder.Number`). Only a grouped one: a read's select list opens with `<table>.*`, whose columns
+	// a position counts, and a sort there is held to nothing.
+	const bool byPosition = !groupKeys.empty() && m_dialect.m_groupByPosition && !rollup;
+	const auto renderKey = [&](const ibQueryExprPtr& key) -> ibString {
+		const size_t bound    = m_out.m_params.size();
+		const int    boundPos = m_paramPos;   // the $N counter too — PostgreSQL numbers its placeholders
+		const ibString written = RenderExpr(key);
+		if (m_out.m_params.size() > bound && byPosition) {
+			for (size_t p = 0; p < projection.size(); ++p)
+				if (projection[p].m_expr == key) {
+					m_out.m_params.erase(m_out.m_params.begin() + bound, m_out.m_params.end());
+					m_paramPos = boundPos;
+					return ibString::Format(ibT("%u"), static_cast<unsigned int>(p + 1));
+				}
+		}
+		return written;
+	};
+
 	// GROUP BY + HAVING (post-aggregation) — between WHERE and ORDER BY, so the bind
 	// plan stays in SQL-text order (HAVING params follow WHERE params).
 	if (!groupKeys.empty()) {
@@ -1332,25 +1359,7 @@ ibString ibQueryRenderer::RenderSelect(const ibQueryRelPtr& root)
 		if (rollup) sql += m_dialect.m_rollupPrefix;   // "ROLLUP(" (standard) / "" (MSSQL WITH ROLLUP)
 		for (size_t i = 0; i < groupKeys.size(); ++i) {
 			if (i) sql += ibT(", ");
-			// ⭐ A KEY THAT BINDS A VALUE IS NAMED BY ITS POSITION. Written out a second time, `CASE WHEN
-			// k = ? …` is not the SELECT's expression to the engine — each `?` is its own parameter — and
-			// Firebird refuses the statement (-104). That is the breakdown of an account by an analytics KIND
-			// (the kind is bound), which could not be read at all (2026-09-15). The key is the SAME expression
-			// object as its projection item (the provider builds them as one), so the position is the item's;
-			// the parameters the second rendering appended are taken back, so the bind plan binds it once.
-			const size_t bound    = m_out.m_params.size();
-			const int    boundPos = m_paramPos;   // the $N counter too — PostgreSQL numbers its placeholders
-			ibString key = RenderExpr(groupKeys[i]);
-			if (m_out.m_params.size() > bound && m_dialect.m_groupByPosition && !rollup) {
-				for (size_t p = 0; p < projection.size(); ++p)
-					if (projection[p].m_expr == groupKeys[i]) {
-						m_out.m_params.erase(m_out.m_params.begin() + bound, m_out.m_params.end());
-						m_paramPos = boundPos;
-						key = ibString::Format(ibT("%u"), static_cast<unsigned int>(p + 1));
-						break;
-					}
-			}
-			sql += key;
+			sql += renderKey(groupKeys[i]);
 		}
 		if (rollup) sql += m_dialect.m_rollupSuffix;   // ")" (standard) / " WITH ROLLUP" (MSSQL)
 	}
@@ -1361,7 +1370,7 @@ ibString ibQueryRenderer::RenderSelect(const ibQueryRelPtr& root)
 		sql += ibT(" ORDER BY ");
 		for (size_t i = 0; i < sortKeys.size(); ++i) {
 			if (i) sql += ibT(", ");
-			sql += RenderExpr(sortKeys[i].m_expr);
+			sql += renderKey(sortKeys[i].m_expr);
 			sql += (sortKeys[i].m_dir == ibQuerySortDir::Desc) ? ibT(" DESC") : ibT(" ASC");
 		}
 	}
