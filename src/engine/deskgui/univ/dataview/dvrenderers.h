@@ -413,12 +413,17 @@ protected:
 	wxSize GetTextExtent(const wxString& str) const;
 
 private:
-	// ⭐⭐ THE LAST TEXT MEASURED, AND THE ANSWER. Painting one cell measured the same string twice
-	// and then a third time inside the themed draw: WXCallRender asks GetSize() to place the text,
-	// Render draws it, and DrawItemText's Ellipsize searches for a width all over again. Measuring
-	// text is not free - it crosses into the font engine - and it was 12% of the whole process on a
-	// grid scroll (measured 2026-09-06: GetSize 7.13%, of which GetTextExtent 3.83%; Ellipsize
-	// 5.12%).
+	// ⭐⭐ THE DC A CELL IS BEING DRAWN WITH, while WXCallRender draws it - null outside. It holds the cell's
+	// font already, so GetTextExtent measures with it: the control's own answer asks it for its font, which
+	// builds its default attributes when no font is set on it, and takes a DC of the window and gives it
+	// back for each text. Both were 12% of a scroll (sampled 2026-12-21); outside a paint - the line height
+	// asked of the first row - the window is still what measures.
+	wxDC* m_paintDC = nullptr;
+
+	// ⭐⭐ THE LAST TEXT MEASURED, AND THE ANSWER. WXCallRender asks GetSize() to place the text, and
+	// RenderText asks again to decide whether it fits - the same string in the same font. Measuring text
+	// is not free - it crosses into the font engine (measured 2026-09-06: GetSize 7.13%, of which
+	// GetTextExtent 3.83%, on a grid scroll; 2026-12-21: measured twice a cell, Render cost 10% more).
 	//
 	// ⚠ KEYED ON THE FONT AS WELL AS THE STRING. The attribute carries a per-item font (bold for a
 	// group row, say), so the same characters do not always occupy the same width - remembering the

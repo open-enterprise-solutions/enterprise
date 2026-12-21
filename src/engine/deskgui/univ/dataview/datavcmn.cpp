@@ -22,6 +22,8 @@
 #include <wx/crt.h>
 #endif
 
+#include <wx/scopeguard.h>   // wxON_BLOCK_EXIT_NULL - the DC a cell is drawn with (WXCallRender)
+
 #include "deskgui/univ/ctrl/datePickerCtrl.h"
 #include <wx/except.h>
 #include "deskgui/univ/ctrl/spinCtrl.h"
@@ -637,6 +639,30 @@ ibDataViewCustomRendererBase::WXCallRender(wxRect rectCell, wxDC* dc, int state)
 {
 	wxCHECK_RET(dc, "no DC to draw on in custom renderer?");
 
+	// set up the DC attributes
+
+	// override custom foreground with the standard one for the selected items
+	// because we currently don't allow changing the selection background and
+	// custom colours may be unreadable on it
+	wxColour col;
+	if (state & wxDATAVIEW_CELL_SELECTED)
+		col = wxTHEME_COLOUR(HIGHLIGHT_TEXT);
+	else if (m_attr.HasColour())
+		col = typeConv::ColourToWxColour(m_attr.GetColour());
+	else // use default foreground
+		col = GetOwner()->GetOwner()->GetForegroundColour();
+
+	wxDCTextColourChanger changeFg(*dc, col);
+
+	// ⭐ THE FONT BEFORE THE SIZE: GetSize() below measures with this DC (m_paintDC), so the cell's font is
+	// on it first.
+	wxDCFontChanger changeFont(*dc);
+	if (m_attr.HasFont())
+		changeFont.Set(ibEffectiveFont(m_attr, dc->GetFont()));
+
+	m_paintDC = dc;
+	wxON_BLOCK_EXIT_NULL(m_paintDC);
+
 	// adjust the rectangle ourselves to account for the alignment
 	wxRect rectItem = rectCell;
 	const int align = GetEffectiveItemAlignment();
@@ -673,26 +699,6 @@ ibDataViewCustomRendererBase::WXCallRender(wxRect rectCell, wxDC* dc, int state)
 		rectItem.height = size.y;
 	}
 
-
-	// set up the DC attributes
-
-	// override custom foreground with the standard one for the selected items
-	// because we currently don't allow changing the selection background and
-	// custom colours may be unreadable on it
-	wxColour col;
-	if (state & wxDATAVIEW_CELL_SELECTED)
-		col = wxTHEME_COLOUR(HIGHLIGHT_TEXT);
-	else if (m_attr.HasColour())
-		col = typeConv::ColourToWxColour(m_attr.GetColour());
-	else // use default foreground
-		col = GetOwner()->GetOwner()->GetForegroundColour();
-
-	wxDCTextColourChanger changeFg(*dc, col);
-
-	wxDCFontChanger changeFont(*dc);
-	if (m_attr.HasFont())
-		changeFont.Set(ibEffectiveFont(m_attr, dc->GetFont()));
-
 #ifdef DEBUG_RENDER_EXTENTS
 	{
 
@@ -714,19 +720,23 @@ wxSize ibDataViewCustomRendererBase::GetTextExtent(const wxString& str) const
 {
 	const ibDataViewCtrl* view = GetView();
 
-	const wxFont font = m_attr.HasFont()
-		? ibEffectiveFont(m_attr, view->GetFont())
+	// ⭐ WHILE A CELL IS DRAWN, ITS DC MEASURES: the cell's font is on it already (m_paintDC).
+	const wxFont font = m_paintDC != nullptr ? m_paintDC->GetFont()
+		: m_attr.HasFont() ? ibEffectiveFont(m_attr, view->GetFont())
 		: view->GetFont();
 
 	// ⭐ ASKED TWICE FOR THE SAME CELL, ANSWERED ONCE. WXCallRender measures to place the text and
 	// RenderText measures to decide whether it fits - the same string, the same font, one paint
-	// apart. See the note on m_lastMeasured: this is where the second crossing into the font engine
-	// used to happen.
+	// apart. See the note on m_lastMeasured.
 	if (m_lastMeasuredValid && m_lastMeasured == str && m_lastMeasuredFont == font)
 		return m_lastMeasuredSize;
 
 	wxSize size;
-	if (m_attr.HasFont())
+	if (m_paintDC != nullptr)
+	{
+		size = m_paintDC->GetTextExtent(str);
+	}
+	else if (m_attr.HasFont())
 	{
 		wxFont measureWith(font);
 		view->GetTextExtent(str, &size.x, &size.y, NULL, NULL, &measureWith);
