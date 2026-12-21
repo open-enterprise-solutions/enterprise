@@ -949,6 +949,38 @@
       "reviewed": false
     },
     {
+      "id": "cls.Pages",
+      "name_local": "Pages",
+      "name_en": "Pages",
+      "kind": "collection",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Controls.<Name> : Pages",
+      "description": "Сторінки форми, з яких видно одну: у кожної вкладка (OrientPage: зверху, знизу або ніде — тоді це панель, сторінку якої перемикає код). Pages() дає її сторінки за іменами, ActivePage() — сторінку, показану зараз, SetActivePage(page) показує сторінку. Її подія, задається через Events: OnPageChanged (Page), коли сторінку вибирає людина.",
+      "syntax_block": "Page = Controls.Pages.ActivePage();\nControls.Pages.SetActivePage(Controls.Related);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Controls.Pages.SetActivePage(Controls.Related);",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.Pages.SetActivePage", "cls.Control"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.Pages.SetActivePage",
+      "name_local": "SetActivePage",
+      "name_en": "SetActivePage",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "SetActivePage(page : NotebookPage)",
+      "description": "Показує сторінку, як клацання людини по її вкладці: форма, що пам'ятає залишену сторінку, показує її знову, панель перемикає сторінку. OnPageChanged — подія людини і не викликається. Сторінка інших сторінок, значення, яке не є сторінкою, або сторінка, яка не показується (Visible вимкнено або її вимкнула функціональна опція), викликають виняток з її іменем.",
+      "syntax_block": "Controls.Pages.SetActivePage(Page);",
+      "parameters": "page — показувана сторінка цих сторінок.",
+      "return_descr": "",
+      "example": "Procedure OnOpen() {\n    Controls.Pages.SetActivePage(Controls.Related);\n}",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.Pages"],
+      "reviewed": false
+    },
+    {
       "id": "cls.Table",
       "name_local": "Table",
       "name_en": "Table",

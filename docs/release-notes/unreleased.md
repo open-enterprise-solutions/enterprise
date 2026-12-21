@@ -675,6 +675,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A form's code shows a page.** `Pages.SetActivePage(page)` shows a page of these pages as the person's click on its
+  tab does - a form that remembers the page left open shows it again, a panel without tabs switches its page; it does
+  not raise `OnPageChanged`, which is the person's. A page of other pages, a value that is no page and a page that is
+  not shown are refused, named. Until now `ActivePage()` only read, and a panel's page could not be switched at all
+  (#881).
 - **A form says which form it is.** A form's new `FormName`, read only, is its full name in the metadata, the one its
   module shows in a call stack (`Catalog.Goods.Form.ItemForm`); a form made in code answers an empty string. A module
   that is handed a form - the one a value was chosen in, the one that owns this one - tells which it is by that name.

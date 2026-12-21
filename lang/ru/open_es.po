@@ -16920,12 +16920,20 @@ msgid "Orient page"
 msgstr "Ориентация страницы"
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:75
-msgid "Where the page tabs are drawn: above the pages (the default), below them, or nowhere - then the notebook is a panel: only the active page shows, and code switches it (ActivePage)."
-msgstr "Где рисуются ярлыки страниц: над страницами (по умолчанию), под ними или нигде - тогда панель вкладок становится панелью: видна только активная страница, и переключает её код (ActivePage)."
+msgid "Where the page tabs are drawn: above the pages (the default), below them, or nowhere - then the notebook is a panel: only the active page shows, and code switches it (SetActivePage)."
+msgstr "Где рисуются ярлыки страниц: над страницами (по умолчанию), под ними или нигде - тогда панель вкладок становится панелью: видна только активная страница, и переключает её код (SetActivePage)."
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:78
 msgid "Page changed"
 msgstr "Страница изменена"
+
+#: src/engine/frmserver/visualView/ctrl/notebook.cpp:130
+msgid "'%s' is not a page of '%s'"
+msgstr "'%s' — не страница '%s'"
+
+#: src/engine/frmserver/visualView/ctrl/notebook.cpp:132
+msgid "The page '%s' of '%s' is not shown"
+msgstr "Страница '%s' панели '%s' не показывается"
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:99
 #: src/engine/frmserver/visualView/ctrl/notebook.h:100

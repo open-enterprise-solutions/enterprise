@@ -16809,11 +16809,19 @@ msgid "Orient page"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:75
-msgid "Where the page tabs are drawn: above the pages (the default), below them, or nowhere - then the notebook is a panel: only the active page shows, and code switches it (ActivePage)."
+msgid "Where the page tabs are drawn: above the pages (the default), below them, or nowhere - then the notebook is a panel: only the active page shows, and code switches it (SetActivePage)."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:78
 msgid "Page changed"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/notebook.cpp:130
+msgid "'%s' is not a page of '%s'"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/notebook.cpp:132
+msgid "The page '%s' of '%s' is not shown"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:99

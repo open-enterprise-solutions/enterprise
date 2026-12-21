@@ -949,6 +949,38 @@
       "reviewed": false
     },
     {
+      "id": "cls.Pages",
+      "name_local": "Pages",
+      "name_en": "Pages",
+      "kind": "collection",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Controls.<Name> : Pages",
+      "description": "Pages of a form, one shown at a time: a tab for each (OrientPage: above, below, or none - then it is a panel whose page code switches). Pages() gives its pages by name, ActivePage() the page shown now, SetActivePage(page) shows one. Its event, set through Events: OnPageChanged (Page), when the person picks a page.",
+      "syntax_block": "Page = Controls.Pages.ActivePage();\nControls.Pages.SetActivePage(Controls.Related);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Controls.Pages.SetActivePage(Controls.Related);",
+      "availability": "Client, Server",
+      "see_also": ["cls.Pages.SetActivePage", "cls.Control"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.Pages.SetActivePage",
+      "name_local": "SetActivePage",
+      "name_en": "SetActivePage",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "SetActivePage(page : NotebookPage)",
+      "description": "Shows a page of these pages, as the person's click on its tab does: a form that remembers the page left open shows it again, a panel switches its page. OnPageChanged is the person's and is not raised. A page of other pages, a value that is no page, or a page that is not shown (Visible off, or switched off by a feature option) raises, naming it.",
+      "syntax_block": "Controls.Pages.SetActivePage(Page);",
+      "parameters": "page - a page of these pages that is shown.",
+      "return_descr": "",
+      "example": "Procedure OnOpen() {\n    Controls.Pages.SetActivePage(Controls.Related);\n}",
+      "availability": "Client, Server",
+      "see_also": ["cls.Pages"],
+      "reviewed": false
+    },
+    {
       "id": "cls.Table",
       "name_local": "Table",
       "name_en": "Table",

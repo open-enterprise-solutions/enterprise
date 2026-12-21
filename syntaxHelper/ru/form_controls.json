@@ -949,6 +949,38 @@
       "reviewed": false
     },
     {
+      "id": "cls.Pages",
+      "name_local": "Pages",
+      "name_en": "Pages",
+      "kind": "collection",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Controls.<Name> : Pages",
+      "description": "Страницы формы, из которых видна одна: у каждой ярлык (OrientPage: сверху, снизу или нигде — тогда это панель, страницу которой переключает код). Pages() даёт её страницы по именам, ActivePage() — страницу, показанную сейчас, SetActivePage(page) показывает страницу. Её событие, задаётся через Events: OnPageChanged (Page), когда страницу выбирает человек.",
+      "syntax_block": "Page = Controls.Pages.ActivePage();\nControls.Pages.SetActivePage(Controls.Related);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Controls.Pages.SetActivePage(Controls.Related);",
+      "availability": "Клиент, Сервер",
+      "see_also": ["cls.Pages.SetActivePage", "cls.Control"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.Pages.SetActivePage",
+      "name_local": "SetActivePage",
+      "name_en": "SetActivePage",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "SetActivePage(page : NotebookPage)",
+      "description": "Показывает страницу, как щелчок человека по её ярлыку: форма, которая помнит оставленную страницу, показывает её снова, панель переключает страницу. OnPageChanged — событие человека и не вызывается. Страница других страниц, значение, которое не страница, или страница, которая не показывается (Visible выключен или её выключила функциональная опция), вызывают исключение с её именем.",
+      "syntax_block": "Controls.Pages.SetActivePage(Page);",
+      "parameters": "page — показываемая страница этих страниц.",
+      "return_descr": "",
+      "example": "Procedure OnOpen() {\n    Controls.Pages.SetActivePage(Controls.Related);\n}",
+      "availability": "Клиент, Сервер",
+      "see_also": ["cls.Pages"],
+      "reviewed": false
+    },
+    {
       "id": "cls.Table",
       "name_local": "Table",
       "name_en": "Table",
