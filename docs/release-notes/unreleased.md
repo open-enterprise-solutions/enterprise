@@ -1036,6 +1036,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **An inner join's ON may filter one of its tables by its own fields.** `INNER JOIN G ON G.Ref = S.Ref AND G.Number =
+  G.Number` was refused with "an arithmetic / CASE expression over a JOIN … SELECT * keeps them where they are", in a
+  query with neither, while the same term written in WHERE ran. On an inner join the two say the same, and the term
+  now takes the WHERE's road; an outer join's ON stays its own.
 - **A date field that stops holding the time is applied on Firebird.** A field whose date was made a date alone — a
   register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
   from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could

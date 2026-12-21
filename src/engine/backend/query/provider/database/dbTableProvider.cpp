@@ -3560,16 +3560,31 @@ public:
 			// ⭐ …AND THROUGH A REFERENCE OF SEVERAL KINDS each kind's leaf is asked its own tag — `Doc.Contract REFS
 			// Catalog.Contracts`: a row reached one kind, so one test answers and the others are NULL by their join. It
 			// left as the raw std::logic_error below (#366).
+			//
+			// 🛑 A KIND THE ROW DID NOT REACH ANSWERS FALSE, NOT NULL: its test is asked where it stands (`AND` the leaf is
+			// there — NULL AND FALSE is FALSE). Left NULL, `NOT (NULL OR FALSE)` was NULL again, and NOT REFS kept no row
+			// at all (CI 2026-12-21). NOT REFS is then asked as REFS through one reference is: the row reached something,
+			// and it is not of the type.
 			if (!p->m_path.empty()) {
 				bool sawComposite = false;
 				const std::vector<LeafOccurrence> leaves = LeafOccurrences(p->m_path, sawComposite);
 				if (sawComposite && !leaves.empty()) {
-					ibQueryExprPtr any;
-					for (const LeafOccurrence& at : leaves)
-						any = OrFold(any, TypeTagTest(at.m_col, p->m_refTypeClsid, at.m_alias));
+					ibQueryExprPtr any, reached;
+					for (const LeafOccurrence& at : leaves) {
+						ibQueryExprPtr absent;
+						for (const ibString& f : ColumnValueFields(*at.m_col))
+							absent = AndFold(absent, ibIsNull(ibColQ(at.m_alias, f), false));
+						const ibQueryExprPtr there = absent ? ibNot(absent) : nullptr;
+						reached = there ? OrFold(reached, there) : reached;
+						const ibQueryExprPtr test = TypeTagTest(at.m_col, p->m_refTypeClsid, at.m_alias);
+						if (test)
+							any = OrFold(any, there ? AndFold(test, there) : test);
+					}
 					if (!any)
 						return AlwaysPredicate(p->m_negated, leaves.front().m_col, leaves.front().m_alias);
-					return p->m_negated ? ibNot(any) : any;
+					if (!p->m_negated)
+						return any;
+					return reached ? AndFold(reached, ibNot(any)) : ibNot(any);
 				}
 			}
 			ibString qual = mainQual;

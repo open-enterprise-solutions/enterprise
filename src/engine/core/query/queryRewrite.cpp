@@ -1272,6 +1272,80 @@ void LiftJoinConditions(ibQuerySelect& s)
 	s.m_where = ibQueryFoldAnd(kept);
 }
 
+// ⭐⭐ …AND A CONDITION WRITTEN IN A LINK IS STILL A CONDITION. The pass above, the other way round.
+//
+// `INNER JOIN G ON G.Ref = S.Ref AND G.Number = G.Number`: the first term links the two tables, the second filters
+// one of them, and on an INNER join a filter in ON and the same filter in WHERE say the same. The lowering did move
+// it to the WHERE — after this rewrite, where nothing that reads a condition's rows one level down
+// (ReadRowsOneLevelDown) could see it: a comparison of two fields over a JOIN was refused as "an arithmetic / CASE
+// expression over a JOIN … SELECT * keeps them where they are", in a query with no CASE and no `*`, while the same
+// term written in WHERE ran (CI 2026-12-21, QueryRunFix.WhatRunsIsDescribed). Moved here, it takes the WHERE's road.
+//
+// The same guards as the link's, and one of the join's own:
+//   * ONLY AN INNER JOIN, and none of the joins after it pads its side with nulls (RIGHT / FULL): there the ON keeps
+//     rows a WHERE would drop. The lowering refuses that case in its words.
+//   * ONLY BY NAME: every field of the term names one table (`G.Number`, `G.Warehouse.Kind`), and the term holds no
+//     nested query, whose fields this pass does not read. A bare field is left to the lowering, which resolves it.
+//   * THE LINK STAYS: a term is moved only while another stays in the ON.
+void MoveJoinFiltersToWhere(ibQuerySelect& s)
+{
+	const auto nameOf = [](const ibQuerySource& source) -> ibString {
+		if (!source.m_alias.IsEmpty())
+			return source.m_alias;
+		return source.m_name.empty() ? ibString() : source.m_name.back();
+	};
+	std::vector<ibString> names;   // 0 = the FROM, i + 1 = joins[i]
+	names.push_back(nameOf(s.m_from));
+	for (const ibQueryAstJoin& join : s.m_joins)
+		names.push_back(nameOf(join.m_source));
+
+	// The one table every field of the term names, or -1.
+	const auto filteredTable = [&names](const ibQueryAstExprPtr& term) -> int {
+		bool nested = false;
+		WalkInSubqueries(term, [&nested](ibQuerySelect&) { nested = true; });
+		if (nested)
+			return -1;
+		int table = -1;
+		bool one = true;
+		WalkColumns(term, [&](ibQueryAstExpr& column) {
+			int named = -1;
+			for (size_t i = 0; column.m_path.size() > 1 && i < names.size(); ++i)
+				if (!names[i].IsEmpty() && names[i].IsSameAs(column.m_path[0], false))
+					named = static_cast<int>(i);
+			one = one && named >= 0 && (table < 0 || table == named);
+			table = named;
+		});
+		return one ? table : -1;
+	};
+
+	std::vector<ibQueryAstExprPtr> moved;
+	for (size_t at = 0; at < s.m_joins.size(); ++at) {
+		ibQueryAstJoin& join = s.m_joins[at];
+		if (!join.m_on || join.m_kind != ibQueryJoinKindAst::Inner)
+			continue;
+		bool paddedLater = false;
+		for (size_t later = at + 1; later < s.m_joins.size(); ++later)
+			paddedLater = paddedLater || s.m_joins[later].m_kind == ibQueryJoinKindAst::Right
+			                          || s.m_joins[later].m_kind == ibQueryJoinKindAst::Full;
+		if (paddedLater)
+			continue;
+
+		std::vector<ibQueryAstExprPtr> terms, filters, kept;
+		ibQueryFlattenAnd(join.m_on, terms);
+		for (const ibQueryAstExprPtr& term : terms)
+			(filteredTable(term) >= 0 ? filters : kept).push_back(term);
+		if (filters.empty() || kept.empty())   // nothing to move, or nothing would link the tables
+			continue;
+		join.m_on = ibQueryFoldAnd(kept);
+		moved.insert(moved.end(), filters.begin(), filters.end());
+	}
+	if (moved.empty())
+		return;
+	if (s.m_where)
+		moved.insert(moved.begin(), s.m_where);
+	s.m_where = ibQueryFoldAnd(moved);
+}
+
 // ⭐⭐ THE ORDER OF THE TABLES IS THE ENGINE'S BUSINESS, NOT THE AUTHOR'S.
 //
 // Sources are joined left to right, so a link may only relate tables already read. Add a table and
@@ -1408,6 +1482,9 @@ void RewriteSelectInPlace(ibQuerySelect& s)
 
 	// Before every rule over its own clauses: each of them reads the field as the question it is.
 	SpellPresentationFields(s);
+
+	// Before the WHERE is normalized, so what an INNER join's ON filtered is normalized with it.
+	MoveJoinFiltersToWhere(s);
 
 	if (s.m_where) {
 		s.m_where = NormalizeNeg(CaseComparedWithTrue(s.m_where));

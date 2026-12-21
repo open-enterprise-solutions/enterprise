@@ -510,3 +510,28 @@ TEST(QueryRewrite, AlreadyOrderedJoins_AreLeftAlone)
 	EXPECT_EQ(JoinedName(*sel, 0), wxT("b"));
 	EXPECT_EQ(JoinedName(*sel, 1), wxT("c"));
 }
+
+TEST(QueryRewrite, AnInnerJoinsFilterGoesToTheWhere)
+{
+	// A term of an INNER join's ON that filters one table, named by it, is a condition: it goes to the WHERE, where
+	// every rule that reads a condition sees it, and the link stays in the ON.
+	auto sel = ParseAndRewrite(wxT("SELECT S.Number FROM Document.Sale AS S ")
+		wxT("INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = 1"));
+	ASSERT_EQ(sel->m_joins.size(), 1u);
+	ASSERT_TRUE(sel->m_joins[0].m_on != nullptr);
+	ASSERT_TRUE(sel->m_where != nullptr);
+	EXPECT_EQ(sel->m_joins[0].m_on->m_kind, ibQueryAstExprKind::Compare);
+	EXPECT_EQ(sel->m_where->m_kind, ibQueryAstExprKind::Compare);
+
+	const wxChar* const standing[] = {
+		wxT("SELECT S.Number FROM Document.Sale AS S LEFT JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = 1"),   // an outer join's own
+		wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND Number = 1"),    // names no table
+		wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Number = 1"),                    // nothing would link
+		wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = 1 ")
+		wxT("FULL JOIN Document.Sale AS H ON H.Ref = S.Ref"),                                                             // padded later
+	};
+	for (const wxChar* text : standing) {
+		auto kept = ParseAndRewrite(text);
+		EXPECT_TRUE(kept->m_where == nullptr) << ibString(text).ToStdString();
+	}
+}

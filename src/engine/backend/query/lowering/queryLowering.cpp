@@ -4187,7 +4187,12 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 			}
 			else if (e.m_kind == ibQueryAstExprKind::Column) {
 				const std::vector<std::shared_ptr<const ibBackendQueryColumn>> pathCols = ResolvePath(sources, e);
-				if (aggregate && pathCols.size() > 1 && !multiSource) {
+				// …and through a reference of several kinds over a JOIN too: the GROUP BY below keeps it a walk under its
+				// name (#366), and what is grouped under a name is read back by it. Read by the leaf, the cell came back
+				// empty (CI 2026-12-21, GroupAndFilterByAFieldOfACompositeReferenceOverAJoin).
+				const bool groupedAsWalk = pathCols.size() > 1
+					&& (!multiSource || OwnerOfPathLeaf(sources, e, pathCols) == nullptr);
+				if (aggregate && groupedAsWalk) {
 					// A WALK over one physical source is grouped under a name of its own (GroupedWalkAlias) and
 					// read back by it — the flat read's own reading of a walk: a plain scalar by the name, an
 					// object reassembled from its spread under the name as a prefix.
@@ -4208,8 +4213,7 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 					// read back by the leaf column — NOT via SelectPath (the read-path machinery).
 					// A dot-walk GROUP BY key over a JOIN expands SQL join leaves; the key IS the leaf column (read
 					// back by GetColumnId).
-					// …a walk through a reference of several kinds stays a walk, as its GROUP BY key does (#366).
-					oc.m_col = (pathCols.size() > 1 && multiSource && OwnerOfPathLeaf(sources, e, pathCols) != nullptr)
+					oc.m_col = (pathCols.size() > 1 && multiSource)
 						? ExpandDotWalkHere(sources, pathCols, e)   // JOIN -> expand the ref path, through the one door
 						: pathCols.back();
 				}

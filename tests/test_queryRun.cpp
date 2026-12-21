@@ -1032,7 +1032,9 @@ TEST_F(QueryRunFix, TheLeastAndGreatestOfAReferenceAreReferences) {
 
 // A text that runs is described: its outputs are what a dynamic list over it offers. The list offered none — and said
 // nothing — for a comparison in an output whose left side is no field or whose right side is one, a condition in ON
-// that names the joined table alone, a CASE standing as the WHERE; the same text ran (#731).
+// that names the joined table alone, a CASE standing as the WHERE; the same text ran (#731). On an OUTER join such a
+// condition does not run - it filters one side, and in WHERE it would make the join inner: the description refuses it
+// with that reason, the one the list's caller is told.
 TEST_F(QueryRunFix, WhatRunsIsDescribed) {
 	const ibString joined = wxT(" FROM Document.Sale AS S LEFT JOIN (SELECT G.Ref AS Ref, SUM(G.Number) AS Total ")
 		wxT("FROM Document.Sale AS G GROUP BY G.Ref) AS T ON T.Ref = S.Ref");
@@ -1043,7 +1045,7 @@ TEST_F(QueryRunFix, WhatRunsIsDescribed) {
 		wxT("SELECT S.Number AS N, (ISNULL(T.Total, 0) <> 0) AS X") + joined,
 		wxT("SELECT S.Number AS N, CASE WHEN T.Total > S.Number - 1 THEN 1 ELSE 0 END AS X") + joined,
 		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S ")
-		wxT("LEFT JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = G.Number"),
+		wxT("INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = G.Number"),
 		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S LEFT JOIN Document.Sale AS G ON (TRUE = TRUE)"),
 		wxT("SELECT S.Number AS N, S.Posted AS X FROM Document.Sale AS S WHERE CASE WHEN S.Posted THEN TRUE ELSE FALSE END"),
 	};
@@ -1064,4 +1066,18 @@ TEST_F(QueryRunFix, WhatRunsIsDescribed) {
 		EXPECT_EQ((std::vector<ibString>{ wxT("N"), wxT("X") }), names) << text;
 		EXPECT_GE(RowsOf(text), 3) << text;
 	}
+
+	const ibString outer = wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S ")
+		wxT("LEFT JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = G.Number");
+	const ibQuerySelectPtr select = ibQueryParser().Parse(outer);
+	ASSERT_NE(nullptr, select);
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+	ibString refusal;
+	try {
+		ibQueryLowering::DescribeOutput(*select, {}, schema);
+	}
+	catch (const ibCoreException& err) {
+		refusal = err.GetErrorDescription();
+	}
+	EXPECT_NE(refusal.Find(wxT("filters ONE side")), wxNOT_FOUND) << refusal.ToStdString();
 }
