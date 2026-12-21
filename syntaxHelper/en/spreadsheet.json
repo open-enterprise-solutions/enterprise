@@ -43,7 +43,7 @@
       "kind": "method",
       "category_keys": ["value_types", "spreadsheet"],
       "signature": "GetArea(label : string)",
-      "description": "Takes a COPY of a named area of the template, to be filled in and put. Because it is a copy, the same area can be taken again for the next row with the previous row's values gone. A named area is either a band of rows or a block of columns; naming both at once with a vertical bar — \"TableHeader|Amount\" — takes their intersection, which is how one row of a table is assembled out of column blocks.",
+      "description": "Takes a COPY of a named area of the template, to be filled in and put. Because it is a copy, the same area can be taken again for the next row with the previous row's values gone. A named area is either a band of rows or a block of columns; naming both at once with a vertical bar — \"TableHeader|Amount\" — takes their intersection, which is how one row of a table is assembled out of column blocks. A name the template does not have, in either half, is refused, the name said.",
       "syntax_block": "GetArea(label : string)",
       "parameters": "label — the area's name as declared on the template. \"row|column\" takes the intersection.",
       "return_descr": "SpreadsheetDocument — the copy, ready to fill.",

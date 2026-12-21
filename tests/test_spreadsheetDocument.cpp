@@ -2253,6 +2253,24 @@ TEST(SpreadsheetDocument, Drawing_AScriptAddsOneNamedDAndPlacesItOverTheCellsItN
 	EXPECT_TRUE(sheet.GetDrawingByIdx(0)->m_from == (ibSpreadsheetAnchor{ 1, 2, 0, 0 })) << "a refused place changes nothing";
 }
 
+// ⭐ GetArea REFUSES A NAME THE TEMPLATE DOES NOT HAVE, IN EITHER HALF (#729): a missing row area answered Undefined,
+// and a missing column block the whole row band — a legal area, so a routine trying a block printed the row twice.
+TEST(SpreadsheetDocument, GetArea_RefusesANameTheTemplateDoesNotHave)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	document->GetSpreadsheetDesc().AddRowArea(wxT("Header"), 0, 1);
+	document->GetSpreadsheetDesc().AddColArea(wxT("Money"), 2, 3);
+	const ibValue sheet(document);
+
+	EXPECT_THROW(Called(sheet, wxT("GetArea"), { Text(wxT("NoSuchRows")) }), ibBackendRuntimeException);
+	EXPECT_THROW(Called(sheet, wxT("GetArea"), { Text(wxT("Header|NoSuchCols")) }), ibBackendRuntimeException);
+	EXPECT_THROW(Called(sheet, wxT("GetArea"), { Text(wxT("Header")), Text(wxT("NoSuchCols")) }), ibBackendRuntimeException);
+
+	EXPECT_NO_THROW(Called(sheet, wxT("GetArea"), { Text(wxT("Header")) }));
+	EXPECT_NO_THROW(Called(sheet, wxT("GetArea"), { Text(wxT("Header|Money")) }));
+	EXPECT_NO_THROW(Called(sheet, wxT("GetArea"), { Text(wxT("|Money")) })) << "a column block alone is an area";
+}
+
 // ⭐ WHAT A DRAWING SHOWS IS ITS TYPE'S — a picture has Picture and PictureSize, and a file's picture is kept at its own
 // size: through the server's picture door it came out at an icon's 16 x 16.
 TEST(SpreadsheetDocument, Drawing_APictureTakesItsPictureAtItsOwnSizeAndHowItFillsItsBox)

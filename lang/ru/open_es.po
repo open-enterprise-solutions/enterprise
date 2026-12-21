@@ -9504,6 +9504,14 @@ msgid "SpreadsheetDocument: the drawing is no longer in the sheet"
 msgstr "SpreadsheetDocument: этого рисунка в листе больше нет"
 
 #: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: the template has no column area '%s'"
+msgstr "SpreadsheetDocument: в макете нет области колонок '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
+msgid "SpreadsheetDocument: the template has no area '%s'"
+msgstr "SpreadsheetDocument: в макете нет области '%s'"
+
+#: src/engine/backend/system/value/valueSpreadsheet.cpp
 msgid "SpreadsheetDocument: a drawing's place is counted from the sheet's top left corner - Left, Top, Width and Height cannot be negative"
 msgstr "SpreadsheetDocument: место рисунка считается от левого верхнего угла листа - Left, Top, Width и Height не могут быть отрицательными"
 

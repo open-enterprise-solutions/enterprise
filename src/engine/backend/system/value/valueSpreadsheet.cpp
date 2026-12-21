@@ -1158,39 +1158,36 @@ bool ibValueSpreadsheetDocument::CallAsFunc(const long lMethodNum, ibValue& pvar
 	}
 	else if (lMethodNum == eGetArea) {
 
+		// "Rows|Columns" in one string, or the two names apart — one pair, one road.
+		ibString rowName, colName;
 		if (lSizeArray == 1) {
-
 			ibStringTokenizer tkn(paParams[0]->GetString(), ibT("|"));
-
-			// 🛑 THE COLUMN HALF WAS LOOKED FOR AMONG THE ROWS. Both tokens of "Row|Column" went to
-			// GetRowAreaByName, so the column block was never found — `c` came back null, the call
-			// fell through to the whole row, and the intersection quietly produced a band the full
-			// width of the blank instead of one column of it.
-			//
-			// ⚠ AND IT COULD NOT SHOW AS AN ERROR: a wider area is a legal area. A table assembled
-			// out of column blocks came out as a stack of full-width rows, which reads as a layout
-			// mistake in the template rather than as this. GetColAreaByName has been sitting beside
-			// its twin all along (spreadsheetDescription.h).
-			const ibSpreadsheetAreaDescription* r = m_spreadsheetDoc->GetSpreadsheetDesc().GetRowAreaByName(tkn.GetNextToken());
-			const ibSpreadsheetAreaDescription* c = m_spreadsheetDoc->GetSpreadsheetDesc().GetColAreaByName(tkn.GetNextToken());
-
-			if (!r)
-				return false;
-
-			pvarRetValue = area(m_spreadsheetDoc->GetAreaByName(r->m_label, c ? c->m_label : ibT("")));
-			return true;
+			rowName = tkn.GetNextToken();
+			colName = tkn.GetNextToken();
+		}
+		else {
+			rowName = paParams[0]->GetString();
+			colName = lSizeArray > 1 ? paParams[1]->GetString() : ibString();
 		}
 
-		// Same pair, same rule — see the note above: the second name is a COLUMN block.
-		const ibSpreadsheetAreaDescription* r = m_spreadsheetDoc->GetSpreadsheetDesc().GetRowAreaByName(paParams[0]->GetString());
-		const ibSpreadsheetAreaDescription* c = m_spreadsheetDoc->GetSpreadsheetDesc().GetColAreaByName(lSizeArray > 1 ? paParams[1]->GetString() : ibT(""));
+		// 🛑 THE COLUMN HALF WAS LOOKED FOR AMONG THE ROWS. Both tokens of "Row|Column" went to
+		// GetRowAreaByName, so the column block was never found — `c` came back null, the call
+		// fell through to the whole row, and the intersection quietly produced a band the full
+		// width of the blank instead of one column of it. GetColAreaByName has been sitting beside
+		// its twin all along (spreadsheetDescription.h).
+		const ibSpreadsheetAreaDescription* r = m_spreadsheetDoc->GetSpreadsheetDesc().GetRowAreaByName(rowName);
+		const ibSpreadsheetAreaDescription* c = m_spreadsheetDoc->GetSpreadsheetDesc().GetColAreaByName(colName);
 
-		if (!r)
-			return false;
+		// ⭐ A NAME THE TEMPLATE DOES NOT HAVE IS REFUSED, IN EITHER HALF (#729): a missing row area answered Undefined
+		// and the error came later as "not an aggregate object"; a missing column block gave the whole row band — a
+		// legal area, so a routine asking "is there a block X" by trying it printed the row twice. A column block alone
+		// ("|Money") is an area too, as tall as the content (GetAreaByName).
+		if (!colName.IsEmpty() && c == nullptr)
+			ibBackendRuntimeException::Error(_("SpreadsheetDocument: the template has no column area '%s'"), colName);
+		if (r == nullptr && (c == nullptr || !rowName.IsEmpty()))
+			ibBackendRuntimeException::Error(_("SpreadsheetDocument: the template has no area '%s'"), rowName);
 
-		pvarRetValue = area(m_spreadsheetDoc->GetAreaByName(
-			r->m_label, c ? c->m_label : ibT("")));
-
+		pvarRetValue = area(m_spreadsheetDoc->GetAreaByName(r != nullptr ? r->m_label : ibString(), c != nullptr ? c->m_label : ibString()));
 		return true;
 	}
 
