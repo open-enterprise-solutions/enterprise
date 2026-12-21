@@ -863,8 +863,15 @@ TEST_F(AcceptanceCatalogs, AnItemIsFoundByAnyOfItsAttributes)
 
 	EXPECT_TRUE(byAttribute(goods, goods->GetDataCode()->GetName(), ibValue(ibString(wxT("BREAD")))).CompareValueEQ(goodsRef[wxT("BREAD")]));
 
+	// One of the items the fixture puts under FOOD, the marked STALE among them: which one comes first is not said.
+	const auto isFoods = [&](const ibValue& found) {
+		for (const auto& node : fixture["goods"]["nodes"])
+			if (AsWx(node["parent"]) == wxT("FOOD") && found.CompareValueEQ(goodsRef[AsWx(node["code"])]))
+				return true;
+		return false;
+	};
 	const ibValue underFood = byAttribute(goods, goods->GetDataParent()->GetName(), goodsRef[wxT("FOOD")]);
-	EXPECT_TRUE(underFood.CompareValueEQ(goodsRef[wxT("BREAD")]) || underFood.CompareValueEQ(goodsRef[wxT("MILK")]));
+	EXPECT_TRUE(isFoods(underFood));
 
 	const ibValue ofGlobex = byAttribute(contracts, contracts->GetDataOwner()->GetName(), partyRef[wxT("GLOBEX")]);
 	bool owned = false;
@@ -879,7 +886,7 @@ TEST_F(AcceptanceCatalogs, AnItemIsFoundByAnyOfItsAttributes)
 
 	// Under a parent, of an owner: an item that is no folder, under FOOD; GLOBEX's contract that is not marked.
 	const ibValue itemOfFood = byAttribute(goods, goods->GetDataIsFolder()->GetName(), ibValue(false), goodsRef[wxT("FOOD")]);
-	EXPECT_TRUE(itemOfFood.CompareValueEQ(goodsRef[wxT("BREAD")]) || itemOfFood.CompareValueEQ(goodsRef[wxT("MILK")]));
+	EXPECT_TRUE(isFoods(itemOfFood));
 	EXPECT_TRUE(byAttribute(contracts, contracts->GetDataDeletionMark()->GetName(), ibValue(false), ibValue(), partyRef[wxT("GLOBEX")])
 		.CompareValueEQ(contractRef[wxT("C3")]));
 

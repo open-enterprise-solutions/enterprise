@@ -6081,9 +6081,11 @@ TEST(RuntimeTest, ValueListHoldsItemsAndWalksThem) {
 
 // String() of a list said its type's name: a label's shelf cell read "ValueList" (#826). It is the items now, by their
 // presentation — the value where an item has none — and a string joined with the list reads the same.
-TEST(RuntimeTest, AValueListReadsAsItsItems)
+TEST_F(BuiltInRuntime, AValueListReadsAsItsItems)
 {
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // String(), as a host binds it
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
 	ASSERT_TRUE(TryCompile(cc,
 		wxT("var empty public; var items public; var joined public;\n")
 		wxT("var list; list = New ValueList();\n")

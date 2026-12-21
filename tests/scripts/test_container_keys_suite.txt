@@ -4,14 +4,16 @@
 // The suite CHECKS ITSELF: a mismatch raises, and a corpus script that raises fails its run.
 //
 //   1. A Map's string key is the string it is: "ab" and "AB" are two keys, as "ab" = "AB" is False.
+//      A third spelling is no key, and the subscript reads it Undefined, as Get does (#701).
 //   2. The dot reads a Map's key as written: c.Name reaches the key "Name", c.name misses it.
-//   3. A Structure's key is a field NAME: it folds case and is reached through a dot.
+//   3. A Structure's key is a field NAME: it folds case and is reached through a dot, and a name it
+//      does not have is refused - a field written wrong is a mistake, a map's missing key a question.
 //   4. A LINQ group by a string key splits "fr" from "FR". The groups live in LINQ's own collection,
 //      keyed by the language's `=`, so this was already so; it is here because a Map
 //      and a group must not answer the same question about two strings differently.
 //   5. A key with a quote inside is reached by the subscript, the quote doubled in the literal.
 //   6. Get answers the value bound to a key, or Undefined when nothing is - without raising, which
-//      is what [key] does, and without a second argument, which is what Property needs.
+//      is what a Structure's [name] does, and without a second argument, which is what Property needs.
 //   7. A key NAMES its entry: ToValueTable over containers builds the columns of its answer from those
 //      names.
 //   8. Undefined and Null are keys a script can WRITE - the lexer makes them values before
@@ -32,13 +34,7 @@ if (c["ab"] != 1) { Raise("c[ab]: " + c["ab"]); }
 if (c["AB"] != 2) { Raise("c[AB]: " + c["AB"]); }
 var found = Undefined;
 if (c.Property("Ab", found)) { Raise("a third spelling is not a key that was inserted"); }
-var missed = False;
-try {
-	found = c["Ab"];
-} except {
-	missed = True;
-}
-if (!missed) { Raise("c[Ab] was expected to miss"); }
+if (ValueIsFilled(c["Ab"])) { Raise("c[Ab] was expected to read Undefined: " + c["Ab"]); }
 Message("container keys: " + c.Count());
 
 // 2
@@ -69,6 +65,13 @@ try {
 	twice = True;
 }
 if (!twice) { Raise("a Structure took the same field twice in another case"); }
+var unnamed = False;
+try {
+	found = s["Nope"];
+} except {
+	unnamed = True;
+}
+if (!unnamed) { Raise("s[Nope] was expected to be refused"); }
 Message("structure fields: " + s.Count());
 
 // 4

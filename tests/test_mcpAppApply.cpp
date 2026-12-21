@@ -25,6 +25,7 @@
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "frmserver/mcp/mcpTool.h"
 #include "backend/metaCollection/metaObject.h"
+#include "backend/metaCollection/partial/catalog.h"
 #include "backend/metadataApplication.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h"
@@ -177,7 +178,9 @@ TEST_F(McpAppApply, AnApplyOfObjectsWithNoTableCountsThem_AndKeepsTheLedgerApart
 // A CATALOG'S CODE IS AN ATTRIBUTE OF ITS OWN, and metadata_set does not write it whole. metadata_get says it as the
 // type it holds, with its id beside it; sent back through metadata_set, that type was taken for the attribute's whole
 // node - no Id, no Guid - and the next apply dropped the column and added it anew, every code empty (2026-12-21). It is
-// refused with the verb that sets it, and the base has nothing to apply.
+// refused with the verb that sets it, and the attribute stays the one it was, its id and its guid with it. (Not asked
+// through an apply: a catalog's table is a change of the structure, which takes the base to itself through the session
+// registry, and this fixture runs none.)
 TEST_F(McpAppApply, ACatalogsCodeIsNotWrittenWholeBySet)
 {
 	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
@@ -202,15 +205,15 @@ TEST_F(McpAppApply, ACatalogsCodeIsNotWrittenWholeBySet)
 	}
 	ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 	ASSERT_NE(root, nullptr);
-	ibValueMetaObject* const goods = cfg->CreateMetaObject(g_metaCatalogCLSID, root, false);
+	ibValueMetaObjectCatalog* const goods =
+		dynamic_cast<ibValueMetaObjectCatalog*>(cfg->CreateMetaObject(g_metaCatalogCLSID, root, false));
 	ASSERT_NE(goods, nullptr);
 	cfg->RenameMetaObject(goods, wxT("Goods"));
 	ASSERT_TRUE(cfg->RunDatabase());
-	{
-		ibDataNode result;
-		ibString refusal;
-		ASSERT_TRUE(Apply(result, refusal)) << refusal.ToStdString();
-	}
+	const ibValueMetaObjectAttributePredefined* const code = goods->GetDataCode();
+	ASSERT_NE(code, nullptr);
+	const ibMetaId codeId = code->GetMetaId();
+	const ibGuid codeGuid = code->GetGuid().GetGuid();
 
 	ibDataNode params;
 	params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)goods->GetMetaId()));
@@ -221,8 +224,7 @@ TEST_F(McpAppApply, ACatalogsCodeIsNotWrittenWholeBySet)
 	EXPECT_FALSE(CallTool(wxT("metadata_set"), params, result, refusal));
 	EXPECT_NE(refusal.Find(wxT("metadata_set_type")), wxNOT_FOUND) << refusal.ToStdString();
 
-	ibDataNode diff;
-	ibString said;
-	ASSERT_TRUE(CallTool(wxT("database_diff"), ibDataNode(), diff, said)) << said.ToStdString();
-	EXPECT_EQ(Whole(diff, ibT("differences")), 0);
+	ASSERT_EQ(goods->GetDataCode(), code);
+	EXPECT_EQ(code->GetMetaId(), codeId);
+	EXPECT_TRUE(code->GetGuid() == codeGuid);
 }
