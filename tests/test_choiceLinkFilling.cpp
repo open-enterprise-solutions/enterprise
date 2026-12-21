@@ -192,6 +192,8 @@ struct ChoiceLinkFilling : ::testing::Test {
 
 } // namespace
 
+// A new object is not filled (#413): Filling runs when code asks for it with Fill, or when the object is entered from
+// another one.
 TEST_F(ChoiceLinkFilling, ANewObjectIsFilledOnceAndKeepsItsLinks)
 {
 	ibSessionScope bound(session.get());
@@ -205,6 +207,15 @@ TEST_F(ChoiceLinkFilling, ANewObjectIsFilledOnceAndKeepsItsLinks)
 	const long description = order.FindProp(wxT("Description"));
 	ASSERT_NE(description, wxNOT_FOUND);
 	ibValue filled;
+	order.GetPropVal(description, filled);
+	EXPECT_TRUE(filled.GetString().IsEmpty()) << "a new object is not filled";
+
+	try {
+		Call(order, wxT("Fill"), { ibValue() });
+	}
+	catch (const ibBackendException& err) {
+		FAIL() << err.GetErrorDescription().ToStdString();
+	}
 	order.GetPropVal(description, filled);
 	EXPECT_EQ(filled.GetString(), ibString(wxT("filled")));
 	EXPECT_EQ(contract->GetChoiceParameterLinks().m_rows.size(), 1u);

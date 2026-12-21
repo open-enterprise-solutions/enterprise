@@ -2508,10 +2508,11 @@ bool ibValueRecordDataObjectRef::InitializeObject(const ibGuid& copyGuid)
 		ibASSERT(m_procUnit == nullptr);
 		InitializeRuntime();
 		m_procUnit->SetParent(moduleManager->GetProcUnit().get());
+		// 🛑 NO FILLING HERE (#413, Max 2026-12-21): Filling fills FROM something — the object entered from another one
+		// (InitializeObject with generate), or the value code hands to Fill. A new object, a person's or code's, or a
+		// copy is made empty: with nothing to fill from the handler ran here and failed on what it had to read. A
+		// person's defaults are the form's (BeforeOpen / OnOpen); the list's filter fills its own (ibFillFromTheList).
 		Execute();
-		if (m_newObject) {
-			succes = Filling();
-		}
 	}
 
 	InvalidateNames();
@@ -2560,12 +2561,10 @@ bool ibValueRecordDataObjectRef::InitializeObject(ibValueRecordDataObjectRef* so
 		// …and the sandbox is the evaluation that MAY fire them: a document filled by nothing is not
 		// the document the person would have got, so a measurement taken on it measures the wrong
 		// thing. Watches still skip, which is what this guard was written for.
+		// Of the roads here Filling is the entry from another object's alone: a new one is not filled (#413, the note above).
 		if (!ibBackendException::IsEvalMode() || ibBackendException::IsEvalSandbox()) {
 			if (m_newObject && source != nullptr && !generate) {
 				ExecAsEvent(ibT("OnCopy"), source->GetValue());
-			}
-			else if (m_newObject && source == nullptr) {
-				succes = Filling();
 			}
 			else if (generate) {
 				ibValuePtr<ibValueReferenceDataObject> refPtr(

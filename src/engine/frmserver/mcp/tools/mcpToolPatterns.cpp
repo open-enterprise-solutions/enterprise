@@ -5464,9 +5464,11 @@ const std::vector<ibMcpPattern>& Patterns()
 		"NOTE: IN THIS PLATFORM THE MECHANISM IS ALREADY THERE, and only the filling is written. What\n"
 		"may be entered from what is the SOURCE's `ListGeneration` (metadata_bind); the person uses its\n"
 		"form's standard Generate command; the new object fills itself in its object module's\n"
-		"`Filling(FillingData, StandardProcessing)` - `FillingData` empty for a plain new object, and\n"
-		"`StandardProcessing = False` refusing the entry - and code asks the same with\n"
-		"`doc.Fill(source)`. The syntax helper's guide.basedOn has the handler written out.") },
+		"`Filling(FillingData, StandardProcessing)` - `StandardProcessing = False` refusing the entry - and\n"
+		"code asks the same with `doc.Fill(source)`. Those two alone run it, so `FillingData` always holds\n"
+		"what to fill from: a new object - a person's *Add*, `CreateDocument()`, a copy - is not filled. A\n"
+		"person's defaults go in the form (`BeforeOpen`); a list's filter fills the new object by itself.\n"
+		"The syntax helper's guide.basedOn has the handler written out.") },
 
 	{ ibT("traceability"),
 	  ibMcpText("Tracking an individual thing: serial numbers, certificates, shelf life, issued items."),

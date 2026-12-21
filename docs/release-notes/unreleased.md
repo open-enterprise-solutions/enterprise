@@ -171,6 +171,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `Selection`, a double click on a cell that may be edited opens its editor only after the handler, and only when it
   left the row to the platform. Moving to another row can no longer be refused. A handler written for the old
   meanings: move it to the other event.
+- **`Filling` runs when an object is entered from another one, and on `Fill`, alone (#413).** It fills FROM
+  something, so `FillingData` always holds what: a new object — a person's *Add*, `CreateDocument()`, `CreateItem()`, a
+  copy — is no longer filled. Code that made a document and set its fields itself ran a filling it never asked for,
+  and failed inside it. Defaults a `Filling` handler gave a new object: a person's go in the form (`BeforeOpen`), code
+  sets its own; a list's filter still fills the new object by itself.
 
 ## Application
 
