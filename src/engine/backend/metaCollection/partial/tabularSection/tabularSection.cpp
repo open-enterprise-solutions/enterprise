@@ -322,21 +322,10 @@ bool ibValueTabularSectionDataObjectBase::CallAsFunc(const long lMethodNum, ibVa
 	case enCount:
 		pvarRetValue = (unsigned int)GetRowCount();
 		return true;
-	case enDelete: {
-		ibValueTabularSectionDataObjectReturnLine* retLine = nullptr;
-		if (paParams[0]->ConvertToValue(retLine)) {
-			ibComposerNode* node = GetViewData<ibComposerNode>(retLine->GetLineItem());
-			if (node != nullptr)
-				ibValueModelStorage::Remove(node);
-		}
-		else {
-			const ibNumber& number = paParams[0]->GetNumber();
-			ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(number.ToInt()));
-			if (node != nullptr)
-				ibValueModelStorage::Remove(node);
-		}
+	case enDelete:
+		// A line of this section or its place, as a value table's Delete takes it (StorageRowOf).
+		DeleteValue(ibDataViewItem(StorageRowOf(*paParams[0])));
 		return true;
-	}
 	case enClear:
 		Clear();
 		return true;

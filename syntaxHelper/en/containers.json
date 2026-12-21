@@ -15,7 +15,7 @@
         "containers"
       ],
       "signature": "New Map()",
-      "description": "A key bound to a value, and both of them are runtime VALUES. A key can be a string, a number, a date, a reference to an item -- whatever the language's `=` tells apart, a Map tells apart, so \"fr\" and \"FR\" are two keys and 1 is not \"1\".\n\nA string key is also read after a dot, as it was written: `c.Name` reaches the key \"Name\", and `c.name` does not. A key is reached by `c[key]`, which raises when nothing is bound to it; by Get, which answers Undefined instead; by Property; and by walking the container, which hands out a KeyValue per entry in the order the keys were inserted.\n\nFor a fixed set of NAMES read after a dot in any case, the type is Structure.",
+      "description": "A key bound to a value, and both of them are runtime VALUES. A key can be a string, a number, a date, a reference to an item -- whatever the language's `=` tells apart, a Map tells apart, so \"fr\" and \"FR\" are two keys and 1 is not \"1\".\n\nA string key is also read after a dot, as it was written: `c.Name` reaches the key \"Name\", and `c.name` does not. A key is reached by `c[key]` and by Get, which both answer Undefined when nothing is bound to it; by Property, which says whether it is there; and by walking the container, which hands out a KeyValue per entry in the order the keys were inserted.\n\nFor a fixed set of NAMES read after a dot in any case, the type is Structure.",
       "syntax_block": "Rates = New Map();\nRates.Insert(\"fr\", 1);\nRates.Insert(\"FR\", 2);\nMessage(Rates[\"fr\"]);\nMessage(Rates.Get(\"de\"));\n\nForeach (Pair In Rates) {\n    Message(Pair.Key + \": \" + Pair.Value);\n}",
       "syntax_block_ves": "Rates = New Map();\nRates.Insert(\"fr\", 1);\nRates.Insert(\"FR\", 2);\nMessage(Rates[\"fr\"]);\nMessage(Rates.Get(\"de\"));\n\nForeach Pair In Rates Do\n    Message(Pair.Key + \": \" + Pair.Value);\nEndDo;",
       "parameters": "None.",
@@ -67,7 +67,7 @@
         "containers"
       ],
       "signature": "Map.Get(key)",
-      "description": "The value bound to the key, or Undefined when nothing is bound to it. It does not raise, which `c[key]` does, and it asks for no second argument, which Property does.",
+      "description": "The value bound to the key, or Undefined when nothing is bound to it - what `c[key]` reads. It asks for no second argument, which Property does.",
       "parameters": "key — any value. Two string keys are the same key when they are the same text; a key of any other kind is settled by the value's own ordering, and that ordering puts Undefined and Null in one place.",
       "return_descr": "The value bound to the key, or Undefined.",
       "example": "Rates = New Map();\nRates.Insert(\"fr\", 1);\nMessage(Rates.Get(\"fr\"));\nMessage(ValueIsFilled(Rates.Get(\"de\")));",

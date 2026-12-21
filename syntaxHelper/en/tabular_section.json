@@ -37,6 +37,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.TabularSection.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["global_context", "application_runtime"],
+      "signature": "Row.Owner() : TabularSection",
+      "description": "The section the row is a row of. A row handed to a procedure on its own says where it came from.",
+      "syntax_block": "Section = Row.Owner();",
+      "parameters": "",
+      "return_descr": "The tabular section.",
+      "example": "Row = Object.Goods[0];\nMessage(Row.Owner().Count());",
+      "availability": "Client, Server",
+      "see_also": ["cls.TabularSection.Row"],
+      "reviewed": false
+    },
+    {
       "id": "cls.TabularSection.TotalColumn",
       "name_local": "Total<Column>",
       "name_en": "Total<Column>",
@@ -155,7 +171,7 @@
       "kind": "procedure",
       "category_keys": ["global_context", "application_runtime"],
       "signature": "Delete(row : TabularSectionRow | number)",
-      "description": "Takes a row out of the section — the row itself, or the one at an index from 0. The rows after it move up, and their LineNumber with them. The object's section only.",
+      "description": "Takes a row out of the section — the row itself, or the one at an index from 0. The rows after it move up, and their LineNumber with them. The object's section only. A row of another section, an index past the end or any other value raises.",
       "syntax_block": "Object.Goods.Delete(Row);\nObject.Goods.Delete(0);",
       "parameters": "row — a row of this section, or its index from 0.",
       "return_descr": "",

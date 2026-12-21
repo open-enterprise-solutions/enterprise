@@ -118,6 +118,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.ValueTable.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["value_types", "collections", "value_table"],
+      "signature": "Row.Owner() : ValueTable",
+      "description": "The table the row is a row of. A row handed to a procedure on its own says where it came from.",
+      "syntax_block": "Table = Row.Owner();",
+      "parameters": "",
+      "return_descr": "ValueTable.",
+      "example": "Row = Sales[0];\nMessage(Row.Owner().Count());",
+      "availability": "Client, Server",
+      "see_also": ["cls.ValueTable.Row"],
+      "reviewed": false
+    },
+    {
       "id": "cls.ValueTable.Add",
       "name_local": "Add",
       "name_en": "Add",
@@ -188,7 +204,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "collections", "value_table"],
       "signature": "Delete(row : Row | index : number)",
-      "description": "Removes a row — given as the row itself or by its index. The rows after it move up by one.",
+      "description": "Removes a row — given as the row itself or by its index. The rows after it move up by one. A row of another table, an index past the end or any other value raises.",
       "syntax_block": "ValueTable.Delete(Row);\nValueTable.Delete(0);",
       "parameters": "row — a row of this table, or its index from 0.",
       "return_descr": "",

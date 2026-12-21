@@ -37,6 +37,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.TabularSection.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["global_context", "application_runtime"],
+      "signature": "Row.Owner() : TabularSection",
+      "description": "Табличная часть, строкой которой является строка. Строка, переданная в процедуру одна, говорит, откуда она.",
+      "syntax_block": "Section = Row.Owner();",
+      "parameters": "",
+      "return_descr": "Табличная часть.",
+      "example": "Row = Object.Goods[0];\nMessage(Row.Owner().Count());",
+      "availability": "Клиент, Сервер",
+      "see_also": ["cls.TabularSection.Row"],
+      "reviewed": false
+    },
+    {
       "id": "cls.TabularSection.TotalColumn",
       "name_local": "Total<Column>",
       "name_en": "Total<Column>",
@@ -155,7 +171,7 @@
       "kind": "procedure",
       "category_keys": ["global_context", "application_runtime"],
       "signature": "Delete(row : TabularSectionRow | number)",
-      "description": "Удаляет строку из табличной части — саму строку или ту, что стоит по индексу от 0. Строки после неё сдвигаются вверх, а с ними их LineNumber. Только табличная часть объекта.",
+      "description": "Удаляет строку из табличной части — саму строку или ту, что стоит по индексу от 0. Строки после неё сдвигаются вверх, а с ними их LineNumber. Только табличная часть объекта. Строка другой табличной части, индекс за концом или любое другое значение вызывают исключение.",
       "syntax_block": "Object.Goods.Delete(Row);\nObject.Goods.Delete(0);",
       "parameters": "row — строка этой табличной части или её индекс от 0.",
       "return_descr": "",

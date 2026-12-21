@@ -397,8 +397,7 @@ class BACKEND_API ibValueTabularSectionDataObjectRef : public ibValueTabularSect
 	// have lost a real edit without ever saying it had one (Max, 2026-08-29).
 	virtual void MoveValue(const ibDataViewItem& row, int delta) override;
 	virtual void SortValue(const ibDataViewColumnItem& column, bool ascending) override;
-	// …and so are the script's Delete and Clear, which take rows out of the storage directly rather than through
-	// DeleteValue (a watch may not delete, a script may); their object is marked here.
+	// …and so are the script's Clear and Move, which take rows out of the storage directly; their object is marked here.
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
 
 	//append new row

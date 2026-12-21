@@ -223,19 +223,10 @@ bool ibValueModelTable::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
 		pvarRetValue = (unsigned int)GetRowCount();
 		return true;
 	case enDelete:
-	{
-		ibValueModelTableReturnLine* retLine = nullptr;
-		if (paParams[0]->ConvertToValue(retLine)) {
-			ibComposerNode* node = GetViewData<ibComposerNode>(retLine->GetLineItem());
-			if (node != nullptr)
-				ibValueModelStorage::Remove(node);
-		}
-		else {
-			ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(paParams[0]->GetInteger()));
-			if (node != nullptr) ibValueModelStorage::Remove(node);
-		}
+		// A row of this table or its place: another table's row, a place past the end or any other value raises, as
+		// Move does (StorageRowOf).
+		DeleteValue(ibDataViewItem(StorageRowOf(*paParams[0])));
 		return true;
-	}
 	case enIndex:
 		pvarRetValue = static_cast<int>(IndexOf(*paParams[0]));
 		return true;
@@ -839,8 +830,7 @@ void ibValueModelTableBase::DeleteRow(const ibDataViewItem& row)
 	ibComposerNode* node = StorageRowOf(currentItem);
 	if (node == nullptr)
 		return;
-	if (!ibBackendException::IsEvalMode())
-		ibValueModelStorage::Remove(node);
+	ibValueModelStorage::Remove(node, !ibBackendException::IsEvalMode());
 }
 
 void ibValueModelTable::FillValues(const ibValue& value, const ibString& columns)

@@ -417,7 +417,7 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 	//  managed-code pattern the trigger replaced. See docs/private/register-totals-strategy.md.)
 
 	if (!hasError) {
-		// m_selected drives IsEmpty()/IsNewObject(); it must reflect the persisted
+		// m_selected says whether anything is stored under the key (Selected — a record manager's IsEmpty, its form); it must reflect the persisted
 		// DB state, not whether the RAM table is currently populated. The old code
 		// only set it on the !clearTable branch, so a normal write-with-clear left a
 		// freshly-written set reporting empty/new. replace → exactly the rows just

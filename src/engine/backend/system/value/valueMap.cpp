@@ -437,15 +437,13 @@ bool ibValueMap::SetAt(const ibValue& varKeyValue, const ibValue& varValue)
 	return true;
 }
 
+// A KEY THAT IS NOT THERE READS EMPTY (#701), as Get answers it: a map is a cache read by its index, and a miss is the
+// question it is asked, not a mistake.
 bool ibValueMap::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
 	const long idx = IndexOf(varKeyValue);
-	if (idx >= 0) {
-		pvarValue = m_listValue[idx].value;
-		return true;
-	}
-	ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
-	return false;
+	pvarValue = idx >= 0 ? m_listValue[idx].value : ibValue();
+	return true;
 }
 
 //**********************************************************************
@@ -507,13 +505,16 @@ bool ibValueStructure::Init(ibValue** paParams, const long lSizeArray)
 	return true;
 }
 
-// A Structure's key is a field NAME, so anything but text is refused — in every process.
+// A Structure's key is a field NAME, so anything but text is refused — in every process — and so is a name it does not
+// have: a field written wrong is a mistake, where a map's missing key is a question (ibValueMap::GetAt).
 bool ibValueStructure::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
 	if (varKeyValue.GetType() != ibValueTypes::TYPE_STRING) {
 		ibBackendRuntimeException::Error(st_error_conversion);
 		return false;
 	}
+	if (IndexOf(varKeyValue) < 0)
+		ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
 	return ibValueMap::GetAt(varKeyValue, pvarValue);
 }
 

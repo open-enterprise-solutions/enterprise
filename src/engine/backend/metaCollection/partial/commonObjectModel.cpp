@@ -89,10 +89,8 @@ void ibValueRecordSetObject::CallAsCommand(const ibActionId& lNumAction, const i
 		break;
 	}
 	case eDeleteValue:
-		if (node == nullptr)
-			return;
-		ibValueModelStorage::Remove(node);
-		break;
+		DeleteValue(ctx.m_selection);   // the set marks itself
+		return;
 	default:
 		return;   // Edit: the front opens the cell's editor, nothing is changed yet
 	}

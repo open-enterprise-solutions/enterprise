@@ -93,6 +93,10 @@ ibValueModel::ibValueModel()
 {
 	m_modelProvider = new ibDataViewModelProviderImpl(this);
 	m_methodHelperReturnLine.Bind(this, &ibValueModel::DescribeReturnLine);
+	// …and what a row of ANY model answers, whatever names the model gives it: Owner() (#701).
+	m_methodHelperReturnLine.Bind([](ibMemberTable& helper, const ibValue*) {
+		helper.AppendFunc(ibT("Owner"), 0, ibT("Owner()"), ibValueModelReturnLine::eMethodOwner, ibNOT_FOUND);
+	}, this);
 
 	// (A MODEL DEALS IN SETTINGS, and it asks nobody for them: the COMPOSER holds the one in force,
 	//  and the base forwards. The whole schema — query, main table, variants, structure — is what a
@@ -108,6 +112,15 @@ ibValue::ibMemberTable* ibValueModel::ibValueModelReturnLine::DoGetPMethods() co
 {
 	const ibValueModel* model = GetOwnerModel();
 	return model != nullptr ? &model->m_methodHelperReturnLine : nullptr;
+}
+
+bool ibValueModel::ibValueModelReturnLine::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
+{
+	ibValueModel* const model = GetOwnerModel();
+	if (model == nullptr || model->m_methodHelperReturnLine.GetMethodData(lMethodNum) != eMethodOwner)
+		return ibValue::CallAsFunc(lMethodNum, pvarRetValue, paParams, lSizeArray);
+	pvarRetValue = model;
+	return true;
 }
 
 // ⭐ A ROW IS AGGREGATED BY THE COLUMN NAMED. An aggregate with no selector hands each element the verb with what it was
@@ -344,25 +357,33 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 	return found;
 }
 
-void ibValueModelStorage::MoveRow(const ibValue& row, long offset)
+ibValueModel::ibComposerNode* ibValueModelStorage::StorageRowOf(const ibValue& row) const
 {
-	long from = ibNOT_FOUND;
+	long at = ibNOT_FOUND;
 	ibValueModelReturnLine* line = nullptr;
 	if (row.ConvertToValue(line)) {
-		from = IndexOf(row);
-		if (from < 0)
+		at = IndexOf(row);
+		if (at < 0)
 			ibBackendRuntimeException::Error(_("The row does not stand among these rows"));
 	}
 	else if (row.GetType() == ibValueTypes::TYPE_NUMBER)
-		from = row.GetInteger();
+		at = row.GetInteger();
 	else
 		ibBackendRuntimeException::Error(_("Expected a row or an index"));
 
-	const long to = from + offset;
-	if (from < 0 || from >= GetRowCount() || to < 0 || to >= GetRowCount())
+	if (at < 0 || at >= GetRowCount())
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
+	return m_storage.GetNode(at);
+}
+
+void ibValueModelStorage::MoveRow(const ibValue& row, long offset)
+{
+	ibComposerNode* const node = StorageRowOf(row);
+	const long to = m_storage.IndexOf(node) + offset;
+	if (to < 0 || to >= GetRowCount())
 		ibBackendRuntimeException::Error(_("Index goes beyond array"));
 	if (offset != 0)
-		Move(m_storage.GetNode(from), static_cast<int>(offset), !ibBackendException::IsEvalMode());
+		Move(node, static_cast<int>(offset), !ibBackendException::IsEvalMode());
 }
 
 bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool ascending)

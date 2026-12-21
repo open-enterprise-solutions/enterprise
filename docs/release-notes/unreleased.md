@@ -365,6 +365,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Script language
 
+- **A register's record set takes one record out before it is written.** `Delete(record | index)` on the set of
+  every register kind, the shape a value table's `Delete` has: posting code that fills a record as a template and then
+  keeps only what it split from it no longer goes through `Unload` and `Load`. `Delete` of a value table, a tabular
+  section and a record set takes a row of its own or its place and refuses anything else — a row of another table, a
+  place past the end, a value that is no row and no number; each of them removed nothing, or the first row (#710).
+- **A row says what it is a row of, and a map reads a missing key as empty.** `Row.Owner()` answers the value table,
+  the tree, the tabular section or the record set the row belongs to. `Map[key]` on a key the map does not hold is
+  `Undefined`, as `Get` answers it, instead of an error; a `Structure` still refuses a name it does not have (#701).
 - **A new object is written under an identifier given.** Every creator of a reference object takes one optional
   argument, a unique identifier (a Guid value or its text) - `CreateItem(id)`, `CreateFolder(id)`, `CreateDocument(id)`,
   `CreateAccount(id)`, `CreateCalculationType(id)` - and `Write()` then inserts the new object under it; a manager's new
@@ -1045,6 +1053,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   and the next `app_apply` dropped the column and added it anew, every code empty. A property that holds a metadata
   object of its own is refused now, with the verb that sets it: `metadata_set_type` on that id for its type,
   `metadata_set` on that id for the rest.
+- **A register's record set is always filled.** `ValueIsFilled` said False of a set holding rows added in code and
+  never read, and True once it was cleared: a helper taking "the value or a default" got the default in place of a
+  posting's set (#712).
 - **A date field that stops holding the time is applied on Firebird.** A field whose date was made a date alone — a
   register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
   from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could

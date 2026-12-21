@@ -37,6 +37,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.TabularSection.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["global_context", "application_runtime"],
+      "signature": "Row.Owner() : TabularSection",
+      "description": "Таблична частина, рядком якої є рядок. Рядок, переданий у процедуру сам, каже, звідки він.",
+      "syntax_block": "Section = Row.Owner();",
+      "parameters": "",
+      "return_descr": "Таблична частина.",
+      "example": "Row = Object.Goods[0];\nMessage(Row.Owner().Count());",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.TabularSection.Row"],
+      "reviewed": false
+    },
+    {
       "id": "cls.TabularSection.TotalColumn",
       "name_local": "Total<Column>",
       "name_en": "Total<Column>",
@@ -155,7 +171,7 @@
       "kind": "procedure",
       "category_keys": ["global_context", "application_runtime"],
       "signature": "Delete(row : TabularSectionRow | number)",
-      "description": "Видаляє рядок з табличної частини — сам рядок або той, що стоїть за індексом від 0. Рядки після нього зсуваються вгору, а з ними їхній LineNumber. Лише таблична частина об'єкта.",
+      "description": "Видаляє рядок з табличної частини — сам рядок або той, що стоїть за індексом від 0. Рядки після нього зсуваються вгору, а з ними їхній LineNumber. Лише таблична частина об'єкта. Рядок іншої табличної частини, індекс за кінцем або будь-яке інше значення викликають виняток.",
       "syntax_block": "Object.Goods.Delete(Row);\nObject.Goods.Delete(0);",
       "parameters": "row — рядок цієї табличної частини або його індекс від 0.",
       "return_descr": "",

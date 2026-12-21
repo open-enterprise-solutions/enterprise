@@ -118,6 +118,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.ValueTable.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["value_types", "collections", "value_table"],
+      "signature": "Row.Owner() : ValueTable",
+      "description": "Таблица, строкой которой является строка. Строка, переданная в процедуру одна, говорит, откуда она.",
+      "syntax_block": "Table = Row.Owner();",
+      "parameters": "",
+      "return_descr": "ТаблицаЗначений.",
+      "example": "Row = Sales[0];\nMessage(Row.Owner().Count());",
+      "availability": "Клиент, Сервер",
+      "see_also": ["cls.ValueTable.Row"],
+      "reviewed": false
+    },
+    {
       "id": "cls.ValueTable.Add",
       "name_local": "Add",
       "name_en": "Add",
@@ -188,7 +204,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "collections", "value_table"],
       "signature": "Delete(row : Row | index : number)",
-      "description": "Удаляет строку — заданную самой строкой или её индексом. Строки после неё сдвигаются на одну вверх.",
+      "description": "Удаляет строку — заданную самой строкой или её индексом. Строки после неё сдвигаются на одну вверх. Строка другой таблицы, индекс за концом или любое другое значение вызывают исключение.",
       "syntax_block": "ValueTable.Delete(Row);\nValueTable.Delete(0);",
       "parameters": "row — строка этой таблицы или её индекс, считая с 0.",
       "return_descr": "",

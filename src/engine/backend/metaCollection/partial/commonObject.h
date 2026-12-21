@@ -3215,8 +3215,10 @@ public:
 	virtual void SourceIncrRef() { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() { ibValue::DecrRef(); }
 
-	//check is empty object?
-	virtual bool IsEmpty() const override { return !Selected(); }
+	// A set is an object, never an empty value — whatever its rows and whether it was read (#712): ValueIsFilled said
+	// False of a set holding rows added in code, and True once it was cleared. Whether anything is stored under its
+	// key is Selected().
+	virtual bool IsEmpty() const override { return false; }
 
 	//set modify
 	virtual void Modify(bool mod) { m_objModified = mod; }
@@ -3283,6 +3285,10 @@ public:
 
 	//support def. methods (in runtime)
 	virtual long AppendRow(unsigned int before = 0);
+
+	// The line taken out — the form's Delete and the script's (#710), as a value table's and a tabular section's. Taking
+	// one out is a change, as Clear is.
+	void DeleteValue(const ibDataViewItem& row);
 
 	virtual bool LoadDataFromTable(ibValueModel* srcTable);
 	virtual ibValuePtr<ibValueModel> SaveDataToTable() const;

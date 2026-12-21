@@ -368,6 +368,58 @@ TEST_F(ModelVerbs, RecordSet_UnloadAndLoad_CarryEveryColumn)
 
 // The set's own level sits between the module and the register's verbs: the register's still answer, and so does
 // the set's property.
+// A set is an object: filled with no rows, with rows added in code and never read, and once cleared (#712). It said
+// empty until it was read, so ValueIsFilled gave a posting's set with rows the default in its place.
+TEST_F(ModelVerbs, RecordSet_IsFilledWhateverItsRows)
+{
+	EXPECT_FALSE(Set().IsEmpty()) << "a new set, no rows";
+	Fill();
+	EXPECT_FALSE(Set().IsEmpty()) << "rows added in code, never read";
+	Call(Set(), wxT("Clear"), {});
+	EXPECT_FALSE(Set().IsEmpty()) << "cleared";
+}
+
+// A row says what it is a row of (#701): Owner() answers the section or the set, whichever model handed the row out.
+TEST_F(ModelVerbs, Rows_AnswerTheirOwner)
+{
+	Fill();
+	const std::vector<ibValue> lineRows =
+		Items(Call(Lines(), wxT("FindRows"), { Filter({ { wxT("Item"), ibValue(ibString(wxT("Paper"))) } }) }));
+	ASSERT_FALSE(lineRows.empty());
+	EXPECT_EQ(Call(lineRows[0], wxT("Owner"), {}).ConvertToType<ibValueModel>(), Lines().ConvertToType<ibValueModel>());
+
+	const std::vector<ibValue> setRows =
+		Items(Call(Set(), wxT("FindRows"), { Filter({ { wxT("Key"), ibValue(ibString(wxT("Ink"))) } }) }));
+	ASSERT_FALSE(setRows.empty());
+	EXPECT_EQ(Call(setRows[0], wxT("Owner"), {}).ConvertToType<ibValueModel>(), Set().ConvertToType<ibValueModel>());
+}
+
+// One record out of the set before it is written (#710), given as the record or its place, as a value table's row is.
+// A record of another set, a place past the end and a value that is neither raise: read as a place, each was the first.
+TEST_F(ModelVerbs, RecordSet_Delete_TakesOneRecordOut)
+{
+	Fill();
+	const std::vector<ibValue> ink =
+		Items(Call(Set(), wxT("FindRows"), { Filter({ { wxT("Key"), ibValue(ibString(wxT("Ink"))) } }) }));
+	ASSERT_EQ(ink.size(), 1u);
+	Call(Set(), wxT("Delete"), { ink[0] });
+	EXPECT_EQ(Call(Set(), wxT("Count"), {}).GetNumber().ToInt(), 2);
+	EXPECT_EQ(Call(Set(), wxT("Total"), { ibValue(ibString(wxT("Value"))) }).GetNumber().ToInt(), 5) << "Ink's 5 is gone";
+
+	Call(Set(), wxT("Delete"), { ibValue(0.0) });
+	const std::vector<ibValue> left = Items(Call(Set(), wxT("UnloadColumn"), { ibValue(ibString(wxT("Value"))) }));
+	ASSERT_EQ(left.size(), 1u);
+	EXPECT_EQ(left[0].GetNumber().ToInt(), 3) << "the first record went";
+
+	const ibValuePtr<ibValueRecordSetObject> other = prices->CreateRecordSetObjectValue(false);
+	ASSERT_NE(static_cast<ibValueRecordSetObject*>(other), nullptr);
+	const ibValue stranger = Call(ibValue(static_cast<ibValue*>(static_cast<ibValueRecordSetObject*>(other))), wxT("Add"), {});
+	EXPECT_THROW(Call(Set(), wxT("Delete"), { stranger }), ibBackendException) << "a record of another set";
+	EXPECT_THROW(Call(Set(), wxT("Delete"), { ibValue(1.0) }), ibBackendException) << "past the end";
+	EXPECT_THROW(Call(Set(), wxT("Delete"), { ibValue(ibString(wxT("Paper"))) }), ibBackendException) << "not a record";
+	EXPECT_EQ(Call(Set(), wxT("Count"), {}).GetNumber().ToInt(), 1) << "a refusal takes nothing out";
+}
+
 TEST_F(ModelVerbs, RecordSet_TheRegistersOwnVerbsStillAnswer)
 {
 	Fill();

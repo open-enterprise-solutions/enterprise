@@ -419,6 +419,9 @@ public:
 	class BACKEND_API ibValueModelReturnLine : public ibValue {
 	public:
 
+		// Owner()'s, in a range of its own: a family's row keeps 0x51… (accounting), 0x52… (calculation), 0x53… (tree).
+		enum { eMethodOwner = 0x50000001 };
+
 		ibDataViewItem GetLineItem() const { return m_lineItem; };
 
 		ibValueModelReturnLine(const ibDataViewItem& lineItem) : ibValue(ibValueTypes::TYPE_VALUE, true), m_lineItem(lineItem) {
@@ -532,6 +535,10 @@ public:
 		// Sum / Min / Max / Average asked of a row answer with the cell of the column named (`q.Sum("Amount")`); unnamed
 		// is refused. Every other verb is the base's.
 		virtual void DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibValue** args, long n) override;
+
+		// Owner() — the table, tree, section or set the row is a row of (#701): every model's rows have it, bound by the
+		// model beside its columns (its ctor). A family's own verbs are its row's, which hands the rest down here.
+		virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
 
 	protected:
 		ibDataViewItem m_lineItem;
@@ -1879,6 +1886,9 @@ public:
 	// displayed-item → storage: the item IS a live storage node, so its index is its position in the storage.
 	long StorageIndexOf(const ibDataViewItem& item) const { return GetRow(item); }
 	ibComposerNode* StorageRowOf(const ibDataViewItem& item) const { return m_storage.GetNode(StorageIndexOf(item)); }
+	// …and a script's row: this model's own, or its place from 0 — what Delete and Move are handed. A value that is
+	// neither, a row of other rows and a place past the end raise: read as a place, each of them was the first row.
+	ibComposerNode* StorageRowOf(const ibValue& row) const;
 
 	// The verbs a value table and a tabular section answer alike — the rows are held here, so the work is too.
 	//

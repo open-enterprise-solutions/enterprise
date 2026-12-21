@@ -185,9 +185,7 @@ void ibValueTabularSectionDataObjectBase::DeleteValue(const ibDataViewItem& row)
 	if (node == nullptr)
 		return;
 
-	if (!ibBackendException::IsEvalMode()) {
-		ibValueModelStorage::Remove(node);
-	}
+	ibValueModelStorage::Remove(node, !ibBackendException::IsEvalMode());
 }
 
 // The two ORDER verbs — one line each: the RAM base already carries them out (re-seat the row / set the
@@ -219,7 +217,7 @@ bool ibValueTabularSectionDataObjectRef::CallAsFunc(const long lMethodNum, ibVal
 		return false;
 
 	const long lMethodData = m_members.GetMethodData(lMethodNum);
-	if ((lMethodData == enDelete || lMethodData == enClear || lMethodData == enMove) && !ibBackendException::IsEvalMode())
+	if ((lMethodData == enClear || lMethodData == enMove) && !ibBackendException::IsEvalMode())
 		m_objectValue->Modify(true);
 	return true;
 }

@@ -118,6 +118,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.ValueTable.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["value_types", "collections", "value_table"],
+      "signature": "Row.Owner() : ValueTable",
+      "description": "Таблиця, рядком якої є рядок. Рядок, переданий у процедуру сам, каже, звідки він.",
+      "syntax_block": "Table = Row.Owner();",
+      "parameters": "",
+      "return_descr": "ТаблицяЗначень.",
+      "example": "Row = Sales[0];\nMessage(Row.Owner().Count());",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.ValueTable.Row"],
+      "reviewed": false
+    },
+    {
       "id": "cls.ValueTable.Add",
       "name_local": "Add",
       "name_en": "Add",
@@ -188,7 +204,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "collections", "value_table"],
       "signature": "Delete(row : Row | index : number)",
-      "description": "Видаляє рядок — заданий самим рядком або його індексом. Рядки після нього зсуваються на один угору.",
+      "description": "Видаляє рядок — заданий самим рядком або його індексом. Рядки після нього зсуваються на один угору. Рядок іншої таблиці, індекс за кінцем або будь-яке інше значення викликають виняток.",
       "syntax_block": "ValueTable.Delete(Row);\nValueTable.Delete(0);",
       "parameters": "row — рядок цієї таблиці або його індекс, рахуючи з 0.",
       "return_descr": "",

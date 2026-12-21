@@ -3851,7 +3851,8 @@ ibBackendValueForm* ibValueRecordManagerObject::GetForm() const
 
 bool ibValueRecordManagerObject::IsEmpty() const
 {
-	return m_recordSet->IsEmpty();
+	// A record manager is empty while nothing is stored under its key.
+	return !m_recordSet->Selected();
 }
 
 const ibSourceExplorer* ibValueRecordManagerObject::GetSourceExplorer() const
@@ -4151,6 +4152,7 @@ enum recordSetFunc
 	eFuncTotal = 0,
 	eFuncUnloadColumn,
 	eFuncFindRows,
+	eFuncDelete,
 };
 
 void ibValueRecordSetObject::FillRecordSetMembers(ibMemberTable& helper) const
@@ -4160,6 +4162,7 @@ void ibValueRecordSetObject::FillRecordSetMembers(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("Total"), 1, ibT("Total(columnName : string) : number"));
 	helper.AppendFunc(ibT("UnloadColumn"), 1, ibT("UnloadColumn(columnName : string) : array"));
 	helper.AppendFunc(ibT("FindRows"), 1, ibT("FindRows(filter : structure) : array"));
+	helper.AppendFunc(ibT("Delete"), 1, ibT("Delete(record : record or index)"));
 }
 
 bool ibValueRecordSetObject::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
@@ -4174,6 +4177,10 @@ bool ibValueRecordSetObject::CallAsFunc(const long lMethodNum, ibValue& pvarRetV
 		return true;
 	case eFuncFindRows:
 		pvarRetValue = FindRows(*paParams[0]);
+		return true;
+	case eFuncDelete:
+		// A record of this set or its place, as a value table's Delete takes a row (StorageRowOf).
+		DeleteValue(ibDataViewItem(StorageRowOf(*paParams[0])));
 		return true;
 	}
 	return ibValueModuleDataObject::CallAsFunc(lMethodNum, pvarRetValue, paParams, lSizeArray);
@@ -4197,6 +4204,14 @@ bool ibValueRecordSetObject::GetPropVal(const long lPropNum, ibValue& pvarPropVa
 	return ibValueModuleDataObject::GetPropVal(lPropNum, pvarPropVal);
 }
 
+void ibValueRecordSetObject::DeleteValue(const ibDataViewItem& row)
+{
+	ibComposerNode* node = row.IsOk() ? StorageRowOf(row) : nullptr;
+	if (node == nullptr)
+		return;
+	ibValueModelStorage::Remove(node, !ibBackendException::IsEvalMode());
+	Modify(true);
+}
 
 //----------------------------------------------------------------------
 // Phase B template-method Write/Delete for register-set leaves.

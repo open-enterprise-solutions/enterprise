@@ -327,6 +327,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.ValueTree.Row.Owner",
+      "name_local": "Owner",
+      "name_en": "Owner",
+      "kind": "method",
+      "category_keys": ["value_types", "collections", "value_tree"],
+      "signature": "Row.Owner() : ValueTree",
+      "description": "Дерево, рядком якого є рядок, на якому б рівні він не стояв; рядок над ним — Parent.",
+      "syntax_block": "Tree = Row.Owner();",
+      "parameters": "",
+      "return_descr": "ДеревоЗначень.",
+      "example": "Message(Item.Owner().Rows.Count());",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.ValueTree.Row.Parent"],
+      "reviewed": false
+    },
+    {
       "id": "cls.ValueTreeRows",
       "name_local": "ValueTreeRows",
       "name_en": "ValueTreeRows",

@@ -32,13 +32,23 @@ TEST(ValueContainer, InsertAndGetAt) {
     EXPECT_EQ(out.GetInteger(), 42);
 }
 
-// Property is the NON-throwing lookup: a miss returns false. (GetAt, by
-// contrast, raises "Key not found" outside studio mode — script-error
-// semantics — so it is not used for miss-testing here.)
+// Property is the lookup that says whether the key is there: a miss returns false.
 TEST(ValueContainer, PropertyMissReturnsFalse) {
     ibValueMap c;
     ibValue out;
     EXPECT_FALSE(c.Property(Key(wxT("nope")), out));
+}
+
+// `map[key]` of a key that is not there reads empty, as Get answers it (#701): a map used as a cache is read by its
+// index, and the miss is the question it is asked.
+TEST(ValueContainer, AMissingKeyReadsEmptyByIndex) {
+    ibValueMap c;
+    c.Insert(Key(wxT("k")), ibValue(ibNumber(7)));
+    ibValue out = ibValue(ibNumber(1));
+    EXPECT_TRUE(c.GetAt(Key(wxT("nope")), out));
+    EXPECT_EQ(out.GetType(), ibValueTypes::TYPE_EMPTY);
+    EXPECT_TRUE(c.GetAt(Key(wxT("k")), out));
+    EXPECT_EQ(out.GetInteger(), 7);
 }
 
 // SetAt delegates to Insert, which is insert-once (raises "Key already using"
