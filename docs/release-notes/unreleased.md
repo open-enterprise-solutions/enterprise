@@ -1075,6 +1075,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **`GetArea` refuses a name the template does not have**, in either half, the name said: a missing row area answered
   Undefined and the error came later, and a missing column block gave the whole row band, so a form that tried a block
   printed its row twice. A column block alone (`"|Money"`) is an area (#729).
+- **A page set without tabs in the browser sits flush.** The tab panel kept its padding, 52px of nothing under each
+  such block of one row (#786).
 - **A date field that stops holding the time is applied on Firebird.** A field whose date was made a date alone — a
   register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
   from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could

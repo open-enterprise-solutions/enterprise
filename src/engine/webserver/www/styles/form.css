@@ -520,6 +520,12 @@ oes-pages.no-tabs wa-tab-group::part(nav) {
 	display: none;
 }
 
+/* …and with no tabs the page sits flush: the panel's own padding was 26px above and below it, 52px of nothing under a
+   block of one row (#786). */
+oes-pages.no-tabs wa-tab-panel {
+	--padding: 0;
+}
+
 /* A table: its command bar over the grid, the grid taking the rest of its height. Its height is the form's to give, not
    its rows' (size containment): a thousand rows scroll inside it, as the thin client's do, rather than push the form. */
 oes-table {
