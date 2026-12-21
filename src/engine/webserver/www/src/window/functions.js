@@ -3,6 +3,7 @@
 // {Item, Type}}, Type 100 — the object's default. An application has hundreds of them: the search over the tree
 // narrows it as it is typed.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _ } from '../localization.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
@@ -55,8 +56,7 @@ export async function showFunctions(session, pictures, refused) {
 	});
 	dialog.append(search, tree, nothing);
 	dialog.addEventListener('wa-after-hide', () => dialog.remove());
-	document.body.append(dialog);
-	dialog.open = true;
+	showWhenDrawn(dialog);
 }
 
 /**

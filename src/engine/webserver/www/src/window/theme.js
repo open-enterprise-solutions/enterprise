@@ -4,6 +4,7 @@
 // as the page starts, before anything is drawn, and anew when another is chosen (Tools → Theme...). The page is painted
 // by data-theme on <html> (styles/tokens.css) and Web Awesome's own components by its class, wa-dark or wa-light.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _, labelText } from '../localization.js';
 
 // The menu item's schema number (ibSchema::ibKind::Style).
@@ -120,7 +121,6 @@ export async function showTheme() {
 			resolve();
 		});
 	});
-	document.body.append(dialog);
-	dialog.open = true;
+	showWhenDrawn(dialog);
 	await done;
 }

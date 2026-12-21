@@ -6,6 +6,7 @@
 // an answer: the server does it and asks again with the shelf as it stands and whether it was done (Done) — a refusal
 // is said in a box. Close, Escape and × — answered with no Act.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _, format, labelText } from '../localization.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
@@ -33,7 +34,7 @@ export class SavedSettings {
 		this.dialog = this.build();
 		document.body.append(this.dialog);
 		this.ask(request);
-		this.dialog.open = true;
+		showWhenDrawn(this.dialog);
 	}
 
 	/** The window, its list empty. */

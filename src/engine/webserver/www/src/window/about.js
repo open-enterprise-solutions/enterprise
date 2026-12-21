@@ -2,6 +2,7 @@
 // platform's version beside the logo, the facts of this session, what the platform is built on and whose ideas it grew
 // from, the licence. All the facts but the system are the server's answer. Copy puts them on the clipboard as text.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _, format, labelText } from '../localization.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
@@ -89,8 +90,7 @@ export async function showAbout(session) {
 	ok.addEventListener('click', () => { dialog.open = false; });
 	dialog.append(copy, ok);
 	dialog.addEventListener('wa-after-hide', () => dialog.remove());
-	document.body.append(dialog);
-	dialog.open = true;
+	showWhenDrawn(dialog);
 }
 
 /**

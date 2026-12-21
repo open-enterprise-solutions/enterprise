@@ -1058,6 +1058,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was
   refused, a bare `ON TRUE` too — `ON (? = ?)`, "Data type unknown": the two constants it is written with are typed.
+- **A window in the browser comes up drawn.** Settings, About, a question, Change form and the other windows were put
+  on the page before the components in them were loaded: the first frame showed them raw, without their tab and at
+  another height, laid out a moment later. A window is now shown once what it holds has drawn itself — two seconds at
+  most.
 - **A table on a form scrolls by the strip a step uncovers.** The window holding a form's controls was drawn
   composited, and Windows then painted it whole, with every control in it, for any part of it asked for: each wheel
   step through a list painted the whole table again, 16 to 25 ms a step in the debug build. It is no longer

@@ -13,6 +13,7 @@
 // choice form closed unchosen). The thin client keeps its window up and takes the value from a later call on the same
 // question (TakeChosen) — the server's question keeps its Id while the value is written into it.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _, labelText } from '../localization.js';
 import { SettingsFieldTree } from './fieldTree.js';
 
@@ -102,12 +103,13 @@ export class SettingsWindow {
 			this.close();
 		});
 		this.dialog = dialog;
-		document.body.append(dialog);
-		dialog.open = true;
-		if (this.request.Error) {
-			this.questions.dialog(caption, String(this.request.Error),
-				[{ caption: labelText('&OK'), answer: {}, preferred: true }], null);
-		}
+		// The refusal over the window, once the window is up: a dialog opened later stands above.
+		showWhenDrawn(dialog).then(() => {
+			if (this.request.Error) {
+				this.questions.dialog(caption, String(this.request.Error),
+					[{ caption: labelText('&OK'), answer: {}, preferred: true }], null);
+			}
+		});
 	}
 
 	/**
@@ -211,8 +213,7 @@ export function editWindow(caption, className, content) {
 			resolve(taken);
 		});
 		dialog.append(content, ok, cancel);
-		document.body.append(dialog);
-		dialog.open = true;
+		showWhenDrawn(dialog);
 	});
 }
 

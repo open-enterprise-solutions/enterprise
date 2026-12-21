@@ -8,6 +8,7 @@
 // address and the key are handed out only while it runs. The setting, the address and the key are the person's, kept
 // in this browser under their name, so an assistant set up once keeps working.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _, format, labelText } from '../localization.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
@@ -206,8 +207,7 @@ export async function showAssistant(session) {
 			dialog.remove();
 	});
 	refresh();
-	document.body.append(dialog);
-	dialog.open = true;
+	showWhenDrawn(dialog);
 }
 
 /** A text to be copied whole, read-only. @param {number} rows */

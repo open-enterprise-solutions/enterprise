@@ -225,6 +225,29 @@ export async function componentsDrawn(element) {
 	await Promise.all(components.map((one) => /** @type {any} */ (one).updateComplete));
 }
 
+/** How long a window waits for its components before it is shown as it stands: one never loaded keeps it away no longer. */
+const drawnWithin = 2000;
+
+/**
+ * ⭐ A WINDOW PUT UP ONCE THE COMPONENTS IN IT ARE DRAWN: in the page closed, shown when each is loaded and has drawn
+ * itself. Shown as it was put in the page, its first frame had them raw - a component is loaded the first time it is met,
+ * so every window of a page just opened - without its tab, the height not its own, laid out a moment later (Max,
+ * 2026-12-21: "the form opened crooked, then showed normally"). What its maker adds after handing it here is waited for
+ * too: the components are counted after the first wait, the maker's code done by then.
+ * @param {HTMLElement} dialog a wa-dialog, in the page or not yet
+ */
+export async function showWhenDrawn(dialog) {
+	if (!dialog.isConnected)
+		document.body.append(dialog);
+	await Promise.race([
+		customElements.whenDefined(dialog.localName).then(() => componentsDrawn(dialog)),
+		new Promise((resolve) => setTimeout(resolve, drawnWithin)),
+	]);
+	// …unless it was taken off the page meanwhile: its question let go before it came up.
+	if (dialog.isConnected)
+		/** @type {any} */ (dialog).open = true;
+}
+
 /**
  * The node folded into the element that stood for it (or none): the element that stands for it now.
  * @param {HTMLElement} parent

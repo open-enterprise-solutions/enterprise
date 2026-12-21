@@ -8,6 +8,7 @@
 // form as it stands; Restore drops it, the default coming back on the next open — each said in a line beside them, a
 // refusal in a box. OK applies and closes; Cancel, Escape and × close — answered with no Act.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { _, labelText } from '../localization.js';
 import { PropertyGrid } from '../properties/propertyGrid.js';
 
@@ -53,7 +54,7 @@ export class FormEditor {
 		// In the page before its tree is drawn: the tree's lines are unfolded once they stand in it (drawTree).
 		document.body.append(this.dialog);
 		this.ask(request);
-		this.dialog.open = true;
+		showWhenDrawn(this.dialog);
 	}
 
 	/** The window, its parts empty. */

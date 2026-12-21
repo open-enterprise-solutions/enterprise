@@ -5,6 +5,7 @@
 // list's and a report's settings (listSettings.js, composerSettings.js), a table's advanced search (searchWindow.js): each
 // act is one, and the window is asked again.
 
+import { showWhenDrawn } from '../controls/control.js';
 import { drawSheet } from '../spreadsheet/sheet.js';
 import { _, format, labelText } from '../localization.js';
 import { ComposerSettings } from './composerSettings.js';
@@ -714,10 +715,9 @@ export class Questions {
 			else
 				this.answer(dialog, request, closed);
 		});
-		document.body.append(dialog);
 		if (request !== null)
 			this.shown = dialog;
-		dialog.open = true;
+		showWhenDrawn(dialog);
 		return dialog;
 	}
 
@@ -784,8 +784,12 @@ export class Questions {
 		if (dialog.answered)
 			return;
 		dialog.answered = true;
-		dialog.open = false;
-		dialog.addEventListener('wa-after-hide', () => dialog.remove(), { once: true });
+		if (dialog.open) {
+			dialog.open = false;
+			dialog.addEventListener('wa-after-hide', () => dialog.remove(), { once: true });
+		}
+		else
+			dialog.remove();
 		if (request !== null)
 			this.respond(request, response);
 	}
@@ -813,6 +817,11 @@ export class Questions {
 		shown.answered = true;
 		if (shown.popover) {
 			shown.hidePopover();
+			return;
+		}
+		// …one not on show — set aside, or not up yet — hides no more, and nothing would take it off the page.
+		if (!shown.open) {
+			shown.remove();
 			return;
 		}
 		shown.open = false;
