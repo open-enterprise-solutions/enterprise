@@ -7038,9 +7038,19 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 	int cw, ch;
 	tableWindow->GetClientSize(&cw, &ch);
 
+	// ⭐⭐ THE ROWS WINDOWS ASKED FOR, NOT THE WINDOW. A wheel step moves the pixels already on screen
+	// (ScrollWindow) and asks for the strip it uncovered, and the whole client was drawn anyway — every
+	// visible row and column, then the buffer blitted whole: 79% of the time a scroll took, sampled on a
+	// list on 2026-12-21. The rows the asked strip crosses are drawn, across the full width, so a selection
+	// or a rule along a row is never cut at a column the strip happened to end at. Upstream's paint drew its
+	// update box as well; outside a paint the box is empty, and then the window is what is drawn.
+	wxRect area = tableWindow->GetUpdateClientRect();
+	if (area.IsEmpty())
+		area = wxRect(0, 0, cw, ch);
+
 	dc.SetBrush(GetBackgroundColour());
 	dc.SetPen(*wxTRANSPARENT_PEN);
-	dc.DrawRectangle(0, 0, cw, ch);
+	dc.DrawRectangle(0, area.y, cw, area.height);
 
 	if (tableWindow->GetType() == ibDataViewMainWindow::ibDataViewWindowNormal && IsEmpty())
 	{
@@ -7063,17 +7073,19 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 		return;
 	}
 
-	// prepare the DC: the table drawn in its coordinates, its origin where this window shows it
+	// prepare the DC: the table drawn in its coordinates, its origin where this window shows it - added
+	// to the origin the DC came with, which a buffer of the painted box only (OnPaint) puts at the box
+	const wxPoint base = dc.GetDeviceOrigin();
 	ibDataViewCtrl::PrepareDC(dc);
 
 	const wxPoint dcOrigin = CalcDataViewWindowScrolledPosition(wxPoint(0, 0), tableWindow);
-	dc.SetDeviceOrigin(dcOrigin.x, dcOrigin.y);
+	dc.SetDeviceOrigin(base.x + dcOrigin.x, base.y + dcOrigin.y);
 	dc.SetFont(GetFont());
 
 	int top, bottom, left, right;
 
-	CalcDataViewWindowUnscrolledPosition(0, 0, &left, &top, tableWindow);
-	CalcDataViewWindowUnscrolledPosition(cw, ch, &right, &bottom, tableWindow);
+	CalcDataViewWindowUnscrolledPosition(0, area.y, &left, &top, tableWindow);
+	CalcDataViewWindowUnscrolledPosition(cw, area.y + area.height, &right, &bottom, tableWindow);
 
 	// compute which items needs to be redrawn
 	//
@@ -7086,11 +7098,6 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 		wxMin((int)(GetLineAt(wxMax(0, bottom)) - item_start + 1),
 			(int)(GetRowCount() - item_start));
 	unsigned int item_last = item_start + item_count;
-
-	// Per-paint cycle: log only the Normal area (frozen-row / col /
-	// corner are derived from the same buffer, no need to spam).
-	if (tableWindow->GetType() == ibDataViewMainWindow::ibDataViewWindowNormal) {
-			}
 
 	// Send the event to ibDataViewCtrl itself.
 	ibDataViewEvent cache_event(ibEVT_DATAVIEW_CACHE_HINT, this, NULL);
@@ -7279,21 +7286,6 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 	}
 
 	ibDataViewColumn* selectedCol = m_currentCol;
-
-	// Per-paint selection visualisation summary: log highlighted rows
-	// in the [item_start, item_last) range so we can diff what the
-	// model thinks is selected vs what gets painted.
-	if (tableWindow->GetType() == ibDataViewMainWindow::ibDataViewWindowNormal) {
-		wxString selRows;
-		int selDrawn = 0;
-		for (unsigned int item = item_start; item < item_last; item++) {
-			if (m_selection.IsSelected(item) || item == m_currentRow) {
-				if (!selRows.IsEmpty()) selRows += ",";
-				selRows += wxString::Format("%u", item);
-				++selDrawn;
-			}
-		}
-			}
 
 	// redraw the background for the items which are selected/current
 	unsigned int cur_line_start = first_line_start;
@@ -7543,6 +7535,18 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 
 		int line_top = first_line_start;
 
+		// ⭐ ONE CLIP A COLUMN, NOT ONE A CELL. A clipping region is a crossing into the graphics engine to set
+		// it and another to take it off, and it was set around every cell drawn: 11% of a scroll's time
+		// (sampled 2026-12-21). What it is for is the neighbouring column — a text that does not fit is cut
+		// off rather than spilled across the next one — and one region over the column's width says that
+		// for all its rows. A row cannot spill into its neighbours down the column: a text fits or is
+		// ellipsized into its box, and the next row draws its background over anything below. A column
+		// under a group shares its width with the bands of other columns, so its cells keep their own clip
+		// (below), inside this one.
+		const bool clipsCells = !columnLayout.IsFlat();
+		wxDCClipper clipColumn(dc, wxRect(place.x, first_line_start, place.width,
+			GetLineStart(item_last) - static_cast<int>(first_line_start)));
+
 		cell->StartColumn(model, col->GetModelColumn());
 		for (unsigned int item = item_start; item < item_last; item++)
 		{
@@ -7682,20 +7686,18 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 				continue;
 			}
 
-			// TODO: it would be much more efficient to create a clipping
-			//       region for the entire column being rendered (in the OnPaint
-			//       of ibDataViewCtrl) instead of a single clip region for
-			//       each cell. However it would mean that each renderer should
-			//       respect the given wxRect's top & bottom coords, eventually
-			//       violating only the left & right coords - however the user can
-			//       make its own renderer and thus we cannot be sure of that.
 			// A GROUP row renders its VALUED cells here as usual (an in-scope dimension / its dot-walk, an aggregate);
 			// its dimension-value CAPTION is drawn ONCE as a continuous span in a dedicated pass AFTER this loop
 			// (below), so column rules / per-cell padding never break it into stripes.
-			wxDCClipper clip(dc, item_rect);
-
-			if (hasValue)
+			if (hasValue && clipsCells)
+			{
+				wxDCClipper clip(dc, item_rect);   // a column under a group: its band of the row (clipColumn)
 				cell->WXCallRender(item_rect, &dc, state);
+			}
+			else if (hasValue)
+			{
+				cell->WXCallRender(item_rect, &dc, state);
+			}
 
 			line_top += line_height;
 		}
@@ -9380,7 +9382,30 @@ void ibDataViewMainWindow::ScrollWindow(int dx, int dy, const wxRect* rect)
 
 void ibDataViewMainWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 {
-	wxAutoBufferedPaintDC dc(this);
+	wxPaintDC paint(this);
+
+	// ⭐ COMPOSITED, THE SYSTEM BUFFERS IT. Under a window drawn composited (WS_EX_COMPOSITED - a form's
+	// content is, ibVisualHostClient) the system paints the window into a buffer of its own and shows it
+	// whole; a buffer of ours under it was a second copy of every pixel, 36% of a paint (sampled
+	// 2026-12-21). Drawn straight, as wx draws a window it knows to be double buffered elsewhere.
+	if (IsDoubleBuffered())
+	{
+		m_owner->DrawTableContent(paint, this);
+		return;
+	}
+
+	// ⭐ A BUFFER THE SIZE OF WHAT IS ASKED FOR, NOT OF THE WINDOW. A wheel step asks for the strip it
+	// uncovered; a buffer of the whole window was made, drawn into there and copied out whole however
+	// little of it was painted. The box is the buffer: its corner is the buffer's (0, 0) - the origin
+	// the table is drawn under (DrawTableContent adds its own to it) - and the paint DC's origin is put
+	// at the box, where the buffer is copied to when it goes.
+	wxRect box = GetUpdateClientRect();
+	if (box.IsEmpty())
+		box = wxRect(GetClientSize());
+
+	paint.SetDeviceOrigin(box.x, box.y);
+	wxBufferedDC dc(&paint, box.GetSize());
+	dc.SetDeviceOrigin(-box.x, -box.y);
 	m_owner->DrawTableContent(dc, this);
 }
 
