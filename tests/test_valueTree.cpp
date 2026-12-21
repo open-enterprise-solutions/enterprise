@@ -299,3 +299,32 @@ TEST_F(ValueTree, Move_PassesARowOfItsLevel_TheRowsUnderItGoWithIt)
     EXPECT_EQ(Names(Prop(a, wxT("Rows"))), ibString(wxT("A1")));
     EXPECT_EQ(Names(Rows()), ibString(wxT("B,A,C")));
 }
+
+
+// A COLUMN ADDED AFTER THE ROWS IS A CELL OF EVERY ROW (#688), at the top and under a row. Adding it wrote the cell with a
+// verb that writes only a cell the row already has, so the rows made before the column refused every write to it: the
+// assignment was lost without a word, and the cell read back empty. A report adds its balance columns to a tree a query
+// unloaded by groups this way.
+TEST_F(ValueTree, AColumnAddedAfterTheRows_IsWrittenInEveryRow)
+{
+    const ibValue a = Add(Rows(), wxT("A"));
+    const ibValue a1 = Add(Prop(a, wxT("Rows")), wxT("A1"));
+    Func(Prop(m_holder, wxT("Columns")), wxT("AddColumn"), { ibValue(ibString(wxT("Balance"))) });
+
+    for (const auto& [row, written] : { std::pair<ibValue, int>{ a, 5 }, std::pair<ibValue, int>{ a1, 7 } }) {
+        ibValue line = row;
+        const long prop = line.FindProp(wxT("Balance"));
+        ASSERT_GE(prop, 0);
+        EXPECT_TRUE(Prop(line, wxT("Balance")).IsEmpty());
+        EXPECT_TRUE(line.SetPropVal(prop, ibValue(ibNumber(written))));
+    }
+    // …read back through the tree, not through the row objects that wrote it.
+    ibValue top;
+    const std::shared_ptr<ibValueIteratorState> walk = Rows().CreateIterator();
+    ASSERT_TRUE(walk != nullptr && walk->MoveNext(top));
+    EXPECT_EQ(Prop(top, wxT("Balance")).GetString(), ibString(wxT("5")));
+    ibValue under;
+    const std::shared_ptr<ibValueIteratorState> below = Prop(top, wxT("Rows")).CreateIterator();
+    ASSERT_TRUE(below != nullptr && below->MoveNext(under));
+    EXPECT_EQ(Prop(under, wxT("Balance")).GetString(), ibString(wxT("7")));
+}

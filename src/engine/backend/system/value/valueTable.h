@@ -167,10 +167,12 @@ public:
 				}
 			}
 
+			// The row gets the cell, as a row made after the column does: SetValue writes a cell the row already has,
+			// and refused here, so a row made before the column refused every write to it (#688).
 			for (long row = 0; row < m_ownerTable->GetRowCount(); row++) {
 				ibComposerNode* node = m_ownerTable->GetViewData<ibComposerNode>(m_ownerTable->GetItem(row));
 				ibASSERT(node);
-				node->SetValue(max_id + 1, ibValueTypeDescription::AdjustValue(typeData));
+				node->AppendTableValue(max_id + 1, ibValueTypeDescription::AdjustValue(typeData));
 			}
 
 			ibValueModelTableColumnInfo* colInfo =
