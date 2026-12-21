@@ -285,3 +285,35 @@ TEST_F(InformationRegisterGet, ARecordReadAndWrittenAgainIsKept)
 	EXPECT_EQ(0, RowsOf(Get({ KeyFilter(wxT("a")) })));
 	EXPECT_EQ(1, RowsOf(Get({ KeyFilter(wxT("c")) })));
 }
+
+// A RECORD KEY IS SAID BY NAME AND READ BY NAME (#364): `CreateRecordKey(New Structure("Key", "a"))` keeps what it was
+// given, a dimension it was not given is its empty value (the period here), and a name the register has not is
+// refused. Its properties answered nothing before, so a key could be made and never looked into.
+TEST_F(InformationRegisterGet, ARecordKeyIsMadeAndReadByItsDimensionsNames)
+{
+	Build(ibPeriodicity::eWithinDay);
+	const auto keyOf = [this](std::vector<ibValue> args) {
+		const ibValueMetaObjectGenericData& data = *reg;
+		const ibValuePtr<ibValueManagerDataObject> manager = data.CreateManagerDataObjectValue();
+		std::vector<ibValue*> params;
+		for (ibValue& arg : args)
+			params.push_back(&arg);
+		ibValue made;
+		EXPECT_TRUE(manager->CallAsFunc(manager->FindMethod(wxT("CreateRecordKey")), made, params.data(), static_cast<long>(params.size())));
+		return made;
+	};
+
+	ibValue given = keyOf({ KeyFilter(wxT("a")) });
+	EXPECT_EQ(Prop(given, wxT("Key")).GetString(), ibString(wxT("a")));
+	EXPECT_TRUE(Prop(given, reg->GetRegisterPeriod()->GetName()).IsEmpty()) << "a dimension not named is its empty value";
+	EXPECT_FALSE(Answer(given, wxT("IsEmpty")));
+
+	ibValue none = keyOf({});
+	EXPECT_TRUE(Answer(none, wxT("IsEmpty")));
+	EXPECT_EQ(Prop(none, wxT("Key")).GetType(), ibValueTypes::TYPE_STRING) << "the empty value of the dimension's type";
+
+	ibValuePtr<ibValueStructure> stranger(new ibValueStructure());
+	stranger->Insert(ibValue(ibT("NoSuchDimension")), ibValue(ibNumber(1)));
+	EXPECT_THROW(keyOf({ ibValue(stranger) }), ibCoreException);
+	EXPECT_THROW(keyOf({ ibValue(ibNumber(5)) }), ibCoreException);
+}

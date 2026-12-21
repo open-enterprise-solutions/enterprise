@@ -28,7 +28,7 @@ enum {
 void ibValueManagerDataObjectSequence::FillManagerMethods(ibMemberTable& helper) const
 {
 	helper.AppendFunc(ibT("CreateRecordSet"), ibT("CreateRecordSet()"));
-	helper.AppendFunc(ibT("CreateRecordKey"), ibT("CreateRecordKey()"));
+	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
 	// The key is a STRUCTURE, name to value — `GetBorder(New Structure("Organisation", org))`. Left
 	// out, a sequence that keeps no dimensions has its one border.
@@ -114,7 +114,7 @@ bool ibValueManagerDataObjectSequence::CallAsFunc(const long lMethodNum, ibValue
 		pvarRetValue = m_metaObject->CreateRecordSetObjectValue();
 		return true;
 	case eCreateRecordKey:
-		pvarRetValue = new ibValueRecordKeyObject(m_metaObject);
+		pvarRetValue = m_metaObject->CreateRecordKeyObjectValue(lSizeArray > 0 ? *paParams[0] : ibValue());
 		return true;
 	case eSelect:
 		pvarRetValue = new ibValueSelectorRegisterDataObject(m_metaObject);

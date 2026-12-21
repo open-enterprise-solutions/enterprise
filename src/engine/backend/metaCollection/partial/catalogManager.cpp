@@ -25,6 +25,7 @@ enum Func {
 	eSelect,
 	eFindByCode,
 	eFindByDescription,
+	eFindByAttribute,
 	eGetForm,
 	eGetListForm,
 	eGetSelectForm,
@@ -43,6 +44,7 @@ void ibValueManagerDataObjectCatalog::FillManagerMethods(ibMemberTable& helper) 
 	helper.AppendFunc(ibT("Select"), 3, ibT("Select(parent? : any, owner? : any, filter? : structure)"));
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
+	helper.AppendFunc(ibT("FindByAttribute"), 4, ibT("FindByAttribute(name : string, value : any, parent? : reference, owner? : reference)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(name : string, owner : any, id : guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(name : string, owner : any, id : guid)"));
 	helper.AppendFunc(ibT("GetSelectForm"), 3, ibT("GetSelectForm(name : string, owner : any, id : guid)"));
@@ -84,7 +86,7 @@ bool ibValueManagerDataObjectCatalog::CallAsFunc(const long lMethodNum, ibValue&
 			filter->Insert(m_metaObject->GetDataParent()->GetName(), *paParams[0]);
 		}
 		if (lSizeArray > 1 && paParams[1]->GetType() != ibValueTypes::TYPE_EMPTY) {
-			const ibValueMetaObjectAttributePredefined* owner = m_metaObject->GetCatalogOwner();
+			const ibValueMetaObjectAttributePredefined* owner = m_metaObject->GetDataOwner();
 			if (owner == nullptr || owner->GetClsidCount() == 0)
 				ibBackendRuntimeException::Error(_("Select: '%s' has no list owner - there is no owner to select by"), m_metaObject->GetName());
 			filter->Insert(owner->GetName(), *paParams[1]);
@@ -97,6 +99,10 @@ bool ibValueManagerDataObjectCatalog::CallAsFunc(const long lMethodNum, ibValue&
 		return true;
 	case eFindByDescription:
 		pvarRetValue = FindByDescription(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue());
+		return true;
+	case eFindByAttribute:
+		pvarRetValue = FindByAttribute(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue(),
+			lSizeArray > 2 ? *paParams[2] : ibValue(), lSizeArray > 3 ? *paParams[3] : ibValue());
 		return true;
 	case eGetForm: {
 		ibValueGuid* guidVal = lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr;

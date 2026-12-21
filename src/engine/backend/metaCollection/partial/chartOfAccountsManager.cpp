@@ -24,6 +24,7 @@ enum Func {
 	eSelect,
 	eFindByCode,
 	eFindByDescription,
+	eFindByAttribute,
 	eGetForm,
 	eGetListForm,
 	eGetSelectForm,
@@ -39,6 +40,7 @@ void ibValueManagerDataObjectChartOfAccounts::FillManagerMethods(ibMemberTable& 
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
+	helper.AppendFunc(ibT("FindByAttribute"), 3, ibT("FindByAttribute(name : string, value : any, parent? : reference)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(name : string, owner : any, id : guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(name : string, owner : any, id : guid)"));
 	helper.AppendFunc(ibT("GetSelectForm"), 3, ibT("GetSelectForm(name : string, owner : any, id : guid)"));
@@ -58,6 +60,7 @@ bool ibValueManagerDataObjectChartOfAccounts::CallAsFunc(const long lMethodNum, 
 	case eSelect: pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject); return true;
 	case eFindByCode: pvarRetValue = FindByCode(*paParams[0]); return true;
 	case eFindByDescription: pvarRetValue = FindByDescription(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue()); return true;
+	case eFindByAttribute: pvarRetValue = FindByAttribute(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue(), ibValue()); return true;
 	case eGetForm: {
 		ibValueGuid* guidVal = lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr;
 		pvarRetValue = m_metaObject->GetObjectForm(ibFormRequest(lSizeArray > 0 ? paParams[0]->GetString() : ibString(), guidVal ? ((ibGuid)*guidVal) : ibGuid()),

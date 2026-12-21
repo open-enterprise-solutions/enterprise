@@ -1577,6 +1577,38 @@ ibValuePtr<ibValueRecordKeyObject> ibValueMetaObjectRegisterData::CreateRecordKe
 	return ibValuePtr<ibValueRecordKeyObject>(new ibValueRecordKeyObject(this, keyValues));
 }
 
+// Each name to the dimension it names — the period and the recorder among them where the register keeps them
+// (GetGenericDimensionArrayObject, the key's own list) — the value made its type; a dimension not named is its
+// empty value (the constructor above).
+ibValuePtr<ibValueRecordKeyObject> ibValueMetaObjectRegisterData::CreateRecordKeyObjectValue(const ibValue& key) const
+{
+	ibRowMetaValues keyValues;
+	if (key.GetType() != ibValueTypes::TYPE_EMPTY) {
+		ibValueStructure* structure = nullptr;
+		if (!key.ConvertToValue(structure) || structure == nullptr)
+			ibBackendRuntimeException::Error(_("a record key of '%s' is said by a Structure, dimension to value"), GetName());
+		const std::vector<ibValueMetaObjectAttributeBase*> dimensions = GetGenericDimensionArrayObject();
+		for (long at = 0; at < structure->GetNProps(); ++at) {
+			const ibString name = structure->GetPropName(at);
+			const auto named = std::find_if(dimensions.begin(), dimensions.end(), [&name](const ibValueMetaObjectAttributeBase* dimension) {
+				return dimension != nullptr && !dimension->IsDeleted() && stringUtils::IsSameAs(name, dimension->GetName());
+			});
+			if (named == dimensions.end()) {
+				// The key's own fields, not the register's dimensions: a register written by its recorder is keyed by it.
+				ibString held;
+				for (const ibValueMetaObjectAttributeBase* dimension : dimensions)
+					if (dimension != nullptr && !dimension->IsDeleted())
+						held += (held.IsEmpty() ? ibString() : ibString(ibT(", "))) + dimension->GetName();
+				ibBackendRuntimeException::Error(_("the key of '%s' holds no '%s'; it is made of: %s"), GetName(), name, held);
+			}
+			ibValue value;
+			structure->GetPropVal(at, value);
+			keyValues.insert_or_assign((*named)->GetColumnId(), (*named)->AdjustValue(value));
+		}
+	}
+	return CreateRecordKeyObjectValue(keyValues);
+}
+
 // Held before InitializeObject, as the record data objects are (the note above CreateObjectValue).
 ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectRegisterData::CreateRecordSetObjectValue(bool needInitialize) const
 {
@@ -4709,8 +4741,19 @@ bool ibValueRecordKeyObject::SetPropVal(const long lPropNum, const ibValue& varP
 	return false;
 }
 
+// A key is READ by its dimensions' names — the list FillMembers puts there, each with its id; it answered nothing, so
+// a key could be made and handed on but never looked into. A dimension the key was not given is its empty value.
 bool ibValueRecordKeyObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
+	const ibAppMetaId id = m_members.GetPropData(lPropNum);
+	if (!id.IsOk())
+		return false;
+	for (const ibValueMetaObjectAttributeBase* dimension : m_metaObject->GetGenericDimensionArrayObject())
+		if (dimension != nullptr && dimension->GetAppMetaId() == id) {
+			const auto it = m_keyValues.find(dimension->GetColumnId());
+			pvarPropVal = it != m_keyValues.end() ? it->second : dimension->CreateValue();
+			return true;
+		}
 	return false;
 }
 

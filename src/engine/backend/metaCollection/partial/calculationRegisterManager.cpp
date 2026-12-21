@@ -29,7 +29,7 @@ enum {
 void ibValueManagerDataObjectCalculationRegister::FillManagerMethods(ibMemberTable& helper) const
 {
 	helper.AppendFunc(ibT("CreateRecordSet"), ibT("CreateRecordSet()"));
-	helper.AppendFunc(ibT("CreateRecordKey"), ibT("CreateRecordKey()"));
+	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
 	// TWO ARGUMENTS, because there are two forms: Get(filter) and Get(period, filter).
 	helper.AppendFunc(ibT("Get"), 2, ibT("Get(Period, Filter...)"));
 	helper.AppendFunc(ibT("GetBase"), 4, ibT("GetBase(Filter, Resources, Dimensions, Sections)"));
@@ -49,7 +49,7 @@ bool ibValueManagerDataObjectCalculationRegister::CallAsFunc(const long lMethodN
 		pvarRetValue = m_metaObject->CreateRecordSetObjectValue();
 		return true;
 	case eCreateRecordKey:
-		pvarRetValue = new ibValueRecordKeyObject(m_metaObject);
+		pvarRetValue = m_metaObject->CreateRecordKeyObjectValue(lSizeArray > 0 ? *paParams[0] : ibValue());
 		return true;
 	case eGet:
 		pvarRetValue = lSizeArray > 1 ?

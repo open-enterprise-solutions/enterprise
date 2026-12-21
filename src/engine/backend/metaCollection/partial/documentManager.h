@@ -4,7 +4,7 @@
 #include "document.h"
 
 class ibValueManagerDataObjectDocument :
-	public ibValueManagerDataObject {
+	public ibValueManagerDataObjectRecorder {
 	public:
 
 	// A VALUE, not a pointer: the reference found is held by the value that carries it out

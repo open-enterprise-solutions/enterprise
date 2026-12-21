@@ -32,6 +32,7 @@ enum Func {
 	eSelect,
 	eFindByCode,
 	eFindByDescription,
+	eFindByAttribute,
 	eExecute,
 	eLastJob,
 	eGetForm,
@@ -51,6 +52,7 @@ void ibValueManagerDataObjectJob::FillManagerMethods(ibMemberTable& helper) cons
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
+	helper.AppendFunc(ibT("FindByAttribute"), 3, ibT("FindByAttribute(name : string, value : any, parent? : reference)"));
 	// RUN ONE ROW by reference, ignoring its schedule — the script-side twin of the list command,
 	// and the same single entry the tick uses. Without it a job could only be exercised by waiting
 	// out its interval, which makes "is the job wrong or is the manager wrong?" unanswerable.
@@ -84,6 +86,9 @@ bool ibValueManagerDataObjectJob::CallAsFunc(const long lMethodNum, ibValue& pva
 		return true;
 	case eFindByDescription:
 		pvarRetValue = FindByDescription(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue());
+		return true;
+	case eFindByAttribute:
+		pvarRetValue = FindByAttribute(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue(), ibValue());
 		return true;
 	case eExecute: {
 		// The argument is a reference to one of THIS job's rows — the one value that crosses a

@@ -28,7 +28,7 @@ enum Func {
 void ibValueManagerDataObjectAccumulationRegister::FillManagerMethods(ibMemberTable& helper) const
 {
 	helper.AppendFunc(ibT("CreateRecordSet"), ibT("CreateRecordSet()"));
-	helper.AppendFunc(ibT("CreateRecordKey"), ibT("CreateRecordKey()"));
+	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
 	helper.AppendFunc(ibT("Balance"), 4, ibT("Balance(period, filter, dimensions, resources)"));
 	helper.AppendFunc(ibT("Turnovers"), 4, ibT("Turnovers(beginOfPeriod, endOfPeriod, filter, periodicity)"));
 	helper.AppendFunc(ibT("Select"), ibT("Select()"));
@@ -50,7 +50,7 @@ bool ibValueManagerDataObjectAccumulationRegister::CallAsFunc(const long lMethod
 		pvarRetValue = m_metaObject->CreateRecordSetObjectValue();
 		return true;
 	case eCreateRecordKey:
-		pvarRetValue = new ibValueRecordKeyObject(m_metaObject);
+		pvarRetValue = m_metaObject->CreateRecordKeyObjectValue(lSizeArray > 0 ? *paParams[0] : ibValue());
 		return true;
 	// ⚠ BY NAMED SLOT, AND BY VALUE. This read the arguments positionally with a `lSizeArray > n ?`
 	// fork per arity — and in one branch passed `paParams[1]` where a VALUE is wanted. That compiles:

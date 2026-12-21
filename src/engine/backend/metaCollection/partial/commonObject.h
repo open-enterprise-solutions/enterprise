@@ -1345,6 +1345,10 @@ class BACKEND_API ibValueMetaObjectRecordDataHierarchyMutableRef :
 	ibValueMetaObjectAttributePredefined* GetDataIsFolder() const { return m_propertyAttributeIsFolder->GetMetaObject(); }
 	virtual bool IsDataFolder(const ibAppMetaId& id) const { return id == (*m_propertyAttributeIsFolder)->GetAppMetaId(); }
 
+	// THE ITEMS' OWNER — the attribute a list owner is kept in; a catalog has it (switched off while it declares no
+	// owner), the charts have none.
+	virtual ibValueMetaObjectAttributePredefined* GetDataOwner() const { return nullptr; }
+
 	// What a parent may be here — THE declaration, and the one the query tier reads through the
 	// queryable (it overrides the base's `eNone`). Asked wherever a parent is CHOSEN or IMPLIED — the
 	// select mode of the Parent field, the "create inside this node" rule, the list a folder picker
@@ -1862,6 +1866,9 @@ public:
 	ibValuePtr<ibValueRecordKeyObject> CreateRecordKeyObjectValue() const;
 	// Build a record key POPULATED from a set of dimension values (a register-list row → its key).
 	ibValuePtr<ibValueRecordKeyObject> CreateRecordKeyObjectValue(const ibRowMetaValues& keyValues) const;
+	// …or from the key a SCRIPT says, by name: `CreateRecordKey(New Structure("Item", item))` — a Structure, or
+	// nothing for the empty key. A name that is not one of the register's dimensions is refused with it.
+	ibValuePtr<ibValueRecordKeyObject> CreateRecordKeyObjectValue(const ibValue& key) const;
 
 	ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectValue(bool needInitialize = true) const;
 	ibValuePtr<ibValueRecordSetObject> CreateRecordSetObjectValue(const ibUniqueKeyPair& uniqueKey, bool needInitialize = true) const;
@@ -2101,6 +2108,10 @@ class BACKEND_API ibValueManagerDataObjectPredefined : public ibValueManagerData
 	// A VALUE, not a pointer — the reference found is held by the value that carries it out.
 	ibValue FindByCode(const ibValue& code) const;
 	ibValue FindByDescription(const ibValue& description, const ibValue& exact) const;
+	// …and by ANY of its attributes, named: the first item whose `name` holds `value`, exactly — under `parent` and of
+	// `owner`, each when given (refused where the items have none). A name the items do not have, or a string of no
+	// length, is refused.
+	ibValue FindByAttribute(const ibValue& name, const ibValue& value, const ibValue& parent, const ibValue& owner) const;
 
 	void FillPredefined(ibMemberTable& helper) const;    // predefined-value props (composes onto FillMembers)
 
@@ -2113,7 +2124,19 @@ class BACKEND_API ibValueManagerDataObjectPredefined : public ibValueManagerData
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;        //attribute value
 };
 
-#pragma endregion 
+// THE MANAGER OF A RECORDER — a document's: what every manager of the family answers alike, as the one above is the
+// hierarchy's. Its items have no parent and no owner, so its search by an attribute is by the attribute alone.
+class BACKEND_API ibValueManagerDataObjectRecorder : public ibValueManagerDataObject {
+	public:
+
+	virtual const ibValueMetaObjectRecordDataRecorderRef* GetMetaObject() const = 0;
+
+	// THE FIRST DOCUMENT WHOSE ATTRIBUTE `name` HOLDS `value`, exactly — the empty reference when none does. A name the
+	// documents do not have, or a string of no length, is refused.
+	ibValue FindByAttribute(const ibValue& name, const ibValue& value) const;
+};
+
+#pragma endregion
 
 //object with metaobject 
 #pragma region objects 

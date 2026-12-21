@@ -26,6 +26,7 @@ enum Func {
 	eCreateDocument = 0,
 	eSelect,
 	eFindByNumber,
+	eFindByAttribute,
 	eGetForm,
 	eGetListForm,
 	eGetSelectForm,
@@ -41,6 +42,7 @@ void ibValueManagerDataObjectDocument::FillManagerMethods(ibMemberTable& helper)
 	helper.AppendFunc(ibT("CreateDocument"), 1, ibT("CreateDocument(id? : guid)"));
 	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	helper.AppendFunc(ibT("FindByNumber"), 2, ibT("FindByNumber(number : string, date)"));
+	helper.AppendFunc(ibT("FindByAttribute"), 2, ibT("FindByAttribute(name : string, value : any)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(name : string, owner, id : guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(name : string, owner : any, id : guid)"));
 	helper.AppendFunc(ibT("GetSelectForm"), 3, ibT("GetSelectForm(name : string, owner : any, id : guid)"));
@@ -71,6 +73,9 @@ bool ibValueManagerDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue
 		);
 		return true;
 	}
+	case eFindByAttribute:
+		pvarRetValue = FindByAttribute(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue());
+		return true;
 	case eGetForm:
 	{
 		ibValueGuid* guidVal = lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr;

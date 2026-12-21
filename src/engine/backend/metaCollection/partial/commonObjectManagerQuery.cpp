@@ -1,7 +1,8 @@
 ﻿////////////////////////////////////////////////////////////////////////////
 //	Author		: Maxim Kornienko
 //	Description : the managers' own reads — FindByCode / FindByDescription
-//	              of a manager with predefined items, and
+//	              of a manager with predefined items, FindByAttribute of it
+//	              and of a recorder's (a document's) manager, and
 //	              ibValueRecordManagerObject's manager-style operations
 //	              over a record-set (Exist / Read / Save / Delete). Thin
 //	              wrappers over m_recordSet that adapt the unique-key API
@@ -29,6 +30,8 @@
 
 #include "backend/system/systemManager.h"
 
+#include <algorithm>
+
 // ⭐⭐ FIND BY CODE / BY DESCRIPTION — ONE BODY. Five managers (catalog, the charts of accounts,
 // calculation types and characteristic types, the parameterized job) each carried a copy of this, and
 // all five handed back FREED MEMORY: the row's reference was held by a local value, the Create that
@@ -46,15 +49,21 @@
 // 50 ms a lookup at tens of thousands of items (perf night, PR #219), while the code has had an index of its own
 // all along. And a `_` or `%` in a code matched as a wildcard, so the lookup was not even exact. A LIKE is what a
 // lookup that is NOT exact asks — the first item whose value begins with the one given.
-static ibValue ibFindRefByAttribute(const ibValueMetaObjectRecordDataHierarchyMutableRef* meta,
-                                    ibValueMetaObjectAttributePredefined* attribute, const ibValue& value, bool exact)
+// `within` is where to look — the parent, the owner: each an attribute and the value it must hold.
+using ibFindWithin = std::vector<std::pair<const ibValueMetaObjectAttributeBase*, ibValue>>;
+
+static ibValue ibFindRefByAttribute(const ibValueMetaObjectRecordDataRef* meta,
+                                    const ibValueMetaObjectAttributeBase* attribute, const ibValue& value, bool exact,
+                                    const ibFindWithin& within = {})
 {
 	if (meta == nullptr)
 		return ibValue();
 	// The caret's walk for completion reads nothing: it CALLS this to learn what the answer is, and an empty
 	// reference of the type says that without a statement on every keystroke. Asked of the evaluation, not of
 	// the process — the client's editors complete with the same walk (2026-10-01).
-	if (attribute == nullptr || value.IsEmpty() || ibBackendException::IsEvalComplete())
+	// (An EMPTY VALUE is looked for: False, 0 or an empty reference is an attribute's value like any other. A code
+	// or a description left empty names no item, and those two say so themselves, below.)
+	if (attribute == nullptr || ibBackendException::IsEvalComplete())
 		return ibValueReferenceDataObject::Create(meta);
 	try {
 		ibDataQueryBuilder q;
@@ -63,6 +72,8 @@ static ibValue ibFindRefByAttribute(const ibValueMetaObjectRecordDataHierarchyMu
 			q.Where(attribute->GetQueryColumn(), attribute->AdjustValue(value));
 		else
 			q.WhereLike(attribute->GetQueryColumn(), ibValue(value.GetString() + ibT("%")));
+		for (const auto& [narrowing, holds] : within)
+			q.Where(narrowing->GetQueryColumn(), narrowing->AdjustValue(holds));
 		ibReadPageRequest page;
 		page.m_count = 1;
 		ibDataQueryResult sel = q.Execute(page);
@@ -81,7 +92,8 @@ static ibValue ibFindRefByAttribute(const ibValueMetaObjectRecordDataHierarchyMu
 ibValue ibValueManagerDataObjectPredefined::FindByCode(const ibValue& code) const
 {
 	const ibValueMetaObjectRecordDataHierarchyMutableRef* meta = GetMetaObject();
-	return ibFindRefByAttribute(meta, meta != nullptr ? meta->GetDataCode() : nullptr, code, true);
+	// An empty code names no item: nothing to look by, the empty reference.
+	return ibFindRefByAttribute(meta, meta != nullptr && !code.IsEmpty() ? meta->GetDataCode() : nullptr, code, true);
 }
 
 ibValue ibValueManagerDataObjectPredefined::FindByDescription(const ibValue& description, const ibValue& exact) const
@@ -90,7 +102,54 @@ ibValue ibValueManagerDataObjectPredefined::FindByDescription(const ibValue& des
 	// Not given is exact. Asked of the TYPE, not IsEmpty(): False is "empty" there, and an explicit False is
 	// exactly the one answer that must not read as "not given".
 	const bool isExact = exact.GetType() == ibValueTypes::TYPE_EMPTY || exact.GetBoolean();
-	return ibFindRefByAttribute(meta, meta != nullptr ? meta->GetDataDescription() : nullptr, description, isExact);
+	return ibFindRefByAttribute(meta, meta != nullptr && !description.IsEmpty() ? meta->GetDataDescription() : nullptr,
+	                            description, isExact);
+}
+
+// The attribute by its NAME, as the rows have it — the code and the description among them, a shared attribute's
+// copy too (FindAnyAttributeObjectByFilter asks by type). A name the rows do not have is refused: the empty reference
+// would read as "no row has it"; so is a string of no length, which no value is compared by.
+static const ibValueMetaObjectAttributeBase* ibFindByAttributeNamed(const ibValueMetaObjectRecordDataRef* meta, const ibValue& name)
+{
+	const ibValueMetaObjectAttributeBase* attribute = meta->FindAnyAttributeObjectByFilter(name.GetString());
+	if (attribute == nullptr)
+		ibBackendRuntimeException::Error(_("'%s' has no attribute '%s'"), meta->GetName(), name.GetString());
+	const ibTypeDescription& type = attribute->GetTypeDesc();
+	const std::vector<ibClassId>& types = type.GetClsidList();
+	if (type.GetLength() == 0 && std::find(types.begin(), types.end(), GetIdByVT(ibValueTypes::TYPE_STRING)) != types.end())
+		ibBackendRuntimeException::Error(_("'%s' of '%s' is a string of no length, which is not looked for"), attribute->GetName(), meta->GetName());
+	return attribute;
+}
+
+ibValue ibValueManagerDataObjectRecorder::FindByAttribute(const ibValue& name, const ibValue& value) const
+{
+	const ibValueMetaObjectRecordDataRecorderRef* meta = GetMetaObject();
+	if (meta == nullptr)
+		return ibValue();
+	return ibFindRefByAttribute(meta, ibFindByAttributeNamed(meta, name), value, true);
+}
+
+ibValue ibValueManagerDataObjectPredefined::FindByAttribute(const ibValue& name, const ibValue& value,
+                                                            const ibValue& parent, const ibValue& owner) const
+{
+	const ibValueMetaObjectRecordDataHierarchyMutableRef* meta = GetMetaObject();
+	if (meta == nullptr)
+		return ibValue();
+	const ibValueMetaObjectAttributeBase* attribute = ibFindByAttributeNamed(meta, name);
+	// Under a parent and of an owner, each when given — refused where the items have none, as Select refuses it.
+	ibFindWithin within;
+	if (parent.GetType() != ibValueTypes::TYPE_EMPTY) {
+		if (!meta->HasParentLink())
+			ibBackendRuntimeException::Error(_("FindByAttribute: '%s' has no hierarchy - there is no parent to look under"), meta->GetName());
+		within.emplace_back(meta->GetDataParent(), parent);
+	}
+	if (owner.GetType() != ibValueTypes::TYPE_EMPTY) {
+		const ibValueMetaObjectAttributePredefined* ownerAttribute = meta->GetDataOwner();
+		if (ownerAttribute == nullptr || ownerAttribute->GetClsidCount() == 0)
+			ibBackendRuntimeException::Error(_("FindByAttribute: '%s' has no list owner - there is no owner to look by"), meta->GetName());
+		within.emplace_back(ownerAttribute, owner);
+	}
+	return ibFindRefByAttribute(meta, attribute, value, true, within);
 }
 
 bool ibValueRecordManagerObject::ExistData()

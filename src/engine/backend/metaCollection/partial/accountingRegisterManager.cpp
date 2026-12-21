@@ -45,7 +45,7 @@ void ibValueManagerDataObjectAccountingRegister::FillManagerMethods(ibMemberTabl
 	};
 
 	helper.AppendFunc(ibT("CreateRecordSet"), ibT("CreateRecordSet()"));
-	helper.AppendFunc(ibT("CreateRecordKey"), ibT("CreateRecordKey()"));
+	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
 	helper.AppendFunc(ibT("Balance"), arity(ibAcctShape::Balance), correspondence
 		? ibT("Balance(period, accountDr, accountCr, accountDimensions, condition)")
 		: ibT("Balance(period, account, accountDimensions, condition)"));
@@ -76,7 +76,7 @@ bool ibValueManagerDataObjectAccountingRegister::CallAsFunc(const long lMethodNu
 		pvarRetValue = m_metaObject->CreateRecordSetObjectValue();
 		return true;
 	case eCreateRecordKey:
-		pvarRetValue = new ibValueRecordKeyObject(m_metaObject);
+		pvarRetValue = m_metaObject->CreateRecordKeyObjectValue(lSizeArray > 0 ? *paParams[0] : ibValue());
 		return true;
 	// ⭐ THE ARGUMENTS TRAVEL AS DATA, not as a ladder of arities. Every one of these used to be a
 	// three-way ternary counting how many parameters arrived and calling a different overload for each

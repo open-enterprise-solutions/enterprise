@@ -37,7 +37,7 @@ private:
 
 public:
 
-	ibValueMetaObjectAttributePredefined* GetCatalogOwner() const { return m_propertyAttributeOwner->GetMetaObject(); }
+	virtual ibValueMetaObjectAttributePredefined* GetDataOwner() const override { return m_propertyAttributeOwner->GetMetaObject(); }
 
 	//default constructor 
 	ibValueMetaObjectCatalog();
@@ -106,7 +106,7 @@ protected:
 	// attribute is unused on this catalog).
 	virtual bool FillArrayObjectByPredefinedAttribute(std::vector<ibValueMetaObjectAttributeBase*>& array) const override {
 		ibValueMetaObjectRecordDataHierarchyMutableRef::FillArrayObjectByPredefinedAttribute(array);
-		const ibValueMetaObjectAttributePredefined* metaObjectAttributeOwner = GetCatalogOwner();
+		const ibValueMetaObjectAttributePredefined* metaObjectAttributeOwner = GetDataOwner();
 		if (metaObjectAttributeOwner != nullptr && metaObjectAttributeOwner->GetClsidCount() > 0)
 			array.push_back(m_propertyAttributeOwner->GetMetaObject());
 		return true;

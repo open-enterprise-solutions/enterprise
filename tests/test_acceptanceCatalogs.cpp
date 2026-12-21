@@ -160,7 +160,7 @@ struct AcceptanceCatalogs : ::testing::Test {
 		listOwner->SetValue(ibMetaDescription(parties->GetAppMetaId()));
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
-		ASSERT_GT(contracts->GetCatalogOwner()->GetClsidCount(), 0u);
+		ASSERT_GT(contracts->GetDataOwner()->GetClsidCount(), 0u);
 
 		CreateTable(goods);
 		CreateTable(parties);
@@ -230,8 +230,8 @@ struct AcceptanceCatalogs : ::testing::Test {
 			Assign(row, catalog->GetDataParent()->GetQueryColumn(), parent);
 		if (catalog->HasFolders())
 			Assign(row, catalog->GetDataIsFolder()->GetQueryColumn(), ibValue(node.value("folder", false)));
-		if (catalog->GetCatalogOwner()->GetClsidCount() > 0)
-			Assign(row, catalog->GetCatalogOwner()->GetQueryColumn(), owner);
+		if (catalog->GetDataOwner()->GetClsidCount() > 0)
+			Assign(row, catalog->GetDataOwner()->GetQueryColumn(), owner);
 		ibDatabaseQueryBuilder insert;
 		ASSERT_GE(insert.Execute(ibInsert(catalog->GetQueryable()->GetQueryTableName(), row)), 0);
 	}
@@ -756,7 +756,7 @@ TEST_F(AcceptanceCatalogs, AQueryNarrowsASubordinateCatalogToItsOwner)
 	EXPECT_TRUE(partiesSeen.count(wxT("GLOBEX")));
 
 	const auto& block = fixture["contracts"];
-	std::shared_ptr<const ibBackendQueryColumn> ownerCol = contracts->GetCatalogOwner()->GetQueryColumn();
+	std::shared_ptr<const ibBackendQueryColumn> ownerCol = contracts->GetDataOwner()->GetQueryColumn();
 	// Where(owner, ref) narrows on this tree. A tree that stops narrowing fails here, and that is
 	// the regression to fix, not a reason to edit the oracle.
 	for (auto it = block["of_owner_including_marked"].begin(); it != block["of_owner_including_marked"].end(); ++it)
@@ -825,6 +825,57 @@ TEST_F(AcceptanceCatalogs, ACatalogsSelectNarrowsByParentOwnerAndFields)
 	EXPECT_THROW(selected(parties, partyRef.begin()->second, ibValue(), ibValue()), ibCoreException);
 	EXPECT_THROW(selected(goods, ibValue(), partyRef.begin()->second, ibValue()), ibCoreException);
 	EXPECT_THROW(rows(selected(goods, ibValue(), ibValue(), fieldIs(ibT("NoSuchField"), ibValue(ibNumber(1))))), ibCoreException);
+}
+
+// AN ITEM IS FOUND BY ANY OF ITS ATTRIBUTES, named as the items have them (#364): the code, the parent, the owner —
+// and an EMPTY value is looked for as any other (False is "empty" to a value, and the items not folders are found
+// by it). An empty code still names no item; a name the items do not have is refused.
+TEST_F(AcceptanceCatalogs, AnItemIsFoundByAnyOfItsAttributes)
+{
+	if (!ready) return;
+	const auto call = [](ibValueMetaObjectCatalog* catalog, const ibString& method, std::vector<ibValue> args) {
+		const ibCtorMetaValueType* managerType = catalog->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
+		EXPECT_NE(managerType, nullptr);
+		ibValue manager = managerType->CreateObject(), found;
+		std::vector<ibValue*> params;
+		for (ibValue& arg : args)
+			params.push_back(&arg);
+		EXPECT_TRUE(manager.CallAsFunc(manager.FindMethod(method), found, params.data(), static_cast<long>(params.size()))) << method;
+		return found;
+	};
+	const auto byAttribute = [&](ibValueMetaObjectCatalog* catalog, const ibString& name, const ibValue& value,
+	                             const ibValue& parent = ibValue(), const ibValue& owner = ibValue()) {
+		return call(catalog, wxT("FindByAttribute"), { ibValue(name), value, parent, owner });
+	};
+
+	EXPECT_TRUE(byAttribute(goods, goods->GetDataCode()->GetName(), ibValue(ibString(wxT("BREAD")))).CompareValueEQ(goodsRef[wxT("BREAD")]));
+
+	const ibValue underFood = byAttribute(goods, goods->GetDataParent()->GetName(), goodsRef[wxT("FOOD")]);
+	EXPECT_TRUE(underFood.CompareValueEQ(goodsRef[wxT("BREAD")]) || underFood.CompareValueEQ(goodsRef[wxT("MILK")]));
+
+	const ibValue ofGlobex = byAttribute(contracts, contracts->GetDataOwner()->GetName(), partyRef[wxT("GLOBEX")]);
+	bool owned = false;
+	for (const auto& item : fixture["contracts"]["items"])
+		if (AsWx(item["owner"]) == wxT("GLOBEX") && ofGlobex.CompareValueEQ(contractRef[AsWx(item["code"])]))
+			owned = true;
+	EXPECT_TRUE(owned) << "the contract found is not GLOBEX's";
+
+	const ibValue notAFolder = byAttribute(goods, goods->GetDataIsFolder()->GetName(), ibValue(false));
+	EXPECT_FALSE(notAFolder.IsEmpty()) << "an empty value was not looked for";
+	EXPECT_FALSE(notAFolder.CompareValueEQ(goodsRef[wxT("GOODS")]) || notAFolder.CompareValueEQ(goodsRef[wxT("FOOD")]));
+
+	// Under a parent, of an owner: an item that is no folder, under FOOD; GLOBEX's contract that is not marked.
+	const ibValue itemOfFood = byAttribute(goods, goods->GetDataIsFolder()->GetName(), ibValue(false), goodsRef[wxT("FOOD")]);
+	EXPECT_TRUE(itemOfFood.CompareValueEQ(goodsRef[wxT("BREAD")]) || itemOfFood.CompareValueEQ(goodsRef[wxT("MILK")]));
+	EXPECT_TRUE(byAttribute(contracts, contracts->GetDataDeletionMark()->GetName(), ibValue(false), ibValue(), partyRef[wxT("GLOBEX")])
+		.CompareValueEQ(contractRef[wxT("C3")]));
+
+	EXPECT_TRUE(call(goods, wxT("FindByCode"), { ibValue(ibString()) }).IsEmpty());
+	EXPECT_THROW(byAttribute(goods, wxT("NoSuchField"), ibValue(ibNumber(1))), ibCoreException);
+	EXPECT_THROW(byAttribute(parties, parties->GetDataCode()->GetName(), ibValue(ibString(wxT("ACME"))), partyRef[wxT("ACME")]), ibCoreException)
+		<< "a parent of a flat list";
+	EXPECT_THROW(byAttribute(goods, goods->GetDataCode()->GetName(), ibValue(ibString(wxT("BREAD"))), ibValue(), partyRef[wxT("ACME")]), ibCoreException)
+		<< "an owner of a catalog that has none";
 }
 
 // «CONTAINS» IS A SUBSTRING, on a stored list as in memory. The condition used to reach the

@@ -393,6 +393,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   rows move the same way among the rows of their level (`Group.Rows.Move(Row, -1)`), the rows under one going with it.
   A document that splits a line could only add the new one at the end, and the code that moved it stopped on "'Move'
   is not a member".
+- **An item is found by any of its attributes, and a record key is made by its dimensions.**
+  `Catalogs.Cards.FindByAttribute("Number", Number)` returns the first item whose attribute holds the value — under a
+  parent and of an owner when they are given, on a catalog and on the three charts (a parent only) — and
+  `Documents.Invoice.FindByAttribute("Order", Order)` the first such document. An empty value (False, 0) is looked for
+  like any other; a name the items do not have, a string of no length, a parent of a flat list and an owner of a
+  catalog that has none are refused. `InformationRegisters.Tasks.CreateRecordKey(New Structure("Task", Task))` makes
+  the key of that record on every register, and the key's dimensions are read by name: a key made with no argument was
+  empty, and none of its properties answered.
 - **A script puts drawings on a sheet.** `SpreadsheetDocument.Drawings.Add(SpreadsheetDrawingType.Picture)` adds a
   drawing named D and the first free number, standing on the first cell till its `Place(row, col, toRow, toCol)` puts
   it over the cells given, both ends included, counted from 0 as `Area` counts them; `Left`, `Top`, `Width` and

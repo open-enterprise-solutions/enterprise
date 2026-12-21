@@ -33,7 +33,7 @@ void ibValueManagerDataObjectInformationRegister::FillManagerMethods(ibMemberTab
 {
 	helper.AppendFunc(ibT("CreateRecordSet"), ibT("CreateRecordSet()"));
 	helper.AppendFunc(ibT("CreateRecordManager"), ibT("CreateRecordManager()"));
-	helper.AppendFunc(ibT("CreateRecordKey"), ibT("CreateRecordKey()"));
+	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
 	// TWO ARGUMENTS, because there are two forms: Get(filter) and Get(period, filter). Declared as
 	// one, the periodic form was unreachable — the interpreter refuses a call with more arguments
 	// than the helper declares, so the branch existed and could not be entered.
@@ -62,7 +62,7 @@ bool ibValueManagerDataObjectInformationRegister::CallAsFunc(const long lMethodN
 		pvarRetValue = m_metaObject->CreateRecordManagerObjectValue();
 		return true;
 	case eCreateRecordKey:
-		pvarRetValue = new ibValueRecordKeyObject(m_metaObject);
+		pvarRetValue = m_metaObject->CreateRecordKeyObjectValue(lSizeArray > 0 ? *paParams[0] : ibValue());
 		return true;
 	case eGet:
 		pvarRetValue = lSizeArray > 1 ?

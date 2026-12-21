@@ -6857,6 +6857,36 @@ msgstr "Последовательность '%s': восстановление 
 msgid "the key names '%s', which is not a dimension of '%s'"
 msgstr "ключ указывает '%s', который не является измерением '%s'"
 
+#: src/engine/backend/metaCollection/partial/commonObject.cpp:1602
+#, c-format
+msgid "the key of '%s' holds no '%s'; it is made of: %s"
+msgstr "в ключе '%s' нет '%s'; ключ состоит из: %s"
+
+#: src/engine/backend/metaCollection/partial/commonObject.cpp:1589
+#, c-format
+msgid "a record key of '%s' is said by a Structure, dimension to value"
+msgstr "ключ записи '%s' задаётся структурой: измерение и его значение"
+
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:116
+#, c-format
+msgid "'%s' has no attribute '%s'"
+msgstr "у '%s' нет реквизита '%s'"
+
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:120
+#, c-format
+msgid "'%s' of '%s' is a string of no length, which is not looked for"
+msgstr "'%s' у '%s' - строка неограниченной длины, по ней не ищут"
+
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:143
+#, c-format
+msgid "FindByAttribute: '%s' has no hierarchy - there is no parent to look under"
+msgstr "FindByAttribute: '%s' не иерархический - родителя, внутри которого искать, нет"
+
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:149
+#, c-format
+msgid "FindByAttribute: '%s' has no list owner - there is no owner to look by"
+msgstr "FindByAttribute: у '%s' нет владельца - искать в пределах владельца нельзя"
+
 #: src/engine/backend/system/value/valueTree.cpp:395
 #: src/engine/backend/tabularModel.cpp:354
 msgid "The row does not stand among these rows"

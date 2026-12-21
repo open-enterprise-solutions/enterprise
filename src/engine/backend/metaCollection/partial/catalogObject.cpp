@@ -44,9 +44,9 @@ const ibSourceExplorer* ibValueRecordDataObjectCatalog::GetSourceExplorer() cons
 	if (m_metaObject->ConvertToValue(metaRef)) {
 		m_sourceExplorer.AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), false);
 		m_sourceExplorer.AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId());
-		ibValueMetaObjectAttributePredefined* defOwner = metaRef->GetCatalogOwner();
+		ibValueMetaObjectAttributePredefined* defOwner = metaRef->GetDataOwner();
 		if (defOwner != nullptr && defOwner->GetClsidCount() > 0) {
-			m_sourceExplorer.AppendColumn(metaRef->GetCatalogOwner(), metaRef->GetCatalogOwner()->GetColumnId());
+			m_sourceExplorer.AppendColumn(metaRef->GetDataOwner(), metaRef->GetDataOwner()->GetColumnId());
 		}
 		m_sourceExplorer.AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId());
 	}

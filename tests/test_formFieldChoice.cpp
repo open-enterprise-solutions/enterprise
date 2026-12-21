@@ -359,7 +359,7 @@ struct CompanyForm : ::testing::Test {
 		defaultAccount->SetName(wxT("DefaultAccount"));
 		defaultAccount->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(accounts->GetAppMetaId(), clsid_metaclass(accounts->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
-		ASSERT_GT(accounts->GetCatalogOwner()->GetClsidCount(), 0u);
+		ASSERT_GT(accounts->GetDataOwner()->GetClsidCount(), 0u);
 
 		// The companies' table, empty: an item is looked for there by its guid. SQLite takes a column without a type.
 		ibString columns;
@@ -453,7 +453,7 @@ TEST_F(CompanyForm, AnItemNotWrittenYetNarrowsByTheEmptyReference)
 	ASSERT_NE(own, sources.end());
 
 	ibChoiceParameterLinkDescription row;
-	row.m_parameter = accounts->GetCatalogOwner()->GetAppMetaId();
+	row.m_parameter = accounts->GetDataOwner()->GetAppMetaId();
 	row.m_source = own->m_path;
 	ibChoiceParameterLinksDescription desc;
 	desc.SetRow(row);
