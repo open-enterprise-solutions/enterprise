@@ -777,7 +777,8 @@ def align_of(page, text):
 
 
 class CellAlignment(PageTest):
-    """A column's Align comes in each cell's look, beside a number the client places by itself (#261)."""
+    """A cell's alignment comes in its look - the conditional appearance's - beside a number the client places by itself
+    (#261)."""
 
     def rows(self, **look):
         return [row(1, {'Text': 'Item 1', **look.get('name', {})}, {'Text': '10', 'Number': True, **look.get('stock', {})})]

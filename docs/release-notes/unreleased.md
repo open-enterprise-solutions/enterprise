@@ -556,10 +556,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   so is a value table's `Columns.Add` width; a width set in the designer, by a module or by dragging the column
   still wins. A form saved with 80 keeps 80 until its width is set to 0. A width is the room for the value: the
   first column also gets the room the expander and the row's picture take before it.
-- **A table column aligns its cells.** Beside the header's and the footer's alignment, a column has `Align` for its
-  cells (`CellAlignment`): Auto, as before - a number at the right, anything else at the left - or Left, Center or
-  Right for every cell, a number too. A conditional appearance that aligns a cell is drawn over it. The desktop and the
-  browser alike (#261).
 - **A field is one control, and what it is for is its `View`.** `FieldView.Input` (the default), `Flag` - a check box
   for a Boolean, `Label` - the value shown, `Switch` - the value picked from its `Choices`, `Gauge` - a bar filled to
   its `Range`, `Slider` - between `MinValue` and `MaxValue`. A view brings its own properties and events; one the
