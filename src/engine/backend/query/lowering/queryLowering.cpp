@@ -3961,11 +3961,11 @@ void ProjectPlainColumn(ibDataQueryBuilder& b, ibQueryOutputColumn& oc, const st
 {
 	b.Select(c, alias);
 	oc.m_type = c->GetTypeDesc();   // read by alias or not, it is still THAT column
-	if (c->IsRawColumn()) {
-		oc.m_alias   = alias;
-		oc.m_byAlias = true;
-	}
-	else if (multiSource) {
+	// ⭐ A RAW COLUMN IS READ AS ANY OTHER — on its column over one source, under its alias through itself over several —
+	// so its own codec makes the value: a section's `Ref` is sixteen bytes and a target, and only the column knows the
+	// target. It was read by name alone: the bytes came back as text in a JOIN, empty in a nested query (one source's
+	// read writes no alias), and `D.Ref IN (SELECT L.Ref FROM <section> …)` matched nothing (2026-12-21).
+	if (multiSource) {
 		oc.m_alias        = alias;
 		oc.m_byAlias      = true;
 		oc.m_objectPrefix = alias;
@@ -5606,6 +5606,16 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		// …and what it is in a balance, so totals read over the declaration still find their period and keys.
 		field.m_balanceRole = oc.GetBalanceRole();
 		field.m_periodRank  = oc.GetPeriodRank();
+		// …AND A RAW COLUMN IS PUBLISHED AS ITSELF — its one field and its own codec: a section's `Ref` is sixteen bytes
+		// and a target. Declared as a column of its type, it spread into `_TYPE` / `_RTRef` / `_RRRef` the body never
+		// wrote and came back empty (2026-12-21). Under its own name and field only, as a column read out of others is
+		// (below); renamed, the rows road reads it.
+		if (column != nullptr && column->IsRawColumn()) {
+			if (spelledByAlias || repeated || !oc.m_name.IsSameAs(column->GetName(), false))
+				CteDecline(ibT("it renames '%s', a raw column - a declaration publishes one under its own name or not at all"),
+					oc.m_name);
+			field.m_borrowed = column;
+		}
 		fields.push_back(field);
 		// What this output really puts in the statement — the spread of the column behind it. A
 		// repeated alias writes the SAME fields under its own name, so it adds nothing here.

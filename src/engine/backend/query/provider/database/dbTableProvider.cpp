@@ -6419,9 +6419,10 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					// and it is why this is a change of BASE and nothing else.
 					//
 					// Single-source declarations keep the physical spelling, which is what their reader
-					// asks for (the lowering leaves such an output on its COLUMN, not on an alias). A composite's
-					// output twin is called by the alias already (`out_<alias>`) — its physical name IS that spelling.
-					const bool spelledByAlias = repeated || col->IsRawColumn();
+					// asks for (the lowering leaves such an output on its COLUMN, not on an alias) — a raw one too
+					// (ProjectPlainColumn, 2026-12-21). A composite's output twin is called by the alias already
+					// (`out_<alias>`) — its physical name IS that spelling.
+					const bool spelledByAlias = repeated;
 					const ibString base = spelledByAlias ? ibSqlAliasOf(sc.second) : col->GetPhysicalName();
 					for (const ibColumnSlot& slot : DescribeColumnLayout(*col))
 						proj.push_back(ibQueryProjItem{ ibColQ(innerQual, slot.m_name),

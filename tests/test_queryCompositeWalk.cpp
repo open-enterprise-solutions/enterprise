@@ -676,6 +676,30 @@ TEST_F(QueryCompositeWalk, AWalkThroughASectionsRef_JoinsOnItsOneField)
 		wxT("WHERE L.Ref.Contract.Counterparty = \"Beta\""), wxT("Q")));
 }
 
+// A section's `Ref` — a raw reference, sixteen bytes and a target — selected under a name is the reference: in an IN
+// over the lines, in a nested query TOP keeps nested, beside a JOIN. It was read by the name alone, and matched
+// nothing, came back empty, and came back as its bytes spelled as text (2026-12-21).
+TEST_F(QueryCompositeWalk, ASectionsRefSelectedUnderAName_IsTheReference)
+{
+	BuildSettlements();
+	const ibValue acme = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"), NewContract(wxT("Acme")));
+	const ibValue beta = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"), NewContract(wxT("Beta")));
+	NewLine(acme, 1, 4);
+	NewLine(beta, 1, 3);
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
+		wxT("SELECT I.Number AS N FROM Document.Invoice AS I ")
+		wxT("WHERE I.Ref IN (SELECT L.Ref FROM Document.Invoice.Lines AS L WHERE L.Quantity = 3)"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), Column(
+		wxT("SELECT I.Number AS N FROM Document.Invoice AS I ")
+		wxT("WHERE I.Ref IN (SELECT L.Ref AS R FROM Document.Invoice.Lines AS L WHERE L.Quantity = 4)"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
+		wxT("SELECT X.R.Number AS N ")
+		wxT("FROM (SELECT TOP 5 L.Ref AS R FROM Document.Invoice.Lines AS L WHERE L.Quantity = 3) AS X"), wxT("N")));
+	const ibString joined = wxT("SELECT L.Ref AS R, I.Ref AS IR FROM Document.Invoice.Lines AS L ")
+		wxT("LEFT JOIN Document.Invoice AS I ON I.Ref = L.Ref WHERE L.Quantity = 3");
+	EXPECT_EQ(Column(joined, wxT("IR")), Column(joined, wxT("R")));
+}
+
 // Grouped by a walk through the reference of several kinds and sorted by it: the key binds the kind's typed empty
 // (`COALESCE(…, ?)`), so the sort names it by its place, as the GROUP BY does — written out again, Firebird refused
 // the statement (-104, 2026-12-21).

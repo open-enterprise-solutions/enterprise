@@ -635,12 +635,21 @@ void ibBackendColumnRawDB::BindValue(ibQueryStatement& stmt, const ibMetaData* /
 	case ibBackendColumnRawDB::RawType::Number:  stmt.SetParamNumber(pos++, v.GetNumber());  break;
 	case ibBackendColumnRawDB::RawType::Date:    stmt.SetParamDate  (pos++, v.GetDate());    break;
 	case ibBackendColumnRawDB::RawType::Boolean: stmt.SetParamBool  (pos++, v.GetBoolean()); break;
-	// Reference / Blob: UNREACHABLE today. Nothing constructs a RawType::Reference column, and the
-	// only RawType::Blob producer (the register's rowData scaffold) was dropped 2026-08-02. Beyond
-	// that, ibValue has no binary tag, so a "real" blob bind has nowhere to take the bytes from —
-	// giving these a proper path means giving ibValue a binary kind FIRST. String is the honest
-	// degenerate binding until then.
-	case ibBackendColumnRawDB::RawType::Reference: stmt.SetParamString(pos++, v.GetString()); break;
+	// ⭐ A SINGLE-TARGET REFERENCE BINDS ITS KEY, as the pair's `_RRRef` does (ibColumnCodec::WriteValue) — the read's
+	// twin above: a section's `Ref` copied into a base in memory (a nested query read there, `IN (SELECT L.Ref …)`).
+	// It bound the reference's PRESENTATION as text, and the copy held a key that matched nothing (2026-12-21).
+	case ibBackendColumnRawDB::RawType::Reference: {
+		ibValueReferenceDataObject* reference = nullptr;
+		if (v.ConvertToValue(reference) && reference != nullptr)
+			stmt.SetParamBlob(pos++, reference->GetReferenceData(), sizeof(ibReference));
+		else
+			stmt.SetParamNull(pos++);
+		break;
+	}
+	// Blob: UNREACHABLE today. The only RawType::Blob producer (the register's rowData scaffold) was dropped
+	// 2026-08-02. Beyond that, ibValue has no binary tag, so a "real" blob bind has nowhere to take the bytes from —
+	// giving it a proper path means giving ibValue a binary kind FIRST. String is the honest degenerate binding until
+	// then.
 	case ibBackendColumnRawDB::RawType::Blob:      stmt.SetParamString(pos++, v.GetString()); break;
 	}
 }

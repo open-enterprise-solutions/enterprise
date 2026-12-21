@@ -134,6 +134,32 @@ private:
 	int                       m_periodRank;
 };
 
+// ⭐ …AND A RAW ONE IS STILL RAW UNDER ITS OUTPUT NAME — its one field, its own codec: a section's `Ref` is sixteen
+// bytes and a target, and only the column knows the target. Seen as a column of its type, `L.Ref AS R` spread into
+// `Row_RRRef_TYPE / _RTRef / _RRRef` the read never had, and `D.Ref IN (SELECT L.Ref AS R …)` matched nothing
+// (2026-12-21). The column is copied, not pointed at, for the reason the alias above gives.
+class ibSubqueryRawAliasColumn final : public ibBackendColumnRawDB
+{
+public:
+	ibSubqueryRawAliasColumn(const ibString& alias, const ibBackendColumnRawDB& from, ibQueryId id, bool available,
+	                         ibBalanceRole role, int rank)
+		: ibBackendColumnRawDB(from), m_alias(alias), m_id(id), m_available(available && from.IsAvailable()),
+		  m_balanceRole(role), m_periodRank(rank) {}
+
+	ibString GetName() const override { return m_alias; }
+	ibQueryId GetColumnId() const override { return m_id; }
+	bool IsAvailable() const override { return m_available; }
+	ibBalanceRole GetBalanceRole() const override { return m_balanceRole; }
+	int           GetPeriodRank()  const override { return m_periodRank; }
+
+private:
+	ibString      m_alias;
+	ibQueryId      m_id;
+	bool          m_available;
+	ibBalanceRole m_balanceRole;
+	int           m_periodRank;
+};
+
 // A COMPUTED projection of the inner query — `a * b`, a CASE — seen from outside under its alias.
 //
 // ⚠ ITS TYPE IS UNKNOWN, and that is said rather than guessed: the door records a computed select as
@@ -522,7 +548,12 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 		// schema says. The type is taken from the schema rather than from the column, because those are
 		// different questions: a dot-walk leaf is read by alias yet still holds THAT column's type, and
 		// a reference with no type is not a reference — the outer query could not walk into it.
-		m_columns.push_back(out.m_col != nullptr
+		const ibBackendColumnRawDB* const raw = out.m_col != nullptr ? out.m_col->AsRawColumn() : nullptr;
+		m_columns.push_back(raw != nullptr
+			? std::static_pointer_cast<const ibBackendQueryColumn>(
+			      std::make_shared<ibSubqueryRawAliasColumn>(out.m_name, *raw, mintedId, out.m_available,
+			                                                 out.m_balanceRole, out.m_periodRank))
+			: out.m_col != nullptr
 			? std::static_pointer_cast<const ibBackendQueryColumn>(
 			      std::make_shared<ibSubqueryAliasColumn>(out.m_name, out.m_col, mintedId, out.m_available,
 			                                              out.m_balanceRole, out.m_periodRank))

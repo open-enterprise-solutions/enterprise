@@ -1286,6 +1286,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A grouped walk through a reference of several kinds can be sorted by.** `GROUP BY T.Recorder.Number ORDER BY N`
   over a register recorded by several document types was refused on the server: "Invalid expression in the ORDER BY
   clause".
+- **A tabular section's `Ref` selected under a name is the document.** `D.Ref IN (SELECT L.Ref FROM <section> …)`
+  matched nothing, a nested query gave it empty, and beside a JOIN it came back as its bytes spelled as text.
 - **A thin designer in an application server gets single-user mode.** The server's own login counted as another
   session, so an apply was refused with "other sessions are connected" when nobody else was. A job
   running at that moment still refuses, and now says so: it ends by itself, and the request can be made again.
