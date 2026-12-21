@@ -39,8 +39,7 @@
 #include "backend/composition/drivers/compositionDriver.h"    // …as the parts it changes (ibCompositionFont)
 #include "backend/system/value/valueSpreadsheet.h"   // …and an alignment, the sheet's own enumeration
 #include "backend/metaCollection/metaTemplateObject.h"
-#include "backend/metaCollection/metaIntrospect.h"
-#include "backend/metaCollection/genericData.h"   // ResolveQueryConstant — a named item as a value
+#include "backend/system/valuePredefined.h"       // ibMaterializePredefinedValue — a named item made live
 #include "backend/objCtor.h"                      // ibCtorMetaValueType — a type looked up by name
 #include "core/description/typeDescription.h"              // …and the description a parameter carries
 #include "backend/metadataApplication.h"
@@ -755,40 +754,32 @@ bool ValueForPath(const ibCompositionDescription& composition, const ibString& p
 
 	const ibString text = given->Kind() == ibDataKind::String ? given->AsString() : ibString();
 
-	// ⭐ A REFERENCE IS WRITTEN THE WAY A SCRIPT WRITES ONE - "Catalog.Warehouses.MainWarehouse",
-	// kind, object, then the predefined item's name (or `EmptyRef` for the empty reference). Three
-	// parts, because a name alone cannot say which catalogue it belongs to, and the caller already
-	// knows all three from the tree.
-	if (text.Find(ibT('.')) != ibNOT_FOUND) {
+	// ⭐ A NAME IS READ IN THE TYPE THE FIELD HOLDS — the field walked as the composer walks it (PathIsOffered), the
+	// name by the one reader of a declared value every tool here asks (ibMcpReadDeclared): `MainWarehouse`, or written
+	// whole as this answers it (`CatalogRef.Warehouses.MainWarehouse`) or as a query writes it
+	// (`Catalog.Warehouses.MainWarehouse`), `EmptyRef` the empty reference; of a field of several references, the one
+	// that declares it. The kind and the object were cut out of the text here, so the answer's own form was refused.
+	if (!text.IsEmpty()) {
+		ibString fault;
+		const ibQueryAstExprPtr column = ibQueryColumnFromPath(path);
+		const ibQueryConstructorField field = column && !column->m_path.empty()
+			? ibQueryConstructorModel(activeMetaData).WalkPath(FieldsOf(composition, fault), column->m_path)
+			: ibQueryConstructorField();
 
-		const ibString kind = text.BeforeFirst(ibT('.'));
-		const ibString rest = text.AfterFirst(ibT('.'));
-		const ibString objectName = rest.BeforeLast(ibT('.'));
-		const ibString member = rest.AfterLast(ibT('.'));
-
-		if (!objectName.IsEmpty() && !member.IsEmpty()) {
-
-			ibValueMetaObject* target = ibFindMetaObject(activeMetaData, kind, objectName);
-			ibValueMetaObjectGenericData* owner =
-				dynamic_cast<ibValueMetaObjectGenericData*>(target);
-
-			if (owner == nullptr) {
-				refusal = ibString::Format(
-					ibMcpText("There is no %s called '%s' - metadata_tree shows what there is."),
-					kind, objectName);
-				return false;
-			}
-
-			// ASKED OF THE OBJECT ITSELF, which is the same door a query uses for a named constant:
-			// it knows its predefined items and it knows what its empty reference is.
-			if (!owner->ResolveQueryConstant(member, value)) {
-				refusal = ibString::Format(
-					ibMcpText("'%s' has no predefined item called '%s'. predefined_list shows what it has, "
-					  "and 'EmptyRef' is the empty reference."), objectName, member);
-				return false;
-			}
-
+		ibValue declared;
+		if (ibMcpReadDeclared(text, field.m_type, activeMetaData, declared)) {
+			value = ibMaterializePredefinedValue(declared, activeMetaData);
 			return true;
+		}
+
+		// …and a field that holds references and no string has nothing to keep a text as.
+		const std::vector<ibClassId>& types = field.m_type.GetClsidList();
+		if (!field.m_type.ContainType(g_valueStringCLSID)
+			&& std::any_of(types.begin(), types.end(), [](const ibClassId& clsid) { return IsReference(clsid); })) {
+			refusal = ibString::Format(ibMcpText("'%s' holds references, and none of them declares '%s'. "
+				"predefined_list shows a catalog's predefined items, metadata_tree an enumeration's members, and "
+				"'EmptyRef' is the empty reference."), path, text);
+			return false;
 		}
 	}
 
@@ -1122,8 +1113,9 @@ public:
 			"`output` (and a `groupBy`) to narrow that node's rows only. One line: the field, how to compare (%s) and the "
 			"value - none for filled / notFilled; the same path again changes that line, remove:true takes it out. "
 			"Several lines, a group (or / not) or a field compared with a field: give the whole `condition` as a tree, "
-			"which replaces what was there. A REFERENCE is written as a script writes one - "
-			"'Catalog.Warehouses.MainWarehouse', with 'EmptyRef' for the empty one - and anything "
+			"which replaces what was there. A REFERENCE is written by its predefined item's name - "
+			"'MainWarehouse', or whole as this answers it, 'CatalogRef.Warehouses.MainWarehouse', or as a query "
+			"writes it, 'Catalog.Warehouses.MainWarehouse'; 'EmptyRef' for the empty one - and anything "
 			"else is taken as it arrives: a number, a date, a word. With nothing to say, the condition is read back, "
 			"as the tree `condition` takes."), ComparisonWordList());
 	}

@@ -499,6 +499,13 @@ FRMSERVER_API bool ibMcpReadChoiceParameterLinks(const class ibPropertyObject* f
 // refers to, the value read in that field's type. The rows given REPLACE `paramsDesc`.
 FRMSERVER_API bool ibMcpReadChoiceParameters(const class ibPropertyObject* field,
 	const ibString& named, const ibDataNode& rows, struct ibChoiceParametersDescription& paramsDesc, ibString& refusal);
+// A REFERENCE'S DECLARED VALUE BY ITS NAME — `Main`, `EmptyRef`, a member, or written whole: as it is said back
+// (`CatalogRef.Stores.Main`) or as a query writes it (`Catalog.Stores.Main`) — of whichever reference of `typeDesc`
+// declares it, held as the declaration (ibValuePredefined; ibMaterializePredefinedValue makes it live). The one reader
+// of such a name here: a choice parameter's value, value_pack's, a report filter's. False — no reference of the type
+// declares it.
+FRMSERVER_API bool ibMcpReadDeclared(const ibString& said, const struct ibTypeDescription& typeDesc,
+	const class ibMetaData* metaData, class ibValue& value);
 
 // ⭐ WHAT THE OBJECT ITSELF SAYS AGAINST BEING STORED — from BOTH places it may
 // say it. A metaobject reports "not ready" either into the restructuring ledger

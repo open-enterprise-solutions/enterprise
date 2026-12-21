@@ -1191,10 +1191,12 @@ bool ReadValue(const ibDataNode& item, const ibTypeDescription* typeDesc, const 
 	return true;
 }
 
-// A REFERENCE'S DECLARED VALUE BY ITS NAME — `Main`, `EmptyRef`, a member, or written whole as it is said back
-// (`CatalogRef.Stores.Main`) — held as the declaration the studio's own window picks (ibValuePredefined):
-// what the application declares, found before any row is. False — no reference of the type declares it.
-bool ReadDeclared(const ibString& said, const ibTypeDescription& typeDesc, const ibMetaData* metaData, ibValue& value)
+} // namespace
+
+// The declaration the studio's own window picks, found before any row is (mcpTool.h). The name is the object's own
+// member, asked of it as a query's named constant is (ResolveQueryConstant); a name written whole is this type's only
+// when it begins with this type's name, either way of writing it.
+bool ibMcpReadDeclared(const ibString& said, const ibTypeDescription& typeDesc, const ibMetaData* metaData, ibValue& value)
 {
 	for (const ibClassId& clsid : typeDesc.GetClsidList()) {
 		if (!IsReference(clsid) || metaData == nullptr || !metaData->IsRegisterCtor(clsid))
@@ -1205,7 +1207,7 @@ bool ReadDeclared(const ibString& said, const ibTypeDescription& typeDesc, const
 			continue;
 		const ibString prefix = empty.GetClassName() + ibT(".");
 		ibString member;
-		if (!said.StartsWith(prefix, &member))
+		if (!said.StartsWith(prefix, &member) && !said.StartsWith(reference->GetMetaObject()->GetFullName() + ibT("."), &member))
 			member = said;
 		ibValue live;
 		ibValueReferenceDataObject* item = nullptr;
@@ -1216,8 +1218,6 @@ bool ReadDeclared(const ibString& said, const ibTypeDescription& typeDesc, const
 	}
 	return false;
 }
-
-} // namespace
 
 // A link's value is said where it comes from: a field beside this one, and what becomes of the value on its change.
 void ibMcpSayChoiceParameterLinks(const ibPropertyObject* field, const ibChoiceParameterLinksDescription& paramsDesc,
@@ -1504,7 +1504,7 @@ bool ibMcpReadChoiceParameterLinks(const ibPropertyObject* field,
 // ⭐ THE CHOICE PARAMETERS (#773) TAKE THEIR ROWS IN THE SHAPE THEY ARE READ IN — `{"Kind": "Goods", "DeletionMark":
 // false}`: a field of what is chosen, found as a link's parameter is, and the value read in that field's type as a
 // switch's item is read in its field's. A reference holds a value its application declares — a predefined item by its
-// name, `EmptyRef`, an enumeration's member (ReadDeclared); a catalog item or a document a person enters is no fixed
+// name, `EmptyRef`, an enumeration's member (ibMcpReadDeclared); a catalog item or a document a person enters is no fixed
 // value, it is a link's. Null is the field's empty value, a field left out has no row; the rows given replace the table.
 bool ibMcpReadChoiceParameters(const ibPropertyObject* field,
 	const ibString& named, const ibDataNode& rows, ibChoiceParametersDescription& paramsDesc, ibString& refusal)
@@ -1562,7 +1562,7 @@ bool ibMcpReadChoiceParameters(const ibPropertyObject* field,
 		else
 			item.AddField(ibT("value"), entry.second);
 		ibValue value;
-		if (!(entry.second.Kind() == ibDataKind::String && ReadDeclared(entry.second.AsString(), typeDesc, metaData, value))
+		if (!(entry.second.Kind() == ibDataKind::String && ibMcpReadDeclared(entry.second.AsString(), typeDesc, metaData, value))
 			&& !ReadValue(item, &typeDesc, metaData, ibString::Format(ibT("'%s'"), parameter), value, refusal))
 			return false;
 		if (!typeDesc.ContainType(ibMaterializePredefinedValue(value, metaData).GetClassType())) {

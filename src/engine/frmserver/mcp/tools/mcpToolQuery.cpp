@@ -357,7 +357,8 @@ public:
 			"narrower question than `ok`, because a composer reads its query as a nested source "
 			"rather than running it as a statement, and a nested source does not carry every word "
 			"a statement does - TOTALS is the composer's own to place, with report_level and "
-			"report_resource. A JOIN is fine.\n"
+			"report_resource. A JOIN is fine. Its fields are told as a composer and a dynamic list tell "
+			"them, and a query whose fields cannot be told is no composer's: `composerNote` says why.\n"
 			"A condition on a VIRTUAL TABLE (a balance, turnovers, a slice) by fields its own "
 			"parameters take belongs INSIDE the table's brackets - Balance(&At, Warehouse = &W), "
 			"BalanceAndTurnovers(&From, &To, , , NOT Account.OffBalance) - so the rows are selected "
@@ -470,7 +471,25 @@ public:
 				}
 			}
 
-			result.AddField(ibT("composer"), ibDataValue::Bool(cannot.IsEmpty()));
+			// ⭐ …AND ITS FIELDS ARE TOLD BY THE DOOR A COMPOSER AND A DYNAMIC LIST ASK — DescribeOutput, the outputs
+			// without the read — not by the names alone. They were two roads: the names read, the outputs were not, and a
+			// list over the text offered no field and said nothing while this answered `composer: true` (#731).
+			ibString untold;
+			if (cannot.IsEmpty()) {
+				const ibQuerySelectPtr single = package.m_links.empty() ? package.SingleSelect() : nullptr;
+				if (single) {
+					try {
+						const ibSourceMetaDataScope resolveAgainst(activeMetaData);
+						std::vector<ibQueryLowering::ibQueryOutputColumn> outputs;
+						ibQueryLowering::DescribeOutput(*single, std::map<ibString, ibValue>(), outputs);
+					}
+					catch (const ibCoreException& e) {
+						untold = e.GetErrorDescription();
+					}
+				}
+			}
+
+			result.AddField(ibT("composer"), ibDataValue::Bool(cannot.IsEmpty() && untold.IsEmpty()));
 
 			if (!cannot.IsEmpty()) {
 				result.SetValue(ibT("composerNote"), ibString::Format(
@@ -478,6 +497,11 @@ public:
 					  "composer reads its query as a nested source, which does not carry that yet. "
 					  "Subtotals over a composer are the composer's own to place - report_level "
 					  "groups the rows and report_resource says what each level folds."), cannot));
+			}
+			else if (!untold.IsEmpty()) {
+				result.SetValue(ibT("composerNote"), ibString::Format(
+					ibMcpText("Good as a query in a MODULE, but its fields cannot be told, so a composer or a "
+					  "dynamic list over it offers none: %s"), untold));
 			}
 
 			return true;

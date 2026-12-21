@@ -273,6 +273,7 @@ add_executable(oes_tests
     test_mcpPictureSet.cpp
     test_mcpCommandBar.cpp
     test_mcpReportSelect.cpp
+    test_mcpValuePack.cpp
     test_mcpSheetCell.cpp
     test_mcpSheetDrawing.cpp
     test_mcpAppApply.cpp

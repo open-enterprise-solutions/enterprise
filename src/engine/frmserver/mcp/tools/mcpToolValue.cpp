@@ -33,10 +33,12 @@
 
 #include "backend/metadataApplication.h"
 #include "backend/metadataSerialization.h"
+#include "backend/system/valuePredefined.h"   // ibMaterializePredefinedValue — a declared value made live
 #include "core/description/typeDescription.h"
 #include "backend/system/value/valueType.h"
 #include "core/stringUtils.h"                // IsSameAs - how this tree compares text
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -124,6 +126,12 @@ public:
 			"at when you do not know one - fill it in and send it back. It is also how to see what a "
 			"reference is made of, which is its type and its identifier and nothing else.\n"
 			  "\n"
+			"AN ENUMERATION MEMBER OR A PREDEFINED ITEM IS WRITTEN BY ITS NAME: "
+			"{type: 'EnumerationRef.WarehouseKinds', value: 'Goods'}, or whole - as this answers it in "
+			"`text`, 'EnumerationRef.WarehouseKinds.Goods', or as a query writes it, "
+			"'Enumeration.WarehouseKinds.Goods'; 'EmptyRef' is the empty reference. A name the object "
+			"does not have is refused.\n"
+			  "\n"
 			"A DATE IS WRITTEN WITH ITS TIME - '2026-12-31 00:00:00', '31.12.2026 00:00:00' or "
 			"'20261231000000'. The date on its own is NOT read, and that is worth stating because "
 			"the failure used to be silent: what came back was the beginning of time, which a "
@@ -161,7 +169,25 @@ public:
 					"Anything richer is what the PACKED form is for, and you are making one.");
 				return false;
 			}
-			made = ibValueTypeDescription::AdjustValue(type, stated, activeMetaData);
+			// ⭐ A MEMBER OR A PREDEFINED ITEM, BY ITS NAME — `Goods`, as it is said back
+			// (`EnumerationRef.WarehouseKinds.Goods`) or as a query writes it (`Enumeration.WarehouseKinds.Goods`) — read
+			// as every tool here reads one (ibMcpReadDeclared), of whichever reference of the type declares it, and made
+			// live. The conversion makes no reference of text, and a saved filter on a member could not be written (#725).
+			// A text no reference of the type declares is refused where the type holds no string to keep it as.
+			ibValue declared;
+			const bool named = stated.GetType() == ibValueTypes::TYPE_STRING && !stated.IsEmpty()
+				&& ibMcpReadDeclared(stated.GetString(), type, activeMetaData, declared);
+			if (named)
+				made = ibMaterializePredefinedValue(declared, activeMetaData);
+			else if (stated.GetType() == ibValueTypes::TYPE_STRING && !stated.IsEmpty() && !type.ContainType(g_valueStringCLSID)
+				&& std::any_of(type.GetClsidList().begin(), type.GetClsidList().end(), [](const ibClassId& clsid) { return IsReference(clsid); })) {
+				refusal = ibString::Format(ibMcpText("%s declares nothing called '%s'. metadata_tree shows an enumeration's "
+					"members, predefined_list a catalog's predefined items, and 'EmptyRef' is the empty reference."),
+					ArgType().Text(params), stated.GetString());
+				return false;
+			}
+			else
+				made = ibValueTypeDescription::AdjustValue(type, stated, activeMetaData);
 
 			// 🛑⭐⭐ A CONVERSION THAT DID NOT TAKE IS AN EMPTY VALUE, AND EMPTY IS NOT AN ERROR
 			// ANYWHERE ELSE - which is what makes this the quietest failure on the whole road.
@@ -188,7 +214,8 @@ public:
 			// renders as "0" and would be refused, wrongly. The trade is deliberate: a caller
 			// refused a padded zero re-sends it as a JSON number and loses a call, where a caller
 			// handed an empty period loses a figure and does not know it.
-			if (made.IsEmpty() && !stated.IsEmpty()
+			// (A name read above is no conversion: `EmptyRef` is empty by being asked for.)
+			if (!named && made.IsEmpty() && !stated.IsEmpty()
 				&& !stringUtils::IsSameAs(made.GetString(), stated.GetString())) {
 				refusal = ibString::Format(
 					ibMcpText("'%s' could not be made into a %s - what came back is that type's "

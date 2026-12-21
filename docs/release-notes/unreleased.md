@@ -191,6 +191,17 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   window and none of the designer's tools; the roles must give *External connection* and *Assistant*,
   and *Data assistant* to read the data. Ending its session in Active Users, a right taken off or the
   account removed stops it. See [web-addresses.md](../public/web-addresses.md#an-assistant-from-outside).
+- **An assistant writes an enumeration member or a predefined item by its name.** MCP `value_pack` makes one from
+  its name — `{type: "EnumerationRef.WarehouseKinds", value: "Goods"}`, or written whole as it answers it,
+  `EnumerationRef.WarehouseKinds.Goods`, or as a query writes it, `Enumeration.WarehouseKinds.Goods`; `EmptyRef` the
+  empty reference — so a list's saved filter can compare with one. A name the object does not have is refused instead
+  of packed as the empty value. The name is read the one way every tool reads it — a choice parameter's value and
+  `report_filter`'s too, which now reads it in the type of the field it filters, so the value it answers with is
+  taken back — and a type of several references takes a name any of them declares.
+- **An assistant's query check tells the fields as a list tells them.** MCP `query_check` answered `composer: true` for
+  a query over which a dynamic list offered no field and said nothing; it checked the names alone. It now asks the
+  question a composer and a list ask of the text — what it puts out — and a query whose fields cannot be told is
+  answered `composer: false`, with the engine's reason in `composerNote`.
 - **An assistant keeps the base's users in the designer.** Over MCP `user_add`, `user_set` and
   `user_remove` add an account, change it - its name, full name, password, roles and language, only
   what is given - and remove it, through the designer's user list and its checks. `user_list` says
