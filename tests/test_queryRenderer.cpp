@@ -537,6 +537,16 @@ TEST(QueryDdlRenderer, AlterColumn_FirebirdGivesTheNewDefaultFirst)
 	const ibDdlColumn bare{ wxT("day_D"), ibTypeDate(ibDatePrec::Date), true, false };
 	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibAlterColumn(wxT("T"), bare)).ToStdString(),
 		"ALTER TABLE T ALTER COLUMN day_D TYPE DATE");
+
+	// …only where its text moves with the type: from a date-and-time it does, and a code made longer keeps its '' - given
+	// none, as Firebird refuses SET DEFAULT on a string in that ALTER (FirebirdCodeLength).
+	const ibDdlColumn moment{ wxT("day_D"), ibTypeDate(ibDatePrec::DateTime), true, false };
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibAlterColumn(wxT("T"), day, moment)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN day_D SET DEFAULT '0001-01-01', ALTER COLUMN day_D TYPE DATE");
+	const ibDdlColumn code{ wxT("Code_S"), ibTypeString(20), true, false, ibConst(ibValue(ibString())) };
+	const ibDdlColumn shorter{ wxT("Code_S"), ibTypeString(9), true, false };
+	EXPECT_EQ(ibQueryRenderer(FbDialect()).RenderDDL(ibAlterColumn(wxT("T"), code, shorter)).ToStdString(),
+		"ALTER TABLE T ALTER COLUMN Code_S TYPE VARCHAR(20)");
 }
 
 TEST(QueryDdlRenderer, AlterColumn_SqliteThrows)

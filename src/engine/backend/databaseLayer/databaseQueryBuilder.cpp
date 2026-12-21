@@ -1852,10 +1852,17 @@ ibString ibQueryRenderer::RenderDDL(const ibDdlStatement& ddl)
 		// …and the new type's default, given first where a dialect's template has room for it, {default}: Firebird keeps
 		// the column's own through TYPE and reads it as the new type when the change commits — a date-and-time's
 		// '0001-01-01 00:00:00' as a DATE is "conversion error from string" (#909, measured 2026-12-21 on Firebird 5:
-		// with SET DEFAULT first in the same ALTER the change commits, and back to TIMESTAMP too).
+		// with SET DEFAULT first in the same ALTER the change commits, and back to TIMESTAMP too). Given only when its text
+		// as the new type is not its text as the old one (m_columns[1], where the alter carries it): a field changed in place
+		// keeps its kind — another kind is another field, `_D`, `_S` — so the text moves with a date's precision alone. A
+		// string made longer keeps its '' and is given none: Firebird refuses SET DEFAULT on it in that ALTER ("text
+		// subtype 512 not located", CI 2026-12-21, FirebirdCodeLength).
 		const ibDdlColumn& column = ddl.m_columns[0];
-		sql.Replace(ibT("{default}"), column.m_default
-			? ibT("ALTER COLUMN ") + QuoteIdent(column.m_name) + ibT(" SET DEFAULT ") + ibSqlOfValue(*column.m_default, type, m_dialect) + ibT(", ")
+		const ibString given = column.m_default ? ibSqlOfValue(*column.m_default, type, m_dialect) : ibString();
+		const bool moved = column.m_default
+			&& (ddl.m_columns.size() < 2 || ibSqlOfValue(*column.m_default, ddl.m_columns[1].m_type, m_dialect) != given);
+		sql.Replace(ibT("{default}"), moved
+			? ibT("ALTER COLUMN ") + QuoteIdent(column.m_name) + ibT(" SET DEFAULT ") + given + ibT(", ")
 			: ibString());
 		return sql;
 	}
