@@ -1054,6 +1054,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
+  `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
+  `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was
+  refused, a bare `ON TRUE` too — `ON (? = ?)`, "Data type unknown": the two constants it is written with are typed.
 - **A table on a form scrolls by the strip a step uncovers.** The window holding a form's controls was drawn
   composited, and Windows then painted it whole, with every control in it, for any part of it asked for: each wheel
   step through a list painted the whole table again, 16 to 25 ms a step in the debug build. It is no longer

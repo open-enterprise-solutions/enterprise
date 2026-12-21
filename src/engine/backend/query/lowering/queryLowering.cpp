@@ -5951,8 +5951,11 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		if (qi != resolved)
 			owner.push_back(qi);
 		sources.push_back({ alias, qi });
-		if (j.m_on && j.m_on->m_kind == ibQueryAstExprKind::Literal && j.m_on->m_literal.GetBoolean()) {
-			b.CrossJoin(qi, kind, alias);   // ON TRUE -> cross join (cartesian)
+		// ON TRUE -> cross join (cartesian): written so, or known so before a row is read — `ON (TRUE = TRUE)`,
+		// `ON &All` — by the door a WHERE asks (KnownBeforeRows); it went on as a link condition comparing no two
+		// sides, and an outer join refused it (#731).
+		if (j.m_on && KnownBeforeRows(*j.m_on, params).value_or(false)) {
+			b.CrossJoin(qi, kind, alias);
 		}
 		else if (j.m_on) {
 			// AN ARBITRARY LINK CONDITION — `ON a.x = b.y AND a.z = b.w`, which is what the constructor's

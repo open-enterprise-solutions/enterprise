@@ -1496,9 +1496,12 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 			_("a join condition names neither a column nor an expression on one of its sides"));
 	};
 
-	// CROSS JOIN, or ON TRUE — every pair; L2-1 has no join without an ON, so it says one that holds for all.
+	// CROSS JOIN, or ON TRUE — every pair; L2-1 has no join without an ON, so it says one that holds for all. Its left
+	// side is a number of one digit: two constants face no column, and Firebird typed neither `?` — `ON (? = ?)` was
+	// refused, SQL -804 "Data type unknown", for every join on TRUE (2026-12-21).
 	if (node->m_on.m_cross)
-		return ibJoin(left, right, ibBinOp(ibQueryBinOp::Eq, ibConst(ibValue(ibNumber(1))), ibConst(ibValue(ibNumber(1)))), jt);
+		return ibJoin(left, right, ibBinOp(ibQueryBinOp::Eq, ibCast(ibConst(ibValue(ibNumber(1))), ibTypeNumber(1, 0)),
+			ibConst(ibValue(ibNumber(1)))), jt);
 
 	// A column against a column is compared within a kind (DecomposeColumnCompare); a side that is an expression, as written.
 	auto compareSides = [&](ibQueryBinOp op, const std::shared_ptr<const ibBackendQueryColumn>& colL, const ibQueryColumnExprPtr& exprL,
