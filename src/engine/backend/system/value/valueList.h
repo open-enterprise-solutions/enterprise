@@ -94,6 +94,8 @@ public:
 	// list[index] is the item there, as Get answers.
 	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
 	virtual bool IsEmpty() const override { return GetRowCount() == 0; }
+	// Its items' presentations, in its order, by ", " — what a sheet's cell, Message and a string joined with it show.
+	virtual ibString GetString() const override;
 
 	ibValue Add(const ibValue& value, const ibString& presentation, bool check, const ibValue& picture);
 	ibValue Insert(unsigned int index, const ibValue& value, const ibString& presentation, bool check, const ibValue& picture);

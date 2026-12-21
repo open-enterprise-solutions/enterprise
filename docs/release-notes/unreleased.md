@@ -1053,9 +1053,15 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   and the next `app_apply` dropped the column and added it anew, every code empty. A property that holds a metadata
   object of its own is refused now, with the verb that sets it: `metadata_set_type` on that id for its type,
   `metadata_set` on that id for the rest.
+- **A value list reads as its items.** `String(list)`, `Message(list)` and a string joined with a list gave the word
+  `ValueList` — a label's shelf cell printed it. It is the items' presentations now, in the list's order, by ", "; an
+  item with none reads as its value, and an empty list is an empty text (#826).
 - **A register's record set is always filled.** `ValueIsFilled` said False of a set holding rows added in code and
   never read, and True once it was cleared: a helper taking "the value or a default" got the default in place of a
   posting's set (#712).
+- **The keys of a structure written over several lines are found.** A key list of `New Structure` written over the
+  lines of a multi-line string kept the line break and the tabs before a key, and `S.C` read Undefined; every
+  whitespace around a key is trimmed now, as spaces were (#706).
 - **A date field that stops holding the time is applied on Firebird.** A field whose date was made a date alone — a
   register resource given a characteristic's type whose date has no time — failed the apply with "conversion error
   from string "0001-01-01 00:00:00"", rows or none: Firebird kept the column's old default through the change and could

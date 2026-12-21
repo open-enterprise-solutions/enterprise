@@ -6079,6 +6079,33 @@ TEST(RuntimeTest, ValueListHoldsItemsAndWalksThem) {
 	EXPECT_EQ(1, v.GetInteger());
 }
 
+// String() of a list said its type's name: a label's shelf cell read "ValueList" (#826). It is the items now, by their
+// presentation — the value where an item has none — and a string joined with the list reads the same.
+TEST(RuntimeTest, AValueListReadsAsItsItems)
+{
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("var empty public; var items public; var joined public;\n")
+		wxT("var list; list = New ValueList();\n")
+		wxT("empty = String(list);\n")
+		wxT("list.Add(\"A-01\"); list.Add(\"B-12\", \"Shelf B\"); list.Add(3);\n")
+		wxT("items = String(list);\n")
+		wxT("joined = \"\" + list;\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString strError;
+	ASSERT_TRUE(RunBound(cc, pu, strError)) << strError.ToStdString();
+
+	ibValue v;
+	ASSERT_TRUE(pu.GetPropVal(wxT("empty"), v));
+	EXPECT_EQ(wxT(""), v.GetString());
+	ASSERT_TRUE(pu.GetPropVal(wxT("items"), v));
+	EXPECT_EQ(wxT("A-01, Shelf B, 3"), v.GetString());
+	ASSERT_TRUE(pu.GetPropVal(wxT("joined"), v));
+	EXPECT_EQ(wxT("A-01, Shelf B, 3"), v.GetString());
+}
+
 // Delete(item) used to read the item as an index, and that read is 0, so the first
 // element went and the one that was passed stayed.
 TEST(RuntimeTest, ValueListDeleteRemovesTheItemThatWasPassed)

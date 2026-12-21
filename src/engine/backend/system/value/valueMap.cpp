@@ -477,16 +477,14 @@ bool ibValueStructure::Init(ibValue** paParams, const long lSizeArray)
 		size_t comma = fieldsStr.find(ibT(','), cursor);
 		if (comma == ibString::npos) comma = fieldsStr.size();
 
-		// Trim leading whitespace.
+		// Trim whitespace — a line break too: a key list written over the lines of a multi-line literal gave a key
+		// beginning with it, and S.C read Undefined (#706).
 		size_t start = cursor;
-		while (start < comma
-			&& (fieldsStr[start] == ibT(' ') || fieldsStr[start] == ibT('\t')))
+		while (start < comma && ibIsSpace(fieldsStr[start]))
 			++start;
 
-		// Trim trailing whitespace.
 		size_t end = comma;
-		while (end > start
-			&& (fieldsStr[end - 1] == ibT(' ') || fieldsStr[end - 1] == ibT('\t')))
+		while (end > start && ibIsSpace(fieldsStr[end - 1]))
 			--end;
 
 		if (end > start) {

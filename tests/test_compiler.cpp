@@ -1151,6 +1151,21 @@ TEST(ValueSerialize, StructuresComeBackAsStructures) {
 	EXPECT_EQ(2u, container->Count());
 }
 
+// The key list of New Structure written over the lines of a multi-line literal: a key began with the line break and
+// its tabs, and Property("C") said False (#706). Every whitespace around a key is trimmed, as spaces were.
+TEST(ValueStructure, KeysOverSeveralLinesAreTrimmed) {
+	ibValuePtr<ibValueStructure> structure(new ibValueStructure());
+	ibValue keys(ibString(ibT("A, B,\r\n\t\tC")));
+	ibValue one(1), two(2), three(3);
+	ibValue* params[] = { &keys, &one, &two, &three };
+	ASSERT_TRUE(structure->Init(params, 4));
+
+	ibValue found;
+	EXPECT_TRUE(structure->Property(ibValue(ibT("C")), found));
+	EXPECT_EQ(3, found.GetInteger());
+	EXPECT_EQ(3u, structure->Count());
+}
+
 TEST(ValueSerialize, EmptyArrayRoundTrips) {
 	ibValuePtr<ibValueArray> empty(new ibValueArray());
 	const ibValue restored = RoundTrip(ibValue(empty));

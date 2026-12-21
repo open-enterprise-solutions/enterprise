@@ -266,6 +266,20 @@ ibValue ibValueValueList::FindByValue(const ibValue& value)
 	return ibValue();
 }
 
+ibString ibValueValueList::GetString() const
+{
+	// ⭐ THE LIST AS TEXT (#826): a label printing the shelves an item lies on showed the word ValueList. An item with no
+	// presentation of its own reads as its value, as it shows in a table (GetValueByRow); an empty list is an empty text.
+	ibString text;
+	for (long row = 0; row < GetRowCount(); ++row) {
+		const ibString presentation = Storage().GetCell(row, ePresentation).GetString();
+		if (row > 0)
+			text += ibT(", ");
+		text += presentation.IsEmpty() ? Storage().GetCell(row, eValue).GetString() : presentation;
+	}
+	return text;
+}
+
 ibValue ibValueValueList::UnloadValues() const
 {
 	ibValueArray* const values = new ibValueArray();
