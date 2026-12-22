@@ -86,8 +86,7 @@ bool ibHomePageDocument::Close()
 {
 	// The page is going down and takes its forms with it — the ONE stretch where a cell's form may close. Raised
 	// BEFORE the base call, because the cascade closes the children first and only then reaches OnCloseDocument. A
-	// refused close (the page is not closable by hand) lowers it again, so the cells are locked the moment the page
-	// stays.
+	// close that did not go through lowers it again, so the cells are locked the moment the page stays.
 	m_closingChildren = true;
 	const bool closed = ibDocument::Close();
 	m_closingChildren = closed;

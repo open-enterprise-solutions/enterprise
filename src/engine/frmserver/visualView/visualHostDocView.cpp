@@ -3,8 +3,6 @@
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/system/systemManager.h"
 
-#include "frmserver/client/clientFrame.h"   // IsClosingWindow — the client leaving vs a form's own close
-
 //********************************************************************************************
 //*                                       The registry                                       *
 //********************************************************************************************
@@ -108,7 +106,26 @@ bool ibFormVisualDocument::OnCreate(const ibString& path, long flags)
 	}
 	ibFormVisualDocument::SetTitle(m_valueForm->GetCaption());
 
-	return ibDocument::OnCreate(path, flags);
+	if (!ibDocument::OnCreate(path, flags))
+		return false;
+
+	// The forms its form opened before it had a document — from its onOpen: they stood on their own, and are its
+	// children from now, as any opened later is (ibValueForm::ShowForm).
+	for (ibFormVisualDocument* const document : OpenFormDocuments()) {
+		const ibControlFrame* const owner = document->GetValueForm()->GetOwnerControl();
+		if (document->GetDocParent() != nullptr || owner == nullptr || owner->GetVisualDocument() != this)
+			continue;
+		GetDocumentManager()->RemoveDocument(document);
+		document->SetDocParent(this);
+	}
+	return true;
+}
+
+bool ibFormVisualDocument::OnSaveModified()
+{
+	if (m_valueForm != nullptr && !m_valueForm->CanCloseDocForm())
+		return false;
+	return ibDocument::OnSaveModified();
 }
 
 bool ibFormVisualDocument::OnCloseDocument()
@@ -166,7 +183,8 @@ bool ibFormVisualDocument::Save()
 	if (success)
 		ibFormVisualDocument::Modify(false);
 
-	return true;
+	// Refused is said: «save changes?» answered Yes keeps the form open when the object was not written.
+	return success;
 }
 
 ibCommandProcessor* ibFormVisualDocument::GetCommandProcessor() const
@@ -406,15 +424,8 @@ bool ibFormVisualEditView::OnClose(bool deleteFrame)
 	if (document != nullptr && document->IsEmbedded() && !document->IsClosedByParent())
 		return false;
 
-	// THE CLIENT LEAVING is not asked about: its frame closes what is open unconditionally, as a forced CloseForm does —
-	// nobody is there to answer, and a form's "not now" would keep its document, its object and the manager's templates
-	// past the session.
-	const ibClientFrame* const frame = ibClientFrame::GetFrame();
-	if (!deleteFrame && (frame == nullptr || !frame->IsClosingWindow())) {
-		ibValueForm* const valueForm = GetValueForm();
-		if (valueForm != nullptr && !valueForm->CloseDocForm())
-			return false;
-	}
+	// The form's own handlers ran before this, in the work of its close (ibClientChildFrame::Close); a client leaving runs
+	// none — nobody is there to answer.
 
 	// A composed form's frame is its parent's: it is let go of, never taken down.
 	if (document != nullptr && document->IsEmbedded())

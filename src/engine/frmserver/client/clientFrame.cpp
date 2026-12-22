@@ -632,31 +632,24 @@ bool ibClientFrame::CloseTab(std::size_t i)
 	ibClientChildFrame* const tab = Tab(i);
 	if (tab != nullptr && tab->IsLocked())
 		return false;
-	// A tab already closing is closing: its form is not closed a second time (that left the tab drawn over a deleted
-	// document — dump 2026-10-07, a close the client sent twice).
-	if (std::find(m_pendingCloses.begin(), m_pendingCloses.end(), tab) != m_pendingCloses.end())
-		return true;
-
-	// One road for every close — the form's own command and the client's tab cross alike: the form closes
-	// (BeforeClose may refuse, and then the tab stays), its tab is marked, DrainPendingCloses erases it. A tab with no
-	// form closes by its own door, which asks its document about what is unsaved in this work — never later, in the
-	// drawing (a new spreadsheet closed hung the client, 2026-10-07).
-	ibValueForm* const form = FormOfTab(tab);
-	if (form != nullptr)
-		return form->CloseForm();
 	return tab == nullptr || tab->Close();
 }
 
 bool ibClientFrame::CloseAll()
 {
-	// Each tab closed the one road every close goes — its form asks about what is unsaved, and the person may keep it:
-	// then the rest stay too. The indices hold: a tab closed is only marked, and erased after the request
-	// (DrainPendingCloses).
-	for (std::size_t i = 0; i < m_tabs.size(); ++i) {
-		if (!m_tabs[i]->IsLocked() && !CloseTab(i))
+	// Each tab closed by its own door, as one is — its document asks about what is unsaved, and the person may keep it:
+	// then the rest stay too. Walked by the tabs' ids, never by their places: while one asks, the frame is drawn and the
+	// tabs already closed go (DrainPendingCloses) — by its place the next one was passed over, unasked. The ids grow
+	// along the unlocked tabs, so the next to close is the first past the last one asked.
+	std::int32_t last = 0;
+	while (true) {
+		const auto next = std::ranges::find_if(m_tabs, [last](const auto& tab) { return !tab->IsLocked() && tab->GetId() > last; });
+		if (next == m_tabs.end())
+			return true;
+		last = (*next)->GetId();
+		if (!(*next)->Close())
 			return false;
 	}
-	return true;
 }
 
 bool ibClientFrame::IsSchemaAllowed(ibProtocol::ibSchema::ibKind kind) const
@@ -866,20 +859,62 @@ bool ibClientFrame::OpenChosenFile()
 	return m_docManager->CreateDocument(id) != nullptr;
 }
 
-void ibClientFrame::MarkTabForClose(const ibClientChildFrame* tab)
+void ibClientFrame::MarkTabForClose(ibClientChildFrame* tab)
 {
-	// The same tab may be marked twice (a form's BeforeClose closing it again).
-	if (std::find(m_pendingCloses.begin(), m_pendingCloses.end(), tab) == m_pendingCloses.end())
-		m_pendingCloses.push_back(tab);
+	if (std::ranges::find(m_pendingCloses, tab) != m_pendingCloses.end())
+		return;
+
+	if (ibDocument* const document = tab->GetDocument()) {
+		document->m_closing = true;
+		try {
+			// The documents that close with it are closing as well: all were asked (ibDocument::CanClose) and agreed, so
+			// each form's onClose runs now, the children's first. One already closing runs its own. A copy: a handler may
+			// close another, and one gone is passed over.
+			const std::list<ibDocument*> children = document->GetChildDocuments();
+			for (const ibDocument* const child : children) {
+				if (std::ranges::find(document->GetChildDocuments(), child) == document->GetChildDocuments().end())
+					continue;
+				if (!child->IsCloseOnOwnerClose() || child->IsClosing())
+					continue;
+				const auto shown = std::ranges::find_if(m_tabs, [child](const auto& other) { return other->GetDocument() == child; });
+				if (shown != m_tabs.end())
+					MarkTabForClose(shown->get());
+			}
+			if (ibValueForm* const form = FormOfTab(tab))
+				form->CloseDocForm();
+		}
+		catch (...) {
+			document->m_closing = false;   // its handler failed: it stays open
+			throw;
+		}
+	}
+
+	// Last: nothing of it is on the stack once it may be taken down.
+	m_pendingCloses.push_back(tab);
 }
 
 void ibClientFrame::DrainPendingCloses()
 {
-	// Until none is marked: a view going closes its tab (ibView), so the forms a closed form owned — closed with it
-	// (ibDocument::Close) — are marked while it goes.
-	while (!m_pendingCloses.empty()) {
-		const ibClientChildFrame* const tab = m_pendingCloses.front();
-		m_pendingCloses.erase(m_pendingCloses.begin());
+	// A document goes after those closing under it: it takes its children with it (ibDocument::Close), and one of them may
+	// be waiting for an answer with its handler on the stack — the handler that closed this one.
+	const auto isHeld = [this](const ibClientChildFrame* tab) {
+		return std::ranges::any_of(m_tabs, [tab](const auto& other) {
+			const ibDocument* document = other.get() != tab ? other->GetDocument() : nullptr;
+			if (document == nullptr || !document->IsClosing())
+				return false;
+			while (document != nullptr && document != tab->GetDocument())
+				document = document->GetDocParent();
+			return document != nullptr;
+		});
+	};
+
+	// Until none is marked that may go: a view going closes its tab (ibView), so one may be marked while another goes.
+	while (true) {
+		const auto next = std::ranges::find_if_not(m_pendingCloses, isHeld);
+		if (next == m_pendingCloses.end())
+			return;
+		const ibClientChildFrame* const tab = *next;
+		m_pendingCloses.erase(next);
 		for (std::size_t i = 0; i < m_tabs.size(); ++i) {
 			if (m_tabs[i].get() != tab)
 				continue;

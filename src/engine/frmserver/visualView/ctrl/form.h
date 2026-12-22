@@ -629,7 +629,8 @@ private:
 	void ActivateDocForm();
 	void ChoiceDocForm(ibValue& vSelected);
 	void RefreshDocForm();
-	bool CloseDocForm();
+	bool CanCloseDocForm();
+	void CloseDocForm();
 
 	ibValue					m_createdValue;
 	unsigned int			m_updateCount = 0;
@@ -712,6 +713,7 @@ private:
 
 	friend class ibFormVisualDocument;
 	friend class ibFormVisualEditView;
+	friend class ibClientFrame;   // onClose, as its tab is marked (MarkTabForClose)
 };
 
 #endif 

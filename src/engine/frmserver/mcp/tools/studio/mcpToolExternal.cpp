@@ -93,18 +93,6 @@ void ShowInWindow()
 	}
 }
 
-// Its tab closed, as the person closes it — at the end of this request, as every tab goes, the document with it; the tab
-// refusing is the answer. One no client shows has no tab to take the close over: its manager closes it.
-bool CloseShown(ibDocument* document)
-{
-	const ibView* const view = document->GetFirstView();
-	ibDocChildFrameAnyBase* const tab = view != nullptr ? view->GetDocChildFrame() : nullptr;
-	if (tab != nullptr && tab->GetFrame() != nullptr)
-		return tab->Close();
-	ibDocManager* const manager = document->GetDocumentManager();
-	return manager != nullptr && manager->CloseDocument(document, /*force*/ true);
-}
-
 // The file of this kind, or the refusal that says which tool opens what it is.
 template <typename TKind>
 bool IsOfKind(const ibString& file, ibString& refusal)
@@ -396,13 +384,17 @@ public:
 		// is changed again — the tab still says so, and its close still asks.
 		if (changed)
 			document->Modify(false);
-		if (!CloseShown(document)) {
+		ibDocChildFrameAnyBase* const window = document->GetDocumentWindow();
+		if (window == nullptr || !window->Close()) {
 			if (changed)
 				document->Modify(true);
 			refusal = ibString::Format(ibMcpText("'%s' did not close - journal_read with `level: error` says why."), file);
 			return false;
 		}
 
+		// Closed is closed when the answer says so: its tab goes with the end of this request, not with the next frame.
+		if (ibClientFrame* const frame = ibClientFrame::GetFrame())
+			frame->DrainPendingCloses();
 		ShowInWindow();
 		result.SetValue(ibT("file"), file);
 		result.AddField(ibT("closed"), ibDataValue::Bool(true));

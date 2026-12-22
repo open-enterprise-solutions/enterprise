@@ -555,41 +555,20 @@ bool ibValueForm::CloseForm(bool force)
 	if (ibBackendException::IsEvalMode())
 		return false;
 
-	if (!appData->StudioMode()) {
-		if (!force && !CloseDocForm()) {
-			return false;
-		}
-	}
-
 	ibFormVisualDocument* const ownerDocForm = GetVisualDocument();
+	if (ownerDocForm == nullptr)
+		return force || appData->StudioMode();
 
-	// A form bound to a HOST document (a cell of the home page) cannot close: the window is
-	// the host's, not the form's. ONLY the close is suppressed — everything the command did
-	// before reaching here already happened (Save-and-close wrote the object, beforeClose /
-	// onClose ran), and the cell keeps the very same form. Nothing is asked, nothing is
-	// replaced. force=true (the teardown path) is never suppressed, or the window could not
-	// shut down.
-	if (!force && ownerDocForm != nullptr && ownerDocForm->IsEmbedded())
+	// Forced — its object is gone, and so is what was not saved of it.
+	if (force)
+		ownerDocForm->Modify(false);
+
+	// A cell of the home page: the window is the page's, and the cell keeps the very same form.
+	if (ownerDocForm->IsEmbedded())
 		return false;
 
-	if (ownerDocForm != nullptr) {
-		// The document goes with its views — but not now: the close may have come from a control of this very
-		// form (Save and close), whose call is still on the stack, and DeleteAllViews takes every control with
-		// it. The view's frame closes it once that call has unwound. A form without a frame of its own (one
-		// composed into its parent, reaching here only under force) goes at once: nothing of it is on the stack.
-		// A forced close has nothing to save — its object is gone — so its frame asks nothing; one the person
-		// refused («save changes?» answered Cancel) keeps the form.
-		if (force)
-			ownerDocForm->Modify(false);
-		ibFormVisualEditView* const view = ownerDocForm->GetFirstView();
-		ibDocChildFrameAnyBase* const frame = view != nullptr ? view->GetDocChildFrame() : nullptr;
-		if (frame == nullptr)
-			ownerDocForm->DeleteAllViews();
-		else if (!frame->Close())
-			return false;
-	}
-
-	return true;
+	ibDocChildFrameAnyBase* const window = ownerDocForm->GetDocumentWindow();
+	return window != nullptr && window->Close(force);
 }
 
 #include "frmserver/win/dlgs/formEditor.h"        // ibDialogFormEditor — the person's own arrangement of the form

@@ -143,9 +143,8 @@ public:
 	static ibClientFrame* GetFrame();
 
 	// The client is leaving: whatever is still open goes down unconditionally, as the desktop window's Destroy
-	// closed its documents. The forced close still ASKS each view (DeleteAllViews → Close(false)), so the
-	// documents that belong to the frame — the start page — see that it is the frame closing them
-	// (IsClosingWindow), not the person's tab cross.
+	// closed its documents. The taking down asks nobody (ibDocument::Close); IsClosingWindow says to whoever is asked
+	// all the same that it is the frame closing them, not the person's tab cross.
 	void CloseDocuments();
 	bool IsClosingWindow() const { return m_closingWindow; }
 
@@ -294,7 +293,7 @@ private:
 	// What a tab asks of its frame: to become the active one (ibClientChildFrame::Show), to be closed at the
 	// end of the request (ibClientChildFrame::Close).
 	bool ActivateTab(const ibClientChildFrame* tab);
-	void MarkTabForClose(const ibClientChildFrame* tab);
+	void MarkTabForClose(ibClientChildFrame* tab);
 	friend class ibClientChildFrame;
 
 	// The window's own commands (DoCommand; Exit is ExitClient, above). Edit: the client asked to do it to the field

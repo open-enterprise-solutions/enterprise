@@ -43,7 +43,7 @@ public:
 
 	ibModuleTextDocument() : ibMetaDocument() {}
 
-	// The module's check, at the gate of a close — asked in the close's work, once (m_closeAllowed) — and before a save:
+	// The module's check, at the gate of a close — asked in the close's work, once — and before a save:
 	// its own, or its owner's of the file it lives in (a module of an external data tool).
 	virtual bool OnSaveModified() override;
 	virtual bool CanSave() const override;
@@ -55,10 +55,6 @@ public:
 	bool SyntaxControl(bool throwMessage) const;
 
 private:
-
-	// The gate let this close through — the module compiled, or the person went on past its errors. Nothing refuses a
-	// module's close after its gate, so the document goes with it.
-	bool m_closeAllowed = false;
 
 	ibModuleTextDocument(const ibModuleTextDocument&) = delete;
 	ibModuleTextDocument& operator=(const ibModuleTextDocument&) = delete;

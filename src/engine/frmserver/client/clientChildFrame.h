@@ -29,9 +29,9 @@ public:
 	// closed instead — so `false` changes nothing.
 	virtual bool Show(bool show = true) override;
 
-	// Closed = marked: the frame takes the view (and with it the document) down at the end of the request,
+	// Closed = asked, then marked: the frame takes the view (and with it the document) down at the end of the request,
 	// when nothing on the stack is inside them any more — then the tab.
-	virtual bool Close() override;
+	virtual bool Close(bool force = false) override;
 
 	virtual ibClientFrame* GetFrame() const override { return m_frame; }
 

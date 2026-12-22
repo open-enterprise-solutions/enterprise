@@ -41,6 +41,9 @@
 #include "core/serialize/dataBuilder.h"                // a control's saved node and its state
 #include "frmserver/visualView/controlEnum.h"         // a button's Representation, a tile among it
 #include "frmserver/visualView/visualHost.h"          // a form's document — a demonstration's takes no modification
+#include "frmserver/client/clientFrameWorkspace.h"    // a client's frame — its tabs, closed as a client closes them
+#include "frmserver/client/clientChildFrame.h"
+#include "frmserver/client/clientSession.h"
 #include "protocol/protocol.h"                       // the state a client reads a tile from
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibFormDesigner
 #include "backend/backend_mainFrame.h"               // a frame so the form can be born
@@ -5453,6 +5456,234 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	document.Modify(true);
 	EXPECT_TRUE(document.IsModified());
 	EXPECT_TRUE(m_form->IsModified());
+}
+
+// A FORM IS ASKED ONCE WHETHER IT CLOSES, IN THE WORK OF THE CLOSE (#880). Its handlers ran a second time as the tab was
+// taken down, with the client's frame being drawn: a question or an error window there waited for an answer the client
+// could not send, and its call never came back. The frame is a client's own, so what is closed here goes the road a
+// client's close goes: the form, its tab marked, the tab gone with the next frame (DrainPendingCloses).
+struct ClosingForms : FormRuntime {
+	// A question is answered as a client answers it: the frame is drawn first, and the tabs already closed go with it.
+	struct AnsweringFrame : ibClientFrameWorkspace {
+		using ibClientFrameWorkspace::ibClientFrameWorkspace;
+		int DoShowModalMessage(const ibString&, const ibString&, int) override {
+			++m_questions;
+			DrainPendingCloses();
+			return m_answer;
+		}
+		int m_questions = 0;
+		int m_answer = ibProtocol::ibRequest::ibMessage::ibStyle::No;
+	};
+	const short m_savedStyle = ibCompileCode::GetCodeStyle();
+	std::shared_ptr<ibClientSession> m_session;
+	std::unique_ptr<AnsweringFrame> m_frame;
+	std::unique_ptr<ibSessionScope> m_scope;
+	std::unique_ptr<ibMetaDataApplicationFile> m_application;
+	ibValueMetaObjectFormBase* m_creator = nullptr;
+
+	void SetUp() override {
+		FormRuntime::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		ibCompileCode::SetCodeStyle(CODE_CES);
+		m_session = std::make_shared<ibClientSession>(wxT("closing-forms"), ibSessionKind::Workspace);
+		m_frame = std::make_unique<AnsweringFrame>(
+			ibApplicationInstance::GetSessionRegistry()->MintUnlisted(m_session), nullptr);
+		m_scope = std::make_unique<ibSessionScope>(m_session.get());
+		m_application = std::make_unique<ibMetaDataApplicationFile>();
+		m_creator = dynamic_cast<ibValueMetaObjectFormBase*>(
+			m_application->CreateMetaObject(g_metaSharedFormCLSID, m_application->GetRootMetaObject(), false));
+		ASSERT_NE(m_creator, nullptr);
+		m_creator->SetModuleText(
+			wxT("var asked public; var closed public; var keep public; var chained public; var owner public;\n")
+			wxT("procedure beforeClose(cancel) { asked = asked + 1; cancel = keep; if (chained) { owner.Close(); } }\n")
+			wxT("procedure onClose() { closed = closed + 1; }\n")
+			wxT("var shown public; var shows public;\n")
+			wxT("procedure onOpen() { if (shows) { shown.Show(); } }\n"));
+	}
+	void TearDown() override {
+		if (m_frame != nullptr)
+			m_frame->CloseDocuments();
+		m_application.reset();
+		m_scope.reset();
+		m_frame.reset();
+		m_session.reset();
+		ibCompileCode::SetCodeStyle(m_savedStyle);
+		FormRuntime::TearDown();
+	}
+
+	// A form not shown yet; `owner` is the form it is opened from.
+	ibValuePtr<ibValueForm> Make(ibValueForm* owner = nullptr) {
+		ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, owner));
+		EXPECT_TRUE(form->InitializeFormModule());
+		Set(form, wxT("asked"), ibValue(0));
+		Set(form, wxT("closed"), ibValue(0));
+		Set(form, wxT("keep"), ibValue(false));
+		Set(form, wxT("chained"), ibValue(false));
+		Set(form, wxT("shows"), ibValue(false));
+		return form;
+	}
+	// …and shown in a tab of its own; opened from `owner`, it is that form's child and closes with it.
+	ibValuePtr<ibValueForm> Open(ibValueForm* owner = nullptr) {
+		const ibValuePtr<ibValueForm> form = Make(owner);
+		form->ShowForm();
+		EXPECT_NE(form->GetVisualDocument(), nullptr);
+		return form;
+	}
+	static void Set(ibValueForm* form, const ibString& name, const ibValue& value) {
+		EXPECT_TRUE(form->GetProcUnit()->SetPropVal(name, value));
+	}
+	static int Count(ibValueForm* form, const ibString& name) {
+		ibValue count;
+		EXPECT_TRUE(form->GetProcUnit()->GetPropVal(name, count));
+		return count.GetInteger();
+	}
+};
+
+TEST_F(ClosingForms, AFormsCloseRunsItsHandlersOnce) {
+	const ibValuePtr<ibValueForm> form = Open();
+	ASSERT_EQ(m_frame->TabCount(), 1u);
+
+	EXPECT_TRUE(form->CloseForm());
+	EXPECT_EQ(Count(form, wxT("asked")), 1);
+	EXPECT_EQ(Count(form, wxT("closed")), 1);
+
+	EXPECT_TRUE(form->CloseForm()) << "closed already, and waiting to go";
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u);
+	EXPECT_EQ(Count(form, wxT("asked")), 1) << "nothing is asked as the tab goes";
+	EXPECT_EQ(Count(form, wxT("closed")), 1);
+}
+
+TEST_F(ClosingForms, AFormThatRefusesStays) {
+	const ibValuePtr<ibValueForm> form = Open();
+	Set(form, wxT("keep"), ibValue(true));
+
+	EXPECT_FALSE(form->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 1u);
+	EXPECT_EQ(Count(form, wxT("asked")), 1);
+	EXPECT_EQ(Count(form, wxT("closed")), 0);
+}
+
+TEST_F(ClosingForms, AFormClosingWithItsOwnerIsAskedWithIt) {
+	const ibValuePtr<ibValueForm> owner = Open();
+	const ibValuePtr<ibValueForm> child = Open(owner);
+	ASSERT_EQ(m_frame->TabCount(), 2u);
+
+	Set(child, wxT("keep"), ibValue(true));
+	EXPECT_FALSE(owner->CloseForm()) << "the child keeps its owner open";
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 2u);
+	EXPECT_EQ(Count(owner, wxT("closed")), 0) << "onClose waits until all agreed";
+	EXPECT_EQ(Count(child, wxT("closed")), 0);
+
+	Set(child, wxT("keep"), ibValue(false));
+	EXPECT_TRUE(owner->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u);
+	EXPECT_EQ(Count(owner, wxT("asked")), 2) << "once a close";
+	EXPECT_EQ(Count(child, wxT("asked")), 2);
+	EXPECT_EQ(Count(owner, wxT("closed")), 1);
+	EXPECT_EQ(Count(child, wxT("closed")), 1);
+}
+
+// A form's handler closes the form it was opened from, which would close it too: neither is asked twice, and the owner
+// waits for the child, whose question is still unanswered, before it is taken down.
+TEST_F(ClosingForms, AFormsHandlerMayCloseItsOwner) {
+	const ibValuePtr<ibValueForm> owner = Open();
+	const ibValuePtr<ibValueForm> child = Open(owner);
+	Set(child, wxT("owner"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(owner))));
+	Set(child, wxT("chained"), ibValue(true));
+	child->GetVisualDocument()->Modify(true);
+
+	EXPECT_TRUE(child->CloseForm());
+	EXPECT_EQ(m_frame->m_questions, 1);
+	EXPECT_EQ(m_frame->TabCount(), 2u) << "nothing goes from under the handler";
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u);
+	EXPECT_EQ(Count(owner, wxT("asked")), 1);
+	EXPECT_EQ(Count(child, wxT("asked")), 1);
+	EXPECT_EQ(Count(owner, wxT("closed")), 1);
+	EXPECT_EQ(Count(child, wxT("closed")), 1);
+}
+
+// A form its owner shows from onOpen is the owner's child as any other: the owner had no document while its onOpen ran,
+// and the form stood on its own, left behind when the owner closed.
+TEST_F(ClosingForms, AFormShownFromItsOwnersOnOpenClosesWithIt) {
+	const ibValuePtr<ibValueForm> owner = Make();
+	const ibValuePtr<ibValueForm> child = Make(owner);
+	Set(owner, wxT("shown"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(child))));
+	Set(owner, wxT("shows"), ibValue(true));
+	owner->ShowForm();
+	ASSERT_NE(owner->GetVisualDocument(), nullptr);
+	ASSERT_NE(child->GetVisualDocument(), nullptr);
+	EXPECT_EQ(child->GetVisualDocument()->GetDocParent(), owner->GetVisualDocument());
+	ASSERT_EQ(m_frame->TabCount(), 2u);
+
+	EXPECT_TRUE(owner->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u);
+	EXPECT_EQ(Count(child, wxT("asked")), 1);
+	EXPECT_EQ(Count(child, wxT("closed")), 1);
+	Set(owner, wxT("shown"), ibValue());   // each holds the other
+}
+
+// Every tab is asked, though those closed before it go while it asks: walked by their places, the third was passed over.
+TEST_F(ClosingForms, CloseAllAsksEveryTabWhileTheClosedOnesGo) {
+	const ibValuePtr<ibValueForm> first = Open();
+	const ibValuePtr<ibValueForm> second = Open();
+	const ibValuePtr<ibValueForm> third = Open();
+	ASSERT_EQ(m_frame->TabCount(), 3u);
+	second->GetVisualDocument()->Modify(true);
+
+	EXPECT_TRUE(m_frame->CloseAll());
+	EXPECT_EQ(m_frame->m_questions, 1) << "what is unsaved is asked about once";
+	EXPECT_EQ(Count(third, wxT("asked")), 1);
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u);
+	EXPECT_EQ(m_frame->m_questions, 1) << "and not as the tabs go";
+}
+
+TEST_F(ClosingForms, CloseAllStopsAtTheTabThePersonKeeps) {
+	const ibValuePtr<ibValueForm> first = Open();
+	const ibValuePtr<ibValueForm> second = Open();
+	const ibValuePtr<ibValueForm> third = Open();
+	second->GetVisualDocument()->Modify(true);
+	m_frame->m_answer = ibProtocol::ibRequest::ibMessage::ibStyle::Cancel;
+
+	EXPECT_FALSE(m_frame->CloseAll());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 2u);
+	EXPECT_EQ(Count(second, wxT("closed")), 0);
+	EXPECT_EQ(Count(third, wxT("asked")), 0) << "the rest stay, unasked";
+	second->GetVisualDocument()->Modify(false);   // nothing left to ask as the frame goes
+}
+
+// The documents are asked down the whole tree, but for one that outlives its owner; the taking down asks none.
+TEST_F(ClosingForms, ADocumentIsAskedBeforeItGoesAndNotAsItGoes) {
+	struct AskedDocument : ibMetaDocument {
+		using ibMetaDocument::ibMetaDocument;
+		bool OnSaveModified() override { ++m_asked; return m_agrees; }
+		bool IsCloseOnOwnerClose() const override { return m_goesWithOwner; }
+		int  m_asked = 0;
+		bool m_agrees = true;
+		bool m_goesWithOwner = true;
+	};
+	AskedDocument owner;
+	AskedDocument child(&owner);
+	AskedDocument grandchild(&child);
+
+	grandchild.m_agrees = false;
+	EXPECT_FALSE(owner.CanClose());
+	EXPECT_EQ(grandchild.m_asked, 1);
+
+	child.m_goesWithOwner = false;
+	EXPECT_TRUE(owner.CanClose()) << "a document that stays has nothing to answer for";
+	EXPECT_EQ(child.m_asked, 1);
+
+	grandchild.Close();
+	EXPECT_EQ(grandchild.m_asked, 1);
 }
 
 // A SHEET THE MODULE COMPOSES FOR ITS PAPER WHILE IT IS ON SHOW: the box's State says the document's print parameters

@@ -23,6 +23,7 @@
 #include "docView.h"
 
 #include "core/fileSystem.h"   // ibPathOf — the file's name
+#include "core/scopeGuard.h"   // ibON_BLOCK_EXIT_SET
 
 #include <istream>
 #include <ostream>
@@ -92,21 +93,27 @@ ibDocument::~ibDocument()
     //DeleteAllViews();
 }
 
-bool ibDocument::CanClose()
+bool ibDocument::CanClose(bool force)
 {
-    if ( !OnSaveModified() )
+    // Closing while it is asked: its own handler closing it again, or closing
+    // the owner that would ask it, does not ask it a second time.
+    ibON_BLOCK_EXIT_SET(m_closing, m_closing);
+    m_closing = true;
+
+    if ( !force && !OnSaveModified() )
         return false;
 
-    // When the parent document closes, its children must be closed as well as
-    // they can't exist without the parent, so ask them too.
-
-    for ( auto& childDoc : m_childDocuments )
+    // The documents that close with this one are asked too, all the way down:
+    // one that stays leaves this one open. A child that outlives its owner
+    // (Close hands it to the manager) has nothing to answer for; nor has one
+    // gone while another was asking - the closed tabs go as the frame is drawn.
+    const std::list<ibDocument*> childDocs = m_childDocuments;
+    for ( ibDocument* const childDoc : childDocs )
     {
-        if ( !childDoc->OnSaveModified() )
-        {
-            // Leave the parent document opened if a child can't close.
+        if ( std::ranges::find(m_childDocuments, childDoc) == m_childDocuments.end() )
+            continue;
+        if ( childDoc->IsCloseOnOwnerClose() && !childDoc->IsClosing() && !childDoc->CanClose() )
             return false;
-        }
     }
 
     return true;
@@ -114,9 +121,11 @@ bool ibDocument::CanClose()
 
 bool ibDocument::Close()
 {
-    // First check if this document itself and all its children can be closed.
-    if ( !CanClose() )
-        return false;
+    // NOBODY IS ASKED HERE. A document is asked once, by whoever closes it, in
+    // the work of the close (CanClose: a tab's Close, the manager's
+    // CloseDocument); this is the taking down, which runs while the client's
+    // frame is drawn - a question there waits for an answer the client can only
+    // send after the drawing (#880).
 
     // Step-4 collapse: IsCloseOnOwnerClose-aware cascade lifted up from
     // ibMetaDocument. Children that opt out (IsCloseOnOwnerClose == false)
@@ -132,13 +141,9 @@ bool ibDocument::Close()
 
         if ( childDoc->IsCloseOnOwnerClose() )
         {
-            // This will call OnSaveModified() once again but it shouldn't do
-            // anything as the document was just saved or marked as not needing
-            // to be saved by the CanClose() check above.
             if ( !childDoc->Close() )
             {
-                ibFAIL_MSG( "Closing the child document unexpectedly failed "
-                            "after its OnSaveModified() returned true" );
+                ibFAIL_MSG( "Closing the child document unexpectedly failed" );
             }
 
             // Delete the child document by deleting all its views.
@@ -521,10 +526,11 @@ bool ibDocument::RemoveView(ibView *view)
 
 // Called after a view is added or removed.
 // The default implementation deletes the document if
-// there are no more views.
+// there are no more views - unasked, as Close: what was unsaved was asked about
+// before its views went.
 void ibDocument::OnChangedViewList()
 {
-    if ( m_documentViews.empty() && OnSaveModified() )
+    if ( m_documentViews.empty() )
         delete this;
 }
 
@@ -749,10 +755,9 @@ bool ibDocManager::CloseDocument(ibDocument* doc, bool force)
     // Note that by now the document is certain not to be modified any longer.
 
     // Implicitly deletes the document when
-    // the last view is deleted — unless a view REFUSES, and one does: a form editor whose
-    // module does not compile keeps its document open (ibFormDocument::OnCloseDocument ->
-    // SyntaxControl). That refusal is the point, so report it instead of asserting the
-    // document is gone; the caller — a tab's close, the session's close — has to stop too.
+    // the last view is deleted — unless a view REFUSES, and one does: a form composed into
+    // its parent goes only with it (ibFormVisualEditView::OnClose). That refusal is the point, so
+    // report it instead of asserting the document is gone; the caller has to stop too.
     if ( !doc->DeleteAllViews() )
         return false;
 

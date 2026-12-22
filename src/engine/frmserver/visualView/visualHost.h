@@ -140,6 +140,9 @@ public:
 
 	virtual bool IsCloseOnOwnerClose() const override;
 
+	// The gate of its close (ibDocument::CanClose): the form's beforeClose may refuse, then what is unsaved is asked about.
+	virtual bool OnSaveModified() override;
+
 	virtual bool IsModified() const override { return m_documentModified; }
 	virtual void Modify(bool modify) override;
 	virtual bool Save() override;

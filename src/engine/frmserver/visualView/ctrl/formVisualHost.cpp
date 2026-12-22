@@ -218,8 +218,7 @@ bool ibValueForm::CreateDocForm(ibDocument* docParent, bool createContext)
 		if (bCancel.GetBoolean())
 			return false;
 
-		if (!CallAsEvent(ibT("onOpen")))
-			return false;
+		CallAsEvent(ibT("onOpen"));
 	}
 
 	ibFormVisualDocument* visualCreatedDoc = createContext ?
@@ -281,23 +280,20 @@ void ibValueForm::RefreshDocForm()
 	}
 }
 
-bool ibValueForm::CloseDocForm()
+bool ibValueForm::CanCloseDocForm()
 {
-	ibFormVisualDocument* const visualDoc = GetVisualDocument();
-
-	if (visualDoc == nullptr)
-		return false;
-
-	if (!appData->StudioMode() && !visualDoc->IsVisualDemonstrationDoc()) {
-
-		ibValue bCancel = false;
+	ibValue bCancel = false;
+	const ibFormVisualDocument* const visualDoc = GetVisualDocument();
+	if (!appData->StudioMode() && visualDoc != nullptr && !visualDoc->IsVisualDemonstrationDoc()) {
 		CallAsEvent(ibT("beforeClose"), bCancel);
+	}
+	return !bCancel.GetBoolean();
+}
 
-		if (bCancel.GetBoolean())
-			return false;
-
+void ibValueForm::CloseDocForm()
+{
+	const ibFormVisualDocument* const visualDoc = GetVisualDocument();
+	if (!appData->StudioMode() && visualDoc != nullptr && !visualDoc->IsVisualDemonstrationDoc()) {
 		CallAsEvent(ibT("onClose"));
 	}
-
-	return true;
 }

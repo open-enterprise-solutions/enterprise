@@ -696,17 +696,13 @@ bool ibModuleTextDocument::OnSaveModified()
 {
 	// THE GATE OF A CLOSE (ibDocument::CanClose), asked by the tab's door in the close's work (ibClientChildFrame::Close).
 	// The desktop checked the module in OnCloseDocument, which here runs in the frame's drawing: a question there waits
-	// for an answer the drawing never sends — the client's close hung (2026-10-14). The drawing asks the gate again
-	// (ibDocument::Close) and is let through: the close was answered. The client's frame closing its documents is let
-	// through as well — nobody is there to answer.
+	// for an answer the drawing never sends — the client's close hung (2026-10-14). The client's frame closing its
+	// documents is let through — nobody is there to answer.
 	const ibClientFrame* const frame = ibClientFrame::GetFrame();
-	if (frame == nullptr || frame->IsClosingWindow() || m_closeAllowed)
+	if (frame == nullptr || frame->IsClosingWindow())
 		return true;
 
-	if (!CanSave())
-		return false;
-	m_closeAllowed = true;
-	return ibMetaDocument::OnSaveModified();
+	return CanSave() && ibMetaDocument::OnSaveModified();
 }
 
 bool ibModuleTextDocument::CanSave() const

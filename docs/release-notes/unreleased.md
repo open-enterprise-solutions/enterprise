@@ -1929,6 +1929,17 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
   report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
   the line.
+- **A form is asked once whether it closes.** `BeforeClose` and `OnClose` ran a second time as the form's tab was taken
+  down, and a question or an error there hung the client: its call was never answered. Both now run once, before the
+  form goes. The forms that close with their owner are asked together with it, and one that sets `Cancel` keeps the
+  owner open; `OnClose` runs when all have agreed. A form whose changes could not be written stays open. A form on the
+  home page does not close, so *Write and close* no longer runs either handler there.
+- **A form opened in its owner's `OnOpen` closes with the owner.** It was left open when the owner closed: the owner
+  becomes one of the client's documents only after its `OnOpen` has run, so the form opened there had none to belong to.
+  The owner now takes it as its own when it opens.
+- **A file closed over MCP is closed for the next call.** `external_data_tool_open` right after
+  `external_data_tool_close` answered that the file was open already, and its tab then went; a second close said it had
+  closed it again. Reports the same.
 - **A password field shows an asterisk for each character typed.** It showed eight whatever the length, a moment after
   the typing stopped: an empty field looked filled in, and the asterisks jumped. Its selection is drawn now too.
 - **An enumeration's member is found by its name before the application is applied.** A member added in the studio

@@ -252,7 +252,13 @@ public:
     // A child took the focus — a composite learns which child its GetValueForm answers with. Nothing for any other.
     virtual void SetActiveChild(ibDocument* /*child*/) {}
 
-    bool CanClose();
+    // May it close, and what closes with it — each asked by its own gate (OnSaveModified). Asked once, in the work of
+    // the close, before anything goes; Close and the views going ask nobody. Forced — this one is not asked, what closes
+    // with it is.
+    bool CanClose(bool force = false);
+
+    // Closing: asked about it now, or agreed and waiting to go. Whoever closes it again has nothing left to ask.
+    bool IsClosing() const { return m_closing; }
 
     // OES-side adaptations lifted from ibMetaDocument (step-4 collapse).
 
@@ -291,7 +297,10 @@ protected:
     ibDocument*           m_documentParent;
     ibCommandProcessor*   m_commandProcessor;
     bool                  m_savedYet;
+    bool                  m_closing = false;   // IsClosing: raised by CanClose while it asks, by the frame for good
     ibPictureDescription  m_docIcon;
+
+    friend class ibClientFrame;   // its tab marked, the document is closing (MarkTabForClose)
 
     virtual bool DoSaveDocument(const ibString& file);
     virtual bool DoOpenDocument(const ibString& file);
@@ -669,11 +678,10 @@ public:
     // client to tell and answers false; a tab overrides it.
     virtual bool Show(bool /*show*/ = true) { return false; }
 
-    // Closing the frame closes the view it shows, once the call that asked has
-    // unwound. True when the frame took the close over (a client tab defers it
-    // to the end of the request); false when it cannot, and the caller closes
-    // the view itself.
-    virtual bool Close() { return false; }
+    // THE ONE DOOR OF A CLOSE: the document is asked (ibDocument::CanClose) and
+    // the view it shows goes once the call that asked has unwound. False when it
+    // stays open. The base is no client's tab and closes nothing.
+    virtual bool Close(bool /*force*/ = false) { return false; }
 
     // The client whose tab it is. The base is no client's tab and answers
     // none; a tab overrides it.
@@ -769,10 +777,6 @@ public:
 
 	ibMetaDocument(ibMetaDocument* docParent = nullptr);
 	virtual ~ibMetaDocument() = default;
-
-	// metadata docs don't track wxDocument-style "modified" — they delegate
-	// to ibMetaData::Modify. Skip OnSaveModified-gated delete-on-empty.
-	virtual void OnChangedViewList() override { if (m_documentViews.empty()) delete this; }
 
 	// OnCreate pipeline (DoCreateView -> child-frame -> view->OnCreate) lives on
 	// ibDocument now; the DoCreateView default there pulls the view class from the
