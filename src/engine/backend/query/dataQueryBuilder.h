@@ -621,6 +621,9 @@ struct ibQueryNode
 	// --- Source (leaf) ---------------------------------------------------
 	std::shared_ptr<const ibBackendQueryable> m_queryable;   // the source this leaf reads
 	ibString                                  m_alias;       // disambiguator (the column prefix)
+	// What the source is read under BEFORE any join — its reader's rights, where an outer join may fill it with NULLs
+	// (ibDataQueryBuilder::Restrict). Null: nothing here; what restricts the others is the WHERE's.
+	ibQueryPredicatePtr                       m_restriction;
 
 	// --- Join (horizontal): m_left ⋈ m_right ----------------------------
 	std::shared_ptr<ibQueryNode> m_left;
@@ -1248,6 +1251,16 @@ public:
 	// them all, not just GetPrimarySource(). Fills `sources` (cleared first) and returns
 	// whether any were found. (walks the ibQueryNode tree)
 	bool GetSources(std::vector<std::shared_ptr<const ibBackendQueryable>>& sources) const;
+
+	// ⭐ A SOURCE'S RIGHTS ARE ITS OWN, NOT THE RESULT'S. Laid in the WHERE, the restriction of the joined side of a LEFT
+	// JOIN is asked of the row the join made: a company none of whose warehouses its reader may see has NULLs there,
+	// meets no condition, and went from the answer with the warehouses. So a source an outer join may fill (IsNullable)
+	// is restricted where it is read, before the join; any other in the WHERE, as it was.
+	bool IsNullable(const std::shared_ptr<const ibBackendQueryable>& source) const;
+	ibDataQueryBuilder& Restrict(const std::shared_ptr<const ibBackendQueryable>& source, const ibQueryPredicatePtr& condition);
+	// …and one its reader has no right to, in a read AS ALLOWED: no row of it, and the rows it was joined to stay. False —
+	// the refusal is the whole read's: it is not read so, or no outer join fills the source.
+	bool LeaveEmpty(const std::shared_ptr<const ibBackendQueryable>& source);
 
 	// The accumulated WHERE as ONE predicate tree — the .Where(col,op,val) conditions AND-folded with
 	// the .Where(tree) predicate (null = no WHERE). Lets a policy OR several roles' restrictions.

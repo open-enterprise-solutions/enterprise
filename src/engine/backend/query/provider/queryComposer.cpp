@@ -1217,7 +1217,8 @@ ibQueryRamTable MaterialiseLeafToRam(const std::shared_ptr<const ibBackendQuerya
                                      const std::vector<ibQueryCondition>& conds,
                                      const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cols,
                                      const std::vector<ibValue>* keys = nullptr,
-                                     const std::vector<ibNamedQuery>& declared = {})
+                                     const std::vector<ibNamedQuery>& declared = {},
+                                     const ibQueryPredicatePtr& restriction = nullptr)
 {
 	ibQueryRamTable t;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : cols)
@@ -1247,6 +1248,8 @@ ibQueryRamTable MaterialiseLeafToRam(const std::shared_ptr<const ibBackendQuerya
 		rc.m_col = readCol(c.m_col);
 		q.Where(rc);   // VERBATIM but for the column — rebuilding from (col, op, value) drops m_values / m_path / m_expr
 	}
+	if (restriction)   // the leaf's own (ibQueryNode::m_restriction)
+		q.Where(PredicateOver(restriction, readCol));
 	// ⭐ …AND ONLY THE ROWS ASKED FOR, WHERE THE CALLER KNOWS THEM: a walk reads its target for the references its
 	// rows hold — a read by keys that names its columns, which projects those and no others (the batch that says
 	// what references are reads the same way, ibValueReferenceDataObject::ReadBatch; the provider carries a long
@@ -1624,6 +1627,9 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 	std::vector<bool> read(sources.size(), false);
 	for (const size_t s : order) {
 		const std::shared_ptr<const ibBackendQueryable>& source = sources[s];
+		const auto leaf = std::find_if(nodes.begin(), nodes.end(),
+			[&source](const std::shared_ptr<ibQueryNode>& node) { return node->m_queryable == source; });
+		const ibQueryPredicatePtr restriction = leaf != nodes.end() ? (*leaf)->m_restriction : nullptr;
 		for (const ibJoinKeys& join : joins) {
 			const bool byLeft  = join.m_right == s && read[join.m_left];
 			const bool byRight = join.m_inner && join.m_left == s && read[join.m_right];
@@ -1637,7 +1643,9 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 				own[s].push_back(std::move(in));
 		}
 		read[s] = true;
-		if (source->GetProvider().IsComputedInRam()) {
+		// A computed source with a restriction of its own is read as a leaf: the read asks the restriction of its rows,
+		// a walk in it included.
+		if (source->GetProvider().IsComputedInRam() && !restriction) {
 			rows[s] = source->ComputeRows(own[s]);
 			// …a plain one on a field its rows do not hold is answered by the computing, if at all: the copy has no such
 			// field to filter by, and its missing cell, read as NULL, would drop every row.
@@ -1661,7 +1669,7 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		for (const std::shared_ptr<const ibBackendQueryColumn>& key : source->GetPrimaryKeyColumns())
 			if (key != nullptr && std::find(cols.begin(), cols.end(), key) == cols.end())
 				cols.push_back(key);
-		rows[s] = MaterialiseLeafToRam(source, from, own[s], cols, nullptr, spec.m_with);
+		rows[s] = MaterialiseLeafToRam(source, from, own[s], cols, nullptr, spec.m_with, restriction);
 	}
 	// …and the statement over the copies declares nothing: what it reads is the copies, and each declaration went with the
 	// read of the leaf it named (above).
@@ -1796,6 +1804,7 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		if (node->m_kind == ibQueryNode::Kind::Source) {
 			const size_t s = static_cast<size_t>(std::find(sources.begin(), sources.end(), node->m_queryable) - sources.begin());
 			out->m_queryable = s < copyOf.size() ? copyOf[s] : node->m_queryable;
+			out->m_restriction = nullptr;   // the copy holds the rows that met it
 			return out;
 		}
 		out->m_left  = overCopies(node->m_left);

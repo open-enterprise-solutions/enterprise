@@ -197,6 +197,7 @@ add_executable(oes_tests
     test_calcSchedule.cpp
     test_calcViews.cpp
     test_calcBaseReading.cpp
+    test_rightsUnderJoin.cpp
     test_materializeCutRead.cpp
     test_accumulationRegisterSurface.cpp
     test_uniqueKey.cpp

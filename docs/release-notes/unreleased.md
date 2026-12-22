@@ -2006,6 +2006,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   answers for, not the ones it added up, so a base held to no dimension showed a restricted user the sum of everybody's.
   It asks for the `Read` right on the base register as well; without it the query is refused, and under
   `SELECT ALLOWED` the base is zero. `GetBase` in a script counts every record, as before.
+- **A table joined to itself is restricted in both readings.** `Catalog.Warehouses AS A JOIN Catalog.Warehouses AS B`
+  applied the role to `A` alone, and `B` showed the rows it keeps out.
+- **A LEFT JOIN keeps its rows when a role restricts the joined table.** The restriction was asked of the joined row, so a
+  company none of whose warehouses the user may see disappeared with them; it is asked of the joined table now. Under
+  `SELECT ALLOWED` a joined table the user has no right to is empty, where it emptied the whole answer.
 - **A role may restrict a calculation register's tables through a reference.** With a condition such as
   `s.Employee.Company == company` the role was refused `ActualActionPeriod`, `ScheduleData` and `Base<Register>` whole.
 - **The base's sections are filled.** `EmployeeSection` and its like came back empty, and grouping by one could end in

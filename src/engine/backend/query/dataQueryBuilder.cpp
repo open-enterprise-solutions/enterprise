@@ -18,6 +18,7 @@
 #include "queryProfiler.h"                                           // ibQueryProfiler — what goes through the door is told to a measurement
 #include "backend/session/session.h"                                 // ibSession::Current()->Holder()
 #include "backend/backend_exception.h"                               // ibBackendAccessException
+#include <algorithm>                                                 // std::any_of — a union's branches
 #include "backend/query/queryException.h"                             // ibBackendQueryException — the row to rewrite is not there
 
 // NOTE: this TU intentionally includes NO L2 (databaseQueryBuilder.h) and NO
@@ -249,6 +250,64 @@ bool ibDataQueryBuilder::GetSources(std::vector<std::shared_ptr<const ibBackendQ
 	else if (m_spec.m_queryable != nullptr)
 		sources.push_back(m_spec.m_queryable);   // single-source builder set via ctor, no tree yet
 	return !sources.empty();
+}
+
+// Whether an outer join above `source` may fill it with NULLs; `filled` — one above the node already does.
+static bool FillsSource(const std::shared_ptr<ibQueryNode>& node, const std::shared_ptr<const ibBackendQueryable>& source, bool filled)
+{
+	if (node == nullptr)
+		return false;
+	if (node->m_kind == ibQueryNode::Kind::Source)
+		return filled && node->m_queryable == source;
+	if (node->m_kind == ibQueryNode::Kind::Join) {
+		const bool full = node->m_joinKind == ibQueryJoinKind::Full;
+		return FillsSource(node->m_left,  source, filled || full || node->m_joinKind == ibQueryJoinKind::Right)
+		    || FillsSource(node->m_right, source, filled || full || node->m_joinKind == ibQueryJoinKind::Left);
+	}
+	return std::any_of(node->m_parts.begin(), node->m_parts.end(),
+		[&](const std::shared_ptr<ibQueryNode>& part) { return FillsSource(part, source, filled); });
+}
+
+// The tree with `source` read under `condition` — the nodes on the way to it made anew: a builder copied to be guarded
+// shares its tree with the one it was copied from.
+static std::shared_ptr<ibQueryNode> WithRestriction(const std::shared_ptr<ibQueryNode>& node,
+	const std::shared_ptr<const ibBackendQueryable>& source, const ibQueryPredicatePtr& condition)
+{
+	if (node == nullptr || (node->m_kind == ibQueryNode::Kind::Source && node->m_queryable != source))
+		return node;
+	auto out = std::make_shared<ibQueryNode>(*node);
+	if (node->m_kind == ibQueryNode::Kind::Source) {
+		out->m_restriction = node->m_restriction
+			? ibQueryPredicate::Compose(ibQueryPredicateKind::And, node->m_restriction, condition) : condition;
+		return out;
+	}
+	out->m_left  = WithRestriction(node->m_left,  source, condition);
+	out->m_right = WithRestriction(node->m_right, source, condition);
+	for (std::shared_ptr<ibQueryNode>& part : out->m_parts)
+		part = WithRestriction(part, source, condition);
+	return out;
+}
+
+bool ibDataQueryBuilder::IsNullable(const std::shared_ptr<const ibBackendQueryable>& source) const
+{
+	return FillsSource(m_spec.m_root, source, /*filled*/ false);
+}
+
+ibDataQueryBuilder& ibDataQueryBuilder::Restrict(const std::shared_ptr<const ibBackendQueryable>& source, const ibQueryPredicatePtr& condition)
+{
+	if (condition == nullptr)
+		return *this;
+	if (!IsNullable(source))
+		return Where(condition);
+	m_spec.m_root = WithRestriction(m_spec.m_root, source, condition);
+	return *this;
+}
+
+bool ibDataQueryBuilder::LeaveEmpty(const std::shared_ptr<const ibBackendQueryable>& source)
+{
+	const ibQueryPredicatePtr none = m_allowed && IsNullable(source) ? NoRowOf(source) : nullptr;
+	Restrict(source, none);
+	return none != nullptr;
 }
 
 ibQueryPredicatePtr ibDataQueryBuilder::GetWherePredicate() const

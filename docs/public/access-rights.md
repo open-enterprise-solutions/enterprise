@@ -28,7 +28,8 @@ show why.
 - **Nested queries and `UNION` branches read under the same rights.** A query inside another, the source
   of every composed report, and each branch of a `UNION` is asked for its right and filtered by the roles.
   With `ALLOWED`, a branch the user may not read is empty and the others are read; said once, `ALLOWED`
-  covers every query nested in the one that says it, `IN (SELECT …)` included. A journal of documents
+  covers every query nested in the one that says it, `IN (SELECT …)` included. A closed table an outer join
+  fills is empty too, and the rows it is joined to stay; joined any other way, it empties the answer. A journal of documents
   reads its documents this way and has a `Read` right of its own.
 - **A register's readings are the register's.** `Balance`, `Turnovers`, `BalanceAndTurnovers`, a slice, an
   accounting register's totals, a calculation register's base: each is read under its register's `Read` right

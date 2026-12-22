@@ -1417,8 +1417,17 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 		// aggregate over its totals view, parameterised by a date that no view can hold. Asking
 		// keeps the join in SQL; assuming a table name would force the whole thing into RAM first.
 		// One door for both: a reading under an alias is asked as one without it is (#832).
-		return SourceRelationOf(node->m_queryable, node->m_queryable->GetQueryTableName(),
+		const ibQueryRelPtr source = SourceRelationOf(node->m_queryable, node->m_queryable->GetQueryTableName(),
 			node->m_queryable->GetQueryTableAlias());
+		// …and one with a restriction of its own as the rows that meet it, under the same name (ibQueryNode::m_restriction).
+		if (!node->m_restriction)
+			return source;
+		const ibString qual = ColocatedQualOf(node->m_queryable);
+		const ibQueryExprPtr where = ibDbTableProvider::BuildPredicateIR(node->m_queryable, node->m_restriction, qual);
+		if (where == nullptr)
+			ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+				_("a restriction of access names a field no source of the reading has"));
+		return ibSubquery(ibFilter(source, where), qual);
 	}
 
 	ibQueryRelPtr left  = BuildColocatedFrom(node->m_left,  leaves);

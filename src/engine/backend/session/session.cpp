@@ -135,32 +135,33 @@ private:
 
 
 
-	// May every table this query touches be touched this way? The right itself answers — the
-	// metaobject predicate already folds in full access and the roles behind it — and the first one
-	// that refuses ends the walk: the query is not going to run either way.
+	// The tables of this query that may not be touched this way. The right itself answers — the
+	// metaobject predicate already folds in full access and the roles behind it.
 	//
 	// Not cached. It is a hot path and the answer is a session constant, so caching is tempting, but
 	// nothing here has been measured yet and a cache brings a staleness question with it. The place
 	// to put one is exactly here, when there is a number saying it is needed.
 	// A source no metaobject stands behind (the registration journal) answers for itself — and only ever for
 	// reading, which is all that is done to it whatever the operation.
-	bool TablesAllowed(const ibDataQueryBuilder& query, RightPredicate right) const
+	std::vector<std::shared_ptr<const ibBackendQueryable>> RefusedTables(const ibDataQueryBuilder& query, RightPredicate right) const
 	{
-		bool allowed = true;
+		std::vector<std::shared_ptr<const ibBackendQueryable>> refused;
 		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>& source, const ibValueMetaObjectGenericData* srcMeta) {
-			if (srcMeta != nullptr ? (srcMeta->*right)() : source->CanRead())
-				return true;
-			allowed = false;
-			return false;                                 // the first table that refuses ends the walk
+			if (srcMeta != nullptr ? !(srcMeta->*right)() : !source->CanRead())
+				refused.push_back(source);
+			return true;
 		});
-		return allowed;
+		return refused;
 	}
 
 	// THE UNWINDER — the one procedure that turns a query into the tables it actually touches, and
 	// the only walk in this class. Both sides of every Join, every branch of every Union (that is
-	// what GetSources does), each visited ONCE even when joined twice under two aliases, and each
-	// handed over as what carries its RIGHTS. A source with nothing behind it — temp, computed, subquery,
-	// the registration journal — is handed over too, with NO metaobject: it answers for itself (CanRead,
+	// what GetSources does), each handed over as what carries its RIGHTS. A table joined to itself is two
+	// readings and is visited twice: the second has columns of its own (ibAliasQueryable), and a restriction
+	// laid on the first says nothing of them - visited once, `Warehouses AS A JOIN Warehouses AS B` showed
+	// through B every warehouse the role keeps out (2026-12-22).
+	//
+	// A source with nothing behind it — temp, computed, subquery, the registration journal — is handed over too, with NO metaobject: it answers for itself (CanRead,
 	// the table stage — a register's reading as its register), and the row filter asks it only when its
 	// rows are of a type (GetClassType — a reading's are its register's). Each such source is its own (no
 	// table id to tell two of them apart by).
@@ -175,18 +176,13 @@ private:
 	{
 		std::vector<std::shared_ptr<const ibBackendQueryable>> sources;
 		query.GetSources(sources);
-		std::vector<ibQueryId> seen;
+		std::vector<std::shared_ptr<const ibBackendQueryable>> seen;
 		for (const std::shared_ptr<const ibBackendQueryable>& source : sources) {
-			if (source == nullptr)
+			if (source == nullptr || std::find(seen.begin(), seen.end(), source) != seen.end())
 				continue;
+			seen.push_back(source);
 			// The metaobject behind it — the source holds it; a temp / computed / subquery one has none.
 			const ibValueMetaObjectGenericData* srcMeta = source->GetSourceMetaObject();
-			if (srcMeta != nullptr) {
-				const ibQueryId tableId = source->GetQueryTableId();
-				if (std::find(seen.begin(), seen.end(), tableId) != seen.end())
-					continue;
-				seen.push_back(tableId);
-			}
 			if (!visit(source, srcMeta))
 				return;
 		}
@@ -235,8 +231,12 @@ private:
 	// have a flag cleared on a table.
 	bool Gate(ibDataQueryBuilder& query, RightPredicate right, const ibString& operation) const
 	{
-		if (!TablesAllowed(query, right))
-			return false;                                 // refused on a table — the filter never runs
+		// …unless the query is read AS ALLOWED and the table is the side an outer join fills: that one is read for no
+		// row, and what it was joined to is read (LeaveEmpty).
+		const std::vector<std::shared_ptr<const ibBackendQueryable>> refused = RefusedTables(query, right);
+		for (const std::shared_ptr<const ibBackendQueryable>& source : refused)
+			if (!query.LeaveEmpty(source))
+				return false;                             // refused on a table — the filter never runs
 
 		// Whether anything restricts at all is a property of the RUN, not of a table (Studio / no
 		// restricting role / full access), so it is settled once, outside the walk.
@@ -251,7 +251,8 @@ private:
 		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>& source, const ibValueMetaObjectGenericData* srcMeta) {
 			// A role restricts rows of a type — a metaobject's, a register's reading's; nothing else has any. And a
 			// reading that took the restriction inside its fold holds the allowed rows already.
-			if ((srcMeta != nullptr || source->GetClassType() != 0) && !source->IsRestricted())
+			if ((srcMeta != nullptr || source->GetClassType() != 0) && !source->IsRestricted()
+			    && std::find(refused.begin(), refused.end(), source) == refused.end())
 				ApplyToSource(query, source, operation);
 			return true;
 		});
@@ -339,8 +340,9 @@ private:
 				: RoleOutcome::Failed;         // ran but did not grant (swallowed / forgot / Allowed=False) -> deny
 		};
 
-		if (procs.size() == 1) {
-			// ONE restricting role — folds straight into the query (real source: pages + pushes down).
+		if (procs.size() == 1 && !query.IsNullable(source)) {
+			// ONE restricting role — folds straight into the query (real source: pages + pushes down). A source an outer
+			// join fills goes the road below: its restriction is wanted apart, to be asked before the join (Restrict).
 			// The same for both composition modes: a lone union role IS the whole permission, and a lone
 			// intersection role is a plain AND, which is what folding into the query already means.
 			switch (runRole(procs.front().m_proc, query)) {
@@ -471,12 +473,12 @@ private:
 				_("%s on '%s' was refused by every role's access policy"), operation, sourceName));
 
 		if (verdict.m_union)
-			query.Where(verdict.m_union);                 // (role1 WHERE) OR (role2 WHERE) OR …
+			query.Restrict(source, verdict.m_union);      // (role1 WHERE) OR (role2 WHERE) OR …
 
-		// Where() AND-folds, so each restricting role narrows whatever survived the union half and
+		// Restrict() AND-folds, so each restricting role narrows whatever survived the union half and
 		// whatever the ones before it left.
 		for (const ibQueryPredicatePtr& pred : verdict.m_intersection)
-			query.Where(pred);
+			query.Restrict(source, pred);
 	}
 
 	ibSession*        m_session;
