@@ -6265,8 +6265,11 @@ ibQueryPredicatePtr ibQueryLowering::LowerLambdaPredicate(const std::shared_ptr<
 		return nullptr;
 	const std::vector<ibSourceBinding> sources{ { ibEmptyString, source } };
 	try {
-		// Dot-walk leaves ride only on a single source the base's statement reads (same gate as text).
-		return BuildWherePredicate(sources, expr, captured, /*allowDotWalk*/ source->GetProvider().CanJoinOn(nullptr /* the base's statement */));
+		// One source, so a walk is a filter's as the text's WHERE has it (allowWhereDotWalk): over a table the statement
+		// joins it, over a source computed in memory its target is copied beside the rows (OverMemorySpace). Refused
+		// there, a role narrowing by `x.Employee.Company` was a role that failed, and closed the calculation register's
+		// tables whole to whom it only narrowed.
+		return BuildWherePredicate(sources, expr, captured, /*allowDotWalk*/ true);
 	}
 	catch (...) {
 		return nullptr;   // resolution / subset failure -> the fold bails to RAM

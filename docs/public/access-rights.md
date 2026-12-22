@@ -34,7 +34,8 @@ show why.
   accounting register's totals, a calculation register's base: each is read under its register's `Read` right
   and its register's row restriction. The restriction stands inside the reading, before anything is summed: a balance
   by item leaves out the warehouses the role keeps out, though the query names no warehouse. One that names a figure of
-  the reading (`QuantityBalance > 0`) is laid over the finished rows, kept apart by every dimension.
+  the reading (`QuantityBalance > 0`) is laid over the finished rows, kept apart by every dimension. A calculation
+  register's base adds up only the base records its reader may read; `GetBase` in a script adds up every one.
 - **A read made for a user is that user's.** A list's next page, a report composed over MCP - read on a
   connection of their own - carry the rights and restrictions of the user they are read for.
 

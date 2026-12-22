@@ -23,6 +23,7 @@
 #include "backend/query/queryRamTable.h"                             // the base: the table GetBase answers, filled fast
 #include "backend/query/tempColumn.h"                                // ibTempColumn — the columns a reading adds to a record's own
 #include "backend/metaData.h"                                        // the schedule data: the schedule register, by its id
+#include "backend/backend_exception.h"                               // ibBackendAccessException — a base register its reader may not read
 
 #include <algorithm>
 #include <map>
@@ -862,6 +863,16 @@ ibCalcBaseRecord ibCalcBaseRecordOf(const ibValueMetaObjectCalculationRegister* 
 
 namespace {
 
+// A condition on a record's own columns, as the WHERE of a read of the records under `alias` — NOT and OR and a walk
+// included. A column that is none of the record's (a sum, a section) is refused.
+ibQueryExprPtr ibCalcConditionOn(const ibValueMetaObjectCalculationRegister* reg, const ibQueryPredicatePtr& condition, const ibString& alias)
+{
+	return ibDbTableProvider::BuildPredicateIR(reg->GetQueryable(),
+		ibRegConditionOn(reg->GetQueryable(), condition,
+			[reg](const std::shared_ptr<const ibBackendQueryColumn>& column) { return reg->FindAnyAttributeObjectByFilter(column->GetColumnId()) != nullptr; }),
+		alias);
+}
+
 // ⭐ EACH SIDE READ ONCE, MATCHED HERE. The records asking come in hand (a record's GetBase: the one being written;
 // the manager's: the recorder's, read by it); the base registers' records are read once for the span of their base
 // periods — narrowed by every paired dimension the records agree on, so one record reads one employee — and meet
@@ -872,8 +883,10 @@ namespace {
 // Said a row at a time — the record's place among `records`, its section values, a sum a figure each: one row a
 // record, or a record and a section, in the records' order. GetBase lays the rows out as a value table (below), the
 // Base table as its own rows (ibCalcBaseQueryable::ComputeRows).
+//
+// `allowed` — the condition a base record is summed under, on the base register's columns; null — every one.
 void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCalcBaseAsked& asked,
-	const std::vector<ibCalcBaseRecord>& records,
+	const std::vector<ibCalcBaseRecord>& records, const ibQueryPredicatePtr& allowed,
 	const std::function<void(size_t record, const std::vector<ibValue>& sections, const std::vector<ibNumber>& figures)>& row)
 {
 	// What each record gathers: its breakdowns (the section values, in the order first met) and a sum a figure each.
@@ -1027,7 +1040,7 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 				const ibCalcViewSpec spec = ibCalcViewSpecOf(base);
 				const ibMetaData* baseMetaData = base->GetMetaData();
 				const ibString startField = spec.m_start, endField = spec.m_end;
-				const ibCalcNarrowing narrowing = [&fixed, baseMetaData, startField, endField, windowFrom, windowTo](const ibString& at, bool subject) {
+				const ibCalcNarrowing narrowing = [&fixed, &allowed, base, baseMetaData, startField, endField, windowFrom, windowTo](const ibString& at, bool subject) {
 					ibQueryExprPtr all;
 					const auto also = [&all](const ibQueryExprPtr& term) {
 						if (term)
@@ -1038,6 +1051,8 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 					if (subject) {
 						also(ibBinOp(ibQueryBinOp::Le, ibCol(at, startField), ibConst(ibValue(windowTo))));
 						also(ibBinOp(ibQueryBinOp::Ge, ibCol(at, endField), ibConst(ibValue(windowFrom))));
+						if (allowed)   // the records summed; what displaced their days is a fact, whoever asks
+							also(ibCalcConditionOn(base, allowed, at));
 					}
 					return all;
 				};
@@ -1063,6 +1078,8 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 				q.Where(ibBinOp(ibQueryBinOp::Ne, ibCol(alias, ibRegValueField(base->GetRegisterActive())), ibConst(ibValue(0))));
 				for (const auto& one : fixed)
 					q.Where(ibRegCompositeIR(one.first, base->GetMetaData(), one.second, ibQueryBinOp::Eq, alias));
+				if (allowed)
+					q.Where(ibCalcConditionOn(base, allowed, alias));
 			}
 			q.Project(proj);
 
@@ -1158,7 +1175,7 @@ ibValue ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ib
 			section.second->GetSynonym());
 	}
 
-	ibCalcReadBase(reg, asked, records, [&](size_t record, const std::vector<ibValue>& sections, const std::vector<ibNumber>& figures) {
+	ibCalcReadBase(reg, asked, records, /*allowed*/ nullptr, [&](size_t record, const std::vector<ibValue>& sections, const std::vector<ibNumber>& figures) {
 		const long at = table.AppendRow();
 		table.SetCell(at, lineColumn, records[record].m_line);
 		for (size_t c = 0; c < figures.size(); ++c)
@@ -1190,10 +1207,7 @@ std::vector<std::vector<ibValue>> ibCalcReadRecords(const ibValueMetaObjectCalcu
 	if (narrowing)
 		also(narrowing(r, true));
 	if (condition)
-		also(ibDbTableProvider::BuildPredicateIR(reg->GetQueryable(),
-			ibRegConditionOn(reg->GetQueryable(), condition,
-				[reg](const std::shared_ptr<const ibBackendQueryColumn>& column) { return reg->FindAnyAttributeObjectByFilter(column->GetColumnId()) != nullptr; }),
-			r));
+		also(ibCalcConditionOn(reg, condition, r));
 
 	std::vector<ibQueryProjItem> proj;
 	std::set<ibString> projected;
@@ -1381,7 +1395,8 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectCalculationRegister::
 		}
 		for (const ibValueMetaObjectAttributeBase* field : sections)
 			columns.push_back(ibRegAttributeColumn(field, field->GetName() + ibCalcBaseSectionName,
-				ibRegColumnCaptionOf(field->GetSynonym(), _("Section")), ibRegDerivedColumnId(field->GetColumnId(), ibCalcBaseColumn_Section)));
+				ibRegColumnCaptionOf(field->GetSynonym(), _("Section")), ibRegDerivedColumnId(field->GetColumnId(), ibCalcBaseColumn_Section),
+				field->GetPhysicalName() + ibT("_") + ibCalcBaseSectionName));   // a register taking its base from itself has the field already
 	});
 }
 
@@ -1438,8 +1453,18 @@ ibQueryRamTable ibCalcBaseQueryable::ComputeRows(const std::vector<ibQueryCondit
 	// record's own columns, and set cell by cell each went in ahead of them.
 	std::vector<ibQueryId> ids;
 	std::vector<ibValue> cells;
+	// ⭐ A SUM OF THE RECORDS ITS READER MAY READ. The asking records are narrowed by the reader's rights as any table's
+	// rows are, outside; what a figure is summed of stands in no row there, and a base held to no dimension gave a clerk
+	// of one company the wages of both. The WHERE is the builder's, over the base register's own records.
+	ibQueryPredicatePtr allowed;
+	{
+		ibDataQueryBuilder scope;
+		scope.From(m_base->GetQueryable());
+		if (!scope.BuildReadPredicate(allowed))
+			ibBackendAccessException::Error(_("reading"));
+	}
 	readBase.Resume();
-	ibCalcReadBase(m_reg, m_asked, asking, [&](size_t i, const std::vector<ibValue>& sections, const std::vector<ibNumber>& figures) {
+	ibCalcReadBase(m_reg, m_asked, asking, allowed, [&](size_t i, const std::vector<ibValue>& sections, const std::vector<ibNumber>& figures) {
 		ids.clear();
 		cells.clear();
 		for (size_t a = 0; a < record.size(); ++a) {
@@ -1762,10 +1787,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 			if (const ibQueryExprPtr narrowed = by(alias, true))
 				where = ibBinOp(ibQueryBinOp::And, where, narrowed);
 		if (m_condition)
-			if (const ibQueryExprPtr exact = ibDbTableProvider::BuildPredicateIR(m_reg->GetQueryable(),
-					ibRegConditionOn(m_reg->GetQueryable(), m_condition,
-						[this](const std::shared_ptr<const ibBackendQueryColumn>& column) { return m_reg->FindAnyAttributeObjectByFilter(column->GetColumnId()) != nullptr; }),
-					alias))
+			if (const ibQueryExprPtr exact = ibCalcConditionOn(m_reg, m_condition, alias))
 				where = ibBinOp(ibQueryBinOp::And, where, exact);
 		return where;
 	};

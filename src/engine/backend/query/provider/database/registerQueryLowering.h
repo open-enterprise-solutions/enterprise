@@ -1704,9 +1704,12 @@ private:
 // `columnId` — for a column that only LOOKS like the attribute: its type and fields, but values the reading
 // composes (a turnover's corresponding account is the credit account on one pass and the debit one on the
 // other). Such a column is not the attribute, and says so with an id of its own (ibRegDerivedColumnId).
+//
+// `physicalName` — where the reading publishes the attribute BESIDE it: two columns of one table under one physical name
+// are one field, and whatever copies the rows keeps the first.
 inline ibTempColumn ibRegAttributeColumn(const ibValueMetaObjectAttributeBase* attribute,
                                          const ibString& published = ibString(), const ibString& publishedSynonym = ibString(),
-                                         ibQueryId columnId = 0)
+                                         ibQueryId columnId = 0, const ibString& physicalName = ibString())
 {
 	const ibString name    = published.IsEmpty() ? attribute->GetName() : published;
 	const ibString synonym = publishedSynonym.IsEmpty() ? attribute->GetSynonym() : publishedSynonym;
@@ -1722,10 +1725,10 @@ inline ibTempColumn ibRegAttributeColumn(const ibValueMetaObjectAttributeBase* a
 	// balance broken down by counterparty folded all counterparties into one blank row (2026-09-15).
 	const ibTypeDescription& stored = attribute->GetTypeValueDesc();
 	return spreads
-		? ibTempColumn(name, attribute->GetPhysicalName(),
+		? ibTempColumn(name, physicalName.IsEmpty() ? ibString(attribute->GetPhysicalName()) : physicalName,
 		               stored, id, attribute->GetMetaData(), synonym,
 		               ibBackendQueryColumn::Kind::Composite).StandsFor(attribute->GetQueryColumn())
-		: ibTempColumn(name, ibRegValueField(attribute),
+		: ibTempColumn(name, physicalName.IsEmpty() ? ibRegValueField(attribute) : physicalName,
 		               stored, id, attribute->GetMetaData(), synonym,
 		               ibBackendQueryColumn::Kind::Computed).StandsFor(attribute->GetQueryColumn());
 }

@@ -2002,3 +2002,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   table directly still get every dimension.
 - **A role that restricts a register through another table restricts its readings too.** A `Join` in the restriction was
   refused inside a virtual table's condition.
+- **A calculation register's base sums only the records its reader may read.** `Base<Register>` narrowed the records it
+  answers for, not the ones it added up, so a base held to no dimension showed a restricted user the sum of everybody's.
+  It asks for the `Read` right on the base register as well. `GetBase` in a script counts every record, as before.
+- **A role may restrict a calculation register's tables through a reference.** With a condition such as
+  `s.Employee.Company == company` the role was refused `ActualActionPeriod`, `ScheduleData` and `Base<Register>` whole.
+- **The base's sections are filled.** `EmployeeSection` and its like came back empty, and grouping by one could end in
+  `Column unknown`.
