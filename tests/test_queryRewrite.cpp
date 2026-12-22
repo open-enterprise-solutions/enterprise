@@ -168,6 +168,28 @@ TEST(QueryRewrite, Flatten_NestedSubqueries_CollapseBothLevels)
 	EXPECT_EQ(sel->m_where->m_rhs->m_cmp, ibQueryCompareOp::Gt);
 }
 
+// ⭐ A TABLE OF A REGISTER IS CUT BY WHAT IS READ OF IT (#848), so a nested query over one says how many rows there are:
+// merged into a reader that leaves a field of it out, the rows would be fewer.
+TEST(QueryRewrite, NoFlatten_ARegistersTableTheOuterReadsInPart)
+{
+	for (const wxChar* text : {
+		wxT("SELECT N.Item, N.Q FROM (SELECT B.Item, B.Warehouse, B.QuantityBalance AS Q FROM AccumulationRegister.Stock.Balance() AS B) AS N"),
+		wxT("SELECT COUNT(*) AS C FROM (SELECT B.Item, B.Warehouse FROM AccumulationRegister.Stock.Balance() AS B) AS N"),
+		wxT("SELECT N.Item FROM (SELECT * FROM AccumulationRegister.Stock.Balance() AS B) AS N"),
+		// a sort by the outer's own output is no read of the field called the same
+		wxT("SELECT N.Item AS Warehouse FROM (SELECT B.Item, B.Warehouse FROM AccumulationRegister.Stock.Balance() AS B) AS N ORDER BY Warehouse") })
+		EXPECT_TRUE(ParseAndRewrite(text)->m_from.m_subquery != nullptr) << ibString(text).ToStdString();
+}
+
+// …and one read whole outside, or under SELECT *, is merged as any other: the rows are the same.
+TEST(QueryRewrite, Flatten_ARegistersTableTheOuterReadsWhole)
+{
+	for (const wxChar* text : {
+		wxT("SELECT N.Q FROM (SELECT B.Item, B.Warehouse, B.QuantityBalance AS Q FROM AccumulationRegister.Stock.Balance() AS B) AS N WHERE N.Item = &Item ORDER BY N.Warehouse"),
+		wxT("SELECT * FROM (SELECT B.Item, B.Warehouse FROM AccumulationRegister.Stock.Balance() AS B) AS N") })
+		EXPECT_TRUE(ParseAndRewrite(text)->m_from.m_subquery == nullptr) << ibString(text).ToStdString();
+}
+
 TEST(QueryRewrite, NoFlatten_AggregateInner)
 {
 	auto sel = ParseAndRewrite(

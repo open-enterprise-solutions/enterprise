@@ -1395,6 +1395,26 @@ TEST_F(AccumulationUnderRole, ADimensionTheQueryDoesNotNameSplitsNoBalance)
 		wxT("SELECT K.Item AS Item, K.Figure AS Figure FROM Kept AS K")), BalancesOf(posted));
 }
 
+// …BUT A NESTED QUERY'S ROWS ARE ITS OWN: naming the warehouse, it is a row an item and warehouse, whatever its reader
+// takes of it.
+TEST_F(AccumulationUnderRole, ANestedQueryNamingADimensionKeepsItsRows)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n{\n\tAllowed = True;\n}\n")));
+	ibSessionScope bound(session.get());
+
+	const size_t named = ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityBalance AS Figure, B.Warehouse AS Warehouse ")
+		wxT("FROM AccumulationRegister.Stock.Balance() AS B")).size();
+	const size_t items = ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityBalance AS Figure FROM AccumulationRegister.Stock.Balance() AS B")).size();
+	ASSERT_GT(named, items) << "no item lies in two warehouses - the test tells nothing";
+	EXPECT_EQ(named, ItemsOf(cfg.get(),
+		wxT("SELECT N.Item AS Item, N.Figure AS Figure FROM (SELECT B.Item AS Item, B.Warehouse AS Warehouse, ")
+		wxT("B.QuantityBalance AS Figure FROM AccumulationRegister.Stock.Balance() AS B) AS N")).size());
+}
+
 // …AND BY RECORDER THE BALANCE RUNS OVER THE ITEM WHOLE: a row a document and item, the last of them the item's balance.
 // The unnamed warehouse kept a run of its own, and three receipts of one read 1, 1, 1.
 TEST_F(AccumulationUnderRole, ARunningBalanceIsOfTheDimensionsNamed)

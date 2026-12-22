@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 
 // DOES THIS EXPRESSION FOLD ROWS — is there an aggregate call anywhere inside it?
 //
@@ -406,6 +407,19 @@ void FlattenFrom(ibQuerySelect& s)
 		if (p.m_roleSaid) return;
 
 
+	// ⭐ THE ROWS ARE THE NESTED QUERY'S, NOT ITS READER'S. A table of a register is cut by what is read of it (#848):
+	// `(SELECT Item, Warehouse, QuantityBalance FROM …Stock.Balance())` is a row a warehouse, and merged into a reader
+	// that names no warehouse it became a row an item — `COUNT(*)`, or `QuantityBalance < 0`, over it answered another
+	// question. So such a source is merged only when all the nested query reads is read outside as well; else it stays
+	// nested, declared to the server as it stands. Three names say a table is not a stored one of its own (a section of
+	// an object among them: its rows are the same either way, and it only stays nested).
+	const bool cutByWhatIsRead = inner.m_from.m_name.size() > 2 && !s.m_selectAll;
+	if (cutByWhatIsRead && inner.m_selectAll) {
+		ibJournalInfo(ibT("query.rewrite"), ibT("nested FROM not flattened: the inner query reads every field of '%s', the outer names its own"),
+			inner.m_from.m_name.back());
+		return;
+	}
+
 	// Output-name -> inner column path. Empty for SELECT * (pass-through names).
 	std::map<ibString, std::vector<ibString>, NoCaseLess> aliasMap;
 	if (!inner.m_selectAll) {
@@ -432,23 +446,40 @@ void FlattenFrom(ibQuerySelect& s)
 	const ibString outerAliasName = s.m_from.m_alias;
 	if (!inner.m_selectAll) {
 		bool outOfScope = false;
-		auto checkRef = [&aliasMap, &outerAliasName, &outOfScope](ibQueryAstExpr& col) {
+		std::set<ibString, NoCaseLess> read;   // the outputs the outer reads
+		auto checkRef = [&aliasMap, &outerAliasName, &outOfScope, &read](ibQueryAstExpr& col) {
 			const std::vector<ibString>& p = col.m_path;
 			if (p.empty()) return;
 			size_t head = 0;
 			if (!outerAliasName.empty() && p.size() > 1 && p[0].CmpNoCase(outerAliasName) == 0)
 				head = 1;
 			if (!aliasMap.contains(p[head])) outOfScope = true;
+			read.insert(p[head]);
 		};
 		for (ibQueryProjection& p : s.m_projections) WalkColumns(p.m_expr, checkRef);
 		WalkColumns(s.m_where, checkRef);
 		for (ibQueryAstExprPtr& g : s.m_groupBy)          WalkColumns(g, checkRef);
 		WalkColumns(s.m_having, checkRef);
-		for (ibQueryOrderItem& o : s.m_orderBy)           WalkColumns(o.m_expr, checkRef);
+		for (ibQueryOrderItem& o : s.m_orderBy) {
+			const std::set<ibString, NoCaseLess> before = read;
+			WalkColumns(o.m_expr, checkRef);
+			// A sort by the outer's own output reads what that output does, though a field inside is called the same.
+			if (o.m_expr && o.m_expr->m_kind == ibQueryAstExprKind::Column && o.m_expr->m_path.size() == 1
+			    && std::any_of(s.m_projections.begin(), s.m_projections.end(), [&o](const ibQueryProjection& p) {
+			           return !p.m_alias.IsEmpty() && p.m_alias.IsSameAs(o.m_expr->m_path.front(), false); }))
+				read = before;
+		}
 		for (ibQueryTotalAggregate& t : s.m_totalsAggregates) WalkColumns(t.m_expr, checkRef);
 		for (ibQueryTotalDim& d : s.m_totalsBy)
 			for (ibQueryTotalField& f : d.m_fields)       WalkColumns(f.m_expr, checkRef);
 		if (outOfScope) return;
+		if (cutByWhatIsRead)
+			for (const auto& output : aliasMap)
+				if (!read.contains(output.first)) {
+					ibJournalInfo(ibT("query.rewrite"), ibT("nested FROM not flattened: '%s' of '%s' is not read outside, and its rows are cut by it"),
+						output.first, inner.m_from.m_name.back());
+					return;
+				}
 	}
 
 	// A bare-Column projection's output name must survive the substitution (SELECT pn
