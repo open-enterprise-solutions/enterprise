@@ -157,13 +157,7 @@ struct CalcBaseReading : ::testing::Test {
 		types = dynamic_cast<ibValueMetaObjectChartOfCalculationTypes*>(cfg->CreateMetaObject(g_metaChartOfCalculationTypesCLSID, root, false));
 		ASSERT_NE(types, nullptr);
 		types->SetName(wxT("Accruals"));
-		{
-			ibDataNode params;
-			params.SetValue(ibT("id"), (std::int32_t)types->GetMetaId());
-			params.SetValue(ibT("property"), ibString(wxT("BaseDependence")));
-			params.SetValue(ibT("value"), ibString(wxT("ByRegistrationPeriod")));
-			ASSERT_NO_FATAL_FAILURE(Call(wxT("metadata_set"), params));
-		}
+		ASSERT_TRUE(types->GetProperty(ibT("BaseDependence"))->SetNodeValue(ibDataValue::Int(ibBaseDependence::eBaseByRegistrationPeriod)));
 
 		reg = dynamic_cast<ibValueMetaObjectCalculationRegister*>(cfg->CreateMetaObject(g_metaCalculationRegisterCLSID, root, false));
 		ASSERT_NE(reg, nullptr);

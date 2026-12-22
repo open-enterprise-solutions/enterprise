@@ -28,6 +28,7 @@
 #include "backend/backend_type.h"   // ibBackendMetaDescriptionMemory - a property's value as its node
 #include "backend/compiler/compileCode.h"
 #include "backend/databaseLayer/connectionPool.h"
+#include "backend/databaseLayer/databaseMaterializeBuilder.h"   // ibMaterializeSpec - what the totals' trigger names
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/dimension/metaDimensionObject.h"
@@ -175,14 +176,29 @@ struct AccountingReadings : ::testing::Test {
 
 	void Apply()
 	{
+		const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
 		ibRestructureInfo report;
-		ASSERT_EQ(DiffSnapshots(nullptr, cfg->BuildSchemaSnapshot(), nullptr, &report), 1);
+		ASSERT_EQ(DiffSnapshots(nullptr, snapshot, nullptr, &report), 1);
 		ASSERT_FALSE(report.HasErrors());
 		if (db_query->IsActiveTransaction())
 			db_query->Commit();
 		ibSchemaBuilder(nullptr).Flush();
 		if (db_query->IsActiveTransaction())
 			db_query->Commit();
+
+		// The totals' row is known by a hash of its many keys, and SQLite, which runs in tests alone, digests none: its
+		// trigger names the keys themselves, and the index it asks for is made here (as AcceptanceAccumulation makes it).
+		for (const ibSchemaTable& table : snapshot.Tables()) {
+			if (!table.m_derived)
+				continue;
+			const ibMaterializeSpec render = table.m_materialize.ToRenderSpec(table.m_name);
+			ibString keys = render.m_periodColumn;
+			if (!render.m_periodUnitColumn.IsEmpty())
+				keys += ibT(", ") + render.m_periodUnitColumn;
+			for (const ibString& field : render.m_keyColumns)
+				keys += ibT(", ") + field;
+			db->RunQuery(wxT("%s"), wxT("CREATE UNIQUE INDEX ") + table.m_name + wxT("_KEYS ON ") + table.m_name + wxT(" (") + keys + wxT(")"));
+		}
 	}
 
 	ibValue Reference(const ibValueMetaObject* object, const ibGuid& guid) const
