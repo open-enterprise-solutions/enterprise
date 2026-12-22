@@ -470,9 +470,9 @@ void ibConnectionPool::Init(std::shared_ptr<ibDatabaseLayer> primary, std::size_
 		m_entries.push_back(std::move(e));
 	}
 	// Pre-warm — Clone() up to minIdle additional conns so light bursts
-	// don't pay the Open cost. Server modes (wes, future oes-server)
-	// pass minIdle high enough to absorb typical concurrency; GUI hosts
-	// use minIdle=2 (registry write conn + script thread), so the loop
+	// don't pay the Open cost. An application server passes minIdle high
+	// enough to absorb typical concurrency (PickConnectionMinIdle); a file
+	// base passes 2 (registry write conn + script thread), so the loop
 	// below clones exactly one extra connection at Init.
 	while (m_entries.size() < m_minIdle && m_entries.size() < m_maxSize) {
 		std::shared_ptr<ibDatabaseLayer> conn = primary ? primary->Clone() : nullptr;

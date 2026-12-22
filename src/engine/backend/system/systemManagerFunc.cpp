@@ -607,18 +607,12 @@ void ibValueSystemFunction::WriteJournalEvent(const ibString& strMessage, ibStat
 	const ibString source = ibT("script");
 	const ibString event  = strEvent.IsEmpty() ? ibString(ibT("script.event")) : strEvent;
 
-	// 🛑⭐⭐ THE OBJECT IS APPENDED TO THE TEXT, and that is a RETREAT from what this first did — for
-	// a measured reason. The obvious road was `Audit`'s details overload, which takes an ibValue and
-	// looks exactly right. It is not, twice over, and both are silent:
-	//   · `ibLogger::Emit` ends with `(void)details;` — the structured payload is a deferred phase, so
-	//     the value is accepted and DROPPED. Nothing ever reads it back;
-	//   · `Audit` also FORCES the row's level to audit, so a caller writing
-	//     `WriteJournalEvent(text, StatusMessage.Error, …, obj)` would not find their line under
-	//     `level: error`. An argument stated and then ignored is worse than one refused.
-	//
-	// So the level is honoured always, and the object goes in as its PRESENTATION — visible, findable
-	// by `contains`, and honest about being text rather than a link. When the details column is
-	// filled in for real, this is the one place that changes.
+	// ⭐⭐ THE OBJECT GOES INTO THE TEXT, as its presentation — visible, findable by `contains`, and honest
+	// about being text rather than a link. `Audit`'s details overload would store the value itself, and
+	// it FORCES the row's level to audit: a caller writing
+	// `WriteJournalEvent(text, StatusMessage.Error, …, obj)` would not find their line under
+	// `level: error`. An argument stated and then ignored is worse than one refused, so the level is
+	// honoured always. (Error / Warn / Info take no value; one that did is what a link here would need.)
 	const ibString text = objectValue.IsEmpty()
 		? strMessage
 		: ibString::Format(ibT("%s [%s]"), strMessage, objectValue.GetString());

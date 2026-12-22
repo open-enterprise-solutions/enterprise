@@ -14,11 +14,10 @@
 //   - ibWorkerPoolHeadless (in this directory): N threads, per-session
 //     queue + lease. A script that waits parks a fiber on its home
 //     thread and the thread serves other sessions; Wake resumes that
-//     fiber. Every host runs on it (appHost.cpp),
-//     and the future oes-server.exe compute server will.
+//     fiber. Every host runs on it (appHost.cpp), appserver included.
 //
-// See docs/private/worker-pool-tls-audit.md (TLS migration prerequisite — done)
-// and docs/private/compute-server-tiering.md (architectural roadmap).
+// See docs/private/compute-server-tiering.md § 4 (the pool) and
+// docs/private/worker-pool-tls-audit.md (what a thread_local may hold).
 
 #include "backend/backend.h"
 

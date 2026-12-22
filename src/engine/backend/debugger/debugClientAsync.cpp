@@ -51,52 +51,20 @@ ibDebuggerClient::ibDebuggerClientAdapter::ibDebuggerClientAdapter()
 	m_bound   = current != nullptr;
 }
 
-// ⭐⭐ THE ONE PLACE A REPLY CHANGES THREADS. It used to be a wx event queued at this class, which is
-// why this class was a wxEvtHandler and why the debug transport knew about a GUI at all. Now it says
-// "later" and the WORKER decides what later means: the desktop session's pool is `wxTheApp::CallAfter`
-// made into an object, a web client's is that session's FIFO worker, and a headless host has none —
-// so `Submit` runs the task where it stands and fulfils the future before returning (session.h).
+// ⭐⭐ THE ONE PLACE A REPLY CHANGES THREADS. It arrives on the socket's thread and says "later"; the
+// session's WORKER decides what later means: the task takes its turn in the session's queue and runs on
+// whatever thread of the pool holds the session (ibWorkerPool). A session with no pool runs it where it
+// stands and the future is fulfilled before Submit returns (session.h).
 //
-// ⚠ NOTHING HERE ASKS WHICH THREAD IT IS ON, and nothing here is entitled to: the pool answers that,
-// and it is the only one that can answer it for all three hosts at once.
+// ⚠ NOTHING HERE ASKS WHICH THREAD IT IS ON, and nothing here is entitled to: the pool is the only one
+// that can answer that.
 //
-// ⚠ THE FUTURE IS DROPPED ON PURPOSE. This is a notification, not a call somebody waits on — holding
-// the future would make every reply block the socket thread on the main loop, which is the opposite
-// of what deferring is for.
-// ⭐⭐ THE ONE PLACE A REPLY CHANGES THREADS, and the whole of what changed here. It used to be a wx
-// event queued at this class — which is why this class was a wxEvtHandler, and why the debug
-// TRANSPORT knew about a GUI at all. Now it says "later" and the WORKER decides what later means:
-// the desktop session's pool is `wxTheApp::CallAfter` made into an object, a web client's is that
-// session's FIFO worker, and a headless host has none — so Submit runs the task where it stands and
-// fulfils the future before returning (session.h). *"One question, one door, three honest answers."*
+// ⚠ AND IT DOES NOT CARE HOW MANY LISTENERS THERE ARE. One hop, then the fan-out. Deferring per listener
+// would submit to the same pool twice for one event, since every bridge in a process belongs to the same
+// session.
 //
-// ⚠ NOTHING HERE ASKS WHICH THREAD IT IS ON, and nothing here is entitled to: the pool is the only
-// one that can answer that for all three hosts at once.
-//
-// ⚠ AND IT DOES NOT CARE HOW MANY LISTENERS THERE ARE. One hop, then the fan-out — the shape the wx
-// version had. Deferring per listener would submit to the same pool twice for one event, since every
-// bridge in a process belongs to the same session.
-//
-// ⚠ THE FUTURE IS DROPPED ON PURPOSE. This is a notification, not a call anybody waits on; holding
-// the future would park the socket thread on the main loop, which is the opposite of deferring.
-//
-// ⭐⭐ AND TODAY THIS CHANGES NOTHING, WHICH IS WHY THE REASON HAS TO BE WRITTEN DOWN. The studio's
-// session answers with ibWorkerPoolGUI, so a reply still lands on the wx main loop — exactly where
-// the wx event put it. What moved is WHO DECIDES: the pool, not the transport.
-//
-// The point of that is ahead of it (Max, 2026-09-06): to get this off the main thread, and to have
-// it already be off it the day there is a COMPUTE SERVER. workerPool.h names that host — the
-// headless pool serves every host, "and the future oes-server.exe compute server" — and
-// on the day a session answers with one, debug replies stop touching the main loop and NOTHING HERE
-// CHANGES. That is the whole return on a change that is behaviour-neutral now, and it is invisible
-// from the code: whoever finds this later and sees a hop that lands where it started will be right
-// about what it does and wrong about what it is for.
-//
-// ⭐ THE MAIN LOOP IN THE PATH TODAY IS THE HOST, NOT THE DESIGN. Debugging for the compute server
-// receives through brokers and hands the information to the assistant — no window is in that path at
-// all. The wx loop is in this one only because the process holding the MCP server also happens to
-// draw. So the hop is not something to optimise away later: it stops existing when the host does,
-// provided nobody has hard-wired it in the meantime. That wiring is what came out here.
+// ⚠ THE FUTURE IS DROPPED ON PURPOSE. This is a notification, not a call anybody waits on; holding the
+// future would park the socket's thread until the session is free, which is the opposite of deferring.
 void ibDebuggerClient::ibDebuggerClientAdapter::Defer(std::function<void()> call)
 {
 	if (!call)

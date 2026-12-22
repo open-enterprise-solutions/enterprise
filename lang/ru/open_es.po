@@ -7505,9 +7505,10 @@ msgstr "value(): у '%s.%s' нет '%s' (пустой ссылки или пре
 msgid "expected a literal or a parameter as the comparison value"
 msgstr "в качестве значения сравнения ожидается литерал или параметр"
 
-#: src/engine/backend/query/queryLowering.cpp:1568
-msgid "window functions are not executed yet: the language reads OVER (...), the query engine does not run it"
-msgstr "оконные функции пока не выполняются: язык читает OVER (...), но движок запросов его не исполняет"
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "\"%s\" is computed over the rows and cannot be a TOTALS figure: write it in the SELECT list, or name the level a figure is computed over - SUM(Amount) OVER Level"
+msgstr "\"%s\" вычисляется по строкам и не может быть показателем TOTALS: запишите его в списке SELECT или назовите уровень, по которому считается показатель, - SUM(Amount) OVER Уровень"
 
 #: src/engine/backend/query/queryLowering.cpp:1688
 msgid "an arithmetic / CASE expression over a JOIN is computed over the rows the join makes, and SELECT * keeps them where they are: name the fields"

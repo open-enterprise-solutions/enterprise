@@ -1606,26 +1606,6 @@ ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& pa
 	return ibValue();
 }
 
-// 🛑 THE GRAMMAR READS A WINDOW; THIS TIER DOES NOT YET LOWER ONE — so it says so, naming the call
-// it choked on.
-//
-// The parser accepts `SUM(x) OVER (…)` and ROW_NUMBER() / RANK() / DENSE_RANK() (queryParser.cpp),
-// and L2-1 has carried an OVER since 2026-08-20 (ibQueryExpr::m_over). What is missing is the road
-// BETWEEN them: an aggregate travels L4→L3 as an ibAggregateItem, which has no window field yet, and
-// five places in dbTableProvider build the call out of it.
-//
-// Until that road exists the only honest answer is a refusal. Dropping the OVER would leave a query
-// that RUNS — reporting a plain total under the name of a running one, which reconciles to nothing
-// and reads as bad data rather than as a missing feature.
-void RefuseUnloweredWindow(const ibQueryAstExpr& e)
-{
-	if (!e.m_over && !ibIsRankingKeyword(e.m_func))
-		return;
-
-	ThrowQueryException(e.m_line, e.m_col,
-		_("window functions are not executed yet: the language reads OVER (...), the query engine does not run it"));
-}
-
 // The language's word -> the tier's concept. Twin of AggFn, with the three ranking calls the folds
 // do not have; the SQL spelling of either is the provider's business.
 ibQueryWindowFn WindowFnOf(ibQueryKeyword kw)
@@ -4176,13 +4156,9 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 
 			// ⭐⭐ A WINDOWED CALL IS A PROJECTED EXPRESSION, NOT AN AGGREGATE. `SUM(x) OVER (…)` folds
 			// nothing away — it returns a value on every row — so it goes into the selection as a
-			// computed column, and the engine that computes it is the SERVER.
-			//
-			// This is where the refusal used to stand. It was honest while there was no road: an
-			// aggregate travelled to the door as an ibAggregateItem, which had no window on it, and
-			// dropping the OVER would have reported a plain total under the name of a running one.
-			// The road exists now (ibQueryColumnExprKind::WindowAgg → ibRenderOverClause), so the
-			// refusal narrows to the one case that still cannot be honoured: an engine without windows.
+			// computed column (ibQueryColumnExprKind::WindowAgg → ibRenderOverClause), and the engine that
+			// computes it is the SERVER. An engine without windows is refused: with the OVER dropped, a
+			// plain total would stand under the name of a running one.
 			if (e.m_kind == ibQueryAstExprKind::Func && (e.m_over || ibIsRankingKeyword(e.m_func))) {
 				if (!b.CanPushWindow())
 					ThrowQueryException(e.m_line, e.m_col,
@@ -4194,7 +4170,6 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 			}
 
 			if (e.m_kind == ibQueryAstExprKind::Func) {
-				RefuseUnloweredWindow(e);
 				// Aggregate input: a plain column, a reference dot-walk leaf (SUM(Producer.Weight)), or a
 				// COMPUTED expression (SUM(Qty * Price) — the provider lowers it). Over a JOIN as well: the join is
 				// read as a composite, and the fold of its columns is the composite's like any other.
@@ -7142,7 +7117,12 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// published — only the figure is (lowerDerived).
 	const auto lowerCall = [&](const ibQueryAstExprPtr& agg, const ibQueryTotalAggregate& resource,
 	                           const ibString& outName) -> ibQueryOutputColumn {
-		RefuseUnloweredWindow(*agg);
+		// A FIGURE FOLDS ROWS INTO A LEVEL, a window answers on every row: folded with its OVER dropped, it would be a
+		// plain total under the name of a running one.
+		if (agg->m_over || ibIsRankingKeyword(agg->m_func))
+			ThrowQueryException(agg->m_line, agg->m_col,
+				_("\"%s\" is computed over the rows and cannot be a TOTALS figure: write it in the SELECT list, or name the level a figure is computed over - SUM(Amount) OVER Level"),
+				ibRenderQueryExpr(*agg));
 
 		std::shared_ptr<const ibBackendQueryColumn> col;       // the column the fold aggregates by metaId
 		ibTypeDescription                           argType;   // the type of what it folds — see TypeOfFold; empty = unknown
