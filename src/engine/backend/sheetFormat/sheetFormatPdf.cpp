@@ -228,9 +228,12 @@ private:
 	}
 
 	// The width a cell's text takes drawn as it stands — its widest line, and the inset and the margin a line starts
-	// from (DrawCellText) — in the sheet's pixels: what the core weighs against the room to the sheet's end
+	// from (DrawCellText) — in the sheet's pixels: what the core weighs against the room to the sheet's ends
 	// (IsCellWrapped), as the desktop's ibSpreadsheetTextWidth answers it. It sets the cell's font.
-	int TextWidth(const ibSpreadsheetCellDescription* cell) {
+	int TextWidth(int row, int col) {
+		const ibSpreadsheetCellDescription* cell = m_sheet.GetCell(row, col);
+		if (cell == nullptr)
+			return 0;
 		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
 		double widest = 0;
 		for (const ibString& one : LinesOf(TextOf(cell)))
@@ -339,7 +342,7 @@ private:
 				if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1 || cell->m_textOrient == ibOrient_Vertical)
 					continue;
 
-				const bool wrap = m_sheet.IsCellWrapped(row, col, [&] { return TextWidth(cell); });
+				const bool wrap = m_sheet.IsCellWrapped(row, col, [this](int atRow, int atCol) { return TextWidth(atRow, atCol); });
 				const double points = cell->m_font.Over(ordinary).m_pointSize;
 				const ibString text = TextOf(cell);
 				if (text.IsEmpty())
@@ -356,8 +359,9 @@ private:
 
 				std::vector<ibString> lines = LinesOf(text);
 				if (wrap) {
-					int width = 0;   // the whole span
-					for (int c = col; c < col + std::max(spanCols, 1); ++c)
+					int width = 0;   // the whole span, and the run of a cell across selection
+					const int across = m_sheet.GetCellAcrossCols(row, col, m_cols);
+					for (int c = col; c < col + std::max(spanCols, 1) + across; ++c)
 						width += m_sheet.GetColSize(c);
 					std::vector<ibString> wrapped;
 					for (const ibString& one : lines)
@@ -596,22 +600,24 @@ private:
 		if (text.IsEmpty())
 			return;
 
-		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
-		m_pdf.SetTextForeground(cell->m_textColour.IsOk() ? cell->m_textColour : ibDefaultSpreadsheetTextColour());
-
-		const auto textWidth = [&] { return TextWidth(cell); };
-		const int overflowCols = m_sheet.GetCellOverflowCols(row, col, toCol, textWidth);
+		const auto textWidth = [this](int atRow, int atCol) { return TextWidth(atRow, atCol); };
+		int colsLeft = 0, colsRight = 0;
+		m_sheet.GetCellOverflowCols(row, col, fromCol, toCol, &colsLeft, &colsRight, textWidth);
+		const bool wrapped = m_sheet.IsCellWrapped(row, col, textWidth);
 		int spanCols = 1;
 		m_sheet.GetCellSize(row, col, nullptr, &spanCols);
 
-		// ⭐ A CELL ACROSS SELECTION IS PLACED IN ITS RUN (GetCellOverflowCols), as in one cell: aligned and broken
+		// …the cell's font after the core's questions: a text measured sets its own, a cell beside it among them
+		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
+		m_pdf.SetTextForeground(cell->m_textColour.IsOk() ? cell->m_textColour : ibDefaultSpreadsheetTextColour());
+
+		// ⭐ A CELL ACROSS SELECTION IS PLACED IN ITS RUN (GetCellAcrossCols), as in one cell: aligned and broken
 		// across the columns it gives, as the screen and the printout place it
-		const double runRight = cell->m_acrossSelection && overflowCols > 0
-			? colX[col + spanCols + overflowCols - fromCol] : x + w;
+		const int across = m_sheet.GetCellAcrossCols(row, col, toCol);
+		const double runRight = across > 0 ? colX[col + spanCols + across - fromCol] : x + w;
 		const double rx = x + kCellInset, rw = runRight - x - kCellInset, ry = y, rh = h;
 		const bool vertical = cell->m_textOrient == ibOrient_Vertical;
 		const auto mode = cell->m_fitMode;
-		const bool wrapped = m_sheet.IsCellWrapped(row, col, textWidth);
 		const double room = (vertical ? rh : rw) - 2 * kTextMargin;
 
 		std::vector<ibString> lines;
@@ -631,11 +637,10 @@ private:
 			return;
 
 		// ⭐ LET OUT OVER THE NEIGHBOURS as the screen runs it on (GetCellOverflowCols): Auto that does not break,
-		// aligned left, over the empty cells after it, as far as this page's band — or a cell across selection, over
-		// its run. Centred and right-aligned text ran out to the left here as well, where the screen and the printout
-		// cut it (2026-11-26).
-		const double clipLeft = rx;
-		const double clipRight = overflowCols > 0 ? colX[col + spanCols + overflowCols - fromCol] : rx + rw;
+		// over the empty cells after it, before it or both, as it is aligned, as far as this page's band — or a cell across
+		// selection, over its run. The text is placed in the cell all the same, and only its cut moves.
+		const double clipLeft = colsLeft > 0 ? colX[col - colsLeft - fromCol] : rx;
+		const double clipRight = colsRight > 0 ? colX[col + spanCols + colsRight - fromCol] : rx + rw;
 		m_pdf.SetClippingRegion(PageX(clipLeft), PageY(ry), (clipRight - clipLeft) * kPoint, rh * kPoint);
 
 		const double lineHeight = CharHeight();

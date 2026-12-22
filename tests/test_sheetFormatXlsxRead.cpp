@@ -277,7 +277,7 @@ TEST(SheetFormatXlsxRead, ACentredRunAcrossSelectionGoesAsCenterContinuousAndCom
 
 	EXPECT_EQ(read.GetCell(0, 0)->m_alignHorz, ibAlignmentHorz_Center);
 	EXPECT_TRUE(read.IsCellAcrossSelection(0, 3));
-	EXPECT_EQ(read.GetCellOverflowCols(0, 0, read.GetNumberCols()), 3);
+	EXPECT_EQ(read.GetCellAcrossCols(0, 0, read.GetNumberCols()), 3);
 	EXPECT_FALSE(read.IsCellAcrossSelection(1, 0));
 	EXPECT_EQ(read.GetCell(1, 0)->m_alignHorz, ibAlignmentHorz_Center);
 }

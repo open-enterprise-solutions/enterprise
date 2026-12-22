@@ -530,7 +530,7 @@ TEST(SpreadsheetDocument, PutArea_KeepsThePageBreakAskedWhereItStarts)
 }
 
 // ---------------------------------------------------------------------------
-//  Across selection — a rule of drawing: the run is GetCellOverflowCols, the cells stay the sheet's own
+//  Across selection — a rule of drawing: the run is GetCellAcrossCols, the cells stay the sheet's own
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -557,7 +557,35 @@ int SpanCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
 // …and how many after it its text is laid across, to the sheet's end.
 int RunCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
 {
-	return doc->GetCellOverflowCols(row, col, doc->GetNumberCols());
+	return doc->GetSpreadsheetDesc().GetCellAcrossCols(row, col, doc->GetNumberCols());
+}
+
+using ibTextWidth = std::function<int(int row, int col)>;
+
+// …how many after it its text runs on over, before `toCol`.
+int ColsRight(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col, int toCol, const ibTextWidth& textWidth = nullptr)
+{
+	int cols = 0;
+	doc->GetCellOverflowCols(row, col, 0, toCol, nullptr, &cols, textWidth);
+	return cols;
+}
+
+// …and how many before it, from `fromCol` on.
+int ColsLeft(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col, int fromCol, const ibTextWidth& textWidth = nullptr)
+{
+	int cols = 0;
+	doc->GetCellOverflowCols(row, col, fromCol, doc->GetNumberCols(), &cols, nullptr, textWidth);
+	return cols;
+}
+
+// A text at (0, col) aligned as it says, in a sheet of `cols` columns.
+std::shared_ptr<ibSpreadsheetObject> AlignedText(int col, int cols, ibSpreadsheetAlignmentHorz align)
+{
+	auto doc = MakeDocument();
+	doc->SetCellValue(1, cols - 1, ibT("100"));
+	doc->SetCellValue(0, col, ibT("Aligned"));
+	doc->SetCellAlignment(0, col, align, ibAlignmentVert_Top);
+	return doc;
 }
 
 } // namespace
@@ -565,7 +593,7 @@ int RunCols(const std::shared_ptr<ibSpreadsheetObject>& doc, int row, int col)
 // ⭐ THE RUN IS THE WHOLE ROW'S, and drawn, not merged. A print puts a heading's first columns, then joins the optional
 // ones and the last ones beside them; the heading is written in the first piece's narrow column and centred over all
 // of them — the row put has the run, its cells as they were put.
-TEST(SpreadsheetDocument, GetCellOverflowCols_ARowJoinedFromPiecesRunsOverItsSelection)
+TEST(SpreadsheetDocument, GetCellAcrossCols_ARowJoinedFromPiecesRunsOverItsSelection)
 {
 	auto first = MakeDocument();
 	first->SetCellValue(0, 0, ibT(""));                       // not aligned across selection: not in the run
@@ -591,7 +619,7 @@ TEST(SpreadsheetDocument, GetCellOverflowCols_ARowJoinedFromPiecesRunsOverItsSel
 
 // The run goes after the text, to the first cell that holds one or does not say so: a text in the middle has the
 // cells after it, and an empty cell before it has no run.
-TEST(SpreadsheetDocument, GetCellOverflowCols_TheRunGoesAfterTheTextToTheNextOne)
+TEST(SpreadsheetDocument, GetCellAcrossCols_TheRunGoesAfterTheTextToTheNextOne)
 {
 	auto doc = MakeDocument();
 	doc->PutArea(SelectionPiece(5, 2, ibT("Title")));
@@ -605,8 +633,8 @@ TEST(SpreadsheetDocument, GetCellOverflowCols_TheRunGoesAfterTheTextToTheNextOne
 }
 
 // ⭐ WHATEVER ITS ALIGNMENT AND ITS FIT, its run is its own (Excel's Center Across Selection); a flagged cell with
-// none is an ordinary one — centred, it lets its text out nowhere.
-TEST(SpreadsheetDocument, GetCellOverflowCols_ARunWhateverTheAlignmentAndAFlaggedCellAloneIsOrdinary)
+// none is an ordinary one.
+TEST(SpreadsheetDocument, GetCellAcrossCols_ARunWhateverTheAlignmentAndAFlaggedCellAloneIsOrdinary)
 {
 	auto run = SelectionPiece(4, 0, ibT("Total"));
 	run->SetCellAlignment(0, 0, ibAlignmentHorz_Right, ibAlignmentVert_Top);
@@ -665,7 +693,7 @@ TEST(SpreadsheetDocument, AddRowBrake_StandsTheSheetsEndFirst)
 	EXPECT_EQ(5, doc->GetMaxRowBrake());
 }
 
-// THE AUTOMATIC PLACEMENT (2026-11-26): a text runs on over the empty cell after it, and where it has no room to,
+// THE AUTOMATIC PLACEMENT (2026-11-26): a text runs on over the empty cells beside it, and where it has no room to,
 // breaks into lines in a row of automatic height — a report's column takes a long name onto a second line. One answer
 // for the grid, the printout, the PDF and the row's height, so each case is pinned here.
 TEST(SpreadsheetDocument, IsCellWrapped_AutoRunsOnOverAnEmptyCellAfterIt)
@@ -686,13 +714,49 @@ TEST(SpreadsheetDocument, IsCellWrapped_AutoBreaksWhereTheCellAfterItIsTaken)
 	EXPECT_FALSE(doc->IsCellWrapped(0, 1));   // nothing after it
 }
 
-TEST(SpreadsheetDocument, IsCellWrapped_AutoNotAlignedLeftBreaksWithTheCellAfterItEmpty)
+// Centred it runs both ways, and to the right back over the cells before it: in the first column there are none.
+TEST(SpreadsheetDocument, IsCellWrapped_AutoCentredInTheFirstColumnBreaks)
 {
 	auto doc = MakeDocument();
 	doc->SetCellValue(0, 0, wxT("Centred"));
 	doc->SetCellAlignment(0, 0, ibAlignmentHorz_Center, ibAlignmentVert_Top);
 
 	EXPECT_TRUE(doc->IsCellWrapped(0, 0));
+}
+
+TEST(SpreadsheetDocument, IsCellWrapped_AutoAlignedRightRunsOnOverAnEmptyCellBeforeIt)
+{
+	auto doc = AlignedText(2, 4, ibAlignmentHorz_Right);
+	EXPECT_FALSE(doc->IsCellWrapped(0, 2));
+
+	doc->SetCellValue(0, 3, wxT("100"));      // after it: not where it runs
+	EXPECT_FALSE(doc->IsCellWrapped(0, 2));
+	doc->SetCellValue(0, 1, wxT("100"));
+	EXPECT_TRUE(doc->IsCellWrapped(0, 2));
+}
+
+TEST(SpreadsheetDocument, IsCellWrapped_AutoCentredBreaksWithEitherCellBesideItTaken)
+{
+	auto before = AlignedText(2, 5, ibAlignmentHorz_Center);
+	EXPECT_FALSE(before->IsCellWrapped(0, 2));
+	before->SetCellValue(0, 1, wxT("100"));
+	EXPECT_TRUE(before->IsCellWrapped(0, 2));
+
+	auto after = AlignedText(2, 5, ibAlignmentHorz_Center);
+	after->SetCellValue(0, 3, wxT("100"));
+	EXPECT_TRUE(after->IsCellWrapped(0, 2));
+}
+
+// The first column is the sheet's end for a text that runs back; stopped sooner by a column taken, it is cut there.
+TEST(SpreadsheetDocument, IsCellWrapped_AutoStillWiderAtTheFirstColumnBreaks)
+{
+	auto doc = AlignedText(2, 4, ibAlignmentHorz_Right);
+	const int room = doc->GetColSize(0) + doc->GetColSize(1) + doc->GetColSize(2);
+	EXPECT_FALSE(doc->IsCellWrapped(0, 2, [&](int, int) { return room; }));
+	EXPECT_TRUE(doc->IsCellWrapped(0, 2, [&](int, int) { return room + 1; }));
+
+	doc->SetCellValue(0, 0, wxT("1"));
+	EXPECT_FALSE(doc->IsCellWrapped(0, 2, [&](int, int col) { return col == 2 ? 100000 : 1; }));
 }
 
 TEST(SpreadsheetDocument, IsCellWrapped_AutoInARowOfItsOwnHeightIsCut)
@@ -764,8 +828,8 @@ TEST(SpreadsheetDocument, IsCellWrapped_AutoStillWiderAtTheSheetsEndBreaks)
 	doc->SetCellValue(1, 2, wxT("100"));   // the sheet is three columns wide
 	const int room = doc->GetColSize(0) + doc->GetColSize(1) + doc->GetColSize(2);
 
-	EXPECT_TRUE(doc->IsCellWrapped(0, 0, [&] { return room + 1; }));
-	EXPECT_FALSE(doc->IsCellWrapped(0, 0, [&] { return room; }));
+	EXPECT_TRUE(doc->IsCellWrapped(0, 0, [&](int, int) { return room + 1; }));
+	EXPECT_FALSE(doc->IsCellWrapped(0, 0, [&](int, int) { return room; }));
 	EXPECT_FALSE(doc->IsCellWrapped(0, 0));   // unmeasured, as a workbook's wrapText asks it
 }
 
@@ -776,7 +840,7 @@ TEST(SpreadsheetDocument, IsCellWrapped_AutoStoppedByAColumnTakenIsNotMeasured)
 	doc->SetCellValue(0, 2, wxT("100"));
 	bool asked = false;
 
-	EXPECT_FALSE(doc->IsCellWrapped(0, 0, [&] { asked = true; return 100000; }));
+	EXPECT_FALSE(doc->IsCellWrapped(0, 0, [&](int, int) { asked = true; return 100000; }));
 	EXPECT_FALSE(asked);
 }
 
@@ -786,19 +850,19 @@ TEST(SpreadsheetDocument, IsCellWrapped_AtTheSheetsEndARowOfItsOwnHeightStillCut
 	doc->SetCellValue(0, 0, wxT("A name longer than the sheet"));
 	doc->SetRowSize(0, 15);
 
-	EXPECT_FALSE(doc->IsCellWrapped(0, 0, [] { return 100000; }));
+	EXPECT_FALSE(doc->IsCellWrapped(0, 0, [](int, int) { return 100000; }));
 }
 
-// HOW FAR A TEXT RUNS ON (2026-11-26): as the grid's renderer runs it — Auto that does not break, aligned left, over
-// the empty columns after it, up to the end of the page's band. The printout and the PDF let it out that far.
+// HOW FAR A TEXT RUNS ON (2026-11-26): Auto that does not break, over the empty columns on the side its alignment
+// leaves free, within the page's band. The printout and the PDF let it out that far.
 TEST(SpreadsheetDocument, GetCellOverflowCols_AutoRunsOverTheEmptyColumnsAfterItToTheBandsEnd)
 {
 	auto doc = MakeDocument();
 	doc->SetCellValue(0, 0, wxT("A heading longer than its column"));
 
-	EXPECT_EQ(3, doc->GetCellOverflowCols(0, 0, 4));
-	EXPECT_EQ(0, doc->GetCellOverflowCols(0, 0, 1));   // the band ends with the cell
-	EXPECT_EQ(0, doc->GetCellOverflowCols(0, 1, 4));   // an empty cell runs nothing on
+	EXPECT_EQ(3, ColsRight(doc, 0, 0, 4));
+	EXPECT_EQ(0, ColsRight(doc, 0, 0, 1));   // the band ends with the cell
+	EXPECT_EQ(0, ColsRight(doc, 0, 1, 4));   // an empty cell runs nothing on
 }
 
 TEST(SpreadsheetDocument, GetCellOverflowCols_StopsAtTheFirstColumnTaken)
@@ -807,23 +871,65 @@ TEST(SpreadsheetDocument, GetCellOverflowCols_StopsAtTheFirstColumnTaken)
 	doc->SetCellValue(0, 0, wxT("A heading longer than its column"));
 	doc->SetCellValue(0, 3, wxT("100"));
 
-	EXPECT_EQ(2, doc->GetCellOverflowCols(0, 0, 6));
+	EXPECT_EQ(2, ColsRight(doc, 0, 0, 6));
 }
 
-TEST(SpreadsheetDocument, GetCellOverflowCols_NotAlignedLeftOrNotAutoRunsNothingOn)
+// Aligned right it runs back over the columns before it, to the band's first; centred both ways, each side as far as it
+// is empty.
+TEST(SpreadsheetDocument, GetCellOverflowCols_RunsToTheSideTheAlignmentLeavesFree)
+{
+	auto right = AlignedText(3, 6, ibAlignmentHorz_Right);
+	EXPECT_EQ(3, ColsLeft(right, 0, 3, 0));
+	EXPECT_EQ(1, ColsLeft(right, 0, 3, 2));   // the band starts a column before it
+	EXPECT_EQ(0, ColsRight(right, 0, 3, 6));
+
+	auto centred = AlignedText(3, 6, ibAlignmentHorz_Center);
+	centred->SetCellValue(0, 0, wxT("1"));
+	EXPECT_EQ(2, ColsLeft(centred, 0, 3, 0));
+	EXPECT_EQ(2, ColsRight(centred, 0, 3, 6));
+}
+
+// In a row of its own height nothing breaks: a centred text runs on over the one side it has.
+TEST(SpreadsheetDocument, GetCellOverflowCols_CentredInARowOfItsOwnHeightRunsOverTheSideItHas)
 {
 	auto doc = MakeDocument();
-	doc->SetRowSize(0, 15);   // a row of its own height: Auto there is cut, not broken
+	doc->SetRowSize(0, 15);
 	doc->SetCellValue(0, 0, wxT("Centred"));
 	doc->SetCellAlignment(0, 0, ibAlignmentHorz_Center, ibAlignmentVert_Top);
+
+	EXPECT_EQ(0, ColsLeft(doc, 0, 0, 0));
+	EXPECT_EQ(3, ColsRight(doc, 0, 0, 4));
+}
+
+// Two texts over the same empty columns: the left one has those it reaches, the one running back the rest — and none
+// left beside it, it breaks.
+TEST(SpreadsheetDocument, GetCellOverflowCols_WhereTwoTextsMeetTheLeftOneGoesFirst)
+{
+	auto doc = AlignedText(4, 5, ibAlignmentHorz_Right);
+	doc->SetCellValue(0, 0, wxT("Left"));
+	const int size = doc->GetColSize(0);
+	const auto widths = [&](int left) {
+		return [size, left](int, int col) { return col == 0 ? left : size * 2; };
+	};
+
+	EXPECT_EQ(3, ColsLeft(doc, 0, 4, 0, widths(size)));           // it fits its cell
+	EXPECT_EQ(2, ColsLeft(doc, 0, 4, 0, widths(size + 1)));       // a pixel into the next column takes it
+	EXPECT_EQ(1, ColsLeft(doc, 0, 4, 0, widths(size * 3)));
+	EXPECT_FALSE(doc->IsCellWrapped(0, 4, widths(size * 3)));
+	EXPECT_TRUE(doc->IsCellWrapped(0, 4, widths(size * 4)));
+	EXPECT_EQ(0, ColsLeft(doc, 0, 4, 0, widths(size * 4)));
+}
+
+TEST(SpreadsheetDocument, GetCellOverflowCols_NotAutoRunsNothingOn)
+{
+	auto doc = MakeDocument();
 	doc->SetCellValue(1, 0, wxT("Wrapped"));
 	doc->SetCellFitMode(1, 0, ibSpreadsheetCellDescription::Mode_Wrap);
 	doc->SetCellValue(2, 0, wxT("Masked"));
 	doc->SetCellFitMode(2, 0, ibSpreadsheetCellDescription::Mode_Mask);
 
-	EXPECT_EQ(0, doc->GetCellOverflowCols(0, 0, 4));
-	EXPECT_EQ(0, doc->GetCellOverflowCols(1, 0, 4));
-	EXPECT_EQ(0, doc->GetCellOverflowCols(2, 0, 4));
+	EXPECT_EQ(0, ColsRight(doc, 1, 0, 4));
+	EXPECT_EQ(0, ColsRight(doc, 2, 0, 4));
 }
 
 TEST(SpreadsheetDocument, GetCellOverflowCols_ABlockRunsOnWhereEveryRowOfItIsEmpty)
@@ -833,7 +939,7 @@ TEST(SpreadsheetDocument, GetCellOverflowCols_ABlockRunsOnWhereEveryRowOfItIsEmp
 	doc->SetCellSize(0, 0, 2, 1);
 	doc->SetCellValue(1, 2, wxT("100"));
 
-	EXPECT_EQ(1, doc->GetCellOverflowCols(0, 0, 4));
+	EXPECT_EQ(1, ColsRight(doc, 0, 0, 4));
 }
 
 // The column after it lies in a block from a row above: the block's owner says whether it is empty.
@@ -842,10 +948,10 @@ TEST(SpreadsheetDocument, GetCellOverflowCols_ACellUnderABlockIsAnsweredByTheBlo
 	auto doc = MakeDocument();
 	doc->SetCellSize(0, 2, 2, 1);
 	doc->SetCellValue(1, 0, wxT("A name beside a block"));
-	EXPECT_EQ(3, doc->GetCellOverflowCols(1, 0, 4));
+	EXPECT_EQ(3, ColsRight(doc, 1, 0, 4));
 
 	doc->SetCellValue(0, 2, wxT("Taken"));
-	EXPECT_EQ(1, doc->GetCellOverflowCols(1, 0, 4));
+	EXPECT_EQ(1, ColsRight(doc, 1, 0, 4));
 }
 
 // A text that breaks at the sheet's end keeps its lines in its cell: the printout and the PDF let none of it out.
@@ -855,8 +961,8 @@ TEST(SpreadsheetDocument, GetCellOverflowCols_ATextBrokenAtTheSheetsEndRunsNothi
 	doc->SetCellValue(0, 0, wxT("A name longer than the sheet"));
 	doc->SetCellValue(1, 2, wxT("100"));
 
-	EXPECT_EQ(2, doc->GetCellOverflowCols(0, 0, 3, [] { return 1; }));
-	EXPECT_EQ(0, doc->GetCellOverflowCols(0, 0, 3, [] { return 100000; }));
+	EXPECT_EQ(2, ColsRight(doc, 0, 0, 3, [](int, int) { return 1; }));
+	EXPECT_EQ(0, ColsRight(doc, 0, 0, 3, [](int, int) { return 100000; }));
 }
 
 // ---------------------------------------------------------------------------

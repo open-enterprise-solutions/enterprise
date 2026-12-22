@@ -1,6 +1,6 @@
 """A sheet's text wider than its cell, placed as the desktop's grid places it (ibSpreadsheetDescription::IsCellWrapped):
-Auto runs on over the empty cell after it, and where it has no room to - the cell after it taken, the text not aligned
-left, or the sheet's end reached with the text still wider - breaks onto further lines in a row whose height follows its
+Auto runs on over the empty cells beside it - after it aligned left, before it aligned right, both ways centred - and where
+it has no room to - the cell there taken, or the sheet's end reached with the text still wider - breaks onto further lines in a row whose height follows its
 text, the row growing to them; in a row of its own height it is cut. Wrap breaks always, Clip never runs on, Mask shows a
 text too wide as `#`."""
 import unittest
@@ -12,6 +12,7 @@ LONG = 'Cable, copper, three cores of two and a half square millimetres, a drum 
 # A cell's placement (ibSpreadsheetCellDescription::ibFitMode) and wx's alignment flag, as a cell keeps them.
 CLIP, WRAP, MASK = 5, 6, 7
 RIGHT = 0x200
+CENTRE = 0x900
 
 # Three columns of the default width, so a text in the first has a cell after it.
 COLS = {'sizes': [{'at': col, 'size': 70} for col in range(3)]}
@@ -28,6 +29,32 @@ PLACED = """async (sheet) => {
 		masked: cell.classList.contains('masked'), mask: cell.dataset.mask ?? '', text: cell.textContent,
 		height: cell.parentElement.getBoundingClientRect().height };
 }"""
+
+
+# Where the text of the cell at `col` of the first row stands, against the cells' edges.
+STANDS = """async ([sheet, col]) => {
+	const { drawSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	const table = drawSheet(sheet, { gridLines: true, labels: false, onCell: () => {} });
+	document.body.append(table);
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	const cell = table.querySelector(`td[data-row="0"][data-col="${col}"]`);
+	const edges = cell.getBoundingClientRect();
+	const run = cell.querySelector('.run');
+	const range = document.createRange();
+	range.selectNodeContents(run?.firstElementChild ?? cell);
+	const text = range.getBoundingClientRect(), box = (run ?? cell).getBoundingClientRect();
+	return { runs: cell.classList.contains('runs'), wraps: cell.classList.contains('wraps'), text: cell.textContent,
+		left: text.left - edges.left, right: text.right - edges.right, boxLeft: box.left - edges.left,
+		boxRight: box.right - edges.right, height: cell.parentElement.getBoundingClientRect().height };
+}"""
+
+
+def aligned(align, col=2, cols=5, text='Head of the department', **others):
+    """A text at `col` of the first row aligned so, in a sheet of `cols` columns; `others` - c0='Left' - texts beside it."""
+    cells = [{'row': 0, 'col': col, 'value': text, 'alignHorz': align}]
+    cells += [{'row': 0, 'col': int(place[1:]), 'value': value} for place, value in others.items()]
+    return {'cells': cells, 'cols': {'sizes': [{'at': at, 'size': 70} for at in range(cols)]}}
 
 
 def sheet(look, after=None, rows=None, last=None, text=LONG):
@@ -71,10 +98,70 @@ class ASheetCell(PageTest):
         self.assertTrue(placed['wraps'])
         self.assertGreater(placed['height'], 30)
 
-    def test_auto_aligned_right_breaks_into_lines_rather_than_run_on(self):
+    def test_auto_aligned_right_in_the_first_column_breaks_into_lines(self):
         placed = self.placed(sheet({'alignHorz': RIGHT}))
         self.assertFalse(placed['spills'])
         self.assertTrue(placed['wraps'])
+
+    def stands(self, node, col=2):
+        page = self.start({'tabs': [tab()]})
+        return page.evaluate(STANDS, [node, col])
+
+    def test_auto_aligned_right_runs_back_over_the_empty_cells_before_it(self):
+        stands = self.stands(aligned(RIGHT))
+        self.assertTrue(stands['runs'])
+        self.assertFalse(stands['wraps'])
+        self.assertEqual(stands['text'], 'Head of the department')
+        self.assertLess(stands['height'], 20)
+        self.assertLess(stands['left'], -5)
+        self.assertAlmostEqual(stands['right'], -3, delta=2)
+
+    def test_auto_centred_runs_on_both_ways_and_stays_centred_on_its_cell(self):
+        stands = self.stands(aligned(CENTRE, c0='1'))
+        self.assertTrue(stands['runs'])
+        self.assertLess(stands['height'], 20)
+        self.assertLess(stands['left'], -5)
+        self.assertGreater(stands['right'], 5)
+        self.assertAlmostEqual(stands['left'], -stands['right'], delta=2)
+
+    def test_auto_aligned_right_breaks_where_the_cell_before_it_is_taken(self):
+        stands = self.stands(aligned(RIGHT, c1='100'))
+        self.assertFalse(stands['runs'])
+        self.assertTrue(stands['wraps'])
+        self.assertGreater(stands['height'], 25)
+
+    def test_auto_aligned_right_stopped_further_off_is_cut_there(self):
+        stands = self.stands(aligned(RIGHT, text=LONG, c0='1'))
+        self.assertTrue(stands['runs'])
+        self.assertLess(stands['height'], 20)
+        self.assertAlmostEqual(stands['boxLeft'], -70, delta=3)
+
+    def test_where_two_texts_meet_the_left_one_has_the_columns_it_reaches(self):
+        stands = self.stands(aligned(RIGHT, col=4, text=LONG, c0='Head of the department'), col=4)
+        self.assertTrue(stands['runs'])
+        self.assertAlmostEqual(stands['boxLeft'], -140, delta=3)
+
+    def test_a_text_typed_beside_one_run_back_breaks_it_and_taken_away_lets_it_run_again(self):
+        page = self.start({'tabs': [tab()]})
+        states = page.evaluate("""async (sheet) => {
+	const { drawSheet, setCellText } = await import('/pub/src/spreadsheet/sheet.js');
+	const table = drawSheet(sheet, { gridLines: true, labels: false, onCell: () => {} });
+	document.body.append(table);
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	const at = (col) => table.querySelector(`td[data-row="0"][data-col="${col}"]`);
+	const state = () => [at(2).classList.contains('runs'), at(2).classList.contains('wraps'), at(2).textContent];
+	const states = [state()];
+	for (const text of ['100', '']) {
+		setCellText(at(1), text);
+		states.push(state());
+	}
+	setCellText(at(2), 'Manager of the warehouse');
+	states.push(state());
+	return states;
+}""", aligned(RIGHT))
+        self.assertEqual(states, [[True, False, 'Head of the department'], [False, True, 'Head of the department'],
+                                  [True, False, 'Head of the department'], [True, False, 'Manager of the warehouse']])
 
     def test_auto_in_a_row_of_its_own_height_is_cut(self):
         placed = self.placed(sheet({}, after='100', rows={'sizes': [{'at': 0, 'size': 15}]}))

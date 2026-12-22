@@ -574,6 +574,21 @@ TEST(SheetFormatPdf, AutoThatFitsBeforeTheSheetsEndRunsOnOnOneLine)
 	EXPECT_EQ(text.Left(text.Len() - 4).Find(ibChar('\n')), ibNOT_FOUND) << text.ToStdString();
 }
 
+// Aligned right it runs back over the empty cells before it, centred over both: one line, where it was broken into three.
+TEST(SheetFormatPdf, AutoAlignedRightOrCentredRunsOnOnOneLine)
+{
+	for (const auto align : { ibAlignmentHorz_Right, ibAlignmentHorz_Center }) {
+		ibSpreadsheetDescription sheet;
+		sheet.SetCellValue(0, 2, ibT("Head of department"));
+		sheet.SetCellAlignment(0, 2, align, ibAlignmentVert_Top);
+		sheet.SetCellValue(1, 4, ibT("100"));
+
+		PdfReader reader(Written(sheet));
+		ASSERT_TRUE(reader.Read());
+		EXPECT_EQ(reader.Text(reader.Pages().front()), ibT("Head of department\n100"));
+	}
+}
+
 // A word wider than its column is cut between its letters, every piece kept.
 TEST(SheetFormatPdf, AWordWiderThanItsColumnIsCutBetweenItsLetters)
 {

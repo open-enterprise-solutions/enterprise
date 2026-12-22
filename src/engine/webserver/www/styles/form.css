@@ -1124,9 +1124,25 @@ oes-spreadsheet .selection-summary {
 	overflow: visible;
 }
 
-.sheet td.across > .run {
+.sheet td.across > .run,
+.sheet td.runs > .run {
 	display: inline-block;
 	overflow: hidden;
+	vertical-align: top;
+}
+
+/* A text aligned right or centred runs on over the empty cells before it the same way: in a box over the columns it may
+   cover, standing in it where its cell aligns it (sheet.js, placeText). */
+.sheet td.runs {
+	overflow: visible;
+}
+
+.sheet td.runs > .run {
+	text-align: left;
+}
+
+.sheet td.runs > .run > span {
+	display: inline-block;
 	vertical-align: top;
 }
 

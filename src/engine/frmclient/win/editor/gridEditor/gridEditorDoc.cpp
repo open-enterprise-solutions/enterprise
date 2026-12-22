@@ -91,7 +91,7 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1 || cell->m_textOrient == wxVERTICAL)
 			continue;
 
-		const bool wrap = desc.IsCellWrapped(row, col, [&] { return ibSpreadsheetTextWidth(doc, row, col, dc, langCode); });
+		const bool wrap = desc.IsCellWrapped(row, col, [&](int atRow, int atCol) { return ibSpreadsheetTextWidth(doc, atRow, atCol, dc, langCode); });
 		const double points = cell->m_font.Over(ordinaryFont).m_pointSize;
 
 		// The quick answer, which is most cells of most sheets: one line in a font no larger than the
@@ -113,10 +113,10 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 		ibGrid::ParseLines(text, lines);
 
 		if (wrap) {
-			// the whole span — and for a cell across selection its run as well (GetCellOverflowCols), the width it is
+			// the whole span — and for a cell across selection its run as well (GetCellAcrossCols), the width it is
 			// broken against when drawn; any other that breaks has no run
 			int width = 0;
-			const int across = desc.IsCellAcrossSelection(row, col) ? desc.GetCellOverflowCols(row, col, desc.GetNumberCols()) : 0;
+			const int across = desc.GetCellAcrossCols(row, col, desc.GetNumberCols());
 			for (int c = col; c < col + wxMax(spanCols, 1) + across; c++)
 				width += desc.GetColSize(c);
 
@@ -179,7 +179,7 @@ int ibSpreadsheetColWidth(const ibSpreadsheetObject& doc, int col, wxDC& dc, con
 		if (cell->m_fitMode == ibSpreadsheetCellDescription::ibFitMode::Mode_Wrap)
 			continue;
 		// …nor does a cell across selection with a run: its text is the run's, not the column's
-		if (desc.IsCellAcrossSelection(row, col) && desc.GetCellOverflowCols(row, col, desc.GetNumberCols()) > 0)
+		if (desc.GetCellAcrossCols(row, col, desc.GetNumberCols()) > 0)
 			continue;
 
 		width = wxMax(width, ibSpreadsheetTextWidth(doc, row, col, dc, langCode));
@@ -431,22 +431,36 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	}
 
 	// ⭐ THE AUTOMATIC PLACEMENT CHOSEN LAST, over whatever was merged: it runs on (Overflow) or breaks (Auto) by its
-	// row, the cell after it and the room to the sheet's end — the same answer the row's height is worked out by
+	// row, the cells beside it and the room to the sheet's ends — the same answer the row's height is worked out by
 	// (IsCellWrapped), measured on the same DC (FitAutoRowHeights). A placement the grid holds itself (one set
-	// through it, pasted, undone) was translated without the row, and would keep that.
+	// through it, pasted, undone) was translated without the row, and would keep that. Running on, it is given the columns
+	// it may be drawn over (GetCellOverflowCols, ibGridCellAttr::SetOverflowCols).
 	if (!attr->HasOverflowMode() || attr->GetFitMode().IsOverflow() || attr->GetFitMode().IsAuto()) {
-		const auto textWidth = [&] {
+		int width = ibNOT_FOUND;   // the cell's own, asked more than once and measured once
+		const auto textWidth = [&](int atRow, int atCol) {
+			const bool isOwn = atRow == row && atCol == col;
+			if (isOwn && width != ibNOT_FOUND)
+				return width;
 			wxClientDC dc(m_view->GetGridWindow());
-			return ibSpreadsheetTextWidth(*m_view->m_spreadsheetObject, row, col, dc, m_view->m_spreadsheetObject->GetLangCode());
+			const int measured = ibSpreadsheetTextWidth(*m_view->m_spreadsheetObject, atRow, atCol, dc, m_view->m_spreadsheetObject->GetLangCode());
+			if (isOwn)
+				width = measured;
+			return measured;
 		};
-		attr->SetFitMode(desc.IsCellWrapped(row, col, textWidth) ? ibGridFitMode::Auto() : ibGridFitMode::Overflow());
+		const bool wrapped = desc.IsCellWrapped(row, col, textWidth);
+		attr->SetFitMode(wrapped ? ibGridFitMode::Auto() : ibGridFitMode::Overflow());
+		if (!wrapped && desc.GetCellAcrossCols(row, col, desc.GetNumberCols()) == 0) {
+			int colsLeft = 0, colsRight = 0;
+			// to the grid's end, past the document's: cut in a row of its own height, a text goes on over the empty columns there
+			desc.GetCellOverflowCols(row, col, 0, m_view->GetNumberCols(), &colsLeft, &colsRight, textWidth);
+			attr->SetOverflowCols(colsLeft, colsRight);
+		}
 	}
 
-	// ⭐ …AND A CELL ACROSS SELECTION THE COLUMNS OF ITS RUN (GetCellOverflowCols), which the grid lays its text across
-	// whatever its alignment and its fit (ibGridCellAttr::SetOverflowCols): the screen, the printout and the PDF ask one
+	// ⭐ …AND A CELL ACROSS SELECTION THE COLUMNS OF ITS RUN (GetCellAcrossCols), which the grid lays its text across
+	// whatever its alignment and its fit (ibGridCellAttr::SetAcrossCols): the screen, the printout and the PDF ask one
 	// answer for it
-	if (cell->m_acrossSelection)
-		attr->SetOverflowCols(desc.GetCellOverflowCols(row, col, desc.GetNumberCols()));
+	attr->SetAcrossCols(desc.GetCellAcrossCols(row, col, desc.GetNumberCols()));
 	return attr;
 }
 

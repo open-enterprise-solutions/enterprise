@@ -866,10 +866,17 @@ public:
 	{
 		SetFitMode(ibGridFitMode::FromOverflowFlag(allow));
 	}
-	// ⭐ THE COLUMNS AFTER THE CELL ITS TEXT IS LAID ACROSS, as its owner counted them (a sheet's cell aligned across
-	// selection — ibSpreadsheetDescription::GetCellOverflowCols): drawn over them, aligned and broken as the cell says,
-	// whatever its alignment and its fit. 0 — none given, and the cell runs on, or not, by its own walk (CanOverflow).
-	void SetOverflowCols(int cols) { m_overflowCols = cols; }
+	// ⭐ THE COLUMNS BEFORE AND AFTER THE CELL ITS TEXT MAY RUN ON OVER, as its owner counted them (a sheet's cell —
+	// ibSpreadsheetDescription::GetCellOverflowCols): the text stays aligned in the cell and is drawn over as many of them
+	// as it reaches. 0 and 0 — none given, and the cell runs on, or not, by its own walk (CanOverflow).
+	void SetOverflowCols(int cols_left, int cols_right)
+	{
+		m_overflowLeft = cols_left;
+		m_overflowRight = cols_right;
+	}
+	// ⭐ …AND THE COLUMNS AFTER IT THE TEXT IS LAID ACROSS, a cell aligned across selection (GetCellAcrossCols): aligned
+	// and broken in the cell and those columns as in one, whatever its alignment and its fit. 0 — not across.
+	void SetAcrossCols(int cols) { m_acrossCols = cols; }
 	void SetReadOnly(bool isReadOnly = true)
 	{
 		m_isReadOnly = isReadOnly ? ReadOnly : ReadWrite;
@@ -931,9 +938,10 @@ public:
 	void GetSize(int* num_rows, int* num_cols) const;
 	ibGridFitMode GetFitMode() const;
 	bool GetOverflow() const { return GetFitMode().IsOverflow(); }
-	int GetOverflowCols() const { return m_overflowCols; }
+	void GetOverflowCols(int* cols_left, int* cols_right) const;
+	int GetAcrossCols() const { return m_acrossCols; }
 	// whether the cell will draw the overflowed text to neighbour cells: left aligned ones, and any its owner gave the
-	// columns of (SetOverflowCols)
+	// columns of (SetOverflowCols, SetAcrossCols)
 	bool CanOverflow() const;
 
 	ibGridCellRenderer* GetRenderer(const ibGrid* grid, int row, int col) const;
@@ -991,7 +999,9 @@ private:
 	ibGridCellBorder	m_borderBottom;
 
 	ibGridFitMode m_fitMode;
-	int m_overflowCols;
+	int m_overflowLeft;
+	int m_overflowRight;
+	int m_acrossCols;
 
 	ibGridCellRenderer* m_renderer;
 	ibGridCellEditor* m_editor;

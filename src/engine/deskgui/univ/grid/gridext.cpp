@@ -384,7 +384,8 @@ void ibGridCellAttr::Init(ibGridCellAttr* attrDefault)
 
 	m_orientText = -1;
 	m_sizeRows = m_sizeCols = 1;
-	m_overflowCols = 0;
+	m_overflowLeft = m_overflowRight = 0;
+	m_acrossCols = 0;
 
 	SetDefAttr(attrDefault);
 }
@@ -436,7 +437,8 @@ ibGridCellAttr* ibGridCellAttr::Clone() const
 		attr->SetReadOnly();
 
 	attr->m_fitMode = m_fitMode;
-	attr->m_overflowCols = m_overflowCols;
+	attr->SetOverflowCols(m_overflowLeft, m_overflowRight);
+	attr->SetAcrossCols(m_acrossCols);
 	attr->SetKind(m_attrkind);
 
 	return attr;
@@ -497,8 +499,10 @@ void ibGridCellAttr::MergeWith(ibGridCellAttr* mergefrom)
 	// The mode itself, not its overflow flag: through the flag a Wrap or an ellipsis came out a Clip.
 	if (!HasOverflowMode() && mergefrom->HasOverflowMode())
 		SetFitMode(mergefrom->m_fitMode);
-	if (m_overflowCols == 0)
-		m_overflowCols = mergefrom->m_overflowCols;
+	if (m_overflowLeft == 0 && m_overflowRight == 0)
+		mergefrom->GetOverflowCols(&m_overflowLeft, &m_overflowRight);
+	if (m_acrossCols == 0)
+		m_acrossCols = mergefrom->m_acrossCols;
 
 	SetDefAttr(mergefrom->m_defGridAttr);
 }
@@ -780,19 +784,26 @@ ibGridFitMode ibGridCellAttr::GetFitMode() const
 	}
 }
 
+void ibGridCellAttr::GetOverflowCols(int* cols_left, int* cols_right) const
+{
+	if (cols_left)
+		*cols_left = m_overflowLeft;
+	if (cols_right)
+		*cols_right = m_overflowRight;
+}
+
 bool ibGridCellAttr::CanOverflow() const
 {
-	// Columns its owner gave are laid across whatever the cell's alignment and fit (SetOverflowCols).
-	if (m_overflowCols > 0)
+	// The columns its owner gave are drawn over whatever the cell's alignment (SetOverflowCols, SetAcrossCols).
+	if (m_overflowLeft > 0 || m_overflowRight > 0 || m_acrossCols > 0)
 		return true;
 
 	// If overflow is disabled anyhow, we definitely can't overflow.
 	if (!GetOverflow())
 		return false;
 
-	// But if it is enabled, we still don't use it for right-aligned or
-	// centered cells because it's not really clear how it should work for
-	// them.
+	// The cell's own walk is over the cells after it: a right-aligned or
+	// centered cell runs on only over the columns its owner gave.
 	int hAlign = wxALIGN_LEFT;
 	GetNonDefaultAlignment(&hAlign, NULL);
 
@@ -7195,6 +7206,9 @@ void ibGrid::DrawGridCellArea(wxDC& dc, const ibGridCellCoordsArray& cells, ibGr
 
 	std::unordered_set<wxLongLong_t> exposed;   // mirrors `cells`
 	std::unordered_set<wxLongLong_t> queued;    // mirrors `redrawCells`
+	// The empty cells walked over last for a text running back over them, and the cell the walk ended at: the cells of a row
+	// come from its end, so each walk goes on from the one before it.
+	int walkedRow = -1, walkedFrom = 0, walkedTo = 0;
 	exposed.reserve(static_cast<size_t>(numCells) * 2);
 	for (int k = 0; k < numCells; k++)
 		exposed.insert(keyOf(cells[k]));
@@ -7220,7 +7234,8 @@ void ibGrid::DrawGridCellArea(wxDC& dc, const ibGridCellCoordsArray& cells, ibGr
 			continue;
 		}
 
-		// If this cell is empty, find cell to left that might want to overflow
+		// If this cell is empty, find cell to left that might want to overflow,
+		// and the one to the right whose text runs back over it
 		if (m_table && m_table->IsEmptyCell(row, col))
 		{
 			for (int l = 0; l < cell_rows; l++)
@@ -7269,6 +7284,32 @@ void ibGrid::DrawGridCellArea(wxDC& dc, const ibGridCellCoordsArray& cells, ibGr
 								redrawCells.Add(cell);
 						}
 						break;
+					}
+				}
+
+				int right = col + 1;
+				for (; right < m_numCols && m_table->IsEmptyCell(row + l, right); right++)
+				{
+					if (walkedRow == row + l && right >= walkedFrom && right < walkedTo)
+					{
+						right = walkedTo;
+						break;
+					}
+				}
+				walkedRow = row + l;
+				walkedFrom = col + 1;
+				walkedTo = right;
+
+				if (right < m_numCols)
+				{
+					int colsLeft = 0;
+					GetCellAttrPtr(row + l, right)->GetOverflowCols(&colsLeft, NULL);
+					if (right - colsLeft <= col)
+					{
+						// queued though it is exposed, as the one to the left
+						ibGridCellCoords cell(row + l, right);
+						if (queued.insert(keyOf(cell)).second)
+							redrawCells.Add(cell);
 					}
 				}
 			}

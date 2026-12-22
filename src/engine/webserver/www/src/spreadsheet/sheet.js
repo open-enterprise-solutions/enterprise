@@ -526,7 +526,7 @@ export class SheetGrid {
 				const last = line.lastElementChild;
 				if (last instanceof HTMLTableCellElement && last.dataset.col !== undefined
 					&& Number(last.dataset.col) + last.colSpan === end)
-					placeText(last, true);
+					this.placeText(last);
 				const cells = /** @type {HTMLTableCellElement[]} */ (this.drawn.get(row));
 				for (let col = end; col < this.cols; col++) {
 					const element = /** @type {HTMLTableCellElement} */ (this.drawCell(row, col, line.style.height !== ''));
@@ -642,7 +642,7 @@ export class SheetGrid {
 				element.style[`border${side}`] = line;
 		}
 		if ((cell?.acrossCols ?? 0) > 0) {
-			// ⭐ ACROSS ITS RUN (ibSpreadsheetDescription::GetCellOverflowCols, counted by the server): the text placed in a
+			// ⭐ ACROSS ITS RUN (ibSpreadsheetDescription::GetCellAcrossCols, counted by the server): the text placed in a
 			// box as wide as the cell and the columns of its run, aligned and broken in it as the cell says — as the
 			// desktop's grid draws it (ibGridCellStringRenderer::Draw). Broken where its row follows its text (fitOf).
 			let width = 0;
@@ -657,16 +657,7 @@ export class SheetGrid {
 			element.classList.toggle('wraps', element.dataset.fit === 'wrap' || element.dataset.fit === 'auto');
 		}
 		else if (row < this.rowCount && col < this.colCount) {
-			// The cell after it — under a block from a row above, the block's owner
-			// (ibSpreadsheetDescription::IsCellWrapped).
-			const next = col + Math.max(1, cell?.colSpan ?? 1);
-			let after = this.byPlace.get(`${row}:${next}`);
-			if ((after?.rowSpan ?? 1) < 0)
-				after = this.byPlace.get(`${row + after.rowSpan}:${next}`);
-			// …and the room it has from its left to the sheet's end, should nothing after it be written (placeText).
-			if (element.dataset.fit === 'auto')
-				element.dataset.room = String(this.width - (this.lefts[col] - this.pane - this.labelsWidth));
-			placeText(element, next < this.cols && !after?.value);
+			this.placeText(element);
 		}
 		if (col < this.frozenCols) {
 			element.classList.add('frozen');
@@ -747,7 +738,7 @@ export class SheetGrid {
 
 	/**
 	 * A masked text is measured once it is laid out — shown, shown again from a hidden tab — and as a fold brings its rows
-	 * or columns back (maskText); so is Auto free to run on, against the room to the sheet's end (placeText): the rows as
+	 * or columns back (maskText); so is a text free to run on that is to be weighed against the room it has (placeText): the rows as
 	 * they are drawn, the whole sheet drawn as it is first laid out. Not as it is filled out with empty columns
 	 * (fillSheet): they change no cell's width, and a sheet of thousands of rows measured whole at each was most of a
 	 * second a scroll at its end (2026-12-11). A face the server holds (fonts/fonts.css) is fetched once a cell is drawn
@@ -757,11 +748,138 @@ export class SheetGrid {
 	measureText(lines) {
 		for (const line of lines) {
 			line.querySelectorAll('td[data-fit="mask"]').forEach(maskText);
-			line.querySelectorAll('td[data-fit="auto"][data-free]').forEach((cell) =>
-				placeText(/** @type {HTMLTableCellElement} */ (cell), true));
+			line.querySelectorAll('td[data-weighed]').forEach((cell) =>
+				this.placeText(/** @type {HTMLTableCellElement} */ (cell)));
 		}
 		if (document.fonts.status === 'loading')
 			document.fonts.ready.then(() => this.measureText([this.table]));
+	}
+
+	/**
+	 * Where a cell's text wider than the cell goes, by its fit (fitOf) and the cells beside it — as the desktop's grid places
+	 * it (ibSpreadsheetDescription::IsCellWrapped, GetCellOverflowCols): over them while they are empty, on the side its
+	 * alignment leaves free — after it aligned left (`spills`), before it aligned right, both ways centred (`runs`) — onto
+	 * further lines at the cell's width (`wraps`), or cut at the cell's edge. Auto that reaches the sheet's end, its last
+	 * column or its first, and is wider than the room there breaks instead, as beside a cell taken: past it there is no
+	 * paper. That is weighed once the cell is in the page, its fonts known (measureText); before, it runs on.
+	 * @param {HTMLTableCellElement} element
+	 */
+	placeText(element) {
+		// a cell across selection is placed in its run's box (drawCell), whatever is beside it
+		if (element.classList.contains('across'))
+			return;
+		const fit = element.dataset.fit;
+		const auto = fit === 'auto';
+		const runsAfter = element.style.textAlign !== 'right';
+		const runsBefore = element.style.textAlign !== '';
+		const col = Number(element.dataset.col);
+		const end = col + element.colSpan;
+		let { before, after } = auto || fit === 'run' ? this.overflowColsOf(element, false) : { before: 0, after: 0 };
+		// …Auto breaks with either side it runs to taken; cut in a row of its own height, it runs on where it can
+		let runs = auto ? (!runsAfter || after > 0) && (!runsBefore || before > 0) : before > 0 || after > 0;
+		const toEnd = auto && runsAfter && end + after >= this.colCount;
+		// …an empty one, the empty cells the sheet is filled out with among them (fillSheet), has nothing to measure
+		const weighed = runs && (toEnd || runsBefore) && element.textContent !== '';
+		let over = 0;
+		if (weighed && element.isConnected) {
+			over = this.overWidthOf(element);
+			if (over > 0 && runsBefore)
+				before = this.overflowColsOf(element, true).before;
+			if ((toEnd && over > this.widthOf(end, this.colCount))
+				|| (auto && runsBefore && (before === 0 || before === col) && over > this.widthOf(col - before, col)))
+				runs = false;
+		}
+		element.toggleAttribute('data-weighed', weighed);
+		element.classList.toggle('spills', runs && !runsBefore);
+		element.classList.toggle('runs', runs && runsBefore && over > 0);
+		element.classList.toggle('wraps', fit === 'wrap' || (auto && !runs));
+
+		if (!element.classList.contains('runs')) {
+			if (element.querySelector(':scope > .run') !== null)
+				setText(element, document.createTextNode(element.textContent ?? ''));
+			return;
+		}
+		// THE TEXT IN A BOX OVER THE COLUMNS IT MAY COVER, cut at its ends, and in it where the cell aligns it: no overflow lets
+		// a text out to the left. The box takes no more of the line than the cell has — its margins give the columns back.
+		const style = getComputedStyle(element);
+		const room = this.widthOf(col, end) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+			- parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+		const beforeWidth = this.widthOf(col - before, col);
+		const afterWidth = this.widthOf(end, end + after);
+		const spare = room - (textWidth(element) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+		const text = document.createElement('span');
+		text.textContent = element.textContent;
+		text.style.textAlign = element.style.textAlign;
+		text.style.marginLeft = `${beforeWidth + (runsAfter ? spare / 2 : spare)}px`;
+		const box = document.createElement('span');
+		box.className = 'run';
+		box.style.width = `${beforeWidth + room + afterWidth}px`;
+		box.style.marginLeft = `${-beforeWidth}px`;
+		box.style.marginRight = `${-afterWidth}px`;
+		box.append(text);
+		setText(element, box);
+	}
+
+	/**
+	 * How many columns before a cell and after it its text may run on over: those empty in every row it spans, on the sides
+	 * it runs to — a place under a block answered by the block (ibSpreadsheetDescription::GetCellOverflowCols).
+	 * @param {HTMLTableCellElement} element
+	 * @param {boolean} shared less, before it, the columns the text of the cell they end at runs on over: where two texts
+	 *   meet, the one on the left has them as far as it reaches
+	 */
+	overflowColsOf(element, shared) {
+		const row = Number(element.dataset.row);
+		const col = Number(element.dataset.col);
+		const end = col + element.colSpan;
+		let before = element.style.textAlign !== '' ? col : 0;
+		let after = element.style.textAlign !== 'right' ? this.cols - end : 0;
+		const taken = (/** @type {number} */ line, /** @type {number} */ at) => (this.cover.get(`${line}:${at}`)?.value ?? '') !== '';
+		for (let line = row; line < row + element.rowSpan; line++) {
+			for (let at = 0; at < after; at++) {
+				if (taken(line, end + at))
+					after = at;
+			}
+			for (let at = 0; at < before; at++) {
+				if (taken(line, col - 1 - at))
+					before = shared ? Math.max(0, at - this.reachOf(line, col - 1 - at)) : at;
+			}
+		}
+		return { before, after };
+	}
+
+	/** The columns after the cell over a place its text reaches over, as it is placed. @param {number} row @param {number} col */
+	reachOf(row, col) {
+		const across = this.cover.get(`${row}:${col}`)?.acrossCols ?? 0;
+		const element = this.drawnAt(row, col);
+		if (across > 0 || element === undefined)
+			return across;
+		if (element.style.textAlign === 'right' || !(element.classList.contains('spills') || element.classList.contains('runs')))
+			return 0;
+		const { after } = this.overflowColsOf(element, false);
+		const end = Number(element.dataset.col) + element.colSpan;
+		let reach = 0;
+		for (let over = this.overWidthOf(element); over > 0 && reach < after; reach++)
+			over -= this.widthOf(end + reach, end + reach + 1);
+		return reach;
+	}
+
+	/**
+	 * How far a cell's text drawn as it stands goes past the cell on a side it runs to — half of what is over for a centred
+	 * one; none or less, it fits.
+	 * @param {HTMLTableCellElement} element
+	 */
+	overWidthOf(element) {
+		const col = Number(element.dataset.col);
+		const over = textWidth(element) - this.widthOf(col, col + element.colSpan);
+		return element.style.textAlign === 'center' ? over / 2 : over;
+	}
+
+	/** The width of the columns from one up to another, those a fold keeps away none. @param {number} from @param {number} to */
+	widthOf(from, to) {
+		let width = 0;
+		for (let col = from; col < to; col++)
+			width += this.isColShown(col) ? this.colSizes.get(col) ?? defaultWidth : 0;
+		return width;
 	}
 
 	/** The rows drawn measured as they stand — a row of automatic height as high as its text. @param {Iterable<number>} rows */
@@ -929,9 +1047,9 @@ function cellOf(cell, row, col, sized) {
 
 /**
  * How a cell's text wider than the cell is placed — its `fit` (ibSpreadsheetCellDescription::ibFitMode), Auto when it
- * names none: `wrap`, onto further lines; `auto`, over the empty cell after it, else onto further lines — Auto where
+ * names none: `wrap`, onto further lines; `auto`, over the empty cells beside it, else onto further lines — Auto where
  * the row's height follows its text: the row has none of its own, the cell is one row high and its text level
- * (ibSpreadsheetDescription::IsCellWrapped); `run`, Auto anywhere else — over the empty cell after it, else cut;
+ * (ibSpreadsheetDescription::IsCellWrapped); `run`, Auto anywhere else — over the empty cells beside it, else cut;
  * `mask`, shown as `#` where it is wider (maskText); `cut`, Clip and the ellipses.
  * @param {SheetNode | undefined} cell
  * @param {boolean} sized its row has a height of its own
@@ -948,42 +1066,17 @@ function fitOf(cell, sized) {
 }
 
 /**
- * Where a cell's text wider than the cell goes, by its fit (fitOf) and the cell after it — as the desktop's grid places
- * it: over that cell while it is empty and the text is aligned left (`spills`), onto further lines at the cell's width
- * (`wraps`), or cut at the cell's edge. Auto free to run on to the sheet's end and wider than the room there breaks
- * instead, as by a cell after it taken (ibSpreadsheetDescription::IsCellWrapped): past the last column there is no
- * paper. That is weighed once the sheet is laid out, its fonts known (SheetGrid.measureText); before, it runs on.
+ * A cell's text put in place of the one it holds, whatever holds it — the cell itself or its run's box; what else stands in
+ * the cell, a drawing's box, stays.
  * @param {HTMLTableCellElement} element
- * @param {boolean} free a cell after it, and empty
+ * @param {Node} text
  */
-function placeText(element, free) {
-	// a cell across selection is placed in its run's box (SheetGrid.drawCell), whatever is after it
-	if (element.classList.contains('across'))
-		return;
-	const fit = element.dataset.fit;
-	let runs = (fit === 'auto' || fit === 'run') && free && element.style.textAlign === '';
-	// …an empty one, the empty cells the sheet is filled out with among them (fillSheet), has nothing to measure
-	if (runs && fit === 'auto' && element.textContent !== '' && element.isConnected && runsToEnd(element))
-		runs = textWidth(element) <= Number(element.dataset.room);
-	element.toggleAttribute('data-free', free);
-	element.classList.toggle('spills', runs);
-	element.classList.toggle('wraps', fit === 'wrap' || (fit === 'auto' && !runs));
-}
-
-/**
- * Whether every cell after this one in its row, to the sheet's end, is empty — a column covered from a row above
- * (rowspan) counts as written, the block's text not being looked at.
- * @param {HTMLTableCellElement} element
- */
-function runsToEnd(element) {
-	const end = Number(element.closest('table')?.dataset.cols ?? 0);
-	let col = Number(element.dataset.col) + Math.max(1, element.colSpan);
-	for (let next = element.nextElementSibling; col < end; next = next?.nextElementSibling ?? null) {
-		if (!(next instanceof HTMLTableCellElement) || Number(next.dataset.col) !== col || next.textContent !== '')
-			return false;
-		col += Math.max(1, next.colSpan);
-	}
-	return true;
+function setText(element, text) {
+	const held = element.querySelector(':scope > .run') ?? [...element.childNodes].find((node) => node instanceof Text);
+	if (held !== undefined)
+		held.replaceWith(text);
+	else
+		element.prepend(text);
 }
 
 /** @type {CanvasRenderingContext2D | null} */
@@ -1026,22 +1119,20 @@ function maskText(element) {
 }
 
 /**
- * A cell's text changed where it stands: placed by the cell after it (placeText), and the text before it placed again
- * — it runs on over this one no longer, or again once it is empty; and in the sheet as it is read (SheetGrid.cellAt):
- * copied, found and summed as typed, and drawn so again.
+ * A cell's text changed where it stands, and in the sheet as it is read (SheetGrid.cellAt): copied, found and summed as
+ * typed, and drawn so again. The texts of its rows are placed again, from the first (placeText): one before it or after it
+ * runs on over this one no longer, or again once it is empty, and takes from the next what it runs on over.
  * @param {HTMLTableCellElement} cell
  * @param {string} text
  */
 export function setCellText(cell, text) {
 	// …in its run's box, for a cell across selection (SheetGrid.drawCell)
-	(cell.querySelector(':scope > .run') ?? cell).textContent = text;
-	const next = cell.nextElementSibling;
-	const before = cell.previousElementSibling;
-	placeText(cell, next instanceof HTMLTableCellElement && next.textContent === '');
+	if (cell.classList.contains('across'))
+		/** @type {Element} */ (cell.querySelector(':scope > .run')).textContent = text;
+	else
+		setText(cell, document.createTextNode(text));
 	if (cell.dataset.fit === 'mask')
 		maskText(cell);
-	if (before instanceof HTMLTableCellElement && before.dataset.col !== undefined)
-		placeText(before, text === '');
 	const table = cell.closest('table');
 	const grid = table !== null ? grids.get(table) : undefined;
 	if (grid === undefined)
@@ -1050,11 +1141,23 @@ export function setCellText(cell, text) {
 	const written = grid.cover.get(place);
 	if (written !== undefined) {
 		written.value = text;
-		return;
 	}
-	const made = { row: Number(cell.dataset.row), col: Number(cell.dataset.col), value: text };
-	grid.byPlace.set(place, made);
-	grid.cover.set(place, made);
+	else {
+		const made = { row: Number(cell.dataset.row), col: Number(cell.dataset.col), value: text };
+		grid.byPlace.set(place, made);
+		grid.cover.set(place, made);
+	}
+	const row = Number(cell.dataset.row);
+	/** @type {Set<HTMLTableCellElement>} */
+	const beside = new Set();
+	for (let line = row; line < row + cell.rowSpan; line++) {
+		for (let col = 0; col < grid.cols; col++) {
+			const element = grid.drawnAt(line, col);
+			if (element !== undefined)
+				beside.add(element);
+		}
+	}
+	beside.forEach((element) => grid.placeText(element));
 }
 
 /**

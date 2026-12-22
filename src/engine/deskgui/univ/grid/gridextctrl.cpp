@@ -660,15 +660,15 @@ void ibGridCellStringRenderer::Draw(ibGrid& grid,
 	// erase only this cells background, overflow cells should have been erased
 	ibGridCellRenderer::Draw(grid, attr, dc, rectCell, row, col, isSelected);
 
-	// ⭐ ACROSS THE COLUMNS ITS OWNER GAVE (SetOverflowCols — a sheet's cell aligned across selection): the text is
+	// ⭐ ACROSS THE COLUMNS ITS OWNER GAVE (SetAcrossCols — a sheet's cell aligned across selection): the text is
 	// placed in the cell and those columns as in one, aligned and broken as the cell says, and drawn a column at a
 	// time — each over its own background, which drawing the column paints — the cell's own last. The run's cells
 	// are empty, so whichever of them is drawn brings the cell to be drawn after it (DrawGridCellArea).
-	if (attr.GetOverflowCols() > 0)
+	if (attr.GetAcrossCols() > 0)
 	{
 		int cell_rows, cell_cols;
 		attr.GetSize(&cell_rows, &cell_cols);
-		int col_end = col + cell_cols + attr.GetOverflowCols();   // the column past the run
+		int col_end = col + cell_cols + attr.GetAcrossCols();   // the column past the run
 		if (col_end > grid.GetNumberCols())
 			col_end = grid.GetNumberCols();
 
@@ -690,6 +690,69 @@ void ibGridCellStringRenderer::Draw(ibGrid& grid,
 			grid.GetCellValue(row, col, m_cacheString);
 			grid.DrawTextRectangle(dc, m_cacheString, run, attr);
 			clip.x += clip.width;
+		}
+
+		wxDCClipper clipper(dc, rectCell);
+		SetTextColoursAndFont(grid, attr, dc, isSelected);
+		grid.GetCellValue(row, col, m_cacheString);
+		grid.DrawTextRectangle(dc, m_cacheString, run, attr);
+		return;
+	}
+
+	// ⭐ OVER THE COLUMNS ITS OWNER LET IT RUN ON OVER (SetOverflowCols), on either side: the text stays where the cell
+	// aligns it, in a rectangle let out by what is over on the side it runs to — on both for a centred one, each by half —
+	// and is drawn a column at a time, as across a run, over the columns it reaches and no more of those given.
+	int cols_left, cols_right;
+	attr.GetOverflowCols(&cols_left, &cols_right);
+	if (cols_left > 0 || cols_right > 0)
+	{
+		int hAlign, vAlign;
+		attr.GetAlignment(&hAlign, &vAlign);
+		int cell_rows, cell_cols;
+		attr.GetSize(&cell_rows, &cell_cols);
+
+		// what is kept around the text: a pixel and a margin at each side (ibSpreadsheetTextWidth counts the same)
+		int over = wxMax(0, GetBestSize(grid, attr, dc, row, col).GetWidth() + 4 - rectCell.width);
+		if (hAlign & wxALIGN_CENTRE_HORIZONTAL)
+			over = (over + 1) / 2;
+
+		wxRect run = rect;
+		if (hAlign & (wxALIGN_RIGHT | wxALIGN_CENTRE_HORIZONTAL))
+		{
+			run.x -= over;
+			run.width += over;
+		}
+		if (!(hAlign & wxALIGN_RIGHT))
+			run.width += over;
+
+		const auto drawColumn = [&](int at, int x, int width) {
+			grid.DrawCell(dc, ibGridCellCoords(row, at));
+
+			wxDCClipper clipper(dc, wxRect(x, rectCell.y, width, rectCell.height));
+			SetTextColoursAndFont(grid, attr, dc, grid.IsInSelection(row, at));
+
+			// read after the column is drawn: its renderer may be this one, and its value went in the same string
+			grid.GetCellValue(row, col, m_cacheString);
+			grid.DrawTextRectangle(dc, m_cacheString, run, attr);
+		};
+
+		int x = rectCell.x;
+		for (int i = col - 1; i >= wxMax(0, col - cols_left) && x > run.x; i--)
+		{
+			const int width = grid.GetColSize(i, grid.GetGridZoom());
+			x -= width;
+			if (width > 0)
+				drawColumn(i, x, width);
+		}
+
+		x = rectCell.x + rectCell.width;
+		const int col_end = wxMin(grid.GetNumberCols(), col + cell_cols + cols_right);
+		for (int i = col + cell_cols; i < col_end && x < run.x + run.width; i++)
+		{
+			const int width = grid.GetColSize(i, grid.GetGridZoom());
+			if (width > 0)
+				drawColumn(i, x, width);
+			x += width;
 		}
 
 		wxDCClipper clipper(dc, rectCell);

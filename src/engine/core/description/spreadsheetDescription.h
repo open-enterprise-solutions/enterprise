@@ -42,8 +42,9 @@ enum ibSpreadsheetAlignmentVert {
 };
 
 enum ibSpreadsheetFitMode {
-	// Run on over the empty cell after it; where it cannot, break onto further lines in a row of automatic height
-	// and be cut in a row of its own height (ibSpreadsheetDescription::IsCellWrapped). The default.
+	// Run on over the empty cells beside it, on the side the alignment leaves free (after it aligned left, before it
+	// aligned right, both ways centred); where it cannot, break onto further lines in a row of automatic height and be
+	// cut in a row of its own height (ibSpreadsheetDescription::IsCellWrapped). The default.
 	ibFitMode_Auto = 4,
 	ibFitMode_Clip = 5,
 	// Wrap the text onto further lines inside the cell instead of running past its edge or cutting
@@ -276,7 +277,7 @@ struct ibSpreadsheetCellDescription {
 	ibFitMode m_fitMode = ibFitMode::Mode_Auto;
 	// Aligned across the run of cells after it that say the same, not across the cell alone: a heading written in the
 	// first narrow column and centred over the whole sheet (Excel's Center Across Selection). A rule of drawing — the
-	// cells stay the sheet's own, and whoever lays the sheet out asks the run of GetCellOverflowCols.
+	// cells stay the sheet's own, and whoever lays the sheet out asks the run of GetCellAcrossCols.
 	bool m_acrossSelection = false;
 	bool m_isReadOnly = false;
 	ibSpreadsheetFillType m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
@@ -1135,13 +1136,14 @@ struct ibSpreadsheetDescription {
 	// grid, the printout, the PDF, a workbook's wrapText, and the height of a row of automatic height (HasRowSize).
 	// Asked of each by itself they broke different lines, and paper came out a row apart from the screen.
 	//
-	// Wrap always. Auto where the text has no room to run on — centred or to the right, or the cell after it taken —
+	// Wrap always. Auto where the text has no room to run on — the cell beside it taken on a side it runs to (after it
+	// aligned left, before it aligned right, either one centred), or no column before it at all —
 	// in a row of automatic height, which grows to the lines (Max, 2026-11-26: a report's column takes its long name
 	// onto a second line). A row of its own height keeps it, and the text is cut as before: a block that is a fixed
 	// piece of paper does not break its text into lines it has no room for. Nor does a block over several rows, whose
 	// height no row answers for alone, nor text on its side.
 	//
-	// ⚠ THE CELL AFTER IT IS EMPTY AS THE GRID SEES IT (ibGridCellStringRenderer::Draw runs the text over it): the
+	// ⚠ THE CELL BESIDE IT IS EMPTY AS THE GRID SEES IT (ibGridCellStringRenderer::Draw runs the text over it): the
 	// owner of the block it lies in, and empty in every language. Answered otherwise, a row would grow for a text the
 	// screen runs on over its neighbour.
 	//
@@ -1155,7 +1157,11 @@ struct ibSpreadsheetDescription {
 	// screen alike. `textWidth` is the width the text takes drawn as it stands — its widest line and what the cell
 	// keeps around it, in the sheet's pixels: the fonts are whoever lays it out's, not the core's — and it is asked
 	// only of a text that runs to the end.
-	bool IsCellWrapped(int row, int col, const std::function<int()>& textWidth) const {
+	//
+	// The sheet's first column is such an end for a text that runs back, and so is a column the text of the cell before
+	// runs on over (GetCellEmptyCols): stopped right beside the cell it breaks, stopped further off it is cut there, as a
+	// text running on is cut at a cell taken further off. So `textWidth` is asked by the cell: of the one before too.
+	bool IsCellWrapped(int row, int col, const std::function<int(int row, int col)>& textWidth) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
 		if (cell == nullptr)
 			return false;
@@ -1169,74 +1175,103 @@ struct ibSpreadsheetDescription {
 		if (HasRowSize(row) || cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1
 			|| cell->m_textOrient == ibOrient_Vertical)
 			return false;
-		// …and a cell across selection breaks at its run's width (GetCellOverflowCols), whatever its alignment: the
+		// …and a cell across selection breaks at its run's width (GetCellAcrossCols), whatever its alignment: the
 		// run is as wide as it is, and a line longer than it has nowhere else to go.
 		if (GetCellAcrossCols(row, col, GetNumberCols()) > 0)
 			return true;
-		if (cell->m_alignHorz != ibAlignmentHorz_Left)
-			return true;
 
-		int nextRow = 0;
-		if (GetCellSize(row, col + spanCols, &nextRow, nullptr) >= 0 || nextRow > 0)
-			nextRow = 0;
-		if (!IsEmptyCell(row + nextRow, col + spanCols))
+		const bool runsBefore = cell->m_alignHorz != ibAlignmentHorz_Left;
+		const bool runsAfter = cell->m_alignHorz != ibAlignmentHorz_Right;
+		const int nextCol = col + spanCols;
+		if (runsAfter && GetCellEmptyCols(row, col, nextCol + 1, nullptr) == 0)
 			return true;
-
-		if (textWidth == nullptr || IsEmptyCell(row, col)
-			|| col + spanCols + GetCellOverflowCols(row, col, GetNumberCols()) < GetNumberCols())
+		if (runsBefore && (col == 0 || GetCellEmptyCols(row, col, col - 1, nullptr) == 0))
+			return true;
+		if (textWidth == nullptr || IsEmptyCell(row, col))
 			return false;
-		int room = 0;
-		for (int at = col; at < GetNumberCols(); at++)
-			room += GetColSize(at);
-		return textWidth() > room;
+
+		const int colsRight = runsAfter ? GetCellEmptyCols(row, col, GetNumberCols(), nullptr) : 0;
+		const bool runsToEnd = runsAfter && nextCol + colsRight >= GetNumberCols();
+		if (!runsBefore && !runsToEnd)
+			return false;
+
+		const int over = GetCellOverWidth(row, col, textWidth);
+		if (over <= 0)
+			return false;
+		const auto width = [this](int fromCol, int toCol) {
+			int size = 0;
+			for (int at = fromCol; at < toCol; at++)
+				size += GetColSize(at);
+			return size;
+		};
+		if (runsToEnd && over > width(nextCol, nextCol + colsRight))
+			return true;
+		if (!runsBefore)
+			return false;
+		const int colsLeft = GetCellEmptyCols(row, col, 0, textWidth);
+		return (colsLeft == 0 || colsLeft == col) && over > width(col - colsLeft, col);
 	}
 
-	// ⭐ HOW MANY COLUMNS AFTER THE CELL ITS TEXT RUNS ON OVER, the columns before `toCol` only (the end of a
-	// page's band) — as the grid's renderer runs it (ibGridCellStringRenderer::Draw, ibGridCellAttr::CanOverflow):
-	// Auto that does not break (IsCellWrapped), aligned left and level, over the columns after it empty in every
-	// row it spans, a cell under a block answered by the block's owner (IsEmptyCell). The printout and the PDF let
-	// its text out that far; a text narrower than the cell draws no further whatever this says. Paper let centred
-	// and right-aligned text out to the left as well while the screen cut it (2026-11-26).
+	// ⭐ HOW MANY COLUMNS BESIDE THE CELL ITS TEXT RUNS ON OVER — `cols_left` before it and `cols_right` after it, those of
+	// [fromCol, toCol) only (a page's band); either may be nullptr, as in GetCellSize. Auto that does not break
+	// (IsCellWrapped) and is level: aligned left it runs on after the cell, aligned right before it, centred both ways,
+	// each side as far as it is empty in every row the cell spans, a cell under a block answered by the block's owner
+	// (IsEmptyCell). The grid, the printout and the PDF let the text out that far; a text that ends sooner draws no
+	// further whatever this says.
 	//
-	// ⭐ …OR THE RUN OF A CELL ACROSS SELECTION (Excel's Center Across Selection): its text is laid
-	// across that many columns after it whatever its alignment and its fit, aligned in all of them and broken at their
-	// width — the grid (ibGridCellAttr::GetOverflowCols), the printout, the PDF, a workbook (centerContinuous) and the
-	// browser (acrossCols) all lay it out by this answer. A flagged cell with no run is an ordinary one.
-	int GetCellOverflowCols(int row, int col, int toCol) const {
-		if (const int across = GetCellAcrossCols(row, col, toCol); across > 0)
-			return across;
+	// ⭐ WHERE TWO TEXTS RUN TO MEET OVER THE SAME EMPTY COLUMNS, the one on the left has them as far as it reaches and
+	// the one running back takes the rest — asked with `textWidth`. Without it, and for a text no wider than its cell,
+	// the texts are not weighed.
+	//
+	// ⭐ …OR THE RUN OF A CELL ACROSS SELECTION (GetCellAcrossCols), all of it after the cell.
+	void GetCellOverflowCols(int row, int col, int fromCol, int toCol, int* cols_left, int* cols_right,
+		const std::function<int(int row, int col)>& textWidth = nullptr) const {
+		int left = 0, right = GetCellAcrossCols(row, col, toCol);
 
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell == nullptr || cell->m_alignHorz != ibAlignmentHorz_Left || cell->m_textOrient == ibOrient_Vertical
-			|| IsEmptyCell(row, col))
-			return 0;
-		if (cell->m_fitMode != ibSpreadsheetCellDescription::Mode_Auto
-			&& cell->m_fitMode != ibSpreadsheetCellDescription::Mode_Unset)
-			return 0;
-
-		int spanRows = 1, spanCols = 1;
-		if (cell->GetSize(&spanRows, &spanCols) < 0 || IsCellWrapped(row, col))
-			return 0;
-
-		int cols = 0;
-		for (int at = col + spanCols; at < toCol; at++, cols++) {
-			for (int r = row; r < row + spanRows; r++) {
-				int ownerRow = 0, ownerCol = 0;
-				if (GetCellSize(r, at, &ownerRow, &ownerCol) >= 0 || ownerRow > 0 || ownerCol > 0)
-					ownerRow = ownerCol = 0;
-				if (!IsEmptyCell(r + ownerRow, at + ownerCol))
-					return cols;
+		if (right == 0 && cell != nullptr && cell->m_textOrient != ibOrient_Vertical
+			&& (cell->m_fitMode == ibSpreadsheetCellDescription::Mode_Auto
+				|| cell->m_fitMode == ibSpreadsheetCellDescription::Mode_Unset)
+			&& cell->GetSize(nullptr, nullptr) >= 0 && !IsEmptyCell(row, col) && !IsCellWrapped(row, col, textWidth)) {
+			if (cell->m_alignHorz != ibAlignmentHorz_Right)
+				right = GetCellEmptyCols(row, col, toCol, nullptr);
+			// (…and only when asked for: the cell before is asked its other side alone, or a row of centred texts would
+			// weigh each one before it twice over at every step back)
+			if (cols_left != nullptr && cell->m_alignHorz != ibAlignmentHorz_Left
+				&& (textWidth == nullptr || GetCellOverWidth(row, col, textWidth) > 0)) {
+				// weighed over the whole sheet and cut to the band after: the text before may start on another page
+				left = GetCellEmptyCols(row, col, 0, textWidth);
+				if (left > col - fromCol)
+					left = col - fromCol;
 			}
 		}
-		return cols;
+
+		if (cols_left != nullptr) *cols_left = left;
+		if (cols_right != nullptr) *cols_right = right;
 	}
 
-	// …and none for a text that breaks at the sheet's end (IsCellWrapped with its width): its lines stay in the cell —
-	// a cell across selection keeps its run, its lines broken at the run's width.
-	int GetCellOverflowCols(int row, int col, int toCol, const std::function<int()>& textWidth) const {
-		if (const int across = GetCellAcrossCols(row, col, toCol); across > 0)
-			return across;
-		return IsCellWrapped(row, col, textWidth) ? 0 : GetCellOverflowCols(row, col, toCol);
+	// ⭐ THE RUN OF A CELL ACROSS SELECTION (Excel's Center Across Selection), the columns before `toCol` only: the flagged
+	// cells after it that are empty and not in a block, up to the first that is not. None for a cell that is not flagged,
+	// holds no text, lies on its side or spans rows: that is an ordinary one. Its text is laid across that many columns
+	// after it whatever its alignment and its fit, aligned in all of them and broken at their width — the grid
+	// (ibGridCellAttr::SetAcrossCols), the printout, the PDF, a workbook (centerContinuous) and the browser (acrossCols)
+	// all lay it out by this answer.
+	int GetCellAcrossCols(int row, int col, int toCol) const {
+		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
+		if (cell == nullptr || !cell->m_acrossSelection || cell->m_textOrient == ibOrient_Vertical
+			|| IsEmptyCell(row, col))
+			return 0;
+		int spanRows = 1, spanCols = 1;
+		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1)
+			return 0;
+		int cols = 0;
+		for (int at = col + spanCols; at < toCol; at++, cols++) {
+			const ibSpreadsheetCellDescription* next = GetCell(row, at);
+			if (next == nullptr || !next->m_acrossSelection || next->GetSize(nullptr, nullptr) != 0
+				|| !IsEmptyCell(row, at))
+				break;
+		}
+		return cols;
 	}
 
 	// ⭐ A READ THAT DOES NOT WRITE. This asked GetOrCreateCell, so ASKING whether a cell was
@@ -1361,7 +1396,7 @@ struct ibSpreadsheetDescription {
 	//
 	// ⭐ EMPTY AS IT IS SHOWN — a text or a template with no text in any language, a parameter with no name. One
 	// answer for the grid's table (ibGridEditorTable::IsEmptyCell), a script's area (IsEmpty) and a text that runs
-	// on over the cells after it (IsCellWrapped, GetCellOverflowCols): this asked the raw value, while the grid's
+	// on over the cells beside it (IsCellWrapped, GetCellOverflowCols): this asked the raw value, while the grid's
 	// table and the PDF each asked in a way of their own.
 	bool IsEmptyCell(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
@@ -1473,25 +1508,50 @@ struct ibSpreadsheetDescription {
 
 private:
 
-	// The run of a cell across selection, the columns before `toCol` only: the flagged cells after it that are empty
-	// and not in a block, up to the first that is not. None for a cell that is not flagged, holds no text, lies on its
-	// side or spans rows. Apart from GetCellOverflowCols because IsCellWrapped asks it, and is asked by it.
-	int GetCellAcrossCols(int row, int col, int toCol) const {
-		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell == nullptr || !cell->m_acrossSelection || cell->m_textOrient == ibOrient_Vertical
-			|| IsEmptyCell(row, col))
-			return 0;
+	// How far the cell's text, drawn as it stands, goes past the cell on a side it runs to — half of what is over on each
+	// for a centred one; none or less, it fits.
+	int GetCellOverWidth(int row, int col, const std::function<int(int row, int col)>& textWidth) const {
+		int spanCols = 1;
+		GetCellSize(row, col, nullptr, &spanCols);
+		int over = textWidth(row, col);
+		for (int at = col; at < col + spanCols; at++)
+			over -= GetColSize(at);
+		return over > 0 && GetCell(row, col)->m_alignHorz == ibAlignmentHorz_Center ? (over + 1) / 2 : over;
+	}
+
+	// The empty columns beside the cell, up to `endCol`: past the cell — those after it, before `endCol`; else those before
+	// it, `endCol` among them. Empty in every row the cell spans, a cell under a block answered by the block's owner. Before
+	// it, and asked with `textWidth`, less those the text of the cell they end at runs on over.
+	int GetCellEmptyCols(int row, int col, int endCol, const std::function<int(int row, int col)>& textWidth) const {
 		int spanRows = 1, spanCols = 1;
-		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1)
-			return 0;
-		int cols = 0;
-		for (int at = col + spanCols; at < toCol; at++, cols++) {
-			const ibSpreadsheetCellDescription* next = GetCell(row, at);
-			if (next == nullptr || !next->m_acrossSelection || next->GetSize(nullptr, nullptr) != 0
-				|| !IsEmptyCell(row, at))
+		GetCellSize(row, col, &spanRows, &spanCols);
+		const bool after = endCol > col;
+		int cols = after ? endCol - col - spanCols : col - endCol;
+		for (int r = row; r < row + spanRows; r++) {
+			for (int n = 0; n < cols; n++) {
+				const int at = after ? col + spanCols + n : col - 1 - n;
+				int ownerRow = 0, ownerCol = 0;
+				if (GetCellSize(r, at, &ownerRow, &ownerCol) >= 0 || ownerRow > 0 || ownerCol > 0)
+					ownerRow = ownerCol = 0;
+				ownerRow += r;
+				ownerCol += at;
+				if (IsEmptyCell(ownerRow, ownerCol))
+					continue;
+
+				cols = n;
+				if (after || cols == 0 || textWidth == nullptr)
+					break;
+				// a run across selection is the text's whole, however short it is
+				const bool across = GetCellAcrossCols(ownerRow, ownerCol, GetNumberCols()) > 0;
+				int taken = 0;
+				GetCellOverflowCols(ownerRow, ownerCol, 0, GetNumberCols(), nullptr, &taken, textWidth);
+				int over = across || taken == 0 ? 0 : GetCellOverWidth(ownerRow, ownerCol, textWidth);
+				for (int c = at + 1; cols > 0 && taken > 0 && (across || over > 0); c++, cols--, taken--)
+					over -= GetColSize(c);
 				break;
+			}
 		}
-		return cols;
+		return cols > 0 ? cols : 0;
 	}
 
 	// The cells, in blocks that never move what they hold — see m_cellAt for why.

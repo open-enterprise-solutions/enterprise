@@ -36,7 +36,7 @@ class wxFindDialogEvent;
 // third value would have arrived as "cut it off" everywhere and looked like a drawing defect.
 //
 // ⚠ THE DOCUMENT'S Auto IS TWO OF THE GRID'S: Overflow where its text runs on, Auto where it breaks into
-// lines — which depends on the row and the cell after it, so the look of the cell in view chooses
+// lines — which depends on the row and the cells beside it, so the look of the cell in view chooses
 // (ibGridEditorAttrProvider, through IsCellWrapped); here it goes as Overflow. Both come back as Auto.
 inline ibGridFitMode ibToGridFitMode(ibSpreadsheetCellDescription::ibFitMode mode)
 {
@@ -73,7 +73,7 @@ FRMCLIENT_API int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row
 	const wxString& langCode = wxEmptyString);
 
 // ⭐ THE WIDTH A CELL'S TEXT TAKES DRAWN AS IT STANDS — its widest line, plus what the cell keeps around a line
-// not broken. The core weighs it against the room to the sheet's end (IsCellWrapped: Auto that does not fit there
+// not broken. The core weighs it against the room to the sheet's ends (IsCellWrapped: Auto that does not fit there
 // breaks), and a column fitted to its content is the widest of them (ibSpreadsheetColWidth). `dc` is a screen's,
 // as for the row height.
 FRMCLIENT_API int ibSpreadsheetTextWidth(const ibSpreadsheetObject& doc, int row, int col, wxDC& dc,
@@ -670,7 +670,7 @@ protected:
 	void SetCellDetailsParameter(const ibGridBlockCoords& coords, const wxString& s, bool sendUndoCommand = true);
 
 	// Aligned across selection — the document's alone, as the details parameter is: the grid lays the cell's text across
-	// its run (ibSpreadsheetDescription::GetCellOverflowCols, ibGridCellAttr::SetOverflowCols)
+	// its run (ibSpreadsheetDescription::GetCellAcrossCols, ibGridCellAttr::SetAcrossCols)
 	bool IsCellAcrossSelection(int row, int col) const;
 	void SetCellAcrossSelection(const ibGridBlockCoords& coords, bool acrossSelection);
 

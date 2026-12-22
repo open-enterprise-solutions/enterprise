@@ -7,6 +7,7 @@
 #include "frmclient/win/picture.h"   // ibProtocolImage — a picture over the cells, as the page's image
 
 #include <algorithm>   // std::max — the room the margins leave
+#include <cstdlib>     // std::abs — how much further a centred text runs on one side
 
 ibGridEditorPrintout::ibGridEditorPrintout(const wxString& title) : ibPrintout(title)
 {
@@ -248,7 +249,7 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 		}
 	};
 
-	// ⭐ THE FILLS FIRST, THE TEXTS OVER ALL OF THEM, THE RULES LAST: a text let out over the empty cells after it
+	// ⭐ THE FILLS FIRST, THE TEXTS OVER ALL OF THEM, THE RULES LAST: a text let out over the empty cells beside it
 	// lies over their fills, and drawn cell by cell the next cell's fill painted it out — the PDF draws in the
 	// same three passes (sheetFormatPdf.cpp).
 	forEachCell([&](int row, int col, int, const wxRect& rect) {
@@ -262,16 +263,30 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 	wxScreenDC screen;
 	const wxString langCode = m_doc->GetLangCode();
 	forEachCell([&](int row, int col, int cell_cols, wxRect rect) {
-		const auto textWidth = [&] { return ibSpreadsheetTextWidth(*m_doc, row, col, screen, langCode); };
+		const auto textWidth = [&](int atRow, int atCol) { return ibSpreadsheetTextWidth(*m_doc, atRow, atCol, screen, langCode); };
 
-		// ⭐ LET OUT OVER THE EMPTY CELLS AFTER IT, as the screen runs it on, as far as this page's band
-		// (GetCellOverflowCols). Cut at its own edge, an Auto heading over empty cells printed a piece of itself.
-		const int overflowCols = m_doc->GetCellOverflowCols(row, col, toCol, textWidth);
-		for (int i = col + cell_cols; i < col + cell_cols + overflowCols; i++)
-			rect.width += m_doc->GetColSize(i);
+		// ⭐ LET OUT OVER THE EMPTY CELLS BESIDE IT, as the screen runs it on, as far as this page's band goes on either
+		// side (GetCellOverflowCols). Cut at its own edge, an Auto heading over empty cells printed a piece of itself.
+		int colsLeft = 0, colsRight = 0;
+		m_doc->GetCellOverflowCols(row, col, m_colsPerPage.Item(colIndex), toCol, &colsLeft, &colsRight, textWidth);
+		int before = 0, after = 0;
+		for (int i = col - colsLeft; i < col; i++)
+			before += m_doc->GetColSize(i);
+		for (int i = col + cell_cols; i < col + cell_cols + colsRight; i++)
+			after += m_doc->GetColSize(i);
+		const wxRect run(rect.x - before, rect.y, rect.width + before + after, rect.height);
 
 		int horz, vert;
 		m_doc->GetCellAlignment(row, col, &horz, &vert);
+
+		// A centred text stays centred on its cell, however far each side lets it out: placed in a rectangle let out the
+		// same both ways and cut at the run's edges. One across selection is centred in the run itself.
+		rect = run;
+		if (horz == wxALIGN_CENTRE && m_doc->GetSpreadsheetDesc().GetCellAcrossCols(row, col, toCol) == 0) {
+			rect.x -= wxMax(0, after - before);
+			rect.width += std::abs(after - before);
+		}
+		wxDCClipper clipper(*dc, run);
 
 		const ibColour textColour = m_doc->GetCellTextColour(row, col);
 		DrawTextInRectangle(*dc, CellText(row, col),

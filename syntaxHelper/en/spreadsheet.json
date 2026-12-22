@@ -2045,7 +2045,7 @@
       "kind": "system_enum",
       "category_keys": ["value_types", "spreadsheet"],
       "signature": "SpreadsheetFitMode.Auto",
-      "description": "The text runs on over the empty cells to its right. Where it cannot — the cell after it is filled, or the text is centred or aligned right — it breaks onto further lines in a row of automatic height, which grows to them, and is cut in a row with a height of its own. The default.",
+      "description": "The text runs on over the empty cells beside it: to its right aligned left, to its left aligned right, both ways centred. Where it cannot — the cell beside it there is filled, or the sheet ends — it breaks onto further lines in a row of automatic height, which grows to them, and is cut in a row with a height of its own. The default.",
       "syntax_block": "SpreadsheetFitMode.Auto",
       "parameters": "",
       "return_descr": "SpreadsheetFitMode.",

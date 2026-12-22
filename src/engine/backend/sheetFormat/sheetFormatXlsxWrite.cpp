@@ -186,7 +186,7 @@ struct CellStyle {
 };
 
 // The column of the cell whose run across selection (row, col) lies in — itself, where it holds the text — ibNOT_FOUND
-// for none: walked left over the flagged empty cells to the one that holds it, whose run is GetCellOverflowCols.
+// for none: walked left over the flagged empty cells to the one that holds it, whose run is GetCellAcrossCols.
 int AcrossOwnerOf(const ibSpreadsheetDescription& sheet, int row, int col)
 {
 	for (int at = col; at >= 0; at--) {
@@ -196,7 +196,7 @@ int AcrossOwnerOf(const ibSpreadsheetDescription& sheet, int row, int col)
 			continue;
 		int spanCols = 1;
 		sheet.GetCellSize(row, at, nullptr, &spanCols);
-		const int run = sheet.GetCellOverflowCols(row, at, sheet.GetNumberCols());
+		const int run = sheet.GetCellAcrossCols(row, at, sheet.GetNumberCols());
 		return run > 0 && (col == at || (col >= at + spanCols && col < at + spanCols + run)) ? at : ibNOT_FOUND;
 	}
 	return ibNOT_FOUND;
@@ -213,7 +213,7 @@ int TextColOf(const ibSpreadsheetDescription& sheet, int row, int col)
 		return col;
 	int spanCols = 1;
 	sheet.GetCellSize(row, owner, nullptr, &spanCols);
-	const int last = owner + spanCols + sheet.GetCellOverflowCols(row, owner, sheet.GetNumberCols()) - 1;
+	const int last = owner + spanCols + sheet.GetCellAcrossCols(row, owner, sheet.GetNumberCols()) - 1;
 	return col == last ? owner : col == owner ? ibNOT_FOUND : col;
 }
 

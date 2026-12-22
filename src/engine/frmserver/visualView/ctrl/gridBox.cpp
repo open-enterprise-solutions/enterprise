@@ -237,9 +237,9 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 			ibString text;
 			const bool isShown = cell != nullptr && document.GetShownValue(*cell, text);
 
-			// …and a cell across selection the columns of its run (GetCellOverflowCols): the browser lays its text across
+			// …and a cell across selection the columns of its run (GetCellAcrossCols): the browser lays its text across
 			// them as the desktop's grid does, and counts them by no rule of its own
-			const int acrossCols = cell != nullptr && cell->m_acrossSelection ? desc.GetCellOverflowCols(row, col, desc.GetNumberCols()) : 0;
+			const int acrossCols = desc.GetCellAcrossCols(row, col, desc.GetNumberCols());
 
 			if (!isShown && acrossCols == 0) {
 				shown.push_back(entry);   // shown as it is stored: its entry as written, not a node made again and copied

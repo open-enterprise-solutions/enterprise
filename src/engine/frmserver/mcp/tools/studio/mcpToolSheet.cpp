@@ -393,9 +393,10 @@ const ibArg& ArgFit()
 {
 	static const ibArg s_a(ibT("fit"), ibArg::Kind::Text,
 		ibMcpText("What long text does: auto, wrap, clip, ellipsis or mask. On paper this decides "
-			  "whether a name runs into the next cell, is cut, or continues on a further line "
-			  "inside the same cell. `auto` (the default) runs into the next cell while it is "
-			  "empty and aligned left, and otherwise continues on further lines - so a report's "
+			  "whether a name runs over the cells beside it, is cut, or continues on a further line "
+			  "inside the same cell. `auto` (the default) runs over the empty cells beside it - to the "
+			  "right aligned left, to the left aligned right, both ways centred - and where the cell "
+			  "there is filled or the sheet ends, continues on further lines - so a report's "
 			  "column of long names needs nothing set. `wrap` breaks into lines always, and is what "
 			  "a column heading over a narrow money column almost always wants. `mask` shows ### in "
 			  "place of a text too wide, so an amount is never read cut. A row with no height of "
