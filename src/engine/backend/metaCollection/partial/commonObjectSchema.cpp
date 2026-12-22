@@ -400,8 +400,8 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::ContributeTables(ibSchemaSn
 
 		// ⭐ …AND THE LINES OF THE SECTIONS IT DECLARES, as seed rows of the section's own table, each found by the key
 		// every line of a section has: its owner and its position (m_seedKey). The apply diffs them as it diffs the items
-		// — a line added or changed; a line no longer declared, and the lines of a section it does not declare, stay the
-		// data's.
+		// — a line added, a cell declared otherwise; a line no longer declared, and the lines of a section it does not
+		// declare, stay the data's.
 		for (const auto& declared : object.m_tables) {
 			const ibValueMetaObjectTableData* table = FindTableObjectByFilter(declared.first);
 			if (table == nullptr)

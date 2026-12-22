@@ -83,6 +83,12 @@ ibString ibValueTypeDescription::GetString() const
 	return presentation;
 }
 
+bool ibValueTypeDescription::CompareValueEQ(const ibVariant& cParam) const
+{
+	ibValueTypeDescription* other = nullptr;
+	return cParam.ConvertToValue(other) && m_typeDesc == other->m_typeDesc;
+}
+
 //////////////////////////////////////////////////////////////////////
 
 #include "backend/system/systemManager.h"

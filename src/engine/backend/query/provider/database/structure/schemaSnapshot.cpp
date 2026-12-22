@@ -412,30 +412,23 @@ const ibSchemaSeedRow* FindSeedRow(const std::vector<ibSchemaSeedRow>& seed, con
 	return nullptr;
 }
 
-// Do two seed rows carry the same cells? Compared CELL BY CELL, in column-id
-// order (std::map is sorted), so the answer is yes iff every column matches.
+// The cells `row` declares otherwise than the applied application did (`old`) — every one of a row it did not declare.
+// What the apply writes into a row that stands, and what its ledger calls a change. A cell no longer declared is not
+// among them: there is nothing to write, it stays the data's.
 //
-// This used to render both rows into fingerprint STRINGS and compare those — a
-// text conversion per cell, twice per comparison, to answer a question the
-// values can answer themselves. Values are compared by their own `==`, which
-// for a reference is its type and guid and not its presentation (the presentation
-// is unstable and can cost a DB lookup — that was the reason for the old
-// GetHashKey, and the equality gives it for free; the ORDER of references reads it).
-//
-// An enum row has no cells -> both empty -> equal -> a matched enum never re-writes.
-bool SeedRowsEqual(const ibSchemaSeedRow& a, const ibSchemaSeedRow& b)
+// Compared by the values' own `==`, which for a reference is its type and guid and not its presentation (unstable, and it
+// can cost a DB lookup), so the rows of two application instances compare cell for cell.
+std::map<ibQueryId, ibValue> ChangedSeedCells(const ibSchemaSeedRow* old, const ibSchemaSeedRow& row)
 {
-	if (a.m_values.size() != b.m_values.size())
-		return false;
-	auto itA = a.m_values.begin();
-	auto itB = b.m_values.begin();
-	for (; itA != a.m_values.end(); ++itA, ++itB) {
-		if (itA->first != itB->first)                       // different column -> different shape
-			return false;
-		if (itA->second != itB->second)
-			return false;
+	if (old == nullptr)
+		return row.m_values;
+	std::map<ibQueryId, ibValue> changed;
+	for (const auto& cell : row.m_values) {
+		const auto was = old->m_values.find(cell.first);
+		if (was == old->m_values.end() || was->second != cell.second)
+			changed.insert(cell);
 	}
-	return true;
+	return changed;
 }
 
 // ⭐⭐ THE IDENTITY, IN THE FORM ITS KEY COLUMN ACCEPTS — and the two forms are not interchangeable.
@@ -465,10 +458,29 @@ ibValue SeedKeyValue(const ibSchemaTable& t, const std::shared_ptr<const ibBacke
 	return ibValuePtr<ibValueGuid>(new ibValueGuid(row.m_id));
 }
 
-// Generic seed-row UPSERT — resolve each cell's column by id from the table's own m_columns and SetValue
-// it; the uuid is the row key. Captured BY VALUE (the columns held, the cells copied) so the closure survives the FB barrier (a row into a just-created table runs post-commit,
-// after the ephemeral snapshot is gone). No metadata-specific code — the row is pure data.
-void WriteSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchemaSeedRow& row, ibDatabaseConnectionHolder* holder)
+// Does the base hold the row of this key — spelled as the write and the erase spell it (BindWriteValue).
+bool SeedRowExists(const ibString& table, const std::vector<ibString>& keyFields, const ibBackendQueryColumn& key,
+	const ibMetaData* metaData, const ibValue& keyValue, ibDatabaseConnectionHolder* holder)
+{
+	ibQueryStatement capture(ibQueryStatement::Kind::Delete, table, keyFields, {}, holder);
+	int position = 1;
+	BindWriteValue(capture, key, metaData, keyValue, position);
+
+	ibDatabaseQueryBuilder q(holder);
+	q.From(table).Select(keyFields).Limit(1);
+	const std::vector<ibQueryExprPtr>& values = capture.CapturedValues();
+	for (size_t idx = 0; idx < keyFields.size(); idx++)
+		q.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(keyFields[idx]), values[idx] ? values[idx] : ibConst(ibValue())));
+	ibQueryResult rs = q.Execute();
+	return rs.Next();
+}
+
+// Generic seed-row write — resolve each cell's column by id from the table's own m_columns; the uuid is the row key. A
+// row the applied application declared too (`old`) and the base holds is UPDATED in the cells declared otherwise
+// (ChangedSeedCells); any other is written whole. Captured BY VALUE (the columns held, the cells copied) so the closure
+// survives the FB barrier (a row into a just-created table runs post-commit, after the ephemeral snapshot is gone). No
+// metadata-specific code — the row is pure data.
+void WriteSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchemaSeedRow* old, const ibSchemaSeedRow& row, ibDatabaseConnectionHolder* holder)
 {
 	const ibString    table    = t.m_name;
 	const ibMetaData* metaData = t.m_queryable != nullptr ? t.m_queryable->GetMetaData() : nullptr;
@@ -499,24 +511,33 @@ void WriteSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchem
 	// what it holds. Both spread to the same physical fields, so the statement listed
 	// fld1622_TYPE twice and Firebird refused it ("column cannot be repeated in INSERT statement").
 	// The key wins: it carries the same value, and it is the one the MATCHING clause needs.
-	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> cells;
-	for (const auto& cell : row.m_values)
-		if (const ibSchemaColumn* c = FindColumn(t.m_columns, cell.first))
-			if (c->m_column != key)
-				cells.push_back({ c->m_column, cell.second });
+	const auto columnCells = [&t, &key](const std::map<ibQueryId, ibValue>& values) {
+		std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> cells;
+		for (const auto& cell : values)
+			if (const ibSchemaColumn* c = FindColumn(t.m_columns, cell.first))
+				if (c->m_column != key)
+					cells.push_back({ c->m_column, cell.second });
+		return cells;
+	};
 
-	batch.Insert([table, keyValue, keyFields, key, cells, metaData, h]() -> bool {
+	batch.Insert([table, keyValue, keyFields, key, declared = columnCells(row.m_values),
+		changed = columnCells(ChangedSeedCells(old, row)), known = old != nullptr, metaData, h]() -> bool {
 		// A seed row is a VALUE-TABLE row keyed by its scaffold key (the uuid) — UPSERT matching on THAT
 		// key, NOT the queryable's data-reference (a seed never sets it, and an enum table has no such
 		// column, so matching on it raised "FLDxxxx_TYPE does not belong"). Columns = the key + each
 		// cell's physical field spread; cell values bind through the column codec like a real row write.
 		const bool hasKey = !keyFields.empty();
+		const bool stands = known && hasKey && SeedRowExists(table, keyFields, *key, metaData, keyValue, h);
+		const auto& cells = stands ? changed : declared;
+		if (stands && cells.empty())
+			return true;   // it stands, and nothing about it is declared otherwise — the rest is the data's
+
 		std::vector<ibString> columns = keyFields;
 		for (const auto& cell : cells)
 			for (const ibString& f : ColumnFieldNames(*cell.first))
 				columns.push_back(f);
 
-		ibQueryStatement stmt(ibQueryStatement::Kind::Upsert, table, columns, keyFields, h);
+		ibQueryStatement stmt(stands ? ibQueryStatement::Kind::Update : ibQueryStatement::Kind::Upsert, table, columns, keyFields, h);
 		int position = 1;
 		// ⭐⭐ EVERY VALUE GOES THROUGH THE WRITE PATH'S OWN DOOR — key and cells alike.
 		//
@@ -559,8 +580,8 @@ void EraseSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchem
 
 // ⭐ THE SECOND SEED SCHEME — a section's declared lines, found by their place (ibSchemaTable::m_seedKey: the owner and
 // the position), not by a uuid. No unique index holds a line, so there is no upsert: the two applications decide, as
-// they decide the structure — a line declared before is UPDATED (the cells it declares written, a cell it does not
-// declare left the data's, as an item's is), a new one INSERTED. A place is not an identity: a line the application
+// they decide the structure — a line declared before is UPDATED (the cells it declares otherwise written, any other left
+// the data's, as an item's is), a new one INSERTED. A place is not an identity: a line the application
 // stops declaring is not erased, it stays the data's, an ordinary line (Max, 2026-11-02). Whether a place may be taken
 // is not the write's question: it is the owner's check before the update (m_beforeChange).
 int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSchemaTable& cur, ibRestructureInfo* report, ibDatabaseConnectionHolder* holder)
@@ -593,7 +614,8 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 					o = &orow;
 					break;
 				}
-		if (report != nullptr && (o == nullptr || !SeedRowsEqual(*o, row)))
+		const std::map<ibQueryId, ibValue> changed = ChangedSeedCells(o, row);
+		if (report != nullptr && (o == nullptr || !changed.empty()))
 			report->AppendInfo((o != nullptr ? _("Change value ") : _("Add value ")) + row.m_name + _(" in ") + LedgerName(cur));
 
 		std::vector<ibValue> keyValues;
@@ -602,14 +624,14 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 			keyValues.push_back(cell != row.m_values.end() ? cell->second : ibValue());
 		}
 		std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> cells;
-		for (const auto& cell : row.m_values)
+		for (const auto& cell : changed)
 			if (const ibSchemaColumn* c = FindColumn(cur.m_columns, cell.first))
 				if (std::find(key.begin(), key.end(), c->m_column) == key.end())
 					cells.push_back({ c->m_column, cell.second });
 
 		const bool stands = o != nullptr;   // declared before: the line is there
 		if (stands && cells.empty())
-			continue;   // …and declares nothing to write into it
+			continue;   // …and nothing in it is declared otherwise
 
 		batch.Insert([table, key, keyFields, keyValues, cells, stands, metaData, h]() -> bool {
 			std::vector<ibString> columns = keyFields;
@@ -632,24 +654,21 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 	return 1;
 }
 
-// SEED application: every declared row is RE-ASSERTED, poured into the SAME batch as the structure so a
-// row seeded into a just-created table defers past the DDL commit (FB barrier). The baseline is compared
-// only to decide what the change ledger SAYS:
-//   * not in baseline            -> new      -> upsert + "Add value"
-//   * in baseline, cells changed -> changed  -> upsert + "Change value"
-//   * in baseline, cells equal   -> unchanged-> upsert, silently (no ledger line)
-//   * gone from target           -> removed  -> delete + "Remove value"
+// SEED application, poured into the SAME batch as the structure so a row seeded into a just-created table defers past
+// the DDL commit (FB barrier). What is written is what the two applications differ by, as the structure is:
+//   * not in baseline            -> new      -> written whole                + "Add value"
+//   * in baseline, cells changed -> changed  -> the changed cells written    + "Change value"
+//   * in baseline, cells equal   -> unchanged-> written whole only if absent, silently (no ledger line)
+//   * gone from target           -> removed  -> delete                       + "Remove value"
 //
-// ⭐⭐ THE UNCHANGED ROWS ARE WRITTEN TOO, AND THAT IS THE POINT. A seed row is DATA, and the only writer
-// that ever puts it there is this batch — which on Firebird runs DEFERRED, past the DDL commit. A failure
-// in that second phase loses rows the diff can never mention again: both applications agree the value
-// exists, so every later apply computes "nothing changed" and the row stays missing for good. That is the
-// data half of the hole docs/private/schema-authority.md § 4.3 patches for structure with a TableExists guard —
-// and data needs no guard, because an upsert is idempotent: repeating it IS the repair, and it decides
-// nothing from what the database happens to hold, so the diff remains the sole authority.
-// The declared rows are a handful per table (enum values, predefined items), so re-asserting them costs
-// nothing measurable — and the ledger stays quiet about the ones that did not change, which is what keeps
-// the apply dialog honest.
+// ⭐⭐ A DECLARED VALUE IS WRITTEN WHEN IT IS SAID, NOT ON EVERY APPLY (#859). Once the row stands, its code, its
+// description, its deletion mark are data a person edits: written again by an apply that said nothing about them, a code
+// changed to 5 came back as the declared 0. A declaration that changes still reaches the base — the law renumbers an
+// account, and its code follows.
+//
+// ⭐ AND A ROW THAT IS NOT THERE IS PUT BACK, declared anew or not: both applications agree the value exists, so no diff
+// would ever mention a row lost (deleted past the platform, or by a second phase that failed in an older build). The
+// base is asked for that alone, whether the row stands (SeedRowExists); what goes into it stays the diff's.
 int DiffSeedInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSchemaTable& cur, ibRestructureInfo* report, ibDatabaseConnectionHolder* holder)
 {
 	if (!cur.m_seedKey.empty())
@@ -657,10 +676,9 @@ int DiffSeedInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSche
 
 	for (const ibSchemaSeedRow& row : cur.m_seed) {
 		const ibSchemaSeedRow* o = (old != nullptr) ? FindSeedRow(old->m_seed, row.m_id) : nullptr;
-		const bool unchanged = (o != nullptr) && SeedRowsEqual(*o, row);
 
-		WriteSeedRow(batch, cur, row, holder);
-		if (report != nullptr && !unchanged)
+		WriteSeedRow(batch, cur, o, row, holder);
+		if (report != nullptr && (o == nullptr || !ChangedSeedCells(o, row).empty()))
 			report->AppendInfo((o != nullptr ? _("Change value ") : _("Add value ")) + row.m_name + _(" in ") + LedgerName(cur));
 	}
 	if (old != nullptr) {

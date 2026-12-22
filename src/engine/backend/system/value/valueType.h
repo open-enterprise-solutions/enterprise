@@ -173,6 +173,10 @@ public:
 	// rather than inventing a word for it.
 	virtual ibString GetString() const override;
 
+	// THE SAME DESCRIPTION — the types and their qualifiers. By its text, which names the types alone, a string of 10
+	// was the same as a string of 50.
+	virtual bool CompareValueEQ(const ibVariant& cParam) const override;
+
 	// EMPTY MEANS "NAMES NO TYPE". The base answers `false` for every value object — an object
 	// exists, therefore it is not empty — which is right for a schedule (its defaults mean
 	// something) and wrong here: a description with no types admits nothing and describes nothing.

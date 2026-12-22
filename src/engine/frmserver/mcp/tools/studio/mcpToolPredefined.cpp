@@ -17,8 +17,8 @@
 // WHAT AN ITEM DECLARES BEYOND ITS NAME. A chart of characteristic types declares each characteristic's
 // value Type; a chart of accounts each account's side, off-balance flag, accounting flags and analytics
 // rows. They are cells the declaration owns, like the parent (commonObject.h, m_predefinedDesc), so they
-// are said here, by the attribute's own name, and the next apply writes them (#278). The object says
-// which it has - this file names none of them.
+// are said here, by the attribute's own name, and an apply writes the ones whose declaration changed
+// (#278, #859). The object says which it has - this file names none of them.
 //
 // ONLY THE FAMILIES THAT HAVE THEM. A catalog, a chart of accounts, a chart of
 // characteristic types - everything built on the hierarchy base. A document has
@@ -90,16 +90,16 @@ const ibArg& ArgParent()
 	static const ibArg s_a(ibT("parent"), ibArg::Kind::Text,
 		ibMcpText("The predefined item already declared here to put this one under - a FOLDER where the object "
 		          "keeps folders and items apart, and any ITEM where it is a hierarchy of items (a chart of "
-		          "accounts: 631 and 632 under 63). The parent belongs to the DECLARATION, not to the data - "
-		          "set as data it is blanked by the next apply, because the declaration owns that cell."));
+		          "accounts: 631 and 632 under 63). Said here it reaches the base at the next apply; a parent "
+		          "changed in the data stays until the declaration's changes."));
 	return s_a;
 }
 
 const ibArg& ArgValues()
 {
 	static const ibArg s_a(ibT("values"), ibArg::Kind::Node,
-		ibMcpText("What the item declares beyond its name, by the attribute's name - the cells the DECLARATION owns, "
-		          "which the next apply writes and a data edit cannot keep. A chart of characteristic types: "
+		ibMcpText("What the item declares beyond its name, by the attribute's name - an apply writes a cell when "
+		          "its declaration changed, and keeps what the data holds otherwise. A chart of characteristic types: "
 		          "{\"Type\": \"String\"} - a type's name among the chart's types of characteristics, or the whole "
 		          "description in the shape metadata_get gives ({\"Types\": [\"Number\"], \"Precision\": 15, "
 		          "\"Scale\": 2}). A chart of accounts: {\"AccountType\": \"Active\" | \"Passive\" | \"ActivePassive\", "

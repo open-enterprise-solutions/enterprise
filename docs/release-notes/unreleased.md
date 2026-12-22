@@ -1988,3 +1988,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   line, which the dark look rules near black, so a printed form on its white paper was lined in black everywhere.
 - **The outline strip of a sheet in the browser runs down the whole frame**, as the desktop's margin does: past the
   sheet's last row, and beside rows a fast scroll has not drawn yet.
+- **Applying the application keeps what users changed in predefined items.** Every apply wrote the declared code,
+  description, deletion mark and other values over the data, even when it said nothing about them; now it writes only
+  the values whose declaration changed, and creates an item the base does not have (#859).
+- **Two type descriptions are equal when their qualifiers are too.** A string of 10 compared equal to a string of 50.

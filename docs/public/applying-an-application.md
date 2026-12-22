@@ -18,6 +18,10 @@ and by one road.
   `ALTER`, a removed attribute a `DROP`, a new one an `ADD`.
 - **Structure, then publication.** The DDL runs first; the active application is written last, once
   every phase of the structure has run. Until then the base still says the previous application.
+- **A declared value is written when it is declared.** A predefined item is created with everything it
+  declares; from then on an apply writes only the values the edited application declares otherwise than the
+  active one. A code, a description, a parent or a deletion mark changed in the data stays as it was changed.
+  A predefined item missing from the base is put back.
 - **Code needs no structure.** A changed module goes in by the same apply, with no single-user mode; an
   application already running keeps the code it started with until it is started again.
 

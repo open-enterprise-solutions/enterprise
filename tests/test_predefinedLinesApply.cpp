@@ -4,6 +4,10 @@
 // selected as well as grouped: it was not, and every apply that declared one line more on an item the base already held
 // lines of stopped on "Field 'Row_RRRef' not found in the resultset" (2026-11-19, a demo base's chart of accounts).
 //
+// And what a person changed in a declared item or in its line is not written over by an apply that says nothing about it
+// (#859): the apply writes what the edited application declares otherwise than the applied one, and puts back an item
+// that is not there.
+//
 // Two applications of one shape, the applied and the edited, as the apply reads them (test_codeLengthApply.cpp); the
 // lines are the seed's.
 
@@ -139,6 +143,36 @@ int LinesIn(const ibString& table)
 	return count;
 }
 
+// The one field a string is kept in.
+ibString TextField(const ibValueMetaObjectAttributeBase* attribute)
+{
+	for (const ibColumnSlot& slot : DescribeColumnLayout(*attribute->GetQueryColumn()))
+		if (slot.m_role == ibColumnRole::String)
+			return slot.m_name;
+	return ibEmptyString;
+}
+
+// The field in every row of the table, said by a person.
+void Write(const ibString& table, const ibString& field, const ibString& text)
+{
+	ibQueryStatement statement(ibQueryStatement::Kind::Update, table, { field });
+	statement.SetParamString(1, text);
+	statement.RunQuery();
+}
+
+// The field of the table's rows, one after another.
+ibString Read(const ibString& table, const ibString& field)
+{
+	ibDatabaseQueryBuilder query;
+	query.From(table);
+	query.Project({ { ibCol(field), wxT("text_") } });
+	ibString read;
+	ibQueryResult rows = query.Execute();
+	while (rows.Next())
+		read += rows.GetResultString(wxT("text_")) + wxT(";");
+	return read;
+}
+
 } // namespace
 
 class PredefinedLinesApply : public ::testing::TestWithParam<const char*> {
@@ -207,6 +241,84 @@ TEST_P(PredefinedLinesApply, ALineDeclaredPastTheHeldOnesIsWrittenAndOneOverAHel
 	EXPECT_FALSE(lines->m_beforeChange(nullptr, &refused));
 	ASSERT_TRUE(refused.HasErrors());
 	EXPECT_TRUE(refused.At(0).descr.Contains(wxT("Main.Contacts 1"))) << refused.At(0).descr.ToStdString();
+}
+
+TEST_P(PredefinedLinesApply, WhatAPersonChangedStaysUntilTheApplicationSaysOtherwise)
+{
+	wxInitializer wx;
+	if (!wx.IsOk())
+		GTEST_SKIP() << "wxBase init failed";
+	if (!ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibConnectionPool* pool = ibApplicationInstance::GetConnectionPool();
+	ASSERT_NE(pool, nullptr);
+	std::shared_ptr<ibDatabaseLayer> db = OpenEngine(GetParam());
+	if (!db)
+		GTEST_SKIP() << GetParam() << " is not available";
+	pool->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+
+	ibMetaDataApplicationFile applied;
+	ibMetaDataApplicationFile edited;
+	const Shape was = Declare(applied);
+	const Shape now = Declare(edited);
+	ASSERT_NE(was.m_phone, nullptr);
+	ASSERT_NE(now.m_phone, nullptr);
+	ASSERT_TRUE(applied.RunDatabase());
+	ASSERT_TRUE(edited.RunDatabase());
+
+	const ibGuid guid = ibGuid::newGuid();
+	was.m_firms->SetPredefinedValue(Main(was, guid, { wxT("100") }));
+	now.m_firms->SetPredefinedValue(Main(now, guid, { wxT("100") }));
+
+	const ibSchemaSnapshot before = applied.BuildSchemaSnapshot();
+	ibRestructureInfo created;
+	ASSERT_EQ(DiffSnapshots(nullptr, before, nullptr, &created), 1);
+	Settle();
+
+	const ibString firms = was.m_firms->GetPhysicalTableName();
+	const ibString code = TextField(was.m_firms->GetDataCode());
+	const ibString description = TextField(was.m_firms->GetDataDescription());
+	const ibSchemaTable* section = before.Find(was.m_contacts->GetAppMetaId());
+	ASSERT_NE(section, nullptr);
+	const auto* phoneAttribute = dynamic_cast<const ibValueMetaObjectAttributeBase*>(was.m_phone);
+	ASSERT_NE(phoneAttribute, nullptr);
+	const ibString phone = TextField(phoneAttribute);
+	ASSERT_EQ(Read(firms, code), wxT("000000001;"));
+	ASSERT_EQ(Read(section->m_name, phone), wxT("100;"));
+
+	// A person's own code, description and phone; the application says nothing new.
+	Write(firms, code, wxT("5"));
+	Write(firms, description, wxT("Head office"));
+	Write(section->m_name, phone, wxT("555"));
+	Settle();
+	const ibSchemaSnapshot same = edited.BuildSchemaSnapshot();
+	ibRestructureInfo silent;
+	ASSERT_EQ(DiffSnapshots(&before, same, nullptr, &silent), 1);
+	Settle();
+	EXPECT_EQ(Read(firms, code), wxT("5;"));
+	EXPECT_EQ(Read(firms, description), wxT("Head office;"));
+	EXPECT_EQ(Read(section->m_name, phone), wxT("555;"));
+
+	// The application says another description: it is written, and the person's code stays.
+	ibPredefinedItemDescription renamed = Main(now, guid, { wxT("100") });
+	renamed.m_description = Text(wxT("Headquarters"));
+	now.m_firms->SetPredefinedValue(renamed);
+	const ibSchemaSnapshot after = edited.BuildSchemaSnapshot();
+	ibRestructureInfo ledger;
+	ASSERT_EQ(DiffSnapshots(&same, after, nullptr, &ledger), 1);
+	Settle();
+	EXPECT_EQ(Read(firms, description), wxT("Headquarters;"));
+	EXPECT_EQ(Read(firms, code), wxT("5;"));
+
+	// The item is gone from the base: an apply that says nothing about it puts it back, as declared.
+	ibDatabaseQueryBuilder().Execute(ibDelete(firms, nullptr));
+	Settle();
+	ASSERT_EQ(Read(firms, code), wxT(""));
+	ibRestructureInfo repaired;
+	ASSERT_EQ(DiffSnapshots(&after, edited.BuildSchemaSnapshot(), nullptr, &repaired), 1);
+	Settle();
+	EXPECT_EQ(Read(firms, code), wxT("000000001;"));
+	EXPECT_EQ(Read(firms, description), wxT("Headquarters;"));
 }
 
 INSTANTIATE_TEST_SUITE_P(Engines, PredefinedLinesApply, ::testing::Values("sqlite", "firebird"));
