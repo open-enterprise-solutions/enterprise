@@ -734,9 +734,6 @@ void ibTextCtrl::Init()
     // init the undo manager
     m_cmdProcessor = new ibTextCtrlCommandProcessor(this);
 
-    m_passwordMaskLive = false;
-    m_passwordMaskTimer = nullptr;
-
     // no data yet
     m_data.data = nullptr;
 }
@@ -811,7 +808,6 @@ bool ibTextCtrl::Create(wxWindow *parent,
 
 ibTextCtrl::~ibTextCtrl()
 {
-    delete m_passwordMaskTimer;
     delete m_cmdProcessor;
 
     DeleteLinesData();
@@ -1139,30 +1135,7 @@ void ibTextCtrl::Replace(wxTextPos from, wxTextPos to, const wxString& text)
         SData().m_colLastVisible = -1;
 
         // repaint
-        if ( IsPassword() )
-        {
-            // show the live mask while typing, collapse it back to the
-            // fixed length shortly after the input stops
-            m_passwordMaskLive = true;
-            if ( !m_passwordMaskTimer )
-            {
-                // made when first needed: a field becomes a password one in place too (SetPassword)
-                m_passwordMaskTimer = new wxTimer(this);
-                Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
-                    m_passwordMaskLive = false;
-                    Refresh();
-                }, m_passwordMaskTimer->GetId());
-            }
-            m_passwordMaskTimer->StartOnce(800);
-
-            // the incremental pixel ranges are meaningless through the
-            // mask — repaint the short line fully
-            Refresh();
-        }
-        else
-        {
-            RefreshPixelRange(0, startNewText, widthNewText);
-        }
+        RefreshPixelRange(0, startNewText, widthNewText);
     }
     else // multiline
     {
@@ -1821,7 +1794,6 @@ void ibTextCtrl::SetPassword(bool password)
     // at the wx level only, as ibWindow::Create sets the style: the native host draws no text
     const long style = GetWindowStyleFlag();
     wxWindowBase::SetWindowStyleFlag(password ? style | wxTE_PASSWORD : style & ~wxTE_PASSWORD);
-    m_passwordMaskLive = false;
     Refresh();
 }
 
@@ -4609,16 +4581,11 @@ void ibTextCtrl::DrawBorder(wxDC& dc, const wxRect& rect)
       should be used for all drawing/measuring
  */
 
-// the password mask has a FIXED length: the shown asterisks must not leak
-// the real password length
-static const size_t kPasswordMaskLength = 8;
-
 wxString ibTextCtrl::GetTextToShow(const wxString& text) const
 {
     wxString textShown;
     if ( IsPassword() )
-        textShown = wxString(wxT('*'),
-            m_passwordMaskLive ? text.length() : kPasswordMaskLength);
+        textShown = wxString(wxT('*'), text.length());
     else
         textShown = text;
 
@@ -4627,21 +4594,6 @@ wxString ibTextCtrl::GetTextToShow(const wxString& text) const
 
 void ibTextCtrl::DoDrawTextInRect(wxDC& dc, const wxRect& rectUpdate)
 {
-    // the fixed-length password mask is independent of the real columns —
-    // the canon per-column arithmetic would draw fragments of it; always
-    // draw the whole mask instead (no selection: clipboard is disabled)
-    if ( IsPassword() )
-    {
-        ibRenderer *rendMask = GetRenderer();
-
-        wxRect rectMask = m_rectText;
-        rectMask.width = GetTextWidth(m_value);
-
-        rendMask->DrawTextLine(dc, GetTextToShow(m_value), rectMask,
-                               -1, -1, GetStateFlags());
-        return;
-    }
-
     // calculate the range lineStart..lineEnd of lines to redraw
     wxTextCoord lineStart, lineEnd;
     if ( IsSingleLine() )

@@ -673,12 +673,6 @@ private:
          m_hasCaret:1,
          m_wrapLines:1; // changes with the lines' data only (CreateLinesData)
 
-    // password mask: while typing the mask is "live" (one asterisk per
-    // character), and collapses to the fixed length after a short delay
-    // (the timer made when first needed)
-    bool m_passwordMaskLive;
-    wxTimer *m_passwordMaskTimer;
-
     // the field's buttons, none until shown (ShowSelectButton...)
     ibButton *m_buttonDropDown = nullptr,
              *m_buttonSelect = nullptr,

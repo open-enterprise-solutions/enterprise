@@ -1929,6 +1929,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   nothing and said nothing: the form took the event's failure as its answer, and the run around it had nothing to
   report. The failure now reaches the script: its `Try` takes it, or the run stops and reports it with the module and
   the line.
+- **A password field shows an asterisk for each character typed.** It showed eight whatever the length, a moment after
+  the typing stopped: an empty field looked filled in, and the asterisks jumped. Its selection is drawn now too.
 - **An enumeration's member is found by its name before the application is applied.** A member added in the studio
   was looked for among the enumeration's rows in the database, which hold the members of the application last
   applied, so MCP refused it by name (`'Goods' is not a ...`) and a switch over the enumeration listed none of it.
