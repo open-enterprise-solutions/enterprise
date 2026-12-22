@@ -45,6 +45,9 @@ and by one road.
   work in it the apply is refused, and says so (`OthersActive`); while it runs, nobody else comes in.
 - **Taking it back.** `app_rollback` throws away what was edited since the last apply and takes the
   base's copy again — before applying; afterwards the base's copy is what was edited.
+- **Opening a base writes nothing into it.** A base says the format it is kept in and the platform that wrote it. A
+  newer platform reads an older format as it is, and only an update of the application brings the base up to its own; a
+  platform older than the format refuses to open it, naming both.
 - **Loading a base from a file is structure first.** The file's application is applied, creating the
   tables the rows go into, and only then are the rows restored.
 

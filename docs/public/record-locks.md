@@ -6,16 +6,16 @@ a word, and two postings must not both sell the same balance. Four layers keep t
 1. **A version on the object** (`DataVersion`): a save made from a stale read is refused.
 2. **A database row lock** for the length of the write's transaction: two saves racing on one row are
    taken one at a time.
-3. **A lock a session holds** (`sys_lock`): while a form is open, or while a script holds it, others see
-   who is editing.
-4. **A query's `LOCK`** (`sys_lock` too): values of a table's fields, held from where it stands in a
-   package until the transaction ends, or while a `TempDataManager` holds it - a balance read after it is
+3. **A lock a session holds** (the base's lock file, `sys.locks`): while a form is open, or while a script
+   holds it, others see who is editing.
+4. **A query's `LOCK`** (in the same file): values of a table's fields, held from where it stands in a
+   package until the transaction ends, or with none open until its query does - a balance read after it is
    the one the posting writes from.
 
 **Why.** A transaction held open while a person edits would hold database locks for minutes and pin a
 connection; a lock column on the data row would write to the data on every open. So the database keeps
-its locks to the moment of writing, and a person's edit is an application lock, a row of its own table
-that every server of the base sees.
+its locks to the moment of writing, and a person's edit is an application lock, kept in a file beside the
+base that every process of the base holds open.
 
 ## How it works
 
@@ -91,8 +91,8 @@ FROM AccumulationRegister.Stock.Balance(, Product IN (SELECT Product FROM Goods)
   CommitTransaction();
   ```
 - On SQLite (tests and logging only) an open transaction is the lock: one writer at a time holds the whole
-  base there, so a `LOCK`, a set and an object in a transaction add none; a `TempDataManager` with no
-  transaction holds its `LOCK` as anywhere else.
+  base there, so a `LOCK`, a set and an object in a transaction add none; a `LOCK` with no transaction
+  lives while its query runs, as anywhere else.
 
 **In a LINQ block** `lock [shared]` is the same `LOCK` over the block's source, keyed by the `where` right
 before it:
@@ -166,8 +166,8 @@ from s in Data.AccumulationRegisters.Stock.Balance
 
 ## Where it stops
 
-- `obj.Lock()` locks one object, exclusively. A `LOCK` holds values, not ranges: a range holds its field
-  whole. The wait is 30 s, not chosen per lock.
+- `obj.Lock()` locks one object, exclusively. A range of a text or a reference holds its field whole. The
+  wait is 30 s, not chosen per lock.
 - The locks are the application's: another `LOCK`, a form and a record set's read or write see them, a
   plain query read does not. Every path that must not race takes one.
 - A value is first brought to its field's type, as an assignment brings it: `Price = 1.005` on a field with two

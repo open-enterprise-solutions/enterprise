@@ -23,7 +23,7 @@ protocol between them; neither half is called a frontend.
 |---|---|
 | `protocol` | the contract — `protocol.h`: every name and number of the wire, depending on nothing, with the studio's own messages beside it in `protocolStudio.h` — and the library of the sides that talk it: the wire's node, the connections (a server's socket, a file base in process), the protocol's journal |
 | `frmserver` | the server side: sessions, forms, the application's documents, the client host. It includes the contract only |
-| `core` | under both the engine and the client: ids and value kinds, string, number, date, guid, the node with its JSON and binary forms, the refusal (`ibCoreException`), the translation engine (`ibLocalization`), the format string, the schemas (`description/`), a colour and a font as data, the table's model view (`tabular/`); of wx, the base only |
+| `core` | under both the engine and the client: ids and value kinds, string, number, date, guid, the node with its JSON and binary forms, the refusal (`ibCoreException`), the translation engine (`ibLocalization`), the format string, the schemas (`description/`), a colour and a font as data, the table's model view (`tabular/`); no wx |
 | `deskgui` | the desktop's user interface library: the custom-drawn controls and dialogs, one theme (Luna), wx below only as the host. It links `core` |
 | `frmclient` | the client's graphics library: the communicator that keeps the frame it was answered, the main window, the document/view skeleton, the form's controls, the editors — drawn with `deskgui`. It links `core`, `protocol` and `deskgui` |
 | `fileserver` | a file base in the client's process — the engine loaded beside the window |
@@ -31,7 +31,8 @@ protocol between them; neither half is called a frontend.
 | `appstudio` | the studio's window and its document manager |
 
 Chain: core → backend → frmserver ⇄ protocol ⇄ frmclient → appworkspace; `fileserver` = backend + frmserver in the
-client's process. `protocol` does not link `core` — `protocol.h` stays dependency-free.
+client's process. `protocol` links `core` for the journal, which is one per process; `protocol.h` itself depends on
+nothing.
 
 The web server links `protocol` as `frmclient` does; [the browser client](browser-client.md) draws the same frame
 the same way.
@@ -44,7 +45,9 @@ what the client's windows use. Its `backend_core.h`, `backend.h`, `backend_excep
 | `backend_type`, `system/value/valueType` | the type factories, a value fitted to its type |
 | `backend_composition`, `system/value/composition/valueComposerField` | a composition's values restored; a composition field as a value |
 | `metaCollection/partial/reference/reference.h` | a facade: `ConvertToMetaIds` answered from the server's `References` |
-| `job/jobSchedule` | a schedule: its description, its check, its stored form — for the schedule's editor |
+
+A schedule — its description, its check, its stored form — is the core's (`core/job/`), one for the engine and the
+schedule's editor.
 
 The desktop's main-window settings are copied beside the window (`mainFrame/settings/`): the editor's settings, the
 font and colours, the key binder.
@@ -69,8 +72,8 @@ Read once, at the start, from the person's directory (`%LOCALAPPDATA%\OES` on Wi
 the studio from `options-thin.xml`, the workspace from `options-thin-application.xml`. Both lie beside the desktop
 designer's `options.xml`, not in it: a key is kept by the command's id, and the thin client's are other numbers. The keys of a menu are built each time the menu is: every command's default — the window's own File and
 Edit, the server's for its commands — and then the person's over them. A server command's id is its number in the
-protocol, so a key kept for it holds from one run to the next. The workspace only reads the file; the studio
-will write it.
+protocol, so a key kept for it holds from one run to the next. Each program edits its own under **Tools → Options…**
+and writes its file as the window is accepted.
 
 ## The document/view skeleton
 
@@ -149,9 +152,6 @@ over a server.
   The studio's does not. `Resume` 0 ends the session at the drop.
 - A document saved on the server is saved there; the person's file it came from is written back only by a download.
 - A web client has no document/view of its own: it draws the same frame its own way.
-- Not yet in the list settings window: choosing a reference value in a filter (next: the server's choice form in a
-  window over the settings window); the presentation of a server-typed value already in a saved setting; the "any
-  reference" families in the type picker.
 - A chart box is drawn empty: the desktop's chart library is not copied.
-- A script's print always shows the print dialog, and fits the sheet to the page's width.
-- The workspace only reads the keys a person keeps; they are edited in the studio, under Tools → Options.
+- The person's options stay on the machine they were set on: neither program takes the other's, and no server keeps
+  them.

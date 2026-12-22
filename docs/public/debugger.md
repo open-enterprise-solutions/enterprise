@@ -24,6 +24,9 @@ debugger is the platform's, not the studio's: the engine carries it, and the stu
   compiled modules are.
 - **Lines follow the text.** The breakpoints are kept on the server, one map; a saved edit moves them
   with the lines they were set on.
+- **A breakpoint may have a condition:** an expression in the module's own names, evaluated each time the
+  line is reached with that run's locals; the run stops where it is true. One that cannot be evaluated is
+  said to the person. Set in the studio by the line's menu, or over MCP (`debug_breakpoint`).
 
 ## What it guarantees
 
@@ -47,6 +50,6 @@ debugger is the platform's, not the studio's: the engine carries it, and the stu
   person: it is not an authentication, and the loopback is what keeps a stranger out.
 - The handshake compares the application's identity, not its version: a debuggee still running an
   older build of the same application is accepted, and its lines may not match the editor's.
-- A breakpoint is a line: there is no condition on it, and no stop on an exception.
+- A breakpoint is a line: there is no stop on an exception.
 - No stepping inside the sandbox: its code is the caller's own, and a breakpoint there would nest one
   stop inside another.

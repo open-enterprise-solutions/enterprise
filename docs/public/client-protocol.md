@@ -754,4 +754,5 @@ session included.
 - Over HTTP `POST` — JSON — bytes travel as `"base64:<...>"`.
 - The debugger reaches the runtimes on the server's own machine. An application server brings up no debug server, so
   its clients are not debugged.
-- The platform's own captions are in the server's language, not the session's.
+- The platform's own captions come in the session's language as far as its Locale names one the platform has;
+  otherwise in the base's ([translations.md](translations.md)).

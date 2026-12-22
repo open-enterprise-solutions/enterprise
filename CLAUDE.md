@@ -16,12 +16,11 @@ Every application (`appworkspace`, `appstudio`, `appserver`, `webserver`, `appcl
 `coderunner`, `simple-plugin`) links on every platform.
 
 The suite GROWS, so the number here is a reading and not a property: **919** on 2026-08-03 when
-the three jobs first agreed, **1166** on 2026-08-07 (1197 `TEST` cases live in `tests/`; CI's
+the three jobs first agreed; about 3 900 `TEST` cases live in `tests/` on 2026-12-22 (CI's
 `ctest -E` holds back the target that needs a live PostgreSQL, and runs it in a job of its own).
-Locally, with nothing excluded, `ctest` reports 1208.
 Read the current figure off the last run rather than from here.
 
-One boundary, so the claim is not read wider than it is: of the five drivers, all compile everywhere and
+One boundary, so the claim is not read wider than it is: of the four drivers, all compile everywhere and
 **SQLite executes** in every job — Firebird and PostgreSQL load their clients at run time, which the
 general runners do not have, so each executes in a job of its own: `tests-firebird` (the pinned
 Firebird 5 kit laid out as `_fb/`, the embedded engine) and `tests-postgres` (a live PostgreSQL 16).
@@ -49,7 +48,7 @@ The runtime executes compiled bytecode, renders forms through wxWidgets, and sto
 
 ```
 enterprise/
-├── enterprise.sln           # MSBuild solution (30 C++ projects; folders: services / exec / plugins / 3rdparty)
+├── enterprise.sln           # MSBuild solution (28 C++ projects; folders: services / exec / plugins / 3rdparty)
 ├── Common.props             # Shared output paths and macros
 ├── ConfigurationDefs.props  # Per-configuration preprocessor defines
 ├── CLAUDE.md                # This file
@@ -66,9 +65,11 @@ enterprise/
 │       │                     # design docs, arcs, plans. It resolves for members of the organisation
 │       │                     # and is simply EMPTY for everyone else — the build never needs it, and
 │       │                     # CI fetches every submodule .gitmodules names but this one. The map below is inside it.
+│       ├── README.md             # START HERE — every private document by subject, and how far to trust each: as it is / arc / not built / history
 │       ├── ui-palette.md         # Interior-design palette — source of truth for UI colours
 │       ├── deskgui.md            # The desktop's user interface library — custom-drawn engine (wxUniversal fork + Luna), its controls, layout
 │       ├── query-engine-layers.md # THE FLOOR PLAN — L1–L5 taxonomy, one house (read first for the query arc)
+│       ├── query-one-road.md     # one translation, two executors — the SQL renderer and the base in memory (BUILT)
 │       ├── data-composer.md      # L5 — declarative composition over the query language
 │       ├── table-model.md        # tables/lists/trees — ibDataViewModel + ibValueModel + RunComposerPage (fetch = web road)
 │       ├── column-groups.md      # a row is N bands — column groups (stack/row/in-cell), width law, resize drag
@@ -97,9 +98,9 @@ enterprise/
 │       ├── spreadsheet-editor.md # the grid behind templates and report output
 │       ├── sheet-formats.md      # reading/writing foreign tables — xlsx in and out, docx out, the registry
 │       ├── printing.md           # Print / Print Preview — the two roads, pagination, what is NOT built
-│       ├── system-functions.md   # the global script API — 106 functions + 8 procedures (2026-11-05)
-│       ├── database-modes.md     # file vs server base — where each puts its artefacts
-│       ├── debugger-architecture.md # TCP transport, why the debuggee is the server
+│       ├── system-functions.md   # the global script API — 112 functions + 8 procedures (2026-12-22)
+│       ├── database-modes.md     # HISTORY — the file/server axis, removed 2026-10-06; where a base puts its artefacts
+│       ├── debugger-architecture.md # the transport (WebSocket), why the debuggee is the server
 │       ├── technology-journal.md # ibJournal — the engine's running commentary (wxLog* lives in one file)
 │       ├── database-layer.md     # driver abstraction — lineage, what's ours, adding a driver
 │       ├── script-value-types.md # every script type — creatable vs vended
@@ -110,7 +111,7 @@ enterprise/
 │       ├── descriptions.md       # the ibXxxDescription storage-shape pattern
 │       ├── source-object.md      # what a form binds to — the metadata-free source node
 │       ├── reference-registry.md # one reference object per identity, per session — the live table
-│       ├── main-frame.md         # one base, Designer/Enterprise windows, startup phases
+│       ├── main-frame.md         # one base, the studio's and the workspace's windows, startup phases
 │       ├── session-ownership.md  # the window owns the session — holder/watch, open & close paths
 │       ├── designer-editors.md   # code / role / interface editors
 │       ├── wx-fork.md            # forked + vendored widget layer (dataview, grid, charts)
@@ -171,7 +172,7 @@ The payload is ONE union word: `bool` / date / reference / `ibString m_sData` / 
 - **Immediate fast paths.** `*` / `/` and `Compare` short-circuit two immediate-INTEGER operands (`exp10 == 0`) through a single `int64` op — no `BigImpl`, no `10^30` inflate, no long division — via the private `TryImmInts` gate. `+` / `-` (`+=` / `-=`) go further, through `TryImmAligned`: two immediate operands are aligned to the smaller exponent (integers are the case where it is 0) and added as `int64`, so money arithmetic — `SUM(Amount)` over a register, `1518500.00 + 17000.00` — no longer drops to `BigImpl` either (2026-09-12). Every fast path fires only when the result fits immediate (and, for `/`, the division is exact), so the value is exactly the one the `BigImpl` path computes; exactness is preserved. Common arithmetic / comparison is a few ns; non-exact decimal division still pays the full exact long-division cost (inherent, not a regression). ⚠ Build a zero with the default constructor, not `0.00`: `ibNumber(double)` prints the double and parses the text back to be exact about it, which on a per-cell path is the whole cost of the read (the Firebird `GetResultNumber` did exactly that until 2026-09-12).
 - Buffer / wire: `ibMemoryBuffer GetBuffer()` plus `bool GetBuffer(ibWriterMemory&)` / `bool SetBuffer(const ibReaderMemory&)` — chunk-encapsulated I/O with internal `kIbNumberChunk` ID. Compact-zero encoding: zero produces 0-byte buffer, no allocation.
 - 128-bit raw: `To128Bytes(uint8_t[16])` / `From128Bytes` for Firebird SQL_INT128 columns.
-- Tests: `enterprise/tests/test_number.cpp` (gtest). Micro-benchmarks (DISABLED by default) live in `enterprise/tests/bench_runtime.cpp` — `RuntimeBench` (interpreter) / `NumberBench` (ibNumber) / `ParserBench` (compile), each printed next to a native-C++ baseline. Build Release and run:
+- Tests: `tests/test_number.cpp` (gtest). Micro-benchmarks (DISABLED by default) live in `tests/bench_runtime.cpp` — `RuntimeBench` (interpreter) / `NumberBench` (ibNumber) / `ParserBench` (compile), each printed next to a native-C++ baseline. Build Release and run:
   `oes_tests --gtest_also_run_disabled_tests --gtest_filter=*Bench*`.
 
 ### 3. ibProcUnit Bytecode Interpreter
@@ -182,9 +183,9 @@ The compiler is a single-pass recursive descent parser with a deferred-call-reso
 
 ### 4. Two-DLL Architecture
 
-`backend.dll` has zero UI code. The wxWidgets GUI is the clients': `frmclient.dll` under `appworkspace` and `appstudio`, `launcher` and `coderunner` on `deskgui.dll` (the desktop's user interface library, which frmclient places too; coderunner's window is its frame, `ibFrame`). The forms are `frmserver.dll`'s, which reaches the engine through abstract C++ interfaces exported by `backend.dll` and a client through the protocol. This allows the backend to run headless (daemon, coderunner, service mode).
+`backend.dll` has zero UI code. The wxWidgets GUI is the clients': `frmclient.dll` under `appworkspace` and `appstudio`, `launcher` and `coderunner` on `deskgui.dll` (the desktop's user interface library, which frmclient places too; coderunner's window is its frame, `ibFrame`). The forms are `frmserver.dll`'s, which reaches the engine through abstract C++ interfaces exported by `backend.dll` and a client through the protocol. This allows the backend to run headless (the application server, the web server's file bases, the tests).
 
-Under both sits **`core.dll`** (`src/engine/core/`, `CORE_API` / `CORE_EXPORTS` and the platform `__IBMSW__` / `__IBOSX__` / `__IBGTK__` in `coreApi.h`; its text is `ibString` throughout — UTF-16, `ibChar` = `char16_t` on every OS, `wc_str()` its one wide boundary — and of wx it includes nothing: `ibString`'s and `ibVariant`'s conversion to and from `wxString` is templates over a declared `wxString`, made only in a program that includes wx (`fstring.h`), and the programs' wx side is the desktop library's, header-only (`deskgui/app.h`, `deskgui/console.h` — a server includes the second and links no deskgui); its encodings are `ibCodePage` (`core/codePage.h`), its zip `ibZipReader` / `ibZipWriter` (`core/zip/zip.h` — a format, beside `json/` and `xml/`), its PDF `ibPdfDocument` (`core/pdf/pdfDocument.h` — libharu behind the DC's words, the one door to it), its `.conf` files `ibFileConfig`, its zlib wx's bundled build on Windows and the system's elsewhere): what the engine and its clients mean by the same words — ids and `ibValueTypes` (`core/types.h`), `ibVariant` (`core/variant.h`, the one value type: a primitive or a counted reference, its lifecycle, serialization and compare, no base, no factory — the engine's `ibValue` adds the runtime and the factory, the thin client's a small factory; `ibVariantPtr<T>` in `core/variant_ptr.h`), `clsid.h`, `ibString` (+ pool), `ibNumber`, `ibDateTime`, `ibGuid`, `ibFormatString`, `fileSystem/` (`ibReader`/`ibWriter`, lz), `serialize/` (`ibDataNode`, the binary provider; `provider/` — JSON, XML, files), `json/` and `xml/` (the formats' text), `ibCoreException`, `localization/` (`ibLocalization`, `ibDictionary` — the engine's `_()`, the process locale `locale.h`, a number in words `numberInWords.h`, the calendar's names `calendarName.h`, a date pattern `datePattern.h` (`DLF`), the week's first day `firstWeekDay.h` (`ibFirstWeekDay`), a number's separators `numberSeparator.h` (`L`), a string's order `collation.cpp` (`ibString::Cmp` / `<` — Unicode's, no language; `==` and the hash stay the characters'), a locale's language `ibLanguageOf` (`locale.h`), a letter and its case `character.cpp` (`fstring.h`'s `ibIsAlpha` / `ibToUpper` … past ASCII), a time zone `timeZone.h` (`ibTimeZone` — the IANA rules ICU's data carries) — ICU behind them, static, its data inside core.dll, these the doors to it), `system.h` (the machine: host, user, system, environment, command line), `diagnostics/` (the technology journal — one per process, wx chained in by the program — and the crash guard), `description/` (the schemas both sides share — source path, command path, calc schedule, choice link, home page; ids and nodes, never a value), `query/` (the query language's words: keywords, scalar calls, unfold, balance role), `graphics/` (`ibPicture`, `ibFont`, `ibColour`, `ibPoint`/`ibSize`/`ibRect` — data; the conversion to wx is each side's), `ibProgramFolder` (`fileSystem.h` — where `backend.conf`, `lang/`, `plugins/`, `_fb/` and the other programs are looked for: the executable's folder, or on macOS the one that holds the `.app`, never `Contents/MacOS`), `ibProgramSubfolder` (a folder the program ships — `lang/`, `fonts/`, the help's sources: beside it, else, run from a build tree, the first met walking up from the executable) and `ibDiagnosticFolder` (where the journal, the dumps and `oes-debug.log` go: the same folder, except `~/Library/Logs/OES` for a program running from a macOS bundle), `GetBuildId`/`GetBuildStamp`. It reads no base, runs no script, draws no window.
+Under both sits **`core.dll`** (`src/engine/core/`, `CORE_API` / `CORE_EXPORTS` and the platform `__IBMSW__` / `__IBOSX__` / `__IBGTK__` in `coreApi.h`; its text is `ibString` throughout — UTF-16, `ibChar` = `char16_t` on every OS, `wc_str()` its one wide boundary — and of wx it includes nothing: `ibString`'s and `ibVariant`'s conversion to and from `wxString` is templates over a declared `wxString`, made only in a program that includes wx (`fstring.h`), and the programs' wx side is the desktop library's, header-only (`deskgui/app.h`, `deskgui/console.h` — a server includes the second and links no deskgui); its encodings are `ibCodePage` (`core/codePage.h`), its zip `ibZipReader` / `ibZipWriter` (`core/zip/zip.h` — a format, beside `json/` and `xml/`), its PDF `ibPdfDocument` (`core/pdf/pdfDocument.h` — libharu behind the DC's words, the one door to it), its `.conf` files `ibFileConfig`, its zlib wx's bundled build on Windows and the system's elsewhere): what the engine and its clients mean by the same words — ids and `ibValueTypes` (`core/core.h`), `ibVariant` (`core/variant.h`, the one value type: a primitive or a counted reference, its lifecycle, serialization and compare, no base, no factory — the engine's `ibValue` adds the runtime and the factory, the thin client's a small factory; `ibVariantPtr<T>` in `core/variant_ptr.h`), `clsid.h`, `ibString` (+ pool), `ibNumber`, `ibDateTime`, `ibGuid`, `ibFormatString`, `memory/` (`ibMemoryBuffer`, `ibReaderMemory` / `ibWriterMemory`, lz), `serialize/` (`ibDataNode`, the binary provider; `provider/` — JSON, XML, files), `json/` and `xml/` (the formats' text), `ibCoreException`, `localization/` (`ibLocalization`, `ibDictionary` — the engine's `_()`, the process locale `locale.h`, a number in words `numberInWords.h`, the calendar's names `calendarName.h`, a date pattern `datePattern.h` (`DLF`), the week's first day `firstWeekDay.h` (`ibFirstWeekDay`), a number's separators `numberSeparator.h` (`L`), a string's order `collation.cpp` (`ibString::Cmp` / `<` — Unicode's, no language; `==` and the hash stay the characters'), a locale's language `ibLanguageOf` (`locale.h`), a letter and its case `character.cpp` (`fstring.h`'s `ibIsAlpha` / `ibToUpper` … past ASCII), a time zone `timeZone.h` (`ibTimeZone` — the IANA rules ICU's data carries) — ICU behind them, static, its data inside core.dll, these the doors to it), `system.h` (the machine: host, user, system, environment, command line), `diagnostics/` (the technology journal — one per process, wx chained in by the program — and the crash guard), `description/` (the schemas both sides share — source path, command path, calc schedule, choice link, home page; ids and nodes, never a value), `query/` (the query language's words: keywords, scalar calls, unfold, balance role), `graphics/` (`ibPicture`, `ibFont`, `ibColour`, `ibPoint`/`ibSize`/`ibRect` — data; the conversion to wx is each side's), `ibProgramFolder` (`fileSystem.h` — where `backend.conf`, `lang/`, `plugins/`, `_fb/` and the other programs are looked for: the executable's folder, or on macOS the one that holds the `.app`, never `Contents/MacOS`), `ibProgramSubfolder` (a folder the program ships — `lang/`, `fonts/`, the help's sources: beside it, else, run from a build tree, the first met walking up from the executable) and `ibDiagnosticFolder` (where the journal, the dumps and `oes-debug.log` go: the same folder, except `~/Library/Logs/OES` for a program running from a macOS bundle), `GetBuildId`/`GetBuildStamp`. It reads no base, runs no script, draws no window.
 
 - Chain: core → backend → frmserver ⇄ protocol ⇄ frmclient → appworkspace; fileserver = backend + frmserver inside the client process.
 - backend links core PUBLIC; every project that links `backend.lib` also links `core.lib`; protocol links core; deskgui links core; frmclient links core + protocol + deskgui. `protocol.h` itself stays dependency-free.
@@ -265,6 +266,22 @@ CLSIDs appear in serialised application files and the DB; the kind-typing change
 ### 7. Metadata open/close — `ibMetaImage`
 
 `ibMetaData` (`src/engine/backend/metaData.h`) holds an open application as a single runtime image: `std::shared_ptr<ibMetaImage> m_image`. **Its presence is the open state** — `IsOpen()` is just `m_image != nullptr`. A `LoadGuard` RAII transaction creates the image at the start of a run and drops it (rolling the load back) if the run does not complete. The image owns the type-ctor registry (`ibCtorRegistry<ibCtorMetaValueType> m_factoryCtors`, which owns ctors via `shared_ptr`), the module storage, and the compile-value cache built by `CreateStudioCache()` (studio kinds only; `nullptr` otherwise). Subclass accessors (`GetModuleStorage`, `GetCompileCache`, …) all guard `m_image`.
+
+### 8. The query engine — one door, one IR, two executors
+
+Every front-end — the query text (read in `core/query`), LINQ, the composer, lists, object reads — lowers into the one
+L3 door, `ibDataQueryBuilder` (`backend/query/dataQueryBuilder.h`), where the rights and the row restrictions stand.
+The provider of the source (`backend/query/provider/`) turns the door's spec into `ibQueryIR`
+(`databaseLayer/databaseQueryBuilder.h`), never SQL text, and the IR has two executors:
+
+- `ibQueryRenderer` spells it through the driver's `ibDialectDictionary` — the base's own SQL;
+- `ibQueryInterpreter` (`databaseLayer/databaseQueryInterpreter.h`) runs it over rows held in the process, in a space
+  of the base in memory (`ibMemorySpace`, `databaseMemoryBase.h`), when no single connection can read every source.
+
+There is no second translation for memory: a composition is made one source (`ibQueryComposer::OverComposite`) or is
+copied into a space and read there by the same one (`OverMemorySpace`). A change to what a query means is made in the
+lowering or the provider, once. Floor plan: [query-engine-layers.md](docs/private/query-engine-layers.md); the language
+for its users: [docs/public/query-language.md](docs/public/query-language.md).
 
 ---
 
@@ -387,9 +404,9 @@ bin\Win32\Debug\appstudio.exe   --file=F:\projects\oes-bin\examples\fb_test301
 bin\Win32\Debug\appworkspace.exe --file=F:\projects\oes-bin\examples\fb_test301
 ```
 
-`--file=` is the **folder**, not a `.fdb`. Started with no `--file`, no `--srv` and no `--address`, the
-studio asks for the folder with a picker. Server bases take `--srv` / `--db` / `--usr` / `--pwd`
-instead, a base an application server serves `--address=oes://server[:port]/<base>`, a web server's publication
+`--file=` is the **folder**, not a `.fdb`. Started with no `--file`, no `--server` and no `--address`, the
+studio asks for the folder with a picker. A base in a PostgreSQL server takes `--server` / `--dbport` / `--db` /
+`--user` / `--password` (short: `-srv`, `-p`, `-db`, `-usr`, `-pwd`) instead, a base an application server serves `--address=oes://server[:port]/<base>`, a web server's publication
 `--address=` its link as the browser shows it (`https://server/<base>/`); the full list is
 `ibAppClient::OnInitCmdLine` (`frmclient/app.h`, the thin client's program both derive from, reads it into `appData`:
 `address`, `trusted`, `file`, `srv`, `dbport`, `db`, `user`, `password`, `ibuser`, `ibpwd`, `locale`; the application
@@ -493,6 +510,14 @@ The 13 business object types and their C++ classes (the registered set is `METAD
 | AccountingRegister | `ibValueMetaObjectAccountingRegister` | `metaCollection/partial/accountingRegister.h` |
 | ChartOfCalculationTypes | `ibValueMetaObjectChartOfCalculationTypes` | `metaCollection/partial/chartOfCalculationTypes.h` |
 | CalculationRegister | `ibValueMetaObjectCalculationRegister` | `metaCollection/partial/calculationRegister.h` |
+
+Two more stand in the tree beside them. **`DocumentJournal`** (`partial/documentJournal.h`) keeps no records of its
+own: it is one union of its documents, each read under its own rights. **`Sequence`** (`partial/sequence.h`, a register's
+heir) says up to which moment the postings are in order: the registrations a document's posting writes, and a border per
+key the engine moves back ([docs/private/sequence-arc.md](docs/private/sequence-arc.md)). And three carry an
+application's behaviour rather than its data: `ScheduledJob` (a reference whose every row is a job,
+`partial/parameterizedJob.h`; the fixed one is `PredefinedJob`), `EventHandler` (`metaEventHandlerObject.h`) and
+`HTTPService` with its `URLTemplate` / `HTTPServiceMethod` (`metaHttpServiceObject.h`).
 
 A **`SharedAttribute`** is declared once under Shared and then exists as a real attribute inside
 every object checked into its **composition** — its own metaId, its own column, its own place in
@@ -614,7 +639,7 @@ A value packs itself into an **`ibDataNode`** — the same tree metadata is writ
 - `compiler/value.h` — `Serialize(node)` / `Deserialize(node)` write and read the HEADER (the `IsTransferable` gate, then the type); the virtual `DoSerialize` / `DoDeserialize` are the CHILD's contents. The default knows the primitives only; composites override and ask their elements the same question.
 - `compiler/valueSerialization.cpp` — `ibValue::FromNode(node)`, THE mechanism for turning a node into a value: read the type, create through the value registry, hand over the whole node.
 - `metadataSerialization.cpp` — `ibMetaData::Serialize(value, node)` / `Deserialize(node)`, the DOOR. It creates the types only an application has (references, enum members — ids derived from metaIds) and redirects everything else to `ibValue::FromNode`. A value is blind to metadata.
-- **Failure raises** (`ibBackendRuntimeException`): a type nobody has, a value that cannot be created or read, a value with no packed form. Never a quiet empty — that is indistinguishable from a legitimately empty value.
+- **Failure raises** (an `ibBackendException`; its heir `ibBackendRuntimeException` for a value with no packed form): a type nobody has, a value that cannot be created or read, a value with no packed form. Never a quiet empty — that is indistinguishable from a legitimately empty value.
 - Bytes are the provider's choice at the callsite (`ibBinaryProvider` / `ibJsonProvider`), not a second pair of methods.
 
 See `docs/private/serialization-io.md` §4a.
@@ -625,7 +650,7 @@ See `docs/private/serialization-io.md` §4a.
 
 - **Opcodes:** defined in `src/engine/core/compiler/codeDef.h` as `OPER_*` enumerators. Call-family: `OPER_CALL` (named call — its frame is the call, whatever lambdas the body makes), `OPER_CALL_METHOD` (per-class method; a context method's call carries its number and its name's hash — `ibString::GetHashNoCase`, the one every member row keeps — so the interpreter compares two integers and asks by name only when they differ), `OPER_CALL_LINQ` (universal pipeline op dispatched by `ibLinqMethod` enum id, no string lookup), `OPER_CALL_LAMBDA` (dynamic call — target read from a slot at runtime, must wrap an `ibValueFunction`). Lambda body fences `OPER_LFUNC` (the active materialiser) / `OPER_ENDLFUNC`. (`OPER_FUNC_PTR` is retired — `OPER_LFUNC` materialises the lambda value.) The ternary `?(cond, a, b)` has no opcode of its own: it compiles as If does (`OPER_IF`, the chosen branch writes the result, `OPER_GOTO` over the other), so only the chosen branch runs — a call or a raise in the other one does not happen. (`OPER_ITER`, which computed both, is gone — 2026-10-09.)
 - **Keywords:** 65, defined as `KEY_*` enumerators (`KEY_IF`=0 … `KEY_SHARED`) in the same file — includes access modifiers (`Public`/`Private`/`Protected`), the memoisation modifier (`Cached` — a SECOND axis that combines with an access one, legal on a Function only), preprocessor (`#Define`/`#Ifdef`/…), the LINQ block (`From`/`Where`/`Select`/`Join`/`Group`/…), the access-policy filter (`Restrict`) and the block's lock (`Lock` [`Shared`]). The matching token strings are `s_listKeyWord[]` in `translateCode.cpp`, in lock-step index order with the enum.
-- **Built-in globals:** 106 functions + 8 procedures = 114 as of 2026-11-05, registered in `ibValueSystemFunction` (`src/engine/backend/system/systemManager.cpp`); count drifts as features land — grep `AppendFunc\|AppendProc` for the live total
+- **Built-in globals:** 112 functions + 8 procedures = 120 as of 2026-12-22, registered in `ibValueSystemFunction` (`src/engine/backend/system/systemManager.cpp`); count drifts as features land — grep `AppendFunc\|AppendProc` for the live total
 - **Syntax modes:** VES (`If…Then…EndIf`, Visual-Basic-style, a legacy business-scripting dialect) and CES (`if (…) { … }`, C-flavoured); both compile to the same bytecode. The mode is the session's (`ibCompileState`, `compiler/compileState.h` — its application's, taken when its runtime is built; a thread with no session has its own): a process may hold bases written in different syntaxes. **CES is the default** for new applications (2026-05-10); existing serialised applications preserve their stored Syntax. The stored token is `ves` / `ces` (`ProgramSyntax.ves` / `.ces`; `vbs` was renamed on 2026-11-19 and is not read).
 - **Anonymous functions:** `Function(args) ... EndFunction` and `Procedure(args) ... EndProcedure` (or CES `Function(args) { … }`) work as expressions — assignable to slots, callable through variables. Backed by `ibValueFunction` (`compiler/procUnitLambda.h`, CLSID `VL_FUNC`). Lambda's compile-context return kind is `RETURN_LAMBDA_FUNCTION` / `RETURN_LAMBDA_PROCEDURE` (`compileCode.h`). A lambda runs on the unit it was written in (`ibValueFunction::m_procUnit`, weak — refused once that module has ended), with its frame list laid on the call's frame (`ibRunContext::m_ppArrayContext`, which every frame carries); eval-in-lambda reads the outer frames from that list in `CompileExpression`. **Closure capture: a lambda takes the variables it references, not the frames** (2026-11-03; it took whole frames from 2026-05-11). The compiler lists them in `ibByteFunction::m_listCaptured` as (depth, slot) — depth 0 on the function they live in, which makes them cells (heap `ibValue`s) on entry (`ibRunContext::Capture`), depth ≥ 1 on each lambda that takes them; at runtime the lambda holds, per outer frame, an `ibRunCaptureContext` with just those cells, and outer-function locals resolve at depth ≥ 1 as before. See `docs/private/lambda.md`, `docs/private/closure-capture.md`.
 - **Debugger ports:** 7700–7709 (`ibPort::Debugger`, `src/engine/core/net/ports.h`) — every process that can be debugged listens on the first free one, the studio looks in all of them

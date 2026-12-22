@@ -42,11 +42,11 @@ cmake --build --preset windows-x64-debug
 |---|---|
 | Xcode Command Line Tools | `xcode-select --install` |
 | CMake 3.20+ | `brew install cmake` |
-| wxWidgets 3.3.x system library (optional) | The submodule can be built in-tree instead |
-| Firebird client | `brew install firebird-client` (optional — Firebird embedded is bundled) |
-| PostgreSQL client | `brew install postgresql` (optional) |
+| Ninja | `brew install ninja` — what every preset of `CMakePresets.json` generates for |
 
-> **Note:** A top-level `CMakeLists.txt` is in place; the macOS / Linux build path is operational. The wxWidgets submodule is built in-tree, so external wx is optional.
+wxWidgets is built from its submodule; a system wx is not used. No database client is needed to build: the Firebird
+and PostgreSQL drivers carry their headers in the tree and load the client at run time. To run on a file base the
+program needs the Firebird 5 kit in `_fb/` beside it ([Firebird](#firebird-primary)).
 
 ### Linux (Ubuntu 22.04 / Debian 12)
 
@@ -60,22 +60,18 @@ sudo apt install -y \
     pkg-config \
     libgtk-3-dev \
     uuid-dev \
-    libfirebird-dev \
-    libpq-dev \
-    libsqlite3-dev \
-    unixodbc-dev
+    libsqlite3-dev
 ```
 
 `libgtk-3-dev` and `uuid-dev` are **not optional**: the build defines `__WXGTK__` and the CMake configure step
 pkg-checks `gtk+-3.0`, so wx will not configure without it; and under GTK `guid.cpp` generates guids through libuuid's `uuid_generate`, which `core` links against. `ninja-build` is what the
-`linux-debug` / `linux-release` presets generate for. The driver `-dev` packages are only needed
-for the `OES_USE_*` options you turn on — SQLite is always embedded.
+`linux-debug` / `linux-release` presets generate for. Firebird and PostgreSQL need no `-dev` package: both drivers
+carry their headers in the tree and load the client at run time. `-DOES_USE_ODBC=ON` needs `unixodbc-dev`.
 
 **No system wxWidgets package is needed** — wxWidgets 3.3.4 is built from the in-tree submodule
 by the CMake build (see below); a distro `libwxgtk` would be both unused and older.
 
-For other distributions, install the equivalent packages providing Firebird, PostgreSQL, SQLite3,
-and ODBC development headers.
+For other distributions, install the equivalent packages.
 
 ---
 
@@ -85,7 +81,7 @@ and ODBC development headers.
 git clone https://github.com/open-enterprise-solutions/enterprise.git
 cd enterprise
 
-# Initialise wxWidgets (located at src/3rdparty/wxWidgets, pinned to the 3.2 branch)
+# Initialise the submodules: wxWidgets (src/3rdparty/wxWidgets, pinned to the v3.3.4 tag) and the other third-party trees
 git submodule update --init --recursive
 ```
 
@@ -219,6 +215,7 @@ bin\
       backend.dll
       protocol.dll
       frmserver.dll
+      deskgui.dll
       frmclient.dll
       fileserver.dll
       appworkspace.exe
@@ -229,6 +226,7 @@ bin\
       appcluster-tray.exe
       coderunner.exe
       webserver.exe
+      plugins\simple-plugin.dll
   Win64\            (Platform=x64)
     ...
 ```
@@ -346,7 +344,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DOES_USE_POSTGRESQL=ON
 
 ### Build Targets
 
-The root `CMakeLists.txt` adds fifteen engine subdirectories, each with its own
+The root `CMakeLists.txt` adds sixteen engine subdirectories, each with its own
 `CMakeLists.txt`, in this order — `core` first, `backend` second:
 
 | Target | Type |
@@ -356,7 +354,8 @@ The root `CMakeLists.txt` adds fifteen engine subdirectories, each with its own
 | protocol | shared lib (`PROTOCOL_EXPORTS`, links `core` PUBLIC — the journal is one per process) |
 | frmserver | shared lib (`FRMSERVER_EXPORTS`) |
 | fileserver | shared lib (`FILESERVER_EXPORTS`) |
-| frmclient | shared lib (`FRMCLIENT_EXPORTS`, links `core` + `protocol`) |
+| deskgui | shared lib (`DESKGUI_EXPORTS`, links `core`, Scintilla and Lexilla) — the desktop's user interface library |
+| frmclient | shared lib (`FRMCLIENT_EXPORTS`, links `core` + `protocol` + `deskgui`) |
 | appserver | executable (console) — the application server; `daemon` is kept as an alias target |
 | appcluster | executable (console, or a service) — one or more servers per base of the folder; links `core` alone |
 | appcluster-tray | executable (GUI) — the cluster's tray; links `core` alone |
@@ -364,7 +363,7 @@ The root `CMakeLists.txt` adds fifteen engine subdirectories, each with its own
 | appworkspace | executable (GUI) — the workspace |
 | appstudio | executable (GUI) — the studio |
 | launcher | executable (GUI) — links `core`, `deskgui`, `protocol` and wx; no `backend`, it holds no base |
-| coderunner | executable (GUI) — links `backend` and wx |
+| coderunner | executable (GUI) — links `backend`, `deskgui` and wx |
 | simple-plugin | shared lib (plugin example) |
 
 ### macOS-specific Notes
@@ -372,7 +371,8 @@ The root `CMakeLists.txt` adds fifteen engine subdirectories, each with its own
 - wxWidgets is built from the submodule via `add_subdirectory()` — no system wxWidgets needed
 - Core, protocol, backend, frmserver and fileserver link no wx and have no wx include path — a wx type there is a
   compile error; every socket is the core's (`core/net`)
-- Firebird embedded is not available via Homebrew; use SQLite for local development
+- Firebird embedded is not available via Homebrew: `.github/firebird-kit-macos.sh` makes the kit (`./fbkit`), to be
+  put as `_fb/` in the program folder
 - App bundles (`appstudio.app`, `appworkspace.app`, `launcher.app`) are created automatically
   by CMake, and this path is **exercised, not merely declared**: the desktop front's bundles were
   built on a real Mac, with the icon placed into `Resources` and `Info.plist` filled in
@@ -449,16 +449,17 @@ libraries move with it.
 
 ### Firebird (Primary)
 
-Firebird Embedded is the default engine. The embedded libraries (`fbclient.dll` on Windows, `libfbclient.so` on Linux) must be present in the same directory as the executables.
+Firebird Embedded is the default engine, version 5: an older one is refused as the base opens. The engine is a kit in
+`_fb/` in the program folder, and the driver loads the client from there first.
 
 - **Windows:** nothing to install. The embedded payload is vendored in-repo under `src/engine/backend/databaseLayer/firebird/engine/dll/` (`fbclient_x86.dll` / `fbclient_x64.dll`, `ib_util_*.dll`, ICU, `firebird.msg`, `firebird.conf`) and the `backend` project copies it to `bin\<Platform>\<Configuration>\_fb\` on build.
-- **Linux/macOS:** Install the Firebird client development package; the runtime library must be on `LD_LIBRARY_PATH` / `DYLD_LIBRARY_PATH`.
+- **Linux/macOS:** the packages carry the kit. For a build of your own, run `.github/firebird-kit-linux.sh` or `.github/firebird-kit-macos.sh` from the repository root (the official Firebird 5, pinned, with the ICU the bases need) and put the `fbkit` folder it makes beside the programs as `_fb`. No distribution ships version 5.
 
-The Launcher (`launcher.exe`) creates a new Firebird database file when you select **File mode**. No server process is required for embedded mode.
+A new file base is made by the studio: `appstudio --file=<empty folder>`, or a base added in the launcher as **File (local database)** and opened with **Studio (GUI)**. No server process is needed.
 
 ### PostgreSQL (Optional)
 
-To use PostgreSQL as the storage backend, start a PostgreSQL server and use the Launcher's **Server mode**, selecting the PostgreSQL driver. The `libpq` client library must be installed.
+To keep a base in PostgreSQL, start a PostgreSQL server, make the base with the studio (`appstudio --server=… --db=… --user=… --password=…`), and give it to the application cluster as a group of `server.conf` with `Kind=postgresql` ([application-cluster.md](public/application-cluster.md)). The `libpq` client library is loaded at run time: the Windows build carries it, Linux and macOS take the system's.
 
 ### SQLite, ODBC
 
@@ -497,11 +498,12 @@ Paths use the `oesPlatform` macro (`Win32` for `x86`, `Win64` for `x64`):
 | **Benchmarks (Linux, Release) — record only** | ubuntu-22.04 | The only job that builds Release. It runs on `develop` and `master` (and on demand), never on a PR, and **gates nothing** — `|| true`, no threshold: a benchmark that fails CI on a shared runner becomes a flaky test nobody trusts. A performance figure is worth what it is worth next to the commit it belongs to, so develop pays the ~16 minutes of building wx from scratch. |
 
 The three general jobs (Linux, Windows, macOS) each also run a **Build the applications** step.
-Until 2026-08-03 CI built only test
-targets, so `enterprise` / `designer` / `daemon` / `launcher` / `coderunner` / `simple-plugin`
-were never compiled by it at all — a break in an executable's own sources reached a developer
-before it reached the pipeline. The step is cheap: the libraries are already built by the steps
-above it.
+Until 2026-08-03 CI built only test targets, so the programs were never compiled by it at all — a
+break in an executable's own sources reached a developer before it reached the pipeline. The step is
+cheap: the libraries are already built by the steps above it. On Linux (under Xvfb) and on macOS the
+job then starts `coderunner`, `launcher`, `appstudio` and `appworkspace`, the last two on a file base
+over the Firebird kit, takes a picture of each screen (the `look-*` artifact, 14 days) and asks each
+to stop; one that fell leaves its stack in the log.
 
 State on 2026-08-03, the day the matrix first agreed (job logs): **all four jobs green.** Linux
 **919/919** (96.6 s, job ~33 min), Windows **919/919** (132 s, ~37 min), macOS arm64 **919/919**
@@ -513,7 +515,7 @@ general jobs still report the same number as each other — which is the propert
 919 was never the property. That run was **red on all three at once** (1157/1166): nine
 `JobManager` cases, one cause in the engine rather than in any toolchain, fixed the same day
 (ROADMAP § 1b). The GUI job did not exit — [portability.md § 4](portability.md); the job went with
-the desktop front on 2026-10-27.
+the desktop front on 2026-10-27. On 2026-12-22 `tests/` holds about 3 900 `TEST` cases.
 
 Three toolchains, three standard libraries, two CPU architectures, one identical test count.
 The six defects the macOS toolchain surfaced on its first runs — and what the warning noise was
@@ -528,11 +530,11 @@ release. Anything it does surface belongs in [portability.md](portability.md) as
 
 Five notes on why it is shaped this way — each one paid for by a wasted round:
 
-- **Everything goes through the CMake presets, including Windows.** `enterprise.sln` carries 18
+- **Everything goes through the CMake presets, including Windows.** `enterprise.sln` carries 28
   C++ projects and none is wxWidgets, so MSBuild cannot bootstrap a clean runner — it expects wx
   libraries to exist already. The preset path builds wx from the submodule. So CI never builds
-  `enterprise.sln`: a step only the solution runs — `backend.vcxproj`'s call to
-  `engineFingerprint.cmake`, say — is checked by a local build alone.
+  `enterprise.sln`: a step only the solution runs — `backend.vcxproj`'s own
+  `EngineFingerprint` task, say — is checked by a local build alone.
 - **No build-directory cache.** Caching `build/` keyed on the submodule commit looks obvious and
   is wrong with Ninja: `actions/cache` restores files with the *current* timestamp, so every
   restored object looks newer than its source and the build skips work it needed to do. The
@@ -654,7 +656,7 @@ only from the workflow file on `master`; what it builds is `develop`. The workfl
 
 **Symptom:** `Could not find Firebird client library` dialog on startup.
 
-**Fix:** Copy `fbclient.dll` (Windows) or `libfbclient.so` (Linux) and the Firebird message files (`firebird.msg`) next to the executable.
+**Fix:** Put the Firebird 5 kit into `_fb/` in the program folder. On Windows building `backend` copies it there; on Linux and macOS the kit scripts make it ([Firebird](#firebird-primary)).
 
 ### MSVC C++20 features not available
 

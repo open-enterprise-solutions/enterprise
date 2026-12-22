@@ -25,7 +25,7 @@ whatever runs behind it.
   server.conf             Host, Port; one group per base
   server.key              this installation's key, made at the first start
   cluster.token           the control socket's key, written at each start, removed as the cluster goes
-  <Id>/                   one folder per base: its journal and infobase.conf; a Firebird base's files too
+  <Id>/                   one folder per base: its journal, infobase.conf and sys.locks; a Firebird base's files too
 ```
 
 A base's group: `Kind` (`firebird` or `postgresql`), `Path` or `Server` / `Port` / `Database` / `User` /
@@ -42,9 +42,9 @@ Firebird and PostgreSQL bases stand side by side in one folder.
 - **A client comes back to its server.** A session token ends in its route (`<hex>.<route>`), and the
   cluster carries a client that logs in by token, or a debugger's channel, to the server that route
   names while it serves. A new client goes to the serving one carrying the fewest sockets.
-- **Several servers on one base share what they must through the base:** sessions (`sys_session`),
-  record locks (`sys_lock`), and a job's claim and clock (`sys_job`) — a scheduled job runs once across
-  them.
+- **Several servers on one base share what they must:** sessions and a job's last run in the base
+  (`sys_session`, `sys_job`), record locks and a job's claim in the base's lock file (`sys.locks`, in the
+  base's folder) — a scheduled job runs once across them.
 - **One kind of holder at a time.** Servers share a base with servers; a file base opened by a client
   shares it with other file-base processes. A server is refused a base a file-base process holds, and
   the reverse.

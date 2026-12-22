@@ -55,7 +55,7 @@ jobs = BackgroundJobs.GetBackgroundJobs(New Structure("Key, State", "upload", Ba
   manager, a form, a lambda or an iterator is refused at the call, naming the argument: copy the data out
   (`Unload`) or pass the reference, which the job reads again under its own rights.
 - **One run across the servers.** The jobs start with the base, not with its first user. Several servers
-  on one base each claim a due job in `sys_lock` and read its last run from `sys_job`: the first runs it,
+  on one base each claim a due job in the base's lock file and read its last run from `sys_job`: the first runs it,
   the rest record it as done. A run still going is skipped, not queued again.
 - **Every run says how it ended.** The manager, not the job, writes a line to the base's journal:
   finished, failed with what was thrown, cancelled - and a run that left its body by any other path says

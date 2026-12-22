@@ -65,11 +65,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   presets are already written the new way.
 - **`SerializeValue` and `DeserializeValue` are now `JSONString` and `JSONValue`**, a pair with
   `XMLString` and `XMLValue`. A module that calls the old names no longer compiles: rename the calls.
-- **A guid takes 16 bytes, and the packet is OES-RPC version 2.** Every guid a node holds — a
-  reference's, a metadata object's, a `Guid` value — is its 16 bytes, not its text; XML and JSON
-  still show the text. An application, a form or a message written by this build is not read by an
-  earlier one (`the packet is OES-RPC version 2, this end reads 1`): update the thin clients with
-  the server.
+- **A guid takes 16 bytes, an id carries its package, and the packet is OES-RPC version 3.** Every guid a
+  node holds — a reference's, a metadata object's, a `Guid` value — is its 16 bytes, not its text; XML and
+  JSON still show the text. An application, a form or a message written by this build is not read by an
+  earlier one, nor theirs by this one (`the packet is OES-RPC version 3, this end reads 1`): update the thin
+  clients with the server.
 - **The assistant access (MCP) listens on the person's own machine, and each person has their own.**
   Their client opens the port and carries the messages to the base; the server opens none, and
   `McpPort` in `server.conf` is no longer read. Point an assistant that used it at the client's port.
@@ -179,6 +179,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Application
 
+- **The section panel shows pictures and captions, pictures only, or captions only** — the person's choice, from the panel's
+  own menu, kept on the machine in both clients. A section with no picture keeps its caption.
+- **The window says which application and which platform it is.** The application's version and the platform's build stand
+  small beside the title. A module reads the application's own name with `Metadata.Name`, `Metadata.Synonym` and
+  `Metadata.Version` (its compatibility version, a number).
+- **A greeting where there is no start page.** With no tab open the window greets the person by the time of day; the studio
+  adds the keys to start from. An application with a start page shows that instead.
 - **A report's columns gather in groups by meaning.** A group puts one title over the columns that belong
   together — *Opening balance*, *Turnover* and *Closing balance*, each over its Debit and Credit; a counterparty
   over its details — so a wide report reads in blocks instead of as a row of twenty headers. A group lays its
@@ -363,6 +370,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or
   the profiler is selected too.
+- **What is stored says the format it is written in.** A base, its unload, an application file and an application
+  folder carry a format number and the platform that wrote them. A platform older than the format refuses it in one
+  sentence that names both; an older format is read as it is. Opening a base writes nothing into it: a base opened by a
+  newer platform by mistake opens in the older one again, and only an update of its application brings it up to the
+  newer format.
 - **The launcher stands on the core alone.** It holds no base - it lists them and starts a client or the web server
   on one - and starts without the engine's library now: a machine that only reaches application servers and web
   publications needs no `backend` for it. It speaks `backend.conf`'s `Locale` as before, settled as a base's process
@@ -801,6 +813,81 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   property inspector's alphabetical view, a sorted tree, the fonts' names, a module's functions in the designer's
   search, the code editor's completion list, the designer's metadata tree sorted by name, the choice of a document
   type.
+- **A form field says how its value is chosen, over what its attribute says.** A text field and a
+  table column have `QuickChoice` (Auto — as the type says, Use, Don't use) and `ChoiceFoldersAndItems`
+  (Auto — as the attribute's Select says, Items, Folders, Folders and items), and in the `Choice`
+  category the attribute's own three: `TypeLink`, `ChoiceParameterLinks` and `ChoiceParameters`. A form's
+  attribute has none: one reached through the dot cannot be edited, so the control is the one place a link on a form
+  is set. A field's name the form's paths — its attributes and the fields of what each holds, through any of them,
+  read in the form; a table column's name the cells of its row and the header above it, read where it stands. The
+  field's rows narrow the list over the bound field's: a row for the same parameter replaces that
+  one, the others are added. A value written into the field is narrowed by its link by type. A value
+  typed or chosen into a field or a cell empties the fields whose links name it, unless the row says
+  Keep — the cell of a column in the row being edited, and a column linked to a header field in every row; a module
+  writing the attribute empties nothing. MCP:
+  `form_set {control, property: "ChoiceParameterLinks", value: {"Owner": "Counterparty"}}`, in the shape
+  `metadata_set_choice` takes; a name it does not know is refused with the control's name and the fields it may take.
+- **MCP: `form_add` puts a command on a command bar**, as a drop onto the bar in the editor does - until now only
+  the editor could. `{class: "CommandBarItem", parent: <table>, path: "PrintInvoice"}` adds it to that table's bar,
+  without `parent` to the form's; the command is named as `form_bind` names a button's, and the item walks it before
+  the form is stored.
+- **Choice parameters: a list narrowed by a fixed value.** An attribute, a form's field and a table column have
+  *Choice parameters* (`ChoiceParameters`) beside the links, now *Choice parameter links* (`ChoiceParameterLinks`):
+  a row is a field of what is chosen and the value it must hold — only warehouses of one kind, only what is not marked
+  for deletion — with no form attribute set from code to hold the constant. A value is held for a Boolean, an
+  enumeration member, a number, a string, a date, or a reference — one its application declares: an empty
+  reference or a predefined item, kept as the declaration and made a value where the list is narrowed. A link of the
+  same field wins where its field is filled, the fixed value stands where it is empty; a field's own row replaces its
+  attribute's row of the same parameter and the others stand, as with links. The value is kept to the field's type
+  and qualifiers, and the row goes once the field no longer holds it (retyped, say). The studio's window is laid out
+  as a filter's: the available fields on the left
+  (a composite field's types as nodes), carried over by a double-click, a drag or *Add*; on the right the field and
+  its *Value*, chosen as a filter's value is — a field of more than one type asks which first, a reference in the
+  studio's window of declared values.
+  MCP: `metadata_set_choice {id, values: {"Kind": "Goods", "DeletionMark": false, "Parent": "Services"}}` (a
+  predefined item by its name), `form_set` of `ChoiceParameters` in the same shape, read back so, `null` the field's
+  empty value. Links stored in a base under the old name are read as choice parameters and dropped: set them again
+  as links.
+  An attribute's links and parameters are offered the fields of the record it stands in, as the record lists them:
+  its reference (*Ref*) among them, and from a tabular section's column the row's cells first, the header's spelled
+  `Ref.<Field>`. A catalog made subordinate no longer gets an Owner link by itself: add it in the window.
+  A link may take its value from a field any number of hops deep, through a reference beside the field: MCP takes
+  the name by the dot (`Counterparty.Region`), and the window shows such a row under that name. A field changed clears
+  the links read through it as well. A hop deleted on the way drops the row; an empty reference on the way narrows the
+  list by the empty value, as a direct link does.
+  The script help has `Field.ChoiceParameterLinks` and `TableColumn.ChoiceParameterLinks` (the links' parameter
+  names), and `ChoiceParameters` there is the fixed values (`Kind (Goods)`); the assistant's `choice-links` pattern
+  and `metadata_set_choice` name the three properties and say how a form's field sets its own.
+- **An attribute says which form its choice opens.** An attribute referring to one type has *Choice form*
+  (`ChoiceForm`) in its `Choice` category: one of that type's forms, opened wherever a value is chosen into the
+  attribute — every input field and table column bound to it, unless the control names a choice form of its own.
+  Empty: the type's default choice form. A form left over from a type the attribute no longer has opens nothing of
+  its own. MCP sets it by the form's name and clears it with an empty value, as the inspector clears it by empty text
+  — so any list property that may hold none; an enumeration still refuses an empty value. The attribute, a field and
+  a column offer the forms the same way and show the property only where they refer to exactly one type — a field
+  bound to nothing by the type it holds itself.
+- **A document's movements go on its form as tables.** `Object` has two fields more, `RegisterRecords` and `Sequences`,
+  the ones a script reaches, and under each a table per register the document writes, its columns as the register lists
+  them; a table box bound to `Object.RegisterRecords.Stock` shows the set the document holds, and its rows are edited as
+  a tabular section's. A line's number is its place in the set, 1 to n top down - the number the write gives it. A form
+  made from the document does not lay them out - they are placed by hand. The set a form shows is read when the form
+  opens, by its recorder - the stored document's movements; a module reads its own
+  (`Object.RegisterRecords.Stock.Read()`). A set changed by hand is written with the document - by a write without
+  posting too, as a correction of register records is never posted and stores its movements all the same - and replaces
+  the movements stored; a posting writes it with what the handler adds to it. A written set keeps its lines: the form
+  still shows what went to the base. A posting empties every set nobody read or changed before its handler; one a form
+  shows - read when it opened, or written - stays as it is, so the lines typed and written are not lost at the next
+  posting, and a handler that fills the same register clears it to replace it. With *Register records deletion*
+  Automatically the emptied ones lose what they stored as well - for a document written but not yet posted too, as a
+  posting again does. A new document keeps its sets through its first write, so what was put in them before it goes in
+  with it. A document's form has **Save** for that write, between *Post and close* and *Post*: a document not posted is
+  written, a posted one is posted again. A posting undone empties the sets its form shows as it deletes their
+  movements, so the form shows none at once rather than after it is opened again. Every open list of a register reads
+  its movements again when a document writes them - each window of it, as a list opened twice is two windows; a table's
+  saved settings are kept by what it lists, as before.
+- **A register's record set is a type a form attribute can hold.** Where a table may be chosen, the record sets of the
+  application's registers are offered beside the value table, each register's own, and in the list of every type the
+  record sets of a kind of register as well (any information register's, any accumulation register's).
 
 ## The browser client
 
@@ -976,84 +1063,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   Its list is a document's list: the same commands, each run by the row's document, the same row pictures, and Add
   asks which document to create when it lists several. A journal of no document is not saved. In the designer it
   stands right under the documents.
-
-## Forms
-
-- **A form field says how its value is chosen, over what its attribute says.** A text field and a
-  table column have `QuickChoice` (Auto — as the type says, Use, Don't use) and `ChoiceFoldersAndItems`
-  (Auto — as the attribute's Select says, Items, Folders, Folders and items), and in the `Choice`
-  category the attribute's own three: `TypeLink`, `ChoiceParameterLinks` and `ChoiceParameters`. A form's
-  attribute has none: one reached through the dot cannot be edited, so the control is the one place a link on a form
-  is set. A field's name the form's paths — its attributes and the fields of what each holds, through any of them,
-  read in the form; a table column's name the cells of its row and the header above it, read where it stands. The
-  field's rows narrow the list over the bound field's: a row for the same parameter replaces that
-  one, the others are added. A value written into the field is narrowed by its link by type. A value
-  typed or chosen into a field or a cell empties the fields whose links name it, unless the row says
-  Keep — the cell of a column in the row being edited, and a column linked to a header field in every row; a module
-  writing the attribute empties nothing. MCP:
-  `form_set {control, property: "ChoiceParameterLinks", value: {"Owner": "Counterparty"}}`, in the shape
-  `metadata_set_choice` takes; a name it does not know is refused with the control's name and the fields it may take.
-- **MCP: `form_add` puts a command on a command bar**, as a drop onto the bar in the editor does - until now only
-  the editor could. `{class: "CommandBarItem", parent: <table>, path: "PrintInvoice"}` adds it to that table's bar,
-  without `parent` to the form's; the command is named as `form_bind` names a button's, and the item walks it before
-  the form is stored.
-- **Choice parameters: a list narrowed by a fixed value.** An attribute, a form's field and a table column have
-  *Choice parameters* (`ChoiceParameters`) beside the links, now *Choice parameter links* (`ChoiceParameterLinks`):
-  a row is a field of what is chosen and the value it must hold — only warehouses of one kind, only what is not marked
-  for deletion — with no form attribute set from code to hold the constant. A value is held for a Boolean, an
-  enumeration member, a number, a string, a date, or a reference — one its application declares: an empty
-  reference or a predefined item, kept as the declaration and made a value where the list is narrowed. A link of the
-  same field wins where its field is filled, the fixed value stands where it is empty; a field's own row replaces its
-  attribute's row of the same parameter and the others stand, as with links. The value is kept to the field's type
-  and qualifiers, and the row goes once the field no longer holds it (retyped, say). The studio's window is laid out
-  as a filter's: the available fields on the left
-  (a composite field's types as nodes), carried over by a double-click, a drag or *Add*; on the right the field and
-  its *Value*, chosen as a filter's value is — a field of more than one type asks which first, a reference in the
-  studio's window of declared values.
-  MCP: `metadata_set_choice {id, values: {"Kind": "Goods", "DeletionMark": false, "Parent": "Services"}}` (a
-  predefined item by its name), `form_set` of `ChoiceParameters` in the same shape, read back so, `null` the field's
-  empty value. Links stored in a base under the old name are read as choice parameters and dropped: set them again
-  as links.
-  An attribute's links and parameters are offered the fields of the record it stands in, as the record lists them:
-  its reference (*Ref*) among them, and from a tabular section's column the row's cells first, the header's spelled
-  `Ref.<Field>`. A catalog made subordinate no longer gets an Owner link by itself: add it in the window.
-  A link may take its value from a field any number of hops deep, through a reference beside the field: MCP takes
-  the name by the dot (`Counterparty.Region`), and the window shows such a row under that name. A field changed clears
-  the links read through it as well. A hop deleted on the way drops the row; an empty reference on the way narrows the
-  list by the empty value, as a direct link does.
-  The script help has `Field.ChoiceParameterLinks` and `TableColumn.ChoiceParameterLinks` (the links' parameter
-  names), and `ChoiceParameters` there is the fixed values (`Kind (Goods)`); the assistant's `choice-links` pattern
-  and `metadata_set_choice` name the three properties and say how a form's field sets its own.
-- **An attribute says which form its choice opens.** An attribute referring to one type has *Choice form*
-  (`ChoiceForm`) in its `Choice` category: one of that type's forms, opened wherever a value is chosen into the
-  attribute — every input field and table column bound to it, unless the control names a choice form of its own.
-  Empty: the type's default choice form. A form left over from a type the attribute no longer has opens nothing of
-  its own. MCP sets it by the form's name and clears it with an empty value, as the inspector clears it by empty text
-  — so any list property that may hold none; an enumeration still refuses an empty value. The attribute, a field and
-  a column offer the forms the same way and show the property only where they refer to exactly one type — a field
-  bound to nothing by the type it holds itself.
-- **A document's movements go on its form as tables.** `Object` has two fields more, `RegisterRecords` and `Sequences`,
-  the ones a script reaches, and under each a table per register the document writes, its columns as the register lists
-  them; a table box bound to `Object.RegisterRecords.Stock` shows the set the document holds, and its rows are edited as
-  a tabular section's. A line's number is its place in the set, 1 to n top down - the number the write gives it. A form
-  made from the document does not lay them out - they are placed by hand. The set a form shows is read when the form
-  opens, by its recorder - the stored document's movements; a module reads its own
-  (`Object.RegisterRecords.Stock.Read()`). A set changed by hand is written with the document - by a write without
-  posting too, as a correction of register records is never posted and stores its movements all the same - and replaces
-  the movements stored; a posting writes it with what the handler adds to it. A written set keeps its lines: the form
-  still shows what went to the base. A posting empties every set nobody read or changed before its handler; one a form
-  shows - read when it opened, or written - stays as it is, so the lines typed and written are not lost at the next
-  posting, and a handler that fills the same register clears it to replace it. With *Register records deletion*
-  Automatically the emptied ones lose what they stored as well - for a document written but not yet posted too, as a
-  posting again does. A new document keeps its sets through its first write, so what was put in them before it goes in
-  with it. A document's form has **Save** for that write, between *Post and close* and *Post*: a document not posted is
-  written, a posted one is posted again. A posting undone empties the sets its form shows as it deletes their
-  movements, so the form shows none at once rather than after it is opened again. Every open list of a register reads
-  its movements again when a document writes them - each window of it, as a list opened twice is two windows; a table's
-  saved settings are kept by what it lists, as before.
-- **A register's record set is a type a form attribute can hold.** Where a table may be chosen, the record sets of the
-  application's registers are offered beside the value table, each register's own, and in the list of every type the
-  record sets of a kind of register as well (any information register's, any accumulation register's).
 
 ## Fixes
 

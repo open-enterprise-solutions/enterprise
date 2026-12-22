@@ -34,6 +34,20 @@ inline script, no inline style. What the page does is in `src/`, how it looks in
 | `styles/` | the palette, the splash, the window, the form — and the form folded for a narrow screen |
 | `tests/web/` (the repository's) | the page's tests: its own modules in a real browser, the server a fake in the page. Python and Playwright, no Node; `python -m unittest discover -s tests/web` |
 
+## Starting it
+
+`webserver` publishes one base; the studio starts one itself for a debug run in the browser.
+
+| Option | Meaning |
+|---|---|
+| `--file=<folder>` / `--server=oes://host[:port]/<base>` | what to publish: a file base, or a base of an application server (`oess://` over TLS, `--trusted=<pem>` names the authorities) |
+| `--name=<word>` | the publication's name in the address; the base's folder or name without it |
+| `--dir=<folder>` | the web folder: `web.conf` and the page's files; `web` beside the program without it |
+| `--host`, `--port`, `--https-port` | over `web.conf`'s `Host`, `HttpPort`, `HttpsPort`. 127.0.0.1 and 8080 by default; HTTPS needs `Certificate` and `PrivateKey` there; port 0 — the system's choice |
+| `--manifest=<file>` | write the page's address to this file once the port is open |
+| `--owner=<process id>` | stop when that process ends |
+| `--install`, `--uninstall`, `--service` | as a service of the system |
+
 ## Who does what
 
 The form lives on the server. The page draws the frame's tree, applies its patches and sends what the person did; the
@@ -112,7 +126,6 @@ by a patch is updated in place, so the focus and the caret stay where they were.
 
 - Every question the application asks is drawn; the studio's three — a change applied, an object's kind, a
   predefined selector — are answered as cancelled.
-- The main toolbar and the menu items have no pictures yet.
 - A tree's rows opened stay held: only its top level is paged, and a folder is read whole.
 - A column under a group is not dragged.
 - A printed sheet is answered as printed: the browser does not say whether its print dialog was cancelled.

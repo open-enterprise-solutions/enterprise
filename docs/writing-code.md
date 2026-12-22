@@ -367,7 +367,7 @@ why it need not. No unlocked `.get()` on a pointer that is swapped under a lock.
 starts handing out its objects, or lives longer than before, ask who owns what it points to, and
 snapshot what the consumer needs.
 
-**Shutdown order lives in one owner, normally its destructor** (`~ibApplicationData`). A second
+**Shutdown order lives in one owner** (`ibApplicationInstance::Close`, which its destructor runs too). A second
 place that stops things is a second order.
 
 ---
@@ -454,8 +454,8 @@ translator.
 **A caption is handed on as written, every language at once** (`en = '...'; ru = '...';`), and read
 in one language only where a person reads it. Handing on the reading drops the other languages.
 
-**Two builds, one method.** The build difference goes inside it (`#ifdef OES_USE_WEB`); no stub
-headers, no parallel class trees.
+**Two builds, one method.** A difference between systems or builds goes inside it (`#ifdef __IBMSW__`); no
+stub headers, no parallel class trees.
 
 **When the model and the database disagree, find how they diverged.** Never reconcile with the
 physical state (probing columns, tables or indexes); guard the invariant with refusal and rollback.
@@ -678,7 +678,7 @@ data is unloaded.
 
 **The server describes; the client draws.** The thin client has one generic metaobject class and
 one generic property, filled from the server's rows, and each property holds one serialisable
-variant (`ibVariantDataSerializable`). No client-side property lists, no per-kind subclasses.
+value (`ibVariantSerializable`). No client-side property lists, no per-kind subclasses.
 
 **The server sends exactly what should be seen,** and each answer replaces the client object's
 properties wholesale. The server composes what the client shows (a title with its "modified"

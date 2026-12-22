@@ -33,8 +33,8 @@
             ▼                                                                    ▼
   ┌────────────────────────────────────────────────────────────────────────────────────┐
   │  backend.dll — ibApplicationHost → its bases · ibMetaDataApplication ·           │
-  │  ibCompileCode / ibProcUnit · sessions · jobs · MCP · ibDatabaseLayer (+4 drivers) │
-  │  · ibDebuggerServer                                                                │
+  │  ibCompileCode / ibProcUnit · ibDataQueryBuilder (queries) · composer · sessions · │
+  │  locks · jobs · ibDatabaseLayer (+4 drivers) · ibDebuggerServer                    │
   └──────────────────────────────────────────┬─────────────────────────────────────────┘
                                              ▼
         Database tier — Firebird, PostgreSQL (production) · SQLite (tests, logging) · ODBC
@@ -101,7 +101,7 @@ factories, no checks: a schema stores ids and structure.
 | `zip/` | `ibZipReader` / `ibZipWriter` — the zip format over std streams: stored and deflated entries, UTF-8 names, ZIP64. A format, beside `json/` and `xml/`, not memory: a backup, a workbook's and a document's package, the help and the web site are zips |
 | `pdf/` | `ibPdfDocument` — a PDF drawn page by page in the DC's words (fills, rules, clipped and turned text in a TrueType font handed in as bytes), points with y down; libharu (`src/3rdparty/libharu`, taken as released) underneath, included nowhere else. The spreadsheet's PDF format (`backend/sheetFormat/sheetFormatPdf.cpp`) lays a sheet out on it |
 | `exception` | `ibCoreException : std::exception` — the base of every refusal (see [Exception taxonomy](#exception-taxonomy)) |
-| `description/` | the schemas both sides read and write the same way: `ibSourceDescription` (a binding path as hops), `ibCommandDescription` (a command path as hops), `ibCalcScheduleDescription`, `ibChoiceLinkDescription`, `ibCompositionDescription` (what a list and a report are: filter, sort, grouping, structure, parameters, variants — every value in it packed as a node, restored by the side's `backend_composition.h` against its application, which also holds the check `ibValidateSettings`), `ibHomePageDescription`, `ibJobScheduleDescription` (when a job is due, as fields and masks — what they mean, and whether they are well formed, is `ibJobScheduleRules`, `job/`), `ibPictureDescription` (an engine picture's id, an application's Guid or the image bytes — whether the engine has that id is asked by whoever reads it), `ibSpreadsheetDescription`, `ibStandardCommandDescription` (the action a tool runs — a system id or a handler's name), `ibTypeDescription` / `ibMetaDescription` (a type as clsids + qualifiers; a binding as metaIds — the ids alone, no names: an id that names nothing is dropped by whoever reads it). A schema holds ids and nodes, never a value |
+| `description/` | the schemas both sides read and write the same way: `ibSourceDescription` (a binding path as hops), `ibCommandDescription` (a command path as hops), `ibCalcScheduleDescription`, the three ways a choice is narrowed (`choiceLinkDescription.h`: `ibChoiceTypeLinkDescription`, `ibChoiceParameterLinksDescription`, `ibChoiceParametersDescription`), `ibChoicesDescription` (a switch's items), `ibPredefinedDescription` (the declared items), `ibTemplateDescription` (a template's kind and that kind's schema), `ibCompositionDescription` (what a list and a report are: filter, sort, grouping, structure, parameters, variants — every value in it packed as a node, restored by the side's `backend_composition.h` against its application, which also holds the check `ibValidateSettings`), `ibHomePageDescription`, `ibJobScheduleDescription` (when a job is due, as fields and masks — what they mean, and whether they are well formed, is `ibJobScheduleRules`, `job/`), `ibPictureDescription` (an engine picture's id, an application's Guid or the image bytes — whether the engine has that id is asked by whoever reads it), `ibSpreadsheetDescription`, `ibStandardCommandDescription` (the action a tool runs — a system id or a handler's name), `ibTypeDescription` / `ibMetaDescription` (a type as clsids + qualifiers; a binding as metaIds — the ids alone, no names: an id that names nothing is dropped by whoever reads it). A schema holds ids and nodes, never a value |
 | `graphics/` | a picture, a font, a colour, a point, a size, a rect — as DATA, for both sides and for a page: `ibPicture` (a PNG's bytes; its size, scaled and read from a master's Base-64 by LodePNG, drawn from SVG by lunasvg and said as SVG), `ibFont` (face, style, weight, fractional size, family, underlined, struck through), `ibColour` (RGBA or none), `ibPoint` / `ibSize` / `ibRect` (wx's, byte for byte), a sizer's words `ibAlignment` / `ibOrientation` / `ibDirection` (`geometry.h`, wx's numbers — a stored value reads the same). The conversion to wx is each window's (the thin client: `ibProtocolImage`, `frmclient/win/picture.h`); the backend and frmserver have no wx image. The backend and frmserver hold fonts, colours, points and sizes only as these (property cells, form defaults, sheet cells); `typeconv` (`Font`/`Colour`/`Point`/`Size` ⇄ wx) lives in `deskgui/typeconv.h` |
 | `tabular/` | `tabularModelView` — the table's model view, ONE for the server's tables and the thin client's: `ibDataViewModel` (values, hierarchy, the paged fetch, the notifier, `SubmitFetchAsync` — a thread of the model's own, bare: no session, no base), `ibDataViewItem` / `ibDataViewObject`, `ibDataViewItemAttr` (a row's look — colours as `ibColour`; the font it lays over a view's is the side's, `ibEffectiveFont` beside each data view), `ibFetchDirection`, `s_constIgnoreParent`. The server's models bind the fetch thread to the asker's base in `ibDataViewModelProvider` (`backend/tabularModel.h`) |
 | `query/` | the query language's words: `ibQueryKeyword` + the keyword and scalar-call tables (`queryKeywords`), `ibQueryDimUnfold` (`queryUnfold.h`), `ibBalanceRole` (`queryBalanceRole.h`), the period units (`queryPeriodUnits.h`). `ibQueryAggregatesFor` / `ibQueryAggregateCallsFor` — the aggregates a type admits: the lowering refuses by it, every window offers by it. `ibQueryConstructorField` — a field a source or a text offers (name, caption, type, picture, available); `ibQuerySourceParameter` — a source call's parameter. The L4-1 text itself (since 2026-10-20): `queryLexer`, `queryParser`, `queryAST.h` / `queryAstExpr.h` (one AST, shared with LINQ), `queryRender`, `queryRewrite`, and what they give back when a text does not read (`queryRefusal`). `anyQueryConstructorModel` — the query constructor's model, held by either side. Names stay strings here; resolving them against an application is the backend's lowering |
@@ -141,7 +141,7 @@ The backend is the core engine. It is self-contained — no GUI dependencies. Ke
 - **`ibApplicationInstance`** (`src/engine/backend/appData.h`) — ONE BASE: its connection pool, lock manager, session registry, job manager, settings storage, temporary files, logger and metadata. A process holds one (a thin client's file base, the application server, the tests) or several (the web server, a file base per publication). Reached through the `appData` macro, which answers the base of the session the thread works for — there is no global current base. Per-session state (user info, ProcUnits, frame) lives on `ibSession`; sys_user on `ibUserInfo`; the sys_session snapshot on `ibSessionSnapshot` produced by `ibSessionRegistry`.
 - **`ibMetaDataApplication`** (`src/engine/backend/metadataApplication.h`) — loads, saves, and manages the metadata tree (all business objects). Accessed via `activeMetaData` — the calling session's own application. Stores compile cache (compiled bytecode) per module descriptor; runtime instances live in sessions.
 - **`ibSession` / `ibSessionRegistry`** (`src/engine/backend/session/`) — per-session state and the base's session manager (one registry per base). The session is reachable via `ibSession::Current()`: the calling thread's own binding, else the base's fallback — the process's own session in that base (never a job's or a web tab's). `ibSessionScope` and `ibSessionThreadBinding` are the RAII helpers that bind a session to the calling thread. See [Sessions and Runtime Ownership](#sessions-and-runtime-ownership).
-- **`ibDebuggerServer`** (`src/engine/backend/debugger/debugServer.h`) — TCP server that accepts studio connections and relays debugger events.
+- **`ibDebuggerServer`** (`src/engine/backend/debugger/debugServer.h`) — the debuggee's port: a WebSocket on the core's HTTP that takes one studio and relays debugger events.
 
 ### Thin client layer (`protocol.dll`, `frmserver.dll`, `deskgui.dll`, `frmclient.dll`, `fileserver.dll`)
 
@@ -278,7 +278,7 @@ A headless process that serves **one base** of its **server folder** for the app
 - **The memory limit** (`MemoryLimit`, megabytes). The process must stay below it, because embedded Firebird does not survive an allocation failure at the wall. At 80% (`IsMemoryLimitNear`) no new client or window is let in; at 90% (`IsMemoryFull`) every call but `Close` and `Logout` is refused before it takes a fiber (`ibClientHost::Call`, `NotNow`). On Windows the limit itself is a Job Object (`SetMemoryLimit`), with stacks committed ahead (`ibFiber::kStackCommit`, `StackCommitSize`), since a stack page refused later ends the process. On Linux only the refusals stand, on resident memory; the wall is `MemoryMax` on the service. Measured on Debug x86: 400 operators at once against 1000 MB peak at 915 MB, all refused in words, and the process returns to 283 MB. Firebird's page cache is per attachment in SuperClassic, so the driver asks for 256 pages (4 MB, `isc_dpb_num_buffers`).
 - **Secrets** are sealed in `server.conf` with AES-256-GCM (`ibFieldCipher`, key in `server.key`); plain text is refused. `appserver --set-password=<base>/<Password|IbPassword>` reads one from the keyboard and seals it.
 - **Opening:** its base through `CreateFile/ServerAppDataEnv` in `eSERVER_MODE`, then a session of kind `Service` logged into it. A base that does not open or refuses the login is said, and the server ends: the cluster shows that line as the cause.
-- **Who may come in** (`ibServiceExclusivePolicy`, asked at open by `CanOpen` and at every session by `CanAdd`): application servers (`eSERVER_MODE`) share a base with application servers, file bases with file bases — a file-base process (a thin client's file base, the web host) is refused while a server serves the base, and a server while a file base uses it. The row's run mode decides, whatever its kind: a server's thin clients are the server's. What several servers on one base share already lives in it: `sys_session`, `sys_lock`, a job's claim and its clock in `sys_job`.
+- **Who may come in** (`ibServiceExclusivePolicy`, asked at open by `CanOpen` and at every session by `CanAdd`): application servers (`eSERVER_MODE`) share a base with application servers, file bases with file bases — a file-base process (a thin client's file base, the web host) is refused while a server serves the base, and a server while a file base uses it. The row's run mode decides, whatever its kind: a server's thin clients are the server's. What several servers on one base share lies in the base and beside it: `sys_session` and a job's clock (`sys_job`) in its tables; the record locks and a job's claim in the base's lock file, `sys.locks`, in the base's folder.
 - **Journal:** every line about a base carries its name — `(trade1) source …`. The console shows the server's own lines and every warning and error; the running commentary stays in the file.
 - **Its port** (`clientListener`): `WS /<base>/client` and `POST /<base>/client` over the core's HTTP (`core/net`, Asio) — a waiting socket costs a buffer, not a thread. On `127.0.0.1` in the clear, the first free one of 7500–7599 (`ibPort::Workers`, `core/net/ports.h`), said on stdout (`serving <port>`): the clients come in by the cluster's port, TLS there, and the cluster carries them on. `ClientConnections` (backend.conf, 1000) at once; a socket that has not connected a client goes 15 s after it opened.
 - **Each person's assistant** (MCP): a server per client (`ibClientHost::GetMcpServer`), answering what that client's port carries over a connection of its own (`ibProtocol::ibMcp`). The server opens no port for it.
@@ -443,7 +443,7 @@ Per-driver `ClassifyDatabaseError(int nativeCode)` on each `ibDatabaseErrorRepor
 | `compileCode.h/cpp` | `ibCompileCode` | Parser and code generator: consumes lexemes, emits `ibByteCode` |
 | `byteCode.h` | `ibByteCode`, `ibByteUnit` | Bytecode container: array of `ibByteUnit` instructions |
 | `byteCodeAOT.cpp` | `ibByteCode::SerializeAOT/DeserializeAOT` | Binary persistence for the AOT cache (`sys_bytecode_cache.bc_blob`); host-endian linear format with magic `'PBC1'` + format version; the history of every version bump |
-| `byteCodeFormat.h` | `kAOTFormatVersion` | The format version (38): written into every blob and into the cache key. Bumped when an opcode is added, removed or renumbered, or changes what it does |
+| `byteCodeFormat.h` | `kAOTFormatVersion` | The format version (41 on 2026-12-22): written into every blob and into the cache key. Bumped when an opcode is added, removed or renumbered, or changes what it does |
 | `cache/byteCodeCache.h/cpp` | `ibByteCodeCache` | The AOT cache's rows: `Load` / `Save` / `Invalidate` by descriptor, under `CacheKey` |
 | `engineFingerprint.cmake` | — | Build-time script (run by CMake and by `backend.vcxproj`): a SHA-256 of every file under `compiler/`, `system/` and `../core/compiler/` (the translator), written to the generated `engineFingerprintBuild.h` as `kEngineFingerprint` — only when it changes |
 | `procUnit.h/cpp` | `ibProcUnit` | Interpreter: executes `ibByteCode` against a variable stack |
@@ -459,7 +459,12 @@ Per-driver `ClassifyDatabaseError(int nativeCode)` on each `ibDatabaseErrorRepor
 | `databaseLayer.h/cpp` | `ibDatabaseLayer` | Abstract base: Open/Close/RunQuery/PrepareStatement/Transactions |
 | `databaseResultSet.h/cpp` | `ibDatabaseResultSet` | Abstract result set cursor |
 | `preparedStatement.h` | `ibPreparedStatement` | Abstract prepared statement |
-| `firebird/` | `ibDatabaseLayerFirebird` | Firebird 3/4/5 driver (INT128 via `SQL_INT128`; RLS confirmed live on FB5) |
+| `connectionPool.h`, `connectionScope.h`, `connectionHolder.h` | `ibConnectionPool`, `ibConnectionScope`, `ibDatabaseConnectionHolder` | A base's connections: the pool, a connection taken for a scope, whose connection a statement runs on |
+| `databaseQueryBuilder.h/cpp` | `ibQueryIR`, `ibDatabaseQueryBuilder`, `ibQueryRenderer` | A query as a structured description, and the renderer that spells it through the driver's `ibDialectDictionary` (`GetDialect()`) — SQL text is written here and nowhere above |
+| `databaseQueryInterpreter.h/cpp`, `databaseMemoryBase.h/cpp` | `ibQueryInterpreter`, `ibDatabaseLayerMemory`, `ibMemorySpace` | The same description run over rows held in the process: the base in memory, one for the process (`ibQueryMemoryManager`), a space of its own for each execution |
+| `databaseMaterializeBuilder.h/cpp` | `ibMaterializeSpec`, `ibMaterializeSql` | The triggers and views that keep a derived table (a register's totals), in each engine's own shape |
+| `databaseProfiler.h/cpp` | — | The statements the database got, for a measurement |
+| `firebird/` | `ibDatabaseLayerFirebird` | Firebird 5 driver — an older engine is refused as the base opens (INT128 via `SQL_INT128`) |
 | `postgres/` | `ibDatabaseLayerPostgres` | PostgreSQL driver |
 | `sqllite/` | `ibDatabaseLayerSQLite` | SQLite 3 driver (note: directory named `sqllite`) |
 | `odbc/` | `ibDatabaseLayerODBC` | ODBC generic driver |
@@ -469,27 +474,34 @@ Per-driver `ClassifyDatabaseError(int nativeCode)` on each `ibDatabaseErrorRepor
 ### `src/engine/backend/query/`
 
 The source-agnostic query floor — L3 and the contracts every tier speaks — plus the schema
-projection the restructuring runs on. **The floor plan is
+projection the restructuring runs on. Whatever reads — a query's text, LINQ, a composition, a list, an object —
+lowers into the door `ibDataQueryBuilder`, which asks the rights and lays the row restrictions; the source's provider
+turns what the door holds into `ibQueryIR`, and the [database layer](#srcenginebackenddatabaselayer) executes that in
+the base's SQL or over rows in memory. There is one translation, whichever of the two runs it. **The floor plan is
 [query-engine-layers.md](private/query-engine-layers.md); it is the one to read first** and this table only
 says which file is where.
 
 | File | Holds |
 |---|---|
+| `dataQueryBuilder.h/cpp` | `ibDataQueryBuilder` — THE DOOR: read, aggregate, totals, write; every front-end ends here |
+| `querySelector.h`, `queryResult.cpp`, `queryRowCursor.h`, `queryRamTable.*` | what a read hands back: a selection walked level by level, and the folds it runs over a cursor |
+| `queryableFactory.*` | the sources a name resolves to — an application's metaobjects, and the platform's own (`ibPlatformSourceRegister`) |
 | `queryProvider.h/cpp` | `ibBackendQueryProvider` — the interface every provider answers. The providers are the kitchen: `provider/`, and nothing in `query/`'s root includes from there |
-| `provider/queryComposer.h/cpp` | `ibQueryComposer`, which the door runs a whole query through (the door's verbs and the folds a selection runs are declared in the face, defined here); each provider lives in a folder of its own under `provider/` |
+| `provider/queryComposer.h/cpp` | `ibQueryComposer`, which the door runs a whole query through (the door's verbs and the folds a selection runs are declared in the face, defined here): sources one connection reads are made one source (`OverComposite`), the rest are copied into a space of the base in memory and read there by the same translation (`OverMemorySpace`). Each provider lives in a folder of its own under `provider/` |
+| `provider/composedQueryable.h/cpp` | `ibComposedQueryable` — a join or a union read as one source |
 | `queryable.h` | `ibBackendQueryable` — the source-navigation contract L3 reads a metaobject through. A pure mixin, no data, second base so `ibValue` stays at offset 0 |
 | `queryColumn.h` | `ibBackendQueryColumn` — the column counterpart. Deliberately a LIGHT header (an attribute derives from it), so nothing GUI-shaped may enter |
 | `core/query/queryAST.h`, `queryParser.*`, `queryLexer.*`, `queryRender.*`, `queryRewrite.*` | the L4-1 text query — one AST shared with LINQ, its reader, its writer, and the rules that move a term (`WHERE` → `HAVING`); the core's since 2026-10-20, so the thin side reads a text by the same rules |
-| `queryLowering.h`, `lowering/` | L4 → the single L3 door: name resolution, aggregate rules, `DescribeOutput`, package execution |
+| `queryLowering.h`, `lowering/` | L4 → the single L3 door: name resolution, aggregate rules, `DescribeOutput`, package execution, `LOCK` (`queryLock.cpp`) |
 | `queryHierarchy.{h,cpp}` | `ibQueryHierarchyScope` — the parent walk and the "whom does this row report under" map, asked of the COLUMN through the provider (one read, not one per node). Left the accounting register in 2026-08-13 |
 | `queryException.{h,cpp}` | `ibBackendQueryException` (this tier failed) and `ibBackendQuerySourceException` (the query itself does not hold up — carries line + column) |
 | `provider/database/structure/schemaSnapshot.{h,cpp}` | `ibSchemaSnapshot` + `DiffSnapshots` — projects an application into tables / columns / indexes and turns a PAIR of them into DDL. Knows nothing about metadata, and never asks the live database anything ([schema-authority.md](private/schema-authority.md)) |
 | `provider/database/structure/schemaBuilder.*`, `structureBuilder.*`, `structureBatch.*` | applying that difference: rendering and running the DDL, the deferred second phase, and its compensation |
 | `provider/database/structure/derivedStateBuilder.cpp` | L3-4 — regenerating what a changed declaration made stale |
-| `tempTableQueryable.h`, `tempColumn.h`, `queryTempStore.*`; `provider/database/tempTableManager.*` | temp tables as ordinary sources — in the base and in memory (`ibTempTableManager` decides how long one in the base lives; `ibQueryTempDataStore` owns a package's, and the locks a `TempDataManager` holds) |
+| `tempTableQueryable.h`, `tempColumn.h`, `queryTempStore.*`; `provider/database/tempTableManager.*` | temp tables as ordinary sources — in the base and in memory (`ibTempTableManager` decides how long one in the base lives; `ibQueryTempDataStore` owns a package's, and its `LOCK`s while the query runs) |
 | `provider/database/dbTableProvider.cpp`, `columnCodec.*`, `columnSpread.h`, `registerQueryLowering.h` | the DB-backed provider: read, aggregate and the two NON-terminal endings (`BuildAggregateRelation` / `BuildReadRelation`) that let a reading hand back a relation instead of rows; the value codec; the registers' lowering |
-| `provider/computed/computedProvider.*` | the computed provider — rows computed in memory (a register's balance, a temp table, a subquery) |
-| `provider/queryProviderInternal.h` | the RAM engine's own words — what the composer and the computed provider say to each other; nothing outside `provider/` includes it |
+| `provider/computed/computedProvider.*` | the computed provider — a source whose rows the engine computes itself (a calculation register's base, a value table, a nested query the server cannot take), read in a space of the base in memory |
+| `provider/queryProviderInternal.h` | the words the composer's folds over rows in memory share; nothing outside `provider/` includes it |
 | `provider/logger/logQueryable.*` | `Journal.Events` — the registration journal as a source of every application, read through the journal's reader and computed in memory |
 
 ### `src/engine/backend/metaCollection/`
@@ -549,7 +561,7 @@ declaring the rule that guards it are the same statement, so they cannot drift a
 
 | File | Class | Role |
 |---|---|---|
-| `systemManager.h/cpp` | `ibValueSystemFunction` | Built-in function dispatcher; registers 106 functions + 8 procedures = 114 built-ins as of 2026-11-05 (count drifts as features land; grep `AppendFunc\|AppendProc` for the live total) |
+| `systemManager.h/cpp` | `ibValueSystemFunction` | Built-in function dispatcher; registers 112 functions + 8 procedures = 120 built-ins as of 2026-12-22 (count drifts as features land; grep `AppendFunc\|AppendProc` for the live total) |
 | `systemEnum.h` | enums | System-level enumeration constants |
 
 ### `src/engine/frmserver/visualView/`
@@ -589,9 +601,9 @@ Source text (ibString)
    m_listCode  : vector<ibByteUnit>          — instruction stream
    m_listConst : vector<ibValue>             — constant pool (primitives)
    m_listVar   : vector<ibByteCodeVarInfo>   — unified symbol table,
-                 kind-tagged {Local, External, Context, ContextProp}
+                 kind-tagged {Local, Export, External, Context, ContextProp, Protected}
    m_listFunc  : vector<ibByteFunction>      — unified function table,
-                 kind-tagged {Local, Export, ContextMethod, Lambda}
+                 kind-tagged {Local, Export, ContextMethod, Lambda, Protected}
    (names live on m_strRealName; storage is vector — stable order for AOT)
         │
         ▼
@@ -602,7 +614,7 @@ Source text (ibString)
 
 ### Opcode Categories
 
-Opcodes are defined as plain integer constants in `src/engine/core/compiler/codeDef.h`. The opcodes fall into these groups:
+The 82 opcodes are the `OPER_*` enumerators of `src/engine/core/compiler/codeDef.h`. They fall into these groups:
 
 | Category | Opcodes |
 |---|---|
@@ -611,9 +623,10 @@ Opcodes are defined as plain integer constants in `src/engine/core/compiler/code
 | Logical | `OPER_NOT`, `OPER_AND`, `OPER_OR` |
 | Control flow | `OPER_GOTO`, `OPER_IF`, `OPER_FOR`, `OPER_FOREACH`, `OPER_IN`, `OPER_NEXT`, `OPER_NEXT_ITER` |
 | Variables | `OPER_LET`, `OPER_CONST`, `OPER_CONSTN`, `OPER_SET`, `OPER_SETREF`, `OPER_SETCONST` |
-| Functions | `OPER_FUNC`, `OPER_ENDFUNC`, `OPER_CALL`, `OPER_CALL_METHOD`, `OPER_RET` |
+| Functions | `OPER_FUNC`, `OPER_ENDFUNC`, `OPER_FUNC_PARAM`, `OPER_FUNC_LOCAL`, `OPER_CALL`, `OPER_CALL_METHOD`, `OPER_RET` |
+| Names from outside the module | `OPER_CTX_BEGIN`, `OPER_CTX_END`, `OPER_GET_EXTERN` / `OPER_SET_EXTERN`, `OPER_GET_SCOPE` / `OPER_SET_SCOPE`, `OPER_GET_CONTEXT` / `OPER_SET_CONTEXT` |
 | Lambdas | `OPER_LFUNC` (anonymous body entry — materialises an `ibValueFunction` value at its dest slot in one step), `OPER_ENDLFUNC` (body close — distinct from `OPER_FUNC`/`OPER_ENDFUNC` so a containing named-function's module-init skip doesn't terminate on a nested lambda's terminator), `OPER_CALL_LAMBDA` (dynamic call — target read from a slot at runtime, must wrap an `ibValueFunction`). See [lambda.md](private/lambda.md). `OPER_FUNC_PTR` was an earlier separate materialise opcode — retired; doc references kept for git-blame readability only. |
-| LINQ | `OPER_CALL_LINQ` — universal pipeline method on an iterable receiver (Where / Select / OrderBy / GroupBy / Join / Skip / Take / Aggregate / ...). Compile-side detects LINQ method names at chain-method emit time and chooses this opcode over `OPER_CALL_METHOD`; runtime reads the `ibValue::ibLinqMethod` enum id directly from `m_param3.m_numIndex` (no const-string lookup, no `FindMethod` walk) and dispatches through the virtual `ibValue::DispatchLinqMethod`. See [linq.md](private/linq.md). |
+| LINQ | `OPER_CALL_LINQ` — universal pipeline method on an iterable receiver (Where / Select / OrderBy / GroupBy / Join / Skip / Take / Aggregate / ...). Compile-side detects LINQ method names at chain-method emit time and chooses this opcode over `OPER_CALL_METHOD`; runtime reads the `ibValue::ibLinqMethod` enum id directly from `m_param3.m_numIndex` (no const-string lookup, no `FindMethod` walk) and dispatches through the virtual `ibValue::DispatchLinqMethod`. The block form (`from … select`) compiles into a loop over a collection of its own: `OPER_LINQ_NARROW` (the clauses the source takes over), `OPER_LINQ_LOCK`, `OPER_LINQ_SEEN` (distinct), `OPER_LINQ_KEEP`, `OPER_LINQ_WINDOW`, `OPER_LINQ_RESULT`, `OPER_LINQ_BUCKET` / `OPER_LINQ_BUCKET_GET` (group, join), `OPER_LINQ_ROW` / `OPER_LINQ_FIELD`. See [linq.md](private/linq.md). |
 | Arrays | `OPER_GET_ARRAY`, `OPER_SET_ARRAY`, `OPER_CHECK_ARRAY`, `OPER_SET_ARRAY_SIZE`, `OPER_ENTER_A`, `OPER_GET_A`, `OPER_SET_A` |
 | Objects | `OPER_NEW`, `OPER_SET_TYPE` |
 | Exceptions | `OPER_TRY`, `OPER_ENDTRY`, `OPER_RAISE`, `OPER_RAISE_T` |
@@ -627,12 +640,13 @@ Each opcode has type-specialised variants selected by adding `TYPE_DELTA1` (numb
 
 ### Keyword Inventory
 
-63 keywords defined in `KEY_*` enumerators (`core/compiler/codeDef.h`, `KEY_IF=0` … before the `LastKeyWord` sentinel), in lock-step with `s_listKeyWord[]` in `core/compiler/translateCode.cpp` — a `static_assert` keeps the two the same length. Groups:
+65 keywords defined in `KEY_*` enumerators (`core/compiler/codeDef.h`, `KEY_IF=0` … before the `LastKeyWord` sentinel), in lock-step with `s_listKeyWord[]` in `core/compiler/translateCode.cpp` — a `static_assert` keeps the two the same length. Groups:
 - Control / structure — `KEY_IF`, `KEY_FOR`, `KEY_FOREACH`, `KEY_WHILE`, `KEY_PROCEDURE`, `KEY_FUNCTION`, `KEY_TRY`, `KEY_EXCEPT`, `KEY_ENDTRY`, `KEY_RAISE`, `KEY_RETURN`, `KEY_NEW`, …
-- Access modifiers (leading) — `KEY_PUBLIC` (was `Export`), `KEY_PRIVATE`, `KEY_PROTECTED`
+- Access modifiers (leading) — `KEY_PUBLIC` (was `Export`), `KEY_PRIVATE`, `KEY_PROTECTED`; `KEY_CACHED` beside one of them — a function's answers remembered
 - Preprocessor — `KEY_DEFINE`, `KEY_UNDEF`, `KEY_IFDEF`, `KEY_IFNDEF`, `KEY_ELSEDEF`, `KEY_ENDIFDEF`, `KEY_REGION`, `KEY_ENDREGION`
 - LINQ — `KEY_FROM`, `KEY_WHERE`, `KEY_SELECT`, `KEY_ORDERBY`, `KEY_ASCENDING`, `KEY_DESCENDING`, `KEY_TAKE`, `KEY_SKIP`, `KEY_DISTINCT`, `KEY_JOIN`, `KEY_ON`, `KEY_EQUALS`, `KEY_GROUP`, `KEY_BY`, `KEY_INTO` (`KEY_IN` is reused from `Foreach`)
 - Access policy — `KEY_RESTRICT` (`restrict <id> in <src> join … where …` — the row-level-security filter; see [access-policy-rls.md](private/access-policy-rls.md))
+- A LINQ block's lock — `KEY_LOCK`, `KEY_SHARED` ([record-locks.md](public/record-locks.md))
 
 Keywords are English-only — there are no Cyrillic / Russian-language synonyms. Two parallel syntax modes share these keywords and compile to the same bytecode:
 - **VES** — Visual-Basic-style: `If c Then … EndIf`, `Foreach x In coll Do … EndDo`, `Procedure F() … EndProcedure`. Keyword-fenced blocks.
@@ -675,6 +689,13 @@ Key attributes:
 The last two landed 2026-09-10 (committed 2026-09-11). A **recalculation** is not an object: it is the
 register's property `UseRecalculation`. See *Calculation Objects* below.
 
+Beside the thirteen the tree holds two that read or guard them. A **`DocumentJournal`** (`partial/documentJournal.h`)
+stores nothing: its rows are one union of its documents, each read under its own rights. A **`Sequence`**
+(`partial/sequence.h`) is a register's heir with two tables, the registrations a document's posting writes and the
+border up to which the postings are in order ([sequence-arc.md](private/sequence-arc.md)). A **`ScheduledJob`**
+(`partial/parameterizedJob.h`) is a reference whose every row is a job with its own schedule; the fixed kind is
+`PredefinedJob` ([jobs.md](public/jobs.md)).
+
 ### Inheritance Chain (simplified)
 
 ```
@@ -692,7 +713,8 @@ ibValue
        │    │    ├─ ibValueMetaObjectCatalog
        │    │    ├─ ibValueMetaObjectChartOfCharacteristicTypes
        │    │    ├─ ibValueMetaObjectChartOfAccounts
-       │    │    └─ ibValueMetaObjectChartOfCalculationTypes
+       │    │    ├─ ibValueMetaObjectChartOfCalculationTypes
+       │    │    └─ ibValueMetaObjectParameterizedJob      (the ScheduledJob)
        │    └─ ibValueMetaObjectRecordDataExt
        │         ├─ ibValueMetaObjectDataTool
        │         └─ ibValueMetaObjectReport
@@ -700,7 +722,9 @@ ibValue
        │    ├─ ibValueMetaObjectInformationRegister
        │    ├─ ibValueMetaObjectAccumulationRegister
        │    ├─ ibValueMetaObjectAccountingRegister
-       │    └─ ibValueMetaObjectCalculationRegister
+       │    ├─ ibValueMetaObjectCalculationRegister
+       │    └─ ibValueMetaObjectSequence
+       ├─ ibValueMetaObjectDocumentJournal
        └─ ibValueMetaObjectRecordDataEnumRef
             └─ ibValueMetaObjectEnumeration
 ```
@@ -747,7 +771,7 @@ Metadata serialization runs through a uniform, format-agnostic tree (`src/engine
 
 - **`ibDataNode`** — one self-similar node of the structure tree (clsid + metaId + one set of named fields + child nodes; fields and properties have been one set since 2026-10-26). A metaobject contributes its data into a node; a composite value can itself *be* a child node (`ibDataKind::Child`).
 - **`ibFormatProvider`** — abstract `Write(node, writer)` / `Read(reader, node)`. Concrete providers:
-  - `ibBinaryProvider` — the packet: OES-RPC, the node's own bytes (`OES1`, the version — 2, and 1 still read, from before a guid had a kind of its own — a length, the root node; every container says how long it is and how many it holds, text UTF-16LE, a guid its 16 bytes). The same bytes are the node in memory, in storage (the application, form blobs) and on the client protocol's WebSocket; `Read` checks a packet once, where it comes in. Read + write.
+  - `ibBinaryProvider` — the packet: OES-RPC, the node's own bytes (`OES1`, the version — 3, the only one read — a length, the root node; every container says how long it is and how many it holds, text UTF-16LE, a guid its 16 bytes). The same bytes are the node in memory, in storage (the application, form blobs) and on the client protocol's WebSocket; `Read` checks a packet once, where it comes in. Read + write.
   - `ibJsonProvider` (`serialize/provider/jsonProvider.{h,cpp}`) — JSON for a repository, an assistant and a human reader. `Read` is a full parser: MCP and the client protocol's HTTP `POST` parse every JSON-RPC request through it (`rpc/rpcMessage.cpp`, before any login), so it refuses nesting past 256 containers, and `ibFileProvider` reads an application's node files through it. The view is lossy by design (Date → ISO string, Guid → its text, the type by name with a synthetic `TypeDesc`): a typed reader gets a date or a guid back from its text (`AsDate`, `AsGuid`), but the node read back is not the node written byte for byte — `ibBinaryProvider` round-trips, and `ibXmlProvider` in text.
   - `ibFileProvider` (`serialize/provider/fileProvider.{h,cpp}`) — an application as a directory of files: a node file per object in `ibJsonProvider`'s form, module texts and binaries beside it ([application-files.md](public/application-files.md)).
   - `ibXmlProvider` (`serialize/provider/xmlProvider.{h,cpp}`) — the node as XML, lossless: `<Node Type Id>` holds `<Field Name>` (a kind other than a string named by `Kind`, a string XML 1.0 cannot hold as base64), `<Raw>` and `<Children>`; a value's node says its type by XML Schema's means (`xsi:type`, `xsi:nil`), and a primitive is its text; Write→Read→Write gives the same text. Read + write.
@@ -805,7 +829,7 @@ OES distinguishes between **metadata** (compile-time, process-wide, shared) and 
 `ibSession` (`src/engine/backend/session/session.h`) is the unit of runtime state:
 
 - **Identity** (`ibSessionIdentity`) — guid, userName, userGuid, computer, address (host:port for web), appMode, started timestamp, pid
-- **Kind** (`ibSessionKind`) — Service (a server's own login) / BackgroundJob / ScheduledJob / SystemJob / Workspace / Studio (a client of the protocol: working in the application, or on it) / HttpService (one request to an HTTP service). The kind, not the run mode, says what a session is: a job or a client lives in whatever process hosts it, and its run mode is its host's.
+- **Kind** (`ibSessionKind`) — Service (a server's own login) / BackgroundJob / ScheduledJob / SystemJob / Workspace / Studio (a client of the protocol: working in the application, or on it) / HttpService (one request to an HTTP service) / Assistant (an assistant from outside, signed in at the base's address). The kind, not the run mode, says what a session is: a job or a client lives in whatever process hosts it, and its run mode is its host's.
 - **State machine** — `ibSessionState` (Created / Added / Rejected / Stopping / Gone), `ibAuthState` (Anonymous / Authenticated / AuthFailed)
 - **User info** — `ibUserInfo` (formerly `ibApplicationDataUserInfo`) — OES-user (from `sys_user` table), distinct from the DB-level admin user used to open the database connection. Plus `m_sessionRawPassword` — plain-text cached only for Studio "Start debugging" so spawned children can re-authenticate without prompting. `ibUserInfo` itself owns sys_user CRUD as static factories — `appData` no longer mediates.
 - **Working date** — `m_workDate` per-session (replaces the legacy static `ibValueSystemFunction::ms_workDate` so two web sessions don't step on each other).
@@ -831,7 +855,7 @@ Runtime ProcUnits live on per-session descriptors. The session's root `ibValueMo
 `ibSessionRegistry` (`src/engine/backend/session/sessionRegistry.h`) is the base's session manager — one per base, owned by its `ibApplicationInstance`:
 
 - **Single-consumer queue + priority** — one registry thread processes `Add / Attach / Detach / Remove / SetActivity` requests (Urgent → Normal → Low → Background). All DB mutation for `sys_session` happens on this thread.
-- **Liveness via heartbeat on `lastActive`** — each process's `JobHeartbeatOwn` UPDATEs `lastActive` on its own `sys_session` rows every ~1s. Any row trailing `now` by more than `kStaleCutoffSec` (10s, in `sessionRegistry.cpp`) is treated as a zombie and DELETEd by another process's sweep. The earlier row-lock-as-source-of-truth design (a long-running `SELECT ... WITH LOCK` over own-session rows, probed via `TryProbeRowLock`) was **rolled back** — it self-deadlocked (see [session-registry.md](private/session-registry.md) §4); only retirement comments remain in code. Record write protection is a separate concern — optimistic `DataVersion` check + the `sys_lock` table, see [record-locks.md](private/record-locks.md).
+- **Liveness via heartbeat on `lastActive`** — each process's `JobHeartbeatOwn` UPDATEs `lastActive` on its own `sys_session` rows every ~1s. Any row trailing `now` by more than `kStaleCutoffSec` (10s, in `sessionRegistry.cpp`) is treated as a zombie and DELETEd by another process's sweep. The earlier row-lock-as-source-of-truth design (a long-running `SELECT ... WITH LOCK` over own-session rows, probed via `TryProbeRowLock`) was **rolled back** — it self-deadlocked (see [session-registry.md](private/session-registry.md) §4); only retirement comments remain in code. Record write protection is a separate concern — the optimistic `DataVersion` check and the base's lock file (`sys.locks`, `backend/lock/`), see [record-locks.md](private/record-locks.md).
 - **Connect/Disconnect API** — `ibApplicationInstance::CreateSession` calls `registry.Connect(req)` which returns an `ibSessionTicket` (RAII, dtor submits Remove@Urgent).
 - **Single mutator of session state.** `ibSession`'s state-machine mutators (`Transition`, `TransitionAuth`, `SetIdentity`, `SetInserted`, `WaitForState`, `WaitForAuth`) and auth-flow setters (`SetUserInfo`, `SetSessionRawPassword`) are private under `friend ibSessionRegistry`. The public façade `ibSessionRegistry::InstallUser(s, info, pwd)` is the only entry point for auth bring-up — `appData` and login dialogs route through it, never poke session internals directly.
 - **Cluster snapshot** — `ibSessionRegistry::GetClusterSnapshot()` returns `ibSessionSnapshot` (formerly `ibApplicationDataSessionArray` on `appData`), refreshed every ~3s by `JobRefreshSnapshot`. Snapshot now lives in `backend/session/sessionSnapshot.{h,cpp}`.
@@ -955,10 +979,10 @@ metaId **PATH** whose head selects an attribute (the gate), resolved through one
 `Get/SetValueByAttributePath` pair. The source object passed on open lands in the MAIN
 attribute. See [form-attribute-binding.md](private/form-attribute-binding.md).
 
-### Visual controls — 11 registered + 4 system-kind children
+### Visual controls — 10 registered + 4 system-kind children
 
-Implemented in `src/engine/frmserver/visualView/ctrl/` (drawn by `frmclient/visualView/ctrl/`), verified 2026-11-23
-by grepping `CONTROL_TYPE_REGISTER`. The four system-kind children are registered via `S_CONTROL_TYPE_REGISTER`:
+Implemented in `src/engine/frmserver/visualView/ctrl/` (drawn by `frmclient/visualView/ctrl/`), verified 2026-12-22
+by grepping `CONTROL_TYPE_REGISTER`. Every one derives `ibValueFrame` (`frame.cpp`). The four system-kind children are registered via `S_CONTROL_TYPE_REGISTER`:
 ClientForm, Page, TableColumn, ColumnLayout (added with column groups, 2026-08-17; renamed from
 TableboxColumn and TableboxColumnGroup with the table, Tablebox → Table, 2026-11-24; Notebook and NotebookPage →
 Pages and Page, Gridbox → Spreadsheet, Textbox → TextArea, Htmlbox → Html, Chartbox → Chart the same day). A control's
@@ -973,7 +997,6 @@ Choice, ComboBox, ListBox and ToolBar (with Tool / ToolSeparator) were the deskt
 | Button | `button.cpp` |
 | Field — its view a child: Input, Flag, Label, Switch, Gauge, Slider | `field.cpp/.h`, `fieldView<View>.cpp` |
 | Form (root) | `form.cpp` |
-| Frame | `frame.cpp` |
 | Spreadsheet | `gridBox.cpp/.h` |
 | Html | `htmlBox.cpp/.h` |
 | Layout — its Grouping (a column, a row, a row that wraps, a grid) and its Accent | `layout.cpp/.h` |

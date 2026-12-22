@@ -117,8 +117,9 @@ that is the part somebody will need in a year. Long commit messages are normal h
 **Database access goes through `ibPreparedStatement`.** Never build SQL by concatenating
 user-supplied values, whatever the surrounding legacy code does.
 
-**Backend stays GUI-free.** No wxWidgets includes under `src/engine/backend` — that boundary
-is what lets the engine run headless in the application server, the web server and the tests.
+**The engine stays GUI-free.** No wxWidgets includes under `src/engine/` `core`, `protocol`,
+`backend`, `frmserver` and `fileserver` — they have no wx include path, and that boundary is what
+lets the engine run headless in the application server, the web server and the tests.
 
 **Build it on more than Windows if you can.** MSVC accepts things GCC and Clang refuse
 (ambiguous conversions, name hiding, unused-value rules), so a change that builds locally can

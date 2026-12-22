@@ -37,7 +37,7 @@ These keep their own licenses. Nothing in LICENSE.md changes or overrides them.
 | wxWidgets | `src/3rdparty/wxWidgets` (git submodule) | wxWindows Library Licence |
 | cpp-httplib | `src/3rdparty/cpp-httplib` (submodule) | MIT |
 | Mbed TLS | `src/3rdparty/mbedtls` (submodule) | Apache-2.0 |
-| nlohmann/json | `src/3rdparty/nlohmann` | MIT |
+| nlohmann/json | `src/3rdparty/nlohmann` (submodule) | MIT |
 | Asio (standalone) | `src/3rdparty/asio` (submodule) | Boost Software License 1.0 |
 | llhttp | `src/3rdparty/llhttp` (submodule) | MIT |
 | LodePNG | `src/3rdparty/lodepng` (submodule) | zlib |
@@ -45,6 +45,8 @@ These keep their own licenses. Nothing in LICENSE.md changes or overrides them.
 | plutovg | `src/3rdparty/lunasvg/plutovg` (inside lunasvg) | MIT; its rasterizer and stroker derive from FreeType (FreeType License, `plutovg/source/FTL.TXT` — credit below), its font and image readers are stb's (public domain / MIT) |
 | libharu 2.4.6 | `src/3rdparty/libharu` (submodule) | zlib/libpng (`src/3rdparty/libharu/LICENSE`) |
 | Expat | `src/3rdparty/expat` (submodule) | MIT |
+| Scintilla 5.6.9 | `src/3rdparty/scintilla` (a release copy) | Scintilla's (`src/3rdparty/scintilla/License.txt`) |
+| Lexilla 5.5.5 | `src/3rdparty/lexilla` (submodule) | Scintilla's (`src/3rdparty/lexilla/License.txt`) |
 | ICU 79.1 | `src/3rdparty/icu` (submodule; its data built into the core) | Unicode License V3 (`src/3rdparty/icu/LICENSE`, with the notices of the data it carries) |
 | SQLite | `src/engine/backend/databaseLayer/sqllite/engine` | public domain |
 | Firebird client headers | `src/engine/backend/databaseLayer/firebird/engine` | InterBase Public License 1.0 / IDPL, per file header |
@@ -56,7 +58,8 @@ Portions of this software are copyright © 2014 The FreeType Project (www.freety
 ## wxWidgets-derived sources inside the engine
 
 Some of the widget layer is a **fork** of wxWidgets code rather than a use of it: the
-data-view control, the grid, the tree control, the document/view layer and the wxUniversal
+data-view control, the grid, the tree control, the property grid, the docking windows (wxAUI), the
+styled text control, the document/view layer and the wxUniversal
 controls (deskgui/univ) were taken from wxWidgets, and the tree-list control from wxCode's
 wxTreeListCtrl, and changed in place. Those files carry the original notices and remain under
 the **wxWindows Library Licence**, whatever the rest of this repository is licensed under. So
@@ -71,9 +74,12 @@ They live in:
 |---|---|
 | `src/engine/deskgui/univ/grid` | 9 |
 | `src/engine/deskgui/univ/dataview` | 8 |
-| `src/engine/deskgui/univ/ctrl` (treelistctrl) | 2 |
-| `src/engine/frmclient/docView`, `src/engine/frmserver/docView` | 2 + 2 |
-| `src/engine/deskgui/univ` (with `ctrl`, `theme`: wxUniversal's) | 72 |
+| `src/engine/deskgui/univ/propgrid` | 17 |
+| `src/engine/deskgui/univ/aui` | 12 |
+| `src/engine/deskgui/univ/stc` (wxStyledTextCtrl, over Scintilla) | 10 |
+| `src/engine/deskgui/univ/ctrl` (wxUniversal's; treelistctrl's 2 among them) | 22 |
+| `src/engine/deskgui/univ` (its root: wxUniversal's) | 27 |
+| `src/engine/deskgui/docview`, `src/engine/frmserver/docView` | 2 + 2 |
 | `src/engine/frmclient/propertyManager/property/advprop` (advpropFont, advpropSize) | 2 |
 | `src/engine/core/localization` (dictionary.cpp: the plural-forms calculator) | 1 |
 | `src/engine/core` (fdatetimeParse.cpp: the free-form date and time reader) | 1 |
@@ -105,5 +111,5 @@ party has to survive somebody not having access to the documentation.
 The design documentation moved to a private repository on 2026-08-23 and is attached here
 as the `docs/private` submodule. It resolves for members of the Open Enterprise Solutions
 organisation and is simply absent for everyone else — the build does not need it, and CI
-initialises only the wxWidgets submodule for that reason. What a contributor needs — how we
+fetches every submodule but this one. What a contributor needs — how we
 work, the build, portability, the architecture — is public, in `docs/`.

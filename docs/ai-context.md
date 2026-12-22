@@ -5,8 +5,7 @@
 > add a metaobject, write a script module, draft a report. **Read this
 > file first**, then drill into the topic docs linked at the bottom.
 >
-> **Last refreshed:** 2026-07-13; § 5–§ 8 updated 2026-09-10 (calculation register, chart of
-> calculation types, recalculation — built 2026-09-10, committed 2026-09-11).
+> **Last refreshed:** 2026-12-22, against the code.
 >
 > **Not a substitute for** `CLAUDE.md` (general onboarding) or topic
 > docs (deep mechanics). This file is the 5-minute contract.
@@ -123,7 +122,17 @@ and ODBC at once, and it is invisible to the access policy — so
 a report built on it shows rows its reader may not see (and fails
 outright for a reader without the Data administration right).
 
-When you need a complex query, use **LINQ** (block or chain syntax):
+When a manager's method does not say it, write a **query** in the application's own names —
+[query-language.md](public/query-language.md) — with its values as parameters:
+
+```c
+var q = new Query("SELECT B.Product, B.QuantityBalance FROM AccumulationRegister.Stock.Balance(&At) AS B");
+q.SetParameter("At", CurrentDate());
+foreach (row in q.Execute().Unload()) { Message(row.Product); }
+```
+
+Totals, several tables, a register's reading or a report's source belong there. **LINQ** (block or chain syntax)
+is for a selection said in the module's own language:
 
 ```c
 var bigOrders = from o in Data.Documents.Orders
@@ -132,12 +141,16 @@ var bigOrders = from o in Data.Documents.Orders
 ```
 
 The source is `Data.Documents.Orders` — the rows of the database. `Documents.Orders` is the object
-manager: it has no rows, and walking it fails at run time. The block form reads every row into memory
-and filters there (`linq.md` § 0.1); for a filter the database should apply, write the chain
-(`Data.Documents.Orders.Where(Function(o) { Return o.Total > 10000; })` — a lambda is a `Function`,
-the language has no `=>`) or a query.
+manager: it has no rows, and walking it fails at run time.
 
-Full LINQ surface: `docs/private/linq.md` (38 chain ops on 2026-11-05 + block syntax — the live count is the
+In both forms the filter goes to the database when it reads as a query's condition: in a block, the `where`
+written first, right after `from`. A later `where`, one that calls a function of the module, an ordering, a limit
+and a projection written in a block are done in memory over the rows that came. When the ordering or the limit
+matters on a large table, write the query. The chain is
+`Data.Documents.Orders.Where(Function(o) { Return o.Total > 10000; })` — a lambda is a `Function`, the language
+has no `=>`.
+
+Full LINQ surface: `docs/private/linq.md` (38 chain ops on 2026-12-22 + block syntax — the live count is the
 `ibLinqMethod` enum in `compiler/value.h`).
 
 ### 4.2 Throw by value, catch by const reference
@@ -239,12 +252,14 @@ language). Data (a person's name, a predefined item's description) is data, not 
 
 ## 5. Metadata — quick reference
 
-The 13 metaobject types and their script-side namespace:
+The metaobject types that hold data or show it, and their script-side namespace:
 
 | Type | Script namespace | Use for |
 |---|---|---|
 | `Catalog` | `Catalogs.<Name>` | Reference lists (products, contractors, units) |
 | `Document` | `Documents.<Name>` | Business operations (sales, payments, postings) |
+| `DocumentJournal` | `DocumentJournals.<Name>` | Documents of several kinds in one list; stores nothing, `Select(From, To)` walks it |
+| `Sequence` | `Sequences.<Name>` | Up to which moment documents were posted in order (lots, average cost); a late posting moves the border back |
 | `Enumeration` | `Enumerations.<Name>` | Fixed-value lists (status, type discriminator) |
 | `Constant` | `Constants.<Name>` | Singleton values (company name, tax ID) |
 | `InformationRegister` | `InformationRegisters.<Name>` | Periodic / dimensioned facts (price lists, exchange rates) |
@@ -259,10 +274,12 @@ The 13 metaobject types and their script-side namespace:
 
 Two further global namespaces exist for the external (out-of-application) variants:
 `ExternalDataTools.<Name>` and `ExternalReports.<Name>`. The full registered set is the
-`AppendProp` list in `backend/moduleManager/globalContextManager.cpp` — 20 namespaces (the 15
-metaobject ones plus `Sequences`, `ScheduledJobs`, `SessionParameters`, `FeatureOptions` and
-`BackgroundJobs`). The LINQ door has the same kinds under
-`Data.` — `Data.CalculationRegisters.<Name>`, `Data.ChartsOfCalculationTypes.<Name>`.
+`AppendProp` list in `backend/moduleManager/globalContextManager.cpp` — 21 namespaces: those above, the two external
+ones, and `ScheduledJobs`, `SessionParameters`, `FeatureOptions`, `BackgroundJobs`. The LINQ door has the kinds that
+keep records under `Data.` — `Data.CalculationRegisters.<Name>`, `Data.ChartsOfCalculationTypes.<Name>` — a register's
+readings and an object's tabular sections as members (`Data.AccumulationRegisters.Stock.Balance(At)`,
+`Data.Documents.Sale.Goods`), the platform's own sources under `Data.Platform`, and any source a query can name
+through `Data.From("<name>", …)`.
 
 Application is serialized through the `ibDataNode` tree: in storage as the node's own bytes
 (`ibBinaryProvider`), and as a directory of text files that loads back (`ibFileProvider`, see
@@ -532,10 +549,11 @@ Mapping common ERP / business-application concepts to their OES form:
 | Fixed-value enum | Enumeration | Closed set; no runtime add |
 | Singleton application value | Constant | One row, one value, typed |
 | Interactive utility / batch tool | DataTool | Forms + script, no persisted business data |
-| Read-only analytical output | Report | Form + LINQ / register query |
+| Read-only analytical output | Report | A data composer over a query (a template of that kind, named `DefaultComposer`): settings, variants and drill-down come with it and no form is needed; a module only where the composer cannot say it |
 | Save an object | `object.Write()` | Record-locks enforced; see `docs/private/record-locks.md` |
 | Add an accounting movement | `document.RegisterRecords.<RegisterName>.Add()` | Built 2026-08-13; see `accounting-register-arc.md`, `register-totals-strategy.md` |
-| Built-in query language | LINQ block / chain syntax | `from ... where ... select`; see `docs/private/linq.md` |
+| Built-in query language | `New Query(text)` | `SELECT … FROM Document.Sale.Goods …`, parameters `&Name`, packages, `TOTALS`; see [query-language.md](public/query-language.md) |
+| Selection inside a module | LINQ block / chain syntax | `from ... where ... select`; see `docs/private/linq.md` |
 | Document posting handler | `Procedure Posting(Cancel, PostingMode)` in the Document's object module; `UndoPosting(Cancel)` for undoing | Writes register movements. The name is the engine's: a procedure under any other name (`OnPosting`) is never called, and the document posts with no movements and no error |
 | What becomes of a document's movements when it is posted again or its posting undone | the document's property `RegisterRecordsDeletion` | `Automatically` (default) — cleared before the posting handler runs and when the posting is undone; `OnUndoPosting` — kept when posted again (a set the handler fills replaces its own), cleared on undo; `Never` — the platform clears nothing on either, the application does. A deleted document takes its movements with it whatever the property says. A write is a clearing and a writing: nothing compares the old movements with the new |
 | Document date | `document.Date` | `ibDateTime` type |
@@ -612,10 +630,10 @@ Before declaring "done", verify your generated application:
        postings / reports there against test data.
 
 4. (If accounting touched) — verify Balance / Turnovers in
-   Enterprise mode before claiming "complete".
+   the workspace before claiming "complete".
 
 5. (If a calculation register touched) — post the documents in
-   Enterprise mode, then read CalculationRegister.<Reg>.ActualActionPeriod
+   the workspace, then read CalculationRegister.<Reg>.ActualActionPeriod
    (a displaced record comes back as several pieces), GetBase for a
    dependent type, and the recalculation after correcting a leading
    record (it must name only the recorders that read it).

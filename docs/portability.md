@@ -37,30 +37,29 @@ even where all three are 64 bits wide. MSVC hides this: on Windows `int64_t`, `w
   or its id family (`ibQueryId`, `ibAppMetaId`, …), never `long long` (2026-12-09).
 - Converting ms to `wxDateTime` goes through `wxLongLong`, never implicitly.
 
-#### ⚠ A DEBT THIS RULE ALREADY NAMES — the Firebird status vector, walked as `long*`
+#### What this rule cost — the Firebird status vector, walked as `long*` (fixed 2026-09-07, `3f482eb7c`)
 
-`ibDatabaseLayerFirebird::TranslateErrorCodeToString` walks the status vector through a cast:
+`ibDatabaseLayerFirebird::TranslateErrorCodeToString` walked the status vector through a cast:
 
 ```cpp
 long* pVector = (long*)status;
 while (pInterface->GetFbInterpret()(szError, 512, (const ISC_STATUS**)&pVector))
 ```
 
-`ISC_STATUS` is **pointer-sized** — Firebird declares it as `intptr_t`. So the cast holds only where
+`ISC_STATUS` is **pointer-sized** — Firebird declares it as `intptr_t`. So the cast held only where
 `long` is pointer-sized too:
 
 | target | `long` | `ISC_STATUS` | walk |
 |---|---|---|---|
-| Win32 (what ships today) | 32 | 32 | correct |
+| Win32 | 32 | 32 | correct |
 | LP64 — Linux, macOS | 64 | 64 | correct |
 | **Win64 (LLP64)** | **32** | **64** | **strides half an element** |
 
-Both branches of that function do it, and both have since long before anyone looked; it was copied
-into the second branch on 2026-09-06 (PR #99) because the first one already read that way. Nothing
-is broken on any target we build **now**, which is exactly why it is written down here instead of
-being noticed the day an x64 desktop build reads a status vector and reports the wrong error — or
-reads past the end of it. The fix is one word at each site: walk it as `ISC_STATUS*`, which is what
-`GetFbInterpret` takes anyway, and let the cast disappear.
+Both branches of that function did it, and both had since long before anyone looked; it was copied
+into the second branch on 2026-09-06 (PR #99) because the first one already read that way. An x64
+Windows build — the one the packages ship — would have reported the wrong error, or read past the end
+of the vector. The fix was one word at each site: walk it as `ISC_STATUS*`, which is what
+`GetFbInterpret` takes anyway, and the cast disappeared.
 
 ### 1.2 Include what you use — MSVC's transitive includes are not a contract
 
@@ -344,8 +343,8 @@ description literal contained an em dash matched the set CI reported, exactly an
 passes on Windows and on macOS (UTF-8 by default), which is what kept it invisible.
 
 - Write ASCII in a msgid: `-` for `—`, `...` for `…`, `"` for `«»`. A msgid is a **key**;
-  typography belongs in the translation. Three msgids in `lang/ru/open_es.po` still break it
-  (2026-10-27): `grep -n '^msgid ".*—' lang/ru/open_es.po` lists them.
+  typography belongs in the translation. `.github/lint.sh` refuses a new one; `grep -n '^msgid ".*—'
+  lang/ru/open_es.po` lists none (2026-12-22).
 - Sweep with `LC_ALL=C grep -rn '_("[^"]*[^ -~]' --include=*.cpp --include=*.h backend frmserver frmclient`
   (the `LC_ALL` matters: without it `grep -P` refuses the byte class outright).
 - ⚠ **Comments are not affected and must not be swept.** One file carried 119 em dashes in prose
@@ -415,7 +414,8 @@ The right column waits for the images to move (ubuntu-24.04, macOS 15).
 
 ## 2. Platform status
 
-Measured from the CI job logs of 2026-08-03, not from recollection.
+Measured from the CI job logs of 2026-08-03, not from recollection. The figures are that day's; the jobs of
+today and what each proves are in [BUILD.md § Continuous integration](BUILD.md#continuous-integration).
 
 | Platform | Build | Suite | Notes |
 |---|---|---|---|
@@ -436,13 +436,13 @@ failed to exit, which is § 4.
 designer and the enterprise runtime run there, forms render, the app bundles carry their icon.
 That is why the port cost six small defects and not a rewrite — the ground had been walked before
 CI ever saw it. What the macOS job adds is not discovery but **retention**: it turns "builds on
-one machine, when someone remembers to try" into "builds on every commit, for everyone". The
-still-missing half is a GUI job — on any platform since the desktop front's harness went with it
-(2026-10-27) — so CI covers the build and the backend suite, and a human covers the screen.
+one machine, when someone remembers to try" into "builds on every commit, for everyone". The GUI
+suite went with the desktop front (2026-10-27); since 2026-11-12/13 the Linux and macOS jobs start
+the four desktop programs on a display, picture each and ask it to stop, so CI sees a program that
+does not come up or falls, and a human still judges what the screen shows.
 
 The engine — backend, compiler, interpreter, query engine, all four drivers — is cross-platform
-as of 2026-08-02, and as of 2026-08-03 so are the **applications**: `enterprise`, `designer`,
-`appserver` (named `daemon` until 2026-10-01), `launcher`, `coderunner` and `simple-plugin` link on Linux and
+as of 2026-08-02, and as of 2026-08-03 so are the **applications**: every program links on Linux, macOS and
 Windows in CI. Three
 toolchains, three standard libraries, two 64-bit models, two CPU architectures, one result.
 
@@ -478,9 +478,10 @@ What that claim does **not** cover, so nobody reads more into the table than it 
   GCC 11's libtsan reports a double lock of a destroyed mutex when a fiber locks a mutex on the
   calling thread's stack, which GCC 13 does not — so the job runs GCC 13 (ubuntu-24.04) rather
   than suppress a report in our own code.
-- **Nobody has run the product on Linux.** Building is not running: the `wxScreenDC` in §1.7 was
-  found by reading, and that class of fault — load order, resources, paths — only appears when
-  something actually starts.
+- ~~**Nobody has run the product on Linux.**~~ **Closed.** The demo server runs the nightly's web server and
+  its bases on a Linux machine ([tools/demo-server](../tools/demo-server/README.md)), and the Linux job starts the
+  desktop programs. Building was not running: load order, resources and paths only fail when something
+  actually starts — a base's ICU and the kit's libraries were found that way.
 
 ### What the crashes turned out to be
 

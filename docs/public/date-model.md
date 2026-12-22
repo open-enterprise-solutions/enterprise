@@ -51,17 +51,16 @@ drivers by parts, tests under three clocks.
   time, a stored form older than this model. Before 1970 the zone's standard distance is used, as wx did.
 - **Names.** `MonthName`, `MonthShortName`, `WeekDayName`, `WeekDayShortName`: in the thread's
   language, through the engine's dictionary ([translations.md](translations.md)).
-- **The bridge.** `typeConv::DateTimeToWxDateTime` / `WxDateTimeToDateTime` (`frmclient/win/typeconv.h`)
+- **The bridge.** `typeConv::DateTimeToWxDateTime` / `WxDateTimeToDateTime` (`deskgui/dateconv.h`)
   carry a reading to a `wxDateTime` and back by its local parts - for a window (a picker, a list that
   prints a time). The core does not know `wxDateTime`. The empty date and an invalid `wxDateTime` are each other's. The bridge cannot hold a
   skipped hour, which is why nothing of the value's goes over it.
 
 ## Stored forms
 
-A stored date is the count itself, under a version that says so: a data packet (version 2), a data
-dump's date form (chunk 3), a job's schedule blob (version 3); the AOT cache regenerates. Another
-version is refused, not guessed - the format is not frozen, and a base or a file an earlier engine
-wrote is made anew.
+A stored date is the count itself, in whatever carries it: a data packet, a data dump, a job's schedule.
+Each carrier says its format's version, and a version it does not read is refused, not guessed; the AOT
+cache regenerates.
 
 ## Time on the server
 

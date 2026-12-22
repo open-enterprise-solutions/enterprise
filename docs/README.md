@@ -36,5 +36,8 @@ submodule at `docs/private/`. It opens for members of the Open Enterprise Soluti
 git submodule update --init --checkout docs/private
 ```
 
+Its [README](private/README.md) lists every document there by subject and says how far to trust each: as it is, an
+arc with its state at the top, not built, or history.
+
 For everyone else the directory stays empty, and links into it from code and from the documents
 above will not open. Nothing in the build or the tests depends on it.
