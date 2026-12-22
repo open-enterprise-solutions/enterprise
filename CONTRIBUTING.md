@@ -85,7 +85,9 @@ contribute anything back.
 
 The short version is below. The whole of it — how a pull request is taken, the design rules a
 change is reviewed against, tests and CI — is [docs/development.md](docs/development.md); how
-the code itself is written is [docs/writing-code.md](docs/writing-code.md).
+the code itself is written is [docs/writing-code.md](docs/writing-code.md). Before you write
+something new, look at [docs/where-it-lives.md](docs/where-it-lives.md): what the engine already
+does, and where.
 
 **Branch from `develop`, pull-request into `develop`.** `master` carries release-tagged
 commits only.

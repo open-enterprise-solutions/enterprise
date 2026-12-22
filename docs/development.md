@@ -35,6 +35,28 @@ now can. "Another product does it this way" is not a reason, and a mechanism car
 its properties without the reading side, its options without the rule behind them — is declined
 whole: half of it is a second road the next change has to work around.
 
+**Something new begins with its shape.** Before the code of a new property, member, command, tool or
+metatype, write a line to each of these, in the issue or at the top of a draft request. We answer
+there, and the code is written once.
+
+1. *Whose is it?* The column's or one cell's, the document's or its view's, the object's or the
+   form's, the application's or the person's.
+2. *Who says it already?* Name where you looked; [where-it-lives.md](where-it-lives.md) is the map.
+3. *Is it kept, and where?* In the form, in the file, in the base, per person, or only while it is open.
+4. *What does "not set" mean?*
+5. *Is it one answer of a larger question?* If two more flags are easy to imagine beside it, it is a
+   choice with a name: "fit to one page wide" is one member of a print scale.
+6. *Who else must have it?* The value table, the tree's rows and the tabular section; the desktop
+   client and the browser; both kinds of register; a beginning has its end (`BegOfHour`, `EndOfHour`).
+7. *What is it called where it already has a name?* One word in the studio, in a script, over MCP and
+   on the wire.
+
+**One need, one request.** What occurred to you on the way is a request of its own: it can then be
+taken, or not, without holding the first.
+
+**Today's `develop`, twice:** merged before the first line and again before you send, with a look at
+`git log -15 develop -- <the files you touch>`. The place you are changing may have changed this week.
+
 **Your first pull request waits for CI.** GitHub holds workflows from first-time contributors
 until a maintainer approves the run. A pending check on a first request says nothing about the
 change.
@@ -107,7 +129,18 @@ platform's jobs. `.github/lint.sh` refuses a new include anywhere else, however 
 ## 3. Before you add anything: where does it already live?
 
 Most rejected changes were correct in what they did and wrong in where they put it. Before a new
-file, class, method, field or flag, go through these questions.
+file, class, method, field or flag, look at the map, [where-it-lives.md](where-it-lives.md), and go
+through these questions.
+
+**What does the studio do when a person does this by hand?** Look for the road by the act, not by the
+word: a search for the name you would give it finds nothing, because the engine gave it another.
+Reading a report from a file into an application needs new ids and forms bound to them, and that is
+what copy and paste already does.
+
+**Which is the first place that can answer?** Go down the list and stop at the first that knows: the
+value's type, the attribute or the column, the table or the tabular section, the metaobject, the door,
+the caller. Each step further is one more place that has to remember. A rule about a font belongs to
+the font, not to each place that draws one.
 
 **Does a neighbour already hold the place?** State of the interpreter already has a home; a
 cell already has a description; a column already has an accessor. Put the new thing there, in
@@ -137,6 +170,10 @@ separately. Overriders are many; callers are usually one or two, and they hold t
 before adding a field, a verb or a step. The number you need often already exists (a meta id, a
 row position, a key). The handle you need is often already held by someone; hold it too instead
 of building a lifetime around it.
+
+**What does your change make unnecessary?** A new general answer nearly always leaves something behind
+it: a special case, a guard, a second function, a conversion. Take it out in the same request and name
+it in the description. Nothing removed is worth one more look.
 
 ---
 
@@ -364,6 +401,8 @@ the day X lands; "a report needs X, because …" stays true.
 
 Changes written with an AI assistant follow the same rules and the same review. Its context is
 [CLAUDE.md](../CLAUDE.md), and [ai-context.md](ai-context.md) if it generates metadata or
-scripts. The MCP server inside the studio lets it build and run an application itself; see
+scripts. Give it [where-it-lives.md](where-it-lives.md) before its first edit: it writes a second
+road more readily than a person, because the first one is not in front of it. The MCP server inside
+the studio lets it build and run an application itself; see
 [CLAUDE.md](../CLAUDE.md#running-it--and-the-door-an-assistant-comes-in-through). Check what it
 claims by running it, and keep its attribution lines out of commits.

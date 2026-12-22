@@ -56,6 +56,7 @@ enterprise/
 │   ├── README.md             # map of the public documents
 │   ├── development.md        # HOW WE WORK — pull requests, commits, code and design rules, tests
 │   ├── writing-code.md       # HOW WE WRITE CODE — names, classes, holders, refusals, the diff
+│   ├── where-it-lives.md     # THE MAP OF DOORS — what the engine already does, and where; look before adding
 │   ├── ai-context.md         # READ FIRST if you are an AI generating metadata / scripts
 │   ├── ARCHITECTURE.md
 │   ├── BUILD.md

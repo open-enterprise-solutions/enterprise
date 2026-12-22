@@ -8,6 +8,7 @@ CI. Then **[writing-code.md](writing-code.md)**, how the code itself is written.
 |---|---|
 | [development.md](development.md) | How we work: pull requests, commits, code, design rules, tests, speed, documentation |
 | [writing-code.md](writing-code.md) | How we write code: names, classes, casts, holders, one copy of a fact, refusals, threads, the client/server wire, the diff |
+| [where-it-lives.md](where-it-lives.md) | What the engine already does, and where: look before you write something new |
 | [BUILD.md](BUILD.md) | Building on Windows, macOS and Linux, database drivers, CI |
 | [portability.md](portability.md) | The rules for code that must compile on MSVC, Clang and GCC, and what breaking them cost |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The system, directory by directory |

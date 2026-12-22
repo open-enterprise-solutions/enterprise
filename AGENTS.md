@@ -8,6 +8,9 @@ and the like). This file only points the way; the rules live where the people re
 - **The rules a change is reviewed against:** [docs/development.md](docs/development.md).
 - **How the code itself is written** — names, class layout, holders, refusals, the diff:
   [docs/writing-code.md](docs/writing-code.md). Read it before your first edit.
+- **Where it already lives:** [docs/where-it-lives.md](docs/where-it-lives.md), the map of the places
+  people build a second time. Look there before you add a function, a property or a class. Something new
+  begins with seven short answers, not with code ([development.md §1](docs/development.md)).
 - **What a script can check is checked:** run `bash .github/lint.sh origin/develop` before you push;
   CI runs the same script before any build.
 - **Authorship:** the person who asked for the change is its author. No `Co-Authored-By:`

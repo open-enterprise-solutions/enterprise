@@ -442,6 +442,10 @@ neighbour that already finds by name (`GetAvailableCtor`).
 passed", the default is decided once, in the body, and the test is `GetType() == TYPE_EMPTY` (an
 explicit `False` is "empty" too).
 
+**A field given nothing holds its type's empty value,** wherever the nothing came from: a script's
+`Undefined`, a `null` over MCP, an empty text. Not the first member of a list. Only a field of several
+types holds `Undefined` itself: that is its empty value.
+
 **A method does not parse a string of fields, directions or conditions.** Ordering, filtering and
 grouping are said in the query language; if it lacks something, the query language gets it.
 
@@ -598,7 +602,8 @@ type, a removed check is not a fix. In addition:
 
 **Throw by value, catch by `const&`,** derived types first. Rethrow with a bare `throw;`, build
 with the `X::Error(...)` helpers, derive from `ibBackendException`, never `throw new`. Never
-`catch (...)` to swallow: let it rise, or record it with its text.
+`catch (...)` to swallow: let it rise, or record it with its text. A `catch (...) { return false; }`
+around a form's event hid the module and the line of every error in it.
 
 **Turning a crash into `false` is half a fix.** Follow the `false` up to a person, and prefer the
 door throwing with words. An application that failed to load once opened silently empty because a
@@ -618,6 +623,13 @@ below it refuses (an empty or taken user name is refused by `ibUserInfo::Save`) 
 the right above it (the host asks `AccessRight` before a command). The door keeps only what neither
 does: a second copy of a check drifts from the first in its words and is forgotten in the next
 change.
+
+**Ask after the last one who may change the answer.** A handler may change the mode of a write, so
+what a posting meets is asked after `BeforeWrite`, once. Asked before it, the check is of something
+else, and it has to be repeated after.
+
+**Half a value is refused whole, and what was held stays.** A reader takes the complete shape or
+nothing. A binding read from a name alone kept its old path and took a kind nobody had named.
 
 **An assert, log line or dialog that fires on a working path is a messenger.** Do not remove it,
 narrow it or reword it; find who asks the wrong object the wrong question.
@@ -683,6 +695,12 @@ value (`ibVariantSerializable`). No client-side property lists, no per-kind subc
 **The server sends exactly what should be seen,** and each answer replaces the client object's
 properties wholesale. The server composes what the client shows (a title with its "modified"
 mark); a wire flag is added only when the client must act on it.
+
+**A "no" is written on the wire, as a "yes" is.** A field left out reads as "not said", and the client
+cannot tell the two apart.
+
+**A person is shown a title, a developer a name.** In a running application a type or an object is its
+picture and its title in the person's language; a class's name and `CatalogRef.Goods` are the studio's.
 
 **Data needed in one place travels in that place's packet,** trimmed on the server, not through a
 new door, schema or request per holder. A diff that shrinks is the sign of the right answer.
@@ -763,7 +781,18 @@ canonical text; "both produced a tree" is not a check.
 real path.
 
 **Run a fix's test without the fix** before accepting both, and check that the test does not
-switch off what it tests (triggers, the write door).
+switch off what it tests (triggers, the write door). Take out each new `if` in turn as well: a branch
+no test misses is often one that never runs, because the line above it already holds its case.
+
+**Go through the variants of what you touched,** not only the one from the report.
+
+| Touched | Try |
+|---|---|
+| A field of a query | a reference of one type and of several; a reference beside a date or a number; a tabular section's `Ref`, a key and nothing else; NULL |
+| The shape of a query | grouped and not; ordered by a field outside the grouping (SQLite forgives it, Firebird and PostgreSQL refuse); two sources joined; inside a nested query |
+| A column of a table | alone, in a group, in a group inside a group; the header and the footer |
+| A cell of a sheet | merged, in an area, in a row put together from several pieces |
+| A record | new; read and written again; written under another key; marked for deletion |
 
 **A test pins confirmed behaviour,** not a belief about it.
 
@@ -788,7 +817,12 @@ after. Each line is a deliberate refusal or a defect, and an exception the engin
 to fall back is a finding.
 
 **Every `m_property…` member of a metatype is serialised.** Compare
-`grep -o "m_property[A-Za-z]*"` over its header with its `ReadData` and `WriteData`.
+`grep -o "m_property[A-Za-z]*"` over its header with its `ReadData` and `WriteData`. So is
+every `m_event…`: a handler left out is lost at the first save.
+
+**What a person sets lives through save, copy and another application.** Set it in the studio, then
+save and reopen, copy and paste, read it from a file into another application, and run. What a module
+adds to an open form is the opposite case: it must not be saved with the form.
 
 **Red CI is fixed from its log.** Decide whether the test or the engine is wrong.
 
@@ -797,6 +831,15 @@ to fall back is a finding.
 ## 14. Finding a defect
 
 development.md §7 is the base. In addition:
+
+**A fix begins with the sentence that names its cause:** *X is wrong because Y, in Z, writes (reads,
+forgets) it.* If the sentence says *sometimes*, *again*, *less often* or *in this case too*, it is
+still the symptom, and so is a timer, a repeat or a comparison with a name. A studio slow at every
+click was once made to ask for its frame less often; the cause was that each row added copied the
+whole frame.
+
+**A fix is as wide as the defect.** No wider: what one system does wrong is changed on that system
+alone. No narrower: the other variants of the same thing are tried too (§13).
 
 **Cut a layer; do not confirm a guess.** When an observation fits several causes, the next step
 tells them apart. Never judge a result with two things changed at once, and after two unconfirmed
