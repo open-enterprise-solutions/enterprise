@@ -5357,16 +5357,16 @@ void ibDataViewCtrl::ScrollWindow(int dx, int dy, const wxRect* rect)
 {
 	m_underMouse = NULL;
 
-	// We must explicitly call wxWindow version to avoid infinite recursion as
-	// ibDataViewMainWindow::ScrollWindow() calls this method back.
+	// Every window of the table by the one road, ibWindow's, so the header moves with the rows. The rows' windows name
+	// it: ibDataViewMainWindow::ScrollWindow() calls this method back.
 
 	if (m_tableAreaWin)
-		m_tableAreaWin->wxWindow::ScrollWindow(dx, dy, rect);
+		m_tableAreaWin->ibWindow::ScrollWindow(dx, dy, rect);
 
 	if (m_tableFrozenRowAreaWin)
-		m_tableFrozenRowAreaWin->wxWindow::ScrollWindow(dx, 0, rect);
+		m_tableFrozenRowAreaWin->ibWindow::ScrollWindow(dx, 0, rect);
 	if (m_tableFrozenColAreaWin)
-		m_tableFrozenColAreaWin->wxWindow::ScrollWindow(0, dy, rect);
+		m_tableFrozenColAreaWin->ibWindow::ScrollWindow(0, dy, rect);
 
 	if (m_headerAreaWin)
 		m_headerAreaWin->ScrollWindow(dx, 0, rect);
@@ -9384,10 +9384,10 @@ void ibDataViewMainWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 {
 	wxPaintDC paint(this);
 
-	// ⭐ COMPOSITED, THE SYSTEM BUFFERS IT. Under a window drawn composited (WS_EX_COMPOSITED - a form's
-	// content is, ibVisualHostClient) the system paints the window into a buffer of its own and shows it
-	// whole; a buffer of ours under it was a second copy of every pixel, 36% of a paint (sampled
-	// 2026-12-21). Drawn straight, as wx draws a window it knows to be double buffered elsewhere.
+	// ⭐ COMPOSITED, THE SYSTEM BUFFERS IT. Under a window drawn composited (WS_EX_COMPOSITED) the system
+	// paints the window into a buffer of its own and shows it whole; a buffer of ours under it was a second
+	// copy of every pixel, 36% of a paint (sampled 2026-12-21). Drawn straight, as wx draws a window it
+	// knows to be double buffered elsewhere.
 	if (IsDoubleBuffered())
 	{
 		m_owner->DrawTableContent(paint, this);

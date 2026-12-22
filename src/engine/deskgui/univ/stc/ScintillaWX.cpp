@@ -362,7 +362,7 @@ bool ScintillaWX::HaveMouseCapture() {
 }
 
 
-// SEAM vs wx: the engine's ScrollWindow blits in the window's coordinates, not the client area's inside the border -
+// SEAM vs wx: the system's scroll moves the whole window, the frame and the scrollbars with it (ibWindow::ScrollWindow) -
 // the text is scrolled by a full redraw, as ibTextCtrl scrolls; double buffering makes it look the same
 void ScintillaWX::ScrollText(Sci::Line WXUNUSED(linesToMove)) {
     Redraw();

@@ -90,8 +90,8 @@ bool ibVListBox::Create(wxWindow *parent,
     // to use the theme's highlight instead of painting selection bg ourselves
     m_colBgSel = wxNullColour;
 
-    // SEAM vs wx: the rows scroll by a repaint - the engine's ScrollWindow blits in the window's coordinates, not the
-    // client area's inside the border (the code editor's text scrolls so too)
+    // SEAM vs wx: the rows scroll by a repaint - the system's scroll moves the whole window, the frame and the scrollbar
+    // with it (ibWindow::ScrollWindow; the code editor's text scrolls so too)
     EnablePhysicalScrolling(false);
 
     // flicker-free drawing requires this

@@ -601,19 +601,24 @@ void ibHeaderGenericCtrl::OnPaint(wxPaintEvent& WXUNUSED(event))
 	ibThemePaintDC dc(this);
 	ibRenderer* const renderer = ibThemeEngine::Get()->GetRenderer();
 
+	// Drawn in the columns' own coordinates, as the grid's labels are: the renderer closes the first column on its left
+	// (a button at 0), and a scroll moves the picture drawn - at the window's edge the line would travel with any column
+	// that stood there.
+	const wxPoint origin = dc.GetDeviceOrigin();
+	dc.SetDeviceOrigin(origin.x + m_scrollOffset, origin.y);
+
 	std::vector<ibHeaderButton> cells;
 	BuildHeaderButtons(cells, h);
 
 	bool firstDrawn = true;
 	for (const ibHeaderButton& cell : cells)
 	{
-		wxRect rect = cell.rect;
-		rect.x += m_scrollOffset;
+		const wxRect& rect = cell.rect;
 
 		// Off screen either way — nothing to draw. (Not a `break`: with groups the
 		// cells are not handed out in left-to-right order, so a cell past the right
 		// edge says nothing about the ones after it.)
-		if (rect.GetRight() < 0 || rect.x > w)
+		if (rect.GetRight() + m_scrollOffset < 0 || rect.x + m_scrollOffset > w)
 			continue;
 
 		wxHeaderSortIconType sortArrow = wxHDR_SORT_ICON_NONE;
@@ -656,13 +661,14 @@ void ibHeaderGenericCtrl::OnPaint(wxPaintEvent& WXUNUSED(event))
 		renderer->DrawHeaderButton(this, dc, rect, state, sortArrow, &params);
 	}
 
-	const int xend = GetHeaderButtonsEnd(cells) + m_scrollOffset;
-	if (xend < w)
+	const int xend = GetHeaderButtonsEnd(cells);
+	const int right = w - m_scrollOffset;
+	if (xend < right)
 	{
 		int state = wxCONTROL_DIRTY;
 		if (!IsEnabled())
 			state |= wxCONTROL_DISABLED;
-		renderer->DrawHeaderButton(this, dc, wxRect(xend, 0, w - xend, h), state);
+		renderer->DrawHeaderButton(this, dc, wxRect(xend, 0, right - xend, h), state);
 	}
 }
 

@@ -1327,15 +1327,24 @@ int ibWindow::GetScrollRange(int orient) const
 #endif // wxUSE_SCROLLBAR
 }
 
-// SEAM vs univ: SCROLLED BY A REPAINT, on every port. The canon moved the pixels that stay through a client DC
-// (ScrollNoRefresh) and repainted what they uncovered - a DC Cocoa and GTK3 under Wayland do not draw through, and the
-// buffered paint here met stale rows behind it on MSW too (the text control and the list box scrolled by a repaint
-// already). Not the native scroll: it moves the whole window, the border and the scrollbars with it (wxGTK ignores the
-// rectangle). The paint is buffered (ibThemePaintDC)
+// SEAM vs univ: SCROLLED BY THE SYSTEM where the window is all client area - no frame, no scrollbars of its own: the
+// picture moves at once, the children with it, and the strip uncovered is painted. A table's rows, header and footer
+// are such windows, and so land on the screen together; repainted, each came when its turn to paint did, and the header
+// trailed the rows.
+// Any other window is repainted: the system moves the whole of it, the frame and the scrollbars with it (wxGTK ignores the
+// rectangle). The canon moved the pixels that stay through a client DC (ScrollNoRefresh) - one Cocoa and GTK3 under
+// Wayland do not draw through, and the buffered paint here met stale rows behind it on MSW too. The paint is buffered
+// (ibThemePaintDC)
 void ibWindow::ScrollWindow(int dx, int dy, const wxRect *rect)
 {
     if ( !dx && !dy )
         return;
+
+    if ( rect == nullptr && GetClientRect() == wxRect(GetSize()) )
+    {
+        wxWindow::ScrollWindow(dx, dy);
+        return;
+    }
 
     Refresh(true /* erase bkgnd */, rect);
 
