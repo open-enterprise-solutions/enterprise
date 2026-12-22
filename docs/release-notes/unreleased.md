@@ -1599,6 +1599,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **MCP: `form_set` of `ChoiceParameterLinks` refuses a row the designer's dialog would not offer**, and names the
   parameters it would.
 
+- **`Events.<Name>` gives back a function written into it.** It answered Undefined, though the handler ran:
+  only a procedure's name was looked at.
 - **`ThisForm.<attribute> = value` writes into the attribute.** It overwrote the attribute's own entry,
   and the attribute kept its old value.
 - **A form's attribute is its member through the dot when the form has a module.** `ThisForm.Debt` in the form's

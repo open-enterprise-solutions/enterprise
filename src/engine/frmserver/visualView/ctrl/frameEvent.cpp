@@ -150,9 +150,8 @@ bool ibValueFrame::ibValueEventContainer::GetPropVal(const long lPropNum, ibValu
 	ibEvent* event = m_controlEvent->GetEvent(lPropNum);
 	if (event == nullptr) return false;
 
-	const ibString eventValue = event->GetValue().GetString();
-	if (eventValue.IsEmpty()) return true;
-	//pvarPropVal = new ibValueEvent(eventValue);
+	// Undefined while nothing is set — asked of what the event fires through, a name or a function written in place.
+	if (event->GetDispatcher() == nullptr) return true;
 	return event->GetDataValue(pvarPropVal);
 }
 

@@ -471,6 +471,48 @@ TEST(FormField, ASwitchedViewKeepsASameNamedHandler_TheLiveRoad)
 	EXPECT_EQ(AsFunction(held), AsFunction(lambda));
 }
 
+// AS A SCRIPT READS IT, Controls.<Name>.Events.<Event>: Undefined while nothing is set, the function written in place, the
+// Event of a name.
+TEST(FormField, AnEventReadsBackWhatWasWrittenIntoIt)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	FieldUnderTest field;
+	ASSERT_TRUE(field.IsOk());
+
+	ibValue events;
+	ASSERT_TRUE(field.m_frame->GetPropVal(field.m_frame->FindProp(ibString(ibT("Events"))), events));
+	ibValue* const container = events.GetRef();
+	ASSERT_NE(container, nullptr);
+	const long clearing = container->FindProp(ibString(ibT("Clearing")));
+	ASSERT_NE(clearing, ibNOT_FOUND);
+
+	ibValue unset;
+	ASSERT_TRUE(container->GetPropVal(clearing, unset));
+	EXPECT_TRUE(unset.IsEmpty());
+
+	ibCompileCode cc(ibT("test"), ibT("memory"), false);
+	ASSERT_TRUE(cc.Compile(ibT("var f public; f = Function(x) Return x EndFunction;")));
+	const auto pu = std::make_shared<ibProcUnit>();
+	pu->Execute(cc.m_cByteCode);
+	ibValue lambda;
+	ASSERT_TRUE(pu->GetPropVal(ibT("f"), lambda));
+	ASSERT_NE(AsFunction(lambda), nullptr);
+
+	ASSERT_TRUE(container->SetPropVal(clearing, lambda));
+	ibValue written;
+	ASSERT_TRUE(container->GetPropVal(clearing, written));
+	EXPECT_EQ(AsFunction(written), AsFunction(lambda));
+
+	field.SetHandler(ibT("Clearing"), ibT("FieldClearing"));   // a name takes the function's place
+	ibValue named;
+	ASSERT_TRUE(container->GetPropVal(clearing, named));
+	EXPECT_EQ(AsFunction(named), nullptr);
+	EXPECT_TRUE(named.GetString() == ibString(ibT("FieldClearing")));
+}
+
 //*************************************************************************************************
 //*                                     On a form                                                 *
 //*************************************************************************************************
