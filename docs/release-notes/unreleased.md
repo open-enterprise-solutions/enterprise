@@ -1645,6 +1645,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   designer's pane lists them in Index and Search and shows what one offers, `syntax_search` answers with
   `types`, and `syntax_get` takes such a name. One that has an article still shows the article.
 
+- **The syntax helper describes the form.** `ThisForm`, its `Controls`, `Attributes`, `Commands` and `Events`, and the
+  values a control's properties take (`Representation`, `TitleLocation`, `WindowStretch` and seven more) had no article,
+  though the controls' articles led to them. In Ukrainian the spreadsheet's areas, borders, drawings and page settings
+  are described now as well.
+
 - **The syntax helper finds a function by its job.** "replace substring" found nothing and "split string" did
   not find `StrSplit`: a word said only inside a name, `StrReplace`, was not indexed, and an entry had to carry
   every word asked. The words a name is made of are indexed now, and when no entry has all the words, those with
