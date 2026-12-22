@@ -27,8 +27,8 @@ ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDoc
 	ibStandardCommandSet documentActions(this);
 	documentActions.AddAction(ibT("PostAndClose"), _("Post and close"), g_picPostCLSID, true, eDefActionAndClose).SetDefault(true);
 	// A write as the document stands (WriteObject's default): posted - posted again, not posted - written. A correction of
-	// register records is never posted, and its movements typed by hand go with the write; the catalog's word, in 1C's
-	// place between the two posts.
+	// register records is never posted, and its movements typed by hand go with the write; the catalog's word,
+	// between the two posts.
 	documentActions.AddAction(ibT("Save"), _("Save"), g_picSaveCLSID, true, eSave);
 	documentActions.AddAction(ibT("Post"), _("Post"), g_picPostCLSID, true, ePost);
 	documentActions.AddAction(ibT("ClearPosting"), _("Clear posting"), g_picSaveCLSID, true, eClearPosting);

@@ -191,7 +191,7 @@ TEST(InputMask, DeleteOverASeparatorEmptiesThePositionAfterIt)
 
 // ------------------------------- a number -----------------------------------
 
-// Max, 2026-11-23: "make the input of a number as in 1C" — typed as a number is, its text the number's own: no
+// Max, 2026-11-23: a number under a mask is typed as a number is, its text the number's own: no
 // positions in front of it to show as blanks.
 TEST(InputMask, ANumberIsTypedAsANumber)
 {

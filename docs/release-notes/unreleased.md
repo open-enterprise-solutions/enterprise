@@ -625,7 +625,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   does above them: the joins, the grouping and the totals. They are now one statement where the register's totals
   are kept (not over ODBC). Each movement opens at the balance the one before it closed at, and a key that carried a
   balance in and did not move is one row at the beginning of the interval, as before. An accounting register whose
-  chart keeps a subconto by turnovers only still reads the balance and turnovers in memory.
+  chart keeps an account dimension by turnovers only still reads the balance and turnovers in memory.
 - **Totals over several levels add up in the database on every engine.** `TOTALS … BY Group, Product` read every
   row into memory on Firebird, which has no `ROLLUP`, and wherever the query was ordered by a figure. One `GROUP BY`
   over the levels' fields now returns the bottom groups, and the groups above and the grand total add up from them,

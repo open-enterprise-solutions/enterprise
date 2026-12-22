@@ -42,7 +42,7 @@ enum class ibSettingsCategory : int;
 // adds the editors only a composition has — the output STRUCTURE, the resources, the
 // parameters — and the list's window keeps its own query, and its own flat grouping.
 //
-// ⭐ THE LAYOUT IS THE REFERENCE ONE (Max, 2026-08-19 — a DCS screenshot):
+// ⭐ THE LAYOUT (Max, 2026-08-19):
 //
 //   ┌──────────┬───────────────────────────────────────┐
 //   │ Variants │  toolbar                              │

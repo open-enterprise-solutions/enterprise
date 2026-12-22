@@ -2531,7 +2531,7 @@ void ibDialogComposerSettings::BuildAround()
 //  Pages
 // ---------------------------------------------------------------------------
 
-// THE OUTPUT PAGE, laid out the way the decisions nest (Max, 2026-08-19, from a DCS screenshot):
+// THE OUTPUT PAGE, laid out the way the decisions nest (Max, 2026-08-19):
 //
 //   ┌──────────┬───────────────────────────────────────┐
 //   │ Variants │  toolbar + the OUTPUT STRUCTURE        │

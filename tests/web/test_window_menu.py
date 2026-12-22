@@ -68,16 +68,16 @@ class WindowMenu(PageTest):
 
     def test_new_with_one_template_makes_it_at_once(self):
         self.start({'tabs': [tab()], 'templates': [{'Title': 'Text', 'Extension': 'txt'},
-                                                   {'Title': 'Data tool', 'Extension': 'epf', 'OnlyOpen': True}]})
+                                                   {'Title': 'Data tool', 'Extension': 'otl', 'OnlyOpen': True}]})
         self.menu_item('File', 'New').click()
         self.assertEqual([call.get('Extension') for call in self.called('open')], ['txt'])
 
     def test_new_asks_which_of_several_templates(self):
         page = self.start({'tabs': [tab()], 'templates': [{'Title': 'Text', 'Extension': 'txt'},
-                                                          {'Title': 'Spreadsheet', 'Extension': 'mxl'}]})
+                                                          {'Title': 'Spreadsheet', 'Extension': 'oxl'}]})
         self.menu_item('File', 'New').click()
         page.locator('.choice-list button', has_text='Spreadsheet').click()
-        self.assertEqual([call.get('Extension') for call in self.called('open')], ['mxl'])
+        self.assertEqual([call.get('Extension') for call in self.called('open')], ['oxl'])
 
     def test_new_and_open_are_off_with_no_templates(self):
         self.start({'tabs': [tab()]})

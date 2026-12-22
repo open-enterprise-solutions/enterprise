@@ -3175,7 +3175,7 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::WriteRecordSet()
 		// flattened into a bare false that the recorder above can only report as "failed to post":
 		// the whole point of this pass is that the user learns WHICH register refused and WHY.
 		// The write scope's dtor rolls back the unmatched Begin, so leaving through a throw is safe.
-		// ⭐ THE SET KEEPS ITS LINES (Max, 2026-12-16, checked in 1C): what went to the base stays on the form - cleared,
+		// ⭐ THE SET KEEPS ITS LINES (Max, 2026-12-16): what went to the base stays on the form - cleared,
 		// the table went blank on every write. A posting starts its handler from an empty set (DeleteRecordSet(writeMode)).
 		if (!record->WriteRecordSet(/*replace*/ true, /*clearTable*/ false))
 			ibBackendException::Error(_("Failed to write the movements of register '%s'"),
@@ -3318,7 +3318,7 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetValueBySourceHop
 	const auto it = m_records.find(ibAppMetaId(hop.m_id));
 	if (it == m_records.end())
 		return false;
-	// ⭐ A SET ON A FORM IS READ WHEN THE FORM OPENS, BY ITS FILTER - THE RECORDER (Max, 2026-12-16, as in 1C): a table
+	// ⭐ A SET ON A FORM IS READ WHEN THE FORM OPENS, BY ITS FILTER - THE RECORDER (Max, 2026-12-16): a table
 	// takes its model by this hop once, when it is built, so the first ask is the form's opening. A stored document's
 	// set nobody has read, written or changed; a script reads its own (Read), this is the form's road only.
 	ibValueRecordSetObject* record = it->second;
