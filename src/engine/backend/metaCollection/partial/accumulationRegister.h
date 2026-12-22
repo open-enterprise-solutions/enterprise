@@ -221,15 +221,16 @@ public:
 	// signed SUM over the movement table, built as L2 IR). The balance / turnover
 	// companion queryables (friends) call these through m_reg; each returns a RAM table
 	// the L3 door reads. Mirrors the information register's ComputeSlice. Period bound:
-	// balance = as-of "<="; turnover = [begin, end].
-	ibQueryRamTable ComputeBalance(const ibValue& cPeriod, const ibQueryPredicatePtr& cFilter) const;
+	// balance = as-of "<="; turnover = [begin, end]. `cRead` — the dimensions a row is kept apart by.
+	ibQueryRamTable ComputeBalance(const ibValue& cPeriod, const ibQueryPredicatePtr& cFilter,
+	                               const ibQueryReadColumns& cRead = ibQueryReadColumns()) const;
 	// ⭐ THE PERIODICITY IS THE GROUPING KEY OF THE FOLD, not a filter applied after it. The fold
 	// says what a row is: the whole interval, the register's own period, a calendar unit, or a
 	// movement's own identity. Any calendar unit is legitimate here because this can read the
 	// MOVEMENTS, which carry the real instant — the stored-totals floor limits the view's
 	// projections, not this.
 	ibQueryRamTable ComputeTurnover(const ibValue& cBegin, const ibValue& cEnd, const ibQueryPredicatePtr& cFilter,
-	                                const ibRegFold& cFold = ibRegFold()) const;
+	                                const ibRegFold& cFold = ibRegFold(), const ibQueryReadColumns& cRead = ibQueryReadColumns()) const;
 
 	// Balance AND turnover, per period at `unit` granularity: opening / receipt / expense /
 	// turnover / closing per resource. Built from TWO server-side aggregates — the balance as it
@@ -237,7 +238,8 @@ public:
 	// forward in memory, because each period's opening balance is the previous period's closing.
 	// That running step is inherently sequential, but it walks PERIODS (tens), not movements.
 	ibQueryRamTable ComputeBalanceAndTurnover(const ibValue& cBegin, const ibValue& cEnd,
-	                                          const ibRegFold& cFold, const ibQueryPredicatePtr& cFilter) const;
+	                                          const ibRegFold& cFold, const ibQueryPredicatePtr& cFilter,
+	                                          const ibQueryReadColumns& cRead = ibQueryReadColumns()) const;
 
 	///////////////////////////////////////////////////////////////////
 	//  Materialised read surface — the totals bundle and the views over it
@@ -509,6 +511,33 @@ private:
 // Which one is in use is invisible upstream: the same columns, the same rows, the same numbers.
 // ============================================================================
 
+// A FOLDED TABLE IS FILTERED BY ITS DIMENSIONS, never by a resource — the rule of all three tables below:
+// the resource is what the table folded, and a condition over a fold belongs to the RESULT, not to an
+// argument of the source. Offered as the query sees them — each dimension's query face.
+//
+// ⭐⭐ …AND KEPT APART BY THE ONES THE QUERY READS (`read`). A dimension it does not name splits no balance: `Balance(…)`
+// read for the item alone is one row per item, whatever warehouses it lies in (#848). The key of a reading, its
+// columns, its fold in memory and its GROUP BY on the server all ask here.
+inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterDimensionColumns(const ibValueMetaObjectAccumulationRegister* reg,
+	const ibQueryReadColumns& read = ibQueryReadColumns())
+{
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> out;
+	if (reg == nullptr)
+		return out;
+	for (const ibValueMetaObjectAttributeBase* dimension : reg->GetDimensionArrayObject())
+		if (dimension != nullptr && read.Reads(dimension->GetName()))
+			out.push_back(dimension->GetQueryColumn());
+	return out;
+}
+
+// What of `read` a reading of this register can stand on. Its reader's restriction goes inside the fold when the rows
+// can be selected by all it names; one naming a figure, or a field of the movement, is laid over the finished rows — and
+// they keep every column for it.
+inline ibQueryReadColumns ibRegisterReadColumns(const ibValueMetaObjectAccumulationRegister* reg, const ibQueryReadColumns& read)
+{
+	return ibRegConditionOnlyNames(read.m_restriction, ibRegSelectsByDimensions(reg)) ? read : ibQueryReadColumns();
+}
+
 // ⭐⭐ ONE TOTALS COMPANION, THREE READINGS.
 //
 // Balance, Turnovers and BalanceAndTurnovers are not three kinds of table. They are one virtual table
@@ -522,8 +551,9 @@ class BACKEND_API ibAccumulationTotalsQueryable : public ibComputedRegisterQuery
 public:
 	using ibViewShape = ibValueMetaObjectAccumulationRegister::ibViewShape;
 
-	ibAccumulationTotalsQueryable(const ibValueMetaObjectAccumulationRegister* reg, ibViewShape shape)
-		: ibComputedRegisterQueryable(reg), m_shape(shape) {}
+	// `read` — what the query reads of the table, and so what its rows are kept apart by; everything when nobody said.
+	ibAccumulationTotalsQueryable(const ibValueMetaObjectAccumulationRegister* reg, ibViewShape shape, const ibQueryReadColumns& read)
+		: ibComputedRegisterQueryable(reg), m_shape(shape), m_read(ibRegisterReadColumns(reg, read)) {}
 
 	// ⚠ THE OUTPUT SHAPE, NOT THE READ SOURCE — and the two are genuinely different. A balance is
 	// FOLDED OUT OF the turnovers surface, so it reads one view and publishes another; that is why
@@ -574,6 +604,9 @@ public:
 		return KeyColumns(ibRegFold());   // a balance is one moment: no period, no movement identity
 	}
 
+	// Each reading takes the restriction into its condition as it is made (m_filter), so its rows are the allowed ones.
+	virtual bool IsRestricted() const override { return m_read.m_restriction != nullptr; }
+
 protected:
 
 	// ⭐⭐ THE PERIODICITY DECIDES WHAT A ROW IS — a ladder, and the key climbs it with the reading
@@ -610,8 +643,8 @@ protected:
 				cols.push_back(m_reg->GetRegisterLineNumber()->GetQueryColumn());
 		}
 
-		for (const ibValueMetaObjectAttributeBase* dimension : m_reg->GetDimensionArrayObject())
-			cols.push_back(dimension->GetQueryColumn());
+		for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : ibRegisterDimensionColumns(m_reg, m_read))
+			cols.push_back(dimension);
 
 		return cols;
 	}
@@ -619,15 +652,18 @@ protected:
 public:
 
 protected:
-	ibViewShape m_shape;
+	ibViewShape        m_shape;
+	ibQueryReadColumns m_read;
 };
 
 // balance — resource balances as of a date.
 class BACKEND_API ibBalanceQueryable : public ibAccumulationTotalsQueryable {
 public:
 	ibBalanceQueryable(const ibValueMetaObjectAccumulationRegister* reg,
-	                   const ibValue& period = ibValue(), const ibQueryPredicatePtr& filter = nullptr)
-		: ibAccumulationTotalsQueryable(reg, ibViewShape::Balance), m_period(period), m_filter(filter) {}
+	                   const ibValue& period = ibValue(), const ibQueryPredicatePtr& filter = nullptr,
+	                   const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAccumulationTotalsQueryable(reg, ibViewShape::Balance, read),
+		  m_period(period), m_filter(ibRegBothConditions(filter, m_read.m_restriction)) {}
 
 	virtual bool CanReadOnServer() const override { return m_reg->HasMaterializedViews(); }
 	virtual ibQueryRelPtr GetSourceRelation(const ibString& alias) const override;
@@ -661,9 +697,10 @@ public:
 	ibTurnoverQueryable(const ibValueMetaObjectAccumulationRegister* reg,
 	                    const ibValue& begin = ibValue(), const ibValue& end = ibValue(),
 	                    const ibQueryPredicatePtr& filter = nullptr,
-	                    const ibRegFold& fold = ibRegFold())
-		: ibAccumulationTotalsQueryable(reg, ibViewShape::Turnovers),
-		  m_begin(begin), m_end(end), m_filter(filter), m_fold(fold) {}
+	                    const ibRegFold& fold = ibRegFold(),
+	                    const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAccumulationTotalsQueryable(reg, ibViewShape::Turnovers, read),
+		  m_begin(begin), m_end(end), m_filter(ibRegBothConditions(filter, m_read.m_restriction)), m_fold(fold) {}
 
 	// WHICH ROAD — beside the neighbour's, because the two answer the same question and this is the
 	// SHORTER answer: a turnover looks at no row outside its own period, so a periodicity costs it a
@@ -714,9 +751,10 @@ public:
 	ibBalanceAndTurnoverQueryable(const ibValueMetaObjectAccumulationRegister* reg,
 	                              const ibValue& begin = ibValue(), const ibValue& end = ibValue(),
 	                              const ibRegFold& fold = ibRegFold(),
-	                              const ibQueryPredicatePtr& filter = nullptr)
-		: ibAccumulationTotalsQueryable(reg, ibViewShape::BalanceAndTurnovers),
-		  m_begin(begin), m_end(end), m_fold(fold), m_filter(filter) {}
+	                              const ibQueryPredicatePtr& filter = nullptr,
+	                              const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAccumulationTotalsQueryable(reg, ibViewShape::BalanceAndTurnovers, read),
+		  m_begin(begin), m_end(end), m_fold(fold), m_filter(ibRegBothConditions(filter, m_read.m_restriction)) {}
 
 	// The server path answers the UNPERIODISED question — one row per key, opening / turnover /
 	// closing over the whole interval — in a single grouped pass.
@@ -760,11 +798,13 @@ private:
 // name, below), by the reading's own list (its NavigationSource) and by the RAM table a live reading seeds
 // (SeedRamTableFromView). Three copies of it were three answers to "which columns has this table".
 inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterViewColumns(const ibValueMetaObjectAccumulationRegister* reg,
-	const std::shared_ptr<const ibBackendQueryable>& view, const ibRegFold& fold = ibRegFold())
+	const std::shared_ptr<const ibBackendQueryable>& view, const ibRegFold& fold = ibRegFold(),
+	const ibQueryReadColumns& read = ibQueryReadColumns())
 {
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> out;
 	if (view == nullptr)
 		return out;
+	const std::function<bool(const std::shared_ptr<const ibBackendQueryColumn>&)> isDimension = ibRegSelectsByDimensions(reg);
 
 	// ⭐⭐ WHAT THE VIEW PUBLISHES IS WHAT IS SHOWN — the accounting register's rule (ShapeColumns),
 	// arrived at there on 2026-09-16 and now here.
@@ -779,7 +819,8 @@ inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterViewCo
 	// with the attribute, you get a set of virtual tables"). The id still matches the attribute's, so a read
 	// reaches the column exactly as on the movements table.
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : view->GetQueryColumns())
-		if (col != nullptr && ibRegisterFoldOffersColumn(reg, *col, fold))
+		if (col != nullptr && ibRegisterFoldOffersColumn(reg, *col, fold)
+		    && (!isDimension(col) || read.Reads(col->GetName())))   // the rows are not kept apart by it: ibRegisterDimensionColumns
 			out.push_back(col);
 	return out;
 }
@@ -789,20 +830,6 @@ inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterViewCo
 {
 	return reg != nullptr ? ibRegisterViewColumns(reg, reg->GetViewQueryable(viewName, shape), fold)
 	                      : std::vector<std::shared_ptr<const ibBackendQueryColumn>>();
-}
-
-// A FOLDED TABLE IS FILTERED BY ITS DIMENSIONS, never by a resource — the rule of all three tables below:
-// the resource is what the table folded, and a condition over a fold belongs to the RESULT, not to an
-// argument of the source. Offered as the query sees them — each dimension's query face.
-inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterDimensionColumns(const ibValueMetaObjectAccumulationRegister* reg)
-{
-	std::vector<std::shared_ptr<const ibBackendQueryColumn>> out;
-	if (reg == nullptr)
-		return out;
-	for (const ibValueMetaObjectAttributeBase* dimension : reg->GetDimensionArrayObject())
-		if (dimension != nullptr)
-			out.push_back(dimension->GetQueryColumn());
-	return out;
 }
 
 // ⭐⭐ THE ARGUMENTS HAVE NAMES, AND THE NAMES ARE THESE.
@@ -897,7 +924,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceDescripto
 }
 
 inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceDescriptor::CreateQueryable(ibValue** paParams, long lSizeArray,
-	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& /*read*/)
+	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& read)
 {
 	const ibValue period = ibRegArg(paParams, lSizeArray, ibRegBalanceArg::Period);
 	// The runtime value becomes the condition right here, at the door — everything below sees a predicate.
@@ -906,7 +933,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceDescripto
 		ibRegFilterPredicate(m_reg, ibRegArg(paParams, lSizeArray, ibRegBalanceArg::Filter)),
 		ibRegConsumedCondition(conditions, ibRegBalanceArg::Filter));
 	// This call's own reading — its period and its condition are what it is; the asker holds it (queryableFactory.h).
-	return std::make_shared<ibBalanceQueryable>(m_reg, period, filter);
+	return std::make_shared<ibBalanceQueryable>(m_reg, period, filter, read);
 }
 
 inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibAccumRegisterBalanceDescriptor::GetQueryColumns(const std::vector<ibValue>& /*args*/) const
@@ -965,7 +992,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterTurnoverDescript
 }
 
 inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterTurnoverDescriptor::CreateQueryable(ibValue** paParams, long lSizeArray,
-	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& /*read*/)
+	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& read)
 {
 	const ibValue begin  = ibRegArg(paParams, lSizeArray, ibRegTurnoverArg::Begin);
 	const ibValue end    = ibRegArg(paParams, lSizeArray, ibRegTurnoverArg::End);
@@ -987,7 +1014,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterTurnoverDescript
 	// so an hour is as answerable as a month.
 	const ibRegFold fold = ibReadRegisterFold(period);
 
-	return std::make_shared<ibTurnoverQueryable>(m_reg, begin, end, filter, fold);
+	return std::make_shared<ibTurnoverQueryable>(m_reg, begin, end, filter, fold, read);
 }
 
 // THE PERIODICITY IS THE THIRD ARGUMENT — (begin, end, periodicity, condition). Read as the word the
@@ -1053,7 +1080,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceAndTurnov
 }
 
 inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceAndTurnoverDescriptor::CreateQueryable(ibValue** paParams, long lSizeArray,
-	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& /*read*/)
+	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& read)
 {
 	// Periodicity is the READ granularity and rides here rather than on the metaobject — one register
 	// serves monthly, weekly and quarterly readings of the same data with no schema change.
@@ -1081,7 +1108,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceAndTurnov
 	// over the whole interval", which is a different computation, not a default granularity.
 	const ibRegFold fold = ibReadRegisterFold(period);
 
-	return std::make_shared<ibBalanceAndTurnoverQueryable>(m_reg, begin, end, fold, filter);
+	return std::make_shared<ibBalanceAndTurnoverQueryable>(m_reg, begin, end, fold, filter, read);
 }
 
 inline std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibAccumRegisterBalanceAndTurnoverDescriptor::GetQueryColumns(const std::vector<ibValue>& args) const

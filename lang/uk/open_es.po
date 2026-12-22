@@ -4817,11 +4817,6 @@ msgstr "умова на рахунок приймає порівняння за 
 msgid "the account condition may only name the account - put anything else in Condition"
 msgstr "в умові на рахунок можна вказувати лише рахунок - усе інше вкажіть у Condition"
 
-#: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:822
-#: src/engine/backend/query/provider/database/registerQueryLowering.h:1274
-msgid "a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"
-msgstr "умова читання не може містити напівз'єднання - запишіть його як IN (SELECT ...)"
-
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:859
 #: src/engine/backend/query/provider/database/registerQueryLowering.h:1305
 msgid "a reading's condition tests a field, not a computed value"

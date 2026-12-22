@@ -43,9 +43,9 @@
 // movement's own identity only where a row is a movement. That is ibRegisterViewColumns — the very list the
 // descriptor and the reading give, so what the catalogue offers and what the read returns cannot drift.
 static void SeedRamTableFromView(ibQueryRamTable& table, const std::shared_ptr<const ibBackendQueryable>& view,
-                                 const ibValueMetaObjectAccumulationRegister* reg, const ibRegFold& fold)
+                                 const ibValueMetaObjectAccumulationRegister* reg, const ibRegFold& fold, const ibQueryReadColumns& read)
 {
-	for (const std::shared_ptr<const ibBackendQueryColumn>& col : ibRegisterViewColumns(reg, view, fold))
+	for (const std::shared_ptr<const ibBackendQueryColumn>& col : ibRegisterViewColumns(reg, view, fold, read))
 		table.AddColumn(col->GetColumnId(), col->GetName(), col->GetTypeDesc());
 }
 
@@ -83,7 +83,8 @@ static void RestrictToStoredArm(ibDataQueryBuilder& b,
 // This used to recompute them from the movements: a signed CASE per resource, a HAVING, GROUP BY over
 // physical fields. None of that belonged here. GENERATING the totals is the materialisation's phase
 // (L2-2 renders the bundle, L3-4 maintains it through the trigger); everything at this level READS.
-ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibValue& cPeriod, const ibQueryPredicatePtr& cFilter) const
+ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibValue& cPeriod, const ibQueryPredicatePtr& cFilter,
+                                                                      const ibQueryReadColumns& cRead) const
 {
 	ibQueryRamTable retTable;
 	if (GetRegisterType() != ibRegisterType::eBalances)
@@ -93,7 +94,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibVa
 	// is the whole of what a balance is.
 	const std::shared_ptr<const ibBackendQueryable> source = GetViewQueryable(GetTurnoverViewName(), ibViewShape::Turnovers);
 	SeedRamTableFromView(retTable, GetViewQueryable(GetBalanceViewName(), ibViewShape::Balance),
-	                     this, ibRegFold());
+	                     this, ibRegFold(), cRead);
 	if (source == nullptr)
 		return retTable;
 
@@ -113,9 +114,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibVa
 		b.Where(condition);
 
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols;
-	for (const auto dimension : GetDimensionArrayObject())
-		if (std::shared_ptr<const ibBackendQueryColumn> onView = dimension != nullptr
-				? source->ResolveColumnByName(dimension->GetName()) : nullptr) {
+	for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : ibRegisterDimensionColumns(this, cRead))
+		if (std::shared_ptr<const ibBackendQueryColumn> onView = source->ResolveColumnByName(dimension->GetName())) {
 			keyCols.push_back(onView);
 			b.GroupBy(onView);
 		}
@@ -183,17 +183,17 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibVa
 
 ibQueryRamTable ibBalanceQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
-	return m_reg->ComputeBalance(m_period, m_filter);
+	return m_reg->ComputeBalance(m_period, m_filter, m_read);
 }
 
 ibQueryRamTable ibTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
-	return m_reg->ComputeTurnover(m_begin, m_end, m_filter, m_fold);
+	return m_reg->ComputeTurnover(m_begin, m_end, m_filter, m_fold, m_read);
 }
 
 ibQueryRamTable ibBalanceAndTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
-	return m_reg->ComputeBalanceAndTurnover(m_begin, m_end, m_fold, m_filter);
+	return m_reg->ComputeBalanceAndTurnover(m_begin, m_end, m_fold, m_filter, m_read);
 }
 
 // WHICH ROAD for a turnover — and A PERIOD IS NOT A REASON TO LEAVE THE SERVER, which it was until
@@ -265,7 +265,7 @@ bool ibBalanceAndTurnoverQueryable::CanReadOnServer() const
 // that surface's shop window, and a view is an ordinary named relation — so this asks the door for
 // it exactly as any query would, and the only thing left here is WHICH rows and HOW they fold.
 ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeTurnover(const ibValue& cBegin, const ibValue& cEnd, const ibQueryPredicatePtr& cFilter,
-                                                                       const ibRegFold& cFold) const
+                                                                       const ibRegFold& cFold, const ibQueryReadColumns& cRead) const
 {
 	const std::shared_ptr<const ibBackendQueryable> view = GetViewQueryable(GetTurnoverViewName(), ibViewShape::Turnovers);
 	if (view == nullptr)
@@ -274,7 +274,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeTurnover(const ibV
 	// The table this returns IS the view's shape (ids, names, types), filtered by which period
 	// columns this reading actually carries.
 	ibQueryRamTable retTable;
-	SeedRamTableFromView(retTable, view, this, cFold);
+	SeedRamTableFromView(retTable, view, this, cFold, cRead);
 
 	// ⭐⭐ WHICH TABLE THE READING STANDS ON, AND THE FOLD DECIDES IT. A rolled-up total is written by
 	// no one document — the trigger sums a period's movements into a single stored row, and the
@@ -342,9 +342,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeTurnover(const ibV
 	// GROUP BY the keys — and by the truncated period when a granularity was asked for, which is the
 	// whole of "the periodicity decides the fold".
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols;
-	for (const auto dimension : GetDimensionArrayObject()) {
-		const std::shared_ptr<const ibBackendQueryColumn> onView = dimension != nullptr
-			? source->ResolveColumnByName(dimension->GetName()) : nullptr;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : ibRegisterDimensionColumns(this, cRead)) {
+		const std::shared_ptr<const ibBackendQueryColumn> onView = source->ResolveColumnByName(dimension->GetName());
 		if (onView != nullptr) { keyCols.push_back(onView); b.GroupBy(onView); }
 	}
 
@@ -520,7 +519,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeTurnover(const ibV
 // — by the time rows reach the fold, both arrive as a receipt / expense pair per period.
 // ============================================================================
 ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover(
-	const ibValue& cBegin, const ibValue& cEnd, const ibRegFold& cFold, const ibQueryPredicatePtr& cFilter) const
+	const ibValue& cBegin, const ibValue& cEnd, const ibRegFold& cFold, const ibQueryPredicatePtr& cFilter,
+	const ibQueryReadColumns& cRead) const
 {
 	const bool withSign = (GetRegisterType() == ibRegisterType::eBalances);
 
@@ -532,7 +532,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 	ibQueryRamTable retTable;
 	SeedRamTableFromView(retTable,
 	                     GetViewQueryable(GetBalanceAndTurnoverViewName(), ibViewShape::BalanceAndTurnovers),
-	                     this, cFold);
+	                     this, cFold, cRead);
 	if (source == nullptr)
 		return retTable;
 
@@ -556,10 +556,10 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 
 	const std::shared_ptr<const ibBackendQueryColumn> periodCol = source->ResolveColumnByName(periodName);
 
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> dimensions = ibRegisterDimensionColumns(this, cRead);
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyOnView;
-	for (const auto dimension : GetDimensionArrayObject())
-		if (std::shared_ptr<const ibBackendQueryColumn> onView = dimension != nullptr
-				? source->ResolveColumnByName(dimension->GetName()) : nullptr)
+	for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : dimensions)
+		if (std::shared_ptr<const ibBackendQueryColumn> onView = source->ResolveColumnByName(dimension->GetName()))
 			keyOnView.push_back(onView);
 
 	const ibQueryPredicatePtr condition = ibRegConditionOn(source, cFilter, ibRegSelectsByDimensions(this));
@@ -706,8 +706,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 			if (const ibQueryPredicatePtr onMoves = ibRegConditionOn(reading, cFilter, ibRegSelectsByDimensions(this)))
 				b.Where(onMoves);
 			keyOnReading.clear();
-			for (const auto dimension : GetDimensionArrayObject())
-				if (const std::shared_ptr<const ibBackendQueryColumn> onMoves = dimension != nullptr ? reading->ResolveColumnByName(dimension->GetName()) : nullptr) {
+			for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : dimensions)
+				if (const std::shared_ptr<const ibBackendQueryColumn> onMoves = reading->ResolveColumnByName(dimension->GetName())) {
 					keyOnReading.push_back(onMoves);
 					b.GroupBy(onMoves);
 				}
@@ -871,8 +871,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 			ids.clear();
 			cells.clear();
 			size_t k = 0;
-			for (const auto dimension : GetDimensionArrayObject()) {
-				if (dimension == nullptr || k >= group.first.size())
+			for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : dimensions) {
+				if (k >= group.first.size())
 					continue;
 				ids.push_back(dimension->GetColumnId());
 				cells.push_back(group.first[k++]);
@@ -905,7 +905,7 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalanceAndTurnover
 
 	// --- 3. roll the openings forward through the periods --------------------------------------
 	std::vector<ibQueryId> keyCols;
-	for (const auto dimension : GetDimensionArrayObject())
+	for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : dimensions)
 		keyCols.push_back(dimension->GetColumnId());
 	FoldBalancesForward(retTable, keyCols, periodId, slots, opening);
 
@@ -981,17 +981,17 @@ std::shared_ptr<const ibBackendQueryable> ibAccumulationTotalsQueryable::Navigat
 // descriptor answers with (ibRegisterViewColumns), and through it what a name resolves to.
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibBalanceQueryable::GetQueryColumns() const
 {
-	return ibRegisterViewColumns(m_reg, NavigationSource(), ibRegFold());
+	return ibRegisterViewColumns(m_reg, NavigationSource(), ibRegFold(), m_read);
 }
 
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibTurnoverQueryable::GetQueryColumns() const
 {
-	return ibRegisterViewColumns(m_reg, NavigationSource(), m_fold);
+	return ibRegisterViewColumns(m_reg, NavigationSource(), m_fold, m_read);
 }
 
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibBalanceAndTurnoverQueryable::GetQueryColumns() const
 {
-	return ibRegisterViewColumns(m_reg, NavigationSource(), m_fold);
+	return ibRegisterViewColumns(m_reg, NavigationSource(), m_fold, m_read);
 }
 
 
@@ -1044,12 +1044,12 @@ bool ReadRowsAsTheyStand(const ibValueMetaObjectAccumulationRegister* reg, const
 	return true;
 }
 
-// Every dimension's physical fields — the key of any read over the surface.
-std::vector<ibString> ReadKeys(const ibValueMetaObjectAccumulationRegister* reg)
+// The physical fields of every dimension the rows are kept apart by — the key of any read over the surface.
+std::vector<ibString> ReadKeys(const ibValueMetaObjectAccumulationRegister* reg, const ibQueryReadColumns& read)
 {
 	std::vector<ibString> out;
-	for (const auto dimension : reg->GetDimensionArrayObject())
-		for (const ibString& f : ibRegFieldsOf(dimension))
+	for (const std::shared_ptr<const ibBackendQueryColumn>& dimension : ibRegisterDimensionColumns(reg, read))
+		for (const ibString& f : ColumnFieldNames(*dimension))
 			out.push_back(f);
 	return out;
 }
@@ -1092,7 +1092,7 @@ ibQueryRelPtr ibBalanceQueryable::GetSourceRelation(const ibString& alias) const
 		return nullptr;
 	r.m_periodColumn  = ibRegValueField(m_reg->GetRegisterPeriod());
 	r.m_to            = bound.m_date;
-	r.m_keyColumns    = ReadKeys(m_reg);
+	r.m_keyColumns    = ReadKeys(m_reg, m_read);
 	r.m_dropZeroRows  = true;   // no stock means NO ROW, matching the live path
 	ibRegFillArmCut(r, m_reg, bound);
 
@@ -1146,7 +1146,7 @@ ibQueryRelPtr ibTurnoverQueryable::GetSourceRelation(const ibString& alias) cons
 	r.m_periodColumn = ibRegValueField(m_reg->GetRegisterPeriod());
 	r.m_from         = ibReadRegisterBound(m_begin).m_date;
 	r.m_to           = ibReadRegisterBound(m_end).m_date;
-	r.m_keyColumns   = ReadKeys(m_reg);
+	r.m_keyColumns   = ReadKeys(m_reg, m_read);
 
 	// ⭐ THE GRAIN — what one row of the answer is, and the only thing a periodicity changes here.
 	// The period joins the keys in the GROUP BY, truncated when a calendar unit was named and as it
@@ -1217,7 +1217,7 @@ ibQueryRelPtr ibBalanceAndTurnoverQueryable::GetSourceRelation(const ibString& a
 	r.m_periodColumn = ibRegValueField(m_reg->GetRegisterPeriod());
 	r.m_from         = ibReadRegisterBound(m_begin).m_date;
 	r.m_to           = ibReadRegisterBound(m_end).m_date;
-	r.m_keyColumns   = ReadKeys(m_reg);
+	r.m_keyColumns   = ReadKeys(m_reg, m_read);
 
 	// ⭐⭐ PER PERIOD IS A DIFFERENT COMPUTATION, and this is where it now happens instead of in RAM.
 	//

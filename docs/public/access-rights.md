@@ -32,7 +32,9 @@ show why.
   reads its documents this way and has a `Read` right of its own.
 - **A register's readings are the register's.** `Balance`, `Turnovers`, `BalanceAndTurnovers`, a slice, an
   accounting register's totals, a calculation register's base: each is read under its register's `Read` right
-  and its register's row restriction.
+  and its register's row restriction. The restriction stands inside the reading, before anything is summed: a balance
+  by item leaves out the warehouses the role keeps out, though the query names no warehouse. One that names a figure of
+  the reading (`QuantityBalance > 0`) is laid over the finished rows, kept apart by every dimension.
 - **A read made for a user is that user's.** A list's next page, a report composed over MCP - read on a
   connection of their own - carry the rights and restrictions of the user they are read for.
 

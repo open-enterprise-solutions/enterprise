@@ -1330,6 +1330,115 @@ TEST_F(AccumulationUnderRole, ARolesRestrictionNarrowsTheBalance)
 	EXPECT_EQ(shown, std::set<ibString>{ wxT("kitchen") }) << "the balance showed rows the role keeps out";
 }
 
+// What a query over the register's reading answers, a row a pair: the item and the figure.
+static std::vector<std::pair<ibString, ibNumber>> ItemsOf(ibMetaData* metaData, const ibString& text)
+{
+	const ibSourceMetaDataScope application(metaData);
+	std::vector<std::pair<ibString, ibNumber>> out;
+	const std::vector<ibQueryLowering::ibQueryPackageResult> answers =
+		ibQueryLowering::ExecutePackage(ibQueryParser().ParsePackage(text), {});
+	if (answers.empty() || answers.back().m_result == nullptr)
+		return out;
+	while (answers.back().m_result->Next())
+		out.emplace_back(answers.back().m_result->GetColumn(wxT("Item")).GetString(),
+		                 answers.back().m_result->GetColumn(wxT("Figure")).GetNumber());
+	return out;
+}
+
+// The balances of the items, as the movements in force say them; `keptOut` — a warehouse left out of them.
+static std::map<ibString, ibNumber> BalancesOf(const std::vector<Movement>& posted, const ibString& keptOut = ibString())
+{
+	std::map<ibString, ibNumber> out;
+	for (const Movement& movement : posted) {
+		if (!movement.active || movement.wh == keptOut)
+			continue;
+		const ibNumber quantity(movement.qty);
+		out[movement.item] = movement.receipt ? out[movement.item] + quantity : out[movement.item] - quantity;
+	}
+	return out;
+}
+
+static void ExpectARowAnItem(const std::vector<std::pair<ibString, ibNumber>>& rows, std::map<ibString, ibNumber> expected)
+{
+	std::set<ibString> met;
+	for (const auto& [item, figure] : rows) {
+		EXPECT_TRUE(met.insert(item).second) << item.ToStdString() << " came back in several rows";
+		EXPECT_EQ(0, figure.Compare(expected[item])) << item.ToStdString() << ": got " << figure.ToString()
+			<< ", posted " << expected[item].ToString();
+	}
+	for (const auto& [item, figure] : expected)
+		EXPECT_TRUE(met.count(item) != 0 || figure.IsZero()) << item.ToStdString() << " is not in the answer";
+}
+
+// ⭐ A DIMENSION THE QUERY DOES NOT NAME SPLITS NO BALANCE (#848). The item alone is asked for: one row an item, whatever
+// warehouses it lies in.
+TEST_F(AccumulationUnderRole, ADimensionTheQueryDoesNotNameSplitsNoBalance)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n{\n\tAllowed = True;\n}\n")));
+	ibSessionScope bound(session.get());
+
+	ExpectARowAnItem(ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityBalance AS Figure FROM AccumulationRegister.Stock.Balance() AS B")), BalancesOf(posted));
+	ExpectARowAnItem(ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityClosingBalance AS Figure FROM AccumulationRegister.Stock.BalanceAndTurnovers() AS B")),
+		BalancesOf(posted));
+
+	// …nor does an OUTPUT called as the dimension is: a sort by it sorts the output.
+	ExpectARowAnItem(ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityBalance AS Figure, B.Item AS Warehouse ")
+		wxT("FROM AccumulationRegister.Stock.Balance() AS B ORDER BY Warehouse")), BalancesOf(posted));
+	ExpectARowAnItem(ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityBalance AS Figure, B.Item AS Warehouse INTO Kept ")
+		wxT("FROM AccumulationRegister.Stock.Balance() AS B INDEX BY Warehouse; ")
+		wxT("SELECT K.Item AS Item, K.Figure AS Figure FROM Kept AS K")), BalancesOf(posted));
+}
+
+// …AND BY RECORDER THE BALANCE RUNS OVER THE ITEM WHOLE: a row a document and item, the last of them the item's balance.
+// The unnamed warehouse kept a run of its own, and three receipts of one read 1, 1, 1.
+TEST_F(AccumulationUnderRole, ARunningBalanceIsOfTheDimensionsNamed)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n{\n\tAllowed = True;\n}\n")));
+	ibSessionScope bound(session.get());
+
+	const std::vector<std::pair<ibString, ibNumber>> rows = ItemsOf(cfg.get(),
+		wxT("SELECT B.Recorder AS Doc, B.Item AS Item, B.QuantityClosingBalance AS Figure ")
+		wxT("FROM AccumulationRegister.Stock.BalanceAndTurnovers(, , Recorder) AS B"));
+	std::set<std::pair<ibString, ibString>> documents;
+	for (const Movement& movement : posted)
+		if (movement.active)
+			documents.emplace(movement.doc, movement.item);
+	EXPECT_EQ(rows.size(), documents.size()) << "a row a document and item";
+	for (const auto& [item, balance] : BalancesOf(posted))
+		EXPECT_TRUE(std::any_of(rows.begin(), rows.end(), [&item = item, &balance = balance](const auto& row) {
+			return row.first == item && row.second.Compare(balance) == 0; })) << item.ToStdString() << " never reaches its balance";
+}
+
+// …AND THE ROLE'S RESTRICTION STANDS INSIDE THE FOLD. It names the warehouse and the query does not: laid over the
+// finished rows it would find no warehouse there, and the bar's stock would be in every sum.
+TEST_F(AccumulationUnderRole, ARestrictionByADimensionTheQueryDoesNotNameKeepsItOutOfTheSum)
+{
+	if (!ready) return;
+	PostOpening();
+	ASSERT_TRUE(SessionInRole(
+		wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
+		wxT("{\n")
+		wxT("\tif (Source.Type == Type(\"AccumulationRegisterRecordKey.Stock\")) {\n")
+		wxT("\t\tSource = Source.Where(Function(x) { Return x.Warehouse != \"bar\"; });\n")
+		wxT("\t}\n")
+		wxT("\tAllowed = True;\n")
+		wxT("}\n")));
+	ibSessionScope bound(session.get());
+
+	ASSERT_NE(BalancesOf(posted), BalancesOf(posted, wxT("bar"))) << "the bar holds nothing - the test tells nothing";
+	ExpectARowAnItem(ItemsOf(cfg.get(),
+		wxT("SELECT B.Item AS Item, B.QuantityBalance AS Figure FROM AccumulationRegister.Stock.Balance() AS B")),
+		BalancesOf(posted, wxT("bar")));
+}
+
 // …AND BY A SESSION PARAMETER, as the guides write a restriction (access-rights.md): `SessionParameters.KeptOut` is
 // read off the global context once, when the query is folded, and goes to the base as a parameter. It was refused — a
 // member of a value from outside the lambda — and a role so written read nothing (2026-12-17, the demo's

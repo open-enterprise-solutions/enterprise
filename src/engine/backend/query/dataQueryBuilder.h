@@ -55,7 +55,6 @@ enum class ibAccessStage { Table, Value };
 #include <functional>   // the detach callback — see ibDataQueryResult::DetachColumns
 
 class ibDatabaseConnectionHolder;
-class ibTempTableManager;   // a semi-join's keys (TrySemiJoin) in a DB temp table (non-FB), owned WITH the builder
 class ibQueryResult;        // L2 cursor — consumed by the DB result source
 class ibDataResultSource;   // the selection's backing (DB scan OR RAM table) — pimpl, defined in the .cpp
 class ibSelector;           // the traversal a result hands out: result.Select(mode) — defined in querySelector.h
@@ -1268,8 +1267,8 @@ public:
 			: leaf;
 	}
 	// …and over a COMPUTED inner (a value table, a set built in memory): EXISTS needs a table the server can scan, so
-	// the inner's rows are carried onto THIS builder's connection as a temp table — kept while the builder lives,
-	// dropped with it — and the semi-join is written over it (`innerKey` its column of that name). False — the
+	// the inner's rows are carried onto THIS builder's connection as a temp table — held by the condition, dropped
+	// with the last copy of it — and the semi-join is written over it (`innerKey` its column of that name). False — the
 	// engine holds no temp table here (Firebird), nothing was added: the caller joins in memory. Defined by the
 	// composer (provider/queryComposer.cpp), which owns the temp tables.
 	bool TrySemiJoin(const std::shared_ptr<const ibBackendQueryable>& inner,
@@ -1345,9 +1344,6 @@ private:
 	// one pointed it at locals it had to keep alive beside it.
 	ibDataQuerySpec               m_spec;
 	const ibAccessPolicy*        m_policy = nullptr; // RLS — pulled from the session in the default ctor; null = no enforcement
-	// The computed inners TrySemiJoin carried to the server; DROP on builder death. Shared, so the builder stays copyable
-	// (ibSubqueryQueryable copies it) — copies share the temp, and destroying one never needs the complete manager type.
-	std::vector<std::shared_ptr<ibTempTableManager>> m_ownedTemps;
 	std::vector<ibDerivedAggregate> m_totalDerived; // .AggregateDerived() — the figures made of those
 	bool                          m_totalsOverall = false;   // .TotalsOverall() — the level above every dimension
 	bool                          m_aggInTotals = false;  // routing flag: .Aggregate → totals set when Totals() active

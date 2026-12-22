@@ -1153,7 +1153,27 @@ std::function<bool(const std::shared_ptr<const ibBackendQueryColumn>&)> ibRegSel
 	};
 }
 
-// Does every field the condition names satisfy `names`? A computed side answers no — it is not a field.
+// Does every field the condition names satisfy `names`? The fields of ITS rows: a computed side is asked about each it
+// is made of, a semi-join about its outer keys. What ibRegConditionOn cannot find again — one named field of a column, a
+// window, a test of a computed value — answers no.
+inline bool ibRegConditionOnlyNames(const ibQueryPredicatePtr& condition,
+                                    const std::function<bool(const std::shared_ptr<const ibBackendQueryColumn>&)>& names);
+
+inline bool ibRegConditionExprOnlyNames(const ibQueryColumnExprPtr& expr,
+                                        const std::function<bool(const std::shared_ptr<const ibBackendQueryColumn>&)>& names)
+{
+	if (!expr)
+		return true;
+	if (!expr->m_field.IsEmpty() || !expr->m_partition.empty() || !expr->m_windowOrder.empty()
+	    || (expr->m_col != nullptr && !names(expr->m_col)))
+		return false;
+	const auto again = [&](const ibQueryColumnExprPtr& e) { return ibRegConditionExprOnlyNames(e, names); };
+	return again(expr->m_lhs) && again(expr->m_rhs) && again(expr->m_else)
+		&& std::all_of(expr->m_args.begin(), expr->m_args.end(), again)
+		&& std::all_of(expr->m_cases.begin(), expr->m_cases.end(), [&](const auto& branch) {
+			return ibRegConditionOnlyNames(branch.first, names) && again(branch.second); });
+}
+
 inline bool ibRegConditionOnlyNames(const ibQueryPredicatePtr& condition,
                                     const std::function<bool(const std::shared_ptr<const ibBackendQueryColumn>&)>& names)
 {
@@ -1161,8 +1181,13 @@ inline bool ibRegConditionOnlyNames(const ibQueryPredicatePtr& condition,
 		return true;
 	switch (condition->m_kind) {
 	case ibQueryPredicateKind::Leaf:
-		if (condition->m_leaf.m_expr || condition->m_leaf.m_semiJoin)
-			return false;
+		if (const std::shared_ptr<ibSemiJoinExists>& semiJoin = condition->m_leaf.m_semiJoin)
+			return names(semiJoin->m_outerKey)
+				&& std::all_of(semiJoin->m_alsoKeys.begin(), semiJoin->m_alsoKeys.end(),
+					[&](const ibSemiJoinExists::ibSemiJoinKeyPart& part) { return names(part.m_outerKey); });
+		if (condition->m_leaf.m_expr)
+			return ibRegConditionExprOnlyNames(condition->m_leaf.m_expr, names)
+				&& ibRegConditionExprOnlyNames(condition->m_leaf.m_valueExpr, names);
 		return names(condition->m_leaf.m_path.empty() ? condition->m_leaf.m_col : condition->m_leaf.m_path.front());
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType:
@@ -1259,8 +1284,15 @@ inline ibQueryPredicatePtr ibRegConditionOn(const std::shared_ptr<const ibBacken
 	switch (here->m_kind) {
 	case ibQueryPredicateKind::Leaf: {
 		ibQueryCondition& leaf = here->m_leaf;
-		if (leaf.m_semiJoin)
-			ibBackendQuerySyntaxException::Error(_("a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"));
+		// The inner is a table of its own; what is found here is the key of THESE rows it is matched by.
+		if (leaf.m_semiJoin) {
+			auto semiJoin = std::make_shared<ibSemiJoinExists>(*leaf.m_semiJoin);
+			semiJoin->m_outerKey = find(semiJoin->m_outerKey);
+			for (ibSemiJoinExists::ibSemiJoinKeyPart& part : semiJoin->m_alsoKeys)
+				part.m_outerKey = find(part.m_outerKey);
+			leaf.m_semiJoin = std::move(semiJoin);
+			break;
+		}
 		if (leaf.m_expr) {
 			leaf.m_expr      = ibRegConditionExprOn(source, leaf.m_expr, selects);
 			leaf.m_valueExpr = ibRegConditionExprOn(source, leaf.m_valueExpr, selects);

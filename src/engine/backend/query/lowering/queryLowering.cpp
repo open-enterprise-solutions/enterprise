@@ -280,13 +280,21 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
                                         const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params,
                                         bool allowDotWalk, ibHierarchyAnswer answer = ibHierarchyAnswer::Door);   // defined below
 
+// `JOIN root.ref AS x` — no ON: a join named by the reference it walks, when `root` is a source of the query. Whose
+// source it is, the one asking knows.
+static bool NamesReferencePath(const ibQueryAstJoin& join)
+{
+	return !join.m_on && !join.m_source.m_subquery && join.m_source.m_name.size() > 1;
+}
+
 // ⭐ THE NAMES ONE SELECT READS OF ONE OF ITS SOURCES — ibQueryReadColumns, taken from the text.
 //
 // Every column path contributes its first segment, and its second when the first is the source's name:
-// `T.CorrAccount.Code` reads `CorrAccount`, a bare `CorrAccount` reads it too. A name that belongs to
-// another source only makes the list longer, and a longer list is the safe mistake — it can cut a row
-// finer than asked, never answer a column the reading did not fill. A nested SELECT is read for the
-// paths qualified by this source (the rest are its own). `*` in any form reads everything.
+// `T.CorrAccount.Code` reads `CorrAccount`, a bare `CorrAccount` reads it too: a bare name is
+// a field of the one source that has it (OwnerOfBareColumn), so to a table without it the name says nothing.
+// ⚠ A NAME THAT IS AN OUTPUT'S IS NO FIELD: counted as one, `ORDER BY Warehouse` over an output called so cut the
+// balance by the warehouse nobody read. A nested SELECT is read for the paths qualified by this source (the rest
+// are its own). `*` in any form reads everything.
 void CollectReadNames(const ibQueryAstExprPtr& e, const ibString& sourceName, bool qualifiedOnly,
                       ibQueryReadColumns& read);
 
@@ -297,12 +305,27 @@ void CollectReadNamesOfSelect(const ibQuerySelect& select, const ibString& sourc
 {
 	const auto walk = [&](const ibQueryAstExprPtr& e) { CollectReadNames(e, sourceName, qualifiedOnly, read); };
 	for (const ibQueryProjection& projection : select.m_projections) walk(projection.m_expr);
-	for (const ibQueryAstJoin& join : select.m_joins) walk(join.m_on);
+	for (const ibQueryAstJoin& join : select.m_joins) {
+		walk(join.m_on);
+		// `JOIN B.Product AS P` reads the reference it walks through, and no expression says so.
+		if (NamesReferencePath(join) && join.m_source.m_name.front().IsSameAs(sourceName, false))
+			read.m_names.push_back(join.m_source.m_name[1]);
+	}
 	walk(select.m_where);
 	for (const ibQueryAstExprPtr& key : select.m_groupBy) walk(key);
 	walk(select.m_having);
-	for (const ibQueryOrderItem& item : select.m_orderBy) walk(item.m_expr);
-	for (const ibQueryAstExprPtr& key : select.m_indexBy) walk(key);
+	for (const ibQueryOrderItem& item : select.m_orderBy)
+		if (FindProjectionByAlias(select, item.m_expr) == nullptr)   // a sort by an output reads what the output does, walked above
+			walk(item.m_expr);
+	// (INDEX BY names the outputs alone — CheckIndexNamesOutputs — so it reads nothing of a source.)
+	// …AND THE TOTALS: a level may group by a field no output shows, a figure may fold one.
+	const auto walkLevels = [&](const std::vector<ibQueryTotalDim>& levels) {
+		for (const ibQueryTotalDim& level : levels)
+			for (const ibQueryTotalField& field : level.m_fields) walk(field.m_expr);
+	};
+	for (const ibQueryTotalAggregate& figure : select.m_totalsAggregates) walk(figure.m_expr);
+	walkLevels(select.m_totalsBy);
+	for (const ibQueryTotalSplit& split : select.m_totalsSplits) walkLevels(split.m_levels);
 }
 
 void CollectReadNames(const ibQueryAstExprPtr& e, const ibString& sourceName, bool qualifiedOnly,
@@ -319,7 +342,12 @@ void CollectReadNames(const ibQueryAstExprPtr& e, const ibString& sourceName, bo
 		else if (!qualifiedOnly)
 			read.m_names.push_back(e->m_path.front());
 	}
-	ibQueryForEachOperand(*e, [&](const ibQueryAstExprPtr& child) { CollectReadNames(child, sourceName, qualifiedOnly, read); });
+	const auto walk = [&](const ibQueryAstExprPtr& child) { CollectReadNames(child, sourceName, qualifiedOnly, read); };
+	ibQueryForEachOperand(*e, walk);
+	if (e->m_over) {   // the frame of a windowed call is no operand of it
+		for (const ibQueryAstExprPtr& key : e->m_over->m_partitionBy) walk(key);
+		for (const ibQueryOrderItem& item : e->m_over->m_orderBy) walk(item.m_expr);
+	}
 }
 
 ibQueryReadColumns ReadColumnsOf(const ibQuerySelect* ast, const ibString& sourceName)
@@ -619,12 +647,37 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 	for (ibValue& v : argVals)
 		argPtrs.push_back(&v);
 
+	const auto readingOf = [&](const ibQueryReadColumns& columns) {
+		return descriptor != nullptr
+			? descriptor->CreateQueryable(argPtrs.empty() ? nullptr : argPtrs.data(),
+			                              static_cast<long>(argPtrs.size()), consumed, columns)
+			: nullptr;
+	};
+
+	// ⭐⭐ THE WHERE A TABLE IS READ UNDER GOES WHERE THE AUTHOR'S CONDITION GOES — inside it, before the fold.
+	//
+	// A folded table is kept apart by what the query reads of it, and its reader's rights may name what the query does
+	// not: laid over the finished rows, `Warehouse <> "bar"` finds no Warehouse there — the figures of the forbidden
+	// one already stand in the sum. The builder says that WHERE (BuildReadPredicate), over the reading with EVERY
+	// column, and it rides with the call. Not one source's condition, or refused — everything counts as read, and the
+	// read itself is restricted or refused as over any table: describing a query, which comes this way too, reads no row.
+	//
+	// ⚠ ONLY WHERE THE CONDITION SLOT IS (a scope to select by), AND ONLY TO READ: a check of names asks nothing.
+	if (conditionsOut != nullptr && conditionScope != nullptr && !read.m_all) {
+		bool said = false;
+		try {
+			ibDataQueryBuilder scope;
+			scope.From(readingOf(ibQueryReadColumns()));
+			said = scope.BuildReadPredicate(read.m_restriction);
+		}
+		catch (const ibBackendAccessException&) {}   // the read says it, with its own words
+		if (!said)
+			read = ibQueryReadColumns();
+	}
+
 	// The consumed conditions ride WITH the call, by slot, and so do the columns the query reads of the
 	// table — the reading made from them is this query's.
-	std::shared_ptr<const ibBackendQueryable> q = descriptor != nullptr
-		? descriptor->CreateQueryable(argPtrs.empty() ? nullptr : argPtrs.data(),
-		                              static_cast<long>(argPtrs.size()), consumed, read)
-		: nullptr;
+	std::shared_ptr<const ibBackendQueryable> q = readingOf(read);
 	if (q == nullptr) {
 		ThrowQueryException(src.m_line, src.m_col,
 			ibString::Format(_("metaobject '%s.%s' not found or cannot be queried"), ns, name));
@@ -3876,13 +3929,19 @@ std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
 // already let an output name through (CheckNames), so the check said yes and the run said no.
 const ibQueryAstExprPtr& SortTargetOf(const ibQuerySelect& ast, const ibQueryAstExprPtr& written)
 {
+	const ibQueryProjection* output = FindProjectionByAlias(ast, written);
+	return output != nullptr && !ibQueryMentionsAggregate(output->m_expr) ? output->m_expr : written;
+}
+
+// The projection a bare name is the alias of, a fold among them; null when it is none's.
+const ibQueryProjection* FindProjectionByAlias(const ibQuerySelect& ast, const ibQueryAstExprPtr& written)
+{
 	if (!written || written->m_kind != ibQueryAstExprKind::Column || written->m_path.size() != 1)
-		return written;
+		return nullptr;
 	for (const ibQueryProjection& p : ast.m_projections)
-		if (p.m_expr && !p.m_alias.IsEmpty() && p.m_alias.IsSameAs(written->m_path.front(), false)
-		    && !ibQueryMentionsAggregate(p.m_expr))
-			return p.m_expr;
-	return written;
+		if (p.m_expr && !p.m_alias.IsEmpty() && p.m_alias.IsSameAs(written->m_path.front(), false))
+			return &p;
+	return nullptr;
 }
 
 // THE OUTPUT AN ORDER KEY NAMES — by the name the selection gave it (SortTargetOf) or written out as its
@@ -5888,8 +5947,7 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		// (not a metaobject), no ON. Auto-join the chain and bind the FINAL target to `alias`, so a later
 		// `alias.field AS x` is a clean qualified column. The first segment must be a live source alias.
 		std::shared_ptr<const ibBackendQueryable> refRoot;
-		if (!j.m_source.m_subquery && !j.m_on && j.m_source.m_name.size() >= 2
-		    && (refRoot = SourceForAlias(sources, j.m_source.m_name[0])) != nullptr) {
+		if (NamesReferencePath(j) && (refRoot = SourceForAlias(sources, j.m_source.m_name[0])) != nullptr) {
 			if (j.m_source.m_alias.empty())
 				ThrowQueryException(0, 0, _("a reference-path JOIN (alias.field) needs an explicit alias (AS)"));
 			ExpandRefJoinAlias(b, sources, refRoot,

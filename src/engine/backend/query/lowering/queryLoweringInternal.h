@@ -94,6 +94,7 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolvePath(const std::vector<ibSourceBinding>& sources, const ibQueryAstExpr& e);
 ibTypeDescription CastTargetType(const ibQueryAstExpr& cast);
 bool IsComputedExprAst(const ibQueryAstExpr& e);
+const ibQueryProjection* FindProjectionByAlias(const ibQuerySelect& ast, const ibQueryAstExprPtr& written);
 const ibQueryAstExprPtr& SortTargetOf(const ibQuerySelect& ast, const ibQueryAstExprPtr& written);
 ibString OutputNameFor(const ibQuerySelect& select, const ibQueryProjection& p, int idx);
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources);

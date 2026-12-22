@@ -249,8 +249,9 @@ private:
 		// frame in the object, and a rented run borrows this very policy on another thread.
 		std::lock_guard<std::mutex> lk(m_applyMtx);
 		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>& source, const ibValueMetaObjectGenericData* srcMeta) {
-			// A role restricts rows of a type — a metaobject's, a register's reading's; nothing else has any.
-			if (srcMeta != nullptr || source->GetClassType() != 0)
+			// A role restricts rows of a type — a metaobject's, a register's reading's; nothing else has any. And a
+			// reading that took the restriction inside its fold holds the allowed rows already.
+			if ((srcMeta != nullptr || source->GetClassType() != 0) && !source->IsRestricted())
 				ApplyToSource(query, source, operation);
 			return true;
 		});

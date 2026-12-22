@@ -245,6 +245,12 @@ bool BreakdownCarriesKind(const ibAcctBreakdownColumn& column)
 	return column.m_kindAttribute != nullptr && !column.m_byKind;
 }
 
+// Does the query read a breakdown column — its value, or the kind published beside it?
+bool ReadsBreakdown(const ibQueryReadColumns& read, const ibString& alias)
+{
+	return read.Reads(alias) || read.Reads(alias + ibT("Kind"));
+}
+
 // ⭐⭐ THE LAYOUT OF ONE SIDE'S BREAKDOWN — the caller's order, from metadata and the call alone.
 //
 // Described BEFORE a surface is chosen, and that is what makes it ONE rule instead of three: the
@@ -253,8 +259,10 @@ bool BreakdownCarriesKind(const ibAcctBreakdownColumn& column)
 // names and asks this very function for them. Spelled a second time by hand, the two agree until the
 // first column is added on one side of the file.
 // `corr` — the breakdown of the CORRESPONDENT on a turnover row, published as `CorrAccountDimension<n>`.
+// `read` — a column the query does not read is not in the layout; the others keep their numbers.
 void DescribeBreakdown(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape, bool creditSide,
-                       const std::vector<ibValue>& kinds, std::vector<ibAcctBreakdownColumn>& out, bool corr = false)
+                       const std::vector<ibValue>& kinds, const ibQueryReadColumns& read,
+                       std::vector<ibAcctBreakdownColumn>& out, bool corr = false)
 {
 	const ibString prefix = SidePrefix(reg, shape, creditSide);
 	const unsigned int width = BreakdownWidth(reg, kinds);
@@ -263,6 +271,8 @@ void DescribeBreakdown(const ibValueMetaObjectAccountingRegister* reg, ibAcctSha
 		ibAcctBreakdownColumn column;
 		column.m_alias = corr ? ibValueMetaObjectAccountingRegister::CorrAccountDimensionColumnName(no + 1)
 		                      : ibValueMetaObjectAccountingRegister::AccountDimensionColumnName(prefix, no + 1);
+		if (!ReadsBreakdown(read, column.m_alias))
+			continue;
 
 		if (kinds.empty()) {
 			// The slot AS IT STANDS — and its KIND beside it, because without the kind the column is a
@@ -328,10 +338,10 @@ void ProjectDimensionByKind(ibDataQueryBuilder& b, const ibValueMetaObjectAccoun
 void AddBreakdown(ibDataQueryBuilder& b, const ibValueMetaObjectAccountingRegister* reg,
                   const std::shared_ptr<const ibBackendQueryable>& source,
                   ibAcctShape shape, bool creditSide, const std::vector<ibValue>& kinds, bool group,
-                  std::vector<ibAcctBreakdownColumn>& out, bool corr = false)
+                  const ibQueryReadColumns& read, std::vector<ibAcctBreakdownColumn>& out, bool corr = false)
 {
 	const size_t first = out.size();
-	DescribeBreakdown(reg, shape, creditSide, kinds, out, corr);
+	DescribeBreakdown(reg, shape, creditSide, kinds, read, out, corr);
 
 	for (size_t idx = first; idx < out.size(); idx++) {
 		ibAcctBreakdownColumn& column = out[idx];
@@ -724,22 +734,15 @@ bool ConditionNamesCorrespondent(const ibValueMetaObjectAccountingRegister* reg,
 {
 	if (!condition || reg == nullptr)
 		return false;
-	const auto names = [&](const std::shared_ptr<const ibBackendQueryColumn>& column) {
-		return column != nullptr
-			&& ConditionColumnOn(reg, reg->GetQueryable(), shape, false, {}, {}, column).m_correspondent;
-	};
-	switch (condition->m_kind) {
-	case ibQueryPredicateKind::Leaf:
-		return names(condition->m_leaf.m_path.empty() ? condition->m_leaf.m_col : condition->m_leaf.m_path.front());
-	case ibQueryPredicateKind::IsNull:
-	case ibQueryPredicateKind::RefType:
-		return names(condition->m_path.empty() ? condition->m_col : condition->m_path.front());
-	default:
-		for (const ibQueryPredicatePtr& child : condition->m_children)
-			if (ConditionNamesCorrespondent(reg, shape, child))
-				return true;
-		return false;
-	}
+	// Every column it names, wherever it stands — a key of a semi-join, a side computed from several (the one walk,
+	// ibRegConditionOnlyNames).
+	bool found = false;
+	ibRegConditionOnlyNames(condition, [&](const std::shared_ptr<const ibBackendQueryColumn>& column) {
+		found = found || (column != nullptr
+			&& ConditionColumnOn(reg, reg->GetQueryable(), shape, false, {}, {}, column).m_correspondent);
+		return true;
+	});
+	return found;
 }
 
 ibQueryPredicatePtr ConditionOnPass(const ibValueMetaObjectAccountingRegister* reg, const std::shared_ptr<const ibBackendQueryable>& source,
@@ -758,10 +761,20 @@ ibQueryColumnExprPtr ConditionExprOnPass(const ibValueMetaObjectAccountingRegist
 	auto here = std::make_shared<ibQueryColumnExpr>(*expr);
 	if (here->m_kind == ibQueryColumnExprKind::Column && here->m_col != nullptr) {
 		const ibAcctConditionColumn found = ConditionColumnOn(reg, source, shape, creditSide, kindsDr, kindsCr, here->m_col);
-		// ⚠ ONE COLUMN, AND ITS FIRST FIELD. A breakdown by kind is a different slot per account — a CASE, not a
-		// column to compute over — and a named field is spelled after the column it was written against.
-		if (found.m_column == nullptr || !here->m_field.IsEmpty())
+		// ⚠ ITS FIRST FIELD: a named one is spelled after the column it was written against.
+		if (!found.IsFound() || !here->m_field.IsEmpty())
 			ibRegRefuseConditionColumn(here->m_col);
+		// A breakdown by kind is a different slot per account — the slot standing in that kind (ProjectDimensionByKind).
+		if (found.m_column == nullptr) {
+			std::vector<std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>> cases;
+			for (const auto& slot : found.m_byKind) {
+				ibQueryCondition kindIs;
+				kindIs.m_col   = slot.first;
+				kindIs.m_value = found.m_kind;
+				cases.push_back({ ibQueryPredicate::Leaf(kindIs), ibQueryColumnExpr::Col(slot.second) });
+			}
+			return ibQueryColumnExpr::Case(std::move(cases), nullptr);
+		}
 		here->m_col = found.m_column;
 	}
 	const auto again = [&](const ibQueryColumnExprPtr& e) {
@@ -829,8 +842,23 @@ ibQueryPredicatePtr ConditionOnPass(const ibValueMetaObjectAccountingRegister* r
 
 	case ibQueryPredicateKind::Leaf: {
 		ibQueryCondition leaf = condition->m_leaf;
-		if (leaf.m_semiJoin)
-			ibBackendQuerySyntaxException::Error(_("a reading's condition cannot hold a semi-join - write it as IN (SELECT ...)"));
+		// An EXISTS over another source — each of its keys found again for the pass, one after another.
+		if (leaf.m_semiJoin) {
+			const std::function<ibQueryPredicatePtr(const ibSemiJoinExists&, size_t)> overKeys = [&](const ibSemiJoinExists& semiJoin, size_t no) {
+				if (no > semiJoin.m_alsoKeys.size()) {
+					ibQueryCondition here = leaf;
+					here.m_semiJoin = std::make_shared<ibSemiJoinExists>(semiJoin);
+					return ibQueryPredicate::Leaf(here);
+				}
+				return over(no == 0 ? semiJoin.m_outerKey : semiJoin.m_alsoKeys[no - 1].m_outerKey, /*nullWhereAbsent*/ false,
+					[&](const std::shared_ptr<const ibBackendQueryColumn>& column) {
+						ibSemiJoinExists here = semiJoin;
+						(no == 0 ? here.m_outerKey : here.m_alsoKeys[no - 1].m_outerKey) = column;
+						return overKeys(here, no + 1);
+					});
+			};
+			return overKeys(*leaf.m_semiJoin, 0);
+		}
 
 		if (leaf.m_expr) {
 			leaf.m_expr      = ConditionExprOnPass(reg, source, shape, creditSide, kindsDr, kindsCr, leaf.m_expr);
@@ -1724,11 +1752,12 @@ ibQueryExprPtr FullAnalyticsOnServer(const ibValueMetaObjectAccountingRegister* 
 // The kind each breakdown slot of a server row stands in: its kind column when the slots were read as they stand,
 // or the kind the call asked for (a column MEANS it then).
 std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> SlotKindsOf(const ibValueMetaObjectAccountingRegister* reg,
-	const std::shared_ptr<const ibBackendQueryable>& published, ibAcctShape shape, bool creditSide, const std::vector<ibValue>& kinds)
+	const std::shared_ptr<const ibBackendQueryable>& published, ibAcctShape shape, bool creditSide, const std::vector<ibValue>& kinds,
+	const ibQueryReadColumns& read)
 {
 	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> out;
 	std::vector<ibAcctBreakdownColumn> layout;
-	DescribeBreakdown(reg, shape, creditSide, kinds, layout);
+	DescribeBreakdown(reg, shape, creditSide, kinds, read, layout);
 	for (const ibAcctBreakdownColumn& column : layout) {
 		const std::shared_ptr<const ibBackendQueryColumn> kindColumn = !column.m_kindAlias.IsEmpty() && published != nullptr
 			? published->ResolveColumnByName(column.m_kindAlias) : nullptr;
@@ -1810,7 +1839,7 @@ ibQueryExprPtr BothKept(const ibQueryExprPtr& byAccount, const ibQueryExprPtr& b
 
 std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::GetShapeQueryable(
 	ibAcctShape shape, const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibRegFold& fold) const
+	const ibRegFold& fold, const ibQueryReadColumns& read) const
 {
 	const bool correspondence = IsCorrespondence();
 
@@ -1834,6 +1863,25 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	};
 	for (const ibValue& kind : kindsDr) appendKind(ibT('d'), kind);
 	for (const ibValue& kind : kindsCr) appendKind(ibT('c'), kind);
+
+	// …and WHAT THE QUERY READS, as the columns it keeps: two queries that keep the same ones share a shape.
+	if (!read.m_all) {
+		const auto appendKept = [&key](bool kept) { key += kept ? ibT("1") : ibT("0"); };
+		for (unsigned int no = 1; no <= GetAccountDimensionCount(); no++) {
+			appendKept(ReadsBreakdown(read, AccountDimensionColumnName(SidePrefix(this, shape, /*creditSide*/ false), no)));
+			appendKept(ReadsBreakdown(read, AccountDimensionColumnName(SidePrefix(this, shape, /*creditSide*/ true), no)));
+			appendKept(ReadsBreakdown(read, CorrAccountDimensionColumnName(no)));
+		}
+		for (const auto dimension : GetDimensionArrayObject()) {
+			if (dimension == nullptr)
+				continue;
+			appendKept(read.Reads(dimension->GetName()));
+			appendKept(read.Reads(CorrFieldColumnName(dimension->GetName())));
+			for (const bool creditSide : { false, true })
+				if (const ibValueMetaObjectAttributeBase* side = GetFieldSide(creditSide, dimension))
+					appendKept(read.Reads(side->GetName()));
+		}
+	}
 
 	// …and WHAT IT WAS BUILT FROM is remembered beside it, so a register whose attributes changed
 	// (a resource added, a dimension re-typed) rebuilds instead of answering from a stale shape. The
@@ -1943,6 +1991,9 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 			if (slot == nullptr)
 				continue;
 			const ibString name = corr ? CorrAccountDimensionColumnName(no + 1) : AccountDimensionColumnName(prefix, no + 1);
+			// What the query does not read is no column of this call and cuts no row of it.
+			if (!ReadsBreakdown(read, name))
+				continue;
 
 			// ⭐ NUMBERED OVER THE SLOT'S REAL metaId, like the account above — a slot has an id of its own,
 			// so the column's id is the same in every shape whatever stands before it.
@@ -1992,11 +2043,13 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 		const ibValueMetaObjectAttributeBase* debit  = bothSidesOnOneRow ? GetFieldSide(/*creditSide*/ false, field) : nullptr;
 		const ibValueMetaObjectAttributeBase* credit = bothSidesOnOneRow ? GetFieldSide(/*creditSide*/ true, field) : nullptr;
 		if (debit == nullptr || credit == nullptr) {
-			columns.push_back(ibRegAttributeColumn(field).PlaysInBalance(ibBalanceRole::Dimension));
+			if (read.Reads(field->GetName()))
+				columns.push_back(ibRegAttributeColumn(field).PlaysInBalance(ibBalanceRole::Dimension));
 			return;
 		}
-		columns.push_back(ibRegAttributeColumn(debit).PlaysInBalance(ibBalanceRole::Dimension));
-		columns.push_back(ibRegAttributeColumn(credit).PlaysInBalance(ibBalanceRole::Dimension));
+		for (const ibValueMetaObjectAttributeBase* side : { debit, credit })
+			if (read.Reads(side->GetName()))
+				columns.push_back(ibRegAttributeColumn(side).PlaysInBalance(ibBalanceRole::Dimension));
 	};
 	for (const auto dimension : GetDimensionArrayObject())
 		if (dimension != nullptr)
@@ -2005,7 +2058,8 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	// from whichever side the correspondent stands on — so an id of its own, like `CorrAccount`.
 	if (withCorrespondent)
 		for (const auto dimension : GetDimensionArrayObject())
-			if (const ibValueMetaObjectAttributeBase* credit = GetFieldSide(/*creditSide*/ true, dimension))
+			if (const ibValueMetaObjectAttributeBase* credit = GetFieldSide(/*creditSide*/ true, dimension);
+			    credit != nullptr && read.Reads(CorrFieldColumnName(dimension->GetName())))
 				columns.push_back(ibRegAttributeColumn(credit, CorrFieldColumnName(dimension->GetName()),
 					dimension->GetSynonym() + ibT(" ") + _("corr."), ibRegDerivedColumnId(credit->GetColumnId())));
 
@@ -2231,10 +2285,10 @@ void PourRows(ibQueryRamTable& table,
 ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalance(
 	const ibRegBound& bound, const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibValue& condition) const
+	const ibQueryPredicatePtr& filter, const ibValue& condition, const ibQueryReadColumns& read) const
 {
 	ibQueryRamTable retTable;
-	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::Balance, kindsDr, kindsCr);
+	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::Balance, kindsDr, kindsCr, ibRegFold(), read);
 	SeedFromShape(retTable, shape);
 
 	const std::shared_ptr<const ibBackendQueryable> movements = GetQueryable();
@@ -2307,10 +2361,10 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalance(
 		// type below folds only a pair it was handed — so no row is dropped for being zero, as none was.
 		std::shared_ptr<const ibBackendQueryable> totals;
 		if (const std::shared_ptr<const ibBackendQueryable> view = useTotals ? GetTurnoverViewQueryable(pass.m_creditSide) : nullptr) {
-			ibMaterializeReadSpec read;
-			read.m_to = bound.m_date;   // a balance is open-ended below: everything up to the moment
-			ibRegFillArmCut(read, this, bound);
-			totals = SideRead(this, view, pass.m_creditSide, std::move(read), ibMaterializeWhen::UpToTo, selectionOn(view));
+			ibMaterializeReadSpec r;
+			r.m_to = bound.m_date;   // a balance is open-ended below: everything up to the moment
+			ibRegFillArmCut(r, this, bound);
+			totals = SideRead(this, view, pass.m_creditSide, std::move(r), ibMaterializeWhen::UpToTo, selectionOn(view));
 		}
 		const std::shared_ptr<const ibBackendQueryable> source = totals != nullptr ? totals : movements;
 		const std::shared_ptr<const ibBackendQueryColumn> accountCol = ColumnOn(source, pass.m_account);
@@ -2336,7 +2390,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalance(
 		std::vector<ibAcctBreakdownColumn> breakdown;
 		// EACH PASS BREAKS DOWN ITS OWN SIDE, by the kinds asked of THE account: its debit slots in the debit
 		// pass, its credit slots in the credit pass. It is one account on two sides, so it is one list.
-		AddBreakdown(b, this, source, ibAcctShape::Balance, pass.m_creditSide, kindsDr, /*group*/ true, breakdown);
+		AddBreakdown(b, this, source, ibAcctShape::Balance, pass.m_creditSide, kindsDr, /*group*/ true, read, breakdown);
 
 		// …AND ITS OWN SIDE'S DIMENSIONS with it: a non-balance dimension holds a value per side, so the
 		// credit pass reads the credit half — on the movements because that is where the credit value
@@ -2349,7 +2403,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalance(
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> dimensions;
 		std::vector<ibString> dimensionNames;
 		for (const auto dimension : GetDimensionArrayObject())
-			if (std::shared_ptr<const ibBackendQueryColumn> here = ColumnOn(source, GetRegisterDimension(pass.m_creditSide, dimension))) {
+			if (std::shared_ptr<const ibBackendQueryColumn> here = ColumnOn(source, GetRegisterDimension(pass.m_creditSide, dimension));
+			    here != nullptr && read.Reads(dimension->GetName())) {
 				b.GroupBy(here);
 				dimensions.push_back(here);
 				dimensionNames.push_back(dimension->GetName());
@@ -2512,10 +2567,10 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
 	const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition,
-	bool byCorrespondent) const
+	bool byCorrespondent, const ibQueryReadColumns& read) const
 {
 	ibQueryRamTable retTable;
-	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::Turnovers, kindsDr, kindsCr, fold);
+	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::Turnovers, kindsDr, kindsCr, fold, read);
 	SeedFromShape(retTable, shape);
 
 	const std::shared_ptr<const ibBackendQueryable> movements = GetQueryable();
@@ -2617,18 +2672,18 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 		// an all-zero row is no turnover — which is also what lets the read leave everything below the interval unread.
 		std::shared_ptr<const ibBackendQueryable> totals;
 		if (const std::shared_ptr<const ibBackendQueryable> view = useTotals ? GetTurnoverViewQueryable(pass.m_creditSide) : nullptr) {
-			ibMaterializeReadSpec read;
-			read.m_from         = begin.m_date;
-			read.m_to           = end.m_date;
-			read.m_dropZeroRows = true;
+			ibMaterializeReadSpec r;
+			r.m_from         = begin.m_date;
+			r.m_to           = end.m_date;
+			r.m_dropZeroRows = true;
 			if (fold.IsCalendar()) {
-				read.m_grain      = ibMaterializeGrain::Calendar;
-				read.m_periodUnit = fold.m_unit;
-				read.m_fromGrain  = read.m_from.GetType() == TYPE_DATE
-					? ibValue(read.m_from.GetDate().BeginOfPeriod(fold.m_unit)) : read.m_from;
+				r.m_grain      = ibMaterializeGrain::Calendar;
+				r.m_periodUnit = fold.m_unit;
+				r.m_fromGrain  = r.m_from.GetType() == TYPE_DATE
+					? ibValue(r.m_from.GetDate().BeginOfPeriod(fold.m_unit)) : r.m_from;
 			}
-			ibRegFillArmCut(read, this, end, begin);
-			totals = SideRead(this, view, pass.m_creditSide, std::move(read), ibMaterializeWhen::InRange, selectionOn(view));
+			ibRegFillArmCut(r, this, end, begin);
+			totals = SideRead(this, view, pass.m_creditSide, std::move(r), ibMaterializeWhen::InRange, selectionOn(view));
 		}
 		const std::shared_ptr<const ibBackendQueryable> source = totals != nullptr ? totals : movements;
 		const std::shared_ptr<const ibBackendQueryColumn> accountCol = ColumnOn(source, pass.m_account);
@@ -2651,7 +2706,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 
 		std::vector<ibAcctBreakdownColumn> breakdown;
 		// Each pass breaks down its own side by the kinds asked of THE account (see ComputeBalance).
-		AddBreakdown(b, this, source, ibAcctShape::Turnovers, pass.m_creditSide, kindsDr, /*group*/ true, breakdown);
+		AddBreakdown(b, this, source, ibAcctShape::Turnovers, pass.m_creditSide, kindsDr, /*group*/ true, read, breakdown);
 
 		// …the correspondent on the other side of the same postings, with ITS breakdown by the kinds asked
 		// of the correspondent (see the note above the loop).
@@ -2660,7 +2715,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 		if (corrAccountCol != nullptr) {
 			b.GroupBy(corrAccountCol);
 			AddBreakdown(b, this, source, ibAcctShape::Turnovers, !pass.m_creditSide, kindsCr, /*group*/ true,
-				corrBreakdown, /*corr*/ true);
+				read, corrBreakdown, /*corr*/ true);
 		}
 
 		// …and its own side's dimensions with it, read by the side's column and reported under the
@@ -2669,14 +2724,15 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> dimensions;
 		std::vector<ibString> dimensionNames;
 		for (const auto dimension : GetDimensionArrayObject())
-			if (std::shared_ptr<const ibBackendQueryColumn> here = ColumnOn(source, GetRegisterDimension(pass.m_creditSide, dimension))) {
+			if (std::shared_ptr<const ibBackendQueryColumn> here = ColumnOn(source, GetRegisterDimension(pass.m_creditSide, dimension));
+			    here != nullptr && read.Reads(dimension->GetName())) {
 				b.GroupBy(here);
 				dimensions.push_back(here);
 				dimensionNames.push_back(dimension->GetName());
 			}
 		if (corrAccountCol != nullptr)
 			for (const auto dimension : GetDimensionArrayObject())
-				if (GetFieldSide(/*creditSide*/ true, dimension) != nullptr)
+				if (GetFieldSide(/*creditSide*/ true, dimension) != nullptr && read.Reads(CorrFieldColumnName(dimension->GetName())))
 					if (std::shared_ptr<const ibBackendQueryColumn> other = ColumnOn(source, GetRegisterDimension(!pass.m_creditSide, dimension))) {
 						b.GroupBy(other);
 						dimensions.push_back(other);
@@ -2857,13 +2913,13 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 	const ibRegBound& begin, const ibRegBound& end,
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibValue& condition) const
+	const ibQueryPredicatePtr& filter, const ibValue& condition, const ibQueryReadColumns& read) const
 {
 	ibQueryRamTable retTable;
 	if (!IsCorrespondence())
 		return retTable;   // the pairing was never written down; see above
 
-	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr);
+	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, ibRegFold(), read);
 	SeedFromShape(retTable, shape);
 
 	const std::shared_ptr<const ibBackendQueryable> movements = GetQueryable();
@@ -2904,8 +2960,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 	b.GroupBy(GetRegisterAccountCr()->GetQueryColumn());
 
 	std::vector<ibAcctBreakdownColumn> breakdownDr, breakdownCr;
-	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ false, kindsDr, /*group*/ true, breakdownDr);
-	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ true,  kindsCr, /*group*/ true, breakdownCr);
+	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ false, kindsDr, /*group*/ true, read, breakdownDr);
+	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ true,  kindsCr, /*group*/ true, read, breakdownCr);
 
 	// A PAIRED ROW CARRIES BOTH HALVES OF A SPLIT FIELD, and both are reported: the currency given and
 	// the currency taken are what make the pair what it is. A balanced one is a single value of the
@@ -2919,6 +2975,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 			const std::shared_ptr<const ibBackendQueryColumn> column = GetRegisterDimension(credit, dimension);
 			if (column == nullptr || std::find(dimensions.begin(), dimensions.end(), column) != dimensions.end())
 				continue;   // a balanced dimension is one column on both sides — grouped once
+			if (!read.Reads(column->GetName()))
+				continue;
 			b.GroupBy(column);
 			dimensions.push_back(column);
 		}
@@ -2990,7 +3048,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	const ibRegBound& begin, const ibRegBound& end,
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibValue& condition) const
+	const ibQueryPredicatePtr& filter, const ibValue& condition, const ibQueryReadColumns& read) const
 {
 	if (!IsCorrespondence())
 		return nullptr;   // the pairing was never written down
@@ -3024,8 +3082,8 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	b.GroupBy(GetRegisterAccountCr()->GetQueryColumn());
 
 	std::vector<ibAcctBreakdownColumn> breakdownDr, breakdownCr;
-	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ false, kindsDr, /*group*/ true, breakdownDr);
-	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ true,  kindsCr, /*group*/ true, breakdownCr);
+	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ false, kindsDr, /*group*/ true, read, breakdownDr);
+	AddBreakdown(b, this, movements, ibAcctShape::DrCrTurnovers, /*creditSide*/ true,  kindsCr, /*group*/ true, read, breakdownCr);
 
 	// ⭐ A ROW IS A PAIR, SO A SPLIT FIELD IS BOTH OF ITS COLUMNS — the currency given and the currency
 	// taken, the quantity that left and the quantity that arrived. The shape publishes exactly that
@@ -3036,9 +3094,9 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 			continue;
 		const std::shared_ptr<const ibBackendQueryColumn> debit  = GetRegisterDimension(/*creditSide*/ false, dimension);
 		const std::shared_ptr<const ibBackendQueryColumn> credit = GetRegisterDimension(/*creditSide*/ true, dimension);
-		if (debit != nullptr)
+		if (debit != nullptr && read.Reads(debit->GetName()))
 			b.GroupBy(debit);
-		if (credit != nullptr && credit != debit)
+		if (credit != nullptr && credit != debit && read.Reads(credit->GetName()))
 			b.GroupBy(credit);   // a balanced dimension is one column on both sides — grouped once
 	}
 
@@ -3059,7 +3117,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	}
 
 	const ibQueryRelPtr folded = b.BuildRelation();
-	const std::shared_ptr<const ibBackendQueryable> published = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, ibRegFold());
+	const std::shared_ptr<const ibBackendQueryable> published = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, ibRegFold(), read);
 	if (folded == nullptr || published == nullptr)
 		return folded;
 
@@ -3135,9 +3193,9 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	std::vector<ibString> breakdownsDr, breakdownsCr;
 	if (byBreakdown) {
 		withCharts = JoinBreakdownKinds(this, withCharts, GetRegisterAccount()->GetQueryColumn(), pairs,
-			SlotKindsOf(this, published, ibAcctShape::DrCrTurnovers, /*creditSide*/ false, kindsDr), ibT("drcr_sd"), breakdownsDr);
+			SlotKindsOf(this, published, ibAcctShape::DrCrTurnovers, /*creditSide*/ false, kindsDr, read), ibT("drcr_sd"), breakdownsDr);
 		withCharts = JoinBreakdownKinds(this, withCharts, GetRegisterAccountCr()->GetQueryColumn(), pairs,
-			SlotKindsOf(this, published, ibAcctShape::DrCrTurnovers, /*creditSide*/ true, kindsCr), ibT("drcr_sc"), breakdownsCr);
+			SlotKindsOf(this, published, ibAcctShape::DrCrTurnovers, /*creditSide*/ true, kindsCr, read), ibT("drcr_sc"), breakdownsCr);
 	}
 
 	std::vector<ibQueryProjItem> judged;
@@ -3173,10 +3231,10 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	const ibRegBound& begin, const ibRegBound& end,
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition) const
+	const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition, const ibQueryReadColumns& read) const
 {
 	ibQueryRamTable retTable;
-	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::BalanceAndTurnovers, kindsDr, kindsCr, fold);
+	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::BalanceAndTurnovers, kindsDr, kindsCr, fold, read);
 	SeedFromShape(retTable, shape);
 	if (shape == nullptr)
 		return retTable;
@@ -3194,10 +3252,10 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	openingAt.m_excluding = !begin.m_excluding;   // the balance BEFORE the interval starts
 	const ibQueryRamTable opening = begin.IsEmpty()
 		? ibQueryRamTable()
-		: ComputeBalance(openingAt, accountDr, accountCr, kindsDr, kindsCr, filter, condition);
+		: ComputeBalance(openingAt, accountDr, accountCr, kindsDr, kindsCr, filter, condition, read);
 
 	const ibQueryRamTable turnover = ComputeTurnover(begin, end, accountDr, accountCr,
-	                                                 kindsDr, kindsCr, filter, fold, condition);
+	                                                 kindsDr, kindsCr, filter, fold, condition, /*byCorrespondent*/ false, read);
 
 	// ⭐⭐ TWO IDENTITIES, AND THEY ANSWER TWO DIFFERENT QUESTIONS.
 	//
@@ -3219,11 +3277,11 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	// these rows built their keys from, so what they wrote and what is read back cannot be two
 	// spellings of one order.
 	std::vector<ibAcctBreakdownColumn> layout;
-	DescribeBreakdown(this, ibAcctShape::BalanceAndTurnovers, /*creditSide*/ false, kindsDr, layout);
+	DescribeBreakdown(this, ibAcctShape::BalanceAndTurnovers, /*creditSide*/ false, kindsDr, read, layout);
 	AppendBreakdownNames(layout, keyColumns);
 
 	for (const auto dimension : GetDimensionArrayObject())
-		if (dimension != nullptr)
+		if (dimension != nullptr && read.Reads(dimension->GetName()))
 			keyColumns.push_back(dimension->GetName());
 
 	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
@@ -3835,10 +3893,11 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 	struct ibBreakdownCell { ibQueryId m_kindId; ibValue m_requested; };
 	const auto breakdownOf = [&](bool creditSide, const std::vector<ibValue>& kinds) {
 		std::vector<ibAcctBreakdownColumn> layout;
-		DescribeBreakdown(this, shape, creditSide, kinds, layout);
+		DescribeBreakdown(this, shape, creditSide, kinds, ibQueryReadColumns(), layout);
 		std::vector<ibBreakdownCell> out;
 		for (const ibAcctBreakdownColumn& column : layout)
-			out.push_back({ column.m_kindAlias.IsEmpty() ? 0 : table.ColumnIdByName(column.m_kindAlias), column.m_requestedKind });
+			if (table.ColumnIdByName(column.m_alias) != 0)   // a breakdown the query does not read cuts no row
+				out.push_back({ column.m_kindAlias.IsEmpty() ? 0 : table.ColumnIdByName(column.m_kindAlias), column.m_requestedKind });
 		return out;
 	};
 	const bool anyByBreakdown = std::any_of(cells.begin(), cells.end(), [](const ibFigureCell& c) { return c.m_byBreakdown != nullptr; });
@@ -3965,9 +4024,9 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeRecords(
 
 	// The breakdown is REPORTED, not grouped — a movement line is already as fine as this gets.
 	std::vector<ibAcctBreakdownColumn> breakdownDr, breakdownCr;
-	AddBreakdown(b, this, movements, ibAcctShape::Records, /*creditSide*/ false, kindsDr, /*group*/ false, breakdownDr);
+	AddBreakdown(b, this, movements, ibAcctShape::Records, /*creditSide*/ false, kindsDr, /*group*/ false, ibQueryReadColumns(), breakdownDr);
 	if (IsCorrespondence())
-		AddBreakdown(b, this, movements, ibAcctShape::Records, /*creditSide*/ true, kindsCr, /*group*/ false, breakdownCr);
+		AddBreakdown(b, this, movements, ibAcctShape::Records, /*creditSide*/ true, kindsCr, /*group*/ false, ibQueryReadColumns(), breakdownCr);
 
 	// Everything else the line carries, straight through — under the same metaIds the shape published,
 	// so a reader reaches them exactly as on the movements table.
@@ -4084,7 +4143,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildRecordsRelation(
 	std::vector<ibQueryProjItem> projection{ { ibCol(a, ibT("*")), ibString() } };
 	for (const bool creditSide : IsCorrespondence() ? std::vector<bool>{ false, true } : std::vector<bool>{ false }) {
 		std::vector<ibAcctBreakdownColumn> layout;
-		DescribeBreakdown(this, ibAcctShape::Records, creditSide, creditSide ? kindsCr : kindsDr, layout);
+		DescribeBreakdown(this, ibAcctShape::Records, creditSide, creditSide ? kindsCr : kindsDr, ibQueryReadColumns(), layout);
 		for (const ibAcctBreakdownColumn& column : layout) {
 			const std::shared_ptr<const ibBackendQueryColumn> out = published->ResolveColumnByName(column.m_alias);
 			if (out == nullptr)
@@ -4130,7 +4189,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildRecordsRelation(
 
 ibQueryRamTable ibAcctBalanceQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
-	ibQueryRamTable table = m_reg->ComputeBalance(m_bound, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_condition);
+	ibQueryRamTable table = m_reg->ComputeBalance(m_bound, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_condition, m_read);
 	m_reg->ReportFiguresAsKept(table, m_shape, m_kindsDr, m_kindsCr);
 	return table;
 }
@@ -4138,7 +4197,7 @@ ibQueryRamTable ibAcctBalanceQueryable::ComputeRows(const std::vector<ibQueryCon
 ibQueryRamTable ibAcctTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
 	ibQueryRamTable table = m_reg->ComputeTurnover(m_begin, m_end, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_fold, m_condition,
-		m_byCorrespondent);
+		m_byCorrespondent, m_read);
 	m_reg->ReportFiguresAsKept(table, m_shape, m_kindsDr, m_kindsCr);
 	return table;
 }
@@ -4162,18 +4221,41 @@ namespace {
 //
 // 🛑 These readings stood on the ACCOUNT grain, on the reasoning that a call naming no kinds asks for no
 // analytics. But the shape publishes `AccountDimension<i>` and `…Kind` whether or not kinds were named
-// — the slots AS THEY STAND, which is what the RAM road groups by in that case — and a reading cannot
-// know which of its columns the query will take. So the key without the slots answered right only for a
+// — the slots AS THEY STAND, which is what the RAM road groups by in that case. So the key without the slots answered right only for a
 // query that happened not to name them: a trial balance by analytics over a one-sided register failed
 // with `-206 ACCOUNTDIMENSION1_TYPE` (2026-09-16), and a balance folded per ACCOUNT where the RAM road
 // folds per set of analytics. Every figure is kept at the breakdown grain too (see the declaration), so
-// that grain answers both questions, and the two roads now answer the same one.
+// that grain answers both questions, and the two roads now answer the same one. What the query does not read is no
+// column of the shape, and so no part of the key (ReadOfShape, #848).
 //
 // ⭐⭐ ONE VALUE, ONE KEY — the stored fields. A GROUP BY compares fields, and a value is stored one way, its empty
 // value as the column's write spells it (a field holds its DEFAULT, a type change writes the empty value —
 // structureBatch.cpp, 2026-11-18). Until then a cell nobody wrote held no tag (`_TYPE` NULL or 0) beside the typed
 // empty a writer put, and the key was grouped as the codec reads it: "28 / Coffee" came back as two rows on a ledger
 // whose currency was added after its first postings (2026-09-16).
+
+// WHAT A SHAPE PUBLISHES IS WHAT A READING IS KEYED BY — its columns, said as what is read of it. A slot or a dimension
+// the query left out is no column of the shape, and so no part of the key.
+ibQueryReadColumns ReadOfShape(const std::shared_ptr<const ibBackendQueryable>& published)
+{
+	ibQueryReadColumns read;
+	read.m_all = false;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& column : published->GetQueryColumns())
+		read.m_names.push_back(column->GetName());
+	return read;
+}
+
+// What the slots AS THEY STAND are read with, for a reading that re-keys them: every slot when kinds are asked — any of
+// them may hold a kind — and what the query reads otherwise.
+ibQueryReadColumns ReadAsSlotsStand(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape,
+                                    const std::vector<ibValue>& kinds, const ibQueryReadColumns& read)
+{
+	ibQueryReadColumns out = read;
+	if (!kinds.empty() && !out.m_all)
+		for (unsigned int no = 1; no <= reg->GetAccountDimensionCount(); no++)
+			out.m_names.push_back(ibValueMetaObjectAccountingRegister::AccountDimensionColumnName(SidePrefix(reg, shape, /*creditSide*/ false), no));
+	return out;
+}
 
 // The key of ONE SIDE's stored surface, answering under the names the shape publishes. The side's own
 // account, its own slots and its own half of every dimension — the same split the RAM road's credit pass
@@ -4189,7 +4271,7 @@ std::vector<ibAcctServerKey> ServerKeys(const ibValueMetaObjectAccountingRegiste
 		PairByRole(keys, sideAccount->GetQueryColumn(), published->ResolveColumnByName(PublishedAccountName(reg, shape)));
 
 	std::vector<ibAcctBreakdownColumn> layout;
-	DescribeBreakdown(reg, shape, creditSide, /*kinds*/ {}, layout);
+	DescribeBreakdown(reg, shape, creditSide, /*kinds*/ {}, ReadOfShape(published), layout);
 	for (const ibAcctBreakdownColumn& column : layout) {
 		if (BreakdownCarriesKind(column))
 			PairByRole(keys, column.m_kindAttribute->GetQueryColumn(), published->ResolveColumnByName(column.m_kindAlias));
@@ -4198,8 +4280,8 @@ std::vector<ibAcctServerKey> ServerKeys(const ibValueMetaObjectAccountingRegiste
 
 	for (const auto dimension : reg->GetDimensionArrayObject())
 		if (dimension != nullptr)
-			PairByRole(keys, reg->GetRegisterDimension(creditSide, dimension),
-				published->ResolveColumnByName(dimension->GetName()));
+			if (const std::shared_ptr<const ibBackendQueryColumn> column = published->ResolveColumnByName(dimension->GetName()))
+				PairByRole(keys, reg->GetRegisterDimension(creditSide, dimension), column);
 
 	return keys;
 }
@@ -4220,7 +4302,7 @@ std::vector<ibAcctServerKey> ServerCorrespondentKeys(const ibValueMetaObjectAcco
 		PairByRole(keys, account->GetQueryColumn(), published->ResolveColumnByName(Reg::CorrAccountColumnName()));
 
 	std::vector<ibAcctBreakdownColumn> layout;
-	DescribeBreakdown(reg, ibAcctShape::Turnovers, other, /*kinds*/ {}, layout, /*corr*/ true);
+	DescribeBreakdown(reg, ibAcctShape::Turnovers, other, /*kinds*/ {}, ReadOfShape(published), layout, /*corr*/ true);
 	for (const ibAcctBreakdownColumn& column : layout) {
 		if (BreakdownCarriesKind(column))
 			PairByRole(keys, column.m_kindAttribute->GetQueryColumn(), published->ResolveColumnByName(column.m_kindAlias));
@@ -4229,7 +4311,8 @@ std::vector<ibAcctServerKey> ServerCorrespondentKeys(const ibValueMetaObjectAcco
 
 	for (const auto dimension : reg->GetDimensionArrayObject())
 		if (const ibValueMetaObjectAttributeBase* half = reg->GetFieldSide(other, dimension))
-			PairByRole(keys, half->GetQueryColumn(), published->ResolveColumnByName(Reg::CorrFieldColumnName(dimension->GetName())));
+			if (const std::shared_ptr<const ibBackendQueryColumn> column = published->ResolveColumnByName(Reg::CorrFieldColumnName(dimension->GetName())))
+				PairByRole(keys, half->GetQueryColumn(), column);
 
 	return keys;
 }
@@ -4508,9 +4591,9 @@ ibQueryRelPtr RegroupServerRead(const ibValueMetaObjectAccountingRegister* reg, 
 	const std::vector<ibString> carried = TakenFrom(figures);
 
 	std::vector<ibAcctBreakdownColumn> stand, asked;
-	DescribeBreakdown(reg, how.m_shape, /*creditSide*/ false, {}, stand);
+	DescribeBreakdown(reg, how.m_shape, /*creditSide*/ false, {}, ReadOfShape(how.m_asStand), stand);
 	if (!how.m_kinds.empty())
-		DescribeBreakdown(reg, how.m_shape, /*creditSide*/ false, how.m_kinds, asked);
+		DescribeBreakdown(reg, how.m_shape, /*creditSide*/ false, how.m_kinds, ReadOfShape(how.m_published), asked);
 
 	std::set<ibString> slotFields;   // re-keyed below, never passed through
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> kindOf(stand.size(), nullptr), valueOf(stand.size(), nullptr);
@@ -4561,8 +4644,8 @@ ibQueryRelPtr RegroupServerRead(const ibValueMetaObjectAccountingRegister* reg, 
 		ibQueryExprPtr reported = turnoversOnly(i);
 		if (!how.m_kinds.empty()) {
 			ibQueryExprPtr anyAsked;
-			for (const ibValue& kind : how.m_kinds)
-				if (const ibQueryExprPtr one = ibRegCompositeIR(kindOf[i], metaData, kind, ibQueryBinOp::Eq, below))
+			for (const ibAcctBreakdownColumn& column : asked)
+				if (const ibQueryExprPtr one = ibRegCompositeIR(kindOf[i], metaData, column.m_requestedKind, ibQueryBinOp::Eq, below))
 					anyAsked = anyAsked ? ibBinOp(ibQueryBinOp::Or, anyAsked, one) : one;
 			reported = anyAsked ? ibBinOp(ibQueryBinOp::And, reported, anyAsked) : nullptr;
 		}
@@ -4740,7 +4823,8 @@ bool AccountArgumentsReadOnServer(const ibQueryPredicatePtr& accountDr, const ib
 ibQueryRelPtr PeriodisedOnServer(const ibValueMetaObjectAccountingRegister* reg, const std::shared_ptr<const ibBackendQueryable>& published,
                                  ibAcctShape shape, const ibRegBound& begin, const ibRegBound& end, const ibRegFold& fold,
                                  const ibQueryPredicatePtr& filter, const ibQueryPredicatePtr& accountDr,
-                                 const std::vector<ibValue>& kinds, bool turnoversOnly, const ibString& alias)
+                                 const std::vector<ibValue>& kinds, const ibQueryReadColumns& columns, bool turnoversOnly,
+                                 const ibString& alias)
 {
 	const ibValueMetaObjectAttributeBase*   period  = reg->GetRegisterPeriod();
 	const ibValueMetaObjectAttributeBase*   account = reg->GetRegisterAccount();
@@ -4795,7 +4879,8 @@ ibQueryRelPtr PeriodisedOnServer(const ibValueMetaObjectAccountingRegister* reg,
 		return nullptr;
 
 	const bool rekeys = !kinds.empty() || turnoversOnly;
-	const std::shared_ptr<const ibBackendQueryable> readShape = rekeys ? reg->GetShapeQueryable(shape, {}, {}, fold) : published;
+	const std::shared_ptr<const ibBackendQueryable> readShape = rekeys
+		? reg->GetShapeQueryable(shape, {}, {}, fold, ReadAsSlotsStand(reg, shape, kinds, columns)) : published;
 	if (readShape == nullptr)
 		return nullptr;
 	std::vector<ibString> turnKeys, keyNames;
@@ -4892,7 +4977,7 @@ ibQueryRelPtr PeriodisedOnServer(const ibValueMetaObjectAccountingRegister* reg,
 	std::vector<ibString> breakdowns;   // …and the breakdown slots to their kinds rows (JoinBreakdownKinds)
 	if (AnyFigureKeptByBreakdown(reg))
 		joined = JoinBreakdownKinds(reg, joined, account->GetQueryColumn(), aR,
-			SlotKindsOf(reg, published, shape, /*creditSide*/ false, kinds), alias + ibT("_s"), breakdowns);
+			SlotKindsOf(reg, published, shape, /*creditSide*/ false, kinds, columns), alias + ibT("_s"), breakdowns);
 	const ibQueryExprPtr accountType = ibCol(aA, ibRegValueField(chart->GetAccountType()));
 	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(reg, kinds, aR, account->GetQueryColumn(), alias + ibT("_fa"));
 	const ibQueryExprPtr keepsBalance = marked
@@ -5058,7 +5143,8 @@ ibQueryRelPtr ibAcctTurnoverQueryable::GetSourceRelation(const ibString& alias) 
 	std::vector<ibString> keyNames;
 	// By kind: read as the slots stand, and re-keyed by the kinds asked (RegroupServerRead). A turnover keeps its
 	// turnovers-only breakdowns — only a balance leaves them out.
-	const std::shared_ptr<const ibBackendQueryable> readShape = m_kindsDr.empty() ? shared_from_this() : m_reg->GetShapeQueryable(m_shape, {}, {}, Fold());
+	const std::shared_ptr<const ibBackendQueryable> readShape = m_kindsDr.empty() ? shared_from_this()
+		: m_reg->GetShapeQueryable(m_shape, {}, {}, Fold(), ReadAsSlotsStand(m_reg, m_shape, m_kindsDr, m_read));
 	if (readShape == nullptr)
 		return nullptr;
 	ibQueryRelPtr read = ServerRead(m_reg, readShape, m_shape, r, m_filter, m_kindsDr,
@@ -5106,7 +5192,7 @@ ibQueryRelPtr ibAcctTurnoverQueryable::GetSourceRelation(const ibString& alias) 
 	std::vector<ibString> breakdowns;
 	if (AnyFigureKeptByBreakdown(m_reg))
 		source = JoinBreakdownKinds(m_reg, source, account->GetQueryColumn(), innerAlias,
-			SlotKindsOf(m_reg, shared_from_this(), m_shape, /*creditSide*/ false, m_kindsDr), alias, breakdowns);
+			SlotKindsOf(m_reg, shared_from_this(), m_shape, /*creditSide*/ false, m_kindsDr, m_read), alias, breakdowns);
 
 	std::vector<ibQueryProjItem> projection;
 	for (const ibString& name : keyNames)
@@ -5287,7 +5373,8 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 	// (RegroupServerRead).
 	const bool turnoversOnly = AnyTurnoverOnlyKind(chart);
 	const bool rekeys = !m_kindsDr.empty() || turnoversOnly;
-	const std::shared_ptr<const ibBackendQueryable> readShape = rekeys ? m_reg->GetShapeQueryable(m_shape, {}, {}, Fold()) : shared_from_this();
+	const std::shared_ptr<const ibBackendQueryable> readShape = rekeys
+		? m_reg->GetShapeQueryable(m_shape, {}, {}, Fold(), ReadAsSlotsStand(m_reg, m_shape, m_kindsDr, m_read)) : shared_from_this();
 	if (readShape == nullptr)
 		return nullptr;
 	ibQueryRelPtr read = ServerRead(m_reg, readShape, m_shape, r, m_filter, m_kindsDr,
@@ -5330,7 +5417,7 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 	std::vector<ibString> breakdowns;
 	if (AnyFigureKeptByBreakdown(m_reg))
 		joined = JoinBreakdownKinds(m_reg, joined, account->GetQueryColumn(), innerAlias,
-			SlotKindsOf(m_reg, shared_from_this(), m_shape, /*creditSide*/ false, m_kindsDr), alias, breakdowns);
+			SlotKindsOf(m_reg, shared_from_this(), m_shape, /*creditSide*/ false, m_kindsDr, m_read), alias, breakdowns);
 
 	// ⭐⭐ THE FOLD, AS A CASE OVER WHAT THE ACCOUNT DECLARES — the same rule the RAM reading applies
 	// row by row (FoldSideByAccountType), said once to the server (FoldedPairOnServer):
@@ -5405,13 +5492,13 @@ ibQueryRelPtr ibAcctDrCrTurnoverQueryable::GetSourceRelation(const ibString& ali
 		return nullptr;
 	// Wrapped under the alias here, as every other reading wraps itself — see ibAcctRecordsQueryable.
 	const ibQueryRelPtr rel = m_reg->BuildDrCrTurnoverRelation(m_begin, m_end, m_accountDr, m_accountCr,
-		m_kindsDr, m_kindsCr, m_filter, m_condition);
+		m_kindsDr, m_kindsCr, m_filter, m_condition, m_read);
 	return rel != nullptr ? ibSubquery(rel, alias) : nullptr;
 }
 
 ibQueryRamTable ibAcctDrCrTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
-	ibQueryRamTable table = m_reg->ComputeDrCrTurnover(m_begin, m_end, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_condition);
+	ibQueryRamTable table = m_reg->ComputeDrCrTurnover(m_begin, m_end, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_condition, m_read);
 	m_reg->ReportFiguresAsKept(table, m_shape, m_kindsDr, m_kindsCr);
 	return table;
 }
@@ -5500,7 +5587,7 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 	// same reads run along the movements.
 	if (m_fold.HasPeriod() || m_fold.FromMovements()) {
 		const ibQueryRelPtr periodised = PeriodisedOnServer(m_reg, shared_from_this(), m_shape, m_begin, m_end, m_fold,
-			m_filter, m_accountDr, m_kindsDr, AnyTurnoverOnlyKind(m_reg->GetChartOfAccounts()), alias + ibT("_t"));
+			m_filter, m_accountDr, m_kindsDr, m_read, AnyTurnoverOnlyKind(m_reg->GetChartOfAccounts()), alias + ibT("_t"));
 		return periodised != nullptr ? ibSubquery(periodised, alias) : nullptr;
 	}
 
@@ -5584,7 +5671,8 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 	// (BalanceAndTurnoverArms).
 	const bool turnoversOnly = AnyTurnoverOnlyKind(chart);
 	const bool rekeys = !m_kindsDr.empty() || turnoversOnly;
-	const std::shared_ptr<const ibBackendQueryable> readShape = rekeys ? m_reg->GetShapeQueryable(m_shape, {}, {}, Fold()) : shared_from_this();
+	const std::shared_ptr<const ibBackendQueryable> readShape = rekeys
+		? m_reg->GetShapeQueryable(m_shape, {}, {}, Fold(), ReadAsSlotsStand(m_reg, m_shape, m_kindsDr, m_read)) : shared_from_this();
 	if (readShape == nullptr)
 		return nullptr;
 	ibQueryRelPtr read = ServerRead(m_reg, readShape, m_shape, r, m_filter, m_kindsDr,
@@ -5620,7 +5708,7 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 	std::vector<ibString> breakdowns;   // …and the breakdown slots to their kinds rows — the balance reading's
 	if (AnyFigureKeptByBreakdown(m_reg))
 		joined = JoinBreakdownKinds(m_reg, joined, account->GetQueryColumn(), innerAlias,
-			SlotKindsOf(m_reg, shared_from_this(), m_shape, /*creditSide*/ false, m_kindsDr), alias, breakdowns);
+			SlotKindsOf(m_reg, shared_from_this(), m_shape, /*creditSide*/ false, m_kindsDr, m_read), alias, breakdowns);
 
 	std::vector<ibQueryProjItem> projection;
 	for (const ibString& name : keyNames)
@@ -5678,7 +5766,7 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 ibQueryRamTable ibAcctBalanceAndTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
 	ibQueryRamTable table = m_reg->ComputeBalanceAndTurnover(m_begin, m_end, m_accountDr, m_accountCr,
-	                                                         m_kindsDr, m_kindsCr, m_filter, m_fold, m_condition);
+	                                                         m_kindsDr, m_kindsCr, m_filter, m_fold, m_condition, m_read);
 	m_reg->ReportFiguresAsKept(table, m_shape, m_kindsDr, m_kindsCr);
 	return table;
 }
@@ -6003,28 +6091,37 @@ std::shared_ptr<const ibBackendQueryable> ibAcctSourceDescriptor::CreateQueryabl
 	// …and the CONDITION itself, written against the reading's columns, applied inside it.
 	call.m_filter = AndWith(call.m_filter, condition);
 
+	// What of it the reading can stand on. Its reader's restriction goes inside the fold, where the balance is made of the
+	// allowed rows, when the rows can be selected by all it names; one naming a figure or a period is laid over the finished
+	// rows — and they keep every column for it.
+	const ibQueryReadColumns readHere = ibRegConditionOnlyNames(read.m_restriction,
+		[&](const std::shared_ptr<const ibBackendQueryColumn>& column) {
+			return column != nullptr && ConditionColumnOn(m_reg, m_reg->GetQueryable(), m_shape, /*creditSide*/ false,
+				call.m_kindsDr, call.m_kindsCr, column).IsFound();
+		}) ? read : ibQueryReadColumns();
+
 	// This call's own reading — its arguments, its conditions and what it reads are what it is;
 	// the asker holds it (queryableFactory.h).
 	switch (m_shape) {
 	case ibAcctShape::Balance:
 		return std::make_shared<ibAcctBalanceQueryable>(m_reg,
-			call.m_begin, call.m_accountDr, call.m_accountCr, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition);
+			call.m_begin, call.m_accountDr, call.m_accountCr, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition, readHere);
 	case ibAcctShape::Turnovers: {
 		// ⚠ WHETHER THE ROWS ARE CUT BY THE CORRESPONDENT IS PART OF THE READING — one reading CorrAccount and
 		// one not are two different readings, over the same arguments.
-		const bool byCorrespondent = m_reg->IsCorrespondence() && ReadsCorrespondent(m_reg, call.m_kindsCr, read);
+		const bool byCorrespondent = m_reg->IsCorrespondence() && ReadsCorrespondent(m_reg, call.m_kindsCr, readHere);
 		return std::make_shared<ibAcctTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, byCorrespondent);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, byCorrespondent, readHere);
 	}
 	case ibAcctShape::DrCrTurnovers:
 		return std::make_shared<ibAcctDrCrTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition, readHere);
 	case ibAcctShape::BalanceAndTurnovers:
 		return std::make_shared<ibAcctBalanceAndTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, readHere);
 	case ibAcctShape::Records:
 		return std::make_shared<ibAcctRecordsQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition);

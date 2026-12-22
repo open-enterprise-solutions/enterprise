@@ -4892,11 +4892,12 @@ bool ibDataQueryBuilder::TrySemiJoin(const std::shared_ptr<const ibBackendQuerya
 	if (key == nullptr)
 		return false;
 	ibSemiJoinExists semiJoin;
-	semiJoin.m_inner    = temp;
+	// The condition holds the temp it reads, so the temp lives wherever the condition goes: a role's is taken off the
+	// builder it was folded into (BuildReadPredicate, several roles ORed) and read by another.
+	semiJoin.m_inner    = std::shared_ptr<const ibBackendQueryable>(temps, &*temp);
 	semiJoin.m_outerKey = outerKey;
 	semiJoin.m_innerKey = key;
 	semiJoin.m_op       = op;
 	AddSemiJoin(semiJoin);
-	m_ownedTemps.push_back(std::move(temps));   // lives across Execute and its pages; dropped with the builder
 	return true;
 }

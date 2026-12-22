@@ -482,23 +482,30 @@ public:
 	// kinds[i], whichever slot happens to hold it on each account. Empty means "as the ACCOUNT declares
 	// them" — the slots are then projected as they stand, which is the same order the account's kinds
 	// table has, and an account using fewer kinds simply leaves the tail columns empty.
+	//
+	// `read` — the columns the query takes from the reading: a row is cut by the account dimensions and the
+	// dimensions named there and by no other, so a balance comes out at the level it was asked at. By default
+	// every one of them, which is what a script reads.
 	ibQueryRamTable ComputeBalance(const ibRegBound& bound, const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                               const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	                               const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue()) const;
+	                               const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue(),
+	                               const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 	ibQueryRamTable ComputeTurnover(const ibRegBound& begin, const ibRegBound& end,
 	                                const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
 	                                const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition = ibValue(),
-	                                bool byCorrespondent = false) const;
+	                                bool byCorrespondent = false, const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 	ibQueryRamTable ComputeDrCrTurnover(const ibRegBound& begin, const ibRegBound& end,
 	                                    const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                    const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	                                    const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue()) const;
+	                                    const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue(),
+	                                    const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 	ibQueryRamTable ComputeBalanceAndTurnover(const ibRegBound& begin, const ibRegBound& end,
 	                                          const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                          const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
 	                                          const ibQueryPredicatePtr& filter, const ibRegFold& fold,
-	                                          const ibValue& condition = ibValue()) const;
+	                                          const ibValue& condition = ibValue(),
+	                                          const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 	// A figure of a finished reading as the row's account keeps it: EMPTY where the account keeps no such
 	// accounting (a quantity off a quantitative account), ZERO where it does and nothing is there — and
 	// EMPTY on a row broken down by an account dimension the account does not keep that figure BY. `kindsDr` /
@@ -524,7 +531,8 @@ public:
 	ibQueryRelPtr BuildDrCrTurnoverRelation(const ibRegBound& begin, const ibRegBound& end,
 	                                        const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                        const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	                                        const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue()) const;
+	                                        const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue(),
+	                                        const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 
 	// The movement LISTING, same arrangement — built once, ended as rows or as a relation. This one
 	// PROJECTS rather than folds (a line is already as fine as the data gets), which is why the door
@@ -548,7 +556,8 @@ public:
 	std::shared_ptr<const ibBackendQueryable> GetShapeQueryable(ibAcctShape shape,
 	                                                            const std::vector<ibValue>& kindsDr,
 	                                                            const std::vector<ibValue>& kindsCr,
-	                                                            const ibRegFold& fold = ibRegFold()) const;
+	                                                            const ibRegFold& fold = ibRegFold(),
+	                                                            const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 
 	// ⭐ THE BREAKDOWN COLUMNS ARE POSITIONAL, ALWAYS — `AccountDimension1..N`, and in correspondence
 	// mode `AccountDimensionDr1..N` / `AccountDimensionCr1..N`. What the caller's list of kinds decides
@@ -1131,9 +1140,9 @@ class BACKEND_API ibAcctTotalsQueryable : public ibComputedRegisterQueryable<ibV
 public:
 	ibAcctTotalsQueryable(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape,
 	                      const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	                      const ibValue& condition = ibValue())
+	                      const ibValue& condition = ibValue(), const ibQueryReadColumns& read = ibQueryReadColumns())
 		: ibComputedRegisterQueryable(reg), m_shape(shape), m_kindsDr(kindsDr), m_kindsCr(kindsCr),
-		  m_condition(condition) {}
+		  m_condition(condition), m_read(read) {}
 
 	// 🛑 NO KEY HERE, AND THE REASON IS STRUCTURAL RATHER THAN AN OMISSION.
 	//
@@ -1161,8 +1170,11 @@ public:
 	// reporting those for a balance row is the one answer that is never true of a virtual table: a query
 	// would be told this source has `AccountDimension1` and no `AmountBalanceDr` at all.
 	virtual std::shared_ptr<const ibBackendQueryable> NavigationSource() const override {
-		return m_reg->GetShapeQueryable(m_shape, m_kindsDr, m_kindsCr, Fold());
+		return m_reg->GetShapeQueryable(m_shape, m_kindsDr, m_kindsCr, Fold(), m_read);
 	}
+
+	// The restriction laid on this source is part of its condition, so its figures count allowed rows only.
+	virtual bool IsRestricted() const override { return m_read.m_restriction != nullptr; }
 
 	// ⭐ THE GRANULARITY IS PART OF THE SHAPE, so the shape has to be able to ask for it. A reading
 	// that folds the interval WHOLE has no period column at all — offering one would promise a date
@@ -1195,6 +1207,7 @@ protected:
 	std::vector<ibValue> m_kindsDr;   // the requested breakdown, in the CALLER's order — column i is kinds[i]
 	std::vector<ibValue> m_kindsCr;
 	ibValue              m_condition; // the condition as it arrived — its slot half is built per pass
+	ibQueryReadColumns   m_read;      // what the query reads — the row is cut by nothing else
 };
 
 // Balance — debit and credit balance per account (+ the requested breakdown), at a moment.
@@ -1204,9 +1217,11 @@ public:
 	                       const ibRegBound& bound = ibRegBound(),
 	                       const ibQueryPredicatePtr& accountDr = nullptr, const ibQueryPredicatePtr& accountCr = nullptr,
 	                       const std::vector<ibValue>& kindsDr = {}, const std::vector<ibValue>& kindsCr = {},
-	                       const ibQueryPredicatePtr& filter = nullptr, const ibValue& condition = ibValue())
-		: ibAcctTotalsQueryable(reg, ibAcctShape::Balance, kindsDr, kindsCr, condition),
-		  m_bound(bound), m_accountDr(accountDr), m_accountCr(accountCr), m_filter(filter) {}
+	                       const ibQueryPredicatePtr& filter = nullptr, const ibValue& condition = ibValue(),
+	                       const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAcctTotalsQueryable(reg, ibAcctShape::Balance, kindsDr, kindsCr, condition, read),
+		  m_bound(bound), m_accountDr(accountDr), m_accountCr(accountCr),
+		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)) {}
 
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
 
@@ -1231,10 +1246,10 @@ public:
 	                        const ibQueryPredicatePtr& accountDr = nullptr, const ibQueryPredicatePtr& accountCr = nullptr,
 	                        const std::vector<ibValue>& kindsDr = {}, const std::vector<ibValue>& kindsCr = {},
 	                        const ibQueryPredicatePtr& filter = nullptr, const ibRegFold& fold = ibRegFold(), const ibValue& condition = ibValue(),
-	                        bool byCorrespondent = false)
-		: ibAcctTotalsQueryable(reg, ibAcctShape::Turnovers, kindsDr, kindsCr, condition),
+	                        bool byCorrespondent = false, const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAcctTotalsQueryable(reg, ibAcctShape::Turnovers, kindsDr, kindsCr, condition, read),
 		  m_begin(begin), m_end(end), m_accountDr(accountDr), m_accountCr(accountCr),
-		  m_filter(filter), m_fold(fold), m_byCorrespondent(byCorrespondent) {}
+		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)), m_fold(fold), m_byCorrespondent(byCorrespondent) {}
 
 	virtual ibRegFold Fold() const override { return m_fold; }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
@@ -1264,9 +1279,11 @@ public:
 	                            const ibRegBound& begin = ibRegBound(), const ibRegBound& end = ibRegBound(),
 	                            const ibQueryPredicatePtr& accountDr = nullptr, const ibQueryPredicatePtr& accountCr = nullptr,
 	                            const std::vector<ibValue>& kindsDr = {}, const std::vector<ibValue>& kindsCr = {},
-	                            const ibQueryPredicatePtr& filter = nullptr, const ibValue& condition = ibValue())
-		: ibAcctTotalsQueryable(reg, ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, condition),
-		  m_begin(begin), m_end(end), m_accountDr(accountDr), m_accountCr(accountCr), m_filter(filter) {}
+	                            const ibQueryPredicatePtr& filter = nullptr, const ibValue& condition = ibValue(),
+	                            const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAcctTotalsQueryable(reg, ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, condition, read),
+		  m_begin(begin), m_end(end), m_accountDr(accountDr), m_accountCr(accountCr),
+		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)) {}
 
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
 
@@ -1290,10 +1307,10 @@ public:
 	                                  const ibQueryPredicatePtr& accountDr = nullptr, const ibQueryPredicatePtr& accountCr = nullptr,
 	                                  const std::vector<ibValue>& kindsDr = {}, const std::vector<ibValue>& kindsCr = {},
 	                                  const ibQueryPredicatePtr& filter = nullptr, const ibRegFold& fold = ibRegFold(),
-	                                  const ibValue& condition = ibValue())
-		: ibAcctTotalsQueryable(reg, ibAcctShape::BalanceAndTurnovers, kindsDr, kindsCr, condition),
+	                                  const ibValue& condition = ibValue(), const ibQueryReadColumns& read = ibQueryReadColumns())
+		: ibAcctTotalsQueryable(reg, ibAcctShape::BalanceAndTurnovers, kindsDr, kindsCr, condition, read),
 		  m_begin(begin), m_end(end), m_accountDr(accountDr), m_accountCr(accountCr),
-		  m_filter(filter), m_fold(fold) {}
+		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)), m_fold(fold) {}
 
 	virtual ibRegFold Fold() const override { return m_fold; }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;

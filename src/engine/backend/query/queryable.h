@@ -903,6 +903,11 @@ public:
 	// for an object's table, a record key's for a register's, and its register's for a register's reading (a balance is
 	// the register's rows folded). 0 (the default): rows of no type — a temp table, a nested query. (Appended last.)
 	virtual ibClassId GetClassType() const { return 0; }
+
+	// …AND WHETHER THE USER'S ROW RESTRICTION IS IN ITS ROWS ALREADY — taken when the reading was made, inside the
+	// fold (ibQueryReadColumns::m_restriction). The access policy then lays none over it: the column it names may not
+	// be published any more. False (the default): the policy lays it, as over any table. (Appended last.)
+	virtual bool IsRestricted() const { return false; }
 };
 
 // ==========================================================================
@@ -1155,6 +1160,7 @@ public:
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;   // out-of-line — the origin's rows under the twins' ids
 	virtual bool      CanRead()                        const override { return m_origin->CanRead(); }
 	virtual bool      CanMaterialise()                 const override { return m_origin->CanMaterialise(); }
+	virtual bool      IsRestricted()                   const override { return m_origin->IsRestricted(); }
 
 private:
 	std::shared_ptr<const ibBackendQueryable>   m_origin;

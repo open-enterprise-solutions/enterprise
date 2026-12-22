@@ -27,6 +27,11 @@ posting check and a script all ask the same reading.
   `AccumulationRegisters.Stock.Balance(period, filter, dimensions, resources)` returns a value table; the last two
   are comma lists, and either one stated folds the lines to those dimensions and adds up those resources (left out,
   all of them). Its resource columns are the resources' own names - `Total("Quantity")`, not `QuantityBalance`.
+- **A reading is kept apart by what the query names.** A dimension or an account dimension the query does not mention -
+  in its fields, conditions, order or totals - splits no row: `SELECT B.Item, B.QuantityBalance FROM
+  AccumulationRegister.Stock.Balance() AS B` is one row an item, whatever warehouses it lies in, and an accounting
+  register's expanded balance is made at the level asked for. `SELECT *` names every field. The accounts always count
+  as named.
 - **An account dimension is asked by its kind.** `AccountingRegisters.Ledger.Balance(period, account, kinds,
   condition)` folds by the kinds listed; its condition names register dimensions in a `Structure` and account
   dimensions in a `Map` keyed by the kind (`Condition.Insert(Kind, Value)`) - the value sits in whichever slot that

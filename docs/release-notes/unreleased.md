@@ -1992,3 +1992,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   description, deletion mark and other values over the data, even when it said nothing about them; now it writes only
   the values whose declaration changed, and creates an item the base does not have (#859).
 - **Two type descriptions are equal when their qualifiers are too.** A string of 10 compared equal to a string of 50.
+- **A virtual table is grouped by the fields the query takes from it.** `Balance`, `Turnovers`, `BalanceAndTurnovers`
+  and `DrCrTurnovers` were cut by every dimension of the register, so an expanded balance came out per account dimension
+  nobody asked for and a running balance kept a separate run for each. A dimension the query does not name splits
+  nothing now, and a role's row restriction is applied before the sums, whether or not the query names its field (#848).
+- **A role that restricts a register through another table restricts its readings too.** A `Join` in the restriction was
+  refused inside a virtual table's condition.

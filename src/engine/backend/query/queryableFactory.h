@@ -51,6 +51,11 @@ struct ibQueryReadColumns
 {
 	bool                  m_all = true;
 	std::vector<ibString> m_names;
+	// The condition its reader's rights put on the rows (ibDataQueryBuilder::BuildReadPredicate), over the columns of
+	// the reading made with everything read. A source that groups by less takes it INSIDE its fold and answers
+	// IsRestricted(); one that cannot select by it keeps every column, and it is laid over the rows. Null — nothing
+	// narrows them.
+	ibQueryPredicatePtr   m_restriction;
 
 	bool Reads(const ibString& name) const
 	{
