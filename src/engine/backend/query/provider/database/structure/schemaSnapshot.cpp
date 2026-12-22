@@ -16,6 +16,7 @@
 #include "backend/system/value/valueGuid.h"                                // ibValueGuid — the row key bound as the guid it is
 
 #include <algorithm>   // std::find / std::all_of — a column among the key's, a row of the same key
+#include <set>         // the declared rows an apply puts back
 
 ibSchemaMaterialize& ibSchemaMaterialize::Guard(const ibString& expr, const ibQueryPredicatePtr& regenExpr)
 {
@@ -459,12 +460,20 @@ ibValue SeedKeyValue(const ibSchemaTable& t, const std::shared_ptr<const ibBacke
 }
 
 // Does the base hold the row of this key — spelled as the write and the erase spell it (BindWriteValue).
-bool SeedRowExists(const ibString& table, const std::vector<ibString>& keyFields, const ibBackendQueryColumn& key,
-	const ibMetaData* metaData, const ibValue& keyValue, ibDatabaseConnectionHolder* holder)
+bool SeedRowExists(const ibSchemaTable& t, const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& key,
+	const std::vector<ibValue>& keyValues, ibDatabaseConnectionHolder* holder)
 {
+	const ibString&   table    = t.m_name;
+	const ibMetaData* metaData = t.m_queryable != nullptr ? t.m_queryable->GetMetaData() : nullptr;
+	std::vector<ibString> keyFields;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& col : key)
+		for (const ibString& f : ColumnFieldNames(*col))
+			keyFields.push_back(f);
+
 	ibQueryStatement capture(ibQueryStatement::Kind::Delete, table, keyFields, {}, holder);
 	int position = 1;
-	BindWriteValue(capture, key, metaData, keyValue, position);
+	for (size_t idx = 0; idx < key.size(); idx++)
+		BindWriteValue(capture, *key[idx], metaData, keyValues[idx], position);
 
 	ibDatabaseQueryBuilder q(holder);
 	q.From(table).Select(keyFields).Limit(1);
@@ -476,8 +485,8 @@ bool SeedRowExists(const ibString& table, const std::vector<ibString>& keyFields
 }
 
 // Generic seed-row write — resolve each cell's column by id from the table's own m_columns; the uuid is the row key. A
-// row the applied application declared too (`old`) and the base holds is UPDATED in the cells declared otherwise
-// (ChangedSeedCells); any other is written whole. Captured BY VALUE (the columns held, the cells copied) so the closure
+// row that stands is UPDATED in the cells declared otherwise than the applied application did (`old`, ChangedSeedCells);
+// one the base does not hold (no `old`) is written whole. Captured BY VALUE (the columns held, the cells copied) so the closure
 // survives the FB barrier (a row into a just-created table runs post-commit, after the ephemeral snapshot is gone). No
 // metadata-specific code — the row is pure data.
 void WriteSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchemaSeedRow* old, const ibSchemaSeedRow& row, ibDatabaseConnectionHolder* holder)
@@ -511,27 +520,22 @@ void WriteSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchem
 	// what it holds. Both spread to the same physical fields, so the statement listed
 	// fld1622_TYPE twice and Firebird refused it ("column cannot be repeated in INSERT statement").
 	// The key wins: it carries the same value, and it is the one the MATCHING clause needs.
-	const auto columnCells = [&t, &key](const std::map<ibQueryId, ibValue>& values) {
-		std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> cells;
-		for (const auto& cell : values)
-			if (const ibSchemaColumn* c = FindColumn(t.m_columns, cell.first))
-				if (c->m_column != key)
-					cells.push_back({ c->m_column, cell.second });
-		return cells;
-	};
+	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> cells;
+	for (const auto& cell : ChangedSeedCells(old, row))
+		if (const ibSchemaColumn* c = FindColumn(t.m_columns, cell.first))
+			if (c->m_column != key)
+				cells.push_back({ c->m_column, cell.second });
 
-	batch.Insert([table, keyValue, keyFields, key, declared = columnCells(row.m_values),
-		changed = columnCells(ChangedSeedCells(old, row)), known = old != nullptr, metaData, h]() -> bool {
+	const bool stands = old != nullptr;
+	if (stands && cells.empty())
+		return;   // it stands, and nothing about it is declared otherwise — the rest is the data's
+
+	batch.Insert([table, keyValue, keyFields, key, cells, stands, metaData, h]() -> bool {
 		// A seed row is a VALUE-TABLE row keyed by its scaffold key (the uuid) — UPSERT matching on THAT
 		// key, NOT the queryable's data-reference (a seed never sets it, and an enum table has no such
 		// column, so matching on it raised "FLDxxxx_TYPE does not belong"). Columns = the key + each
 		// cell's physical field spread; cell values bind through the column codec like a real row write.
 		const bool hasKey = !keyFields.empty();
-		const bool stands = known && hasKey && SeedRowExists(table, keyFields, *key, metaData, keyValue, h);
-		const auto& cells = stands ? changed : declared;
-		if (stands && cells.empty())
-			return true;   // it stands, and nothing about it is declared otherwise — the rest is the data's
-
 		std::vector<ibString> columns = keyFields;
 		for (const auto& cell : cells)
 			for (const ibString& f : ColumnFieldNames(*cell.first))
@@ -584,7 +588,11 @@ void EraseSeedRow(ibStructureBatch& batch, const ibSchemaTable& t, const ibSchem
 // the data's, as an item's is), a new one INSERTED. A place is not an identity: a line the application
 // stops declaring is not erased, it stays the data's, an ordinary line (Max, 2026-11-02). Whether a place may be taken
 // is not the write's question: it is the owner's check before the update (m_beforeChange).
-int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSchemaTable& cur, ibRestructureInfo* report, ibDatabaseConnectionHolder* holder)
+//
+// A declared line that is not there was taken out by a person, and stays out — unless its owner was gone too: an item put
+// back (`putBack`) comes with the lines it declares, else an account returned without its analytics.
+int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSchemaTable& cur, const std::set<ibGuid>& putBack,
+	ibRestructureInfo* report, ibDatabaseConnectionHolder* holder)
 {
 	const ibString    table    = cur.m_name;
 	const ibMetaData* metaData = cur.m_queryable != nullptr ? cur.m_queryable->GetMetaData() : nullptr;
@@ -606,6 +614,13 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 		});
 	};
 
+	const auto ownerPutBack = [&key, &putBack](const ibSchemaSeedRow& row) {
+		const auto owner = row.m_values.find(key.front()->GetColumnId());
+		ibValueGuid* guid = nullptr;
+		return owner != row.m_values.end() && owner->second.ConvertToValue(guid) && guid != nullptr
+			&& putBack.count(static_cast<ibGuid>(*guid)) != 0;
+	};
+
 	for (const ibSchemaSeedRow& row : cur.m_seed) {
 		const ibSchemaSeedRow* o = nullptr;
 		if (old != nullptr)
@@ -623,13 +638,13 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 			const auto cell = row.m_values.find(col->GetColumnId());
 			keyValues.push_back(cell != row.m_values.end() ? cell->second : ibValue());
 		}
+		const bool stands = o != nullptr && (!ownerPutBack(row) || SeedRowExists(cur, key, keyValues, h));
 		std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> cells;
-		for (const auto& cell : changed)
+		for (const auto& cell : stands ? changed : row.m_values)
 			if (const ibSchemaColumn* c = FindColumn(cur.m_columns, cell.first))
 				if (std::find(key.begin(), key.end(), c->m_column) == key.end())
 					cells.push_back({ c->m_column, cell.second });
 
-		const bool stands = o != nullptr;   // declared before: the line is there
 		if (stands && cells.empty())
 			continue;   // …and nothing in it is declared otherwise
 
@@ -668,16 +683,24 @@ int DiffSeedLinesInto(ibStructureBatch& batch, const ibSchemaTable* old, const i
 //
 // ⭐ AND A ROW THAT IS NOT THERE IS PUT BACK, declared anew or not: both applications agree the value exists, so no diff
 // would ever mention a row lost (deleted past the platform, or by a second phase that failed in an older build). The
-// base is asked for that alone, whether the row stands (SeedRowExists); what goes into it stays the diff's.
-int DiffSeedInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSchemaTable& cur, ibRestructureInfo* report, ibDatabaseConnectionHolder* holder)
+// base is asked for that alone, whether the row stands (SeedRowExists); what goes into it stays the diff's. It is asked
+// here, before anything is written, and the rows put back are said in `putBack`: a section's table comes after its
+// owner's, and the lines of such an owner go back with it.
+int DiffSeedInto(ibStructureBatch& batch, const ibSchemaTable* old, const ibSchemaTable& cur, std::set<ibGuid>& putBack,
+	ibRestructureInfo* report, ibDatabaseConnectionHolder* holder)
 {
 	if (!cur.m_seedKey.empty())
-		return DiffSeedLinesInto(batch, old, cur, report, holder);   // a section's lines — found by their place, above
+		return DiffSeedLinesInto(batch, old, cur, putBack, report, holder);   // a section's lines — found by their place, above
 
+	const std::shared_ptr<const ibBackendQueryColumn> key = SeedKeyColumn(cur);
+	ibDatabaseConnectionHolder* h = holder != nullptr ? holder : db_query->GetHolder();
 	for (const ibSchemaSeedRow& row : cur.m_seed) {
 		const ibSchemaSeedRow* o = (old != nullptr) ? FindSeedRow(old->m_seed, row.m_id) : nullptr;
+		const bool stands = o != nullptr && key != nullptr && SeedRowExists(cur, { key }, { SeedKeyValue(cur, key, row) }, h);
+		if (o != nullptr && !stands)
+			putBack.insert(row.m_id);
 
-		WriteSeedRow(batch, cur, o, row, holder);
+		WriteSeedRow(batch, cur, stands ? o : nullptr, row, holder);
 		if (report != nullptr && (o == nullptr || !ChangedSeedCells(o, row).empty()))
 			report->AppendInfo((o != nullptr ? _("Change value ") : _("Add value ")) + row.m_name + _(" in ") + LedgerName(cur));
 	}
@@ -1102,6 +1125,7 @@ int DiffSnapshots(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& targ
 	}
 
 	// Tables in target -> CREATE (new id) or ALTER (matched id). One batch per table.
+	std::set<ibGuid> putBack;   // the declared rows the base had lost — their lines go back with them (DiffSeedInto)
 	for (const ibSchemaTable& cur : target.Tables()) {
 		const ibSchemaTable* old = baseline != nullptr ? baseline->Find(cur.m_id) : nullptr;
 
@@ -1200,7 +1224,7 @@ int DiffSnapshots(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& targ
 
 		// DATA after structure, SAME batch: rows into a just-created table defer past the DDL commit on
 		// Firebird; other dialects fill them inside the transaction (ibStructureBatch::Flush -> RunOrDefer).
-		DiffSeedInto(batch, old, cur, report, holder);
+		DiffSeedInto(batch, old, cur, putBack, report, holder);
 
 		batch.Flush(schema);   // errors THROW; a 0-row (DDL / no-change) result is not a failure
 

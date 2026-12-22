@@ -310,15 +310,34 @@ TEST_P(PredefinedLinesApply, WhatAPersonChangedStaysUntilTheApplicationSaysOther
 	EXPECT_EQ(Read(firms, description), wxT("Headquarters;"));
 	EXPECT_EQ(Read(firms, code), wxT("5;"));
 
-	// The item is gone from the base: an apply that says nothing about it puts it back, as declared.
+	const auto applySilently = [&] {
+		ibRestructureInfo report;
+		ASSERT_EQ(DiffSnapshots(&after, edited.BuildSchemaSnapshot(), nullptr, &report), 1);
+		Settle();
+	};
+
+	// The item is gone from the base, its line left behind: an apply that says nothing about it puts it back, as
+	// declared, and the line that stands is not doubled.
 	ibDatabaseQueryBuilder().Execute(ibDelete(firms, nullptr));
 	Settle();
 	ASSERT_EQ(Read(firms, code), wxT(""));
-	ibRestructureInfo repaired;
-	ASSERT_EQ(DiffSnapshots(&after, edited.BuildSchemaSnapshot(), nullptr, &repaired), 1);
-	Settle();
+	ASSERT_NO_FATAL_FAILURE(applySilently());
 	EXPECT_EQ(Read(firms, code), wxT("000000001;"));
 	EXPECT_EQ(Read(firms, description), wxT("Headquarters;"));
+	EXPECT_EQ(Read(section->m_name, phone), wxT("555;"));
+
+	// A line a person took out of an item that stands stays out.
+	ibDatabaseQueryBuilder().Execute(ibDelete(section->m_name, nullptr));
+	Settle();
+	ASSERT_NO_FATAL_FAILURE(applySilently());
+	EXPECT_EQ(Read(section->m_name, phone), wxT(""));
+
+	// Gone with its lines, the item comes back with them.
+	ibDatabaseQueryBuilder().Execute(ibDelete(firms, nullptr));
+	Settle();
+	ASSERT_NO_FATAL_FAILURE(applySilently());
+	EXPECT_EQ(Read(firms, code), wxT("000000001;"));
+	EXPECT_EQ(Read(section->m_name, phone), wxT("100;"));
 }
 
 INSTANTIATE_TEST_SUITE_P(Engines, PredefinedLinesApply, ::testing::Values("sqlite", "firebird"));

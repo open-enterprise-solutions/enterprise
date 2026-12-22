@@ -1990,7 +1990,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   sheet's last row, and beside rows a fast scroll has not drawn yet.
 - **Applying the application keeps what users changed in predefined items.** Every apply wrote the declared code,
   description, deletion mark and other values over the data, even when it said nothing about them; now it writes only
-  the values whose declaration changed, and creates an item the base does not have (#859).
+  the values whose declaration changed, and creates an item the base does not have, with the lines it declares (#859).
 - **Two type descriptions are equal when their qualifiers are too.** A string of 10 compared equal to a string of 50.
 - **A virtual table is grouped by the fields the query takes from it.** `Balance`, `Turnovers`, `BalanceAndTurnovers`
   and `DrCrTurnovers` were cut by every dimension of the register, so an expanded balance came out per account dimension
