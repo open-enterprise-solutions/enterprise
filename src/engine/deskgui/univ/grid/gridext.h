@@ -18,6 +18,7 @@
 #include <wx/hashmap.h>
 
 #include <algorithm>   // std::max_element — the sheet's end (GetMaxRowBrake)
+#include <deque>   // the fonts at the sheet's zoom, handed out by reference (ibGrid::m_scaledFonts)
 #include <unordered_map>   // the looks one paint has asked for (ibGrid::m_attrCache)
 
 #if wxUSE_STD_CONTAINERS_COMPATIBLY
@@ -832,7 +833,7 @@ public:
 		const wxFont& font,
 		int hAlign,
 		int vAlign)
-		: m_colText(colText), m_colBack(colBack), m_font(font), m_scaledFont(font)
+		: m_colText(colText), m_colBack(colBack), m_font(font)
 	{
 		Init();
 		SetAlignment(hAlign, vAlign);
@@ -846,7 +847,7 @@ public:
 	void SetTextColour(const wxColour& colText) { m_colText = colText; }
 	void SetTextOrient(int orient) { m_orientText = orient; }
 	void SetBackgroundColour(const wxColour& colBack) { m_colBack = colBack; }
-	void SetFont(const wxFont& font) { m_font = m_scaledFont = font; }
+	void SetFont(const wxFont& font) { m_font = font; }
 
 	void SetAlignment(int hAlign, int vAlign)
 	{
@@ -919,7 +920,7 @@ public:
 	const wxColour& GetTextColour() const;
 	const int GetTextOrient() const;
 	const wxColour& GetBackgroundColour() const;
-	const wxFont& GetFont(float scale = 1.0f) const;
+	const wxFont& GetFont() const;
 	void GetAlignment(int* hAlign, int* vAlign) const;
 
 	// unlike GetAlignment() which always overwrites its output arguments with
@@ -990,8 +991,6 @@ private:
 		m_vAlign;
 	int      m_sizeRows,
 		m_sizeCols;
-
-	mutable wxFont m_scaledFont; // mutable so it can be modified in const method
 
 	ibGridCellBorder m_borderLeft;
 	ibGridCellBorder	m_borderRight;
@@ -2173,7 +2172,11 @@ public:
 	int      GetColLabelSize(float scale = 1.0f) const { return ibCalcGridScale(m_colLabelHeight, scale); }
 	wxColour GetLabelBackgroundColour() const { return m_labelBackgroundColour; }
 	wxColour GetLabelTextColour() const { return m_labelTextColour; }
-	wxFont   GetLabelFont(float scale = 1.0f) const { return scale != 1 ? m_labelFont.Scaled(scale) : m_labelFont; }
+	wxFont   GetLabelFont() const { return m_labelFont; }
+
+	// a cell's or a label's font at the sheet's zoom (GetGridZoom), made once
+	const wxFont& GetScaledFont(const wxFont& font) const;
+
 	void     GetRowLabelAlignment(int* horiz, int* vert) const;
 	void     GetColLabelAlignment(int* horiz, int* vert) const;
 	void     GetCornerLabelAlignment(int* horiz, int* vert) const;
@@ -2390,7 +2393,7 @@ public:
 	wxColour	GetCellTextColour(int row, int col) const;
 	int			GetCellTextOrient(int row, int col) const;
 	wxFont		GetDefaultCellFont() const;
-	wxFont		GetCellFont(int row, int col, float scale = 1.0f) const;
+	wxFont		GetCellFont(int row, int col) const;
 	void		GetDefaultCellAlignment(int* horiz, int* vert) const;
 	void		GetCellAlignment(int row, int col, int* horiz, int* vert) const;
 
@@ -3202,6 +3205,9 @@ protected:
 	int GetRowBottom(int row, float scale = 1.0f) const;
 
 	float m_zoomScale;
+
+	// the fonts drawn with at m_zoomScale, each beside the one it is made of (GetScaledFont); a new zoom drops them
+	mutable std::deque<std::pair<wxFont, wxFont>> m_scaledFonts;
 
 	int m_rowAreaWidth;
 	int m_rowLabelWidth;

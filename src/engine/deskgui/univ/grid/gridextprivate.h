@@ -68,6 +68,10 @@ public:
 protected:
 	void OnMouseCaptureLost(wxMouseCaptureLostEvent& event);
 
+	// the wheel over any window of the sheet. Each one's event table names it, before its EVT_MOUSE_EVENTS, which takes
+	// the wheel too
+	void OnMouseWheel(wxMouseEvent& event);
+
 	ibGrid* m_owner;
 
 	wxDECLARE_EVENT_TABLE();
@@ -85,7 +89,6 @@ public:
 private:
 	void OnPaint(wxPaintEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ibGridRowAreaWindow);
@@ -114,7 +117,6 @@ public:
 private:
 	void OnPaint(wxPaintEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ibGridRowLabelWindow);
@@ -142,7 +144,6 @@ public:
 private:
 	void OnPaint(wxPaintEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ibGridColAreaWindow);
@@ -170,7 +171,6 @@ public:
 private:
 	void OnPaint(wxPaintEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ibGridRowOutlineWindow);
 };
@@ -194,7 +194,6 @@ public:
 private:
 	void OnPaint(wxPaintEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ibGridColOutlineWindow);
 };
@@ -241,7 +240,6 @@ public:
 private:
 	void OnPaint(wxPaintEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ibGridColLabelWindow);
@@ -268,7 +266,6 @@ public:
 
 private:
 	void OnMouseEvent(wxMouseEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 	void OnPaint(wxPaintEvent& event);
 
 	wxDECLARE_EVENT_TABLE();
@@ -308,7 +305,6 @@ private:
 	const ibGridWindowType m_type;
 
 	void OnPaint(wxPaintEvent& event);
-	void OnMouseWheel(wxMouseEvent& event);
 	void OnMouseEvent(wxMouseEvent& event);
 	void OnKeyDown(wxKeyEvent&);
 	void OnKeyUp(wxKeyEvent&);

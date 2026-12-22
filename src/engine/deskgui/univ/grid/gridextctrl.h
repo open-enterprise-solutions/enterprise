@@ -56,8 +56,7 @@ protected:
 	// calc the string extent for given string/font
 	wxSize DoGetBestSize(const ibGridCellAttr& attr,
 		wxDC& dc,
-		const wxString& text, 
-		float scale = 1.0f);
+		const wxString& text);
 
 private:
 

@@ -436,17 +436,7 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	// through it, pasted, undone) was translated without the row, and would keep that. Running on, it is given the columns
 	// it may be drawn over (GetCellOverflowCols, ibGridCellAttr::SetOverflowCols).
 	if (!attr->HasOverflowMode() || attr->GetFitMode().IsOverflow() || attr->GetFitMode().IsAuto()) {
-		int width = ibNOT_FOUND;   // the cell's own, asked more than once and measured once
-		const auto textWidth = [&](int atRow, int atCol) {
-			const bool isOwn = atRow == row && atCol == col;
-			if (isOwn && width != ibNOT_FOUND)
-				return width;
-			wxClientDC dc(m_view->GetGridWindow());
-			const int measured = ibSpreadsheetTextWidth(*m_view->m_spreadsheetObject, atRow, atCol, dc, m_view->m_spreadsheetObject->GetLangCode());
-			if (isOwn)
-				width = measured;
-			return measured;
-		};
+		const auto textWidth = [this](int atRow, int atCol) { return GetTextWidth(atRow, atCol); };
 		const bool wrapped = desc.IsCellWrapped(row, col, textWidth);
 		attr->SetFitMode(wrapped ? ibGridFitMode::Auto() : ibGridFitMode::Overflow());
 		if (!wrapped && desc.GetCellAcrossCols(row, col, desc.GetNumberCols()) == 0) {
@@ -476,6 +466,35 @@ wxFont ibGridEditor::ibGridEditorAttrProvider::FontToWxFont(const ibFont& font) 
 			return made.second;
 	m_fonts.emplace_back(font, typeConv::FontToWxFont(font));
 	return m_fonts.back().second;
+}
+
+// ⭐ …AND THE SAME TEXT IN THE SAME FONT IS AS WIDE. The placement of an automatic cell is chosen each time its look is
+// made, and each time its text was measured again, on a DC and in a font made for it (sampled 2026-12-22: 18% of a
+// scroll, over a report with empty cells between its numbers). Known by the text and the font, not by the cell: an
+// edited cell asks for another width, and nothing is to be forgotten. A document loaded comes with a provider of its own.
+int ibGridEditor::ibGridEditorAttrProvider::GetTextWidth(int row, int col) const
+{
+	const ibSpreadsheetObject& doc = *m_view->m_spreadsheetObject;
+	const ibSpreadsheetCellDescription* const cell = doc.GetSpreadsheetDesc().GetCell(row, col);
+	if (cell == nullptr)
+		return 0;
+
+	const ibFont font = cell->m_font.Over(ibDefaultSpreadsheetFont());
+	std::unordered_map<ibString, int>* widths = nullptr;
+	for (std::pair<ibFont, std::unordered_map<ibString, int>>& measured : m_textWidths)
+		if (measured.first == font) {
+			widths = &measured.second;
+			break;
+		}
+	if (widths == nullptr)
+		widths = &m_textWidths.emplace_back(font, std::unordered_map<ibString, int>()).second;
+
+	const ibString text = doc.ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, doc.GetLangCode());
+	if (const auto known = widths->find(text); known != widths->end())
+		return known->second;
+
+	wxClientDC dc(m_view->GetGridWindow());
+	return widths->emplace(text, ibSpreadsheetTextWidth(doc, row, col, dc, doc.GetLangCode())).first->second;
 }
 
 #pragma endregion

@@ -114,7 +114,7 @@ void ibGridCellRenderer::SetTextColoursAndFont(const ibGrid& grid,
 
 	// We need to adjust the font size by the ratio between the scale factor we
 	// use and the default/global scale factor used when creating fonts.
-	dc.SetFont(attr.GetFont(grid.GetGridZoom()));
+	dc.SetFont(grid.GetScaledFont(attr.GetFont()));
 }
 
 // ----------------------------------------------------------------------------
@@ -416,7 +416,7 @@ ibGridCellAutoWrapStringRenderer::GetTextLines(ibGrid& grid,
 	// words were fitted onto a line as would actually fit, and at 50% the text broke early. The two
 	// sides of the same renderer already pass the zoom (Draw and GetBestSize); this was the one that
 	// did not.
-	dc.SetFont(attr.GetFont(grid.GetGridZoom()));
+	dc.SetFont(grid.GetScaledFont(attr.GetFont()));
 	const wxCoord maxWidth = rect.GetWidth();
 
 	// Transform logical lines into physical ones, wrapping the longer ones.
@@ -623,10 +623,9 @@ ibGridCellAutoWrapStringRenderer::GetBestWidth(ibGrid& grid,
 
 wxSize ibGridCellStringRenderer::DoGetBestSize(const ibGridCellAttr& attr,
 	wxDC& dc,
-	const wxString& text,
-	float scale)
+	const wxString& text)
 {
-	dc.SetFont(attr.GetFont(scale));
+	dc.SetFont(attr.GetFont());
 	return dc.GetMultiLineTextExtent(text);
 }
 
@@ -638,7 +637,8 @@ wxSize ibGridCellStringRenderer::GetBestSize(ibGrid& grid,
 	if (grid.IsEmptyCell(row, col))
 		return wxSize(0, 0);
 
-	return DoGetBestSize(attr, dc, grid.GetCellValue(row, col), grid.GetGridZoom());
+	dc.SetFont(grid.GetScaledFont(attr.GetFont()));
+	return dc.GetMultiLineTextExtent(grid.GetCellValue(row, col));
 }
 
 void ibGridCellStringRenderer::Draw(ibGrid& grid,

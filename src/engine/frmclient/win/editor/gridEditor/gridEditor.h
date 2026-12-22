@@ -13,6 +13,7 @@
 #include <map>      // the pictures drawn, by their bytes and size (m_pictureBitmaps)
 #include <memory>   // the drawing picked, as the inspector shows it (m_propertyDrawing)
 #include <tuple>    // …the key they are known by
+#include <unordered_map>   // the texts' widths, measured once (ibGridEditorAttrProvider::m_textWidths)
 #include <utility>  // …each beside the core's font it was made from
 #include <vector>   // the cells' fonts, made once (ibGridEditorAttrProvider::m_fonts)
 
@@ -335,8 +336,12 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		// typeConv::FontToWxFont, remembered: the same font is the same wxFont.
 		wxFont FontToWxFont(const ibFont& font) const;
 
+		// ibSpreadsheetTextWidth, remembered: the same text in the same font is as wide.
+		int GetTextWidth(int row, int col) const;
+
 		ibGridEditor* m_view;
 		mutable std::vector<std::pair<ibFont, wxFont>> m_fonts;
+		mutable std::vector<std::pair<ibFont, std::unordered_map<ibString, int>>> m_textWidths;
 	};
 
 	// the property of grid 

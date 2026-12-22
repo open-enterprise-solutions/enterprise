@@ -1076,6 +1076,15 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   clips a column once rather than each cell, and copies out of its buffer only what it painted.
 - **A table's header scrolls with its rows.** The rows moved at once, and the column titles and the footer were painted
   a moment later, so on a scroll they trailed. All the parts of a table are now moved together.
+- **A spreadsheet is shown one whole picture at a time.** Its cells, labels, frozen rows and columns and group strips
+  are windows of their own, and each came to the screen by itself: a scroll, a zoom or a column dragged wider was seen
+  being drawn. They are painted into one buffer again, on a form and in the editor.
+- **A spreadsheet zoomed in or out scrolls lighter.** At any zoom but 100 % each cell drawn made its Windows font anew
+  and compared it with the last by its face name, over a third of the scroll. The sheet now makes each font once a zoom.
+- **A spreadsheet with empty cells between its texts scrolls lighter.** To tell whether a text runs on over the empty
+  cells beside it, its width was measured again each time the cell was drawn. It is now measured once. Nor does each line
+  and background drawn any longer ask Windows how far the sheet has been drawn, which nobody read, and the picture of
+  the cells is copied to the screen once, not twice.
 - **An inner join's ON may filter one of its tables by its own fields.** `INNER JOIN G ON G.Ref = S.Ref AND G.Number =
   G.Number` was refused with "an arithmetic / CASE expression over a JOIN … SELECT * keeps them where they are", in a
   query with neither, while the same term written in WHERE ran. On an inner join the two say the same, and the term

@@ -22,6 +22,7 @@
 
 #include "gridext.h"
 
+#include <memory>   // the DC a paint is given (ibGridWindow::OnPaint)
 #include <unordered_set>   // the paint walk asks "already queued?" per cell — see DrawGridCellArea
 
 #ifndef WX_PRECOMP
@@ -323,7 +324,7 @@ void ibGridHeaderLabelsRenderer::DrawLabel(const ibGrid& grid,
 	int textOrientation) const
 {
 	dc.SetBackgroundMode(wxBRUSHSTYLE_TRANSPARENT);
-	dc.SetFont(grid.GetLabelFont(grid.GetGridZoom()));
+	dc.SetFont(grid.GetScaledFont(grid.GetLabelFont()));
 
 	// SEAM vs wx: a disabled grid's labels are in the theme's disabled text, flat as the theme's header titles
 	// (ibThemeRenderer::DrawHeaderButtonContents) - the system's embossed shadow was the old 3D look
@@ -607,25 +608,15 @@ const wxColour& ibGridCellAttr::GetBackgroundColour() const
 	}
 }
 
-const wxFont& ibGridCellAttr::GetFont(float scale) const
+const wxFont& ibGridCellAttr::GetFont() const
 {
 	if (HasFont())
 	{
-		if (scale == 1.0f)
-			return m_font;
-
-		const double fractionalPointSize = m_scaledFont.GetFractionalPointSize();
-		const float fractionalScale = fractionalPointSize / m_font.GetPointSize();
-
-		if (fractionalScale == scale)
-			return m_scaledFont;
-
-		m_scaledFont = m_font.Scaled(scale);
-		return m_scaledFont;
+		return m_font;
 	}
 	else if (m_defGridAttr && m_defGridAttr != this)
 	{
-		return m_defGridAttr->GetFont(scale);
+		return m_defGridAttr->GetFont();
 	}
 	else
 	{
@@ -2308,6 +2299,19 @@ void ibGridSubwindow::OnMouseCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event
 	m_owner->CancelMouseCapture();
 }
 
+void ibGridSubwindow::OnMouseWheel(wxMouseEvent& event)
+{
+	// ⭐ THE FREEZE IS DELIBERATE: a notch is GetLinesPerAction() scroll events, three on a stock Windows, and each would
+	// have the sheet painted whole. Frozen, they are one paint, and the grid's buffer (ibGrid::Create) shows it as one
+	// picture; without the freeze the drawing trails the wheel (2026-08-26, tried).
+	wxWindowUpdateLocker freeze(m_owner);
+
+	if (event.ControlDown())
+		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
+	else if (!m_owner->ProcessWindowEvent(event))
+		event.Skip();
+}
+
 wxBEGIN_EVENT_TABLE(ibGridRowAreaWindow, ibGridSubwindow)
 EVT_PAINT(ibGridRowAreaWindow::OnPaint)
 EVT_MOUSEWHEEL(ibGridRowAreaWindow::OnMouseWheel)
@@ -2346,30 +2350,6 @@ void ibGridRowAreaWindow::OnMouseEvent(wxMouseEvent& event)
 	m_owner->ProcessRowColAreaMouseEvent(ibGridRowOperations(), event, this);
 }
 
-void ibGridRowAreaWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	// ⭐⭐ THE FREEZE IS DELIBERATE, AND IT COVERS THE SCROLL (Max, 2026-08-26).
-	//
-	// wxScrollHelperBase turns ONE notch of the wheel into `GetLinesPerAction()` scroll events —
-	// three on a stock Windows setup — and each one would paint on its own. The freeze holds the
-	// three together so the sheet is drawn once per notch.
-	//
-	// 🛑 IT WAS TAKEN OFF ON 2026-08-26 AND PUT BACK THE SAME HOUR. The reasoning for removing it
-	// was that a Thaw repaints the whole grid while ScrollWindow would only fill in the newly
-	// exposed strip — true as far as it goes, and WRONG about which is cheaper here: with the three
-	// paints let through, the drawing visibly lagged behind the wheel (it trailed the scroll,
-	// catching up after it). One whole repaint beats three partial ones on this sheet. Measure before touching
-	// this again — the argument that sounds right has already lost to the wheel once.
-	m_owner->Freeze();
-
-	if (event.ControlDown())
-		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
-	else if (!m_owner->ProcessWindowEvent(event))
-		event.Skip();
-
-	m_owner->Thaw();
-}
-
 //////////////////////////////////////////////////////////////////////
 
 wxBEGIN_EVENT_TABLE(ibGridRowLabelWindow, ibGridSubwindow)
@@ -2406,30 +2386,6 @@ void ibGridRowLabelWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 void ibGridRowLabelWindow::OnMouseEvent(wxMouseEvent& event)
 {
 	m_owner->ProcessRowColLabelMouseEvent(ibGridRowOperations(), event, this);
-}
-
-void ibGridRowLabelWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	// ⭐⭐ THE FREEZE IS DELIBERATE, AND IT COVERS THE SCROLL (Max, 2026-08-26).
-	//
-	// wxScrollHelperBase turns ONE notch of the wheel into `GetLinesPerAction()` scroll events —
-	// three on a stock Windows setup — and each one would paint on its own. The freeze holds the
-	// three together so the sheet is drawn once per notch.
-	//
-	// 🛑 IT WAS TAKEN OFF ON 2026-08-26 AND PUT BACK THE SAME HOUR. The reasoning for removing it
-	// was that a Thaw repaints the whole grid while ScrollWindow would only fill in the newly
-	// exposed strip — true as far as it goes, and WRONG about which is cheaper here: with the three
-	// paints let through, the drawing visibly lagged behind the wheel (it trailed the scroll,
-	// catching up after it). One whole repaint beats three partial ones on this sheet. Measure before touching
-	// this again — the argument that sounds right has already lost to the wheel once.
-	m_owner->Freeze();
-
-	if (event.ControlDown())
-		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
-	else if (!m_owner->ProcessWindowEvent(event))
-		event.Skip();
-
-	m_owner->Thaw();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -2480,30 +2436,6 @@ void ibGridColAreaWindow::OnMouseEvent(wxMouseEvent& event)
 	m_owner->ProcessRowColAreaMouseEvent(ibGridColumnOperations(), event, this);
 }
 
-void ibGridColAreaWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	// ⭐⭐ THE FREEZE IS DELIBERATE, AND IT COVERS THE SCROLL (Max, 2026-08-26).
-	//
-	// wxScrollHelperBase turns ONE notch of the wheel into `GetLinesPerAction()` scroll events —
-	// three on a stock Windows setup — and each one would paint on its own. The freeze holds the
-	// three together so the sheet is drawn once per notch.
-	//
-	// 🛑 IT WAS TAKEN OFF ON 2026-08-26 AND PUT BACK THE SAME HOUR. The reasoning for removing it
-	// was that a Thaw repaints the whole grid while ScrollWindow would only fill in the newly
-	// exposed strip — true as far as it goes, and WRONG about which is cheaper here: with the three
-	// paints let through, the drawing visibly lagged behind the wheel (it trailed the scroll,
-	// catching up after it). One whole repaint beats three partial ones on this sheet. Measure before touching
-	// this again — the argument that sounds right has already lost to the wheel once.
-	m_owner->Freeze();
-
-	if (event.ControlDown())
-		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
-	else if (!m_owner->ProcessWindowEvent(event))
-		event.Skip();
-
-	m_owner->Thaw();
-}
-
 wxBEGIN_EVENT_TABLE(ibGridColLabelWindow, ibGridSubwindow)
 EVT_PAINT(ibGridColLabelWindow::OnPaint)
 EVT_MOUSEWHEEL(ibGridColLabelWindow::OnMouseWheel)
@@ -2543,30 +2475,6 @@ void ibGridColLabelWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 void ibGridColLabelWindow::OnMouseEvent(wxMouseEvent& event)
 {
 	m_owner->ProcessRowColLabelMouseEvent(ibGridColumnOperations(), event, this);
-}
-
-void ibGridColLabelWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	// ⭐⭐ THE FREEZE IS DELIBERATE, AND IT COVERS THE SCROLL (Max, 2026-08-26).
-	//
-	// wxScrollHelperBase turns ONE notch of the wheel into `GetLinesPerAction()` scroll events —
-	// three on a stock Windows setup — and each one would paint on its own. The freeze holds the
-	// three together so the sheet is drawn once per notch.
-	//
-	// 🛑 IT WAS TAKEN OFF ON 2026-08-26 AND PUT BACK THE SAME HOUR. The reasoning for removing it
-	// was that a Thaw repaints the whole grid while ScrollWindow would only fill in the newly
-	// exposed strip — true as far as it goes, and WRONG about which is cheaper here: with the three
-	// paints let through, the drawing visibly lagged behind the wheel (it trailed the scroll,
-	// catching up after it). One whole repaint beats three partial ones on this sheet. Measure before touching
-	// this again — the argument that sounds right has already lost to the wheel once.
-	m_owner->Freeze();
-
-	if (event.ControlDown())
-		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
-	else if (!m_owner->ProcessWindowEvent(event))
-		event.Skip();
-
-	m_owner->Thaw();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -2632,11 +2540,6 @@ void ibGridRowOutlineWindow::OnMouseEvent(wxMouseEvent& event)
 	event.Skip();
 }
 
-void ibGridRowOutlineWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	if (!m_owner->ProcessWindowEvent(event)) event.Skip();
-}
-
 wxBEGIN_EVENT_TABLE(ibGridColOutlineWindow, ibGridSubwindow)
 EVT_PAINT(ibGridColOutlineWindow::OnPaint)
 EVT_MOUSEWHEEL(ibGridColOutlineWindow::OnMouseWheel)
@@ -2682,11 +2585,6 @@ void ibGridColOutlineWindow::OnMouseEvent(wxMouseEvent& event)
 	event.Skip();
 }
 
-void ibGridColOutlineWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	if (!m_owner->ProcessWindowEvent(event)) event.Skip();
-}
-
 wxBEGIN_EVENT_TABLE(ibGridCornerPaneWindow, ibGridSubwindow)
 EVT_PAINT(ibGridCornerPaneWindow::OnPaint)
 wxEND_EVENT_TABLE()
@@ -2713,30 +2611,6 @@ void ibGridCornerLabelWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 void ibGridCornerLabelWindow::OnMouseEvent(wxMouseEvent& event)
 {
 	m_owner->ProcessCornerLabelMouseEvent(event);
-}
-
-void ibGridCornerLabelWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	// ⭐⭐ THE FREEZE IS DELIBERATE, AND IT COVERS THE SCROLL (Max, 2026-08-26).
-	//
-	// wxScrollHelperBase turns ONE notch of the wheel into `GetLinesPerAction()` scroll events —
-	// three on a stock Windows setup — and each one would paint on its own. The freeze holds the
-	// three together so the sheet is drawn once per notch.
-	//
-	// 🛑 IT WAS TAKEN OFF ON 2026-08-26 AND PUT BACK THE SAME HOUR. The reasoning for removing it
-	// was that a Thaw repaints the whole grid while ScrollWindow would only fill in the newly
-	// exposed strip — true as far as it goes, and WRONG about which is cheaper here: with the three
-	// paints let through, the drawing visibly lagged behind the wheel (it trailed the scroll,
-	// catching up after it). One whole repaint beats three partial ones on this sheet. Measure before touching
-	// this again — the argument that sounds right has already lost to the wheel once.
-	m_owner->Freeze();
-
-	if (event.ControlDown())
-		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
-	else if (!m_owner->ProcessWindowEvent(event))
-		event.Skip();
-
-	m_owner->Thaw();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -2791,7 +2665,13 @@ void ibGridWindow::OnPaint(wxPaintEvent& WXUNUSED(event))
 	// ⚠ THE CELL WINDOW PAINTS ITS WHOLE RECTANGLE ITSELF (DrawGridSpace fills what the cells do
 	// not cover), so its buffer takes no background first; the strips around it draw only their
 	// items and take theirs from the ibThemePaintDC they paint on (ibGridSubwindow)
-	wxAutoBufferedPaintDC dc(this);
+	//
+	// Into the sheet's own buffer where it has one (ibGrid::Create): in a second one of its own each picture was copied
+	// twice (sampled 2026-12-22: 10% of a scroll)
+	const std::unique_ptr<wxDC> paintDC(wxAutoBufferedPaintDCFactory(this));
+	wxDC& dc = *paintDC;
+	// nobody asks how far it was drawn, and keeping that asked Windows twice a line (sampled 2026-12-22: 10% of a scroll)
+	dc.DisableAutomaticBoundingBoxUpdates();
 	m_owner->PrepareDCFor(dc, this);
 
 	ibGridCellCoordsArray dirtyCells;
@@ -3116,9 +2996,8 @@ void ibGrid::ScrollWindow(int dx, int dy, const wxRect* WXUNUSED(rect))
 	// SEAM vs wx: NOT SCROLLED BY PARTS - the grid painted again at the position scrolled to, all its windows (Refresh).
 	// Its windows were scrolled each by its own road (the cells by the platform's, the labels by univ's - an Update and a
 	// blit through a DC) and painted each when it was: in a scroll the labels and the cells raced, the numbers flickered
-	// (2026-11-11, Max: "the problem is in the grid"). One whole paint beats the partial ones on this sheet (the wheel's
-	// freeze, ibGridWindow::OnMouseWheel, measured so). What a scroll moves besides its pixels - the cell's editor, a
-	// child of the cells' window - is moved here
+	// (2026-11-11, Max: "the problem is in the grid"). One whole paint, in the grid's one buffer (Create), beats the partial
+	// ones. What a scroll moves besides its pixels - the cell's editor, a child of the cells' window - is moved here
 	const wxPoint offset(dx, dy);
 	for (wxWindow* const child : m_gridWin->GetChildren())
 		child->Move(child->GetPosition() + offset, wxSIZE_ALLOW_MINUS_ONE);
@@ -3132,30 +3011,6 @@ void ibGridWindow::OnMouseEvent(wxMouseEvent& event)
 		SetFocus();
 
 	m_owner->ProcessGridCellMouseEvent(event, this);
-}
-
-void ibGridWindow::OnMouseWheel(wxMouseEvent& event)
-{
-	// ⭐⭐ THE FREEZE IS DELIBERATE, AND IT COVERS THE SCROLL (Max, 2026-08-26).
-	//
-	// wxScrollHelperBase turns ONE notch of the wheel into `GetLinesPerAction()` scroll events —
-	// three on a stock Windows setup — and each one would paint on its own. The freeze holds the
-	// three together so the sheet is drawn once per notch.
-	//
-	// 🛑 IT WAS TAKEN OFF ON 2026-08-26 AND PUT BACK THE SAME HOUR. The reasoning for removing it
-	// was that a Thaw repaints the whole grid while ScrollWindow would only fill in the newly
-	// exposed strip — true as far as it goes, and WRONG about which is cheaper here: with the three
-	// paints let through, the drawing visibly lagged behind the wheel (it trailed the scroll,
-	// catching up after it). One whole repaint beats three partial ones on this sheet. Measure before touching
-	// this again — the argument that sounds right has already lost to the wheel once.
-	m_owner->Freeze();
-
-	if (event.ControlDown())
-		m_owner->SetGridZoom(event.m_wheelRotation > 0 ? 1 : -1);
-	else if (!m_owner->ProcessWindowEvent(event))
-		event.Skip();
-
-	m_owner->Thaw();
 }
 
 // This seems to be required for wxMotif/wxGTK otherwise the mouse
@@ -3231,6 +3086,13 @@ bool ibGrid::Create(wxWindow* parent, wxWindowID id,
 	if (!ibScrolled<ibWindow>::Create(parent, id, pos, size,
 		style | wxWANTS_CHARS, name))
 		return false;
+
+	// ⭐⭐ ONE CHANGE, ONE PICTURE. The sheet is a dozen windows - cells, frozen parts, labels, areas, outlines - and each
+	// paints by an event of its own. Without a buffer over them all each lands on the screen by itself: a scroll, a zoom,
+	// a column dragged wider were seen being drawn, the frozen parts and the labels after the cells (it was off from
+	// 2026-11-12 to 2026-12-22; a form's composited window hid it till 2026-12-21). The price is the whole sheet painted
+	// for any part of it, so what changes it in several steps holds it still (OnMouseWheel, SetGridZoom).
+	SetDoubleBuffered(true);
 
 	m_colMinWidths = wxLongToLongHashMap(GRID_HASH_SIZE);
 	m_rowMinHeights = wxLongToLongHashMap(GRID_HASH_SIZE);
@@ -6597,8 +6459,8 @@ void ibGrid::RefreshBlock(int topRow, int leftCol,
 
 	// ...with the selection's outline round the cells: it lies on the grid lines, half its pen outside the block
 	// (DrawCellHighlight), and the cells alone painted again left a cursor's or a selection's old outline there as
-	// they moved - its top and left edges (2026-11-12, Max: "the stripes stay"). Hidden while the grid was composited
-	// (SetDoubleBuffered, taken off the same day): the window was painted again whole
+	// they moved - its top and left edges (2026-11-12, Max: "the stripes stay"). A buffer over the grid (Create) hides
+	// it on MSW, painting the whole again; elsewhere only what is asked for is painted
 	const int outline = wxMax(1, ibCalcGridScale(GetCellHighlightPenWidth(), GetGridZoom()));
 
 	// corner grid
@@ -9024,7 +8886,7 @@ void ibGrid::PositionCellEditControl(ibGridCellEditor* editor, ibGridCellAttr* a
 	{
 		static wxMemoryDC dc;
 
-		dc.GetMultiLineTextExtent(value, &maxWidth, &maxHeight, NULL, &attr->GetFont(GetGridZoom()));
+		dc.GetMultiLineTextExtent(value, &maxWidth, &maxHeight, NULL, &GetScaledFont(attr->GetFont()));
 
 		if (maxWidth < rect.width)
 			maxWidth = rect.width;
@@ -10527,6 +10389,19 @@ void ibGrid::SetCornerLabelAlignment(int horiz, int vert)
 	}
 }
 
+// ⭐ THE SAME FONT AT THE SAME ZOOM IS THE SAME wxFont. Scaled for each cell drawn, it was a new font each time, which
+// SetFont compared with the one before it by a face name asked of Windows: 38 % of a scroll at 50 % (sampled 2026-12-22).
+const wxFont& ibGrid::GetScaledFont(const wxFont& font) const
+{
+	if (m_zoomScale == 1.0f)
+		return font;
+
+	for (const std::pair<wxFont, wxFont>& made : m_scaledFonts)
+		if (made.first == font)
+			return made.second;
+	return m_scaledFonts.emplace_back(font, font.Scaled(m_zoomScale)).second;
+}
+
 void ibGrid::SetGridZoom(int point)
 {
 	const float zoomScale = m_zoomScale + (point * 0.25f);
@@ -10544,6 +10419,7 @@ void ibGrid::SetGridZoom(int point)
 		HideCellEditControl();
 
 		m_zoomScale = zoomScale;
+		m_scaledFonts.clear();
 
 		InvalidateBestSize();
 
@@ -10950,9 +10826,9 @@ int ibGrid::GetCellTextOrient(int row, int col) const
 	return GetCellAttrPtr(row, col)->GetTextOrient();
 }
 
-wxFont ibGrid::GetCellFont(int row, int col, float scale) const
+wxFont ibGrid::GetCellFont(int row, int col) const
 {
-	return GetCellAttrPtr(row, col)->GetFont(scale);
+	return GetCellAttrPtr(row, col)->GetFont();
 }
 
 void ibGrid::GetCellAlignment(int row, int col, int* horiz, int* vert) const
@@ -13535,7 +13411,7 @@ ibGrid::AutoSizeColOrRow(int colOrRow, bool setAsMin, ibGridDirection direction)
 
 	// now also compare with the column label extent
 	wxCoord extentLabel;
-	dc.SetFont(GetLabelFont(GetGridZoom()));
+	dc.SetFont(GetScaledFont(GetLabelFont()));
 
 	// We add some margin around text for better readability.
 	const int margin = FromDIP(column ? 10 : 6);

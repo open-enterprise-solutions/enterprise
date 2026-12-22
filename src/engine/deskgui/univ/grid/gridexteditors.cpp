@@ -282,7 +282,7 @@ void ibGridCellEditor::Show(bool show, ibGridCellAttr* attr, float scale)
 			m_control->SetBackgroundColour(attr->GetBackgroundColour());
 
 			m_fontOld = m_control->GetFont();
-			m_control->SetFont(attr->GetFont(scale));
+			m_control->SetFont(attr->GetFont().Scaled(scale));
 
 			// can't do anything more in the base class version, the other
 			// attributes may only be used by the derived classes
