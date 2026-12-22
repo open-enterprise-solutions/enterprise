@@ -675,6 +675,8 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 			read = ibQueryReadColumns();
 	}
 
+	read.m_allowed = readBy != nullptr && readBy->m_allowed;
+
 	// The consumed conditions ride WITH the call, by slot, and so do the columns the query reads of the
 	// table — the reading made from them is this query's.
 	std::shared_ptr<const ibBackendQueryable> q = readingOf(read);

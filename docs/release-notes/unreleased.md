@@ -2004,7 +2004,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   refused inside a virtual table's condition.
 - **A calculation register's base sums only the records its reader may read.** `Base<Register>` narrowed the records it
   answers for, not the ones it added up, so a base held to no dimension showed a restricted user the sum of everybody's.
-  It asks for the `Read` right on the base register as well. `GetBase` in a script counts every record, as before.
+  It asks for the `Read` right on the base register as well; without it the query is refused, and under
+  `SELECT ALLOWED` the base is zero. `GetBase` in a script counts every record, as before.
 - **A role may restrict a calculation register's tables through a reference.** With a condition such as
   `s.Employee.Company == company` the role was refused `ActualActionPeriod`, `ScheduleData` and `Base<Register>` whole.
 - **The base's sections are filled.** `EmployeeSection` and its like came back empty, and grouping by one could end in

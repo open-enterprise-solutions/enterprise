@@ -781,9 +781,9 @@ class ibCalcBaseQueryable : public ibComputedRegisterQueryable<ibValueMetaObject
 public:
 	ibCalcBaseQueryable(const ibValueMetaObjectCalculationRegister* reg, const ibValueMetaObjectCalculationRegister* base,
 		const ibCalcBaseAsked& asked, const ibValue& moment = ibValue(), const ibValue& actionFrom = ibValue(),
-		const ibValue& actionTo = ibValue(), const ibQueryPredicatePtr& condition = nullptr)
+		const ibValue& actionTo = ibValue(), const ibQueryPredicatePtr& condition = nullptr, bool allowed = false)
 		: ibComputedRegisterQueryable(reg), m_base(base), m_asked(asked), m_moment(moment), m_actionFrom(actionFrom),
-		  m_actionTo(actionTo), m_condition(condition) {}
+		  m_actionTo(actionTo), m_condition(condition), m_allowed(allowed) {}
 
 	virtual std::shared_ptr<const ibBackendQueryable> NavigationSource() const override { return m_reg->GetBaseSurface(m_base); }
 	// A record and its section: its recorder, its line, and the sections asked for.
@@ -796,6 +796,7 @@ private:
 	ibValue m_moment;                   // the moment of registration read up to (ibCalcBaseArg); empty — every period
 	ibValue m_actionFrom, m_actionTo;   // the days of action the records meet; empty — any
 	ibQueryPredicatePtr m_condition;    // written into the parentheses, on the record's columns; null — none
+	bool m_allowed;                     // read AS ALLOWED: a base register closed to the reader sums to nothing
 };
 
 //********************************************************************************************

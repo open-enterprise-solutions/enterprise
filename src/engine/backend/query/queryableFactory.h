@@ -56,6 +56,9 @@ struct ibQueryReadColumns
 	// IsRestricted(); one that cannot select by it keeps every column, and it is laid over the rows. Null — nothing
 	// narrows them.
 	ibQueryPredicatePtr   m_restriction;
+	// Read AS ALLOWED: what the reader has no right to is no rows, not a refusal. For a source that reads another beside
+	// its own (a calculation register's base) and asks that one's right itself.
+	bool                  m_allowed = false;
 
 	bool Reads(const ibString& name) const
 	{

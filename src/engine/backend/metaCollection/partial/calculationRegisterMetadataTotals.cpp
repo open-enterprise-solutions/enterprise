@@ -1459,7 +1459,7 @@ ibQueryRamTable ibCalcBaseQueryable::ComputeRows(const std::vector<ibQueryCondit
 	ibQueryPredicatePtr allowed;
 	{
 		ibDataQueryBuilder scope;
-		scope.From(m_base->GetQueryable());
+		scope.From(m_base->GetQueryable()).Allowed(m_allowed);   // no right to it: refused, or AS ALLOWED no record
 		if (!scope.BuildReadPredicate(allowed))
 			ibBackendAccessException::Error(_("reading"));
 	}
@@ -1511,7 +1511,7 @@ std::shared_ptr<const ibBackendQueryable> ibCalcBaseSourceDescriptor::GetConditi
 // This call's own reading, held by the asker (queryableFactory.h); the question is asked of the arguments here, so a
 // name the base register does not have is refused before a row is read.
 std::shared_ptr<const ibBackendQueryable> ibCalcBaseSourceDescriptor::CreateQueryable(ibValue** paParams, long lSizeArray,
-	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& /*read*/)
+	const std::vector<ibQueryPredicatePtr>& conditions, const ibQueryReadColumns& read)
 {
 	const ibValue actionFrom = ibRegArg(paParams, lSizeArray, ibCalcBaseArg::BeginOfActionPeriod);
 	const ibValue actionTo = ibRegArg(paParams, lSizeArray, ibCalcBaseArg::EndOfActionPeriod);
@@ -1523,7 +1523,7 @@ std::shared_ptr<const ibBackendQueryable> ibCalcBaseSourceDescriptor::CreateQuer
 		ibCalcBaseAskedOf(m_meta, m_base, ibRegArg(paParams, lSizeArray, ibCalcBaseArg::Dimensions),
 			ibRegArg(paParams, lSizeArray, ibCalcBaseArg::BaseDimensions), ibRegArg(paParams, lSizeArray, ibCalcBaseArg::Sections)),
 		ibRegArg(paParams, lSizeArray, ibCalcBaseArg::Period), actionFrom, actionTo,
-		ibRegConsumedCondition(conditions, ibCalcBaseArg::Condition));
+		ibRegConsumedCondition(conditions, ibCalcBaseArg::Condition), read.m_allowed);
 }
 
 // THE BASE'S ARGUMENTS (ibCalcBaseArg): the fact's times, what is held and broken down, then the condition —
