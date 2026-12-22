@@ -184,6 +184,7 @@ add_executable(oes_tests
     test_totalsFold.cpp
     test_totalsTypeLoss.cpp
     test_accountingTotals.cpp
+    test_accountingReadings.cpp
     test_sequenceBorder.cpp
     test_typeChangeLedger.cpp
     test_typeChoice.cpp

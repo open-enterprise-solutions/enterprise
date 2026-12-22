@@ -31,7 +31,11 @@ posting check and a script all ask the same reading.
   in its fields, conditions, order or totals - splits no row: `SELECT B.Item, B.QuantityBalance FROM
   AccumulationRegister.Stock.Balance() AS B` is one row an item, whatever warehouses it lies in, and an accounting
   register's expanded balance is made at the level asked for. `SELECT *` names every field. The accounts always count
-  as named.
+  as named. A filter on a figure judges the rows so made: `WHERE B.QuantityBalance < 0` finds a shortage in one
+  warehouse only when the query names the warehouse.
+- **LINQ and a script read every dimension.** `Data.AccumulationRegisters.Stock.Balance(At)` is made before anything is
+  read of it, so its rows are kept apart by all the register's dimensions, and the same balance has more rows there than
+  in a query by the item. The sums agree; `group ... by` folds them to the level needed.
 - **An account dimension is asked by its kind.** `AccountingRegisters.Ledger.Balance(period, account, kinds,
   condition)` folds by the kinds listed; its condition names register dimensions in a `Structure` and account
   dimensions in a `Map` keyed by the kind (`Condition.Insert(Kind, Value)`) - the value sits in whichever slot that

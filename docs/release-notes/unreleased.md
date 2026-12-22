@@ -1996,5 +1996,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   and `DrCrTurnovers` were cut by every dimension of the register, so an expanded balance came out per account dimension
   nobody asked for and a running balance kept a separate run for each. A dimension the query does not name splits
   nothing now, and a role's row restriction is applied before the sums, whether or not the query names its field (#848).
+  **Check the stock controls of your application:** `WHERE QuantityBalance < 0` without the warehouse in the query now
+  judges the item over all warehouses, so a shortage in one is covered by the stock of another. Name every dimension the
+  balance may not go negative by. `COUNT(*)` over such a table counts fewer rows as well. LINQ and a script reading the
+  table directly still get every dimension.
 - **A role that restricts a register through another table restricts its readings too.** A `Join` in the restriction was
   refused inside a virtual table's condition.
