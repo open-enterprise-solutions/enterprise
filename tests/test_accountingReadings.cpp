@@ -45,6 +45,7 @@
 #include "backend/restructureInfo.h"
 
 #include "activeMetaDataAccess.h"
+#include "queryAnswer.h"
 
 namespace {
 
@@ -103,13 +104,13 @@ struct AccountingReadings : ::testing::Test {
 				wxRemoveFile(dbPath + ibString::FromUTF8(tail));
 	}
 
-	// One chart bound to another through the property's door, as the studio binds it: the slots are typed there.
+	// One chart bound to another as a saved application says it: read into the property, and the slots are typed as the
+	// application runs. (The studio's door types them at once, off types that exist only in a running one.)
 	void Bind(ibValueMetaObject* object, const ibString& property, const ibValueMetaObject* bound)
 	{
 		ibDataValue value;
 		ASSERT_TRUE(ibBackendMetaDescriptionMemory::WriteNode(value, ibMetaDescription(bound->GetAppMetaId()), cfg.get()));
-		ibString why;
-		ASSERT_TRUE(ibPropertyGate::SetValue(object, object->GetProperty(property), value, &why)) << why.ToStdString();
+		ASSERT_TRUE(object->GetProperty(property)->SetNodeValue(value));
 	}
 
 	void Predefine(const ibValueMetaObject* object, const ibString& name, const ibString& code,
@@ -151,6 +152,7 @@ struct AccountingReadings : ::testing::Test {
 		reg = dynamic_cast<ibValueMetaObjectAccountingRegister*>(cfg->CreateMetaObject(g_metaAccountingRegisterCLSID, root, false));
 		ASSERT_NE(reg, nullptr);
 		reg->SetName(wxT("Ledger"));
+		ASSERT_TRUE(reg->GetProperty(ibT("Correspondence"))->SetNodeValue(ibDataValue::Bool(false)));   // a line, one account
 		ASSERT_NO_FATAL_FAILURE(Bind(reg, ibString(wxT("ChartOfAccounts")), chart));
 		auto* amount = dynamic_cast<ibValueMetaObjectResource*>(cfg->CreateMetaObject(g_metaResourceCLSID, reg, false));
 		ASSERT_NE(amount, nullptr);
@@ -219,8 +221,8 @@ struct AccountingReadings : ::testing::Test {
 		if (answers.empty() || answers.back().m_result == nullptr)
 			return out;
 		while (answers.back().m_result->Next())
-			out.emplace_back(answers.back().m_result->GetColumn(wxT("Who")).GetString(),
-				Sides{ answers.back().m_result->GetColumn(wxT("Dr")).GetNumber(), answers.back().m_result->GetColumn(wxT("Cr")).GetNumber() });
+			out.emplace_back(AnswerOf(answers.back(), wxT("Who")).GetString(),
+				Sides{ AnswerOf(answers.back(), wxT("Dr")).GetNumber(), AnswerOf(answers.back(), wxT("Cr")).GetNumber() });
 		return out;
 	}
 };

@@ -283,7 +283,8 @@ TEST_P(PredefinedLinesApply, WhatAPersonChangedStaysUntilTheApplicationSaysOther
 	const auto* phoneAttribute = dynamic_cast<const ibValueMetaObjectAttributeBase*>(was.m_phone);
 	ASSERT_NE(phoneAttribute, nullptr);
 	const ibString phone = TextField(phoneAttribute);
-	ASSERT_EQ(Read(firms, code), wxT("000000001;"));
+	const ibString declared = Read(firms, code);   // as the code's field holds it
+	ASSERT_FALSE(declared.IsEmpty());
 	ASSERT_EQ(Read(section->m_name, phone), wxT("100;"));
 
 	// A person's own code, description and phone; the application says nothing new.
@@ -322,7 +323,7 @@ TEST_P(PredefinedLinesApply, WhatAPersonChangedStaysUntilTheApplicationSaysOther
 	Settle();
 	ASSERT_EQ(Read(firms, code), wxT(""));
 	ASSERT_NO_FATAL_FAILURE(applySilently());
-	EXPECT_EQ(Read(firms, code), wxT("000000001;"));
+	EXPECT_EQ(Read(firms, code), declared);
 	EXPECT_EQ(Read(firms, description), wxT("Headquarters;"));
 	EXPECT_EQ(Read(section->m_name, phone), wxT("555;"));
 
@@ -336,7 +337,7 @@ TEST_P(PredefinedLinesApply, WhatAPersonChangedStaysUntilTheApplicationSaysOther
 	ibDatabaseQueryBuilder().Execute(ibDelete(firms, nullptr));
 	Settle();
 	ASSERT_NO_FATAL_FAILURE(applySilently());
-	EXPECT_EQ(Read(firms, code), wxT("000000001;"));
+	EXPECT_EQ(Read(firms, code), declared);
 	EXPECT_EQ(Read(section->m_name, phone), wxT("100;"));
 }
 

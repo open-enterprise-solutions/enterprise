@@ -21,6 +21,8 @@ void ibValueMetaObjectAccountingRegister::OnPropertyChanged(ibProperty* property
 			if (chartOfAccounts != nullptr) {
 				const ibCtorMetaValueType* so = m_metaData->GetTypeCtor(chartOfAccounts, ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
 				ibASSERT(so);
+				if (so == nullptr)
+					continue;   // the chart's rule: the assert says it, the release does not fall
 				typeDesc.AppendMetaType(so->GetClassType());
 			}
 		}

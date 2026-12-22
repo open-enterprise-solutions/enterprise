@@ -67,6 +67,7 @@
 #include "backend/compiler/byteCode.h"    // ibByteCode — a block's `lock` with no where reads none of it
 #include "core/clsid.h"
 #include "core/query/queryParser.h"
+#include "queryAnswer.h"
 #include "queryRoad.h"   // MeasureSent — the road a totals read took
 
 namespace {
@@ -1340,8 +1341,8 @@ static std::vector<std::pair<ibString, ibNumber>> ItemsOf(ibMetaData* metaData, 
 	if (answers.empty() || answers.back().m_result == nullptr)
 		return out;
 	while (answers.back().m_result->Next())
-		out.emplace_back(answers.back().m_result->GetColumn(wxT("Item")).GetString(),
-		                 answers.back().m_result->GetColumn(wxT("Figure")).GetNumber());
+		out.emplace_back(AnswerOf(answers.back(), wxT("Item")).GetString(),
+		                 AnswerOf(answers.back(), wxT("Figure")).GetNumber());
 	return out;
 }
 

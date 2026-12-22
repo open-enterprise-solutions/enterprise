@@ -806,7 +806,8 @@ TEST_F(QueryCompositeWalk, AUnionAndAnInReadTurnoversByRecorderAsWritten)
 		wxT("UNION ALL SELECT T.Recorder, T.AmountTurnover FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS T"),
 		wxT("V"), Interval());
 	std::sort(amounts.begin(), amounts.end());
-	EXPECT_EQ((std::vector<ibString>{ wxT("10"), wxT("10"), wxT("5"), wxT("5"), wxT("7"), wxT("7") }), amounts);
+	// A recorder a row: the document it settles is named by nobody and splits nothing (#848), so 10 and 5 are one 15.
+	EXPECT_EQ((std::vector<ibString>{ wxT("15"), wxT("15"), wxT("7"), wxT("7") }), amounts);
 
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
 		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T WHERE T.Recorder IN ")

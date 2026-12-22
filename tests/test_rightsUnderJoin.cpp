@@ -45,6 +45,7 @@
 #include "backend/userInfo.h"
 
 #include "activeMetaDataAccess.h"
+#include "queryAnswer.h"
 
 namespace {
 
@@ -208,8 +209,8 @@ struct RightsUnderJoin : ::testing::Test {
 		if (answers.empty() || answers.back().m_result == nullptr)
 			return out;
 		while (answers.back().m_result->Next())
-			out.insert(answers.back().m_result->GetColumn(wxT("Who")).GetString().ToStdString() + ":"
-				+ answers.back().m_result->GetColumn(wxT("What")).GetString().ToStdString());
+			out.insert(AnswerOf(answers.back(), wxT("Who")).GetString().ToStdString() + ":"
+				+ AnswerOf(answers.back(), wxT("What")).GetString().ToStdString());
 		return out;
 	}
 };

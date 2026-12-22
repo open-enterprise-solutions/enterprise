@@ -53,6 +53,7 @@
 #include "backend/userInfo.h"
 
 #include "activeMetaDataAccess.h"
+#include "queryAnswer.h"
 
 namespace {
 
@@ -169,8 +170,10 @@ struct CalcBaseReading : ::testing::Test {
 		reg->SetName(wxT("Accrual"));
 		ibDataValue bound;
 		ASSERT_TRUE(ibBackendMetaDescriptionMemory::WriteNode(bound, ibMetaDescription(types->GetAppMetaId()), cfg.get()));
-		ibString why;
-		ASSERT_TRUE(ibPropertyGate::SetValue(reg, reg->GetProperty(ibT("ChartOfCalculationTypes")), bound, &why)) << why.ToStdString();
+		// As a saved application says it: what follows from the chart is made as the application runs.
+		ASSERT_TRUE(reg->GetProperty(ibT("ChartOfCalculationTypes"))->SetNodeValue(bound));
+		for (const ibString& period : { ibString(wxT("UseActionPeriod")), ibString(wxT("UseBasePeriod")) })
+			ASSERT_TRUE(reg->GetProperty(period)->SetNodeValue(ibDataValue::Bool(false)));   // the base is the month's
 		employee = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, reg, false));
 		ASSERT_NE(employee, nullptr);
 		employee->SetName(wxT("Employee"));
@@ -281,7 +284,7 @@ struct CalcBaseReading : ::testing::Test {
 		if (answers.empty() || answers.back().m_result == nullptr)
 			return out;
 		while (answers.back().m_result->Next())
-			out[answers.back().m_result->GetColumn(wxT("Who")).GetString()] += answers.back().m_result->GetColumn(wxT("Figure")).GetNumber();
+			out[AnswerOf(answers.back(), wxT("Who")).GetString()] += AnswerOf(answers.back(), wxT("Figure")).GetNumber();
 		return out;
 	}
 };
