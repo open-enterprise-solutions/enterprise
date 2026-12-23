@@ -5,43 +5,16 @@
 
 namespace {
 
-// ⭐⭐ APPLY A CELL'S SPAN, UNLESS AN EARLIER MERGE ALREADY COVERS THAT CELL.
-//
-// A cell a merge covers must not be given a span of its own, or the grid stops on
-// `ibGrid::SetCellSize: setting cell size that is already part of another cell` — an assert, i.e. an
-// int 3, at LOAD time, long after whatever produced the document has finished.
-//
-// Since 2026-08-28 the description states coverage itself — `SetCellSize` stamps the negative offset
-// back to the main cell on everything under it — so most covered cells now say so and are skipped on
-// the first line below. The rest of this still stands: a document written before that says nothing,
-// and the ORDER a rectangle is copied in means a covered cell can be reached before its owner.
-//
-// 🛑 AND SUCH A DOCUMENT IS THE ORDINARY CASE, not a malformed one: `PutArea` copies an area as a
-// RECTANGLE — GetOrCreateCell for every row × col — so every cell under a merge is materialised at
-// 1×1 by the copy itself. A report heading never hit it because its area is one column wide; a
-// cross-table's header is the first thing in the tree that merges INSIDE a wide area (dumps
-// 2026-08-25 22:26 and 22:44, both on cell 2,2).
-//
-// Asked HERE, at the point of failure and once for every load path: the loader is what knows the
-// grid's state, and teaching every producer which of its cells not to touch would be the same rule
-// spelled out in as many places as there are producers.
-void GridApplyCellSpan(ibGrid& grid, int row, int col, int rowSpan, int colSpan)
+// ⭐⭐ A CELL'S MERGE AS THE DOCUMENT STATES IT — how far the cell reaches, or the way back to the one that covers it
+// (ibSpreadsheetDescription::SetCellSize marks both), put to the attribute the grid reads. A covered cell cut out of its
+// merge — an area taken across it — has no owner to go back to, and is an ordinary cell.
+void SetAttrSize(ibGridCellAttr& attr, const ibSpreadsheetDescription& desc, int row, int col)
 {
-	if (rowSpan < 0 || colSpan < 0)
-		return;   // the description's own "this one is covered", where a writer states it
-	// ⚠ THE ORDINARY CELL IS NOT ASKED, 1×1 onto a cell every loader has just made — a new table, rows and columns
-	// appended — which holds no merge. Set, it was an event and the printing brakes moved, each brake an event with the
-	// mouse's state read from the system: 13 % of a 100 000-line sheet's load (2026-11-16, load-million-rows.md § 12);
-	// asked, the grid makes the cell's look from the description (ibGridEditorAttrProvider).
-	if (rowSpan <= 1 && colSpan <= 1)
+	int num_rows = 1, num_cols = 1;
+	if (desc.GetCellSize(row, col, &num_rows, &num_cols) < 0
+		&& desc.GetCellSize(row + num_rows, col + num_cols, nullptr, nullptr) <= 0)
 		return;
-	int haveRows = 1, haveCols = 1;
-	grid.GetCellSize(row, col, &haveRows, &haveCols);
-	if (haveRows >= 1 && haveCols >= 1)
-		grid.SetCellSize(row, col, rowSpan, colSpan, false);
-	// The look asked for above is kept for this cell, made before the merge — and for an area being put, before the
-	// document holds the cell (it is told first): dropped, so the cell is drawn from what it is now.
-	grid.RefreshAttr(row, col);
+	attr.SetSize(num_rows, num_cols);
 }
 
 } // namespace
@@ -419,6 +392,12 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	look->SetFitMode(ibToGridFitMode(cell->m_fitMode));
 	look->SetReadOnly(cell->m_isReadOnly);
 
+	// ⭐ …AND ITS MERGE. Each merge was set to the grid as a sheet was loaded, a look made and thrown away for it and an
+	// event for every cell it covers: 15 s of a 42 000-row list with its columns in groups, the window standing still
+	// (sampled 2026-12-23). A cell the grid holds says its own (SetAttr).
+	if (held == nullptr)
+		SetAttrSize(*look, desc, row, col);
+
 	// What the grid holds stands over it — first merged in is what is kept (ibGridCellAttr::MergeWith).
 	ibGridCellAttr* attr = look;
 	if (held != nullptr) {
@@ -452,6 +431,15 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	// answer for it
 	attr->SetAcrossCols(desc.GetCellAcrossCols(row, col, desc.GetNumberCols()));
 	return attr;
+}
+
+// A cell's OWN attribute is made when the grid is about to change it (ibGrid::GetOrCreateCellAttr), and it starts with the
+// document's merge: a merge taken apart knows what it covered, and a change of anything else leaves the merge as it is.
+void ibGridEditor::ibGridEditorAttrProvider::SetAttr(ibGridCellAttr* attr, int row, int col)
+{
+	if (attr != nullptr && m_view->m_spreadsheetObject != nullptr)
+		SetAttrSize(*attr, m_view->m_spreadsheetObject->GetSpreadsheetDesc(), row, col);
+	ibGridCellAttrProvider::SetAttr(attr, row, col);
 }
 
 // ⭐ THE SAME FONT IS THE SAME wxFont. A cell's look is made each paint that draws the cell (once a paint, ibGrid's
@@ -625,13 +613,8 @@ bool ibGridEditor::LoadDocument(const std::shared_ptr<ibSpreadsheetObject>& doc)
 
 		ibGrid::SetEvtHandlerEnabled(false);
 
-		// The cells are the document's (ibGridEditorTable): of a cell the grid keeps only a merge.
-		for (int idx = 0; idx < spreadsheetDesc.GetCellCount(); idx++) {
-			const ibSpreadsheetCellDescription* cell = spreadsheetDesc.GetCellByIdx(idx);
-			if (cell != nullptr)
-				GridApplyCellSpan(*this, cell->m_row, cell->m_col, cell->m_row_size, cell->m_col_size);
-		}
-
+		// Nothing of a cell here: its text, its look and its merge are the document's, read there as the cell is drawn
+		// (ibGridEditorTable, ibGridEditorAttrProvider).
 		m_rowAreaAt.Clear();
 
 		for (int idx = 0; idx < spreadsheetDesc.GetAreaNumberRows(); idx++) {
@@ -770,13 +753,8 @@ void ibGridEditor::PutDocument(const std::shared_ptr<ibSpreadsheetObject>& doc, 
 	m_numCols = m_table->GetNumberCols();
 
 	// ⭐ THE AREA'S CELLS ARE THE DOCUMENT'S — it stores them as it puts the area (ibSpreadsheetObject::PutArea, the
-	// text in its language), and the grid reads them there (ibGridEditorTable). Of a cell the grid keeps a merge.
-	const ibSpreadsheetDescription& area = doc->GetSpreadsheetDesc();
-	for (int idx = 0; idx < area.GetCellCount(); idx++) {
-		const ibSpreadsheetCellDescription* cell = area.GetCellByIdx(idx);
-		if (cell != nullptr)
-			GridApplyCellSpan(*this, maxRowBrake + cell->m_row, cell->m_col, cell->m_row_size, cell->m_col_size);
-	}
+	// text in its language), and the grid reads them there, their merges with them (ibGridEditorTable,
+	// ibGridEditorAttrProvider).
 
 	// A height only where the area's row has one; the rest have automatic height, fitted when they are shown —
 	// by then the document has taken the area in (it is told about it before it stores it, RequestAutoRowHeights).
@@ -816,15 +794,7 @@ void ibGridEditor::JoinDocument(const std::shared_ptr<ibSpreadsheetObject>& doc,
 	m_numRows = m_table->GetNumberRows();
 	m_numCols = m_table->GetNumberCols();
 
-	// the area's cells are the document's, of a cell the grid keeps a merge — see PutDocument
-	const ibSpreadsheetDescription& area = doc->GetSpreadsheetDesc();
-	for (int idx = 0; idx < area.GetCellCount(); idx++) {
-		const ibSpreadsheetCellDescription* cell = area.GetCellByIdx(idx);
-		if (cell != nullptr)
-			GridApplyCellSpan(*this, cell->m_row, maxColBrake + cell->m_col, cell->m_row_size, cell->m_col_size);
-	}
-
-	// a height only where the area's row has one, the rest fitted afterwards — see PutDocument
+	// the area's cells are the document's; a height only where its row has one, the rest fitted afterwards — see PutDocument
 	for (int row = 0; row < doc->GetNumberRows(); row++)
 		if (doc->GetSpreadsheetDesc().HasRowSize(row))
 			SetRowSize(row, doc->GetRowSize(row));

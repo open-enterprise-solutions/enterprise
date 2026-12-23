@@ -120,7 +120,7 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		//
 		// ⭐ THE CELL IS THE DOCUMENT'S and the grid reads it there (ibGridEditorTable, ibGridEditorAttrProvider). A change
 		// is told here BEFORE the document stores it, so the grid only grows to the cell and repaints it when it paints
-		// next — by then the document has it. A merge is the grid's own, and is still told to it.
+		// next — by then the document has it. A merge is still told to the grid: it covers cells beside its own.
 
 		virtual void SetCellBackgroundColour(int row, int col, const ibColour& colour) { RefreshCell(row, col); }
 		virtual void SetCellTextColour(int row, int col, const ibColour& colour) { RefreshCell(row, col); }
@@ -320,16 +320,17 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 		int m_numRows, m_numCols;
 	};
 
-	// ⭐ …AND ITS LOOK, THE SAME WAY: the font, the colours, the alignment, the borders and the placement read from the
-	// cell's description when the grid draws it — an attribute made for the cell in view, none kept for every cell. What
-	// the grid was told itself stands over it: a merge (the grid's own), and a look set through the grid, which the
-	// editor hands on to the document as it is set (OnGridTableAttrModified).
+	// ⭐ …AND ITS LOOK, THE SAME WAY: the font, the colours, the alignment, the borders, the placement and the merge read
+	// from the cell's description when the grid draws it — an attribute made for the cell in view, none kept for every
+	// cell. What the grid was told itself stands over it: a look or a merge set through the grid, which the editor hands on
+	// to the document as it is set (OnGridTableAttrModified).
 	class ibGridEditorAttrProvider : public ibGridCellAttrProvider {
 	public:
 
 		ibGridEditorAttrProvider(ibGridEditor* view) : m_view(view) {}
 
 		virtual ibGridCellAttr* GetAttr(int row, int col, ibGridCellAttr::wxAttrKind kind) const override;
+		virtual void SetAttr(ibGridCellAttr* attr, int row, int col) override;
 
 	private:
 
