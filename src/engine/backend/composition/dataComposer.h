@@ -599,6 +599,10 @@ public:
 		std::vector<GroupNode>                             m_ladder;
 		ibGroupDescription                                 m_setting;   // the reader's
 		ibGroupDescription                                 m_zeroth;    // …and the one it falls back to
+		// …AND WHICH OF THE TWO ANSWERS (ReaderHasSetting): put into another composer — the one a list read whole is
+		// grouped by in memory (EnsureSnapshot) — the reader's grouping lay in the setting of a composer that had no
+		// reader, and such a list was never grouped (2026-12-23).
+		bool                                               m_readerHasSetting = false;
 	};
 	TakenGroups TakeGroups() {
 		TakenGroups out;
@@ -610,6 +614,7 @@ public:
 		// very read that asked not to be grouped. What is taken is "whatever would have grouped this".
 		out.m_setting = m_userSettings.m_group;
 		out.m_zeroth  = m_variants.front().m_settings.m_group;
+		out.m_readerHasSetting = m_readerHasSetting;
 		m_userSettings.m_group.Clear();
 		m_variants.front().m_settings.m_group.Clear();
 		return out;
@@ -619,6 +624,7 @@ public:
 		LevelChain() = saved.m_ladder;   // …put back exactly what was taken
 		m_userSettings.m_group             = saved.m_setting;
 		m_variants.front().m_settings.m_group = saved.m_zeroth;
+		m_readerHasSetting                 = saved.m_readerHasSetting;
 	}
 
 	// APPEND A LEVEL to the ladder — the ordinary "group by this, then by that". The first one fills
