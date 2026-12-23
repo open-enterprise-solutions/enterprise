@@ -104,17 +104,17 @@ TEST(DatabaseStringConverter, WritesEachWidthOfSequence) {
 // 2026-12-23): it is written as the sign that a character was there. A text cut in the middle of an emoji by a field's
 // length is how it comes.
 TEST(DatabaseStringConverter, HalfOfAPairIsWrittenAsTheReplacementCharacter) {
-    const ibString smile = Read("\xF0\x9F\x98\x80");
-    EXPECT_EQ(Write(ibString(wxT("a")) + smile.Left(1)), "a\xEF\xBF\xBD");              // cut after its first half
-    EXPECT_EQ(Write(smile.Mid(1) + ibString(wxT("b"))), "\xEF\xBF\xBD" "b");            // …and before its second
-    EXPECT_EQ(Write(smile.Left(1) + smile), "\xEF\xBF\xBD\xF0\x9F\x98\x80");            // a whole one after it is whole
+    const ibString smile = Read("\U0001F600");
+    EXPECT_EQ(Write(ibString(wxT("a")) + smile.Left(1)), "a\uFFFD");              // cut after its first half
+    EXPECT_EQ(Write(smile.Mid(1) + ibString(wxT("b"))), "\uFFFD" "b");            // …and before its second
+    EXPECT_EQ(Write(smile.Left(1) + smile), "\uFFFD\U0001F600");                  // a whole one after it is whole
 }
 
 // The length a parameter is bound with and the bytes it is bound from are asked for separately — they
 // must agree, byte for byte, or a value is cut short or read past its end.
 TEST(DatabaseStringConverter, TheLengthIsTheLengthOfTheBytes) {
     for (const ibString& text : { ibString(wxT("x")), Cp({ 0x041A, 0x043E, 0x20, 0x0406 }),
-                                  Cp({ 0x20AC, 0x35 }), Read("\xF0\x9F\x98\x80" "a"), Read("\xF0\x9F\x98\x80").Left(1) }) {
+                                  Cp({ 0x20AC, 0x35 }), Read("\U0001F600" "a"), Read("\U0001F600").Left(1) }) {
         EXPECT_EQ(ibDatabaseStringConverter::GetEncodedStreamLength(text), Write(text).size());
     }
 }
