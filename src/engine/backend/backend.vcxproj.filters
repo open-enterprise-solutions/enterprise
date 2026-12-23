@@ -1720,6 +1720,9 @@
     <ClCompile Include="metaCollection\partial\informationRegisterManager.cpp">
       <Filter>metaCollection\partial</Filter>
     </ClCompile>
+    <ClCompile Include="metaCollection\partial\informationRegisterMetadataSchema.cpp">
+      <Filter>metaCollection\partial</Filter>
+    </ClCompile>
     <ClCompile Include="metaCollection\partial\informationRegisterMetadataSlice.cpp">
       <Filter>metaCollection\partial</Filter>
     </ClCompile>

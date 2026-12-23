@@ -783,6 +783,7 @@
     <ClCompile Include="metaCollection\partial\informationRegisterEnum.cpp" />
     <ClCompile Include="metaCollection\partial\informationRegisterManager.cpp" />
     <ClCompile Include="metaCollection\partial\informationRegisterManager_impl.cpp" />
+    <ClCompile Include="metaCollection\partial\informationRegisterMetadataSchema.cpp" />
     <ClCompile Include="metaCollection\partial\informationRegisterMetadataSlice.cpp" />
     <ClCompile Include="metaCollection\partial\informationRegisterMetadata.cpp" />
     <ClCompile Include="metaCollection\partial\informationRegisterMetadataMenu.cpp" />

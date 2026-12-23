@@ -27,6 +27,15 @@
 // forty thousand records a month. So the records carry the dimensions and the type, in that order, as one
 // lookup index — as many leading columns as the engine's index holds (ibDeclareLookupIndex). The fact finds a
 // record's displacers by it too: the same dimension values, of a type the Displacing section names.
+//
+// ⭐ THE DAY THE RECORD'S ACTION ENDS CLOSES IT, as the period closes a slice's `_KIX` and the totals' `_DL`. A base is
+// asked for a month and the records are years: without a date in the index every record of each person was read and
+// then cut by the month, so the same department's month cost more every month - 5.0 s at 1.7 million records, 0.2 with
+// it (Release x64, 2026-12-23). The END and not the start: "ends on the 1st or later" leaves the past behind, which is
+// what a register has the most of. A register keeping no action period is read by the period a record is registered in.
+//
+// ⚠ AFTER the type, not before it: the displacers are met by the type, one record at a time, and with the date first
+// that meeting walked the person's records again - 6 s for the late months, as if there were no index.
 static std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibCalcLookupKey(const ibValueMetaObjectCalculationRegister* reg)
 {
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> key;
@@ -45,7 +54,8 @@ void ibValueMetaObjectCalculationRegister::ContributeTables(ibSchemaSnapshot& ou
 	{
 		const std::shared_ptr<const ibBackendQueryable> own = GetQueryable();
 		ibSchemaTable& t = out.Shared(GetAppMetaId(), own->GetQueryTableName());
-		ibDeclareLookupIndex(t, t.m_name + ibT("_DIX"), ibCalcLookupKey(this));
+		ibDeclareLookupIndex(t, t.m_name + ibT("_DIX"), ibCalcLookupKey(this),
+			/*closing*/ (IsUseActionPeriod() ? GetActionPeriodEnd() : GetRegistrationPeriod())->GetQueryColumn());
 		ibDeclareLookupIndex(t, t.m_name + ibT("_RIX"), { GetRegistrationPeriod()->GetQueryColumn() });
 	}
 

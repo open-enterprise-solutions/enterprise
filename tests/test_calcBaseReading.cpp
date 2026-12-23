@@ -194,10 +194,15 @@ struct CalcBaseReading : ::testing::Test {
 		ASSERT_NO_FATAL_FAILURE(Predefine(employees, wxT("Anna"), wxT("1"), firmOf(wxT("Ours"))));
 		ASSERT_NO_FATAL_FAILURE(Predefine(employees, wxT("Boris"), wxT("2"), firmOf(wxT("Theirs"))));
 		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Salary"), wxT("1"), nullptr));
-		auto line = std::make_shared<ibDataNode>();
-		line->SetValue(ibT("CalculationType"), ibString(wxT("Salary")));
+		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Allowance"), wxT("3"), nullptr));
+		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Loan"), wxT("4"), nullptr));   // ...which feeds nobody
+		const auto feeds = [](const ibString& type) {
+			auto line = std::make_shared<ibDataNode>();
+			line->SetValue(ibT("CalculationType"), type);
+			return ibDataValue::Child(line);
+		};
 		auto lines = std::make_shared<ibDataNode>();
-		lines->AddField(ibT("Base"), ibDataValue::Array({ ibDataValue::Child(line) }));
+		lines->AddField(ibT("Base"), ibDataValue::Array({ feeds(wxT("Salary")), feeds(wxT("Allowance")) }));
 		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Bonus"), wxT("2"), nullptr, lines));
 	}
 
@@ -221,6 +226,10 @@ struct CalcBaseReading : ::testing::Test {
 	// A record of March 2026.
 	void Post(const ibString& who, const ibString& type, int amount)
 	{
+		PostRecord(employees->FindPredefinedValue(who)->m_guid, type, amount);
+	}
+	void PostRecord(const ibGuid& who, const ibString& type, int amount)
+	{
 		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
 		q.From(reg->GetQueryable());
 		q.SetValue(reg->GetRegisterActive()->GetQueryColumn(), ibValue(true));
@@ -229,7 +238,7 @@ struct CalcBaseReading : ::testing::Test {
 		q.SetValue(reg->GetRegisterLineNumber()->GetQueryColumn(), ibValue(ibNumber(++posted)));
 		q.SetValue(reg->GetStorno()->GetQueryColumn(), ibValue(false));
 		q.SetValue(reg->GetCalculationType()->GetQueryColumn(), Reference(types, types->FindPredefinedValue(type)->m_guid));
-		q.SetValue(employee->GetQueryColumn(), Reference(employees, employees->FindPredefinedValue(who)->m_guid));
+		q.SetValue(employee->GetQueryColumn(), Reference(employees, who));
 		q.SetValue(reg->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(amount)));
 		ASSERT_TRUE(q.Insert());
 	}
@@ -314,6 +323,26 @@ TEST_F(CalcBaseReading, EveryColumnOfTheBaseHasFieldsOfItsOwn)
 			EXPECT_TRUE(fields.insert(field).second) << column->GetName().ToStdString() << ": " << field.ToStdString();
 }
 
+// The people, the type, and then a DATE: without one in the index a month's base read every record its people ever had.
+TEST_F(CalcBaseReading, TheLookupIndexEndsWithTheDayTheRecordsAreAskedBy)
+{
+	if (!ready) return;
+	const auto closing = [this]() -> std::shared_ptr<const ibBackendQueryColumn> {
+		ibSchemaSnapshot snapshot;
+		reg->ContributeTables(snapshot);
+		for (const ibSchemaTable& table : snapshot.Tables())
+			for (const ibSchemaIndex& index : table.m_indexes)
+				if (index.m_name.EndsWith(wxT("_DIX")) && index.m_columns.size() == 3u && index.m_columns.front() == employee->GetQueryColumn())
+					return index.m_columns.back();
+		return nullptr;
+	};
+	EXPECT_EQ(closing(), reg->GetRegistrationPeriod()->GetQueryColumn()) << "no action period is kept - the month of registration";
+
+	ASSERT_TRUE(reg->GetProperty(ibT("UseActionPeriod"))->SetNodeValue(ibDataValue::Bool(true)));
+	EXPECT_EQ(closing(), reg->GetActionPeriodEnd()->GetQueryColumn());
+	ASSERT_TRUE(reg->GetProperty(ibT("UseActionPeriod"))->SetNodeValue(ibDataValue::Bool(false)));
+}
+
 TEST_F(CalcBaseReading, ABaseHeldToNoDimensionIsOfEveryRecordAndASectionSaysWhose)
 {
 	if (!ready) return;
@@ -341,4 +370,47 @@ TEST_F(CalcBaseReading, ABaseIsSummedOfTheRecordsItsReaderMayRead)
 	ASSERT_EQ(whole.size(), 1u);
 	ExpectFigure(whole, whole.begin()->first, 100);
 	EXPECT_EQ(Ask(kBySection).size(), 1u) << "the other firm's employee is named by nobody";
+}
+
+// Each type a bonus is taken of is an entrance of its own into the records: all of them are summed, another type is not.
+TEST_F(CalcBaseReading, ABaseIsOfEveryTypeThatFeedsItAndOfNoOther)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(wxT("Anna"), wxT("Allowance"), 20));
+	ASSERT_NO_FATAL_FAILURE(Post(wxT("Anna"), wxT("Loan"), 500));
+	const std::map<ibString, ibNumber> own = Ask(
+		wxT("SELECT B.Employee.Code AS Who, B.ResultBase AS Figure ")
+		wxT("FROM CalculationRegister.Accrual.BaseAccrual(, , , \"Employee\", \"Employee\") AS B WHERE B.ResultBase > 0"));
+	ASSERT_EQ(own.size(), 1u) << "the bonus is Anna's alone";
+	ExpectFigure(own, own.begin()->first, 120);
+}
+
+// ⭐ A BASE HELD TO A DIMENSION IS READ IN PORTIONS OF ITS VALUES (kPortion of them a statement): every record finds its own
+// whichever portion it stands in, and a type that feeds nobody adds nothing.
+TEST_F(CalcBaseReading, EveryRecordOfManyPortionsFindsItsOwnBase)
+{
+	if (!ready) return;
+	constexpr int people = 1100;   // three portions
+	db_query->BeginTransaction();
+	for (int i = 1; i <= people; ++i) {
+		const ibGuid who = i == 700 ? ibGuid(ibNullGuid) : ibGuid(ibGuid::newGuid());   // …and one record names nobody
+		ASSERT_NO_FATAL_FAILURE(PostRecord(who, wxT("Salary"), i));
+		ASSERT_NO_FATAL_FAILURE(PostRecord(who, wxT("Bonus"), i));   // a bonus holds what its base must be
+	}
+	db_query->Commit();
+
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<ibQueryLowering::ibQueryPackageResult> answers = ibQueryLowering::ExecutePackage(ibQueryParser().ParsePackage(
+		wxT("SELECT B.Result AS Who, B.ResultBase AS Figure ")
+		wxT("FROM CalculationRegister.Accrual.BaseAccrual(, , , \"Employee\", \"Employee\") AS B WHERE B.ResultBase > 0")), {});
+	ASSERT_FALSE(answers.empty());
+	ASSERT_NE(answers.back().m_result, nullptr);
+	int rows = 0, own = 0;
+	while (answers.back().m_result->Next()) {
+		++rows;
+		if (AnswerOf(answers.back(), wxT("Who")).GetNumber() == AnswerOf(answers.back(), wxT("Figure")).GetNumber())
+			++own;
+	}
+	EXPECT_EQ(rows, people + 1) << "each of the bonuses, and Anna's";
+	EXPECT_EQ(own, people) << "Anna's holds 0 of a base of 100; every other holds its own";
 }

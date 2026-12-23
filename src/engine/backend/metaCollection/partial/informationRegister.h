@@ -132,6 +132,9 @@ public:
 	// IS the July record. One written before, with its time, is its day's all the same (Max, 2026-09-15).
 	virtual ibTotalsPeriod GetPeriodicityUnit() const override;
 
+	// The base's table and, over the dimensions, the index one key's records are found by (_KIX).
+	virtual void ContributeTables(class ibSchemaSnapshot& out) const override;
+
 	//get module object in compose object
 	virtual const ibValueMetaObjectModule* GetObjectModule() const { return m_propertyObjectModule->GetMetaObject(); }
 	virtual const ibValueMetaObjectSharedModule* GetManagerModule() const { return m_propertyManagerModule->GetMetaObject(); }
@@ -357,6 +360,10 @@ public:
 
 		return cols;
 	}
+
+	// On the server where the register keeps a period to cut by: the slice as a derived table of the statement it is read in.
+	virtual bool CanReadOnServer() const override;
+	virtual ibQueryRelPtr GetSourceRelation(const ibString& alias) const override;
 
 	// the slice's rows — computed from the ctor filters through the register's ComputeSlice.
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
