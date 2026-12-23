@@ -100,11 +100,21 @@ TEST(DatabaseStringConverter, WritesEachWidthOfSequence) {
     EXPECT_EQ(Write(Read("\xF0\x9F\x98\x80")), "\xF0\x9F\x98\x80");   // a pair becomes one four-byte character
 }
 
+// ⭐ HALF OF A PAIR ALONE is no character, and a base refuses a statement that holds one whole ("Malformed string",
+// 2026-12-23): it is written as the sign that a character was there. A text cut in the middle of an emoji by a field's
+// length is how it comes.
+TEST(DatabaseStringConverter, HalfOfAPairIsWrittenAsTheReplacementCharacter) {
+    const ibString smile = Read("\xF0\x9F\x98\x80");
+    EXPECT_EQ(Write(ibString(wxT("a")) + smile.Left(1)), "a\xEF\xBF\xBD");              // cut after its first half
+    EXPECT_EQ(Write(smile.Mid(1) + ibString(wxT("b"))), "\xEF\xBF\xBD" "b");            // …and before its second
+    EXPECT_EQ(Write(smile.Left(1) + smile), "\xEF\xBF\xBD\xF0\x9F\x98\x80");            // a whole one after it is whole
+}
+
 // The length a parameter is bound with and the bytes it is bound from are asked for separately — they
 // must agree, byte for byte, or a value is cut short or read past its end.
 TEST(DatabaseStringConverter, TheLengthIsTheLengthOfTheBytes) {
     for (const ibString& text : { ibString(wxT("x")), Cp({ 0x041A, 0x043E, 0x20, 0x0406 }),
-                                  Cp({ 0x20AC, 0x35 }), Read("\xF0\x9F\x98\x80" "a") }) {
+                                  Cp({ 0x20AC, 0x35 }), Read("\xF0\x9F\x98\x80" "a"), Read("\xF0\x9F\x98\x80").Left(1) }) {
         EXPECT_EQ(ibDatabaseStringConverter::GetEncodedStreamLength(text), Write(text).size());
     }
 }

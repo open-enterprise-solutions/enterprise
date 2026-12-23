@@ -1037,7 +1037,18 @@ std::optional<ibDataNode> ibClientHost::Call(const ibRpcRequest& given, const vo
 	// (activeMetaData) threw "works for no base" at every such call. So the words a request kept are looked up in the
 	// application of that client's session (ibRpcLookupTypes) — a request that kept none is not written again.
 	ibRpcRequest request = given;
-	const std::shared_ptr<Client> caller = FindClient(request.m_params.GetValue<ibString>(ibProtocol::ibLogin::Client));
+	// Who calls, read once — and a Client that is no text is refused as any other malformed parameter: read past the guard
+	// below, it ended the call with no answer at all, and whoever sent it waited for ever (2026-12-23).
+	ibString callerId;
+	try {
+		callerId = request.m_params.GetValue<ibString>(ibProtocol::ibLogin::Client);
+	}
+	catch (const ibCoreException& err) {
+		if (!request.WantsAnswer())
+			return std::nullopt;
+		return Refused(request.m_id, static_cast<std::int64_t>(ibProtocol::ibRefusal::BadParameter), err.GetErrorDescription());
+	}
+	const std::shared_ptr<Client> caller = FindClient(callerId);
 	const std::shared_ptr<ibSession> session = caller != nullptr ? caller->instance->ShareSession() : nullptr;
 	if (session != nullptr)
 		ibRpcLookupTypes(request.m_params, session->GetMetaData());
@@ -1074,7 +1085,7 @@ std::optional<ibDataNode> ibClientHost::Call(const ibRpcRequest& given, const vo
 	unsigned char callDigest[32] = {};
 	if (request.WantsAnswer() && !tokenLogin && method != ibProtocol::ibMethod::Login && method != ibProtocol::ibMethod::Debug
 		&& method != ibProtocol::ibMethod::Mcp && method != ibProtocol::ibMethod::Fetch) {
-		slot.client = FindClient(request.m_params.GetValue<ibString>(ibProtocol::ibLogin::Client));
+		slot.client = FindClient(callerId);
 		if (slot.client) {
 			std::unique_lock<std::mutex> lock(slot.client->lock);
 			if (!MayCall(slot.client->connectionless, slot.client->connection.load(std::memory_order_acquire),

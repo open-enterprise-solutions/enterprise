@@ -762,6 +762,25 @@ TEST_F(SessionFailover, LiveSessionIsNotTakenByToken)
 	EXPECT_EQ(intruderFrame.code, static_cast<long long>(ibProtocol::ibRefusal::NoSession));
 }
 
+// ⭐ A CALL IS ANSWERED WHATEVER IS IN IT — a Client that is no text among the rest: it was read before the guard that says
+// so, and the caller waited for ever, whichever method it called (2026-12-23, found by tests/fuzz/protocol.mjs).
+TEST_F(SessionFailover, AClientThatIsNoTextIsRefusedAndNotLeftWaiting)
+{
+	ibProtocolNode node;
+	node.SetValue("a", 1);
+	ibProtocolNode number, child;
+	number.SetValue(ibProtocol::ibLogin::Client, 5);
+	child.SetValue(ibProtocol::ibLogin::Client, node);
+	long long id = 900;
+	for (const char* const method : { "frame", "schema", "event", "respond", "fetch", "close", "logout" }) {
+		for (const ibProtocolNode* const params : { &number, &child }) {
+			const Rpc answer = ReadRpc(g_base->host->Call(Request(++id, method, *params), nullptr, wxT("test")));
+			EXPECT_FALSE(answer.ok) << method;
+			EXPECT_NE(answer.code, 0) << method << ": " << answer.message;
+		}
+	}
+}
+
 TEST_F(SessionFailover, StudioGetsNoToken)
 {
 	int connection = 0;

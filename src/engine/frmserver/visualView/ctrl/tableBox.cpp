@@ -1062,6 +1062,16 @@ std::int32_t ibValueModelTableBox::HandRow(const ibDataViewItem& item, std::int3
 	if (known != m_fetchedHandles.end()) {
 		const std::int32_t handle = known->second;
 		ibFetchedRow& row = m_fetchedRows.at(handle);
+		// ⚠ NEVER UNDER ITSELF, nor under a row that hangs under it — one moved in the base into the folder that lay in it,
+		// read there before its own level was read again; a level asked of a row of a flat list, which answers with that very
+		// row. It stays where it was handed out: hung there, the rows made a ring, and the climb to the top one (Fetch) never
+		// ended (2026-12-23).
+		for (auto up = m_fetchedRows.find(parentHandle); up != m_fetchedRows.end(); up = m_fetchedRows.find(up->second.m_parent)) {
+			if (up->first == handle) {
+				added = false;
+				return handle;
+			}
+		}
 		added = row.m_parent != parentHandle;
 		if (added) {
 			if (row.m_parent == 0)

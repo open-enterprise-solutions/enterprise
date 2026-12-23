@@ -48,9 +48,11 @@
 #include "frmserver/visualView/ctrl/field.h"         // g_controlFieldCLSID
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"
+#include "frmserver/visualView/ctrl/tableBox.h"      // g_controlTableBoxCLSID
 #include "frmserver/mcp/mcpTool.h"                    // ibMcpSetProperty — a switch's items set as MCP sets them
 #include "framedSession.h"                           // KeyFrame, FramedSession — the frame a form is born against
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -727,6 +729,43 @@ TEST_F(FieldOnAForm, AnInputsChoiceParametersAreOfferedWhatTheFormReaches)
 	ASSERT_EQ(sources.size(), 2u);   // Agreed and Counterparty — never Text, the field's own
 	EXPECT_TRUE(sources[0].m_spelled == ibString(ibT("Agreed")));
 	EXPECT_TRUE(sources[1].m_spelled == ibString(ibT("Counterparty")));
+}
+
+// A table on the form is offered to a field to start a path at, and never to a table; a field is offered to nobody.
+TEST_F(FieldOnAForm, ATableOnTheFormIsOfferedToAField)
+{
+	ibValueFrame* const table = form->NewObject(g_controlTableBoxCLSID, form);
+	ibValueFrame* const field = form->NewObject(g_controlFieldCLSID, form);
+	ASSERT_NE(table, nullptr);
+	ASSERT_NE(field, nullptr);
+
+	const auto offered = [this](ibSourceDataType kind, const ibValueFrame* element) {
+		std::vector<ibBackendSourceHolder*> holders;
+		form->GetSourceList(kind, holders);
+		return std::count_if(holders.begin(), holders.end(),
+			[element](const ibBackendSourceHolder* holder) { return holder->GetId() == element->GetControlId(); });
+	};
+	EXPECT_EQ(offered(ibSourceDataType::ibSourceDataType_attribute, table), 1);
+	EXPECT_EQ(offered(ibSourceDataType::ibSourceDataType_table, table), 0);
+	EXPECT_EQ(offered(ibSourceDataType::ibSourceDataType_attribute, field), 0);
+}
+
+// ⭐ NO MAIN ATTRIBUTE, NO DataSource (2026-12-23): the name stood on the old main one's cell after it was the main no more,
+// and once that attribute was removed a compile of the form's module read freed memory.
+TEST_F(FieldOnAForm, TheDataSourceGoesWithTheMainAttribute)
+{
+	EXPECT_EQ(form->FindProp(ibT("DataSource")), ibNOT_FOUND);
+	form->SetMainAttribute(text);
+	EXPECT_NE(form->FindProp(ibT("DataSource")), ibNOT_FOUND);
+
+	form->SetMainAttribute(nullptr);
+	EXPECT_EQ(form->FindProp(ibT("DataSource")), ibNOT_FOUND);
+
+	form->SetMainAttribute(agreed);
+	EXPECT_NE(form->FindProp(ibT("DataSource")), ibNOT_FOUND);
+	form->DetachAttribute(agreed);
+	agreed = nullptr;
+	EXPECT_EQ(form->FindProp(ibT("DataSource")), ibNOT_FOUND);
 }
 
 TEST_F(FieldOnAForm, AnInputWritesItsMaskIntoTheState)

@@ -284,11 +284,15 @@ void ibRuntimeModuleDataObject::BindScopeVariable(const ibString& name, ibValue*
 }
 
 // Export variable — name VISIBLE, stored in the extern map (global constants,
-// module-valued names).
+// module-valued names). Bound to no value, the name is offered no more.
 void ibRuntimeModuleDataObject::BindExportVariable(const ibString& name, ibValue* value)
 {
-	if (!name.IsEmpty())
+	if (name.IsEmpty())
+		return;
+	if (value != nullptr)
 		m_binds->m_listExternValue[name] = value;
+	else
+		m_binds->m_listExternValue.erase(name);
 }
 
 // Plain writable LOCAL — name resolves to an ordinary frame local (kind=Local),

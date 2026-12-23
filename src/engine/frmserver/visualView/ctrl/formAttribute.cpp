@@ -505,11 +505,10 @@ void ibValueForm::SetMainAttribute(ibFormAttributeValue* entry)
 			av->SetSourceValue(nullptr);   // clear ONLY an empty slot; an owned value (value-table columns) survives
 		av->Refresh();                     // AdjustValue keeps a type-matching value, empties a stale one
 	}
-	// Re-point the exported DataSource at the new main's cell (BindExport overwrites the single
-	// "DataSource" slot, so the old main's ownership is dropped — no per-old unbind). Only when
-	// there is a main; toggle-off leaves the last bind harmless (its cell is now empty).
-	if (entry != nullptr)
-		BindExportVariable(ibT("DataSource"), entry->GetBindValue());
+	// The exported DataSource is the main's cell, and with no main there is none: left on the old one's
+	// cell, the name outlived that attribute, and the next compile read freed memory (2026-12-23).
+	BindExportVariable(ibT("DataSource"), entry != nullptr ? entry->GetBindValue() : nullptr);
+	InvalidateNames();   // the form offers its DataSource by name, or no longer does
 }
 
 ibFormAttributeValue* ibValueForm::FindAttributeById(const ibFormId& id) const
@@ -555,8 +554,9 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSour
 	// box had to call itself a field, and a field took a table whole (Max, 2026-12-02: «в поле ввода таблицу указать»).
 	if (kind == ibSourceDataType::ibSourceDataType_attribute) {
 		for (ibValueControl* control : GetControlList()) {
+			// Its source view is this form, unless it is a source of its own: only such a one is probed for its holder.
 			ibBackendSourceHolder* holder = nullptr;
-			if (control->ConvertToValue(holder))
+			if (control->GetSourceView() != this && control->ConvertToValue(holder))
 				out.push_back(holder);
 		}
 	}

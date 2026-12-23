@@ -5,49 +5,42 @@
 
 namespace {
 
-// How many bytes `w` takes in UTF-8, up to its first NUL — counted from its own code units, nothing
-// converted: below 0x80 one byte, below 0x800 two, a surrogate pair four (a character past the BMP),
-// any other unit three. `false` for what UTF-8 cannot carry as it is — a lone surrogate — which is left to the
-// string's encoder.
-bool EncodedLength(const ibChar* w, size_t& bytes)
+// The character at `i`: a surrogate pair the one it is, `i` left on its second half — and half of a pair alone, U+FFFD.
+// ⚠ NO BASE HOLDS HALF A CHARACTER: a text cut in the middle of one — by a field's length, by a paste — was handed over
+// spelled as it lay, and Firebird refused the statement whole ("Malformed string"): a list searched for it could not be
+// read until the search was cleared, an object holding it could not be written (2026-12-23). What is kept says that a
+// character was there. The string's own encoder spells the half as it is, and an XML reader refuses it by that.
+unsigned long CharacterAt(const ibChar* w, size_t& i)
 {
-	bytes = 0;
+	const unsigned long u = static_cast<unsigned long>(w[i]);
+	if (u < 0xD800 || u > 0xDFFF)
+		return u;
+	const unsigned long next = static_cast<unsigned long>(w[i + 1]);   // the NUL at worst
+	if (u > 0xDBFF || next < 0xDC00 || next > 0xDFFF)
+		return 0xFFFD;
+	++i;
+	return 0x10000 + ((u - 0xD800) << 10) + (next - 0xDC00);
+}
+
+// How many bytes `w` takes in UTF-8, up to its first NUL — counted from its own code units, nothing
+// converted: below 0x80 one byte, below 0x800 two, a character past the BMP four, any other three.
+size_t EncodedLength(const ibChar* w)
+{
+	size_t bytes = 0;
 	for (size_t i = 0; w[i] != 0; ++i) {
-		const unsigned long u = static_cast<unsigned long>(w[i]);
-		if (u < 0x80)
-			bytes += 1;
-		else if (u < 0x800)
-			bytes += 2;
-		else if (u >= 0xD800 && u <= 0xDFFF) {
-			const unsigned long next = static_cast<unsigned long>(w[i + 1]);   // the NUL at worst
-			if (u > 0xDBFF || next < 0xDC00 || next > 0xDFFF)
-				return false;
-			bytes += 4;
-			++i;
-		}
-		else if (u < 0x10000)
-			bytes += 3;
-		else if (u <= 0x10FFFF)
-			bytes += 4;
-		else
-			return false;
+		const unsigned long u = CharacterAt(w, i);
+		bytes += u < 0x80 ? 1 : u < 0x800 ? 2 : u < 0x10000 ? 3 : 4;
 	}
-	return true;
+	return bytes;
 }
 
 // wide -> UTF-8 into a buffer of exactly the encoded length (and its NUL) - see ConvertToUnicodeStream.
 std::string EncodeUtf8(const ibChar* w)
 {
-	size_t bytes = 0;
-	if (!EncodedLength(w, bytes))
-		return ibString(w).ToUtf8();   // not text UTF-8 carries as it is — the string's encoder
-
-	std::string out(bytes, '\0');
+	std::string out(EncodedLength(w), '\0');
 	unsigned char* p = reinterpret_cast<unsigned char*>(out.data());
 	for (size_t i = 0; w[i] != 0; ++i) {
-		unsigned long u = static_cast<unsigned long>(w[i]);
-		if (u >= 0xD800 && u <= 0xDBFF)   // the first half of a pair, and EncodedLength vouched for the second
-			u = 0x10000 + ((u - 0xD800) << 10) + (static_cast<unsigned long>(w[++i]) - 0xDC00);
+		const unsigned long u = CharacterAt(w, i);
 		if (u < 0x80)
 			*p++ = static_cast<unsigned char>(u);
 		else if (u < 0x800) {
@@ -67,16 +60,6 @@ std::string EncodeUtf8(const ibChar* w)
 		}
 	}
 	return out;
-}
-
-unsigned int EncodedStreamLength(const ibChar* w)
-{
-	size_t bytes = 0;
-	if (EncodedLength(w, bytes))
-		return static_cast<unsigned int>(bytes);
-	// …and for what UTF-8 cannot carry as it is, the length of exactly what EncodeUtf8 hands over for it —
-	// the two are asked together, and must agree.
-	return static_cast<unsigned int>(EncodeUtf8(w).length());
 }
 
 // UTF-8 -> wide units, in ONE PASS, into a buffer as long as the bytes (each byte yields at most one code
@@ -145,7 +128,7 @@ void DecodeUtf8(const char* inputBuffer, WideText& out)
 // learn how long it would be, and once more by ConvertToUnicodeStream to have the bytes.
 unsigned int ibDatabaseStringConverter::GetEncodedStreamLength(const ibString& inputString)
 {
-	return EncodedStreamLength(inputString.c_str());
+	return static_cast<unsigned int>(EncodedLength(inputString.c_str()));
 }
 
 // Text -> UTF-8, in ONE PASS into a buffer of exactly the encoded length (and its NUL). The converter it

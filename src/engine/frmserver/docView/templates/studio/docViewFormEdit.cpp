@@ -2,6 +2,7 @@
 #include "docViewComposerEdit.h"   // ibFetchComposerRequest — what a composition's panel asks
 #include "backend/propertyManager/propertyObject.h"   // ibPropertyGate — a value set through the one door (SetProperty)
 
+#include "backend/backend_exception.h"   // a form handed back that does not read whole is refused in words
 #include "backend/metaCollection/metaFormObject.h"
 #include "backend/metaData.h"   // GetCompileCache — the form the application compiled, when it has one
 #include "backend/metadataApplication.h"   // the session's application — the form's object is in it
@@ -16,6 +17,20 @@
 #include "frmserver/visualView/ctrl/formCommand.h"     // ibFormCommandValue — a form command's
 #include "frmserver/visualView/layers/commandBar.h"   // ibValueCommandBar — a control's command bar, its rows
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibFormDesigner, ibProtocol::ibView::ibModule
+
+namespace {
+
+// THE FORM AS ITS OBJECT HOLDS IT, read into `form` — opened by it, and taken back to it.
+// ⭐⭐ EMPTY IS NOT BROKEN — IT IS NEW, and it is built from its kind (the desktop editor's, where it says why).
+bool ReadStoredForm(const ibValueMetaObjectFormBase& creator, ibValueForm& form)
+{
+	if (!creator.GetFormData().IsEmpty())
+		return creator.LoadFormData(&form);
+	form.BuildForm(creator.GetTypeForm());
+	return true;
+}
+
+} // namespace
 
 // ----------------------------------------------------------------------------
 // ibFormDesignView implementation
@@ -245,11 +260,7 @@ bool ibFormDesignView::LoadForm()
 	else {
 		m_valueForm = new ibValueForm(ibFormRequest(), creator, nullptr);
 
-		// ⭐⭐ EMPTY IS NOT BROKEN — IT IS NEW, and it is built from its kind (the desktop editor's, where it says why).
-		if (creator->GetFormData().IsEmpty()) {
-			m_valueForm->BuildForm(creator->GetTypeForm());
-		}
-		else if (!creator->LoadFormData(m_valueForm)) {
+		if (!ReadStoredForm(*creator, *m_valueForm)) {
 			m_valueForm = nullptr;
 			ibJournalWarning(ibT("studio"), _("Form editor: the form \"%s\" could not be loaded (its stored data is unreadable)."),
 				creator->GetName().c_str());
@@ -288,16 +299,25 @@ bool ibFormDesignView::LoadForm(const ibDataNode& node)
 		if (ibValueFrame* const child = m_valueForm->GetChild(idx - 1))
 			m_valueForm->RemoveChild(child);
 	}
-	const bool loaded = m_valueForm->LoadNode(handed);
+	const ibValueMetaObjectFormBase* const creator = m_valueForm->GetFormMetaObject();
+	try {
+		if (!m_valueForm->LoadNode(handed))
+			ibBackendException::Error(_("Form editor: the form \"%s\" handed back could not be read whole."),
+				creator != nullptr ? creator->GetName() : ibString());
+	}
+	catch (...) {
+		// ⚠ ONE THAT DOES NOT READ WHOLE TAKES NOTHING OF THE FORM WITH IT: the form is read again as its object holds it,
+		// where every change is written as it is made, and the person is told — the edit is not in it. Left as far as it had
+		// been read, it was a form without its controls, the next door saved that, and only the journal knew (2026-12-23).
+		if (creator != nullptr)
+			ReadStoredForm(*creator, *m_valueForm);
+		m_valueForm->InvalidateNames();
+		CreateVisualHost();
+		throw;
+	}
 	m_valueForm->InvalidateNames();
 	CreateVisualHost();
-	if (!loaded) {
-		const ibValueMetaObjectFormBase* const creator = m_valueForm->GetFormMetaObject();
-		const ibString formName = creator != nullptr ? creator->GetName() : ibString();
-		ibJournalWarning(ibT("studio"), _("Form editor: the form \"%s\" handed back could not be read whole."),
-			formName.c_str());
-	}
-	return loaded;
+	return true;
 }
 
 bool ibFormDesignView::SaveForm()

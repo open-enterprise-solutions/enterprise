@@ -15,6 +15,7 @@
 #include "backend/query/queryableFactory.h"                           // ibQueryableFactory::Register/Unregister — the per-application source registry
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot — BuildSchemaSnapshot
 #include "core/serialize/dataBuilder.h"                               // ibDataBuilder / ibBinaryProvider — a copied object's properties, as bytes
+#include "core/memory/memoryPool.h"                                   // ibMemoryPool::Drain — a metadata's texts, let go
 #include "core/memory/memoryStream.h"                                 // ibReaderMemory / ibWriterMemory — a bytecode row to and from its blob
 #include "core/build.h"                                               // kApplicationFormatVersion, GetPlatformVersion — a tree's header
 
@@ -56,6 +57,11 @@ void ibMetaData::Dispose(ibMetaData* metaData)
 	// application whose digest nobody computed (a file's) would be read the answers of this one.
 	ibFeatureOptionGate::Forget(metaData);
 	delete metaData;
+	// …AND THE TEXTS IT WAS MADE OF ARE HANDED BACK. A metadata goes in one breath — the name, the label and the help of
+	// every property of every object, megabytes of small blocks — and they go to the cache of THIS thread (ibMemoryPool),
+	// while the next one is loaded on whichever thread its session gets, out of new memory. A server a studio came to and
+	// left kept some ten megabytes of each visit, thread after thread, past a gigabyte (2026-12-23).
+	ibMemoryPool::Drain();
 }
 
 //**************************************************************************************************
