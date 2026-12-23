@@ -659,6 +659,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.ValueList.ChooseFromMenu",
+      "name_local": "ChooseFromMenu",
+      "name_en": "ChooseFromMenu",
+      "kind": "method",
+      "category_keys": ["value_types", "collections", "containers"],
+      "signature": "ChooseFromMenu() : ValueListItem",
+      "description": "The items as a popup menu at the cursor, a checked one ticked: the item the person picks, or Undefined when the menu is dismissed. The script waits for the answer. An item with no presentation shows its value.",
+      "syntax_block": "Item = List.ChooseFromMenu();",
+      "parameters": "",
+      "return_descr": "The item picked, or Undefined.",
+      "example": "Actions = New ValueList();\nActions.Add(\"Card\", \"Open the card\");\nActions.Add(\"Stock\", \"Show stock\");\nAction = Actions.ChooseFromMenu();\nIf Action <> Undefined Then\n\tMessage(Action.Value);\nEndIf;",
+      "availability": "Client, Server",
+      "see_also": ["cls.ValueList.Add", "cls.ValueListItem"],
+      "reviewed": false
+    },
+    {
       "id": "cls.ValueListItem",
       "name_local": "ValueListItem",
       "name_en": "ValueListItem",

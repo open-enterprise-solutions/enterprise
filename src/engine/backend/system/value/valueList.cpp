@@ -3,6 +3,7 @@
 #include "backend/backend_exception.h"
 #include "backend/system/value/valueArray.h"
 #include "backend/system/value/valuePicture.h"   // g_valuePictureCLSID — the picture column's type
+#include "backend/choiceRequest.h"           // ibRequestMenu — the items as a menu
 #include "backend/appData.h"                 // ibApplicationInstance::GetActiveMetaData — a picked reference resolves there
 #include "backend/metadataApplication.h"     // ibMetaDataApplicationBase : ibMetaData — the active one, as a base
 #include "core/picturePredefined.h"          // g_pic*CLSID — the table's command icons
@@ -78,6 +79,7 @@ void ibValueValueList::FillMembers(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("FillChecks"), 1, ibT("FillChecks(check)"));
 	helper.AppendFunc(ibT("Move"), 2, ibT("Move(item, offset)"));
 	helper.AppendFunc(ibT("Index"), 1, ibT("Index(item) : number"));
+	helper.AppendFunc(ibT("ChooseFromMenu"), ibT("ChooseFromMenu() : ValueListItem"));
 }
 
 // A cell of the kind's columns takes the kind's type: the presentation is text and the check a mark, whatever is
@@ -317,6 +319,24 @@ void ibValueValueList::FillChecks(bool check)
 		NotifyReset();
 }
 
+ibValue ibValueValueList::ChooseFromMenu()
+{
+	if (ibBackendException::IsEvalMode())
+		return ibValue();   // a watch asks nobody
+	std::vector<ibMenuItem> menu;
+	for (long row = 0; row < GetRowCount(); ++row) {
+		// An item with no presentation of its own reads as its value, as it does in a table (GetValueByRow).
+		const ibString presentation = Storage().GetCell(row, ePresentation).GetString();
+		ibMenuItem item;
+		item.id = static_cast<std::int32_t>(row);
+		item.caption = presentation.IsEmpty() ? Storage().GetCell(row, eValue).GetString() : presentation;
+		item.checked = Storage().GetCell(row, eCheck).GetBoolean();
+		menu.push_back(item);
+	}
+	std::int32_t chosen = 0;
+	return ibRequestMenu(menu, chosen) ? Get(static_cast<unsigned int>(chosen)) : ibValue();
+}
+
 bool ibValueValueList::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	switch (lMethodNum) {
@@ -345,6 +365,7 @@ bool ibValueValueList::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, 
 	case enFillChecks: FillChecks(paParams[0]->GetBoolean()); return true;
 	case enMove: Move(*paParams[0], paParams[1]->GetInteger()); return true;
 	case enIndex: pvarRetValue = static_cast<int>(IndexOf(*paParams[0])); return true;
+	case enChooseFromMenu: pvarRetValue = ChooseFromMenu(); return true;
 	}
 	return false;
 }

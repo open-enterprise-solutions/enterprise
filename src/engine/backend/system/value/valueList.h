@@ -15,7 +15,7 @@ constexpr ibClassId g_valueListItemCLSID = system_to_clsid("VL_VLIT");
 class BACKEND_API ibValueValueList : public ibValueModelStorage {
 	enum Func {
 		enAdd = 0, enInsert, enCount, enGet, enDelete, enClear, enFindByValue,
-		enUnloadValues, enLoadValues, enCopy, enSortByValue, enSortByPresentation, enFillChecks, enMove, enIndex,
+		enUnloadValues, enLoadValues, enCopy, enSortByValue, enSortByPresentation, enFillChecks, enMove, enIndex, enChooseFromMenu,
 	};
 public:
 	// The columns of the kind, by their ids.
@@ -110,6 +110,8 @@ public:
 	void FillChecks(bool check);
 	// The item (or the item at that index) moves by offset places; a negative offset moves it up.
 	void Move(const ibValue& item, long offset);
+	// The items as a popup menu at the cursor, a checked one ticked: the item picked, or none — dismissed, or nobody to ask.
+	ibValue ChooseFromMenu();
 
 #pragma region _source_data_
 	virtual ibClassId GetSourceClassType() const override { return g_valueListCLSID; }

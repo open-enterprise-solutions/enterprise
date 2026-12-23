@@ -659,6 +659,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.ValueList.ChooseFromMenu",
+      "name_local": "ChooseFromMenu",
+      "name_en": "ChooseFromMenu",
+      "kind": "method",
+      "category_keys": ["value_types", "collections", "containers"],
+      "signature": "ChooseFromMenu() : ValueListItem",
+      "description": "Елементи списку спливним меню біля курсора, позначений — з галочкою: вибраний елемент або Undefined, якщо меню закрили. Скрипт чекає на відповідь. Елемент без подання показує своє значення.",
+      "syntax_block": "Item = List.ChooseFromMenu();",
+      "parameters": "",
+      "return_descr": "Вибраний елемент або Undefined.",
+      "example": "Actions = New ValueList();\nActions.Add(\"Card\", \"Open the card\");\nActions.Add(\"Stock\", \"Show stock\");\nAction = Actions.ChooseFromMenu();\nIf Action <> Undefined Then\n\tMessage(Action.Value);\nEndIf;",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.ValueList.Add", "cls.ValueListItem"],
+      "reviewed": false
+    },
+    {
       "id": "cls.ValueListItem",
       "name_local": "ValueListItem",
       "name_en": "ValueListItem",

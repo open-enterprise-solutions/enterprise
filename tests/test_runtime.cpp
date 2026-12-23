@@ -5984,6 +5984,45 @@ TEST_F(ScriptedBar, AFormCommandThatChangesNothingStaysLiveInAFormOnlyViewed) {
 	EXPECT_TRUE(enabled());
 }
 
+// A VALUE LIST AS A MENU (#917): its items by what they show, a checked one ticked; the item picked comes back, and nothing
+// from a menu dismissed or with nobody to ask.
+TEST_F(TileForm, AValueListIsChosenFromAsAMenu) {
+	struct MenuFrame : KeyFrame {
+		using KeyFrame::KeyFrame;
+		bool DoRequest(const ibDataNode& request, ibDataNode& response) override {
+			m_shown.clear();
+			for (const ibDataNode& item : request.Children()) {
+				m_shown += item.GetValue<ibString>(ibProtocol::ibRequest::ibMenu::Caption);
+				m_shown += item.FindField(ibProtocol::ibRequest::ibMenu::Checked) ? ibT("*;") : ibT(";");
+			}
+			if (m_answer >= 0)
+				response.SetValue(ibProtocol::ibRequest::ibMenu::Id, m_answer);
+			return m_answer >= 0;
+		}
+		ibString m_shown;
+		std::int32_t m_answer = -1;
+	};
+
+	ibValuePtr<ibValueValueList> list(new ibValueValueList());
+	list->Add(ibValue(ibString(ibT("Card"))), ibT("Open the card"), false, ibValue());
+	list->Add(ibValue(7.0), ibString(), true, ibValue());
+	EXPECT_TRUE(list->ChooseFromMenu().IsEmpty()) << "nobody to ask";
+
+	const auto session = std::make_shared<FramedSession>(wxT("menu"), ibSessionKind::Workspace);
+	MenuFrame frame(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session));
+	session->Attach(&frame);
+	const ibSessionScope scope(session.get());
+	EXPECT_TRUE(list->ChooseFromMenu().IsEmpty()) << "dismissed";
+	EXPECT_EQ(frame.m_shown, ibString(ibT("Open the card;7*;")));
+
+	frame.m_answer = 1;
+	ibValue chosen = list->ChooseFromMenu();
+	ASSERT_FALSE(chosen.IsEmpty());
+	ibValue value;
+	ASSERT_TRUE(chosen.GetPropVal(chosen.FindProp(ibT("Value")), value));
+	EXPECT_EQ(value.GetNumber().ToInt(), 7);
+}
+
 // A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says
 // ReadOnly in every frame, from the document as it is then, so a client turns its editor off or on with the sheet it
 // holds; the sheet's Version stays — nothing is fetched again.
