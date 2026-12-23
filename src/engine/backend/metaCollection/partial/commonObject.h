@@ -61,6 +61,7 @@
 #include "backend/query/queryable.h"
 
 #include <functional>   // ibBackendColumnSortOrder asks its kind, every time, which columns it lies in
+#include <set>
 
 //********************************************************************************************
 //*                                     Defines                                              *
@@ -2778,12 +2779,8 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 		// (ibValueRecordSetObject::ibSelection::NothingStored): a posting of a new document asks the base nothing about its movements.
 		void CreateRecordSet(bool newRecorder = false);
 		bool WriteRecordSet();
-		// …every set's stored movements: the document is deleted, and they go with it whatever it says.
+		// …every set's stored movements.
 		bool DeleteRecordSet();
-		// …the movements of a posting done again or undone (`writeMode`) — WHETHER they are cleared is the document's
-		// to say, and it is asked here (RegisterRecordsDeletion). A posting again leaves the sets somebody filled in
-		// memory: a filled set replaces its rows when it is written, and deleting under it would lose it.
-		bool DeleteRecordSet(ibDocumentWriteMode writeMode);
 		void ClearRecordSet();
 		void RefreshRecordSet();
 
@@ -2818,6 +2815,8 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 		// see ibRecorderWrites above for why that is a type.
 		ibRecorderWrites m_writes = ibRecorderWrites::Movements;
 		std::map<ibAppMetaId, ibValuePtr<ibValueRecordSetObject>> m_records;
+
+		friend class ibValueRecordDataObjectRecorderRef;   // what its write does with each set is the recorder's (PrepareRecordSet)
 	};
 
 protected:
@@ -2892,11 +2891,15 @@ protected:
 	class ibWriteScope : public ibValueRecordDataObjectRef::ibWriteScope {
 	public:
 		explicit ibWriteScope(ibValueRecordDataObjectRecorderRef& recorder)
-			: ibValueRecordDataObjectRef::ibWriteScope(recorder), m_recorder(recorder), m_wasPosted(recorder.IsPosted()) {}
+			: ibValueRecordDataObjectRef::ibWriteScope(recorder), m_recorder(recorder), m_wasPosted(recorder.IsPosted()) {
+			recorder.m_writtenRecords.clear();
+		}
 		~ibWriteScope();
+		void BeginPosting() { m_posting = true; }   // the sets go to the handler: refused past this, they are taken back
 	private:
 		ibValueRecordDataObjectRecorderRef& m_recorder;
 		const bool m_wasPosted;
+		bool       m_posting = false;
 	};
 
 public:
@@ -2915,6 +2918,21 @@ protected:
 	ibValueHoldPtr<ibRecorderRegister> m_registerRecords;
 	// …and the same holder over the other list: the sets of registrations.
 	ibValueHoldPtr<ibRecorderRegister> m_sequenceRecords;
+
+private:
+	// ⭐ WHAT A WRITE OF THE RECORDER DOES WITH ITS SETS IS THE RECORDER'S, and nothing of it is in them (Max, 2026-12-23): a
+	// set is read, written, cleared and deleted, under a document or with none, and knows no write mode and no refusal.
+	//
+	// Before the Posting handler: a set nobody has read or changed is emptied for it, and what is stored under it goes, as
+	// RegisterRecordsDeletion says.
+	bool PrepareRecordSet(ibRecorderRegister* records, bool newObject);
+	// The changed sets written, and which they were.
+	bool WriteRecordSet(ibRecorderRegister* records);
+	// The write refused: a set it had written is changed again, and one the handler was given empty (`posting`) is empty.
+	void RestoreRecordSet(ibRecorderRegister* records, bool posting);
+
+	std::set<ibAppMetaId> m_postedRecords;    // the registers whose lines are the last posting's: the next gives them empty again
+	std::set<ibAppMetaId> m_writtenRecords;   // …and whose sets the write in progress has written
 };
 
 #pragma endregion
@@ -3300,7 +3318,11 @@ public:
 	// leaves inherit it verbatim (zero per-subclass override).
 	// SaveData(replace, clearTable) / DeleteData() resolve through
 	// virtual dispatch into the leaf's type-specific UPSERT SQL.
-	virtual bool WriteRecordSet(bool replace = true, bool clearTable = true);
+	//
+	// `clearTable` — whether the set gives up its lines once they are stored. A set that REPLACED what its filter holds
+	// is what is stored, and keeps them: more added and written again replaces with all of it. One that ADDED
+	// (`replace` false) hands them over, or its next write would add them twice.
+	virtual bool WriteRecordSet(bool replace, bool clearTable);
 	virtual bool DeleteRecordSet();
 
 	//array
@@ -3391,6 +3413,7 @@ protected:
 protected:
 
 	friend class ibValueRecordManagerObject;
+	friend class ibValueRecordDataObjectRecorderRef;                       // …and NotSelected for a set its write gave back
 	friend class ibValueRecordDataObjectRecorderRef::ibRecorderRegister;   // says NothingStored for a new recorder
 
 	// WHAT THE BASE HOLDS UNDER THE KEY, as far as the set knows. NotSelected — a fresh set, or one deleted: its write

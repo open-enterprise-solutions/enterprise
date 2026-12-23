@@ -11,7 +11,7 @@
 //
 // Mode is read off the structure: a table with a "uuid" scaffold dumps it as the row key; a UNIQUE
 // index on that key means restore UPSERTs (the mutable main record), else it INSERTs (tabular
-// sections / registers — append into a freshly created table). A table with no value columns (a
+// sections / registers — in place of whatever rows the table holds). A table with no value columns (a
 // pure scaffold / seed table, e.g. an enum whose values are SEED rows) is skipped — nothing to move.
 //
 // Wire format: the rows blob is a chunk per row (id = a running index); each row is a chunk per
@@ -62,8 +62,8 @@ BACKEND_API void BinaryFromResult(const ibBackendQueryColumn& col, const ibMetaD
 BACKEND_API bool Dump(const ibSchemaTable& table, ibWriterMemory& out);
 
 // Restore the per-row chunk blob in `rows` (already unwrapped from the caller's framing chunk) into
-// `table` — UPSERT when the structure has a unique key, else INSERT — binding each cell through the
-// codec. Returns false on a write error (the caller rolls the transaction back).
+// `table` — UPSERT when the structure has a unique key, else INSERT over an emptied table — binding each
+// cell through the codec. Returns false on a write error (the caller rolls the transaction back).
 BACKEND_API bool Restore(const ibSchemaTable& table, const ibReaderMemory& rows);
 
 } // namespace ibDataMover

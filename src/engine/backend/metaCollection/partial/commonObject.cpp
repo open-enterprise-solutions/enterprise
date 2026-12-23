@@ -3159,9 +3159,10 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::WriteRecordSet()
 		// 🛑 A SET THE HANDLER ALREADY WROTE MUST NOT BE WRITTEN AGAIN — because this write REPLACES:
 		// it deletes everything under the recorder and inserts what the set holds. A handler that
 		// wrote its own movements (a legitimate thing to do - a later step may need to read them
-		// back) leaves the set EMPTY behind it, and this pass then deleted the very rows it had just
+		// back) left the set EMPTY behind it, and this pass then deleted the very rows it had just
 		// stored: the document posted, and its movements were gone (measured 2026-09-03 in the
-		// journal - DELETE, INSERT, then DELETE with no INSERT).
+		// journal - DELETE, INSERT, then DELETE with no INSERT). The set keeps its lines now
+		// (ibValueRecordSetObject::WriteRecordSet), and a second write of them would only be work.
 		//
 		// ⭐ MODIFIED IS THE QUESTION, and the set answers it: CommitRecordSetScope clears the flag
 		// on a successful write, so "not modified" means "already in the database as it stands". A
@@ -3176,7 +3177,7 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::WriteRecordSet()
 		// the whole point of this pass is that the user learns WHICH register refused and WHY.
 		// The write scope's dtor rolls back the unmatched Begin, so leaving through a throw is safe.
 		// ⭐ THE SET KEEPS ITS LINES (Max, 2026-12-16): what went to the base stays on the form - cleared,
-		// the table went blank on every write. A posting starts its handler from an empty set (DeleteRecordSet(writeMode)).
+		// the table went blank on every write. A posting starts its handler from an empty set (PrepareRecordSet).
 		if (!record->WriteRecordSet(/*replace*/ true, /*clearTable*/ false))
 			ibBackendException::Error(_("Failed to write the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
@@ -3195,35 +3196,6 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::DeleteRecordSet()
 		if (!record->DeleteRecordSet())
 			ibBackendException::Error(_("Failed to clear the movements of register '%s'"),
 				record->GetMetaObject()->GetSynonym());
-	}
-	return true;
-}
-
-bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::DeleteRecordSet(ibDocumentWriteMode writeMode)
-{
-	// ⭐ THE ONE PLACE A POSTING'S MOVEMENTS ARE CLEARED DECIDES WHETHER (Max, 2026-09-14) — the owner's
-	// RegisterRecordsDeletion: before a posting again only when Automatically; the posting undone — unless Never.
-	const ibDocumentRecordsDeletion deletion = m_recorder->GetMetaObject()->GetRegisterRecordsDeletion();
-	if (writeMode != ibDocumentWriteMode::ibDocumentWriteMode_Posting)
-		return deletion == ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Never || DeleteRecordSet();
-	for (auto& pair : m_records) {
-		ibValueRecordSetObject* record = pair.second;
-		ibASSERT(record);
-		// The mirror of WriteRecordSet's rule: a set that says it is modified holds rows somebody put there,
-		// and it replaces what is stored when it is written — the delete would only take its flag away.
-		// ⭐ …AND A SET READ IS THE PERSON'S (Max, 2026-12-17): the one a form shows (GetValueBySourceHop) or a script read
-		// is what goes with the document - emptied, the lines a person typed and wrote went at the next posting, as a
-		// document with no handler adds none. A handler filling the same register works on it as it stands, and
-		// empties it first (Clear) to replace it.
-		if (record->IsModified() || record->Selected())
-			continue;
-		if (deletion == ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Automatically && !record->DeleteRecordSet())
-			ibBackendException::Error(_("Failed to clear the movements of register '%s'"),
-				record->GetMetaObject()->GetSynonym());
-		// ⭐ THE HANDLER FILLS AN EMPTY SET, IN EVERY MODE: one left here nobody read and nobody changed, so no line of it
-		// is one a person sees. Emptied, not flagged changed: a register the handler leaves alone is not written, and what
-		// it stores stays as the mode says.
-		record->Clear();
 	}
 	return true;
 }
@@ -3425,7 +3397,7 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// scripts + WriteRecordSet/DeleteRecordSet) + OnWrite.
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
 	if (!BeginWriteScope(scope)) return true;
-	ibWriteScope objectScope(*this);   // a refusal below leaves the recorder as it was, posted mark included (commonObject.h)
+	ibWriteScope objectScope(*this);   // a refusal below leaves the recorder as it was, posted mark and sets included (commonObject.h)
 
 	// Asked so an OPEN window hears the write — each event after the object's (#770) — and is told afterwards: see
 	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a write to fail.
@@ -3517,14 +3489,15 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		// transaction and through the door undoing a posting uses; the handler then writes the document's
 		// movements from nothing. A register the handler leaves alone therefore keeps none — its movements
 		// are what its handler writes. (A set somebody filled or read before the write is left as it is; and whether
-		// they are cleared at all is the document's to say — ibRecorderRegister::DeleteRecordSet asks it.)
+		// they are cleared at all is the document's to say — PrepareRecordSet asks it.)
 		// ⭐ ANY STORED DOCUMENT, NOT ONLY A POSTED ONE (2026-12-16): a plain write stores the sets changed by hand, so a
 		// document written and never posted holds movements too, and its first posting starts from nothing as well.
-		// Only a new one is skipped - nothing is stored under it.
-		if (!newObject && !m_registerRecords->DeleteRecordSet(writeMode))
+		// Of a new one nothing is deleted - nothing is stored under it.
+		objectScope.BeginPosting();
+		if (!PrepareRecordSet(m_registerRecords, newObject))
 			return refuse(_("%s: failed to clear the movements of the previous posting"));
 		// …and the registrations of the previous posting, by the same rule and in the same transaction.
-		if (!newObject && !m_sequenceRecords->DeleteRecordSet(writeMode))
+		if (!PrepareRecordSet(m_sequenceRecords, newObject))
 			return refuse(_("%s: failed to clear the registrations of the previous posting"));
 
 		ibValue cancel = false;
@@ -3535,11 +3508,11 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 
 		// The cascade names the failing register itself (and lets its own exception through);
 		// this only covers a silent false from the fan-out.
-		if (!m_registerRecords->WriteRecordSet())
+		if (!WriteRecordSet(m_registerRecords))
 			return refuse(_("%s: failed to write the register movements"));
 		// …and the registrations the handler filled — written here, where each set moves its own
 		// sequence's border (ibValueRecordSetObjectSequence::WriteRecordSet).
-		if (!m_sequenceRecords->WriteRecordSet())
+		if (!WriteRecordSet(m_sequenceRecords))
 			return refuse(_("%s: failed to write the sequence registrations"));
 	}
 	else if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting) {
@@ -3547,19 +3520,23 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		ExecAsEvent(ibT("UndoPosting"), cancel);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: undo posting cancelled by the UndoPosting handler"));
-		if (!m_registerRecords->DeleteRecordSet(writeMode))
+		// Undone, a posting takes its movements with it, unless the document says Never.
+		const bool kept = GetMetaObject()->GetRegisterRecordsDeletion() == ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Never;
+		if (!kept && !m_registerRecords->DeleteRecordSet())
 			return refuse(_("%s: failed to clear the register movements"));
-		if (!m_sequenceRecords->DeleteRecordSet(writeMode))
+		if (!kept && !m_sequenceRecords->DeleteRecordSet())
 			return refuse(_("%s: failed to clear the sequence registrations"));
 	}
 	// ⭐ A PLAIN WRITE WRITES THE SETS CHANGED BY HAND (Max, 2026-12-16): posting is where code fills the sets, not the
 	// only road they reach the base by - a correction of register records is never posted and writes its movements all
 	// the same. Only the changed ones, each replacing what this document holds in its register (WriteRecordSet asks).
 	else if (!load && writeMode == ibDocumentWriteMode::ibDocumentWriteMode_Write) {
-		if (!m_registerRecords->WriteRecordSet())
+		if (!WriteRecordSet(m_registerRecords))
 			return refuse(_("%s: failed to write the register movements"));
-		if (!m_sequenceRecords->WriteRecordSet())
+		if (!WriteRecordSet(m_sequenceRecords))
 			return refuse(_("%s: failed to write the sequence registrations"));
+		// A set of the last posting corrected by hand is the person's since.
+		std::erase_if(m_postedRecords, [this](const ibAppMetaId& id) { return m_writtenRecords.contains(id); });
 	}
 
 	{
@@ -3596,8 +3573,67 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 
 ibValueRecordDataObjectRecorderRef::ibWriteScope::~ibWriteScope()
 {
-	if (!IsCommitted())
-		m_recorder.SetPosted(m_wasPosted);   // the posting never became durable, and its mark goes with it
+	if (IsCommitted())
+		return;
+	m_recorder.SetPosted(m_wasPosted);   // the posting never became durable, and its mark goes with it
+	m_recorder.RestoreRecordSet(m_recorder.m_registerRecords, m_posting);
+	m_recorder.RestoreRecordSet(m_recorder.m_sequenceRecords, m_posting);
+}
+
+bool ibValueRecordDataObjectRecorderRef::PrepareRecordSet(ibRecorderRegister* records, bool newObject)
+{
+	// Of a new document nothing is stored to delete.
+	const bool deleteStored = !newObject
+		&& GetMetaObject()->GetRegisterRecordsDeletion() == ibDocumentRecordsDeletion::ibDocumentRecordsDeletion_Automatically;
+	for (const auto& [id, record] : records->m_records) {
+		// The mirror of WriteRecordSet's rule: a set that says it is modified holds rows somebody put there,
+		// and it replaces what is stored when it is written — the delete would only take its flag away.
+		// ⭐ …AND A SET READ IS THE PERSON'S (Max, 2026-12-17): the one a form shows (GetValueBySourceHop) or a script read
+		// is what goes with the document - emptied, the lines a person typed and wrote went at the next posting, as a
+		// document with no handler adds none. A handler filling the same register works on it as it stands, and
+		// empties it first (Clear) to replace it.
+		// 🛑 …BUT NOT ONE THE LAST POSTING FILLED: a write leaves a set as read as a Read does, so the lines the handler had
+		// put there passed for the person's, and the same document object posted twice wrote every movement twice
+		// (measured 2026-12-23: 800 lines, then 1 600, in all five registers). It was given empty then, and is now, unless
+		// somebody has changed it since.
+		if (record->IsModified() || (record->Selected() && !m_postedRecords.contains(id))) {
+			m_postedRecords.erase(id);
+			continue;
+		}
+		m_postedRecords.insert(id);
+		if (deleteStored && !record->DeleteRecordSet())
+			ibBackendException::Error(_("Failed to clear the movements of register '%s'"),
+				record->GetMetaObject()->GetSynonym());
+		// ⭐ THE HANDLER FILLS AN EMPTY SET, IN EVERY MODE: one left here nobody read and nobody changed, so no line of it
+		// is one a person sees. Emptied, not flagged changed: a register the handler leaves alone is not written, and what
+		// it stores stays as the mode says.
+		record->Clear();
+	}
+	return true;
+}
+
+bool ibValueRecordDataObjectRecorderRef::WriteRecordSet(ibRecorderRegister* records)
+{
+	for (const auto& [id, record] : records->m_records)
+		if (record->IsModified())
+			m_writtenRecords.insert(id);
+	return records->WriteRecordSet();
+}
+
+// ⭐ A DOCUMENT REFUSED LEAVES ITS SETS AS IT TOOK THEM. The rows went back with the transaction and the sets did not: what
+// a cancelled handler had put in one stood there as somebody's change, and posting again added to it; and a set of the
+// person's written before another register refused said it was stored, and was written no more.
+void ibValueRecordDataObjectRecorderRef::RestoreRecordSet(ibRecorderRegister* records, bool posting)
+{
+	for (const auto& [id, record] : records->m_records) {
+		if (posting && m_postedRecords.contains(id)) {
+			record->Clear();
+			record->Modify(false);
+			record->m_selected = ibValueRecordSetObject::ibSelection::NotSelected;   // what the base holds is the next write's to clear
+		}
+		else if (m_writtenRecords.contains(id))
+			record->Modify(true);
+	}
 }
 
 void ibValueRecordDataObjectRecorderRef::SetDeletionMark(bool deletionMark)

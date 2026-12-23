@@ -286,6 +286,14 @@ bool ibDataMover::Restore(const ibSchemaTable& table, const ibReaderMemory& rows
 	if (table.m_columns.empty())
 		return true;
 	const KeyInfo key = KeyOf(table);
+
+	// ⭐ THE DUMPED ROWS ARE THE TABLE'S ROWS, not an addition to them. With a unique key each one replaces its own; without
+	// one it is inserted, so what stands there goes first. A load comes after the application is applied, and applying it has
+	// written the predefined items already, the lines of their tabular sections among them: every such line - an account's
+	// dimension kinds, a currency's words - came out of a load twice (2026-12-23, the demo made from its unload).
+	if (!key.unique)
+		ibDatabaseQueryBuilder(db_query->GetHolder()).Execute(ibDelete(table.m_name));
+
 	return RunRestore(table.m_name, MetaOf(table), table.m_columns, key.col, key.unique, rows);
 }
 

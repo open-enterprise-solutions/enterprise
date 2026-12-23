@@ -81,6 +81,7 @@ add_executable(oes_tests
     test_firebirdLease.cpp
     test_firebirdBatchInsert.cpp
     test_firebirdQuickTransaction.cpp
+    test_firebirdTotalsRace.cpp
     test_firebirdDates.cpp
     test_firebirdNumbers.cpp
     test_firebirdPageSize.cpp
@@ -106,6 +107,7 @@ add_executable(oes_tests
     test_dataExchange.cpp
     test_choiceDataFilter.cpp
     test_beforeWriteMode.cpp
+    test_documentMovements.cpp
     test_constantWrite.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp

@@ -366,11 +366,11 @@ bool ibValueRecordSetObjectInformationRegister::CallAsFunc(const long lMethodNum
 		pvarRetValue = SaveDataToTable();
 		return true;
 	case recordSet::enWriteRecordSet:
-		WriteRecordSet(
-			lSizeArray > 0 ?
-			paParams[0]->GetBoolean() : true
-		);
+	{
+		const bool replace = lSizeArray > 0 ? paParams[0]->GetBoolean() : true;
+		WriteRecordSet(replace, /*clearTable*/ !replace);
 		return true;
+	}
 	case recordSet::enModifiedRecordSet:
 		pvarRetValue = m_objModified;
 		return true;

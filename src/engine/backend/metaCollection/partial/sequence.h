@@ -378,7 +378,7 @@ public:
 	//
 	// The order matters both times: forward AFTER the rows are written (they are what the border steps
 	// onto), back BEFORE they are cleared (they are the last thing that still names the keys).
-	virtual bool WriteRecordSet(bool replace = true, bool clearTable = true) override;
+	virtual bool WriteRecordSet(bool replace, bool clearTable) override;
 	virtual bool DeleteRecordSet() override;
 
 	// The recorder this set is addressed by — empty for a set nobody keyed.

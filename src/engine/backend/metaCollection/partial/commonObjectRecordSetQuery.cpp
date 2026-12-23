@@ -334,7 +334,7 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 	if (!fillCheck)
 		ibBackendException::Error(ibT("%s"), fillErrors);   // an assembled sentence is DATA, not a format
 
-	ibNumber numberLine = 1, oldNumberLine = 1;
+	ibNumber numberLine = 1;
 
 	// REPLACE DELETES; IT DOES NOT ASK FIRST.
 	//
@@ -353,8 +353,11 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 			return false;
 	}
 	else if (m_metaObject->HasRecorder()) {
-		ibValueRecordSetObject::ExistData(oldNumberLine);
-		numberLine = oldNumberLine;
+		// Past the last line stored. Given that line's own number, the first one added was refused as its duplicate, and in
+		// a set read before it was written over it (2026-12-23).
+		ibNumber last;
+		if (ibValueRecordSetObject::ExistData(last))
+			numberLine = last + ibNumber(1);
 	}
 
 	bool hasError = false;
@@ -380,10 +383,11 @@ bool ibValueRecordSetObject::SaveData(bool replace, bool clearTable)
 		}
 	};
 
-	if (Selected() && !replace) {
-		// APPENDED TO A SET THAT CAME FROM THE DATABASE: a line may already exist, so the write is an UPSERT,
+	if (Selected() && !replace && !m_metaObject->HasRecorder()) {
+		// APPENDED TO A SET THAT CAME FROM THE DATABASE: a record of its key may already exist, so the write is an UPSERT,
 		// and the match is the dialect's own per-statement form — Firebird's UPDATE OR INSERT takes no SELECT
-		// source. Batching this needs a MERGE the L2 IR does not carry yet.
+		// source. Batching this needs a MERGE the L2 IR does not carry yet. (Under a recorder the key is the line's
+		// number, and an added line stands past the last one: none exists, and it is inserted with the rest below.)
 		for (long row = 0; row < GetRowCount() && !hasError; row++) {
 			ibDataQueryBuilder q;
 			q.From(m_metaObject->GetQueryable()).WithLock(ibLockMode::Exclusive);   // the line held — stage 9

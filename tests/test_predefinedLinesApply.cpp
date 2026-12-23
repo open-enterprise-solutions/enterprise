@@ -8,6 +8,9 @@
 // (#859): the apply writes what the edited application declares otherwise than the applied one, and puts back an item
 // that is not there.
 //
+// A base made from an unload is written by the apply first, the declared items and their lines among it, and by the
+// unload's rows after: it holds the unload's rows, and no line twice.
+//
 // Two applications of one shape, the applied and the edited, as the apply reads them (test_codeLengthApply.cpp); the
 // lines are the seed's.
 
@@ -35,11 +38,13 @@
 #include "backend/metadataApplication.h"
 #include "backend/metadataSerialization.h"   // ibSerializeValue - a declared value, as it is kept
 #include "backend/query/columnLayout.h"      // ibOwnerRefField - the column a section's line names its owner by
+#include "backend/query/provider/database/structure/dataMover.h"
 #include "backend/query/provider/database/structure/schemaBuilder.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/restructureInfo.h"
 #include "core/clsid.h"
 #include "core/guid.h"
+#include "core/memory/memoryStream.h"
 
 namespace {
 
@@ -339,6 +344,59 @@ TEST_P(PredefinedLinesApply, WhatAPersonChangedStaysUntilTheApplicationSaysOther
 	ASSERT_NO_FATAL_FAILURE(applySilently());
 	EXPECT_EQ(Read(firms, code), declared);
 	EXPECT_EQ(Read(section->m_name, phone), wxT("100;"));
+}
+
+// The demo made from its unload held every account's dimension kinds and every currency's words twice (2026-12-23).
+TEST_P(PredefinedLinesApply, ALoadPutsTheUnloadsLinesInPlaceOfTheDeclaredOnes)
+{
+	wxInitializer wx;
+	if (!wx.IsOk())
+		GTEST_SKIP() << "wxBase init failed";
+	if (!ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibConnectionPool* pool = ibApplicationInstance::GetConnectionPool();
+	ASSERT_NE(pool, nullptr);
+	std::shared_ptr<ibDatabaseLayer> db = OpenEngine(GetParam());
+	if (!db)
+		GTEST_SKIP() << GetParam() << " is not available";
+	pool->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+
+	ibMetaDataApplicationFile applied;
+	const Shape shape = Declare(applied);
+	ASSERT_NE(shape.m_phone, nullptr);
+	ASSERT_TRUE(applied.RunDatabase());
+	shape.m_firms->SetPredefinedValue(Main(shape, ibGuid::newGuid(), { wxT("100") }));
+	const ibSchemaSnapshot snapshot = applied.BuildSchemaSnapshot();
+	ibRestructureInfo created;
+	ASSERT_EQ(DiffSnapshots(nullptr, snapshot, nullptr, &created), 1);
+	Settle();
+
+	const ibSchemaTable* firms = snapshot.Find(shape.m_firms->GetAppMetaId());
+	const ibSchemaTable* section = snapshot.Find(shape.m_contacts->GetAppMetaId());
+	ASSERT_NE(firms, nullptr);
+	ASSERT_NE(section, nullptr);
+	const auto* phoneAttribute = dynamic_cast<const ibValueMetaObjectAttributeBase*>(shape.m_phone);
+	ASSERT_NE(phoneAttribute, nullptr);
+	const ibString phone = TextField(phoneAttribute);
+	const ibString description = TextField(shape.m_firms->GetDataDescription());
+
+	// The base unloaded holds what a person wrote.
+	Write(section->m_name, phone, wxT("555"));
+	Write(firms->m_name, description, wxT("Head office"));
+	Settle();
+	ibWriterMemory unloadedFirms, unloadedLines;
+	ASSERT_TRUE(ibDataMover::Dump(*firms, unloadedFirms));
+	ASSERT_TRUE(ibDataMover::Dump(*section, unloadedLines));
+
+	// The base loaded holds what the apply wrote: the item and its line, as declared.
+	Write(section->m_name, phone, wxT("100"));
+	Write(firms->m_name, description, wxT("Main"));
+	Settle();
+	ASSERT_TRUE(ibDataMover::Restore(*firms, ibReaderMemory(unloadedFirms.buffer())));
+	ASSERT_TRUE(ibDataMover::Restore(*section, ibReaderMemory(unloadedLines.buffer())));
+	Settle();
+	EXPECT_EQ(Read(firms->m_name, description), wxT("Head office;"));
+	EXPECT_EQ(Read(section->m_name, phone), wxT("555;"));
 }
 
 INSTANTIATE_TEST_SUITE_P(Engines, PredefinedLinesApply, ::testing::Values("sqlite", "firebird"));

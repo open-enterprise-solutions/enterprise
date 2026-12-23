@@ -90,11 +90,11 @@ bool ibValueRecordSetObjectAccumulationRegister::CallAsFunc(const long lMethodNu
 		pvarRetValue = SaveDataToTable();
 		return true;
 	case func::eWriteRecordSet:
-		WriteRecordSet(
-			lSizeArray > 0 ?
-			paParams[0]->GetBoolean() : true
-		);
+	{
+		const bool replace = lSizeArray > 0 ? paParams[0]->GetBoolean() : true;
+		WriteRecordSet(replace, /*clearTable*/ !replace);
 		return true;
+	}
 	case func::eModifiedRecordSet:
 		pvarRetValue = m_objModified;
 		return true;
