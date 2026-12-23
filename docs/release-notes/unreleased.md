@@ -2099,6 +2099,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   grouping field itself; any other sort orders the rows inside a group. They stood by the first date inside each, and every page of
   them counted the whole register: 5 seconds a page over 1.7 million records. Groups with an empty or a deleted object stand last.
 - **A list's waiting ring no longer leaves its picture over the rows** when the list is scrolled, nor does the plate over a sheet.
+- **A long sheet comes to the window in the time of its length, not of its square.** Every 200 rows read walked the whole sheet, in the
+  server and in the window: 160 000 rows took 13 s and take 1.1.
 - **A report over a temporary table opens in its form.** A query of several statements (`SELECT … INTO Due …; SELECT … FROM Due`)
   was refused there - *unexpected text after the query* - though the same report was composed for an assistant. A dynamic list
   over such a query offers its fields too.
