@@ -174,6 +174,9 @@ private:
 
 	// The live sessions the last SweepOrphans left the file to (under m_mtx); none - it has not swept yet.
 	std::optional<std::vector<ibGuid>> m_sweptLive;
+	// …and the sessions this process saw off itself, their rows dropped or none (OnSessionEnd): one of them leaving the
+	// list leaves nothing behind it. Let go once the list no longer names it.
+	std::set<ibString> m_ended;
 };
 
 #endif // _IB_LOCK_MANAGER_H_

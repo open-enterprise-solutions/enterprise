@@ -3,6 +3,7 @@
 #include "backend/lock/lockException.h"   // ibBackendLockException — a value a key does not take
 #include "core/crypto/sha256.hpp"
 #include "core/hash.h"   // FieldsHash — the mixer every value hash folds through
+#include "core/stringUtils.h"   // ibCaseFoldLess — the order a key's names stand in
 
 #include <algorithm>
 #include <vector>
@@ -13,7 +14,7 @@ namespace {
 // Type tags for the canonical byte serialization. Stable across
 // releases — adding a new type appends a new tag, never reorders.
 // (5 was a reference's: a lock key is written by its values' hashes now
-// — KeyText — and nothing else hashes a reference here.)
+// — AppendKeyText — and nothing else hashes a reference here.)
 enum class FieldTag : std::uint8_t {
 	Null    = 0,
 	String  = 1,
@@ -23,16 +24,14 @@ enum class FieldTag : std::uint8_t {
 };
 
 // Sorted copy of the keyFields (case-insensitive on name to match the
-// existing OES metadata-identifier convention) — their values, or their
-// texts (Canonicalize). std::stable_sort so a
+// existing OES metadata-identifier convention). std::stable_sort so a
 // caller that intentionally repeats a name keeps order — though
 // duplicate names in keyFields is itself questionable, we don't
 // reject it here.
-template <class TValue>
-std::vector<std::pair<ibString, TValue>>
-SortByName(const std::vector<std::pair<ibString, TValue>>& keyFields)
+std::vector<std::pair<ibString, ibValue>>
+SortByName(const std::vector<std::pair<ibString, ibValue>>& keyFields)
 {
-	std::vector<std::pair<ibString, TValue>> sorted = keyFields;
+	std::vector<std::pair<ibString, ibValue>> sorted = keyFields;
 	std::stable_sort(sorted.begin(), sorted.end(),
 		[](const auto& a, const auto& b) {
 			return a.first.CmpNoCase(b.first) < 0;
@@ -97,13 +96,25 @@ void EncodeValue(std::vector<std::uint8_t>& buf, const ibValue& v)
 ibString ToHex(const std::uint8_t digest[ibSHA256::DIGEST_SIZE])
 {
 	static const char kHex[17] = "0123456789abcdef";
-	ibString out;
-	out.reserve(ibSHA256::DIGEST_SIZE * 2);
+	ibChar text[ibSHA256::DIGEST_SIZE * 2];
 	for (size_t i = 0; i < ibSHA256::DIGEST_SIZE; ++i) {
-		out += kHex[(digest[i] >> 4) & 0x0F];
-		out += kHex[ digest[i]       & 0x0F];
+		text[i * 2]     = kHex[(digest[i] >> 4) & 0x0F];
+		text[i * 2 + 1] = kHex[ digest[i]       & 0x0F];
 	}
+	ibString out;
+	out.append(text, ibSHA256::DIGEST_SIZE * 2);
 	return out;
+}
+
+// A number's last `width` digits, the zeros before it written — a key's date and its hashes. Not a format string: a key
+// is written for every row a posting holds, and its formats were a tenth of posting 5 000 accruals (sampler, 2026-12-23).
+void AppendDigits(ibString& out, std::uint32_t value, std::uint32_t base, size_t width)
+{
+	static const char kDigits[17] = "0123456789abcdef";
+	ibChar text[10];
+	for (size_t at = width; at-- > 0; value /= base)
+		text[at] = kDigits[value % base];
+	out.append(text, width);
 }
 
 // ⭐⭐ A FIELD'S VALUE AS THE KEY WRITES IT — conflicts are read from this text (Overlap). A DATE AND A NUMBER AS
@@ -117,40 +128,74 @@ ibString ToHex(const std::uint8_t digest[ibSHA256::DIGEST_SIZE])
 // Equal values write one text; two values that share a hash meet — a lock wider than asked, never narrower, which is
 // the contract GetValueHash is written to ("coarser is safe"). The low 32 bits: the hash is computed in 64 and handed
 // back as size_t, so a 32-bit and a 64-bit process on one base agree on these.
-ibString KeyText(const ibValue& v)
+void AppendKeyText(ibString& out, const ibValue& v)
 {
 	switch (v.GetType()) {
 	case ibValueTypes::TYPE_DATE: {
 		ibDateTimeParts p;
 		v.GetDate().ToParts(p);
-		return ibString::Format(ibT("@%04d-%02u-%02uT%02u:%02u:%02u.%03u"), p.m_year, p.m_month, p.m_day, p.m_hour,
-			p.m_minute, p.m_second, p.m_millisecond);
+		out += ibT('@');
+		AppendDigits(out, static_cast<std::uint32_t>(p.m_year), 10, 4);
+		out += ibT('-');
+		AppendDigits(out, p.m_month, 10, 2);
+		out += ibT('-');
+		AppendDigits(out, p.m_day, 10, 2);
+		out += ibT('T');
+		AppendDigits(out, p.m_hour, 10, 2);
+		out += ibT(':');
+		AppendDigits(out, p.m_minute, 10, 2);
+		out += ibT(':');
+		AppendDigits(out, p.m_second, 10, 2);
+		out += ibT('.');
+		AppendDigits(out, p.m_millisecond, 10, 3);
+		return;
 	}
 	case ibValueTypes::TYPE_NUMBER:
-		return ibT("#") + v.GetNumber().ToString();
+		out += ibT('#');
+		out += v.GetNumber().ToString();
+		return;
 	default:
-		return ibString::Format(ibT("%08x"), static_cast<unsigned int>(static_cast<std::uint32_t>(v.GetValueHash())));
+		AppendDigits(out, static_cast<std::uint32_t>(v.GetValueHash()), 16, 8);
 	}
 }
 
-// The fields of a canonical key back: (name, value as written) in the order Canonicalize wrote them.
-std::vector<std::pair<ibString, ibString>> KeyFieldsOf(const ibString& keyData)
-{
-	std::vector<std::pair<ibString, ibString>> fields;
-	std::size_t from = 0;
-	while (from < keyData.length()) {
-		std::size_t to = keyData.find(ibT(';'), from);
-		if (to == ibString::npos)
-			to = keyData.length();
-		const ibString part = keyData.substr(from, to - from);
+// The fields of a canonical key back, one at a time in the order Canonicalize wrote them — where they lie in the text:
+// a write asks this of its every key against every lock another session holds on the table by other fields, and the
+// names and the values copied out for it were a third of taking the locks (sampler, 2026-12-23).
+struct KeyFields {
+	std::u16string_view m_rest;
+	std::u16string_view m_name, m_value;
+
+	explicit KeyFields(const ibString& keyData) : m_rest(keyData.c_str(), keyData.length()) {}
+
+	bool Next()
+	{
+		if (m_rest.empty())
+			return false;
+		const std::size_t to = m_rest.find(ibT(';'));
+		const std::u16string_view part = m_rest.substr(0, to);
+		m_rest = to == std::u16string_view::npos ? std::u16string_view() : m_rest.substr(to + 1);
 		const std::size_t eq = part.find(ibT('='));
-		if (eq == ibString::npos)
-			fields.emplace_back(part, ibString());
-		else
-			fields.emplace_back(part.substr(0, eq), part.substr(eq + 1));
-		from = to + 1;
+		m_name  = part.substr(0, eq);
+		m_value = eq == std::u16string_view::npos ? std::u16string_view() : part.substr(eq + 1);
+		return true;
 	}
-	return fields;
+};
+
+// Two names in the order Canonicalize sorts them by (ibCaseFoldLess): before, the same, after.
+int CompareNames(std::u16string_view a, std::u16string_view b)
+{
+	const std::size_t length = a.size() < b.size() ? a.size() : b.size();
+	const ibChar* const l = a.data();
+	const ibChar* const r = b.data();
+	for (std::size_t i = 0; i < length; ++i) {
+		if (l[i] == r[i])
+			continue;
+		const ibChar x = ibToUpper(l[i]), y = ibToUpper(r[i]);
+		if (x != y)
+			return x < y ? -1 : 1;
+	}
+	return a.size() == b.size() ? 0 : a.size() < b.size() ? -1 : 1;
 }
 
 } // namespace
@@ -181,45 +226,73 @@ ibString Hash(const std::vector<std::pair<ibString, ibValue>>& keyFields)
 	return ToHex(digest);
 }
 
+// The key's hash of its text (ibLockItem::KeyHash): the values' own hashes, the ones the conflict reads.
+ibString Hash(const ibString& keyData)
+{
+	if (keyData.IsEmpty())
+		return Hash(std::vector<std::pair<ibString, ibValue>>());   // the whole table — the sentinel
+	const auto utf8 = keyData.utf8_str();
+	std::uint8_t digest[ibSHA256::DIGEST_SIZE];
+	ibSHA256::Hash(reinterpret_cast<const std::uint8_t*>(utf8.data()), utf8.length(), digest);
+	return ToHex(digest);
+}
+
 ibString Canonicalize(const std::vector<std::pair<ibString, ibValue>>& keyFields,
                       const std::vector<ibLockRange>& keyRanges)
 {
 	// A bound is written as a value is when the text keeps its order — a date, a number; any other is open.
-	const auto bound = [](const ibValue& v) {
+	const auto bounded = [](const ibValue& v) {
 		const auto type = v.GetType();
-		return type == ibValueTypes::TYPE_DATE || type == ibValueTypes::TYPE_NUMBER ? KeyText(v) : ibString();
+		return type == ibValueTypes::TYPE_DATE || type == ibValueTypes::TYPE_NUMBER;
 	};
 
-	std::vector<std::pair<ibString, ibString>> texts;   // (name, value as written)
-	texts.reserve(keyFields.size() + keyRanges.size());
+	// ⭐ THE NAMES IN THE ORDER OF THEIR FOLDED CHARACTERS (ibCaseFoldLess), as Overlap walks them — not a sort for a
+	// reader: asked of the collator (CmpNoCase), a name cost a key more than its value. Nothing is copied to
+	// order them, and the text is written once, in place: a key is made for every row a posting holds.
+	struct ibPart {
+		const ibString*    m_name;
+		const ibValue*     m_value;   // null — a range
+		const ibLockRange* m_range;
+	};
+	std::vector<ibPart> parts;
+	parts.reserve(keyFields.size() + keyRanges.size());
 	for (const auto& [name, value] : keyFields)
-		texts.emplace_back(name, KeyText(value));
-	for (const ibLockRange& range : keyRanges) {
-		const ibString from = bound(range.from), to = bound(range.to);
-		if (!from.IsEmpty() || !to.IsEmpty())   // open both ways — any value, a field not named
-			texts.emplace_back(range.field, ibT("[") + from + ibT(",") + to + ibT("]"));
-	}
+		parts.push_back({ &name, &value, nullptr });
+	for (const ibLockRange& range : keyRanges)
+		if (bounded(range.from) || bounded(range.to))   // open both ways — any value, a field not named
+			parts.push_back({ &range.field, nullptr, &range });
+	std::stable_sort(parts.begin(), parts.end(),
+		[](const ibPart& a, const ibPart& b) { return ibCaseFoldLess()(*a.m_name, *b.m_name); });
 
 	ibString out;
-	for (const auto& [name, text] : SortByName(texts)) {
+	out.reserve(parts.size() * 32);
+	for (const ibPart& part : parts) {
 		if (!out.IsEmpty())
-			out += ibT(";");
-		out += name;
-		out += ibT("=");
-		out += text;
+			out += ibT(';');
+		out += *part.m_name;
+		out += ibT('=');
+		if (part.m_value != nullptr)
+			AppendKeyText(out, *part.m_value);
+		else {
+			out += ibT('[');
+			if (bounded(part.m_range->from))
+				AppendKeyText(out, part.m_range->from);
+			out += ibT(',');
+			if (bounded(part.m_range->to))
+				AppendKeyText(out, part.m_range->to);
+			out += ibT(']');
+		}
 	}
 	return out;
 }
 
 bool Overlap(const ibString& keyData, const ibString& otherKeyData)
 {
-	const std::vector<std::pair<ibString, ibString>> mine   = KeyFieldsOf(keyData);
-	const std::vector<std::pair<ibString, ibString>> theirs = KeyFieldsOf(otherKeyData);
-
 	// A field's text as the values it holds — a value from itself to itself, a range `[from,to]` its bounds, an open
 	// one empty.
-	const auto bounds = [](const ibString& text) -> std::pair<ibString, ibString> {
-		if (text[0] != ibT('['))
+	const auto isRange = [](std::u16string_view text) { return !text.empty() && text.front() == ibT('['); };
+	const auto bounds = [isRange](std::u16string_view text) -> std::pair<std::u16string_view, std::u16string_view> {
+		if (!isRange(text))
 			return { text, text };
 		const std::size_t comma = text.find(ibT(','));
 		return { text.substr(1, comma - 1), text.substr(comma + 1, text.length() - comma - 2) };
@@ -227,39 +300,39 @@ bool Overlap(const ibString& keyData, const ibString& otherKeyData)
 	// Whether a bound comes no later than another: a date's text is its order, a number is read back. An open bound,
 	// and two of no order between them (a hash, a date against a number), are taken to — what cannot be told apart
 	// meets.
-	const auto notAfter = [](const ibString& a, const ibString& b) {
-		if (a.IsEmpty() || b.IsEmpty() || a[0] != b[0])
+	const auto notAfter = [](std::u16string_view a, std::u16string_view b) {
+		if (a.empty() || b.empty() || a.front() != b.front())
 			return true;
-		if (a[0] == ibT('@'))
-			return a.Cmp(b) <= 0;
+		if (a.front() == ibT('@'))
+			return a <= b;   // fixed width, digits and signs: the characters' order is the date's
+		const auto number = [](std::u16string_view text) { return ibString(text.data() + 1, text.size() - 1); };
 		ibNumber x, y;
-		if (a[0] == ibT('#') && x.FromString(a.substr(1)) && y.FromString(b.substr(1)))
+		if (a.front() == ibT('#') && x.FromString(number(a)) && y.FromString(number(b)))
 			return x.Compare(y) <= 0;
 		return true;
 	};
 
 	// Both lists are sorted by name as Canonicalize wrote them: walk them together, and compare the fields
 	// both name. A field only one of them names is any value to the other.
-	std::size_t i = 0, j = 0;
-	while (i < mine.size() && j < theirs.size()) {
-		const int byName = mine[i].first.CmpNoCase(theirs[j].first);
+	KeyFields mine(keyData), theirs(otherKeyData);
+	bool more = mine.Next() && theirs.Next();
+	while (more) {
+		const int byName = CompareNames(mine.m_name, theirs.m_name);
 		if (byName < 0)
-			++i;
+			more = mine.Next();
 		else if (byName > 0)
-			++j;
+			more = theirs.Next();
 		else {
-			const ibString& a = mine[i].second;
-			const ibString& b = theirs[j].second;
+			const std::u16string_view a = mine.m_value, b = theirs.m_value;
 			if (a != b) {
-				if (a[0] != ibT('[') && b[0] != ibT('['))
+				if (!isRange(a) && !isRange(b))
 					return false;   // two values: one text each
 				const auto [aFrom, aTo] = bounds(a);
 				const auto [bFrom, bTo] = bounds(b);
 				if (!notAfter(aFrom, bTo) || !notAfter(bFrom, aTo))
 					return false;
 			}
-			++i;
-			++j;
+			more = mine.Next() && theirs.Next();
 		}
 	}
 	return true;
@@ -301,13 +374,7 @@ std::uint64_t FieldsHash(const ibString& keyData)
 // hashes, and no table is asked what a reference is. The whole table (no field) is Hash's sentinel.
 ibString ibLockItem::KeyHash() const
 {
-	const ibString text = KeyData();
-	if (text.IsEmpty())
-		return ibLockKey::Hash({});
-	const auto utf8 = text.utf8_str();
-	std::uint8_t digest[ibSHA256::DIGEST_SIZE];
-	ibSHA256::Hash(reinterpret_cast<const std::uint8_t*>(utf8.data()), utf8.length(), digest);
-	return ToHex(digest);
+	return ibLockKey::Hash(KeyData());
 }
 
 ibString ibLockItem::KeyData() const

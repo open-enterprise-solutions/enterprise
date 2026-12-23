@@ -1086,12 +1086,37 @@ void ibValueSystemFunction::Execute(const ibString& strExpression)
 }
 
 #include "core/formatString.h"
+#include <array>
 
 // THE FORMAT STRING IS A VALUE of its own now (formatString.h) — read once, and applied by the same
 // code the format string constructor prints its sample with. The reading here was the only one.
+//
+// ⭐ …ONCE FOR A LOOP, NOT ONCE A CALL: a script formats line after line by the few strings it is written with, and the
+// reading was two thirds of the call (sampled 2026-12-23). The thread keeps the last eight it read, the oldest given up
+// first. A format is held by its own count while it is applied: presenting a value may read the base, and another
+// session's run may ask this thread for a format meanwhile.
 ibString ibValueSystemFunction::Format(ibValue& cData, const ibString& fmt)
 {
-	return ibFormatString::Parse(fmt).Apply(cData);
+	struct ibReadFormat {
+		ibString m_text;
+		std::shared_ptr<const ibFormatString> m_format;
+	};
+	thread_local std::array<ibReadFormat, 8> s_read;
+	thread_local size_t s_oldest = 0;
+
+	std::shared_ptr<const ibFormatString> format;
+	for (const ibReadFormat& one : s_read) {
+		if (one.m_format && one.m_text == fmt) {
+			format = one.m_format;
+			break;
+		}
+	}
+	if (!format) {
+		format = std::make_shared<const ibFormatString>(ibFormatString::Parse(fmt));
+		s_read[s_oldest] = { fmt, format };
+		s_oldest = (s_oldest + 1) % s_read.size();
+	}
+	return format->Apply(cData);
 }
 
 #include "backend/system/value/valueType.h"

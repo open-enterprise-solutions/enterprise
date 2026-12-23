@@ -64,6 +64,7 @@ ibString ibTempStorage::Create(const ibGuid& session, const ibString& name)
 			{ ibT("changed"),     ibConst(ibValue(ibDateTime::Now())) },
 			{ ibT("dataSize"),    ibConst(ibValue(0)) },
 		}));
+		m_owners.insert(session.str());
 		return id;
 	}
 	catch (...) {
@@ -182,9 +183,14 @@ void ibTempStorage::OnSessionEnd(const ibGuid& session)
 {
 	std::lock_guard<std::recursive_mutex> serialised(m_mtx);
 
-	if (!session.isValid())
-		return;
+	// ⭐ A SESSION THAT MADE NO FILE HAS NONE TO DELETE: every session that ended ran a transaction of its own here, on the
+	// one thread that also lets the next ones in — and a request of a web service is a session.
+	if (session.isValid() && m_owners.erase(session.str()) > 0)
+		DeleteFilesOf(session.str());
+}
 
+void ibTempStorage::DeleteFilesOf(const ibString& session)
+{
 	try {
 		ibDatabaseQueryBuilder q(&m_holder);
 		if (!q.IsOpen())
@@ -194,7 +200,7 @@ void ibTempStorage::OnSessionEnd(const ibGuid& session)
 		opts.noWait = true;
 		q.BeginTransaction(opts);
 		q.Execute(ibDelete(file_table,
-			ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("sessionGuid")), ibConst(ibValue(session.str())))));
+			ibBinOp(ibQueryBinOp::Eq, ibCol(ibT("sessionGuid")), ibConst(ibValue(session)))));
 		q.Commit();
 	}
 	catch (...) {
@@ -210,7 +216,7 @@ void ibTempStorage::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 	for (const ibGuid& guid : liveSessionGuids)
 		live.insert(guid.str());
 
-	// The owners first, the deletes after — one per owner, through OnSessionEnd, as the lock manager does.
+	// The owners first, the deletes after — one per owner.
 	std::set<ibString> orphans;
 	try {
 		ibDatabaseQueryBuilder q(&m_holder);
@@ -238,7 +244,7 @@ void ibTempStorage::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 	}
 
 	for (const ibString& owner : orphans)
-		OnSessionEnd(ibGuid(owner));
+		DeleteFilesOf(owner);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

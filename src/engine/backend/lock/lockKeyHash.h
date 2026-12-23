@@ -31,9 +31,11 @@ namespace ibLockKey {
 // Throws ibBackendRuntimeException if a value type isn't supported as a
 // key. (Add new types here as call sites need them.)
 BACKEND_API ibString Hash(const std::vector<std::pair<ibString, ibValue>>& keyFields);
+// …and of a key already written (Canonicalize) — what ibLockItem::KeyHash is, for whoever holds the text.
+BACKEND_API ibString Hash(const ibString& keyData);
 
-// The key as text — a row's m_keyData, what a conflict is read from (Overlap): "<name>=<value>;…", sorted by name
-// as Hash sorts. A date writes `@2026-01-31T23:59:59.999`, a number `#12.5`, any other value its hash — never a
+// The key as text — a row's m_keyData, what a conflict is read from (Overlap): "<name>=<value>;…", sorted by name,
+// folded by the characters (ibCaseFoldLess). A date writes `@2026-01-31T23:59:59.999`, a number `#12.5`, any other value its hash — never a
 // presentation, which two items may share; a range `[<from>,<to>]`, an open bound empty, and one open both ways is no
 // field. Two equal values write one text. Empty for a key of no field.
 BACKEND_API ibString Canonicalize(const std::vector<std::pair<ibString, ibValue>>& keyFields,

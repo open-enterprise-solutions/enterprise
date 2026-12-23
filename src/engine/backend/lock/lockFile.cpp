@@ -207,10 +207,10 @@ std::vector<ibLockFile::ibRow> Decode(const std::vector<unsigned char>& bytes, s
 	return rows;
 }
 
-// A key as the index knows it: its table and its text, folded as CmpNoCase compares (ibToLower, as Lower does).
+// A key as the index knows it: its table and its text, folded as the rows are compared (IsSameAs without case).
 std::uint64_t KeyOf(const ibString& ns, const ibString& keyData)
 {
-	return ibHashCombine(ns.GetHash(), keyData.Lower().GetHash());
+	return ibHashCombine(ns.GetHash(), keyData.GetHashNoCase());
 }
 
 // A guid's bytes are random already: its first eight are its hash.
@@ -715,7 +715,7 @@ void ibLockFile::ibBatch::EachOfKey(const ibString& ns, std::uint64_t fieldsHash
 	for (auto at = from; at != to; ++at) {
 		const ibRow& row = cached.m_rows[at->second];
 		if (!cached.m_gone[at->second] && row.m_fieldsHash == fieldsHash && row.m_namespace == ns
-		    && row.m_keyData.CmpNoCase(keyData) == 0)
+		    && row.m_keyData.IsSameAs(keyData, false))
 			each(row);
 	}
 	const auto table = cached.m_byFields.find(ns);

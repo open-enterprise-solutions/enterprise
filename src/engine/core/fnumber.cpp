@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <new>           // the heap tier's block, made in place
 #include <ostream>
 #include <stdexcept>
@@ -74,7 +75,85 @@ namespace
 
 struct ibNumber::BigImpl
 {
-	std::vector<uint32_t> limbs;
+	// ⭐ THE LIMBS STAND IN THE NUMBER: eight of them, 256 bits — a sum, a product, a quotient of any two numbers of
+	// 38 digits — and only more go to the heap. In a std::vector every step of every operation took a block of its
+	// own and gave it back, under the one lock all of them share: eight scripts multiplying at once did the work of
+	// one (measured 2026-12-23).
+	class Limbs
+	{
+	public:
+		Limbs() noexcept {}
+		explicit Limbs(size_t size) { resize(size); }
+		Limbs(std::initializer_list<uint32_t> list) { assign(list.begin(), list.end()); }
+		Limbs(const Limbs& o) { assign(o.begin(), o.end()); }
+		Limbs(Limbs&& o) noexcept { Take(o); }
+		~Limbs() { Free(); }
+		Limbs& operator=(const Limbs& o) { if (this != &o) assign(o.begin(), o.end()); return *this; }
+		Limbs& operator=(Limbs&& o) noexcept { if (this != &o) { Free(); Take(o); } return *this; }
+
+		size_t          size() const noexcept { return m_size; }
+		bool            empty() const noexcept { return m_size == 0; }
+		uint32_t*       data() noexcept { return m_data; }
+		const uint32_t* data() const noexcept { return m_data; }
+		uint32_t*       begin() noexcept { return m_data; }
+		const uint32_t* begin() const noexcept { return m_data; }
+		uint32_t*       end() noexcept { return m_data + m_size; }
+		const uint32_t* end() const noexcept { return m_data + m_size; }
+		uint32_t&       operator[](size_t i) noexcept { return m_data[i]; }
+		uint32_t        operator[](size_t i) const noexcept { return m_data[i]; }
+		uint32_t        back() const noexcept { return m_data[m_size - 1]; }
+
+		void clear() noexcept { m_size = 0; }
+		void pop_back() noexcept { --m_size; }
+		void push_back(uint32_t limb) { if (m_size == m_cap) reserve(m_cap * 2); m_data[m_size++] = limb; }
+		// Room for `cap` limbs, those held kept.
+		void reserve(size_t cap) {
+			if (cap <= m_cap)
+				return;
+			uint32_t* const room = new uint32_t[cap];
+			std::copy(begin(), end(), room);
+			Free();
+			m_data = room;
+			m_cap = cap;
+		}
+		// `size` limbs, the new ones zero.
+		void resize(size_t size) {
+			reserve(size);
+			if (size > m_size)
+				std::fill(end(), m_data + size, 0u);
+			m_size = size;
+		}
+		// [from, to) is not this number's own.
+		void assign(const uint32_t* from, const uint32_t* to) {
+			m_size = 0;
+			reserve(static_cast<size_t>(to - from));
+			m_size = static_cast<size_t>(std::copy(from, to, m_data) - m_data);
+		}
+
+	private:
+		static constexpr size_t kInPlace = 8;
+
+		void Free() noexcept { if (m_data != m_inPlace) delete[] m_data; }
+		void Take(Limbs& o) noexcept {
+			m_size = o.m_size;
+			m_cap = o.m_cap;
+			if (o.m_data == o.m_inPlace) {
+				m_data = m_inPlace;
+				std::copy(o.begin(), o.end(), m_inPlace);
+			}
+			else
+				m_data = o.m_data;
+			o.m_data = o.m_inPlace;
+			o.m_size = 0;
+			o.m_cap = kInPlace;
+		}
+
+		uint32_t* m_data = m_inPlace;
+		size_t    m_size = 0, m_cap = kInPlace;
+		uint32_t  m_inPlace[kInPlace];
+	};
+
+	Limbs limbs;
 	bool                  negative;
 	int32_t               exp;
 
@@ -82,20 +161,20 @@ struct ibNumber::BigImpl
 
 	// ---- magnitude utilities (operate on limbs only, ignore sign) ----------------
 
-	static bool IsZeroMag(const std::vector<uint32_t>& v) noexcept
+	static bool IsZeroMag(const Limbs& v) noexcept
 	{
 		for (uint32_t l : v) if (l) return false;
 		return true;
 	}
 
-	static void TrimMag(std::vector<uint32_t>& v) noexcept
+	static void TrimMag(Limbs& v) noexcept
 	{
 		while (!v.empty() && v.back() == 0) v.pop_back();
 	}
 
 	// Returns -1, 0, +1 for |a| vs |b|.
-	static int CmpMag(const std::vector<uint32_t>& a,
-	                  const std::vector<uint32_t>& b) noexcept
+	static int CmpMag(const Limbs& a,
+	                  const Limbs& b) noexcept
 	{
 		// Both are assumed trimmed; if not, normalise via TrimMag at call sites.
 		if (a.size() != b.size())
@@ -107,11 +186,11 @@ struct ibNumber::BigImpl
 	}
 
 	// out = a + b (magnitudes). Uses ADC-style carry chain.
-	static std::vector<uint32_t> AddMag(const std::vector<uint32_t>& a,
-	                                    const std::vector<uint32_t>& b)
+	static Limbs AddMag(const Limbs& a,
+	                                    const Limbs& b)
 	{
 		const size_t n = std::max(a.size(), b.size());
-		std::vector<uint32_t> r;
+		Limbs r;
 		r.reserve(n + 1);
 		unsigned char carry = 0;
 		for (size_t i = 0; i < n; ++i) {
@@ -126,10 +205,10 @@ struct ibNumber::BigImpl
 	}
 
 	// out = a - b (magnitudes). Caller guarantees |a| >= |b|. SBB-style borrow chain.
-	static std::vector<uint32_t> SubMag(const std::vector<uint32_t>& a,
-	                                    const std::vector<uint32_t>& b)
+	static Limbs SubMag(const Limbs& a,
+	                                    const Limbs& b)
 	{
-		std::vector<uint32_t> r;
+		Limbs r;
 		r.reserve(a.size());
 		unsigned char borrow = 0;
 		for (size_t i = 0; i < a.size(); ++i) {
@@ -144,11 +223,11 @@ struct ibNumber::BigImpl
 	}
 
 	// out = a * b (magnitudes). Schoolbook O(n*m).
-	static std::vector<uint32_t> MulMag(const std::vector<uint32_t>& a,
-	                                    const std::vector<uint32_t>& b)
+	static Limbs MulMag(const Limbs& a,
+	                                    const Limbs& b)
 	{
 		if (IsZeroMag(a) || IsZeroMag(b)) return {};
-		std::vector<uint32_t> r(a.size() + b.size(), 0u);
+		Limbs r(a.size() + b.size());
 		for (size_t i = 0; i < a.size(); ++i) {
 			uint64_t carry = 0;
 			for (size_t j = 0; j < b.size(); ++j) {
@@ -163,7 +242,7 @@ struct ibNumber::BigImpl
 	}
 
 	// v *= s (small unsigned multiplier). Grows v if needed.
-	static void MulMagSmall(std::vector<uint32_t>& v, uint32_t s)
+	static void MulMagSmall(Limbs& v, uint32_t s)
 	{
 		if (s == 0) { v.clear(); return; }
 		if (s == 1) return;
@@ -180,7 +259,7 @@ struct ibNumber::BigImpl
 	}
 
 	// v /= s, returns remainder. s != 0.
-	static uint32_t DivMagSmall(std::vector<uint32_t>& v, uint32_t s)
+	static uint32_t DivMagSmall(Limbs& v, uint32_t s)
 	{
 		uint64_t rem = 0;
 		for (size_t i = v.size(); i-- > 0; ) {
@@ -193,7 +272,7 @@ struct ibNumber::BigImpl
 	}
 
 	// v % s, v untouched. s != 0.
-	static uint32_t ModMagSmall(const std::vector<uint32_t>& v, uint32_t s) noexcept
+	static uint32_t ModMagSmall(const Limbs& v, uint32_t s) noexcept
 	{
 		uint64_t rem = 0;
 		for (size_t i = v.size(); i-- > 0; )
@@ -202,7 +281,7 @@ struct ibNumber::BigImpl
 	}
 
 	// v += 1, in place.
-	static void IncrementMag(std::vector<uint32_t>& v)
+	static void IncrementMag(Limbs& v)
 	{
 		for (uint32_t& limb : v)
 			if (++limb != 0) return;
@@ -214,10 +293,10 @@ struct ibNumber::BigImpl
 	// division it replaces took one step per BIT and allocated a new remainder on every set bit —
 	// 10^6/7 at fifteen places was ~70 steps, ~35 allocations and 2.3 us. A one-limb divisor (a
 	// price divided by a quantity) is a single pass of DivMagSmall.
-	static void DivModMag(const std::vector<uint32_t>& a,
-	                      const std::vector<uint32_t>& b,
-	                      std::vector<uint32_t>& q,
-	                      std::vector<uint32_t>& r)
+	static void DivModMag(const Limbs& a,
+	                      const Limbs& b,
+	                      Limbs& q,
+	                      Limbs& r)
 	{
 		q.clear();
 		r.clear();
@@ -241,7 +320,7 @@ struct ibNumber::BigImpl
 		// is what bounds the estimate below to at most two too large.
 		int s = 0;
 		while (((b[n - 1] << s) & 0x80000000u) == 0) ++s;
-		std::vector<uint32_t> vn(n), un(m + 1);
+		Limbs vn(n), un(m + 1);
 		for (size_t i = n - 1; i > 0; --i)
 			vn[i] = static_cast<uint32_t>(((static_cast<uint64_t>(b[i]) << 32) | b[i - 1]) >> (32 - s));
 		vn[0] = b[0] << s;
@@ -251,7 +330,8 @@ struct ibNumber::BigImpl
 		un[0] = a[0] << s;
 
 		const uint64_t kBase = 1ull << 32;
-		q.assign(m - n + 1, 0u);
+		q.clear();
+		q.resize(m - n + 1);
 		for (size_t j = m - n + 1; j-- > 0; ) {
 			// D3: the quotient limb estimated from the top two limbs, corrected by the third.
 			const uint64_t top = (static_cast<uint64_t>(un[j + n]) << 32) | un[j + n - 1];
@@ -352,7 +432,7 @@ struct ibNumber::BigImpl
 	void Div(const BigImpl& rhs)
 	{
 		const bool resNeg = (negative != rhs.negative);
-		std::vector<uint32_t> q, r;
+		Limbs q, r;
 		DivModMag(limbs, rhs.limbs, q, r);
 		limbs = std::move(q);
 		negative = (IsZeroMag(limbs) ? false : resNeg);
@@ -813,6 +893,20 @@ ibNumber& ibNumber::SubBig(const ibNumber& rhs)
 
 ibNumber& ibNumber::MulBig(const ibNumber& rhs)
 {
+	// Two immediate numbers, whatever their exponents — an amount by a rate: the product of the mantissas at the sum
+	// of the exponents, the pair the road below stores. The integers were taken in the caller (operator*=).
+	if (IsImmediate() && rhs.IsImmediate()) {
+		const int64_t am = ImmMantissa(), bm = rhs.ImmMantissa();
+		if (am >= INT32_MIN && am <= INT32_MAX && bm >= INT32_MIN && bm <= INT32_MAX) {
+			const int64_t r = am * bm;
+			const int e = r != 0 ? ImmExp() + rhs.ImmExp() : 0;
+			if (CanBeImmediate(r, e)) {
+				StoreImmediate(r, e);
+				return *this;
+			}
+		}
+	}
+
 	BigImpl a, b;
 	LoadBig(a);
 	rhs.LoadBig(b);
@@ -1006,7 +1100,7 @@ ibNumber& ibNumber::operator/=(const ibNumber& rhs)
 	// round-half-away-from-zero Round() applies. Truncating instead reported 2/3 as 0.666…6, which is
 	// not the nearest number of that length and biases every proportion downwards.
 	const bool resNeg = (a.negative != b.negative);
-	std::vector<uint32_t> quotient, remainder;
+	BigImpl::Limbs quotient, remainder;
 	BigImpl::DivModMag(a.limbs, b.limbs, quotient, remainder);
 	if (!BigImpl::IsZeroMag(remainder)) {
 		BigImpl::MulMagSmall(remainder, 2u);   // the remainder is not needed past this comparison
@@ -1087,10 +1181,10 @@ int64_t ibNumber::ToInt64() const
 		b.exp = 0;
 	} else if (b.exp < 0) {
 		// Floor towards zero by integer-dividing magnitude by 10^|exp|.
-		std::vector<uint32_t> div = { 1u };
+		BigImpl::Limbs div = { 1u };
 		BigImpl divisor; divisor.limbs = div;
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		if (b.IsZero()) b.negative = false;
@@ -1112,7 +1206,7 @@ int ibNumber::ToIntBig() const
 	if (b.exp < 0) {
 		BigImpl divisor; divisor.limbs.push_back(1u);
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		if (b.IsZero()) b.negative = false;
@@ -1160,7 +1254,7 @@ unsigned int ibNumber::ToUIntBig() const
 	if (b.exp < 0) {
 		BigImpl divisor; divisor.limbs.push_back(1u);
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		if (b.IsZero()) b.negative = false;
@@ -1188,7 +1282,7 @@ int ibNumber::ToSigned64(int64_t& out) const
 	if (b.exp < 0) {
 		BigImpl divisor; divisor.limbs.push_back(1u);
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		if (b.IsZero()) b.negative = false;
@@ -1219,13 +1313,13 @@ ibNumber ibNumber::Round() const
 
 	BigImpl divisor; divisor.limbs.push_back(1u);
 	divisor.MulMagPow10(-b.exp);
-	std::vector<uint32_t> q, r;
+	BigImpl::Limbs q, r;
 	BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 
 	// half-away-from-zero: if 2*r >= divisor, bump quotient by 1
-	std::vector<uint32_t> r2 = BigImpl::AddMag(r, r);
+	BigImpl::Limbs r2 = BigImpl::AddMag(r, r);
 	if (BigImpl::CmpMag(r2, divisor.limbs) >= 0) {
-		std::vector<uint32_t> one; one.push_back(1u);
+		BigImpl::Limbs one; one.push_back(1u);
 		q = BigImpl::AddMag(q, one);
 	}
 
@@ -1245,7 +1339,7 @@ ibNumber ibNumber::Trunc() const
 	if (b.exp < 0) {
 		BigImpl divisor; divisor.limbs.push_back(1u);
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		if (b.IsZero()) b.negative = false;
@@ -1296,12 +1390,12 @@ ibNumber ibNumber::Round(int n) const
 	const int32_t toRemove = -n - b.exp; // > 0
 	BigImpl divisor; divisor.limbs.push_back(1u);
 	divisor.MulMagPow10(toRemove);
-	std::vector<uint32_t> q, r;
+	BigImpl::Limbs q, r;
 	BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 
-	std::vector<uint32_t> r2 = BigImpl::AddMag(r, r);
+	BigImpl::Limbs r2 = BigImpl::AddMag(r, r);
 	if (BigImpl::CmpMag(r2, divisor.limbs) >= 0) {
-		std::vector<uint32_t> one; one.push_back(1u);
+		BigImpl::Limbs one; one.push_back(1u);
 		q = BigImpl::AddMag(q, one);
 	}
 
@@ -1380,7 +1474,7 @@ int ibNumber::ToUnsigned64(uint64_t& out) const
 	if (b.exp < 0) {
 		BigImpl divisor; divisor.limbs.push_back(1u);
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		b.exp = 0;
@@ -1628,12 +1722,16 @@ ibNumber ibNumber::Exp() const
 
 ibNumber& ibNumber::operator%=(const ibNumber& rhs)
 {
-	// Two immediate integers: one int64 remainder, the dividend's sign — what the long division below leaves, with
-	// no BigImpl on the heap. A zero divisor goes below, as before.
+	// Two immediate numbers brought to one exponent (integers have one, 0): one int64 remainder, the dividend's sign —
+	// what the long division below leaves. A zero divisor goes below, as before.
 	int64_t am, bm;
-	if (TryImmInts(rhs, am, bm) && bm != 0) {
-		StoreImmediate(am % bm, 0);
-		return *this;
+	int32_t e;
+	if (TryImmAligned(rhs, am, bm, e) && bm != 0) {
+		const int64_t r = am % bm;
+		if (r == 0 || CanBeImmediate(r, e)) {
+			StoreImmediate(r, r != 0 ? e : 0);
+			return *this;
+		}
 	}
 
 	BigImpl a, b;
@@ -1641,7 +1739,7 @@ ibNumber& ibNumber::operator%=(const ibNumber& rhs)
 	rhs.LoadBig(b);
 	AlignExp(a, b);
 
-	std::vector<uint32_t> q, r;
+	BigImpl::Limbs q, r;
 	BigImpl::DivModMag(a.limbs, b.limbs, q, r);
 	a.limbs = std::move(r);
 	if (a.IsZero()) a.negative = false;
@@ -1669,7 +1767,7 @@ double ibNumber::ToDouble() const
 	BigImpl b;
 	LoadBig(b);
 
-	std::vector<uint32_t> mag = b.limbs;
+	BigImpl::Limbs mag = b.limbs;
 	int32_t expAdj = b.exp;
 	while (mag.size() > 2) {
 		BigImpl::DivMagSmall(mag, 1000000000u);
@@ -1791,7 +1889,7 @@ void ibNumber::AppendText(Text& out) const
 	ibChar* end = buf.data() + cap;
 	ibChar* p   = end;
 
-	std::vector<uint32_t> tmp = b.limbs;
+	BigImpl::Limbs tmp = b.limbs;
 	while (!BigImpl::IsZeroMag(tmp)) {
 		uint32_t rem = BigImpl::DivMagSmall(tmp, 1000000000u);
 		// 9 digits LSB-first, walking backwards.
@@ -1941,7 +2039,7 @@ void ibNumber::ToString(const Format& fmt, ibString& out) const
 	if (b.IsZero()) {
 		*--p = ibT('0');
 	} else {
-		std::vector<uint32_t> tmp = b.limbs;
+		BigImpl::Limbs tmp = b.limbs;
 		while (!BigImpl::IsZeroMag(tmp)) {
 			uint32_t rem = BigImpl::DivMagSmall(tmp, 1000000000u);
 			for (int i = 0; i < 9; ++i) {
@@ -2263,7 +2361,7 @@ void ibNumber::To128Bytes(uint8_t out[16]) const
 	} else if (b.exp < 0) {
 		BigImpl divisor; divisor.limbs.push_back(1u);
 		divisor.MulMagPow10(-b.exp);
-		std::vector<uint32_t> q, r;
+		BigImpl::Limbs q, r;
 		BigImpl::DivModMag(b.limbs, divisor.limbs, q, r);
 		b.limbs = std::move(q);
 		if (b.IsZero()) b.negative = false;

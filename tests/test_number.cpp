@@ -459,6 +459,41 @@ TEST(NumberArith, Modulo) {
     EXPECT_EQ(ibNumber(-10) % ibNumber(3), ibNumber(-1));
 }
 
+TEST(NumberArith, TheImmediateRoadAnswersAsTheGeneralOne) {
+    // A product and a remainder of two short numbers are one 64-bit operation, whatever their decimal places; the same
+    // operand written with zeros enough to live on the heap takes the limbs. Both give one number in one spelling - of a
+    // product, the zeros the two were written with aside.
+    const wxChar* const cases[][2] = {
+        { wxT("12.34"), wxT("1.5") },     { wxT("-12.34"), wxT("0.07") },   { wxT("0.5"), wxT("0.2") },
+        { wxT("2147483647"), wxT("0.01") }, { wxT("-0.0001"), wxT("-7") },  { wxT("99999.99"), wxT("99999.99") },
+        { wxT("1234567.89"), wxT("100000") }, { wxT("5"), wxT("0.3") },     { wxT("-5.55"), wxT("1.1") },
+        { wxT("70368744177663"), wxT("70368744177663") },
+    };
+    const ibString zeros = wxT("000000000000000000000000");
+    for (const auto& c : cases) {
+        const ibString written(c[0]);
+        const ibNumber a(written), b{ ibString(c[1]) };
+        const ibNumber aOnTheHeap(written.Contains(wxT(".")) ? written + zeros : written + wxT(".") + zeros);
+        ASSERT_EQ(a, aOnTheHeap);
+        EXPECT_EQ(a * b, aOnTheHeap * b) << c[0] << " * " << c[1];
+        EXPECT_EQ(a % b, aOnTheHeap % b) << c[0] << " % " << c[1];
+    }
+}
+
+TEST(NumberArith, LimbsPastTheirPlaceInTheNumber) {
+    // Eight limbs stand in the number, 256 bits; what a product or a sum needs past them goes to the heap and comes back.
+    ibNumber two(2), power(1);
+    for (int i = 0; i < 1000; ++i)
+        power *= two;                                       // 2^1000: 32 limbs
+    const ibNumber square = power * power, sum = square + ibNumber(1);
+    EXPECT_EQ(square / power, power);
+    EXPECT_EQ(sum % power, ibNumber(1));
+    EXPECT_EQ(sum - ibNumber(1), square);
+    for (int i = 0; i < 1000; ++i)
+        power /= two;
+    EXPECT_EQ(power, ibNumber(1));
+}
+
 TEST(NumberArith, PreIncrement) {
     ibNumber a(5);
     EXPECT_EQ(++a, ibNumber(6));

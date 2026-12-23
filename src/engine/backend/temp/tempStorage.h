@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <mutex>
+#include <set>
 #include <streambuf>
 #include <vector>
 
@@ -69,12 +70,16 @@ private:
 	ibTempStorage(const ibTempStorage&) = delete;
 	ibTempStorage& operator=(const ibTempStorage&) = delete;
 
+	// A session's every file, gone in one statement — its end, and the sweep of one that died without it.
+	void DeleteFilesOf(const ibString& session);
+
 	// Its own connection, as the lock manager has: a part must commit when it is written, whatever transaction
 	// the caller's session has open, and the cleanup runs on the registry's thread, where no session is.
 	mutable ibSingleConnectionHolder m_holder;
 	// The holder does not serialise the threads that ask it — this does (see ibLockManager::m_mtx). Recursive:
-	// SweepOrphans ends each orphan through OnSessionEnd.
+	// a part is written after its file's name is asked for (WritePart, GetName).
 	mutable std::recursive_mutex m_mtx;
+	std::set<ibString> m_owners;   // the sessions that made a file here — whose end has something to delete
 };
 
 // A FILE OF THE CURRENT SESSION'S TEMPORARY STORAGE, as wxFile is one on disk — what a document opens and saves by

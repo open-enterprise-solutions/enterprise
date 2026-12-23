@@ -125,6 +125,20 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 	for (const ibLockItem& item : items)
 		tables.push_back(item.namespaceName);
 
+	// ⭐ THE KEYS WRITTEN BEFORE ANYTHING IS HELD — their texts, hashes and field sets are the items' own, and made under
+	// m_mtx and the regions they were most of what every other writer of the base waited for (2026-12-23). Once, too: an
+	// asking that waits asks again by the same ones.
+	std::vector<ibString> keyHashes, keyDatas;
+	std::vector<std::uint64_t> fieldsOf;
+	keyHashes.reserve(items.size());
+	keyDatas.reserve(items.size());
+	fieldsOf.reserve(items.size());
+	for (const ibLockItem& item : items) {
+		keyDatas.push_back(item.KeyData());
+		keyHashes.push_back(ibLockKey::Hash(keyDatas.back()));
+		fieldsOf.push_back(ibLockKey::FieldsHash(keyDatas.back()));
+	}
+
 	// The owner's slot while it waits, and its wait forgotten however this ends.
 	int waiting = -1;
 	struct ibWaitEnds {
@@ -168,17 +182,12 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 					// EVERY KEY ASKED FIRST, the rows written after: a key another owner holds refuses the batch before it
 					// changed anything, and the process keeps its copy of the regions as it was. Only the rows a key may
 					// meet are read (EachOfKey), not every row of its table.
-					std::vector<ibString> keyHashes, keyDatas;
-					std::vector<std::uint64_t> fieldsOf;
 					std::vector<std::optional<ibLockFile::ibRow>> owns(items.size());
 					for (std::size_t n = 0; n < items.size(); ++n) {
 						const ibLockItem& item = items[n];
-						keyHashes.push_back(item.KeyHash());
-						keyDatas.push_back(item.KeyData());
-						fieldsOf.push_back(ibLockKey::FieldsHash(keyDatas.back()));
-						const ibString& keyHash = keyHashes.back();
-						const ibString& keyData = keyDatas.back();
-						const std::uint64_t fields = fieldsOf.back();
+						const ibString& keyHash = keyHashes[n];
+						const ibString& keyData = keyDatas[n];
+						const std::uint64_t fields = fieldsOf[n];
 						batch.EachOfKey(item.namespaceName, fields, keyData, [&](const ibLockFile::ibRow& row) {
 							// The owner's own row of the SAME key is re-entry; its other keys never stand in its way.
 							if (row.m_owner == ownerGuid) {
@@ -189,7 +198,7 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 							// Keys of the same fields — every write of one table — meet only as one text: two integers and
 							// a compare that parts at the first value, where Overlap read both texts.
 							if ((row.m_mode == ibLockMode::Exclusive || item.lockMode == ibLockMode::Exclusive)
-							    && (row.m_fieldsHash == fields ? row.m_keyData.CmpNoCase(keyData) == 0
+							    && (row.m_fieldsHash == fields ? row.m_keyData.IsSameAs(keyData, false)
 							                                   : ibLockKey::Overlap(keyData, row.m_keyData))) {
 								const ibLockFile::ibOwner holder = file->ReadSlot(row.m_slot);
 								throw HeldConflict{ item.objectName.IsEmpty() ? item.namespaceName : item.objectName,
@@ -383,11 +392,21 @@ void ibLockManager::OnSessionEnd(const ibGuid& sessionGuid)
 
 	if (!sessionGuid.isValid())
 		return;
+	// ⭐ A SESSION THAT HOLDS NOTHING HAS NOTHING TO DROP, and what this process holds is known here. The file was read whole
+	// for every session that ended — every region's rows copied, under m_mtx and each region's byte — and a web request
+	// is a session: beside four postings holding tens of thousands of keys a reader waited up to ten seconds for its own
+	// end, and the writers waited for it (journal and sampler, 2026-12-23).
+	const ibString owner = sessionGuid.str();
+	if (!m_owners.contains(owner)) {
+		m_ended.insert(owner);
+		return;
+	}
 	try {
 		File().ChangeEach([&sessionGuid](std::vector<ibLockFile::ibRow>& rows) {
 			return std::erase_if(rows, [&sessionGuid](const ibLockFile::ibRow& row) { return row.m_owner == sessionGuid; }) > 0;
 		});
-		ForgetOwner(sessionGuid.str());
+		ForgetOwner(owner);
+		m_ended.insert(owner);
 		++m_releaseCount;
 		m_releaseWake.notify_all();
 	}
@@ -402,18 +421,26 @@ void ibLockManager::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 {
 	std::lock_guard<std::recursive_mutex> serialised(m_mtx);
 
-	// ⭐ ONLY WHEN SOMEBODY LEFT THE LIST. A row whose owner is not live appears only when a session leaves it: a session
+	// ⭐ ONLY WHEN SOMEBODY LEFT THE LIST, and was not seen off by this process (m_ended): on a base a service is called on
+	// somebody leaves it every tick. A row whose owner is not live appears only when a session leaves it: a session
 	// is registered before it can take a lock (lockManager.h), it drops its rows as it ends (OnSessionEnd — and one that
 	// could not makes the next pass look), and the rows of a process that died go by its slot's byte as they are read
 	// (lockFile.h). The list the last pass swept by finds nothing new — and the pass reads every region
 	// of the file, under the region's byte: a year of postings in one transaction held 168 MB of keys, read every three
 	// seconds by every process of the base, longer than the three seconds, while the writer's Acquire waited for each
 	// region the pass held (sampler, 2026-12-17: 96% of the studio). A pass refused is not counted: the next tick tries again.
-	if (m_sweptLive && m_sweptLive->size() == liveSessionGuids.size()
-		&& std::all_of(liveSessionGuids.begin(), liveSessionGuids.end(), [this](const ibGuid& guid) {
-			return std::find(m_sweptLive->begin(), m_sweptLive->end(), guid) != m_sweptLive->end();
-		}))
+	const auto isLive = [&liveSessionGuids](const ibGuid& guid) {
+		return std::find(liveSessionGuids.begin(), liveSessionGuids.end(), guid) != liveSessionGuids.end();
+	};
+	const bool nobodyNew = m_sweptLive && std::all_of(m_sweptLive->begin(), m_sweptLive->end(),
+		[this, &isLive](const ibGuid& guid) { return isLive(guid) || m_ended.contains(guid.str()); });
+	std::erase_if(m_ended, [&liveSessionGuids](const ibString& ended) {   // kept while the list still names it
+		return std::none_of(liveSessionGuids.begin(), liveSessionGuids.end(), [&ended](const ibGuid& guid) { return guid.str() == ended; });
+	});
+	if (nobodyNew) {
+		m_sweptLive = liveSessionGuids;
 		return;
+	}
 
 	// ⭐ A ROW'S OWNER IS COMPARED AS THE GUID IT IS: the live sessions are a handful, the rows are every key a
 	// transaction holds — a year of postings in one run holds hundreds of thousands. Made into its text row by row, the
@@ -421,9 +448,9 @@ void ibLockManager::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 	// 2026-12-17). Only an orphan is named, once, for ForgetOwner.
 	std::vector<ibGuid> orphans;
 	try {
-		File().ChangeEach([&liveSessionGuids, &orphans](std::vector<ibLockFile::ibRow>& rows) {
-			return std::erase_if(rows, [&liveSessionGuids, &orphans](const ibLockFile::ibRow& row) {
-				if (std::find(liveSessionGuids.begin(), liveSessionGuids.end(), row.m_owner) != liveSessionGuids.end())
+		File().ChangeEach([&isLive, &orphans](std::vector<ibLockFile::ibRow>& rows) {
+			return std::erase_if(rows, [&isLive, &orphans](const ibLockFile::ibRow& row) {
+				if (isLive(row.m_owner))
 					return false;
 				if (std::find(orphans.begin(), orphans.end(), row.m_owner) == orphans.end())
 					orphans.push_back(row.m_owner);
