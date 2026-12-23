@@ -203,6 +203,8 @@ export class Control extends HTMLElement {
 		this.style.minHeight = minimum.height > 0 ? `max(${minimum.height}px, var(--oes-min-height, 0px))` : '';
 		this.lookTarget.style.maxWidth = maximum.width > 0 ? `${maximum.width}px` : '';
 		this.style.maxHeight = maximum.height > 0 ? `${maximum.height}px` : '';
+		// …and what holds others keeps them under it (form.css): pages, a table (#915).
+		this.toggleAttribute('capped', maximum.height > 0);
 	}
 }
 

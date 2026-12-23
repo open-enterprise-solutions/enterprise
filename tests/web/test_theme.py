@@ -3,6 +3,7 @@ starts; chosen anew from Tools → Theme..., which asks the server nothing (it k
 import unittest
 
 from harness import PageTest, tab, table
+from test_button import AUTO, button
 
 STYLE = 20
 SYSTEM, LIGHT, DARK = 0, 1, 2
@@ -182,6 +183,24 @@ class ACellsOwnColour(PageTest):
     def test_is_carried_into_the_dark(self):
         # The yellow fill a dark olive under the theme's light ink, the red ink a light red.
         self.assertEqual(self.paint(DARK), ['rgb(37, 37, 0)', None, 'rgb(255, 160, 145)', None])
+
+
+class AFormsButton(PageTest):
+    """A form's button is a dialog's: the panel's ground in a frame, in either theme. The component's own face was black in
+    the light one and white in the dark one (#920)."""
+    def face(self, theme):
+        page = self.start({'tabs': [{**tab('Form'), 'controls': [button(71, 'Show stock', AUTO)]}]}, before=kept(theme))
+        page.locator('oes-button wa-button').wait_for()
+        return page.locator('oes-button wa-button').evaluate("""(button) => { const base = button.shadowRoot.querySelector('[part~=base]');
+            const probe = document.body.appendChild(document.createElement('i')); probe.style.background = 'var(--oes-panel-bg)';
+            const panel = getComputedStyle(probe).backgroundColor; probe.remove();
+            const drawn = getComputedStyle(base); return [drawn.backgroundColor === panel, drawn.borderTopWidth]; }""")
+
+    def test_is_the_panels_ground_in_a_frame(self):
+        self.assertEqual(self.face(LIGHT), [True, '1px'])
+
+    def test_is_the_panels_ground_in_the_dark(self):
+        self.assertEqual(self.face(DARK), [True, '1px'])
 
 
 if __name__ == '__main__':

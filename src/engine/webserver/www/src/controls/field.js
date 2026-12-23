@@ -3,7 +3,7 @@
 // child's (FieldViewProvider), made for the view the node names. A new View is a new field: update answers false, and the
 // form draws it anew — what was being typed goes with the old one, uncommitted.
 
-import { Control, EventKind, FieldView, colour, defineControl, textWidth } from './control.js';
+import { Control, EventKind, FieldView, colour, defineControl, readSize, textWidth } from './control.js';
 import { InputMask } from './inputMask.js';
 import { TextEditor } from './textEditor.js';
 
@@ -159,9 +159,10 @@ class FieldViewInput extends FieldViewProvider {
 	update(node) {
 		const state = this.control.state(node);
 		// Typed into where it may be written and its text edit mode is on; off, its value is still picked and cleared — the
-		// buttons stay (the thin client's).
+		// buttons stay (the thin client's). Where it may not be written they are drawn out of reach.
 		this.input.toggleAttribute('readonly', state.ReadOnly === true || node.TexteditMode === false);
 		this.editor.showButtons(node);
+		this.editor.enableButtons(state.ReadOnly !== true);
 		this.editor.setMask(InputMask.parse(state.Mask ?? ''));
 
 		this.text = state.Text ?? '';
@@ -242,8 +243,17 @@ class FieldViewLabel extends FieldViewProvider {
 	/** @param {ProtocolNode} node */
 	update(node) {
 		const state = this.control.state(node);
-		this.text.textContent = state.Text ?? state.Caption ?? node.Title ?? '';
+		const text = state.Text ?? state.Caption ?? node.Title ?? '';
+		this.text.textContent = text;
 		this.text.classList.toggle('link', state.Link === true);
+		// Given a width it may not pass and no height above a line, it is cut there, as the thin client's: wrapped, the
+		// width became a height, and the row grew with it (#913). The whole text is its tooltip, unless the field has one.
+		const cut = readSize(node.MaximumSize).width > 0 && readSize(node.MinimumSize).height <= 0;
+		this.text.classList.toggle('cut', cut);
+		if (cut && !(state.Tooltip ?? node.Tooltip))
+			this.text.title = text;
+		else
+			this.text.removeAttribute('title');
 	}
 }
 

@@ -123,6 +123,30 @@ class Field(PageTest):
         drawn, line = self.at(FIELD, 'wa-input').evaluate(size)
         self.assertAlmostEqual(drawn, 24, delta=0.5)
 
+    def test_a_field_not_to_be_written_offers_only_to_open(self):
+        # Select and Clear change the value: out of reach, as the desktop's; Open only looks (#914).
+        buttons = {'ButtonSelect': True, 'ButtonOpen': True, 'ButtonClear': True}
+        self.start({'tabs': [field_tab({**field(INPUT, 81, Text='Acme', ReadOnly=True), **buttons},
+                                       {**field(INPUT, 82, Text='Acme'), **buttons, 'TexteditMode': False})]})
+        disabled = '(all) => all.map((one) => one.disabled)'
+        self.at(81, '.side-button').first.wait_for()
+        self.assertEqual(self.at(81, '.side-button').evaluate_all(disabled), [True, False, True])
+        self.assertEqual(self.at(82, '.side-button').evaluate_all(disabled), [False, False, False],
+                         'its text not typed, its value still picked')
+
+    def test_a_label_no_wider_than_its_author_let_it_is_cut(self):
+        text = 'Retail, USD, no VAT'
+        self.start({'tabs': [field_tab({**field(LABEL, 81, Text=text), 'MaximumSize': '56,-1'},
+                                       {**field(LABEL, 82, Text=text)},
+                                       {**field(LABEL, 83, Text=text), 'MaximumSize': '56,-1', 'MinimumSize': '-1,60'})]})
+        self.at(83, '.text').wait_for()
+        height = '(text) => text.getBoundingClientRect().height'
+        line = self.at(82, '.text').evaluate(height)
+        self.assertAlmostEqual(self.at(81, '.text').evaluate(height), line, delta=1, msg='one line of it')
+        self.assertLessEqual(self.at(81, '.text').evaluate('(text) => text.getBoundingClientRect().width'), 57)
+        self.assertEqual(self.at(81, '.text').get_attribute('title'), text, 'the whole of it under the mouse')
+        self.assertGreater(self.at(83, '.text').evaluate(height), line * 1.5, 'given a height, it wraps')
+
     def test_a_width_given_is_the_field_s_its_caption_added_on(self):
         # Two fields side by side with long captions in a form too narrow for them: squeezed, each keeps the width its
         # author gave it - the caption stands beside and does not take it (ibControl::GetMinSize).

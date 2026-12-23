@@ -835,20 +835,21 @@ wa-dialog.answered-only::part(close-button) {
 	display: none;
 }
 
-/* A dialog's buttons as the thin client's theme draws them (docs/private/ui-palette.md, «the buttons went white»): the
-   default one in the terracotta, its caption white; the others white, framed in the border, the powder under the
-   mouse. Find's too: a window of its own, not a wa-dialog. */
-:is(wa-dialog, .find-dialog) wa-button::part(base) {
+/* A button as the thin client's theme draws it (docs/private/ui-palette.md, «the buttons went white»), a dialog's and a
+   form's alike: the default one in the terracotta, its caption white; the others white, framed in the border, the powder
+   under the mouse. Find's too: a window of its own, not a wa-dialog. A form's hyperlink has no face (form.css). Left to
+   the component's own, a form's was black in the light theme and white in the dark one (#920). */
+:is(wa-dialog, .find-dialog, oes-button:not(.hyperlink)) wa-button::part(base) {
 	background: var(--oes-panel-bg);
 	color: var(--oes-text);
 	border: 1px solid var(--oes-border);
 }
 
-:is(wa-dialog, .find-dialog) wa-button::part(base):hover {
+:is(wa-dialog, .find-dialog, oes-button:not(.hyperlink)) wa-button::part(base):hover {
 	background: var(--oes-button-hover-bg);
 }
 
-:is(wa-dialog, .find-dialog) wa-button[variant="brand"]::part(base) {
+:is(wa-dialog, .find-dialog, oes-button:not(.hyperlink)) wa-button[variant="brand"]::part(base) {
 	background: var(--oes-default-button-bg);
 	color: var(--oes-default-button-text);
 	border-color: var(--oes-default-button-bg);

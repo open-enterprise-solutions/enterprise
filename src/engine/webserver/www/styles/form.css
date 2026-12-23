@@ -350,8 +350,12 @@ oes-table .side-button {
 	font: inherit;
 }
 
-oes-field .side-button:hover,
-oes-table .side-button:hover {
+oes-field .side-button:disabled {
+	cursor: default;
+}
+
+oes-field .side-button:enabled:hover,
+oes-table .side-button:enabled:hover {
 	color: var(--oes-accent);
 	background: color-mix(in srgb, var(--oes-muted) 15%, transparent);
 }
@@ -424,6 +428,13 @@ oes-field wa-slider.vertical {
 oes-static[view="text"],
 oes-field .text {
 	white-space: pre-line;
+}
+
+/* …one no wider than its author let it be: each of its own lines cut at that width (field.js). */
+oes-field .text.cut {
+	white-space: pre;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 oes-field .text.link {
@@ -526,6 +537,24 @@ oes-pages.no-tabs wa-tab-panel {
 	--padding: 0;
 }
 
+/* Pages no taller than their author let them be: the tabs stay, the page scrolls under them. Kept to its natural height,
+   it was drawn over what stands below. */
+oes-pages[capped],
+oes-pages[capped] wa-tab-group {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+oes-pages[capped] wa-tab-group::part(base) {
+	min-height: 0;
+}
+
+oes-pages[capped] wa-tab-group::part(body) {
+	min-height: 0;
+	overflow: auto;
+}
+
 /* A table: its command bar over the grid, the grid taking the rest of its height. Its height is the form's to give, not
    its rows' (size containment): a thousand rows scroll inside it, as the thin client's do, rather than push the form. */
 oes-table {
@@ -539,6 +568,16 @@ oes-table .grid-frame {
 	position: relative;
 	flex: 1 1 auto;
 	min-height: 11rem;
+}
+
+/* …and no taller than its author let it be, a height below the one above among them: fewer rows are seen. */
+oes-table[capped] {
+	height: 15rem;
+	min-height: 0;
+}
+
+oes-table[capped] .grid-frame {
+	min-height: 0;
 }
 
 /* Laid in its frame, not flowing in it: what the grid holds never makes the frame taller. */

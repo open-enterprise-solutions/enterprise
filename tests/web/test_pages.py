@@ -48,6 +48,23 @@ class Pages(PageTest):
         self.change('pages[1].State.Visible = true')
         self.assertEqual(self.order(), ['Main', 'Goods', 'Notes'])
 
+    def test_what_a_height_caps_scrolls_inside_it(self):
+        # Kept to its natural height, a page was drawn over what stands below it; a table's own floor stood over the cap (#915).
+        pages = {'NodeType': 'Pages', 'ControlId': 900, 'MaximumSize': '-1,150', 'State': {'ActivePage': 901},
+                 'NodeChildren': [page_of(901, 'Main', *[field(610 + n, f'Field {n}') for n in range(8)])]}
+        page = self.start({'tabs': [{'title': 'Document', 'controls': [pages, field(700, 'Under')],
+                                     'table': table(node={'MaximumSize': '-1,120'})}]})
+        page.locator('oes-field[data-control="700"] wa-input').wait_for()
+        page.wait_for_timeout(200)
+        box = '(one) => { const at = one.getBoundingClientRect(); return [at.top, at.bottom, at.height]; }'
+        _, bottom, height = page.locator('oes-pages').evaluate(box)
+        self.assertAlmostEqual(height, 150, delta=1)
+        self.assertGreaterEqual(page.locator('oes-field[data-control="700"]').evaluate(box)[0], bottom)
+        body = page.locator('oes-pages wa-tab-group').evaluate("""(group) => { const body = group.shadowRoot.querySelector('[part~=body]');
+            return [body.clientHeight, body.scrollHeight]; }""")
+        self.assertGreater(body[1], body[0], 'the page scrolls under its tabs')
+        self.assertAlmostEqual(page.locator('oes-table').evaluate(box)[2], 120, delta=1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -25,7 +25,7 @@ export class TextEditor {
 		this.multiline = multiline;
 		/** @type {(kind: number) => void} a button pressed: the event its owner sends */
 		this.onButton = () => {};
-		/** @type {{[kind: string]: HTMLElement}} */
+		/** @type {{[kind: string]: HTMLButtonElement}} */
 		this.buttons = {
 			ButtonSelect: this.sideButton(Picture.SelectButton, 'Select', EventKind.Select),
 			ButtonOpen: this.sideButton(Picture.OpenButton, 'Open', EventKind.Open),
@@ -84,6 +84,16 @@ export class TextEditor {
 	showButtons(node) {
 		for (const [saved, button] of Object.entries(this.buttons))
 			button.hidden = node[saved] !== true;
+	}
+
+	/**
+	 * Select and Clear out of reach where the value may not be written, as the thin client's (EnableSelectButton,
+	 * EnableClearButton); Open stays: it only looks (#914).
+	 * @param {boolean} enable
+	 */
+	enableButtons(enable) {
+		this.buttons.ButtonSelect.disabled = !enable;
+		this.buttons.ButtonClear.disabled = !enable;
 	}
 
 	/** The focus taken, the text selected, once the component is there to take them. */
