@@ -476,16 +476,13 @@ public:
 			// list over the text offered no field and said nothing while this answered `composer: true` (#731).
 			ibString untold;
 			if (cannot.IsEmpty()) {
-				const ibQuerySelectPtr single = package.m_links.empty() ? package.SingleSelect() : nullptr;
-				if (single) {
-					try {
-						const ibSourceMetaDataScope resolveAgainst(activeMetaData);
-						std::vector<ibQueryLowering::ibQueryOutputColumn> outputs;
-						ibQueryLowering::DescribeOutput(*single, std::map<ibString, ibValue>(), outputs);
-					}
-					catch (const ibCoreException& e) {
-						untold = e.GetErrorDescription();
-					}
+				try {
+					const ibSourceMetaDataScope resolveAgainst(activeMetaData);
+					std::vector<ibQueryLowering::ibQueryOutputColumn> outputs;
+					ibQueryLowering::DescribeOutput(package, std::map<ibString, ibValue>(), outputs);
+				}
+				catch (const ibCoreException& e) {
+					untold = e.GetErrorDescription();
 				}
 			}
 

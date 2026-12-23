@@ -288,10 +288,7 @@ void ibValueDynamicList::RebuildSource()
 		// The names resolve against the SOURCE's application, the same one the composer was just handed.
 		const ibSourceMetaDataScope scope(GetSourceMetaData());
 		try {
-			ibQueryParser parser;
-			const ibQuerySelectPtr ast = parser.Parse(text);
-			if (ast)
-				ibQueryLowering::DescribeOutput(*ast, {}, m_querySchema);
+			ibQueryLowering::DescribeOutput(ibQueryParser().ParsePackage(text), {}, m_querySchema);
 		}
 		catch (const ibCoreException&) {
 			// A QUERY THAT CANNOT BE DESCRIBED HAS NO COLUMNS — that is the whole of what this road

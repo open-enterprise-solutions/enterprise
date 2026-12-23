@@ -39,7 +39,7 @@
 // every pass — and walked by a second evaluator, two-valued, with no «in» and no «in hierarchy», so a NOT over
 // a line it could not read hid the row. The same setting filtered a table and a list differently (2026-09-30).
 
-std::vector<long> ibDataRamComposer::ComputeOrder() const
+std::vector<long> ibDataRamComposer::ComputeOrder(const std::vector<ibString>& headings) const
 {
 	if (m_storage == nullptr)
 		return {};
@@ -73,11 +73,19 @@ std::vector<long> ibDataRamComposer::ComputeOrder() const
 	// imperative `Sort()` wrote went there, so a RAM table with a sort setting ignored being sorted
 	// (2026-08-24). One store now: `Sort()` writes the reader's section, which is what this reads.
 	// Asked of the one door every reader of the sort asks (GetAvailableSortDesc) — a line switched off orders nothing.
-	for (const ibSortLineDescription& line : GetAvailableSortDesc().m_lines) {
+	const ibSortDescription sort = GetAvailableSortDesc();
+	const auto sortBy = [&](const ibString& path, bool ascending) {
 		ibModelId col; std::vector<ibString> tail;
-		if (line.m_path.IsEmpty() || !m_storage->SplitField(line.m_path, col, tail)) continue;
-		sorts.push_back({ col, std::move(tail), line.m_ascending });
+		if (!path.IsEmpty() && m_storage->SplitField(path, col, tail))
+			sorts.push_back({ col, std::move(tail), ascending });
+	};
+	for (const ibString& heading : headings) {
+		const auto named = std::find_if(sort.m_lines.begin(), sort.m_lines.end(),
+			[&heading](const ibSortLineDescription& line) { return line.m_path.IsSameAs(heading, false); });
+		sortBy(heading, named == sort.m_lines.end() || named->m_ascending);
 	}
+	for (const ibSortLineDescription& line : sort.m_lines)
+		sortBy(line.m_path, line.m_ascending);
 
 	// THE FILTER IN FORCE — the tree, read by the one engine (see the note above the function). The USER's filter
 	// replaces the declared one, exactly as the sort above does; the scope conditions are separate and AND with it,
@@ -388,7 +396,7 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 	}
 
 	// The rows, in the order in force — the SAME order the screen is showing, filter and sort included.
-	const std::vector<long> order = ComputeOrder();
+	const std::vector<long> order = ComputeOrder(groupPaths);
 
 	// One row's printed values, read once and used by whoever writes it — a heading or a record.
 	const auto valuesOf = [&](long index) {

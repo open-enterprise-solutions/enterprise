@@ -110,6 +110,9 @@ ibQuerySelectPtr WithUnreadLeftOut(const ibQuerySelect& sel, const ibQueryReadCo
 ibQueryReadColumns ReadColumnsOf(const ibQuerySelect* ast, const ibString& sourceName);
 // What the rewrite asks of the run — the values given, the application. `params` is read while the answer is used.
 ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params);
+// A SOURCE AS A STEP OF THE PLAN CALLS IT (ibQueryProfiler::AddPlanStep) — `SalaryDue.Balance AS B`: the table without its
+// kind, and the name the query gave it. A nested query is its name alone.
+ibString PlanNameOf(const ibQuerySource& source);
 
 // The name check's (queryNameCheck.cpp), asked by the translation and the package:
 void CollectColumns(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>& out);

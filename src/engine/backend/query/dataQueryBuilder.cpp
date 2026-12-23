@@ -464,10 +464,7 @@ ibDataQueryBuilder& ibDataQueryBuilder::OrderBy(const std::shared_ptr<const ibBa
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> order = ReferenceOrderPath(m_spec, col);
 	if (!order.empty()) {
 		const bool grouped = !m_spec.m_groupBy.empty() || !m_spec.m_aggregates.empty();
-		bool aKey = false;
-		for (size_t i = 0; i < m_spec.m_groupBy.size() && !aKey; ++i)
-			aKey = m_spec.m_groupBy[i] == col && m_spec.m_groupPaths[i].empty() && !m_spec.m_groupExprs[i];
-		if (!grouped || aKey) {
+		if (!grouped || IsGroupedBy(col)) {
 			if (order.size() == 1) {
 				if (grouped)
 					GroupBy(order.front());
@@ -559,16 +556,21 @@ ibDataQueryBuilder& ibDataQueryBuilder::OrderByOutput(const ibString& alias, boo
 // column collision in the row it hands back.
 ibDataQueryBuilder& ibDataQueryBuilder::GroupBy(const std::shared_ptr<const ibBackendQueryColumn>& col)
 {
-	for (size_t i = 0; i < m_spec.m_groupBy.size(); ++i)
-		if (m_spec.m_groupBy[i] == col && m_spec.m_groupPaths[i].empty() && !m_spec.m_groupExprs[i])
-			return *this;
-	if (col) {   // plain key — empty parallel path / no expression
+	if (col && !IsGroupedBy(col)) {   // plain key — empty parallel path / no expression
 		m_spec.m_groupBy.push_back(col);
 		m_spec.m_groupPaths.emplace_back();
 		m_spec.m_groupExprs.emplace_back();
 		m_spec.m_groupAliases.emplace_back();
 	}
 	return *this;
+}
+
+bool ibDataQueryBuilder::IsGroupedBy(const std::shared_ptr<const ibBackendQueryColumn>& col) const
+{
+	for (size_t i = 0; i < m_spec.m_groupBy.size(); ++i)
+		if (m_spec.m_groupBy[i] == col && m_spec.m_groupPaths[i].empty() && !m_spec.m_groupExprs[i])
+			return true;
+	return false;
 }
 
 ibDataQueryBuilder& ibDataQueryBuilder::GroupBy(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path)

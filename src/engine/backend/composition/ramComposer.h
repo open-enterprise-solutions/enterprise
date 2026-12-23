@@ -46,7 +46,9 @@ public:
 	// self-contained; PRINTING the same composition goes through Run below. slice-1: filter + sort, flat.
 	// The filter in force is read by the one engine (ibCompositionFilterHolds), straight off the setting — nothing
 	// is built and nothing registered, so it is const again (it built a query AST once, and that registered values).
-	std::vector<long> ComputeOrder() const;
+	// `headings` — the rungs the rows are shown under: they stand in their own order, each by its field, and the sort orders
+	// the rows inside them, as in a list read from a base (ibDataDBComposer::AppendSettingsClauses).
+	std::vector<long> ComputeOrder(const std::vector<ibString>& headings = {}) const;
 
 	// ⭐⭐ …AND THAT ORDER FOLDED BY THE LADDER — by the composer of a base (m_composer), as a list read from a base is: OUTSIDE
 	// the rows are in memory, INSIDE it is an ordinary read of an ordinary table. The rows as they stand in `order` go

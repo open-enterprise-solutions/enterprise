@@ -7,6 +7,7 @@
 #include "queryLoweringInternal.h"
 
 #include "backend/query/queryException.h"           // ibBackendQuerySyntaxException::Raise — the engine's door for the core's refusal
+#include "backend/query/queryProfiler.h"            // ibQueryProfiler::AddPlanStep — what was decided, for whoever measures
 #include "backend/query/queryTempStore.h"           // ibQueryTempDataStore — WHO keeps the temp tables and the locks alive
 #include "core/query/queryRender.h"                 // ibRenderQueryPackage — the package as the journal says it; ibQueryColumnFromPath
 #include "core/query/queryRewrite.h"                // ibQueryFlattenAnd — a link's condition, one conjunct at a time
@@ -18,25 +19,30 @@ using namespace ibLowering;
 
 namespace ibLowering {
 
-// Drain a finished selection into a snapshot, one snapshot column per OUTPUT column.
+// A SNAPSHOT BEFORE ITS ROWS, one column per OUTPUT column — all a description needs of a statement (DescribeOutput).
 //
 // The ids are minted here, sequentially, rather than borrowed from the source columns: a
 // projection may name the same source column twice (under two aliases), and an id that is not
 // unique would make the second one overwrite the first. The NAME is what later statements
 // select by, so it is the name that must survive — not the provenance of the id.
+static ibQueryRamTable EmptySnapshot(const std::vector<ibQueryOutputColumn>& schema)
+{
+	ibQueryRamTable table;
+	for (size_t i = 0; i < schema.size(); ++i)
+		// …with whether what it was made from may be shown, which the table keeps: its rows outlive the select.
+		table.AddColumn(static_cast<ibQueryId>(i + 1), schema[i].m_name, schema[i].GetTypeDesc(), ibString(), schema[i].m_available);
+	return table;
+}
+
+// …and a finished selection drained into one.
 ibQueryRamTable DrainIntoSnapshot(ibDataQueryResult& result,
                                   const std::vector<ibQueryOutputColumn>& schema)
 {
-	ibQueryRamTable table;
+	ibQueryRamTable table = EmptySnapshot(schema);
 	std::vector<ibQueryId> ids;
 	ids.reserve(schema.size());
-
-	for (size_t i = 0; i < schema.size(); ++i) {
-		const ibQueryId id = static_cast<ibQueryId>(i + 1);
-		ids.push_back(id);
-		// …with whether what it was made from may be shown, which the table keeps: its rows outlive the select.
-		table.AddColumn(id, schema[i].m_name, schema[i].GetTypeDesc(), ibString(), schema[i].m_available);
-	}
+	for (size_t i = 0; i < schema.size(); ++i)
+		ids.push_back(static_cast<ibQueryId>(i + 1));
 
 	while (result.Next()) {
 		const long row = table.AppendRow();
@@ -69,7 +75,19 @@ ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params)
 		catch (const ibCoreException&) { return false; }
 		return true;
 	};
+	if (ibQueryProfiler::IsRunning())
+		asks.m_tell = &ibQueryProfiler::AddPlanStep;
 	return asks;
+}
+
+ibString PlanNameOf(const ibQuerySource& source)
+{
+	ibString name;
+	for (size_t i = source.m_name.size() > 1 ? 1 : 0; i < source.m_name.size(); ++i)
+		name << (name.IsEmpty() ? ibT("") : ibT(".")) << source.m_name[i];
+	if (name.IsEmpty())
+		return source.m_alias;
+	return source.m_alias.IsEmpty() ? name : name + ibT(" AS ") + source.m_alias;
 }
 
 } // namespace ibLowering
@@ -251,6 +269,7 @@ void MakeOwnResult(ibQueryPackage& package, const ibSharedResult& shared)
 	shared.m_source->m_name  = { name };
 	package.m_statements.insert(package.m_statements.begin() + static_cast<std::ptrdiff_t>(shared.m_maker) + 1, std::move(own));
 	ibJournalInfo(ibT("query.road"), ibT("'%s' is read by others too: made once more as '%s' for the reader's filter"), was, name);
+	ibQueryProfiler::AddPlanStep(ibString::Format(_("'%s' is made once more as '%s', for the filter alone"), was, name));
 }
 
 // ⭐⭐ A READER'S FILTER, PUT WHERE ITS FIELDS COME FROM (Max, 2026-12-22: "it puts naive conditions at the very top, and the
@@ -317,6 +336,7 @@ void PlaceFilter(ibQueryPackage& package)
 			slot = slot ? ibQueryFoldAnd({ slot, said }) : said;
 			ibJournalInfo(ibT("query.road"), ibT("a reader's filter goes into the condition of '%s': %s"),
 				ibQuerySourceName(*fields[0][t].m_table), ibRenderQueryExpr(*said));
+			ibQueryProfiler::AddPlanStep(ibString::Format(_("The filter by %s goes into %s"), ibQueryFieldsOf({ term }, reader), PlanNameOf(*fields[0][t].m_table)));
 		}
 	}
 	reader.m_where = ibQueryFoldAnd(kept);
@@ -506,6 +526,33 @@ void ibQueryLowering::PreparePackage(const ibQueryPackage& package,
 			sources[made->first] = made->second;
 
 		ibJournalInfo(ibT("query"), ibT("prepared '%s': %ld rows"), ast.m_intoTemp, rows);
+	}
+}
+
+void ibQueryLowering::DescribeOutput(const ibQueryPackage& package, const std::map<ibString, ibValue>& params,
+	std::vector<ibQueryOutputColumn>& outSchema)
+{
+	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
+	outSchema.clear();
+	ibQueryTempDataStore made;
+	ibTempSourceScope    tempScope(made.Sources());
+	std::map<ibString, ibQuerySelectPtr> named;
+	ibNamedResultScope   namedScope(named);
+
+	for (const ibQueryAstStatement& statement : package.m_statements) {
+		outSchema.clear();
+		if (statement.IsDrop())
+			made.Drop(statement.m_dropTemp);
+		if (!statement.m_select)
+			continue;
+		const ibQuerySelect& ast = *statement.m_select;
+		DescribeOutput(ast, params, outSchema);
+		if (!ast.m_ontoName.IsEmpty())
+			named.emplace(ast.m_ontoName.Lower(), AsNamedResult(statement.m_select, params));
+		if (!ast.m_intoTemp.IsEmpty()) {
+			made.Put(ast.m_intoTemp, EmptySnapshot(outSchema), {}, ibSourceMetaDataScope::Get());
+			outSchema.clear();   // it answers with a number of rows
+		}
 	}
 }
 

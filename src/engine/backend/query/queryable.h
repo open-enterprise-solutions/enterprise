@@ -844,7 +844,7 @@ public:
 
 	// --- computed (RAM) queryables ---------------------------------------
 	// The main queryable (and the record families) is read by a physical DB scan.
-	// A COMPUTED virtual table — a register slice / balance / turnover — is a
+	// A COMPUTED virtual table — a calculation register's base, a turnover no surface keeps — is a
 	// SELF-CONTAINED relation: its own filters (period, dimensions) are baked into
 	// the instance's constructor, and it produces its rows in RAM. You construct
 	// one, hand it to From(), and L3 reads it like any source — it vends the
@@ -1215,9 +1215,10 @@ class ibComputedRegisterQueryable : public ibBackendQueryable
 public:
 	explicit ibComputedRegisterQueryable(const TReg* reg) : m_reg(reg) {}
 
-	// ⭐ WHICH ROAD — can THIS call be read off a surface the server keeps? No by default: a slice, a calculation
-	// register's reading are computed. A register whose readings keep one (the accumulation and the accounting
-	// totals) answers per call, and makes it pure there, so no reading of theirs inherits a silent no.
+	// ⭐ WHICH ROAD — can THIS call be read off the server, as a relation of the statement it stands in? No by default: a
+	// calculation register's reading is computed. A slice answers yes (the register's own table, cut by the moment), and
+	// a register that keeps totals (the accumulation and the accounting one) answers per call, and makes it pure there,
+	// so no reading of theirs inherits a silent no.
 	virtual bool CanReadOnServer() const { return false; }
 
 	// …and the provider that follows from it, written once for every register: the ordinary PHYSICAL one when the

@@ -1626,8 +1626,36 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 		if (!ascending)
 			text += ibT(" DESC");
 	};
-	for (const ibSortLineDescription& line : order.m_lines)
-		writeKey(line.m_path, line.m_ascending);
+	// ⭐ A LIST'S HEADINGS STAND IN AN ORDER OF THEIR OWN — each rung by its field, the way the sort says where it names it —
+	// and the rest of the sort orders the rows inside them; where no rows are read (a rung browsed) it orders nothing and
+	// is not said. A register's list is sorted by its period, so headed by employee it stood by the day each was first
+	// paid: a date the heading does not show, and an order no page of 42 can be cut from without folding every record -
+	// 4.8 s a page over 1.7 million (Max, 2026-12-23). A report's headings go on following its author's sort.
+	bool ordersRows = true;
+	if (ReadsEveryField()) {
+		std::vector<ibString> rungs;
+		bool records = false;
+		if (const ibGroupDescription reader = GetAvailableGroupDesc(); reader.IsOk()) {
+			for (const ibGroupLineDescription& line : reader.m_lines)
+				rungs.push_back(line.m_path);
+			records = true;
+		}
+		else
+			for (const GroupNode& level : output.m_rowGroups) {
+				records = records || level.m_kind == ibCompositionLevelKind::Details;
+				for (const ibGroupLineDescription& line : level.m_settings.m_group.m_lines)
+					rungs.push_back(line.m_path);
+			}
+		for (const ibString& rung : rungs) {
+			const auto named = std::find_if(order.m_lines.begin(), order.m_lines.end(),
+				[&rung](const ibSortLineDescription& line) { return line.m_path.IsSameAs(rung, false); });
+			writeKey(rung, named == order.m_lines.end() || named->m_ascending);
+			ordersRows = records;
+		}
+	}
+	if (ordersRows)
+		for (const ibSortLineDescription& line : order.m_lines)
+			writeKey(line.m_path, line.m_ascending);
 
 	// ⭐⭐ AND A LEVEL'S OWN SORT COMES HERE TOO — when its key is a FIELD.
 	//

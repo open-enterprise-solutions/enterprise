@@ -255,8 +255,10 @@ void ibValueDataComposition::RebuildSource()
 		// The names resolve against the SOURCE's application, the same one the composer was just handed.
 		const ibSourceMetaDataScope scope(GetSourceMetaData());
 		try {
-			ibQueryParser parser;
-			const ibQuerySelectPtr ast = parser.Parse(queryText);
+			// A PACKAGE, as the composer runs it and the settings window reads it: read here as one statement, a report over
+			// a temporary table was refused as it was composed — "unexpected text after the query" (Max, 2026-12-23).
+			const ibQueryPackage package = ibQueryParser().ParsePackage(queryText);
+			const ibQuerySelectPtr ast = package.m_statements.empty() ? nullptr : package.m_statements.back().m_select;
 			// 🛑 A COMPOSITION DOES NOT TAKE `TOTALS` (Max, 2026-08-19). Its totals ARE the
 			// resources, and its levels ARE the groupings in the settings — the composer renders
 			// the TOTALS clause itself from those two. A TOTALS written into the text would be the
@@ -274,8 +276,7 @@ void ibValueDataComposition::RebuildSource()
 			// is the constructor?"). So every parameter the composition knows about is handed over,
 			// with whatever it holds — an empty value included. Empty is an ANSWER: the shape of the
 			// result does not depend on it, and describing the shape is all this is for.
-			if (ast)
-				ibQueryLowering::DescribeOutput(*ast, ParameterValues(), m_querySchema);
+			ibQueryLowering::DescribeOutput(package, ParameterValues(), m_querySchema);
 		}
 		catch (const ibCoreException& error) {
 			// AT ONCE, AND IN THE ENGINE'S WORDS. A query that cannot be described is a query that

@@ -287,6 +287,56 @@ TEST_F(ComputedServerFix, In_RawColumnRendersNativeIn)
 	EXPECT_EQ(rows, 3);   // two North + one East, the South row filtered server-side
 }
 
+// ⭐ THE KEYS TWO JOINS NARROW ONE TABLE BY COUNT TOGETHER: a statement binds so many values and no more, and each list was
+// held to the limit by itself - two of three thousand, written six times by a register's reading, are past what Firebird
+// takes (2026-12-23, the review). One list narrows, the other join is answered by the rows; the answer is the same.
+TEST_F(ComputedServerFix, TheKeysOfTwoJoinsShareOneLimit)
+{
+	if (!ready) return;
+
+	db->RunQuery(wxT("CREATE TABLE t (k1 INTEGER, k2 INTEGER)"));
+	db->RunQuery(wxT("INSERT INTO t (k1, k2) VALUES (1, 1), (2, 2999), (3, 9000), (9000, 3)"));   // two rows meet both
+	const std::shared_ptr<const ibBackendColumnRawDB> k1 = ibBackendColumnRawDB::Number(wxT("k1"));
+	const std::shared_ptr<const ibBackendColumnRawDB> k2 = ibBackendColumnRawDB::Number(wxT("k2"));
+	const auto table = std::make_shared<PhysicalQ>(wxT("t"), 330);
+	table->AddCol(k1);
+	table->AddCol(k2);
+
+	const auto listed = [](const wxChar* name, ibQueryId source, ibQueryId column) {
+		const auto key = std::make_shared<TypedCol>(wxT("k"), column, ibTypeDescription(g_valueNumberCLSID));
+		const auto of = std::make_shared<ComputedQ>(name, source);
+		of->AddCol(key);
+		of->SetBuilder([column] {
+			ibQueryRamTable rows;
+			rows.AddColumn(column, wxT("k"), ibTypeDescription(g_valueNumberCLSID));
+			for (long i = 0; i < 3000; ++i)
+				rows.SetCell(rows.AppendRow(), column, ibValue(ibNumber(i)));
+			return rows;
+		});
+		return std::make_pair(of, key);
+	};
+	const auto [first, firstKey]   = listed(wxT("first"), 331, 41);
+	const auto [second, secondKey] = listed(wxT("second"), 332, 42);
+
+	ibDatabaseConnectionHolder* holder = ibConnectionPool::ThreadHolder();
+	ASSERT_NE(holder, nullptr);
+	int rows = 0;
+	const SentToDatabase sent = MeasureSent([&] {
+		ibDataQueryBuilder q(holder);
+		q.From(table).Join(first, k1, firstKey).Join(second, k2, secondKey);
+		q.Select(k1, wxT("k1"));
+		ibReadPageRequest page;
+		ibDataQueryResult res = q.Execute(page);
+		while (res.Next()) ++rows;
+	});
+	EXPECT_EQ(rows, 2);
+	size_t bound = 0;
+	for (const ibString& text : sent.m_texts)
+		bound = std::max(bound, static_cast<size_t>(std::count(text.begin(), text.end(), wxT('?'))));
+	EXPECT_GE(bound, 3000u) << "one list narrows the table";
+	EXPECT_LE(bound, 4096u + 16) << "…and the two are not both bound";
+}
+
 // ⭐ A QUESTION PUT TO A VALUE IN A CONDITION is answered over a table's rows as over a source computed in memory: no
 // statement has SQL for it, so the read goes through a base in memory (ReadsInMemorySpace). Over a table it was refused,
 // over a computed source answered — one query, two answers by where its rows came from.

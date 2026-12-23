@@ -23,6 +23,7 @@ struct SentToDatabase {
 	std::uint64_t         m_statements = 0;   // runs sent: every text as often as it went
 	std::uint64_t         m_rows = 0;         // rows they read back — or changed, for a write
 	std::vector<ibString> m_texts;            // each text once
+	std::vector<ibString> m_plan;             // what the platform did with the queries, a step once
 };
 
 // `run` under a measurement of its own. A cursor tells its rows when it is read to its end or let go, so what `run`
@@ -43,8 +44,10 @@ SentToDatabase MeasureSent(Run&& run)
 		}
 	};
 	for (const auto& [place, sums] : measured.Places()) {
-		for (const auto& [source, query] : sums.m_queries)
+		for (const auto& [source, query] : sums.m_queries) {
 			add(query.m_statements);
+			sent.m_plan.insert(sent.m_plan.end(), query.m_plan.begin(), query.m_plan.end());
+		}
 		add(sums.m_statements);
 	}
 	return sent;

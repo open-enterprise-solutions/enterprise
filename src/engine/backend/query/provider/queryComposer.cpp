@@ -22,6 +22,7 @@
 #include "backend/query/queryRamTable.h"                              // ibQueryRamTable — L3's raw flat snapshot (names no runtime type but ibValue)
 #include "backend/query/queryRowCursor.h"                             // ibQueryRow / ibQueryRowCursor — what a fold reads (one pass, no table)
 #include "backend/query/querySelector.h"                              // ibSelector — result.Select(mode) hands the drained snapshot to it
+#include "backend/query/queryProfiler.h"                              // ibQueryProfiler::AddPlanStep — what came into memory, for whoever measures
 #include "backend/query/queryLowering.h"                              // CastTarget / WalkEnters — a walk a CAST narrowed, read where the walk is joined; ExprIsAnsweredHere / ibTypeTestOf — what has no SQL
 #include "backend/query/resultSource.h"                               // ibDataResultSource — the backing ibRamTableResultSource derives
 #include "backend/query/columnLayout.h"                               // ibSqlAliasOf — what the STATEMENT calls an output, vs what its author does
@@ -627,8 +628,13 @@ const ibMetaData* ibSubqueryQueryable::GetMetaData() const
 	return primary != nullptr ? primary->GetMetaData() : nullptr;
 }
 
-ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondition>& extra) const
+ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondition>& asked) const
 {
+	// ⭐ A LIMITED QUERY IS READ AS IT STANDS: its TOP takes the first of all its rows, and narrowed from outside it would
+	// take the first of others. Nothing is lost — what comes here is a narrowing, and the reader asks its conditions and
+	// its ON of the rows handed back (OverMemorySpace).
+	const std::vector<ibQueryCondition> extra = m_top > 0 ? std::vector<ibQueryCondition>() : asked;
+
 	ibQueryRamTable t;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : m_columns)
 		if (col != nullptr) t.AddColumn(col->GetColumnId(), col->GetName(), col->GetTypeDesc());
@@ -651,8 +657,16 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 	if (m_aggregate) {
 		// AGGREGATE inner — run SelectAggregate; group keys read by column, aggregate aliases by
 		// name. The outer's pushed-down conditions reference POST-aggregation output (HAVING
-		// semantics), so they apply as a RAM post-filter here, never on the inner WHERE.
-		ibDataQueryResult sel = m_inner->SelectAggregate();
+		// semantics), so they apply as a RAM post-filter here.
+		//
+		// ⭐ …AND ONE ON A KEY OF THE GROUPING GOES INTO THE INNER WHERE AS WELL: it drops whole groups or none, so the
+		// folds left are the same, and the groups nobody asked for are not made — the accruals of 40 000 people for the
+		// 800 a join asks about.
+		ibDataQueryBuilder q(*m_inner);
+		for (const ibQueryCondition& c : extra)
+			if (c.m_col != nullptr && m_inner->IsGroupedBy(c.m_col))
+				q.Where(c);
+		ibDataQueryResult sel = q.SelectAggregate();
 		if (!m_computedOverRow.empty())
 			sel.SetComputedOverRow(m_computedOverRow);   // an output answered over the row is answered when read
 		long emitted = 0;
@@ -677,6 +691,7 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 		}
 		ibJournalInfo(ibT("query.road"), ibT("RAM: nested query (aggregate) computed in memory - %ld rows"),
 		              t.RowCount());
+		ibQueryProfiler::AddPlanStep(_("A nested query is computed in memory"));
 		return t;
 	}
 
@@ -702,7 +717,7 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 		if (computed)
 			afterRead.emplace_back(at, c);
 		else
-			q.Where(c.m_col, c.m_op, c.m_value);   // ONE op — Where carries any ibQueryFilterOp now
+			q.Where(c);   // whole: made anew of its column, op and value, an IN lost the set it tests against and took no row
 	}
 
 	// A limit counts the rows that PASS, so with a filter still to apply it cannot be handed down.
@@ -759,6 +774,7 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 			store.Pause();
 			ibJournalInfo(ibT("query.road"), ibT("RAM: nested query computed in memory - %ld rows, taken whole; ")
 				ibT("execute %lld ms, store %lld ms"), t.RowCount(), execute.Ms(), store.Ms());
+			ibQueryProfiler::AddPlanStep(_("A nested query is computed in memory"));
 			return t;
 		}
 	}
@@ -806,6 +822,7 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 	ibJournalInfo(ibT("query.road"), ibT("RAM: nested query computed in memory - %ld rows; ")
 		ibT("execute %lld ms, fetch %lld ms, cells %lld ms, store %lld ms"),
 		t.RowCount(), execute.Ms(), fetch.Ms(), cells.Ms(), store.Ms());
+	ibQueryProfiler::AddPlanStep(_("A nested query is computed in memory"));
 	return t;
 }
 
@@ -1278,6 +1295,8 @@ ibQueryRamTable MaterialiseLeafToRam(const std::shared_ptr<const ibBackendQuerya
 		ibJournalInfo(ibT("query.road"), ibT("RAM: materialised leaf '%s' - %ld rows, %u columns, taken whole; execute %lld ms"),
 		              leaf != nullptr ? leaf->GetQueryName() : ibString(ibT("<none>")),
 		              t.RowCount(), static_cast<unsigned>(cols.size()), execute.Ms());
+		if (leaf != nullptr)
+			ibQueryProfiler::AddPlanStep(ibString::Format(_("%s is read into memory"), leaf->GetQueryName()));
 		return t;
 	}
 	for (;;) {
@@ -1303,6 +1322,8 @@ ibQueryRamTable MaterialiseLeafToRam(const std::shared_ptr<const ibBackendQuerya
 	              ibT("execute %lld ms, fetch %lld ms, cells %lld ms"),
 	              leaf != nullptr ? leaf->GetQueryName() : ibString(ibT("<none>")),
 	              t.RowCount(), static_cast<unsigned>(cols.size()), execute.Ms(), fetch.Ms(), cells.Ms());
+	if (leaf != nullptr)
+		ibQueryProfiler::AddPlanStep(ibString::Format(_("%s is read into memory"), leaf->GetQueryName()));
 	return t;
 }
 
@@ -1573,8 +1594,12 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 	// table filters by it, a computed source narrows by it if it can). DIRECTION IS A CORRECTNESS GATE: an inner join
 	// reduces either side; a LEFT join only its right one, which it fills with NULLs where nothing matches; a RIGHT or
 	// FULL join, a theta, a computed ON or a product, nothing. A NULL key meets nothing and is left out — an empty value
-	// (0, "") is a key like any other; past 512 keys the IN costs more than the read it saves, and an empty side says
-	// nothing (the join is empty either way).
+	// (0, "") is a key like any other; an empty side says nothing (the join is empty either way).
+	//
+	// Up to kMaxKeys of them, a source's joins together: a statement binds so many values and no more, and a register's
+	// reading writes its condition up to six times. It was 512 a join, and a department of 800 people read the rates and
+	// the balances of all 40 000 — 6 s for four registers joined (measured 2026-12-23).
+	constexpr size_t kMaxKeys = 4096;
 	struct ibJoinKeys { size_t m_left, m_right; std::shared_ptr<const ibBackendQueryColumn> m_colL, m_colR; bool m_inner; };
 	std::vector<ibJoinKeys> joins;
 	std::function<void(const std::shared_ptr<ibQueryNode>&)> gatherJoins = [&](const std::shared_ptr<ibQueryNode>& node) {
@@ -1599,30 +1624,48 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 			joins.push_back({ l, r, on.m_colL, on.m_colR, node->m_joinKind == ibQueryJoinKind::Inner });
 	};
 	gatherJoins(root);
-	const auto keysOf = [](const ibQueryRamTable& held, const std::shared_ptr<const ibBackendQueryColumn>& col) {
-		constexpr size_t kMaxKeys = 512;
+	const auto keysOf = [](const ibQueryRamTable& held, const std::shared_ptr<const ibBackendQueryColumn>& col, size_t most) {
 		std::vector<ibValue> keys;
 		std::unordered_set<ibValue, ibValueHash, ibValueEqual> seen;
 		for (long row = 0; row < held.RowCount(); ++row) {
 			const ibValue v = held.GetCell(row, col->GetColumnId());
 			if (v.IsNull() || v.GetType() == ibValueTypes::TYPE_EMPTY || !seen.insert(v).second)
 				continue;
-			if (seen.size() > kMaxKeys)
+			if (seen.size() > most)
 				return std::vector<ibValue>();
 			keys.push_back(v);
 		}
 		return keys;
 	};
 
-	// Each source's rows: a source computed in memory computes them, a table is read for the fields the spec names. The
-	// computed ones first — their rows are made whole either way, and their keys narrow a table's read, where it saves.
+	// Each source's rows: a source computed in memory computes them, a table is read for the fields the spec names.
+	//
+	// ⭐ FIRST THE ONE NO OTHER WOULD NARROW — the left side of a LEFT join: waiting tells it nothing, and its keys narrow
+	// every source joined to it. Of sources that would narrow each other (an inner join) the computed one goes first: a
+	// table is read by an index, where the keys save the most.
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> named = ColumnsOf(spec);
 	JoinColumnsOf(root, named);
 	std::vector<size_t> order;
-	for (const bool computed : { true, false })
-		for (size_t s = 0; s < sources.size(); ++s)
-			if (sources[s]->GetProvider().IsComputedInRam() == computed)
-				order.push_back(s);
+	const auto waits = [&](size_t s) {   // a source not read yet would narrow it
+		const auto unread = [&order](size_t other) { return std::find(order.begin(), order.end(), other) == order.end(); };
+		return std::any_of(joins.begin(), joins.end(), [&](const ibJoinKeys& join) {
+			return (join.m_right == s && unread(join.m_left)) || (join.m_inner && join.m_left == s && unread(join.m_right));
+		});
+	};
+	while (order.size() < sources.size()) {
+		size_t next = sources.size();
+		int best = 0;
+		for (size_t s = 0; s < sources.size(); ++s) {
+			if (std::find(order.begin(), order.end(), s) != order.end())
+				continue;
+			const int rank = (waits(s) ? 1 : 3) + (sources[s]->GetProvider().IsComputedInRam() ? 1 : 0);
+			if (rank > best) {
+				best = rank;
+				next = s;
+			}
+		}
+		order.push_back(next);
+	}
 	std::vector<ibQueryRamTable> rows(sources.size());
 	std::vector<bool> read(sources.size(), false);
 	for (const size_t s : order) {
@@ -1630,6 +1673,7 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		const auto leaf = std::find_if(nodes.begin(), nodes.end(),
 			[&source](const std::shared_ptr<ibQueryNode>& node) { return node->m_queryable == source; });
 		const ibQueryPredicatePtr restriction = leaf != nodes.end() ? (*leaf)->m_restriction : nullptr;
+		size_t room = kMaxKeys;
 		for (const ibJoinKeys& join : joins) {
 			const bool byLeft  = join.m_right == s && read[join.m_left];
 			const bool byRight = join.m_inner && join.m_left == s && read[join.m_right];
@@ -1638,7 +1682,8 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 			ibQueryCondition in;
 			in.m_col    = byLeft ? join.m_colR : join.m_colL;
 			in.m_op     = ibQueryFilterOp::In;
-			in.m_values = byLeft ? keysOf(rows[join.m_left], join.m_colL) : keysOf(rows[join.m_right], join.m_colR);
+			in.m_values = byLeft ? keysOf(rows[join.m_left], join.m_colL, room) : keysOf(rows[join.m_right], join.m_colR, room);
+			room -= in.m_values.size();
 			if (!in.m_values.empty())
 				own[s].push_back(std::move(in));
 		}
@@ -1793,6 +1838,7 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		copyOf[s] = keep(ibTempTableManager::Materialise(memory, rows[s], sources[s]), sources[s]->GetQueryName());
 		ibJournalInfo(ibT("query.road"), ibT("MEMORY: source '%s' copied into a base in memory - %ld rows"),
 		              sources[s]->GetQueryName(), rows[s].RowCount());
+		ibQueryProfiler::AddPlanStep(ibString::Format(_("%s is copied into a base in memory"), sources[s]->GetQueryName()));
 	}
 
 	// The tree over the copies: each source where it stood, its copy in its place.

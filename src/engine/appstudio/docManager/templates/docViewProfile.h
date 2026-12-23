@@ -17,7 +17,8 @@
 // own work, done for no line, is a row of its own. A column's header sorts by it, the slowest first; a line's row opens
 // it. A check a level on the bar above (ibShown): a level unchecked is not drawn, what was under it goes up to the
 // nearest one drawn, and the same thing met twice there is summed into one row — the SQL alone is every statement of
-// the measurement, the heaviest first. A plan and the values are a statement's: with the SQL off they are not drawn.
+// the measurement, the heaviest first. The values are a statement's: with the SQL off they are not drawn. A plan is a
+// statement's, the database's own, and a query's — the platform's: what it did with the query before the database saw it.
 
 class ibProfileView : public ibMetaView {
 public:

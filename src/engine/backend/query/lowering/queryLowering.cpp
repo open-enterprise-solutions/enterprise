@@ -11,6 +11,7 @@
 #include "core/query/queryRender.h"                  // ibQueryOutputName — the ONE answer to "what is this field called"
 #include "core/query/queryLexer.h"                   // ibQueryLexer::ParamNames — which words of a query are its parameters
 #include "core/query/queryParser.h"                  // ibQueryCastType — the primitive a CAST converts to, as the parser read it
+#include "backend/query/queryProfiler.h"                          // ibQueryProfiler::AddPlanStep — what was decided, for whoever measures
 #include "backend/query/queryRamTable.h"                          // ibQueryRamTable — a package's temp table IS a snapshot
 #include "backend/query/queryTempStore.h"                         // ibQueryTempDataStore — WHO keeps the temp tables alive
 #include "backend/query/tempTableQueryable.h"                     // ibTempTableQueryable — a table handed in as a PARAMETER is a source
@@ -282,6 +283,8 @@ enum class ibHierarchyAnswer { Door, Here, Source };
 ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sources,
                                         const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params,
                                         bool allowDotWalk, ibHierarchyAnswer answer = ibHierarchyAnswer::Door);   // defined below
+static ibQueryPredicatePtr BuildSourceCondition(const std::vector<ibSourceBinding>& scope, const ibQueryAstExprPtr& condition,
+                                                const std::map<ibString, ibValue>& params, bool runs);   // defined below
 
 ibQueryJoinKind MapJoinKind(ibQueryJoinKindAst k);   // defined below — the source resolver asks it of the reader's joins
 
@@ -680,8 +683,7 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 		if (isCondition) {
 			if (i < declared.size() && declared[i].m_consumedBySource && conditionScope != nullptr) {
 				const std::vector<ibSourceBinding> scope{ ibSourceBinding{ ibString(), conditionScope } };
-				consumed[i] = BuildWherePredicate(scope, *src.m_args[i], params,
-					/*allowDotWalk*/ true, ibHierarchyAnswer::Source);
+				consumed[i] = BuildSourceCondition(scope, src.m_args[i], params, /*runs*/ conditionsOut != nullptr);
 				argVals.push_back(ibValue());
 				continue;
 			}
@@ -822,10 +824,12 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 					continue;
 				try {
 					const ibQueryAstExprPtr said = own ? term : restated(term);
-					const ibQueryPredicatePtr inside = BuildWherePredicate(scope, *said, params, /*allowDotWalk*/ true, ibHierarchyAnswer::Source);
+					const ibQueryPredicatePtr inside = BuildSourceCondition(scope, said, params, /*runs*/ true);
 					consumed[i] = consumed[i] ? ibQueryPredicate::Compose(ibQueryPredicateKind::And, consumed[i], inside) : inside;
 					ibJournalInfo(ibT("query.road"), ibT("a WHERE term over '%s' is read inside '%s', by its condition%s"),
 						columns.front()->m_path[0], alias, own ? ibT("") : ibT(" (through its ON)"));
+					ibQueryProfiler::AddPlanStep(ibString::Format(own ? _("The filter by %s goes into %s") : _("The filter by %s goes, through the ON, into %s"),
+						ibQueryFieldsOf({ term }, *readBy), PlanNameOf(src)));
 				}
 				catch (const ibCoreException& err) {   // the WHERE keeps it, and says in its own words what it cannot
 					ibJournalInfo(ibT("query.road"), ibT("a WHERE term over '%s' stays the WHERE's: %s"), alias, err.GetErrorDescription());
@@ -2704,6 +2708,11 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolveFieldOperand(con
 // whose referenced row has the field FILLED: `NOT IN` the references of those, which is exact, and is how the group of
 // "no warehouse" — nearly the whole register — stops being a join of every row (6.5 s, 2026-10-05).
 //
+// ⭐ OVER A JOIN THE SAME, of whichever source the walk starts on: the catalog it leads to was joined LAST, and every table
+// before it was read whole to be filtered by it — four registers joined for a department said by its code took 8.6 s, by
+// the reference 0.6 (2026-12-23). Not the empty value there: a row an outer join left without its table has no reference
+// at all, and NOT IN says nothing of it — that one stays the walk.
+//
 // One hop deep, equality only.
 struct ibReferenceTest {
 	std::shared_ptr<const ibBackendQueryable>   m_owner;   // the source the walk starts on
@@ -2817,10 +2826,11 @@ static ibQueryPredicatePtr ReferenceIn(const std::shared_ptr<const ibBackendQuer
 
 // The top-level conjuncts of a WHERE, with the equalities through one reference asked as conditions on the reference
 // itself (appended to `asked`): the values TOGETHER as one IN, each empty one as NOT IN the filled. The rest go to
-// `rest`, to be lowered as before. False — nothing was asked, and the WHERE is lowered whole.
+// `rest`, to be lowered as before. False — nothing was asked, and the WHERE is lowered whole. `spelled` — how many times
+// the statement writes the condition, each time binding its values anew.
 static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, const ibQueryAstExprPtr& where,
 	const std::map<ibString, ibValue>& params, std::vector<ibQueryPredicatePtr>& asked,
-	std::vector<ibQueryAstExprPtr>& rest)
+	std::vector<ibQueryAstExprPtr>& rest, size_t spelled = 1)
 {
 	std::vector<ibQueryAstExprPtr> parts;
 	Conjuncts(where, parts);
@@ -2828,7 +2838,7 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 	std::vector<Group> groups;
 	for (size_t i = 0; i < parts.size(); ++i) {
 		std::optional<ibReferenceTest> test = TestThroughReference(sources, *parts[i], params);
-		if (!test)
+		if (!test || (test->m_empty && sources.size() > 1))
 			continue;
 		auto group = std::find_if(groups.begin(), groups.end(), [&test](const Group& g) {
 			return g.m_tests.front().m_owner == test->m_owner && g.m_tests.front().m_hop == test->m_hop; });
@@ -2844,7 +2854,7 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 	// that way: a set that large is a DENSE group, which the join finds at once; the set is what a RARE group needs,
 	// and a rare group's set is small (Max, 2026-10-05: "if it does not fit, the query is not optimal, and it runs").
 	const size_t takes = groups.empty() ? 0
-		: groups.front().m_tests.front().m_owner->GetProvider().ParametersOneStatementTakes() / 2;
+		: groups.front().m_tests.front().m_owner->GetProvider().ParametersOneStatementTakes() / 2 / spelled;
 	size_t bound = 0;
 	const auto room = [&]() -> size_t {   // how far a read need go (ReferencesPassing's `most`); 0 = all
 		return takes == 0 ? 0 : std::max<size_t>(takes - bound, 1);
@@ -2856,6 +2866,8 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 		}
 		ibJournalInfo(ibT("query.road"), ibT("SERVER: more references through '%s' than one statement binds - the walk stays a join"),
 			hop->GetName());
+		ibQueryProfiler::AddPlanStep(ibString::Format(_("The filter through %s stays a join: more references pass it than one statement takes"),
+			hop->GetName()));
 		return false;
 	};
 	std::vector<bool> taken(parts.size(), false);
@@ -2874,6 +2886,8 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 				continue;
 			ibJournalInfo(ibT("query.road"), ibT("SERVER: '%s.%s' is empty - asked as NOT IN the %u reference(s) it is filled in"),
 				hop->GetName(), g.m_tests[k].m_field->GetName(), static_cast<unsigned>(filled.size()));
+			ibQueryProfiler::AddPlanStep(ibString::Format(_("The filter by %s: the references that pass it are found first, and the rows are read by them"),
+				hop->GetName() + ibT(".") + g.m_tests[k].m_field->GetName()));
 			if (!filled.empty())   // filled nowhere — empty everywhere, and the condition asks nothing
 				asked.push_back(ibQueryPredicate::Not(ReferenceIn(hop, std::move(filled))));
 			taken[g.m_parts[k]] = true;
@@ -2883,6 +2897,10 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 			continue;
 		ibJournalInfo(ibT("query.road"), ibT("SERVER: %u condition(s) through '%s' asked of the tables it points into - %u reference(s)"),
 			static_cast<unsigned>(values.size()), hop->GetName(), static_cast<unsigned>(refs.size()));
+		ibString fields;
+		for (const ibReferenceTest& test : values)
+			fields << (fields.IsEmpty() ? ibT("") : ibT(", ")) << hop->GetName() << ibT(".") << test.m_field->GetName();
+		ibQueryProfiler::AddPlanStep(ibString::Format(_("The filter by %s: the references that pass it are found first, and the rows are read by them"), fields));
 		asked.push_back(ReferenceIn(hop, std::move(refs)));
 		for (const size_t i : valueParts)
 			taken[i] = true;
@@ -2891,6 +2909,30 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 		if (!taken[i])
 			rest.push_back(parts[i]);
 	return rest.size() != parts.size();
+}
+
+// ⭐ A CONDITION A SOURCE TAKES INTO ITS OWN READING — its equalities through a reference asked of the tables it points into
+// first, as a WHERE's are. Left a walk, each is an EXISTS beside every row of the totals: `Balance(, Employee.Department =
+// &D)` read all of them, 6.5 s for the 800 people of a department where the same words in a WHERE took 0.6 (measured
+// 2026-12-23). `runs` — false where the names alone are checked: nothing is read then.
+static ibQueryPredicatePtr BuildSourceCondition(const std::vector<ibSourceBinding>& scope, const ibQueryAstExprPtr& condition,
+	const std::map<ibString, ibValue>& params, bool runs)
+{
+	// A reading may write its condition for each side of an account and for each of its opening, turnover and closing.
+	constexpr size_t kSpelled = 6;
+	std::vector<ibQueryPredicatePtr> asked;
+	std::vector<ibQueryAstExprPtr>   rest;
+	if (!runs || !AskThroughReferences(scope, condition, params, asked, rest, kSpelled))
+		return BuildWherePredicate(scope, *condition, params, /*allowDotWalk*/ true, ibHierarchyAnswer::Source);
+	ibQueryPredicatePtr all;
+	const auto also = [&all](const ibQueryPredicatePtr& term) {
+		all = all ? ibQueryPredicate::Compose(ibQueryPredicateKind::And, all, term) : term;
+	};
+	for (const ibQueryPredicatePtr& term : asked)
+		also(term);
+	for (const ibQueryAstExprPtr& term : rest)
+		also(BuildWherePredicate(scope, *term, params, /*allowDotWalk*/ true, ibHierarchyAnswer::Source));
+	return all;
 }
 
 // Flat AND-tree WHERE -> the door's verb conditions. Plain columns AND reference dot-walks (the leaf
@@ -3074,11 +3116,20 @@ ibTotalsPeriod ReadUnitArgument(const ibQueryAstExpr& call, size_t index, const 
 		ThrowQueryException(arg.m_line, arg.m_col, ibString::Format(
 			_("'%s' is not a period. %s takes one of: Second, Minute, Hour, Day, Week, Month, Quarter, HalfYear, Year"),
 			arg.m_path.empty() ? ibString() : arg.m_path.front(), what));
-	// ⚠ TENDAYS IS A BUCKET, NOT A LENGTH — its third one runs to the end of the month, so "one
-	// ten-day later" names nothing. Refused HERE, once, rather than left to each dialect to be
-	// missing from: a unit the engine silently substituted would be a wrong date that still runs.
+	return unit;
+}
+
+// …and a unit to MOVE a date by or to COUNT in.
+// ⚠ TENDAYS IS A BUCKET, NOT A LENGTH — its third one runs to the end of the month, so "one
+// ten-day later" names nothing. Refused HERE, once, rather than left to each dialect to be
+// missing from: a unit the engine silently substituted would be a wrong date that still runs.
+// A date has a bucket it lies in, though, and BEGINOFPERIOD answers it — every dialect does: refused there too, a
+// register's turnovers with `Auto` could not be read by `SELECT *`, whose fields list the ten days (2026-12-23).
+ibTotalsPeriod ReadLengthArgument(const ibQueryAstExpr& call, size_t index, const ibString& what)
+{
+	const ibTotalsPeriod unit = ReadUnitArgument(call, index, what);
 	if (unit == ibTotalsPeriod::TenDays)
-		ThrowQueryException(arg.m_line, arg.m_col, ibString::Format(
+		ThrowQueryException(call.m_args[index]->m_line, call.m_args[index]->m_col, ibString::Format(
 			_("TenDays cannot be moved by or counted in: its last bucket is not ten days long. %s takes a unit of fixed meaning"), what));
 	return unit;
 }
@@ -3136,15 +3187,15 @@ ibQueryColumnExprPtr BuildScalarCallFromAst(const std::vector<ibSourceBinding>& 
 	case ibQueryScalarFn::BeginOfPeriod:
 		return ibQueryColumnExpr::PeriodTrunc(arg(0), ReadUnitArgument(e, 1, word));
 	case ibQueryScalarFn::EndOfPeriod:
-		return ibQueryColumnExpr::PeriodEnd(arg(0), ReadUnitArgument(e, 1, word));
+		return ibQueryColumnExpr::PeriodEnd(arg(0), ReadLengthArgument(e, 1, word));
 	case ibQueryScalarFn::DateAdd:
 		// DATEADD(<date>, <unit>, <count>) — the unit is named SECOND, as a person says it: "add to
 		// this date, in months, three".
-		return ibQueryColumnExpr::DateAdd(arg(0), ReadUnitArgument(e, 1, word), arg(2));
+		return ibQueryColumnExpr::DateAdd(arg(0), ReadLengthArgument(e, 1, word), arg(2));
 	case ibQueryScalarFn::DateDiff:
 		// DATEDIFF(<from>, <to>, <unit>) — the unit is LAST here, and that difference is exactly why
 		// the position is asked of the table rather than assumed.
-		return ibQueryColumnExpr::DateDiff(arg(0), arg(1), ReadUnitArgument(e, 2, word));
+		return ibQueryColumnExpr::DateDiff(arg(0), arg(1), ReadLengthArgument(e, 2, word));
 	case ibQueryScalarFn::Substring:
 		return ibQueryColumnExpr::Substring(arg(0), arg(1), arg(2));
 
@@ -4208,6 +4259,8 @@ static void DecideAuto(ibQuerySelect& sel)
 			}
 			ibJournalInfo(ibT("query.road"), ibT("the periodicity of '%s' is %s, by the fields of the period read"),
 				ibQuerySourceName(source), word.IsEmpty() ? ibString(ibT("the interval whole")) : word);
+			ibQueryProfiler::AddPlanStep(word.IsEmpty() ? ibString::Format(_("%s is read for the interval whole: no field of its period is used"), PlanNameOf(source))
+				: ibString::Format(_("%s is read by %s, the finest of the period's fields used"), PlanNameOf(source), word));
 		};
 		decide(s.m_from);
 		for (ibQueryAstJoin& join : s.m_joins)
@@ -4326,6 +4379,7 @@ ibQuerySelectPtr WithUnreadLeftOut(const ibQuerySelect& sel, const ibQueryReadCo
 	if (leftOut == 0)
 		return nullptr;   // the one output that always stays was the only one to go
 	ibJournalInfo(ibT("query.road"), ibT("nested source: %u output(s) nobody reads are left out (%s)"), leftOut, left);
+	ibQueryProfiler::AddPlanStep(ibString::Format(_("Not read, nothing uses them: %s"), left));
 	return narrowed;
 }
 
@@ -5312,7 +5366,7 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		// what is left of the WHERE goes on by the road it would have taken, conjunct by conjunct.
 		std::vector<ibQueryPredicatePtr> asked;
 		std::vector<ibQueryAstExprPtr>   rest;
-		const bool split = allowWhereDotWalk && AskThroughReferences(sources, ast.m_where, params, asked, rest);
+		const bool split = AskThroughReferences(sources, ast.m_where, params, asked, rest);
 		for (const ibQueryPredicatePtr& condition : asked)
 			b.Where(condition);
 		const std::vector<ibQueryAstExprPtr> lowered = split ? rest
@@ -6733,6 +6787,7 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		if (resolved != nullptr && CanLeaveOutJoin(ast, j, *resolved)) {
 			ibJournalInfo(ibT("query.road"), ibT("LEFT JOIN '%s' is not made: nothing of it is read, and its ON names its row key"),
 				alias);
+			ibQueryProfiler::AddPlanStep(ibString::Format(_("The LEFT JOIN of %s is not made: nothing of it is read"), PlanNameOf(j.m_source)));
 			continue;
 		}
 		// ⭐⭐ A TABLE JOINED TO ITSELF IS TWO SOURCES, and the second one is given its own columns.
@@ -7262,6 +7317,7 @@ ibDataQueryResult ibQueryLowering::ExecuteImpl(const ibQuerySelect& astIn,
                                                ibRenderedPageCache* cache, const ibPageSignature* signature)
 {
 	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
+	const ibQueryProfiler::ibPlanScope plan;   // …and what is decided about it, for whoever measures
 	RefuseIfQueryStackLow(0, 0);
 	const ibQuerySelectPtr astOpt = RewriteToRun(astIn, params);
 	const ibQuerySelect& ast = *astOpt;
@@ -7414,6 +7470,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
                                                  const ibTotalsLayout& layout)
 {
 	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
+	const ibQueryProfiler::ibPlanScope plan;   // …and what is decided about it, for whoever measures
 	// The same pass as Execute's, and the SELECT is then read one level down, by the statement's own road, so the
 	// totals fold its rows and read it no second way (WithSelectOneLevelDown).
 	const ibQuerySelectPtr astOpt = WithSelectOneLevelDown(RewriteToRun(astIn, params), params);
@@ -8379,8 +8436,9 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// fire, so the request is silently discarded. So a level whose column the query already sorts by
 	// takes the AUTHOR'S direction, and that entry is struck from the list below rather than emitted
 	// twice.
-	std::vector<bool> orderConsumed(ast.m_orderBy.size(), false);
-	std::vector<bool> levelAscending(levelOrder.size(), true);
+	std::vector<bool>   orderConsumed(ast.m_orderBy.size(), false);
+	std::vector<size_t> levelNamed(ast.m_orderBy.size(), 0);   // …the level it names
+	std::vector<bool>   levelAscending(levelOrder.size(), true);
 	for (size_t li = 0; li < levelOrder.size(); ++li) {
 		const LevelSort& ls = levelOrder[li];
 		if (ls.m_col == nullptr)
@@ -8396,10 +8454,72 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 			if (oc.size() == 1 && oc.front() == ls.m_col) {
 				levelAscending[li] = o.m_ascending;
 				orderConsumed[oi]  = true;
+				levelNamed[oi]     = li;
 				break;
 			}
 		}
 	}
+
+	// ONE LEVEL'S KEY, put to the read (below: where the author wrote it, or behind their keys).
+	const auto orderByLevel = [&](size_t li) {
+		const LevelSort& ls = levelOrder[li];
+
+		if (!ls.m_path.empty()) {
+			b.OrderBy(ls.m_path, levelAscending[li]);
+			return;
+		}
+
+		// ⭐ BY NAME — resolved against the source this read actually has, which is the declared query
+		// (`q_sub0`) and not the table the walk ended on. See the note on LevelSort::m_name.
+		if (!ls.m_name.IsEmpty()) {
+			std::shared_ptr<const ibBackendQueryable> src = b.GetPrimarySource();
+			if (std::shared_ptr<const ibBackendQueryColumn> named = src != nullptr ? src->ResolveColumnByName(ls.m_name) : nullptr) {
+				b.OrderBy(named, levelAscending[li]);
+				return;
+			}
+			// Nothing of that name out here — say so rather than sort by something else. A level whose
+			// key the source does not publish is a defect in the declaration, not a preference.
+			ibJournalInfo(ibT("query.road"),
+				ibT("level sort '%s' is not published by the source it reads - the level is left unsorted"),
+				ls.m_name);
+			return;
+		}
+
+		// 🛑⭐⭐ AND THE COLUMN ROAD ASKS THE SAME QUESTION THE NAME ROAD ABOVE ASKS. It did not, and
+		// that is the whole defect: a level with no output name went straight to ordering by its
+		// COLUMN OBJECT — which, for anything reached through a join, belongs to the JOINED table and
+		// not to the source this read actually has. Out here the source is the declared query
+		// (`q_sub0`), and it publishes no such field, so the statement ordered by a name nothing
+		// wrote: `-206 Column unknown OUT_UNIT_RRREF`, on a report that had composed a moment earlier
+		// (measured 2026-09-06, from the person's own screen).
+		//
+		// The guard for this was written once, for the name road, and stopped there — so a level that
+		// arrived WITHOUT a name walked past it. One rule now, asked of the source in both branches:
+		// order by what it owns, by the same name if it has one, and otherwise leave the level
+		// unsorted and SAY SO. An order the source cannot satisfy is not a preference to honour.
+		const std::shared_ptr<const ibBackendQueryable> primary = b.GetPrimarySource();
+		if (primary != nullptr && ls.m_col != nullptr && primary->ContainColumn(ls.m_col)) {
+			b.OrderBy(ls.m_col, levelAscending[li]);
+			return;
+		}
+
+		// ⚠ NOT OURS — so resolve it by NAME against the source we actually have, exactly as the
+		// branch above does, and leave the level unsorted when it is not there. Written this way
+		// round on purpose: the first attempt guarded only the case where a source EXISTS and
+		// disowns the column, and fell through to the raw column whenever there was no primary
+		// source at all — which is the same hole in different clothes, and it still produced the
+		// `-206` on the very next run.
+		if (std::shared_ptr<const ibBackendQueryColumn> named = (primary != nullptr && ls.m_col != nullptr)
+			? primary->ResolveColumnByName(ls.m_col->GetName()) : nullptr) {
+			b.OrderBy(named, levelAscending[li]);
+			return;
+		}
+
+		ibJournalInfo(ibT("query.road"),
+			ibT("level sort '%s' is not owned by the source this read has - the level is left "
+			    "unsorted rather than ordering by a name the statement never writes"),
+			ls.m_col != nullptr ? ls.m_col->GetName() : ibString(ibT("(no column)")));
+	};
 
 	// ⭐⭐ THE AUTHOR'S SORT GOES FIRST, AND THAT IS WHAT DECIDES THE ORDER OF THE GROUPS.
 	//
@@ -8419,7 +8539,17 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// rows together when the author's key does not tell them apart, and they keep the order
 	// REPEATABLE — two runs of the same query hand the groups over in the same sequence. A level
 	// whose column the author already named is not emitted twice; it takes their direction (above)
-	// and rides in its own place.
+	// and rides in its own place — or in the author's, where they wrote it AHEAD of the rest: `ORDER BY Employee, Period`
+	// is by employee first, and a period in front of it was not what the words say.
+	std::vector<bool> levelOrdered(levelOrder.size(), false);
+	size_t ahead = 0;
+	while (ahead < orderConsumed.size() && orderConsumed[ahead])
+		++ahead;
+	if (ahead < orderConsumed.size())   // nothing but levels named — they stand as the ladder does
+		for (size_t oi = 0; oi < ahead; ++oi) {
+			orderByLevel(levelNamed[oi]);
+			levelOrdered[levelNamed[oi]] = true;
+		}
 	for (size_t oi = 0; oi < ast.m_orderBy.size(); ++oi) {
 		if (orderConsumed[oi])
 			continue;                       // a level already sorts by it, in the direction asked for
@@ -8446,65 +8576,9 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// verdict: rows the sort cannot tell apart still arrive grouped, and the sequence stays the same
 	// from one run to the next. With no sort written at all these are the whole order, exactly as
 	// they were.
-	for (size_t li = 0; li < levelOrder.size(); ++li) {
-		const LevelSort& ls = levelOrder[li];
-
-		if (!ls.m_path.empty()) {
-			b.OrderBy(ls.m_path, levelAscending[li]);
-			continue;
-		}
-
-		// ⭐ BY NAME — resolved against the source this read actually has, which is the declared query
-		// (`q_sub0`) and not the table the walk ended on. See the note on LevelSort::m_name.
-		if (!ls.m_name.IsEmpty()) {
-			std::shared_ptr<const ibBackendQueryable> src = b.GetPrimarySource();
-			if (std::shared_ptr<const ibBackendQueryColumn> named = src != nullptr ? src->ResolveColumnByName(ls.m_name) : nullptr) {
-				b.OrderBy(named, levelAscending[li]);
-				continue;
-			}
-			// Nothing of that name out here — say so rather than sort by something else. A level whose
-			// key the source does not publish is a defect in the declaration, not a preference.
-			ibJournalInfo(ibT("query.road"),
-				ibT("level sort '%s' is not published by the source it reads - the level is left unsorted"),
-				ls.m_name);
-			continue;
-		}
-
-		// 🛑⭐⭐ AND THE COLUMN ROAD ASKS THE SAME QUESTION THE NAME ROAD ABOVE ASKS. It did not, and
-		// that is the whole defect: a level with no output name went straight to ordering by its
-		// COLUMN OBJECT — which, for anything reached through a join, belongs to the JOINED table and
-		// not to the source this read actually has. Out here the source is the declared query
-		// (`q_sub0`), and it publishes no such field, so the statement ordered by a name nothing
-		// wrote: `-206 Column unknown OUT_UNIT_RRREF`, on a report that had composed a moment earlier
-		// (measured 2026-09-06, from the person's own screen).
-		//
-		// The guard for this was written once, for the name road, and stopped there — so a level that
-		// arrived WITHOUT a name walked past it. One rule now, asked of the source in both branches:
-		// order by what it owns, by the same name if it has one, and otherwise leave the level
-		// unsorted and SAY SO. An order the source cannot satisfy is not a preference to honour.
-		const std::shared_ptr<const ibBackendQueryable> primary = b.GetPrimarySource();
-		if (primary != nullptr && ls.m_col != nullptr && primary->ContainColumn(ls.m_col)) {
-			b.OrderBy(ls.m_col, levelAscending[li]);
-			continue;
-		}
-
-		// ⚠ NOT OURS — so resolve it by NAME against the source we actually have, exactly as the
-		// branch above does, and leave the level unsorted when it is not there. Written this way
-		// round on purpose: the first attempt guarded only the case where a source EXISTS and
-		// disowns the column, and fell through to the raw column whenever there was no primary
-		// source at all — which is the same hole in different clothes, and it still produced the
-		// `-206` on the very next run.
-		if (std::shared_ptr<const ibBackendQueryColumn> named = (primary != nullptr && ls.m_col != nullptr)
-			? primary->ResolveColumnByName(ls.m_col->GetName()) : nullptr) {
-			b.OrderBy(named, levelAscending[li]);
-			continue;
-		}
-
-		ibJournalInfo(ibT("query.road"),
-			ibT("level sort '%s' is not owned by the source this read has - the level is left "
-			    "unsorted rather than ordering by a name the statement never writes"),
-			ls.m_col != nullptr ? ls.m_col->GetName() : ibString(ibT("(no column)")));
-	}
+	for (size_t li = 0; li < levelOrder.size(); ++li)
+		if (!levelOrdered[li])
+			orderByLevel(li);
 
 	// ⭐ SAID IN THE JOURNAL, AS TWO NUMBERS — because "the sort does not react" is a complaint about
 	// this line and nothing else, and the two roads it could have taken look identical from outside.

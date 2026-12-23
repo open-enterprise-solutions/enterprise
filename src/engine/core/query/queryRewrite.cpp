@@ -392,7 +392,7 @@ bool InnerIsFlattenable(const ibQuerySelect& inner, const ibQuerySelect& outer)
 // substituted to the inner paths, WHEREs AND-merged. Children are already rewritten
 // (the caller recurses bottom-up), so a still-nested FROM here means the child was
 // NOT flattenable — merging onto it is still valid (one level fewer).
-void FlattenFrom(ibQuerySelect& s)
+void FlattenFrom(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 {
 	if (!s.m_from.m_subquery) return;
 	if (!s.m_joins.empty() || !s.m_unions.empty()) return;   // conservative: single-source outer
@@ -556,6 +556,8 @@ void FlattenFrom(ibQuerySelect& s)
 	// Said on this side too: a nested source that COLLAPSED never reaches the declaration road below
 	// it, so without this line its absence there reads as a refusal nobody made.
 	ibJournalInfo(ibT("query.rewrite"), ibT("nested FROM flattened into the outer select"));
+	if (asks.m_tell)
+		asks.m_tell(ibString::Format(_("The nested query '%s' is read as one with the query around it"), outerAliasName));
 }
 
 #undef FlattenDecline   // the rule's own word — it ends with the rule
@@ -817,6 +819,11 @@ void PassConditionsDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 		}
 		if (down.empty() && copies.empty())
 			return;
+		if (asks.m_tell) {   // before the terms are said over the branch's own fields
+			std::vector<ibQueryAstExprPtr> passed = down;
+			passed.insert(passed.end(), copies.begin(), copies.end());
+			asks.m_tell(ibString::Format(_("The filter by %s goes into the nested query '%s'"), ibQueryFieldsOf(passed, s), ibQuerySourceName(source)));
+		}
 		// All of it going into one branch, the condition goes as it was written, its shape and all; else a copy a
 		// branch, its terms ANDed.
 		const bool whole = kept.empty() && branches.size() == 1;
@@ -1864,7 +1871,7 @@ void RewriteSelectInPlace(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	// and therefore where it may stand.
 	ReorderInnerJoins(s);
 
-	FlattenFrom(s);
+	FlattenFrom(s, asks);
 
 	// AFTER the flattening, over the links as they finally stand — a flattened nested query brought its joins up.
 	ReadLinkedWalksOneLevelDown(s);
@@ -2256,6 +2263,23 @@ void ibQueryFlattenAnd(const ibQueryAstExprPtr& expr, std::vector<ibQueryAstExpr
 		return;
 	}
 	out.push_back(expr);
+}
+
+ibString ibQueryFieldsOf(const std::vector<ibQueryAstExprPtr>& terms, const ibQuerySelect& select)
+{
+	std::vector<ibString> fields;
+	for (const ibQueryAstExprPtr& term : terms)
+		WalkColumns(term, [&](ibQueryAstExpr& column) {
+			ibString field;
+			for (size_t i = column.m_path.size() > 1 && NamesASource(select, column.m_path[0]) ? 1 : 0; i < column.m_path.size(); ++i)
+				field << (field.IsEmpty() ? ibT("") : ibT(".")) << column.m_path[i];
+			if (!field.IsEmpty() && std::find(fields.begin(), fields.end(), field) == fields.end())
+				fields.push_back(field);
+		});
+	ibString said;
+	for (const ibString& field : fields)
+		said << (said.IsEmpty() ? ibT("") : ibT(", ")) << field;
+	return said;
 }
 
 bool ibQueryRejectsEmpty(const ibQueryAstExprPtr& term, const ibQueryRewrite::ibAsks& asks)

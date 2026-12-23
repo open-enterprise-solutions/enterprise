@@ -48,6 +48,8 @@ public:
 	{
 		std::function<bool(const ibQueryAstExpr&)> m_hasValue;   // a parameter or a constant: given, and not empty
 		std::function<bool(const ibQuerySelect&)>  m_resolves;   // every name of this select stands for a field
+		// …and told what was done with the query, a step a line — where somebody keeps its plan (ibQueryProfiler::AddPlanStep).
+		std::function<void(const ibString& step)>  m_tell;
 	};
 
 	// Deep-clone + apply all rules (recursing into FROM/JOIN subqueries, UNION
@@ -117,6 +119,10 @@ public:
 // is three chances for "what counts as one condition" to drift apart.
 CORE_API void ibQueryFlattenAnd(const ibQueryAstExprPtr& expr, std::vector<ibQueryAstExprPtr>& out);
 CORE_API ibQueryAstExprPtr ibQueryFoldAnd(const std::vector<ibQueryAstExprPtr>& rows);
+
+// THE FIELDS A CONDITION IS ABOUT, as a person reads them — `Department.Code, Amount`, each once: what a step of a query's
+// plan calls a filter by. Without the source of `select` they are written after.
+CORE_API ibString ibQueryFieldsOf(const std::vector<ibQueryAstExprPtr>& terms, const ibQuerySelect& select);
 
 // WHETHER A CONDITION MAY BE SAID OF A TABLE BEFORE A JOIN AS WELL — two facts, asked by the rule that takes one into a
 // nested query (PassConditionsDown) and by the lowering that takes one into a virtual table (ResolveSource).

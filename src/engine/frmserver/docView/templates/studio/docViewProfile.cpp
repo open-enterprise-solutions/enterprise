@@ -89,6 +89,9 @@ bool ibProfileView::Fetch(const ibDataNode& /*request*/, ibDataNode& response)
 			for (const ibQueryDebugData::ibQuery& query : line.m_queries.m_queries) {
 				ibDataNode& written = queries.AddChild(0, 0);
 				written.SetValue(ibProtocol::ibView::ibProfile::Source, query.m_source);
+				ibDataNode& plan = written.Child(ibProtocol::ibView::ibProfile::Plan);
+				for (const ibString& step : query.m_plan)
+					plan.AddChild(0, 0).SetValue(ibProtocol::ibView::ibProfile::Text, step);
 				written.AddField(ibProtocol::ibView::ibProfile::Count, ibDataValue::UInt(query.m_count));
 				written.AddField(ibProtocol::ibView::ibProfile::Total, ibDataValue::Int(query.m_total));
 				written.AddField(ibProtocol::ibView::ibProfile::Database, ibDataValue::Int(query.m_database));

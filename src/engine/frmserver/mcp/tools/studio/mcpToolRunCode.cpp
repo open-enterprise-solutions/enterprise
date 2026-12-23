@@ -201,7 +201,8 @@ const ibArg& ArgProfile()
 			  "`result`: which lines of which modules - the code's own and everything it called - took how long, "
 			  "the slowest first, and the same added up by procedure; each with its own time (`selfMs`), its time "
 			  "with what it called (`totalMs`) and its `percent` of the time script ran. Under a line are the "
-			  "queries it ran (`queries`: `source`, `count`, `totalMs`, `databaseMs`, `memoryMs`, `statements`) "
+			  "queries it ran (`queries`: `source`, `count`, `totalMs`, `databaseMs`, `memoryMs`, `plan` - what the "
+			  "platform did with the query before the database saw it, none where it ran as written - `statements`) "
 			  "and what it sent the database outside a query (`statements`: the `text` as sent, its `plan`, the "
 			  "`dbms`, `count`, `rows`, `runMs`, `fetchMs`, and its slowest run - `slowestMs` and the `values` it "
 			  "was sent with, as SQL writes them, in the order of its placeholders); a connection the pool opened is "
@@ -494,6 +495,12 @@ void DescribeProfile(const ibProfileData& measured, std::size_t limit, ibDataNod
 			one->AddField(ibT("totalMs"), milliseconds(query.m_total));
 			one->AddField(ibT("databaseMs"), milliseconds(query.m_database));
 			one->AddField(ibT("memoryMs"), milliseconds(std::max<std::int64_t>(query.m_total - query.m_database, 0)));
+			if (!query.m_plan.empty()) {
+				std::vector<ibDataValue> steps;
+				for (const ibString& step : query.m_plan)
+					steps.push_back(ibDataValue::String(step));
+				one->AddField(ibT("plan"), ibDataValue::Array(steps));
+			}
 			if (!query.m_statements.empty())
 				one->AddField(ibT("statements"), ibDataValue::Array(statementsOf(query.m_statements)));
 			written.push_back(ibDataValue::Child(one));
@@ -1231,8 +1238,10 @@ public:
 			"the call ran. `lines` beside them are the lines of no call - a background job's, code_run's.\n"
 			"A line or a procedure has `selfMs` (its own time), `totalMs` (with what it called) and `percent` of "
 			"the measured time; a line also says how often it ran (`count`), the queries it ran (`queries`: "
-			"`source`, `count`, `totalMs`, `databaseMs` - spent in the database, `memoryMs` - in memory, and "
-			"their `statements`) and what it sent the database outside a query (`statements`: the `text` as sent, "
+			"`source`, `count`, `totalMs`, `databaseMs` - spent in the database, `memoryMs` - in memory, `plan` - "
+			"what the platform did with the query before the database saw it, a step a line: a filter read inside a "
+			"table, a join not made, fields nobody uses left out, what was read into memory; none where it ran as "
+			"written - and their `statements`) and what it sent the database outside a query (`statements`: the `text` as sent, "
 			"its `plan`, the `dbms`, `count`, `rows`, `runMs`, `fetchMs`, and its slowest run - `slowestMs` and "
 			"the `values` it was sent with, as SQL writes them, in the order of its placeholders: that run can be "
 			"sent again). A connection the pool opened is a statement `CONNECT`, a wait while every connection was "

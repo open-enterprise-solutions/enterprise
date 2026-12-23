@@ -17,6 +17,7 @@
 #include "backend/query/queryable.h"          // ibBackendQueryable / ibBackendQueryColumn
 #include "backend/query/queryableFactory.h"   // the source factory — the column dictionary
 #include "backend/query/dataQueryBuilder.h"   // ibDataQueryResult / ibSelectKind
+#include "backend/query/queryProfiler.h"      // ibQueryProfiler::ibPlanScope — the package's plan is the read's
 #include "backend/query/querySelector.h"      // ibSelector — the TOTALS pre-order walk
 #include "backend/appData.h"                  // ibApplicationInstance::GetQueryableFactory
 #include "backend/metaData.h"                 // ibMetaData::GetSourceFactory
@@ -59,6 +60,7 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 	// ⭐ THE PREPARED TABLES ARE PART OF THE REGISTRY, and they are made before the first read of
 	// this text — a named selection is declared to the server as `WITH`, and what stands inside it
 	// resolves at that moment (Max: INTO is for the ONTO selections to use).
+	const ibQueryProfiler::ibPlanScope plan;   // what is decided about the package is this read's
 	const ibQuerySelectPtr asked = EnsureTempTables(m_rendered.m_package);
 	ibTempSourceScope tempScope(m_prepared.m_sources);
 	// Thread THIS query's application into the lowering (parallel to the temp-source scope) — ResolveSource resolves a
@@ -1055,6 +1057,7 @@ ibDataQueryResult* ibDataDBComposer::SharedReadFor(const Output& output,
 		ast->m_filter = BuildFilterAst(GetCurrentFilterDesc());
 		AndWhere(*ast, BuildFilterAst({ ibFilterGroupKind_And, m_scopeNodes }));
 
+		const ibQueryProfiler::ibPlanScope plan;   // as in Execute
 		ast = EnsureTempTables(package);
 		ibTempSourceScope     tempScope(m_prepared.m_sources);
 		ibSourceMetaDataScope mdScope(m_metaData);
@@ -1221,6 +1224,7 @@ ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 	// from stored data is made where it is used; there is nothing to keep in step.
 	ast->m_filter = BuildFilterAst(output.m_settings.m_filter);
 
+	const ibQueryProfiler::ibPlanScope plan;   // as in Execute
 	ast = EnsureTempTables(package);
 	ibTempSourceScope     tempScope(m_prepared.m_sources);
 	ibSourceMetaDataScope mdScope(m_metaData);

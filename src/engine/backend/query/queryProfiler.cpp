@@ -1,15 +1,37 @@
 #include "queryProfiler.h"
 
 #include <algorithm>
+#include <exception>   // std::uncaught_exceptions — a road that ended in a refusal
 #include <set>
 
-#include "core/fiber/fiber.h"   // ibFiber::Current — whose query is open
+#include "core/fiber/fiber.h"         // ibFiber::Current — whose query is open
+#include "core/fiber/fiberLocals.h"   // the road a query is on is kept per fiber
 
 std::mutex                    ibQueryProfiler::s_mutex;
 std::vector<ibQueryProfiler*> ibQueryProfiler::s_measurements;
 std::atomic<unsigned int>     ibQueryProfiler::s_running{ 0 };
 
 namespace {
+
+// The road the running fiber is on (ibPlanScope): two sessions on one thread suspend out of stack order.
+thread_local ibQueryProfiler::ibPlanScope* t_road = nullptr;
+
+struct ibRegisterRoadLocal {
+	ibRegisterRoadLocal()
+	{
+		ibFiberLocals::RegisterTrivial<ibQueryProfiler::ibPlanScope*>(
+			[](void* dst) { *static_cast<ibQueryProfiler::ibPlanScope**>(dst) = t_road; },
+			[](const void* src) { t_road = *static_cast<ibQueryProfiler::ibPlanScope* const*>(src); });
+	}
+} s_registerRoadLocal;
+
+// Each step once, in the order first said.
+void AddSteps(std::vector<ibString>& into, const std::vector<ibString>& steps)
+{
+	for (const ibString& step : steps)
+		if (std::find(into.begin(), into.end(), step) == into.end())
+			into.push_back(step);
+}
 
 std::int64_t Microseconds(ibQueryProfiler::ibClock::duration spent)
 {
@@ -81,6 +103,7 @@ void ibQueryProfiler::ibSums::Add(const ibSums& sums)
 {
 	for (const auto& [source, query] : sums.m_queries) {
 		ibQuerySum& sum = m_queries[source];
+		AddSteps(sum.m_plan, query.m_plan);
 		sum.m_count    += query.m_count;
 		sum.m_total    += query.m_total;
 		sum.m_database += query.m_database;
@@ -96,6 +119,7 @@ ibQueryDebugData ibQueryProfiler::ibSums::GetProfile() const
 	for (const auto& [source, sum] : m_queries) {
 		ibQueryDebugData::ibQuery query;
 		query.m_source     = source;
+		query.m_plan       = sum.m_plan;
 		query.m_count      = sum.m_count;
 		query.m_total      = Microseconds(sum.m_total);
 		query.m_database   = Microseconds(sum.m_database);
@@ -128,12 +152,61 @@ void ibQueryProfiler::Leave()
 		measurement->OnLeave(now, spent);
 }
 
+ibQueryProfiler::ibPlanScope::ibPlanScope()
+	: m_outer(t_road), m_told(IsRunning()), m_thrown(std::uncaught_exceptions())
+{
+	if (!m_told)
+		return;
+	t_road = this;
+
+	// What the fiber ran before this road is none of its queries.
+	const std::lock_guard<std::mutex> lock(s_mutex);
+	for (ibQueryProfiler* measurement : s_measurements)
+		if (ibTrack* const track = measurement->TrackNow(); track != nullptr && track->m_depth == 0)
+			track->m_query = nullptr;
+}
+
+ibQueryProfiler::ibPlanScope::~ibPlanScope()
+{
+	if (!m_told)
+		return;
+	t_road = m_outer;
+	if (m_steps.empty() || std::uncaught_exceptions() > m_thrown)
+		return;
+
+	const std::lock_guard<std::mutex> lock(s_mutex);
+	for (ibQueryProfiler* measurement : s_measurements)
+		if (const ibTrack* const track = measurement->TrackNow(); track != nullptr && track->m_query != nullptr)
+			AddSteps(track->m_query->m_plan, m_steps);
+}
+
+void ibQueryProfiler::AddPlanStep(const ibString& step)
+{
+	if (!IsRunning())
+		return;
+	if (t_road != nullptr) {
+		AddSteps(t_road->m_steps, { step });
+		return;
+	}
+	const std::lock_guard<std::mutex> lock(s_mutex);
+	for (ibQueryProfiler* measurement : s_measurements)
+		if (const ibTrack* const track = measurement->TrackNow(); track != nullptr && track->m_depth > 0 && track->m_query != nullptr)
+			AddSteps(track->m_query->m_plan, { step });
+}
+
+ibQueryProfiler::ibTrack* ibQueryProfiler::TrackNow()
+{
+	const auto found = m_tracks.find(ibFiber::Current());
+	return found != m_tracks.end() ? &found->second : nullptr;
+}
+
 // A query inside the one the thread is in is that one's part: only the outermost is a query of its place.
 void ibQueryProfiler::OnEnter(const ibString& source, ibClock::time_point now, ibClock::duration spent)
 {
 	ibTrack& track = m_tracks[ibFiber::Current()];
 	if (track.m_depth++ > 0)
 		return;
+	track.m_query = nullptr;
 
 	const void* const place = PlaceNow();
 	if (place == nullptr)
@@ -149,19 +222,14 @@ void ibQueryProfiler::OnEnter(const ibString& source, ibClock::time_point now, i
 // A query entered before the measurement began is in no track, and its leaving says nothing.
 void ibQueryProfiler::OnLeave(ibClock::time_point now, ibClock::duration spent)
 {
-	const auto found = m_tracks.find(ibFiber::Current());
-	if (found == m_tracks.end())
+	ibTrack* const track = TrackNow();
+	if (track == nullptr || track->m_depth == 0 || --track->m_depth > 0)
 		return;
 
-	ibTrack& track = found->second;
-	if (--track.m_depth > 0)
-		return;
-
-	if (track.m_query != nullptr) {
-		track.m_query->m_total    += now - track.m_begun;
-		track.m_query->m_database += spent - track.m_spent;
+	if (track->m_query != nullptr) {
+		track->m_query->m_total    += now - track->m_begun;
+		track->m_query->m_database += spent - track->m_spent;
 	}
-	m_tracks.erase(found);
 }
 
 // Under the statements' lock; this one is taken inside it, the one order the two are ever held in.
@@ -169,8 +237,7 @@ const void* ibQueryProfiler::ibStatements::PlaceNow()
 {
 	const std::lock_guard<std::mutex> lock(ibQueryProfiler::s_mutex);
 
-	const auto found = m_profiler.m_tracks.find(ibFiber::Current());
-	if (found != m_profiler.m_tracks.end() && found->second.m_depth > 0)
-		return found->second.m_query;   // none — a query not this measurement's
+	if (const ibTrack* const track = m_profiler.TrackNow(); track != nullptr && track->m_depth > 0)
+		return track->m_query;   // none — a query not this measurement's
 	return m_profiler.PlaceNow();
 }

@@ -74,6 +74,8 @@ ibProfileData ProfileOf(const ibProtocolNode& node)
 			for (const ibProtocolNode& written : row.FindChild(key::Queries).Children()) {
 				ibQueryDebugData::ibQuery query;
 				query.m_source     = written.GetString(key::Source);
+				for (const ibProtocolNode& step : written.FindChild(key::Plan).Children())
+					query.m_plan.push_back(step.GetString(key::Text));
 				query.m_count      = static_cast<std::uint64_t>(written.GetInt(key::Count));
 				query.m_total      = written.GetInt(key::Total);
 				query.m_database   = written.GetInt(key::Database);
@@ -230,6 +232,9 @@ std::vector<ibQueryDebugData::ibQuery> Merged(const std::vector<ibQueryDebugData
 			continue;
 		}
 		ibQueryDebugData::ibQuery& sum = merged[found->second];
+		for (const ibString& step : query.m_plan)
+			if (std::find(sum.m_plan.begin(), sum.m_plan.end(), step) == sum.m_plan.end())
+				sum.m_plan.push_back(step);
 		sum.m_count    += query.m_count;
 		sum.m_total    += query.m_total;
 		sum.m_database += query.m_database;
@@ -481,7 +486,8 @@ void ibProfileView::Fill()
 	};
 
 	// A query: how often it ran, its time, the database's and memory's of it, the rows its statements read or changed;
-	// under it the statements it sent.
+	// under it the platform's own plan — what it did with the query, a step a row; none, it ran as written — and the
+	// statements it sent.
 	const auto appendQuery = [&](const wxTreeItemId& parent, const ibQueryDebugData::ibQuery& query, const wxString& path) {
 		const wxString source = query.m_source;
 		const wxString key = path + wxT("/Q") + source;
@@ -492,6 +498,15 @@ void ibProfileView::Fill()
 		m_tree->SetItemText(item, ColumnDatabase, Milliseconds(sums.m_database));
 		m_tree->SetItemText(item, ColumnMemory, Milliseconds(sums.m_memory));
 		m_tree->SetItemText(item, ColumnRows, Number(sums.m_rows));
+		if (shown(ShowPlans) && !query.m_plan.empty()) {
+			const wxString planKey = key + wxT("/P");
+			const wxTreeItemId plan = m_tree->AppendItem(item, _("Platform plan"), -1, -1, new ibRowData(planKey));
+			for (const ibString& step : query.m_plan) {
+				const wxTreeItemId row = m_tree->AppendItem(plan, step);
+				m_tree->SetItemToolTip(row, step);
+			}
+			restore(plan, planKey);
+		}
 		if (shown(ShowStatements))
 			appendStatements(item, query.m_statements, key);
 		restore(item, key);
@@ -644,12 +659,16 @@ void ibProfileView::OnShown(wxCommandEvent& event)
 	else
 		m_shown &= ~(1u << level);
 
-	if (level == ShowStatements) {
+	// The values are a statement's; a plan is a statement's or a query's.
+	if (level == ShowStatements || level == ShowQueries) {
 		const wxWindow* const bar = static_cast<const wxWindow*>(event.GetEventObject())->GetParent();
-		for (const int detail : { ShowPlans, ShowValues }) {
+		const auto enable = [bar](int detail, bool drawn) {
 			if (wxWindow* const check = bar->FindWindow(wxID_HIGHEST + 1 + detail))
-				check->Enable(event.IsChecked());
-		}
+				check->Enable(drawn);
+		};
+		const bool statements = (m_shown & (1u << ShowStatements)) != 0;
+		enable(ShowValues, statements);
+		enable(ShowPlans, statements || (m_shown & (1u << ShowQueries)) != 0);
 	}
 	Fill();
 }

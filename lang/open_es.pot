@@ -17918,6 +17918,67 @@ msgstr ""
 msgid "Values: %s"
 msgstr ""
 
+#, c-format
+msgid "The nested query '%s' is read as one with the query around it"
+msgstr ""
+
+#, c-format
+msgid "The filter by %s goes into the nested query '%s'"
+msgstr ""
+
+#, c-format
+msgid "The filter by %s goes into %s"
+msgstr ""
+
+#, c-format
+msgid "The filter by %s goes, through the ON, into %s"
+msgstr ""
+
+#, c-format
+msgid "'%s' is made once more as '%s', for the filter alone"
+msgstr ""
+
+#, c-format
+msgid "The filter through %s stays a join: more references pass it than one statement takes"
+msgstr ""
+
+#, c-format
+msgid "The filter by %s: the references that pass it are found first, and the rows are read by them"
+msgstr ""
+
+#, c-format
+msgid "%s is read for the interval whole: no field of its period is used"
+msgstr ""
+
+#, c-format
+msgid "%s is read by %s, the finest of the period's fields used"
+msgstr ""
+
+#, c-format
+msgid "Not read, nothing uses them: %s"
+msgstr ""
+
+#, c-format
+msgid "The LEFT JOIN of %s is not made: nothing of it is read"
+msgstr ""
+
+msgid "A nested query is computed in memory"
+msgstr ""
+
+#, c-format
+msgid "%s is read into memory"
+msgstr ""
+
+#, c-format
+msgid "%s is copied into a base in memory"
+msgstr ""
+
+msgid "The groups by %s are read off the table it points into, each asked whether it has rows"
+msgstr ""
+
+msgid "Platform plan"
+msgstr ""
+
 #: src/engine/appstudio/docManager/templates/docViewProfile.cpp:350
 msgid "Calls"
 msgstr ""

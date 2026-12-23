@@ -18342,6 +18342,67 @@ msgstr "Платформа"
 msgid "Values: %s"
 msgstr "Значения: %s"
 
+#, c-format
+msgid "The nested query '%s' is read as one with the query around it"
+msgstr "Вложенный запрос '%s' читается одним запросом с внешним"
+
+#, c-format
+msgid "The filter by %s goes into the nested query '%s'"
+msgstr "Отбор по %s ушёл внутрь вложенного запроса '%s'"
+
+#, c-format
+msgid "The filter by %s goes into %s"
+msgstr "Отбор по %s ушёл внутрь %s"
+
+#, c-format
+msgid "The filter by %s goes, through the ON, into %s"
+msgstr "Отбор по %s ушёл через условие связи внутрь %s"
+
+#, c-format
+msgid "'%s' is made once more as '%s', for the filter alone"
+msgstr "'%s' получена ещё раз как '%s', только для отбора"
+
+#, c-format
+msgid "The filter through %s stays a join: more references pass it than one statement takes"
+msgstr "Отбор через %s остаётся соединением: подходит больше ссылок, чем принимает один запрос к базе"
+
+#, c-format
+msgid "The filter by %s: the references that pass it are found first, and the rows are read by them"
+msgstr "Отбор по %s: сначала найдены подходящие ссылки, строки прочитаны по ним"
+
+#, c-format
+msgid "%s is read for the interval whole: no field of its period is used"
+msgstr "%s читается за весь интервал: поля периода никому не нужны"
+
+#, c-format
+msgid "%s is read by %s, the finest of the period's fields used"
+msgstr "%s читается по %s: это самое мелкое из нужных полей периода"
+
+#, c-format
+msgid "Not read, nothing uses them: %s"
+msgstr "Не читаются, никому не нужны: %s"
+
+#, c-format
+msgid "The LEFT JOIN of %s is not made: nothing of it is read"
+msgstr "LEFT JOIN с %s не выполняется: из неё ничего не берут"
+
+msgid "A nested query is computed in memory"
+msgstr "Вложенный запрос вычислен в памяти"
+
+#, c-format
+msgid "%s is read into memory"
+msgstr "%s прочитана в память"
+
+#, c-format
+msgid "%s is copied into a base in memory"
+msgstr "%s скопирована в базу в памяти"
+
+msgid "The groups by %s are read off the table it points into, each asked whether it has rows"
+msgstr "Группы по %s читаются из таблицы, на которую оно ссылается: у каждой строки проверено, есть ли записи"
+
+msgid "Platform plan"
+msgstr "План платформы"
+
 #: src/engine/appstudio/docManager/templates/docViewProfile.cpp:350
 msgid "Calls"
 msgstr "Вызовы"

@@ -33,8 +33,10 @@ public:
 
 	using ibClock = std::chrono::steady_clock;
 
-	// A query's sums, by what it reads from — its runs, its whole time, and of it the database's; and its statements.
+	// A query's sums, by what it reads from — its runs, its whole time, and of it the database's; its statements; and the
+	// platform's own plan of it, each step once.
 	struct ibQuerySum {
+		std::vector<ibString>      m_plan;
 		std::uint64_t              m_count = 0;
 		ibClock::duration          m_total{};
 		ibClock::duration          m_database{};
@@ -71,6 +73,34 @@ public:
 	static void Enter(const ibString& source);
 	static void Leave();
 
+	// ⭐ WHAT THE PLATFORM DECIDES ABOUT A QUERY, a step a line: its own plan, as a statement's is the database's (Max,
+	// 2026-12-23: *"the platform has built a query plan of its own, so let it be seen somewhere"*). Where the technology
+	// journal says a decision (`query.road`) a Debug build alone hears it; this is heard in every build, while one runs. A
+	// step names fields and tables and no values: the runs of one query say it once.
+	static void AddPlanStep(const ibString& step);
+
+	// ⭐ THE ROAD OF ONE QUERY, from its text to its rows. A decision is made before the door is entered as often as inside
+	// it, so the steps are kept here, and as the road ends they are the query's it ran last: a read made on the way — of
+	// the references a filter names — is over by then, and is not it. A road inside another (a temporary table made for the
+	// query) keeps its own. A road that ended in a refusal ran nothing, and says nothing. A step said on no road is the
+	// open query's, or nobody's.
+	class BACKEND_API ibPlanScope {
+	public:
+		ibPlanScope();
+		~ibPlanScope();
+
+		ibPlanScope(const ibPlanScope&) = delete;
+		ibPlanScope& operator=(const ibPlanScope&) = delete;
+
+	private:
+		friend class ibQueryProfiler;
+
+		ibPlanScope* const    m_outer;
+		const bool            m_told;
+		const int             m_thrown;   // the exceptions in flight as it opened
+		std::vector<ibString> m_steps;
+	};
+
 protected:
 
 	// The place a query of the thread telling now goes to — this measurement itself; none (nullptr) — not this one's.
@@ -93,6 +123,7 @@ private:
 	// A fiber's query open — the outermost, a query inside it being its part — since when, the fiber's time in the
 	// database then, and how deep. No query (nullptr) when its place said none. Kept by the fiber (ibFiber::Current), not
 	// by the thread: two sessions on one thread suspend out of stack order. Threads that are no fiber share the null one.
+	// Closed (depth 0), it still says which query was the last: a road's plan is that one's (ibPlanScope).
 	struct ibTrack {
 		ibQuerySum*         m_query = nullptr;
 		ibClock::time_point m_begun;
@@ -102,6 +133,7 @@ private:
 
 	void OnEnter(const ibString& source, ibClock::time_point now, ibClock::duration spent);
 	void OnLeave(ibClock::time_point now, ibClock::duration spent);
+	ibTrack* TrackNow();   // the fiber's, or none
 
 	// Every measurement's sums and the list of them, under one lock: a moment takes it once.
 	static std::mutex                     s_mutex;

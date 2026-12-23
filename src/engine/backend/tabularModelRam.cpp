@@ -120,6 +120,19 @@ std::vector<ibRamRung> ibRamRungsOf(const ibRamValueStorage& storage, const ibDa
 	return rungs;
 }
 
+// …and their fields as written — what the rows are ordered by first (ComputeOrder).
+std::vector<ibString> ibRungPathsOf(const ibDataRamComposer& composer)
+{
+	std::vector<ibString> paths;
+	for (size_t i = 0; i < composer.GroupCount(); ++i) {
+		ibString field;
+		ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
+		if (composer.GetGroupAt(i, field, kind) && !field.IsEmpty())
+			paths.push_back(field);
+	}
+	return paths;
+}
+
 // Whether some rung unfolds a hierarchy — the one ladder the composer of a base folds (ComputeTree), not this file.
 bool ibUnfoldsHierarchy(const std::vector<ibRamRung>& rungs)
 {
@@ -356,7 +369,7 @@ unsigned int ibValueModel::RunStoragePage(ibRamValueStorage& storage, ibDataRamC
 	const bool flatView = (parent == s_constIgnoreParent);
 	const std::vector<ibRamRung> dims = flatView ? std::vector<ibRamRung>() : ibRamRungsOf(storage, composer);
 
-	const std::vector<long> ord = composer.ComputeOrder();   // filtered + sorted storage indices, display order
+	const std::vector<long> ord = composer.ComputeOrder(flatView ? std::vector<ibString>() : ibRungPathsOf(composer));   // filtered + sorted storage indices, display order
 	const int want = (count > 0 ? count : defaultCountPerPage);
 
 	// WHERE THE ANCHOR STANDS among the rows of the window — the node itself, or else the row it IS. A list read whole
@@ -645,7 +658,7 @@ void ibValueModelStorage::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow,
 	std::vector<ibComposerNode*> crumbs;
 	if (ibUnfoldsHierarchy(rungs)) {
 		// …and where a rung unfolds a hierarchy, the headings the fold puts above the row, laid as the page lays them.
-		for (const ibFoldedLine& line : ibFoldedCrumbs(m_composer.ComputeTree(m_composer.ComputeOrder()), idx, rungs.size()))
+		for (const ibFoldedLine& line : ibFoldedCrumbs(m_composer.ComputeTree(m_composer.ComputeOrder(ibRungPathsOf(m_composer))), idx, rungs.size()))
 			crumbs.push_back(new ibComposerNode(ibHeadingValuesOf(line, rungs), line.m_path, line.m_container, line.m_sub));
 	}
 	else {

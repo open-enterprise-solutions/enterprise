@@ -1305,6 +1305,8 @@ public:
 	// alias; its ComputeRows runs SelectAggregate instead of a plain read. (docs §23 — agg subquery)
 	const std::vector<AggregateItem>&                GetAggregates() const { return m_spec.m_aggregates; }
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>>&  GetGroupBy()    const { return m_spec.m_groupBy; }
+	// The column itself is a key of the grouping: not the leaf of a walk, which is a column of another row, nor an expression.
+	bool IsGroupedBy(const std::shared_ptr<const ibBackendQueryColumn>& col) const;
 
 	// Factory for the opaque build-once cache — the list model owns the result via
 	// shared_ptr. Defined in the .cpp where ibRenderedPageCache is complete, so

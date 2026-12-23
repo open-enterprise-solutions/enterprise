@@ -59,6 +59,7 @@
 #include "core/description/typeDescription.h"
 #include "core/core_exception.h"   // ibCoreException — the journal's refusal of a period that is no date
 #include "core/clsid.h"
+#include "queryRoad.h"   // MeasureSent — what a page sent the database
 
 namespace {
 
@@ -739,6 +740,7 @@ TEST_F(AcceptanceCatalogs, AListOverAQueryIsReadByPagesUnderItsFilter)
 	ibValueDynamicList list(goods->GetQueryable());
 	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
 	list.SetCompositionDesc(description);
+	list.OnChildChanged();   // as a settings window's OK tells it: the source and its columns are made again
 
 	std::vector<ibValue> reached;
 	ibDataViewItem last;
@@ -758,6 +760,104 @@ TEST_F(AcceptanceCatalogs, AListOverAQueryIsReadByPagesUnderItsFilter)
 		}
 	}
 	EXPECT_EQ(reached.size(), inFolders);
+}
+
+// ⭐ A LIST'S HEADINGS STAND IN THEIR OWN ORDER, AND A PAGE OF THEM IS A PAGE (Max, 2026-12-23). Ordered by what the rows are
+// sorted by, forty-two headings cost the fold of every record; by name they are read off the table they point into - each
+// once, forward and back, the one nobody names not at all, and those that lead nowhere (no owner, an owner that is gone)
+// last. The sort orders the rows inside.
+TEST_F(AcceptanceCatalogs, AListsHeadingsStandInTheirOwnOrderAndAreReadByPages)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto add = [this](ibValueMetaObjectCatalog* catalog, const char* code, const ibValue& owner) {
+		const ibValue self = NewRef(catalog);
+		InsertRow(catalog, self, nlohmann::json{ { "code", code }, { "deletion_mark", false }, { "folder", false }, { "predefined", "" } },
+			ibValue(), owner);
+		return self;
+	};
+	int number = 20;
+	for (const char* name : { "DELTA", "BETA", "NOBODY", "EPSILON", "ALPHA" }) {
+		const ibValue party = add(parties, name, ibValue());
+		partyRef[ibString::FromUTF8(name)] = party;
+		if (std::string(name) != "NOBODY")
+			add(contracts, ("C" + std::to_string(number--)).c_str(), party);   // the later the name is met, the earlier its code
+	}
+	add(contracts, "C30", ibValue());          // of nobody
+	add(contracts, "C31", NewRef(parties));    // of one that is gone
+
+	const auto named = [this](const ibValueDynamicList& list, const ibDataViewItem& item) {
+		const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+		if (node != nullptr && !node->GetGroupPath().empty())
+			for (const auto& [code, party] : partyRef)
+				if (party.CompareValueEQ(node->GetGroupPath().back()))
+					return code;
+		return ibString(wxT("?"));
+	};
+	// The level read to its end by pages of three, one way.
+	const auto walk = [&named](const ibValueDynamicList& list, ibFetchDirection way) {
+		std::vector<ibString> names;
+		ibDataViewItem anchor;
+		for (int page = 0; page < 20; ++page) {
+			ibDataViewItemArray rows;
+			list.RunComposerPage(ibDataViewItem(), anchor, 3, way == ibFetchDirection::Backward || anchor.IsOk() ? way : ibFetchDirection::Reset, rows);
+			if (rows.empty())
+				break;
+			std::vector<ibString> read;
+			for (const ibDataViewItem& item : rows)
+				read.push_back(named(list, item));
+			names.insert(way == ibFetchDirection::Backward ? names.begin() : names.end(), read.begin(), read.end());
+			anchor = way == ibFetchDirection::Backward ? rows[0] : rows[rows.size() - 1];
+		}
+		return names;
+	};
+
+	const std::vector<ibString> byName{ wxT("ACME"), wxT("ALPHA"), wxT("BETA"), wxT("DELTA"), wxT("EPSILON"), wxT("GLOBEX"), wxT("?"), wxT("?") };
+	{
+		ibValueDynamicList list(contracts->GetQueryable());
+		list.GetModelComposer().UserSettings().m_group.Append(wxT("Owner"));
+		list.GetModelComposer().UserSettings().m_sort.Append(wxT("Code"), false);   // the rows', not the headings'
+		EXPECT_EQ(byName, walk(list, ibFetchDirection::Forward));
+		EXPECT_EQ(byName, walk(list, ibFetchDirection::Backward));
+
+		// A page past a heading folds nothing.
+		ibDataViewItemArray first, second, rows;
+		list.RunComposerPage(ibDataViewItem(), ibDataViewItem(), 2, ibFetchDirection::Reset, first);
+		ASSERT_EQ(2u, first.size());
+		const SentToDatabase sent = MeasureSent([&] { list.RunComposerPage(ibDataViewItem(), first[1], 2, ibFetchDirection::Forward, second); });
+		EXPECT_EQ(0u, Mentions(sent, wxT("GROUP BY"))) << sent;
+
+		// …and the heading opens onto its rows, sorted as the list is.
+		list.RunComposerPage(first[0], ibDataViewItem(), 10, ibFetchDirection::Reset, rows);
+		std::vector<ibString> codes;
+		for (const ibDataViewItem& item : rows) {
+			const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+			ASSERT_NE(node, nullptr);
+			ibValue code;
+			node->GetValue(contracts->GetDataCode()->GetColumnId(), code);
+			codes.push_back(code.GetString());
+		}
+		EXPECT_EQ((std::vector<ibString>{ wxT("C2"), wxT("C1") }), codes);
+	}
+	{
+		// Sorted by the grouping's own field, the headings go the way it says; the ones that lead nowhere stay last.
+		ibValueDynamicList list(contracts->GetQueryable());
+		list.GetModelComposer().UserSettings().m_group.Append(wxT("Owner"));
+		list.GetModelComposer().UserSettings().m_sort.Append(wxT("Owner"), false);
+		EXPECT_EQ((std::vector<ibString>{ wxT("GLOBEX"), wxT("EPSILON"), wxT("DELTA"), wxT("BETA"), wxT("ALPHA"), wxT("ACME"), wxT("?"), wxT("?") }),
+			walk(list, ibFetchDirection::Forward));
+	}
+	{
+		// Read whole into memory, the same names in the same order.
+		ibValueDynamicList list(contracts->GetQueryable());
+		list.GetProperty(ibT("DynamicRead"))->SetValue(ibVariant(false));
+		ASSERT_FALSE(list.IsDynamicRead());
+		list.GetModelComposer().UserSettings().m_group.Append(wxT("Owner"));
+		list.GetModelComposer().UserSettings().m_sort.Append(wxT("Code"), false);
+		std::vector<ibString> names = walk(list, ibFetchDirection::Forward);
+		std::erase(names, ibString(wxT("?")));
+		EXPECT_EQ(std::vector<ibString>(byName.begin(), byName.end() - 2), names);
+	}
 }
 
 // EVERY LIST IS ITS OWN. A form's key falls back to its source's identity; a list keyed by its catalog's table made a

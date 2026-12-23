@@ -613,7 +613,7 @@ TEST_F(QueryCompositeWalk, ANestedSourceIsDeclaredToTheServer)
 		<< "the nested query went to the server as WITH, inside the reader's statement\n" << sent;
 }
 
-// …and joined to a nested query over a register's slice, which the server cannot read: the two are read apart and
+// …and joined to a nested query over a register's slice, renamed: the two are read apart and
 // joined here, and the declared one is read with its declaration. Read alone it went as `SELECT * FROM q_sub0` with no
 // `WITH` before it, and the engine answered "Table unknown Q_SUB0" (#908).
 TEST_F(QueryCompositeWalk, ADeclaredNestedSourceJoinedToANestedSliceIsReadWithItsDeclaration)
@@ -672,6 +672,51 @@ TEST_F(QueryCompositeWalk, ASliceOfARecordedRegisterCarriesItsRecorderAndLine)
 	EXPECT_EQ((std::vector<ibString>{ wxT("invoice"), wxT("receipt") }), Keys(text));
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-1") }), Column(text, wxT("N")));
 	EXPECT_EQ((std::vector<ibString>{ wxT("1"), wxT("2") }), Column(text, wxT("L")));
+}
+
+// Several records of one key at one period are one record of its slice: the one no other stands past — by the recorder,
+// then by the line within it. The first slice takes the other end of the same order.
+TEST_F(QueryCompositeWalk, ASliceOfARecordedRegisterTakesOneRecordOfAPeriod)
+{
+	Build(ibPeriodicity::eWithinDay, ibWriteRegisterMode::eSubordinateRecorder);
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"));
+	const ibValue other = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-2"));   // the register's recorder is an invoice
+	const ibDateTime period(2026, 3, 5);
+	Record(invoice, 1, wxT("key"), invoice, period);
+	Record(invoice, 2, wxT("key"), invoice, period);
+	Record(other, 1, wxT("key"), invoice, period);
+
+	const auto recorderAndLine = [this](const ibString& slice) {
+		const ibString text = wxT("SELECT T.Key AS Key, T.Recorder.Number AS N, T.LineNumber AS L ")
+		                      wxT("FROM InformationRegister.Payments.") + slice + wxT("() AS T");
+		const std::vector<ibString> numbers = Column(text, wxT("N")), lines = Column(text, wxT("L"));
+		EXPECT_EQ(1u, numbers.size());
+		EXPECT_EQ(1u, lines.size());
+		return numbers.size() == 1 && lines.size() == 1 ? numbers.front() + wxT(":") + lines.front() : ibString();
+	};
+	// Which of the two documents is the greater is their ids' to say; whichever it is, the slices take the two ends.
+	const ibString last = recorderAndLine(wxT("SliceLast")), first = recorderAndLine(wxT("SliceFirst"));
+	if (last == wxT("A-2:1"))
+		EXPECT_EQ(ibString(wxT("A-1:1")), first);
+	else {
+		EXPECT_EQ(ibString(wxT("A-1:2")), last);
+		EXPECT_EQ(ibString(wxT("A-2:1")), first);
+	}
+}
+
+// ⭐ A SLICE IS THE SERVER'S: joined to a table, it is a relation of the one statement the join is (2026-12-23) — read
+// apart, the register was carried out whole for the few rows that met it.
+TEST_F(QueryCompositeWalk, ASliceJoinedToATableIsReadInOneStatement)
+{
+	Fill(ibPeriodicity::eWithinDay);
+	std::vector<ibString> keys;
+	const SentToDatabase sent = MeasureSent([&] {
+		keys = Keys(wxT("SELECT T.Key AS Key FROM Document.Invoice AS I ")
+		            wxT("LEFT JOIN InformationRegister.Payments.SliceLast() AS T ON T.Doc = I.Ref"));
+	});
+	EXPECT_EQ(std::vector<ibString>{ wxT("invoice") }, keys);
+	EXPECT_EQ(1, std::count_if(sent.m_texts.begin(), sent.m_texts.end(),
+		[](const ibString& text) { return text.StartsWith(wxT("SELECT")); })) << sent;
 }
 
 // The register's virtual table, ordered by a field of the composite dimension.
@@ -982,7 +1027,7 @@ TEST_F(QueryCompositeWalk, AWhereOverABalanceIsReadInsideIt)
 	// Read before the fold: the comparison stands ahead of the table's GROUP BY in the statement sent.
 	const auto readBeforeTheFold = [&field](const SentToDatabase& sent) {
 		return std::any_of(sent.m_texts.begin(), sent.m_texts.end(), [&field](const ibString& text) {
-			const size_t compared = text.find(field + wxT(" = ?"));
+			const size_t compared = text.find(field + wxT(" = CAST(?"));   // the value is typed by its column's kind
 			const size_t folded = text.find(wxT("GROUP BY"));
 			return compared != ibString::npos && folded != ibString::npos && compared < folded;
 		});
@@ -1009,6 +1054,103 @@ TEST_F(QueryCompositeWalk, AWhereOverABalanceIsReadInsideIt)
 	}
 }
 
+// ⭐ A FIELD OF A REFERENCE NAMES THE REFERENCES FIRST — over a join as over one table: the catalog it leads to is asked by
+// itself, and the tables beside it are read by what it answered. An empty value is asked over the joined rows: a row the
+// join padded has no reference to say anything of.
+TEST_F(QueryCompositeWalk, AFilterThroughAReferenceOverAJoinIsAskedOfItsTable)
+{
+	FillSettlements();
+	const ibValue bare = NewDocument(docA, ibDateTime(2026, 3, 4), wxT("A-3"));   // under no contract
+	Settle(bare, 1, bare, 3);
+	const ibString joined = wxT("SELECT I.Number AS N, B.AmountBalance AS A FROM Document.Invoice AS I ")
+		wxT("LEFT JOIN AccumulationRegister.Settlements.Balance() AS B ON B.Doc = I.Ref WHERE ");
+	std::vector<ibString> found;
+	const SentToDatabase sent = MeasureSent([&] { found = Column(joined + wxT("I.Contract.Counterparty = \"Beta\""), wxT("N")); });
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), found);
+	const ibString catalog = contracts->GetQueryable()->GetQueryTableName(), register_ = settlements->GetRegisterTableNameDB();
+	for (const ibString& text : sent.m_texts)
+		EXPECT_FALSE(text.Contains(catalog) && text.Contains(register_)) << "the catalog is asked by itself\n" << sent;
+	EXPECT_TRUE(std::any_of(sent.m_plan.begin(), sent.m_plan.end(), [](const ibString& step) {
+		return step.Contains(wxT("Contract.Counterparty")); })) << "and the plan says so";
+
+	const ibString padded = wxT("SELECT B.AmountBalance AS A, B.Doc.Number AS N FROM AccumulationRegister.Settlements.Balance() AS B ")
+		wxT("LEFT JOIN Document.Invoice AS I ON I.Ref = B.Doc ");
+	EXPECT_EQ(Column(padded + wxT("LEFT JOIN Catalog.Contracts AS C ON C.Ref = I.Contract WHERE C.Counterparty = \"\""), wxT("N")),
+		Column(padded + wxT("WHERE I.Contract.Counterparty = \"\""), wxT("N")));
+}
+
+// ⭐ A PACKAGE IS DESCRIBED BY ITS LAST STATEMENT, over the tables the ones before it would make — and makes none of them. A
+// report over a temporary table was refused as its form composed it: its query was read there as one statement.
+TEST_F(QueryCompositeWalk, APackageIsDescribedByItsLastStatementAndMakesNothing)
+{
+	FillSettlements();
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto outputs = [](const ibString& text) {
+		std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+		ibQueryLowering::DescribeOutput(ibQueryParser().ParsePackage(text), {}, schema);
+		std::vector<ibString> names;
+		for (const ibQueryLowering::ibQueryOutputColumn& output : schema)
+			names.push_back(output.m_name + (output.GetTypeDesc().ContainType(ibValueTypes::TYPE_NUMBER) ? wxT(":number") : wxT("")));
+		return names;
+	};
+	const ibString balance = wxT("FROM AccumulationRegister.Settlements.Balance() AS B");
+	std::vector<ibString> described;
+	const SentToDatabase sent = MeasureSent([&] { described = outputs(
+		wxT("SELECT B.Doc AS Doc, B.AmountBalance AS A INTO Due ") + balance
+		+ wxT("; SELECT D.Doc AS Doc, D.A AS Amount INTO Twice FROM Due AS D; DROP Due")
+		+ wxT("; SELECT T.Doc.Number AS N, T.Amount AS Amount, C.Counterparty AS Who FROM Twice AS T LEFT JOIN Catalog.Contracts AS C ON TRUE")); });
+	EXPECT_EQ((std::vector<ibString>{ wxT("N"), wxT("Amount:number"), wxT("Who") }), described);
+	EXPECT_EQ(sent.m_statements, 0u) << "nothing is read to say what would be\n" << sent;
+
+	EXPECT_EQ((std::vector<ibString>{ wxT("A:number") }), outputs(wxT("SELECT B.AmountBalance AS A ONTO Due ") + balance + wxT("; SELECT Due.A FROM Due")));
+	EXPECT_TRUE(outputs(wxT("SELECT B.AmountBalance AS A INTO Due ") + balance).empty()) << "its answer is a number of rows";
+	EXPECT_EQ((std::vector<ibString>{ wxT("A:number") }), outputs(wxT("SELECT B.AmountBalance AS A ") + balance)) << "one statement, as ever";
+	EXPECT_ANY_THROW(outputs(wxT("SELECT B.AmountBalance AS A INTO Due ") + balance + wxT("; SELECT D.Nothing FROM Due AS D")));
+}
+
+// ⭐ WHAT THE PLATFORM DID WITH A QUERY IS THE QUERY'S (ibQueryProfiler::ibPlanScope): not that of a read made on the way,
+// and nobody's where it ran as written. It crosses to the studio with the rest.
+TEST_F(QueryCompositeWalk, APlanIsOfTheQueryItWasMadeFor)
+{
+	FillSettlements();
+	const auto measured = [&](const ibString& text) {
+		ibQueryProfiler profiler;
+		Column(text, wxT("N"));
+		profiler.Stop();
+		ibWriterMemory written;
+		profiler.GetProfile().Write(written);
+		ibQueryDebugData read;
+		read.Read(ibReaderMemory(written.buffer()));
+		return read.m_queries;
+	};
+	for (const ibQueryDebugData::ibQuery& query : measured(wxT("SELECT C.Counterparty AS N FROM Catalog.Contracts AS C")))
+		EXPECT_TRUE(query.m_plan.empty()) << query.m_source << ": " << query.m_plan.front();
+
+	const std::vector<ibQueryDebugData::ibQuery> queries = measured(
+		wxT("SELECT I.Number AS N, B.AmountBalance AS A FROM Document.Invoice AS I ")
+		wxT("LEFT JOIN AccumulationRegister.Settlements.Balance() AS B ON B.Doc = I.Ref WHERE I.Contract.Counterparty = \"Beta\""));
+	int planned = 0;
+	for (const ibQueryDebugData::ibQuery& query : queries) {
+		if (query.m_source.Contains(wxT("Settlements")))
+			planned += static_cast<int>(query.m_plan.size());
+		else
+			EXPECT_TRUE(query.m_plan.empty()) << query.m_source << " is a read made on the way";
+	}
+	EXPECT_EQ(planned, 1);
+
+	// The reader's filter, through a nested query, into the table — and a field nobody asked for left out.
+	std::vector<ibString> steps;
+	for (const ibQueryDebugData::ibQuery& query : measured(
+		wxT("SELECT Q.N AS N FROM (SELECT TOP 100 T.Doc.Number AS N, T.Counterparty AS Who, T.AmountBalance AS Unused ")
+		wxT("FROM AccumulationRegister.Settlements.Balance() AS T WHERE T.Counterparty = \"Beta\") AS Q")))
+		steps.insert(steps.end(), query.m_plan.begin(), query.m_plan.end());
+	const auto says = [&steps](const wxChar* word) {
+		return std::any_of(steps.begin(), steps.end(), [word](const ibString& step) { return step.Contains(word); });
+	};
+	EXPECT_TRUE(says(wxT("Settlements.Balance AS T")));
+	EXPECT_TRUE(says(wxT("Unused")));
+}
+
 // ⭐ A READER'S FILTER OVER A VIRTUAL TABLE'S FIELD IS THE TABLE'S CONDITION (query-builder.md § 4.3): followed through the
 // author's query to a table a LEFT join brings, whatever the comparison, and into nothing else — every row of the other
 // side stays. Over a table no join pads, and over a computed output, it is left for the WHERE.
@@ -1031,8 +1173,8 @@ TEST_F(QueryCompositeWalk, AReadersFilterBecomesTheConditionOfTheTableItsFieldCo
 	for (const wxChar* filter : { wxT("Q.Who = \"Beta\""), wxT("Q.Who <> \"Beta\""), wxT("NOT Q.Who IN (\"Beta\")"), wxT("Q.Who LIKE \"B%\"") }) {
 		EXPECT_TRUE(put(nested, filter, text)) << filter;
 		EXPECT_FALSE(text.Contains(wxT("WHERE"))) << text;
-		EXPECT_FALSE(text.Contains(wxT("Balance() AS B"))) << text;
-		EXPECT_TRUE(text.Contains(wxT("Balance() AS A"))) << text;
+		EXPECT_FALSE(text.Contains(wxT("Balance AS B"))) << text;
+		EXPECT_TRUE(text.Contains(wxT("Balance AS A"))) << text;
 	}
 	EXPECT_FALSE(put(nested, wxT("Q.Own = \"Beta\""), text)) << "no join pads it: the WHERE answers the same";
 	EXPECT_FALSE(put(nested, wxT("Q.Said = \"Beta\""), text)) << "computed, not a field";
@@ -1046,9 +1188,9 @@ TEST_F(QueryCompositeWalk, AReadersFilterBecomesTheConditionOfTheTableItsFieldCo
 		+ wxT("; SELECT One.Doc, One.Who AS Who INTO Next FROM Made AS One")
 		+ wxT("; SELECT Next.Doc, Other.Who AS OtherWho FROM Next INNER JOIN Made AS Other ON Other.Doc = Next.Doc"), wxT("Next.Who = \"Beta\""), text)) << text;
 	EXPECT_TRUE(text.Contains(wxT("INTO Made_f1"))) << text;
-	EXPECT_TRUE(text.Contains(wxT("FROM Made_f1 AS One"))) << text;
-	EXPECT_TRUE(text.Contains(wxT("JOIN Made AS Other"))) << text;
-	EXPECT_TRUE(text.Contains(wxT("Balance() AS B"))) << "the first is made as it was\n" << text;
+	EXPECT_TRUE(text.Contains(wxT("Made_f1 AS One"))) << text;
+	EXPECT_TRUE(text.Contains(wxT("Made AS Other"))) << text;
+	EXPECT_TRUE(text.Contains(wxT("Balance AS B"))) << "the first is made as it was\n" << text;
 	EXPECT_TRUE(text.Contains(wxT("Counterparty = \"Beta\""))) << text;
 }
 
@@ -1056,6 +1198,7 @@ TEST_F(QueryCompositeWalk, AReadersFilterBecomesTheConditionOfTheTableItsFieldCo
 // arguments, it is no periodicity any more. The author's own type stays, except where the place takes one enumeration.
 TEST_F(QueryCompositeWalk, AParametersTypeIsItsPlacesInTheQueryAsItStands)
 {
+	FillSettlements();
 	ibParameterDescription by;
 	by.m_name = wxT("By");
 	const auto typeIn = [&](const wxChar* text) { return ibParameterTypeOf(by, ibQueryParameterTypesOfText(text, cfg.get())); };
@@ -1076,11 +1219,12 @@ TEST_F(QueryCompositeWalk, AParametersTypeIsItsPlacesInTheQueryAsItStands)
 // …AND THE CONSTRUCTOR OFFERS NOTHING OF THE PERIOD under a parameter: what will be picked is not known, nothing among it.
 TEST_F(QueryCompositeWalk, UnderAPeriodicityParameterNothingOfThePeriodIsOffered)
 {
+	FillSettlements();
 	const ibSourceMetaDataScope application(cfg.get());
 	const auto offers = [&](const wxChar* periodicity, const wxChar* field) {
 		const ibQuerySelectPtr read = ibQueryParser().Parse(ibString(wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers(, , "))
 			+ periodicity + wxT(") AS T"));
-		const std::vector<ibQueryConstructorField> fields = ibQueryConstructorModel(cfg.get()).GetTableFields(read->m_from);
+		const std::vector<ibQueryConstructorField> fields = ibQueryConstructorModel(cfg.get()).GetFields(read->m_from, ibQueryPackage(), 0);
 		return std::any_of(fields.begin(), fields.end(), [&](const ibQueryConstructorField& f) { return f.m_name.IsSameAs(field, false); });
 	};
 	EXPECT_FALSE(offers(wxT("&By"), wxT("Period")));
@@ -1108,15 +1252,19 @@ TEST_F(QueryCompositeWalk, AutoIsThePeriodicityOfTheFieldsRead)
 	EXPECT_EQ(read(wxT("Auto"), wxT("T.PeriodMonth")), read(wxT("Month"), wxT("T.Period")));
 	EXPECT_EQ(read(wxT("Auto"), wxT("T.PeriodDay")), read(wxT("Day"), wxT("T.Period")));
 	EXPECT_EQ(read(wxT("Auto"), wxT("T.Recorder")), read(wxT("Recorder"), wxT("T.Recorder")));
-	// …everything of it is its finest, and a reader above that takes no period of it reads it whole.
-	const wxChar* const everything = wxT("(SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , Auto) AS T) AS Q");
-	EXPECT_EQ(Column(ibString(wxT("SELECT Q.AmountTurnover AS A, Q.PeriodMonth AS M FROM ")) + everything, wxT("A")).size(), read(wxT("Month"), wxT("T.Period")));
-	EXPECT_EQ(Column(ibString(wxT("SELECT Q.AmountTurnover AS A FROM ")) + everything, wxT("A")).size(), rows(wxT(""), wxT("")));
+	// …everything of it is its finest, and a reader above that takes no period of it reads it whole — by its dimensions, as
+	// `*` over a table of that periodicity is.
+	const auto everything = [&](const wxChar* fields, const wxChar* periodicity) {
+		return Column(ibString(wxT("SELECT Q.AmountTurnover AS A")) + fields + wxT(" FROM (SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , ")
+			+ periodicity + wxT(") AS T) AS Q"), wxT("A")).size();
+	};
+	EXPECT_EQ(everything(wxT(", Q.PeriodMonth AS M"), wxT("Auto")), everything(wxT(""), wxT("Month")));
+	EXPECT_EQ(everything(wxT(""), wxT("Auto")), everything(wxT(""), wxT("")));
 	EXPECT_EQ(Column(wxT("SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , Auto) AS T"), wxT("AmountTurnover")).size(),
 		Column(wxT("SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , Record) AS T"), wxT("AmountTurnover")).size());
 	// The word Period is the period asked for, whole, as nothing given; the field, under Auto, the register's own.
 	EXPECT_EQ(rows(wxT("Period"), wxT("")), rows(wxT(""), wxT("")));
-	EXPECT_GT(read(wxT("Auto"), wxT("T.Period")), rows(wxT(""), wxT("")));
+	EXPECT_EQ(read(wxT("Auto"), wxT("T.Period")), read(wxT("Day"), wxT("T.Period")));
 }
 
 // ⭐ A PERIODICITY THE READER GIVES (docs/private/query-builder.md § 4.4): described, the table has every column it may

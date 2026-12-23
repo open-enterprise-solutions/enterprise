@@ -18339,6 +18339,67 @@ msgstr "Платформа"
 msgid "Values: %s"
 msgstr "Значення: %s"
 
+#, c-format
+msgid "The nested query '%s' is read as one with the query around it"
+msgstr "Вкладений запит '%s' читається одним запитом із зовнішнім"
+
+#, c-format
+msgid "The filter by %s goes into the nested query '%s'"
+msgstr "Відбір за %s пішов усередину вкладеного запиту '%s'"
+
+#, c-format
+msgid "The filter by %s goes into %s"
+msgstr "Відбір за %s пішов усередину %s"
+
+#, c-format
+msgid "The filter by %s goes, through the ON, into %s"
+msgstr "Відбір за %s пішов через умову зв'язку всередину %s"
+
+#, c-format
+msgid "'%s' is made once more as '%s', for the filter alone"
+msgstr "'%s' отримано ще раз як '%s', лише для відбору"
+
+#, c-format
+msgid "The filter through %s stays a join: more references pass it than one statement takes"
+msgstr "Відбір через %s лишається з'єднанням: підходить більше посилань, ніж приймає один запит до бази"
+
+#, c-format
+msgid "The filter by %s: the references that pass it are found first, and the rows are read by them"
+msgstr "Відбір за %s: спершу знайдено відповідні посилання, рядки прочитано за ними"
+
+#, c-format
+msgid "%s is read for the interval whole: no field of its period is used"
+msgstr "%s читається за весь інтервал: поля періоду нікому не потрібні"
+
+#, c-format
+msgid "%s is read by %s, the finest of the period's fields used"
+msgstr "%s читається за %s: це найдрібніше з потрібних полів періоду"
+
+#, c-format
+msgid "Not read, nothing uses them: %s"
+msgstr "Не читаються, нікому не потрібні: %s"
+
+#, c-format
+msgid "The LEFT JOIN of %s is not made: nothing of it is read"
+msgstr "LEFT JOIN із %s не виконується: з неї нічого не беруть"
+
+msgid "A nested query is computed in memory"
+msgstr "Вкладений запит обчислено в пам'яті"
+
+#, c-format
+msgid "%s is read into memory"
+msgstr "%s прочитано в пам'ять"
+
+#, c-format
+msgid "%s is copied into a base in memory"
+msgstr "%s скопійовано в базу в пам'яті"
+
+msgid "The groups by %s are read off the table it points into, each asked whether it has rows"
+msgstr "Групи за %s читаються з таблиці, на яку воно посилається: для кожного рядка перевірено, чи є записи"
+
+msgid "Platform plan"
+msgstr "План платформи"
+
 #: src/engine/appstudio/docManager/templates/docViewProfile.cpp:350
 msgid "Calls"
 msgstr "Виклики"

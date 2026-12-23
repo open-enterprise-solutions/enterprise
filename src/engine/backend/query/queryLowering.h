@@ -211,6 +211,12 @@ public:
 	                                       const std::map<ibString, ibValue>& params,
 	                                       std::vector<ibQueryOutputColumn>& outSchema);
 
+	// …AND OF A PACKAGE: its last statement's, over the tables the ones before it would make — each stands with its columns
+	// and no rows, a LOCK holds nothing, a LINK removes nothing. A package whose last word is no selection has no outputs.
+	BACKEND_API static void DescribeOutput(const ibQueryPackage& package,
+	                                       const std::map<ibString, ibValue>& params,
+	                                       std::vector<ibQueryOutputColumn>& outSchema);
+
 	// === A PACKAGE — several statements as ONE trip (docs/private/query-constructor.md §5) ===
 	//
 	// One entry per statement, IN WRITTEN ORDER, and the array is deliberately

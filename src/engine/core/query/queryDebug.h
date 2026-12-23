@@ -37,8 +37,11 @@ struct ibQueryDebugData {
 
 	// A query of the language — what it reads from (FROM and JOIN), how often it ran, its whole time, and of it the
 	// database's: its statements run, and the rows read while it ran. The rest is the engine's own, in memory.
+	// …And what the platform did with it before the database saw it, a step a line — its own plan, as a statement's is the
+	// database's: a filter read inside a table, a join not made, fields nobody reads left out. None — it ran as written.
 	struct ibQuery {
 		ibString                 m_source;
+		std::vector<ibString>    m_plan;
 		std::uint64_t            m_count = 0;
 		std::int64_t             m_total = 0;
 		std::int64_t             m_database = 0;
@@ -71,6 +74,9 @@ struct ibQueryDebugData {
 		to.w_u32(static_cast<std::uint32_t>(m_queries.size()));
 		for (const ibQuery& query : m_queries) {
 			to.w_stringZ(query.m_source);
+			to.w_u32(static_cast<std::uint32_t>(query.m_plan.size()));
+			for (const ibString& step : query.m_plan)
+				to.w_stringZ(step);
 			to.w_u64(query.m_count);
 			to.w_s64(query.m_total);
 			to.w_s64(query.m_database);
@@ -99,6 +105,9 @@ struct ibQueryDebugData {
 		m_queries.resize(from.r_u32());
 		for (ibQuery& query : m_queries) {
 			from.r_stringZ(query.m_source);
+			query.m_plan.resize(from.r_u32());
+			for (ibString& step : query.m_plan)
+				from.r_stringZ(step);
 			query.m_count    = from.r_u64();
 			query.m_total    = from.r_s64();
 			query.m_database = from.r_s64();
