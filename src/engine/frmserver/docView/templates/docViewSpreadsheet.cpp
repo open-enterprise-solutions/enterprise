@@ -25,6 +25,9 @@ void ibSheetView::OnDraw(ibDataNode& frame)
 	frame.SetClsid(g_controlGridBoxCLSID);
 	ibDataNode& state = frame.Child(ibProtocol::ibView::State);
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, document->GetVersion());
+	// …or that it is composed still: the client's wheel, a report's, over the tab until it comes.
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ComposeState, static_cast<std::int32_t>(spreadsheet.IsComposing()
+		? ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing : ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed));
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::GridLines, spreadsheet.GridLinesEnabled());
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Headers, spreadsheet.HeadersEnabled());
 	// …and whether it takes edits now and how it goes on paper, as a form's sheet says it (ibValueGridBox::OnUpdate).

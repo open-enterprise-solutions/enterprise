@@ -7,6 +7,32 @@
 #define spreadsheetNotify \
 	for (auto notify : m_spreadsheetNotifiers) notify
 
+ibSpreadsheetObject& ibSpreadsheetObject::operator=(ibSpreadsheetObject&& composed)
+{
+	if (this == &composed)
+		return *this;
+
+	m_composing.reset();
+	spreadsheetNotify->ClearSpreadsheet();
+
+	m_spreadsheetDesc = std::move(composed.m_spreadsheetDesc);
+	m_paramVector = std::move(composed.m_paramVector);
+	m_rowGroupStack = std::move(composed.m_rowGroupStack);
+	m_colGroupStack = std::move(composed.m_colGroupStack);
+	m_docLangCode = std::move(composed.m_docLangCode);
+	m_docPrinterName = std::move(composed.m_docPrinterName);
+	m_printParameters = std::move(composed.m_printParameters);
+	m_printParametersKey = std::move(composed.m_printParametersKey);
+
+	// Told as a sheet cleared and this one put into it whole.
+	const std::shared_ptr<ibSpreadsheetObject> whole(std::shared_ptr<void>(), this);
+	spreadsheetNotify->PutArea(whole, 0);
+	EnableGridLines(composed.m_gridLines);
+	EnableHeaders(composed.m_headers);
+	EnableEditing(composed.m_editable);
+	return *this;
+}
+
 #pragma region __notifier_h__
 
 void ibSpreadsheetObject::ClearSpreadsheet(int count)

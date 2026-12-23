@@ -4,6 +4,8 @@
 #include "backend/session/session.h"            // ibSession::CurrentFrame — the door a finished document is shown through
 #include "backend/system/systemManager.h"       // ibValueSystemFunction::Message — the platform's own way to speak
 #include "backend/backend_mainFrame.h"          // ibBackendDocFrame — ShowSpreadsheetDocument lives on it
+#include "backend/backend_exception.h"          // ibBackendException — a list that could not be output, or was stopped
+#include "backend/job/jobManager.h"             // ibJobManager::StartBackground — the run a list is put out on
 #include "backend/composition/ramComposer.h"    // ibDataRamComposer — the composer a table of values prints through
 #include <algorithm>
 #include <memory>
@@ -710,16 +712,69 @@ void ibValueModelTableBox::Command_OutputList()
 	const ibString title = m_formOwner != nullptr && !m_formOwner->GetCaption().IsEmpty()
 		? m_formOwner->GetCaption() : ibString(_("List"));
 
-	std::shared_ptr<ibSpreadsheetObject> sheet = std::make_shared<ibSpreadsheetObject>();
-	ibSpreadsheetComposeDriver driver(sheet.get());
-	driver.SetTitle(title);
+	// The composer goes with the work: a copy, and nobody else's.
+	const auto compose = [composer = std::shared_ptr<ibDataComposer>(std::move(own)), title](ibSpreadsheetObject& sheet) {
+		ibSpreadsheetComposeDriver driver(&sheet);
+		driver.SetTitle(title);
 
-	// The ONE-DRIVER entrance — "the short way in for a caller holding a single driver — a list", which is
-	// exactly what this is. A list has one output and says so at the call.
-	if (!own->Run(driver)) {
-		ibValueSystemFunction::Message(_("The list could not be output"), ibStatusMessage::ibStatusMessage_Warning);
-		return;
+		// The ONE-DRIVER entrance — "the short way in for a caller holding a single driver — a list", which is
+		// exactly what this is. A list has one output and says so at the call.
+		if (!composer->Run(driver))
+			ibBackendException::Error(_("The list could not be output"));
+	};
+
+	// ⭐ THE TAB FIRST, THE SHEET AS IT COMES (Max, 2026-12-23: "the output of a list is asynchronous by itself — the window
+	// appears first, its wheel turning, and it must not block the interface"): composed on a rented run into a sheet of its
+	// own, which the one on show takes whole, on the session's thread. Composed inside the press, a list of a few thousand
+	// rows held the window twelve seconds, and every other list of the session with it.
+	// A table held in memory is composed here: its rows are the session's own, which goes on changing them, and nothing is
+	// read for them. So is a list with nothing to rent.
+	std::shared_ptr<ibSpreadsheetObject> sheet = std::make_shared<ibSpreadsheetObject>();
+	ibSession* const session = ibSession::Current();
+	ibJobManager* const jobs = m_tableModel->GetSourceQueryable() != nullptr ? ibApplicationInstance::GetJobManager() : nullptr;
+	if (jobs != nullptr && session != nullptr) {
+		try {
+			const std::shared_ptr<ibBackgroundRun> run = jobs->StartBackground(
+				[compose, title, shown = std::weak_ptr<ibSpreadsheetObject>(sheet), session = session->shared_from_this()](ibSession*) -> ibValue {
+					auto composed = std::make_shared<ibSpreadsheetObject>();
+					ibString failure;
+					try {
+						compose(*composed);
+					}
+					catch (const ibBackendInterruptException&) {
+						composed.reset();   // stopped: whoever stopped it is the one who asked
+					}
+					catch (const ibCoreException& err) {
+						composed.reset();
+						failure = err.GetErrorDescription();
+					}
+					session->Submit([title, shown, composed, failure]() {
+						const std::shared_ptr<ibSpreadsheetObject> sheet = shown.lock();
+						if (sheet == nullptr)
+							return;   // its tab was closed
+						if (composed != nullptr)
+							*sheet = std::move(*composed);
+						else
+							sheet->SetComposing(nullptr);
+						ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+						if (frame == nullptr)
+							return;
+						frame->RefreshFrame();   // nobody asked for this frame, so nobody would see it until they asked for another
+						if (!failure.IsEmpty())
+							frame->ShowModalMessage(failure, title, ibProtocol::ibRequest::ibMessage::ibStyle::OK
+								| ibProtocol::ibRequest::ibMessage::ibStyle::IconError);
+					});
+					return ibValue();
+				},
+				_("composing a list"), ibJobTenancy::Tenant);
+			sheet->SetComposing(std::shared_ptr<void>(run.get(), [run](void*) { run->Cancel(); }));
+		}
+		catch (const ibCoreException&) {
+			// Nothing to rent — composed here.
+		}
 	}
+	if (!sheet->IsComposing())
+		compose(*sheet);
 
 	if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
 		frame->ShowSpreadsheetDocument(title, sheet);

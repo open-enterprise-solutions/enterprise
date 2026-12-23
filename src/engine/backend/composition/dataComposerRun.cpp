@@ -608,6 +608,27 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		// Being ENTERABLE is decided where the source is known — the model reads the hierarchy KIND
 		// off the queryable (IsItemHierarchy) and the folder flag off the row, and ORs this in.
 		const ibCompositionTheme& detailTheme = ThemeFor(output, DetailLevelOf(output));   // the records' palette
+		// ⭐ A PORTION READ, THEN DRAWN — a reference asked what it says is told with every one read and not told yet, a
+		// table at a time (ibValueReferenceDataObject::ReadBatch). Drawn as it was read, a row's were the only ones there:
+		// a statement each, 3 892 of them for one list put out, half of its time (2026-12-23). A portion and not the
+		// whole: a list may be longer than memory.
+		std::vector<std::vector<ibValue>> portion;
+		const auto drawPortion = [&]() {
+			for (const std::vector<ibValue>& values : portion) {
+				hearCancel();
+				// NOTHING WAS GROUPED, so every row is a DETAIL row — which is exactly what an output
+				// with no grouping fields is for. Said as a detail rather than as a level-0 group,
+				// because a printer lays the two out differently and should not have to infer which
+				// it got from the depth.
+				ibCompositionLine flat;
+				flat.m_kind = ibSelectorNodeKind::Detail;
+				flat.m_theme = &detailTheme;
+				if (hasConditionalAppearance && appearance.AttrFor(DetailLevelOf(output), schema, values, flatAttr))
+					flat.m_attr = &flatAttr;
+				driver.OnRow(flat, values);
+			}
+			portion.clear();
+		};
 		while (result.Next()) {
 			hearCancel();
 			for (size_t i = 0; i < schema.size(); ++i) {
@@ -617,17 +638,11 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				else
 					row[i] = oc.m_byAlias ? result.GetColumn(oc.m_alias) : result.GetValue(oc.m_col);
 			}
-			// NOTHING WAS GROUPED, so every row is a DETAIL row — which is exactly what an output
-			// with no grouping fields is for. Said as a detail rather than as a level-0 group,
-			// because a printer lays the two out differently and should not have to infer which
-			// it got from the depth.
-			ibCompositionLine flat;
-			flat.m_kind = ibSelectorNodeKind::Detail;
-			flat.m_theme = &detailTheme;
-			if (hasConditionalAppearance && appearance.AttrFor(DetailLevelOf(output), schema, row, flatAttr))
-				flat.m_attr = &flatAttr;
-			driver.OnRow(flat, row);
+			portion.push_back(row);
+			if (portion.size() == defaultCountPerPage)
+				drawPortion();
 		}
+		drawPortion();
 	}
 	else {
 		// TOTALS — the folded tree; the selector's Next() is a pre-order walk over

@@ -211,11 +211,9 @@ private:
 	class ibSheetGridBoxDocument* m_gridDocument = nullptr;
 	class ibSheetGridBoxView*     m_gridView = nullptr;
 
-	// Composes handed to the background and not yet delivered — the client's progress indicator. A count
-	// rather than a flag: a second Compose cancels the first, and the first is still delivered after it.
-	int m_composeRuns = 0;
-
-	// …and the setting the sheet on show was COMPOSED with — none while no compose was delivered here (the model's sheet
+	// (Whether it is composed now is the sheet's to say — ibSpreadsheetObject::IsComposing.)
+	//
+	// The setting the sheet on show was COMPOSED with — none while no compose was delivered here (the model's sheet
 	// as it came). Asked against what composes now, it says whether the sheet is OUTDATED: the reader changed the setting
 	// (OK in the settings window, a variant, the shelf, a script's Sort) and the report waits for Compose, as a report does.
 	std::optional<ibSettingsDescription> m_composedSettings;

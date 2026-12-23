@@ -17360,8 +17360,12 @@ msgstr ""
 msgid "Which columns do you want to see?"
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:530
+#: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:723
 msgid "The list could not be output"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:769
+msgid "composing a list"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:66

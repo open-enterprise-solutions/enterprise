@@ -17471,9 +17471,13 @@ msgstr "Вывести список"
 msgid "Which columns do you want to see?"
 msgstr "Какие колонки вы хотите видеть?"
 
-#: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:530
+#: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:723
 msgid "The list could not be output"
 msgstr "Не удалось вывести список"
+
+#: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:769
+msgid "composing a list"
+msgstr "формирование списка"
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:66
 msgctxt "button"

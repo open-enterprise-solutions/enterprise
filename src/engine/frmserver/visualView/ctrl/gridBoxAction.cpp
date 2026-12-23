@@ -109,7 +109,10 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 		// (THE SETTING IS ALREADY IN THE COMPOSER — put there when the model arrived, and replaced
 		//  when the reader accepted their settings. Supplying it again here would be a second place
 		//  deciding what is in force.)
-		++m_composeRuns;   // the progress the client shows (Composing), until this run is delivered
+		// The progress the client shows (Composing): the sheet on show is composed until this run is delivered — or till
+		// another Compose puts its own word in place of this one, or another sheet takes its place.
+		const std::shared_ptr<void> composing = std::make_shared<bool>(true);
+		m_gridDocument->GetSpreadsheetDocument()->SetComposing(composing);
 
 		ibValuePtr<ibValueSpreadsheetModel> keepModel(model);   // the run outlives this call
 		// 🛑 THE CONTROL IS NOT KEPT ALIVE BY THE RUN, and must not be: a form closes when its reader
@@ -121,7 +124,7 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 		// …and WHOSE QUEUE it comes back on: the session the press came in on, which this box and the
 		// person it reports to both belong to.
 		ibSession* const session = ibSession::Current();
-		model->SubmitFetchAsync([self, alive, keepModel, session]() {
+		model->SubmitFetchAsync([self, alive, keepModel, session, composing = std::weak_ptr<void>(composing)]() {
 			ibString failure;
 			bool cancelled = false;
 			ibSettingsDescription composedWith;
@@ -143,10 +146,12 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 
 			// BACK ON THE SESSION'S OWN THREAD to deliver it — the box is the session's, and so is the
 			// person a refusal is said to.
-			std::function<void()> deliver = [self, alive, keepModel, failure, cancelled, composedWith]() {
+			std::function<void()> deliver = [self, alive, keepModel, failure, cancelled, composedWith, composing]() {
 				if (!*alive)
 					return;   // the form closed while the report was being built
-				self->m_composeRuns--;
+				if (composing.expired())
+					return;   // …or another run, another sheet, took this one's place
+				self->m_gridDocument->GetSpreadsheetDocument()->SetComposing(nullptr);
 				// Its Composing says so, whatever came of the run — the next frame draws the box anew.
 				ibFormVisualDocument* const document = self->GetVisualDocument();
 				if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)

@@ -6112,6 +6112,58 @@ TEST_F(SheetVersion, ATabSaysItAsTheBoxDoes) {
 	EXPECT_EQ(Number(part, ibProtocol::ibForm::ibSpreadsheet::Version), written);
 }
 
+// ⭐ A SHEET COMPOSED WHILE IT IS SHOWN (2026-12-23): its tab says so until the sheet takes what was composed — whole, with the
+// values its cells were composed from and how it is shown — and is the sheet it was: the same guid, the same watchers.
+TEST_F(SheetVersion, ATabShowsASheetWhileItIsComposed) {
+	ibSheetGridBoxDocument document;
+	ibSheetView view;
+	view.SetDocument(&document);
+	const auto sheet = std::make_shared<ibSpreadsheetObject>();
+	document.SetSpreadsheetDocument(sheet);
+	const auto said = [&view](const char* name) {
+		ibDataNode frame;
+		view.OnDraw(frame);
+		return Number(frame.Child(ibProtocol::ibView::State), name);
+	};
+	using ibComposeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState;
+
+	const ibGuid guid = sheet->GetDocGuid();
+	const int opened = said(ibProtocol::ibForm::ibSpreadsheet::Version);
+	EXPECT_EQ(said(ibProtocol::ibForm::ibSpreadsheet::ComposeState), static_cast<int>(ibComposeState::Composed));
+	sheet->SetComposing(std::make_shared<bool>(true));
+	EXPECT_EQ(said(ibProtocol::ibForm::ibSpreadsheet::ComposeState), static_cast<int>(ibComposeState::Composing));
+
+	ibSpreadsheetObject composed;
+	composed.SetCellValue(1, 0, ibT("Tea"));
+	composed.SetCellDetailsParameter(1, 0, ibT("Goods"));
+	composed.SetParameter(ibT("Goods"), ibValue(ibNumber(12)));
+	composed.EnableEditing(false);
+	composed.EnableGridLines(false);
+	*sheet = std::move(composed);
+
+	EXPECT_FALSE(sheet->IsComposing());
+	EXPECT_EQ(said(ibProtocol::ibForm::ibSpreadsheet::ComposeState), static_cast<int>(ibComposeState::Composed));
+	EXPECT_NE(said(ibProtocol::ibForm::ibSpreadsheet::Version), opened);
+	EXPECT_TRUE(sheet->GetDocGuid() == guid);
+	EXPECT_EQ(sheet->GetCellValue(1, 0), ibString(ibT("Tea")));
+	ibVariant behind;
+	EXPECT_TRUE(sheet->GetCellDetails(1, 0, behind));
+	EXPECT_FALSE(sheet->IsEditable());
+	EXPECT_FALSE(sheet->GridLinesEnabled());
+}
+
+// …and the work that fills it goes with the sheet: its last holder gone — a tab closed over it — whoever made it hears it.
+TEST_F(SheetVersion, WhatComposesASheetGoesWithIt) {
+	bool stopped = false;
+	{
+		const auto sheet = std::make_shared<ibSpreadsheetObject>();
+		sheet->SetComposing(std::shared_ptr<void>(&stopped, [](void* work) { *static_cast<bool*>(work) = true; }));
+		ibSheetFileDocument document(sheet);
+		EXPECT_FALSE(stopped);
+	}
+	EXPECT_TRUE(stopped);
+}
+
 // The sheet outlives a document that showed it — the script holds it — and tells it nothing once it is gone.
 TEST_F(SheetVersion, ADocumentGoneHearsNoMore) {
 	{

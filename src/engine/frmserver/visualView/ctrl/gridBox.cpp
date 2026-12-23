@@ -115,7 +115,7 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	// WHAT THE SHEET IS TO ITS REPORT — read each time, never kept: a run under way, else the setting it was composed
 	// with against the one that composes now.
 	ibProtocol::ibForm::ibSpreadsheet::ibComposeState composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed;
-	if (m_composeRuns > 0)
+	if (m_gridDocument->GetSpreadsheet().IsComposing())
 		composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing;
 	else if (m_composedSettings.has_value() && m_spreadsheetModel != nullptr
 		&& !(*m_composedSettings == m_spreadsheetModel->GetModelComposer().GetCurrentSettingsDesc()))

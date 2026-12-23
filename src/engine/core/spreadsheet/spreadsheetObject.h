@@ -106,6 +106,14 @@ public:
 
 	bool IsEmptyDocument() const { return m_spreadsheetDesc.IsEmptySpreadsheet(); }
 
+	// ⭐ COMPOSED STILL (Max, 2026-12-23) — the work that fills it, held by the sheet: whoever shows it draws the wheel over it
+	// meanwhile, and the work goes with it — a tab closed over it, the last holder gone. None: the sheet is what it is.
+	bool IsComposing() const { return m_composing != nullptr; }
+	void SetComposing(const std::shared_ptr<void>& work) { m_composing = work; }
+
+	// …AND WHAT WAS COMPOSED, TAKEN WHOLE — its cells, the values they were composed from, how it is shown and goes on
+	// paper; nothing is copied. The sheet stays the one it was: its guid and who watches it are its own, and they are told.
+	ibSpreadsheetObject& operator=(ibSpreadsheetObject&& composed);
 
 #pragma region __notifier_h__
 
@@ -372,6 +380,9 @@ private:
 
 	//param value
 	std::map<ibString, ibVariant, ibStringCaseFoldLess> m_paramVector;   // matched as GetParameter matches them
+
+	// the work that fills it still
+	std::shared_ptr<void> m_composing;
 
 	//grid notifier
 	std::vector<std::shared_ptr<ibSpreadsheetNotifier>> m_spreadsheetNotifiers;
