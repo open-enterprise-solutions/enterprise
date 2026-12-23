@@ -2067,3 +2067,50 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   they applied only once it was refreshed.
 - **A temporary table made by a `UNION` knows its columns' types.** `T.Item.Code` and `T.Item IN HIERARCHY (…)` over it
   were refused.
+- **A document posted twice from one window no longer doubles its movements.** The lines its posting handler had written
+  passed for lines a person had typed, stayed for the next posting, and the handler added its own to them. A set the last
+  posting filled is given to the handler empty again; one that was read or changed by hand still stays.
+- **A posting refused leaves the document's record sets as they were.** What a cancelled handler had put in them was
+  added to by the next attempt, and a set corrected by hand, written before another register refused, was not written again.
+- **A record set written with `Write()` keeps its lines.** It came back empty, so lines added after it and written
+  replaced the first ones. `Write(False)`, which adds, still gives its lines up.
+- **Documents posted at the same time no longer refuse each other on a register's totals.** Of eight at once now and then
+  one was refused with a duplicate key of the totals table.
+- **A base made from an unload holds the lines of its predefined items once.** Every line of their tabular sections - an
+  account's dimension kinds, a currency's words - came out of a load twice. A base restored earlier is to be restored anew.
+- **A nightly job missed while the program was closed runs at the next start**, as documented. Over a base open only by day
+  the weekly backup never ran.
+- **The weekly backup of a file base runs once a week.** It ran at every start of a program between two and five in the
+  morning, and a schedule or a switch set for it was forgotten at each start.
+- **A server no longer stands still while it closes a connection nobody uses.** Every other request waited for it.
+- **People post documents into a file base on Windows about 1.6 times faster.** Firebird flushed the whole file at the end of
+  nearly every long posting while the others waited; now the system writes it, within seconds. A crash of the program loses
+  nothing; a power cut can lose the last records, or damage the base. Where the power is not to be relied on, delete the two
+  `MaxUnflushed…` lines in `_fb/firebird.conf`.
+- **A condition through a reference inside a virtual table's parameters is read as fast as in the WHERE**:
+  `Balance(, Employee.Department = &Department)` over 40 000 people took 6.5 s and takes 0.14.
+- **A slice of an information register is read by the server**, joined to the rest of the query there, and a register is
+  found by its dimensions: a record written on a date of 40 000 others takes 5 ms instead of 219. A register made
+  before this build has to be made anew to get the index.
+- **The base of a calculation register costs the month it is asked for, not the history.** The base of 800 people for one month
+  took 5 s over seven years of records and takes 0.2-0.4, by several calculation types under 0.8. A register made before this
+  build keeps its old index: unload the base and load it again.
+- **A grouped list scrolls without waiting, and its groups stand in their own order** - by name, or the way the list is sorted by the
+  grouping field itself; any other sort orders the rows inside a group. They stood by the first date inside each, and every page of
+  them counted the whole register: 5 seconds a page over 1.7 million records. Groups with an empty or a deleted object stand last.
+- **A list's waiting ring no longer leaves its picture over the rows** when the list is scrolled, nor does the plate over a sheet.
+- **A report over a temporary table opens in its form.** A query of several statements (`SELECT … INTO Due …; SELECT … FROM Due`)
+  was refused there - *unexpected text after the query* - though the same report was composed for an assistant. A dynamic list
+  over such a query offers its fields too.
+- **A performance measurement shows what the platform did with a query.** Under the query stands the *Platform plan*: the filter that
+  went into a table, the join not made, the fields not read, what came into memory. Before, a Debug build's journal alone said it.
+- **A filter by a field of a reference is as fast over a join as over one table**: `WHERE E.Department.Code = "7"` beside three
+  joined registers read them whole.
+- **A nested query joined to another table reads only the rows the other table asks for**, and one that came back empty for
+  it under a list of keys no longer does.
+- **Dividing is twice as fast**, and so is other arithmetic whose fraction does not end; `Format` works a pattern out once,
+  not at every call.
+- **Firebird keeps the statistics of its indexes**: a nightly job, `firebird.statistics`, counts them; they stood at zero in
+  every base, and the server chose how to read without them.
+- **`Write(False)` of a register's record set adds its lines after those stored.** It gave the first of them the number of
+  the last one stored: the write was refused as a duplicate, or, in a set read before, that line was lost.

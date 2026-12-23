@@ -39,6 +39,8 @@ reproduced by pasting its text into `New Query`.
   together, side by side, one under another (a record over several lines of the sheet) or in one cell; groups
   nest, the title is written per language. A group shapes what is shown, never what is read: the query is the
   same with or without it.
+- **A list's groups stand in their own order**, by the field they are made of; the list's sort orders the rows inside. A report's
+  groups follow its sort.
 - **A list becomes a report for nothing.** Every list, tabular section and value table can print what is
   on screen, in its order, filter, grouping and column groups, onto a spreadsheet document.
 

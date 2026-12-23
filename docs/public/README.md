@@ -73,6 +73,7 @@ Add a row to the group it belongs to when you add a document, so this folder can
 | [applying-an-application.md](applying-an-application.md) | Updating the database's application: the schema as a function of two applications, all or nothing, the dry run, where it stops |
 | [debugger.md](debugger.md) | The debugger: the debuggee listens, one debugger and many listeners, a stop per session, the sandbox that changes nothing |
 | [jobs.md](jobs.md) | Jobs: platform, scheduled and background work in one manager, the schedule, starting one from a script, one run across servers |
+| [performance.md](performance.md) | Measured times of a base of 40 000 employees, Release and Debug: one person, people posting, a hundred people at once; where it stops |
 | [record-locks.md](record-locks.md) | Record locks: the version on the object, the row lock while writing, the session's lock that names its holder |
 
 ### Clients and the wire

@@ -42,7 +42,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
 - **Totals.** `TOTALS SUM(Amount) BY Product HIERARCHY, (Partner, Contract), Period PERIODS(Month, &From,
   &To)` turns the result into a tree of subtotals: `OVERALL` for the grand total, a bracketed level keyed
   by several fields, a level that fills its calendar, and `SPLIT` to fold the same rows several ways
-  beside the main tree. A figure may be worked out of figures (`SUM(Accrued) - SUM(Deducted) AS ToPay`) and
+  beside the main tree. The groups stand as `ORDER BY` first meets them; a level's field written first there comes first
+  (`ORDER BY Product, Period`). A figure may be worked out of figures (`SUM(Accrued) - SUM(Deducted) AS ToPay`) and
   computed over a named level (`SUM(Amount) OVER Product`), a share's denominator.
 - **Balances by period.** A period's opening is its first day's and its closing its last day's, never the
   days added up. A register's `BalanceAndTurnovers` says which of its fields is which; over another source the

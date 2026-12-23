@@ -323,7 +323,8 @@ postings, the movements), and synthetic cases are backed by runs over real appli
 stops letting a shape through makes a report slow, not wrong, and no check of the answer sees it.
 Run the read under `MeasureSent` ([tests/queryRoad.h](../tests/queryRoad.h)) and assert what came
 back: the groups, not the rows they fold; one statement, not one per table. The journal's
-`query.road` line exists only in a Debug build.
+`query.road` line exists only in a Debug build; what the engine did with the query is in the measurement in
+every build (`m_plan`, the profile's *Platform plan*).
 
 ---
 

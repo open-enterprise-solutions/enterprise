@@ -5,7 +5,7 @@ in a session of its own. Three kinds come into one manager:
 
 | Kind | Declared by | Runs |
 |---|---|---|
-| Platform | the engine, as a base opens: folding register totals, Firebird's sweep and backup | by its schedule |
+| Platform | the engine, as a base opens: folding register totals; Firebird's sweep, weekly backup and index statistics | by its schedule |
 | Scheduled | the application: a **predefined job** (`PredefinedJob`, under Shared - the metaobject is the job) or a **parameterized job** (`ScheduledJob` - a reference whose every row is a job with its own schedule) | by its schedule, or `Execute` by hand |
 | Background | a script, `RunBackground("Module.Method", args, key, description)` | once, now |
 
@@ -23,7 +23,8 @@ ten rows.
   interval says how long since the last run. "Every 10 minutes" is an interval; "nightly" is 24 hours in a
   02:00-05:00 window. An empty day list means any day.
 - **A time of day means "not before".** A machine that was off at 02:00 and starts at 07:00 runs the job at
-  07:00; a first run with a time of day does not wait out the interval.
+  07:00; a first run with a time of day does not wait out the interval. The base remembers the last run, so a program
+  closed every evening does not lose the night's work.
 - **The calendar reads the wall clock, the interval a steady one**, so moving the system clock cannot run
   a job twice or stall it.
 - **A schedule that can never match is refused** when it is declared, not left to be found as silence.
