@@ -43,6 +43,7 @@ it by hand**, and follow that; the questions to go through are in [development.m
 |---|---|
 | Have the base to yourself for a while | `ibSingleUserScope`, `backend/session/session.h` |
 | Run something in the background | `RunBackground` from a script; `ibJobManager::StartBackground` with an `ibBackgroundRequest` from the engine, `backend/job/jobManager.h` |
+| Show a sheet that is composed still | `ibSpreadsheetObject::SetComposing`, `core/spreadsheet/spreadsheetObject.h`: the sheet holds the work, whoever shows it draws the wheel (`IsComposing`), and the finished one is moved into it |
 | Let a form hear what happens to its object | `ibBackendValueForm::ExecAsEvent`, `backend/backend_form.h`; what a module is offered comes from its owner's `GetStandartProcedures` |
 | Start a program with a password | `ibStartProcess` with `ibLaunchSecrets`, `core/launchTicket.h`: over the child's input, never its command line |
 | Add an option to a client's command line | `ibAppClient::OnInitCmdLine`, `frmclient/app.h`: the studio and the workspace share it |

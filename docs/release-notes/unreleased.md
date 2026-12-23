@@ -2101,6 +2101,28 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A list's waiting ring no longer leaves its picture over the rows** when the list is scrolled, nor does the plate over a sheet.
 - **A long sheet comes to the window in the time of its length, not of its square.** Every 200 rows read walked the whole sheet, in the
   server and in the window: 160 000 rows took 13 s and take 1.1.
+- **A form with many fields is edited faster in the studio.** An element added to a form of 180 took 35 ms and takes 24, an attribute 47
+  and takes 42: a field with no choice form still asked what it refers to.
+- **A form with many fields opens a third faster.** Lining the fields' titles up measured every title over and over: a form of 80 elements
+  opened in 3.5 s and opens in 2.3 (a Debug build).
+- **Output list does not hold the window.** Its tab opens at once under the wheel, the sheet comes when it is composed, and the other lists
+  and tabs work meanwhile; the tab closed, the work stops. Composed inside the press, 42 000 rows held the window and every list of the
+  session for 12 seconds. Its references are read many at a time: 12 seconds of composing are 7 (a Debug build).
+- **A long sheet with merged cells comes up at once.** The window stood still while the sheet's merges were set to the grid one by one:
+  15 seconds for a list of 42 000 rows whose columns stand in groups (a Debug build). A merge is read from the sheet as its cell is
+  drawn, as its text and its look are.
+- **An answer that changed nothing on a tab no longer paints the tab anew**, in the application and in the studio. Every answer of the
+  server did, and a tab with many fields stood still for it.
+- **The studio draws its trees only when what they show changed** - the application's, an external report's, a data tool's. They were made
+  anew for every answer, an element added to a form among them.
+- **Attributes put in another order stand in it at once wherever they are chosen.** A form's list of fields kept the old order.
+- **The studio no longer falls when an object is removed under an open form.** A register removed from the tree and an attribute of its
+  document clicked; a form's main attribute switched off and then removed; the LINQ constructor opened over either.
+- **A server gives back the memory of a studio that left.** Each visit kept some ten megabytes, past a gigabyte after a hundred of them.
+- **A folder moved into the one that lay in it no longer hangs the list that shows both.**
+- **A text cut in the middle of an emoji is written and searched for.** A field's length or a paste can leave half a character; the base
+  refused it (*Malformed string*). It is kept as the replacement character now.
+- **A list with *Dynamic data read* off is grouped again.** The grouping a person set was lost, and the rows came flat.
 - **A report over a temporary table opens in its form.** A query of several statements (`SELECT … INTO Due …; SELECT … FROM Due`)
   was refused there - *unexpected text after the query* - though the same report was composed for an assistant. A dynamic list
   over such a query offers its fields too.
