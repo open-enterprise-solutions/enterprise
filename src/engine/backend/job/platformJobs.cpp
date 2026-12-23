@@ -118,8 +118,8 @@ void ibRegisterPlatformJobs(ibApplicationInstance* const applicationInstance)
 	}
 
 	// (The Firebird housekeeping jobs — firebird.sweep / firebird.backup — are NOT declared here.
-	// They are registered by the startup sequence (ibFirebirdMaintenanceScheduler::Register from
-	// appData.cpp), i.e. when a Standalone Firebird is
+	// They are the driver's own (ibDatabaseLayer::RegisterJobs, which the opening asks right after
+	// this list), i.e. declared when a Standalone Firebird is
 	// actually open — the only moment at which that work is possible at all.
 	// Declaring it here too would be a second place deciding the same thing; the
 	// manager refuses a duplicate name anyway, so the two would silently race to

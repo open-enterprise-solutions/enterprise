@@ -146,21 +146,24 @@ public:
 	// what hung shutdown until 2026-08-03. What it asks must outlive the call;
 	// the job asks its session's run, and the session outlives the task.
 	// One maintenance pass each, run unconditionally — the caller (the platform jobs
-	// firebird.sweep / firebird.backup) already decided that it is due. The cancel is the
+	// firebird.sweep / firebird.backup / firebird.statistics) already decided that it is due. The cancel is the
 	// running session's: a Services API pass is minutes of polling with no interpreter boundary in
 	// it, so it is the only thing that can stop it — the pool's shutdown and an administrator's
 	// cancel both arrive through it. Returns whether the operation reported success.
 	bool RunSweepNow(const std::function<bool()>& cancelled);
 	bool RunBackupRestoreNow(const std::function<bool()>& cancelled);
+	// What the optimizer knows of every index — how many values it tells apart — counted anew (SET STATISTICS), a
+	// transaction an index.
+	bool RunStatisticsNow(const std::function<bool()>& cancelled);
 
 	// How many transactions of garbage a sweep would clear — the oldest snapshot minus the oldest
 	// interesting transaction, off MON$DATABASE: the number Firebird's own automatic sweep watched,
 	// asked by the job that owns sweeping now. False when the monitoring table cannot be read.
 	bool GetSweepBacklog(long long& transactions);
 
-	// May WE maintain this base ourselves? See m_localMaintenanceEligible below — decided here,
-	// acted on by the startup sequence once sys_job exists.
-	bool IsLocalMaintenanceEligible() const { return m_localMaintenanceEligible; }
+	// Sweep, backup and index statistics (ibFirebirdMaintenanceJob) — where WE maintain this base ourselves, see
+	// m_localMaintenanceEligible below.
+	virtual void RegisterJobs(class ibApplicationInstance* applicationInstance) override;
 
 protected:
 
@@ -218,8 +221,8 @@ private:
 #endif
 
 	// Is this base one WE may maintain ourselves — a local standalone file, not leader-mode, not a
-	// remote server? Decided at Open, because the driver is what knows; ACTED ON by the startup
-	// sequence after sys_job exists. Declaring a job writes a row, and Open runs before there is
+	// remote server? Decided at Open, because the driver is what knows; ACTED ON in RegisterJobs,
+	// which the opening calls after sys_job exists. Declaring a job writes a row, and Open runs before there is
 	// anywhere to write it — see the note at the assignment.
 	bool m_localMaintenanceEligible = false;
 
@@ -252,6 +255,12 @@ private:
 	// Cleared by DoBeginTransaction (a new TX is a new fact) and by DoRollBack (which is what the
 	// caller wanted anyway — there is nothing left to undo).
 	bool m_txLost = false;
+
+	// The number the open transaction writes under, and the one this attachment was last told (TellWriter): what the split
+	// totals choose a shard by. Held from the start of a transaction that may write to its end.
+	void TellWriter();
+	std::shared_ptr<class ibFirebirdWriter> m_writer;
+	int m_writerTold = -1;
 
 	isc_db_handle m_pDatabase;
 	void *m_pStatus;

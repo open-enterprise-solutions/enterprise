@@ -1044,6 +1044,13 @@ public:
 	// by THROWING, so a false is the belt beside the braces.
 	virtual bool CreateMissingRoutines() { return true; }
 
+	// The driver's OWN work on the schedule of the base being opened — Firebird's sweep, backup and index statistics —
+	// declared with this base's job manager; whether there is any is the driver's to say. Default: none.
+	//
+	// ⚠ Called by the opening beside ibRegisterPlatformJobs, before the application comes up: that sweeps sys_job of every job
+	// nobody has declared, and a job declared after it loses its last run, its schedule and its switch at every start.
+	virtual void RegisterJobs(class ibApplicationInstance* /*applicationInstance*/) {}
+
 	// The driver's MATERIALIZATION facts (trigger shell, delta upsert, period truncation,
 	// view spelling), or nullptr if it cannot maintain derived state. PRESENCE = the
 	// capability, exactly as above: nullptr => the register keeps no totals table and its

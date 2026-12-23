@@ -19,7 +19,52 @@
 #include "core/fileSystem.h"         // ibFileExists / ibPathOf
 
 #include <atomic>
+#include <chrono>
 #include <ctime>
+#include <mutex>
+#include <random>   // where a process's writers are numbered from
+#include <set>
+
+// ⭐⭐ THE NUMBER A WRITING TRANSACTION GOES BY — the least that no other open transaction of this process holds. The
+// split totals choose a row's shard by it (MaterializationDialect, below), so transactions that write at the same time
+// write different rows: as many of them as there are shards never meet.
+//
+// The connection's own number (CURRENT_CONNECTION) told them apart by chance only: of eight postings at once the
+// connections 155 and 163, 156 and 164, 158 and 166 were pairs of one shard, and each pair went one after the other to
+// the end of its transaction — a ledger written by eight callers at 1.2 times the pace of one (measured 2026-12-23). And
+// a single writer kept a row for every connection it had ever come by: 2.5 rows a key where one holds the total.
+//
+// Numbered from a place of its own in each process: two programs of one base, a writer each, are not both the first.
+class ibFirebirdWriter {
+public:
+	ibFirebirdWriter() {
+		ibTaken& taken = Taken();
+		std::lock_guard<std::mutex> lock(taken.m_mutex);
+		while (!taken.m_numbers.insert(m_number).second)
+			++m_number;
+	}
+	~ibFirebirdWriter() {
+		ibTaken& taken = Taken();
+		std::lock_guard<std::mutex> lock(taken.m_mutex);
+		taken.m_numbers.erase(m_number);
+	}
+	ibFirebirdWriter(const ibFirebirdWriter&) = delete;
+	ibFirebirdWriter& operator=(const ibFirebirdWriter&) = delete;
+
+	int Number() const { return Taken().m_from + m_number; }
+
+private:
+	struct ibTaken {
+		std::mutex    m_mutex;
+		std::set<int> m_numbers;
+		const int     m_from = static_cast<int>(std::random_device{}() % 64);
+	};
+	static ibTaken& Taken() {
+		static ibTaken* const s_taken = new ibTaken;   // outlives the connections a static still holds at exit
+		return *s_taken;
+	}
+	int m_number = 0;
+};
 
 // Firebird SQL dialect — owned by the driver. Static holds the definition (a
 // test reads it without constructing the driver); virtual GetDialect() exposes
@@ -321,10 +366,18 @@ const ibMaterializationDialect& ibDatabaseLayerFirebird::MaterializationDialect(
 		// truncation. A hashed part is 32 ASCII characters whatever it holds.
 		m.m_keyHashItem   = ibT("COALESCE(HEX_ENCODE(CRYPT_HASH({value} USING MD5)), '~')");
 		m.m_keyHashJoin   = ibT(" || '.' || ");
-		m.m_keyHashDigest = ibT("HEX_ENCODE(CRYPT_HASH({expr} USING MD5))");
+		// ⭐ THE UNIT AND THE PERIOD OPEN IT, in the place of the hash's first eight characters. The index over a bare hash
+		// has no order a posting could follow: every totals row it made went to a leaf page of its own, somewhere in the
+		// whole history of the register, and Firebird writes a page whole — a payroll of 800 people wrote 6 870 pages of
+		// 32 KB for its ledger alone (measured 2026-12-23). Opened by the period, a posting's rows stand among that
+		// period's. Twenty-four characters of the hash are 96 bits, and a collision still refuses rather than merges.
+		m.m_keyHashDigest = ibT("CAST({unit} AS CHAR(1)) || LPAD(CAST(COALESCE(DATEDIFF(DAY FROM DATE '0001-01-01' TO CAST({period} AS DATE)), 0) AS VARCHAR(7)), 7, '0')")
+			ibT(" || SUBSTRING(HEX_ENCODE(CRYPT_HASH({expr} USING MD5)) FROM 9)");
 
 		m.m_totalsTableSuffix  = ibEmptyString;                        // no page-fill knob in DDL
-		m.m_connectionIdExpr   = ibT("CURRENT_CONNECTION");            // per-attachment id — the shard hash source
+		// The number of the transaction that writes (ibFirebirdWriter), told to the attachment as it begins one; the
+		// attachment's own where nobody told it — another tool's session.
+		m.m_connectionIdExpr   = ibT("COALESCE(CAST(RDB$GET_CONTEXT('USER_SESSION', 'OES_WRITER') AS INTEGER), CURRENT_CONNECTION)");
 		m.m_shardExprTemplate  = ibT("MOD({conn}, {n})");              // Firebird has no '%' operator
 		m.m_createViewTemplate = ibT("CREATE OR ALTER VIEW {name} AS {body}");   // FB 2.5+ idempotent form
 		m.m_dropViewTemplate   = ibT("DROP VIEW {name}");               // no IF EXISTS in Firebird
@@ -620,12 +673,13 @@ bool ibDatabaseLayerFirebird::Open()
 		// force_write = 0 — async writes. FB defaults a freshly CREATE'd
 		// embedded DB to forced/synchronous writes (FlushFileBuffers per
 		// dirty page); on Windows NTFS that's ~5–10× slower than async.
-		// Async still uses careful-writes ordering, so a process crash
-		// loses at most ~1s of pending writes — acceptable for OES
-		// embedded dev/test. Existing DBs ignore this DPB on attach
-		// (FB stores the flag in the header); flip with `gfix -w async`
-		// or `ALTER DATABASE SET WRITE = ASYNC` when you want it on
-		// pre-existing files.
+		// A commit hands its pages to the system in the careful order, so a
+		// crash of the PROCESS loses nothing committed; a power cut or a
+		// crash of the SYSTEM loses what the system had not written yet, and
+		// may cost the file. Whether Firebird flushes the file is the kit's
+		// firebird.conf (MaxUnflushedWrites: it does not). An existing base is set so at
+		// every attach as well: forced writes turned on by hand (gfix) do
+		// not outlive our opening.
 		dpbBuffer.push_back(isc_dpb_force_write);
 		dpbBuffer.push_back(1);
 		dpbBuffer.push_back(0);
@@ -925,13 +979,18 @@ bool ibDatabaseLayerFirebird::Open()
 	// a call stack that has no business writing rows at all.
 	//
 	// Eligibility is still the DRIVER's knowledge (a local standalone file base, not leader-mode,
-	// not a remote server), so the test stays; only the ACTION moved. See
-	// ibApplicationInstance::Open (the Firebird base) — it registers after the tables, which is the only
-	// place that can honestly promise they exist.
+	// not a remote server), so the test stays; only the ACTION moved: the opening asks for the jobs
+	// (RegisterJobs) after the tables, which is the only place that can honestly promise they exist.
 	m_localMaintenanceEligible = m_strServer.IsEmpty()
 		&& ibFirebirdLeaderMode::CurrentRole() == ibFirebirdLeaderMode::Role::Standalone;
 
 	return true;
+}
+
+void ibDatabaseLayerFirebird::RegisterJobs(ibApplicationInstance* applicationInstance)
+{
+	if (m_localMaintenanceEligible)
+		ibFirebirdMaintenanceJob::Register(applicationInstance);
 }
 
 // Sweep, and the periodic backup/restore cycle — whatever is due right now.
@@ -945,7 +1004,7 @@ bool ibDatabaseLayerFirebird::Open()
 // WHEN either of these is due is not decided here any more. It used to be, in two process-local
 // statics — and a static is a clock that resets when the process does, so "never ran in this
 // process" read as "run it now" and a sweep fired on every restart. The schedule lives on the jobs
-// (firebird.sweep / firebird.backup, see firebirdMaintenanceScheduler.cpp), where the interval, the
+// (firebird.sweep / firebird.backup / firebird.statistics, see firebirdMaintenanceScheduler.cpp), where the interval, the
 // night window and the shared sys_job clock decide together, once, across every process on the base.
 // What is left here is the pass itself.
 bool ibDatabaseLayerFirebird::RunSweepNow(const std::function<bool()>& cancelled)
@@ -997,6 +1056,48 @@ bool ibDatabaseLayerFirebird::RunBackupRestoreNow(const std::function<bool()>& c
 	ibJournalInfo(ibT("firebird.backup"), ibT("backup + restore: %s"), ibFirebirdMaintenance::StatusToString(result));
 	return result == ibFirebirdMaintenance::Status::Ok;
 }
+
+// ⭐ FIREBIRD COUNTS AN INDEX'S VALUES WHEN IT BUILDS IT, AND NEVER AGAIN. Ours are built with their table, which is
+// empty, so every index of every base said nothing for as long as the base lived (2026-12-23: 102 of 102 at zero over
+// 2.5 GB), and which index to read by, which table to begin a join with, was chosen blind. An index another
+// transaction holds — an application being applied — keeps what it had till the next pass.
+bool ibDatabaseLayerFirebird::RunStatisticsNow(const std::function<bool()>& cancelled)
+{
+	std::vector<ibString> indexes;
+	try {
+		ibDatabaseResultSet* rs = RunQueryWithResults(ibT("SELECT TRIM(RDB$INDEX_NAME) FROM RDB$INDICES ")
+			ibT("WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND COALESCE(RDB$INDEX_INACTIVE, 0) = 0"));
+		while (rs != nullptr && rs->Next())
+			indexes.push_back(rs->GetResultString(1));
+		if (rs != nullptr)
+			CloseResultSet(rs);
+	}
+	catch (const ibCoreException& err) {
+		ResetErrorCodes();
+		ibJournalWarning(ibT("firebird.statistics"), ibT("the indexes could not be listed: %s"), err.GetErrorDescription());
+		return false;
+	}
+
+	const auto started = std::chrono::steady_clock::now();
+	size_t counted = 0;
+	for (const ibString& index : indexes) {
+		if (cancelled && cancelled())
+			break;
+		try {
+			RunQuery(ibT("SET STATISTICS INDEX \"%s\""), index);
+			++counted;
+		}
+		catch (const ibCoreException& err) {
+			ResetErrorCodes();
+			ibJournalInfo(ibT("firebird.statistics"), ibT("%s keeps what it had: %s"), index, err.GetErrorDescription());
+		}
+	}
+	ibJournalInfo(ibT("firebird.statistics"), ibT("%lld of %lld indexes counted in %lld ms"),
+		static_cast<long long>(counted), static_cast<long long>(indexes.size()), static_cast<long long>(
+			std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count()));
+	return counted == indexes.size();
+}
+
 // ⭐⭐ THE CANCEL — see ibDatabaseLayer::Cancel. fb_cancel_operation is the one call Firebird takes on an
 // attachment another thread is using: the statement running there returns isc_cancelled to its own caller,
 // which unwinds and rolls back. A status array of its own — this runs while the owning thread may be
@@ -1040,6 +1141,8 @@ bool ibDatabaseLayerFirebird::Close()
 			// the next statement refuses instead of quietly opening (and committing) one of its own.
 			m_txLost = true;
 		}
+		m_writer.reset();
+		m_writerTold = -1;   // an attachment's knowledge goes with it
 
 		isc_db_handle pDatabase = m_pDatabase;
 		int nReturn = m_pInterface->GetIscDetachDatabase()(*(ISC_STATUS_ARRAY*)m_pStatus, &pDatabase);
@@ -1161,6 +1264,26 @@ void ibDatabaseLayerFirebird::DoBeginTransaction(const ibTxOptions& opts)
 
 	m_pTransaction = pTransaction;
 	m_txLost = false;   // a new transaction is a new fact — whatever was lost before is settled
+
+	if (!opts.readOnly)
+		TellWriter();
+}
+
+// The attachment remembers what it was told, and most often is given the same number again: the statement is run when it
+// changes. Not told, the shard falls to the attachment's own number — slower at worst, and no reason to refuse a write.
+void ibDatabaseLayerFirebird::TellWriter()
+{
+	m_writer = std::make_shared<ibFirebirdWriter>();
+	const int number = m_writer->Number();
+	if (number == m_writerTold)
+		return;
+	const std::string sql = "EXECUTE BLOCK AS DECLARE R INTEGER; BEGIN R = RDB$SET_CONTEXT('USER_SESSION', 'OES_WRITER', "
+		+ std::to_string(number) + "); END";
+	isc_db_handle database = m_pDatabase;
+	isc_tr_handle transaction = m_pTransaction;
+	ISC_STATUS_ARRAY status;   // its own: not told is nobody's error
+	if (m_pInterface->GetIscDsqlExecuteImmediate()(status, &database, &transaction, 0, sql.c_str(), SQL_DIALECT_CURRENT, NULL) == 0)
+		m_writerTold = number;
 }
 
 void ibDatabaseLayerFirebird::FreeStatementQuietly(isc_stmt_handle& statement)
@@ -1206,6 +1329,8 @@ void ibDatabaseLayerFirebird::DoCommit()
 	// Taking the value BACK from the API is the whole fix — FB zeroes it when it committed and leaves
 	// it untouched when it did not, so the one place that knows the truth is the one we now believe.
 	m_pTransaction = pTransaction;
+	if (m_pTransaction == 0)
+		m_writer.reset();
 	if (nReturn != 0)
 	{
 		InterpretErrorCodes();
@@ -1227,6 +1352,8 @@ void ibDatabaseLayerFirebird::DoRollBack()
 	isc_tr_handle pTransaction = m_pTransaction;
 	int nReturn = m_pInterface->GetIscRollbackTransaction()(*(ISC_STATUS_ARRAY*)m_pStatus, &pTransaction);
 	m_pTransaction = pTransaction;   // same rule as DoCommit: FB clears it only when it succeeded
+	if (m_pTransaction == 0)
+		m_writer.reset();
 	if (nReturn != 0)
 	{
 		InterpretErrorCodes();

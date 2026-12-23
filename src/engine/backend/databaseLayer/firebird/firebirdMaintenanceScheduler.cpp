@@ -63,6 +63,19 @@ void ibFirebirdMaintenanceJob::Register(ibApplicationInstance* const application
 		backup.m_schedule.m_intervalSeconds = kBackupEveryDays * 24 * 3600;
 		(void)jobs->Register(std::move(backup));
 	}
+
+	{
+		// Every night, in the same quiet hours: it reads every index through, some seconds a few gigabytes. A base that
+		// has never been counted does not wait for a night it is open in — the next program to open it counts
+		// (ibJobManager::Register).
+		ibJobDescription statistics;
+		statistics.m_name     = ibT("firebird.statistics");
+		statistics.m_key      = ibGuid(ibT("6d1a8f30-0000-4a00-9e00-000000000004"));
+		statistics.m_origin   = ibJobOrigin::Platform;
+		statistics.m_body     = &ibFirebirdMaintenanceJob::RunStatistics;
+		statistics.m_schedule = ibJobScheduleDescription::Nightly(kBackupWindowStart, kBackupWindowEnd);
+		(void)jobs->Register(std::move(statistics));
+	}
 }
 
 namespace {
@@ -81,7 +94,7 @@ ibDatabaseLayerFirebird* DriverOf(ibSession* session, std::shared_ptr<ibDatabase
 }
 } // namespace
 
-// Both bodies are the same shape: the schedule already decided that this is due, so the body just
+// The bodies are the same shape: the schedule already decided that this is due, so the body just
 // does the pass. No "is it time yet" here — that question now has exactly one home, and it is the
 // job's schedule plus the shared clock in sys_job.
 //
@@ -122,5 +135,13 @@ bool ibFirebirdMaintenanceJob::RunBackupRestore(ibSession* session)
 	std::shared_ptr<ibDatabaseLayer> keepAlive;
 	if (ibDatabaseLayerFirebird* const fb = DriverOf(session, keepAlive))
 		fb->RunBackupRestoreNow([run = session->RunState()] { return ibRunCancelled(run); });
+	return false;
+}
+
+bool ibFirebirdMaintenanceJob::RunStatistics(ibSession* session)
+{
+	std::shared_ptr<ibDatabaseLayer> keepAlive;
+	if (ibDatabaseLayerFirebird* const fb = DriverOf(session, keepAlive))
+		fb->RunStatisticsNow([run = session->RunState()] { return ibRunCancelled(run); });
 	return false;
 }

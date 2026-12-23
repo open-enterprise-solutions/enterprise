@@ -152,10 +152,20 @@ ibString RenderKeyHash(const ibMaterializeSpec& spec, const ibMaterializationDia
 	if (spec.m_keyHashColumn.IsEmpty() || mat.m_keyHashDigest.IsEmpty())
 		return ibEmptyString;
 
+	// A dialect may open the digest with the row's {unit} and {period} (Firebird does, and says why); either is absent
+	// from a table that does not keep it.
+	ibString period = ibT("NULL"), unitOf = ibT("0");
 	std::vector<ibString> parts;
-	for (const auto& keyColumn : KeyColumnValues(spec, mat, dialect, rowAlias, unit, shards))
+	for (const auto& keyColumn : KeyColumnValues(spec, mat, dialect, rowAlias, unit, shards)) {
 		parts.push_back(Fill(mat.m_keyHashItem, ibT("value"), keyColumn.second));
-	return Fill(mat.m_keyHashDigest, ibT("expr"), Join(parts, mat.m_keyHashJoin));
+		if (keyColumn.first == spec.m_periodColumn)
+			period = keyColumn.second;
+		else if (keyColumn.first == spec.m_periodUnitColumn)
+			unitOf = keyColumn.second;
+	}
+	ibString digest = Fill(mat.m_keyHashDigest, ibT("expr"), Join(parts, mat.m_keyHashJoin));
+	digest = Fill(digest, ibT("period"), period);
+	return Fill(digest, ibT("unit"), unitOf);
 }
 
 // ---------------------------------------------------------------------------

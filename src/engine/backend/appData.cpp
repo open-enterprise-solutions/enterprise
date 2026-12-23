@@ -52,7 +52,6 @@
 // needs no guard.
 #ifdef OES_USE_FIREBIRD
 #include "backend/databaseLayer/firebird/firebirdDatabaseLayer.h"
-#include "backend/databaseLayer/firebird/firebirdMaintenanceScheduler.h"   // registered by the startup sequence, not by Open
 #endif
 #ifdef OES_USE_POSTGRESQL
 #include "backend/databaseLayer/postgres/postgresDatabaseLayer.h"
@@ -902,15 +901,7 @@ ibApplicationInstance* ibApplicationInstance::Open(ibRunMode runMode, const ibIn
 		opening->m_strInstance = !request.m_name.IsEmpty() ? request.m_name
 			: last.IsEmpty() ? storage.m_directory : last;
 
-		ibApplicationInstance* const applicationInstance = Open(std::move(opening), db, storage.m_directory, request, create);
-
-		// …and the Firebird driver's OWN maintenance, declared by the startup sequence like the platform's jobs and
-		// one layer deeper: it used to declare itself from inside ibDatabaseLayerFirebird::Open — before this object
-		// existed, before the pool was up, before sys_job was created. WHETHER this base is ours to maintain is the
-		// driver's answer; WHEN to act on it is this sequence's.
-		if (applicationInstance != nullptr && db->IsLocalMaintenanceEligible())
-			ibFirebirdMaintenanceJob::Register(applicationInstance);
-		return applicationInstance;
+		return Open(std::move(opening), db, storage.m_directory, request, create);
 #endif
 	}
 
@@ -1069,6 +1060,11 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		// point either, so EVERY first run of enterprise.exe raised "Table unknown SYS_JOB" out
 		// of CreateAppDataEnv and never reached a window.
 		ibRegisterPlatformJobs(applicationInstance);
+
+		// …and the driver's own, HERE for the same reason: declared after the application had come up, Firebird's maintenance
+		// lost its rows at every start, and the weekly backup ran at each start of a program between two and five in the
+		// morning (2026-12-23: four in nine minutes).
+		db->RegisterJobs(applicationInstance);
 
 		// ⭐ THE APPLICATION, UP BEFORE ANYBODY COMES IN (Max, 2026-10-20: *"first the metadata is loaded, then the
 		// users connect — not the first user, as before"*). The base's first session used to make it and the first

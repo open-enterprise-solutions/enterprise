@@ -189,6 +189,27 @@ int ibPreparedStatementFirebirdWrapper::DoRunQuery()
 	}
 
 	int nReturn = m_pInterface->GetIscDsqlExecute()(m_Status, &m_pTransaction, &m_pStatement, SQL_DIALECT_CURRENT, m_pParameters);
+
+	// ⭐⭐ A DUPLICATE OF A ROW THE STATEMENT COULD NOT SEE IS ASKED AGAIN. The totals' trigger adds a movement to the row of
+	// its key and inserts that row where there is none; two transactions that write a key's first movement at once both see
+	// none. The second waits for the first to commit and is then refused the row — which no retry inside the trigger would
+	// find, since a statement and its triggers read one snapshot. Run again, the statement reads the base as it is now, and
+	// adds. A posting was refused so whenever a few callers opened a period together (measured 2026-12-23: 1 of 24
+	// documents by eight callers, both the accumulation and the accounting totals).
+	//
+	// A duplicate that IS one is refused again in the same words, the key's value among them, and goes up.
+	ibString refused;
+	while (nReturn != 0 && (m_Status[1] == isc_no_dup || m_Status[1] == isc_unique_key_violation)) {
+		InterpretErrorCodes();
+		if (GetErrorMessage() == refused)
+			break;
+		refused = GetErrorMessage();
+		ResetErrorCodes();
+		if (!m_pParameterCollection->ResetBlobParameters(m_pDatabase, m_pTransaction))
+			break;
+		nReturn = m_pInterface->GetIscDsqlExecute()(m_Status, &m_pTransaction, &m_pStatement, SQL_DIALECT_CURRENT, m_pParameters);
+	}
+
 	if (nReturn != 0)
 	{
 		InterpretErrorCodes();

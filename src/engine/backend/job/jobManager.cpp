@@ -133,10 +133,14 @@ bool ibJobManager::IsDue(const ibJobEntry& e, std::chrono::steady_clock::time_po
 		countFrom = !e.m_lastRunAt.IsEmpty() ? e.m_lastRunAt : e.m_registeredAtWall;
 		countFrom = countFrom.AddMilliseconds(intervalMs);
 	}
+	else if (sched.m_startMinute < 0 && sched.m_endMinute < 0) {
+		countFrom = e.m_registeredAtWall.AddMilliseconds(intervalMs);
+	}
 	else {
-		countFrom = e.m_registeredAtWall;
-		if (sched.m_startMinute < 0 && sched.m_endMinute < 0)
-			countFrom = countFrom.AddMilliseconds(intervalMs);
+		// ⭐ THE BASE KNOWS WHEN IT RAN, though this process has not run it (Register takes it from sys_job). Counted from
+		// this start alone the 02:00 was always the one ahead: over a base opened in the morning and closed in the evening the
+		// night's job never came due, the weekly backup among them (2026-12-23).
+		countFrom = !e.m_lastRunAt.IsEmpty() ? e.m_lastRunAt.AddMilliseconds(intervalMs) : e.m_registeredAtWall;
 	}
 
 	const ibDateTime dueAt = ibJobScheduleRules::NextAllowedAfter(sched, countFrom);
@@ -575,6 +579,9 @@ bool ibJobManager::Register(ibJobDescription desc)
 		return false;
 	}
 
+	ibDateTime lastRunAt;                                  // what the base remembers of the job, below
+	ibDateTime registeredAtWall = ibDateTime::Now();
+
 	{
 		std::lock_guard<std::mutex> lk(m_mtx);
 		if (m_stopped)
@@ -605,6 +612,10 @@ bool ibJobManager::Register(ibJobDescription desc)
 	// what it stops is asking the base a question that has no subject.
 	if (KeyOf(desc).isValid()) {
 		ibJobSettings stored = ReadSharedSettings(KeyOf(desc));
+		const bool seeded = !stored.m_found;   // by this start, or by another process at the same moment
+		// Exclusive jobs only, as Launch asks the shared clock: an entry an instance has no "when did THIS last run".
+		if (desc.m_exclusive)
+			lastRunAt = stored.m_lastRun;
 		if (!stored.m_found) {
 			ibJobSettings seed;
 			seed.m_key = KeyOf(desc);
@@ -651,6 +662,13 @@ bool ibJobManager::Register(ibJobDescription desc)
 			if (ibJobScheduleRules::IsValid(stored.m_schedule))
 				desc.m_schedule = stored.m_schedule;
 		}
+		// ⭐ THE BASE'S OWN UPKEEP DOES NOT WAIT FOR ITS FIRST NIGHT TWICE. A row that has never run was seeded by a program
+		// before this one, and a base that is never open at night would wait for ever: the night gone by counts as missed. Of a
+		// job with an hour only - a plain interval counts from the start; and an application's waits - what it does may not be
+		// done before its hour.
+		if (!seeded && lastRunAt.IsEmpty() && desc.m_exclusive && desc.m_origin == ibJobOrigin::Platform
+			&& desc.m_schedule.m_startMinute >= 0)
+			registeredAtWall = registeredAtWall.AddDays(-1);
 	}
 
 	// DECLARATION ONLY — no session is built here. Registering has to be callable
@@ -668,6 +686,8 @@ bool ibJobManager::Register(ibJobDescription desc)
 
 	auto entry = std::make_unique<ibJobEntry>();
 	entry->m_desc = std::move(desc);
+	entry->m_lastRunAt = lastRunAt;
+	entry->m_registeredAtWall = registeredAtWall;
 	// The allowance starts full — a job declared today has spent no attempts.
 	entry->m_retriesLeft = entry->m_desc.m_retryCount;
 	m_entries.push_back(std::move(entry));

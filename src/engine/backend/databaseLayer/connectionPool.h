@@ -227,10 +227,13 @@ private:
 	std::shared_ptr<ibDatabaseLayer> WrapHandout(
 		std::shared_ptr<ibDatabaseLayer> sp);
 
-	// Drop idle entries older than kIdleTimeout, keeping at least
+	// Take out idle entries older than kIdleTimeout, keeping at least
 	// m_minIdle alive and never dropping the master. Caller must hold
-	// m_mutex. Closes and erases the dropped entries.
-	void ReapStaleLocked();
+	// m_mutex, and closes what is handed to it (`stale`) once it does
+	// not: a driver's Close may take seconds — Firebird's wrote a whole
+	// file to the disk in one, with every Checkout of the server waiting
+	// behind the mutex (2026-12-23).
+	void ReapStaleLocked(std::vector<std::shared_ptr<ibDatabaseLayer>>& stale);
 
 	// Friends — exposed so the implementation can call private
 	// internals without going through static facades. ibSession is

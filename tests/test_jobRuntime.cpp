@@ -19,6 +19,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <iostream>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -54,6 +56,10 @@ struct JobLaunchAccess {
 	static std::shared_ptr<ibBackgroundRun> Launch(ibJobManager& manager, ibJobManager::ibBackgroundBody body,
 		const ibBackgroundRequest& request) {
 		return manager.Launch(std::move(body), request, request.m_description, ibJobTenancy::Tenant);
+	}
+	// Whether the job would be started by a tick now.
+	static bool IsDue(ibJobManager& manager, const ibString& name) {
+		return manager.IsDue(*manager.Find(name), std::chrono::steady_clock::now());
 	}
 };
 
@@ -404,4 +410,95 @@ TEST_F(PredefinedJobsFix, WriteStoresTheSwitchAndTheScheduleWhereTheNextReadFind
 	ASSERT_TRUE(readValue.ConvertToValue(read));
 	ASSERT_NE(read, nullptr);
 	EXPECT_EQ(read->GetSchedule().m_intervalSeconds, 600);
+}
+
+// ⭐ A NIGHT THE PROGRAM WAS CLOSED FOR IS LATE, NOT LOST. The base remembers when the job ran, and a program opened after its
+// hour counts from there; the base's own upkeep, never run and seeded by a program before this one, does not wait for a
+// night in which nobody opens the base. Counted from each start alone, the weekly backup of a base open by day never came.
+TEST_F(PredefinedJobsFix, ANightTheProgramWasClosedForIsRunAtTheNextStart)
+{
+	if (!ready) GTEST_SKIP();
+	const ibDateTime now = ibDateTime::Now();
+	const int hour = static_cast<int>((now - now.GetDayStart()) / 3600000);
+	ibJobManager manager(ib::AppDataCtorToken{});
+	const auto dueAfter = [&](const ibString& name, ibJobOrigin origin, bool seeded, const ibDateTime& ran, int everyDays, bool byHour = true) {
+		ibJobDescription job;
+		job.m_name = name;
+		job.m_key = ibGuid::newGuid();
+		job.m_origin = origin;
+		job.m_body = [](ibSession*) { return false; };
+		if (byHour)
+			job.m_schedule = ibJobScheduleDescription::Nightly((hour + 20) % 24, (hour + 22) % 24);   // its hour is behind, and ahead
+		job.m_schedule.m_intervalSeconds = everyDays * 24 * 3600;
+		if (seeded) {
+			ibJobManager::ibJobSettings row;
+			row.m_key = job.m_key;
+			row.m_name = name;
+			row.m_active = true;
+			row.m_schedule = job.m_schedule;
+			EXPECT_EQ(ibJobManager::WriteSharedSettings(row), ibJobManager::ibWriteOutcome::Written);
+			if (!ran.IsEmpty())
+				ibJobManager::WriteSharedLastRun(job.m_key, name, ran);
+		}
+		EXPECT_TRUE(manager.Register(job));
+		return JobLaunchAccess::IsDue(manager, name);
+	};
+	const ibDateTime never;
+	EXPECT_TRUE(dueAfter(wxT("ran nine days ago"), ibJobOrigin::Platform, true, now.AddDays(-9), 7));
+	EXPECT_FALSE(dueAfter(wxT("ran three days ago"), ibJobOrigin::Platform, true, now.AddDays(-3), 7));
+	EXPECT_TRUE(dueAfter(wxT("an application's, two days ago"), ibJobOrigin::Application, true, now.AddDays(-2), 1));
+	EXPECT_TRUE(dueAfter(wxT("the base's own, never"), ibJobOrigin::Platform, true, never, 7));
+	EXPECT_FALSE(dueAfter(wxT("an application's, never"), ibJobOrigin::Application, true, never, 1));
+	EXPECT_FALSE(dueAfter(wxT("the base's own, a new base"), ibJobOrigin::Platform, false, never, 7));
+	EXPECT_FALSE(dueAfter(wxT("the base's own, every day at no hour"), ibJobOrigin::Platform, true, never, 1, /*byHour*/ false));
+	manager.Stop();
+}
+
+// ⭐ WHAT A JOB OF THE DRIVER'S OWN KEEPS IN THE BASE OUTLIVES THE PROGRAM — when it last ran, the switch, the schedule. The
+// application coming up sweeps sys_job of every job nobody has declared, and Firebird's maintenance was declared after
+// it: each start forgot the weekly backup had run, and ran it.
+TEST(FirebirdJobs, TheirRecordsOutliveAReopening)
+{
+	wxInitializer wx;
+	if (!wx.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+	const ibString dir = wxFileName::CreateTempFileName(wxT("oesfbjobs"));
+	wxRemoveFile(dir);
+	ASSERT_TRUE(wxFileName::Mkdir(dir));
+
+	ibFileInstanceRequest request;
+	request.m_name = wxT("fbjobs");
+	request.m_directory = dir;
+	const auto open = [&request](bool create) {
+		request.m_create = create;
+		try {
+			return ibApplicationInstance::CreateAppDataEnv(request);
+		}
+		catch (const ibCoreException& err) {
+			std::cerr << err.GetErrorDescription().ToStdString() << std::endl;
+			return static_cast<ibApplicationInstance*>(nullptr);
+		}
+	};
+	const ibGuid backup(ibT("6d1a8f30-0000-4a00-9e00-000000000003"));   // firebird.backup (firebirdMaintenanceScheduler.cpp)
+	const ibDateTime ran = ibDateTime(2026, 12, 23, 4, 33, 16);
+
+	if (open(true) == nullptr) {
+		std::filesystem::remove_all(std::string(dir.utf8_str()));
+		GTEST_SKIP() << "no Firebird client on this machine";
+	}
+	ibJobManager::ibJobSettings kept = ibJobManager::ReadSharedSettings(backup);
+	EXPECT_TRUE(kept.m_found) << "declared as the base opens, a job takes its row";
+	kept.m_active = false;
+	EXPECT_EQ(ibJobManager::WriteSharedSettings(kept), ibJobManager::ibWriteOutcome::Written);
+	ibJobManager::WriteSharedLastRun(backup, ibT("firebird.backup"), ran);
+	ibApplicationInstance::DestroyAppDataEnv();
+
+	EXPECT_NE(open(false), nullptr);
+	const ibJobManager::ibJobSettings again = ibJobManager::ReadSharedSettings(backup);
+	EXPECT_TRUE(again.m_found);
+	EXPECT_FALSE(again.m_active) << "switched off, it stays off";
+	EXPECT_EQ(again.m_lastRun, ran) << "a restart is not a week";
+	if (ibApplicationInstance::Get() != nullptr)
+		ibApplicationInstance::DestroyAppDataEnv();
+	std::filesystem::remove_all(std::string(dir.utf8_str()));
 }

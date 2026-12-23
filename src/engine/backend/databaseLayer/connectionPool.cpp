@@ -520,6 +520,16 @@ void ibConnectionPool::Shutdown()
 std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::milliseconds wait)
 {
 	ibCheckoutClock measured;
+	// Closed on every way out, after the mutex is let go: declared before it (ReapStaleLocked).
+	struct ibStaleConnections {
+		std::vector<std::shared_ptr<ibDatabaseLayer>> m_taken;
+		~ibStaleConnections() {
+			for (const std::shared_ptr<ibDatabaseLayer>& conn : m_taken) {
+				try { if (conn->IsOpen()) conn->Close(); }
+				catch (...) { /* it is nobody's by now, and a refusal to close it is no failure of the caller's */ }
+			}
+		}
+	} stale;
 	std::unique_lock<std::mutex> lock(m_mutex);
 	const auto deadline = std::chrono::steady_clock::now() + wait;
 	while (true) {
@@ -529,7 +539,7 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::millise
 		// Reap stale idle entries before serving — keeps the pool from
 		// holding onto idle conns that haven't been touched in a while
 		// once load drops back below minIdle.
-		ReapStaleLocked();
+		ReapStaleLocked(stale.m_taken);
 
 		// Linear scan for an available entry — small N (m_maxSize is
 		// typically low double-digits). Walk from back to front so the
@@ -597,7 +607,7 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::millise
 	}
 }
 
-void ibConnectionPool::ReapStaleLocked()
+void ibConnectionPool::ReapStaleLocked(std::vector<std::shared_ptr<ibDatabaseLayer>>& stale)
 {
 	const auto now = std::chrono::steady_clock::now();
 	std::size_t idleCount = 0;
@@ -614,8 +624,8 @@ void ibConnectionPool::ReapStaleLocked()
 			&& it->conn && it->conn != m_source && !it->conn->IsBusy()
 			&& (now - it->lastUsed >= kIdleTimeout);
 		if (!reapable) { ++it; continue; }
-		if (it->conn->IsOpen()) it->conn->Close();
 		it->conn->m_pool = nullptr;
+		stale.push_back(std::move(it->conn));
 		it = m_entries.erase(it);
 		--idleCount;
 	}

@@ -1,7 +1,7 @@
 #ifndef __FIREBIRD_MAINTENANCE_SCHEDULER_H__
 #define __FIREBIRD_MAINTENANCE_SCHEDULER_H__
 
-// Firebird's housekeeping as a system job. TWO functions, and nothing else:
+// Firebird's housekeeping as system jobs: their declaration, and the body of each.
 //
 //   Register() — put it on the schedule. Called from the STARTUP SEQUENCE (ibApplicationInstance,
 //                appData.cpp) rather than from firebirdDatabaseLayer::Open, which this line
@@ -11,7 +11,7 @@
 //                cycle's atomic rename would hit a sharing violation on Windows
 //                or silently re-point the inode on POSIX.
 //
-//   Run()      — do whatever is due. This is the job's body; the manager calls it
+//   Run…()     — a job's body, one each; the manager calls it
 //                on a worker, on a session of its own, wrapped so a failure
 //                becomes the job's status.
 //
@@ -36,7 +36,7 @@ public:
 	// manager refuses a duplicate name, so re-opening a database does not stack up jobs.
 	static void Register(class ibApplicationInstance* applicationInstance);
 
-	// The two bodies, one per cadence. Each does its pass unconditionally: WHEN it is due is the
+	// The bodies, one per cadence. Each does its pass unconditionally: WHEN it is due is the
 	// schedule's question, answered before either is called — the job's interval and window, plus
 	// the shared clock in sys_job. Neither keeps a clock of its own; the pair of process-local
 	// statics that used to live in the driver is what made a sweep fire on every restart, because
@@ -46,6 +46,7 @@ public:
 	// these are jobs: they run on a worker, never on a thread anybody is waiting on.
 	static bool RunSweep(ibSession* session);
 	static bool RunBackupRestore(ibSession* session);
+	static bool RunStatistics(ibSession* session);
 };
 
 #endif // __FIREBIRD_MAINTENANCE_SCHEDULER_H__
