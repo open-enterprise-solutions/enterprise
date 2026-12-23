@@ -1343,6 +1343,22 @@ void ibWindow::ScrollWindow(int dx, int dy, const wxRect *rect)
     if ( rect == nullptr && GetClientRect() == wxRect(GetSize()) )
     {
         wxWindow::ScrollWindow(dx, dy);
+
+        // A WINDOW STANDING OVER THIS ONE IS IN ITS PIXELS - a list's waiting ring, the plate over a sheet - and it is the
+        // pixels that were moved: the window stayed, and its picture went with the rows, one more at every scroll (Max,
+        // 2026-12-23, a register's list). Where the picture came to is painted again; what stands beside, over nothing of
+        // this window, left none.
+        if ( const wxWindow* const parent = GetParent() )
+        {
+            for ( const wxWindow* const over : parent->GetChildren() )
+            {
+                if ( over == this || over->IsTopLevel() || !over->IsShown() || !over->GetRect().Intersects(GetRect()) )
+                    continue;
+                wxRect picture = over->GetRect();
+                picture.Offset(wxPoint(dx, dy) - GetPosition());
+                RefreshRect(picture.Intersect(GetClientRect()), false /* no erase */);
+            }
+        }
         return;
     }
 
