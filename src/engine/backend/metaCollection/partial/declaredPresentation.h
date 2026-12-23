@@ -29,11 +29,7 @@ inline ibString ibDeclaredTypeName(const ibValueMetaObjectRecordDataRef* metaObj
 	// ⚠ THE CTOR'S CLASS NAME IS ALREADY THE WHOLE THING — `EnumerationRef.Enumeration1` — because a
 	// dynamic type is named `<kind>Ref.<name>` at registration (objCtor.h). Appending the name again
 	// is how `EnumerationRef.Enumeration1.Enumeration1.Enum2` happened.
-	const ibCtorMetaValueType* refCtor =
-		metaObject->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
-	return refCtor != nullptr
-		? refCtor->GetClassName()
-		: metaObject->GetClassName() + ibT(".") + metaObject->GetName();
+	return metaObject->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
 }
 
 // The one answer EVERY family gives the same way: the empty reference of the type. Empty string when

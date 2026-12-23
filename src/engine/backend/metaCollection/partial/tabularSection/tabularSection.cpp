@@ -183,41 +183,18 @@ bool ibValueTabularSectionDataObjectBase::GetAt(const ibValue& varKeyValue, ibVa
 
 ibClassId ibValueTabularSectionDataObjectBase::GetClassType() const
 {
-	const ibMetaData* metaData = m_metaTable->GetMetaData();
-	ibASSERT(metaData);
-	if (m_metaTable->IsAllowed()) {
-		const ibCtorMetaValueType* clsFactory =
-			metaData->GetTypeCtor(m_metaTable, ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection);
-		ibASSERT(clsFactory);
-		return clsFactory->GetClassType();
-	}
-	return 0;
+	return m_metaTable->IsAllowed() ? m_metaTable->GetTypeId(ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection) : ibClassId(0);
 }
 
 ibString ibValueTabularSectionDataObjectBase::GetClassName() const
 {
-	const ibMetaData* metaData = m_metaTable->GetMetaData();
-	ibASSERT(metaData);
-	if (m_metaTable->IsAllowed()) {
-		const ibCtorMetaValueType* clsFactory =
-			metaData->GetTypeCtor(m_metaTable, ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection);
-		ibASSERT(clsFactory);
-		return clsFactory->GetClassName();
-	}
-	return _("<deleted metaobject>");
+	return m_metaTable->IsAllowed() ? m_metaTable->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection)
+		: ibString(_("<deleted metaobject>"));
 }
 
 ibString ibValueTabularSectionDataObjectBase::GetString() const
 {
-	if (m_metaTable->IsAllowed()) {
-		const ibMetaData* metaData = m_metaTable->GetMetaData();
-		ibASSERT(metaData);
-		const ibCtorMetaValueType* clsFactory =
-			metaData->GetTypeCtor(m_metaTable, ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection);
-		ibASSERT(clsFactory);
-		return clsFactory->GetClassName();
-	}
-	return _("<deleted metaobject>");
+	return GetClassName();
 }
 
 bool ibValueTabularSectionDataObjectBase::SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal)
@@ -528,35 +505,17 @@ bool ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnL
 
 ibClassId ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::GetClassType() const
 {
-	const ibValueMetaObject* metaTable = m_ownerTable->GetMetaObject();
-	const ibMetaData* metaData = metaTable->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(metaTable, ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassType();
+	return m_ownerTable->GetMetaObject()->GetTypeId(ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String);
 }
 
 ibString ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::GetClassName() const
 {
-	const ibValueMetaObject* metaTable = m_ownerTable->GetMetaObject();
-	const ibMetaData* metaData = metaTable->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(metaTable, ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_ownerTable->GetMetaObject()->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String);
 }
 
 ibString ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::GetString() const
 {
-	const ibValueMetaObject* metaTable = m_ownerTable->GetMetaObject();
-	const ibMetaData* metaData = metaTable->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(metaTable, ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_ownerTable->GetMetaObject()->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_TabularSection_String);
 }
 
 //////////////////////////////////////////////////////////////////////

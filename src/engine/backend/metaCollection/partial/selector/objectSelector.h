@@ -46,18 +46,12 @@ class ibValueSelectorDataObject : public TValue {
 
 	//Get ref class
 	virtual ibClassId GetClassType() const override {
-		const ibCtorMetaValueType* clsFactory =
-			GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
-		ibASSERT(clsFactory);
-		return clsFactory->GetClassType();
+		return GetMetaObject()->GetTypeId(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
 	}
 
 	//types
 	virtual ibString GetClassName() const override {
-		const ibCtorMetaValueType* clsFactory =
-			GetMetaObject()->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
-		ibASSERT(clsFactory);
-		return clsFactory->GetClassName();
+		return GetMetaObject()->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Selection);
 	}
 
 	virtual ibString GetString() const override { return GetClassName(); }

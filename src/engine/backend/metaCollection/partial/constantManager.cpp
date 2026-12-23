@@ -11,32 +11,17 @@
 
 ibClassId ibValueManagerDataObjectConstant::GetClassType() const
 {
-	const ibMetaData* metaData = m_metaObject->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(m_metaObject, ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassType();
+	return m_metaObject->GetTypeId(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
 }
 
 ibString ibValueManagerDataObjectConstant::GetClassName() const
 {
-	const ibMetaData* metaData = m_metaObject->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(m_metaObject, ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_metaObject->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
 }
 
 ibString ibValueManagerDataObjectConstant::GetString() const
 {
-	const ibMetaData* metaData = m_metaObject->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(m_metaObject, ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_metaObject->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
 }
 
 enum Func {

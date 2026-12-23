@@ -1,5 +1,6 @@
 #include "metaObjectComposite.h"
 #include "backend/metaData.h"
+#include "backend/objCtor.h"   // ibCtorMetaValueType — the class of a value, by its kind (GetTypeName, GetTypeId)
 
 //***********************************************************************
 //*							ibPropertyPredefinedType			        *
@@ -66,4 +67,16 @@ bool ibPropertyPredefinedType::GetProtocolValue(ibDataNode& row, ibReader reader
 const ibCtorMetaValueType* ibValueMetaObjectCompositeData::GetTypeCtor(const ibCtorObjectMetaType& refType) const
 {
 	return m_metaData->GetTypeCtor(this, refType);
+}
+
+ibString ibValueMetaObjectCompositeData::GetTypeName(const ibCtorObjectMetaType& refType) const
+{
+	const ibCtorMetaValueType* const typeCtor = GetTypeCtor(refType);
+	return typeCtor != nullptr ? typeCtor->GetClassName() : ibString(_("<deleted metaobject>"));
+}
+
+ibClassId ibValueMetaObjectCompositeData::GetTypeId(const ibCtorObjectMetaType& refType) const
+{
+	const ibCtorMetaValueType* const typeCtor = GetTypeCtor(refType);
+	return typeCtor != nullptr ? typeCtor->GetClassType() : ibClassId(0);
 }

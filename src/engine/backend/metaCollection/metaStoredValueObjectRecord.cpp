@@ -139,32 +139,17 @@ void ibValueRecordDataObjectConstant::Modify(bool mod)
 
 ibClassId ibValueRecordDataObjectConstant::GetClassType() const
 {
-	const ibMetaData* metaData = m_metaObject->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(m_metaObject, ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassType();
+	return m_metaObject->GetTypeId(ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
 }
 
 ibString ibValueRecordDataObjectConstant::GetClassName() const
 {
-	const ibMetaData* metaData = m_metaObject->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(m_metaObject, ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_metaObject->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
 }
 
 ibString ibValueRecordDataObjectConstant::GetString() const
 {
-	const ibMetaData* metaData = m_metaObject->GetMetaData();
-	ibASSERT(metaData);
-	const ibCtorMetaValueType* clsFactory =
-		metaData->GetTypeCtor(m_metaObject, ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_metaObject->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Object);
 }
 
 const ibSourceExplorer* ibValueRecordDataObjectConstant::GetSourceExplorer() const

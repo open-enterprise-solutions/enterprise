@@ -157,6 +157,14 @@ class BACKEND_API ibValueMetaObjectCompositeData
 	//runtime support:
 	const ibCtorMetaValueType* GetTypeCtor(const enum ibCtorObjectMetaType& refType) const;
 
+	// ⭐ …AND WHAT A VALUE OF THAT KIND ANSWERS FOR ITS CLASS — `CatalogRef.Goods` and its id. Asked of the object and not
+	// of the constructor: an object removed from the tree has its types registered no more, while a form still open holds
+	// values of them. Such a value is of a deleted metaobject, and of no class (0). Every reference, record, set, manager and
+	// selection asks here; each asked the constructor itself, thirty places of one body, and a removed register brought
+	// the studio down (2026-12-23).
+	ibString GetTypeName(const enum ibCtorObjectMetaType& refType) const;
+	ibClassId GetTypeId(const enum ibCtorObjectMetaType& refType) const;
+
 #pragma region __generic_h__
 
 	//any attribute 

@@ -1009,10 +1009,7 @@ ibString ibValueReferenceDataObject::GetString() const
 
 ibString ibValueReferenceDataObject::GetClassName() const
 {
-	const ibCtorMetaValueType* clsFactory =
-		m_metaObject->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
-	ibASSERT(clsFactory);
-	return clsFactory->GetClassName();
+	return m_metaObject->GetTypeName(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference);
 }
 
 // ⭐⭐ A REFERENCE PASSES THE VERB ON, and that is the whole of its part. It holds the two things the
