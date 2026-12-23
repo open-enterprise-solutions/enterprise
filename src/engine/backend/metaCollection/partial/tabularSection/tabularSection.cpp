@@ -155,18 +155,23 @@ std::vector<ibSourceId> ibValueTabularSectionDataObjectBase::GetLinked(const ibS
 
 ibDataViewItem ibValueTabularSectionDataObjectBase::FindRowValue(const ibValue& varValue, const ibString& colName) const
 {
-	ibValueModelColumnCollection::ibValueModelColumnInfo* colInfo = m_recordColumnCollection->GetColumnByName(colName);
-	if (colInfo != nullptr) {
+	const ibModelId id = GetColumnIdByName(colName);
+	if (id != ibNOT_FOUND) {
 		for (long row = 0; row < GetRowCount(); row++) {
-			const ibDataViewItem& item = GetItem(row);
-			ibComposerNode* node = GetViewData<ibComposerNode>(item);
-			if (node != nullptr &&
-				varValue == node->GetTableValue(colInfo->GetColumnId())) {
+			const ibDataViewItem item = GetItem(row);
+			ibValue cell;
+			if (GetValueByMetaId(item, id, cell) && varValue == cell)
 				return item;
-			}
 		}
 	}
 	return ibDataViewItem(nullptr);
+}
+
+ibModelId ibValueTabularSectionDataObjectBase::GetColumnIdByName(const ibString colName) const
+{
+	const ibValueMetaObjectAttributeBase* const lineNumber = m_metaTable->GetLineNumber();
+	return stringUtils::IsSameAs(colName, lineNumber->GetName())
+		? lineNumber->GetColumnId() : ibValueModelStorage::GetColumnIdByName(colName);
 }
 
 bool ibValueTabularSectionDataObjectBase::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
@@ -635,7 +640,7 @@ long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const i
 			ibString field; ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
 			if (!GetModelComposer().GetGroupAt(i, field, kind) || field.IsEmpty()) continue;
 			const ibModelId col = GetColumnIdByName(field);
-			if (col != ibNOT_FOUND)
+			if (col != ibNOT_FOUND && !m_metaTable->IsLineNumber(col))   // …a line holds no number of its own
 				rowData->AppendTableValue(col, ctx->GetTableValue(col));
 		}
 	}
@@ -649,7 +654,7 @@ long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const i
 	ibCollectFilterDefaults(GetModelComposer().GetCurrentFilterDesc().m_nodes, GetModelComposer().GetMetaData(), defaults);
 	for (const std::pair<ibString, ibValue>& one : defaults) {
 		const ibModelId col = GetColumnIdByName(one.first);
-		if (col != ibNOT_FOUND)
+		if (col != ibNOT_FOUND && !m_metaTable->IsLineNumber(col))
 			rowData->AppendTableValue(col, one.second);
 	}
 

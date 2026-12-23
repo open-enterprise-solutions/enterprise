@@ -155,7 +155,7 @@
       "kind": "method",
       "category_keys": ["global_context", "application_runtime"],
       "signature": "FindRows(filter : Structure) : Array",
-      "description": "Every row whose fields equal the filter's values — `column = value` for each key of the Structure, all at once — in row order. The rows are the section's own. A key that names no column raises rather than finding nothing.",
+      "description": "Every row whose fields equal the filter's values — `column = value` for each key of the Structure, all at once — in row order. The rows are the section's own. `LineNumber` is named as a column is. A key that names no column raises rather than finding nothing.",
       "syntax_block": "Rows = Object.Goods.FindRows(New Structure(\"Item\", Item));",
       "parameters": "filter — a Structure of column = value.",
       "return_descr": "Array of rows.",

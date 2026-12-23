@@ -205,16 +205,27 @@ ibModelId ibColumnIdNamed(const ibValueModel& model, const ibString& column)
 	return id;
 }
 
+// THE CELL of a row a verb reads — as the row holds it, else as the model answers for it: a section's line number lies
+// in no row, being its place (#916).
+ibValue ibCellOf(const ibValueModel& model, ibValueModel::ibComposerNode* node, ibModelId id)
+{
+	if (node->HasColumnValue(id))
+		return node->GetTableValue(id);
+	ibValue cell;
+	model.GetValueByMetaId(ibDataViewItem(node), id, cell);
+	return cell;
+}
+
 // THE TOTAL of a column over `count` rows, the n-th read by `nodeAt(n)` — every row of a model, or a tree's level.
 template <class NodeAt>
-ibValue ibTotalOver(ibModelId id, const ibString& column, long count, NodeAt nodeAt)
+ibValue ibTotalOver(const ibValueModel& model, ibModelId id, const ibString& column, long count, NodeAt nodeAt)
 {
 	ibNumber total(0);
 	for (long row = 0; row < count; ++row) {
-		const ibValueModel::ibComposerNode* const node = nodeAt(row);
+		ibValueModel::ibComposerNode* const node = nodeAt(row);
 		if (node == nullptr)
 			continue;
-		const ibValue cell = node->GetTableValue(id);
+		const ibValue cell = ibCellOf(model, node, id);
 		if (cell.GetType() == ibValueTypes::TYPE_NUMBER) {
 			total += cell.GetNumber();
 			continue;
@@ -229,12 +240,12 @@ ibValue ibTotalOver(ibModelId id, const ibString& column, long count, NodeAt nod
 
 // THE VALUES of a column over `count` rows, the n-th read by `nodeAt(n)`, as an array in that order.
 template <class NodeAt>
-ibValue ibColumnOver(ibModelId id, long count, NodeAt nodeAt)
+ibValue ibColumnOver(const ibValueModel& model, ibModelId id, long count, NodeAt nodeAt)
 {
 	ibValuePtr<ibValueArray> values(new ibValueArray());   // born held (development.md)
 	for (long row = 0; row < count; ++row)
-		if (const ibValueModel::ibComposerNode* const node = nodeAt(row))
-			values->Add(node->GetTableValue(id));
+		if (ibValueModel::ibComposerNode* const node = nodeAt(row))
+			values->Add(ibCellOf(model, node, id));
 	return values;
 }
 
@@ -242,25 +253,25 @@ ibValue ibColumnOver(ibModelId id, long count, NodeAt nodeAt)
 
 ibValue ibValueModelStorage::TotalOf(const ibString& column) const
 {
-	return ibTotalOver(ibColumnIdNamed(*this, column), column, GetRowCount(),
+	return ibTotalOver(*this, ibColumnIdNamed(*this, column), column, GetRowCount(),
 		[this](long row) { return m_storage.GetNode(row); });
 }
 
 ibValue ibValueModelStorage::TotalOf(const ibString& column, const std::vector<ibDataViewItem>& rows) const
 {
-	return ibTotalOver(ibColumnIdNamed(*this, column), column, static_cast<long>(rows.size()),
+	return ibTotalOver(*this, ibColumnIdNamed(*this, column), column, static_cast<long>(rows.size()),
 		[this, &rows](long row) { return GetViewData<ibComposerNode>(rows[static_cast<size_t>(row)]); });
 }
 
 ibValue ibValueModelStorage::UnloadColumn(const ibString& column) const
 {
-	return ibColumnOver(ibColumnIdNamed(*this, column), GetRowCount(),
+	return ibColumnOver(*this, ibColumnIdNamed(*this, column), GetRowCount(),
 		[this](long row) { return m_storage.GetNode(row); });
 }
 
 ibValue ibValueModelStorage::UnloadColumn(const ibString& column, const std::vector<ibDataViewItem>& rows) const
 {
-	return ibColumnOver(ibColumnIdNamed(*this, column), static_cast<long>(rows.size()),
+	return ibColumnOver(*this, ibColumnIdNamed(*this, column), static_cast<long>(rows.size()),
 		[this, &rows](long row) { return GetViewData<ibComposerNode>(rows[static_cast<size_t>(row)]); });
 }
 
@@ -309,12 +320,10 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 	struct Term { ibModelId m_id; ibValue m_value; bool m_indexed; };
 	std::vector<Term> terms;
 	for (const auto& entry : filter->Values()) {
-		const ibString name = entry.key.GetString();
+		const ibModelId id = ibColumnIdNamed(*this, entry.key.GetString());
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* const colInfo =
-			columns != nullptr ? columns->GetColumnByName(name) : nullptr;
-		if (colInfo == nullptr)
-			ibBackendRuntimeException::Error(_("Table column '%s' not found"), name);
-		terms.push_back({ colInfo->GetColumnId(), entry.value, colInfo->IsColumnIndexed() });
+			columns != nullptr ? columns->GetColumnById(id) : nullptr;
+		terms.push_back({ id, entry.value, colInfo != nullptr && colInfo->IsColumnIndexed() });
 	}
 
 	ibValuePtr<ibValueArray> found(new ibValueArray());   // born held (development.md)
@@ -325,7 +334,7 @@ ibValue ibValueModelStorage::FindRows(const ibValue& argument)
 		if (node == nullptr)
 			return;
 		for (const Term& term : terms)
-			if (!(term.m_value == node->GetTableValue(term.m_id)))
+			if (!(term.m_value == ibCellOf(*this, node, term.m_id)))
 				return;
 		ibValue line;
 		line = GetRowAt(item);

@@ -74,6 +74,9 @@ public:
 
 	virtual ibDataViewItem FindRowValue(const ibValue& varValue, const ibString& colName = ibEmptyString) const;
 
+	// The line number too, which is none of the columns: a row's field as they are, only worked out (GetValueByMetaId).
+	virtual ibModelId GetColumnIdByName(const ibString colName) const override;
+
 	//set meta/get meta
 	virtual bool SetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, const ibValue& varMetaVal);
 	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const;

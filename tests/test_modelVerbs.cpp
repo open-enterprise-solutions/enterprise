@@ -242,6 +242,29 @@ TEST_F(ModelVerbs, TabularSection_FindRows_AreTheSectionsOwnRows)
 	EXPECT_EQ(cell.GetNumber().ToInt(), 7);
 }
 
+// The line number is a field of every line and no column of the section: a verb that names it reads the line's place, as
+// Row.LineNumber does; a Find with no column named does not take a number of a line for a value in it (#916).
+TEST_F(ModelVerbs, TabularSection_TheLineNumber_IsNamedAsAColumnIs)
+{
+	Fill();   // Paper 2, Ink 5, Paper 3
+	const ibValue number(ibString(wxT("LineNumber")));
+	const std::vector<ibValue> second = Items(Call(Lines(), wxT("FindRows"), { Filter({ { wxT("LineNumber"), ibValue(2.0) } }) }));
+	ASSERT_EQ(second.size(), 1u);
+	EXPECT_EQ(Field(second[0], wxT("Item")).GetString(), wxT("Ink"));
+	const std::vector<ibValue> both = Items(Call(Lines(), wxT("FindRows"),
+		{ Filter({ { wxT("Item"), ibValue(ibString(wxT("Paper"))) }, { wxT("LineNumber"), ibValue(3.0) } }) }));
+	ASSERT_EQ(both.size(), 1u) << "beside a column of the section";
+	EXPECT_EQ(Field(both[0], wxT("Qty")).GetNumber().ToInt(), 3);
+	EXPECT_TRUE(Items(Call(Lines(), wxT("FindRows"), { Filter({ { wxT("LineNumber"), ibValue(4.0) } }) })).empty());
+
+	EXPECT_EQ(Field(Call(Lines(), wxT("Find"), { ibValue(3.0), number }), wxT("Qty")).GetNumber().ToInt(), 3);
+	EXPECT_TRUE(Call(Lines(), wxT("Find"), { ibValue(1.0), ibValue() }).IsEmpty()) << "no column holds 1";
+	EXPECT_EQ(Call(Lines(), wxT("Total"), { number }).GetNumber().ToInt(), 6);
+	const std::vector<ibValue> numbers = Items(Call(Lines(), wxT("UnloadColumn"), { number }));
+	ASSERT_EQ(numbers.size(), 3u);
+	EXPECT_EQ(numbers[2].GetNumber().ToInt(), 3);
+}
+
 // Find with no column named looks in every column, as a value table's does; a column that is not there raises (#709).
 // (The interpreter hands an argument not given as an empty value, so the test passes one.)
 TEST_F(ModelVerbs, TabularSection_Find_WithoutAColumn_LooksInEveryColumn)
