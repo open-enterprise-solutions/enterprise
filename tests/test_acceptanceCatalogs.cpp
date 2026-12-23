@@ -50,6 +50,7 @@
 #include "backend/query/queryableFactory.h"   // ibQueryableSourceDescriptor — the journal, found by its name
 #include "backend/query/queryConstructorModel.h"   // ibQueryConstructorModel::GetReferenceBranches — the field tree's [+]
 #include "backend/moduleManager/moduleManager.h"   // ibValueModuleManager::ibValueDataUnit — Data.Platform.Journal.Events
+#include "backend/session/session.h"                 // ibSessionScope - a list read as a person reads it
 #include "backend/system/value/valueDynamicList.h" // ibValueDynamicList — a list over the catalog, read a level at a time
 #include "backend/system/value/valueMap.h"         // ibValueStructure — the fields a Select narrows by
 #include "backend/system/value/valueQuery.h"       // ibValueQueryExec — a query's text, run as a script runs it
@@ -848,7 +849,10 @@ TEST_F(AcceptanceCatalogs, AListsHeadingsStandInTheirOwnOrderAndAreReadByPages)
 			walk(list, ibFetchDirection::Forward));
 	}
 	{
-		// Read whole into memory, the same names in the same order.
+		// Read whole into memory, the same names in the same order. In a session, as a list is read: a reference is told its
+		// name by the session that holds it, and with none it is ordered by its guid.
+		const auto session = std::make_shared<ibSession>(ibT("whole-list"), ibSessionKind::Workspace);
+		const ibSessionScope bound(session.get());
 		ibValueDynamicList list(contracts->GetQueryable());
 		list.GetProperty(ibT("DynamicRead"))->SetValue(ibVariant(false));
 		ASSERT_FALSE(list.IsDynamicRead());
