@@ -888,9 +888,6 @@
     <ClInclude Include="backend\system\value\valueSize.h">
       <Filter>backend\system\value</Filter>
     </ClInclude>
-    <ClInclude Include="backend\system\value\valueDataComposition.h">
-      <Filter>backend\system\value</Filter>
-    </ClInclude>
     <ClInclude Include="backend\system\value\valueSpreadsheet.h">
       <Filter>backend\system\value</Filter>
     </ClInclude>

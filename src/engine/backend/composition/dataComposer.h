@@ -130,8 +130,9 @@ public:
 	// its own read to (a row holding the text in any of its columns — an OR group). Pushed and popped the same way, so
 	// a read nobody scoped — a script walking the same rows — never meets it.
 	ibDataComposer& ScopeTo(const ibFilterNodeDescription& node);
-	// ⭐ THE FILTER A READ APPLIES — the one in force (GetCurrentFilterDesc) with the tree scopes ANDed under it. What
-	// every read builds its condition from: the rendered query, the RAM order, the shared read of a report.
+	// ⭐ THE FILTER A READ APPLIES — the one in force (GetCurrentFilterDesc) with the tree scopes ANDed under it: what a
+	// read in RAM is narrowed by, and what a rendered query is kept by. A query takes the two apart: the scopes say which
+	// rows the view stands on (a table's search) and are a WHERE, the filter is laid on top (ibQuerySelect::m_filter).
 	ibFilterDescription GetScopedFilterDesc() const;
 
 	// A FILTER DESCRIPTION, TURNED INTO THE CONDITION IT MEANS — the composer's own job: the lines
@@ -732,9 +733,9 @@ public:
 	// live rows for the RAM one.
 	virtual bool RunOutput(const Output& /*output*/, ibCompositionDriver& /*driver*/) { return false; }
 
-	// LET GO OF WHAT THE RUN LOCKED — a LOCK in the package it prepared (the DB composer's store holds it, alone,
-	// from the prepare). Called when Run ends, returned or refused; a composer that prepares nothing holds nothing.
-	virtual void ForgetLocks() const {}
+	// LET GO OF WHAT THE RUN PREPARED — the tables its package made and what a LOCK in it holds (the DB composer's store
+	// keeps both, alone). Called when Run ends, returned or refused; a composer that prepares nothing holds nothing.
+	virtual void ForgetPrepared() const {}
 
 	// (🗑️ BeginRun / EndRun stood here — "the run's own brackets", empty, overridden and called by nobody.)
 
@@ -753,10 +754,10 @@ public:
 		// ⭐ WHAT THE RUN LOCKED IS HELD UNTIL THE REPORT IS BUILT — read, folded and laid out by every output — and
 		// let go here, returned or refused (Max, 2026-11-26: a report locks first and is built on the rows it holds;
 		// others wait while it builds). docs/private/record-locks.md, stage 10.
-		struct ibRunLocks {
+		struct ibRunPrepared {
 			const ibDataComposer& m_composer;
-			~ibRunLocks() { m_composer.ForgetLocks(); }
-		} const runLocks{ *this };
+			~ibRunPrepared() { m_composer.ForgetPrepared(); }
+		} const runPrepared{ *this };
 
 		bool read = false;
 		for (Output& output : m_outputs) {
@@ -1380,7 +1381,11 @@ public:
 	ibDataDBComposer& FromSource(const std::shared_ptr<const ibBackendQueryable>& queryable);
 
 	// The author's verbatim L4-1 query — used as is, never edited. Mutually exclusive with FromSource.
-	ibDataDBComposer& FromText(const ibString& text);
+	//
+	// `rowKey` — the outputs that say which row is which, where the reader knows them (a list: its main table's key;
+	// ibQuerySelect::m_rowKey). Under a filter or a sort the text stands one level down, and over a join that level has no
+	// key of its own: read by pages it had no order to go on from, and every page came back the first (2026-12-23).
+	ibDataDBComposer& FromText(const ibString& text, const std::vector<ibString>& rowKey = {});
 
 	// True iff a verbatim author query was installed via FromText. The dynamic list reads this to advertise
 	// the CustomQuery feature.
@@ -1553,8 +1558,10 @@ public:
 	// The full cycle into the given driver.
 	bool Run(ibCompositionDriver& driver) override;
 
-	// The prepared store's locks (EnsureTempTables) — its tables stay for the run's key.
-	void ForgetLocks() const override { m_prepared.m_store.ForgetLocks(); }
+	// The prepared tables and their locks (EnsureTempTables): a report composed again reads the base again. They stood
+	// until the text was bound anew, which a second compose of the same report does not do, and it was shown the first
+	// one's rows, whatever its period said (2026-12-22).
+	void ForgetPrepared() const override { m_prepared.Forget(); }
 
 	// ⚠ AND THE NO-ARGUMENT Run COMES WITH IT. Declaring an override of one overload HIDES the whole
 	// name, so a caller holding this concrete type — rather than an ibDataComposer& — could not call
@@ -1572,6 +1579,7 @@ public:
 	ibDataDBComposer(const ibDataDBComposer& other)
 		: ibDataComposer(other),
 		  m_sourceText(other.m_sourceText),
+		  m_rowKey(other.m_rowKey),
 		  m_sources(other.m_sources),
 		  m_directSources(other.m_directSources),
 		  m_sourceFields(other.m_sourceFields) {}
@@ -1617,17 +1625,19 @@ private:
 	// standing before anything is lowered — a named selection is declared to the server as `WITH`,
 	// and what is inside it resolves then.
 	//
-	// ONCE PER TEXT, not per fetch or per output: a report reads several outputs and a list pages,
+	// ONCE PER RUN, not per fetch or per output: a report reads several outputs and a list pages,
 	// and rebuilding the tables under each of them would be the same work again for the same rows —
-	// and, worse, would pull the ground out from under a shared read that is still open. The signal
-	// that a run is starting is `FromText`, which every compose calls.
-	void EnsureTempTables() const;
+	// and, worse, would pull the ground out from under a shared read that is still open.
+	//
+	// ⭐ …AND FOR WHAT READS THEM. `composed` is the package this read runs, its own statement last, the filter in it: the
+	// tables are made under its conditions and without what it does not name (ibQueryLowering::NarrowPackage). An output
+	// that asks the same of them finds them made; one with a filter of its own, or another value of the author's
+	// parameters, makes them again. Answered is the package's last statement as it is to be run over them.
+	ibQuerySelectPtr EnsureTempTables(const ibQueryPackage& composed) const;
 
-	// TEXT -> THE STATEMENT THAT CARRIES THE SETTINGS, with the package's own named results beside
-	// it. All three execution roads write text the same way, so they read it back the same way too.
-	// `named` holds the selections as the package's statements hold them.
-	ibQuerySelectPtr ParseComposed(const ibString& text, ibQueryPackage& package,
-	                               std::map<ibString, ibQuerySelectPtr>& named) const;
+	// TEXT -> THE STATEMENT THAT CARRIES THE SETTINGS, the last of the package. All three execution
+	// roads write text the same way, so they read it back the same way too.
+	ibQuerySelectPtr ParseComposed(const ibString& text, ibQueryPackage& package) const;
 
 	// ⭐⭐ THREE CACHES, AND EACH CARRIES ITS OWN KEY (Max, 2026-08-28: *"a great many mutables, which
 	// is worrying"*). There were SEVENTEEN `mutable` members here, and they were not seventeen
@@ -1668,12 +1678,10 @@ private:
 	{
 		ibString            m_text;
 		ibFilterDescription m_filter;
-		// The LAST statement of what this composer wrote — the one carrying the settings — plus the
-		// package that holds the statements before it (which is what keeps the selects `m_named`
-		// points at alive) and the scope the lowering resolves `FROM Sales` through.
+		// The LAST statement of what this composer wrote — the one carrying the settings — and the
+		// package it stands in, with the statements before it.
 		ibQuerySelectPtr    m_ast;
 		ibQueryPackage      m_package;
-		std::map<ibString, ibQuerySelectPtr> m_named;
 		// The parameters the condition bound when it was built (BuildFilterAst — `__f<n>`, new at every build): this
 		// render's, and dropped with it. Left in m_params they outlived the condition, and a page's signature — the text
 		// and the parameters — answered for a condition that was gone: a list whose search was cleared went on showing
@@ -1686,11 +1694,15 @@ private:
 	// through: this composer's own transient sources PLUS those tables. One map, because a scope
 	// REPLACES the one under it — two nested ibTempSourceScopes would hide the composer's own.
 	//
-	// ⚠ ITS KEY IS THE RUN, not a text: rows read a minute ago are not an answer to a report being
-	// asked again now, so `FromText` — which every compose calls — lets them go.
+	// ⚠ THEY LIVE FOR A RUN: rows read a minute ago are not an answer to a report being asked again now
+	// (ForgetPrepared). Within it, for what they were made by: the statements as their reader narrowed them, and the
+	// author's parameters.
 	struct PreparedTables
 	{
 		bool                  m_ready = false;
+		ibString              m_text;      // the statements that made them
+		std::vector<ibValue>  m_values;    // the parameters the author's text names, as they were
+		std::map<ibString, ibQuerySelectPtr> m_named;   // the package's named results, as this read reads them
 		ibQueryTempDataStore  m_store;
 		std::map<ibString, std::shared_ptr<const ibBackendQueryable>> m_sources;
 
@@ -1701,6 +1713,7 @@ private:
 		void Forget() {
 			m_store.Close();
 			m_sources.clear();
+			m_named.clear();
 			m_ready = false;
 		}
 	};
@@ -1717,6 +1730,7 @@ private:
 	};
 
 	ibString            m_sourceText;   // the author's verbatim query — wins when set
+	std::vector<ibString> m_rowKey;     // …and its outputs that say which row is which (FromText)
 	std::vector<Source> m_sources;      // factory sources (first = FROM, rest = JOIN)
 
 	// Transient (RAM / temp) sources registered via FromSource(queryable) without a metaobject identity —

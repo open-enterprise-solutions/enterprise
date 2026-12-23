@@ -55,7 +55,7 @@
 #include "backend/backend_composition.h"                          // ibVariantCaption - a file's heading
 #include "backend/settings/settingsComposer.h"                   // saved settings, restored INTO a composer
 #include "backend/userInfo.h"                                    // ibUserInfo - WHOSE setting
-#include "backend/system/value/valueDataComposition.h"           // ibSyncParametersWithQuery - what the TEXT asks for
+#include "core/description/compositionDescription.h"             // ibSyncParameters - what the TEXT asks for
 #include "core/query/queryLexer.h"                            // a text that does not tokenize is refused as such
 #include "frmserver/mcp/mcpDebugBridge.h"                          // the figures are asked for over the wire
 #include "backend/debugger/debugClient.h"                        // …and there has to BE one to ask over
@@ -560,11 +560,11 @@ public:
 			// with a date came back "parameter '&P' is not set" (measured 2026-09-07, on the road
 			// this file had just grown, against a description that promised parameters work here).
 			//
-			// ⭐ THE SYNC IS THE COMPOSER'S OWN — `ibSyncParametersWithQuery`, the same call a
+			// ⭐ THE SYNC IS THE COMPOSER'S OWN — `ibSyncParameters`, the same call a
 			// composer makes when its query text changes and the settings window makes over the copy
 			// it edits. Nothing new is read out of the text here; a third reader of `&name` would be
 			// a third answer to what a parameter is.
-			ibSyncParametersWithQuery(description.m_parameters, bareQuery);
+			ibSyncParameters(description.m_parameters, ibQueryLexer::ParamNames(bareQuery));
 
 			subject = ibMcpText("the query given");
 		}
@@ -785,7 +785,7 @@ public:
 			return false;
 		}
 		// A text's `&Period` is a parameter of the report only once it is declared, as compose_run's far end does.
-		ibSyncParameters(description);
+		ibSyncParameters(description, ibQueryLexer::ParamNames);
 
 		const ibString title = Arguments().back().Text(params);
 		if (!ibOpenReportOver(description, ibEmptyString, title)) {

@@ -35,6 +35,7 @@
 #include "core/query/anyQueryConstructorModel.h"   // ibAnyQueryConstructorModel — what the model derives
 #include "queryableFactory.h"
 
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -105,6 +106,10 @@ private:
 // saying out loud.
 BACKEND_API std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text,
 	const ibMetaData* metaData, ibString* error = nullptr);
+
+// …AND THE TYPES IT GIVES ITS PARAMETERS, by the parameter's name: the core's reading of the text
+// (ibQueryParameterTypesOfText, queryRewrite.h) with this application's tables behind it.
+BACKEND_API std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString& text, const ibMetaData* metaData);
 
 // …AND WHAT FIELDS THESE COLUMNS OFFER — a source that is not a text: a table a composition is bound to, a source it
 // names. The same field the constructor offers for a column (its name, type, synonym, balance role, availability), so

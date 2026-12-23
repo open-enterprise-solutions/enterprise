@@ -228,6 +228,7 @@
     <ClInclude Include="metaCollection\partial\calculationRegisterManager.h" />
     <ClInclude Include="metaCollection\partial\chartOfCalculationTypes.h" />
     <ClInclude Include="metaCollection\partial\chartOfCalculationTypesEnum.h" />
+    <ClInclude Include="query\registerEnum.h" />
     <ClInclude Include="metaCollection\partial\chartOfCalculationTypesRelationTable.h" />
     <ClInclude Include="metaCollection\partial\chartOfCalculationTypesManager.h" />
     <ClInclude Include="metaCollection\partial\catalog.h" />
@@ -709,6 +710,7 @@
     <ClCompile Include="metaCollection\partial\calculationRegisterObject.cpp" />
     <ClCompile Include="metaCollection\partial\chartOfCalculationTypesAction.cpp" />
     <ClCompile Include="metaCollection\partial\chartOfCalculationTypesEnum.cpp" />
+    <ClCompile Include="query\registerEnum.cpp" />
     <ClCompile Include="metaCollection\partial\chartOfCalculationTypesRelationTable.cpp" />
     <ClCompile Include="metaCollection\partial\chartOfCalculationTypesManager.cpp" />
     <ClCompile Include="metaCollection\partial\chartOfCalculationTypesMetadata.cpp" />

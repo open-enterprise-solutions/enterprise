@@ -6,6 +6,7 @@
 
 #include "queryLoweringInternal.h"
 
+#include "backend/query/queryException.h"           // ibBackendQuerySyntaxException::Raise — the engine's door for the core's refusal
 #include "backend/query/queryTempStore.h"           // ibQueryTempDataStore — WHO keeps the temp tables and the locks alive
 #include "core/query/queryRender.h"                 // ibRenderQueryPackage — the package as the journal says it; ibQueryColumnFromPath
 #include "core/query/queryRewrite.h"                // ibQueryFlattenAnd — a link's condition, one conjunct at a time
@@ -54,6 +55,23 @@ ibQueryRamTable DrainIntoSnapshot(ibDataQueryResult& result,
 	return table;
 }
 
+ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params)
+{
+	ibQueryRewrite::ibAsks asks;
+	asks.m_hasValue = [&params](const ibQueryAstExpr& e) {
+		try { return !EvalValue(e, params).IsEmpty(); }
+		catch (const ibCoreException&) { return false; }   // no value yet: said where it is needed
+	};
+	asks.m_resolves = [&params](const ibQuerySelect& select) {
+		ibQueryPackage alone;
+		alone.m_statements.emplace_back().m_select = std::make_shared<ibQuerySelect>(select);
+		try { ibQueryLowering::CheckNames(alone, params); }
+		catch (const ibCoreException&) { return false; }
+		return true;
+	};
+	return asks;
+}
+
 } // namespace ibLowering
 
 namespace {
@@ -69,6 +87,341 @@ struct ibRunLocks
 };
 
 } // namespace
+
+namespace {
+
+// One virtual table a field was followed to: its call, the field as the table knows it, the condition's place.
+struct ibTableField
+{
+	ibQuerySource*        m_table = nullptr;
+	std::vector<ibString> m_path;
+	size_t                m_at = 0;
+};
+
+// A result of the package met on the way and read by others too: the source that reads it here, the statement that makes it.
+struct ibSharedResult
+{
+	ibQuerySource* m_source = nullptr;
+	size_t         m_maker  = 0;
+};
+
+// ⭐ WHERE A FIELD OF `s` COMES FROM, output by output — one table, or one a branch of a UNION. False where the way is not
+// a field's all along: a computed output, a `*`, a TOP or a window that decides the rows first, a table's own figure
+// its condition does not take. `padded` — a join on the way may leave the rows without it; `shared` — the first result
+// on the way that others read as well. `at` — the statement `s` stands in: it reads what is made before it.
+bool FollowToTables(ibQueryPackage& package, size_t at, ibQuerySelect& s, const std::vector<ibString>& path, bool& padded,
+	ibSharedResult& shared, std::vector<ibTableField>& out)
+{
+	ibQuerySource* source = nullptr;
+	std::vector<ibString> rest = path;
+	bool pads = false;
+	if (path.size() > 1) {
+		if (ibQuerySourceName(s.m_from).IsSameAs(path[0], false))
+			source = &s.m_from;
+		for (ibQueryAstJoin& join : s.m_joins) {
+			if (source != nullptr)   // …what stands before a RIGHT or a FULL join may be left empty by it
+				pads = pads || join.m_kind == ibQueryJoinKindAst::Right || join.m_kind == ibQueryJoinKindAst::Full;
+			else if (ibQuerySourceName(join.m_source).IsSameAs(path[0], false)) {
+				source = &join.m_source;
+				pads   = join.m_kind == ibQueryJoinKindAst::Left || join.m_kind == ibQueryJoinKindAst::Full;
+			}
+		}
+		if (source != nullptr)
+			rest.erase(rest.begin());
+	}
+	if (source == nullptr) {
+		if (!s.m_joins.empty())
+			return false;   // a bare name beside other tables
+		source = &s.m_from;
+	}
+	padded = padded || pads;
+
+	ibQuerySelect* made = source->m_subquery.get();
+	if (made == nullptr && source->m_name.size() == 1) {
+		if (source->m_parameter)
+			return false;
+		// a table or a named result of this package, made once
+		unsigned int reads = 0;
+		size_t maker = 0;
+		for (size_t i = 0; i < package.m_statements.size(); ++i) {
+			ibQueryAstStatement& statement = package.m_statements[i];
+			if (statement.IsLock())
+				return false;
+			if (!statement.m_select)
+				continue;
+			const ibString& name = statement.m_select->m_intoTemp.IsEmpty() ? statement.m_select->m_ontoName : statement.m_select->m_intoTemp;
+			if (name.IsSameAs(source->m_name[0], false)) {
+				if (made != nullptr)
+					return false;
+				made  = statement.m_select.get();
+				maker = i;
+			}
+			ibQueryForEachSelect(*statement.m_select, [&](ibQuerySelect& each) {
+				const auto count = [&](const ibQuerySource& read) {
+					if (!read.m_subquery && !read.m_parameter && read.m_name.size() == 1 && read.m_name[0].IsSameAs(source->m_name[0], false))
+						++reads;
+				};
+				count(each.m_from);
+				for (const ibQueryAstJoin& join : each.m_joins)
+					count(join.m_source);
+			});
+		}
+		if (made == nullptr || maker >= at)
+			return false;
+		if (reads > 1 && shared.m_source == nullptr)
+			shared = { source, maker };
+		at = maker;
+	}
+
+	if (made != nullptr) {
+		if (made->m_hasTotals)
+			return false;
+		std::vector<ibQuerySelect*> branches{ made };
+		for (const std::shared_ptr<ibQuerySelect>& branch : made->m_unions)
+			branches.push_back(branch.get());
+		size_t place = 0;
+		while (place < made->m_projections.size() && !ibQueryOutputName(made->m_projections[place]).IsSameAs(rest[0], false))
+			++place;
+		for (ibQuerySelect* branch : branches) {
+			if (branch->m_top > 0 || branch->m_selectAll || place >= branch->m_projections.size())
+				return false;
+			for (const ibQueryProjection& p : branch->m_projections)
+				if (p.m_star || !p.m_expr || p.m_expr->m_over)
+					return false;
+			const ibQueryAstExpr& field = *branch->m_projections[place].m_expr;
+			if (field.m_kind != ibQueryAstExprKind::Column || field.m_arg)
+				return false;
+			std::vector<ibString> on = field.m_path;
+			on.insert(on.end(), rest.begin() + 1, rest.end());
+			if (!FollowToTables(package, at, *branch, on, padded, shared, out))
+				return false;
+		}
+		return true;
+	}
+
+	if (source->m_name.size() < 3)
+		return false;   // a stored table: its rows are the WHERE's
+	const ibQueryableSourceDescriptor* const descriptor = FindDescriptor(*source);
+	if (descriptor == nullptr)
+		return false;
+	std::vector<ibQuerySourceParameter> declared;
+	descriptor->DescribeParameters(declared);
+	const size_t slot = FilterSlotOf(declared);
+	if (slot == declared.size())
+		return false;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& column : descriptor->GetConditionColumns(declared[slot].m_name))
+		if (column != nullptr && column->GetName().IsSameAs(rest[0], false)) {
+			out.push_back({ source, rest, slot });
+			return true;
+		}
+	return false;
+}
+
+bool AsksForAValue(const ibQueryAstExprPtr& e)
+{
+	if (!e)
+		return false;
+	if (e->m_kind == ibQueryAstExprKind::IsNull)
+		return true;
+	bool asks = false;
+	ibQueryForEachOperand(*e, [&asks](const ibQueryAstExprPtr& child) { asks = asks || AsksForAValue(child); });
+	return asks;
+}
+
+// ⭐ A RESULT READ BY SEVERAL, MADE ONCE MORE FOR THE ONE THAT FILTERS IT — under a name of its own, beside the first. The
+// filter stayed over the finished rows there, and the answer hung on how the query was written: a balance a LEFT join
+// brings into a temporary table read twice lost the items that warehouse has none of (Max, 2026-12-23).
+void MakeOwnResult(ibQueryPackage& package, const ibSharedResult& shared)
+{
+	const auto nameOf = [](ibQuerySelect& select) -> ibString& { return select.m_intoTemp.IsEmpty() ? select.m_ontoName : select.m_intoTemp; };
+	ibQueryAstStatement own = package.m_statements[shared.m_maker];
+	own.m_select = ibQueryRewrite::Clone(*own.m_select);
+	const ibString was = nameOf(*own.m_select);
+	ibString name;
+	for (int n = 1; name.IsEmpty(); ++n) {
+		name = ibString::Format(ibT("%s_f%d"), was, n);
+		for (const ibQueryAstStatement& statement : package.m_statements)
+			if (statement.m_select && nameOf(*statement.m_select).IsSameAs(name, false)) {
+				name.Clear();
+				break;
+			}
+	}
+	nameOf(*own.m_select) = name;
+	shared.m_source->m_alias = ibQuerySourceName(*shared.m_source);   // the reader goes on calling it as it did
+	shared.m_source->m_name  = { name };
+	package.m_statements.insert(package.m_statements.begin() + static_cast<std::ptrdiff_t>(shared.m_maker) + 1, std::move(own));
+	ibJournalInfo(ibT("query.road"), ibT("'%s' is read by others too: made once more as '%s' for the reader's filter"), was, name);
+}
+
+// ⭐⭐ A READER'S FILTER, PUT WHERE ITS FIELDS COME FROM (Max, 2026-12-22: "it puts naive conditions at the very top, and the
+// engine works out where the field leads"; docs/private/query-builder.md § 4.3). Over a virtual table a join may leave
+// empty the filter is the table's own condition and stands nowhere else: "every item, and the stock of one warehouse",
+// where a WHERE over the finished rows would drop the items that warehouse has none of. Not a test of whether there is a
+// value at all ("filled", "not filled"): that asks whether the table has a row for this one, which only the finished
+// rows can say. Every other term goes into the WHERE: the answer is the same, and the rewrite takes it down from there
+// (PassConditionsDown). The package's selects are copied: a caller's are read again.
+void PlaceFilter(ibQueryPackage& package)
+{
+	if (package.m_statements.empty() || !package.m_statements.back().m_select || !package.m_statements.back().m_select->m_filter)
+		return;
+	for (ibQueryAstStatement& statement : package.m_statements)
+		if (statement.m_select)
+			statement.m_select = ibQueryRewrite::Clone(*statement.m_select);
+	ibQuerySelect& reader = *package.m_statements.back().m_select;
+	std::vector<ibQueryAstExprPtr> terms, kept{ reader.m_where };
+	ibQueryFlattenAnd(reader.m_filter, terms);
+	reader.m_filter = nullptr;
+	for (const ibQueryAstExprPtr& term : terms) {
+		std::vector<ibQueryAstExprPtr> columns;
+		CollectColumns(term, columns);
+		// Every field of the term, followed: they have to come from the same tables, each for each — and the same way.
+		bool padded = false, follows = false;
+		std::vector<std::vector<ibTableField>> fields;
+		for (bool again = true; again; ) {
+			padded  = false;
+			follows = !columns.empty() && !ibQueryMentionsAggregate(term) && !AsksForAValue(term);
+			fields.assign(columns.size(), {});
+			ibSharedResult shared;
+			for (size_t c = 0; follows && c < columns.size(); ++c) {
+				ibSharedResult met;
+				follows = !columns[c]->m_arg && !columns[c]->m_path.empty()
+				       && FollowToTables(package, package.m_statements.size() - 1, reader, columns[c]->m_path, padded, met, fields[c])
+				       && fields[c].size() == fields[0].size();
+				if (c == 0)
+					shared = met;
+				follows = follows && met.m_source == shared.m_source;
+				for (size_t t = 0; follows && t < fields[c].size(); ++t)
+					follows = fields[c][t].m_table == fields[0][t].m_table;
+			}
+			// …a result others read stays theirs, and this reader is given one of its own; followed again, one deeper.
+			again = follows && padded && shared.m_source != nullptr;
+			if (again)
+				MakeOwnResult(package, shared);
+		}
+		if (!follows || !padded) {
+			kept.push_back(term);
+			continue;
+		}
+		for (size_t t = 0; t < fields[0].size(); ++t) {
+			ibQuerySelect holder;
+			holder.m_where = term;
+			const ibQueryAstExprPtr said = ibQueryRewrite::Clone(holder)->m_where;
+			std::vector<ibQueryAstExprPtr> own;
+			CollectColumns(said, own);
+			for (size_t c = 0; c < own.size(); ++c)
+				own[c]->m_path = fields[c][t].m_path;
+			std::vector<ibQueryAstExprPtr>& args = fields[0][t].m_table->m_args;
+			if (args.size() <= fields[0][t].m_at)
+				args.resize(fields[0][t].m_at + 1);
+			ibQueryAstExprPtr& slot = args[fields[0][t].m_at];
+			slot = slot ? ibQueryFoldAnd({ slot, said }) : said;
+			ibJournalInfo(ibT("query.road"), ibT("a reader's filter goes into the condition of '%s': %s"),
+				ibQuerySourceName(*fields[0][t].m_table), ibRenderQueryExpr(*said));
+		}
+	}
+	reader.m_where = ibQueryFoldAnd(kept);
+}
+
+// A named result as its readers lower it: as a source, past the door a statement is run through — so what the
+// periodicity given leaves out of it, and what its Auto comes to, is settled here.
+ibQuerySelectPtr AsNamedResult(const ibQuerySelectPtr& select, const std::map<ibString, ibValue>& params)
+{
+	const ibQuerySelectPtr present = WithAbsentColumnsEmpty(*select, params);
+	const ibQuerySelectPtr decided = WithAutoDecided(present ? *present : *select);
+	return decided ? decided : present ? present : select;
+}
+
+} // namespace
+
+// A statement run by itself, its reader's filter placed; null where it has none.
+ibQuerySelectPtr ibLowering::WithFilterPlaced(const ibQuerySelect& sel)
+{
+	if (!sel.m_filter)
+		return nullptr;
+	ibQueryPackage alone;
+	alone.m_statements.emplace_back().m_select = std::make_shared<ibQuerySelect>(sel);
+	PlaceFilter(alone);
+	return alone.m_statements.back().m_select;
+}
+
+// ⭐⭐ THE PACKAGE AS ITS READER READS IT — see the header. The rows first: a condition put into a statement may read a
+// field none of its outputs shows. Then the outputs, from the last statement back, so a table made from another reads
+// less of it: what is read of one is what the statements after it name once REWRITTEN — a nested query flattened away
+// takes the outputs nobody read with it, and the run rewrites them the same way, so it can name no more.
+ibQueryPackage ibQueryLowering::NarrowPackage(const ibQueryPackage& package, const std::map<ibString, ibValue>& params)
+{
+	const ibQueryRewrite::ibAsks asks = RewriteAsks(params);
+	ibQueryPackage settled = package;
+	PlaceFilter(settled);
+	for (ibQueryAstStatement& statement : settled.m_statements)
+		if (statement.m_select)
+			if (const ibQuerySelectPtr by = WithAbsentColumnsEmpty(*statement.m_select, params))
+				statement.m_select = by;
+
+	ibQueryPackage narrowed = ibQueryRewrite::PassConditionsDown(settled, asks);
+	std::vector<ibQuerySelectPtr> asRun(narrowed.m_statements.size());
+	for (size_t at = narrowed.m_statements.size(); at-- > 0; ) {
+		ibQuerySelectPtr& select = narrowed.m_statements[at].m_select;
+		if (!select)
+			continue;
+		// A condition that names nothing where the rows are made stays the reader's alone: the statement is as written.
+		if (select != settled.m_statements[at].m_select) {
+			ibQueryPackage upTo;
+			upTo.m_statements.assign(settled.m_statements.begin(), settled.m_statements.begin() + static_cast<std::ptrdiff_t>(at));
+			upTo.m_statements.emplace_back().m_select = select;
+			try { CheckNames(upTo, params); }
+			catch (const ibCoreException& err) {
+				ibJournalInfo(ibT("query.road"), ibT("a reader's condition stays out of statement %u: %s"),
+					static_cast<unsigned>(at + 1), err.GetErrorDescription());
+				select = settled.m_statements[at].m_select;
+			}
+		}
+		// A named result is lowered as it stands, past the rewrite every statement run gets: given a condition, it gets it here.
+		if (!select->m_ontoName.IsEmpty() && select != settled.m_statements[at].m_select)
+			select = ibQueryRewrite::Rewrite(*select, asks);
+
+		const ibString table = select->m_intoTemp.IsEmpty() ? select->m_ontoName : select->m_intoTemp;
+		if (!table.IsEmpty()) {
+			ibQueryReadColumns read;
+			read.m_all = false;
+			bool readYet = false;
+			for (size_t later = at + 1; later < narrowed.m_statements.size() && !read.m_all; ++later) {
+				read.m_all = narrowed.m_statements[later].IsLock();   // it holds the rows as they were made
+				if (!asRun[later])
+					continue;
+				ibQueryForEachSelect(*asRun[later], [&](ibQuerySelect& s) {
+					const auto take = [&](const ibQuerySource& source) {
+						if (source.m_subquery || source.m_parameter || source.m_name.size() != 1
+						    || !source.m_name[0].IsSameAs(table, false))
+							return;
+						const ibQueryReadColumns of = ReadColumnsOf(&s, ibQuerySourceName(source));
+						read.m_all = read.m_all || of.m_all;
+						read.m_names.insert(read.m_names.end(), of.m_names.begin(), of.m_names.end());
+						readYet = true;
+					};
+					take(s.m_from);
+					for (const ibQueryAstJoin& join : s.m_joins)
+						take(join.m_source);
+				});
+			}
+			for (const ibQueryAstExprPtr& index : select->m_indexBy)
+				if (index && !index->m_path.empty())
+					read.m_names.push_back(index->m_path.back());
+			ibQuerySelect made = *select;
+			made.m_intoTemp.Clear();
+			if (readYet)
+				if (const ibQuerySelectPtr less = WithUnreadLeftOut(made, read)) {
+					less->m_intoTemp = select->m_intoTemp;
+					select = less;
+				}
+		}
+		if (!select->m_ontoName.IsEmpty())
+			if (const ibQuerySelectPtr decided = WithAutoDecided(*select))
+				select = decided;
+		asRun[at] = select->m_ontoName.IsEmpty() ? ibQueryRewrite::Rewrite(*select, asks) : select;
+	}
+	return narrowed;
+}
 
 // ⭐⭐ WHAT PREPARES, RUN — see the header. The COMPOSER's road: it lowers ONE statement of its own
 // and needs the tables the statements before it MAKE to be standing when it does.
@@ -119,7 +472,7 @@ void ibQueryLowering::PreparePackage(const ibQueryPackage& package,
 			//
 			// ⚠ Registered AFTER it is passed, for the reason ExecutePackage states at length: a
 			// name visible while its own statement is lowered resolves to itself, without end.
-			if (!ast.m_ontoName.IsEmpty() && !named.emplace(ast.m_ontoName.Lower(), statement.m_select).second)
+			if (!ast.m_ontoName.IsEmpty() && !named.emplace(ast.m_ontoName.Lower(), AsNamedResult(statement.m_select, params)).second)
 				ThrowQueryException(0, 0, ibString::Format(
 					_("two statements of this package name their result '%s'"), ast.m_ontoName));
 			continue;
@@ -154,115 +507,6 @@ void ibQueryLowering::PreparePackage(const ibQueryPackage& package,
 
 		ibJournalInfo(ibT("query"), ibT("prepared '%s': %ld rows"), ast.m_intoTemp, rows);
 	}
-}
-
-// ⭐⭐ THE PLACEMENT — see the header. `LINK` declares relations as a SET; a query needs a TREE, and
-// working the tree out is this function's whole job. It answers for BOTH readers of it: the package
-// running here, and the COMPOSER writing its settings over a linked package as text.
-ibQueryLowering::ibQueryFromTree ibQueryLowering::PlacePackageLinks(
-	const std::vector<ibQueryPackageLink>& links, const std::vector<ibString>& declared)
-{
-	ibQueryFromTree tree;
-
-	auto isDeclared = [&declared](const ibString& name) {
-		for (const ibString& had : declared)
-			if (had.IsSameAs(name, false))
-				return true;
-		return false;
-	};
-
-	// A HALF-FILLED ROW SAYS NOTHING YET — the author opened it and has not written it, which is
-	// an ordinary state of the window and not a mistake.
-	//
-	// ⚠ A NAME THIS PACKAGE DOES NOT DECLARE IS A MISTAKE, and it is said out loud: skipping it
-	// quietly runs a DIFFERENT query — one link fewer — and hands back numbers nobody can explain.
-	// Everywhere else in this lowering an unknown name raises; a link is no exception.
-	std::vector<const ibQueryPackageLink*> pending;
-	for (const ibQueryPackageLink& link : links) {
-		if (link.m_left.IsEmpty() || link.m_right.IsEmpty() || !link.m_on)
-			continue;
-		for (const ibString& side : { link.m_left, link.m_right })
-			if (!isDeclared(side))
-				ThrowQueryException(0, 0, ibString::Format(
-					_("the link names '%s', which is not a result this package names"), side));
-		pending.push_back(&link);
-	}
-	if (pending.empty())
-		return tree;
-
-	std::vector<ibString> present;
-	auto reads = [&present](const ibString& name) {
-		for (const ibString& had : present)
-			if (had.IsSameAs(name, false))
-				return true;
-		return false;
-	};
-
-	// THE LINKS ARE A GRAPH, NOT A LIST, so they are placed until nothing else can be placed —
-	// not in one pass down the vector. Written in any order, `[A-B, C-D, B-C]` is one chain; a
-	// single pass drops the middle link (neither side placed yet when it is read) and D never
-	// enters the query at all, silently.
-	while (!pending.empty()) {
-		bool placed = false;
-		for (size_t i = 0; i < pending.size(); ) {
-			const ibQueryPackageLink& link = *pending[i];
-
-			if (present.empty()) {
-				tree.m_head = link.m_left;
-				present.push_back(link.m_left);
-			}
-			const bool hasLeft  = reads(link.m_left);
-			const bool hasRight = reads(link.m_right);
-
-			if (!hasLeft && !hasRight) { ++i; continue; }   // nothing to hang it off YET
-
-			// ⭐ BOTH SIDES ALREADY IN — this is a SECOND condition between two selections that
-			// are already joined, and it must not be dropped: dropping it widens the result by
-			// exactly the rows the author wrote it to exclude. It is ANDed into the step that
-			// brought the later of them in.
-			if (hasLeft && hasRight) {
-				for (ibQueryJoinStep& step : tree.m_steps) {
-					if (!step.m_name.IsSameAs(link.m_left, false) && !step.m_name.IsSameAs(link.m_right, false))
-						continue;
-					if (step.m_on) {
-						ibQueryAstExprPtr both = ibQueryAstExpr::Make(ibQueryAstExprKind::Logical);
-						both->m_isOr = false;
-						both->m_lhs  = step.m_on;
-						both->m_rhs  = link.m_on;
-						step.m_on    = both;
-					}
-					else {
-						step.m_on = link.m_on;
-					}
-					break;
-				}
-				pending.erase(pending.begin() + i);
-				placed = true;
-				continue;
-			}
-
-			ibQueryJoinStep step;
-			step.m_name = hasLeft ? link.m_right : link.m_left;
-			step.m_kind = link.m_kind;
-			// SHARED, not copied: whoever lowers this rewrites a deep clone of what it is given, so
-			// nothing downstream can reach back into the author's link.
-			step.m_on   = link.m_on;
-			present.push_back(step.m_name);
-			tree.m_steps.push_back(std::move(step));
-			pending.erase(pending.begin() + i);
-			placed = true;
-		}
-
-		// ⚠ NOTHING MOVED AND SOMETHING IS LEFT: what remains relates selections this query does
-		// not reach — a second, disconnected group. Joining it in would be a cross product
-		// nobody asked for, so the package says so instead.
-		if (!placed) {
-			ThrowQueryException(0, 0, ibString::Format(
-				_("the link between '%s' and '%s' relates selections this package does not join to the rest"),
-				pending.front()->m_left, pending.front()->m_right));
-		}
-	}
-	return tree;
 }
 
 namespace {
@@ -609,7 +853,7 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 		// name a CYCLE (`… ONTO A; … FROM A ONTO B; … FROM B ONTO A`) whose resolution calls itself
 		// until the stack ends — a crash, not an error message. The window checks uniqueness as a
 		// name is typed; text written by hand and packages built by script come in through here.
-		if (!ast.m_ontoName.IsEmpty() && !named.emplace(ast.m_ontoName.Lower(), statement.m_select).second)
+		if (!ast.m_ontoName.IsEmpty() && !named.emplace(ast.m_ontoName.Lower(), AsNamedResult(statement.m_select, params)).second)
 			ThrowQueryException(0, 0, ibString::Format(
 				_("two statements of this package name their result '%s'"), ast.m_ontoName));
 
@@ -688,7 +932,9 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 		std::vector<ibString> declared;
 		for (const auto& entry : named)
 			declared.push_back(entry.first);
-		const ibQueryFromTree tree = PlacePackageLinks(package.m_links, declared);
+		ibQueryRewrite::ibQueryFromTree tree;
+		try { tree = ibQueryRewrite::PlacePackageLinks(package.m_links, declared); }
+		catch (const ibQueryRefusal& refusal) { ibBackendQuerySyntaxException::Raise(refusal); }
 
 		auto asSource = [](const ibString& name) {
 			ibQuerySource source;
@@ -706,7 +952,7 @@ std::vector<ibQueryLowering::ibQueryPackageResult> ibQueryLowering::ExecutePacka
 		if (!tree.m_head.IsEmpty()) {
 			final.m_from = asSource(tree.m_head);
 			present.push_back(tree.m_head);
-			for (const ibQueryJoinStep& step : tree.m_steps) {
+			for (const ibQueryRewrite::ibQueryJoinStep& step : tree.m_steps) {
 				ibQueryAstJoin join;
 				join.m_source = asSource(step.m_name);
 				join.m_kind   = step.m_kind;

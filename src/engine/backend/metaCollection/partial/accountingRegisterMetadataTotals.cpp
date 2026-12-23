@@ -6212,11 +6212,12 @@ void ibAcctSourceDescriptor::DescribeParameters(std::vector<ibQuerySourceParamet
 	if (layout.m_fillMethod >= 0) {
 		ibQuerySourceParameter fill;
 		fill.m_name    = ibT("FillMethod");
+		fill.m_type    = ibTypeDescription(g_enumTurnoverFillMethodCLSID);
 		fill.m_description = _("What to do with a period nothing moved in: report only the periods "
 		                       "that have movements, or a row on every period boundary of the "
 		                       "interval - which is what a month-by-month column needs so the "
 		                       "quiet months are not simply missing.");
-		fill.m_choices = { ibT("Movements"), ibT("MovementsAndPeriodBoundaries") };
+		fill.m_choices = { ibT("Movements"), ibT("MovementsAndBoundaries") };
 		fill.m_default = ibT("Movements");
 		out.push_back(fill);
 	}

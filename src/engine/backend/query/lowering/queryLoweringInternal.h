@@ -13,6 +13,8 @@
 
 #include "backend/query/queryLowering.h"
 #include "backend/query/queryRamTable.h" // ibQueryRamTable — what DrainIntoSnapshot pours a selection into
+#include "backend/query/queryableFactory.h" // ibQueryReadColumns — what a reader reads of a source
+#include "core/query/queryRewrite.h"     // ibQueryRewrite::ibAsks — what the rewrite asks of the run
 
 #include <map>
 #include <memory>
@@ -88,6 +90,8 @@ private:
 // The translation's (queryLowering.cpp), asked by the check and the package:
 ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);
 std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::map<ibString, ibValue>& params);
+ibQueryableSourceDescriptor* FindDescriptor(const ibQuerySource& source);
+size_t FilterSlotOf(const std::vector<ibQuerySourceParameter>& declared);
 std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src, const std::map<ibString, ibValue>& params,
                                                         std::vector<ibQueryAstExprPtr>* conditionsOut = nullptr,
                                                         const ibQuerySelect* readBy = nullptr);
@@ -98,6 +102,14 @@ const ibQueryProjection* FindProjectionByAlias(const ibQuerySelect& ast, const i
 const ibQueryAstExprPtr& SortTargetOf(const ibQuerySelect& ast, const ibQueryAstExprPtr& written);
 ibString OutputNameFor(const ibQuerySelect& select, const ibQueryProjection& p, int idx);
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources);
+ibQuerySelectPtr WithFilterPlaced(const ibQuerySelect& sel);
+ibQuerySelectPtr WithEveryColumn(const ibQuerySelect& sel);
+ibQuerySelectPtr WithAutoDecided(const ibQuerySelect& sel);
+ibQuerySelectPtr WithAbsentColumnsEmpty(const ibQuerySelect& sel, const std::map<ibString, ibValue>& params);
+ibQuerySelectPtr WithUnreadLeftOut(const ibQuerySelect& sel, const ibQueryReadColumns& read);
+ibQueryReadColumns ReadColumnsOf(const ibQuerySelect* ast, const ibString& sourceName);
+// What the rewrite asks of the run — the values given, the application. `params` is read while the answer is used.
+ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params);
 
 // The name check's (queryNameCheck.cpp), asked by the translation and the package:
 void CollectColumns(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>& out);

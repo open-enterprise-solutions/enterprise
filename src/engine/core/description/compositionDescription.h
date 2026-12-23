@@ -17,6 +17,8 @@
 #include "core/query/queryBalanceRole.h"      // ibBalanceRole — what a field is in a balance (its entry's role)
 #include "core/graphics/geometry.h"           // ibColumnGroupKind — a group of selected fields is placed as a table's
 
+#include <functional>
+#include <map>
 #include <vector>
 
 class ibDataNode;
@@ -618,6 +620,27 @@ struct ibParameterDescription {
 		    && m_userSettable == o.m_userSettable && m_fromQuery == o.m_fromQuery;
 	}
 };
+
+// ⭐ THE PARAMETER LIST FOLLOWS THE QUERY TEXT — one spelling, over any list. `&Period` in the text
+// means there is a parameter called Period: what the text stopped naming goes (if the text put it
+// there), what it names is added, and everything a person wrote or filled in is left alone.
+//
+// THE NAMES ARE HANDED IN: a description is data and reads no query — whoever holds the text asks the language what it
+// names (ibQueryLexer::ParamNames).
+CORE_API void ibSyncParameters(std::vector<ibParameterDescription>& parameters, const std::vector<ibString>& names);
+
+// ⭐ …AND THE WHOLE DESCRIPTION, over EVERY text it writes — the query body plus each resource expression: a `&Rate` in a
+// resource declares a parameter as much as one in the body does, and a parameter the texts still name cannot be removed
+// by hand (m_fromQuery). Which texts count is answered HERE, once for the composition and for the window editing a copy
+// of it; `namesOf` answers what a text names.
+CORE_API void ibSyncParameters(struct ibCompositionDescription& composition,
+                               const std::function<std::vector<ibString>(const ibString&)>& namesOf);
+
+// WHAT TYPE A PARAMETER IS OF, asked whenever it is wanted and kept nowhere: the declared one is the author's word and stays
+// as written; what its place in the query says (`places`, ibQueryParameterTypesOfText) answers where nothing was declared,
+// and always where the place takes one enumeration alone — nothing else is accepted there. The query edited, the answer is
+// the new query's.
+CORE_API ibTypeDescription ibParameterTypeOf(const ibParameterDescription& parameter, const std::map<ibString, ibTypeDescription>& places);
 
 // ⭐⭐ THE TITLE A NAME IMPLIES — `DataVersion` → "Data Version", `Number` → "Number". A name is
 // written for the language (one word, no spaces); a title is written for a reader, and nobody

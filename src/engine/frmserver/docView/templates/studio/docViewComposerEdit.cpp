@@ -33,6 +33,7 @@ void WriteQueryFields(ibDataNode& into, const ibString& text, const ibMetaData* 
 		types.push_back(field.m_type);
 	}
 	ibWriteSettingsReferences(into.Child(ibProtocol::ibView::ibComposer::References), types, metaData);
+	ibWriteSettingsParameterTypes(into.Child(ibProtocol::ibView::ibComposer::ParameterTypes), text, types, metaData);
 	if (!error.IsEmpty())
 		into.SetValue(ibProtocol::ibView::ibComposer::Error, error);
 

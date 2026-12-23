@@ -10,7 +10,8 @@
 namespace {
 
 // The empty value of one class — a primitive's own, a reference's as the server wrote it and reads it (References: in the
-// studio `CatalogRef.Goods.EmptyRef`), any other type of the server's as the engine writes an empty one ({t}).
+// studio `CatalogRef.Goods.EmptyRef`), any other type of the server's as the engine writes an empty one ({t}, and an
+// enumeration's {t, v: -1}).
 ibValue EmptyOf(const ibClassId& clsid)
 {
 	switch (ibValue::GetVTById(clsid)) {
@@ -27,6 +28,10 @@ ibValue EmptyOf(const ibClassId& clsid)
 		return empty;
 	ibDataNode written;
 	written.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), (unsigned long long)clsid));
+	// AN ENUMERATION'S SAYS IT HAS NO MEMBER, as the engine's does: a number left out is read back as 0, a member of its
+	// own - a periodicity cleared by the reader came out as Period (2026-12-22).
+	if (IsEnum(clsid))
+		written.SetValue(kValueFieldData, static_cast<std::int32_t>(ibNOT_FOUND));
 	return ibValue::FromNode(written);
 }
 

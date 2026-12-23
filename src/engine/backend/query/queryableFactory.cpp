@@ -216,3 +216,22 @@ ibQueryableSourceDescriptor* ibMetaQueryableFactory::ResolveDescriptorById(const
 
 // (Registration moved to ibMetaData::RegisterSource / UnregisterSource — the metadata is the facade over its own
 //  per-application factory; a metaobject registers via m_metaData->RegisterSource(&m_queryable). See metaData.cpp.)
+
+ibString ibQueryableSourceDescriptor::GetWidestChoice(size_t at) const
+{
+	std::vector<ibQuerySourceParameter> declared;
+	DescribeParameters(declared);
+	ibString widest;
+	size_t most = 0;
+	if (at < declared.size() && !declared[at].m_condition)
+		for (const ibString& word : declared[at].m_choices) {
+			std::vector<ibValue> args(at + 1);
+			args[at] = ibValue(word);
+			const size_t columns = GetQueryColumns(args).size();
+			if (columns > most) {
+				most   = columns;
+				widest = word;
+			}
+		}
+	return widest;
+}

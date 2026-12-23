@@ -20,7 +20,9 @@
 #include "backend/compiler/procUnitState.h"                   // GetCurrentRunContext - the caller's own frame
 #include "backend/compiler/procContext.h"                     // ibRunContext - the frame it is given
 #include "backend/system/value/valueType.h"                   // AdjustValue - the declared type wins
-#include "backend/system/value/valueDataComposition.h"        // ibSyncParameters - the text declares its parameters
+#include "backend/query/queryConstructorModel.h"              // ibQueryParameterTypesOfText - a parameter's type by its place
+#include "backend/system/value/valueDataComposition.h"        // ibComposeSpreadsheet - the composer onto a sheet
+#include "core/query/queryLexer.h"                         // ibQueryLexer::ParamNames - the text declares its parameters
 #include "core/stringUtils.h"                              // IsSameAs - how this tree compares a NAME
 #include "core/spreadsheet/sheetFormat.h"                   // ibSheetFormatFor - a file's format is its name's
 #include "core/spreadsheet/spreadsheetObject.h"             // ...and the sheet it writes
@@ -241,10 +243,9 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	// did not know: a stated Month was neither applied nor refused, and the engine answered "parameter
 	// '&Month' is not set" (2026-09-10). For a report's own schema this changes nothing: its list
 	// already follows the same text.
-	ibSyncParameters(description);
-
 	ibDataDBComposer composer;
 	composer.SetMetaData(activeMetaData);
+	ibSyncParameters(description, ibQueryLexer::ParamNames);
 	if (description.HasQuery())
 		composer.FromText(description.m_query);
 
@@ -289,6 +290,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	std::map<ibString, ibValue> settled;   // the value each parameter runs with — a file's heading prints them
 	{
 		auto given = request.FindChild(kComposeParameters);
+		const std::map<ibString, ibTypeDescription> places = ibQueryParameterTypesOfText(description.m_query, composer.GetMetaData());
 
 		for (const ibParameterDescription& parameter : description.m_parameters) {
 			if (parameter.m_name.IsEmpty())
@@ -386,7 +388,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 			// ⭐ WITH NO DECLARED TYPE the produced value decides: a parameter has no type of its own
 			// until somebody gives it one, and forcing one onto nothing would invent it.
 			{
-				ibTypeDescription target = parameter.m_type;
+				ibTypeDescription target = ibParameterTypeOf(parameter, places);
 				if (target.GetClsidCount() == 0 && !value.IsEmpty())
 					target.SetDefaultMetaType(value.GetClassType());
 

@@ -5,7 +5,9 @@ import unittest
 from harness import PageTest, tab
 
 # The questions (ibRequest::ibKind).
-FILE, GENERATION = 5, 6
+CHOICE, FILE, GENERATION, COMPOSER_SETTINGS = 2, 5, 6, 13
+# A type of the server's the page does not know: TurnoverPeriodicity's.
+ENUMERATION = '391801250150537952'
 
 
 def generation(*items):
@@ -37,6 +39,40 @@ class Questions(PageTest):
         self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'))})
         self.press('Cancel')
         self.assertEqual(self.answered(), [{}])
+
+    def periodicity(self):
+        """A report's settings, its reader's one parameter on the page: the author's Day, and a list to pick another."""
+        day, month = ({'t': ENUMERATION, 'v': member} for member in (6, 9))
+        page = self.start({'tabs': [tab()], 'request': {
+            'Id': 50, 'Kind': COMPOSER_SETTINGS, 'Fields': {}, 'References': {}, 'Settings': {},
+            'Composition': {'NodeChildren': [{'NodeType': 'CompositionParameter', 'Name': 'By', 'ForUser': 1,
+                                              'Value': {**day, 'Presentation': 'Day'},
+                                              'Type': {'Types': [{'TypeId': ENUMERATION}]}}]}},
+            'quickChoice': {'Kind': CHOICE, 'Quick': True, 'NodeChildren': [
+                {'Id': 1, 'Caption': 'Day', 'Value': day, 'Selected': True}, {'Id': 2, 'Caption': 'Month', 'Value': month}]}})
+        page.locator('wa-tab', has_text='Parameters').click()
+        return page
+
+    def test_a_list_asked_from_a_settings_window_is_picked_by_the_mouse(self):
+        page = self.periodicity()
+        cell = page.locator('.settings-reference').first
+        self.assertEqual(cell.locator('span').first.text_content(), 'Day', 'the author\'s own, as it reads')
+        cell.get_by_text('…').click()
+        page.locator('.quick-choice button', has_text='Month').click()
+        cell.get_by_text('Month').wait_for()
+        self.press('OK')
+        page.wait_for_function("window.fake.calls.some((call) => call.params?.Response?.Settings !== undefined)")
+        kept = next(answer for answer in self.answered() if 'Settings' in answer)['Settings']['NodeChildren'][0]
+        self.assertEqual(kept['Value'], {'t': ENUMERATION, 'v': 9, 'Presentation': 'Month'})
+
+    def test_escape_dismisses_the_list_and_not_the_window_under_it(self):
+        page = self.periodicity()
+        page.locator('.settings-reference').first.get_by_text('…').click()
+        page.locator('.quick-choice').wait_for()
+        page.keyboard.press('Escape')
+        page.locator('.quick-choice').wait_for(state='detached')
+        self.assertEqual(self.answered()[-1], {})
+        self.assertTrue(page.locator('wa-dialog[open]').count(), 'the settings stay')
 
     def test_a_question_the_page_cannot_ask_is_answered_as_cancelled(self):
         page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': 99}})

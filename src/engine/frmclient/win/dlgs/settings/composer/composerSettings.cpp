@@ -16,9 +16,9 @@
 #include "frmclient/backend/compiler/value.h"             // ibValue — a grouping kind's text, the group picture
 #include "frmclient/win/dlgs/translateConstructor/translateConstructor.h"   // a field's title, every language of it
 #include "frmclient/win/dlgs/queryConstructor/queryConstructorInternal.h" // ibExpressionCellRenderer — the Totals tab's own cell
+#include "core/query/queryLexer.h"                           // ibQueryLexer::ParamNames — the parameters a text names
 #include "core/query/queryPeriodUnits.h"                     // ibPeriodUnits — the engine's own list of period words
 #include "core/query/queryAggregates.h"                      // ibQueryAggregatesFor — the aggregates a field's type admits
-#include "frmclient/backend/system/value/valueDataComposition.h"       // ibSyncParameters — the parameters follow the texts
 #include "frmclient/win/editor/codeEditor/codeEditor.h"  // the script editor behind a parameter expression
 #include "frmclient/mainFrame/mainFrame.h"                // the shared editor / font-colour settings
 #include "frmclient/docView/docView.h"                    // ibMetaDocument — the composer editor's document mode
@@ -610,6 +610,8 @@ public:
 	// …and WHOSE value the Value column shows. Unset = the author's own line, which is what the
 	// studio's page reads; set = the window answers ("the reader's where they set one").
 	void SetValueSource(std::function<ibValue(const wxString&)> valueOf) { m_valueOf = std::move(valueOf); }
+	// …and what type the Type column says: the window knows what the query's places give (ibParameterTypeOf).
+	void SetTypeSource(std::function<ibTypeDescription(const ibParameterDescription&)> typeOf) { m_typeOf = std::move(typeOf); }
 
 	// VIEW ROW → PARAMETER. Not the same number once the list is filtered, and this is the ONE place
 	// that knows the difference — the page's cells ask through ParameterAt below.
@@ -668,7 +670,7 @@ public:
 		case kColValue:      variant = m_valueOf ? m_valueOf(parameter.m_name).GetString()
 			: ibStoredValue(parameter.m_value, m_metaData ? m_metaData() : nullptr).GetString();
 			break;
-		case kColType:       variant = ibDescribeTypes(parameter.m_type, m_metaData ? m_metaData() : nullptr); break;
+		case kColType:       variant = ibDescribeTypes(m_typeOf ? m_typeOf(parameter) : parameter.m_type, m_metaData ? m_metaData() : nullptr); break;
 		case kColExpression: variant = parameter.m_expression; break;
 		case kColUser:       variant = parameter.m_userSettable; break;
 		default: break;
@@ -708,6 +710,7 @@ private:
 	bool m_onlyUser = false;              // the reader's page — see ShowOnlyUserSettable
 	std::vector<size_t> m_rows;           // view row → parameter, rebuilt by ResetFromList
 	std::function<ibValue(const wxString&)> m_valueOf;   // whose value the Value column shows
+	std::function<ibTypeDescription(const ibParameterDescription&)> m_typeOf;   // …and what type the Type column says
 };
 // WHAT A VARIANT WITH NO NAME IS CALLED — its place in the list. Not a caption anybody wrote; the one answer for
 // the variants list and the picker's menu.
@@ -4065,7 +4068,7 @@ wxWindow* ibComposerSettingsPanel::BuildResourcePage(wxWindow* parent)
 		if (event.IsEditCancelled())
 			return;
 		CallAfter([this] {
-			ibSyncParameters(m_edited);
+			ibSyncParameters(m_edited, ibQueryLexer::ParamNames);
 			ReloadParameters();
 			});
 		});
@@ -4122,6 +4125,7 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 		const ibValue held = ibStoredValue(StoredParameterValue(name), GetEditedMetaData());
 		return appData->StudioMode() ? held : ibMaterializePredefinedValue(held, GetEditedMetaData());
 		});
+	m_parameterModel->SetTypeSource([this](const ibParameterDescription& parameter) { return ibParameterTypeOf(parameter, m_parameterTypes); });
 	m_parameterView->AssociateModel(m_parameterModel.get());
 
 	m_parameterView->GetRootColumnGroup()->AppendTextColumn(_("Parameter"), ibParameterModel::kColName,
@@ -4167,7 +4171,7 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 	valueCell->SetTypeSource([this](const ibDataViewItem& row) -> ibTypeDescription {
 		const int at = (m_parameterModel != nullptr) ? m_parameterModel->ParameterAt(row) : wxNOT_FOUND;
 		return (at != wxNOT_FOUND && (size_t)at < m_edited.m_parameters.size())
-			? m_edited.m_parameters[at].m_type : ibTypeDescription();
+			? ibParameterTypeOf(m_edited.m_parameters[at], m_parameterTypes) : ibTypeDescription();
 	},
 		[this]() -> const ibMetaData* { return GetEditedMetaData(); });
 	m_parameterView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Value"),
@@ -4245,6 +4249,11 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 	m_parameterView->Bind(ibEVT_DATAVIEW_ITEM_ACTIVATED, [this](ibDataViewEvent& e) {
 		if (m_parameterView != nullptr)
 			m_parameterView->EditItem(e.GetItem(), e.GetDataViewColumn());
+		e.Skip();
+	});
+	// THE TICK AND THE EXPRESSION write through the model (SetValueByRow) and say so here, as the structure's tick does.
+	m_parameterView->Bind(ibEVT_DATAVIEW_ITEM_VALUE_CHANGED, [this](ibDataViewEvent& e) {
+		MarkSettingsTouched();
 		e.Skip();
 	});
 
@@ -4369,7 +4378,8 @@ bool ibComposerSettingsPanel::EditParameterType(wxString& text)
 		return false;
 	// ⭐ THE REFERENCE FILTER, as asked (Max, 2026-08-28) — what may stand under it is the tab's to say: the desktop's
 	// picker asked its application, and the client has none — the picker asks the tab (Kind Types).
-	ibTypeDescription declared = m_edited.m_parameters[idx].m_type;
+	const ibTypeDescription was = ibParameterTypeOf(m_edited.m_parameters[idx], m_parameterTypes);
+	ibTypeDescription declared = was;
 	if (!ibShowTypeSelector(this, ibSelectorDataType::ibSelectorDataType_reference, std::vector<ibClassId>(),
 			declared, GetEditedMetaData(), /*allowEdit*/true, /*single*/false))
 		return false;
@@ -4379,9 +4389,10 @@ bool ibComposerSettingsPanel::EditParameterType(wxString& text)
 	// already says what a declaration holds when it holds nothing: the empty value of a SINGLE type —
 	// the empty reference of that catalog, an empty string — and undefined for a composite one, which
 	// is exactly the difference (Max, 2026-08-28). The rule is the product's, not this window's.
-	if (m_edited.m_parameters[idx].m_type != declared)
-		ibStoreValue(m_edited.m_parameters[idx].m_value,
-			ibValueTypeDescription::AdjustValue(declared, GetEditedMetaData()));
+	if (declared == was)
+		return false;   // the type its place gives, left as it is, is nobody's declaration
+	ibStoreValue(m_edited.m_parameters[idx].m_value,
+		ibValueTypeDescription::AdjustValue(declared, GetEditedMetaData()));
 
 	m_edited.m_parameters[idx].m_type = declared;
 	MarkSettingsTouched();
@@ -4823,6 +4834,7 @@ ibTreeCtrl* ibComposerSettingsPanel::CreateFieldTree(wxWindow* parent)
 void ibComposerSettingsPanel::RefreshQueryFields()
 {
 	m_fieldList = ibQueryFieldsOfText(m_edited.m_query, GetEditedMetaData(), &m_queryFault);
+	m_parameterTypes = ibQueryParameterTypesOfText(m_edited.m_query, GetEditedMetaData());
 }
 
 // EVERY TREE, ONE WALK. Which fields the composition has is one question, so a query change
@@ -4919,7 +4931,7 @@ void ibComposerSettingsPanel::ReloadResources()
 	// ⭐ AND THE PARAMETERS FOLLOW THE RESOURCES TOO. A resource expression is one of the texts that
 	// declare parameters (`COUNT(Date) * &Rate`), so re-reading the resources re-reads them — the same
 	// rule the query text has always had, said in one place for both (ibSyncParameters).
-	ibSyncParameters(m_edited);
+	ibSyncParameters(m_edited, ibQueryLexer::ParamNames);
 	ReloadParameters();
 }
 
@@ -5783,8 +5795,8 @@ void ibComposerSettingsPanel::RefreshFromQueryText()
 
 	// AND THE PARAMETERS: a new &Name in the text is a new row here, and one the text stopped asking
 	// for is gone. The list follows the query, so it is re-read where the query is applied — over
-	// THIS window's copy, through the one spelling of that rule (valueDataComposition.h).
-	ibSyncParameters(m_edited);
+	// THIS window's copy, through the one spelling of that rule (compositionDescription.h).
+	ibSyncParameters(m_edited, ibQueryLexer::ParamNames);
 	ReloadParameters();
 
 	// WHAT THE PARSER SAID, taken at the same moment the fields were — PopulateFieldTrees above is

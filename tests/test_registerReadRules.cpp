@@ -107,7 +107,8 @@ TEST(RegisterFold, AnAbsentPeriodicityIsTheWholeIntervalAndNotAuto)
 
 TEST(RegisterFold, EachWordNamesItsOwnGranularity)
 {
-    EXPECT_EQ(ibRegGranularity::Period,   ibReadRegisterFold(Word(wxT("Period"))).m_kind);
+    EXPECT_EQ(ibRegGranularity::Whole,    ibReadRegisterFold(Word(wxT("Period"))).m_kind);   // the period asked for, whole
+    EXPECT_EQ(ibRegGranularity::Period,   ibReadRegisterFold(Word(g_autoOwnPeriod)).m_kind); // the register's own - Auto's
     EXPECT_EQ(ibRegGranularity::Recorder, ibReadRegisterFold(Word(wxT("Recorder"))).m_kind);
     EXPECT_EQ(ibRegGranularity::Record,   ibReadRegisterFold(Word(wxT("Record"))).m_kind);
 }

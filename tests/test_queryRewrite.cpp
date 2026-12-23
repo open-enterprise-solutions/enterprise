@@ -7,6 +7,8 @@
 // flags / De Morgan; truthy NOT col -> col = FALSE.
 // Rule 2 — FROM-subquery flattening: a plain inner projection merges into the outer
 // query (one server-side SELECT instead of a RAM-materialised ibSubqueryQueryable).
+// Rule 2b — the reader's conditions go down: an AND-term of the outer WHERE over a nested
+// FROM's outputs moves into it, where the answer is the same (query-builder.md § 4.2).
 // Rule 3 — the rows one level down: an expression the row road cannot compute where it
 // stands (through a walk, or filtered / sorted over a join, or folded in a HAVING over one) is computed over them.
 
@@ -14,6 +16,7 @@
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include "core/query/queryParser.h"
+#include "core/query/queryRefusal.h"
 #include "core/query/queryRewrite.h"
 
 #include <algorithm>   // std::find — what the rows one level down carry
@@ -188,6 +191,226 @@ TEST(QueryRewrite, Flatten_ARegistersTableTheOuterReadsWhole)
 		wxT("SELECT N.Q FROM (SELECT B.Item, B.Warehouse, B.QuantityBalance AS Q FROM AccumulationRegister.Stock.Balance() AS B) AS N WHERE N.Item = &Item ORDER BY N.Warehouse"),
 		wxT("SELECT * FROM (SELECT B.Item, B.Warehouse FROM AccumulationRegister.Stock.Balance() AS B) AS N") })
 		EXPECT_TRUE(ParseAndRewrite(text)->m_from.m_subquery == nullptr) << ibString(text).ToStdString();
+}
+
+//////////////////////////////////////////////////////////////////////
+// Rule 2b — the reader's conditions go down into a nested FROM
+//////////////////////////////////////////////////////////////////////
+
+namespace {
+
+// A nested query no flattening takes up: the join keeps it nested, so where a condition went stays visible.
+const wxChar* const kJoinedGoods = wxT("(SELECT P.Code AS Code, U.Name AS Unit, P.Price AS Price FROM Catalog.Products AS P ")
+                                   wxT("INNER JOIN Catalog.Units AS U ON U.Ref = P.Unit) AS T");
+
+}
+
+// ⭐ A REPORT'S FILTER OVER AN AUTHOR'S QUERY GOES INTO IT. The composer writes `SELECT … FROM (<author's>) AS AuthorQuery
+// WHERE …`, and an author's query with a join is never flattened: the filter stood over the finished rows, and a
+// balance in it was computed for every warehouse before one was picked. A term over an output is the same condition
+// over the expression the output stands for, so it is stated there.
+TEST(QueryRewrite, PassDown_AConditionOverAnOutputGoesIntoTheNestedQuery)
+{
+	auto sel = ParseAndRewrite(ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" WHERE T.Unit = &U"));
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	EXPECT_TRUE(sel->m_where == nullptr) << "nothing of the filter is left over the finished rows";
+	const ibQueryAstExprPtr& inner = sel->m_from.m_subquery->m_where;
+	ASSERT_TRUE(inner != nullptr);
+	ASSERT_EQ(inner->m_kind, ibQueryAstExprKind::Compare);
+	ASSERT_EQ(inner->m_lhs->m_path.size(), 2u);
+	EXPECT_EQ(inner->m_lhs->m_path[0], wxT("U"));
+	EXPECT_EQ(inner->m_lhs->m_path[1], wxT("Name"));
+	EXPECT_EQ(inner->m_rhs->m_kind, ibQueryAstExprKind::Param);
+}
+
+// …a register's table among its sources included: there the condition is the table's own to compute by. Over a LEFT
+// join it stands in the nested query's WHERE, after the join, as it stood outside — not in the table, which would keep
+// the rows the table has none for (the lowering hands a WHERE term to no source on the side a join pads).
+TEST(QueryRewrite, PassDown_AConditionOverARegistersTableGoesIntoTheNestedQuery)
+{
+	for (const wxChar* join : { wxT("INNER"), wxT("LEFT") }) {
+		auto sel = ParseAndRewrite(ibString(wxT("SELECT Q.Item, Q.Qty FROM (SELECT G.Ref AS Item, S.Warehouse AS Warehouse, ")
+			wxT("S.QuantityBalance AS Qty FROM Catalog.Goods AS G ")) + join +
+			wxT(" JOIN AccumulationRegister.Stock.Balance() AS S ON S.Item = G.Ref) AS Q WHERE Q.Warehouse = &W"));
+		ASSERT_TRUE(sel->m_from.m_subquery != nullptr) << join;
+		EXPECT_TRUE(sel->m_where == nullptr) << join;
+		const ibQuerySelect& inner = *sel->m_from.m_subquery;
+		ASSERT_TRUE(inner.m_where != nullptr) << join;
+		EXPECT_EQ(inner.m_where->m_lhs->m_path[0], wxT("S")) << join;
+		EXPECT_EQ(inner.m_where->m_lhs->m_path[1], wxT("Warehouse")) << join;
+		ASSERT_EQ(inner.m_joins.size(), 1u);
+		EXPECT_TRUE(inner.m_joins[0].m_source.m_args.empty()) << "the table's own arguments are not written into";
+	}
+}
+
+// Over a fold, a term over a figure is a condition on the groups and a term over a key one on the rows — the nested
+// query's own rule deals them (SortConditionsByFold).
+TEST(QueryRewrite, PassDown_OverAFoldAFigureGoesToHavingAndAKeyToWhere)
+{
+	auto sel = ParseAndRewrite(wxT("SELECT T.Code FROM (SELECT P.Code AS Code, SUM(P.Price) AS Total FROM Catalog.Products AS P ")
+		wxT("GROUP BY P.Code) AS T WHERE T.Total > 100 AND T.Code = 5"));
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	EXPECT_TRUE(sel->m_where == nullptr);
+	const ibQuerySelect& inner = *sel->m_from.m_subquery;
+	ASSERT_TRUE(inner.m_having != nullptr);
+	EXPECT_EQ(inner.m_having->m_lhs->m_kind, ibQueryAstExprKind::Func);
+	EXPECT_EQ(inner.m_having->m_cmp, ibQueryCompareOp::Gt);
+	ASSERT_TRUE(inner.m_where != nullptr);
+	EXPECT_EQ(inner.m_where->m_lhs->m_path.back(), wxT("Code"));
+}
+
+// …and it goes on down, through every nested query that only passes its fields on.
+TEST(QueryRewrite, PassDown_ReachesTheQueryNestedUnderTheNext)
+{
+	auto sel = ParseAndRewrite(wxT("SELECT A.Code FROM (SELECT M.Code AS Code, M.Unit AS Unit FROM ")
+		wxT("(SELECT P.Code AS Code, U.Name AS Unit FROM Catalog.Products AS P INNER JOIN Catalog.Units AS U ON U.Ref = P.Unit) AS M) AS A ")
+		wxT("WHERE A.Code = 5"));
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	EXPECT_TRUE(sel->m_where == nullptr);
+	const ibQuerySelect& inner = *sel->m_from.m_subquery;
+	ASSERT_TRUE(inner.m_where != nullptr);
+	EXPECT_EQ(inner.m_where->m_lhs->m_path[0], wxT("P"));
+	EXPECT_EQ(inner.m_where->m_lhs->m_path[1], wxT("Code"));
+}
+
+// What a condition below would answer differently stays where it was written: a TOP or a window decides which rows
+// there are before any filter, a nested select is a scope of its own, a name the nested query does not output must go
+// on failing as it does, a RIGHT join pads the nested query, and beside another table a bare name may be that table's.
+TEST(QueryRewrite, PassDown_KeepsWhatAConditionBelowWouldAnswerDifferently)
+{
+	const ibString joined = wxT(" FROM Catalog.Products AS P INNER JOIN Catalog.Units AS U ON U.Ref = P.Unit");
+	for (const ibString& text : {
+	         wxT("SELECT T.Code FROM (SELECT TOP 10 P.Code AS Code") + joined + wxT(") AS T WHERE T.Code = 5"),
+	         wxT("SELECT T.Code FROM (SELECT P.Code AS Code, SUM(P.Price) OVER (PARTITION BY U.Name) AS Running") + joined +
+	             wxT(") AS T WHERE T.Code = 5"),
+	         ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" WHERE T.Code IN (SELECT O.Code FROM Catalog.Owners AS O)"),
+	         ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" WHERE T.Weight > 5"),
+	         ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" RIGHT JOIN Catalog.Owners AS O ON O.Code = T.Code ")
+	             wxT("WHERE T.Code = 5"),
+	         ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" INNER JOIN Catalog.Owners AS O ON O.Code = T.Code ")
+	             wxT("WHERE Unit = \"kg\"") }) {
+		auto sel = ParseAndRewrite(text);
+		ASSERT_TRUE(sel->m_from.m_subquery != nullptr) << text.ToStdString();
+		EXPECT_TRUE(sel->m_where != nullptr) << text.ToStdString();
+		EXPECT_TRUE(sel->m_from.m_subquery->m_where == nullptr) << text.ToStdString();
+	}
+}
+
+// ⭐ BESIDE THE READER'S OWN JOIN, a condition on the nested query alone is the same said before the join: an inner or a
+// left join keeps every row the FROM gives. So it goes down — and into a nested query the reader joins INNER as well.
+TEST(QueryRewrite, PassDown_PassesUnderTheReadersOwnJoin)
+{
+	for (const wxChar* join : { wxT("INNER"), wxT("LEFT") }) {
+		auto sel = ParseAndRewrite(ibString(wxT("SELECT T.Code, O.Name FROM ")) + kJoinedGoods + wxT(" ") + join +
+			wxT(" JOIN Catalog.Owners AS O ON O.Code = T.Code WHERE T.Unit = &U"));
+		ASSERT_TRUE(sel->m_from.m_subquery != nullptr) << join;
+		EXPECT_TRUE(sel->m_where == nullptr) << join;
+		ASSERT_TRUE(sel->m_from.m_subquery->m_where != nullptr) << join;
+		EXPECT_EQ(sel->m_from.m_subquery->m_where->m_lhs->m_path[0], wxT("U")) << join;
+	}
+	auto sel = ParseAndRewrite(ibString(wxT("SELECT O.Name, T.Code FROM Catalog.Owners AS O INNER JOIN ")) + kJoinedGoods +
+		wxT(" ON T.Code = O.Code WHERE T.Unit = &U AND O.Name = &N"));
+	ASSERT_EQ(sel->m_joins.size(), 1u);
+	ASSERT_TRUE(sel->m_joins[0].m_source.m_subquery != nullptr);
+	ASSERT_TRUE(sel->m_joins[0].m_source.m_subquery->m_where != nullptr);
+	EXPECT_EQ(sel->m_joins[0].m_source.m_subquery->m_where->m_lhs->m_path[1], wxT("Name"));
+	ASSERT_TRUE(sel->m_where != nullptr) << "the owners' own term stays the reader's";
+	EXPECT_EQ(sel->m_where->m_lhs->m_path[0], wxT("O"));
+}
+
+// …and into every branch of a UNION, said over the field each branch holds at the place of the output.
+TEST(QueryRewrite, PassDown_GoesIntoEveryBranchOfAUnion)
+{
+	auto sel = ParseAndRewrite(wxT("SELECT T.Code FROM (SELECT P.Code AS Code FROM Catalog.Products AS P ")
+		wxT("INNER JOIN Catalog.Units AS U ON U.Ref = P.Unit UNION ALL SELECT O.Code FROM Catalog.Owners AS O) AS T WHERE T.Code = 5"));
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	EXPECT_TRUE(sel->m_where == nullptr);
+	const ibQuerySelect& first = *sel->m_from.m_subquery;
+	ASSERT_TRUE(first.m_where != nullptr);
+	EXPECT_EQ(first.m_where->m_lhs->m_path[0], wxT("P"));
+	ASSERT_EQ(first.m_unions.size(), 1u);
+	ASSERT_TRUE(first.m_unions[0]->m_where != nullptr);
+	EXPECT_EQ(first.m_unions[0]->m_where->m_lhs->m_path[0], wxT("O"));
+	EXPECT_EQ(first.m_unions[0]->m_where->m_lhs->m_path[1], wxT("Code"));
+}
+
+// …and a term that can go goes, beside one that cannot.
+TEST(QueryRewrite, PassDown_DealsTheConditionTermByTerm)
+{
+	auto sel = ParseAndRewrite(ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" WHERE T.Code = 5 AND T.Weight > 1"));
+	ASSERT_TRUE(sel->m_where != nullptr);
+	EXPECT_EQ(sel->m_where->m_lhs->m_path.back(), wxT("Weight"));
+	ASSERT_TRUE(sel->m_from.m_subquery->m_where != nullptr);
+	EXPECT_EQ(sel->m_from.m_subquery->m_where->m_lhs->m_path.back(), wxT("Code"));
+}
+
+// 🛑 A BRANCH THAT FOLDS WHOLE GIVES ITS ROW HOWEVER FEW IT READS: `Kind = "Sales"` said inside `SELECT "Stock" AS Kind,
+// SUM(…) AS Total` left the stock's line standing, its total empty (2026-12-23). A test of the figure is one on that row
+// and goes in; with a GROUP BY there is no row where nothing is read, and the constant's test goes in too.
+TEST(QueryRewrite, PassDown_IntoATotalOnlyATestOfItsFigure)
+{
+	const ibString totals = wxT("(SELECT \"Stock\" AS Kind, SUM(P.Price) AS Total FROM Catalog.Products AS P ")
+		wxT("UNION ALL SELECT \"Sales\", SUM(O.Price) FROM Catalog.Owners AS O) AS T");
+	auto sel = ParseAndRewrite(wxT("SELECT T.Total FROM ") + totals + wxT(" WHERE T.Kind = \"Sales\""));
+	EXPECT_TRUE(sel->m_where != nullptr);
+	EXPECT_TRUE(sel->m_from.m_subquery->m_where == nullptr);
+	EXPECT_TRUE(sel->m_from.m_subquery->m_unions[0]->m_where == nullptr);
+
+	sel = ParseAndRewrite(wxT("SELECT T.Total FROM ") + totals + wxT(" WHERE T.Total > 5"));
+	EXPECT_TRUE(sel->m_where == nullptr);
+	EXPECT_TRUE(sel->m_from.m_subquery->m_having != nullptr);
+	EXPECT_TRUE(sel->m_from.m_subquery->m_unions[0]->m_having != nullptr);
+
+	ibQueryRewrite::ibAsks given;
+	given.m_hasValue = [](const ibQueryAstExpr&) { return true; };
+	sel = ibQueryRewrite::Rewrite(*ibQueryParser().Parse(wxT("SELECT T.Total FROM (SELECT \"Stock\" AS Kind, P.Code AS Code, ")
+		wxT("SUM(P.Price) AS Total FROM Catalog.Products AS P GROUP BY P.Code) AS T WHERE T.Kind = \"Sales\"")), given);
+	EXPECT_TRUE(sel->m_where == nullptr);
+	EXPECT_TRUE(sel->m_from.m_subquery->m_where != nullptr);
+}
+
+// 🛑 A CONSTANT OUTPUT IS NO FIELD: compared with a value it goes in, while both are given; IN, BETWEEN, IS NULL read a field
+// and were refused inside, and `NULL <> 5` let every row through (2026-12-23). A LIKE, refused where there is no string,
+// goes into a field of the one select alone.
+TEST(QueryRewrite, PassDown_AConstantOutputTakesOnlyAComparison)
+{
+	ibQueryRewrite::ibAsks asks;
+	asks.m_hasValue = [](const ibQueryAstExpr& e) { return !(e.m_kind == ibQueryAstExprKind::Literal && e.m_literal.IsNull()); };
+	const auto inside = [&asks](const wxChar* outputs, const wxChar* more, const wxChar* test) {
+		const ibQuerySelectPtr sel = ibQueryRewrite::Rewrite(*ibQueryParser().Parse(ibString(wxT("SELECT T.Code FROM (SELECT P.Code AS Code, "))
+			+ outputs + wxT(" AS N FROM Catalog.Products AS P INNER JOIN Catalog.Units AS U ON U.Ref = P.Unit") + more + wxT(") AS T WHERE ") + test), asks);
+		EXPECT_EQ(sel->m_where == nullptr, sel->m_from.m_subquery->m_where != nullptr) << outputs << wxT(" ") << test;
+		return sel->m_from.m_subquery->m_where != nullptr;
+	};
+	EXPECT_TRUE(inside(wxT("2"), wxT(""), wxT("T.N = 2")));
+	EXPECT_TRUE(inside(wxT("2"), wxT(""), wxT("NOT (T.N <> 2 OR T.Code = 5)")));
+	for (const wxChar* test : { wxT("T.N IN (1, 2)"), wxT("T.N BETWEEN 1 AND 2"), wxT("T.N IS NULL"), wxT("T.N = T.Code"), wxT("T.Code = 5 OR T.N IN (1, 2)") })
+		EXPECT_FALSE(inside(wxT("2"), wxT(""), test)) << test;
+	EXPECT_FALSE(inside(wxT("NULL"), wxT(""), wxT("T.N <> 5")));
+
+	const wxChar* const owners = wxT(" UNION ALL SELECT O.Code, NULL FROM Catalog.Owners AS O");
+	EXPECT_FALSE(inside(wxT("U.Name"), owners, wxT("T.N <> \"kg\"")));
+	EXPECT_TRUE(inside(wxT("U.Name"), owners, wxT("T.Code <> 5")));
+	EXPECT_FALSE(inside(wxT("U.Name"), owners, wxT("T.Code LIKE \"a%\"")));
+	EXPECT_TRUE(inside(wxT("U.Name"), wxT(""), wxT("T.N LIKE \"a%\"")));
+	EXPECT_FALSE(inside(wxT("U.Name + \"\""), wxT(""), wxT("T.N LIKE \"a%\"")));
+}
+
+// A WALK goes into the branches of a UNION only where each branch's field has what it names: `T.Ref.Kind` over goods and
+// services, where services have no kind, is empty for them outside and a name nobody knows inside.
+TEST(QueryRewrite, PassDown_AWalkIntoAUnionAsksEveryBranch)
+{
+	const ibQuerySelectPtr written = ibQueryParser().Parse(wxT("SELECT T.Ref FROM (SELECT P.Ref AS Ref FROM Catalog.Products AS P ")
+		wxT("UNION ALL SELECT O.Ref FROM Catalog.Owners AS O) AS T WHERE T.Ref.Kind = &K"));
+	const auto inside = [&written](const std::function<bool(const ibQuerySelect&)>& resolves) {
+		ibQueryRewrite::ibAsks asks;
+		asks.m_resolves = resolves;
+		const ibQuerySelectPtr sel = ibQueryRewrite::Rewrite(*written, asks);
+		EXPECT_EQ(sel->m_where == nullptr, sel->m_from.m_subquery->m_where != nullptr);
+		return sel->m_from.m_subquery->m_where != nullptr;
+	};
+	EXPECT_TRUE(inside([](const ibQuerySelect&) { return true; }));
+	EXPECT_FALSE(inside([](const ibQuerySelect& branch) { return branch.m_from.m_name.back() == wxT("Products"); }));
 }
 
 TEST(QueryRewrite, NoFlatten_AggregateInner)
@@ -556,4 +779,123 @@ TEST(QueryRewrite, AnInnerJoinsFilterGoesToTheWhere)
 		auto kept = ParseAndRewrite(text);
 		EXPECT_TRUE(kept->m_where == nullptr) << ibString(text).ToStdString();
 	}
+}
+
+// ⭐ WHAT A JOIN SAYS IS EQUAL CARRIES A TEST ACROSS IT, whatever the test is: the nested query takes a copy over its own
+// field, and the reader keeps the term. A walk on from the field goes only where somebody says the field is there.
+TEST(QueryRewrite, PassDown_ATestCrossesTheOnOfTheJoin)
+{
+	for (const wxChar* join : { wxT("INNER"), wxT("LEFT") })
+		for (const wxChar* test : { wxT("O.Code = 5"), wxT("O.Code <> 5"), wxT("O.Code IN (1, 2)"), wxT("NOT O.Code IN (1, 2)"),
+		                            wxT("O.Code BETWEEN 1 AND 5"), wxT("O.Code LIKE \"a%\""), wxT("(O.Code = 1 OR O.Code > 7)") }) {
+			auto sel = ParseAndRewrite(ibString(wxT("SELECT O.Name, T.Unit FROM Catalog.Owners AS O ")) + join + wxT(" JOIN ") +
+				kJoinedGoods + wxT(" ON T.Code = O.Code WHERE ") + test);
+			ASSERT_EQ(sel->m_joins.size(), 1u) << test;
+			ASSERT_TRUE(sel->m_joins[0].m_source.m_subquery != nullptr) << test;
+			EXPECT_TRUE(sel->m_joins[0].m_source.m_subquery->m_where != nullptr) << join << wxT(": ") << test;
+			EXPECT_TRUE(sel->m_where != nullptr) << "the reader keeps it: " << test;
+		}
+
+	const ibString walk = ibString(wxT("SELECT O.Name, T.Unit FROM Catalog.Owners AS O LEFT JOIN ")) + kJoinedGoods +
+		wxT(" ON T.Code = O.Code WHERE O.Code.Kind = 1");
+	EXPECT_TRUE(ParseAndRewrite(walk)->m_joins[0].m_source.m_subquery->m_where == nullptr);
+	ibQueryRewrite::ibAsks asks;
+	asks.m_resolves = [](const ibQuerySelect&) { return true; };
+	const ibQuerySelectPtr walked = ibQueryRewrite::Rewrite(*ibQueryParser().Parse(walk), asks);
+	ASSERT_TRUE(walked->m_joins[0].m_source.m_subquery->m_where != nullptr);
+	EXPECT_EQ(walked->m_joins[0].m_source.m_subquery->m_where->m_lhs->m_path.back(), wxT("Kind"));
+}
+
+// …AND UNDER A LEFT JOIN the nested query's own field, tested for values that are not empty, narrows it as well; any other
+// test of it may pass the row the join pads, and stays after the join alone.
+TEST(QueryRewrite, PassDown_UnderALeftJoinOnlyWhatNoEmptyRowPasses)
+{
+	ibQueryRewrite::ibAsks asks;
+	asks.m_hasValue = [](const ibQueryAstExpr& e) { return e.m_kind != ibQueryAstExprKind::Param; };
+	const auto inside = [&asks](const wxChar* test) {
+		const ibQuerySelectPtr sel = ibQueryRewrite::Rewrite(*ibQueryParser().Parse(
+			ibString(wxT("SELECT O.Name FROM Catalog.Owners AS O LEFT JOIN ")) + kJoinedGoods + wxT(" ON T.Code = O.Code WHERE ") + test), asks);
+		EXPECT_TRUE(sel->m_where != nullptr) << test;
+		return sel->m_joins[0].m_source.m_subquery->m_where != nullptr;
+	};
+	EXPECT_TRUE(inside(wxT("T.Unit = \"kg\"")));
+	EXPECT_TRUE(inside(wxT("T.Unit IN (\"kg\", \"l\")")));
+	EXPECT_FALSE(inside(wxT("T.Unit = &Unit"))) << "a value that is not given may be the empty one";
+	EXPECT_FALSE(inside(wxT("T.Unit <> \"kg\"")));
+	EXPECT_FALSE(inside(wxT("NOT T.Unit IN (\"kg\")")));
+	EXPECT_FALSE(inside(wxT("T.Unit IS NULL")));
+}
+
+// ⭐ A PACKAGE'S OWN STATEMENTS ARE NESTED QUERIES WRITTEN APART: a table and a named result are made under what every
+// reader of them asks, through a table made from another too; and as written where a reader asks nothing, a LOCK holds
+// the rows, or nobody reads them.
+TEST(QueryRewrite, PassDown_IntoTheStatementsOfAPackage)
+{
+	const auto passed = [](const ibString& text) { return ibQueryRewrite::PassConditionsDown(ibQueryParser().ParsePackage(text)); };
+	const ibString makes = wxT("SELECT P.Code AS Code, P.Unit AS Unit INTO T FROM Catalog.Products AS P;");
+	const auto where = [](const ibQueryPackage& package, size_t at) { return package.m_statements[at].m_select->m_where; };
+
+	ibQueryPackage p = passed(makes + wxT("SELECT A.Code FROM (SELECT T.Code AS Code, T.Unit AS Unit FROM T) AS A WHERE A.Unit = &U"));
+	ASSERT_TRUE(where(p, 0) != nullptr);
+	EXPECT_EQ(where(p, 0)->m_lhs->m_path[0], wxT("P"));
+	EXPECT_EQ(where(p, 0)->m_lhs->m_path[1], wxT("Unit"));
+	EXPECT_EQ(p.m_statements[0].m_select->m_intoTemp, wxT("T"));
+	EXPECT_TRUE(where(p, 1) != nullptr) << "the reader is as written";
+
+	p = passed(makes + wxT("SELECT T.Code AS Code INTO Second FROM T WHERE T.Unit = &U; SELECT Second.Code FROM Second WHERE Second.Code = 5"));
+	std::vector<ibQueryAstExprPtr> first;
+	ibQueryFlattenAnd(where(p, 0), first);
+	EXPECT_EQ(first.size(), 2u) << "both, through the table made from it";
+
+	p = passed(wxT("SELECT P.Code AS Code INTO T FROM Catalog.Products AS P;SELECT O.Name FROM Catalog.Owners AS O LEFT JOIN T ON T.Code = O.Code WHERE O.Code = 5"));
+	EXPECT_TRUE(where(p, 0) != nullptr) << "through the ON";
+
+	p = passed(wxT("SELECT P.Code AS Code ONTO N FROM Catalog.Products AS P;SELECT N.Code FROM N WHERE N.Code > 5"));
+	EXPECT_TRUE(where(p, 0) != nullptr) << "a named result";
+
+	// …a test of a figure is one on the groups, whoever lowers the statement
+	p = passed(wxT("SELECT P.Code AS Code, SUM(P.Price) AS Total ONTO N FROM Catalog.Products AS P GROUP BY P.Code;SELECT N.Code FROM N WHERE N.Total > 5"));
+	EXPECT_TRUE(where(p, 0) == nullptr);
+	EXPECT_TRUE(p.m_statements[0].m_select->m_having != nullptr);
+
+	// A table is read out of memory, where a missing value is an empty one: what an empty one would pass stays outside
+	// where the maker's own LEFT JOIN may leave it missing.
+	const ibString padded = wxT("SELECT P.Code AS Code, U.Name AS Unit INTO T FROM Catalog.Products AS P LEFT JOIN Catalog.Units AS U ON U.Ref = P.Unit;");
+	EXPECT_TRUE(where(passed(padded + wxT("SELECT T.Code FROM T WHERE T.Unit <> \"kg\"")), 0) == nullptr);
+	ibQueryRewrite::ibAsks given;
+	given.m_hasValue = [](const ibQueryAstExpr&) { return true; };
+	EXPECT_TRUE(where(ibQueryRewrite::PassConditionsDown(ibQueryParser().ParsePackage(padded + wxT("SELECT T.Code FROM T WHERE T.Unit = \"kg\"")), given), 0) != nullptr);
+
+	for (const wxChar* readers : { wxT("SELECT T.Code FROM T WHERE T.Unit = &U; SELECT T.Code FROM T"),
+	                               wxT("SELECT T.Code FROM T WHERE T.Unit = &U UNION ALL SELECT T.Code FROM T"),
+	                               wxT("SELECT O.Name FROM Catalog.Owners AS O RIGHT JOIN T ON T.Code = O.Code WHERE O.Code = 5"),
+	                               wxT("SELECT TOP 5 A.Code FROM (SELECT TOP 5 T.Code AS Code FROM T) AS A WHERE A.Code = 5"),
+	                               wxT("SELECT O.Name FROM Catalog.Owners AS O WHERE O.Code = 5") })
+		EXPECT_TRUE(where(passed(makes + readers), 0) == nullptr) << readers;
+}
+
+// THE LINKS OF A PACKAGE MADE A TREE, whatever order they are written in; a second link of one pair is ANDed into the
+// first; a name the package does not declare is refused.
+TEST(QueryRewrite, PlacePackageLinks_MakesOneTreeOfTheSet)
+{
+	const auto link = [](const wxChar* left, const wxChar* right) {
+		ibQueryPackageLink made;
+		made.m_left = left;
+		made.m_right = right;
+		made.m_on = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+		made.m_on->m_path = { left, wxT("Item") };
+		return made;
+	};
+	const std::vector<ibString> declared{ wxT("A"), wxT("B"), wxT("C"), wxT("D") };
+
+	const auto tree = ibQueryRewrite::PlacePackageLinks({ link(wxT("A"), wxT("B")), link(wxT("C"), wxT("D")), link(wxT("B"), wxT("C")) }, declared);
+	EXPECT_EQ(tree.m_head, wxT("A"));
+	ASSERT_EQ(tree.m_steps.size(), 3u) << "the chain whole";
+
+	const auto twice = ibQueryRewrite::PlacePackageLinks({ link(wxT("A"), wxT("B")), link(wxT("B"), wxT("A")) }, declared);
+	ASSERT_EQ(twice.m_steps.size(), 1u);
+	EXPECT_EQ(twice.m_steps[0].m_on->m_kind, ibQueryAstExprKind::Logical);
+
+	EXPECT_THROW(ibQueryRewrite::PlacePackageLinks({ link(wxT("A"), wxT("Other")) }, declared), ibQueryRefusal);
+	EXPECT_THROW(ibQueryRewrite::PlacePackageLinks({ link(wxT("A"), wxT("B")), link(wxT("C"), wxT("D")) }, declared), ibQueryRefusal);
 }

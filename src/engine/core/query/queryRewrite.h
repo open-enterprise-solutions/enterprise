@@ -32,13 +32,63 @@
 // NEVER mutated (one parse feeds many executes). (docs/private/query-language-arc.md §23)
 
 #include "queryAST.h"
+#include "querySourceParameter.h"   // ibQuerySourceParameter — what a table's argument takes
+
+#include <functional>
+#include <map>
+#include <utility>
+#include <vector>
 
 class CORE_API ibQueryRewrite
 {
 public:
+	// WHAT THE PASS CANNOT KNOW BY ITSELF, asked of whoever runs the query (the lowering: the values given, the
+	// application). Unset, the answer is no, and a rule that needs it leaves the query as written.
+	struct ibAsks
+	{
+		std::function<bool(const ibQueryAstExpr&)> m_hasValue;   // a parameter or a constant: given, and not empty
+		std::function<bool(const ibQuerySelect&)>  m_resolves;   // every name of this select stands for a field
+	};
+
 	// Deep-clone + apply all rules (recursing into FROM/JOIN subqueries, UNION
 	// branches, and IN (subquery) trees). Always returns a valid tree.
-	static ibQuerySelectPtr Rewrite(const ibQuerySelect& ast);
+	static ibQuerySelectPtr Rewrite(const ibQuerySelect& ast, const ibAsks& asks = {});
+
+	// ⭐⭐ THE READER'S CONDITIONS GO DOWN INTO A PACKAGE'S OWN STATEMENTS TOO (docs/private/query-builder.md § 4.2). A
+	// temporary table (INTO) and a named result (ONTO) are what a nested query is, written apart: a condition every
+	// reader puts on its rows is put where the rows are made, by the rule that takes one into a nested query. A result
+	// a LOCK or a LINK stands after, or one that is made twice, is left as written, and so is one nobody reads.
+	//
+	// ⚠ For a caller whose results are read by this package ALONE (a composer): a script sees an INTO's row count and
+	// is handed an ONTO's rows.
+	static ibQueryPackage PassConditionsDown(const ibQueryPackage& package, const ibAsks& asks = {});
+
+	// ⭐⭐ WHERE EACH LINKED SELECTION STANDS IN THE FINAL QUERY — the placement, and the ONE answer
+	// to it. `LINK` declares relations as a SET, in whatever order they were written; what a query
+	// needs is a FROM TREE, which is an order. Working that out twice — once to run the package,
+	// once to write the composer's text over it — is two answers to a question with one right one,
+	// and they would drift the first time either side learnt something (a second condition between
+	// the same pair, say). The text alone answers it, so the constructor asks it with no lowering.
+	//
+	// `declared` — the names this package gave its results. A link naming anything else is refused
+	// (ibQueryRefusal): skipping it quietly runs a DIFFERENT query, one link fewer, and hands back
+	// numbers nobody can explain. A HALF-FILLED link is not an error — it is a row somebody opened in
+	// the window and has not written — and it is left out.
+	//
+	// Empty head = nothing to place (no usable link).
+	struct ibQueryJoinStep
+	{
+		ibString           m_name;   // the selection joined at this step
+		ibQueryJoinKindAst m_kind = ibQueryJoinKindAst::Inner;
+		ibQueryAstExprPtr  m_on;     // the condition, ANDed if two links relate the same pair
+	};
+	struct ibQueryFromTree
+	{
+		ibString              m_head;    // the selection the tree starts from
+		std::vector<ibQueryJoinStep> m_steps;   // …and what hangs off it, in the order it must be written
+	};
+	static ibQueryFromTree PlacePackageLinks(const std::vector<ibQueryPackageLink>& links,
+	                                  const std::vector<ibString>& declared);
 
 	// THE DEEP CLONE ALONE, no rules applied. The pass already owns one (it has to: the cached
 	// parse must never be mutated), and a caller that wants a COPY of a query — the constructor
@@ -67,6 +117,26 @@ public:
 // is three chances for "what counts as one condition" to drift apart.
 CORE_API void ibQueryFlattenAnd(const ibQueryAstExprPtr& expr, std::vector<ibQueryAstExprPtr>& out);
 CORE_API ibQueryAstExprPtr ibQueryFoldAnd(const std::vector<ibQueryAstExprPtr>& rows);
+
+// WHETHER A CONDITION MAY BE SAID OF A TABLE BEFORE A JOIN AS WELL — two facts, asked by the rule that takes one into a
+// nested query (PassConditionsDown) and by the lowering that takes one into a virtual table (ResolveSource).
+// No empty value passes the term, and no missing one: a field is one of named values, none of them empty (m_hasValue).
+CORE_API bool ibQueryRejectsEmpty(const ibQueryAstExprPtr& term, const ibQueryRewrite::ibAsks& asks);
+// The other sources' fields the ONs of `select` equate with fields of `source` — `G.Ref` -> `Item`: the ON that brings it
+// in, and every INNER join's that names it.
+CORE_API std::vector<std::pair<std::vector<ibString>, ibString>> ibQueryEquatedFields(const ibQuerySelect& select, const ibQuerySource& source);
+
+// EVERY SELECT OF A SELECT, itself first: its nested tables, its UNION's branches, and those standing in an expression
+// (`IN (SELECT …)`), however deep. As ibQueryForEachChild is the one walk of an expression.
+CORE_API void ibQueryForEachSelect(ibQuerySelect& select, const std::function<void(ibQuerySelect&)>& visit);
+CORE_API void ibQueryForEachSelect(const ibQuerySelect& select, const std::function<void(const ibQuerySelect&)>& visit);
+
+// THE TYPE A PARAMETER'S PLACE GIVES IT, by the parameter's name: one that stands as a table's argument is of the
+// argument's type — a period, a periodicity (`Turnovers(&From, &To, &Periodicity)`, ibQuerySourceParameter::m_type). One
+// that stands in places of different types is given none. Text that does not parse gives none. What a table's arguments
+// are is the application's to say: `parametersOf` answers it for a source.
+CORE_API std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString& text,
+	const std::function<std::vector<ibQuerySourceParameter>(const ibQuerySource&)>& parametersOf);
 
 // A CONDITION RUNS WHERE THE VALUE IT NAMES EXISTS — deal the AND-terms of WHERE and HAVING back
 // out by what each one needs, in place. A term that mentions an aggregate becomes a HAVING wherever

@@ -54,8 +54,9 @@ class ibValueEnumerationVariantBase : public ibValue {
 		node.SetValue(kValueFieldData, (std::int32_t)GetEnumValue());
 		return true;
 	}
+	// A NODE WITH NO NUMBER HAS NO MEMBER: read as a 0 it was the first one of an enumeration that counts from there.
 	virtual bool DoDeserialize(const class ibDataNode& node) override {
-		SetEnumValue(static_cast<valT>(node.GetValue<std::int32_t>(kValueFieldData)));
+		SetEnumValue(static_cast<valT>(node.Has(kValueFieldData) ? node.GetValue<std::int32_t>(kValueFieldData) : (std::int32_t)emptyEnum));
 		return true;
 	}
 };
@@ -300,7 +301,7 @@ public:
 	}
 
 	virtual bool DoDeserialize(const class ibDataNode& node) override {
-		const std::int32_t member = node.GetValue<std::int32_t>(kValueFieldData);
+		const std::int32_t member = node.Has(kValueFieldData) ? node.GetValue<std::int32_t>(kValueFieldData) : (std::int32_t)emptyEnum;
 		if (member <= emptyEnum) {
 			m_value = decltype(m_value)();   // read back as written: an enumeration with no member
 			return true;

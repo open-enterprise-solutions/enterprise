@@ -500,7 +500,15 @@ struct ibQuerySelect
 	ibQuerySource                  m_from;
 	std::vector<ibQueryAstJoin>       m_joins;
 	ibQueryAstExprPtr                 m_where;                 // null = no filter
-	std::vector<ibQueryAstExprPtr>    m_groupBy;               // column-path expressions (flat GROUP BY)
+	// ⭐ WHAT A READER FILTERS THE FINISHED QUERY BY — a report's setting or a list's, laid on top of the statement with no
+	// thought of where its fields come from: the engine follows each to its table when the statement runs and puts the
+	// condition there, into a nested query or into the WHERE (docs/private/query-builder.md § 4.3). Never written in a
+	// text: a WHERE the author wrote means what it means in SQL.
+	ibQueryAstExprPtr                 m_filter;
+	// …AND THE OUTPUTS THAT SAY WHICH ROW IS WHICH, where whoever reads the statement knows them (a list's query: its main
+	// table's key): over a join nobody else can say, and rows read by pages go on from them. Never written in a text.
+	std::vector<ibString>             m_rowKey;
+	std::vector<ibQueryAstExprPtr>    m_groupBy;              // column-path expressions (flat GROUP BY)
 	ibQueryAstExprPtr                 m_having;                // null = none
 	std::vector<ibQueryOrderItem>  m_orderBy;
 

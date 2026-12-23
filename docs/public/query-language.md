@@ -53,6 +53,20 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   tables - a step: what is read after it is read under it; its `WHERE` is any condition, its equalities the
   keys - until the transaction ends, or with none open while its query runs. A `TempDataManager` keeps
   temporary tables past one query, never a lock ([record-locks.md](record-locks.md)).
+- **A period and a periodicity may be parameters.** `Turnovers(&From, &To, &Periodicity)`: an empty value is not there -
+  no boundary, the interval read whole, which is what the word `Period` says too. A periodicity and a fill method take
+  a word of their list, nothing, or a parameter of their own type (`TurnoverPeriodicity`, `TurnoverFillMethod`);
+  anything else is refused. A parameter of a report's query takes the type of its place by itself, and its reader picks
+  the value from a list. A period field the value picked does not give comes back empty.
+- **`Auto` is the periodicity of the fields read.** `Turnovers(&From, &To, Auto)` offers `PeriodDay`, `PeriodMonth`,
+  `Recorder` and the rest, and the table is cut by the finest of those the query - a report's grouping - takes: by
+  months where the month is read, by documents where the recorder is, whole where nothing of the period is.
+- **A report's filter over a field of a virtual table is that table's condition.** The field is followed to the table it
+  comes from; where a `LEFT JOIN` brings the table, every row of the other side stays: every item, and the stock of the
+  one warehouse asked for. A `WHERE` written in the query means what it means in SQL.
+- **What is read, and where a filter goes, is the engine's.** A field nobody reads is not fetched, a `LEFT JOIN` it
+  alone needed is not made; a report's filter on a field is followed to the table it comes from and read there - a
+  balance computed for the warehouse asked, not for every one - wherever the answer is provably the same.
 - **`SELECT ALLOWED`** reads rows the user may not see as none, instead of a refusal
   ([access-rights.md](access-rights.md)). It is said once, for the whole query: every query nested in it -
   `FROM (SELECT …)`, a `UNION` branch, `IN (SELECT …)` - reads under it.
@@ -67,6 +81,9 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   builds itself, a table handed in, another base), each source is copied into the base in memory and the same
   description runs there: the same translation, the same rules of `NULL`, comparison and identity. The keys of
   the side already read are pushed into the other side's read, so only rows that can join are fetched.
+- **Only what is read is read.** A nested query is sent without the outputs its reader does not name, and a
+  table joined on the left by its key for a field nobody reads is not joined. The rows are the same with and
+  without them, so one wide query may serve many readers.
 - **A refusal says where.** A form the language does not take is refused at its position with a sentence
   - `INDEX BY` without `INTO` or over a field the statement does not output, `TOTALS` with `INTO`, a
   hierarchy over a level of several fields - never read as something else.
@@ -77,6 +94,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
 - The keywords are English; the names in a query are the application's.
 - A named result is a server-side `WITH` where the DBMS reads one and the select has a server-side form; a
   named result that groups, or has `TOTALS` or `UNION`, or reads a source computed in memory, is taken as rows.
+- An output over a register's reading is always read, named by the reader or not: what a query takes of a
+  reading decides its rows.
 - A `UNION` branch that reads one table's columns as they are is a derived table of the same statement.
   A branch that groups, limits or computes is computed in memory.
 - A dialect is sent only the forms it promised to take. The generic ODBC dialect promises neither window

@@ -59,7 +59,7 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 	// ⭐ THE PREPARED TABLES ARE PART OF THE REGISTRY, and they are made before the first read of
 	// this text — a named selection is declared to the server as `WITH`, and what stands inside it
 	// resolves at that moment (Max: INTO is for the ONTO selections to use).
-	EnsureTempTables();
+	const ibQuerySelectPtr asked = EnsureTempTables(m_rendered.m_package);
 	ibTempSourceScope tempScope(m_prepared.m_sources);
 	// Thread THIS query's application into the lowering (parallel to the temp-source scope) — ResolveSource resolves a
 	// by-name metaobject source against it, not the global factory.
@@ -68,7 +68,7 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 	// `FROM Sales` in the statement below is a NAMED RESULT, and the lowering decides per source
 	// whether to declare it to the server (`WITH Sales AS (…)`) or take its rows. Empty for a
 	// composition over one query, which is every composition that names nothing.
-	ibNamedResultScope namedScope(m_rendered.m_named);
+	ibNamedResultScope namedScope(m_prepared.m_named);
 
 	hasTotals = m_rendered.m_ast->m_hasTotals;
 	read      = ibQueryLowering::ibTotalsRead::Fold;
@@ -99,7 +99,7 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 		// query's; asked of the composition alone (WantsDetails), it read no rows and a bare question with TOTALS answered
 		// with its grand total alone (compose_run `query`, 2026-12-04).
 		const bool authorsTotals = m_resources.empty() && !HasGroupingFields(Root()) && !GetAvailableGroupDesc().IsOk();
-		return ibQueryLowering::ExecuteTotals(*m_rendered.m_ast, m_params, schema, page, &read,
+		return ibQueryLowering::ExecuteTotals(*asked, m_params, schema, page, &read,
 			wholeResult && (WantsDetails(Root()) || authorsTotals), LayoutFor(Root()));
 	}
 
@@ -107,9 +107,9 @@ ibDataQueryResult ibDataDBComposer::Execute(std::vector<ibQueryLowering::ibQuery
 	if (BuildPageSignature(page, signature)) {
 		if (!m_pageCache)
 			m_pageCache = ibDataQueryBuilder::NewPageCache();
-		return ibQueryLowering::Execute(*m_rendered.m_ast, m_params, schema, page, *m_pageCache, signature);
+		return ibQueryLowering::Execute(*asked, m_params, schema, page, *m_pageCache, signature);
 	}
-	return ibQueryLowering::Execute(*m_rendered.m_ast, m_params, schema, page);
+	return ibQueryLowering::Execute(*asked, m_params, schema, page);
 }
 
 // ⭐ WHICH NODE KINDS AN OUTPUT WRITES. Asked BY KIND rather than by a yes/no flag, so the walk and
@@ -1042,8 +1042,7 @@ ibDataQueryResult* ibDataDBComposer::SharedReadFor(const Output& output,
 		// construction — so without this line the branch road had no readable form anywhere.
 		ibJournalInfo(ibT("composer.text"), ibT("shared read rendered:\n%s"), text);
 		ibQueryPackage package;
-		std::map<ibString, ibQuerySelectPtr> named;
-		ibQuerySelectPtr ast = ParseComposed(text, package, named);
+		ibQuerySelectPtr ast = ParseComposed(text, package);
 		if (ast == nullptr)
 			ibBackendException::Error(_("Composer: the rendered query of the shared read failed to parse"));
 
@@ -1053,12 +1052,13 @@ ibDataQueryResult* ibDataDBComposer::SharedReadFor(const Output& output,
 		// it admits. The branches have no filters of their own to add — an output that states one
 		// reads alone (BranchableOutputs), which is why there is a single call here and not one
 		// per branch.
-		AndWhere(*ast, BuildFilterAst(GetScopedFilterDesc()));
+		ast->m_filter = BuildFilterAst(GetCurrentFilterDesc());
+		AndWhere(*ast, BuildFilterAst({ ibFilterGroupKind_And, m_scopeNodes }));
 
-		EnsureTempTables();
+		ast = EnsureTempTables(package);
 		ibTempSourceScope     tempScope(m_prepared.m_sources);
 		ibSourceMetaDataScope mdScope(m_metaData);
-		ibNamedResultScope    namedScope(named);   // the package's own selections, as in Execute
+		ibNamedResultScope    namedScope(m_prepared.m_named);   // the package's own selections, as in Execute
 
 		std::vector<ibQueryLowering::ibQueryOutputColumn> shared;
 		// ⚠ NO PAGE HERE. A shared read serves a REPORT — several tables of one sheet — and a page is
@@ -1207,8 +1207,7 @@ ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 
 	const ibString text = RenderTextFor(output);
 	ibQueryPackage package;
-	std::map<ibString, ibQuerySelectPtr> named;
-	ibQuerySelectPtr ast = ParseComposed(text, package, named);
+	ibQuerySelectPtr ast = ParseComposed(text, package);
 	if (ast == nullptr)
 		ibBackendException::Error(_("Composer: the rendered query of an output failed to parse"));
 
@@ -1220,12 +1219,12 @@ ibDataQueryResult ibDataDBComposer::ExecuteFor(const Output& output,
 	// with a version counter beside it, filled in by whoever happened to edit the filter — so the
 	// condition ran or did not depending on which door the edit came through. An expression derived
 	// from stored data is made where it is used; there is nothing to keep in step.
-	AndWhere(*ast, BuildFilterAst(output.m_settings.m_filter));
+	ast->m_filter = BuildFilterAst(output.m_settings.m_filter);
 
-	EnsureTempTables();
+	ast = EnsureTempTables(package);
 	ibTempSourceScope     tempScope(m_prepared.m_sources);
 	ibSourceMetaDataScope mdScope(m_metaData);
-	ibNamedResultScope    namedScope(named);   // the package's own selections, as in Execute
+	ibNamedResultScope    namedScope(m_prepared.m_named);   // the package's own selections, as in Execute
 
 	hasTotals = ast->m_hasTotals;
 	read = ibQueryLowering::ibTotalsRead::Fold;   // group-level paging belongs to the paged list, not to a report's output

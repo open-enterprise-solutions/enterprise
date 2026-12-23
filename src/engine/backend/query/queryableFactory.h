@@ -169,6 +169,10 @@ public:
 	// until the query runs, and arrives empty — which is right: the shape is then whatever the table
 	// can offer, exactly as with no argument at all. (None → no columns.)
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns(const std::vector<ibValue>& /*args*/) const { return {}; }
+	// The word of an argument's list that gives the most of them: a periodicity decides which columns there are
+	// (ibRegisterViewColumnFits), and one given by a parameter is decided when the query runs — until then the table is
+	// asked with this word. Empty where the argument `at` takes no word of a list.
+	ibString GetWidestChoice(size_t at) const;
 
 	// WHICH COLUMNS A CONDITION PARAMETER MAY NAME. Defaults to everything the source has, which is
 	// right for a slice — it carries its dimensions, resources and attributes, and any of them can

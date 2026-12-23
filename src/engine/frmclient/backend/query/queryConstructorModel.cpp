@@ -125,14 +125,14 @@ ibString ibQueryTextOfSource(ibAppMetaId mainTable, const ibMetaData* metaData)
 	return answer.GetString(ibProtocol::ibView::ibComposer::Text);
 }
 
-std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text, const ibMetaData* metaData, ibString* error)
-{
-	if (error != nullptr)
-		error->clear();
+namespace {
 
+// WHAT THE SERVER SAYS OF A QUERY TEXT — its Fields, References, ParameterTypes, Error; false where nobody was there to say it.
+bool FetchQueryFields(const ibString& text, const ibMetaData* metaData, ibProtocolNode& answer)
+{
 	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
 	if (frame == nullptr)
-		return {};
+		return false;
 
 	// ⭐ A TAB'S APPLICATION ASKS ITS TAB — a composer's panel: the text is the one being edited there, so its fields
 	// are the tab's answer for it (fetch {Tab, Request: {Kind: Fields, Text}}); the text the tab's view was drawn with
@@ -140,9 +140,8 @@ std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text, c
 	if (metaData != nullptr && metaData->GetTabId() != 0) {
 		// An empty text has no fields — a new composition's window opens without asking.
 		if (ibString(text).Trim(true).Trim(false).IsEmpty())
-			return {};
+			return false;
 		const long long tabId = metaData->GetTabId();
-		ibProtocolNode answer;
 		const auto known = KnownQueryFields().find(tabId);
 		if (known != KnownQueryFields().end() && known->second.m_text == text) {
 			answer = known->second.m_answer;
@@ -152,18 +151,48 @@ std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text, c
 			request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Fields))
 				.SetValue(ibProtocol::ibView::ibComposer::Text, text);
 			if (!metaData->Fetch(request, answer))
-				return {};
+				return false;
 			ibQueryFieldsKnown(tabId, text, answer);
 		}
+		return true;
+	}
+
+	// …A WINDOW THE SERVER ASKED reads the question's: what it described with it.
+	answer = frame->GetRequest();
+	return true;
+}
+
+} // namespace
+
+std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text, const ibMetaData* metaData, ibString* error)
+{
+	if (error != nullptr)
+		error->clear();
+
+	ibProtocolNode answer;
+	if (!FetchQueryFields(text, metaData, answer))
+		return {};
+	if (metaData != nullptr && metaData->GetTabId() != 0) {
 		ibValueReferenceDataObject::ReadReferences(answer.FindChild(ibProtocol::ibView::ibComposer::References));
 		ibValue::ReadClasses(answer.FindChild(ibProtocol::ibView::ibComposer::Classes));
 		if (error != nullptr)
 			*error = answer.GetString(ibProtocol::ibView::ibComposer::Error);
-		return ReadQueryFields(answer.FindChild(ibProtocol::ibView::ibComposer::Fields));
 	}
+	return ReadQueryFields(answer.FindChild(ibProtocol::ibView::ibComposer::Fields));
+}
 
-	// …A WINDOW THE SERVER ASKED reads the question's: the fields it described with it.
-	return ReadQueryFields(frame->GetRequest().FindChild(ibProtocol::ibView::ibComposer::Fields));
+std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString& text, const ibMetaData* metaData)
+{
+	std::map<ibString, ibTypeDescription> types;
+	ibProtocolNode answer;
+	if (!FetchQueryFields(text, metaData, answer))
+		return types;
+	for (const ibProtocolNode& row : answer.FindChild(ibProtocol::ibView::ibComposer::ParameterTypes).Children()) {
+		auto type = std::make_shared<ibDataNode>();
+		ibReadProtocolNode(row.FindChild(ibProtocol::ibView::ibComposer::Type), *type);
+		ibTypeDescriptionMemory::ReadNode(ibDataValue::Child(type), types[row.GetString(ibProtocol::ibView::ibComposer::Name)]);
+	}
+	return types;
 }
 
 //////////////////////////////////////////////////////////////////////

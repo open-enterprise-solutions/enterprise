@@ -32,7 +32,10 @@
 //   * what runs is described: a comparison in an output whose sides are not a field and a value, a condition in ON over
 //     the joined table alone, a CASE standing as the WHERE (#731);
 //   * a parameter standing as a condition with no value is refused for that (#735);
-//   * a link may walk through a reference (#836).
+//   * a link may walk through a reference (#836);
+//   * a LEFT JOIN nothing reads, by the joined table's key, is not made, and the rows are the same; a nested source
+//     loses the outputs its reader does not name, unless DISTINCT, a UNION or the totals over it need them
+//     (query-builder.md § 4.1); its reader's condition is stated inside it and answers the same (§ 4.2).
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -47,6 +50,7 @@
 #include <wx/init.h>
 
 #include "activeMetaDataAccess.h"
+#include "queryRoad.h"                          // MeasureSent, Mentions — what a read sent
 #include "backend/appData.h"
 #include "backend/backend_exception.h"
 #include "backend/composition/dataComposer.h"   // ibDataDBComposer — a composition over the data sets a package names
@@ -1080,4 +1084,194 @@ TEST_F(QueryRunFix, WhatRunsIsDescribed) {
 		refusal = err.GetErrorDescription();
 	}
 	EXPECT_NE(refusal.Find(wxT("filters ONE side")), wxNOT_FOUND) << refusal.ToStdString();
+}
+
+// ⭐ A LEFT JOIN NOTHING READS, BY THE JOINED TABLE'S KEY, IS NOT MADE (query-builder.md § 4.1). Each sale meets at most
+// one row of it, and nothing of that row is read, so the rows are the same without it — and the statement sent has no
+// JOIN. A composer reads its author's wide query for the few fields a reader picked, and every table joined for a field
+// nobody picked was joined all the same.
+TEST_F(QueryRunFix, ALeftJoinNothingReadsByItsKeyIsNotMade) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(wxT(
+		"SELECT A.Number AS Number FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 0u) << sent;
+}
+
+// …but an ON by a field that is no key may meet many rows, and is made.
+TEST_F(QueryRunFix, ALeftJoinByAnotherColumnIsMade) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(wxT(
+		"SELECT A.Number AS Number FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON B.Number = A.Number")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// …and an INNER join filters, and is made.
+TEST_F(QueryRunFix, AnInnerJoinIsMade) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(wxT(
+		"SELECT A.Number AS Number FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON B.Ref = A.Ref")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// …and a field of it read anywhere in the statement keeps it: an output, a condition, a sort.
+TEST_F(QueryRunFix, ALeftJoinTheStatementReadsIsMade) {
+	const ibString joined = wxT(" FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref");
+	for (const ibString& text : {
+	         wxT("SELECT A.Number AS Number, B.Date AS Later") + joined,
+	         wxT("SELECT A.Number AS Number") + joined + wxT(" WHERE B.Posted = TRUE"),
+	         wxT("SELECT A.Number AS Number") + joined + wxT(" ORDER BY B.Date") }) {
+		long rows = 0;
+		const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(text); });
+		EXPECT_EQ(rows, 3) << text;
+		EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << text << "\n" << sent;
+	}
+}
+
+// …and so does another join whose ON reads it: B carries C here.
+TEST_F(QueryRunFix, ALeftJoinAnotherJoinReadsIsMade) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(wxT(
+		"SELECT A.Number AS Number, C.Date AS Later FROM Document.Sale AS A "
+		"LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref LEFT JOIN Document.Sale AS C ON C.Ref = B.Ref")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 2u) << sent;
+}
+
+// A twin is minted as a table's next reading is met, and one left out mints none: the next reading of the table still
+// reads its own columns. C here holds the sale before A's, so a C read through A's columns would show A's number.
+TEST_F(QueryRunFix, ALeftOutTwinDoesNotMoveTheNextOne) {
+	const ibSourceMetaDataScope application(cfg.get());
+	std::vector<std::map<ibString, ibValue>> read;
+	const SentToDatabase sent = MeasureSent([&] { read = UnloadedRows(wxT("SELECT A.Number AS N, C.Number AS M "
+		"FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref "
+		"LEFT JOIN Document.Sale AS C ON A.Number = C.Number + 1 ORDER BY N"), { wxT("N"), wxT("M") }); });
+	ASSERT_EQ(read.size(), 3u);
+	EXPECT_EQ(read[0].at(wxT("M")).GetType(), ibValueTypes::TYPE_NULL) << "the first sale follows none";
+	for (size_t i = 1; i < read.size(); ++i)
+		EXPECT_EQ(read[i].at(wxT("M")).GetInteger(), static_cast<int>(i));
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// ⭐ A NESTED SOURCE LOSES THE OUTPUTS ITS READER DOES NOT NAME (query-builder.md § 4.1) — and with them what only they
+// read: the sales joined for `Later`, which nobody reads here, are not joined. The rows are the inner's either way.
+namespace {
+const wxChar* const kSalesWithLater = wxT("SELECT A.Number AS Number, B.Date AS Later FROM Document.Sale AS A ")
+                                      wxT("LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref");
+}
+
+TEST_F(QueryRunFix, ANestedSourceReadsOnlyTheOutputsItsReaderNames) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(
+		ibString(wxT("SELECT T.Number AS Number FROM (")) + kSalesWithLater + wxT(") AS T")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 0u) << sent;
+}
+
+// …but one it names stays, and so does the join it reads.
+TEST_F(QueryRunFix, ANestedSourceKeepsAnOutputItsReaderNames) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(
+		ibString(wxT("SELECT T.Later AS Later FROM (")) + kSalesWithLater + wxT(") AS T")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// DISTINCT counts every output it has: one left out would make other rows alike, so all of them stay.
+TEST_F(QueryRunFix, ANestedDistinctKeepsEveryOutput) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(wxT("SELECT T.Number AS Number FROM (SELECT DISTINCT ")
+		wxT("A.Number AS Number, B.Date AS Later FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref) AS T")); });
+	EXPECT_EQ(rows, 3);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// A UNION's branches line up their outputs by place: one left out of the first would be lined up against another
+// branch's next, so every output stays.
+TEST_F(QueryRunFix, ANestedUnionKeepsEveryOutput) {
+	long rows = 0;
+	const SentToDatabase sent = MeasureSent([&] { rows = RowsOf(ibString(wxT("SELECT T.Number AS Number FROM ("))
+		+ kSalesWithLater + wxT(" UNION ALL SELECT S.Number, S.Date FROM Document.Sale AS S) AS T")); });
+	EXPECT_EQ(rows, 6);
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// An output written with no AS is named by its place (`col1`), and keeps that name when an output before it goes.
+TEST_F(QueryRunFix, AnUnnamedOutputKeepsItsNameWhenOneBeforeItGoes) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString inner = wxT("(SELECT B.Date AS Later, A.Number * 2 FROM Document.Sale AS A ")
+		wxT("LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref) AS T");
+	const auto twice = [](const std::vector<std::map<ibString, ibValue>>& read) {
+		std::vector<int> out;
+		for (const std::map<ibString, ibValue>& row : read)
+			out.push_back(row.at(wxT("Twice")).GetInteger());
+		return out;
+	};
+	// Nothing left out: this is the name it has.
+	EXPECT_EQ((std::vector<int>{ 2, 4, 6 }), twice(UnloadedRows(
+		wxT("SELECT T.Later AS L, T.col1 AS Twice FROM ") + inner + wxT(" ORDER BY Twice"), { wxT("Twice") })));
+	std::vector<std::map<ibString, ibValue>> read;
+	const SentToDatabase sent = MeasureSent([&] { read = UnloadedRows(
+		wxT("SELECT T.col1 AS Twice FROM ") + inner + wxT(" ORDER BY Twice"), { wxT("Twice") }); });
+	EXPECT_EQ((std::vector<int>{ 2, 4, 6 }), twice(read));
+	EXPECT_EQ(Mentions(sent, wxT("JOIN")), 0u) << sent;
+}
+
+// A query with TOTALS is read one level down, its levels carried down as outputs only the totals name: B.Date is
+// one, and its join stays.
+TEST_F(QueryRunFix, ATotalsLevelOverAJoinedColumnKeepsIt) {
+	const ibSourceMetaDataScope application(cfg.get());
+	SentToDatabase sent;
+	EXPECT_NO_THROW(sent = MeasureSent([&] { Executed(wxT("SELECT A.Number AS Number FROM Document.Sale AS A ")
+		wxT("LEFT JOIN Document.Sale AS B ON B.Ref = A.Ref TOTALS SUM(Number) BY B.Date")); }));
+	EXPECT_GE(Mentions(sent, wxT("JOIN")), 1u) << sent;
+}
+
+// ⭐ A READER'S CONDITION ON A NESTED QUERY IS STATED INSIDE IT (query-builder.md § 4.2), and answers as it did over the
+// finished rows: over a join; over a fold, where a condition on a figure is one on the groups; and over a LEFT join,
+// where it stays a condition after the join — in the joined table it would keep the sale that has nothing joined.
+TEST_F(QueryRunFix, AReadersConditionOnANestedQueryAnswersAsOverItsRows) {
+	EXPECT_EQ(RowsOf(wxT("SELECT T.Number AS Number FROM (SELECT A.Number AS Number, B.Date AS Later FROM Document.Sale AS A ")
+		wxT("INNER JOIN Document.Sale AS B ON B.Ref = A.Ref) AS T WHERE T.Number > 1")), 2);
+	EXPECT_EQ(RowsOf(wxT("SELECT T.Number AS Number FROM (SELECT A.Number AS Number, SUM(B.Number) AS Total FROM Document.Sale AS A ")
+		wxT("INNER JOIN Document.Sale AS B ON B.Ref = A.Ref GROUP BY A.Number) AS T WHERE T.Total > 1 AND T.Number < 3")), 1);
+	// the sale before A's is B: none for the first, 1 for the second, 2 for the third — and only the third has one above 1
+	EXPECT_EQ(RowsOf(wxT("SELECT T.Number AS Number FROM (SELECT A.Number AS Number, B.Number AS Earlier FROM Document.Sale AS A ")
+		wxT("LEFT JOIN Document.Sale AS B ON A.Number = B.Number + 1) AS T WHERE T.Earlier > 1")), 1);
+}
+
+// …WHATEVER THE CONDITION AND WHEREVER ITS FIELD COMES FROM: the same nested query with a TOP no row reaches takes no
+// condition inside, so it answers what the rows answer — and the two must be one number.
+TEST_F(QueryRunFix, EveryConditionAnswersInsideANestedQueryAsOverItsRows) {
+	const wxChar* const bodies[] = {
+		wxT("A.Number AS N, B.Number AS M FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON B.Ref = A.Ref"),
+		wxT("A.Number AS N, B.Number AS M FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Number = B.Number + 1"),
+		wxT("A.Number AS N, SUM(B.Number) AS M FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON B.Ref = A.Ref GROUP BY A.Number"),
+		wxT("A.Number AS N, A.Number + 1 AS M FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON B.Ref = A.Ref"),
+		// a constant beside a figure: over groups, and in a total, whose one row stands however few are read (2026-12-23)
+		wxT("2 AS N, SUM(A.Number) AS M FROM Document.Sale AS A GROUP BY A.Number"),
+		wxT("2 AS N, SUM(A.Number) AS M FROM Document.Sale AS A"),
+	};
+	const wxChar* const tests[] = {
+		wxT("= 2"), wxT("<> 2"), wxT("> 1"), wxT("<= 2"), wxT("IN (1, 3)"), wxT("NOT IN (1, 3)"), wxT("BETWEEN 2 AND 3"), wxT("IS NULL"),
+		wxT("IS NOT NULL"),
+	};
+	for (const wxChar* body : bodies)
+		for (const wxChar* field : { wxT("N"), wxT("M") })
+			for (const wxChar* test : tests) {
+				const auto rows = [&](const wxChar* top) {
+					return RowsOf(ibString(wxT("SELECT T.N AS N FROM (SELECT ")) + top + body + wxT(") AS T WHERE T.") + field + wxT(" ") + test);
+				};
+				EXPECT_EQ(rows(wxT("")), rows(wxT("TOP 1000 "))) << body << wxT(" | ") << field << wxT(" ") << test;
+				const auto joined = [&](const wxChar* top, const wxChar* kind, const wxChar* over) {
+					return RowsOf(ibString(wxT("SELECT G.Number AS X FROM Document.Sale AS G ")) + kind + wxT(" JOIN (SELECT ") + top + body
+						+ wxT(") AS T ON T.N = G.Number WHERE ") + over + wxT(" ") + test);
+				};
+				for (const wxChar* kind : { wxT("INNER"), wxT("LEFT"), wxT("RIGHT") })
+					for (const wxChar* over : { wxT("G.Number"), wxT("T.M") })
+						EXPECT_EQ(joined(wxT(""), kind, over), joined(wxT("TOP 1000 "), kind, over))
+							<< kind << wxT(" | ") << body << wxT(" | ") << over << wxT(" ") << test;
+			}
 }

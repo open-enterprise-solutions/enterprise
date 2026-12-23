@@ -11,6 +11,7 @@
 #include "backend/session/session.h"
 #include "backend/srcDataObject.h"                                    // ibSourceDataObject::ibSourceExplorer — a target's fields
 #include "backend/metaCollection/partial/reference/reference.h"     // ibValueReferenceDataObject — reference-as-source
+#include "backend/query/queryConstructorModel.h"                      // ibQueryParameterTypesOfText — a parameter's type by its place
 #include "backend/query/columnLayout.h"                              // ibIsComparableType — a whole-value blob has nothing to compare
 #include "backend/tabularModel.h"                                    // ibValueModel — its columns, the flat field source
 #include "backend/system/value/valueDynamicList.h"                   // ibValueDynamicList — its fields are its source explorer
@@ -93,6 +94,18 @@ void ibWriteSettingsClasses(ibDataNode& classes, const std::vector<ibTypeDescrip
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Name, ctor->GetClassName());
 			entry.SetValue(ibProtocol::ibSchema::ibProperties::Picture, ibBackendPicture::SendPicture(clsid));
 		}
+	}
+}
+
+void ibWriteSettingsParameterTypes(ibDataNode& into, const ibString& text, std::vector<ibTypeDescription>& types, const ibMetaData* metaData)
+{
+	for (const auto& [name, type] : ibQueryParameterTypesOfText(text, metaData)) {
+		ibDataNode& row = into.AddChild(0, 0);
+		row.SetValue(ibProtocol::ibView::ibComposer::Name, name);
+		ibDataValue written;
+		ibTypeDescriptionMemory::WriteNode(written, type);
+		row.SetProperty(ibProtocol::ibView::ibComposer::Type, written);
+		types.push_back(type);
 	}
 }
 

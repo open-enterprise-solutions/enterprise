@@ -586,19 +586,24 @@ public:
 				wxString current = written;
 				current.Replace(wxT("\""), wxEmptyString);
 				current.Trim(true).Trim(false);
-				// ⚠ …AND WHAT IS NOT ONE OF THE WORDS STAYS WHAT IT WAS. A call may pass the periodicity
-				// as a parameter — `Turnovers(&From, &To, &Periodicity)` — and a list of the source's
-				// words has no entry for it: the box fell back to "not set", and OK wrote the argument
-				// out of the query. It is offered as an entry of its own, chosen, and written back as is.
-				if (!current.IsEmpty() && words.Index(current, /*bCase*/ false) == wxNOT_FOUND)
-					words.Add(written);
-
-				row.m_choice = new ibChoice(this, wxID_ANY, wxDefaultPosition,
-					wxSize(FromDIP(360), -1), words);
+				// ⭐ …OR A PARAMETER, WRITTEN BY HAND (Max, 2026-12-22): it is named as the author names it, so the list
+				// cannot offer it. An empty box takes any text — `&ByWhat` — and a word picked from the list stands as
+				// it is, not to be edited into something the source does not know; the empty entry frees the box again.
+				const int word = current.IsEmpty() ? wxNOT_FOUND : words.Index(current, /*bCase*/ false);
+				row.m_choice = new ibComboBox(this, wxID_ANY, word == wxNOT_FOUND ? wxString(written) : words[word],
+					wxDefaultPosition, wxSize(FromDIP(360), -1), words);
 				row.m_choice->Enable(!m_readOnly);
-				if (current.IsEmpty() || (!row.m_choice->SetStringSelection(current)
-				                          && !row.m_choice->SetStringSelection(written)))
-					row.m_choice->SetSelection(0);
+				if (word != wxNOT_FOUND)
+					row.m_choice->SetSelection(word);
+				const auto picked = [choice = row.m_choice] {
+					if (ibTextCtrl* const text = choice->GetTextCtrl())
+						text->SetEditable(choice->GetSelection() <= 0);
+				};
+				picked();
+				row.m_choice->Bind(wxEVT_COMBOBOX, [picked](wxCommandEvent& event) {
+					event.Skip();
+					picked();
+				});
 				rows->Add(row.m_choice, 1, wxEXPAND);
 			}
 			else {
@@ -711,19 +716,18 @@ private:
 	struct Row
 	{
 		ibStyledTextCtrl* m_code   = nullptr;
-		ibChoice*         m_choice = nullptr;   // a closed set of values (the source declared one)
+		ibComboBox*       m_choice = nullptr;   // a word of a closed set (the source declared one), or a parameter
 
 		wxString Text() const {
 			if (m_choice != nullptr) {
-				// ENTRY 0 IS "not set" — the argument is left out and the source uses its default.
+				// EMPTY IS "not set" — the argument is left out and the source uses its default.
 				//
 				// ⚠ AND THE WORD GOES IN BARE, not quoted. `Turnovers(, , Hour, )` is how this call
 				// reads everywhere; a quoted `"Hour"` is a string, and the query text usually lives
 				// inside a script string literal, where every quote doubles — so it reached the
 				// module as `""Hour""`. A member of a closed set is a NAME, and names are written
 				// without quotes.
-				const int picked = m_choice->GetSelection();
-				return picked <= 0 ? wxString() : m_choice->GetString(picked);
+				return m_choice->GetValue();
 			}
 			return m_code != nullptr ? m_code->GetText() : wxString();
 		}

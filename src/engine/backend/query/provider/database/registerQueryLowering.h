@@ -9,6 +9,7 @@
 
 #include "backend/databaseLayer/databaseQueryBuilder.h"
 #include "backend/metaCollection/attribute/metaAttributeObject.h"
+#include "backend/query/registerEnum.h"               // the types a periodicity and a fill method are given by
 #include "backend/query/provider/database/dbTableProvider.h"          // ibDbTableProvider::SetValueAttribute — the DB write decomposition
 #include "backend/query/columnLayout.h"                               // the column-layout tier: ColumnFieldNames / ColumnFieldList / etc.
 #include "backend/query/provider/database/columnCodec.h"              // ibColumnCodec::WriteValue — a recorder / an attribute bound as the codec spreads it
@@ -108,20 +109,20 @@ inline ibString ibRegisterUnitWord(ibTotalsPeriod unit) { return ibPeriodUnitWor
 
 // ⭐⭐ WHAT THE READING WAS ASKED TO FOLD BY — the WORD's MEANING, decided once.
 //
-// A periodicity arrives as a word (`Month`, `Period`, `Recorder`, left out). Five different answers
+// A periodicity arrives as a word (`Month`, `Period`, `Recorder`, left out). Several different answers
 // live in that one argument, and they were being carried as a PAIR — `(ibTotalsPeriod unit, bool
 // unitGiven)`. Two values hold two answers, so the moment there was a third the code had to pick
-// which two to keep: `Period` and "left out" were both read as `unitGiven == false`, even though the
-// parameter's own description says they are different questions ("the interval whole, one row per
-// key" against "a row PER PERIOD"). Nothing was broken by a mistake — the shape had no room.
+// which two to keep. So the answer is a TYPE, and the reading asks it what it means rather than
+// reconstructing the meaning from a flag. This classifies the word, it does not replace it.
 //
-// So the answer is a TYPE, and the reading asks it what it means rather than reconstructing the
-// meaning from a flag. The word itself stays a word ([[the periodicity is not a registered
-// enumeration]]): this classifies it, it does not replace it.
+// ⭐ `Period` IS THE PERIOD ASKED FOR, WHOLE — what an argument left out says (Max, 2026-12-23). It was a row per the
+// register's own period, and what that came to depended on how the register keeps its totals: over one kept by days it
+// was `Day` under a second name, and whoever picked "the period" for one figure got 248 rows. The register's own period
+// is still read where `Auto` meets the field as it stands (`T.Period`, g_autoOwnPeriod), and nobody picks it.
 enum class ibRegGranularity {
-	Whole,      // nothing asked for — one row per key over the whole interval, no period column
+	Whole,      // nothing asked for, or `Period` — one row per key over the whole interval, no period column
 	Auto,       // asked for explicitly and left UNDECIDED — every projection stays on offer
-	Period,     // a row per the register's OWN period, exactly as stored
+	Period,     // a row per the register's OWN period, exactly as stored — Auto's answer to T.Period
 	Calendar,   // a row per calendar unit — the unit is in m_unit
 	Recorder,   // a row per DOCUMENT — read from the movements, not from a rolled-up total
 	Record      // a row per movement LINE — likewise
@@ -154,9 +155,10 @@ struct ibRegFold {
 // `stringUtils::IsSameAs`, the same one the bytecode resolver and the value system compare
 // names by. A second spelling of "the same word" is how two parts of a program start disagreeing
 // about what a name is. A number is accepted as the unit's ordinal (the composer's own form).
-inline ibRegFold ibReadRegisterFold(const ibValue& given)
+inline ibRegFold ibReadRegisterFold(const ibValue& value)
 {
 	ibRegFold fold;
+	const ibValue given = ibTurnoverWord(value);
 
 	if (given.GetType() == TYPE_NUMBER) {
 		const long n = given.GetInteger();
@@ -174,7 +176,8 @@ inline ibRegFold ibReadRegisterFold(const ibValue& given)
 	if (word.IsEmpty())
 		return fold;
 	if (stringUtils::IsSameAs(word, ibT("Auto")))     { fold.m_kind = ibRegGranularity::Auto;     return fold; }
-	if (stringUtils::IsSameAs(word, ibT("Period")))   { fold.m_kind = ibRegGranularity::Period;   return fold; }
+	if (stringUtils::IsSameAs(word, ibT("Period")))   return fold;   // the period asked for, whole
+	if (stringUtils::IsSameAs(word, g_autoOwnPeriod)) { fold.m_kind = ibRegGranularity::Period;   return fold; }
 	if (stringUtils::IsSameAs(word, ibT("Recorder"))) { fold.m_kind = ibRegGranularity::Recorder; return fold; }
 	if (stringUtils::IsSameAs(word, ibT("Record")))   { fold.m_kind = ibRegGranularity::Record;   return fold; }
 
@@ -1225,8 +1228,8 @@ inline void ibRegRefuseConditionColumn(const std::shared_ptr<const ibBackendQuer
 // ⭐⭐ A READING'S CONDITION, FOUND AGAIN ON THE SURFACE IT READS.
 //
 // A condition written into a virtual table's parameters is a SELECTION made before anything is folded — the
-// table arrives already narrowed, which is the whole point of writing it there rather than into the WHERE
-// around the table (Max, 2026-09-17). So the whole tree the author wrote goes down into the read: NOT, OR, IN,
+// table arrives already narrowed (Max, 2026-09-17) — and a WHERE term over its dimensions is handed here too, by the
+// lowering (ResolveSource, query-builder.md § 4.2). So the whole tree the author wrote goes down into the read: NOT, OR, IN,
 // IS NULL, REFS, and a walk through a reference, which stays a walk and becomes a correlated EXISTS — a filter
 // never multiplies a row it keeps.
 //
@@ -1436,8 +1439,8 @@ inline void ibAppendRegisterConditionParameter(std::vector<ibQuerySourceParamete
 	                          "selects the rows BEFORE they are folded, and the table arrives already "
 	                          "narrowed. Written as a predicate (Warehouse = &Warehouse), and any predicate "
 	                          "is taken: NOT, OR, IN, a walk through a reference (Warehouse.Code = \"01\"). "
-	                          "Put a table's filters HERE rather than into the WHERE around it - there the "
-	                          "whole register is read and folded first.");
+	                          "A WHERE over the table's dimensions is read inside it too; under a LEFT join the "
+	                          "two differ: here every row of the other side stays.");
 	condition.m_condition        = true;
 	condition.m_consumedBySource = true;
 	out.push_back(condition);
@@ -1446,12 +1449,9 @@ inline void ibAppendRegisterConditionParameter(std::vector<ibQuerySourceParamete
 // ⭐ AT WHAT GRANULARITY IS THIS INTERVAL READ — the same question for every register that folds one,
 // so the same list of answers.
 //
-// ⚠ A WORD, NOT A REGISTERED TYPE, and that was tried and dropped on purpose (2026-08-11). Turning it
-// into an enumeration looked right by the usual rule ("a closed set is a type") and is wrong here for
-// a reason the rule does not cover: the value is written in the query TEXT as a keyword
-// (`…Turnovers(&From, &To, Month)`). A registered type would add a SECOND spelling of the same thing —
-// `RegisterPeriodicity.Month` beside `Month` — plus a clsid that is permanent the moment any data
-// carries it.
+// ⭐ A WORD IN THE TEXT, A VALUE OF AN ENUMERATION IN A PARAMETER (Max, 2026-12-22; from 2026-08-11 it was a word alone).
+// The text says it as a keyword (`…Turnovers(&From, &To, Month)`); whoever runs the query gives it by a parameter of the
+// type TurnoverPeriodicity, picked from a list, and nothing of another type is taken.
 //
 // ⚠ AND THE LIST IS NOT SHORTENED WHERE THE ENGINE CANNOT COMPUTE A UNIT. Hiding units makes the
 // window quietly disagree with what the TABLE is; where the computation is missing the engine says so
@@ -1460,10 +1460,12 @@ inline void ibAppendRegisterPeriodicityParameter(std::vector<ibQuerySourceParame
 {
 	ibQuerySourceParameter periodicity;
 	periodicity.m_name    = ibT("Periodicity");
+	periodicity.m_type    = ibTypeDescription(g_enumTurnoverPeriodicityCLSID);
 	periodicity.m_description    = _("How finely this READING is cut, which decides what a row is and "
-	                          "therefore which columns it has: none of them read whole, the period "
-	                          "with a period, the recorder with both, a record with the line number "
-	                          "too. Not the register's stored Periodicity property, which is the "
+	                          "therefore which columns it has: left out or Period - the interval read "
+	                          "whole, no period; a unit (Day, Month) - with the period; the recorder - "
+	                          "with both; a record - with the line number too; Auto - by the fields of "
+	                          "the period that are read. Not the register's stored Periodicity property, which is the "
 	                          "grain the totals are KEPT at and takes different words.");
 	periodicity.m_choices = { ibT("Period"), ibT("Record"), ibT("Recorder"), ibT("Auto") };
 	for (const std::pair<ibTotalsPeriod, ibString>& unit : ibRegisterUnits())

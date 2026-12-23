@@ -10,6 +10,7 @@
 // Measured by the query measurement the profiler is made of (backend/query/queryProfiler.h) — the instrument a person
 // reads in the studio, not a second one.
 
+#include <algorithm>
 #include <cstdint>
 #include <ostream>
 #include <utility>
@@ -47,6 +48,25 @@ SentToDatabase MeasureSent(Run&& run)
 		add(sums.m_statements);
 	}
 	return sent;
+}
+
+// The most times `word` stands in one of the texts sent, case aside — `JOIN` in a statement is a table joined there.
+// The most in ONE text rather than the sum, so a second statement over the same sources (a count, a next page) does
+// not double the number.
+inline size_t Mentions(const SentToDatabase& sent, const ibString& word)
+{
+	const ibString sought = word.Upper();
+	size_t most = 0;
+	if (sought.IsEmpty())
+		return most;
+	for (const ibString& text : sent.m_texts) {
+		const ibString said = text.Upper();
+		size_t times = 0;
+		for (size_t at = said.find(sought); at != ibString::npos; at = said.find(sought, at + sought.length()))
+			++times;
+		most = std::max(most, times);
+	}
+	return most;
 }
 
 // …and said in a failed assertion: the counts, then the texts.

@@ -3,7 +3,7 @@
 #include "core/description/compositionDescription.h"
 #include "backend/spreadsheetModel.h"                    // the model's composer — the setting in force, and the one set
 #include "backend/system/value/valueDataComposition.h"   // the composition the model is: what it arranges, its application
-#include "backend/query/queryConstructorModel.h"         // ibQueryFieldsOfText — the fields its query offers
+#include "backend/query/queryConstructorModel.h"         // ibQueryFieldsOfText — the fields its query offers; ibQueryParameterTypesOfText
 #include "core/serialize/dataBuilder.h"
 
 #include "frmserver/win/dlgs/settings/settingsRequest.h"   // ibRequestSettings — the window, asked until it answers
@@ -14,8 +14,14 @@ namespace {
 
 // THE WINDOW'S QUESTION — the composition it arranges, and the fields its query offers: the desktop's panel reads them of
 // the text and the application (ibQueryFieldsOfText), and the application is here. Each reads as its source calls it.
-ibDataNode SettingsRequest(const ibCompositionDescription& composition, const ibMetaData* metaData)
+// THE COMPOSITION IS A COPY FOR THE WINDOW: a parameter goes with the type it is of now (ibParameterTypeOf), which the
+// composition itself does not keep — a reader fills in values and declares nothing.
+ibDataNode SettingsRequest(ibCompositionDescription composition, const ibMetaData* metaData)
 {
+	const std::map<ibString, ibTypeDescription> places = ibQueryParameterTypesOfText(composition.m_query, metaData);
+	for (ibParameterDescription& parameter : composition.m_parameters)
+		parameter.m_type = ibParameterTypeOf(parameter, places);
+
 	ibDataNode request;
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::ComposerSettings));
 	ibCompositionDescriptionMemory::WriteNode(request.Child(ibProtocol::ibRequest::ibComposerSettings::Composition), composition);

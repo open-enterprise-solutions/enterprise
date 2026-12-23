@@ -227,6 +227,8 @@ std::vector<ibQueryConstructorField> ibQueryConstructorModel::GetTableFields(con
 			args.push_back(word);
 			continue;
 		}
+		// …and one given by a parameter is decided when the query runs, the empty choice among them: nothing it may add is
+		// offered (Max, 2026-12-22: "we do not know beforehand what will be picked").
 		args.push_back(ibValue());
 	}
 
@@ -283,7 +285,7 @@ std::vector<ibAppMetaId> ibQueryConstructorModel::ConvertToMetaIds(const std::ve
 // ------------------------------------------------------------------------------------------------
 
 #include "core/query/queryParser.h"                 // ibQueryParser — the text is parsed here and nowhere else
-#include "queryLowering.h"               // PlacePackageLinks — where a linked selection stands, asked ONCE
+#include "core/query/queryRewrite.h"                // PlacePackageLinks — where a linked selection stands; ibQueryMentionsAggregate
 
 std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text,
 	const ibMetaData* metaData, ibString* error)
@@ -321,13 +323,13 @@ std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text,
 				if (statement.m_select && !statement.m_select->m_ontoName.IsEmpty())
 					declared.push_back(statement.m_select->m_ontoName);
 
-			const ibQueryLowering::ibQueryFromTree tree =
-				ibQueryLowering::PlacePackageLinks(package.m_links, declared);
+			const ibQueryRewrite::ibQueryFromTree tree =
+				ibQueryRewrite::PlacePackageLinks(package.m_links, declared);
 
 			std::vector<ibString> placed;
 			if (!tree.m_head.IsEmpty()) {
 				placed.push_back(tree.m_head);
-				for (const ibQueryLowering::ibQueryJoinStep& step : tree.m_steps)
+				for (const ibQueryRewrite::ibQueryJoinStep& step : tree.m_steps)
 					placed.push_back(step.m_name);
 			}
 
@@ -370,6 +372,12 @@ std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text,
 	return fields;
 }
 
+std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString& text, const ibMetaData* metaData)
+{
+	const ibQueryConstructorModel model(metaData);
+	return ibQueryParameterTypesOfText(text, [&model](const ibQuerySource& source) { return model.GetSourceParameters(source); });
+}
+
 std::vector<ibQueryConstructorField> ibQueryFieldsOfColumns(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns,
 	const ibMetaData* metaData)
 {
@@ -381,7 +389,6 @@ std::vector<ibQueryConstructorField> ibQueryFieldsOfColumns(const std::vector<st
 // ------------------------------------------------------------------------------------------------
 
 #include "core/query/queryRender.h"                 // ibRenderQuery / ibQueryColumnFromPath — the query, written out
-#include "core/query/queryRewrite.h"                // ibQueryMentionsAggregate — a projection that folds the rows
 
 ibString ibQueryTextOfSource(const ibQueryableSourceDescriptor* source, const ibString& text)
 {

@@ -80,6 +80,8 @@ enterprise/
 │       ├── session-parameters.md # values that exist once per session — metatype, module, write window
 │       ├── shared-attributes.md  # one declaration, many objects — composition, the copy, propagation
 │       ├── query-constructor.md  # the shell over the AST: nine tabs, package, temp tables, ALLOWED (BUILT)
+│       ├── query-builder.md      # reading only what is read; the reader's filter followed to its table (built; the `{…}` places dropped)
+│       ├── query-builder-plan.md # PLAN — its piece 1: unread outputs and unread LEFT JOINs left out (built, accepted 12-22)
 │       ├── scheduled-jobs.md     # the metadata over it: two metatypes, one verb (BUILT)
 │       ├── plugins.md            # plugin ABI 2 — capability boundary (diagnostics / script / metadata)
 │       ├── script-language.md    # THE LANGUAGE REFERENCE — dialects, keywords, LINQ, global API

@@ -714,6 +714,52 @@ TEST_F(AcceptanceCatalogs, AHeadingOfATreeOverAReferenceOpensOntoWhatTheFoldHung
 	}
 }
 
+// ⭐ A LIST OVER A QUERY OF ITS OWN IS READ BY PAGES UNDER ITS AUTHOR'S FILTER, each row once (2026-12-23). The query joins,
+// so under a filter it stands one level down with no key of its own: read on from its last row, every page came back the
+// first one; and the filter itself was not stated when the list was made of its description.
+TEST_F(AcceptanceCatalogs, AListOverAQueryIsReadByPagesUnderItsFilter)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	size_t inFolders = 0;
+	for (const auto& node : fixture["goods"]["nodes"])
+		inFolders += AsWx(node["parent"]).IsEmpty() ? 0 : 1;
+	ASSERT_GT(inFolders, 2u) << "more than a page";
+
+	ibCompositionDescription description;
+	description.m_arbitraryQuery = true;
+	description.SetQuery(wxT("SELECT G.Code AS Item, P.Code AS Folder FROM Catalog.Goods AS G LEFT JOIN Catalog.Goods AS P ON P.Ref = G.Parent"));
+	ibFilterNodeDescription named;
+	named.m_left.m_path = wxT("Folder");
+	named.m_comparison  = ibComparisonKind_NotEqual;
+	named.m_right.m_value = ibStoreValue(ibValue(ibString()));
+	description.m_variants.resize(1);
+	description.m_variants.front().m_settings.m_filter.m_nodes.push_back(named);
+
+	ibValueDynamicList list(goods->GetQueryable());
+	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
+	list.SetCompositionDesc(description);
+
+	std::vector<ibValue> reached;
+	ibDataViewItem last;
+	for (int page = 0; page < 50; ++page) {
+		ibDataViewItemArray rows;
+		list.RunComposerPage(s_constIgnoreParent, last, 2, last.IsOk() ? ibFetchDirection::Forward : ibFetchDirection::Reset, rows);
+		if (rows.empty())
+			break;
+		for (const ibDataViewItem& item : rows) {
+			const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+			ASSERT_NE(node, nullptr);
+			ASSERT_FALSE(node->GetRowKey().empty());
+			const ibValue& key = node->GetRowKey().front();
+			EXPECT_TRUE(std::none_of(reached.begin(), reached.end(), [&key](const ibValue& had) { return had.CompareValueEQ(key); })) << "a row twice";
+			reached.push_back(key);
+			last = item;
+		}
+	}
+	EXPECT_EQ(reached.size(), inFolders);
+}
+
 // EVERY LIST IS ITS OWN. A form's key falls back to its source's identity; a list keyed by its catalog's table made a
 // choice opened over an open list come up as the list (Max, 2026-12-09). A list, a choice or not, is a window of its own
 // and never the table; what it reads is still the catalog, which its settings are kept by (SettingsObjectKey).

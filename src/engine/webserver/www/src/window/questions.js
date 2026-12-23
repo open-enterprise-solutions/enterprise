@@ -632,7 +632,17 @@ export class Questions {
 				this.respond(request, {});
 			popup.remove();
 		});
-		document.body.append(popup);
+		// Its own Escape: the dialog under it hears the key first and, waiting for this very answer, only swallows it.
+		popup.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
+			if (event.key !== 'Escape')
+				return;
+			event.preventDefault();
+			event.stopPropagation();
+			popup.hidePopover();
+		});
+		// Over a dialog it stands IN the dialog, the last opened: all that is outside a modal one is inert - the list a
+		// settings window asked for was drawn over it and took no click (2026-12-23).
+		([...document.querySelectorAll('wa-dialog[open]')].at(-1) ?? document.body).append(popup);
 		this.shown = popup;
 		return { popup, pick };
 	}

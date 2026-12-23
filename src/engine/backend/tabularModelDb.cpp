@@ -359,14 +359,21 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	//
 	// ⚠ A REFERENCE COLUMN IS SUCH A SORT TOO, though it is found by name: the engine sorts it by its kind's
 	// order (ResolveReferenceSortColumn) — through a join to the target, or by the row's own fields that the
-	// node does not carry — so a keyset over its value would page in another order than the rows come.
+	// node does not carry — so a keyset over its value would page in another order than the rows come. A list's own query
+	// may name it as no field of the table is (`G.Ref AS Item`): then the list's column says what it holds (2026-12-23).
 	bool dotWalkSort = false;
 	if (!groupLevel) {
 		for (size_t i = 0; i < m_composer.SortCount(); ++i) {
 			ibString f; bool a;
 			if (!m_composer.GetSortAt(i, f, a)) continue;
-			if (GetColumnIdByName(f) == ibNOT_FOUND
-			 || q->GetProvider().ResolveReferenceSortColumn(q, q->ResolveColumnByName(f)) != nullptr) {
+			const ibModelId id = GetColumnIdByName(f);
+			const std::shared_ptr<const ibBackendQueryColumn> own = q->ResolveColumnByName(f);
+			const auto holdsReference = [&] {
+				const auto classes = GetColumnTypeById(id).GetClsidList();
+				return std::any_of(classes.begin(), classes.end(), [](const ibClassId& clsid) { return ::IsReference(clsid); });
+			};
+			if (id == ibNOT_FOUND
+			 || (own != nullptr ? q->GetProvider().ResolveReferenceSortColumn(q, own) != nullptr : holdsReference())) {
 				dotWalkSort = true;
 				break;
 			}

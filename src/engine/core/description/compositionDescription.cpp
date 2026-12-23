@@ -1391,3 +1391,78 @@ ibClassId ibCompositionNodeClsid(const ibString& name)
 
 	return ibClassId(0);
 }
+
+ibTypeDescription ibParameterTypeOf(const ibParameterDescription& parameter, const std::map<ibString, ibTypeDescription>& places)
+{
+	for (const auto& [name, type] : places)
+		if (type.IsOk() && parameter.m_name.IsSameAs(name, false)
+		    && (!parameter.m_type.IsOk() || (type.GetClsidCount() == 1 && IsEnum(type.GetByIdx(0)))))
+			return type;
+	return parameter.m_type;
+}
+
+// THE TEXT IS ONE OF THE TWO AUTHORS. `&Period` in the query means the composition has a parameter
+// called Period, whether or not anybody added it — so the list follows the text: new names appear,
+// names the text stopped mentioning disappear, and what was already FILLED IN survives an edit.
+//
+// Hand-made parameters are untouched: they were added deliberately (a shared module reads one, or
+// the text is still being written), and a re-parse is not a reason to lose them.
+// ⭐⭐ THE LIST FOLLOWS THE TEXT — WRITTEN ONCE, over any list. `&Period` in a query means the
+// composition has a parameter called Period, so the text is one of the two authors of this list and
+// re-reading it has to leave the other author's work alone.
+//
+// A FREE FUNCTION over the vector, because TWO places ask it: this value, when its query is
+// re-applied, and the settings window, over the copy of the description it is editing. It used to be
+// a method reaching for the object's own list, so the window — which edits a copy — never saw the
+// parameters the text declared, and wrote its own list back over them.
+void ibSyncParameters(std::vector<ibParameterDescription>& parameters, const std::vector<ibString>& names)
+{
+	std::vector<ibString> named;   // each once, however it is written
+	for (const ibString& name : names)
+		if (std::find_if(named.begin(), named.end(),
+				[&name](const ibString& seen) { return seen.IsSameAs(name, false); }) == named.end())
+			named.push_back(name);
+
+	// 1) Drop the AUTO ones the text no longer asks for.
+	std::erase_if(parameters,
+		[&named](const ibParameterDescription& parameter) {
+			if (!parameter.m_fromQuery)
+				return false;
+			return std::find_if(named.begin(), named.end(),
+				[&parameter](const ibString& name) { return name.IsSameAs(parameter.m_name, false); }) == named.end();
+		});
+
+	// 2) Add what is new. An existing entry — hand-made or already filled in — is left exactly as it
+	//    is: re-reading the text must not clear a value somebody chose.
+	for (const ibString& name : named) {
+		const auto found = std::find_if(parameters.begin(), parameters.end(),
+			[&name](const ibParameterDescription& parameter) { return parameter.m_name.IsSameAs(name, false); });
+		if (found != parameters.end()) {
+			found->m_fromQuery = true;   // a hand-made one the text now mentions IS an auto one
+			continue;
+		}
+		ibParameterDescription parameter;
+		parameter.m_name = name;
+		parameter.m_fromQuery = true;
+		parameters.push_back(std::move(parameter));
+	}
+}
+
+// ⭐⭐ WHICH TEXTS COUNT — the query body, and every resource expression: `COUNT(Date) * &Rate` goes into the query beside
+// everything else, so a `&Rate` there is a parameter of this composition like any other (Max, 2026-08-28: "or I add
+// parameters in the query body itself — those must land there too"; "in a resource I can add some condition too"). One
+// rule over ALL the texts rather than one per place, which is how the second place ends up behaving differently.
+void ibSyncParameters(ibCompositionDescription& composition,
+	const std::function<std::vector<ibString>(const ibString&)>& namesOf)
+{
+	std::vector<ibString> names = namesOf(composition.m_query);
+	const auto add = [&names, &namesOf](const ibString& text) {
+		const std::vector<ibString> more = namesOf(text);
+		names.insert(names.end(), more.begin(), more.end());
+	};
+	for (const ibResourceDescription& resource : composition.m_resources) {
+		add(resource.m_path);
+		add(resource.m_func);   // the function half can hold one just as well
+	}
+	ibSyncParameters(composition.m_parameters, names);
+}

@@ -615,7 +615,7 @@ void CheckIndexNamesOutputs(const ibQuerySelect& ast)
 	}
 }
 
-void CheckSelectNames(const ibQuerySelect& astAsWritten, const std::map<ibString, ibValue>& params)
+void CheckSelectNames(const ibQuerySelect& astAsTyped, const std::map<ibString, ibValue>& params)
 {
 	// ⭐ JUDGE WHAT WILL RUN, NOT WHAT WAS TYPED. The execution reorders a run of INNER joins so a
 	// link may name a table added after it (ibQueryRewrite::ReorderJoins — an OUTER join never moves,
@@ -626,6 +626,9 @@ void CheckSelectNames(const ibQuerySelect& astAsWritten, const std::map<ibString
 	// Only that one rule is applied, and the field no table holds that it spells (a reference's Presentation as the
 	// call — ibQueryRewrite::SpellPresentations). The rest of the optimizer rephrases the query, and a check must
 	// not judge a rephrasing the author cannot see.
+	const ibQuerySelectPtr every   = WithEveryColumn(astAsTyped);   // a periodicity a parameter gives may be any
+	const ibQuerySelectPtr decided = WithAutoDecided(every ? *every : astAsTyped);   // what Auto is, by what the query reads
+	const ibQuerySelect& astAsWritten = decided ? *decided : every ? *every : astAsTyped;
 	const ibQuerySelectPtr ordered = ibQueryRewrite::SpellPresentations(astAsWritten.m_joins.size() > 1
 		? *ibQueryRewrite::ReorderJoins(astAsWritten) : astAsWritten);
 	const ibQuerySelect& ast = *ordered;
@@ -916,8 +919,9 @@ int PruneSelect(ibQuerySelect& ast, const std::map<ibString, ibValue>& params)
 	for (const ibQuerySelectPtr& branch : ast.m_unions)
 		if (branch) dropped += PruneSelect(*branch, params);
 
+	const ibQuerySelectPtr every = WithEveryColumn(ast);   // a field some periodicity gives is not gone
 	std::vector<ibSourceBinding> sources;
-	if (!BuildCheckSources(ast, params, sources, /*reportMissing=*/false))
+	if (!BuildCheckSources(every ? *every : ast, params, sources, /*reportMissing=*/false))
 		return dropped;   // unverifiable — leave it whole
 
 	auto gone = [&](bool resolves) { if (!resolves) ++dropped; return !resolves; };
@@ -1027,8 +1031,9 @@ std::vector<ibQueryAstExprPtr> ibQueryLowering::UngroupedProjections(
 	// UNVERIFIABLE IS EMPTY, not a guess — the same promise CheckNames and PruneUnresolved make. A
 	// host reading this as "the work still to do" would otherwise add group keys to a query nobody
 	// could resolve.
+	const ibQuerySelectPtr every = WithEveryColumn(ast);
 	std::vector<ibSourceBinding> sources;
-	if (!BuildCheckSources(ast, params, sources, /*reportMissing=*/false))
+	if (!BuildCheckSources(every ? *every : ast, params, sources, /*reportMissing=*/false))
 		return {};
 
 	try {

@@ -41,6 +41,11 @@ FRMSERVER_API void ibWriteSettingsReferences(ibDataNode& references, const std::
 FRMSERVER_API void ibWriteSettingsClasses(ibDataNode& classes, const std::vector<ibTypeDescription>& types,
 	const ibMetaData* metaData);
 
+// …AND THE TYPES A QUERY GIVES ITS PARAMETERS by their place in it (ibQueryParameterTypesOfText), added to `types` for the
+// classes the window names.
+FRMSERVER_API void ibWriteSettingsParameterTypes(ibDataNode& into, const ibString& text, std::vector<ibTypeDescription>& types,
+	const ibMetaData* metaData);
+
 // THE FIELDS A MODEL'S SETTING IS MADE OVER — what its settings window and the field picker offer: a dynamic list's
 // explorer (its main table's fields and what its query adds — its columns are only what the query outputs, Max,
 // 2026-10-13), any other model's columns; `references` which of their types are references.

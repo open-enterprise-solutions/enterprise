@@ -13,7 +13,7 @@
 #include "backend/moduleManager/moduleManager.h"       // the session root: shared modules + the environment
 #include "backend/session/session.h"                   // ibSession::Current / GetPUState — where the root lives
 #include "backend/system/value/valueType.h"           // ibValueTypeDescription::AdjustValue — the result decides the type
-#include "backend/query/queryConstructorModel.h"      // ibQueryConstructorModel — the fields a window offers; ibQueryTextOfSource — the seed
+#include "backend/query/queryConstructorModel.h"      // ibQueryConstructorModel — the fields a window offers; ibQueryTextOfSource — the seed; ibQueryParameterTypesOfText
 #include "backend/backend_exception.h"               // the engine's verdict on a query that will not resolve
 #include "backend/srcDataObject.h"                   // ibSourceExplorer
 #include "backend/metaCollection/metaGroups.h"       // ibMetaTypeCaption — the caption names the source's kind
@@ -400,82 +400,9 @@ void ibValueDataComposition::EnsureVariant()
 //  Parameters — what the query asks for, and who fills it in
 // ===========================================================================
 
-// THE TEXT IS ONE OF THE TWO AUTHORS. `&Period` in the query means the composition has a parameter
-// called Period, whether or not anybody added it — so the list follows the text: new names appear,
-// names the text stopped mentioning disappear, and what was already FILLED IN survives an edit.
-//
-// Hand-made parameters are untouched: they were added deliberately (a shared module reads one, or
-// the text is still being written), and a re-parse is not a reason to lose them.
-// ⭐⭐ THE LIST FOLLOWS THE TEXT — WRITTEN ONCE, over any list. `&Period` in a query means the
-// composition has a parameter called Period, so the text is one of the two authors of this list and
-// re-reading it has to leave the other author's work alone.
-//
-// A FREE FUNCTION over the vector, because TWO places ask it: this value, when its query is
-// re-applied, and the settings window, over the copy of the description it is editing. It used to be
-// a method reaching for the object's own list, so the window — which edits a copy — never saw the
-// parameters the text declared, and wrote its own list back over them.
-void ibSyncParametersWithQuery(std::vector<ibParameterDescription>& parameters, const ibString& queryText)
-{
-	ibSyncParametersWithTexts(parameters, { queryText });
-}
-
-// ⭐⭐ …AND THE QUERY IS NOT THE ONLY TEXT THE COMPOSITION WRITES. A resource is an EXPRESSION —
-// `COUNT(Date) * &Rate` — and it goes into the query beside everything else, so a `&Rate` there
-// declares a parameter exactly as one in the body does (Max, 2026-08-28: "or I add parameters in the
-// query body itself — those must land there too"). One rule over ALL the texts rather than one rule
-// per place, which is how the second place ends up behaving differently from the first.
-void ibSyncParametersWithTexts(std::vector<ibParameterDescription>& parameters,
-	const std::vector<ibString>& texts)
-{
-	std::vector<ibString> named;
-	for (const ibString& text : texts)
-		for (const ibString& name : ibQueryLexer::ParamNames(text))
-			if (std::find_if(named.begin(), named.end(),
-					[&name](const ibString& seen) { return seen.IsSameAs(name, false); }) == named.end())
-				named.push_back(name);
-
-	// 1) Drop the AUTO ones the text no longer asks for.
-	std::erase_if(parameters,
-		[&named](const ibParameterDescription& parameter) {
-			if (!parameter.m_fromQuery)
-				return false;
-			return std::find_if(named.begin(), named.end(),
-				[&parameter](const ibString& name) { return name.IsSameAs(parameter.m_name, false); }) == named.end();
-		});
-
-	// 2) Add what is new. An existing entry — hand-made or already filled in — is left exactly as it
-	//    is: re-reading the text must not clear a value somebody chose.
-	for (const ibString& name : named) {
-		const auto found = std::find_if(parameters.begin(), parameters.end(),
-			[&name](const ibParameterDescription& parameter) { return parameter.m_name.IsSameAs(name, false); });
-		if (found != parameters.end()) {
-			found->m_fromQuery = true;   // a hand-made one the text now mentions IS an auto one
-			continue;
-		}
-		ibParameterDescription parameter;
-		parameter.m_name = name;
-		parameter.m_fromQuery = true;
-		parameters.push_back(std::move(parameter));
-	}
-}
-
-// WHICH TEXTS COUNT — the query body, and every resource expression. A resource may carry a
-// condition of its own ("in a resource I can add some condition too" — Max, 2026-08-28), and what it
-// names with `&` is a parameter of this composition like any other.
-void ibSyncParameters(ibCompositionDescription& composition)
-{
-	std::vector<ibString> texts;
-	texts.push_back(composition.m_query);
-	for (const ibResourceDescription& resource : composition.m_resources) {
-		texts.push_back(resource.m_path);
-		texts.push_back(resource.m_func);   // the function half can hold one just as well
-	}
-	ibSyncParametersWithTexts(composition.m_parameters, texts);
-}
-
 void ibValueDataComposition::SyncParametersWithQuery()
 {
-	ibSyncParameters(GetCompositionDesc());
+	ibSyncParameters(GetCompositionDesc(), ibQueryLexer::ParamNames);
 }
 
 
@@ -531,6 +458,7 @@ void ibValueDataComposition::SyncParametersWithQuery()
 std::map<ibString, ibValue> ibValueDataComposition::EvaluatedParameterValues() const
 {
 	std::map<ibString, ibValue> values;
+	const std::map<ibString, ibTypeDescription> places = ibQueryParameterTypesOfText(GetQueryText(), GetSourceMetaData());
 
 	for (const ibCompositionParameter& parameter : Parameters()) {
 		if (parameter.m_name.IsEmpty())
@@ -566,9 +494,10 @@ std::map<ibString, ibValue> ibValueDataComposition::EvaluatedParameterValues() c
 
 		// THE TYPE COMES FROM WHAT WAS PRODUCED. An empty result leaves the parameter empty — that is
 		// an answer too, and forcing a type onto nothing would invent one.
-		// THE DECLARED TYPE WINS when there is one — that is what declaring it is FOR. With none, the
-		// result decides: a parameter has no type of its own until somebody gives it one.
-		ibTypeDescription target = parameter.m_type;
+		// THE DECLARED TYPE WINS when there is one — that is what declaring it is FOR — then its place in the query
+		// (ibParameterTypeOf). With neither, the result decides: a parameter has no type of its own until somebody gives it
+		// one.
+		ibTypeDescription target = ibParameterTypeOf(parameter, places);
 		if (target.GetClsidCount() == 0 && !produced.IsEmpty())
 			target.SetDefaultMetaType(produced.GetClassType());
 

@@ -631,6 +631,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   over the levels' fields now returns the bottom groups, and the groups above and the grand total add up from them,
   in the order the rows put them in. A sum, a count, a minimum or a maximum; an average, a distinct count or a
   `HAVING` over several levels still folds in memory.
+- **A query sends only what is read.** A nested query — the source of every composed report is one — goes to the
+  database without the outputs its reader does not name, and a catalog joined on the left by its reference for a field
+  nobody reads is not joined. The rows are the same. One wide query can serve every variant of a report: a field nobody
+  picked costs nothing. A field of a register's reading is still read whether it is picked or not, since naming it
+  decides the reading's rows.
 - **`HAVING` takes the conditions `WHERE` takes, over the groups' figures** (#873): `SUM(A) + SUM(B) <> 0`,
   `SUM(ISNULL(A, 0)) <> 0`, `SUM(A) > SUM(B)`, an `OR`, `IS NULL`, `BETWEEN`, `IN`. Only `AGG(field) <op> value` was
   taken. With no `GROUP BY` the whole result is one group; a field beside it that is neither grouped nor folded is
@@ -1992,6 +1997,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   left, and the table drew itself anew after each of them, every row on view measured again: the browser stood for a
   second and a half on every page, longer on the first. It draws once after them now — on the demo's sales list from
   1.5 s to 0.1 s a page, down and back up. A tree's folder closes the same way.
+- **A value is picked from a list in the browser's settings windows.** The list a parameter's `…` asked for - a
+  periodicity, a kind - was drawn over the window and took no click; Escape closes it alone. A value the report's author
+  set is shown there too.
+- **"For user" ticked on a parameter of a report is kept.** In the studio the tick, and an expression typed in its cell,
+  reached the report only with the next change of another kind.
 - **The browser's composer settings say a field by its title in the session's language.** The fields, a grouping and
   the selected fields showed the title as it is kept, every language at once (`en = 'Contract'; ru = …`); so did the
   condition a report's detail adds on the cell it was opened from.
@@ -2031,3 +2041,26 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `s.Employee.Company == company` the role was refused `ActualActionPeriod`, `ScheduleData` and `Base<Register>` whole.
 - **The base's sections are filled.** `EmployeeSection` and its like came back empty, and grouping by one could end in
   `Column unknown`.
+- **A report's filter is read where the rows are made.** A filter by a warehouse stood over the finished answer of the
+  report's query, so a balance was computed for every warehouse and then one was kept. It now goes down to the table the
+  field comes from: through nested queries, a union's branches and a join's condition, and into the report's temporary
+  tables and named results. A field nobody picked, and a catalog joined only for it, is not read. The answer is the same.
+- **A report composed again reads its temporary tables again.** A report whose query makes a table with `INTO` could show
+  the rows of its first run after its period was changed.
+- **A periodicity is picked from a list.** A parameter that stands for a register table's periodicity or fill method is of
+  the type `TurnoverPeriodicity` or `TurnoverFillMethod`, picked in the report's settings in the reader's language; a
+  string, or a word the table does not know, is refused where it used to be read as nothing given. An empty one is the
+  whole interval, and so is an empty bound of the period.
+- **The periodicity `Period` is the period asked for, whole** - one figure, as an empty one gives. It gave a row for each
+  period the register keeps, days for most: write `Day`, or `Auto` and take the field.
+- **`Auto` cuts a table by the period fields a report takes** - the month, the day, the document. It offered them all and
+  read the interval whole.
+- **A parameter written into a report's query appears on its Parameters page**, of the type its place asks for. The
+  desktop studio did not add it until the report was opened anew.
+- **A report's filter over a field of a virtual table is that table's condition.** Every item, and the stock of the one
+  warehouse picked: over a `LEFT JOIN` the filter used to drop the items without stock.
+- **A dynamic list over a query with a join is read page by page under a filter or a sort.** The page after the first
+  came back the first again, without end. Such a list also opens with the filter, the sort and the groups saved with it;
+  they applied only once it was refreshed.
+- **A temporary table made by a `UNION` knows its columns' types.** `T.Item.Code` and `T.Item IN HIERARCHY (…)` over it
+  were refused.

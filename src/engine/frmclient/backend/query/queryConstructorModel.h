@@ -12,6 +12,7 @@
 #include "queryable.h"                            // ibSourceMetaDataScope, ibPeriodUnits — the desktop's header brings them (queryableFactory.h)
 #include "frmclient/backend/compiler/value.h"     // ibValue — likewise
 
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -24,6 +25,10 @@ class ibMetaData;
 // are the question's.
 FRMCLIENT_API std::vector<ibQueryConstructorField> ibQueryFieldsOfText(const ibString& text,
 	const ibMetaData* metaData, ibString* error = nullptr);
+
+// …AND THE TYPES IT GIVES ITS PARAMETERS, by the parameter's name (the server's ibQueryParameterTypesOfText) — said with
+// the fields (ParameterTypes), and asked the same way.
+FRMCLIENT_API std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString& text, const ibMetaData* metaData);
 
 // …AND WHAT A TAB'S VIEW ALREADY SAID OF A TEXT — a composer's tab draws its query's Fields and References with the view
 // (and Error): kept here by the tab, so the panel's read of that same text asks nothing; forgotten with the tab.

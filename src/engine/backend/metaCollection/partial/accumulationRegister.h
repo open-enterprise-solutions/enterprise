@@ -1089,7 +1089,7 @@ inline std::shared_ptr<const ibBackendQueryable> ibAccumRegisterBalanceAndTurnov
 	const ibValue begin  = ibRegArg(paParams, lSizeArray, ibRegBalTurnArg::Begin);
 	const ibValue end    = ibRegArg(paParams, lSizeArray, ibRegBalTurnArg::End);
 	const ibValue period = ibRegArg(paParams, lSizeArray, ibRegBalTurnArg::Periodicity);
-	const ibValue fill   = ibRegArg(paParams, lSizeArray, ibRegBalTurnArg::FillMethod);
+	const ibValue fill   = ibTurnoverWord(ibRegArg(paParams, lSizeArray, ibRegBalTurnArg::FillMethod));
 	const ibQueryPredicatePtr filter = ibRegBothConditions(
 		ibRegFilterPredicate(m_reg, ibRegArg(paParams, lSizeArray, ibRegBalTurnArg::Filter)),
 		ibRegConsumedCondition(conditions, ibRegBalTurnArg::Filter));
@@ -1146,6 +1146,7 @@ inline void ibAccumRegisterBalanceAndTurnoverDescriptor::DescribeParameters(std:
 
 	ibQuerySourceParameter fillMethod;
 	fillMethod.m_name    = ibT("FillMethod");
+	fillMethod.m_type    = ibTypeDescription(g_enumTurnoverFillMethodCLSID);
 	fillMethod.m_description = _("Whether the opening and closing balances are reported beside the "
 	                             "movements, or the movements alone. Boundaries are what make this "
 	                             "table different from Turnovers - ask for Movements only when the "

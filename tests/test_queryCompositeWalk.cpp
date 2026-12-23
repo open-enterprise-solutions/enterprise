@@ -16,6 +16,7 @@
 #include <wx/init.h>
 
 #include "backend/appData.h"
+#include "backend/backend_composition.h"   // ibStoreValue / ibStoredValue — a value as a report keeps it
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/value.h"
 #include "backend/databaseLayer/connectionPool.h"
@@ -34,6 +35,10 @@
 #include "backend/metaCollection/table/metaTableObject.h"
 #include "backend/query/columnLayout.h"
 #include "backend/query/dataQueryBuilder.h"
+#include "backend/query/queryConstructorModel.h"
+#include "backend/query/queryLowering.h"
+#include "core/query/queryParser.h"
+#include "core/query/queryRender.h"
 #include "backend/query/queryable.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/session/session.h"
@@ -936,5 +941,211 @@ TEST_F(QueryCompositeWalk, AVirtualTableOnTheRightOfAJoinIsReadAsItsDerivedTable
 			wxT("LEFT JOIN AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To) AS ") + alias +
 			wxT(" ON O.Doc = ") + alias + wxT(".Doc GROUP BY O.Recorder.Number ORDER BY N");
 		EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-2") }), Column(query, wxT("N"), Interval())) << alias.ToStdString();
+	}
+}
+
+// ⭐ AN OUTPUT OVER A VIRTUAL TABLE IS NOT LEFT OUT, read or not (query-builder.md § 4.1): a register's reading is cut
+// by what is read of it (#848), so the nested query's rows are the ones its text names. Here it names the document
+// settled, which its reader does not read: a row a recorder AND a document, three, as the table read with both says —
+// left out, the document would split nothing and the invoice's two settlements would be one row.
+TEST_F(QueryCompositeWalk, ANestedTurnoversKeepsTheRowsItsTextNames)
+{
+	FillSettlements();
+	std::vector<ibString> nested = Column(
+		wxT("SELECT Nested.N AS N FROM (SELECT TOP 100 T.Recorder.Number AS N, T.Doc AS D ")
+		wxT("FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS T) AS Nested"), wxT("N"), Interval());
+	std::vector<ibString> direct = Column(
+		wxT("SELECT T.Recorder.Number AS N, T.Doc AS D FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Recorder) AS T"),
+		wxT("N"), Interval());
+	std::sort(nested.begin(), nested.end());
+	std::sort(direct.begin(), direct.end());
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("A-1"), wxT("A-2") }), direct);
+	EXPECT_EQ(direct, nested);
+}
+
+// ⭐ A WHERE OVER A REGISTER'S TABLE IS READ INSIDE THE TABLE (query-builder.md § 4.2) — before its fold, as the table's
+// own condition is — and answers as that does. Over the finished balance it stood after the GROUP BY: every
+// counterparty folded, and then one kept. A report's filter passed down into its author's query comes this way. So
+// does a test of a field the ON equates with the table's (`T.Counterparty = C.Counterparty`, a test of the contract's),
+// said in the table's words — over an inner join and a LEFT one alike — and a test of the table's own field under a
+// LEFT join, which no empty row passes.
+TEST_F(QueryCompositeWalk, AWhereOverABalanceIsReadInsideIt)
+{
+	FillSettlements();
+	const ibValue other = NewDocument(docA, ibDateTime(2026, 3, 4), wxT("A-3"));
+	Settle(other, 1, other, 3, wxT("Beta"));
+	ibString field;
+	for (const ibString& name : ColumnFieldNames(*counterparty->GetQueryColumn()))
+		if (name.EndsWith(wxT("_S")))
+			field = name;
+	ASSERT_FALSE(field.IsEmpty());
+	// Read before the fold: the comparison stands ahead of the table's GROUP BY in the statement sent.
+	const auto readBeforeTheFold = [&field](const SentToDatabase& sent) {
+		return std::any_of(sent.m_texts.begin(), sent.m_texts.end(), [&field](const ibString& text) {
+			const size_t compared = text.find(field + wxT(" = ?"));
+			const size_t folded = text.find(wxT("GROUP BY"));
+			return compared != ibString::npos && folded != ibString::npos && compared < folded;
+		});
+	};
+	std::vector<ibString> inside;
+	const SentToDatabase sentInside = MeasureSent([&] { inside = Column(
+		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements.Balance(&To, Counterparty = \"Beta\") AS T"),
+		wxT("N"), Interval()); });
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-3") }), inside);
+	EXPECT_TRUE(readBeforeTheFold(sentInside)) << "the table's own condition, the yardstick\n" << sentInside;
+
+	const ibString balance = wxT("AccumulationRegister.Settlements.Balance(&To) AS T");
+	const ibString contracts = wxT("SELECT T.Doc.Number AS N FROM Catalog.Contracts AS C ");
+	for (const ibString& text : {
+	         wxT("SELECT T.Doc.Number AS N FROM ") + balance + wxT(" WHERE T.Counterparty = \"Beta\""),
+	         contracts + wxT("INNER JOIN ") + balance + wxT(" ON T.Counterparty = C.Counterparty WHERE C.Counterparty = \"Beta\""),
+	         contracts + wxT("LEFT JOIN ") + balance + wxT(" ON T.Counterparty = C.Counterparty WHERE C.Counterparty = \"Beta\""),
+	         contracts + wxT("LEFT JOIN ") + balance + wxT(" ON T.Counterparty = C.Counterparty WHERE T.Counterparty = \"Beta\"") }) {
+		std::vector<ibString> where;
+		std::map<ibString, ibValue> given = Interval();
+		const SentToDatabase sentWhere = MeasureSent([&] { where = Column(text, wxT("N"), given); });
+		EXPECT_EQ(inside, where) << text.ToStdString();
+		EXPECT_TRUE(readBeforeTheFold(sentWhere)) << text.ToStdString() << "\n" << sentWhere;
+	}
+}
+
+// ⭐ A READER'S FILTER OVER A VIRTUAL TABLE'S FIELD IS THE TABLE'S CONDITION (query-builder.md § 4.3): followed through the
+// author's query to a table a LEFT join brings, whatever the comparison, and into nothing else — every row of the other
+// side stays. Over a table no join pads, and over a computed output, it is left for the WHERE.
+TEST_F(QueryCompositeWalk, AReadersFilterBecomesTheConditionOfTheTableItsFieldComesFrom)
+{
+	FillSettlements();
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString body = wxT("SELECT A.Doc AS Doc, B.Counterparty AS Who, B.Counterparty + \"\" AS Said, A.Counterparty AS Own ")
+		wxT("FROM AccumulationRegister.Settlements.Balance() AS A ")
+		wxT("LEFT JOIN AccumulationRegister.Settlements.Balance() AS B ON B.Doc = A.Doc");
+	const auto put = [&](const ibString& text, const wxChar* filter, ibString& answered) {
+		ibQueryPackage package = ibQueryParser().ParsePackage(text);
+		package.m_statements.back().m_select->m_filter = ibQueryParser().ParseExpression(filter);
+		const ibQueryPackage read = ibQueryLowering::NarrowPackage(package, {});
+		answered = ibRenderQueryPackage(read);
+		return read.m_statements.back().m_select->m_where == nullptr;
+	};
+	ibString text;
+	const ibString nested = wxT("SELECT Q.Doc FROM (") + body + wxT(") AS Q");
+	for (const wxChar* filter : { wxT("Q.Who = \"Beta\""), wxT("Q.Who <> \"Beta\""), wxT("NOT Q.Who IN (\"Beta\")"), wxT("Q.Who LIKE \"B%\"") }) {
+		EXPECT_TRUE(put(nested, filter, text)) << filter;
+		EXPECT_FALSE(text.Contains(wxT("WHERE"))) << text;
+		EXPECT_FALSE(text.Contains(wxT("Balance() AS B"))) << text;
+		EXPECT_TRUE(text.Contains(wxT("Balance() AS A"))) << text;
+	}
+	EXPECT_FALSE(put(nested, wxT("Q.Own = \"Beta\""), text)) << "no join pads it: the WHERE answers the same";
+	EXPECT_FALSE(put(nested, wxT("Q.Said = \"Beta\""), text)) << "computed, not a field";
+	EXPECT_FALSE(put(nested, wxT("Q.Who IS NULL"), text)) << "whether there is a row at all, only the finished rows can say";
+	EXPECT_FALSE(put(nested, wxT("Q.Who = \"Beta\" OR Q.Own = \"Beta\""), text)) << "fields of two tables";
+	EXPECT_TRUE(put(body.Left(body.Find(wxT(" FROM "))) + wxT(" INTO Made") + body.Mid(body.Find(wxT(" FROM "))) + wxT("; SELECT Made.Doc FROM Made"),
+		wxT("Made.Who = \"Beta\""), text)) << "through a temporary table";
+
+	// …and through one that is read twice: the reader that filters gets its own, the other one's rows stay whole.
+	EXPECT_TRUE(put(body.Left(body.Find(wxT(" FROM "))) + wxT(" INTO Made") + body.Mid(body.Find(wxT(" FROM ")))
+		+ wxT("; SELECT One.Doc, One.Who AS Who INTO Next FROM Made AS One")
+		+ wxT("; SELECT Next.Doc, Other.Who AS OtherWho FROM Next INNER JOIN Made AS Other ON Other.Doc = Next.Doc"), wxT("Next.Who = \"Beta\""), text)) << text;
+	EXPECT_TRUE(text.Contains(wxT("INTO Made_f1"))) << text;
+	EXPECT_TRUE(text.Contains(wxT("FROM Made_f1 AS One"))) << text;
+	EXPECT_TRUE(text.Contains(wxT("JOIN Made AS Other"))) << text;
+	EXPECT_TRUE(text.Contains(wxT("Balance() AS B"))) << "the first is made as it was\n" << text;
+	EXPECT_TRUE(text.Contains(wxT("Counterparty = \"Beta\""))) << text;
+}
+
+// ⭐ A PARAMETER'S TYPE IS ASKED OF THE QUERY AS IT STANDS (ibParameterTypeOf) and kept nowhere: moved out of the table's
+// arguments, it is no periodicity any more. The author's own type stays, except where the place takes one enumeration.
+TEST_F(QueryCompositeWalk, AParametersTypeIsItsPlacesInTheQueryAsItStands)
+{
+	ibParameterDescription by;
+	by.m_name = wxT("By");
+	const auto typeIn = [&](const wxChar* text) { return ibParameterTypeOf(by, ibQueryParameterTypesOfText(text, cfg.get())); };
+	const wxChar* const asPeriodicity = wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers(, , &By) AS T");
+	const wxChar* const asBegin       = wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers(&By) AS T");
+	const wxChar* const inTheWhere    = wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers() AS T WHERE T.Counterparty = &By");
+	EXPECT_TRUE(typeIn(asPeriodicity).ContainType(g_enumTurnoverPeriodicityCLSID));
+	EXPECT_TRUE(typeIn(asBegin).ContainType(ibValueTypes::TYPE_DATE));
+	EXPECT_FALSE(typeIn(inTheWhere).IsOk());
+	EXPECT_FALSE(by.m_type.IsOk()) << "nothing is written into the parameter";
+
+	by.m_type.AppendMetaType(ibValueTypes::TYPE_STRING);
+	EXPECT_TRUE(typeIn(inTheWhere).ContainType(ibValueTypes::TYPE_STRING));
+	EXPECT_TRUE(typeIn(asBegin).ContainType(ibValueTypes::TYPE_STRING)) << "the author's word";
+	EXPECT_TRUE(typeIn(asPeriodicity).ContainType(g_enumTurnoverPeriodicityCLSID)) << "nothing else is taken there";
+}
+
+// …AND THE CONSTRUCTOR OFFERS NOTHING OF THE PERIOD under a parameter: what will be picked is not known, nothing among it.
+TEST_F(QueryCompositeWalk, UnderAPeriodicityParameterNothingOfThePeriodIsOffered)
+{
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto offers = [&](const wxChar* periodicity, const wxChar* field) {
+		const ibQuerySelectPtr read = ibQueryParser().Parse(ibString(wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers(, , "))
+			+ periodicity + wxT(") AS T"));
+		const std::vector<ibQueryConstructorField> fields = ibQueryConstructorModel(cfg.get()).GetTableFields(read->m_from);
+		return std::any_of(fields.begin(), fields.end(), [&](const ibQueryConstructorField& f) { return f.m_name.IsSameAs(field, false); });
+	};
+	EXPECT_FALSE(offers(wxT("&By"), wxT("Period")));
+	EXPECT_FALSE(offers(wxT("&By"), wxT("Recorder")));
+	EXPECT_FALSE(offers(wxT("&By"), wxT("PeriodMonth")));
+	EXPECT_TRUE(offers(wxT("Recorder"), wxT("Recorder")));
+	EXPECT_TRUE(offers(wxT("Auto"), wxT("PeriodMonth")));
+	EXPECT_FALSE(offers(wxT(""), wxT("Period")));
+}
+
+// ⭐ Auto IS WHAT IS READ OF THE PERIOD (query-builder.md § 4.4): one query, and its reader's fields cut the table — by the
+// month, by the document, or not at all; a finer field written beside and read by nobody cuts nothing.
+TEST_F(QueryCompositeWalk, AutoIsThePeriodicityOfTheFieldsRead)
+{
+	FillSettlements();
+	const auto rows = [&](const wxChar* periodicity, const wxChar* fields) {
+		return Column(ibString(wxT("SELECT Q.A AS A FROM (SELECT T.AmountTurnover AS A")) + fields + wxT(" FROM AccumulationRegister.Settlements.Turnovers(, , ")
+			+ periodicity + wxT(") AS T) AS Q"), wxT("A")).size();
+	};
+	EXPECT_EQ(rows(wxT("Auto"), wxT(", T.PeriodMonth AS M, T.PeriodDay AS D")), rows(wxT(""), wxT(""))) << "nobody reads them";
+	const auto read = [&](const wxChar* periodicity, const wxChar* field) {
+		return Column(ibString(wxT("SELECT T.AmountTurnover AS A, ")) + field + wxT(" AS F FROM AccumulationRegister.Settlements.Turnovers(, , ")
+			+ periodicity + wxT(") AS T"), wxT("A")).size();
+	};
+	EXPECT_EQ(read(wxT("Auto"), wxT("T.PeriodMonth")), read(wxT("Month"), wxT("T.Period")));
+	EXPECT_EQ(read(wxT("Auto"), wxT("T.PeriodDay")), read(wxT("Day"), wxT("T.Period")));
+	EXPECT_EQ(read(wxT("Auto"), wxT("T.Recorder")), read(wxT("Recorder"), wxT("T.Recorder")));
+	// …everything of it is its finest, and a reader above that takes no period of it reads it whole.
+	const wxChar* const everything = wxT("(SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , Auto) AS T) AS Q");
+	EXPECT_EQ(Column(ibString(wxT("SELECT Q.AmountTurnover AS A, Q.PeriodMonth AS M FROM ")) + everything, wxT("A")).size(), read(wxT("Month"), wxT("T.Period")));
+	EXPECT_EQ(Column(ibString(wxT("SELECT Q.AmountTurnover AS A FROM ")) + everything, wxT("A")).size(), rows(wxT(""), wxT("")));
+	EXPECT_EQ(Column(wxT("SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , Auto) AS T"), wxT("AmountTurnover")).size(),
+		Column(wxT("SELECT * FROM AccumulationRegister.Settlements.Turnovers(, , Record) AS T"), wxT("AmountTurnover")).size());
+	// The word Period is the period asked for, whole, as nothing given; the field, under Auto, the register's own.
+	EXPECT_EQ(rows(wxT("Period"), wxT("")), rows(wxT(""), wxT("")));
+	EXPECT_GT(read(wxT("Auto"), wxT("T.Period")), rows(wxT(""), wxT("")));
+}
+
+// ⭐ A PERIODICITY THE READER GIVES (docs/private/query-builder.md § 4.4): described, the table has every column it may
+// have; run, a column the value given leaves out is empty and the query answers — Month has no document, nothing at all
+// has no period.
+TEST_F(QueryCompositeWalk, APeriodicityGivenByAParameterAnswersWhateverIsPicked)
+{
+	FillSettlements();
+	for (const wxChar* argument : { wxT("&By") }) {
+		const ibString text = ibString(wxT("SELECT T.Period AS P, T.Recorder AS R, T.AmountTurnover AS A FROM "))
+			+ wxT("AccumulationRegister.Settlements.Turnovers(, , ") + argument + wxT(") AS T");
+		const ibSourceMetaDataScope application(cfg.get());
+		std::vector<ibQueryLowering::ibQueryOutputColumn> described;
+		ibQueryLowering::DescribeOutput(*ibQueryParser().Parse(text), {}, described);
+		EXPECT_EQ(described.size(), 3u) << argument;
+		EXPECT_NO_THROW(ibQueryLowering::CheckNames(ibQueryParser().ParsePackage(text), {})) << argument;
+		const auto by = [](ibTurnoverPeriodicity member) { return ibValue::CreateEnumObject<ibValueEnumTurnoverPeriodicity>(member); };
+		for (const ibValue& given : { ibValue(), by(eTurnoverMonth), by(eTurnoverRecorder), by(eTurnoverAuto) }) {
+			EXPECT_FALSE(Column(text, wxT("A"), { { wxT("By"), given } }).empty()) << argument << wxT(" ") << given.GetString();
+			// …and as a report keeps it: packed into its settings and read back (2026-12-22, it refused every choice)
+			const ibValue stored = ibStoredValue(ibStoreValue(given), cfg.get());
+			EXPECT_EQ(Column(text, wxT("A"), { { wxT("By"), stored } }), Column(text, wxT("A"), { { wxT("By"), given } })) << given.GetString();
+		}
+		// …and one written with no number has no member, not the first of the list
+		ibDataNode bare;
+		bare.SetValue(kValueFieldClsid, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(g_enumTurnoverPeriodicityCLSID)));
+		EXPECT_TRUE(ibStoredValue(bare, cfg.get()).IsEmpty());
+		// …of its type alone: a string is no periodicity, nor is a word nobody declared
+		EXPECT_ANY_THROW(Column(text, wxT("A"), { { wxT("By"), ibValue(ibString(wxT("Month"))) } }));
+		EXPECT_ANY_THROW(Column(wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers(, , Mnth) AS T"), wxT("A")));
 	}
 }

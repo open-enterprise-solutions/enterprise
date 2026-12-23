@@ -46,6 +46,7 @@
 #include "backend/query/queryConstructorModel.h"   // ibQueryFieldsOfText — what the TEXT offers
 #include "backend/query/queryException.h"          // …and the judge that refuses one
 #include "backend/query/queryLowering.h"
+#include "core/query/queryLexer.h"     // ibQueryLexer::ParamNames — the parameters a text names
 #include "core/query/queryParser.h"
 #include "core/query/queryRender.h"    // ibQueryColumnFromPath — a dotted path laid out as hops, as the composer lays it
 #include "core/stringTokenizer.h"
@@ -3370,6 +3371,7 @@ public:
 
 		ibCompositionDescription composition = composer->GetTemplateDesc().GetCompositionDesc();
 		composition.m_query = text;
+		ibSyncParameters(composition, ibQueryLexer::ParamNames);   // …and its parameters are the composition's, as when a person writes it in the panel
 		composer->SetTemplateDesc(composition);
 
 		activeMetaData->Modify(true);

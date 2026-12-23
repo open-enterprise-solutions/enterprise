@@ -15,6 +15,7 @@
 #include "backend/backend_exception.h"        // ibBackendException
 #include "backend/query/queryReadState.h"  // ibQueryReadState — one build, one state of the data
 #include "core/query/queryRender.h"        // ibQueryColumnFromPath — a dotted path becomes a column, once
+#include "core/query/queryRewrite.h"       // ibQueryRewrite::PlacePackageLinks — a linked package's FROM
 #include "core/query/queryKeywords.h"         // ibQueryKeywordText — a grouping line is written in the query's own words
 #include "core/query/queryLexer.h"         // ibQueryLexer::IsIdentifier — what a NAME is, asked of the tier that defines it
 #include "backend/query/queryConstructorModel.h"   // ibQueryFieldsOfText / WalkPath — the author's fields and a path's walk, as the pickers read them
@@ -40,6 +41,7 @@ ibDataDBComposer& ibDataDBComposer::FromSource(const ibString& ns, const ibStrin
 	// self-JOIN (m_sources: [0]=FROM, [1..]=JOIN). Multi-source JOINs are built on the query BUILDER (.Join),
 	// not by repeated FromSource, so resetting here is safe.
 	m_sourceText.Clear();
+	m_rowKey.clear();
 	m_sources.clear();
 	m_directSources.clear();   // a transient registry belongs to ONE source set — reset it in lock-step
 	m_prepared.Forget();
@@ -55,6 +57,7 @@ ibDataDBComposer& ibDataDBComposer::FromSource(const std::shared_ptr<const ibBac
 
 	// FROM resets the source set — the verbatim text, the factory sources, AND the transient registry.
 	m_sourceText.Clear();
+	m_rowKey.clear();
 	m_sources.clear();
 	m_directSources.clear();
 	m_prepared.Forget();
@@ -78,11 +81,12 @@ ibDataDBComposer& ibDataDBComposer::FromSource(const std::shared_ptr<const ibBac
 	return *this;
 }
 
-ibDataDBComposer& ibDataDBComposer::FromText(const ibString& text)
+ibDataDBComposer& ibDataDBComposer::FromText(const ibString& text, const std::vector<ibString>& rowKey)
 {
 	// ⭐ WITHOUT THE ROLES IT SAYS — a field's role is the composition's word (its Fields page, RoleSaidFor),
 	// and a `ROLE` in the author's query would be a second place to say it (Max, 2026-09-29).
 	m_sourceText = ibQueryTextWithoutRoles(text);
+	m_rowKey = rowKey;
 	m_sources.clear();
 	// ⭐ AND THIS IS WHERE A RUN STARTS. Every compose calls it, so it is the honest moment to let go
 	// of what the LAST run prepared: a temp table holds ROWS, and rows read a minute ago are not an
@@ -1890,9 +1894,10 @@ void ibDataDBComposer::SplitSourceText() const
 
 		// ⭐ PLACED BY THE ENGINE'S OWN PLACER, not by a second reading of the links here. `LINK`
 		// declares relations as a set; which of them stands where in the FROM is one question with
-		// one answer, and ibQueryLowering::PlacePackageLinks is it.
-		const ibQueryLowering::ibQueryFromTree tree =
-			ibQueryLowering::PlacePackageLinks(package.m_links, declared);
+		// one answer, and ibQueryRewrite::PlacePackageLinks is it.
+		ibQueryRewrite::ibQueryFromTree tree;
+		try { tree = ibQueryRewrite::PlacePackageLinks(package.m_links, declared); }
+		catch (const ibQueryRefusal& refusal) { ibBackendQuerySyntaxException::Raise(refusal); }
 
 		// NOTHING USABLE WAS WRITTEN YET — every link is a row somebody opened and left. That is an
 		// ordinary state of the window, so it falls through to the road below and the package reads
@@ -1900,7 +1905,7 @@ void ibDataDBComposer::SplitSourceText() const
 		// `LINK` section inside brackets and fail as a syntax error nobody caused.
 		if (!tree.m_head.IsEmpty()) {
 			m_resolved.m_from = tree.m_head;
-			for (const ibQueryLowering::ibQueryJoinStep& step : tree.m_steps) {
+			for (const ibQueryRewrite::ibQueryJoinStep& step : tree.m_steps) {
 				ibString kind;
 				switch (step.m_kind) {
 				case ibQueryJoinKindAst::Left:  kind = ibQueryKeywordText(ibQueryKeyword::Left)  + ibT(" "); break;
@@ -1922,7 +1927,7 @@ void ibDataDBComposer::SplitSourceText() const
 			// honest fallback is the star — with the duplicate-name hazard then visible in the
 			// author's own text.
 			std::vector<ibString> placed{ tree.m_head };
-			for (const ibQueryLowering::ibQueryJoinStep& step : tree.m_steps)
+			for (const ibQueryRewrite::ibQueryJoinStep& step : tree.m_steps)
 				placed.push_back(step.m_name);
 
 			ibString qualified;
@@ -1995,18 +2000,56 @@ void ibDataDBComposer::SplitSourceText() const
 	m_resolved.m_from = ibT("(") + ibRenderQuery(readAsSource) + ibT(") AS ") + kAuthorQuerySource;
 }
 
-// ⭐⭐ WHAT PREPARES, RUN ONCE — see the header.
-void ibDataDBComposer::EnsureTempTables() const
+// EVERY STATEMENT BUT THE LAST IS A NAMED RESULT, or prepares one — the package is what THIS composer wrote
+// (SplitSourceText): the preamble is exactly the selections the final statement reads, and the final statement is the
+// one carrying the settings.
+static std::map<ibString, ibQuerySelectPtr> ibNamedResultsOf(const ibQueryPackage& package)
 {
-	if (m_prepared.m_ready)
-		return;
+	std::map<ibString, ibQuerySelectPtr> named;
+	for (size_t i = 0; i + 1 < package.m_statements.size(); ++i) {
+		const ibQuerySelectPtr select = package.m_statements[i].m_select;
+		if (select != nullptr && !select->m_ontoName.IsEmpty())
+			named.emplace(select->m_ontoName.Lower(), select);
+	}
+	return named;
+}
+
+// ⭐⭐ WHAT PREPARES, RUN ONCE — see the header.
+ibQuerySelectPtr ibDataDBComposer::EnsureTempTables(const ibQueryPackage& composed) const
+{
+	if (m_resolved.m_package.m_statements.empty()) {   // one query, or a source: nothing prepares
+		if (!m_prepared.m_ready) {
+			m_prepared.m_sources = m_directSources;
+			m_prepared.m_ready = true;
+		}
+		return composed.m_statements.back().m_select;
+	}
+	// The package as this read reads it; what is made before it is known by its text, the conditions put into it and all.
+	ibSourceMetaDataScope mdScope(m_metaData);
+	const ibQueryPackage package = ibQueryLowering::NarrowPackage(composed, m_params);
+	ibQueryPackage preparing = package;
+	preparing.m_statements.pop_back();
+	const ibString text = ibRenderQueryPackage(preparing);
+	std::vector<ibValue> values;
+	for (const ibString& name : ibQueryLexer::ParamNames(m_sourceText)) {
+		const auto given = std::find_if(m_params.begin(), m_params.end(),
+			[&name](const auto& param) { return param.first.IsSameAs(name, false); });
+		values.push_back(given != m_params.end() ? given->second : ibValue());
+	}
+	const ibQuerySelectPtr read = package.m_statements.back().m_select;
+	if (m_prepared.m_ready && text == m_prepared.m_text && ibValueSeqEqual()(values, m_prepared.m_values))
+		return read;
+	m_prepared.Forget();
+	m_prepared.m_text   = text;
+	m_prepared.m_values = values;
 
 	// The registry every read of this composer resolves through. Its OWN transient sources are
 	// always in it (a RAM table handed in by the host); the prepared tables join them.
 	m_prepared.m_sources = m_directSources;
 	m_prepared.m_ready = true;
+	m_prepared.m_named = ibNamedResultsOf(package);
 
-	bool prepares = false;
+	bool prepares = !m_prepared.m_named.empty();
 	for (const ibQueryAstStatement& statement : m_resolved.m_package.m_statements)
 		if (statement.IsLock()
 			|| (statement.m_select != nullptr && !statement.m_select->m_intoTemp.IsEmpty())) {
@@ -2014,34 +2057,23 @@ void ibDataDBComposer::EnsureTempTables() const
 			break;
 		}
 	if (!prepares)
-		return;   // nothing to make or hold — which is every composition that writes no INTO and no LOCK
+		return read;   // nothing to make or hold — which is every composition that writes no INTO, no ONTO and no LOCK
 
 	// The scope is opened HERE and holds a POINTER to the map, so each table is visible to the
 	// statement after it — that is the batch contract, and PreparePackage fills the map as it goes.
-	ibSourceMetaDataScope mdScope(m_metaData);
 	ibTempSourceScope     tempScope(m_prepared.m_sources);
-	ibQueryLowering::PreparePackage(m_resolved.m_package, m_params, m_prepared.m_store, m_prepared.m_sources);
+	ibQueryLowering::PreparePackage(package, m_params, m_prepared.m_store, m_prepared.m_sources);
+	return read;
 }
 
 // TEXT -> the statement that carries the settings, and the named results standing behind it.
-ibQuerySelectPtr ibDataDBComposer::ParseComposed(const ibString& text, ibQueryPackage& package,
-	std::map<ibString, ibQuerySelectPtr>& named) const
+ibQuerySelectPtr ibDataDBComposer::ParseComposed(const ibString& text, ibQueryPackage& package) const
 {
 	// The engine's door: the core parser's refusal is raised as the engine's (ibBackendQuerySyntaxException).
 	try { package = ibQueryParser().ParsePackage(text); }
 	catch (const ibQueryRefusal& refusal) { ibBackendQuerySyntaxException::Raise(refusal); }
-	named.clear();
 	if (package.m_statements.empty())
 		return nullptr;
-
-	// EVERY STATEMENT BUT THE LAST IS A NAMED RESULT — this text is what THIS composer wrote
-	// (SplitSourceText), so there is nothing else it can be: the preamble is exactly the selections
-	// the final statement reads, and the final statement is the one carrying the settings.
-	for (size_t i = 0; i + 1 < package.m_statements.size(); ++i) {
-		const ibQuerySelectPtr select = package.m_statements[i].m_select;
-		if (select != nullptr && !select->m_ontoName.IsEmpty())
-			named.emplace(select->m_ontoName.Lower(), select);
-	}
 	return package.m_statements.back().m_select;
 }
 
@@ -2072,9 +2104,12 @@ void ibDataDBComposer::EnsureAst()
 	// paging through a hundred screens renders the same text and says nothing.
 	ibJournalInfo(ibT("composer.text"), ibT("rendered:\n%s"), text);
 
-	m_rendered.m_ast = ParseComposed(text, m_rendered.m_package, m_rendered.m_named);
+	m_rendered.m_ast = ParseComposed(text, m_rendered.m_package);
 	if (m_rendered.m_ast == nullptr)
 		ibBackendException::Error(_("Composer: the rendered query failed to parse"));
+	// Rows read as they are: the author's query one level down is told which of its rows is which (FromText).
+	if (m_rendered.m_ast->m_from.m_subquery && !m_rendered.m_ast->m_hasTotals)
+		m_rendered.m_ast->m_from.m_subquery->m_rowKey = m_rowKey;
 
 	// ⭐ THE USER'S FILTER IS BUILT HERE, out of the section they set — and it REPLACES the
 	// composition's own condition rather than joining it. A setting is one thing: half of theirs
@@ -2091,16 +2126,12 @@ void ibDataDBComposer::EnsureAst()
 	std::vector<ibString> boundBefore;
 	for (const auto& [name, value] : m_params)
 		boundBefore.push_back(name);
-	const ibQueryAstExprPtr condition = BuildFilterAst(filter);
+	m_rendered.m_ast->m_filter = BuildFilterAst(GetCurrentFilterDesc());
+	AndWhere(*m_rendered.m_ast, BuildFilterAst({ ibFilterGroupKind_And, m_scopeNodes }));
 	for (const auto& [name, value] : m_params) {
 		if (std::find(boundBefore.begin(), boundBefore.end(), name) == boundBefore.end())
 			m_rendered.m_filterParams.push_back(name);
 	}
-
-	// THE TREE'S CONDITION GOES IN AS AN AST, ANDed with whatever the query text
-	// already asked for. No rendering, no re-parsing — the expression the filter
-	// built is the expression the engine lowers.
-	AndWhere(*m_rendered.m_ast, condition);
 
 	m_rendered.m_text = text;
 	m_rendered.m_filter = filter;

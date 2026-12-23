@@ -353,11 +353,27 @@
 
 		respond(params) {
 			const table = this.tab().table;
+			const asked = this.request;
 			this.request = undefined;
 			// The question a scenario asks once a place is answered (ibRequest::ibFile: the place asked first, then the
 			// file made and taken down there) — carrying the Place the answer gave.
 			if (scenario.thenRequest !== undefined && params.Response?.Place !== undefined) {
 				this.request = { ...scenario.thenRequest, Id: this.nextRequest++, Place: params.Response.Place };
+				return this.answerFrame();
+			}
+			// A value asked from a settings window (its Act Choose): the list, then the window's own question again with
+			// the item picked in it (Chosen), or without one when the list was dismissed.
+			if (scenario.quickChoice !== undefined && params.Response?.Act !== undefined) {
+				this.choosing = { request: asked, choice: params.Response.Choice };
+				this.request = { ...scenario.quickChoice, Id: this.nextRequest++ };
+				return this.answerFrame();
+			}
+			if (this.choosing !== undefined) {
+				const { request, choice } = this.choosing;
+				const picked = scenario.quickChoice.NodeChildren.find((item) => item.Id === params.Response?.Id);
+				this.choosing = undefined;
+				this.request = { ...request,
+					...(picked !== undefined ? { Chosen: { Choice: choice, Value: { ...picked.Value, Presentation: picked.Caption } } } : {}) };
 				return this.answerFrame();
 			}
 			if (params.Response?.Button === no)

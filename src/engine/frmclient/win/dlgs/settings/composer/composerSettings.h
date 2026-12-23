@@ -419,6 +419,9 @@ private:
 	// were. Half-typed text offers no fields YET and is not an error to shout about; this is what
 	// the Query tab's line shows when there IS something to say.
 	ibString m_queryFault;
+	// …AND THE TYPES ITS PLACES GIVE ITS PARAMETERS, taken with them and asked by whoever shows a parameter
+	// (ibParameterTypeOf): never written into the description.
+	std::map<ibString, ibTypeDescription> m_parameterTypes;
 	// ⭐⭐ WHOSE ROAD THIS IS — decided by the host at construction and never again: a window cannot
 	// become somebody else's halfway through. It records ONE fact — was a setting handed in — and it
 	// is asked for the things that differ between a reader and a studio: the variants pane, the

@@ -1184,6 +1184,11 @@ namespace ibProtocol {
 			// …and the types a parameter may be given (Kind Types: each a decimal class id, named in Classes) — the offer
 			// the client's type picker shows.
 			inline constexpr const char* Types       = "Types";
+			// The types the query gives its parameters by their place in it — a period, a periodicity: rows {Name — the
+			// parameter's, Type — as ibTypeDescriptionMemory writes it}; said with Fields.
+			inline constexpr const char* ParameterTypes = "ParameterTypes";
+			inline constexpr const char* Name        = "Name";
+			inline constexpr const char* Type        = "Type";
 
 			// WHAT A COMPOSER'S TAB IS ASKED — `fetch {Tab, Request: {Kind, …}}`, numbered past the form's
 			// (ibFormDesigner::ibRequest). A cell's "..." is a settings window's Act Choose said to the tab — event {Tab,

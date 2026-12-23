@@ -382,8 +382,6 @@ class ParametersEditor extends SettingsEditor {
 		this.declared = [];
 		/** @type {any} the setting the values are written into */
 		this.settings = {};
-		/** @type {Map<string, string>} how a reference chosen here reads, by the parameter — its value goes bare */
-		this.texts = new Map();
 		this.build([], false);
 	}
 
@@ -394,9 +392,11 @@ class ParametersEditor extends SettingsEditor {
 			const title = document.createElement('td');
 			title.textContent = titleFromName(name);
 			const value = document.createElement('td');
-			const own = this.own(name);
-			const type = String(declared.Type?.Types?.[0]?.TypeId ?? own?.Value?.t ?? Type.String);
-			value.append(this.valueCell(type, own?.Value ?? declared.Value, this.texts.get(name) ?? '',
+			// The reader's own where they set one, an empty one too; the author's otherwise. How it reads is said beside it
+			// (Presentation) by whoever wrote it: a reference, a member of an enumeration has no other word here.
+			const held = this.own(name)?.Value ?? declared.Value;
+			const type = String(declared.Type?.Types?.[0]?.TypeId ?? held?.t ?? Type.String);
+			value.append(this.valueCell(type, held, String(held?.Presentation ?? ''),
 				(chosen, text) => this.write(name, chosen, text), this.choose));
 			row.append(title, value);
 			return row;
@@ -426,16 +426,16 @@ class ParametersEditor extends SettingsEditor {
 	 * A value the reader set, written as a variant's is: name and value, no declaration.
 	 * @param {string} name
 	 * @param {object} value
-	 * @param {string} text how a reference reads — kept beside it for the window
+	 * @param {string} text how a reference reads — kept beside the value, as the server's store keeps it (ibStoreValue)
 	 */
 	write(name, value, text) {
-		this.texts.set(name, text);
+		const said = text === '' ? value : { ...value, Presentation: text };
 		const own = this.own(name);
 		if (own !== undefined)
-			own.Value = value;
+			own.Value = said;
 		else {
 			(this.settings.NodeChildren ??= [])
-				.push({ NodeType: 'CompositionParameter', Name: name, Expression: '', Value: value });
+				.push({ NodeType: 'CompositionParameter', Name: name, Expression: '', Value: said });
 		}
 	}
 }

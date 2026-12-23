@@ -11,7 +11,6 @@
 #include "queryLoweringInternal.h"
 
 #include "backend/lock/lockTypes.h"                // ibLockItem — the keys a table's provider is handed
-#include "backend/query/queryable.h"               // ibSourceMetaDataScope::GetFactory
 #include "backend/query/queryHierarchy.h"          // ibQueryHierarchyScope — the subtree an IN HIERARCHY names
 #include "backend/query/queryTempStore.h"          // ibQueryTempDataStore — the LOCK kept under its name
 #include "backend/query/queryableFactory.h"        // DescribeParameters — which argument of a virtual table is its condition
@@ -300,17 +299,11 @@ ibHeldTable HeldTable(const ibQuerySource& source, const std::map<ibString, ibVa
 std::vector<ibQueryAstExprPtr> ConditionArguments(const ibQuerySource& source)
 {
 	std::vector<ibQueryAstExprPtr> conditions;
-	if (source.m_args.empty() || source.m_name.size() < 2)
+	const ibQueryableSourceDescriptor* const descriptor = source.m_args.empty() ? nullptr : FindDescriptor(source);
+	if (descriptor == nullptr)
 		return conditions;
-
-	ibString name = source.m_name[1];
-	for (size_t i = 2; i < source.m_name.size(); ++i)
-		name += ibT(".") + source.m_name[i];
-	ibQueryableFactory* factory = ibSourceMetaDataScope::GetFactory();
-	ibQueryableSourceDescriptor* descriptor = factory != nullptr ? factory->FindDescriptor(source.m_name[0], name) : nullptr;
 	std::vector<ibQuerySourceParameter> declared;
-	if (descriptor != nullptr)
-		descriptor->DescribeParameters(declared);
+	descriptor->DescribeParameters(declared);
 
 	for (size_t i = 0; i < source.m_args.size() && i < declared.size(); ++i)
 		if (declared[i].m_condition && source.m_args[i])

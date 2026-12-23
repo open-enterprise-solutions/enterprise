@@ -371,6 +371,9 @@
     <ClInclude Include="metaCollection\partial\chartOfAccountsEnum.h">
       <Filter>metaCollection\partial</Filter>
     </ClInclude>
+    <ClInclude Include="query\registerEnum.h">
+      <Filter>query</Filter>
+    </ClInclude>
     <ClInclude Include="metaCollection\partial\chartOfCalculationTypesEnum.h">
       <Filter>metaCollection\partial</Filter>
     </ClInclude>
@@ -1479,6 +1482,9 @@
     </ClCompile>
     <ClCompile Include="metaCollection\partial\chartOfAccountsEnum.cpp">
       <Filter>metaCollection\partial</Filter>
+    </ClCompile>
+    <ClCompile Include="query\registerEnum.cpp">
+      <Filter>query</Filter>
     </ClCompile>
     <ClCompile Include="metaCollection\partial\chartOfCalculationTypesEnum.cpp">
       <Filter>metaCollection\partial</Filter>

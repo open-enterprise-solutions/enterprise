@@ -284,7 +284,6 @@ void ibValueDynamicList::RebuildSource()
 		// as with no query at all. Written over a document, a query used to leave the list its own outputs only,
 		// and nothing of the document to pick (Max, 2026-12-07, #791). The description keeps the author's text.
 		const ibString text = ibQueryTextOfSource(GetSourceDescriptor(), GetArbitraryQueryText());
-		m_composer.FromText(text);
 
 		// The names resolve against the SOURCE's application, the same one the composer was just handed.
 		const ibSourceMetaDataScope scope(GetSourceMetaData());
@@ -300,9 +299,23 @@ void ibValueDynamicList::RebuildSource()
 			// window asks the text the same question and shows the answer under the editor.
 			m_querySchema.clear();
 		}
+		// Which of the outputs say whose row it is — the main table's key, all of it or none: a page is read on from it.
+		std::vector<ibString> rowKey;
+		if (queryable != nullptr)
+			for (const std::shared_ptr<const ibBackendQueryColumn>& key : queryable->GetPrimaryKeyColumns()) {
+				if (key == nullptr || std::none_of(m_querySchema.begin(), m_querySchema.end(),
+						[&key](const ibQueryLowering::ibQueryOutputColumn& output) { return output.m_name.IsSameAs(key->GetName(), false); })) {
+					rowKey.clear();
+					break;
+				}
+				rowKey.push_back(key->GetName());
+			}
+		m_composer.FromText(text, rowKey);
 		m_columns = new ibValueDynamicListColumnCollection(m_querySchema);   // ibValuePtr owns
+		// …and the settings the author gave the list are stated again, as below: a list over a query opened without its
+		// filter, sort and groups until something refreshed it (2026-12-23). Another query is another set of rows too.
+		RefreshComposerSettings();
 		PruneUnresolvedSettings();   // the query decides which fields exist; the settings follow it
-		RefetchAll();   // another set of rows — another query
 		return;
 	}
 

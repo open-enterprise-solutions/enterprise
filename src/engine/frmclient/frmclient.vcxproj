@@ -471,7 +471,6 @@
     <ClInclude Include="backend\compiler\enumUnit.h" />
     <ClInclude Include="backend\system\value\valueFont.h" />
     <ClInclude Include="backend\system\value\valueSize.h" />
-    <ClInclude Include="backend\system\value\valueDataComposition.h" />
     <ClInclude Include="backend\propertyManager\property\propertySize.h" />
     <ClInclude Include="propertyManager\property\advprop\advpropSize.h" />
     <ClInclude Include="propertyManager\property\advprop\advpropEvent.h" />

@@ -6792,12 +6792,12 @@ msgid "'%s.%s' takes a date as %s"
 msgstr "'%s.%s' приймає дату в параметрі %s"
 
 #: src/engine/backend/query/provider/database/registerQueryLowering.h:1414
-msgid "A condition on the DIMENSIONS, applied inside the reading - so it selects the rows BEFORE they are folded, and the table arrives already narrowed. Written as a predicate (Warehouse = &Warehouse), and any predicate is taken: NOT, OR, IN, a walk through a reference (Warehouse.Code = \"01\"). Put a table's filters HERE rather than into the WHERE around it - there the whole register is read and folded first."
-msgstr "Умова на ВИМІРИ, що застосовується всередині читання - тому вона відбирає рядки ДО згортки, і таблиця надходить уже звуженою. Записується як предикат (Warehouse = &Warehouse), і приймається будь-який предикат: NOT, OR, IN, перехід за посиланням (Warehouse.Code = \"01\"). Відбори таблиці ставте СЮДИ, а не в зовнішній WHERE - там спочатку читається і згортається весь регістр."
+msgid "A condition on the DIMENSIONS, applied inside the reading - so it selects the rows BEFORE they are folded, and the table arrives already narrowed. Written as a predicate (Warehouse = &Warehouse), and any predicate is taken: NOT, OR, IN, a walk through a reference (Warehouse.Code = \"01\"). A WHERE over the table's dimensions is read inside it too; under a LEFT join the two differ: here every row of the other side stays."
+msgstr "Умова на ВИМІРИ, що застосовується всередині читання - тому вона відбирає рядки ДО згортки, і таблиця надходить уже звуженою. Записується як предикат (Warehouse = &Warehouse), і приймається будь-який предикат: NOT, OR, IN, перехід за посиланням (Warehouse.Code = \"01\"). WHERE за вимірами таблиці теж читається всередині неї; при LEFT JOIN вони різняться: тут усі рядки іншої сторони лишаються."
 
 #: src/engine/backend/query/provider/database/registerQueryLowering.h:1442
-msgid "How finely this READING is cut, which decides what a row is and therefore which columns it has: none of them read whole, the period with a period, the recorder with both, a record with the line number too. Not the register's stored Periodicity property, which is the grain the totals are KEPT at and takes different words."
-msgstr "Наскільки дрібно розбито це ЧИТАННЯ - від цього залежить, що таке рядок і, отже, які в нього колонки: без розбивки - читається цілком, за періодом - з періодом, за реєстратором - з обома, за записом - ще й з номером рядка. Не плутати зі збереженою властивістю регістру Періодичність: це деталізація, з якою ЗБЕРІГАЮТЬСЯ підсумки, і значення в неї інші."
+msgid "How finely this READING is cut, which decides what a row is and therefore which columns it has: left out or Period - the interval read whole, no period; a unit (Day, Month) - with the period; the recorder - with both; a record - with the line number too; Auto - by the fields of the period that are read. Not the register's stored Periodicity property, which is the grain the totals are KEPT at and takes different words."
+msgstr "Наскільки дрібно розбито це ЧИТАННЯ - від цього залежить, що таке рядок і, отже, які в нього колонки: порожньо або Period - увесь строк цілком, без періоду; одиниця (Day, Month) - з періодом; Recorder - з періодом і реєстратором; Record - ще й з номером рядка; Auto - за тими полями періоду, які читаються. Не плутати зі збереженою властивістю регістру Періодичність: це деталізація, з якою ЗБЕРІГАЮТЬСЯ підсумки, і значення в неї інші."
 
 #: src/engine/backend/metaCollection/partial/sequence.h:301
 msgid "Automatic border"
@@ -17522,7 +17522,6 @@ msgstr "Текст напису. Можна задати для кожної м�
 msgid "Title location"
 msgstr "Розташування заголовка"
 
-
 #: src/engine/frmserver/visualView/ctrl/widgets.h:353
 msgid "Textbox"
 msgstr "Текстове поле"
@@ -19533,3 +19532,48 @@ msgstr "Обліковий запис '%s' не прочитати: %s"
 #, c-format
 msgid "Firebird: the value is stored compressed in format %u (flag %u); this platform reads format %u"
 msgstr "Firebird: значення зберігається стиснутим у форматі %u (прапорець %u); ця платформа читає формат %u"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Second"
+msgstr "Секунда"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Minute"
+msgstr "Хвилина"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Hour"
+msgstr "Година"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Week"
+msgstr "Тиждень"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Ten days"
+msgstr "Декада"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Half year"
+msgstr "Півріччя"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Movement line"
+msgstr "Рядок руху"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Movements"
+msgstr "Рухи"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "Movements and boundaries"
+msgstr "Рухи та межі"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "%s does not take %s: it is one of %s, a parameter of the type %s, or left out"
+msgstr "%s не приймає %s: це одне з %s, параметр типу %s або порожньо"
+
+#: src/engine/backend/query/registerEnum.h
+msgid "The whole period"
+msgstr "За весь період"

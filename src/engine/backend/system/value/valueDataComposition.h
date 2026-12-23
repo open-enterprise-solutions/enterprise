@@ -55,26 +55,6 @@ constexpr ibClassId g_valueDataCompositionCLSID = value_to_clsid("VL_DCMPN");
 // nodes and column collections. None of that is what a composition is. A composition READS ONCE and
 // writes a SHEET — which is exactly what ibValueSpreadsheetModel owns (its own fetch, the L5 store,
 // the Compose verb), and what a spreadsheet document is the other half of.
-// ⭐ THE PARAMETER LIST FOLLOWS THE QUERY TEXT — one spelling, over any list. `&Period` in the text
-// means there is a parameter called Period: what the text stopped naming goes (if the text put it
-// there), what it names is added, and everything a person wrote or filled in is left alone.
-//
-// FREE, because two places ask it and they hold different lists: the composition, over its own
-// description, and the settings window, over the copy of the description it is editing.
-BACKEND_API void ibSyncParametersWithQuery(std::vector<ibParameterDescription>& parameters,
-                                           const ibString& queryText);
-
-// …and the same rule over EVERY text the composition writes — the query body plus each resource
-// expression. A `&Rate` in a resource declares a parameter as much as one in the body does, and a
-// parameter the texts still name cannot be removed by hand (m_fromQuery).
-BACKEND_API void ibSyncParametersWithTexts(std::vector<ibParameterDescription>& parameters,
-                                           const std::vector<ibString>& texts);
-
-// ⭐ THE WHOLE DESCRIPTION, ASKED ONCE. Both callers hold one — the composition its own, the window
-// the copy it is editing — so which texts count is answered HERE and not twice at the two call
-// sites, where the second one would sooner or later count something different.
-BACKEND_API void ibSyncParameters(struct ibCompositionDescription& composition);
-
 // ⭐⭐ A COMPOSER ONTO A SHEET — its heading (a title, the values a reader filled in, the conditions asked, as its other
 // settings let it say them), then every output onto the one sheet, one after the other; the composer's settings and
 // structure already applied. The report's own Compose writes its sheet through it, and so does the sheet an assistant

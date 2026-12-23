@@ -4,8 +4,11 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "queryRewrite.h"
+#include "queryParser.h"   // ibQueryParser — a text's parameters, read where they stand (ibQueryParameterTypesOfText)
+#include "queryRefusal.h"  // ibQueryRefusal — a link the package cannot place
 #include "queryRender.h"   // ibQueryOutputName - the one answer to "what is this column called"
 #include "core/variant.h"   // ibVariant — a constant the rewrite writes itself
+#include "core/core_exception.h"   // ibCoreException — a text that does not parse gives no types
 #include "core/diagnostics/journal.h"   // ibJournalInfo — the rewrite says what it did
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words
@@ -164,6 +167,7 @@ ibQuerySelectPtr CloneSelect(const ibQuerySelect& s)
 		j.m_on = CloneExpr(j.m_on);
 	}
 	c->m_where  = CloneExpr(c->m_where);
+	c->m_filter = CloneExpr(c->m_filter);
 	for (ibQueryAstExprPtr& g : c->m_groupBy)
 		g = CloneExpr(g);
 	c->m_having = CloneExpr(c->m_having);
@@ -473,9 +477,19 @@ void FlattenFrom(ibQuerySelect& s)
 		for (ibQueryTotalDim& d : s.m_totalsBy)
 			for (ibQueryTotalField& f : d.m_fields)       WalkColumns(f.m_expr, checkRef);
 		if (outOfScope) return;
+		// …and a field the nested query's own WHERE names is read where the merge takes it: a condition passed down
+		// from this very reader (PassConditionsDown) comes back up with it, and the table is still read by it.
+		std::vector<std::vector<ibString>> filtered;
+		WalkColumns(inner.m_where, [&filtered](ibQueryAstExpr& col) { filtered.push_back(col.m_path); });
+		const auto filteredBy = [&filtered](const std::vector<ibString>& field) {
+			return std::any_of(filtered.begin(), filtered.end(), [&field](const std::vector<ibString>& path) {
+				return path.size() >= field.size() && std::equal(field.begin(), field.end(), path.begin(),
+					[](const ibString& a, const ibString& b) { return a.CmpNoCase(b) == 0; });
+			});
+		};
 		if (cutByWhatIsRead)
 			for (const auto& output : aliasMap)
-				if (!read.contains(output.first)) {
+				if (!read.contains(output.first) && !filteredBy(output.second)) {
 					ibJournalInfo(ibT("query.rewrite"), ibT("nested FROM not flattened: '%s' of '%s' is not read outside, and its rows are cut by it"),
 						output.first, inner.m_from.m_name.back());
 					return;
@@ -547,6 +561,314 @@ void FlattenFrom(ibQuerySelect& s)
 #undef FlattenDecline   // the rule's own word — it ends with the rule
 
 //////////////////////////////////////////////////////////////////////
+// Rule 2b — the reader's conditions go down into a nested FROM
+//////////////////////////////////////////////////////////////////////
+
+// An expression that stands for a value whoever runs the query gives: a parameter, a constant, a member of the application.
+bool IsKnownBeforeRows(const ibQueryAstExprPtr& e)
+{
+	return e && (e->m_kind == ibQueryAstExprKind::Param || e->m_kind == ibQueryAstExprKind::Literal
+	             || e->m_kind == ibQueryAstExprKind::Value);
+}
+
+// ⭐⭐ A CONDITION OVER A NESTED QUERY'S OUTPUT IS THE SAME CONDITION OVER WHAT THE OUTPUT STANDS FOR
+// (docs/private/query-builder.md § 4.2). A composition reads its author's query as `SELECT … FROM (<the author's>) AS
+// AuthorQuery WHERE …`, and an author's query that joins, folds or is cut by what is read of it is not flattened
+// (rule 2): the reader's filter stood over the finished rows, and a balance among its sources was computed for every
+// warehouse before one was picked. Stated inside, the nested query's own rules place it — a term over a figure becomes
+// its HAVING (SortConditionsByFold), one over a table's field is handed to that table by the lowering, a register's
+// balance computing by it; never to a table on the side a join pads, where it stays a WHERE after the join.
+//
+// Dealt AND-term by AND-term, BEFORE the nested query is rewritten — so its rules meet the term as if it had been
+// written there, and a flattening that follows merges it back unchanged. A term goes down only where the answer is
+// the same:
+//   * the nested query is the reader's FROM or an INNER join of it, and no RIGHT or FULL join of the reader pads it:
+//     an inner or a left join keeps every row the FROM gives up to the WHERE, so a test of it alone may be made first.
+//     Beside other tables a name goes down only qualified — a bare one may be theirs, which the language refuses or
+//     resolves in its own words;
+//   * the nested query has no TOP and no window, which decide the rows before any filter; it names its outputs (no
+//     `*`). A UNION takes the term into every branch, said over the field each holds at that place;
+//   * the term reads no nested select (a scope of its own) and folds nothing of the reader's;
+//   * every field it names is an output of the nested query, and a walk goes on from an output only where that
+//     output is a field — in a UNION, where every branch's field has what the walk names (ibAsks::m_resolves);
+//   * a LIKE is taken by a field of the one select alone: it is refused where there is no string, and what a computed
+//     output or another branch's field holds is not known here;
+//   * a constant output (`"Sales" AS Kind`, a UNION's `NULL`) takes a comparison with a value alone, and only while both
+//     are given: every other test reads a field, and a NULL compared by itself answers as no row would;
+//   * a branch that folds whole, with no GROUP BY (`SELECT "Sales" AS Kind, SUM(Qty) AS Total`), gives its one row
+//     however few it reads: it takes a test of a figure, which is one on that row, and nothing else.
+//
+// ⭐ AND WHAT A JOIN SAYS IS EQUAL CARRIES A TEST ACROSS IT. `FROM Goods AS G LEFT JOIN (…) AS T ON T.Item = G.Ref WHERE
+// G.Ref IN HIERARCHY (&Group)`: a row of T whose Item the test fails meets only rows of G the WHERE drops, so T takes a
+// COPY, said over its own output, and the term stays where it was written — as the lowering does it for a virtual table
+// (ResolveSource). By the ON that brings the nested query, and by an INNER join's that names it. Any test of the equated
+// fields by values, over an output that is a field; a walk on from one (`G.Ref.Kind`) only where the nested query has
+// that field too (ibAsks::m_resolves).
+//
+// …AND UNDER A LEFT JOIN a term over the nested query's own fields goes in as a copy as well, where no empty row passes
+// it — `=`, `IN (…)`, `IN HIERARCHY` with values that are not empty (ibAsks::m_hasValue): the row the join pads is
+// dropped by the WHERE whether the nested query was narrowed or not.
+void PassConditionsDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
+{
+	if (!s.m_where)
+		return;
+	for (const ibQueryAstJoin& join : s.m_joins)
+		if (join.m_kind == ibQueryJoinKindAst::Right || join.m_kind == ibQueryJoinKindAst::Full)
+			return;
+	const bool beside = !s.m_joins.empty();
+	const std::function<bool(const ibQueryAstExprPtr&)> windowed = [&windowed](const ibQueryAstExprPtr& e) {
+		if (!e)
+			return false;
+		if (e->m_over)
+			return true;
+		bool found = false;
+		ibQueryForEachChild(*e, [&](const ibQueryAstExprPtr& child) { found = found || windowed(child); });
+		return found;
+	};
+
+	// `padded` — a LEFT join brings the source: its own terms test the rows the join pads too, and stay after it.
+	const auto passInto = [&](ibQuerySource& source, bool padded) {
+		ibQuerySelect& inner = *source.m_subquery;
+		if (!s.m_where || inner.m_top > 0 || inner.m_selectAll || !inner.m_intoTemp.IsEmpty())
+			return;
+		const auto equal = ibQueryEquatedFields(s, source);
+		// Each branch — the select and its UNION's — with what its outputs stand for: by place, as a union lines them
+		// up, under the first branch's names.
+		std::vector<ibQuerySelect*> branches{ &inner };
+		for (const std::shared_ptr<ibQuerySelect>& branch : inner.m_unions)
+			branches.push_back(branch.get());
+		std::vector<std::map<ibString, ibQueryAstExprPtr, NoCaseLess>> outputs(branches.size());
+		std::vector<bool> foldsWhole(branches.size());
+		for (size_t b = 0; b < branches.size(); ++b) {
+			const ibQuerySelect& branch = *branches[b];
+			if (branch.m_top > 0 || branch.m_selectAll || branch.m_projections.size() != inner.m_projections.size())
+				return;
+			foldsWhole[b] = branch.m_groupBy.empty() && (ibQueryMentionsAggregate(branch.m_having)
+				|| std::any_of(branch.m_projections.begin(), branch.m_projections.end(),
+					[](const ibQueryProjection& p) { return ibQueryMentionsAggregate(p.m_expr); }));
+			for (size_t k = 0; k < branch.m_projections.size(); ++k) {
+				const ibQueryProjection& p = branch.m_projections[k];
+				if (p.m_star || !p.m_expr || windowed(p.m_expr))
+					return;
+				const ibString name = ibQueryOutputName(inner.m_projections[k]);
+				if (!name.empty())
+					outputs[b][name] = p.m_expr;
+			}
+		}
+
+		// The output of branch `b` a column of the reader names, or null: qualified by the source's name or, alone, bare.
+		const ibString reader = source.m_alias;
+		const auto outputOf = [&](const ibQueryAstExpr& col, size_t& head, size_t b) -> ibQueryAstExprPtr {
+			const std::vector<ibString>& path = col.m_path;
+			if (path.empty())
+				return nullptr;
+			head = (!reader.empty() && path.size() > 1 && path[0].CmpNoCase(reader) == 0) ? 1 : 0;
+			if (beside && head == 0)
+				return nullptr;
+			const auto it = outputs[b].find(path[head]);
+			if (it == outputs[b].end())
+				return nullptr;
+			const bool walksOn = path.size() > head + 1;
+			const bool field = it->second->m_kind == ibQueryAstExprKind::Column && !it->second->m_arg;
+			return walksOn && !field ? nullptr : it->second;
+		};
+		// The term said over what branch `b`'s outputs stand for: a field's path for a field, the expression otherwise.
+		const auto restate = [&](const ibQueryAstExprPtr& term, size_t b) {
+			WalkColumns(term, [&](ibQueryAstExpr& col) {
+				size_t head = 0;
+				const ibQueryAstExprPtr output = outputOf(col, head, b);
+				if (output->m_kind == ibQueryAstExprKind::Column && !output->m_arg) {
+					std::vector<ibString> path = output->m_path;
+					path.insert(path.end(), col.m_path.begin() + static_cast<std::ptrdiff_t>(head) + 1, col.m_path.end());
+					col.m_path = std::move(path);
+					return;
+				}
+				const unsigned int line = col.m_line, at = col.m_col;
+				col = *CloneExpr(output);
+				col.m_line = line;
+				col.m_col  = at;
+			});
+		};
+		// Every branch knows the names the term comes to there: the application says so.
+		const auto resolves = [&](const ibQueryAstExprPtr& term) {
+			for (size_t b = 0; b < branches.size(); ++b) {
+				const ibQuerySelectPtr tried = CloneSelect(*branches[b]);
+				tried->m_unions.clear();
+				tried->m_where = CloneExpr(term);
+				restate(tried->m_where, b);
+				if (!asks.m_resolves || !asks.m_resolves(*tried))
+					return false;
+			}
+			return true;
+		};
+		// A constant output of branch `b` stands in the term compared with a value, both of them given, or not at all.
+		const auto given = [&asks](const ibQueryAstExprPtr& e) { return IsKnownBeforeRows(e) && asks.m_hasValue && asks.m_hasValue(*e); };
+		const std::function<bool(const ibQueryAstExprPtr&, size_t)> constantsCompared = [&](const ibQueryAstExprPtr& e, size_t b) {
+			if (!e)
+				return true;
+			const auto constant = [&](const ibQueryAstExprPtr& side) -> ibQueryAstExprPtr {
+				size_t head = 0;
+				const ibQueryAstExprPtr output = side && side->m_kind == ibQueryAstExprKind::Column && !side->m_arg ? outputOf(*side, head, b) : nullptr;
+				return IsKnownBeforeRows(output) ? output : nullptr;
+			};
+			if (constant(e))
+				return false;
+			if (e->m_kind == ibQueryAstExprKind::Compare) {
+				const ibQueryAstExprPtr left = constant(e->m_lhs), right = constant(e->m_rhs);
+				if (left || right)
+					return given(left ? left : e->m_lhs) && given(right ? right : e->m_rhs);
+			}
+			bool compared = true;
+			ibQueryForEachChild(*e, [&](const ibQueryAstExprPtr& child) { compared = compared && constantsCompared(child, b); });
+			return compared;
+		};
+		const std::function<bool(const ibQueryAstExprPtr&)> readsText = [&readsText](const ibQueryAstExprPtr& e) {
+			if (!e)
+				return false;
+			bool reads = e->m_kind == ibQueryAstExprKind::Like;
+			ibQueryForEachChild(*e, [&](const ibQueryAstExprPtr& child) { reads = reads || readsText(child); });
+			return reads;
+		};
+		const auto movable = [&](const ibQueryAstExprPtr& term) {
+			if (!term || ibQueryMentionsAggregate(term))
+				return false;
+			bool nested = false, named = false, foreign = false, walks = false, computed = false;
+			std::vector<bool> figure(branches.size());
+			WalkInSubqueries(term, [&nested](ibQuerySelect&) { nested = true; });
+			WalkColumns(term, [&](ibQueryAstExpr& col) {
+				bool everyBranch = true;
+				for (size_t b = 0; b < branches.size(); ++b) {
+					size_t head = 0;
+					const ibQueryAstExprPtr output = outputOf(col, head, b);
+					everyBranch = everyBranch && output != nullptr;
+					figure[b]   = figure[b] || ibQueryMentionsAggregate(output);
+					walks       = walks || col.m_path.size() > head + 1;
+					computed    = computed || (output && output->m_kind != ibQueryAstExprKind::Column);
+				}
+				(everyBranch ? named : foreign) = true;
+			});
+			if (nested || !named || foreign)
+				return false;
+			for (size_t b = 0; b < branches.size(); ++b)
+				if ((foldsWhole[b] && !figure[b]) || !constantsCompared(term, b))
+					return false;
+			if ((branches.size() > 1 || computed) && readsText(term))
+				return false;
+			return !walks || branches.size() == 1 || resolves(term);
+		};
+
+		// A test of fields by values — it answers the same over any field that holds the value.
+		const auto operand = [](const ibQueryAstExprPtr& e) {
+			return IsKnownBeforeRows(e) || (e && e->m_kind == ibQueryAstExprKind::Column && !e->m_arg);
+		};
+		const std::function<bool(const ibQueryAstExprPtr&)> testsFields = [&](const ibQueryAstExprPtr& e) {
+			if (!e)
+				return false;
+			switch (e->m_kind) {
+			case ibQueryAstExprKind::Logical: return testsFields(e->m_lhs) && testsFields(e->m_rhs);
+			case ibQueryAstExprKind::Not:     return testsFields(e->m_lhs);
+			case ibQueryAstExprKind::Compare:
+			case ibQueryAstExprKind::Like:    return operand(e->m_lhs) && operand(e->m_rhs);
+			case ibQueryAstExprKind::Between: return operand(e->m_lhs) && operand(e->m_low) && operand(e->m_high);
+			case ibQueryAstExprKind::In:
+			case ibQueryAstExprKind::IsNull:
+			case ibQueryAstExprKind::Refs:    return operand(e->m_lhs);
+			default:                          return false;
+			}
+		};
+		// The term said over this source by what an ON equates, or null where it is not such a term.
+		const auto throughOn = [&](const ibQueryAstExprPtr& term) -> ibQueryAstExprPtr {
+			if (!testsFields(term))
+				return nullptr;
+			const ibQueryAstExprPtr said = CloneExpr(term);
+			bool equated = true, walks = false;
+			WalkColumns(said, [&](ibQueryAstExpr& col) {
+				const auto same = std::find_if(equal.begin(), equal.end(), [&col](const auto& pair) {
+					return col.m_path.size() >= 2 && col.m_path[0].CmpNoCase(pair.first[0]) == 0
+					    && col.m_path[1].CmpNoCase(pair.first[1]) == 0;
+				});
+				if (same == equal.end()) {
+					equated = false;
+					return;
+				}
+				col.m_path[0] = reader;
+				col.m_path[1] = same->second;
+				walks = walks || col.m_path.size() > 2;
+				for (size_t b = 0; b < branches.size(); ++b) {
+					size_t head = 0;
+					const ibQueryAstExprPtr output = outputOf(col, head, b);
+					equated = equated && output && output->m_kind == ibQueryAstExprKind::Column && !output->m_arg;
+				}
+			});
+			if (!equated || !movable(said) || (walks && branches.size() == 1 && !resolves(said)))
+				return nullptr;   // over a UNION a walk is asked of every branch already
+			return said;
+		};
+
+		std::vector<ibQueryAstExprPtr> terms, down, kept, copies;
+		ibQueryFlattenAnd(s.m_where, terms);
+		for (const ibQueryAstExprPtr& term : terms)
+			(!padded && movable(term) ? down : kept).push_back(term);
+		for (const ibQueryAstExprPtr& term : kept) {
+			if (padded && movable(term) && ibQueryRejectsEmpty(term, asks))
+				copies.push_back(term);
+			else if (const ibQueryAstExprPtr said = equal.empty() ? nullptr : throughOn(term))
+				copies.push_back(said);
+		}
+		if (down.empty() && copies.empty())
+			return;
+		// All of it going into one branch, the condition goes as it was written, its shape and all; else a copy a
+		// branch, its terms ANDed.
+		const bool whole = kept.empty() && branches.size() == 1;
+		for (size_t b = 0; b < branches.size(); ++b) {
+			std::vector<ibQueryAstExprPtr> mine;
+			for (const ibQueryAstExprPtr& term : down) {
+				const ibQueryAstExprPtr said = branches.size() == 1 ? term : CloneExpr(term);
+				restate(said, b);
+				mine.push_back(said);
+			}
+			ibQuerySelect& branch = *branches[b];
+			// …and a copy the branch does not say already: it stays in the WHERE, and a query rewritten again meets it there.
+			std::vector<ibQueryAstExprPtr> stands;
+			if (!copies.empty())
+				ibQueryFlattenAnd(branch.m_where, stands);
+			for (const ibQueryAstExprPtr& copy : copies) {
+				const ibQueryAstExprPtr said = CloneExpr(copy);
+				restate(said, b);
+				const ibString text = ibRenderQueryExpr(*said);
+				if (std::none_of(stands.begin(), stands.end(), [&text](const ibQueryAstExprPtr& e) { return e && ibRenderQueryExpr(*e) == text; }))
+					mine.push_back(said);
+			}
+			if (mine.empty())
+				continue;
+			const ibQueryAstExprPtr passed = whole ? s.m_where : ibQueryFoldAnd(mine);
+			if (branch.m_where) {
+				auto both = ibQueryAstExpr::Make(ibQueryAstExprKind::Logical);
+				both->m_isOr = false;
+				both->m_lhs  = passed;
+				both->m_rhs  = branch.m_where;
+				both->m_line = passed->m_line; both->m_col = passed->m_col;
+				branch.m_where = both;
+			}
+			else
+				branch.m_where = passed;
+		}
+		if (!down.empty())
+			s.m_where = ibQueryFoldAnd(kept);
+		ibJournalInfo(ibT("query.rewrite"),
+			ibT("%u condition(s) of the reader passed down into '%s' (%u branch(es)), %u copied into it, %u kept over it"),
+			static_cast<unsigned>(down.size()), ibQuerySourceName(source), static_cast<unsigned>(branches.size()),
+			static_cast<unsigned>(copies.size()), static_cast<unsigned>(kept.size()));
+	};
+
+	if (s.m_from.m_subquery)
+		passInto(s.m_from, /*padded*/ false);
+	for (ibQueryAstJoin& join : s.m_joins)   // INNER or LEFT: a RIGHT or a FULL one left above
+		if (join.m_source.m_subquery)
+			passInto(join.m_source, join.m_kind == ibQueryJoinKindAst::Left);
+}
+
+//////////////////////////////////////////////////////////////////////
 // Rule 3 — a condition the rows answer reads them one level down
 //////////////////////////////////////////////////////////////////////
 
@@ -599,12 +921,6 @@ bool MentionsTheValueAsked(const ibQueryAstExprPtr& e)
 bool IsValueTypeCall(const ibQueryAstExprPtr& e)
 {
 	return e && e->m_kind == ibQueryAstExprKind::ScalarCall && e->m_scalar == ibQueryScalarFn::ValueType;
-}
-
-bool IsKnownBeforeRows(const ibQueryAstExprPtr& e)
-{
-	return e && (e->m_kind == ibQueryAstExprKind::Param || e->m_kind == ibQueryAstExprKind::Literal
-	             || e->m_kind == ibQueryAstExprKind::Value);
 }
 
 // Would the WHERE road have to refuse this term where it stands?
@@ -1498,18 +1814,21 @@ void PassAllowedDown(ibQuerySelect& s)
 	WalkInSubqueries(s.m_having, allowed);
 }
 
-void RewriteSelectInPlace(ibQuerySelect& s)
+void RewriteSelectInPlace(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 {
+	const auto nested = [&asks](ibQuerySelect& select) { RewriteSelectInPlace(select, asks); };
 	// Its ALLOWED to its nested reads before they are rewritten — so theirs reach their own.
 	if (s.m_allowed)
 		PassAllowedDown(s);
+	// …and its conditions to the nested query it reads, so that query's rules place them as its own (rule 2b).
+	PassConditionsDown(s, asks);
 
 	// Children first: a flattenable child collapses before the parent looks at it.
-	if (s.m_from.m_subquery) RewriteSelectInPlace(*s.m_from.m_subquery);
+	if (s.m_from.m_subquery) nested(*s.m_from.m_subquery);
 	for (ibQueryAstJoin& j : s.m_joins)
-		if (j.m_source.m_subquery) RewriteSelectInPlace(*j.m_source.m_subquery);
+		if (j.m_source.m_subquery) nested(*j.m_source.m_subquery);
 	for (const std::shared_ptr<ibQuerySelect>& u : s.m_unions)
-		RewriteSelectInPlace(*u);
+		nested(*u);
 
 	// Before every rule over its own clauses: each of them reads the field as the question it is.
 	SpellPresentationFields(s);
@@ -1519,13 +1838,13 @@ void RewriteSelectInPlace(ibQuerySelect& s)
 
 	if (s.m_where) {
 		s.m_where = NormalizeNeg(CaseComparedWithTrue(s.m_where));
-		WalkInSubqueries(s.m_where, RewriteSelectInPlace);   // IN (SELECT …) — own scope
+		WalkInSubqueries(s.m_where, nested);   // IN (SELECT …) — own scope
 	}
 	// A HAVING is a condition tree like any other and gets the same normalization — it can now be
 	// MOVED into WHERE, and arriving there un-normalized would deny it the flat-AND road.
 	if (s.m_having) {
 		s.m_having = NormalizeNeg(s.m_having);
-		WalkInSubqueries(s.m_having, RewriteSelectInPlace);
+		WalkInSubqueries(s.m_having, nested);
 	}
 
 	// ⭐ OUTSIDE THE WHERE BRANCH, because the rule is about BOTH filters. Standing inside it, a
@@ -1560,11 +1879,343 @@ void RewriteSelectInPlace(ibQuerySelect& s)
 // ibQueryRewrite
 //////////////////////////////////////////////////////////////////////
 
-ibQuerySelectPtr ibQueryRewrite::Rewrite(const ibQuerySelect& ast)
+ibQuerySelectPtr ibQueryRewrite::Rewrite(const ibQuerySelect& ast, const ibAsks& asks)
 {
 	ibQuerySelectPtr clone = CloneSelect(ast);
-	RewriteSelectInPlace(*clone);
+	RewriteSelectInPlace(*clone, asks);
 	return clone;
+}
+
+// ⭐⭐ THE PLACEMENT — see the header. `LINK` declares relations as a SET; a query needs a TREE, and
+// working the tree out is this function's whole job. It answers for every reader of it: the package
+// running, the COMPOSER writing its settings over a linked package as text, and the constructor.
+ibQueryRewrite::ibQueryFromTree ibQueryRewrite::PlacePackageLinks(
+	const std::vector<ibQueryPackageLink>& links, const std::vector<ibString>& declared)
+{
+	ibQueryFromTree tree;
+
+	const auto refuse = [](const ibString& why) { throw ibQueryRefusal(0, 0, ibString::Format(_("Query: %s"), why)); };
+	auto isDeclared = [&declared](const ibString& name) {
+		for (const ibString& had : declared)
+			if (had.IsSameAs(name, false))
+				return true;
+		return false;
+	};
+
+	// A HALF-FILLED ROW SAYS NOTHING YET — the author opened it and has not written it, which is
+	// an ordinary state of the window and not a mistake.
+	//
+	// ⚠ A NAME THIS PACKAGE DOES NOT DECLARE IS A MISTAKE, and it is said out loud: skipping it
+	// quietly runs a DIFFERENT query — one link fewer — and hands back numbers nobody can explain.
+	std::vector<const ibQueryPackageLink*> pending;
+	for (const ibQueryPackageLink& link : links) {
+		if (link.m_left.IsEmpty() || link.m_right.IsEmpty() || !link.m_on)
+			continue;
+		for (const ibString& side : { link.m_left, link.m_right })
+			if (!isDeclared(side))
+				refuse(ibString::Format(
+					_("the link names '%s', which is not a result this package names"), side));
+		pending.push_back(&link);
+	}
+	if (pending.empty())
+		return tree;
+
+	std::vector<ibString> present;
+	auto reads = [&present](const ibString& name) {
+		for (const ibString& had : present)
+			if (had.IsSameAs(name, false))
+				return true;
+		return false;
+	};
+
+	// THE LINKS ARE A GRAPH, NOT A LIST, so they are placed until nothing else can be placed —
+	// not in one pass down the vector. Written in any order, `[A-B, C-D, B-C]` is one chain; a
+	// single pass drops the middle link (neither side placed yet when it is read) and D never
+	// enters the query at all, silently.
+	while (!pending.empty()) {
+		bool placed = false;
+		for (size_t i = 0; i < pending.size(); ) {
+			const ibQueryPackageLink& link = *pending[i];
+
+			if (present.empty()) {
+				tree.m_head = link.m_left;
+				present.push_back(link.m_left);
+			}
+			const bool hasLeft  = reads(link.m_left);
+			const bool hasRight = reads(link.m_right);
+
+			if (!hasLeft && !hasRight) { ++i; continue; }   // nothing to hang it off YET
+
+			// ⭐ BOTH SIDES ALREADY IN — this is a SECOND condition between two selections that
+			// are already joined, and it must not be dropped: dropping it widens the result by
+			// exactly the rows the author wrote it to exclude. It is ANDed into the step that
+			// brought the later of them in.
+			if (hasLeft && hasRight) {
+				for (ibQueryJoinStep& step : tree.m_steps) {
+					if (!step.m_name.IsSameAs(link.m_left, false) && !step.m_name.IsSameAs(link.m_right, false))
+						continue;
+					if (step.m_on) {
+						ibQueryAstExprPtr both = ibQueryAstExpr::Make(ibQueryAstExprKind::Logical);
+						both->m_isOr = false;
+						both->m_lhs  = step.m_on;
+						both->m_rhs  = link.m_on;
+						step.m_on    = both;
+					}
+					else {
+						step.m_on = link.m_on;
+					}
+					break;
+				}
+				pending.erase(pending.begin() + i);
+				placed = true;
+				continue;
+			}
+
+			ibQueryJoinStep step;
+			step.m_name = hasLeft ? link.m_right : link.m_left;
+			step.m_kind = link.m_kind;
+			// SHARED, not copied: whoever lowers this rewrites a deep clone of what it is given, so
+			// nothing downstream can reach back into the author's link.
+			step.m_on   = link.m_on;
+			present.push_back(step.m_name);
+			tree.m_steps.push_back(std::move(step));
+			pending.erase(pending.begin() + i);
+			placed = true;
+		}
+
+		// ⚠ NOTHING MOVED AND SOMETHING IS LEFT: what remains relates selections this query does
+		// not reach — a second, disconnected group. Joining it in would be a cross product
+		// nobody asked for, so the package says so instead.
+		if (!placed) {
+			refuse(ibString::Format(
+				_("the link between '%s' and '%s' relates selections this package does not join to the rest"),
+				pending.front()->m_left, pending.front()->m_right));
+		}
+	}
+	return tree;
+}
+
+// Each reader is asked by the rule itself: in a copy of it the table stands as a nested query of its own outputs
+// (`FROM (SELECT Item AS Item, … FROM T) AS T`), and what the rule leaves in that query's WHERE is what this reader puts
+// on the rows, said over the outputs. What every reader puts goes into the statement that makes them the same way. From
+// the last statement back, so a table made from another hands on what it was given.
+ibQueryPackage ibQueryRewrite::PassConditionsDown(const ibQueryPackage& package, const ibAsks& asks)
+{
+	ibQueryPackage passed = package;
+	const auto nameOf = [](const ibQueryAstStatement& statement) {
+		return !statement.m_select ? ibString()
+			: statement.m_select->m_intoTemp.IsEmpty() ? statement.m_select->m_ontoName : statement.m_select->m_intoTemp;
+	};
+	for (size_t at = passed.m_statements.size(); at-- > 0; ) {
+		const ibQuerySelectPtr maker = passed.m_statements[at].m_select;
+		const ibString name = nameOf(passed.m_statements[at]);
+		if (name.IsEmpty() || maker->m_selectAll || maker->m_top > 0 || maker->m_hasTotals)
+			continue;
+		ibQuerySelect outputs;
+		outputs.m_from.m_name = { name };
+		bool addressed = true;
+		for (const ibQueryProjection& p : maker->m_projections) {
+			const ibString output = ibQueryOutputName(p);
+			addressed = addressed && !p.m_star && output.CmpNoCase(name) != 0;
+			if (output.IsEmpty())
+				continue;   // nothing names it, so nothing filters by it
+			ibQueryProjection field;
+			field.m_expr = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+			field.m_expr->m_path = { output };
+			field.m_alias = output;
+			outputs.m_projections.push_back(std::move(field));
+		}
+
+		std::vector<ibQueryAstExprPtr> common;
+		bool readYet = false;
+		for (size_t later = at + 1; addressed && later < passed.m_statements.size(); ++later) {
+			const ibQueryAstStatement& statement = passed.m_statements[later];
+			addressed = !statement.IsLock() && !statement.IsLink() && nameOf(statement).CmpNoCase(name) != 0;
+			if (!addressed || !statement.m_select)
+				continue;
+			const ibQuerySelectPtr reader = CloneSelect(*statement.m_select);
+			std::vector<ibQuerySource*> reads;
+			ibQueryForEachSelect(*reader, [&](ibQuerySelect& s) {
+				const auto take = [&](ibQuerySource& source) {
+					if (!source.m_subquery && !source.m_parameter && source.m_name.size() == 1 && source.m_name[0].CmpNoCase(name) == 0)
+						reads.push_back(&source);
+				};
+				take(s.m_from);
+				for (ibQueryAstJoin& join : s.m_joins)
+					take(join.m_source);
+			});
+			if (reads.empty())
+				continue;
+			for (ibQuerySource* source : reads) {
+				source->m_alias = ibQuerySourceName(*source);
+				source->m_name.clear();
+				source->m_subquery = CloneSelect(outputs);
+			}
+			ibQueryForEachSelect(*reader, [&asks](ibQuerySelect& s) { ::PassConditionsDown(s, asks); });
+			for (const ibQuerySource* source : reads) {
+				std::vector<ibQueryAstExprPtr> put;
+				ibQueryFlattenAnd(source->m_subquery->m_where, put);
+				if (!readYet)
+					common = put;
+				else
+					std::erase_if(common, [&put](const ibQueryAstExprPtr& term) {
+						const ibString text = ibRenderQueryExpr(*term);
+						return std::none_of(put.begin(), put.end(), [&text](const ibQueryAstExprPtr& e) { return ibRenderQueryExpr(*e) == text; });
+					});
+				readYet = true;
+			}
+		}
+		// ⚠ A TABLE'S ROWS ARE READ OUT OF MEMORY, where a value that is missing is an empty one: `Warehouse <> &W` passes a
+		// row the maker's LEFT JOIN padded, and the server, meeting a NULL there, does not (2026-12-22: eight rows of 564).
+		// So into a table goes a test no empty value passes, or one of fields that are never missing — a table's own, with
+		// no LEFT, RIGHT or FULL join and no nested query among the maker's sources, and no walk through a reference.
+		if (!maker->m_intoTemp.IsEmpty()) {
+			std::vector<const ibQuerySelect*> branches{ maker.get() };
+			for (const std::shared_ptr<ibQuerySelect>& branch : maker->m_unions)
+				branches.push_back(branch.get());
+			const auto neverMissing = [&](const ibString& output) {
+				for (const ibQuerySelect* branch : branches) {
+					bool whole = !branch->m_from.m_subquery;
+					std::vector<ibString> sources{ ibQuerySourceName(branch->m_from) };
+					for (const ibQueryAstJoin& join : branch->m_joins) {
+						whole = whole && join.m_kind == ibQueryJoinKindAst::Inner && !join.m_source.m_subquery;
+						sources.push_back(ibQuerySourceName(join.m_source));
+					}
+					const auto isSource = [&sources](const ibString& word) {
+						return std::any_of(sources.begin(), sources.end(), [&word](const ibString& s) { return s.CmpNoCase(word) == 0; });
+					};
+					for (size_t k = 0; k < maker->m_projections.size() && k < branch->m_projections.size(); ++k)
+						if (ibQueryOutputName(maker->m_projections[k]).CmpNoCase(output) == 0) {
+							const ibQueryAstExprPtr& e = branch->m_projections[k].m_expr;
+							whole = whole && e && (e->m_kind == ibQueryAstExprKind::Column || e->m_kind == ibQueryAstExprKind::Func);
+							WalkColumns(e, [&](ibQueryAstExpr& col) {
+								whole = whole && !col.m_arg && (col.m_path.size() == 1 || (col.m_path.size() == 2 && isSource(col.m_path[0])));
+							});
+						}
+					if (!whole)
+						return false;
+				}
+				return true;
+			};
+			std::erase_if(common, [&](const ibQueryAstExprPtr& term) {
+				if (ibQueryRejectsEmpty(term, asks))
+					return false;
+				bool whole = true;
+				WalkColumns(term, [&](ibQueryAstExpr& col) { whole = whole && col.m_path.size() == 1 && neverMissing(col.m_path[0]); });
+				return !whole;
+			});
+		}
+		if (!addressed || common.empty())
+			continue;
+
+		ibQuerySelect over;
+		over.m_from.m_alias = name;
+		over.m_from.m_subquery = CloneSelect(*maker);
+		over.m_from.m_subquery->m_intoTemp.Clear();
+		over.m_where = ibQueryFoldAnd(common);
+		::PassConditionsDown(over, asks);
+		SortConditionsByFold(*over.m_from.m_subquery);   // a test of a figure is one on the groups
+		for (const std::shared_ptr<ibQuerySelect>& branch : over.m_from.m_subquery->m_unions)
+			SortConditionsByFold(*branch);
+		over.m_from.m_subquery->m_intoTemp = maker->m_intoTemp;
+		passed.m_statements[at].m_select = over.m_from.m_subquery;
+	}
+	return passed;
+}
+
+namespace {
+
+// `TSelect` is the select as the walk hands it over, to read or to change.
+template <class TSelect>
+void EachSelectOf(TSelect& select, const std::function<void(TSelect&)>& visit);
+
+template <class TSelect>
+void EachSelectIn(const ibQueryAstExprPtr& e, const std::function<void(TSelect&)>& visit)
+{
+	if (!e)
+		return;
+	if (e->m_subquery)
+		EachSelectOf<TSelect>(*e->m_subquery, visit);
+	ibQueryForEachChild(static_cast<const ibQueryAstExpr&>(*e), [&visit](const ibQueryAstExprPtr& child) { EachSelectIn<TSelect>(child, visit); });
+	if (e->m_over) {
+		for (const ibQueryAstExprPtr& key : e->m_over->m_partitionBy) EachSelectIn<TSelect>(key, visit);
+		for (const ibQueryOrderItem& item : e->m_over->m_orderBy)     EachSelectIn<TSelect>(item.m_expr, visit);
+	}
+}
+
+template <class TSelect>
+void EachSelectOf(TSelect& select, const std::function<void(TSelect&)>& visit)
+{
+	visit(select);
+	const auto within = [&visit](const ibQueryAstExprPtr& e) { EachSelectIn<TSelect>(e, visit); };
+	const auto source = [&](const ibQuerySource& s) {
+		if (s.m_subquery) EachSelectOf<TSelect>(*s.m_subquery, visit);
+		for (const ibQueryAstExprPtr& arg : s.m_args) within(arg);
+	};
+	source(select.m_from);
+	for (const ibQueryAstJoin& join : select.m_joins) {
+		source(join.m_source);
+		within(join.m_on);
+	}
+	for (const ibQueryProjection& p : select.m_projections)          within(p.m_expr);
+	within(select.m_where);
+	within(select.m_filter);
+	for (const ibQueryAstExprPtr& key : select.m_groupBy)            within(key);
+	within(select.m_having);
+	for (const ibQueryOrderItem& item : select.m_orderBy)            within(item.m_expr);
+	for (const ibQueryTotalAggregate& t : select.m_totalsAggregates) within(t.m_expr);
+	const auto levels = [&within](const std::vector<ibQueryTotalDim>& dims) {
+		for (const ibQueryTotalDim& dim : dims)
+			for (const ibQueryTotalField& field : dim.m_fields) within(field.m_expr);
+	};
+	levels(select.m_totalsBy);
+	for (const ibQueryTotalSplit& split : select.m_totalsSplits) levels(split.m_levels);
+	for (const std::shared_ptr<ibQuerySelect>& branch : select.m_unions) EachSelectOf<TSelect>(*branch, visit);
+}
+
+} // namespace
+
+void ibQueryForEachSelect(ibQuerySelect& select, const std::function<void(ibQuerySelect&)>& visit)
+{
+	EachSelectOf(select, visit);
+}
+
+void ibQueryForEachSelect(const ibQuerySelect& select, const std::function<void(const ibQuerySelect&)>& visit)
+{
+	EachSelectOf(select, visit);
+}
+
+std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString& text,
+	const std::function<std::vector<ibQuerySourceParameter>(const ibQuerySource&)>& parametersOf)
+{
+	std::map<ibString, ibTypeDescription> types;
+	try {
+		const auto read = [&](const ibQuerySource& source) {
+			if (source.m_args.empty())
+				return;
+			const std::vector<ibQuerySourceParameter> declared = parametersOf(source);
+			for (size_t i = 0; i < source.m_args.size() && i < declared.size(); ++i) {
+				const ibQueryAstExprPtr& arg = source.m_args[i];
+				if (!arg || arg->m_kind != ibQueryAstExprKind::Param || declared[i].m_condition || !declared[i].m_type.IsOk())
+					continue;
+				const auto [known, first] = types.emplace(arg->m_paramName, declared[i].m_type);
+				if (!first && !(known->second == declared[i].m_type))
+					known->second = ibTypeDescription();
+			}
+		};
+		const ibQueryPackage package = ibQueryParser().ParsePackage(text);
+		for (const ibQueryAstStatement& statement : package.m_statements)
+			if (statement.m_select)
+				ibQueryForEachSelect(*statement.m_select, [&read](ibQuerySelect& select) {
+					read(select.m_from);
+					for (const ibQueryAstJoin& join : select.m_joins)
+						read(join.m_source);
+				});
+	}
+	catch (const ibCoreException&) {   // half-typed text says nothing yet, as with its fields
+		types.clear();
+	}
+	return types;
 }
 
 // The clone WITHOUT the rules — see the header. Same walker, so a copy can never drift from what
@@ -1605,6 +2256,43 @@ void ibQueryFlattenAnd(const ibQueryAstExprPtr& expr, std::vector<ibQueryAstExpr
 		return;
 	}
 	out.push_back(expr);
+}
+
+bool ibQueryRejectsEmpty(const ibQueryAstExprPtr& term, const ibQueryRewrite::ibAsks& asks)
+{
+	const auto given = [&asks](const ibQueryAstExprPtr& e) { return IsKnownBeforeRows(e) && asks.m_hasValue && asks.m_hasValue(*e); };
+	const auto field = [](const ibQueryAstExprPtr& e) { return e && e->m_kind == ibQueryAstExprKind::Column && !e->m_arg; };
+	if (!term)
+		return false;
+	if (term->m_kind == ibQueryAstExprKind::Compare && term->m_cmp == ibQueryCompareOp::Eq)
+		return (field(term->m_lhs) && given(term->m_rhs)) || (field(term->m_rhs) && given(term->m_lhs));
+	return term->m_kind == ibQueryAstExprKind::In && !term->m_negated && field(term->m_lhs) && !term->m_list.empty()
+	    && std::all_of(term->m_list.begin(), term->m_list.end(), given);
+}
+
+std::vector<std::pair<std::vector<ibString>, ibString>> ibQueryEquatedFields(const ibQuerySelect& select, const ibQuerySource& source)
+{
+	std::vector<std::pair<std::vector<ibString>, ibString>> equal;
+	const ibString name = ibQuerySourceName(source);
+	const auto field = [](const ibQueryAstExprPtr& e) {
+		return e && e->m_kind == ibQueryAstExprKind::Column && !e->m_arg && e->m_path.size() == 2;
+	};
+	for (const ibQueryAstJoin& join : select.m_joins) {
+		if (join.m_kind != ibQueryJoinKindAst::Inner && &join.m_source != &source)
+			continue;
+		std::vector<ibQueryAstExprPtr> terms;
+		ibQueryFlattenAnd(join.m_on, terms);
+		for (const ibQueryAstExprPtr& term : terms) {
+			if (term->m_kind != ibQueryAstExprKind::Compare || term->m_cmp != ibQueryCompareOp::Eq
+			    || !field(term->m_lhs) || !field(term->m_rhs))
+				continue;
+			const bool left  = term->m_lhs->m_path[0].CmpNoCase(name) == 0;
+			const bool right = term->m_rhs->m_path[0].CmpNoCase(name) == 0;
+			if (left != right)
+				equal.emplace_back((left ? term->m_rhs : term->m_lhs)->m_path, (left ? term->m_lhs : term->m_rhs)->m_path[1]);
+		}
+	}
+	return equal;
 }
 
 void ibQuerySortConditionsByFold(ibQuerySelect& select)

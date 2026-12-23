@@ -171,7 +171,8 @@ the link opens, by its id.
 
 In the studio a report's composer is a tab of `Kind` 14. Its `View` holds `State` (`ReadOnly`), `Composition` —
 the composer's description in its node form — and `Fields`, `References`, `Error` — what its query offers, as the
-ComposerSettings question has them — and `Classes`, rows `{Type, Name, Picture}`: the classes its type cells name.
+ComposerSettings question has them — `ParameterTypes`, rows `{Name, Type}`: the type a parameter's place in the query
+gives it (a period, a periodicity) — and `Classes`, rows `{Type, Name, Picture}`: the classes its type cells name.
 The client edits the description itself and sends it back whole: event
 `Change {Composition}`; the application is modified, and the answer's `View` carries the fields of the query the
 composition now has. The fields of another text are fetched by the tab: `fetch {Tab, Request: {Kind: 21, Text}}` —

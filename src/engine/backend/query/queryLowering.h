@@ -274,32 +274,13 @@ public:
 	                                                             const std::map<ibString, ibValue>& params,
 	                                                             class ibQueryTempDataStore* store = nullptr);
 
-	// ⭐⭐ WHERE EACH LINKED SELECTION STANDS IN THE FINAL QUERY — the placement, and the ONE answer
-	// to it. `LINK` declares relations as a SET, in whatever order they were written; what a query
-	// needs is a FROM TREE, which is an order. Working that out twice — once to run the package,
-	// once to write the composer's text over it — is two answers to a question with one right one,
-	// and they would drift the first time either side learnt something (a second condition between
-	// the same pair, say).
-	//
-	// `declared` — the names this package gave its results. A link naming anything else raises:
-	// skipping it quietly runs a DIFFERENT query, one link fewer, and hands back numbers nobody can
-	// explain. A HALF-FILLED link is not an error — it is a row somebody opened in the window and
-	// has not written — and it is left out.
-	//
-	// Empty head = nothing to place (no usable link).
-	struct ibQueryJoinStep
-	{
-		ibString           m_name;   // the selection joined at this step
-		ibQueryJoinKindAst m_kind = ibQueryJoinKindAst::Inner;
-		ibQueryAstExprPtr  m_on;     // the condition, ANDed if two links relate the same pair
-	};
-	struct ibQueryFromTree
-	{
-		ibString              m_head;    // the selection the tree starts from
-		std::vector<ibQueryJoinStep> m_steps;   // …and what hangs off it, in the order it must be written
-	};
-	static ibQueryFromTree PlacePackageLinks(const std::vector<ibQueryPackageLink>& links,
-	                                  const std::vector<ibString>& declared);
+	// ⭐⭐ A PACKAGE AS ITS LAST STATEMENT READS IT (docs/private/query-builder.md § 4.2) — its reader's filter put where
+	// the fields come from (ibQuerySelect::m_filter), each table and each named result it stands on made under the
+	// conditions its readers put on it (ibQueryRewrite::PassConditionsDown), and a table without the outputs none of them
+	// names. The answer is the same; what is read for it is not. For the COMPOSER, whose results nobody else sees: a
+	// script is told a table's row count and handed a named result's rows.
+	BACKEND_API static ibQueryPackage NarrowPackage(const ibQueryPackage& package,
+	                                                const std::map<ibString, ibValue>& params);
 
 	// ⭐⭐ RUN WHAT PREPARES, AND ONLY THAT — every `INTO` statement of this package, in order, into
 	// `store`. Nothing else is executed and nothing is returned.
