@@ -45,6 +45,7 @@
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/query/queryLowering.h"
 #include "backend/query/queryable.h"   // ibSourceMetaDataScope - the application a query's names resolve in
+#include "backend/query/queryableFactory.h"   // ibQueryableSourceDescriptor - the base, found by its name
 #include "backend/query/provider/database/structure/schemaBuilder.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/restructureInfo.h"
@@ -303,7 +304,9 @@ const ibString kWhole =
 TEST_F(CalcBaseReading, EveryColumnOfTheBaseHasFieldsOfItsOwn)
 {
 	if (!ready) return;
-	const std::shared_ptr<const ibBackendQueryable> surface = reg->GetBaseSurface(reg);
+	const ibQueryableSourceDescriptor* const source = cfg->GetSourceFactory()->FindDescriptor(wxT("CalculationRegister"), wxT("Accrual.BaseAccrual"));
+	ASSERT_NE(source, nullptr);
+	const std::shared_ptr<const ibBackendQueryable> surface = source->GetConditionScope();
 	ASSERT_NE(surface, nullptr);
 	std::set<ibString> fields;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& column : surface->GetQueryColumns())

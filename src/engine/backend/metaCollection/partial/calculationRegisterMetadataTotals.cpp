@@ -373,11 +373,16 @@ namespace {
 
 // A record, as the register lays one out (Max, 2026-09-14): the registration, the recorder and the line first, the
 // position, the base period, Active, Storno, the dimensions. Every reading of the records publishes these first —
-// the fact, the schedule data, the base.
+// the fact, the schedule data, the base. A period the register keeps none of is no column of its table, and none here.
 std::vector<const ibValueMetaObjectAttributeBase*> ibCalcRecordLayout(const ibValueMetaObjectCalculationRegister* reg)
 {
 	std::vector<const ibValueMetaObjectAttributeBase*> record = { reg->GetRegistrationPeriod(), reg->GetRegisterRecorder(),
-		reg->GetRegisterLineNumber(), reg->GetCalculationType(), reg->GetActionPeriod(), reg->GetActionPeriodStart(), reg->GetActionPeriodEnd() };
+		reg->GetRegisterLineNumber(), reg->GetCalculationType() };
+	if (reg->IsUseActionPeriod()) {
+		record.push_back(reg->GetActionPeriod());
+		record.push_back(reg->GetActionPeriodStart());
+		record.push_back(reg->GetActionPeriodEnd());
+	}
 	if (reg->IsUseBasePeriod()) {
 		record.push_back(reg->GetBasePeriodStart());
 		record.push_back(reg->GetBasePeriodEnd());
@@ -1294,7 +1299,9 @@ std::vector<const ibValueMetaObjectResource*> ibCalcBaseResources(const ibValueM
 std::vector<const ibValueMetaObjectAttributeBase*> ibCalcBaseSectionFields(const ibValueMetaObjectCalculationRegister* base)
 {
 	std::vector<const ibValueMetaObjectAttributeBase*> fields = { base->GetRegistrationPeriod(), base->GetRegisterRecorder(),
-		base->GetRegisterLineNumber(), base->GetCalculationType(), base->GetActionPeriod() };
+		base->GetRegisterLineNumber(), base->GetCalculationType() };
+	if (base->IsUseActionPeriod())
+		fields.push_back(base->GetActionPeriod());
 	for (const ibValueMetaObjectDimension* dimension : base->GetDimensionArrayObject())
 		fields.push_back(dimension);
 	for (const ibValueMetaObjectAttributeBase* attribute : base->GetAttributeArrayObject())
@@ -1577,7 +1584,8 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibCalcBaseSourceDescrip
 	for (const ibValueMetaObjectDimension* dimension : m_meta->GetDimensionArrayObject())
 		append(dimension);
 	append(m_meta->GetCalculationType());
-	append(m_meta->GetActionPeriod());
+	if (m_meta->IsUseActionPeriod())
+		append(m_meta->GetActionPeriod());
 	append(m_meta->GetRegisterRecorder());
 	append(m_meta->GetRegistrationPeriod());
 	for (const ibValueMetaObjectAttributeBase* attribute : m_meta->GetAttributeArrayObject())

@@ -2037,6 +2037,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A LEFT JOIN keeps its rows when a role restricts the joined table.** The restriction was asked of the joined row, so a
   company none of whose warehouses the user may see disappeared with them; it is asked of the joined table now. Under
   `SELECT ALLOWED` a joined table the user has no right to is empty, where it emptied the whole answer.
+- **A base is read of a register that keeps no action period.** Such a register - deductions, as a rule - has no action
+  period fields, and `Base<Register>` and the manager's `GetBase` asked the database for them: `no such column`. They
+  are published, and offered as a section or in a condition, only where the register keeps them.
 - **A role may restrict a calculation register's tables through a reference.** With a condition such as
   `s.Employee.Company == company` the role was refused `ActualActionPeriod`, `ScheduleData` and `Base<Register>` whole.
 - **The base's sections are filled.** `EmployeeSection` and its like came back empty, and grouping by one could end in
