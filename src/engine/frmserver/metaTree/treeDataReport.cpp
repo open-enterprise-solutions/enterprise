@@ -32,12 +32,6 @@ bool ibDataReportTree::Load(std::shared_ptr<ibMetaDataReport> metaData)
 	return m_metaData != nullptr;
 }
 
-void ibDataReportTree::OnDraw(ibDataNode& root)
-{
-	if (m_metaData != nullptr)
-		FillData(root);
-}
-
 // THE DESKTOP'S GROUPS, IN ITS ORDER — a report is a data tool, its composers among its templates, exactly as in
 // the application's tree (ibApplicationTree::AddDataToolItem): one report, one order, wherever it is opened from.
 void ibDataReportTree::FillData(ibDataNode& root)

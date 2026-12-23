@@ -822,8 +822,9 @@ public:
 		// value stands and the object has reloaded on it: what describes a source at a version (its explorer, the
 		// types a list's columns were given) is described anew. A field's type or a journal's documents change what
 		// a source offers without registering anything. Moved in Modify, which OnPropertyChanging calls, a watcher
-		// told there read the explorer again before the value stood, and kept the old one (2026-11-24).
-		if (stage == ibMetaDataNotifier::ibMetaStage::Edited)
+		// told there read the explorer again before the value stood, and kept the old one (2026-11-24). A move as well:
+		// the order is what a source lists its fields in, and a tree its rows.
+		if (stage == ibMetaDataNotifier::ibMetaStage::Edited || stage == ibMetaDataNotifier::ibMetaStage::Moved)
 			m_factoryCtorCountChanges++;
 		SayToNotifiers([stage, object](ibMetaDataNotifier* watching) {
 			watching->MetaObjectChanged(stage, object);

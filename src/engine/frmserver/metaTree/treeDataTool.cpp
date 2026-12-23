@@ -33,12 +33,6 @@ bool ibDataToolTree::Load(std::shared_ptr<ibMetaDataDataTool> metaData)
 	return m_metaData != nullptr;
 }
 
-void ibDataToolTree::OnDraw(ibDataNode& root)
-{
-	if (m_metaData != nullptr)
-		FillData(root);
-}
-
 // THE DESKTOP'S GROUPS, IN ITS ORDER — the same object edited inside an application shows the same five
 // (ibApplicationTree::AddDataToolItem).
 void ibDataToolTree::FillData(ibDataNode& root)

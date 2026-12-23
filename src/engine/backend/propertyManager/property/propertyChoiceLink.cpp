@@ -393,6 +393,10 @@ ibAppMetaId ibPropertyChoiceForm::GetValueAsMetaId() const
 	long long raw = 0;   // whole: a form's application metaId is past 2^32 in a package
 	m_propValue.GetNumber().ToInt(raw);
 	const std::int64_t held = raw;
+	// None chosen, as nearly every field's: what it refers to is not asked - on a form that is a walk over the form's
+	// sources, and every field stored asks this once (half the time of an element added to a form, 2026-12-23).
+	if (!ibAppMetaId(held).IsOk())
+		return ibAppMetaId();
 	for (const ibValueMetaObjectFormBase* form : ChoiceFormsOf(m_owner)) {
 		if (form->GetAppMetaId() == held)
 			return form->GetAppMetaId();

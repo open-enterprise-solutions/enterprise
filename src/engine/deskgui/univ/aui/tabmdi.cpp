@@ -773,8 +773,11 @@ ibAuiMDIChildFrame* ibAuiMDIClientWindow::GetActiveChild()
 int ibAuiMDIClientWindow::DoModifySelection(size_t n, bool events)
 {
     // SEAM vs wx: frozen through the change of the page shown - the client's own freeze (its DoModifySelection),
-    // moved in with it: the tab and the page it shows come up as one
-    wxWindowUpdateLocker freeze(this);
+    // moved in with it: the tab and the page it shows come up as one. The page shown already is no change: frozen for
+    // it, the page was painted whole after every answer of the server, one that changed nothing among them (2026-12-23)
+    wxWindowUpdateLocker freeze;
+    if ( static_cast<int>(n) != GetSelection() )
+        freeze.Lock(this);
     return ibAuiNotebook::DoModifySelection(n, events);
 }
 

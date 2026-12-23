@@ -182,8 +182,27 @@ void ibMetaTreeBase::WatchMetaData(ibMetaData* metaData)
 	if (m_watched != nullptr)
 		m_watched->RemoveNotifier(m_notifier);
 	m_watched = metaData;
+	m_rowsVersion = 0;   // the rows held are of the one left
 	if (m_watched != nullptr)
 		m_watched->AddNotifier(m_notifier);
+}
+
+// ⭐ THE ROWS ARE FILLED ONCE A VERSION OF THE METADATA (ibMetaData::GetFactoryCountChanges), asked here as a source's
+// explorer asks it. Filled for every frame, the application's were 50 ms of each element added to a form, for a frame that
+// said nothing changed (2026-12-23). While a person is asked an object's kind it has no row, and the answer need not move
+// the version: such rows are not held.
+void ibMetaTreeBase::OnDraw(ibDataNode& root)
+{
+	const ibMetaData* const metaData = GetMetaData();
+	if (metaData == nullptr)
+		return;
+	const unsigned int version = metaData->GetFactoryCountChanges();
+	if (m_rowsVersion != version) {
+		m_rows = ibDataNode();
+		FillData(m_rows);
+		m_rowsVersion = m_askedObject == nullptr ? version : 0;
+	}
+	root = m_rows;
 }
 
 // ============================================================================
@@ -200,7 +219,7 @@ void ibMetaTreeBase::MetaDataChanged()
 		m_frame->RefreshFrame();
 }
 
-// ⭐ NO STAGE DRAWS A ROW. The rows are read from the metadata with every frame, so what a stage leaves the tree is the
+// ⭐ NO STAGE DRAWS A ROW. The rows are read from the metadata by its version (OnDraw), so what a stage leaves the tree is the
 // rest of what the desktop's answer did: the editors (this client's documents) and a question to the person.
 //
 // ⚠ AND ONLY ON THE FRAME'S OWN SESSION. A change made on another arrives on its thread, where this client's documents
@@ -511,8 +530,14 @@ bool ibApplicationTree::Load(std::shared_ptr<ibMetaDataApplicationBase> metaData
 
 void ibApplicationTree::OnDraw(ibDataNode& root)
 {
-	if (m_metaData != nullptr)
-		FillData(root);
+	ibMetaTreeBase::OnDraw(root);
+	if (m_metaData == nullptr)
+		return;
+
+	// …and its state — what the desktop's caption asked of it (ibFrontendMainFrameStudio::Modify): no version's, read now.
+	root.SetValue(ibProtocol::ibSchema::ibMetaData::Modified, m_metaData->IsModified());
+	root.SetValue(ibProtocol::ibSchema::ibMetaData::Edited, m_metaData->IsEdited());
+	root.SetValue(ibProtocol::ibSchema::ibMetaData::ApplicationSave, m_metaData->IsApplicationSave());
 }
 
 // FILL ONE GROUP OF AN OBJECT — what its owner hosts of it.
@@ -823,10 +848,6 @@ void ibApplicationTree::FillData(ibDataNode& root)
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ClsidText(rootObject->GetClassType()));
 	// …the dialect its modules are written in — what the desktop's process held (ibCompileCode::GetCodeStyle).
 	root.SetValue(ibProtocol::ibSchema::ibMetaData::Syntax, static_cast<std::int32_t>(m_metaData->GetRootMetaObject()->GetCompileSyntax()));
-	// …and its state — what the desktop's caption asked of it (ibFrontendMainFrameStudio::Modify).
-	root.SetValue(ibProtocol::ibSchema::ibMetaData::Modified, m_metaData->IsModified());
-	root.SetValue(ibProtocol::ibSchema::ibMetaData::Edited, m_metaData->IsEdited());
-	root.SetValue(ibProtocol::ibSchema::ibMetaData::ApplicationSave, m_metaData->IsApplicationSave());
 	// …and the kinds Open opens an editor of (ibDocManager::OpenForm): a catalog's or a document's row opens nothing,
 	// and the client does not ask for it.
 	ibDataNode& editors = root.Child(ibProtocol::ibSchema::ibMetaData::Editors);

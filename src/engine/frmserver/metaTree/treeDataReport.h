@@ -22,13 +22,11 @@ public:
 	// What it shows, held while it shows it — and watched from now on.
 	bool Load(std::shared_ptr<ibMetaDataReport> metaData);
 
-	// THE ROWS, into `root` — the report's row, its groups and what they hold, read from the metadata as it stands.
-	void OnDraw(ibDataNode& root);
-
 private:
 
-	// The fill — the desktop's InitTree and FillData in one walk: a group written whole before the next.
-	void FillData(ibDataNode& root);
+	// The report's row, its groups and what they hold — the desktop's InitTree and FillData in one walk: a group written
+	// whole before the next.
+	virtual void FillData(ibDataNode& root) override;
 
 	ibMetaDocument* const m_docParent;   // borrowed: the file's document, which holds the tree
 	std::shared_ptr<ibMetaDataReport> m_metaData;   // what it shows, held while it shows it

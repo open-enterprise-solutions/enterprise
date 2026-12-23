@@ -152,10 +152,12 @@ TEST(MetaObjectOrder, AMove_IsAnnouncedOnceAsMovedOfTheObjectThatMoved)
 
 	StageRecorder recorder;
 	f.cfg.AddNotifier(&recorder);
+	const unsigned int version = f.cfg.GetFactoryCountChanges();
 
 	ASSERT_TRUE(PutAt(f.D, f.A));
 
 	EXPECT_EQ(recorder.Count(ibMetaDataNotifier::ibMetaStage::Moved), 1u);
+	EXPECT_NE(f.cfg.GetFactoryCountChanges(), version);   // the studio's tree, a source's fields: read anew, in the new order
 	ASSERT_FALSE(recorder.objects.empty());
 	EXPECT_EQ(recorder.objects.back(), f.D);
 

@@ -57,11 +57,12 @@ size_t ibLabelGrid::AddColumn()
 
 void ibLabelGrid::Align(wxWindow* root, const std::function<void()>& layOut)
 {
-	// Each as it asks first, its own title: so the first column stands where it stands, and a title alone in its column
-	// keeps its own.
+	// Each as wide first as its own title: so the first column stands where it stands, and a title alone in its column
+	// keeps its own. One lined up below is given that width measured, not left to ask it: left so, a title measures its
+	// text at every question the layouts put to it, a fifth of a studio's time over a form being edited (2026-12-23).
 	for (const std::vector<ibTitle*>& column : m_columns) {
 		for (ibTitle* const title : column)
-			title->SetTitleWidth(wxDefaultCoord);
+			title->SetTitleWidth(column.size() < 2 ? wxDefaultCoord : title->GetTitleExtent().x);
 	}
 
 	// …then each column of more than one, in the order they were made: a column opened in a row stands after the one its

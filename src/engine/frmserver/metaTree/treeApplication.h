@@ -19,11 +19,11 @@
 #include <vector>
 
 #include "backend/metadataApplication.h"   // ibMetaDataApplicationBase — what the application's tree shows
+#include "core/serialize/dataBuilder.h"   // ibDataNode — its rows, held
 
 #include "frmserver/frmserver.h"
 
 class ibClientFrame;
-class ibDataNode;
 class ibMetaDocument;
 
 // WHAT EVERY TREE DOES — the watch, the editors it opened, and the three ways a row is made.
@@ -42,6 +42,10 @@ public:
 	// a renamed one's retitled, and the client told to ask for its frame when the change was not its own.
 	virtual void MetaDataChanged();
 	virtual void MetaObjectChanged(ibMetaDataNotifier::ibMetaStage stage, ibValueMetaObject* object);
+
+	// THE ROWS, into `root` — the row of what it shows, everything under it. Read from the metadata at the version it
+	// stands at, so no stage draws a row: the frame drawn after it does.
+	virtual void OnDraw(ibDataNode& root);
 
 protected:
 
@@ -86,9 +90,17 @@ protected:
 
 private:
 
+	// The fill — the desktop's FillData, InitTree's group rows in it: a row is written whole, with everything under
+	// it, before its next sibling, as a row's children are held by value.
+	virtual void FillData(ibDataNode& root) = 0;
+
 	// The subscription — declared here, defined in the module; and whose list it is on.
 	class ibMetaTreeNotifier* m_notifier = nullptr;
 	ibMetaData* m_watched = nullptr;
+
+	// The rows as last filled, and the version of the metadata they were filled at — 0: none.
+	ibDataNode   m_rows;
+	unsigned int m_rowsVersion = 0;
 };
 
 // THE APPLICATION'S TREE — the studio's frame holds it.
@@ -103,15 +115,12 @@ public:
 	// What it shows, held while it shows it — and watched from now on.
 	bool Load(std::shared_ptr<ibMetaDataApplicationBase> metaData);
 
-	// THE ROWS, into `root` — the application's row, everything under it. Read from the metadata as it stands now,
-	// so no stage draws a row: the frame drawn after it does.
-	void OnDraw(ibDataNode& root);
+	// …and the application's state beside its rows: modified, edited, saved into the base.
+	virtual void OnDraw(ibDataNode& root) override;
 
 private:
 
-	// The fill — the desktop's FillData, InitTree's group rows in it: a row is written whole, with everything under
-	// it, before its next sibling, as a row's children are held by value.
-	void FillData(ibDataNode& root);
+	virtual void FillData(ibDataNode& root) override;
 
 	// HOW A METAOBJECT UNFOLDS — the one dispatcher, and the kinds it unfolds as.
 	void ExpandMetaItem(ibValueMetaObject* metaItem, ibDataNode& item);
