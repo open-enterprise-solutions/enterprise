@@ -127,13 +127,13 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 	if (outPictureAndText != nullptr)
 		*outPictureAndText = true;
 
-	// (1) form command — its own Caption + Picture; a form command always modifies (it runs form code).
+	// (1) form command — its own Caption + Picture, and its own word on whether it changes data (#919).
 	ibFormCommandValue* fc = nullptr;
 	if (leaf.ConvertToValue(fc) && fc != nullptr) {
 		outCaption = fc->GetCaption();
 		outPicture = fc->IsEmptyPicture() ? ibPictureDescription() : fc->GetPictureDesc();
 		if (outModifiesData != nullptr)
-			*outModifiesData = true;
+			*outModifiesData = fc->GetModifiesData();
 		if (outShortcut != nullptr)
 			*outShortcut = fc->GetShortcut();
 		return true;

@@ -378,7 +378,7 @@ private:
 
 	ibPropertyCategory* m_category = ibPropertyObject::CreatePropertyCategory(ibT("CommandBar"), _("Command bar"));
 	ibPropertyBoolean* m_propertyAutoFill = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_category, ibT("AutoFill"), _("Auto fill"),
-		_("Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. On by default. Off: the bar holds only the items added to it by hand."),
+		_("Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. A command added by hand is not filled in beside it: hide it there, and the bar has none. On by default. Off: the bar holds only the items added to it by hand."),
 		true);
 	ibPropertyBoolean* m_propertyShowSearch = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_category, ibT("ShowSearch"), _("Show search"),
 		_("Whether the bar ends with a search field when what it serves looks for text: a table, or the table whose commands a list form's bar carries. Typing into it narrows the rows to those holding the text. On by default."),

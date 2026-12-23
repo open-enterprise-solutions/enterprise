@@ -3718,8 +3718,8 @@ msgid "Modifies data"
 msgstr "Змінює дані"
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
-msgid "Declares that running the command changes data, so it has no place where data is only viewed. Saved with the command; nothing hides or disables it by this yet."
-msgstr "Оголошує, що виконання команди змінює дані, тому їй не місце там, де дані лише переглядаються. Зберігається разом із командою; поки ніщо не приховує й не вимикає її за цією ознакою."
+msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. On by default."
+msgstr "Чи змінює виконання команди дані: у формі, відкритій лише для перегляду, така команда неактивна і на кнопці, і на командній панелі. За замовчуванням увімкнено."
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:162
 msgid "Parameter type"
@@ -17821,8 +17821,8 @@ msgid "Auto fill"
 msgstr "Автозаповнення"
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:304
-msgid "Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. On by default. Off: the bar holds only the items added to it by hand."
-msgstr "Чи заповнюється панель сама стандартними командами свого власника (форми або таблиці: Додати, Копіювати, Видалити, Записати тощо) і командами об'єкта власника. За замовчуванням увімкнено. Вимкнено: на панелі лише елементи, додані вручну."
+msgid "Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. A command added by hand is not filled in beside it: hide it there, and the bar has none. On by default. Off: the bar holds only the items added to it by hand."
+msgstr "Чи заповнюється панель сама стандартними командами свого власника (форми або таблиці: Додати, Копіювати, Видалити, Записати тощо) і командами об'єкта власника. Команду, додану вручну, панель не додає вдруге: сховайте її там, і на панелі її не буде. За замовчуванням увімкнено. Вимкнено: на панелі лише елементи, додані вручну."
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:315
 msgid "Show search"

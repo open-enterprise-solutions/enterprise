@@ -3721,8 +3721,8 @@ msgid "Modifies data"
 msgstr "Изменяет данные"
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
-msgid "Declares that running the command changes data, so it has no place where data is only viewed. Saved with the command; nothing hides or disables it by this yet."
-msgstr "Объявляет, что выполнение команды изменяет данные, поэтому ей не место там, где данные только просматриваются. Сохраняется вместе с командой; пока ничто не скрывает и не отключает её по этому признаку."
+msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. On by default."
+msgstr "Изменяет ли выполнение команды данные: в форме, открытой только для просмотра, такая команда неактивна и на кнопке, и на командной панели. По умолчанию включено."
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:162
 msgid "Parameter type"
@@ -17824,8 +17824,8 @@ msgid "Auto fill"
 msgstr "Автозаполнение"
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:304
-msgid "Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. On by default. Off: the bar holds only the items added to it by hand."
-msgstr "Заполняется ли панель сама стандартными командами своего владельца (формы или таблицы: Добавить, Копировать, Удалить, Записать и т. д.) и командами объекта владельца. По умолчанию включено. Выключено: на панели только элементы, добавленные вручную."
+msgid "Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. A command added by hand is not filled in beside it: hide it there, and the bar has none. On by default. Off: the bar holds only the items added to it by hand."
+msgstr "Заполняется ли панель сама стандартными командами своего владельца (формы или таблицы: Добавить, Копировать, Удалить, Записать и т. д.) и командами объекта владельца. Команду, добавленную вручную, панель не добавляет второй раз: скройте её там, и на панели её не будет. По умолчанию включено. Выключено: на панели только элементы, добавленные вручную."
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:315
 msgid "Show search"

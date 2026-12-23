@@ -3672,7 +3672,7 @@ msgid "Modifies data"
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
-msgid "Declares that running the command changes data, so it has no place where data is only viewed. Saved with the command; nothing hides or disables it by this yet."
+msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. On by default."
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:162
@@ -17741,7 +17741,7 @@ msgid "Auto fill"
 msgstr ""
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:304
-msgid "Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. On by default. Off: the bar holds only the items added to it by hand."
+msgid "Whether the bar fills itself with its owner's standard commands (the form's or the table's: Add, Copy, Delete, Write and so on) and the commands of the owner's object. A command added by hand is not filled in beside it: hide it there, and the bar has none. On by default. Off: the bar holds only the items added to it by hand."
 msgstr ""
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:315

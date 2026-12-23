@@ -1481,9 +1481,11 @@ public:
 			"table's or tree's `Columns` - all of them, a list of {Name, Caption, Type, Indexing}: one with the `id` "
 			"form_control gave is that column, renamed when its Name differs; one without is the column of that Name, "
 			"or a new one - a String unless its Type says otherwise; a column the list leaves out goes, its cells "
-			"with it. A command's Caption, Picture, and its event `Action`.\n"
-			"`bar` instead sets a COMMAND BAR's: AutoFill (off - the bar holds only what was put on it) and ShowSearch; "
-			"with `entry`, that command's or submenu's - Name (free on the whole bar), Caption, Picture, "
+			"with it. A command's Caption, Picture, ModifiesData (off - it stays live in a form only viewed), and its "
+			"event `Action`.\n"
+			"`bar` instead sets a COMMAND BAR's: AutoFill (off - the bar holds only what was put on it; on - a command "
+			"put on it by hand is not filled in beside it, so a standard command is left out by adding it and setting its "
+			"Visible off) and ShowSearch; with `entry`, that command's or submenu's - Name (free on the whole bar), Caption, Picture, "
 			"Representation, Tooltip, Enabled, Visible, Default, Checked (drawn pressed), FeatureOptions. A command's "
 			"BoundCommand is bound by form_bind.");
 	}

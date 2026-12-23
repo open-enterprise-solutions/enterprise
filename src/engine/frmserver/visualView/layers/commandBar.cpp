@@ -11,6 +11,7 @@
 #include "backend/metaCollection/metaObject.h"  // g_metaCommandCLSID — general (root) commands
 #include "backend/metaCollection/metaSectionObject.h" // ibValueMetaObjectSection — walk sections like the menu builder
 #include "backend/metaCollection/metaCommandGroupObject.h" // the platform's groups + the declared ones, in order
+#include <algorithm>                             // std::find — a command the author placed himself
 #include <functional>                            // std::function — the recursive section walk
 #include "frmserver/visualView/ctrl/tableBox.h"  // g_controlTableBoxCLSID — the form's tables (their own commands)
 #include "frmserver/visualView/visualHost.h"    // IsStudioHost — who draws a command with nothing to run
@@ -352,6 +353,20 @@ void NumberEntry(ibCommandEntry& entry, ibActionId& id)
 	for (ibCommandEntry& member : entry.members)
 		NumberEntry(member, id);
 }
+
+// ⭐ THE COMMANDS THE AUTHOR PUT ON THE BAR HIMSELF, on it or in a submenu at any depth. Shown or hidden, such a command is
+// his to place, and the bar does not fill it in beside his: hidden, the bar has none of it (#918).
+void CollectPlacedCommands(const ibValueLayerObject& holder, std::vector<ibCommandDescription>& placed)
+{
+	for (unsigned int idx = 0; idx < holder.GetChildCount(); idx++) {
+		ibValueLayerObject* const child = holder.GetChild(idx);
+		ibValueCommandBarItem* item = nullptr;
+		if (child->IsLayerContainer())
+			CollectPlacedCommands(*child, placed);
+		else if (child->ConvertToValue(item))
+			placed.push_back(item->GetBindingDesc());
+	}
+}
 }   // namespace
 
 const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
@@ -383,6 +398,12 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	// window's, the object's plain commands after all of them — see there.
 	std::vector<ibCommandEntry> groupEntries;
 	std::vector<ibCommandEntry> ownCommands;
+	std::vector<ibCommandDescription> placed;
+	if (IsAutoFill())
+		CollectPlacedCommands(*this, placed);
+	const auto isPlaced = [&placed](const ibCommandDescription& command) {
+		return std::find(placed.begin(), placed.end(), command) != placed.end();
+	};
 	// AutoFill ALSO surfaces the owner OBJECT's OWN commands — its structural command children (the
 	// "Commands" node under a Catalog / Document / …). This is auto-generation honoring the object's own commands:
 	// each object command becomes an entry carrying the command by metaId (one hop), so a click runs it through
@@ -427,7 +448,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 
 			for (ibValueMetaObjectCommand* cmd : obj->GetCommandArrayObject()) {
 				// …nor a command of a part of the system this base does not use (featureOptionGate.h).
-				if (cmd == nullptr || cmd->IsDeleted() || !ibFeatureOptionGate::IsAvailable(cmd))
+				if (cmd == nullptr || cmd->IsDeleted() || !ibFeatureOptionGate::IsAvailable(cmd) || isPlaced(cmd->GetAppMetaId()))
 					continue;
 				if (const ibValueMetaObjectCommandGroup* group = formBarGroupOf(cmd))
 					fileUnder(group, commandEntry(cmd));
@@ -447,7 +468,8 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			if (const ibMetaData* metaData = obj->GetMetaData()) {
 				const std::set<ibClassId> formTypes = { reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())) };
 				for (ibValueMetaObjectCommand* cmd : metaData->GetAnyArrayObject<ibValueMetaObjectCommand>({ g_metaSharedCommandCLSID }, /*use_child_filter*/ true)) {
-					if (cmd == nullptr || cmd->IsDeleted() || !CommandIsTypedFor(cmd, formTypes) || !ibFeatureOptionGate::IsAvailable(cmd))
+					if (cmd == nullptr || cmd->IsDeleted() || !CommandIsTypedFor(cmd, formTypes) || !ibFeatureOptionGate::IsAvailable(cmd)
+						|| isPlaced(cmd->GetAppMetaId()))
 						continue;
 					if (const ibValueMetaObjectCommandGroup* group = formBarGroupOf(cmd))
 						fileUnder(group, commandEntry(cmd));
@@ -485,11 +507,17 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 				auto dataActions = provider->GetStandardCommands(m_owner->GetTypeForm());
 				dataVerbs = dataActions.GetCount();
 			}
+		// A rule stands between two commands: what stood on one side of it may be the author's now.
+		const size_t filled = m_commands.size();
+		auto addSeparator = [this]() {
+			if (!m_commands.empty() && m_commands.back().id != ibNOT_FOUND)
+				m_commands.emplace_back();
+		};
 		auto placeGroups = [&]() {
 			if (groupEntries.empty())
 				return;
 			if (dataVerbs > 0)
-				m_commands.emplace_back();   // separator — off the data's verbs
+				addSeparator();   // off the data's verbs
 			m_commands.insert(m_commands.end(), groupEntries.begin(), groupEntries.end());
 			if (dataVerbs == 0)
 				m_commands.emplace_back();   // separator — the form's own one follows the data's verbs only
@@ -500,6 +528,13 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 		// standing where the first of them would: each action an entry under it, its id the action's own — pressed, it
 		// runs as it would standing by itself (CallAsAction).
 		std::map<ibString, size_t> actionGroups;   // a group's caption → its entry
+
+		// …and what a binding names an action of the owner by (GatherFormCommands): a table's its source, then the action;
+		// the form's the action alone.
+		ibCommandDescription source;
+		ibTypeControlFactory* bound = nullptr;
+		if (ownerForm == nullptr && m_owner->ConvertToValue(bound) && !bound->GetSourceDesc().GetPath().empty())
+			source.AppendCommand(bound->GetSourceDesc().GetPath().front().m_id);
 		ibActionId groupId = g_actionGroupIdFirst;
 
 		for (unsigned int i = 0; i < actions.GetCount(); i++) {
@@ -507,9 +542,13 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 				placeGroups();
 			const ibActionId id = actions.GetId(i);
 			if (id == ibNOT_FOUND) {
-				m_commands.emplace_back();   // separator
+				addSeparator();
 				continue;
 			}
+			ibCommandDescription command(source);
+			command.AppendCommand(id);
+			if (isPlaced(command))
+				continue;
 			const ibPictureDescription pic = actions.GetPictureById(id);
 			// Each command takes its default display mode from the action: no picture -> show
 			// text; otherwise honour the action's pictureAndText flag.
@@ -535,6 +574,8 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			entry.isDefault = actions.IsDefault(id);
 			entry.shortcut = shortcut;
 		}
+		while (!placed.empty() && m_commands.size() > filled && m_commands.back().id == ibNOT_FOUND)
+			m_commands.pop_back();   // the last of them are the author's: no rule after what is left
 	}
 	// A seam never reached (a set shorter than its own provider's — not a shape a form builds) still shows the groups.
 	m_commands.insert(m_commands.end(), groupEntries.begin(), groupEntries.end());

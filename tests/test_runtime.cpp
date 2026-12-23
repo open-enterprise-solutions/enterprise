@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -5922,6 +5923,65 @@ TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
 	ibValueFrame* const button = m_form->NewObject(ibString(ibT("Button")), static_cast<ibValueForm*>(m_form));
 	ASSERT_NE(button, nullptr);
 	EXPECT_EQ(button->FindProp(ibT("CommandBar")), wxNOT_FOUND);
+}
+
+// A COMMAND THE AUTHOR PUT ON THE BAR IS HIS TO PLACE (#918): the bar does not fill it in beside his, in a submenu as on the
+// bar itself, and hidden there it is on the bar no more - so a form leaves a standard command out, and its code brings it back.
+TEST_F(ScriptedBar, ACommandTheAuthorPutIsNotFilledInBesideHis) {
+	ibCommandDescription close;
+	for (const ibCommandSourceEntry& one : GatherFormCommands(m_form))
+		if (one.fullName == ibString(ibT("Form.Close")))
+			close = one.desc;
+	ASSERT_TRUE(close.IsOk());
+
+	ibValueCommandBar* const bar = m_form->GetCommandBar();
+	ASSERT_TRUE(bar->IsAutoFill());
+	// How often the bar offers it: filled in, its id the action's own; the author's, by what it is bound to.
+	const std::function<int(const std::vector<ibCommandEntry>&)> offered = [&](const std::vector<ibCommandEntry>& entries) {
+		int count = 0;
+		for (const ibCommandEntry& entry : entries)
+			count += (entry.item == nullptr ? entry.id == close.GetLeaf() : entry.command == close) + offered(entry.members);
+		return count;
+	};
+	EXPECT_EQ(offered(bar->BuildCommands()), 1) << "the form's own, filled in";
+
+	ibValueCommandBarItem* const placed = m_submenu->AddCommandItem();
+	placed->SetCommandDesc(close);
+	EXPECT_EQ(offered(bar->BuildCommands()), 1) << "the author's, and no second one";
+
+	ASSERT_TRUE(ibPropertyGate::SetValue(placed, placed->GetProperty(ibString(ibT("Visible"))), ibVariant(false)));
+	const std::vector<ibCommandEntry>& left = bar->BuildCommands();
+	EXPECT_EQ(offered(left), 0) << "hidden, it is left out";
+	EXPECT_FALSE(left.empty()) << "the others are filled in as before";
+	for (size_t i = 0; i < left.size(); ++i)
+		EXPECT_FALSE(left[i].id == ibNOT_FOUND && (i == 0 || left[i - 1].id == ibNOT_FOUND)) << "a rule with nothing before it, at " << i;
+}
+
+// A FORM COMMAND SAYS WHETHER IT CHANGES DATA (#919), as an application's does: on by default, it is greyed where the form
+// is only viewed; off, it stays live there. One saved before the property was is on.
+TEST_F(ScriptedBar, AFormCommandThatChangesNothingStaysLiveInAFormOnlyViewed) {
+	ibFormCommandValue* command = nullptr;
+	for (const ibValuePtr<ibFormCommandValue>& one : m_form->GetFormCommands())
+		if (one->GetName() == ibString(ibT("ViewOnly")))
+			command = one;
+	ASSERT_NE(command, nullptr);
+	const auto enabled = [this]() {
+		const std::optional<ibDataNode> entry = EntryOf(m_form->GetCommandBar(), m_viewOnly);
+		const auto said = entry ? entry->FindField(ibProtocol::ibForm::ibCommandBar::Enabled) : std::nullopt;
+		return said && said->AsBool();
+	};
+
+	ibDataNode saved;
+	ASSERT_TRUE(command->WriteProperty(saved));
+	saved.RemoveField(ibT("ModifiesData"));
+	ASSERT_TRUE(command->ReadProperty(saved));
+	EXPECT_TRUE(command->GetModifiesData());
+
+	EXPECT_TRUE(enabled());
+	m_form->SetViewOnly(true);
+	EXPECT_FALSE(enabled());
+	ASSERT_TRUE(ibPropertyGate::SetValue(command, command->GetProperty(ibString(ibT("ModifiesData"))), ibVariant(false)));
+	EXPECT_TRUE(enabled());
 }
 
 // A SHEET MADE READ-ONLY BY THE MODULE WHILE IT IS ON SHOW — a print form's "view only": the box's State says

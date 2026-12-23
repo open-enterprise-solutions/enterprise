@@ -51,6 +51,7 @@ bool ibFormCommandValue::WriteProperty(ibDataNode& node) const
 	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());
 	node.SetProperty(m_propertyPicture->GetName(), m_propertyPicture->GetNodeValue());
 	node.SetProperty(m_propertyShortcut->GetName(), m_propertyShortcut->GetNodeValue());
+	node.SetProperty(m_propertyModifiesData->GetName(), m_propertyModifiesData->GetNodeValue());
 	node.SetProperty(m_eventCommand->GetName(),    m_eventCommand->GetNodeValue());
 	return ibPropertyObject::WriteProperty(node);
 }
@@ -62,6 +63,7 @@ bool ibFormCommandValue::ReadProperty(const ibDataNode& node)
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
 	m_propertyPicture->SetNodeValue(node.GetProperty(m_propertyPicture->GetName()));
 	m_propertyShortcut->SetNodeValue(node.GetProperty(m_propertyShortcut->GetName()));
+	m_propertyModifiesData->SetNodeValue(node.GetProperty(m_propertyModifiesData->GetName()));   // none in a form saved before: on
 	m_eventCommand->SetNodeValue(node.GetProperty(m_eventCommand->GetName()));
 	return ibPropertyObject::ReadProperty(node);
 }
