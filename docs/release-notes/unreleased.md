@@ -2138,3 +2138,18 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   every base, and the server chose how to read without them.
 - **`Write(False)` of a register's record set adds its lines after those stored.** It gave the first of them the number of
   the last one stored: the write was refused as a duplicate, or, in a set read before, that line was lost.
+- **`FindRows`, `Find`, `Total` and `UnloadColumn` of a tabular section take `LineNumber`** as they take its columns: it is a field
+  of every row, and naming it was refused as a column that is not there (#916).
+- **In the browser, a field that may not be written draws Select and Clear out of reach**, as the desktop does; Open stays (#914).
+- **In the browser, a label field given a `MaximumSize` width is cut there**, the whole text its tooltip. It wrapped, and the row
+  grew as tall as the wrapped text; one given a `MinimumSize` height wraps as before (#913).
+- **In the browser, a `MaximumSize` height holds what pages and a table show**: it scrolls inside. A page was drawn over what stands
+  below it, and a table kept to 15 rem whatever was asked (#915).
+- **A form's button in the browser is drawn as a dialog's**: the panel's white in a frame, dark in the dark theme. It was black in the
+  light theme and white in the dark one (#920).
+- **A form command says whether it changes data** — `ModifiesData`, as an application's command does, on by default. Off, its button
+  stays live in a form open only for viewing: show and hide a part of the form, copy a value, open a report (#919).
+- **A standard command is left out of a form's command bar by adding it there and setting `Visible` off.** The bar does not fill in
+  beside it a command its author put on it, and one added by hand is no longer there twice (#918).
+- **`ValueList.ChooseFromMenu()`** shows the items as a popup menu at the cursor and returns the one picked, or `Undefined`: what can be
+  done with a value of a read-only table, on its `Selection` (#917).
