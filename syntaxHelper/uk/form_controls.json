@@ -10,7 +10,7 @@
       "kind": "collection",
       "category_keys": ["value_types", "runtime", "forms", "form_controls"],
       "signature": "Controls.<Name>",
-      "description": "Те, що є в кожного елемента `Controls` форми, — зібране тут один раз, а не повторене під кожним елементом. Це не тип, який називає скрипт: скрипт тримає Button, Field, Table, і кожен із них відповідає на ці члени так само, як на власні.\n\nЧлени елемента — його ВЛАСТИВОСТІ, ті самі, що показує інспектор дизайнера, під тими самими іменами. Скрипт читає й задає їх, поки форма відкрита, а клієнт заново малює елемент у наступному кадрі. Кожен елемент має Name, FeatureOptions і Events. Кожен елемент, що є вікном, — усі, крім груп, сторінок у Pages, колонок таблиці та груп колонок, — має також MinimumSize, MaximumSize, Font, ForegroundColour, BackgroundColour, Tooltip, Enabled і Visible. Елемент, що стоїть у групі, має ще й своє місце в ній (HorizontalStretch, VerticalStretch — див. SizerItem).\n\nДо елемента звертаються як `Controls.<Name>` (або `Controls.FindControl(name)`). Членом форми він не є: `ThisForm.<Name>` — це РЕКВІЗИТ форми з цим іменем, його значення (див. ClientForm).",
+      "description": "Те, що є в кожного елемента `Controls` форми, — зібране тут один раз, а не повторене під кожним елементом. Це не тип, який називає скрипт: скрипт тримає Button, Field, Table, і кожен із них відповідає на ці члени так само, як на власні.\n\nЧлени елемента — його ВЛАСТИВОСТІ, ті самі, що показує інспектор дизайнера, під тими самими іменами. Скрипт читає й задає їх, поки форма відкрита, а клієнт заново малює елемент у наступному кадрі. Кожен елемент має Name, FeatureOptions, Events і Parent — де він стоїть: його група, сторінка або таблиця чи форма. Кожен елемент, що є вікном, — усі, крім груп, сторінок у Pages, колонок таблиці та груп колонок, — має також MinimumSize, MaximumSize, Font, ForegroundColour, BackgroundColour, Tooltip, Enabled і Visible. Елемент, що стоїть у групі, має ще й своє місце в ній (HorizontalStretch, VerticalStretch — див. SizerItem).\n\nДо елемента звертаються як `Controls.<Name>` (або `Controls.FindControl(name)`). Членом форми він не є: `ThisForm.<Name>` — це РЕКВІЗИТ форми з цим іменем, його значення (див. ClientForm).",
       "syntax_block": "Controls.Field1.Visible = False;\nControls.Field1.Tooltip = \"Filled in by the system\";",
       "parameters": "",
       "return_descr": "",
@@ -65,6 +65,22 @@
       "example": "Controls.Item.Events.OnChange = New Event(\"ItemOnChange\");",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.EventContainer", "cls.Event"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.Control.Parent",
+      "name_local": "Parent",
+      "name_en": "Parent",
+      "kind": "property",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Control.Parent : Control",
+      "description": "Де стоїть елемент: група, сторінка або таблиця, у якій він розташований (у колонки — її таблиця або група колонок); в елемента верхнього рівня — сама форма. Parent самої форми — Undefined. Код, якому передали елемент (Control події, переданий у загальний модуль), доходить до його форми, піднімаючись по Parent, доки вище нічого немає. Лише для читання: елемент переносять у дизайнері або створюють там, де він має стояти (CreateControl).",
+      "syntax_block": "Above = Control.Parent;",
+      "parameters": "",
+      "return_descr": "Елемент, форма (ClientForm) або Undefined у самої форми.",
+      "example": "Above = Control;\nWhile Above.Parent <> Undefined Do\n    Above = Above.Parent;\nEndDo;",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.Control", "cls.ClientForm", "cls.FormControl"],
       "reviewed": false
     },
     {
