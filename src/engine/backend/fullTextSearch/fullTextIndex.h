@@ -90,8 +90,12 @@ public:
 		ibGuid m_key;
 		long long m_rank = 0;
 	};
+	//
+	// THE AREA a caller names (`within`) narrows the metaobjects searched to those of it; empty is every one. It opens
+	// nothing: a metaobject of it the person may not read, or with no indexed attribute, adds no record.
 	static constexpr int kDefaultFuzzyThreshold = 20;
-	static std::vector<ibHit> Search(const ibMetaData* metaData, const ibString& text, int fuzzyThreshold = kDefaultFuzzyThreshold);
+	static std::vector<ibHit> Search(const ibMetaData* metaData, const ibString& text, int fuzzyThreshold = kDefaultFuzzyThreshold,
+		const std::vector<const ibValueMetaObjectRecordDataMutableRef*>& within = {});
 };
 
 #endif // !__FULL_TEXT_INDEX_H__

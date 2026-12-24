@@ -212,7 +212,7 @@
         "full_text_search"
       ],
       "signature": "FullTextSearchList",
-      "description": "Пошук і його частини, створюється FullTextSearch.CreateList. До FirstPart нічого не шукається; потім знайдені записи читаються частинами, найкращі першими — вище запис, де слова трапляються частіше, причому точний збіг або початок слова важить удвічі більше за збіг з помилкою.\n\nЩО БАЧИТЬ КОРИСТУВАЧ: лише об'єкти, які йому можна читати, а з їхніх записів — лише дозволені обмеженням доступу на рівні записів. TotalCount рахує після цього фільтра, тож це підсумок самого користувача.",
+      "description": "Пошук і його частини, створюється FullTextSearch.CreateList. До FirstPart нічого не шукається; потім знайдені записи читаються частинами, найкращі першими — вище запис, де слова трапляються частіше, причому точний збіг або початок слова важить удвічі більше за збіг з помилкою.\n\nЩО БАЧИТЬ КОРИСТУВАЧ: лише об'єкти, які йому можна читати, а з їхніх записів — лише дозволені обмеженням доступу на рівні записів. TotalCount рахує після цього фільтра, тож це підсумок самого користувача.\n\nДЕ І НАСКІЛЬКИ НЕЧІТКО ШУКАТИ задає сам список до FirstPart: SearchArea називає об'єкти пошуку, FuzzyThreshold — наскільки слово може відрізнятися. For Each обходить показану частину, а List[i] — це List.Get(i).",
       "syntax_block": "List = FullTextSearch.CreateList(\"wheel\");",
       "parameters": "",
       "return_descr": "",
@@ -228,6 +228,8 @@
         "cls.FullTextSearchList.Get",
         "cls.FullTextSearchList.SearchString",
         "cls.FullTextSearchList.PortionSize",
+        "cls.FullTextSearchList.SearchArea",
+        "cls.FullTextSearchList.FuzzyThreshold",
         "cls.FullTextSearchItem",
         "cls.FullTextSearch.CreateList"
       ],
@@ -426,6 +428,50 @@
       "parameters": "",
       "return_descr": "Число.",
       "example": "Message(List.PortionSize);",
+      "availability": "Сервер",
+      "see_also": [
+        "cls.FullTextSearchList"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.FullTextSearchList.SearchArea",
+      "name_local": "SearchArea",
+      "name_en": "SearchArea",
+      "kind": "property",
+      "category_keys": [
+        "global_context",
+        "runtime",
+        "full_text_search"
+      ],
+      "signature": "FullTextSearchList.SearchArea",
+      "description": "Об'єкти пошуку: масив, який тримає список; скрипт додає до нього довідники, документи й плани до FirstPart. Порожній — усі об'єкти з індексованими реквізитами. Нічого не відкриває: об'єкт, який користувачеві не можна читати або в якого немає індексованого реквізиту, записів не додає. Значення, яке не довідник, не документ і не план, FirstPart відкидає.",
+      "syntax_block": "List.SearchArea.Add(Metadata.Catalogs.Goods);",
+      "parameters": "",
+      "return_descr": "Масив.",
+      "example": "List = FullTextSearch.CreateList(\"wheel 205\");\nList.SearchArea.Add(Metadata.Catalogs.Goods);\nList.FirstPart();",
+      "availability": "Сервер",
+      "see_also": [
+        "cls.FullTextSearchList"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.FullTextSearchList.FuzzyThreshold",
+      "name_local": "FuzzyThreshold",
+      "name_en": "FuzzyThreshold",
+      "kind": "property",
+      "category_keys": [
+        "global_context",
+        "runtime",
+        "full_text_search"
+      ],
+      "signature": "FullTextSearchList.FuzzyThreshold",
+      "description": "Наскільки слово може відрізнятися і все ж знаходитися: частка літер слова у відсотках, від 0 до 50. 0 — лише точні слова та їхні початки. Типово 20: у слові з п'яти літер може відрізнятися одна. Задається до FirstPart і читається ним; значення поза діапазоном відкидається там, де його записали.",
+      "syntax_block": "List.FuzzyThreshold = N;",
+      "parameters": "",
+      "return_descr": "Число.",
+      "example": "List = FullTextSearch.CreateList(\"wheal\");\nList.FuzzyThreshold = 0;\nList.FirstPart();   // без помилок: \"wheel\" не знайдеться",
       "availability": "Сервер",
       "see_also": [
         "cls.FullTextSearchList"

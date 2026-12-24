@@ -253,6 +253,7 @@ struct FullTextIndexBase : ::testing::Test {
 	ibString m_dbPath;
 	std::shared_ptr<ibMetaDataApplicationFile> m_cfg;
 	ibValueMetaObjectCatalog* m_goods = nullptr;
+	ibValueMetaObjectCatalog* m_parts = nullptr;   // a second catalog, nothing of it indexed: an area that is not the goods'
 	ibValueMetaObjectAttribute* m_note = nullptr;
 	ibValueMetaObjectAttribute* m_article = nullptr;
 	bool m_ownsApp = false;
@@ -285,6 +286,9 @@ struct FullTextIndexBase : ::testing::Test {
 		m_note = AddString(wxT("Note"), true);
 		m_article = AddString(wxT("Article"), false);
 		m_goods->GetDataDescription()->SetFullTextSearch(true);
+		m_parts = dynamic_cast<ibValueMetaObjectCatalog*>(m_cfg->CreateMetaObject(g_metaCatalogCLSID, root, false));
+		ASSERT_NE(m_parts, nullptr);
+		m_parts->SetName(wxT("Parts"));
 
 		ASSERT_TRUE(m_cfg->RunDatabase()) << "the configuration in memory did not run";
 		CreateTable();
@@ -583,4 +587,115 @@ TEST_F(FullTextIndexBase, DISABLED_BenchOneWriteWithTheIndexAndWithout)
 	std::printf("[ BENCH    ] %d records: row %lld ms (%.0f us each); read %lld ms; read+index %lld ms -> index %.0f us each, "
 		"a write with the index %.2fx the row alone\n", kRecords, row.Ms(), perRow, readOnly.Ms(), readAndIndex.Ms(), perIndex,
 		perRow > 0 ? (perRow + perIndex) / perRow : 0.0);
+}
+
+namespace {
+
+// A member of the list, read or written the way a script reaches it - by its name.
+ibValue ListProp(ibValueFullTextSearchList& list, const ibString& name)
+{
+	const long prop = list.FindProp(name);
+	EXPECT_NE(prop, wxNOT_FOUND) << name.ToStdString();
+	ibValue value;
+	EXPECT_TRUE(list.GetPropVal(prop, value));
+	return value;
+}
+
+void AddToArea(ibValueFullTextSearchList& list, const ibValue& what)
+{
+	ibValue area = ListProp(list, ibT("SearchArea"));
+	const long add = area.FindMethod(ibT("Add"));
+	ASSERT_NE(add, wxNOT_FOUND);
+	ibValue argument = what;
+	ibValue* params[] = { &argument };
+	ibValue result;
+	if (area.HasRetVal(add))
+		ASSERT_TRUE(area.CallAsFunc(add, result, params, 1));
+	else
+		ASSERT_TRUE(area.CallAsProc(add, params, 1));
+}
+
+} // namespace
+
+// The area a list names narrows the search to it: a catalog's records are found while the area is that catalog or
+// nothing, and not while it is another one. What is not a catalog, a document or a chart is refused by its name.
+TEST_F(FullTextIndexBase, AListSearchesOnlyItsArea)
+{
+	const ibGuid wheel = Insert(wxT("Front wheel"), wxT(""));
+	ibFullTextIndex::Update(m_cfg.get(), false);
+
+	ibValue goods;
+	goods = m_goods;
+	ibValueFullTextSearchList inGoods(wxT("wheel"), 20);
+	AddToArea(inGoods, goods);
+	inGoods.FirstPart();
+	ASSERT_EQ(inGoods.TotalCount(), 1);
+
+	ibValue elsewhere;
+	elsewhere = m_parts;
+	ibValueFullTextSearchList inParts(wxT("wheel"), 20);
+	AddToArea(inParts, elsewhere);
+	inParts.FirstPart();
+	EXPECT_EQ(inParts.TotalCount(), 0) << "the goods are not of the area";
+
+	ibValueFullTextSearchList refused(wxT("wheel"), 20);
+	AddToArea(refused, ibValue(ibT("Goods")));
+	EXPECT_THROW(refused.FirstPart(), ibBackendException);
+	EXPECT_TRUE(inGoods.Get(0).GetString().Find(wxT("wheel")) != wxNOT_FOUND) << "the goods' record";
+	(void)wheel;
+}
+
+// The threshold is the list's: written on it, the next FirstPart reads it; out of 0..50 the write itself is refused.
+TEST_F(FullTextIndexBase, AListSearchesAsLooselyAsItsThresholdSays)
+{
+	Insert(wxT("Front wheel"), wxT(""));
+	ibFullTextIndex::Update(m_cfg.get(), false);
+
+	ibValueFullTextSearchList list(wxT("wheal"), 20);
+	EXPECT_EQ(ListProp(list, ibT("FuzzyThreshold")).GetInteger(), ibFullTextIndex::kDefaultFuzzyThreshold);
+	list.FirstPart();
+	EXPECT_EQ(list.TotalCount(), 1) << "one letter wrong, within the default";
+
+	const long threshold = list.FindProp(ibT("FuzzyThreshold"));
+	ASSERT_TRUE(list.IsPropWritable(threshold));
+	ASSERT_TRUE(list.SetPropVal(threshold, ibValue(0)));
+	list.FirstPart();
+	EXPECT_EQ(list.TotalCount(), 0) << "no misspelling at 0";
+
+	EXPECT_THROW(list.SetPropVal(threshold, ibValue(51)), ibBackendException);
+	EXPECT_THROW(list.SetPropVal(threshold, ibValue(ibT("loose"))), ibBackendException);
+	EXPECT_EQ(ListProp(list, ibT("FuzzyThreshold")).GetInteger(), 0) << "a refused write leaves it as it was";
+}
+
+// For Each walks the part shown, in order, and [i] is Get(i): what OPER_FOREACH and an index read call.
+TEST_F(FullTextIndexBase, AListIsWalkedAndIndexedOverThePartShown)
+{
+	for (int idx = 0; idx < 3; idx++)
+		Insert(ibString::Format(wxT("Wheel %d"), idx), wxT(""));
+	ibFullTextIndex::Update(m_cfg.get(), false);
+
+	ibValuePtr<ibValueFullTextSearchList> list(new ibValueFullTextSearchList(wxT("wheel"), 2));
+	EXPECT_THROW(list->CreateIterator(), ibBackendException);   // nothing searched yet
+	list->FirstPart();
+
+	std::vector<ibString> walked;
+	const std::shared_ptr<ibValueIteratorState> walk = list->CreateIterator();
+	ASSERT_NE(walk, nullptr);
+	EXPECT_EQ(walk->Remaining(), 2);
+	ibValue item;
+	while (walk->MoveNext(item))
+		walked.push_back(item.GetString());
+	ASSERT_EQ(walked.size(), 2u) << "the part, not every record found";
+
+	ibValue first;
+	ASSERT_TRUE(list->GetAt(ibValue(0), first));
+	EXPECT_EQ(first.GetString(), walked[0]);
+	EXPECT_THROW(list->GetAt(ibValue(2), first), ibBackendException);
+
+	list->NextPart();
+	walk->Reset();
+	walked.clear();
+	while (walk->MoveNext(item))
+		walked.push_back(item.GetString());
+	EXPECT_EQ(walked.size(), 1u) << "the next part";
 }

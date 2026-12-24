@@ -11,6 +11,7 @@
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/system/systemManagerEnum.h"     // FullTextSearchMode, handed back by GetFullTextSearchMode
+#include "backend/system/value/valueArray.h"      // SearchArea - the metaobjects a list searches
 
 namespace {
 
@@ -187,13 +188,33 @@ void ibValueFullTextSearchList_BindNames(ibValue::ibMemberTable& helper, const i
 
 	helper.AppendProp(ibT("SearchString"), true, false, ibNOT_FOUND);
 	helper.AppendProp(ibT("PortionSize"), true, false, ibNOT_FOUND);
+	helper.AppendProp(ibT("SearchArea"), true, false, ibNOT_FOUND);
+	helper.AppendProp(ibT("FuzzyThreshold"), true, true, ibNOT_FOUND);
 }
 
-ibValueFullTextSearchList::ibValueFullTextSearchList() : ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true) {}
+ibValueFullTextSearchList::ibValueFullTextSearchList()
+	: ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true), m_searchArea(new ibValueArray())
+{
+}
 
 ibValueFullTextSearchList::ibValueFullTextSearchList(const ibString& searchString, int portionSize)
-	: ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true), m_searchString(searchString), m_portionSize(portionSize)
+	: ibValueStaticMembers(ibValueTypes::TYPE_VALUE, true), m_searchString(searchString), m_portionSize(portionSize),
+	m_searchArea(new ibValueArray())
 {
+}
+
+std::vector<const ibValueMetaObjectRecordDataMutableRef*> ibValueFullTextSearchList::Area() const
+{
+	std::vector<const ibValueMetaObjectRecordDataMutableRef*> area;
+	const std::shared_ptr<ibValueIteratorState> walk = const_cast<ibValue&>(m_searchArea).CreateIterator();
+	ibValue element;
+	while (walk != nullptr && walk->MoveNext(element)) {
+		const ibValueMetaObjectRecordDataMutableRef* metaObject = nullptr;
+		if (!element.ConvertToValue(metaObject) || metaObject == nullptr)
+			ibBackendRuntimeException::Error(_("FullTextSearchList.SearchArea: \"%s\" is not a catalog, a document or a chart - only their records are searched"), element.GetString());
+		area.push_back(metaObject);
+	}
+	return area;
 }
 
 void ibValueFullTextSearchList::Searched() const
@@ -204,7 +225,7 @@ void ibValueFullTextSearchList::Searched() const
 
 void ibValueFullTextSearchList::FirstPart()
 {
-	m_hits = ibFullTextIndex::Search(activeMetaData, m_searchString);
+	m_hits = ibFullTextIndex::Search(activeMetaData, m_searchString, m_fuzzyThreshold, Area());
 	m_searched = true;
 	m_start = 0;
 }
@@ -296,8 +317,62 @@ bool ibValueFullTextSearchList::GetPropVal(const long lPropNum, ibValue& pvarPro
 	case enPortionSize:
 		pvarPropVal = ibValue(ibNumber(m_portionSize));
 		return true;
+	case enSearchArea:
+		pvarPropVal = m_searchArea;
+		return true;
+	case enFuzzyThreshold:
+		pvarPropVal = ibValue(ibNumber(m_fuzzyThreshold));
+		return true;
 	}
 	return false;
+}
+
+bool ibValueFullTextSearchList::SetPropVal(const long lPropNum, const ibValue& varPropVal)
+{
+	switch (lPropNum) {
+	case enFuzzyThreshold: {
+		// Checked where it is set, so the line that wrote it is the one refused; FirstPart reads it.
+		const int threshold = varPropVal.GetType() == ibValueTypes::TYPE_NUMBER ? varPropVal.GetInteger() : -1;
+		if (threshold < 0 || threshold > 50)
+			ibBackendRuntimeException::Error(_("FullTextSearchList.FuzzyThreshold is a share of a word's letters from 0 to 50 percent, not %s"), varPropVal.GetString());
+		m_fuzzyThreshold = threshold;
+		return true;
+	}
+	}
+	return false;
+}
+
+bool ibValueFullTextSearchList::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
+{
+	if (varKeyValue.GetType() != ibValueTypes::TYPE_NUMBER)
+		ibBackendRuntimeException::Error(_("FullTextSearchList.Get: the index is a number"));
+	pvarValue = Get(varKeyValue.GetInteger());
+	return true;
+}
+
+std::shared_ptr<ibValueIteratorState> ibValueFullTextSearchList::CreateIterator()
+{
+	class State : public ibValueIteratorState {
+	public:
+		explicit State(ibValueFullTextSearchList* list) : m_list(list) {}
+		bool MoveNext(ibValue& current) override {
+			if (m_pos >= m_list->Count())
+				return false;
+			current = m_list->Get(m_pos++);
+			return true;
+		}
+		void Reset() override { m_pos = 0; }
+		long Remaining() const override { return std::max(0L, m_list->Count() - m_pos); }
+		bool PeekSample(ibValue& current) const override {
+			current = new ibValueFullTextSearchItem();
+			return true;
+		}
+	private:
+		ibValuePtr<ibValueFullTextSearchList> m_list;   // held: the walk outlives a list made in the loop's header
+		long m_pos = 0;
+	};
+	Searched();
+	return std::make_shared<State>(this);
 }
 
 //**********************************************************************

@@ -74,7 +74,13 @@ private:
 };
 
 // ⭐ A SEARCH AND ITS PARTS - made by FullTextSearch.CreateList(text, portionSize). Nothing is searched until
-// FirstPart; then the found records are read a part at a time, the part's items by Get(index).
+// FirstPart; then the found records are read a part at a time, the part's items by Get(index), by [index], or walked
+// with For Each.
+//
+// WHERE AND HOW LOOSELY are the list's own, set before FirstPart and read by it: SearchArea is an array the script
+// adds metaobjects to (empty - every one with indexed attributes), FuzzyThreshold a share of a word's letters in
+// percent (ibFullTextIndex::Search). A product search box names its catalog, and a document holding the same words
+// is not one of its hits.
 void ibValueFullTextSearchList_BindNames(ibValue::ibMemberTable& helper, const ibValue* ctx);
 
 class BACKEND_API ibValueFullTextSearchList : public ibValueStaticMembers<&ibValueFullTextSearchList_BindNames> {
@@ -90,6 +96,8 @@ class BACKEND_API ibValueFullTextSearchList : public ibValueStaticMembers<&ibVal
 	enum Prop {
 		enSearchString,
 		enPortionSize,
+		enSearchArea,
+		enFuzzyThreshold,
 	};
 public:
 
@@ -101,6 +109,11 @@ public:
 	virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray) override;
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
+
+	// [index] - the part's item, as Get(index); For Each - the part's items in order.
+	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
+	virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;
 
 	// The verbs for C++ (the Find dialog, the tests).
 	void FirstPart();
@@ -115,9 +128,13 @@ public:
 
 private:
 	void Searched() const;
+	// The metaobjects SearchArea holds, each a catalog, a document or a chart - anything else is refused by its name.
+	std::vector<const ibValueMetaObjectRecordDataMutableRef*> Area() const;
 
 	ibString m_searchString;
 	int m_portionSize = kDefaultPortionSize;
+	int m_fuzzyThreshold = ibFullTextIndex::kDefaultFuzzyThreshold;
+	ibValue m_searchArea;   // an Array, made with the list
 	bool m_searched = false;
 	long m_start = 0;
 	std::vector<ibFullTextIndex::ibHit> m_hits;

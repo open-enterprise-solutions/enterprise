@@ -212,7 +212,7 @@
         "full_text_search"
       ],
       "signature": "FullTextSearchList",
-      "description": "Поиск и его части, создаётся FullTextSearch.CreateList. До FirstPart ничего не ищется; затем найденные записи читаются по частям, лучшие первыми — выше запись, где слова встречаются чаще, причём точное совпадение или начало слова весит вдвое больше совпадения с опечаткой.\n\nЧТО ВИДИТ ПОЛЬЗОВАТЕЛЬ: только объекты, которые ему можно читать, и из их записей — только разрешённые ограничением доступа на уровне записей. TotalCount считает после этого фильтра, так что это итог самого пользователя.",
+      "description": "Поиск и его части, создаётся FullTextSearch.CreateList. До FirstPart ничего не ищется; затем найденные записи читаются по частям, лучшие первыми — выше запись, где слова встречаются чаще, причём точное совпадение или начало слова весит вдвое больше совпадения с опечаткой.\n\nЧТО ВИДИТ ПОЛЬЗОВАТЕЛЬ: только объекты, которые ему можно читать, и из их записей — только разрешённые ограничением доступа на уровне записей. TotalCount считает после этого фильтра, так что это итог самого пользователя.\n\nГДЕ И НАСКОЛЬКО НЕЧЁТКО ИСКАТЬ задаёт сам список до FirstPart: SearchArea называет объекты поиска, FuzzyThreshold — насколько слово может отличаться. For Each обходит показанную часть, а List[i] — это List.Get(i).",
       "syntax_block": "List = FullTextSearch.CreateList(\"wheel\");",
       "parameters": "",
       "return_descr": "",
@@ -228,6 +228,8 @@
         "cls.FullTextSearchList.Get",
         "cls.FullTextSearchList.SearchString",
         "cls.FullTextSearchList.PortionSize",
+        "cls.FullTextSearchList.SearchArea",
+        "cls.FullTextSearchList.FuzzyThreshold",
         "cls.FullTextSearchItem",
         "cls.FullTextSearch.CreateList"
       ],
@@ -426,6 +428,50 @@
       "parameters": "",
       "return_descr": "Число.",
       "example": "Message(List.PortionSize);",
+      "availability": "Сервер",
+      "see_also": [
+        "cls.FullTextSearchList"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.FullTextSearchList.SearchArea",
+      "name_local": "SearchArea",
+      "name_en": "SearchArea",
+      "kind": "property",
+      "category_keys": [
+        "global_context",
+        "runtime",
+        "full_text_search"
+      ],
+      "signature": "FullTextSearchList.SearchArea",
+      "description": "Объекты поиска: массив, который держит список; скрипт добавляет в него справочники, документы и планы до FirstPart. Пустой — все объекты с индексируемыми реквизитами. Ничего не открывает: объект, который пользователю нельзя читать или у которого нет индексируемого реквизита, записей не добавляет. Значение, которое не справочник, не документ и не план, FirstPart отвергает.",
+      "syntax_block": "List.SearchArea.Add(Metadata.Catalogs.Goods);",
+      "parameters": "",
+      "return_descr": "Массив.",
+      "example": "List = FullTextSearch.CreateList(\"wheel 205\");\nList.SearchArea.Add(Metadata.Catalogs.Goods);\nList.FirstPart();",
+      "availability": "Сервер",
+      "see_also": [
+        "cls.FullTextSearchList"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.FullTextSearchList.FuzzyThreshold",
+      "name_local": "FuzzyThreshold",
+      "name_en": "FuzzyThreshold",
+      "kind": "property",
+      "category_keys": [
+        "global_context",
+        "runtime",
+        "full_text_search"
+      ],
+      "signature": "FullTextSearchList.FuzzyThreshold",
+      "description": "Насколько слово может отличаться и всё же находиться: доля букв слова в процентах, от 0 до 50. 0 — только точные слова и их начала. По умолчанию 20: в слове из пяти букв может отличаться одна. Задаётся до FirstPart и читается им; значение вне диапазона отвергается там, где его записали.",
+      "syntax_block": "List.FuzzyThreshold = N;",
+      "parameters": "",
+      "return_descr": "Число.",
+      "example": "List = FullTextSearch.CreateList(\"wheal\");\nList.FuzzyThreshold = 0;\nList.FirstPart();   // без опечаток: \"wheel\" не найдётся",
       "availability": "Сервер",
       "see_also": [
         "cls.FullTextSearchList"
