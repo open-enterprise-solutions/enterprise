@@ -17230,6 +17230,10 @@ msgstr "Під час видалення рядка"
 msgid "When a row has been deleted"
 msgstr "Коли рядок видалено"
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "When a form opened with the table as its owner hands a value back (NotifyChoice, or a choice in a picker list): items picked into the table's list. The handler does with the value what the form needs: the table itself does nothing with it. The form's own ChoiceProcessing runs first."
+msgstr "Коли форма, відкрита з таблицею як власником, повертає значення (NotifyChoice або вибір у списку підбору): те, що підібрано до списку таблиці. Обробник робить зі значенням те, що потрібно формі: сама таблиця з ним нічого не робить. Власна ChoiceProcessing форми виконується раніше."
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:516
 msgid "In cell"
 msgstr "У клітинці"
