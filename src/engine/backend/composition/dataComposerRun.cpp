@@ -1071,6 +1071,7 @@ ibDataQueryResult* ibDataDBComposer::SharedReadFor(const Output& output,
 		// per branch.
 		ast->m_filter = BuildFilterAst(GetCurrentFilterDesc());
 		AndWhere(*ast, BuildFilterAst({ ibFilterGroupKind_And, m_scopeNodes }));
+		AndWhere(*ast, BuildFilterAst(m_formFilter));   // …and what the form narrows its list to
 
 		const ibQueryProfiler::ibPlanScope plan;   // as in Execute
 		ast = EnsureTempTables(package);

@@ -800,10 +800,14 @@ const ibMetaData* ibValueDynamicList::GetSourceMetaData() const
 // surface over it is rebuilt over the settled structure, in
 // system/value/composition/valueComposerSettings.h. Offering a property that hands out nothing would
 // be worse than not offering it: a script would set a filter and be told nothing went wrong.
+// (SetFilter / ResetFilter below are not that surface: they narrow the list for the open form, as SetParameter gives
+//  its query a value, and touch no setting — #890.)
 enum Func {
 	enRefresh,
 	enGetMetadata,
 	enSetParameter,
+	enSetFilter,
+	enResetFilter,
 };
 
 void ibValueDynamicList::FillMembers(ibMemberTable& helper) const
@@ -811,6 +815,8 @@ void ibValueDynamicList::FillMembers(ibMemberTable& helper) const
 	helper.AppendProc(ibT("Refresh"), ibT("Refresh()"));
 	helper.AppendFunc(ibT("GetMetadata"), ibT("GetMetadata()"));
 	helper.AppendProc(ibT("SetParameter"), 2, ibT("SetParameter(name : string, value)"));
+	helper.AppendProc(ibT("SetFilter"), 3, ibT("SetFilter(field : string, value, comparison : ComparisonKind = Equal)"));
+	helper.AppendProc(ibT("ResetFilter"), 1, ibT("ResetFilter(field : string)"));
 }
 
 bool ibValueDynamicList::CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray)
@@ -823,6 +829,22 @@ bool ibValueDynamicList::CallAsProc(const long lMethodNum, ibValue** paParams, c
 		return true;
 	case Func::enSetParameter:
 		SetParameter(paParams[0]->GetString(), *paParams[1]);
+		return true;
+	case Func::enSetFilter: {
+		// The comparison is optional, and Equal when not passed; anything but a ComparisonKind is refused by its name.
+		ibComparisonKind comparison = ibComparisonKind_Equal;
+		if (lSizeArray > 2 && paParams[2]->GetType() != TYPE_EMPTY) {
+			const auto* kind = CastValue<ibValueEnumerationVariantBase<ibComparisonKind>>(paParams[2]);
+			if (kind == nullptr)
+				ibBackendRuntimeException::Error(_("SetFilter: the comparison must be a ComparisonKind, not '%s'"),
+					paParams[2]->GetClassName());
+			comparison = kind->GetEnumValue();
+		}
+		SetFilter(paParams[0]->GetString(), *paParams[1], comparison);
+		return true;
+	}
+	case Func::enResetFilter:
+		ResetFilter(lSizeArray > 0 ? paParams[0]->GetString() : ibString());
 		return true;
 	}
 	return false;
@@ -851,6 +873,56 @@ void ibValueDynamicList::SetParameter(const ibString& name, const ibValue& value
 	if (m_composer.GetParameter(*said, current) && current == value)
 		return;
 	m_composer.Parameter(*said, value);
+	RefetchAll();   // another set of rows
+}
+
+// ⭐ WHAT THE FORM NARROWS ITS LIST TO (#890) — a condition on one of the list's fields, the open form's as a parameter
+// is (SetParameter): held by the composer beside the parameters (SetFormFilter), out of the description and out of
+// the reader's setting, and ANDed under whatever filter is in force. A condition is known by its field and comparison:
+// the same pair again replaces the value, another comparison on the field is another condition (a period is two). The
+// field is asked of the list's fields, as a setting line is (PruneUnresolvedSettings): the first segment is the list's,
+// the rest a walk; one it does not have is refused with the ones it has. The same filter again reads nothing.
+void ibValueDynamicList::SetFilter(const ibString& field, const ibValue& value, ibComparisonKind comparison)
+{
+	const ibSourceExplorer* explorer = GetSourceExplorer();
+	const ibSourceExplorer* head = explorer != nullptr ? explorer->FindByName(field.BeforeFirst(ibT('.'))) : nullptr;
+	if (field.IsEmpty() || head == nullptr || head->IsTableSection()) {
+		ibString known;
+		for (unsigned int i = 0; explorer != nullptr && i < explorer->GetHelperCount(); ++i) {
+			const ibSourceExplorer* node = explorer->GetHelper(i);
+			if (!node->IsTableSection())
+				known += (known.IsEmpty() ? ibString() : ibString(ibT(", "))) + node->GetSourceName();
+		}
+		ibBackendRuntimeException::Error(_("The list has no field '%s' to filter by; it has: %s"), field, known);
+	}
+
+	ibFilterDescription filter = m_composer.GetFormFilter();
+	const auto same = std::find_if(filter.m_nodes.begin(), filter.m_nodes.end(), [&](const ibFilterNodeDescription& node) {
+		return node.m_left.m_path.IsSameAs(field, false) && node.m_comparison == comparison; });
+	if (same != filter.m_nodes.end())
+		same->m_right.m_value = ibStoreValue(value);
+	else
+		filter.Append(field, comparison, ibStoreValue(value));
+	if (filter == m_composer.GetFormFilter())
+		return;
+	m_composer.SetFormFilter(filter);
+	RefetchAll();   // another set of rows
+}
+
+// …and taken away: every condition the form set on the field, or all of them when no field is named. A field with
+// none is no error — a switch turned back to "all" takes away whatever it set before, if anything.
+void ibValueDynamicList::ResetFilter(const ibString& field)
+{
+	ibFilterDescription filter = m_composer.GetFormFilter();
+	if (field.IsEmpty())
+		filter.Clear();
+	else
+		filter.m_nodes.erase(std::remove_if(filter.m_nodes.begin(), filter.m_nodes.end(),
+			[&field](const ibFilterNodeDescription& node) { return node.m_left.m_path.IsSameAs(field, false); }),
+			filter.m_nodes.end());
+	if (filter == m_composer.GetFormFilter())
+		return;
+	m_composer.SetFormFilter(filter);
 	RefetchAll();   // another set of rows
 }
 

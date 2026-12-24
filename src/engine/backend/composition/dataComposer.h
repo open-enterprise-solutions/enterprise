@@ -134,6 +134,13 @@ public:
 	// read in RAM is narrowed by, and what a rendered query is kept by. A query takes the two apart: the scopes say which
 	// rows the view stands on (a table's search) and are a WHERE, the filter is laid on top (ibQuerySelect::m_filter).
 	ibFilterDescription GetScopedFilterDesc() const;
+	// ⭐ …AND WHAT THE OPEN FORM NARROWS ITS LIST TO (#890) — runtime state beside the parameters (`Parameter`), not a
+	// setting: no section holds it, no save writes it, the settings window neither shows nor edits it, and assigning or
+	// clearing the reader's setting leaves it where it was. ANDed under the filter in force where the scopes are
+	// (GetScopedFilterDesc, the read's WHERE), but no MarkScope / RestoreScope / ClearScope takes it away: it lasts
+	// until the form states another.
+	void SetFormFilter(const ibFilterDescription& filter) { m_formFilter = filter; }
+	const ibFilterDescription& GetFormFilter() const { return m_formFilter; }
 
 	// A FILTER DESCRIPTION, TURNED INTO THE CONDITION IT MEANS — the composer's own job: the lines
 	// mention VALUES, and a value reaches a query as a named &parameter, which is this object's
@@ -1269,6 +1276,8 @@ protected:
 	// …and the scopes that are a tree (ScopeTo(node)) — kept as the description's nodes, since a group has no one
 	// comparison to write into the text: they join the filter's condition where it is built (GetScopedFilterDesc).
 	std::vector<ibFilterNodeDescription> m_scopeNodes;
+	// …and what the form narrows the list to (SetFormFilter): the form's, kept until it states another.
+	ibFilterDescription m_formFilter;
 
 	// THE USER'S SECTION — see SetUserSettingsDesc. Empty while nobody has set one, and then
 	// everything above runs on what the developer declared.
