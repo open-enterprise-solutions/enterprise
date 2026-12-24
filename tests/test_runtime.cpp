@@ -60,6 +60,7 @@
 #include "backend/metaCollection/metaPictureObject.h"  // an application's own picture, for PictureApplicationLib
 #include "frmserver/visualView/layers/commandBar.h"    // a form's command bar, its entries reached by a script
 #include "frmserver/visualView/ctrl/formCommand.h"     // ibFormCommandValue — the command a bar's entry runs
+#include "frmserver/visualView/ctrl/widgets.h"         // ibValueButton — a press that runs a command
 #include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 #include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
@@ -5500,7 +5501,10 @@ struct ClosingForms : FormRuntime {
 			wxT("procedure beforeClose(cancel) { asked = asked + 1; cancel = keep; if (chained) { owner.Close(); } }\n")
 			wxT("procedure onClose() { closed = closed + 1; }\n")
 			wxT("var shown public; var shows public;\n")
-			wxT("procedure onOpen() { if (shows) { shown.Show(); } }\n"));
+			wxT("procedure onOpen() { if (shows) { shown.Show(); } }\n")
+			wxT("var system public; var log public;\n")
+			wxT("procedure closeAndTell() { ThisForm.Close(); system.Alert(\"closed\"); }\n")
+			wxT("procedure refreshDisplay() { if (log != Undefined) { log.Insert(\"refreshed\", true); } }\n"));
 	}
 	void TearDown() override {
 		if (m_frame != nullptr)
@@ -5607,6 +5611,38 @@ TEST_F(ClosingForms, AFormsHandlerMayCloseItsOwner) {
 	EXPECT_EQ(Count(child, wxT("asked")), 1);
 	EXPECT_EQ(Count(owner, wxT("closed")), 1);
 	EXPECT_EQ(Count(child, wxT("closed")), 1);
+}
+
+// A COMMAND MAY CLOSE ITS OWN FORM AND THEN TELL THE PERSON SOMETHING (#926). What it tells has the client draw a frame
+// first, and the tabs already closed go with it: the form went from under the button whose press was still running,
+// and the press then refreshed the freed form (SIGSEGV in ibValueButton::OnButtonPressed). The form an event is for is
+// held until the event has been handled, and goes after it: the press refreshes it as after any command.
+TEST_F(ClosingForms, ACommandMayCloseItsFormAndThenTell) {
+	ibValuePtr<ibValueForm> form = Open();
+	ibFormCommandValue* const command = form->AddFormCommand(wxT("CloseAndTell"), wxT("closeAndTell"));
+	ASSERT_NE(command, nullptr);
+	ibValueButton* const button = dynamic_cast<ibValueButton*>(
+		form->NewObject(ibString(ibT("Button")), static_cast<ibValueForm*>(form)));
+	ASSERT_NE(button, nullptr);
+	button->SetCommandDesc(ibCommandDescription(command->GetId()), command->GetFullName());
+	const ibFormId pressed = button->GetControlId();
+	const std::weak_ptr<ibProcUnit> module = form->GetProcUnit();
+	// The global API, which a form of an application that runs has around its module.
+	Set(form, wxT("system"), ibValuePtr<ibValueSystemFunction>(new ibValueSystemFunction()));
+	// …and what the form shows is written down outside it, to be read once it is gone.
+	const ibValuePtr<ibValueStructure> log(new ibValueStructure());
+	Set(form, wxT("log"), log);
+
+	// Only its tab holds it now, as it holds a form a module opened and let go of.
+	ibValueForm* const shown = form;
+	form = ibValuePtr<ibValueForm>();
+	EXPECT_TRUE(shown->DispatchEvent(pressed, ibProtocol::ibEvent::ibKind::Press, ibDataNode()));
+	EXPECT_EQ(m_frame->m_questions, 1);
+	EXPECT_EQ(m_frame->TabCount(), 0u) << "closed, and gone with the frame the question drew";
+	ibValue refreshed;
+	EXPECT_TRUE(log->Property(ibValue(ibString(wxT("refreshed"))), refreshed))
+		<< "the press refreshes its form after the command, as after any command: the form is still there";
+	EXPECT_TRUE(module.expired()) << "the form goes once its press is done";
 }
 
 // A form its owner shows from onOpen is the owner's child as any other: the owner had no document while its onOpen ran,

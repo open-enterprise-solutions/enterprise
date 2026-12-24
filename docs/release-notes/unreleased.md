@@ -1071,6 +1071,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A command may close its own form and then go on.** A button's command that closed its form and then asked the
+  person something, or showed a message, could take the process down: the question has the client draw a frame, the
+  closed tab went with it, and its form and button were freed while the press was still running. The form is now let
+  go once its event has been handled.
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

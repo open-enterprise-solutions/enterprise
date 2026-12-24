@@ -77,6 +77,11 @@ bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::
 	if (control == nullptr)
 		return false;
 
+	// ⭐ THE FORM IS HELD UNTIL ITS EVENT HAS BEEN HANDLED, and its controls with it. A handler may close it, and a request
+	// to the client after that (a question, a message) has the client draw a frame first, where the closed tabs go and
+	// their forms with them. The press went on with its form, and its button, freed under it (#926).
+	const ibValuePtr<ibValueForm> held(this);
+
 	// The host holding the form for the client — a form not open there takes no events.
 	ibFormVisualDocument* const document = GetVisualDocument();
 	ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr;
