@@ -1,5 +1,7 @@
 #include "visualHost.h"
 
+#include <algorithm>   // std::find - whether a form is still open
+
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/system/systemManager.h"
 
@@ -312,6 +314,23 @@ void ibFormVisualDocument::UpdateFormByTypeGuid(const ibUniqueKey& typeGuid)
 		const ibSourceDataObject* const sourceObject = form->GetSourceObject();
 		if (sourceObject != nullptr && typeGuid == sourceObject->GetTypeGuid())
 			form->UpdateForm();
+	}
+}
+
+// The forms are the ones open when the call came, held for the walk: a form a handler opens is not told by this call,
+// and one an earlier handler closed is not told at all. A form whose module has no NotificationProcessing is passed by
+// (CallAsEvent). A handler's failure goes to whoever sent the notification, as an event's does (#887).
+void ibFormVisualDocument::NotifyForms(const ibString& name, const ibValue& parameter, const ibValue& source)
+{
+	std::vector<ibValuePtr<ibValueForm>> forms;
+	for (ibFormVisualDocument* document : OpenFormDocuments())
+		forms.emplace_back(document->GetValueForm());
+	for (const ibValuePtr<ibValueForm>& form : forms) {
+		const std::vector<ibFormVisualDocument*> open = OpenFormDocuments();
+		if (std::find(open.begin(), open.end(), form->GetVisualDocument()) == open.end())
+			continue;   // closed by a handler that ran before it
+		ibValue eventName = name, eventParameter = parameter, eventSource = source;
+		form->CallAsEvent(ibT("NotificationProcessing"), eventName, eventParameter, eventSource);
 	}
 }
 

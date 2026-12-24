@@ -1315,6 +1315,25 @@
       "reviewed": true
     },
     {
+      "id": "fn.NotifyForms",
+      "name_local": "NotifyForms",
+      "name_en": "NotifyForms",
+      "kind": "system_procedure",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "NotifyForms(name : string, parameter : any = Undefined, source : any = Undefined)",
+      "description": "Tells the forms open in this session that something happened: every open form whose module has the procedure NotificationProcessing(EventName, Parameter, Source) runs it at once, in the order the forms were opened, the sender's own form included, before NotifyForms returns. A form decides by EventName what concerns it. A failure in a handler goes to the sender, and the forms after it are not told. With no window (a background job, an HTTP service) there is nobody to tell, and nothing happens. The designer offers NotificationProcessing among a form module's procedures.",
+      "syntax_block": "NotifyForms(name, parameter, source)",
+      "parameters": "name — what happened, as the receiving forms compare it.\nparameter — any value that goes with it (optional).\nsource — who sent it, usually ThisForm or the written object (optional).",
+      "return_descr": "",
+      "example": "// a document form, after its write\nprocedure AfterWrite() {\n    NotifyForms(\"Written\", Object.Ref, ThisForm);\n}\n\n// a list form\nprocedure NotificationProcessing(EventName, Parameter, Source) {\n    if (EventName == \"Written\") {\n        Controls.List.Refresh();\n    }\n}",
+      "availability": "Client, Server",
+      "see_also": ["fn.ActiveWindow", "cls.ClientForm.NotifyChoice"],
+      "reviewed": false
+    },
+    {
       "id": "fn.Message",
       "name_local": "Message",
       "name_en": "Message",

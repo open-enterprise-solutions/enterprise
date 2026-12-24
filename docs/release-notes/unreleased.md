@@ -752,6 +752,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   durable, the form's `AfterWrite` runs — the form's alone: the object has no event after its write. In the
   designer a form's *Procedures and functions* offer its own events and, over them, those its main attribute's object
   declares for the form — asked of the form being edited, so a main attribute just changed is the one answered (#770).
+- **Forms tell each other that something happened.** `NotifyForms(name, parameter, source)` runs
+  `NotificationProcessing(EventName, Parameter, Source)` in every form open in the session whose module has it, in the
+  order the forms were opened, the sender's own included, before it returns: a list rereads its rows when a document
+  form tells it the document was written. A failure in a handler goes to the sender, as an event's does, and the forms
+  after it are not told. With no window - a background job, an HTTP service - nobody is told and nothing is refused.
+  The designer offers `NotificationProcessing` among a form module's procedures (#921).
 - **The designer's *Procedures and functions* window** shows every row with the picture of a procedure or a function —
   those the module has in bold, the handlers not written yet in grey — fills its column without a horizontal
   scrollbar, and resizes. *Sort* no longer fails, and OK after it opens or writes the row picked rather than the one

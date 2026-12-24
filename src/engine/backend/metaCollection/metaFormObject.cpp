@@ -232,6 +232,8 @@ void ibValueMetaObjectFormBase::GetStandartProcedures(ibStandartProcedureList& l
 	list.SetDefaultProcedure(ibT("OnReOpen"), ibContentHelper::eProcedureHelper);
 	list.SetDefaultProcedure(ibT("ChoiceProcessing"), ibContentHelper::eProcedureHelper, { ibT("SelectedValue"), ibT("ChoiceSource") });
 	list.SetDefaultProcedure(ibT("RefreshDisplay"), ibContentHelper::eProcedureHelper);
+	list.SetDefaultProcedure(ibT("NotificationProcessing"), ibContentHelper::eProcedureHelper,
+		{ ibT("EventName"), ibT("Parameter"), ibT("Source") });
 }
 
 

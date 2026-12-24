@@ -186,6 +186,9 @@ public:
 	static bool UpdateFormUniqueKey(const ibUniqueKeyPair& guid);
 	static void UpdateFormByTypeGuid(const ibUniqueKey& guid);
 
+	// A notification to every open form of the current client (NotifyForms, #921), in the order they were opened.
+	static void NotifyForms(const ibString& name, const ibValue& parameter, const ibValue& source);
+
 protected:
 	virtual ibView* DoCreateView() override;
 private:
