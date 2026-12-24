@@ -590,7 +590,8 @@ void SumHits(const std::set<ibString>& words, const std::vector<ibQueryExprPtr>&
 
 } // namespace
 
-std::vector<ibFullTextIndex::ibHit> ibFullTextIndex::Search(const ibMetaData* metaData, const ibString& text, int fuzzyThreshold)
+std::vector<ibFullTextIndex::ibHit> ibFullTextIndex::Search(const ibMetaData* metaData, const ibString& text, int fuzzyThreshold,
+	const std::vector<const ibValueMetaObjectRecordDataMutableRef*>& within)
 {
 	if (GetMode() != ibFullTextSearchMode_Enable)
 		ibBackendRuntimeException::Error(_("FullTextSearch: the full-text search of this base is switched off"));
@@ -605,11 +606,13 @@ std::vector<ibFullTextIndex::ibHit> ibFullTextIndex::Search(const ibMetaData* me
 	if (query.empty())
 		ibBackendRuntimeException::Error(_("FullTextSearch: \"%s\" has no word to search by"), text);
 
-	// THE AREA: the metaobjects with indexed attributes the person may read.
+	// THE AREA: the metaobjects with indexed attributes the person may read - of the caller's area, when it names one.
 	std::map<ibAppMetaId, const ibValueMetaObjectRecordDataMutableRef*> area;
 	std::vector<ibQueryExprPtr> metaIds;
 	for (const auto& [metaObject, attributes] : IndexedMetaObjects(metaData)) {
 		if (!metaObject->AccessRight_Read())
+			continue;
+		if (!within.empty() && std::find(within.begin(), within.end(), metaObject) == within.end())
 			continue;
 		area[metaObject->GetAppMetaId()] = metaObject;
 		metaIds.push_back(MetaIdConst(metaObject->GetAppMetaId()));

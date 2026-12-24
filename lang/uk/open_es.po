@@ -19410,6 +19410,16 @@ msgstr "FullTextSearchList.Get: у частині %ld записів, тому �
 msgid "FullTextSearchList.Get: the index is a number"
 msgstr "FullTextSearchList.Get: індекс — число"
 
+#: src/engine/backend/system/value/valueFullTextSearch.cpp
+#, c-format
+msgid "FullTextSearchList.SearchArea: \"%s\" is not a catalog, a document or a chart - only their records are searched"
+msgstr "FullTextSearchList.SearchArea: «%s» — не довідник, не документ і не план: шукаються лише їхні записи"
+
+#: src/engine/backend/system/value/valueFullTextSearch.cpp
+#, c-format
+msgid "FullTextSearchList.FuzzyThreshold is a share of a word's letters from 0 to 50 percent, not %s"
+msgstr "FullTextSearchList.FuzzyThreshold — частка літер слова від 0 до 50 відсотків, а не %s"
+
 #: src/engine/frmclient/mainFrame/mainFrame.cpp
 msgid "Full-text search is switched off in this base. It is switched on in Administration - Full-text search index."
 msgstr "Повнотекстовий пошук у цій базі вимкнено. Він вмикається в меню Адміністрування → Індекс повнотекстового пошуку."

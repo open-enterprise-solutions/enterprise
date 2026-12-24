@@ -907,7 +907,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   anything is left, `UpdateDate()` when the build last completed. A call with two arguments - `UpdateIndex(merge,
   portion)` - is refused and says why. `CreateList(text, portionSize)` searches: plain words, each found as the
   beginning of an indexed word or within one letter in five of one, ranked; the list's parts hold only records the
-  person may read, and `TotalCount()` counts after that filter. With the mouse: *Administration - Full-text search
+  person may read, and `TotalCount()` counts after that filter. A list names where and how loosely it searches
+  before `FirstPart()`: `SearchArea` is an array of catalogs, documents and charts (empty - every indexed one), and
+  `FuzzyThreshold` the share of a word's letters that may differ, 0 to 50 percent (20 by default); `For Each` walks
+  the part shown, and `List[i]` is `List.Get(i)`. With the mouse: *Administration - Full-text search
   index* and *Tools - Find in data* (the thin client; the browser client says they are not there yet). Tables:
   `sys_search_word`, `sys_search_entry`, `sys_search_state`.
 

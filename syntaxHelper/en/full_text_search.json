@@ -212,7 +212,7 @@
         "full_text_search"
       ],
       "signature": "FullTextSearchList",
-      "description": "A search and its parts, made by FullTextSearch.CreateList. Nothing is searched until FirstPart; then the found records are read a part at a time, best ranked first - a record where the words stand more often comes higher, an exact or beginning match counting twice a misspelt one.\n\nWHAT THE PERSON MAY SEE: only objects they may read, and of their records only those the row-level access lets them read. TotalCount counts after that filter, so it is the person's own total.",
+      "description": "A search and its parts, made by FullTextSearch.CreateList. Nothing is searched until FirstPart; then the found records are read a part at a time, best ranked first - a record where the words stand more often comes higher, an exact or beginning match counting twice a misspelt one.\n\nWHAT THE PERSON MAY SEE: only objects they may read, and of their records only those the row-level access lets them read. TotalCount counts after that filter, so it is the person's own total.\n\nWHERE AND HOW LOOSELY are the list's own, set before FirstPart: SearchArea names the objects searched, FuzzyThreshold how far a word may be misspelt. For Each walks the part shown, and List[i] is List.Get(i).",
       "syntax_block": "List = FullTextSearch.CreateList(\"wheel\");",
       "parameters": "",
       "return_descr": "",
@@ -228,6 +228,8 @@
         "cls.FullTextSearchList.Get",
         "cls.FullTextSearchList.SearchString",
         "cls.FullTextSearchList.PortionSize",
+        "cls.FullTextSearchList.SearchArea",
+        "cls.FullTextSearchList.FuzzyThreshold",
         "cls.FullTextSearchItem",
         "cls.FullTextSearch.CreateList"
       ],
@@ -426,6 +428,50 @@
       "parameters": "",
       "return_descr": "Number.",
       "example": "Message(List.PortionSize);",
+      "availability": "Server",
+      "see_also": [
+        "cls.FullTextSearchList"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.FullTextSearchList.SearchArea",
+      "name_local": "SearchArea",
+      "name_en": "SearchArea",
+      "kind": "property",
+      "category_keys": [
+        "global_context",
+        "runtime",
+        "full_text_search"
+      ],
+      "signature": "FullTextSearchList.SearchArea",
+      "description": "The objects searched: an array the list holds, which a script adds catalogs, documents and charts to before FirstPart. Empty - every object with indexed attributes. It opens nothing: an object the person may not read, or with no indexed attribute, adds no record. A value that is not a catalog, a document or a chart is refused by FirstPart.",
+      "syntax_block": "List.SearchArea.Add(Metadata.Catalogs.Goods);",
+      "parameters": "",
+      "return_descr": "Array.",
+      "example": "List = FullTextSearch.CreateList(\"wheel 205\");\nList.SearchArea.Add(Metadata.Catalogs.Goods);\nList.FirstPart();",
+      "availability": "Server",
+      "see_also": [
+        "cls.FullTextSearchList"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.FullTextSearchList.FuzzyThreshold",
+      "name_local": "FuzzyThreshold",
+      "name_en": "FuzzyThreshold",
+      "kind": "property",
+      "category_keys": [
+        "global_context",
+        "runtime",
+        "full_text_search"
+      ],
+      "signature": "FullTextSearchList.FuzzyThreshold",
+      "description": "How far a word may be misspelt and still be found: a share of the word's letters, in percent, from 0 to 50. 0 - only exact words and their beginnings. The default is 20: a five-letter word may be one letter off. Written before FirstPart, read by it; a value out of range is refused where it is written.",
+      "syntax_block": "List.FuzzyThreshold = N;",
+      "parameters": "",
+      "return_descr": "Number.",
+      "example": "List = FullTextSearch.CreateList(\"wheal\");\nList.FuzzyThreshold = 0;\nList.FirstPart();   // no misspelling: \"wheel\" is not found",
       "availability": "Server",
       "see_also": [
         "cls.FullTextSearchList"
