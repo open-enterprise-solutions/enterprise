@@ -111,6 +111,7 @@ public:
 
 	//--- Window operations:
 	static class ibBackendValueForm* ActiveWindow();
+	static void NotifyForms(const ibString& name, const ibValue& parameter, const ibValue& source);
 
 	//--- Notifications:
 	static void Message(const ibString& strMessage, ibStatusMessage status = ibStatusMessage::ibStatusMessage_Information);

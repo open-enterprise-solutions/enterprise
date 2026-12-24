@@ -158,6 +158,12 @@ protected:
 	virtual int DoShowModalMessage(const ibString& message, const ibString& caption, int style) { return 0; }
 	virtual bool DoRequest(const class ibDataNode& request, class ibDataNode& response) { return false; }
 
+public:
+	// A NOTIFICATION TO THE OPEN FORMS (NotifyForms, #921): every form open in this frame whose module has
+	// NotificationProcessing hears it, in the order the forms were opened. A host without forms (appserver, a background
+	// job, an HTTP service) inherits the default and has nobody to tell.
+	virtual void NotifyForms(const ibString& name, const ibValue& parameter, const ibValue& source) {}
+
 private:
 	// The thread of life. Filled at construction — there is no other way
 	// to build this class — and released by ~ibBackendDocFrame, which is

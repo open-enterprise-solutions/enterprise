@@ -584,6 +584,17 @@ ibBackendValueForm* ibValueSystemFunction::ActiveWindow()
 	return frame != nullptr ? frame->ActiveWindow() : nullptr;
 }
 
+// The open forms are the frame's: with no frame (a background job, an HTTP service) there is nobody to tell, and the
+// call is done. A watch evaluates without side effects, so it tells nobody either. A handler's failure goes to the
+// sender, as an event's does (#887): the forms after it are not told.
+void ibValueSystemFunction::NotifyForms(const ibString& name, const ibValue& parameter, const ibValue& source)
+{
+	if (ibBackendException::IsEvalMode() && !ibBackendException::IsEvalSandbox())
+		return;
+	if (auto* frame = ibSession::CurrentFrame())
+		frame->NotifyForms(name, parameter, source);
+}
+
 //--- Special:
 
 // ⭐⭐ THE DURABLE CHANNEL, and the only one a background run has. `Message` below is addressed to
