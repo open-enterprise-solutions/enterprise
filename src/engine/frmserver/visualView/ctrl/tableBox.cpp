@@ -2111,6 +2111,14 @@ void ibValueModelTableBox::OnViewModeChanged(ibDataViewViewMode viewMode)
 	m_clientParent = 0;
 }
 
+// ⭐ A VALUE HANDED TO THE TABLE (#759) — items picked in a form the table opened, one by one. The table has nothing of its
+// own to do with it (which column takes it, whether it adds a row or finds one, is the form's), so there is no standard
+// processing to turn off: the handler is all of it.
+void ibValueModelTableBox::ChoiceProcessing(ibValue& selected)
+{
+	CallAsEvent(m_eventChoiceProcessing, GetValue(), selected);
+}
+
 ibDataViewViewMode ibValueModelTableBox::GetViewMode() const
 {
 	return IsSearched() ? ibDataViewList : m_propertyViewMode->GetValueAsEnum();
@@ -2240,6 +2248,7 @@ bool ibValueModelTableBox::ReadData(const ibDataNode& node)
 	m_eventOnActivateRow->SetNodeValue(node.GetProperty(m_eventOnActivateRow->GetName()));
 	m_eventOnAddRow->SetNodeValue(node.GetProperty(m_eventOnAddRow->GetName()));
 	m_eventOnDeleteRow->SetNodeValue(node.GetProperty(m_eventOnDeleteRow->GetName()));
+	m_eventChoiceProcessing->SetNodeValue(node.GetProperty(m_eventChoiceProcessing->GetName()));
 
 	// Chain to the composite base (reads the "Layers" block) → ibValueWindow.
 	return ibValueWindowCompositeSearch::ReadData(node);
@@ -2270,6 +2279,7 @@ bool ibValueModelTableBox::WriteData(ibDataNode& node) const
 	node.SetProperty(m_eventOnActivateRow->GetName(), m_eventOnActivateRow->GetNodeValue());
 	node.SetProperty(m_eventOnAddRow->GetName(), m_eventOnAddRow->GetNodeValue());
 	node.SetProperty(m_eventOnDeleteRow->GetName(), m_eventOnDeleteRow->GetNodeValue());
+	node.SetProperty(m_eventChoiceProcessing->GetName(), m_eventChoiceProcessing->GetNodeValue());
 
 	// Chain to the composite base (writes the "Layers" block) → ibValueWindow.
 	return ibValueWindowCompositeSearch::WriteData(node);

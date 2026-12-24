@@ -6004,6 +6004,85 @@ TEST_F(TileForm, AControlWalksUpToItsFormThroughParent) {
 	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
 }
 
+// A TABLE HEARS A VALUE HANDED BACK TO IT (#759): a form opened with the table as its owner hands back what was picked in
+// it, one value at a time, and the table's ChoiceProcessing gets the table and the value - the handler is the whole of
+// it, the table adds no row of its own. A handler written with a third parameter runs too. The event is kept with the form.
+TEST_F(TileForm, ATableHearsAValueHandedBackToIt) {
+	ibValueForm* const form = m_form;
+	ibValueFrame* const table = form->CreateControl(ibT("Table"), form);
+	ASSERT_NE(table, nullptr);
+	ASSERT_NE(table->GetEvent(ibString(ibT("ChoiceProcessing"))), nullptr);
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Goods"), ibValue(static_cast<ibValue*>(table)));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("var Seen public;\n")
+		wxT("Procedure Listen()\n")
+		wxT("  Seen = New Array;\n")
+		wxT("  Goods.Events.ChoiceProcessing = Function(Control, ValueSelected) Seen.Add(Control); Seen.Add(ValueSelected); EndFunction;\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure ListenWithThree()\n")
+		wxT("  Seen = New Array;\n")
+		wxT("  Goods.Events.ChoiceProcessing = Function(Control, ValueSelected, StandardProcessing) StandardProcessing = False; Seen.Add(ValueSelected); EndFunction;\n")
+		wxT("EndProcedure\n")
+		wxT("Function SeenCount()\n")
+		wxT("  Return Seen.Count();\n")
+		wxT("EndFunction\n")
+		wxT("Function SeenFirst()\n")
+		wxT("  Return Seen[0];\n")
+		wxT("EndFunction\n")
+		wxT("Function SeenLast()\n")
+		wxT("  Return Seen[Seen.Count() - 1];\n")
+		wxT("EndFunction\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+	ASSERT_TRUE(pu.CallAsProc(wxT("Listen")));
+
+	// The picker: a form whose owner is the table, left open after a choice as a picker of several is.
+	ibValuePtr<ibValueForm> picker(new ibValueForm(ibFormRequest(), nullptr, table));
+	ASSERT_TRUE(picker->SetPropVal(picker->FindProp(ibT("CloseOnChoice")), ibValue(false)));
+	ibValue first(ibString(ibT("Bolt")));
+	picker->NotifyChoice(first);
+	ibValue second(ibString(ibT("Nut")));
+	picker->NotifyChoice(second);
+
+	ibValue answer;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenCount"), answer));
+	EXPECT_EQ(answer.GetInteger(), 4) << "each value, with the table, once";
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenFirst"), answer));
+	EXPECT_EQ(answer.GetRef(), static_cast<ibValue*>(table)) << "Control is the table";
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenLast"), answer));
+	EXPECT_EQ(answer.GetString(), ibString(ibT("Nut")));
+
+	// A handler written as a column's is, with StandardProcessing, runs as well.
+	ASSERT_TRUE(pu.CallAsProc(wxT("ListenWithThree")));
+	ibValue third(ibString(ibT("Washer")));
+	picker->NotifyChoice(third);
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenLast"), answer));
+	EXPECT_EQ(answer.GetString(), ibString(ibT("Washer")));
+
+	// Kept with the form, as the table's other events are.
+	ibEvent* const event = table->GetEvent(ibString(ibT("ChoiceProcessing")));
+	event->SetValue(ibVariant(ibString(ibT("GoodsChoiceProcessing"))));
+	ibDataNode written;
+	ASSERT_TRUE(table->WriteData(written));
+	ibValuePtr<ibValueForm> other(new ibValueForm());   // a form of its own: the node carries the table's id and name
+	ibValueFrame* const read = other->CreateControl(ibT("Table"), static_cast<ibValueForm*>(other));
+	ASSERT_NE(read, nullptr);
+	ASSERT_TRUE(read->ReadData(written));
+	EXPECT_EQ(read->GetEvent(ibString(ibT("ChoiceProcessing")))->GetValue().GetString(), ibString(ibT("GoodsChoiceProcessing")));
+}
+
 // A COMMAND THE AUTHOR PUT ON THE BAR IS HIS TO PLACE (#918): the bar does not fill it in beside his, in a submenu as on the
 // bar itself, and hidden there it is on the bar no more - so a form leaves a standard command out, and its code brings it back.
 TEST_F(ScriptedBar, ACommandTheAuthorPutIsNotFilledInBesideHis) {
