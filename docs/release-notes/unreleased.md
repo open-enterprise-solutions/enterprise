@@ -900,7 +900,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `IndexTrue()` is `False` and `UpdateDate()` the empty date, so a module that keeps an index fresh runs.
 - **`FullTextSearch`, the base's full-text search.** A string attribute of a catalog, a document or a chart
   (and of their tabular sections) has the *Full-text search* property; a catalog's and a chart's Description and
-  Code have it too. With the base's mode on (`SetFullTextSearchMode(FullTextSearchMode.Enable)`, the *Data
+  Code have it too (over MCP: `metadata_get` / `metadata_set` `FullTextSearch` on the field's own id). With the base's mode on (`SetFullTextSearchMode(FullTextSearchMode.Enable)`, the *Data
   administration* right), every write puts its record's words into the index in the write's own transaction and a
   delete drops them - no queue, nothing to run after a write. `UpdateIndex(portion)` builds what a write cannot: the
   records written before a flag or the mode was switched on, or since `ClearIndex()`; `IndexTrue()` says whether
