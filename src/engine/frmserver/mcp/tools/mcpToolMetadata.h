@@ -12,6 +12,12 @@ namespace ibMcpMetadata {
 
 using ibArg = ibMcpTool::ibMcpArgument;
 
+// ⭐ A CODE'S OR A DESCRIPTION'S FULL-TEXT FLAG, over MCP as in the inspector. The field is a metaobject of its own
+// with no property for it: the flag is kept in the owner's holder of the field (ibPropertyPredefinedType), in the field's
+// node beside its type, which is where the inspector writes it. metadata_get on the field's id says it, metadata_set on
+// that id writes it there - the road metadata_set_type already takes for the field's type. Null for anything else.
+ibProperty* PredefinedFullTextHolder(ibValueMetaObject* object, ibValueMetaObject** owner);
+
 // The arguments this file's tools take — declared once, and read through the same
 // objects in Call, so the name a caller is told cannot drift from the name looked for.
 inline const ibArg& ArgKind()

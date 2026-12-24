@@ -24,6 +24,7 @@
 #include "backend/propertyManager/propertyObject.h"   // GetProperty(idx) — what can be set
 #include "backend/choiceHolder.h"                     // how a field is chosen — what metadata_used_by reads
 #include "core/description/sourceDescription.h"       // a source's path — …and this
+#include "protocol/protocolStudio.h"                  // ibProperties::FullTextSearch — a predefined field's node
 
 namespace {
 
@@ -390,6 +391,32 @@ MCP_TOOL_REGISTER(ibMcpToolMetadataList);
 //---------------------------------------------------------------------------
 // metadata_get
 //---------------------------------------------------------------------------
+// A code's or a description's full-text flag beside its properties (ibMcpMetadata::PredefinedFullTextHolder): one entry more,
+// in the shape every other one has, so a caller reads it and sends it back as it reads any switch.
+static void SayPredefinedFullText(ibValueMetaObject* object, ibDataNode& result, const ibString& only)
+{
+	if (!only.IsEmpty() && !only.IsSameAs(ibT("FullTextSearch"), false))
+		return;
+	ibProperty* const holder = ibMcpMetadata::PredefinedFullTextHolder(object, nullptr);
+	if (holder == nullptr)
+		return;
+	bool fullTextSearch = false;
+	holder->GetNodeValue().AsChild()->GetValue(ibProtocol::ibSchema::ibProperties::FullTextSearch, fullTextSearch);
+
+	std::vector<ibDataValue> list;
+	if (const auto said = result.FindField(ibT("properties")); said && said->Kind() == ibDataKind::Array)
+		for (const ibDataValue& one : said->AsArray())
+			list.push_back(one);
+	auto entry = std::make_shared<ibDataNode>();
+	entry->SetValue(ibT("name"), ibString(ibT("FullTextSearch")));
+	entry->SetValue(ibT("title"), ibMcpText("Full-text search"));
+	entry->SetValue(ibT("help"), ibMcpText("Whether the base's full-text index holds this field - kept with the owner, beside the field's type."));
+	entry->SetValue(ibT("value"), fullTextSearch);
+	list.push_back(ibDataValue::Child(entry));
+	result.SetField(ibT("count"), ibDataValue::Int(static_cast<std::int64_t>(list.size())));
+	result.SetField(ibT("properties"), ibDataValue::Array(list));
+}
+
 class ibMcpToolMetadataGet : public ibMcpTool {
 public:
 
@@ -493,6 +520,7 @@ public:
 
 		ibMcpSayObject(found, result, /*withText*/ only.IsEmpty());
 		ibMcpSayProperties(found, result, only);
+		SayPredefinedFullText(found, result, only);
 
 		// ⚠ NAMING ONE PROPERTY MEANS THAT PROPERTY. The stored node is the whole object however
 		// narrow the question was, so asking for a synonym and being handed the serialised form of
@@ -509,6 +537,20 @@ public:
 };
 
 MCP_TOOL_REGISTER(ibMcpToolMetadataGet);
+
+ibProperty* ibMcpMetadata::PredefinedFullTextHolder(ibValueMetaObject* object, ibValueMetaObject** owner)
+{
+	const ibValueMetaObjectAttributePredefined* predefined = nullptr;
+	if (object == nullptr || !object->ConvertToValue(predefined) || predefined == nullptr)
+		return nullptr;
+	ibValueMetaObject* const parent = object->GetParent();
+	ibProperty* const holder = parent != nullptr ? parent->GetProperty(object->GetName()) : nullptr;
+	if (holder == nullptr || holder->GetNodeValue().Kind() != ibDataKind::Child)
+		return nullptr;
+	if (owner != nullptr)
+		*owner = parent;
+	return holder;
+}
 
 
 //---------------------------------------------------------------------------
