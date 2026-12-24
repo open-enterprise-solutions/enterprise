@@ -299,6 +299,7 @@ ibFilterDescription ibDataComposer::GetScopedFilterDesc() const
 {
 	ibFilterDescription scoped = GetCurrentFilterDesc();
 	scoped.Append(m_scopeNodes);
+	scoped.Append(m_formFilter.m_nodes);   // …and the form's lines, its root joining by AND
 	return scoped;
 }
 
@@ -1027,7 +1028,7 @@ ibSortDescription ibDataComposer::GetAvailableSortDesc() const
 
 bool ibDataComposer::IsArranged(const ibString& field) const
 {
-	if (GroupCount() != 0 || GetCurrentFilterDesc().IsOk())
+	if (GroupCount() != 0 || GetCurrentFilterDesc().IsOk() || m_formFilter.IsOk())
 		return true;
 	const ibSortDescription sort = GetAvailableSortDesc();
 	return std::any_of(sort.m_lines.begin(), sort.m_lines.end(), [&field](const ibSortLineDescription& line) {
@@ -1329,7 +1330,7 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 	// and the author's verbatim text is handed back unchanged, with the setting silently dropped.
 	const bool hasSettings = !ProjectionFor(output).empty()
 	                       || output.m_settings.m_filter.IsOk() || output.m_settings.m_sort.IsOk()
-	                       || !m_scopeConditions.empty() || !m_scopeNodes.empty()
+	                       || !m_scopeConditions.empty() || !m_scopeNodes.empty() || m_formFilter.IsOk()
 	                       || !m_resources.empty() || !ChainFrom(output).empty()
 	                       || GetCurrentSettingsDesc().IsOk();   // …and whatever composes
 
@@ -2175,6 +2176,7 @@ void ibDataDBComposer::EnsureAst()
 		boundBefore.push_back(name);
 	m_rendered.m_ast->m_filter = BuildFilterAst(GetCurrentFilterDesc());
 	AndWhere(*m_rendered.m_ast, BuildFilterAst({ ibFilterGroupKind_And, m_scopeNodes }));
+	AndWhere(*m_rendered.m_ast, BuildFilterAst(m_formFilter));   // …and what the form narrows its list to
 	for (const auto& [name, value] : m_params) {
 		if (std::find(boundBefore.begin(), boundBefore.end(), name) == boundBefore.end())
 			m_rendered.m_filterParams.push_back(name);
