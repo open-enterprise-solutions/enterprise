@@ -1185,6 +1185,39 @@ TEST(RuntimeTest, AFunctionALambdaCallsReadsItsModulesVariable) {
 	}
 }
 
+// A LAMBDA THAT CALLS THE FUNCTION IT IS WRITTEN IN (#924). The call was emitted while that function's body was
+// still compiling, with the frame size it had then - none - so the inner call read its parameters off a frame with
+// no slots: the process died, or the call saw them empty. Called at once, kept and called after the function has
+// returned, from a lambda inside a lambda, and from a pipeline.
+TEST(RuntimeTest, ALambdaCallsTheFunctionItIsWrittenIn) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc,
+		ibString(wxT("var atOnce public; var kept public; var nested public; var piped public; var f;\n"))
+		+ wxT("Function Outer(a, road)\n")
+		+ wxT("  var w; w = \"/\";\n")
+		+ wxT("  If a <> Undefined Then\n    Return \"\" + a + w + road;\n  EndIf;\n")
+		+ wxT("  If road = 1 Then\n    f = Function(x) Return Outer(x, 0); EndFunction;\n    Return f(7);\n  EndIf;\n")
+		+ wxT("  If road = 2 Then\n    Return Function(x) Return Outer(x, 0); EndFunction;\n  EndIf;\n")
+		+ wxT("  If road = 3 Then\n")
+		+ wxT("    f = Function(y) h = Function(x) Return Outer(x, 0); EndFunction; Return h(y); EndFunction;\n")
+		+ wxT("    Return f(7);\n  EndIf;\n")
+		+ wxT("  var arr; arr = New Array; arr.Add(7);\n")
+		+ wxT("  Return arr.Select(Function(x) Return Outer(x, 0); EndFunction).First();\n")
+		+ wxT("EndFunction\n")
+		+ wxT("atOnce = Outer(Undefined, 1);\n")
+		+ wxT("f = Outer(Undefined, 2); kept = f(7);\n")
+		+ wxT("nested = Outer(Undefined, 3);\n")
+		+ wxT("piped = Outer(Undefined, 4);\n")));
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
+	for (const wxChar* road : { wxT("atOnce"), wxT("kept"), wxT("nested"), wxT("piped") }) {
+		ibValue r;
+		ASSERT_TRUE(pu.GetPropVal(ibString(road), r)) << ibString(road).ToStdString();
+		EXPECT_EQ(r.GetString(), wxT("7/0")) << ibString(road).ToStdString();
+	}
+}
+
 // A MODULE KEPT BY ITS OWNER GOES WITH IT (#837), and a lambda of it given away does not keep it: its call is refused
 // with the reason, from a script and from a pipeline. It read the module's code after it was freed.
 TEST(RuntimeTest, ALambdaWhoseModuleHasEndedIsRefused) {
