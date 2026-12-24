@@ -556,7 +556,9 @@ public:
 	virtual bool IsCloseOnOwnerClose() const { return m_closeOnOwnerClose; }
 
 	//timers
-	void AttachIdleHandler(const ibString& procedureName, int interval, bool single);
+	// The interval is a script's number of seconds, a fraction included ("0.1": once, right after the event that
+	// attached it); it is kept in milliseconds, and one that is not positive attaches nothing.
+	void AttachIdleHandler(const ibString& procedureName, std::chrono::milliseconds interval, bool single);
 	void DetachIdleHandler(const ibString& procedureName);
 
 	// THE ATTACHED PROCEDURES THAT ARE DUE, run now — on the form's session, which is where it is called (the
@@ -678,7 +680,7 @@ private:
 	// The procedures attached to run every so often, by name — data, not timers: a tick of the client's runs the
 	// due ones in the form's own session (RunIdleHandlers), so nothing ticks on a thread of its own.
 	struct ibIdleHandler {
-		std::chrono::seconds                  interval;
+		std::chrono::milliseconds             interval;
 		bool                                  single;
 		std::chrono::steady_clock::time_point due;
 	};

@@ -14,9 +14,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <thread>       // std::this_thread::sleep_for — an idle handler waits out its interval
 
 #include "backend/backend_exception.h"
 #include "frmserver/frmserver_exception.h"   // ibFrmServerException — what a form's attribute list refuses
@@ -6920,4 +6922,68 @@ TEST(RuntimeTest, PictureLibHoldsTheRegisteredPicturesAlone) {
 	// Every name reaches its own place: none stands twice.
 	for (long at = 0; at < engine->GetNProps(); ++at)
 		EXPECT_EQ(engine->FindProp(engine->GetPropName(at)), at) << engine->GetPropName(at).ToStdString();
+}
+
+// AN IDLE HANDLER'S INTERVAL IS SECONDS, A FRACTION INCLUDED (#928). A module says "right after the event, once" with a
+// fraction ("0.5", "0.1"); read as a whole number it was 0, and a handler of 0 seconds is not attached - nothing ran,
+// and nothing said so. It runs when its fraction has passed, as any handler runs when its interval has.
+TEST_F(FormRuntime, AnIdleHandlerOfAFractionOfASecondRuns) {
+	auto session = std::make_shared<FramedSession>(wxT("form-idle-fraction"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibMetaDataApplicationFile cfg;
+	auto* const meta = dynamic_cast<ibValueMetaObjectFormBase*>(
+		cfg.CreateMetaObject(g_metaSharedFormCLSID, cfg.GetRootMetaObject(), false));
+	ASSERT_NE(meta, nullptr);
+	meta->SetModuleText(
+		wxT("Var Ticks;\n")
+		wxT("Procedure Attach(Seconds) Public\n")
+		wxT("  Ticks = 0;\n")
+		wxT("  ThisForm.AttachIdleHandler(\"Tick\", Seconds, True);\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Tick()\n")
+		wxT("  Ticks = Ticks + 1;\n")
+		wxT("EndProcedure\n")
+		wxT("Function TickCount() Public\n")
+		wxT("  Return Ticks;\n")
+		wxT("EndFunction\n"));
+
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), meta));
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	const auto ticks = [&form]() {
+		ibValue count;
+		EXPECT_TRUE(form->ExecAsFunc(wxT("TickCount"), count));
+		return count.GetInteger();
+	};
+
+	ibValue half(ibNumber(wxT("0.5")));
+	ASSERT_TRUE(form->ExecAsProc(wxT("Attach"), half));
+	form->RunIdleHandlers();
+	EXPECT_EQ(ticks(), 0) << "not due before its half second";
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(600));
+	form->RunIdleHandlers();
+	EXPECT_EQ(ticks(), 1) << "due once its half second has passed";
+
+	std::this_thread::sleep_for(std::chrono::milliseconds(600));
+	form->RunIdleHandlers();
+	EXPECT_EQ(ticks(), 1) << "a once-only handler went after its run";
+
+	// Not positive: nothing is attached, as before.
+	ibValue none(0);
+	ASSERT_TRUE(form->ExecAsProc(wxT("Attach"), none));
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	form->RunIdleHandlers();
+	EXPECT_EQ(ticks(), 0);
 }

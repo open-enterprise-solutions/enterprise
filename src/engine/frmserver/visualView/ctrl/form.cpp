@@ -9,6 +9,7 @@
 #include "core/serialize/dataBuilder.h"   // ibDataNode (control -> node)
 #include "backend/metaCollection/partial/commonObject.h"
 
+#include <cmath>       // std::ceil — an idle interval's fraction of a second
 #include <algorithm>   // std::max — a saved numbering goes on above what the ctor gave out
 
 //****************************************************************************
@@ -464,8 +465,14 @@ bool ibValueForm::CallAsProc(const long lMethodNum, ibValue** paParams, const lo
 		return true;
 	case enUpdate: UpdateForm();
 		return true;
-	case enAttachIdleHandler: AttachIdleHandler(paParams[0]->GetString(), paParams[1]->GetInteger(), paParams[2]->GetBoolean());
+	case enAttachIdleHandler: {
+		// Seconds, as the script says them: a fraction is the script's way of saying "right after", so it is not
+		// cut to a whole number - read as one, "0.5" was 0 and attached nothing, and nobody was told.
+		const double seconds = paParams[1]->GetDouble();
+		const std::chrono::milliseconds interval(seconds > 0 ? static_cast<std::int64_t>(std::ceil(seconds * 1000)) : 0);
+		AttachIdleHandler(paParams[0]->GetString(), interval, paParams[2]->GetBoolean());
 		return true;
+	}
 	case enDetachIdleHandler: DetachIdleHandler(paParams[0]->GetString());
 		return true;
 	case enNotifyChoice:
