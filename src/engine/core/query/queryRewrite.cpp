@@ -1133,6 +1133,30 @@ bool ComparesWhereItCannot(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
 	return found;
 }
 
+// ⭐ …AND A FOLD OVER A QUESTION PUT TO THE VALUE (#925). `SUM(CAST(T.Qty AS Number(15, 2)))`: the cast is answered over
+// the row that came back, the fold by the statement, so the fold had nothing it could send - the base was handed `SUM()`,
+// and over a nested query read in memory the column came back empty. One level down the value is a field of the rows,
+// and the fold folds it.
+bool IsFoldOverTheValueAsked(const ibQueryAstExpr& e)
+{
+	return e.m_kind == ibQueryAstExprKind::Func && !e.m_over && ibIsAggregateKeyword(e.m_func)
+	    && MentionsTheValueAsked(e.m_arg);
+}
+
+bool FoldsTheValueAsked(const ibQueryAstExprPtr& e)
+{
+	if (!e)
+		return false;
+	if (IsFoldOverTheValueAsked(*e))
+		return true;
+	bool found = false;
+	ibQueryForEachOperand(*e, [&found](const ibQueryAstExprPtr& child) {
+		if (!found)
+			found = FoldsTheValueAsked(child);
+	});
+	return found;
+}
+
 // Does the statement hold an expression — outside its WHERE — that only its rows one level down can compute?
 bool ComputesOverItsRows(const ibQuerySelect& s)
 {
@@ -1141,12 +1165,13 @@ bool ComputesOverItsRows(const ibQuerySelect& s)
 	// million rows: the balance and the slice copied twice and read back as values between.)
 	const bool joined = !s.m_joins.empty();
 	for (const ibQueryProjection& p : s.m_projections)
-		if (ComputesThroughAWalk(s, p.m_expr) || ConditionReadsAWalk(s, p.m_expr) || ComparesWhereItCannot(s, p.m_expr))
+		if (ComputesThroughAWalk(s, p.m_expr) || ConditionReadsAWalk(s, p.m_expr) || ComparesWhereItCannot(s, p.m_expr)
+		    || FoldsTheValueAsked(p.m_expr))
 			return true;
 	for (const ibQueryAstExprPtr& g : s.m_groupBy)
 		if (ComputesThroughAWalk(s, g) || ComparesWhereItCannot(s, g))
 			return true;
-	if (ComputesThroughAWalk(s, s.m_having) || (joined && FoldsAnExpression(s.m_having)))
+	if (ComputesThroughAWalk(s, s.m_having) || (joined && FoldsAnExpression(s.m_having)) || FoldsTheValueAsked(s.m_having))
 		return true;
 	for (const ibQueryOrderItem& o : s.m_orderBy)
 		if (ComputesThroughAWalk(s, o.m_expr)
@@ -1190,11 +1215,16 @@ struct ibRowsOneLevelDown
 
 // Every field a clause of the statement reads becomes the field of the rows it was carried as. `outputs` are the
 // statement's own output names, which GROUP BY, HAVING, ORDER BY and TOTALS may name: those stay, read as the
-// statement's outputs as they were.
+// statement's outputs as they were. What a fold over a question put to the value folds goes down whole: a field below,
+// its fold stays up (IsFoldOverTheValueAsked).
 void OntoRows(ibRowsOneLevelDown& rows, const ibQueryAstExprPtr& e, const std::vector<ibString>* outputs)
 {
 	if (!e)
 		return;
+	if (IsFoldOverTheValueAsked(*e)) {
+		rows.Carry(*e->m_arg);
+		return;
+	}
 	if (e->m_kind == ibQueryAstExprKind::Column) {
 		const bool anOutput = outputs != nullptr && !e->m_path.empty()
 			&& std::any_of(outputs->begin(), outputs->end(),
@@ -1295,7 +1325,7 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 	for (const ibQueryAstExprPtr& term : lifted)
 		said += (said.IsEmpty() ? ibString() : ibString(ibT(" AND "))) + ibRenderQueryExpr(*term);
 	if (computes)
-		said += (said.IsEmpty() ? ibString() : ibString(ibT("; "))) + ibString(ibT("an expression through a walk or over a join"));
+		said += (said.IsEmpty() ? ibString() : ibString(ibT("; "))) + ibString(ibT("an expression through a walk, over a join, or a fold over a value asked"));
 
 	auto inner = std::make_shared<ibQuerySelect>();
 	inner->m_allowed = s.m_allowed;   // SELECT ALLOWED travels DOWN, to the door that reads the restricted source

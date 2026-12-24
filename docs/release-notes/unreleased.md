@@ -1129,6 +1129,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A reference handed to a query and selected is the reference.** `SELECT &Article AS Article` — the fixed article
   of a UNION's branch in a report — came back empty, and the row had no name; `CAST(&Article AS …)` was needed. A
   parameter or a `VALUE(…)` that is a reference, an enumeration member or any other object is now answered as it is.
+- **A fold over a value cast to a type folds the values cast.** `SUM(CAST(T.Quantity AS Number(15, 2)))` — and MAX,
+  MIN, AVG, COUNT, a cast to a string — was sent to the base as `SUM()`, which Firebird refused; over a nested query with
+  a UNION ALL the column came back empty in every row. A cast is answered over the row and the fold by the statement,
+  so the fold had nothing to send. The value is now cast over the rows one level down, and the fold folds it over
+  them, in the selection and in HAVING alike.
 - **MAX and MIN of a reference are references.** `MAX(H.Partner)` — a field the same in every record of a group, taken
   without grouping by it — came back Undefined in every group. The least and the greatest are the ones the
   reference's order puts first and last, as an `ORDER BY` by it sorts them: a document by its moment, a catalog by its
