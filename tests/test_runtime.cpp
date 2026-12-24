@@ -5925,6 +5925,85 @@ TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
 	EXPECT_EQ(button->FindProp(ibT("CommandBar")), wxNOT_FOUND);
 }
 
+// A CONTROL KNOWS WHERE IT STANDS (#922): code handed a control (an event's Control, passed on to a common module) walks
+// up through Parent to its form - a field in a layout on a page gives the layout, the page, the pages, then the form; a
+// table's column gives its table. The form itself stands nowhere, and Parent is read only.
+TEST_F(TileForm, AControlWalksUpToItsFormThroughParent) {
+	ibValueForm* const form = m_form;
+	ibValueFrame* const pages = form->CreateControl(ibT("Pages"), form);
+	ASSERT_NE(pages, nullptr);
+	ibValueFrame* const page = form->CreateControl(ibT("Page"), pages);
+	ASSERT_NE(page, nullptr);
+	ibValueFrame* const layout = form->CreateControl(ibT("Layout"), page);
+	ASSERT_NE(layout, nullptr);
+	ibValueFrame* const field = form->CreateControl(ibT("Field"), layout);
+	ASSERT_NE(field, nullptr);
+	ibValueFrame* const table = form->CreateControl(ibT("Table"), form);
+	ASSERT_NE(table, nullptr);
+	ibValueFrame* const column = form->CreateControl(ibT("TableColumn"), table);
+	ASSERT_NE(column, nullptr);
+
+	const auto parentOf = [](ibValueFrame* control) {
+		ibValue parent;
+		EXPECT_TRUE(control->GetPropVal(control->FindProp(ibT("Parent")), parent));
+		return parent.GetRef();
+	};
+	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
+	EXPECT_EQ(parentOf(layout), static_cast<ibValue*>(page));
+	EXPECT_EQ(parentOf(page), static_cast<ibValue*>(pages));
+	EXPECT_EQ(parentOf(pages), static_cast<ibValue*>(form));
+	EXPECT_EQ(parentOf(column), static_cast<ibValue*>(table));
+	EXPECT_EQ(parentOf(table), static_cast<ibValue*>(form));
+
+	ibValue nowhere;
+	ASSERT_TRUE(form->GetPropVal(form->FindProp(ibT("Parent")), nowhere));
+	EXPECT_TRUE(nowhere.IsEmpty()) << "the form stands nowhere";
+
+	// The road a common module takes: up from the control it was handed until there is nothing above.
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Handed"), ibValue(static_cast<ibValue*>(field)));
+	cc.AddContextVariable(wxT("Column"), ibValue(static_cast<ibValue*>(column)));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Function FormOf(Control)\n")
+		wxT("  Above = Control;\n")
+		wxT("  While Above.Parent <> Undefined Do\n")
+		wxT("    Above = Above.Parent;\n")
+		wxT("  EndDo;\n")
+		wxT("  Return Above;\n")
+		wxT("EndFunction\n")
+		wxT("Function FieldsForm()\n")
+		wxT("  Return FormOf(Handed);\n")
+		wxT("EndFunction\n")
+		wxT("Function ColumnsTable()\n")
+		wxT("  Return Column.Parent;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Move()\n")
+		wxT("  Handed.Parent = Column;\n")
+		wxT("EndProcedure\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValue found;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("FieldsForm"), found));
+	EXPECT_EQ(found.GetRef(), static_cast<ibValue*>(form));
+	ASSERT_TRUE(pu.CallAsFunc(wxT("ColumnsTable"), found));
+	EXPECT_EQ(found.GetRef(), static_cast<ibValue*>(table));
+
+	// Read only: a control is moved in the designer, or made where it belongs.
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Move")));
+	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
+}
+
 // A COMMAND THE AUTHOR PUT ON THE BAR IS HIS TO PLACE (#918): the bar does not fill it in beside his, in a submenu as on the
 // bar itself, and hidden there it is on the bar no more - so a form leaves a standard command out, and its code brings it back.
 TEST_F(ScriptedBar, ACommandTheAuthorPutIsNotFilledInBesideHis) {

@@ -49,6 +49,7 @@ m_valEventContainer(new ibValueEventContainer(this))
 	m_members.Bind(this, &ibValueFrame::FillFrameProperties);
 	m_members.Bind(this, &ibValueFrame::FillFrameEvents);
 	m_members.Bind(this, &ibValueFrame::FillFrameLayers);
+	m_members.Bind(this, &ibValueFrame::FillFrameParent);
 }
 
 ibValueFrame::~ibValueFrame()
@@ -409,6 +410,14 @@ void ibValueFrame::FillFrameLayers(ibMemberTable& helper) const
 		helper.AppendProp(ibT("CommandBar"), true, false, 0);
 }
 
+// ⭐ WHERE IT STANDS (#922) — the layout, page or table it is in; the form, for a control at the top. Code handed a control
+// (an event's Control, passed on to a common module) walks up to its form through it. Read only: a control is moved in the
+// designer, or made where it belongs (CreateControl). The form itself stands nowhere: its Parent is Undefined.
+void ibValueFrame::FillFrameParent(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Parent"), true, false, 0);
+}
+
 bool ibValueFrame::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
 	// The member's property — the control's own or an attached child's (its sizer item, a field's view), in the walk
@@ -440,6 +449,10 @@ bool ibValueFrame::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	}
 	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameLayers) != ibNOT_FOUND) {
 		pvarPropVal = m_commandBar;
+		return true;
+	}
+	if (m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameParent) != ibNOT_FOUND) {
+		pvarPropVal = static_cast<ibValue*>(GetParent());
 		return true;
 	}
 	const long idx = m_members.GetPropData(lPropNum, this, &ibValueFrame::FillFrameProperties);
