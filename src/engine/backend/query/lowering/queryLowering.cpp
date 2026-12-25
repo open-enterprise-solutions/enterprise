@@ -1674,6 +1674,9 @@ std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::
 	return every;
 }
 
+ibTotalsPeriod ReadUnitArgument(const ibQueryAstExpr& call, size_t index, const ibString& what);
+ibTotalsPeriod ReadLengthArgument(const ibQueryAstExpr& call, size_t index, const ibString& what);
+
 ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params)
 {
 	RefuseIfQueryStackLow(e.m_line, e.m_col);
@@ -1727,6 +1730,28 @@ ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& pa
 			parts[i] = static_cast<int>(v.GetNumber().ToInt());
 		}
 		return DateTimeOfParts(parts, e);
+	}
+	// ⭐ A PERIOD OF A CONSTANT IS A CONSTANT — `DATEADD(&ReportDate, Month, -3)`, `BEGINOFPERIOD(&At, Month)`: the
+	// comparison value a report sets its ages by (stock that came in three to six months before the report date). It
+	// was refused as "expected a literal or a parameter as the comparison value", although the date it names is known
+	// before a row is read. Settled here like DATETIME(…), with the calendar the server's own roads use (fdatetime). A
+	// date still empty is a parameter nobody set while the query is only described, and empty is the answer then too.
+	if (e.m_kind == ibQueryAstExprKind::ScalarCall && !e.m_args.empty() && e.m_args[0]
+	    && (e.m_scalar == ibQueryScalarFn::DateAdd || e.m_scalar == ibQueryScalarFn::BeginOfPeriod
+	        || e.m_scalar == ibQueryScalarFn::EndOfPeriod)) {
+		const ibString word = ibQueryScalarFnText(e.m_scalar);
+		const ibValue date = EvalValue(*e.m_args[0], params);
+		if (e.m_scalar == ibQueryScalarFn::BeginOfPeriod) {
+			const ibTotalsPeriod unit = ReadUnitArgument(e, 1, word);
+			return date.GetType() == ibValueTypes::TYPE_DATE ? ibValue(date.GetDate().BeginOfPeriod(unit)) : ibValue();
+		}
+		const ibTotalsPeriod unit = ReadLengthArgument(e, 1, word);
+		if (e.m_scalar == ibQueryScalarFn::EndOfPeriod)
+			return date.GetType() == ibValueTypes::TYPE_DATE ? ibValue(date.GetDate().EndOfPeriod(unit)) : ibValue();
+		const ibValue count = e.m_args.size() > 2 && e.m_args[2] ? EvalValue(*e.m_args[2], params) : ibValue();
+		if (date.GetType() != ibValueTypes::TYPE_DATE || count.GetType() != ibValueTypes::TYPE_NUMBER)
+			return ibValue();
+		return ibValue(date.GetDate().AddPeriods(unit, static_cast<long>(count.GetNumber().ToInt())));
 	}
 	// ⭐⭐ `TYPE(Number)` IS A CONSTANT TOO — a TYPE is an ordinary value here (ibValueType, registered
 	// as `Type`), so the word denotes one exactly as `DATETIME(…)` denotes a date, and it is settled
