@@ -489,6 +489,32 @@ TEST_F(MemoryBaseParity, MemoryOnly_RollupFoldsEveryLevel)
 	EXPECT_EQ(rows, expected);
 }
 
+// ⭐ TEXTS ARE ORDERED AS WORDS (#989) — ibString::Cmp's order, Unicode's: the one a base's string column has
+// (COLLATE UNICODE, "und-x-icu") and a value table's Sort has. SQLite, which runs in tests alone, orders by the
+// characters' numbers, and so did a read in memory: a capital came before every small letter and `"` before `-`, and a
+// query whose TOTALS were folded over its GROUP BY in memory listed its rows otherwise than the base lists them. A
+// sort, MIN and MAX and a comparison read the one order; equal is still the same characters.
+TEST_F(MemoryBaseParity, MemoryOnly_TextsAreOrderedAsWords)
+{
+	m_memory.Run(ibCreateTable(ibT("Names"), { Field("_Name", ibTypeString(20)) }));
+	ibDmlStatement names = ibInsert(ibT("Names"), { Set("_Name", Str("Shop \"North\"")) });
+	names.m_extraRows = { { Str("Shop \"North-2\"") }, { Str("abc") }, { Str("ABD") }, { Str("abc") } };
+	m_memory.Run(names);
+
+	const Rows sorted = m_memory.Read(ibQueryIR(ibSort(ibProject(ibScan(ibT("Names")), { As(Col("_Name")) }),
+		{ Asc(Col("_Name")) })), "S");
+	EXPECT_EQ(sorted, (Rows{ { "abc" }, { "abc" }, { "ABD" }, { "Shop \"North-2\"" }, { "Shop \"North\"" } }));
+
+	const Rows bounds = m_memory.Read(ibQueryIR(ibAggregate(ibScan(ibT("Names")),
+		{ As(ibFunc(ibT("MIN"), { Col("_Name") }), "Lo"), As(ibFunc(ibT("MAX"), { Col("_Name") }), "Hi"),
+		  As(ibFunc(ibT("COUNT"), { Col("_Name") }, true), "N") }, {})), "SSN");
+	EXPECT_EQ(bounds, (Rows{ { "abc", "Shop \"North\"", "4" } })) << "four texts: two of them the same characters";
+
+	const Rows below = m_memory.Read(ibQueryIR(ibProject(
+		ibFilter(ibScan(ibT("Names")), Op(ibQueryBinOp::Lt, Col("_Name"), Str("abd"))), { As(Col("_Name")) })), "S");
+	EXPECT_EQ(below, (Rows{ { "abc" }, { "abc" } }));
+}
+
 // A division by zero is refused, as PostgreSQL, Firebird and MS SQL refuse it (SQLite answers NULL: tests only).
 TEST_F(MemoryBaseParity, MemoryOnly_DivisionByZeroIsRefused)
 {
