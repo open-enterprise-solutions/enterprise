@@ -158,9 +158,21 @@ std::int64_t LineOut(int stored)
 ibString DrawingTypeWord(ibSpreadsheetDrawingType type)
 {
 	switch (type) {
-	case ibDrawingType_Picture: return ibT("picture");
+	case ibDrawingType_Picture:   return ibT("picture");
+	case ibDrawingType_Line:      return ibT("line");
+	case ibDrawingType_Rectangle: return ibT("rectangle");
 	}
 	return ibT("picture");
+}
+
+// A colour in the words the arguments promise — a name, `#rrggbb` or `R,G,B`, read the way the report's conditional
+// appearance reads one; anything else is refused, not painted black.
+bool ReadColour(const ibString& word, ibColour& colour, ibString& refusal)
+{
+	if (colour.FromString(word))
+		return true;
+	refusal = ibString::Format(ibMcpText("'%s' is not a colour - write it `R,G,B` (`255,235,156`), `#FFEB9C` or a name."), word);
+	return false;
 }
 
 // How a picture fills its box, in the word sheet_drawing takes and sheet_get says.
@@ -866,7 +878,16 @@ public:
 			node->AddField(ibT("toCol"), ibDataValue::Int(LineOut(drawing->m_to.m_col)));
 			node->AddField(ibT("toRowOffset"), ibDataValue::Int((std::int64_t)drawing->m_to.m_rowOffset));
 			node->AddField(ibT("toColOffset"), ibDataValue::Int((std::int64_t)drawing->m_to.m_colOffset));
-			// …what it shows, by its type: a picture's sizing and its own size, as sheet_drawing answers them
+			// …its line and what its type shows, as sheet_drawing takes them
+			if (drawing->m_border.m_style != ibPenStyle_Transparent) {
+				node->AddField(ibT("lineWidth"), ibDataValue::Int((std::int64_t)drawing->m_border.m_width));
+				node->SetValue(ibT("lineColour"), drawing->m_border.m_colour.ToString());
+			}
+			if (drawing->m_shape.m_backgroundColour.IsOk())
+				node->SetValue(ibT("background"), drawing->m_shape.m_backgroundColour.ToString());
+			if (drawing->m_shape.m_rising)
+				node->AddField(ibT("rising"), ibDataValue::Bool(true));
+			// …a picture's sizing and its own size, as sheet_drawing answers them
 			if (drawing->m_type == ibDrawingType_Picture) {
 				node->SetValue(ibT("sizing"), SizingWord(drawing->m_picture.m_size));
 				const ibSize own = drawing->m_picture.m_picture.GetSize();
@@ -1149,22 +1170,12 @@ public:
 		// ⚠ AN UNSET COLOUR IS UNSET — the cell says so deliberately, and the
 		// getters resolve it where there IS a screen to ask. So a colour is only
 		// written when one was given, never defaulted here.
-		// A name, `#rrggbb` or `R,G,B` — what the arguments promise, read the way the report's
-		// conditional appearance reads a colour; anything else is refused, not painted black.
-		const auto colourOf = [&refusal](const ibString& word, ibColour& colour) {
-			if (!colour.FromString(word)) {
-				refusal = ibString::Format(ibMcpText("'%s' is not a colour - write it `R,G,B` (`255,235,156`), `#FFEB9C` or a name."), word);
-				return false;
-			}
-			return true;
-		};
-
 		const ibString background = ArgBackground().Text(params);
-		if (!background.IsEmpty() && !colourOf(background, cell->m_backgroundColour))
+		if (!background.IsEmpty() && !ReadColour(background, cell->m_backgroundColour, refusal))
 			return false;
 
 		const ibString colour = ArgColour().Text(params);
-		if (!colour.IsEmpty() && !colourOf(colour, cell->m_textColour))
+		if (!colour.IsEmpty() && !ReadColour(colour, cell->m_textColour, refusal))
 			return false;
 
 		const ibString border = ArgBorder().Text(params);
@@ -1636,8 +1647,32 @@ namespace {
 const ibArg& ArgDrawingType()
 {
 	static const ibArg s_a(ibT("type"), ibArg::Kind::Text,
-		ibMcpText("What the box shows: `picture` (the default) - a PNG or an SVG, given as `data` or `file`."),
-			/*required*/ false, { ibT("picture") });
+		ibMcpText("What the box shows: `picture` (the default) - a PNG or an SVG, given as `data` or `file`; `line` - "
+			  "from one corner of the box to the other, for a level one `toRow` is `row`; `rectangle` - its four sides, "
+			  "and a `background` when it has one."),
+			/*required*/ false, { ibT("picture"), ibT("line"), ibT("rectangle") });
+	return s_a;
+}
+
+const ibArg& ArgLineWidth()
+{
+	static const ibArg s_a(ibT("lineWidth"), ibArg::Kind::Whole,
+		ibMcpText("How thick the drawing's line is, in pixels - a line's own, or the one round a rectangle or a picture. "
+			  "0: none. Omitted: 1 for a line and a rectangle, none for a picture."));
+	return s_a;
+}
+
+const ibArg& ArgLineColour()
+{
+	static const ibArg s_a(ibT("lineColour"), ibArg::Kind::Text,
+		ibMcpText("The colour of that line, as a name, #rrggbb or R,G,B. Omitted: black."));
+	return s_a;
+}
+
+const ibArg& ArgRising()
+{
+	static const ibArg s_a(ibT("rising"), ibArg::Kind::Flag,
+		ibMcpText("A `line` that goes from the bottom left corner up to the top right one. Omitted: from the top left one down."));
 	return s_a;
 }
 
@@ -1741,7 +1776,7 @@ public:
 	ibString GetDescription() const override
 	{
 		return ibMcpText("Place a DRAWING over the template's cells - a box of a `type`: a picture, a logo or a diagram "
-			"to be marked on paper - held by its top left corner (`row`, `col` and the offsets into that cell) and its "
+			"to be marked on paper, a line or a rectangle that no cell's edge could draw - held by its top left corner (`row`, `col` and the offsets into that cell) and its "
 			"bottom right corner (`toRow`, `toCol` and theirs), so it moves with the rows and columns under it. An area "
 			"taken out of the template takes the drawings whose top left corner is inside it. Or take drawings away "
 			"with `remove`.");
@@ -1751,8 +1786,8 @@ public:
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgDrawingType(), ArgRow(), ArgCol(),
 			ArgDrawingRowOffset(), ArgDrawingColOffset(), ArgDrawingToRow(), ArgDrawingToCol(), ArgDrawingToRowOffset(),
-			ArgDrawingToColOffset(), ArgPictureSizing(), ArgDrawingName(), ArgPictureData(), ArgPictureFile(),
-			ArgDrawingRemove(), ibMcpMetaDataArgument() };
+			ArgDrawingToColOffset(), ArgLineWidth(), ArgLineColour(), ArgBackground(), ArgRising(), ArgPictureSizing(),
+			ArgDrawingName(), ArgPictureData(), ArgPictureFile(), ArgDrawingRemove(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1821,8 +1856,23 @@ public:
 			return false;
 		}
 
-		ibSpreadsheetDrawingDescription placed;
-		placed.m_type = ibDrawingType_Picture;   // the one type there is (ArgDrawingType)
+		const ibString type = ArgDrawingType().Text(params);
+		ibSpreadsheetDrawingDescription placed(type.IsSameAs(ibT("line"), false) ? ibDrawingType_Line
+			: type.IsSameAs(ibT("rectangle"), false) ? ibDrawingType_Rectangle : ibDrawingType_Picture);
+		if (placed.IsShape() && !bytes.IsEmpty()) {
+			refusal = ibString::Format(ibMcpText("A %s shows no picture: `data` and `file` are a picture's."), DrawingTypeWord(placed.m_type));
+			return false;
+		}
+		if (ArgLineWidth().Given(params)) {
+			const int width = (int)ArgLineWidth().Whole(params);
+			placed.m_border.m_style = width > 0 ? ibPenStyle_Solid : ibPenStyle_Transparent;
+			placed.m_border.m_width = std::max(width, 1);
+		}
+		if (ArgLineColour().Given(params) && !ReadColour(ArgLineColour().Text(params), placed.m_border.m_colour, refusal))
+			return false;
+		if (ArgBackground().Given(params) && !ReadColour(ArgBackground().Text(params), placed.m_shape.m_backgroundColour, refusal))
+			return false;
+		placed.m_shape.m_rising = ArgRising().Flag(params);
 		placed.m_name = name;
 		placed.m_from.m_row = row, placed.m_from.m_col = col;
 		placed.m_from.m_rowOffset = (int)ArgDrawingRowOffset().Whole(params);
@@ -1855,9 +1905,11 @@ public:
 		result.AddField(ibT("drawing"), ibDataValue::Int((std::int64_t)desc.GetDrawingCount()));
 		result.SetValue(ibT("name"), desc.GetDrawingByIdx(desc.GetDrawingCount() - 1)->m_name);   // the one given, or D<n>
 		result.SetValue(ibT("type"), DrawingTypeWord(placed.m_type));
-		result.AddField(ibT("width"), ibDataValue::Int((std::int64_t)own.m_width));
-		result.AddField(ibT("height"), ibDataValue::Int((std::int64_t)own.m_height));
-		result.SetValue(ibT("sizing"), SizingWord(placed.m_picture.m_size));
+		if (!placed.IsShape()) {
+			result.AddField(ibT("width"), ibDataValue::Int((std::int64_t)own.m_width));
+			result.AddField(ibT("height"), ibDataValue::Int((std::int64_t)own.m_height));
+			result.SetValue(ibT("sizing"), SizingWord(placed.m_picture.m_size));
+		}
 		return true;
 	}
 };

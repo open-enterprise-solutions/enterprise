@@ -5,6 +5,7 @@
 
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "frmclient/backend/propertyManager/propertyManager.h"
+#include "frmclient/backend/propertyManager/property/propertyNumber.h"   // ibPropertyUInteger — how thick a drawing's line is
 #include "frmclient/backend/system/value/valueSpreadsheet.h"
 
 #include "protocol/protocol.h"   // ibProtocol::ibForm::ibSpreadsheet::ibComposeState — what the sheet is to its report
@@ -496,6 +497,46 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 			_("The line drawn round the drawing's box: none (the default), solid, dotted or dashed. Printed as shown."), ibSpreadsheetPenStyle::ibPenStyle_Transparent);
 		ibPropertyColour* m_propertyColourBorder = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryBorder, ibT("Border_colour"), _("Colour"),
 			_("The colour of the line round the drawing's box. Unset: the default line colour."), wxNullColour);
+		ibPropertyUInteger* m_propertyWidthBorder = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryBorder, ibT("Border_width"), _("Width"),
+			_("How thick the line is, in pixels. Default 1."), 1);
+	};
+
+	// …A LINE'S (ibDrawingType_Line): which way it goes; its pen is the box's.
+	class ibPropertyGridEditorLine :
+		public ibPropertyGridEditorDrawing {
+	public:
+
+		ibPropertyGridEditorLine(ibGridEditor* view, int idx) : ibPropertyGridEditorDrawing(view, idx) {}
+
+		//system override
+		virtual ibString GetClassName() const override { return wxT("propertySpreadsheetLine"); }
+
+		virtual void OnPropertyCreated(ibProperty* property) override;
+		virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
+
+	private:
+
+		ibPropertyBoolean* m_propertyRising = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryGeneral, ibT("Rising"), _("Rising"),
+			_("Which way the line goes: on - from the bottom left corner of its box up to the top right one; off - from the top left one down."), false);
+	};
+
+	// …A RECTANGLE'S (ibDrawingType_Rectangle): its ground; its lines are the box's.
+	class ibPropertyGridEditorRectangle :
+		public ibPropertyGridEditorDrawing {
+	public:
+
+		ibPropertyGridEditorRectangle(ibGridEditor* view, int idx) : ibPropertyGridEditorDrawing(view, idx) {}
+
+		//system override
+		virtual ibString GetClassName() const override { return wxT("propertySpreadsheetRectangle"); }
+
+		virtual void OnPropertyCreated(ibProperty* property) override;
+		virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
+
+	private:
+
+		ibPropertyColour* m_propertyBackground = ibPropertyObject::CreateProperty<ibPropertyColour>(m_categoryGeneral, ibT("Background_colour"), _("Background colour"),
+			_("What the rectangle is filled with, over the cells. Unset: the cells show through it."), wxNullColour);
 	};
 
 	// …A PICTURE'S (ibDrawingType_Picture): the picture itself, chosen as a control's picture is (ibPropertyPicture: the
@@ -689,6 +730,9 @@ protected:
 	// The drawing under a point — the picked one's handles first, `edges` the sides a handle moves (wxLEFT, wxTOP…), then
 	// the topmost drawing, wxALL: moved whole; ibNOT_FOUND: none.
 	int XYToDrawing(const wxPoint& pos, int& edges) const;
+	bool IsOnDrawing(const ibSpreadsheetDrawingDescription& drawing, const wxPoint& pos) const;
+	// Is the mouse taking the picked one somewhere — a level line's box is empty wherever it is (wxRect::IsEmpty).
+	bool IsDrawingDragged() const { return m_drawingDragged != wxRect(); }
 
 	//events:
 	void OnMouseLeftDown(ibGridEvent& event);
@@ -714,7 +758,7 @@ protected:
 	void OnCopy(wxCommandEvent& event);
 	void OnPaste(wxCommandEvent& event);
 	void OnDelete(wxCommandEvent& event);
-	void OnInsertPicture(wxCommandEvent& event);
+	void OnInsertDrawing(wxCommandEvent& event);
 	// Find handed to the editor itself — a form's sheet is asked through its window (ibVisualHostView).
 	void OnFind(wxFindDialogEvent& event);
 

@@ -1153,6 +1153,15 @@ oes-spreadsheet .selection-summary {
 	border-radius: 0;
 }
 
+/* A line over the cells, across its box: a level one's box has no height, and it is drawn past it. */
+.sheet td.anchored > .drawing > svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
 .sheet td.spills {
 	overflow: visible;
 }

@@ -4,6 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "valuePicture.h"
+#include "valueBinaryData.h"
 
 //////////////////////////////////////////////////////////////////////
 
@@ -17,7 +18,10 @@ bool ibValuePicture::Init(ibValue** paParams, const long lSizeArray)
 	if (lSizeArray < 1)
 		return false;
 
-	// Get from FS
+	// Its bytes — read from a record, made by the script — or the file that holds them.
+	ibValueBinaryData* data = nullptr;
+	if (paParams[0]->ConvertToValue(data) && data != nullptr)
+		return ibBackendPicture::LoadFromData(data->GetBuffer(), m_pictureDesc);
 	return ibBackendPicture::LoadFromFile(
 		paParams[0]->GetString(), m_pictureDesc);
 }

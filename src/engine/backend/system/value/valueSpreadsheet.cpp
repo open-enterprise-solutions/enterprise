@@ -308,8 +308,8 @@ static ibRect DrawingPlace(const ibSpreadsheetDescription& desc, const ibSpreads
 // sheet and changed there (ibSpreadsheetObject::SetDrawing, which tells what shows the sheet). What every drawing has
 // is its box's: its name, its type, the line round it and where it stands — over cells (Place) or at a position
 // (Left, Top, Width, Height). What it shows is its TYPE's — members of the type's own, as the editor's inspector shows
-// a type's own properties (gridEditor.h): a picture's are Picture and PictureSize, and a type added adds its members
-// here. A value of another type than a member takes is refused by the value's own door (ConvertToType,
+// a type's own properties (gridEditor.h): a picture's are Picture and PictureSize, a rectangle's BackgroundColour, a
+// line's Rising, and a type added adds its members here. A value of another type than a member takes is refused by the value's own door (ConvertToType,
 // ConvertToEnumValue).
 class ibValueSpreadsheetDocumentDrawing : public ibValueDynamicMembers {
 	public:
@@ -325,6 +325,8 @@ class ibValueSpreadsheetDocumentDrawing : public ibValueDynamicMembers {
 		enPropHeight,
 		enPropPicture,
 		enPropPictureSize,
+		enPropBackgroundColour,
+		enPropRising,
 	};
 
 	enum
@@ -402,6 +404,14 @@ class ibValueSpreadsheetDocumentDrawing : public ibValueDynamicMembers {
 		case enPropPictureSize:
 			drawing.m_picture.m_size = varPropVal.ConvertToEnumValue<ibSpreadsheetPictureSize>();
 			break;
+		case enPropBackgroundColour:
+			// …Undefined takes it away: the cells show through again
+			drawing.m_shape.m_backgroundColour = varPropVal.GetType() == ibValueTypes::TYPE_EMPTY
+				? ibColour() : varPropVal.ConvertToType<ibValueColour>()->m_colour;
+			break;
+		case enPropRising:
+			drawing.m_shape.m_rising = varPropVal.GetBoolean();
+			break;
 		default:
 			return false;
 		}
@@ -439,6 +449,15 @@ class ibValueSpreadsheetDocumentDrawing : public ibValueDynamicMembers {
 			return true;
 		case enPropPictureSize:
 			pvarPropVal = ibValue::CreateEnumObject<ibValueEnumSpreadsheetPictureSize>(drawing.m_picture.m_size);
+			return true;
+		case enPropBackgroundColour:
+			if (drawing.m_shape.m_backgroundColour.IsOk())
+				pvarPropVal = new ibValueColour(drawing.m_shape.m_backgroundColour);
+			else
+				pvarPropVal = ibValue();
+			return true;
+		case enPropRising:
+			pvarPropVal = drawing.m_shape.m_rising;
 			return true;
 		}
 
@@ -490,6 +509,12 @@ class ibValueSpreadsheetDocumentDrawing : public ibValueDynamicMembers {
 		case ibDrawingType_Picture:
 			helper.AppendProp(ibT("Picture"), enPropPicture);
 			helper.AppendProp(ibT("PictureSize"), enPropPictureSize);
+			break;
+		case ibDrawingType_Line:
+			helper.AppendProp(ibT("Rising"), enPropRising);
+			break;
+		case ibDrawingType_Rectangle:
+			helper.AppendProp(ibT("BackgroundColour"), enPropBackgroundColour);
 			break;
 		}
 	}
@@ -595,8 +620,7 @@ class ibValueSpreadsheetDocumentDrawingCollection :
 		{
 		case enAdd:
 		{
-			ibSpreadsheetDrawingDescription drawing;
-			drawing.m_type = paParams[0]->ConvertToEnumValue<ibSpreadsheetDrawingType>();
+			ibSpreadsheetDrawingDescription drawing(paParams[0]->ConvertToEnumValue<ibSpreadsheetDrawingType>());
 			drawing.m_to = ibSpreadsheetAnchor{ 1, 1, 0, 0 };
 			m_spreadsheetDoc->AddDrawing(drawing);
 			pvarRetValue = new ibValueSpreadsheetDocumentDrawing(m_spreadsheetDoc, DrawingCount() - 1);

@@ -2170,3 +2170,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   it is set: a table over the list picks values of that type. Set from code, or in the studio on a form's attribute that holds a list,
   and saved with the form.
   `Add`, `Insert` and `LoadValues` go on taking any (#852).
+- **A title merged wider than the page leaves no blank page before it**, in print and in a PDF alike: a merged block moves a page
+  break to its start only when it fits a page. A narrow margin column before such a title was a first page of its own (#808).
+- **A line and a rectangle over a sheet's cells** — *Spreadsheet → Drawings*, a cell's menu, `Drawings.Add(SpreadsheetDrawingType.Line)`
+  and MCP `sheet_drawing`: the pen is the drawing's `Border`, a line goes down or up (`Rising`), a rectangle has a ground
+  (`BackgroundColour`) or lets the cells show through. On screen, on paper, in a PDF, an XLSX and the browser (#813). Every drawing's
+  line has a width in the inspector.
+- **`New StoragePicture` takes a `BinaryData`** as well as a file: a logo out of a record goes into a template's empty picture with
+  `Area.Drawings.Logo.Picture = New StoragePicture(Data)` before `Put` (#815).

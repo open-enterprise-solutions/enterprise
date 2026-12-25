@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
+#include "core/zip/zip.h"   // ibZipReader - a workbook opened to see what is in it
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "backend/compiler/value.h"   // ibValue — what a test puts into a parameter and reads back
 #include "backend/backend_localization.h"
@@ -2060,6 +2061,40 @@ TEST(SpreadsheetDocument, Drawing_OneWithNoNameIsNamedDAndTheFirstNumberFree)
 	EXPECT_EQ(wxT("D1"), sheet.GetDrawingByIdx(2)->m_name) << "the number freed is taken again";
 }
 
+// ⭐ A LINE AND A RECTANGLE (#813) — their pen the box's, a rectangle's ground, the way a line goes: kept in both forms, one
+// put with a type drawn from the first.
+TEST(SpreadsheetDocument, Drawing_AShapeKeepsItsPenItsGroundAndItsWay)
+{
+	ibSpreadsheetDescription source;
+	source.SetCellValue(0, 0, wxT("x"));
+	ibSpreadsheetDrawingDescription line(ibDrawingType_Line), frame(ibDrawingType_Rectangle);
+	EXPECT_EQ(ibPenStyle_Solid, line.m_border.m_style) << "with no pen it is nothing to see";
+	EXPECT_EQ(ibPenStyle_Transparent, ibSpreadsheetDrawingDescription(ibDrawingType_Picture).m_border.m_style);
+	line.m_to = ibSpreadsheetAnchor{ 0, 3, 0, 10 };
+	line.m_shape.m_rising = true;
+	line.m_border.m_width = 2;
+	frame.m_from = ibSpreadsheetAnchor{ 1, 0, 0, 5 }, frame.m_to = ibSpreadsheetAnchor{ 4, 2, 0, 0 };
+	frame.m_shape.m_backgroundColour = ibColour(255, 235, 156);
+	source.AddDrawing(line);
+	source.AddDrawing(frame);
+	source.AddDrawing(ibSpreadsheetDrawingDescription(ibDrawingType_Rectangle));
+
+	ibWriterMemory writer;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, source));
+	ibReaderMemory reader(writer.buffer());
+	ibSpreadsheetDescription fromData;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::LoadData(reader, fromData));
+	EXPECT_TRUE(fromData == source) << "the clipboard's form";
+
+	ibDataValue node;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::WriteNode(node, source));
+	ibSpreadsheetDescription fromNode;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::ReadNode(node, fromNode));
+	EXPECT_TRUE(fromNode == source) << "the node";
+	ASSERT_EQ(3, fromNode.GetDrawingCount());
+	EXPECT_FALSE(fromNode.GetDrawingByIdx(2)->m_shape.m_backgroundColour.IsOk()) << "no ground stays none, not black";
+}
+
 // ⭐ A TYPE A BUILD DOES NOT KNOW IS STEPPED OVER, in both forms — its content behind its length in the clipboard's, its
 // own child in the node — and the drawings after it read as they were: a type added later (a chart) asks no new format.
 TEST(SpreadsheetDocument, Drawing_ATypeItDoesNotKnowIsSteppedOver)
@@ -2262,6 +2297,23 @@ TEST(SpreadsheetDocument, Drawing_AnOffsetPastItsCellRunsOnIntoTheNextOnes)
 	EXPECT_EQ(3, sheet.GetShownCols());
 }
 
+namespace {
+
+// A part of a workbook, by its name in it; empty when there is none.
+std::string ZipEntry(const std::string& workbook, const ibString& wanted)
+{
+	std::istringstream in(workbook, std::ios::binary);
+	ibZipReader zip(in);
+	for (ibString name; zip.GetNextEntry(name); ) {
+		ibMemoryBuffer bytes;
+		if (name == wanted && zip.ReadEntry(bytes))
+			return std::string(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen());
+	}
+	return std::string();
+}
+
+} // namespace
+
 TEST(SpreadsheetDocument, Write_AnXlsxCarriesAPictureAsTheSheetsDrawing)
 {
 	ibSpreadsheetDescription sheet;
@@ -2283,11 +2335,37 @@ TEST(SpreadsheetDocument, Write_AnXlsxCarriesAPictureAsTheSheetsDrawing)
 	EXPECT_EQ(wxT("Body diagram"), read.GetCellValue(0, 0));
 }
 
+// …and a line and a rectangle as a workbook's own shapes: a line turned over when it rises, a ground where there is one.
+TEST(SpreadsheetDocument, Write_AnXlsxCarriesALineAndARectangle)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, wxT("Signed"));
+	ibSpreadsheetDrawingDescription line(ibDrawingType_Line), frame(ibDrawingType_Rectangle);
+	line.m_from = ibSpreadsheetAnchor{ 1, 0, 0, 0 }, line.m_to = ibSpreadsheetAnchor{ 3, 2, 0, 0 };
+	line.m_shape.m_rising = true;
+	frame.m_to = ibSpreadsheetAnchor{ 5, 3, 0, 0 };
+	frame.m_border.m_style = ibPenStyle_Transparent;
+	frame.m_shape.m_backgroundColour = ibColour(255, 235, 156);
+	sheet.AddDrawing(line);
+	sheet.AddDrawing(frame);
+
+	const ibSheetFormat* const format = ibSheetFormatFor(wxT("sheet.xlsx"));
+	ASSERT_NE(nullptr, format);
+	std::ostringstream out(std::ios::binary);
+	ASSERT_TRUE(format->Write(out, sheet));
+	const std::string drawn = ZipEntry(out.str(), wxT("xl/drawings/drawing1.xml"));
+	EXPECT_NE(std::string::npos, drawn.find("<a:xfrm flipV=\"1\">")) << drawn;
+	EXPECT_NE(std::string::npos, drawn.find("prst=\"line\"")) << drawn;
+	EXPECT_NE(std::string::npos, drawn.find("prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val=\"FFEB9C\"/>")) << drawn;
+}
+
 ////////////////////////////////////////////////////////////////////////////
 // A SCRIPT'S DRAWINGS (SpreadsheetDocument.Drawings) — added, placed over cells, found by number or name, filled by
 // their type's own members and taken away, each change going into the sheet itself.
 ////////////////////////////////////////////////////////////////////////////
 
+#include "backend/system/value/valueBinaryData.h"   // …and the bytes one is made from
+#include "backend/system/value/valueColour.h"       // a rectangle's ground
 #include "backend/system/value/valuePicture.h"   // ibValuePicture — a drawing's picture as a script gives it
 
 namespace {
@@ -2413,6 +2491,49 @@ TEST(SpreadsheetDocument, Drawing_APictureTakesItsPictureAtItsOwnSizeAndHowItFil
 	ASSERT_NE(nullptr, read);
 	EXPECT_EQ("logo.svg", read->GetPictureDesc().m_img_data.m_img_name);
 	EXPECT_EQ(ibPictureSize_Natural, Member(logo, wxT("PictureSize")).ConvertToEnumValue<ibSpreadsheetPictureSize>());
+}
+
+// …its picture made from its bytes too (#815): a logo read out of a record, a code the script has drawn.
+TEST(SpreadsheetDocument, Drawing_APictureIsMadeFromItsBytes)
+{
+	const ibPicture picture = TestPicture();
+	ibValue bytes(static_cast<ibValue*>(new ibValueBinaryData(picture.GetData())));
+	ibValue* params[] = { &bytes };
+	const ibValuePtr<ibValuePicture> made(new ibValuePicture());
+	ASSERT_TRUE(made->Init(params, 1));
+
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue logo = Called(Member(ibValue(document), wxT("Drawings")), wxT("Add"), { PictureType() });
+	SetMember(logo, wxT("Picture"), ibValue(static_cast<ibValue*>(static_cast<ibValuePicture*>(made))));
+	const ibPicture& held = document->GetSpreadsheetDesc().GetDrawingByIdx(0)->m_picture.m_picture;
+	EXPECT_TRUE(held.IsOk());
+	EXPECT_EQ(picture.GetSize().m_width, held.GetSize().m_width);
+
+	const char text[] = "no picture";
+	ibValue other(static_cast<ibValue*>(new ibValueBinaryData(text, sizeof(text))));
+	ibValue* wrong[] = { &other };
+	EXPECT_FALSE(ibValuePtr<ibValuePicture>(new ibValuePicture())->Init(wrong, 1)) << "bytes that are none are refused, as a file is";
+}
+
+// A line and a rectangle, each with its type's own members and none of a picture's.
+TEST(SpreadsheetDocument, Drawing_AScriptPutsALineAndARectangle)
+{
+	const ibValuePtr<ibValueSpreadsheetDocument> document(new ibValueSpreadsheetDocument());
+	const ibValue drawings = Member(ibValue(document), wxT("Drawings"));
+	const auto add = [&drawings](ibSpreadsheetDrawingType type) {
+		return Called(drawings, wxT("Add"), { ibValue::CreateEnumObject<ibValueEnumSpreadsheetDrawingType>(type) }); };
+	const ibValue line = add(ibDrawingType_Line), frame = add(ibDrawingType_Rectangle);
+	EXPECT_EQ(ibNOT_FOUND, line.GetRef()->FindProp(wxT("Picture")));
+	EXPECT_EQ(ibNOT_FOUND, line.GetRef()->FindProp(wxT("BackgroundColour")));
+	SetMember(line, wxT("Rising"), ibValue(true));
+	EXPECT_TRUE(Member(line, wxT("Rising")).GetBoolean());
+
+	EXPECT_TRUE(Member(frame, wxT("BackgroundColour")).IsEmpty());
+	SetMember(frame, wxT("BackgroundColour"), ibValue(static_cast<ibValue*>(new ibValueColour(ibColour(1, 2, 3)))));
+	const ibSpreadsheetDrawingDescription* const held = document->GetSpreadsheetDesc().GetDrawingByIdx(1);
+	EXPECT_TRUE(held->m_shape.m_backgroundColour == ibColour(1, 2, 3));
+	SetMember(frame, wxT("BackgroundColour"), ibValue());
+	EXPECT_FALSE(document->GetSpreadsheetDesc().GetDrawingByIdx(1)->m_shape.m_backgroundColour.IsOk()) << "Undefined takes it away";
 }
 
 TEST(SpreadsheetDocument, Drawing_AScriptFindsOneByItsNumberOrItsNameAndTakesItAway)

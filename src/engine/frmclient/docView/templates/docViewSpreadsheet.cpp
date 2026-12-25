@@ -33,6 +33,8 @@ enum
 	wxID_UNGROUP_COL,
 
 	wxID_INSERT_PICTURE,
+	wxID_INSERT_LINE,
+	wxID_INSERT_RECTANGLE,
 
 	wxID_SHEET_ZOOM,
 };
@@ -152,9 +154,14 @@ wxMenuBar* ibSpreadsheetEditView::CreateMenuBar() const
 		menuItem->Enable(m_gridEditor->IsEditable());
 		menu->AppendSubMenu(menuBorder, _("Border"));
 
-		// ⭐ DRAWINGS — what is put over the cells: a picture, put at once at the current cell (ibGridEditor::InsertDrawing).
+		// ⭐ DRAWINGS — what is put over the cells: a picture, a line, a rectangle, put at once at the current cell
+		// (ibGridEditor::InsertDrawing).
 		wxMenu* menuDrawing = new ibMenu;
 		menuItem = menuDrawing->Append(wxID_INSERT_PICTURE, _("Picture..."));
+		menuItem->Enable(m_gridEditor->IsEditable());
+		menuItem = menuDrawing->Append(wxID_INSERT_LINE, _("Line"));
+		menuItem->Enable(m_gridEditor->IsEditable());
+		menuItem = menuDrawing->Append(wxID_INSERT_RECTANGLE, _("Rectangle"));
 		menuItem->Enable(m_gridEditor->IsEditable());
 		menu->AppendSubMenu(menuDrawing, _("Drawings"));
 
@@ -382,6 +389,12 @@ void ibSpreadsheetEditView::OnMenuEvent(wxCommandEvent& event)
 		break;
 	case wxID_INSERT_PICTURE:
 		m_gridEditor->InsertDrawing(ibDrawingType_Picture);
+		break;
+	case wxID_INSERT_LINE:
+		m_gridEditor->InsertDrawing(ibDrawingType_Line);
+		break;
+	case wxID_INSERT_RECTANGLE:
+		m_gridEditor->InsertDrawing(ibDrawingType_Rectangle);
 		break;
 
 	case wxID_BORDER_LEFT:

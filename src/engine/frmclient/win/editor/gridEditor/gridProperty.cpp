@@ -320,6 +320,8 @@ void ibGridEditor::ibPropertyGridEditorDrawing::OnPropertyCreated(ibProperty* pr
 		m_propertyBorder->SetValue(drawing->m_border.m_style);
 	else if (m_propertyColourBorder == property)
 		m_propertyColourBorder->SetValue(typeConv::ColourToWxColour(drawing->m_border.m_colour));
+	else if (m_propertyWidthBorder == property)
+		m_propertyWidthBorder->SetValue(drawing->m_border.m_width);
 }
 
 void ibGridEditor::ibPropertyGridEditorDrawing::OnPropertyChanged(ibProperty* property, const ibVariant& WXUNUSED(oldValue), const ibVariant& WXUNUSED(newValue))
@@ -330,7 +332,8 @@ void ibGridEditor::ibPropertyGridEditorDrawing::OnPropertyChanged(ibProperty* pr
 	ibSpreadsheetDrawingDescription drawing = *shown;
 	if (m_propertyName == property)
 		drawing.m_name = m_propertyName->GetValueAsString();
-	else if (m_propertyBorder == property || m_propertyColourBorder == property) {
+	else if (m_propertyBorder == property || m_propertyColourBorder == property || m_propertyWidthBorder == property) {
+		drawing.m_border.m_width = std::max(static_cast<int>(m_propertyWidthBorder->GetValueAsUInteger()), 1);
 		// …a colour unset is the line's default, kept so: what draws it draws a colour
 		const wxColour colour = m_propertyColourBorder->GetValueAsColour();
 		drawing.m_border.m_style = m_propertyBorder->GetValueAsEnum();
@@ -338,6 +341,53 @@ void ibGridEditor::ibPropertyGridEditorDrawing::OnPropertyChanged(ibProperty* pr
 	}
 	else
 		return;
+	m_view->SetDrawing(m_idx, drawing);
+}
+
+//*******************************************************************
+//*            ibPropertyGridEditorLine, …Rectangle                 *
+//*******************************************************************
+
+void ibGridEditor::ibPropertyGridEditorLine::OnPropertyCreated(ibProperty* property)
+{
+	const ibSpreadsheetDrawingDescription* const drawing = GetDrawing();
+	if (drawing != nullptr && m_propertyRising == property)
+		m_propertyRising->SetValue(drawing->m_shape.m_rising);
+	else
+		ibPropertyGridEditorDrawing::OnPropertyCreated(property);
+}
+
+void ibGridEditor::ibPropertyGridEditorLine::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+{
+	const ibSpreadsheetDrawingDescription* const shown = GetDrawing();
+	if (shown == nullptr || m_propertyRising != property) {
+		ibPropertyGridEditorDrawing::OnPropertyChanged(property, oldValue, newValue);
+		return;
+	}
+	ibSpreadsheetDrawingDescription drawing = *shown;
+	drawing.m_shape.m_rising = m_propertyRising->GetValueAsBoolean();
+	m_view->SetDrawing(m_idx, drawing);
+}
+
+void ibGridEditor::ibPropertyGridEditorRectangle::OnPropertyCreated(ibProperty* property)
+{
+	const ibSpreadsheetDrawingDescription* const drawing = GetDrawing();
+	if (drawing == nullptr || m_propertyBackground != property)
+		ibPropertyGridEditorDrawing::OnPropertyCreated(property);
+	else if (drawing->m_shape.m_backgroundColour.IsOk())
+		m_propertyBackground->SetValue(typeConv::ColourToWxColour(drawing->m_shape.m_backgroundColour));
+}
+
+void ibGridEditor::ibPropertyGridEditorRectangle::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+{
+	const ibSpreadsheetDrawingDescription* const shown = GetDrawing();
+	if (shown == nullptr || m_propertyBackground != property) {
+		ibPropertyGridEditorDrawing::OnPropertyChanged(property, oldValue, newValue);
+		return;
+	}
+	ibSpreadsheetDrawingDescription drawing = *shown;
+	const wxColour colour = m_propertyBackground->GetValueAsColour();
+	drawing.m_shape.m_backgroundColour = colour.IsOk() ? typeConv::WxColourToColour(colour) : ibColour();
 	m_view->SetDrawing(m_idx, drawing);
 }
 

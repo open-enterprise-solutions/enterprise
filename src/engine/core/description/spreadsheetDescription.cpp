@@ -160,6 +160,46 @@ void SavePicture(ibWriterMemory& writer, const ibSpreadsheetPictureDescription& 
 		writer.w(data.GetData(), (std::uint32_t)data.GetDataLen());
 }
 
+// A SHAPE'S CONTENT, a line's and a rectangle's: the ground — an empty text for none — and which way a line goes.
+bool LoadShape(ibReaderMemory& reader, ibSpreadsheetShapeDescription& shape)
+{
+	const ibString ground = reader.r_stringZ();
+	if (!ground.IsEmpty())
+		shape.m_backgroundColour.FromString(ground);
+	shape.m_rising = reader.r_s8() != 0;
+	return true;
+}
+
+void SaveShape(ibWriterMemory& writer, const ibSpreadsheetShapeDescription& shape)
+{
+	writer.w_stringZ(shape.m_backgroundColour.IsOk() ? shape.m_backgroundColour.ToString() : ibString());
+	writer.w_s8(shape.m_rising);
+}
+
+// …AND A DRAWING'S CONTENT BY ITS TYPE. False: a type this build does not know, or a content its type cannot read.
+bool LoadContent(ibReaderMemory& reader, std::int32_t type, ibSpreadsheetDrawingDescription& drawing)
+{
+	switch (type) {
+	case ibDrawingType_Picture:
+		drawing.m_type = ibDrawingType_Picture;
+		return LoadPicture(reader, drawing.m_picture);
+	case ibDrawingType_Line:
+	case ibDrawingType_Rectangle:
+		drawing.m_type = static_cast<ibSpreadsheetDrawingType>(type);
+		return LoadShape(reader, drawing.m_shape);
+	default:
+		return false;
+	}
+}
+
+void SaveContent(ibWriterMemory& writer, const ibSpreadsheetDrawingDescription& drawing)
+{
+	if (drawing.IsShape())
+		SaveShape(writer, drawing.m_shape);
+	else if (drawing.m_type == ibDrawingType_Picture)
+		SavePicture(writer, drawing.m_picture);
+}
+
 } // namespace
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -292,10 +332,8 @@ bool ibSpreadsheetDescriptionMemory::LoadData(ibReaderMemory& reader, ibSpreadsh
 			ibMemoryBuffer content;
 			content.AppendData(bytes.data(), bytes.size());
 			ibReaderMemory contentReader(content);
-			if (type == ibDrawingType_Picture && LoadPicture(contentReader, drawing.m_picture)) {
-				drawing.m_type = ibDrawingType_Picture;
+			if (LoadContent(contentReader, type, drawing))
 				spreadsheetDesc.AddDrawing(drawing);
-			}
 		}
 	}
 	return true;
@@ -395,8 +433,7 @@ bool ibSpreadsheetDescriptionMemory::SaveData(ibWriterMemory& writer, const ibSp
 			drawingWriter.w_stringZ(drawing->m_border.m_colour.ToString());
 			// …its type, and its type's content behind its length
 			ibWriterMemory contentWriter;
-			if (drawing->m_type == ibDrawingType_Picture)
-				SavePicture(contentWriter, drawing->m_picture);
+			SaveContent(contentWriter, *drawing);
 			drawingWriter.w_s32(drawing->m_type);
 			const ibMemoryBuffer& content = contentWriter.buffer();
 			drawingWriter.w_u32((std::uint32_t)content.GetDataLen());
@@ -612,6 +649,24 @@ bool ReadPicture(const ibDataNode& from, ibSpreadsheetPictureDescription& pictur
 	return true;
 }
 
+// A shape's: its ground and which way a line goes, each when it is said.
+void WriteShape(ibDataNode& into, const ibSpreadsheetShapeDescription& shape)
+{
+	if (shape.m_backgroundColour.IsOk())
+		into.SetValue(ibT("background"), shape.m_backgroundColour.ToString());
+	if (shape.m_rising)
+		into.AddField(ibT("rising"), ibDataValue::Bool(true));
+}
+
+bool ReadShape(const ibDataNode& from, ibSpreadsheetShapeDescription& shape)
+{
+	const ibString ground = from.GetValue<ibString>(ibT("background"));
+	if (!ground.IsEmpty())
+		shape.m_backgroundColour.FromString(ground);
+	shape.m_rising = from.GetValue<bool>(ibT("rising"));
+	return true;
+}
+
 ibDataValue WriteDrawing(const ibSpreadsheetDrawingDescription& drawing)
 {
 	std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
@@ -623,7 +678,9 @@ ibDataValue WriteDrawing(const ibSpreadsheetDrawingDescription& drawing)
 	if (drawing.m_type != ibDrawingType_Picture)
 		node->AddField(ibT("type"), ibDataValue::Int((std::int64_t)drawing.m_type));
 	ibDataNode& content = node->Child(ibT("content"));
-	if (drawing.m_type == ibDrawingType_Picture)
+	if (drawing.IsShape())
+		WriteShape(content, drawing.m_shape);
+	else if (drawing.m_type == ibDrawingType_Picture)
 		WritePicture(content, drawing.m_picture);
 	return ibDataValue::Child(node);
 }
@@ -639,10 +696,19 @@ bool ReadDrawing(const ibDataValue& entry, ibSpreadsheetDrawingDescription& draw
 	ReadAnchor(*node, ibT("to"), drawing.m_to);
 	ReadBorder(node->GetProperty(ibT("border")), drawing.m_border);
 	const auto content = node->FindChild(ibT("content"));
-	if (node->GetValue<std::int32_t>(ibT("type")) != ibDrawingType_Picture || !content)
+	if (!content)
 		return false;
-	drawing.m_type = ibDrawingType_Picture;
-	return ReadPicture(*content, drawing.m_picture);
+	switch (const std::int32_t type = node->GetValue<std::int32_t>(ibT("type"))) {
+	case ibDrawingType_Picture:
+		drawing.m_type = ibDrawingType_Picture;
+		return ReadPicture(*content, drawing.m_picture);
+	case ibDrawingType_Line:
+	case ibDrawingType_Rectangle:
+		drawing.m_type = static_cast<ibSpreadsheetDrawingType>(type);
+		return ReadShape(*content, drawing.m_shape);
+	default:
+		return false;
+	}
 }
 
 } // namespace

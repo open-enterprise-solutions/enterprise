@@ -376,23 +376,40 @@ private:
 	}
 
 	// ⭐ A PAGE BREAK MAY NOT FALL INSIDE A MERGED CELL: a covered cell holds the negative offset to the cell that
-	// owns it, so the break belongs at that owner and the whole block goes over (gridPrintout's RowBreakAt).
-	int RowBreakAt(int row) const {
+	// owns it, so the break belongs at that owner and the whole block goes over — one that fits the page's `room`: a
+	// bigger one is torn wherever it starts, and moves no break (gridPrintout's RowBreakAt, #808).
+	int RowBreakAt(int row, int room) const {
 		int highest = row;
 		for (int col = 0; col < m_cols; ++col) {
 			int spanRows = 0, spanCols = 0;
-			if (m_sheet.GetCellSize(row, col, &spanRows, &spanCols) < 0 && row + spanRows < highest)
-				highest = row + spanRows;
+			if (m_sheet.GetCellSize(row, col, &spanRows, &spanCols) >= 0 || row + spanRows >= highest)
+				continue;
+			const int owner = row + spanRows;
+			int blockRows = 0, blockCols = 0;
+			m_sheet.GetCellSize(owner, col + spanCols, &blockRows, &blockCols);
+			int height = 0;
+			for (int i = owner; i < std::min(owner + blockRows, m_rows); ++i)
+				height += m_rowHeights[i];
+			if (height <= room)
+				highest = owner;
 		}
 		return highest;
 	}
 
-	int ColBreakAt(int col) const {
+	int ColBreakAt(int col, int room) const {
 		int leftmost = col;
 		for (int row = 0; row < m_rows; ++row) {
 			int spanRows = 0, spanCols = 0;
-			if (m_sheet.GetCellSize(row, col, &spanRows, &spanCols) < 0 && col + spanCols < leftmost)
-				leftmost = col + spanCols;
+			if (m_sheet.GetCellSize(row, col, &spanRows, &spanCols) >= 0 || col + spanCols >= leftmost)
+				continue;
+			const int owner = col + spanCols;
+			int blockRows = 0, blockCols = 0;
+			m_sheet.GetCellSize(row + spanRows, owner, &blockRows, &blockCols);
+			int width = 0;
+			for (int i = owner; i < std::min(owner + blockCols, m_cols); ++i)
+				width += m_sheet.GetColSize(i);
+			if (width <= room)
+				leftmost = owner;
 		}
 		return leftmost;
 	}
@@ -430,7 +447,7 @@ private:
 			const int size = m_sheet.GetColSize(i);
 			const bool asked = m_colsPerPage.back() != i && i != colExtent && m_sheet.IsColBrake(i);
 			if (width + size > roomWidth || asked) {
-				int at = ColBreakAt(i);
+				int at = ColBreakAt(i, roomWidth);
 				if (at <= m_colsPerPage.back())
 					at = i;
 				if (at > m_colsPerPage.back()) {
@@ -449,7 +466,7 @@ private:
 			const int size = m_rowHeights[i];
 			const bool asked = m_rowsPerPage.back() != i && i != rowExtent && m_sheet.IsRowBrake(i);
 			if (height + size > roomHeight || asked) {
-				int at = RowBreakAt(i);
+				int at = RowBreakAt(i, roomHeight);
 				if (at <= m_rowsPerPage.back())
 					at = i;
 				if (at > m_rowsPerPage.back()) {
@@ -536,7 +553,9 @@ private:
 			const double y = top(drawing->m_from.m_row) + drawing->m_from.m_rowOffset;
 			const double w = left(drawing->m_to.m_col) + drawing->m_to.m_colOffset - x;
 			const double h = top(drawing->m_to.m_row) + drawing->m_to.m_rowOffset - y;
-			if (x >= bandWidth || y >= bandHeight || x + w <= 0 || y + h <= 0)
+			// …a level line's box has no height, one straight down no width: on the page's own edge it is on the page
+			const double thin = drawing->m_type == ibDrawingType_Line ? 0.5 : 0.0;
+			if (x >= bandWidth || y >= bandHeight || x + w + thin <= 0 || y + h + thin <= 0)
 				continue;   // not on this page
 			// cut to the box (a picture at its own size larger than it) and to the page's band
 			const double clipX = std::max(0.0, x), clipY = std::max(0.0, y);
@@ -547,6 +566,10 @@ private:
 			if (drawing->m_type == ibDrawingType_Picture
 				&& drawing->m_picture.GetDrawRect(ibSize((int)std::lround(w), (int)std::lround(h)), drawn))
 				m_pdf.DrawPicture(drawing->m_picture.m_picture, PageX(x + drawn.m_x), PageY(y + drawn.m_y), drawn.m_width * kPoint, drawn.m_height * kPoint);
+			else if (drawing->m_type == ibDrawingType_Rectangle && drawing->m_shape.m_backgroundColour.IsOk()) {
+				m_pdf.SetBrush(drawing->m_shape.m_backgroundColour);
+				m_pdf.DrawRectangle(PageX(x), PageY(y), w * kPoint, h * kPoint);
+			}
 			m_pdf.DestroyClippingRegion();
 			// ⭐ …and the line round its box, with nothing in it too — as a cell's edges are drawn — cut to the page's band
 			// only, wide by the line: cut to the box, the line standing on its edge lost its outer half.
@@ -554,7 +577,9 @@ private:
 			m_pdf.SetClippingRegion(PageX(-pad), PageY(-pad), (bandWidth + 2 * pad) * kPoint, (bandHeight + 2 * pad) * kPoint);
 			const double edges[4][4] = {
 				{ x, y, x, y + h }, { x + w, y, x + w, y + h }, { x, y, x + w, y }, { x, y + h, x + w, y + h } };
-			for (const auto& edge : edges)
+			if (drawing->m_type == ibDrawingType_Line)   // …its own, across the box
+				DrawRule(drawing->m_border, x, drawing->m_shape.m_rising ? y + h : y, x + w, drawing->m_shape.m_rising ? y : y + h);
+			else for (const auto& edge : edges)
 				DrawRule(drawing->m_border, edge[0], edge[1], edge[2], edge[3]);
 			m_pdf.DestroyClippingRegion();
 		}

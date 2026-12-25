@@ -140,10 +140,11 @@ its `Version` moves as a form's gridbox's does — whenever the sheet on show is
 stored in — `styles` (a look each: font, colours, alignment, borders, fit — once for all its cells), `cells` (`row`,
 `col` from 0, `value` as shown, `style` — its look's place in `styles`), `rows` and `cols` (`areas`, `breaks`, `sizes`,
 `groups`), `drawings` over the cells (each a box: `from` and `to` — `row`, `col`, `rowOffset`, `colOffset`; `name`;
-`border` — the line round it, as a cell's edge; `type` — what it shows, none or 0 a picture; `content` — the type's: a
-picture's `size`, 0 stretched, 1 proportional, 2 its own, its `picture`, a PNG's or an SVG's bytes, and its `source`,
-where it comes from as a picture property stores it, a file's without its bytes; a type a client does not know is drawn
-as its box alone), `freeze` — its `Rows`, on to its drawings' corners, and the `Version` it was read at; the first part of a
+`border` — the line round it, as a cell's edge; `type` — what it shows, none or 0 a picture, 1 a line, 2 a rectangle;
+`content` — the type's: a picture's `size`, 0 stretched, 1 proportional, 2 its own, its `picture`, a PNG's or an SVG's
+bytes, and its `source`, where it comes from as a picture property stores it, a file's without its bytes; a line's
+`rising` — from the bottom left corner up, else from the top left one down, in the pen of its `border`, and no line
+round the box; a rectangle's `background`, none when absent; a type a client does not know is drawn as its box alone), `freeze` — its `Rows`, on to its drawings' corners, and the `Version` it was read at; the first part of a
 template's, or of a sheet being edited, adds `Pictures` and `ClassPictures`, what a picture of it is chosen from, as a
 picture property's row; a cell
 or a field absent is the default. Whole, or the part of its rows `{Anchor, Count}` asks for (`Anchor` from 0; no

@@ -393,7 +393,9 @@ struct ibSpreadsheetAnchor {
 // Of the width it is written in (an int32): a type a later build adds is a value this one may meet without naming it —
 // the reader steps over it — and an enum with no type of its own holds nothing past its names' bits.
 enum ibSpreadsheetDrawingType : int {
-	ibDrawingType_Picture = 0   // a picture (ibSpreadsheetPictureDescription)
+	ibDrawingType_Picture = 0,    // a picture (ibSpreadsheetPictureDescription)
+	ibDrawingType_Line = 1,       // a line from corner to corner of the box (ibSpreadsheetShapeDescription)
+	ibDrawingType_Rectangle = 2   // the box itself, its line and its ground (the same)
 };
 
 // ⭐ A PICTURE, AS A DRAWING SHOWS IT. THE PICTURE IS ITS BYTES — a PNG, or an SVG's text (ibPicture) — not a reference to
@@ -458,6 +460,19 @@ struct ibSpreadsheetPictureDescription {
 	ibSpreadsheetPictureSize m_size = ibPictureSize_Stretch;
 };
 
+// ⭐ A SHAPE, AS A DRAWING SHOWS IT — a line or a rectangle, in the pen of its box (ibSpreadsheetDrawingDescription::
+// m_border): what crosses the cells where no edge of theirs runs.
+struct ibSpreadsheetShapeDescription {
+
+	bool operator == (const ibSpreadsheetShapeDescription& rhs) const {
+		return m_backgroundColour == rhs.m_backgroundColour && m_rising == rhs.m_rising;
+	}
+
+	ibColour m_backgroundColour;   // a rectangle's ground, over the cells; unset — they show through
+	bool m_rising = false;         // a line goes from the box's bottom left corner up to its top right one; off — from the
+	                               // top left one down to the bottom right one
+};
+
 // ⭐ A DRAWING OVER THE CELLS — A BOX held by its two corners — the top left one (`m_from`) and the bottom right one
 // (`m_to`), each a cell and an offset into it — so it moves and grows with the rows and columns it stands on, as a
 // workbook's anchored drawing does (xdr:twoCellAnchor). It belongs to no cell: the cells under it keep what they hold, and
@@ -465,10 +480,19 @@ struct ibSpreadsheetPictureDescription {
 // What it shows is its type's content (ibSpreadsheetDrawingType); a type added adds its content beside m_picture.
 struct ibSpreadsheetDrawingDescription {
 
+	ibSpreadsheetDrawingDescription() = default;
+	// …of a type, as one is put on a sheet: a shape has a pen from the first — with none it is nothing to see.
+	explicit ibSpreadsheetDrawingDescription(ibSpreadsheetDrawingType type) : m_type(type) {
+		if (IsShape())
+			m_border.m_style = ibPenStyle_Solid;
+	}
+
+	bool IsShape() const { return m_type == ibDrawingType_Line || m_type == ibDrawingType_Rectangle; }
+
 	// The same drawing to look at — its key aside: that is the sheet's, not what the drawing is.
 	bool operator == (const ibSpreadsheetDrawingDescription& rhs) const {
 		return m_name == rhs.m_name && m_from == rhs.m_from && m_to == rhs.m_to && m_border == rhs.m_border
-			&& m_type == rhs.m_type && m_picture == rhs.m_picture;
+			&& m_type == rhs.m_type && m_picture == rhs.m_picture && m_shape == rhs.m_shape;
 	}
 
 	// The drawing moved by whole rows and columns — an area put below or joined to the right.
@@ -479,9 +503,11 @@ struct ibSpreadsheetDrawingDescription {
 
 	ibString m_name;               // how a script or a person finds it among the sheet's drawings; may be empty
 	ibSpreadsheetAnchor m_from, m_to;
-	ibSpreadsheetBorderDescription m_border;   // the line round its box, as a cell's edge is drawn; none by default
+	ibSpreadsheetBorderDescription m_border;   // the line round its box, as a cell's edge is drawn, none by default; a
+	                                           // line's own pen — its box has none round it
 	ibSpreadsheetDrawingType m_type = ibDrawingType_Picture;
 	ibSpreadsheetPictureDescription m_picture;   // ibDrawingType_Picture's
+	ibSpreadsheetShapeDescription m_shape;       // ibDrawingType_Line's and ibDrawingType_Rectangle's
 
 	// Which of its sheet's drawings it is while the sheet is held — given by the sheet (AddDrawing), kept through every
 	// change (SetDrawing) and never written: a script's drawing holds it, as its number moves when one before it goes.

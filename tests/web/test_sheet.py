@@ -467,6 +467,27 @@ class ASheetDrawing(PageTest):
         self.assertEqual((placed['line'], placed['lineWidth']), ('dotted', '2px'))
         self.assertEqual((placed['width'], placed['height']), (140, 30))   # the box, the line inside it
 
+    def line_of(self, drawing):
+        node = {'cells': [{'row': row, 'col': 0, 'value': str(row)} for row in range(5)], 'cols': COLS, 'drawings': [drawing]}
+        page = self.start({'tabs': [tab()]})
+        page.evaluate(DRAWN, node)
+        return page.locator('.drawing > svg > line').first.evaluate(
+            "(line) => Object.fromEntries([...line.attributes].map((one) => [one.name, one.value]))")
+
+    def test_a_line_goes_from_corner_to_corner_in_the_box_s_pen(self):
+        box = {'from': {'row': 1, 'col': 0}, 'to': {'row': 3, 'col': 2}, 'type': 1}
+        down = self.line_of({**box, 'content': {}, 'border': {'style': 100, 'width': 2, 'colour': '255,0,0'}})
+        self.assertEqual((down['y1'], down['y2'], down['stroke-width']), ('0', '100%', '2'))
+        self.assertNotIn('stroke-dasharray', down)
+        rising = self.line_of({**box, 'content': {'rising': True}, 'border': {'style': 103, 'width': 1, 'colour': '0,0,0'}})
+        self.assertEqual((rising['y1'], rising['y2'], rising['stroke-dasharray']), ('100%', '0', '4 3'))
+
+    def test_a_rectangle_has_its_ground_and_no_line_when_it_has_none(self):
+        placed = self.drawn({'from': {'row': 1, 'col': 0}, 'to': {'row': 3, 'col': 2}, 'type': 2,
+                             'content': {'background': '255,235,156'}})
+        self.assertEqual((placed['tag'], placed['line']), ('div', ''))
+        self.assertEqual((placed['width'], placed['height']), (140, 30))
+
     def test_a_box_with_no_bytes_and_a_line_draws_the_line(self):
         placed = self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1},
                              'border': {'style': 100, 'width': 1, 'colour': '0,0,0'}})

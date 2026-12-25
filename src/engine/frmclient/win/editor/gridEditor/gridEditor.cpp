@@ -11,6 +11,8 @@
 #include "frmclient/docView/docView.h"
 #include "deskgui/univ/menu.h"
 
+#include <cmath>            // std::hypot — how far a point stands from a line (IsOnDrawing)
+
 #include <wx/wupdlock.h>   // wxWindowUpdateLocker — the Freeze/Thaw pair taken as a guard
 #include <wx/fdrepdlg.h>   // wxFindDialogEvent, wxFR_* — Find, as the doc manager's dialog asks it
 #include "deskgui/univ/messageDialog.h"   // ibMessageBox — Find's "not found"
@@ -23,7 +25,9 @@ enum
 
 	wxID_HIDE_CELL,
 	wxID_SHOW_CELL,
-	wxID_INSERT_PICTURE
+	wxID_INSERT_PICTURE,
+	wxID_INSERT_LINE,
+	wxID_INSERT_RECTANGLE
 };
 
 wxBEGIN_EVENT_TABLE(ibGridEditor, ibGrid)
@@ -56,7 +60,9 @@ EVT_SIZE(ibGridEditor::OnSize)
 EVT_MENU(wxID_COPY, ibGridEditor::OnCopy)
 EVT_MENU(wxID_PASTE, ibGridEditor::OnPaste)
 EVT_MENU(wxID_DELETE, ibGridEditor::OnDelete)
-EVT_MENU(wxID_INSERT_PICTURE, ibGridEditor::OnInsertPicture)
+EVT_MENU(wxID_INSERT_PICTURE, ibGridEditor::OnInsertDrawing)
+EVT_MENU(wxID_INSERT_LINE, ibGridEditor::OnInsertDrawing)
+EVT_MENU(wxID_INSERT_RECTANGLE, ibGridEditor::OnInsertDrawing)
 EVT_FIND(wxID_ANY, ibGridEditor::OnFind)
 EVT_FIND_NEXT(wxID_ANY, ibGridEditor::OnFind)
 EVT_MENU(wxID_ROW_HEIGHT, ibGridEditor::OnRowHeight)
@@ -442,6 +448,8 @@ void ibGridEditor::OnMouseRightDown(ibGridEvent& event)
 		if (event.GetRow() != wxNOT_FOUND && event.GetCol() != wxNOT_FOUND) {
 			menuPopup.AppendSeparator();
 			menuPopup.Append(wxID_INSERT_PICTURE, _("Insert picture..."));
+			menuPopup.Append(wxID_INSERT_LINE, _("Insert line"));
+			menuPopup.Append(wxID_INSERT_RECTANGLE, _("Insert rectangle"));
 		}
 
 		if (event.GetRow() == wxNOT_FOUND &&
@@ -1680,9 +1688,28 @@ wxRect DragDrawing(const wxRect& place, int edges, const wxPoint& moved)
 
 } // namespace
 
-void ibGridEditor::OnInsertPicture(wxCommandEvent& event)
+void ibGridEditor::OnInsertDrawing(wxCommandEvent& event)
 {
-	InsertDrawing(ibDrawingType_Picture);
+	InsertDrawing(event.GetId() == wxID_INSERT_LINE ? ibDrawingType_Line
+		: event.GetId() == wxID_INSERT_RECTANGLE ? ibDrawingType_Rectangle : ibDrawingType_Picture);
+}
+
+// Is the point on what the drawing shows? A picture and a rectangle with a ground cover their box whole; a rectangle with
+// none is its four lines and a line is itself, a few pixels to either side: the cells within are still the mouse's.
+bool ibGridEditor::IsOnDrawing(const ibSpreadsheetDrawingDescription& drawing, const wxPoint& pos) const
+{
+	const int reach = FromDIP(4);
+	const wxRect place = DrawingPlace(drawing), around = wxRect(place).Inflate(reach);
+	if (!drawing.IsShape() || drawing.m_shape.m_backgroundColour.IsOk())
+		return place.Contains(pos);
+	if (!around.Contains(pos))
+		return false;
+	if (drawing.m_type == ibDrawingType_Rectangle)
+		return !wxRect(place).Deflate(std::min(reach, place.width / 2), std::min(reach, place.height / 2)).Contains(pos);
+	// …how far it stands from the line, by the area of the triangle the three points make
+	const double along = place.width, down = drawing.m_shape.m_rising ? -place.height : place.height;
+	const double x = pos.x - place.x, y = pos.y - (drawing.m_shape.m_rising ? place.y + place.height : place.y);
+	return std::abs(along * y - down * x) <= reach * std::max(std::hypot(along, down), 1.0);
 }
 
 // The drawing's box in the grid's own (unscrolled) pixels at its zoom: its corners, each a line's start and its offset —
@@ -1758,7 +1785,7 @@ int ibGridEditor::XYToDrawing(const wxPoint& pos, int& edges) const
 	}
 	// …the one drawn last is the one on top
 	for (int idx = desc.GetDrawingCount() - 1; idx >= 0; idx--) {
-		if (DrawingPlace(*desc.GetDrawingByIdx(idx)).Contains(pos)) {
+		if (IsOnDrawing(*desc.GetDrawingByIdx(idx), pos)) {
 			edges = wxALL;
 			return idx;
 		}
@@ -1775,7 +1802,7 @@ void ibGridEditor::DrawOverCells(wxDC& dc, ibGridWindow* gridWindow)
 		const ibSpreadsheetDrawingDescription& drawing = *desc.GetDrawingByIdx(idx);
 		// ⭐ THE ONE THE MOUSE MOVES WHOLE IS DRAWN WHERE IT IS BEING MOVED TO, what it shows with it — its picture the
 		// bitmap it had, at the same size. Left where it was under a frame that went on alone, it jumped when let go.
-		const bool moved = idx == m_drawingSelected && m_drawingEdges == wxALL && !m_drawingDragged.IsEmpty();
+		const bool moved = idx == m_drawingSelected && m_drawingEdges == wxALL && IsDrawingDragged();
 		const wxRect place = moved ? m_drawingDragged : DrawingPlace(drawing);
 		// …what it shows, by its type, cut to its box
 		const ibSpreadsheetPictureDescription& picture = drawing.m_picture;
@@ -1793,12 +1820,23 @@ void ibGridEditor::DrawOverCells(wxDC& dc, ibGridWindow* gridWindow)
 			if (known->second.IsOk())
 				dc.DrawBitmap(known->second, place.x + drawn.m_x, place.y + drawn.m_y, true);
 		}
-		// …and the line round its box, with nothing in it too — as a cell's edge is drawn
+		if (drawing.m_type == ibDrawingType_Rectangle && drawing.m_shape.m_backgroundColour.IsOk()) {
+			dc.SetPen(*wxTRANSPARENT_PEN);
+			dc.SetBrush(wxBrush(typeConv::ColourToWxColour(drawing.m_shape.m_backgroundColour)));
+			dc.DrawRectangle(place);
+		}
+		// …and the line round its box, with nothing in it too — as a cell's edge is drawn; a line, across it
 		const ibSpreadsheetBorderDescription& border = drawing.m_border;
 		if (border.m_style != ibPenStyle_Transparent) {
 			dc.SetPen(wxPen(typeConv::ColourToWxColour(border.m_colour), border.m_width, static_cast<wxPenStyle>(border.m_style)));
 			dc.SetBrush(*wxTRANSPARENT_BRUSH);
-			dc.DrawRectangle(place);
+			if (drawing.m_type == ibDrawingType_Line) {
+				const int bottom = place.y + place.height;
+				dc.DrawLine(place.x, drawing.m_shape.m_rising ? bottom : place.y,
+					place.x + place.width, drawing.m_shape.m_rising ? place.y : bottom);
+			}
+			else
+				dc.DrawRectangle(place);
 		}
 		// …an empty one with no line of its own, while the sheet is edited, a dotted frame: put at once with nothing in it
 		// (InsertDrawing), it is found again by it
@@ -1812,7 +1850,7 @@ void ibGridEditor::DrawOverCells(wxDC& dc, ibGridWindow* gridWindow)
 	// it; one sized stays as it was under the frame till it is let go (a picture drawn at every size it is dragged through
 	// is a bitmap kept for each). On a sheet only looked at it is only clicked: picked, with nothing to take it by.
 	if (m_drawingSelected != ibNOT_FOUND && m_drawingSelected < desc.GetDrawingCount()) {
-		const wxRect place = m_drawingDragged.IsEmpty() ? DrawingPlace(*desc.GetDrawingByIdx(m_drawingSelected)) : m_drawingDragged;
+		const wxRect place = !IsDrawingDragged() ? DrawingPlace(*desc.GetDrawingByIdx(m_drawingSelected)) : m_drawingDragged;
 		DrawSelectionFrame(dc, place);
 		if (IsEditable()) {
 			dc.SetPen(*wxBLACK_PEN);
@@ -1838,7 +1876,7 @@ bool ibGridEditor::ProcessOverCellsMouseEvent(wxMouseEvent& event, ibGridWindow*
 			if (event.Dragging()) {
 				// ⭐ ONLY WHERE IT WAS AND WHERE IT GOES are drawn again, its handles round both: the whole grid drawn at
 				// every step of the mouse fell behind it.
-				const wxRect was = m_drawingDragged.IsEmpty() ? DrawingPlace(*held) : m_drawingDragged;
+				const wxRect was = !IsDrawingDragged() ? DrawingPlace(*held) : m_drawingDragged;
 				m_drawingDragged = DragDrawing(DrawingPlace(*held), m_drawingEdges, pos - m_drawingGrabbed);
 				for (const wxRect& place : { was, m_drawingDragged }) {
 					const wxRect shown(CalcGridWindowScrolledPosition(place.GetTopLeft(), gridWindow), place.GetSize());
@@ -1934,13 +1972,12 @@ void ibGridEditor::InsertDrawing(ibSpreadsheetDrawingType type)
 		return;
 
 	// ⭐ PUT AT ONCE, EMPTY, AT THE CURRENT CELL — a box two columns by four rows from it, of the type asked (a picture
-	// filling it with its sides kept), named D and a number (ibSpreadsheetDescription::AddDrawing), and picked: what it
+	// filling it with its sides kept; a line, along the cell's top edge), named D and a number (ibSpreadsheetDescription::AddDrawing), and picked: what it
 	// shows is chosen in the inspector (ibPropertyGridEditorDrawing), as a control's is, and the mouse moves and sizes it
 	// as any other.
-	ibSpreadsheetDrawingDescription placed;
-	placed.m_type = type;
+	ibSpreadsheetDrawingDescription placed(type);
 	placed.m_from.m_row = std::max(GetGridCursorRow(), 0), placed.m_from.m_col = std::max(GetGridCursorCol(), 0);
-	placed.m_to.m_row = placed.m_from.m_row + 4, placed.m_to.m_col = placed.m_from.m_col + 2;
+	placed.m_to.m_row = placed.m_from.m_row + (type == ibDrawingType_Line ? 0 : 4), placed.m_to.m_col = placed.m_from.m_col + 2;
 	placed.m_picture.m_size = ibPictureSize_Proportional;
 	if (m_document != nullptr) {
 		if (ibValueMetaObjectTemplateBase* creator = m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>())
@@ -1987,6 +2024,12 @@ void ibGridEditor::SelectDrawing(int idx)
 		switch (picked->m_type) {
 		case ibDrawingType_Picture:
 			m_propertyDrawing = std::make_unique<ibPropertyGridEditorPicture>(this, idx);
+			break;
+		case ibDrawingType_Line:
+			m_propertyDrawing = std::make_unique<ibPropertyGridEditorLine>(this, idx);
+			break;
+		case ibDrawingType_Rectangle:
+			m_propertyDrawing = std::make_unique<ibPropertyGridEditorRectangle>(this, idx);
 			break;
 		}
 	}

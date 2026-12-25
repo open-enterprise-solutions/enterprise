@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
+#include <functional>
 #include <memory>
 
 #include <wx/init.h>
@@ -196,4 +197,36 @@ TEST_F(McpSheetDrawing, DrawingIsReadBackInTheWordsItWasPutWithAndRemovedByItsNa
 	const std::vector<ibDataValue> left = DrawingsOf(id);
 	ASSERT_EQ(left.size(), 1u);
 	EXPECT_EQ(left[0].AsChild()->GetValue<ibString>(ibT("name")), ibString(wxT("Seal")));
+
+	// A LINE AND A RECTANGLE (#813), their pen and ground read back in the words they are put in; a picture's bytes are none
+	// of theirs.
+	const auto put = [id](const ibString& type, const std::function<void(ibDataNode&)>& more, ibString& refusal) {
+		ibDataNode params, result;
+		params.AddField(ibT("id"), ibDataValue::Int(id));
+		params.SetValue(ibT("type"), type);
+		for (const ibChar* const corner : { ibT("row"), ibT("col") })
+			params.AddField(corner, ibDataValue::Int(2));
+		for (const ibChar* const corner : { ibT("toRow"), ibT("toCol") })
+			params.AddField(corner, ibDataValue::Int(4));
+		more(params);
+		return CallTool(wxT("sheet_drawing"), params, result, refusal);
+	};
+	ibString refusal;
+	EXPECT_TRUE(put(wxT("line"), [](ibDataNode& params) {
+		params.AddField(ibT("lineWidth"), ibDataValue::Int(3));
+		params.AddField(ibT("rising"), ibDataValue::Bool(true));
+	}, refusal)) << refusal.ToStdString();
+	EXPECT_TRUE(put(wxT("rectangle"), [](ibDataNode& params) { params.SetValue(ibT("background"), ibString(wxT("255,235,156"))); }, refusal))
+		<< refusal.ToStdString();
+	EXPECT_FALSE(put(wxT("line"), [](ibDataNode& params) { params.SetValue(ibT("data"), ibString(kBox)); }, refusal));
+	const std::vector<ibDataValue> shapes = DrawingsOf(id);
+	ASSERT_EQ(shapes.size(), 3u);
+	const auto line = shapes[1].AsChild(), rectangle = shapes[2].AsChild();
+	EXPECT_EQ(line->GetValue<ibString>(ibT("type")), ibString(wxT("line")));
+	EXPECT_EQ(line->GetValue<std::int32_t>(ibT("lineWidth")), 3);
+	EXPECT_TRUE(line->GetValue<bool>(ibT("rising")));
+	EXPECT_FALSE(line->FindField(ibT("sizing")).has_value()) << "it shows no picture";
+	EXPECT_EQ(rectangle->GetValue<ibString>(ibT("type")), ibString(wxT("rectangle")));
+	EXPECT_EQ(rectangle->GetValue<std::int32_t>(ibT("lineWidth")), 1) << "a pen from the first";
+	EXPECT_EQ(rectangle->GetValue<ibString>(ibT("background")), ibString(wxT("255,235,156")));
 }

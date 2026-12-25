@@ -408,12 +408,18 @@ ibString DrawingPicture(const ibSpreadsheetDescription& sheet, const ibSpreadshe
 			cut, (long long)shownWidth * kEmuPerPixel, (long long)shownHeight * kEmuPerPoint);
 }
 
-// …AND THE LINE ROUND ITS BOX, over it, with nothing in it too — a rectangle of no fill over the whole box, its line
-// dashed as the drawing names a dash (a:prstDash); none: it has no line.
-ibString DrawingBorder(const ibSpreadsheetDescription& sheet, const ibSpreadsheetDrawingDescription& drawing, const ibSize& place, size_t id)
+// …AND THE LINE ROUND ITS BOX, over it, with nothing in it too — a rectangle over the whole box, its line dashed as the
+// drawing names a dash (a:prstDash), filled only where the drawing is a rectangle with a ground; A LINE is a workbook's
+// own (prst "line"), from the box's top left corner to its bottom right one, turned over when it rises (flipV). None: it
+// has neither a line nor a ground.
+ibString DrawingShape(const ibSpreadsheetDescription& sheet, const ibSpreadsheetDrawingDescription& drawing, const ibSize& place, size_t id)
 {
+	const auto fillOf = [](const ibColour& colour) {
+		return ibString::Format(ibT("<a:solidFill><a:srgbClr val=\"%02X%02X%02X\"/></a:solidFill>"), colour.m_red, colour.m_green, colour.m_blue); };
 	const ibSpreadsheetBorderDescription& border = drawing.m_border;
-	if (border.m_style == ibPenStyle_Transparent)
+	const bool lined = border.m_style != ibPenStyle_Transparent;
+	const bool filled = drawing.m_type == ibDrawingType_Rectangle && drawing.m_shape.m_backgroundColour.IsOk();
+	if (!lined && !filled)
 		return ibString();
 	const ibChar* dash = ibT("solid");
 	switch (border.m_style) {
@@ -426,11 +432,14 @@ ibString DrawingBorder(const ibSpreadsheetDescription& sheet, const ibSpreadshee
 	const ibColour colour = border.m_colour.IsOk() ? border.m_colour : ibDefaultSpreadsheetTextColour();
 	return ibT("<xdr:twoCellAnchor editAs=\"twoCell\">") + DrawingCorners(sheet.GetAnchorPoint(drawing.m_from), sheet.GetAnchorPoint(drawing.m_to))
 		+ ibString::Format(ibT("<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"%zu\" name=\"Line %zu\"/><xdr:cNvSpPr/></xdr:nvSpPr>")
-			ibT("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/>")
-			ibT("<a:ln w=\"%lld\"><a:solidFill><a:srgbClr val=\"%02X%02X%02X\"/></a:solidFill><a:prstDash val=\"%s\"/></a:ln></xdr:spPr>")
-			ibT("</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"),
-			id, id, (long long)place.m_width * kEmuPerPixel, (long long)place.m_height * kEmuPerPoint,
-			(long long)std::max(border.m_width, 1) * kEmuPerPixel, colour.m_red, colour.m_green, colour.m_blue, dash);
+			ibT("<xdr:spPr><a:xfrm%s><a:off x=\"0\" y=\"0\"/><a:ext cx=\"%lld\" cy=\"%lld\"/></a:xfrm><a:prstGeom prst=\"%s\"><a:avLst/></a:prstGeom>%s")
+			ibT("<a:ln w=\"%lld\">%s</a:ln></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"),
+			id, id, drawing.m_type == ibDrawingType_Line && drawing.m_shape.m_rising ? ibT(" flipV=\"1\"") : ibT(""),
+			(long long)place.m_width * kEmuPerPixel, (long long)place.m_height * kEmuPerPoint,
+			drawing.m_type == ibDrawingType_Line ? ibT("line") : ibT("rect"),
+			filled ? fillOf(drawing.m_shape.m_backgroundColour) : ibString(ibT("<a:noFill/>")),
+			(long long)std::max(border.m_width, 1) * kEmuPerPixel,
+			lined ? fillOf(colour) + ibString::Format(ibT("<a:prstDash val=\"%s\"/>"), dash) : ibString(ibT("<a:noFill/>")));
 }
 
 // The drawing part, and the pictures' PNGs in their order — `xl/media/image<N>.png`.
@@ -458,9 +467,9 @@ ibString Drawing(const ibSpreadsheetDescription& sheet, std::vector<ibMemoryBuff
 		const ibString drawn = drawing.m_type == ibDrawingType_Picture ? DrawingPicture(sheet, drawing, place, id + 1, media) : ibString();
 		if (!drawn.IsEmpty())
 			body += drawn, id++;
-		const ibString line = DrawingBorder(sheet, drawing, place, id + 1);
-		if (!line.IsEmpty())
-			body += line, id++;
+		const ibString shape = DrawingShape(sheet, drawing, place, id + 1);
+		if (!shape.IsEmpty())
+			body += shape, id++;
 	}
 	return body + ibT("</xdr:wsDr>");
 }

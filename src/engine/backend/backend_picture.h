@@ -21,6 +21,9 @@ public:
 	// A FILE'S PICTURE — its PNG or its SVG, as it is: the server reads no other kind. Refused: no file, or neither in it.
 	static bool LoadFromFile(const ibString& strFileName, ibExternalPictureDescription& pictureDesc);
 	static bool LoadFromFile(const ibString& strFileName, ibPictureDescription& pictureDesc);
+	// …and one whose bytes are at hand: what a file would hold, with no file to name.
+	static bool LoadFromData(const ibMemoryBuffer& data, ibExternalPictureDescription& pictureDesc);
+	static bool LoadFromData(const ibMemoryBuffer& data, ibPictureDescription& pictureDesc);
 
 	static ibPicture CreatePicture(const ibExternalPictureDescription& pictureDesc, const ibSize& size = ibSize(16, 16));
 	static ibPicture CreatePicture(const ibPictureDescription& pictureDesc,

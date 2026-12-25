@@ -163,6 +163,8 @@ class BACKEND_API ibValueEnumSpreadsheetDrawingType :
 
 	virtual void CreateEnumeration() {
 		AddEnumeration(ibSpreadsheetDrawingType::ibDrawingType_Picture, ibT("Picture"), ibTRANSLATE("Picture"));
+		AddEnumeration(ibSpreadsheetDrawingType::ibDrawingType_Line, ibT("Line"), ibTRANSLATE("Line"));
+		AddEnumeration(ibSpreadsheetDrawingType::ibDrawingType_Rectangle, ibT("Rectangle"), ibTRANSLATE("Rectangle"));
 	}
 
 private:

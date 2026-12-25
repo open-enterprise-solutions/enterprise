@@ -93,14 +93,25 @@ wxString ibGridEditorPrintout::CellText(int row, int col) const
 //
 // A covered cell carries the NEGATIVE offset to the cell that owns it (wxGrid's convention), so the
 // place the break belongs is simply that owner: the whole block moves to the next page.
+//
+// ⚠ …A BLOCK THAT FITS ONE. Taller or wider than the page it is torn wherever it starts, so it moves no break: moved to
+// it, what stands before it was left on a page of its own - a narrow margin column before a title wider than the page
+// printed as a blank first page (#808). The PDF's Paginate goes by the same rule, or its pages are not the printout's.
 int ibGridEditorPrintout::RowBreakAt(int row) const
 {
 	int highest = row;
 	for (int col = 0, cols = m_doc->GetSpreadsheetDesc().GetShownCols(); col < cols; col++) {
 		int cell_rows = 0, cell_cols = 0;
-		if (m_doc->GetCellSize(row, col, &cell_rows, &cell_cols) == ibGrid::CellSpan_Inside
-		    && row + cell_rows < highest)
-			highest = row + cell_rows;
+		if (m_doc->GetCellSize(row, col, &cell_rows, &cell_cols) != ibGrid::CellSpan_Inside || row + cell_rows >= highest)
+			continue;
+		const int owner = row + cell_rows;
+		int block_rows = 0, block_cols = 0;
+		m_doc->GetCellSize(owner, col + cell_cols, &block_rows, &block_cols);
+		int height = m_showClAlways ? m_doc->GetColLabelSize() : 0;
+		for (int i = owner; i < owner + block_rows; i++)
+			height += RowSize(i);
+		if (height <= m_maxHeight)
+			highest = owner;
 	}
 	return highest;
 }
@@ -110,9 +121,16 @@ int ibGridEditorPrintout::ColBreakAt(int col) const
 	int leftmost = col;
 	for (int row = 0, rows = m_doc->GetSpreadsheetDesc().GetShownRows(); row < rows; row++) {
 		int cell_rows = 0, cell_cols = 0;
-		if (m_doc->GetCellSize(row, col, &cell_rows, &cell_cols) == ibGrid::CellSpan_Inside
-		    && col + cell_cols < leftmost)
-			leftmost = col + cell_cols;
+		if (m_doc->GetCellSize(row, col, &cell_rows, &cell_cols) != ibGrid::CellSpan_Inside || col + cell_cols >= leftmost)
+			continue;
+		const int owner = col + cell_cols;
+		int block_rows = 0, block_cols = 0;
+		m_doc->GetCellSize(row + cell_rows, owner, &block_rows, &block_cols);
+		int width = m_showRlAlways ? m_doc->GetRowLabelSize() : 0;
+		for (int i = owner; i < owner + block_cols; i++)
+			width += m_doc->GetColSize(i);
+		if (width <= m_maxWidth)
+			leftmost = owner;
 	}
 	return leftmost;
 }
@@ -349,7 +367,7 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 		const int y = top(drawing.m_from.m_row) + drawing.m_from.m_rowOffset;
 		const wxRect place(x, y, left(drawing.m_to.m_col) + drawing.m_to.m_colOffset - x,
 			top(drawing.m_to.m_row) + drawing.m_to.m_rowOffset - y);
-		if (!place.Intersects(band))
+		if (!wxRect(place).Inflate(drawing.m_type == ibDrawingType_Line ? 1 : 0).Intersects(band))   // …a level line's box has no height
 			continue;
 		// …what it shows, by its type, cut to its box
 		ibRect drawn;
@@ -366,6 +384,12 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 				dc->SetUserScale(scaleX, scaleY);
 			}
 		}
+		if (drawing.m_type == ibDrawingType_Rectangle && drawing.m_shape.m_backgroundColour.IsOk()) {
+			wxDCClipper clip(*dc, place.Intersect(band));
+			dc->SetPen(*wxTRANSPARENT_PEN);
+			dc->SetBrush(wxBrush(typeConv::ColourToWxColour(drawing.m_shape.m_backgroundColour)));
+			dc->DrawRectangle(place);
+		}
 		// ⭐ …and the line round its box, with nothing in it too, AS A CELL'S EDGES ARE DRAWN (above): across on the line
 		// after the column's start, down on the row's own — and cut to the page's band only, wide by the pen. Cut to the
 		// box, the pen standing on its edge lost half of the left and the top line, and the right and the bottom whole.
@@ -374,6 +398,11 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 			wxDCClipper clip(*dc, wxRect(band).Inflate(std::max(border.m_width, 1) + 1));
 			dc->SetPen(wxPen(typeConv::ColourToWxColour(border.m_colour), border.m_width, static_cast<wxPenStyle>(border.m_style)));
 			const int right = place.GetRight() + 2, bottom = place.GetBottom() + 1;
+			if (drawing.m_type == ibDrawingType_Line) {   // …its own, across the box
+				dc->DrawLine(place.GetLeft() + 1, drawing.m_shape.m_rising ? bottom : place.GetTop(),
+					right, drawing.m_shape.m_rising ? place.GetTop() : bottom);
+				continue;
+			}
 			dc->DrawLine(place.GetLeft() + 1, place.GetTop(), place.GetLeft() + 1, bottom);
 			dc->DrawLine(right, place.GetTop(), right, bottom + 1);   // …a line's end not drawn: the corner a cell's
 			dc->DrawLine(place.GetLeft() + 1, place.GetTop(), right, place.GetTop());   // neighbour closes, the box's own

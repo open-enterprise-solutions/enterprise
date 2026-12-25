@@ -45,12 +45,21 @@ bool ibBackendPicture::LoadFromFile(const ibString& strFileName, ibExternalPictu
 	if (!file.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
 		return false;
 
-	const ibSize size = ibPicture(ibMemoryBuffer(bytes.data(), bytes.size())).GetSize();
-	if (size.m_width <= 0 || size.m_height <= 0)
+	if (!LoadFromData(ibMemoryBuffer(bytes.data(), bytes.size()), pictureDesc))
 		return false;
 
 	pictureDesc.m_img_name = ibTextOf(path.make_preferred()).ToUtf8();   // the separators this system writes, as wxFileName did
-	pictureDesc.m_img_buffer = std::move(bytes);
+	return true;
+}
+
+bool ibBackendPicture::LoadFromData(const ibMemoryBuffer& data, ibExternalPictureDescription& pictureDesc)
+{
+	const ibSize size = ibPicture(data).GetSize();
+	if (size.m_width <= 0 || size.m_height <= 0)
+		return false;
+
+	pictureDesc.m_img_name.clear();
+	pictureDesc.m_img_buffer.assign(static_cast<const char*>(data.GetData()), data.GetDataLen());
 	pictureDesc.m_width = size.m_width;
 	pictureDesc.m_height = size.m_height;
 	return true;
@@ -59,6 +68,16 @@ bool ibBackendPicture::LoadFromFile(const ibString& strFileName, ibExternalPictu
 bool ibBackendPicture::LoadFromFile(const ibString& strFileName, ibPictureDescription& pictureDesc)
 {
 	if (ibBackendPicture::LoadFromFile(strFileName, pictureDesc.m_img_data)) {
+		pictureDesc.m_type = ibPictureType::eFromFile;
+		return true;
+	}
+
+	return false;
+}
+
+bool ibBackendPicture::LoadFromData(const ibMemoryBuffer& data, ibPictureDescription& pictureDesc)
+{
+	if (ibBackendPicture::LoadFromData(data, pictureDesc.m_img_data)) {
 		pictureDesc.m_type = ibPictureType::eFromFile;
 		return true;
 	}

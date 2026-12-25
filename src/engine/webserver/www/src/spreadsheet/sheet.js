@@ -47,6 +47,9 @@ const fitMask = 7;
 const orientVertical = 0x0008;
 
 // wx's pen styles, as a border keeps them: solid, dot, long dash, short dash, dot dash, transparent.
+// What a drawing shows (ibSpreadsheetDrawingType).
+const pictureDrawing = 0, lineDrawing = 1, rectangleDrawing = 2;
+
 const penStyles = { 100: 'solid', 101: 'dotted', 102: 'dashed', 103: 'dashed', 104: 'dashed', 106: 'none' };
 
 /**
@@ -321,8 +324,11 @@ export class SheetGrid {
 			return left;
 		};
 		(sheet.drawings ?? []).forEach((drawing, at) => {
-			// …what it shows, by its type: a picture (0, the one said by none) — a type this page does not know, its box alone
-			const picture = (drawing.type ?? 0) === 0 ? drawing.content ?? {} : {};
+			// …what it shows, by its type: a picture (0, the one said by none), a line, a rectangle's ground — a type this page
+			// does not know, its box alone
+			const type = drawing.type ?? 0;
+			const picture = type === pictureDrawing ? drawing.content ?? {} : {};
+			const ground = type === rectangleDrawing ? colour(drawing.content?.background) : '';
 			const bytes = bytesOf(picture.picture);
 			const from = drawing.from ?? {}, to = drawing.to ?? {};
 			const fromRow = from.row ?? 0, fromCol = from.col ?? 0;
@@ -330,7 +336,7 @@ export class SheetGrid {
 			const row = spanning?.row ?? fromRow, col = spanning?.col ?? fromCol;
 			const url = bytes !== undefined ? options.picture(bytes) : '';
 			const line = lineOf(drawing.border);
-			if (url === '' && line === undefined)
+			if (url === '' && line === undefined && ground === '')
 				return;
 			// …the picture, and the line round the box, inside it — with no picture in it too, as a cell's edge is drawn
 			const box = document.createElement(url !== '' ? 'img' : 'div');
@@ -339,10 +345,13 @@ export class SheetGrid {
 				box.alt = drawing.name ?? '';
 				box.src = url;
 			}
-			if (line !== undefined) {
+			if (type === lineDrawing)
+				box.append(drawnLine(drawing));
+			else if (line !== undefined) {
 				box.style.border = line;
 				box.style.boxSizing = 'border-box';
 			}
+			box.style.background = ground;
 			box.style.objectFit = pictureFits[picture.size ?? 0] ?? 'fill';
 			if (picture.size === 2)
 				box.style.objectPosition = 'left top';
@@ -1182,6 +1191,26 @@ function linesOf(cell, row, col, cover, gridLines) {
 		Right: lineOf(cell?.right) ?? lineOf(cover.get(`${row}:${beyond}`)?.left) ?? grid,
 		Bottom: lineOf(cell?.bottom) ?? lineOf(cover.get(`${below}:${col}`)?.top) ?? grid,
 	};
+}
+
+// A line's dashes, by its pen's style, in widths of the pen; none for one drawn whole.
+const penDashes = { 101: '1 2', 102: '8 4', 103: '4 3', 104: '4 3 1 3' };
+
+/** A line over the cells (ibDrawingType_Line), across its box from corner to corner in the box's pen. @param {SheetNode} drawing */
+function drawnLine(drawing) {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+	const rising = drawing.content?.rising === true;
+	const width = drawing.border?.width ?? 1;
+	const attributes = { x1: '0', y1: rising ? '100%' : '0', x2: '100%', y2: rising ? '0' : '100%',
+		stroke: colour(drawing.border?.colour) || 'currentColor', 'stroke-width': String(width) };
+	for (const [name, value] of Object.entries(attributes))
+		line.setAttribute(name, value);
+	const dashes = penDashes[drawing.border?.style];
+	if (dashes !== undefined)
+		line.setAttribute('stroke-dasharray', dashes.split(' ').map((step) => Number(step) * width).join(' '));
+	svg.append(line);
+	return svg;
 }
 
 /** A border a cell keeps, as CSS; none for one that draws nothing. @param {SheetNode | undefined} border */

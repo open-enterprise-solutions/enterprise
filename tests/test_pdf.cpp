@@ -531,6 +531,24 @@ TEST(SheetFormatPdf, APageDoesNotEndInsideAMergedCell)
 	EXPECT_TRUE(reader.Text(pages[1]).StartsWith(ibT("Row 66\nRow 71")));
 }
 
+// …and one wider than the page moves no break: moved to it, the empty margin column before it was a page of its own (#808).
+TEST(SheetFormatPdf, ABlockWiderThanThePageLeavesNoBlankPageBeforeIt)
+{
+	ibSpreadsheetDescription sheet;
+	sheet.SetColSize(0, 20);
+	sheet.SetCellValue(0, 1, ibT("Act"));
+	sheet.SetCellSize(0, 1, 1, 14);
+	for (int col = 1; col < 15; ++col)
+		sheet.SetCellValue(1, col, ibString::Format(ibT("C%d"), col));
+
+	PdfReader reader(Written(sheet));
+	ASSERT_TRUE(reader.Read());
+	const std::vector<int> pages = reader.Pages();
+	ASSERT_EQ(pages.size(), 2u);
+	EXPECT_TRUE(reader.Text(pages[0]).StartsWith(ibT("Act\nC1\n")));
+	EXPECT_TRUE(reader.Text(pages[1]).EndsWith(ibT("C14")));
+}
+
 // Auto with the cell after it taken, in a row of automatic height: broken into lines, as the screen breaks it
 // (IsCellWrapped) — one line of it was drawn and cut at the column before.
 TEST(SheetFormatPdf, AutoWithTheCellAfterItTakenBreaksIntoLines)
