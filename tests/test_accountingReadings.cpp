@@ -7,6 +7,11 @@
 // by the account alone, it is one row, 60 on the debit. The rows were cut by the counterparty whether the query named it
 // or not, and a trial balance showed both sides.
 //
+// ⭐ AN EXPANDED PAIR IS THE BALANCE SPLIT BY ITS KEYS, AT ANY LEVEL (#979). The same two counterparties, asked by the
+// account alone: `AmountExpandedBalanceDr` / `…Cr` stand 100 and 40 where the folded pair stands 60 and 0 — each
+// counterparty on its own side, added up to the account. In `BalanceAndTurnovers` the opening and the closing each have
+// their pair, whole and by document: a counterparty that did not move in a document still stands in its row.
+//
 // ⭐ THE CORRESPONDENCE TABLE IS CUT AS IT IS ASKED (#988). Over a register whose line names both accounts,
 // `DrCrTurnovers(, , Recorder)` is one row per document and pair, with the document and its date; `Record` one per line,
 // with its number; `Month` one per month. The periodicity was read and dropped: the table published neither `Recorder`
@@ -345,6 +350,121 @@ TEST_F(AccountingReadings, AnExpandedBalanceIsMadeAtTheLevelItIsAskedAt)
 		wxT("FROM AccountingRegister.Ledger.Turnovers() AS L"));
 	ASSERT_EQ(turnovers.size(), 1u);
 	ExpectSides(turnovers.front().second, 100, 40, "the turnovers");
+}
+
+TEST_F(AccountingReadings, ExpandedBalance_ByTheAccountAlone_SplitsByCounterparty)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+
+	// By the account alone: the folded pair nets the two, the expanded one keeps each on its side.
+	for (const ibString& text : {
+		ibString(wxT("SELECT L.Account.Code AS Who, L.AmountExpandedBalanceDr AS Dr, L.AmountExpandedBalanceCr AS Cr ")
+		         wxT("FROM AccountingRegister.Ledger.Balance() AS L")),
+		ibString(wxT("SELECT L.Account.Code AS Who, L.AmountClosingExpandedBalanceDr AS Dr, L.AmountClosingExpandedBalanceCr AS Cr ")
+		         wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers() AS L")) }) {
+		const std::vector<std::pair<ibString, Sides>> rows = Ask(text);
+		ASSERT_EQ(rows.size(), 1u) << text.ToStdString();
+		ExpectSides(rows.front().second, 100, 40, text.ToStdString());
+	}
+
+	// …beside the folded pair of the same row, which stays what it was.
+	const std::vector<std::map<ibString, ibValue>> both = Rows(
+		wxT("SELECT L.AmountBalanceDr AS Dr, L.AmountBalanceCr AS Cr, L.AmountExpandedBalanceDr AS WideDr, L.AmountExpandedBalanceCr AS WideCr ")
+		wxT("FROM AccountingRegister.Ledger.Balance() AS L"), { wxT("Dr"), wxT("Cr"), wxT("WideDr"), wxT("WideCr") });
+	ASSERT_EQ(both.size(), 1u);
+	EXPECT_EQ(0, both.front().at(wxT("Dr")).GetNumber().Compare(ibNumber(60)));
+	EXPECT_EQ(0, both.front().at(wxT("Cr")).GetNumber().Compare(ibNumber(0)));
+	EXPECT_EQ(0, both.front().at(wxT("WideDr")).GetNumber().Compare(ibNumber(100)));
+	EXPECT_EQ(0, both.front().at(wxT("WideCr")).GetNumber().Compare(ibNumber(40)));
+
+	// By the counterparty a row is one key: the pair is the folded one.
+	std::map<ibString, Sides> named;
+	for (const auto& row : Ask(wxT("SELECT L.AccountDimension1 AS Who, L.AmountExpandedBalanceDr AS Dr, L.AmountExpandedBalanceCr AS Cr ")
+	                           wxT("FROM AccountingRegister.Ledger.Balance() AS L")))
+		named[row.first] = row.second;
+	ASSERT_EQ(named.size(), 2u);
+	ExpectSides(named[wxT("Owes us")], 100, 0, "the one who owes");
+	ExpectSides(named[wxT("We owe")], 0, 40, "the one who is owed");
+}
+
+TEST_F(AccountingReadings, ExpandedBalance_KeysThatNetToNothing_AreStillARow)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 100));
+
+	// Folded, the account stands at nothing and is no row.
+	EXPECT_TRUE(Ask(wxT("SELECT L.Account.Code AS Who, L.AmountBalanceDr AS Dr, L.AmountBalanceCr AS Cr ")
+	                wxT("FROM AccountingRegister.Ledger.Balance() AS L")).empty());
+
+	// Expanded, it holds 100 on each side.
+	for (const ibString& text : {
+		ibString(wxT("SELECT L.Account.Code AS Who, L.AmountExpandedBalanceDr AS Dr, L.AmountExpandedBalanceCr AS Cr ")
+		         wxT("FROM AccountingRegister.Ledger.Balance() AS L")),
+		ibString(wxT("SELECT L.Account.Code AS Who, L.AmountClosingExpandedBalanceDr AS Dr, L.AmountClosingExpandedBalanceCr AS Cr ")
+		         wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, ) AS L")) }) {
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(text, { wxT("Who"), wxT("Dr"), wxT("Cr") },
+			{ { wxT("From"), ibValue(ibDateTime(2026, 4, 1, 0, 0, 0)) } });
+		ASSERT_EQ(rows.size(), 1u) << text.ToStdString();
+		EXPECT_EQ(rows.front().at(wxT("Who")).GetString().ToStdString(), "60") << text.ToStdString();
+		EXPECT_EQ(0, rows.front().at(wxT("Dr")).GetNumber().Compare(ibNumber(100))) << text.ToStdString();
+		EXPECT_EQ(0, rows.front().at(wxT("Cr")).GetNumber().Compare(ibNumber(100))) << text.ToStdString();
+	}
+}
+
+TEST_F(AccountingReadings, ExpandedBalance_OpeningAndClosing_WholeAndByRecorder)
+{
+	if (!ready) return;
+	// 10 March: one is shipped 100. 11 March: another ships us 40. 12 March: we pay that one 70, and now it owes 30.
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("We owe"), 70));
+
+	const std::vector<ibString> outputs = { wxT("OpenDr"), wxT("OpenCr"), wxT("CloseDr"), wxT("CloseCr") };
+	const ibString figures =
+		wxT("L.AmountOpeningExpandedBalanceDr AS OpenDr, L.AmountOpeningExpandedBalanceCr AS OpenCr, ")
+		wxT("L.AmountClosingExpandedBalanceDr AS CloseDr, L.AmountClosingExpandedBalanceCr AS CloseCr ");
+	const auto expectRow = [](const std::map<ibString, ibValue>& row, int openDr, int openCr, int closeDr, int closeCr,
+		const std::string& where) {
+		EXPECT_EQ(0, row.at(wxT("OpenDr")).GetNumber().Compare(ibNumber(openDr))) << where << ": " << row.at(wxT("OpenDr")).GetNumber().ToString();
+		EXPECT_EQ(0, row.at(wxT("OpenCr")).GetNumber().Compare(ibNumber(openCr))) << where << ": " << row.at(wxT("OpenCr")).GetNumber().ToString();
+		EXPECT_EQ(0, row.at(wxT("CloseDr")).GetNumber().Compare(ibNumber(closeDr))) << where << ": " << row.at(wxT("CloseDr")).GetNumber().ToString();
+		EXPECT_EQ(0, row.at(wxT("CloseCr")).GetNumber().Compare(ibNumber(closeCr))) << where << ": " << row.at(wxT("CloseCr")).GetNumber().ToString();
+	};
+
+	// The interval whole, from the morning of the 12th: it opens with 100 owed to us and 40 owed by us, and closes
+	// with both counterparties on the debit.
+	{
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT ") + figures + wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, ) AS L"), outputs,
+			{ { wxT("From"), ibValue(ibDateTime(2026, 3, 12, 0, 0, 0)) } });
+		ASSERT_EQ(rows.size(), 1u);
+		expectRow(rows.front(), 100, 40, 130, 0, "the interval whole");
+	}
+
+	// By document: each row opens where the one before it closed, and the counterparty a document did not touch
+	// still stands in its row.
+	{
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT ") + figures + wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(, , Recorder) AS L ORDER BY L.Period"),
+			outputs);
+		ASSERT_EQ(rows.size(), 3u);
+		expectRow(rows[0], 0, 0, 100, 0, "the shipment");
+		expectRow(rows[1], 100, 0, 100, 40, "the receipt");
+		expectRow(rows[2], 100, 40, 130, 0, "the payment");
+	}
+
+	// By month, read by the account: one row, the month's own edges.
+	{
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT L.Account AS Account, ") + figures
+			+ wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, &To, Month) AS L"), outputs,
+			{ { wxT("From"), ibValue(ibDateTime(2026, 3, 1, 0, 0, 0)) }, { wxT("To"), ibValue(ibDateTime(2026, 3, 31, 23, 59, 59)) } });
+		ASSERT_EQ(rows.size(), 1u);
+		expectRow(rows.front(), 0, 0, 130, 0, "March");
+	}
 }
 
 TEST_F(AccountingCorrespondence, DrCrTurnovers_ByRecorderRecordAndMonth_CutAsAsked)

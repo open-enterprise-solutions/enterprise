@@ -6678,6 +6678,18 @@ msgstr ""
 msgid "Closing gross balance"
 msgstr ""
 
+#: src/engine/backend/query/provider/database/registerQueryLowering.h
+msgid "Expanded balance"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/registerQueryLowering.h
+msgid "Opening expanded balance"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/registerQueryLowering.h
+msgid "Closing expanded balance"
+msgstr ""
+
 #: src/engine/backend/query/provider/database/registerQueryLowering.h:291
 msgid "Corresponding turnover"
 msgstr ""
