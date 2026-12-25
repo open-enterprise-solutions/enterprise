@@ -431,6 +431,26 @@ msgstr ""
 msgid "The value typed cannot be read: %s"
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/layout.h:52
+msgid "Layout"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:54
+msgid "How the layout lays out its controls. Vertical (the default): one under another. Horizontal: side by side. Horizontal, wrapped: side by side, on to a new row where the next one has no room. Grid: in cells of one size, Cols of them to a row."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:56
+msgid "Accent"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:57
+msgid "How the layout stands out from what is round it. None (the default): its title alone, as plain text; with no title, not at all. Weak: its title over a line. Strong: a frame with its title on it. Fill: its title on a ground of its own."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:60
+msgid "The layout's title, drawn above its controls as its accent draws it. Empty: none, and no room is kept for it. Can be written per language."
+msgstr ""
+
 #: src/engine/appstudio/docManager/templates/docViewFormEditor.cpp:183
 #: src/engine/appstudio/docManager/templates/docViewModuleEditor.cpp:120
 #: src/engine/coderunner/coderunner.cpp:253
@@ -2548,6 +2568,11 @@ msgid "Cannot dispatch on null value"
 msgstr ""
 
 #: src/engine/backend/compiler/procUnitLINQ.cpp:1621
+#, c-format
+msgid "'%s' is asked of rows, and a value of type '%s' has none"
+msgstr ""
+
+#: src/engine/backend/compiler/procUnitLINQ.cpp:1621
 msgid "Value is not iterable"
 msgstr ""
 
@@ -2860,6 +2885,79 @@ msgstr ""
 msgid "Database connection pool exhausted: all %d connections are busy and none became free within %d ms. Try again later or raise the pool size."
 msgstr ""
 
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:869
+#, c-format
+msgid "Column '%s' is ambiguous"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1069
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1967
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2017
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2222
+#, c-format
+msgid "Table unknown: %s"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1085
+#, c-format
+msgid "A recursive named query '%s' is not a union of a start and a step"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1103
+#, c-format
+msgid "A recursive named query '%s' did not end in %d rounds"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1253
+msgid "A statement with no query"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1260
+msgid "The members of a union do not have the same number of columns"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1547
+#, c-format
+msgid "A base in memory has no window function %s"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1627
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1927
+#, c-format
+msgid "Column unknown: %s"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1673
+msgid "A window function stands where no output row is being made"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1684
+#, c-format
+msgid "%s stands outside a grouped select"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1685
+#, c-format
+msgid "A base in memory has no function %s"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1758
+msgid "GROUPING asks of an expression that is not a group key"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1916
+msgid "A base in memory takes a constant for a column's default"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2003
+#, c-format
+msgid "Table %s already exists"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2115
+msgid "INSERT ... SELECT gives a different number of columns than it fills"
+msgstr ""
+
 #: src/engine/backend/databaseLayer/databaseLayer.cpp:61
 msgid "Cannot commit: this transaction has already been rolled back at an inner level (a write that failed and whose error was caught). Nothing of it can be kept - roll it back."
 msgstr ""
@@ -3052,6 +3150,19 @@ msgstr ""
 msgid "The running application does not have this line: the module has been edited and not applied, so its copy is a different text. Apply the application, or set the breakpoint on a line both copies share."
 msgstr ""
 
+#: src/engine/backend/debugger/debugServer.cpp:100
+msgid "The application is not running here, so there is nobody to act for."
+msgstr ""
+
+#: src/engine/backend/debugger/debugServer.cpp:120
+msgid "Nobody is working in this application, so there is no session to act for."
+msgstr ""
+
+#: src/engine/backend/debugger/debugServer.cpp:121
+#, c-format
+msgid "%u people are working in this application. Stop the one to act for at a breakpoint and ask again."
+msgstr ""
+
 #: src/engine/backend/debugger/debugClientBridge.cpp:22
 msgid "SetDebuggerClientBridge: debugClient is null (call after metadataCreate)"
 msgstr ""
@@ -3171,6 +3282,10 @@ msgstr ""
 msgid "Background job: nothing to run"
 msgstr ""
 
+#: src/engine/backend/job/jobBackground.cpp:397
+msgid "Background job: a run needs the session that starts it"
+msgstr ""
+
 #: src/engine/backend/job/jobBackground.cpp:352
 #: src/engine/backend/system/systemManagerFunc.cpp:1233
 #: src/engine/backend/system/value/valueBackgroundJob.cpp:190
@@ -3201,6 +3316,11 @@ msgstr ""
 
 #: src/engine/backend/job/jobBackground.cpp:550
 msgid "the run ended without saying how"
+msgstr ""
+
+#: src/engine/backend/job/jobBackground.cpp:598
+#, c-format
+msgid "Background job: the user %s it runs as is not found"
 msgstr ""
 
 #: src/engine/backend/job/jobBackground.cpp:601
@@ -3591,6 +3711,11 @@ msgstr ""
 msgid "Where the group is shown: the navigation panel of a section, beside Important and Normal; its actions panel, beside Create, Reports and Service; or the command bar of a form, as one button that opens a submenu of the group's commands - the object's own, and the shared commands typed for that object."
 msgstr ""
 
+#: src/engine/frmserver/visualView/layers/commandReceiver.cpp:268
+#, c-format
+msgid "There is no command called '%s' here. It offers: %s"
+msgstr ""
+
 #: src/engine/backend/metaCollection/metaCommandGroupObject.h:101
 #: src/engine/backend/metaCollection/metaCommandObject.h:156
 #: src/engine/backend/metaCollection/metaPictureObject.h:28
@@ -3669,6 +3794,10 @@ msgid "The hint shown when the pointer rests on the command, one text per langua
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
+msgid "The key that runs the command: pressed anywhere in a form the command stands on (a command bar, a button), it runs it. It goes over a standard command's key. Set it by pressing the key in the cell; the cross clears it. Empty: none."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaCommandObject.h:158
 msgid "Modifies data"
 msgstr ""
 
@@ -3729,6 +3858,14 @@ msgstr ""
 #: src/engine/frmserver/visualView/ctrl/widgets.h:363
 #: src/engine/frmserver/visualView/ctrl/widgets.h:510
 msgid "Source"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:189
+msgid "The value the field shows and edits: a form attribute, a field of the form's object, or a field reachable from them by a dotted path (read-only). Its type is the source's, whatever the view: a flag shows whether the value is true and writes a Boolean."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:193
+msgid "Whether the value is only shown: seen, selected and copied, not changed - in every view. Off by default; a field bound through a reference path, or on a form opened for viewing, is read-only whatever this says. Can be changed from code while the form is open."
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaEventHandlerObject.h:119
@@ -4500,6 +4637,16 @@ msgstr ""
 msgid "%s is a required field"
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/tableBoxColumn.cpp:598
+#, c-format
+msgid "Column '%s' has a view this version does not know (%d); it is shown as Input."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/static.cpp:108
+#, c-format
+msgid "Static '%s' has a view this version does not know (%d); it is shown as Text."
+msgstr ""
+
 #: src/engine/backend/metaCollection/metaStoredValueObjectRecord.cpp:424
 #, c-format
 msgid "Constant '%s': failed to store the value"
@@ -4762,6 +4909,10 @@ msgstr ""
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataSchema.cpp:178
 msgid "account"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/documentObject.cpp:84
+msgid "Register records"
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:482
@@ -6609,6 +6760,11 @@ msgstr ""
 msgid "a job reference is required"
 msgstr ""
 
+#: src/engine/backend/metaCollection/partial/parameterizedJobManager.cpp:100
+#: src/engine/backend/metaCollection/partial/parameterizedJobObject.cpp:183
+msgid "executing the job"
+msgstr ""
+
 #: src/engine/backend/metaCollection/partial/parameterizedJobManager.cpp:93
 #: src/engine/backend/metaCollection/partial/parameterizedJobObject.cpp:180
 msgid "insufficient rights to execute the job"
@@ -6747,6 +6903,10 @@ msgstr ""
 
 #: src/engine/backend/query/provider/logger/logQueryable.cpp
 msgid "The last moment read, inclusive. Left out, the reading runs to the last event there is."
+msgstr ""
+
+#: src/engine/backend/query/provider/computed/computedProvider.cpp:19
+msgid "a computed reading has no source to compute its rows"
 msgstr ""
 
 #: src/engine/backend/query/provider/logger/logQueryable.cpp
@@ -7244,6 +7404,18 @@ msgstr ""
 msgid "the list's query does not select '%s', and a hierarchical view needs it"
 msgstr ""
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1507
+msgid "a join condition names neither a column nor an expression on one of its sides"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1889
+msgid "a composite union has a branch at least"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1896
+msgid "a branch of a composite union is a source"
+msgstr ""
+
 #: src/engine/backend/query/dbTableProvider.cpp:1720
 msgid "a condition over PRESENTATION, VALUETYPE or a CAST cannot be sent to the database: select the value, and filter in a query around it"
 msgstr ""
@@ -7257,9 +7429,22 @@ msgstr ""
 msgid "'%s' cannot be walked to: no table '%s' refers to has that field"
 msgstr ""
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:2566
+#, c-format
+msgid "the rows of '%s' cannot be chosen by another table: the field they are compared by is not known"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:2907
+msgid "a join or a union is read as the source it composes, never handed to a table's read as a tree"
+msgstr ""
+
 #: src/engine/backend/query/dbTableProvider.cpp:3039
 #: src/engine/backend/query/dbTableProvider.cpp:3136
 msgid "a dot-walk GROUP BY / aggregate path did not resolve its reference join"
+msgstr ""
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:3856
+msgid "a balance or a figure over an area is folded over the detail rows, not by a GROUP BY"
 msgstr ""
 
 #: src/engine/backend/query/provider/database/dbTableProvider.cpp
@@ -7436,6 +7621,14 @@ msgstr ""
 #: src/engine/backend/query/queryLowering.cpp:1461
 #, c-format
 msgid "parameter '&%s' is not set"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:1707
+msgid "arithmetic over constants takes numbers, or two strings to join with '+'"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:1710
+msgid "division by zero"
 msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:1493
@@ -8131,6 +8324,10 @@ msgstr ""
 msgid "Role handler '%s' cannot ask the user"
 msgstr ""
 
+#: src/engine/backend/session/session.cpp:1080
+msgid "A script cannot ask the user while a transaction is open: the transaction would hold its rows until the user answers. Ask before the transaction begins or after it ends."
+msgstr ""
+
 #: src/engine/backend/session/session.cpp:1718
 msgid "ses_query: no active session"
 msgstr ""
@@ -8502,6 +8699,20 @@ msgstr ""
 msgid "Incorrect argument value for built-in function (Sqrt)"
 msgstr ""
 
+#: src/engine/backend/system/systemManagerFunc.cpp:306
+msgid "StrTemplate takes a template and the values of its places"
+msgstr ""
+
+#: src/engine/backend/system/systemManagerFunc.cpp:333
+#, c-format
+msgid "StrTemplate: the place %s has no value - %s given"
+msgstr ""
+
+#: src/engine/backend/system/systemManagerFunc.cpp:347
+#, c-format
+msgid "StrConcat joins an array, and was given %s"
+msgstr ""
+
 #: src/engine/backend/system/systemManagerFunc.cpp:656
 msgid "Question"
 msgstr ""
@@ -8811,6 +9022,10 @@ msgstr ""
 
 #: src/engine/backend/system/value/valueBoundary.h:25
 msgid "Excluding"
+msgstr ""
+
+#: src/engine/backend/system/value/valueTree.h:81
+msgid "Add child"
 msgstr ""
 
 #: src/engine/backend/system/value/valueCOM.cpp:83
@@ -9343,6 +9558,10 @@ msgstr ""
 msgid "The query result has already been read: run the query again to unload it"
 msgstr ""
 
+#: src/engine/backend/system/value/valueQuery.cpp:358
+msgid "The query result has already been read: ask whether it is empty before reading it"
+msgstr ""
+
 #: src/engine/backend/system/value/valueQuery.h:51
 msgid "Direct"
 msgstr ""
@@ -9671,6 +9890,20 @@ msgstr ""
 msgid "Field"
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/field.h:178
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:994
+msgctxt "field"
+msgid "View"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:179
+msgid "What the field is for: Input - typed into; Flag - on or off; Label - shown, not edited; Switch - one of the values set in its Choices picked; Gauge - how far a number has come of its range; Slider - a number moved between two ends; Picture - a file shown as the picture it is, chosen and saved. Allowed by the source's type: Input and Label for any, Flag for a Boolean, Gauge and Slider for a Number, Picture for BinaryData, Switch for one type of a number, a string, a date, a Boolean or an enumeration; a source of another type turns the field into an Input. Each view has its own properties and events; the source, the title and the value are the field's in every view."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:182
+msgid "The field's caption. Empty: the bound field's synonym. Can be written per language and changed from code while the form is open."
+msgstr ""
+
 #: src/engine/backend/system/value/valueSpreadsheetDetails.h:59
 #: src/engine/frmclient/win/dlgs/settings/composer/composerSettings.cpp:313
 msgid "Dimension"
@@ -9695,6 +9928,10 @@ msgstr ""
 
 #: src/engine/backend/system/value/valueTable.cpp:703
 msgid "GroupBy: a column cannot be both grouped and summed"
+msgstr ""
+
+#: src/engine/backend/system/value/valueTree.cpp:265
+msgid "The row has been deleted from the tree"
 msgstr ""
 
 #: src/engine/backend/system/value/valueTable.h:158
@@ -10162,6 +10399,13 @@ msgstr ""
 msgid "Not Found!"
 msgstr ""
 
+#: src/engine/backend/databaseLayer/databaseMemoryBase.cpp:133
+#, c-format
+msgid ""
+"A base in memory reads no SQL text: a statement reaches it as the query layer builds it.\n"
+"The text was: %s"
+msgstr ""
+
 #: src/engine/coderunner/win/editor/codeEditor/codeEditor.cpp:838
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1148
 #: src/engine/frmserver/docView/docManager.cpp:346
@@ -10286,6 +10530,112 @@ msgstr ""
 
 #: src/engine/core/compiler/translateCode.cpp:141
 msgid "Recursive module call (#3)"
+msgstr ""
+
+#: src/engine/core/localization/datePattern.cpp:22
+#, c-format
+msgid "The date pattern '%s' of the language '%s' has a field a format cannot write"
+msgstr ""
+
+#: src/engine/core/localization/datePattern.cpp:66
+#: src/engine/core/localization/datePattern.cpp:81
+#: src/engine/core/localization/firstWeekDay.cpp:21
+#: src/engine/core/localization/firstWeekDay.cpp:27
+#: src/engine/core/localization/numberSeparator.cpp:27
+#: src/engine/core/localization/numberSeparator.cpp:33
+#: src/engine/core/localization/calendarName.cpp:30
+#: src/engine/core/localization/calendarName.cpp:36
+#: src/engine/core/localization/calendarName.cpp:63
+#, c-format
+msgid "The language '%s' is not known"
+msgstr ""
+
+#: src/engine/core/localization/timeZone.cpp:83
+#, c-format
+msgid "The rules of the zone %s cannot tell this reading: %s"
+msgstr ""
+
+#: src/engine/core/localization/numberSeparator.cpp:39
+#, c-format
+msgid "The language '%s' separates a number with more than one character"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:49
+#, c-format
+msgid "NumberInWords: %s is true or false, not '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:59
+#: src/engine/core/localization/numberInWords.cpp:68
+#, c-format
+msgid "NumberInWords: the format has no code '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:80
+#, c-format
+msgid "NumberInWords: the language '%s' is not known"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:131
+#: src/engine/core/localization/numberInWords.cpp:153
+#: src/engine/core/localization/numberInWords.cpp:176
+#, c-format
+msgid "NumberInWords: '%s' has no words for a number"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:144
+#, c-format
+msgid "NumberInWords: a gender is m, f or n, not '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:161
+#, c-format
+msgid "NumberInWords: '%s' has no gender '%s' for a number"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:166
+#, c-format
+msgid "NumberInWords: '%s' has no verbose form of a number (AU)"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:191
+#, c-format
+msgid "NumberInWords: %s could not be spelled in '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:218
+#, c-format
+msgid "NumberInWords: the plural category of %s in '%s' could not be found"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:225
+#, c-format
+msgid "NumberInWords: %s is '%s' in '%s', and the subject names no form for it"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:236
+#, c-format
+msgid "NumberInWords: '%s' puts no minus before a number"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:255
+#, c-format
+msgid "NumberInWords: the text could not be capitalized in '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:272
+#: src/engine/core/localization/numberInWords.cpp:297
+#, c-format
+msgid "NumberInWords: the subject has no key '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:290
+#, c-format
+msgid "NumberInWords: digits is a whole number from 0, not '%s'"
+msgstr ""
+
+#: src/engine/core/localization/numberInWords.cpp:315
+msgid "NumberInWords: digits=0 has no fraction, so the subject names no fraction's forms"
 msgstr ""
 
 #: src/engine/core/composition/compositionTheme.cpp:13
@@ -11150,6 +11500,11 @@ msgstr ""
 
 #: src/engine/core/serialize/dataBuilder.cpp:208
 #, c-format
+msgid "ibDataValue: wrong value kind (expected %s, got %s)"
+msgstr ""
+
+#: src/engine/core/serialize/dataBuilder.cpp:208
+#, c-format
 msgid "ibDataValue: wrong value kind (expected %d, got %d)"
 msgstr ""
 
@@ -11185,6 +11540,11 @@ msgstr ""
 #: src/engine/core/serialize/dataBuilder.cpp:1167
 #, c-format
 msgid "ibBinaryProvider: the packet is OES-RPC version %u, this end reads %u"
+msgstr ""
+
+#: src/engine/core/serialize/dataBuilder.cpp:1187
+#, c-format
+msgid "ibBinaryProvider: the packet says what this end does not know: flags %u, word %u"
 msgstr ""
 
 #: src/engine/core/serialize/provider/fileProvider.cpp:40
@@ -11422,6 +11782,10 @@ msgstr ""
 
 #: src/engine/core/variant.cpp:57
 msgid "Attempt to assign a value to a write-denied variable"
+msgstr ""
+
+#: src/engine/core/variant.cpp:509
+msgid "'%s' is not a number"
 msgstr ""
 
 #: src/engine/core/variant.cpp:509
@@ -14322,6 +14686,19 @@ msgstr ""
 msgid "Select kind"
 msgstr ""
 
+#: src/engine/frmclient/win/dlgs/choices/choices.cpp:106
+msgid "Fill"
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/choices/choices.cpp:107
+msgid "Add every value of the field's type the switch does not offer yet."
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/choices/choices.cpp:301
+#, c-format
+msgid "Item %d has no value. Give it one in the Value column, or remove it."
+msgstr ""
+
 #: src/engine/frmclient/win/dlgs/linqConstructor/linqConstructor.cpp:90
 #: src/engine/frmclient/win/dlgs/linqConstructor/linqConstructor.cpp:625
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1118
@@ -16628,6 +17005,90 @@ msgstr ""
 msgid "Hyperlink"
 msgstr ""
 
+#: src/engine/frmserver/visualView/controlEnum.h:274
+#: src/engine/frmserver/visualView/controlEnum.h:289
+#: src/engine/frmserver/visualView/ctrl/field.h:250
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:1085
+msgctxt "field view"
+msgid "Input"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:275
+#: src/engine/frmserver/visualView/controlEnum.h:290
+msgctxt "field view"
+msgid "Flag"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:276
+#: src/engine/frmserver/visualView/controlEnum.h:291
+msgctxt "field view"
+msgid "Label"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:277
+#: src/engine/frmserver/visualView/ctrl/field.h:376
+msgctxt "field view"
+msgid "Switch"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:278
+#: src/engine/frmserver/visualView/ctrl/field.h:407
+msgctxt "field view"
+msgid "Gauge"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:279
+#: src/engine/frmserver/visualView/ctrl/field.h:435
+msgctxt "field view"
+msgid "Slider"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:303
+msgctxt "layout grouping"
+msgid "Horizontal, wrapped"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:304
+msgctxt "layout grouping"
+msgid "Grid"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:315
+msgctxt "accent"
+msgid "Weak"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:316
+msgctxt "accent"
+msgid "Strong"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:317
+msgctxt "accent"
+msgid "Fill"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:327
+#: src/engine/frmserver/visualView/ctrl/static.h:118
+msgctxt "static view"
+msgid "Text"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h:328
+#: src/engine/frmserver/visualView/ctrl/static.h:139
+msgctxt "static view"
+msgid "Line"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h
+msgctxt "static view"
+msgid "Picture"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/static.h
+msgid "The picture shown: one of the engine's, one the application declares, or an image of its own. It keeps its proportions and is as large as it is, or as the minimum size set for the static."
+msgstr ""
+
 #: src/engine/frmserver/visualView/controlEnum.h:166
 msgid "Picture and text"
 msgstr ""
@@ -16799,6 +17260,15 @@ msgstr ""
 msgid "The command's icon on buttons and command bars that show pictures."
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/formCommand.h:99
+#: src/engine/backend/metaCollection/metaCommandObject.h:158
+msgid "Shortcut"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formCommand.h:99
+msgid "The key that runs the command: pressed anywhere in the form, it runs the command as its button or command bar item would. It goes over a standard command's key. Set it by pressing the key in the cell; the cross clears it. Empty: none."
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/formCommand.h:102
 msgid "Action"
 msgstr ""
@@ -16829,6 +17299,17 @@ msgstr ""
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:834
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:860
 msgid "Procedure can enter only numbers, letters and the symbol \"_\""
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/fieldViewSwitch.cpp:50
+#: src/engine/backend/propertyManager/property/propertyChoices.cpp:225
+#: src/engine/backend/propertyManager/property/propertyChoices.cpp:237
+#: src/engine/frmclient/win/dlgs/choices/choices.cpp:52
+msgid "<empty>"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/notebook.h:74
+msgid "Pages"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/frame.cpp:137
@@ -16995,6 +17476,47 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/layout.h:110
 msgid "Whether the titles of the fields inside line up with the titles of the fields around the layout, one under another, so the fields start at one edge. Auto (the default): they do, unless the layout is a column standing in a row - then it lines up its own. Use: they do. Don't use: the layout lines up its own. In a row only the first control's title joins the titles around; the ones after it keep their own width."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:75
+msgid "The font of the layout's title. Unset: the form's font."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:76
+msgid "The colour of the layout's title. Default: the theme's."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:77
+msgid "The colour under the layout. Default: the theme's - a Fill accent's own ground, the form's for the rest."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:78
+msgid "Text shown when the mouse pointer rests over the layout. Empty: no tooltip. Can be written per language."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:79
+msgid "Whether the controls in the layout take input. Off: the layout and everything in it are greyed out."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/layout.h:80
+msgid "Whether the layout is shown. Hidden, it hides everything in it and the layout above closes the gap; its controls keep their data."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/static.h:96
+msgid "Static"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/static.h:97
+msgctxt "static"
+msgid "View"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/static.h
+msgid "What the static shows: Text - its title, a heading or a note; Line - a line across or down, separating parts of the form; Picture - a picture, a logo or a sign. Each view has its own properties."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/static.h:98
+msgid "What the static shows: Text - its title, a heading or a note; Line - a line across or down, separating parts of the form. Each view has its own properties."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/sizer.h:138
@@ -17226,6 +17748,10 @@ msgstr ""
 msgid "Whether the group and all its columns are shown. Hidden columns keep their data and can be shown again from code."
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:995
+msgid "What the column's cells are for: Input - typed into; Flag - on or off, a check box; Label - shown, not edited. Allowed by the column's type: Input and Label for any, Flag for a Boolean; a column of another type turns into an Input. Each view has its own properties and events; the source, the title, the header and the footer are the column's in every view."
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:826
 msgid "The column's header text. Empty: the synonym of the bound field, or the column's name when nothing is bound. Can be written per language."
 msgstr ""
@@ -17427,6 +17953,20 @@ msgstr ""
 msgid "Choice processing"
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/field.h:377
+#: src/engine/frmclient/win/dlgs/choices/choices.cpp:28
+#: src/engine/frmclient/win/dlgs/choices/choices.cpp:302
+msgid "Choices"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:378
+msgid "The items the switch offers, in order: the value each writes into the field and the text it shows. A value is of the field's type - a string, a number, a date, a Boolean or an enumeration's member. Empty text: the value's own presentation."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:380
+msgid "How the items stand: side by side (the default) or one under another."
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:121
 msgid "Output list"
 msgstr ""
@@ -17507,6 +18047,10 @@ msgstr ""
 #: src/engine/frmserver/visualView/ctrl/widgets.h:188
 #: src/engine/frmserver/visualView/ctrl/widgets.h:505
 msgid "Title location"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h:184
+msgid "Which side of the field the caption sits on: left (the default) - in the column the form lines its fields' titles up in - or right, beside it, as a flag's; none - no caption shown."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:189
@@ -17627,6 +18171,11 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/static.h:135
 msgid "The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. It runs the full width (or height) there is unless its stretch along it says No."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.cpp:354
+#, c-format
+msgid "Field '%s' has a view this version does not know (%d); it is shown as Input."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:584
@@ -17928,6 +18477,21 @@ msgstr ""
 msgid "The connection to the server at %s:%d did not open: %s."
 msgstr ""
 
+#: src/engine/fileserver/fileBase.cpp:43
+#, c-format
+msgid "No studio session could be opened to load %s"
+msgstr ""
+
+#: src/engine/fileserver/fileBase.cpp:49
+#, c-format
+msgid "The base has users: it is not made from %s here - restore it in the studio (Administration)"
+msgstr ""
+
+#: src/engine/fileserver/fileBase.cpp:59
+#, c-format
+msgid "The base was not made from %s - the journal says why"
+msgstr ""
+
 #: src/engine/deskgui/univ/propgrid/props.cpp:1725
 #: src/engine/deskgui/univ/propgrid/props.cpp:1917
 #: src/engine/deskgui/univ/propgrid/advprops.cpp:1827
@@ -18054,6 +18618,25 @@ msgstr ""
 
 #, c-format
 msgid "%s is read into memory"
+msgstr ""
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1494
+msgid "a reading in memory has no source to copy"
+msgstr ""
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1572
+#, c-format
+msgid "a condition the server was to answer (EXISTS over a nested query) names '%s', a source computed in memory"
+msgstr ""
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1586
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1431
+msgid "a restriction of access names a field no source of the reading has"
+msgstr ""
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1830
+#, c-format
+msgid "'%s' could not be copied into a base in memory"
 msgstr ""
 
 #, c-format
@@ -18511,8 +19094,17 @@ msgstr ""
 msgid "Document type"
 msgstr ""
 
+#: src/engine/backend/metaCollection/partial/documentJournalMetaQuery.cpp:260
+#, c-format
+msgid "the documents of journal '%s' are not read by one statement of its base"
+msgstr ""
+
 #: src/engine/backend/metaCollection/partial/documentJournalMetadata.cpp
 msgid "%s: at least one document is required - a journal lists documents, and its rows are theirs"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/documentJournal.h:267
+msgid "Code of the journal: its exported procedures and functions are called on the manager, as DocumentJournals.<Name>.<Function>() - beside Select."
 msgstr ""
 
 #: src/engine/backend/userInfo.cpp
@@ -19147,6 +19739,10 @@ msgid "While a text is typed, after a pause: what to offer under it. A value lis
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/typeControl.cpp
+msgid "ChoiceData takes a value list or an array: the values to pick from"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/typeControl.cpp
 msgid "ChoiceData takes a value list: the values to pick from"
 msgstr ""
 
@@ -19156,6 +19752,28 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h
 msgid "Whether the button is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the button runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."
+msgstr ""
+
+#, c-format
+msgid "Unknown barcode type: %d"
+msgstr ""
+
+msgid "A barcode carries a text, and none was given"
+msgstr ""
+
+#, c-format
+msgid "%s does not carry '%s': %s"
+msgstr ""
+
+#, c-format
+msgid "A barcode is turned by 0, 90, 180 or 270 degrees, not by %d"
+msgstr ""
+
+#, c-format
+msgid "The barcode '%s' could not be drawn: %s"
+msgstr ""
+
+msgid "Barcode: the type and the text are said when the object is built - New Barcode(BarcodeType.EAN13, \"4820000000017\")"
 msgstr ""
 
 #: src/engine/appcluster-console/clusterList.cpp:52
@@ -19688,4 +20306,204 @@ msgstr ""
 
 #: src/engine/frmclient/win/dlgs/settings/valueList.cpp:70
 msgid "Values:"
+msgstr ""
+
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "Selection mode"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "How many rows can be picked out at a time. Single row (the default): the current one. Several rows: Ctrl and a click add a row, Shift takes the rows between; the table's SelectedRows holds them, deleting, marking and posting are done to all of them, and Select of a choice form answers with an array of them."
+msgstr ""
+
+#, c-format
+msgid "'%s' is not an element of the form"
+msgstr ""
+
+#, c-format
+msgid "'%s' cannot be made current: it, or what it stands in, is hidden or disabled"
+msgstr ""
+
+#, c-format
+msgid "Array: New Array(3) makes one of three elements, and '%s' is no number of them; the elements themselves are put in with Add"
+msgstr ""
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "creating a record of '%s'"
+msgstr ""
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "changing a record of '%s'"
+msgstr ""
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "deleting a record of '%s'"
+msgstr ""
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "%s - the restriction of the roles keeps this record out"
+msgstr ""
+
+#: src/engine/core/serialize/dataBuilder.cpp
+msgid "Binary data"
+msgstr ""
+
+#: src/engine/core/serialize/dataBuilder.cpp
+msgid "Empty"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+msgid "asking the person for a file"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Open file"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Files"
+msgstr ""
+
+#: src/engine/backend/fileRequest.cpp
+msgid "LoadFile: the file chosen did not come into the session's temporary storage"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/fieldViewPicture.cpp
+msgid "All files"
+msgstr ""
+
+#: src/engine/frmserver/visualView/controlEnum.h
+msgctxt "field view"
+msgid "Picture"
+msgstr ""
+
+#: src/engine/backend/query/provider/queryComposer.cpp
+msgid "a condition over a nested query (IN, or a role's restriction) is asked of no one table the base itself reads"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: the time allowed is 1 to %d seconds, and %d was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s was not opened: %s"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s did not answer within the %d s allowed"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s closed the connection"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: the connection with %s was lost: %s"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s writes on and its answer does not end - is LineSeparator what it ends one with?"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: the connection with %s is closed"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: a line ends with something - LineSeparator cannot be empty"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: WriteBinaryData takes a BinaryData - Write and WriteLine take a string"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: what %s answered is no text in the encoding given - ReadBinaryData takes it as it is"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: a length is a number of bytes, and %s was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+msgid "TCPConnection: a host is a name or an address - '192.168.0.50' - and none was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "TCPConnection: the port is 1 to 65535, and %d was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+msgid "SerialPort: a port has a name - 'COM3', '/dev/ttyUSB0' - and none was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: the speed is a number of bits a second, and %d was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: a byte is 5 to 8 bits, and %d was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: there is one stop bit or two, and %d was given"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: %s does not take it: %s"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "Do you really want to delete %s? It cannot be brought back."
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "%s: do you really want to delete the rows picked out (%u)? They cannot be brought back."
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+msgid "Do you really want to delete the record? It cannot be brought back."
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "Do you really want to mark %s for deletion?"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "%s: do you really want to mark the rows picked out for deletion (%u)?"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "Do you really want to take the deletion mark off %s?"
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "%s: do you really want to take the deletion mark off the rows picked out (%u)?"
 msgstr ""
