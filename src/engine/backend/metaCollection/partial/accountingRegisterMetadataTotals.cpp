@@ -2862,8 +2862,15 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 				key.push_back(sel.GetValue(dimension));
 			// A calendar fold reports the TRUNCATED period, which is an aggregate alias; every other
 			// reading of it groups by the column itself and reads it as one.
-			if (withPeriod)
-				key.push_back(fold.IsCalendar() ? sel.GetColumn(periodName) : sel.GetValue(periodCol));
+			// ⚠ AND IT IS A DATE WHATEVER THE PROVIDER HANDED BACK: one that answers a truncated period as text
+			// made a second row of every period the calendar then filled in (ComputeBalanceAndTurnover asks
+			// which periods a key has by value).
+			if (withPeriod) {
+				ibValue period = fold.IsCalendar() ? sel.GetColumn(periodName) : sel.GetValue(periodCol);
+				if (fold.IsCalendar() && !period.IsEmpty() && period.GetType() != TYPE_DATE)
+					period = ibValue(period.GetDate());
+				key.push_back(period);
+			}
 			if (recorderCol != nullptr)
 				key.push_back(sel.GetValue(recorderCol));
 			if (lineCol != nullptr)
