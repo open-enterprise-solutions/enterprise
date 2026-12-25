@@ -77,7 +77,7 @@ void ibDataToolTree::FillData(ibDataNode& root)
 	// forms
 	ibDataNode& forms = AppendGroupItem(root, g_metaFormCLSID, _("Forms"));
 	for (auto metaForm : commonMetadata->GetFormArrayObject()) {
-		if (metaForm->IsDeleted() || metaForm == m_askedObject)   // gone, or not made yet: its kind is being asked
+		if (metaForm->IsDeleted())
 			continue;
 		AppendItem(forms, metaForm);
 	}

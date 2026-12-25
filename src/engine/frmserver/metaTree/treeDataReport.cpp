@@ -76,7 +76,7 @@ void ibDataReportTree::FillData(ibDataNode& root)
 	// forms
 	ibDataNode& forms = AppendGroupItem(root, g_metaFormCLSID, _("Forms"));
 	for (auto metaForm : commonMetadata->GetFormArrayObject()) {
-		if (metaForm->IsDeleted() || metaForm == m_askedObject)   // gone, or not made yet: its kind is being asked
+		if (metaForm->IsDeleted())
 			continue;
 		AppendItem(forms, metaForm);
 	}
@@ -89,7 +89,7 @@ void ibDataReportTree::FillData(ibDataNode& root)
 	// templates — a spreadsheet's and a composer's alike
 	ibDataNode& templates = AppendGroupItem(root, g_metaTemplateCLSID, _("Templates"));
 	for (auto metaTemplates : commonMetadata->GetTemplateArrayObject()) {
-		if (metaTemplates->IsDeleted() || metaTemplates == m_askedObject)   // gone, or not made yet: its kind is being asked
+		if (metaTemplates->IsDeleted())
 			continue;
 		AppendItem(templates, metaTemplates);
 	}

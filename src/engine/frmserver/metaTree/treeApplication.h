@@ -38,7 +38,7 @@ public:
 	// What it shows.
 	virtual ibMetaData* GetMetaData() const = 0;
 
-	// ⭐ THE WATCH — the desktop's answers, less the rows: a new form asked its kind, a removed object's editors closed,
+	// ⭐ THE WATCH — the desktop's answers, less the rows: a removed object's editors closed,
 	// a renamed one's retitled, and the client told to ask for its frame when the change was not its own.
 	virtual void MetaDataChanged();
 	virtual void MetaObjectChanged(ibMetaDataNotifier::ibMetaStage stage, ibValueMetaObject* object);
@@ -57,12 +57,6 @@ protected:
 
 	// The ONE place a subscription starts, changes and ends.
 	void WatchMetaData(ibMetaData* metaData);
-
-	// A form is asked what kind it is — the desktop's wizard, put to the person as a choice. False when the person
-	// refused: the form is not wanted, and it has been taken away again.
-	bool AskFormKind(ibValueMetaObject* object);
-	// …and a template, the same way, when its owner offers it more than one kind.
-	bool AskTemplateKind(ibValueMetaObject* object);
 
 	// The open editors of this client — each re-gathers; those over this metadata close; those over the object and
 	// what is under it close (what the row stood for); the one over the object.
@@ -83,10 +77,6 @@ protected:
 	void AppendMenu(ibDataNode& item, ibValueMetaObject* metaObject);
 
 	ibClientFrame* const m_frame;   // borrowed: it outlives the tree
-
-	// The form or template whose kind the person is being asked (AskFormKind, AskTemplateKind) — no row until it is
-	// answered.
-	const ibValueMetaObject* m_askedObject = nullptr;
 
 private:
 

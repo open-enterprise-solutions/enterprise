@@ -1087,6 +1087,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **`ORDER BY` a reference of a temporary table works over a join**, and gives the order the same statement has without it: a
   catalog by its presentation, a document by its date. Joined to the register the table was made of, it was refused with
   "Column unknown: fldN_S"; a document of several kinds, joined to anything, as a walk (#967).
+- **A form bound to none of its owner's objects - a dialog of parameters a document asks before it prints - is made by an
+  assistant.** `metadata_create` takes `FormType: -1`, and neither it nor `metadata_set` stops at the
+  window that asks a form's kind: only the person whose New made the form is asked (#823).
 - **Every subsection of a section has a block of its own on the page, to any depth**, headed by the way to it: *Operations /
   Receipts*. A subsection that only groups others was left out with everything under it, and those items opened only from
   *All functions*; what stood deeper lay in the block above it, its own heading lost. In the browser and in the desktop client

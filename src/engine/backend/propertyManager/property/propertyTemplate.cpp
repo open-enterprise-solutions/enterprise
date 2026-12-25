@@ -35,14 +35,7 @@ ibPropertyChoiceMode ibPropertyTemplate::GetValueList(ibPropertyChoiceList& list
 	if (!IsEmptyProperty())
 		return ibPropertyChoiceMode::None;
 
-	const std::pair<ibTemplateType, const ibChar*> types[] = {
-		{ ibTemplateType::Spreadsheet, ibT("Spreadsheet") },
-		{ ibTemplateType::Composer,    ibT("Composer") },
-	};
-	for (const auto& [type, name] : types) {
-		const ibVariant value = CreateVariantData(ibTemplateDescription(type));
-		list.Add(static_cast<long>(type), name, value.GetString(), value);
-	}
+	ibVariantTemplate::GetValueList(list);
 	return ibPropertyChoiceMode::Single;
 }
 

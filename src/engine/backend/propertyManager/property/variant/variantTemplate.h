@@ -25,6 +25,9 @@ public:
 
 	virtual ibString GetString() const override;
 
+	// THE KINDS THERE ARE — each with an empty description of it.
+	static void GetValueList(ibPropertyChoiceList& list);
+
 private:
 	ibTemplateDescription m_templateDesc;
 };

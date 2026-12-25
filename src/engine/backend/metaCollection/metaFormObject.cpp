@@ -299,10 +299,8 @@ bool ibValueMetaObjectForm::OnCreateMetaObject(ibMetaData* metaData, int flags)
 		// DIALOG in the middle of a create and waiting on a person, so a host with nobody to ask
 		// could not make a form at all, and a create could be undone by somebody closing a window.
 		//
-		// The form is made, and its KIND is set afterwards by whoever knows it: a tool passes it in
-		// `properties`, and the studio's tree hears the creation notice, asks the person, and
-		// writes the answer in through the ordinary property door. One road, two ways of arriving
-		// at the value.
+		// The form is made, and its KIND is set afterwards by whoever knows it: a tool passes it in `properties`, and the
+		// person was asked before it was made (ibSchemaMetaData's Create) — both put it through the ordinary property door.
 		//
 		// ⚠ The layout is laid out by the OWNER once the kind is known, so that moved with it —
 		// building it here would build it against a kind nobody had chosen yet.

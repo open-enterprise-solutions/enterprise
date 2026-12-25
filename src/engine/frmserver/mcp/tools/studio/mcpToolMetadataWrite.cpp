@@ -183,8 +183,8 @@ const ibArg& ArgProperties()
 			  "Each is placed the way metadata_set places it, so a property with a closed set "
 			  "takes one of its ids or one of its words, in the studio's language. The answer "
 			  "lists every property the object has, with what each accepts, so one call is enough "
-			  "to learn the rest. Passing any of these also means the platform will not stop to "
-			  "ASK: a form, which a click answers in a dialog, is created outright."));
+			  "to learn the rest. A form is made with its FormType; a generic one - bound to nothing of its owner's, "
+			  "such as a dialog of parameters - is -1."));
 	return s_a;
 }
 
@@ -659,6 +659,7 @@ public:
 		// exist, which words each accepts, and whether a value is legal are all the created
 		// object's answers; the answer below reports its whole property list, so a caller learns
 		// what it may set from the object rather than from this file.
+		std::vector<const ibProperty*> placed;   // …those the call placed
 		if (auto wanted = params.FindChild(ArgProperties().Name())) {
 
 			std::vector<ibDataValue> refused;
@@ -720,8 +721,10 @@ public:
 					}
 				}
 
-				if (why.IsEmpty())
+				if (why.IsEmpty()) {
+					placed.push_back(property);
 					continue;
+				}
 
 				auto entry = std::make_shared<ibDataNode>();
 				entry->SetValue(ibT("property"), field.first);
@@ -733,21 +736,20 @@ public:
 				result.AddField(ibT("refused"), ibDataValue::Array(refused));
 		}
 
-		// ⚠ A FORM WITH NO KIND IS NOT FINISHED — and announced, it puts the studio's form wizard in front
-		// of a person in the middle of a tool call (2026-09-28: `FormType: "Object form"`, a word no form
-		// has, taken from this tool's own example). So it is refused here, before anything is told of it,
-		// with the words its owner offers.
+		// ⚠ A FORM WHOSE KIND THE CALL DID NOT SAY IS NOT FINISHED (2026-09-28: `FormType: "Object form"`, a word no form
+		// has, taken from this tool's own example). It is refused here, before anything is told of it, with the words
+		// its owner offers. Asked of the call, not of the form: a generic form's kind is the one every form is made
+		// with, and said by name it is a kind like the others (#823).
 		if (ibValueMetaObjectForm* form = created->ConvertToType<ibValueMetaObjectForm>()) {
-			if (form->GetTypeForm() == ibNOT_FOUND) {
+			ibProperty* const kind = form->GetProperty(ibProtocol::ibSchema::ibMetaData::FormType);
+			if (std::find(placed.begin(), placed.end(), kind) == placed.end()) {
 				// ⚠ IN THE PROPERTY'S OWN WORDS — its ids and the labels it matches, in the studio's language. The
 				// owner's names for the kinds were offered here, and the property refused them: `FormList` (2026-10-28).
 				ibString words;
 				ibPropertyChoiceList kinds;
-				if (ibProperty* property = form->GetProperty(ibT("FormType")))
-					property->GetValueList(kinds);
+				if (kind != nullptr)
+					kind->GetValueList(kinds);
 				for (unsigned int idx = 0; idx < kinds.GetCount(); idx++) {
-					if (kinds.GetId(idx) == ibNOT_FOUND)
-						continue;   // the kindless form, the one refused here
 					words += (words.IsEmpty() ? ibString() : ibString(ibT(", "))) +
 						ibString::Format(ibT("%lld (%s)"), static_cast<long long>(kinds.GetId(idx)), kinds.GetLabel(idx));
 				}
@@ -759,8 +761,7 @@ public:
 		}
 
 		// ⚠ AND A TEMPLATE IS MADE WITH ITS KIND — the composer one when the word asked for it, a spreadsheet when nobody
-		// said: announced with none, it would put the studio's template wizard in front of a person the way a form
-		// would. Of the kinds the property offers (ibPropertyTemplate::GetValueList) and through the same door, so a
+		// said. Of the kinds the property offers (ibPropertyTemplate::GetValueList) and through the same door, so a
 		// composer under a report is told to it (ibValueMetaObjectTemplate::OnPropertyChanged).
 		if (ibProperty* templateData = created->GetProperty(ibT("TemplateData")); templateData != nullptr
 			&& templateData->IsEmptyProperty()) {

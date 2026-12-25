@@ -134,6 +134,7 @@ add_executable(oes_tests
     test_queryComposer.cpp
     test_compositionSettings.cpp
     test_rpcMessage.cpp
+    test_mcpGenericForm.cpp
     test_mcpToolContract.cpp
     test_mcpPersonNames.cpp
     test_mcpUsers.cpp

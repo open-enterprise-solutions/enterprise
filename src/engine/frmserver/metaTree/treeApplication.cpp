@@ -14,7 +14,6 @@
 
 #include "frmserver/client/clientFrame.h"
 #include "frmserver/docView/docView.h"
-#include "frmserver/win/dlgs/kindSelector.h"   // ibDialogSelectKind — the form's kind and the template's, asked
 #include "protocol/protocolStudio.h"                  // ibProtocol::ibSchema::ibMetaData::FormType, TemplateData — the kinds, their properties
 
 #include <algorithm>    // std::stable_sort — the groups in the declared order
@@ -189,8 +188,7 @@ void ibMetaTreeBase::WatchMetaData(ibMetaData* metaData)
 
 // ⭐ THE ROWS ARE FILLED ONCE A VERSION OF THE METADATA (ibMetaData::GetFactoryCountChanges), asked here as a source's
 // explorer asks it. Filled for every frame, the application's were 50 ms of each element added to a form, for a frame that
-// said nothing changed (2026-12-23). While a person is asked an object's kind it has no row, and the answer need not move
-// the version: such rows are not held.
+// said nothing changed (2026-12-23).
 void ibMetaTreeBase::OnDraw(ibDataNode& root)
 {
 	const ibMetaData* const metaData = GetMetaData();
@@ -200,7 +198,7 @@ void ibMetaTreeBase::OnDraw(ibDataNode& root)
 	if (m_rowsVersion != version) {
 		m_rows = ibDataNode();
 		FillData(m_rows);
-		m_rowsVersion = m_askedObject == nullptr ? version : 0;
+		m_rowsVersion = version;
 	}
 	root = m_rows;
 }
@@ -256,113 +254,15 @@ void ibMetaTreeBase::MetaObjectChanged(ibMetaDataNotifier::ibMetaStage stage, ib
 		}
 		return;
 
-	// BORN — a form or a template asked its kind, and every open editor re-gathers: a form's command navigator lists
-	// what the metadata holds.
+	// BORN — every open editor re-gathers: a form's command navigator lists what the metadata holds.
 	case ibMetaDataNotifier::ibMetaStage::Created:
-		if (object != nullptr && !object->IsDeleted()) {
-			if (!AskFormKind(object) || !AskTemplateKind(object))
-				return;   // refused and taken away again — its Removed has come and gone
+		if (object != nullptr && !object->IsDeleted())
 			NotifyDocuments();
-		}
 		return;
 
 	default:
 		return;
 	}
-}
-
-// ⭐ A FORM IS ASKED WHAT KIND IT IS — the desktop's wizard (ibDialogSelectKind), its window the client's: the
-// kinds its owner offers, and the form's Name, Synonym and Comment. Asked inside the Create that made the form — the
-// client's call answers once it is answered. Only a form that has no kind yet: a paste, a copy and a tool-made form
-// already know what they are.
-//
-// ⚠ REFUSED IS ANYTHING BUT A KIND THE OWNER OFFERED, or a generic form — the form is not wanted, and it goes again,
-// through the door a Delete takes, before the Create answers. A generic form's kind is the one it was made with
-// (wxNOT_FOUND): nothing is put on it.
-//
-// ⚠ AND NO ROW FOR IT WHILE IT IS ASKED — the question goes with a frame, whose rows are read from the metadata, where
-// the form already is; the desktop's tree drew its row once the wizard was answered.
-bool ibMetaTreeBase::AskFormKind(ibValueMetaObject* object)
-{
-	if (object == nullptr)
-		return true;
-
-	ibValueMetaObjectForm* form = dynamic_cast<ibValueMetaObjectForm*>(object);
-	if (form == nullptr || form->GetTypeForm() != ibNOT_FOUND)
-		return true;
-
-	ibValueMetaObjectGenericData* owner =
-		dynamic_cast<ibValueMetaObjectGenericData*>(form->GetParent());
-	if (owner == nullptr)
-		return true;
-
-	ibDialogSelectKind dlg(form, owner->GetSynonym() + _(" form wizard"));
-	const ibFormTypeList optList = owner->GetFormType();
-	for (unsigned int idx = 0; idx < optList.GetItemCount(); idx++)
-		dlg.AppendKind(optList.GetItemName(idx), optList.GetItemLabel(idx), optList.GetItemId(idx));
-	// …and the desktop's last button, a generic form: the kind no owner lists (CreateSelector put it after them).
-	dlg.AppendKind(formDefaultName, _("Generic form"), defaultFormType);
-
-	int chosen = defaultFormType;
-	{
-		m_askedObject = form;
-		ibON_BLOCK_EXIT_NULL(m_askedObject);
-		if (!dlg.ShowModal(chosen)) {
-			GetMetaData()->RemoveMetaObject(form);
-			return false;
-		}
-	}
-
-	// Placed through the door the object inspector places one through (ibPropertyGate): the owner asked, the kind set,
-	// the owner told. A generic form keeps the kind it was made with.
-	ibProperty* const kind = form->GetProperty(ibProtocol::ibSchema::ibMetaData::FormType);
-	if (kind != nullptr && chosen != defaultFormType)
-		ibPropertyGate::SetValue(form, kind, ibVariant((long)chosen));
-
-	// …AND THE LAYOUT, which the owner builds once the kind is known.
-	owner->OnCreateFormObject(form);
-	return true;
-}
-
-// ⭐ …AND A TEMPLATE, THE SAME WAY (2026-11-03): what it holds, of the kinds it offers (its TemplateData) — a
-// spreadsheet or a composer, under any owner. Only a template with no kind yet, as a form; and asked only where there
-// is a choice: one kind is put on it without a question. Refused — it goes again, as a form does. Every kind keeps the
-// name the template was made with (Template1): a template is named alike whatever it holds.
-bool ibMetaTreeBase::AskTemplateKind(ibValueMetaObject* object)
-{
-	ibProperty* const templateData = object != nullptr ? object->GetProperty(ibProtocol::ibSchema::ibMetaData::TemplateData) : nullptr;
-	if (templateData == nullptr || !templateData->IsEmptyProperty())
-		return true;
-
-	ibPropertyChoiceList kinds;
-	templateData->GetValueList(kinds);
-	if (kinds.GetCount() == 0)
-		return true;
-
-	unsigned int chosen = 0;
-	if (kinds.GetCount() > 1) {
-		const ibValueMetaObject* const owner = object->GetParent();
-		ibDialogSelectKind dlg(object, (owner != nullptr ? owner->GetSynonym() : ibString()) + _(" template wizard"));
-		for (unsigned int idx = 0; idx < kinds.GetCount(); idx++)
-			dlg.AppendKind(object->GetName(), kinds.GetLabel(idx), static_cast<int>(kinds.GetId(idx)));   // a kind, an int
-
-		int answer = ibNOT_FOUND;
-		m_askedObject = object;
-		ibON_BLOCK_EXIT_NULL(m_askedObject);
-		if (!dlg.ShowModal(answer)) {
-			GetMetaData()->RemoveMetaObject(object);
-			return false;
-		}
-		for (unsigned int idx = 0; idx < kinds.GetCount(); idx++) {
-			if (kinds.GetId(idx) == answer)
-				chosen = idx;
-		}
-	}
-
-	// Placed through the door the object inspector places one through (ibPropertyGate) — an empty description of the
-	// kind; the template tells its report what it became (OnPropertyChanged).
-	ibPropertyGate::SetValue(object, templateData, kinds.GetValue(chosen));
-	return true;
 }
 
 // ============================================================================
@@ -548,8 +448,6 @@ void ibApplicationTree::AppendObjectGroup(ibDataNode& parent, const ibClassId& g
 	ibDataNode& group = AppendGroupItem(parent, groupClsid, label);
 	for (auto object : objects) {
 		if (!object->IsAcceptedByParent())   // gone, or a kind its owner does not host — one question
-			continue;
-		if (object == m_askedObject)          // not made yet: the person is asked what kind it is
 			continue;
 		AppendItem(group, object);
 	}

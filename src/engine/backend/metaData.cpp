@@ -510,8 +510,8 @@ ibValueMetaObject* ibMetaData::CreateMetaObject(const ibClassId& clsidIn, ibValu
 
 		// ⭐ AND EVERYONE WATCHING IS TOLD — last, after every phase that could still undo the
 		// creation, because an object that did not survive its own initialisation was never
-		// created. A watcher may act on this (the studio's tree asks which kind of form it is
-		// and writes the answer in); none of them can refuse it.
+		// created. A watcher may act on this (the studio's open editors re-gather what the metadata
+		// holds); none of them can refuse it.
 		//
 		// 🛑 …BUT ONLY WHEN THE OBJECT IS FINISHED, AND `runObject` IS WHAT SAYS SO (Max, 2026-09-01:
 		// *"the cycle is broken — you have to hold the notifier until everything has run"*). `false`

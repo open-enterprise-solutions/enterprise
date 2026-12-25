@@ -5,6 +5,7 @@
 #include "backend/metadataDataTool.h"        // ibMetaDataDataTool — a data tool read from its file, written into one
 #include "backend/metadataReport.h"          // ibMetaDataReport — …a report
 #include "backend/metaCollection/metaIntrospect.h"   // ibFindMetaObjectById — an object by its id, anywhere in the tree
+#include "backend/propertyManager/property/variant/variantTemplate.h"   // ibVariantTemplate — the kinds of a template
 #include "backend/session/session.h"
 #include "backend/temp/tempStorage.h"
 #include "core/memory/memoryStream.h"   // ibWriterMemory / ibReaderMemory — a copy's payload
@@ -14,6 +15,7 @@
 #include "frmserver/docView/templates/studio/docViewMetaFile.h"   // the base's application browsed — Browse
 #include "frmserver/client/clientChildFrame.h"
 #include "frmserver/client/clientFrame.h"   // the tab an external file's tree is in; the rows the tree shows next
+#include "frmserver/win/dlgs/kindSelector.h"   // a new form's and a new template's kind, asked of the person — Create
 #include "frmserver/win/dlgs/applyChange.h"   // the restructure's ledger, put to the person — Apply
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibMetaData
 
@@ -100,6 +102,83 @@ bool WriteExternal(ibMetaData* metaData, ibValueMetaObject* object, const ibStri
 	return std::make_shared<ibMetaDataReport>(metaData, static_cast<ibValueMetaObjectReport*>(object))->SaveToTempFile(file);
 }
 
+// ⭐ A FORM AND A TEMPLATE ARE ASKED THEIR KIND BEFORE THEY ARE MADE — by the person's Create, and by nothing else: a paste,
+// a tool, a kind written say what the object is. (Asked of any form announced whose kind was a generic one's, the window
+// stood in the middle of an assistant's call and waited for a click, #823.) Cancelled — nothing is made, and nothing has to
+// be taken away again. Null then, as where the metadata makes none.
+
+// What the person called it — last, through the door that checks the siblings and tells of the name.
+void SetAnswered(ibMetaData* metaData, ibValueMetaObject* object, const ibDialogSelectKind& dlg)
+{
+	object->SetSynonym(dlg.GetSynonym());
+	object->SetComment(dlg.GetComment());
+	metaData->RenameMetaObject(object, dlg.GetName());
+}
+
+// A FORM — of the kinds its owner offers, the desktop's wizard (ibDialogSelectKind), its window the client's.
+ibValueMetaObject* CreateForm(ibMetaData* metaData, ibValueMetaObject* parent)
+{
+	ibValueMetaObjectGenericData* const owner = parent->ConvertToType<ibValueMetaObjectGenericData>();
+	if (owner == nullptr)
+		return metaData->CreateMetaObject(g_metaFormCLSID, parent);
+
+	ibDialogSelectKind dlg(metaData, g_metaFormCLSID, parent, owner->GetSynonym() + _(" form wizard"));
+	const ibFormTypeList optList = owner->GetFormType();
+	for (unsigned int idx = 0; idx < optList.GetItemCount(); idx++)
+		dlg.AppendKind(optList.GetItemName(idx), optList.GetItemLabel(idx), optList.GetItemId(idx));
+	// …and the desktop's last button, a generic form: the kind no owner lists (CreateSelector put it after them).
+	dlg.AppendKind(formDefaultName, _("Generic form"), defaultFormType);
+
+	int chosen = defaultFormType;
+	if (!dlg.ShowModal(chosen))
+		return nullptr;
+
+	ibValueMetaObject* const form = metaData->CreateMetaObject(g_metaFormCLSID, parent);
+	if (form == nullptr)
+		return nullptr;
+
+	// Placed through the door the object inspector places one through (ibPropertyGate): the owner asked, the kind set,
+	// the owner told. A generic form keeps the kind it was made with.
+	if (chosen != defaultFormType)
+		ibPropertyGate::SetValue(form, form->GetProperty(ibProtocol::ibSchema::ibMetaData::FormType), ibVariant((long)chosen));
+
+	// …AND THE LAYOUT, which the owner builds once the kind is known.
+	owner->OnCreateFormObject(form->ConvertToType<ibValueMetaObjectFormBase>());
+	SetAnswered(metaData, form, dlg);
+	return form;
+}
+
+// …AND A TEMPLATE (2026-11-03) — a spreadsheet or a composer, under any owner; a shared one is born a spreadsheet and is not
+// asked. Every kind gives the one name: a template is named alike whatever it holds.
+ibValueMetaObject* CreateTemplate(ibMetaData* metaData, ibValueMetaObject* parent)
+{
+	ibNameRequest nameRequest;
+	nameRequest.m_clsid = g_metaTemplateCLSID;
+	nameRequest.m_prefix = ibValue::GetNameObjectFromId(g_metaTemplateCLSID);
+	const ibString name = metaData->GetNewName(parent, nameRequest);
+
+	ibPropertyChoiceList kinds;
+	ibVariantTemplate::GetValueList(kinds);
+	ibDialogSelectKind dlg(metaData, g_metaTemplateCLSID, parent, parent->GetSynonym() + _(" template wizard"));
+	for (unsigned int idx = 0; idx < kinds.GetCount(); idx++)
+		dlg.AppendKind(name, kinds.GetLabel(idx), static_cast<int>(kinds.GetId(idx)));   // a kind, an int
+
+	int chosen = ibNOT_FOUND;
+	if (!dlg.ShowModal(chosen))
+		return nullptr;
+
+	ibValueMetaObject* const created = metaData->CreateMetaObject(g_metaTemplateCLSID, parent);
+	if (created == nullptr)
+		return nullptr;
+
+	// An empty description of the kind; the template tells its report what it became (OnPropertyChanged).
+	for (unsigned int idx = 0; idx < kinds.GetCount(); idx++)
+		if (kinds.GetId(idx) == chosen)
+			ibPropertyGate::SetValue(created, created->GetProperty(ibProtocol::ibSchema::ibMetaData::TemplateData), kinds.GetValue(idx));
+	SetAnswered(metaData, created, dlg);
+	return created;
+}
+
 } // namespace
 
 bool ibSchemaMetaData::AccessRight(const ibSession& session) const
@@ -166,9 +245,15 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 		// while the row is shown, the editor shows its own.
 		const std::int32_t tabId = args.GetValue<std::int32_t>(ibProtocol::ibSchema::ibMetaData::Tab);
 		return [metaData, clsid, parent, tabId]() {
-			ibValueMetaObject* const created = metaData->CreateMetaObject(clsid, parent);
-			ibClientFrame* const frame = ibClientFrame::GetFrame();
-			if (created != nullptr && frame != nullptr)
+			if (!metaData->IsEditable())   // none is made — nobody is asked what kind
+				return;
+			ibValueMetaObject* const created =
+				clsid == g_metaFormCLSID ? CreateForm(metaData, parent) :
+				clsid == g_metaTemplateCLSID ? CreateTemplate(metaData, parent) :
+				metaData->CreateMetaObject(clsid, parent);
+			if (created == nullptr)
+				return;
+			if (ibClientFrame* const frame = ibClientFrame::GetFrame())
 				frame->ShowProperties(created, tabId);
 		};
 	}
