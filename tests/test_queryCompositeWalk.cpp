@@ -117,6 +117,8 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectAccumulationRegister* settlements = nullptr;
 	ibValueMetaObjectDimension* settled = nullptr;
 	ibValueMetaObjectDimension* counterparty = nullptr;
+	ibValueMetaObjectDimension* item = nullptr;   // Settlements.Item, a contract, when a test asks for it (withItem)
+	bool withItem = false;
 	ibValueMetaObjectRecordDataRef* contracts = nullptr;
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
@@ -229,6 +231,12 @@ struct QueryCompositeWalk : ::testing::Test {
 		amount->SetName(wxT("Amount"));
 		counterparty->SetName(wxT("Counterparty"));
 		counterparty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
+		if (withItem) {
+			item = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, settlements, false));
+			ASSERT_NE(item, nullptr);
+			item->SetName(wxT("Item"));
+			item->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(contracts->GetAppMetaId(), clsid_metaclass(contracts->GetClassType())));
+		}
 		settled->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 		settled->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
 		if (heldBeside != ibValueTypes::TYPE_EMPTY)
@@ -251,7 +259,7 @@ struct QueryCompositeWalk : ::testing::Test {
 
 	// One receipt line of the recorder, settling `doc`.
 	void Settle(const ibValue& recorder, int line, const ibValue& doc, int amount, const ibString& who = wxT("Acme"),
-	            const ibDateTime& period = ibDateTime(2026, 3, 10)) {
+	            const ibDateTime& period = ibDateTime(2026, 3, 10), const ibValue& itemValue = ibValue()) {
 		ibDataQueryBuilder q;
 		q.From(settlements->GetQueryable());
 		q.SetValue(settlements->GetRegisterActive()->GetQueryColumn(), ibValue(true));
@@ -262,6 +270,8 @@ struct QueryCompositeWalk : ::testing::Test {
 			ibValue::CreateEnumObject<ibValueEnumAccumulationRegisterRecordType>(ibRecordType::eReceipt));
 		q.SetValue(settled->GetQueryColumn(), doc);
 		q.SetValue(counterparty->GetQueryColumn(), ibValue(who));
+		if (item != nullptr)
+			q.SetValue(item->GetQueryColumn(), itemValue);
 		q.SetValue(settlements->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(amount)));
 		ASSERT_TRUE(q.Insert()) << line;
 	}
@@ -278,12 +288,15 @@ struct QueryCompositeWalk : ::testing::Test {
 		ASSERT_TRUE(q.Insert()) << line;
 	}
 
-	ibValue NewContract(const ibString& who) {
+	ibValue NewContract(const ibString& who, const ibString& description = ibString()) {
 		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), contracts->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(contracts->GetQueryable());
 		q.SetValue(contracts->GetDataReference()->GetQueryColumn(), ref);
 		q.SetValue(contractCounterparty->GetQueryColumn(), ibValue(who));
+		if (!description.IsEmpty())
+			q.SetValue(dynamic_cast<ibValueMetaObjectRecordDataHierarchyMutableRef&>(*contracts).GetDataDescription()->GetQueryColumn(),
+			           ibValue(description));
 		EXPECT_TRUE(q.Insert()) << who;
 		return ref;
 	}
@@ -1106,6 +1119,47 @@ TEST_F(QueryCompositeWalk, APackageIsDescribedByItsLastStatementAndMakesNothing)
 	EXPECT_TRUE(outputs(wxT("SELECT B.AmountBalance AS A INTO Due ") + balance).empty()) << "its answer is a number of rows";
 	EXPECT_EQ((std::vector<ibString>{ wxT("A:number") }), outputs(wxT("SELECT B.AmountBalance AS A ") + balance)) << "one statement, as ever";
 	EXPECT_ANY_THROW(outputs(wxT("SELECT B.AmountBalance AS A INTO Due ") + balance + wxT("; SELECT D.Nothing FROM Due AS D")));
+}
+
+// ⭐ A REFERENCE OF A TEMPORARY TABLE SORTS BY ITS KIND'S ORDER WHATEVER THE STATEMENT JOINS (#967). The reserves at a
+// document's moment are put into a table, joined to today's balance of the register they came from and taken in a fixed
+// order: item, then reserve document. Joined to that register, a sort by a contract asked for `Column unknown: fldN_S`;
+// a sort by a document of several kinds was refused as a walk ("must be a single-target catalog/document reference").
+// The rows come in the order they come without the join: contracts by their description, documents by their date.
+TEST_F(QueryCompositeWalk, AReferenceOfATemporaryTableSortsByItsKindsOrderOverAJoin)
+{
+	withItem = true;
+	BuildSettlements();
+	const ibValue gamma = NewContract(wxT("Acme"), wxT("Gamma"));
+	const ibValue alpha = NewContract(wxT("Acme"), wxT("Alpha"));
+	const ibValue beta  = NewContract(wxT("Acme"), wxT("Beta"));
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"));
+	const ibValue receipt = NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"));
+	const ibValue foreign = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"));
+	Settle(invoice, 1, invoice, 10, wxT("i"), ibDateTime(2026, 3, 10), gamma);
+	Settle(invoice, 2, receipt, 5, wxT("r"), ibDateTime(2026, 3, 10), alpha);
+	Settle(foreign, 3, foreign, 7, wxT("f"), ibDateTime(2026, 3, 10), beta);
+
+	// Each statement on its own: a refusal is reported as the one row it answers, beside the others.
+	const auto who = [this](const ibString& text, const ibString& column) {
+		try { return Column(text, column); }
+		catch (const std::exception& e) { return std::vector<ibString>{ ibString(e.what()) }; }
+	};
+	const ibString items = wxT("SELECT R.Item AS Item, R.Counterparty AS Who INTO TT FROM AccumulationRegister.Settlements AS R; ")
+		wxT("SELECT TT.Item AS Item, TT.Who AS Who FROM TT AS TT ");
+	const std::vector<ibString> byDescription = { wxT("r"), wxT("f"), wxT("i") };   // Alpha, Beta, Gamma
+	ASSERT_EQ(byDescription, who(items + wxT("ORDER BY Item"), wxT("Who")));
+	EXPECT_EQ(byDescription, who(items + wxT("LEFT JOIN AccumulationRegister.Settlements.Balance() AS B ON TT.Item = B.Item ORDER BY Item"), wxT("Who")));
+	EXPECT_EQ(byDescription, who(items + wxT("LEFT JOIN AccumulationRegister.Settlements AS B ON TT.Item = B.Item ORDER BY Item"), wxT("Who")));
+	EXPECT_EQ(byDescription, who(items + wxT("LEFT JOIN Catalog.Contracts AS C ON TT.Item = C.Ref ORDER BY Item"), wxT("Who")));
+
+	const ibString docs = wxT("SELECT R.Doc AS Doc, R.Counterparty AS Who INTO TT FROM AccumulationRegister.Settlements AS R; ")
+		wxT("SELECT TT.Doc AS Doc, TT.Who AS Who FROM TT AS TT ");
+	const std::vector<ibString> byDate = { wxT("r"), wxT("i"), wxT("f") };   // 1, 2 and 3 March
+	ASSERT_EQ(byDate, who(docs + wxT("ORDER BY Doc"), wxT("Who")));
+	EXPECT_EQ(byDate, who(docs + wxT("LEFT JOIN TT AS T2 ON TT.Doc = T2.Doc ORDER BY Doc"), wxT("Who")));
+	EXPECT_EQ(byDate, who(docs + wxT("LEFT JOIN AccumulationRegister.Settlements.Balance() AS B ON TT.Doc = B.Doc ORDER BY Doc"), wxT("Who")));
+	EXPECT_EQ(byDate, who(docs + wxT("LEFT JOIN AccumulationRegister.Settlements AS B ON TT.Doc = B.Doc ORDER BY Doc"), wxT("Who")));
 }
 
 // ⭐ WHAT THE PLATFORM DID WITH A QUERY IS THE QUERY'S (ibQueryProfiler::ibPlanScope): not that of a read made on the way,

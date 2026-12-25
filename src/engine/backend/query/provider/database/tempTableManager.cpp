@@ -150,7 +150,7 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 			keys.push_back(key);
 	static std::atomic<unsigned long> s_seq{ 0 };
 	return Materialise(holder, ibString::Format(ibT("oes_copy_%lu"), ++s_seq), std::move(columns), std::move(keys), rows,
-		source->GetMetaData());
+		source->GetMetaData(), source->GetSortColumn());
 }
 
 std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseConnectionHolder* holder,
@@ -190,7 +190,8 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseConnectionHolder* holder, const ibString& tableName,
                                                                     std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns,
                                                                     std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys,
-                                                                    const ibQueryRamTable& rows, const ibMetaData* metaData)
+                                                                    const ibQueryRamTable& rows, const ibMetaData* metaData,
+                                                                    const std::shared_ptr<const ibBackendQueryColumn>& sort)
 {
 	// ⭐ ONE FIELD, ONE COLUMN — here, where every copy is laid out. A column laid over fields others already give — a
 	// document's point in time is its date and its reference, a journal's document type its reference's type — is read
@@ -312,7 +313,17 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 	try { ibDatabaseQueryBuilder qAnalyze(holder); qAnalyze.Execute(ibAnalyzeTable(tableName)); }
 	catch (...) {}
 
-	const auto queryable = std::make_shared<ibDbTempTableQueryable>(tableName, std::move(columns), std::move(keys), metaData);
+	// The source's order goes with the copy where the copy holds every field it lies in: a column of no field of its own,
+	// it is read off theirs (ibBackendColumnSortOrder::DescribeLayout).
+	std::shared_ptr<const ibBackendQueryColumn> ordered;
+	if (sort != nullptr) {
+		const std::vector<ibString> lies = ColumnFieldNames(*sort);
+		if (!lies.empty() && std::all_of(lies.begin(), lies.end(),
+				[&given](const ibString& f) { return std::find(given.begin(), given.end(), f) != given.end(); }))
+			ordered = sort;
+	}
+	const auto queryable = std::make_shared<ibDbTempTableQueryable>(tableName, std::move(columns), std::move(keys), metaData,
+		std::move(ordered));
 	return std::unique_ptr<ibTempTableManager>(
 		new ibTempTableManager(std::move(scope), holder, *dialect, tableName, queryable));
 }
