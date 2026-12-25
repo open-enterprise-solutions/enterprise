@@ -2925,6 +2925,79 @@ msgstr "Общий итог"
 msgid "Database connection pool exhausted: all %d connections are busy and none became free within %d ms. Try again later or raise the pool size."
 msgstr "Пул соединений с базой данных исчерпан: все %d соединений заняты, и ни одно не освободилось за %d мс. Повторите попытку позже или увеличьте размер пула."
 
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:869
+#, c-format
+msgid "Column '%s' is ambiguous"
+msgstr "Колонка '%s' неоднозначна"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1069
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1967
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2017
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2222
+#, c-format
+msgid "Table unknown: %s"
+msgstr "Неизвестная таблица: %s"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1085
+#, c-format
+msgid "A recursive named query '%s' is not a union of a start and a step"
+msgstr "Рекурсивный именованный запрос '%s' не является объединением начала и шага"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1103
+#, c-format
+msgid "A recursive named query '%s' did not end in %d rounds"
+msgstr "Рекурсивный именованный запрос '%s' не завершился за %d шагов"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1253
+msgid "A statement with no query"
+msgstr "Оператор без запроса"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1260
+msgid "The members of a union do not have the same number of columns"
+msgstr "У частей объединения разное количество колонок"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1547
+#, c-format
+msgid "A base in memory has no window function %s"
+msgstr "В базе в памяти нет оконной функции %s"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1627
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1927
+#, c-format
+msgid "Column unknown: %s"
+msgstr "Неизвестная колонка: %s"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1673
+msgid "A window function stands where no output row is being made"
+msgstr "Оконная функция стоит там, где не формируется ни одна строка результата"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1684
+#, c-format
+msgid "%s stands outside a grouped select"
+msgstr "%s стоит вне группированной выборки"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1685
+#, c-format
+msgid "A base in memory has no function %s"
+msgstr "В базе в памяти нет функции %s"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1758
+msgid "GROUPING asks of an expression that is not a group key"
+msgstr "GROUPING спрашивает о выражении, которое не является ключом группировки"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:1916
+msgid "A base in memory takes a constant for a column's default"
+msgstr "База в памяти принимает в качестве значения колонки по умолчанию только константу"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2003
+#, c-format
+msgid "Table %s already exists"
+msgstr "Таблица %s уже существует"
+
+#: src/engine/backend/databaseLayer/databaseQueryInterpreter.cpp:2115
+msgid "INSERT ... SELECT gives a different number of columns than it fills"
+msgstr "INSERT ... SELECT даёт другое количество колонок, чем заполняет"
+
 #: src/engine/backend/databaseLayer/databaseLayer.cpp:61
 msgid "Cannot commit: this transaction has already been rolled back at an inner level (a write that failed and whose error was caught). Nothing of it can be kept - roll it back."
 msgstr "Невозможно зафиксировать транзакцию: она уже отменена на внутреннем уровне (запись завершилась ошибкой, и эта ошибка была перехвачена). Из неё ничего нельзя сохранить - отмените её."
@@ -3113,6 +3186,19 @@ msgstr "PostgreSQL: параметр вида %d нельзя представи
 #: src/engine/backend/debugger/debugClient.cpp:296
 msgid "The running application does not have this line: the module has been edited and not applied, so its copy is a different text. Apply the application, or set the breakpoint on a line both copies share."
 msgstr "В запущенном приложении нет этой строки: модуль изменён, но не применён, поэтому его копия содержит другой текст. Примените изменения или поставьте точку останова на строку, общую для обеих копий."
+
+#: src/engine/backend/debugger/debugServer.cpp:100
+msgid "The application is not running here, so there is nobody to act for."
+msgstr "Приложение здесь не запущено, поэтому не от чьего имени действовать."
+
+#: src/engine/backend/debugger/debugServer.cpp:120
+msgid "Nobody is working in this application, so there is no session to act for."
+msgstr "В этом приложении никто не работает, поэтому нет сеанса, от имени которого действовать."
+
+#: src/engine/backend/debugger/debugServer.cpp:121
+#, c-format
+msgid "%u people are working in this application. Stop the one to act for at a breakpoint and ask again."
+msgstr "В этом приложении работает людей: %u. Остановите того, от чьего имени действовать, на точке останова и спросите снова."
 
 #: src/engine/backend/debugger/debugClientBridge.cpp:22
 msgid "SetDebuggerClientBridge: debugClient is null (call after metadataCreate)"
@@ -3715,6 +3801,10 @@ msgstr "Значок рядом с заголовком команды в раз
 #: src/engine/backend/metaCollection/metaCommandObject.h:157
 msgid "The hint shown when the pointer rests on the command, one text per language. Empty: the synonym is shown."
 msgstr "Подсказка, которая показывается при наведении указателя на команду, свой текст на каждом языке. Пусто: показывается синоним."
+
+#: src/engine/backend/metaCollection/metaCommandObject.h:158
+msgid "The key that runs the command: pressed anywhere in a form the command stands on (a command bar, a button), it runs it. It goes over a standard command's key. Set it by pressing the key in the cell; the cross clears it. Empty: none."
+msgstr "Клавиша, которая выполняет команду: нажатая в любом месте формы, где стоит команда (командная панель, кнопка), она её выполняет. Она перекрывает клавишу стандартной команды. Задаётся нажатием клавиши в ячейке; крестик очищает. Пусто: нет."
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
 msgid "Modifies data"
@@ -4811,6 +4901,10 @@ msgstr "таблицу итогов"
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataSchema.cpp:178
 msgid "account"
 msgstr "счёт"
+
+#: src/engine/backend/metaCollection/partial/documentObject.cpp:84
+msgid "Register records"
+msgstr "Движения"
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:482
 msgid "the account condition takes comparisons on the account joined by AND - put anything else in Condition"
@@ -6666,6 +6760,11 @@ msgstr "Выполнить"
 msgid "a job reference is required"
 msgstr "требуется ссылка на задание"
 
+#: src/engine/backend/metaCollection/partial/parameterizedJobManager.cpp:100
+#: src/engine/backend/metaCollection/partial/parameterizedJobObject.cpp:183
+msgid "executing the job"
+msgstr "выполнение задания"
+
 #: src/engine/backend/metaCollection/partial/parameterizedJobManager.cpp:93
 #: src/engine/backend/metaCollection/partial/parameterizedJobObject.cpp:180
 msgid "insufficient rights to execute the job"
@@ -6788,6 +6887,10 @@ msgstr "Первый читаемый момент, включительно. Е
 #: src/engine/backend/query/provider/logger/logQueryable.cpp
 msgid "The last moment read, inclusive. Left out, the reading runs to the last event there is."
 msgstr "Последний читаемый момент, включительно. Если не указан, чтение идёт до последнего имеющегося события."
+
+#: src/engine/backend/query/provider/computed/computedProvider.cpp:19
+msgid "a computed reading has no source to compute its rows"
+msgstr "у вычисляемого чтения нет источника, из которого вычислить строки"
 
 #: src/engine/backend/query/provider/logger/logQueryable.cpp
 #, c-format
@@ -7284,6 +7387,18 @@ msgstr "удаление записи"
 msgid "the list's query does not select '%s', and a hierarchical view needs it"
 msgstr "запрос списка не выбирает '%s', а иерархическому виду это поле нужно"
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1507
+msgid "a join condition names neither a column nor an expression on one of its sides"
+msgstr "условие соединения не называет ни колонки, ни выражения с одной из своих сторон"
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1889
+msgid "a composite union has a branch at least"
+msgstr "у составного объединения есть хотя бы одна ветвь"
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1896
+msgid "a branch of a composite union is a source"
+msgstr "ветвь составного объединения - это источник"
+
 #: src/engine/backend/query/dbTableProvider.cpp:1720
 msgid "a condition over PRESENTATION, VALUETYPE or a CAST cannot be sent to the database: select the value, and filter in a query around it"
 msgstr "условие над PRESENTATION, VALUETYPE или CAST нельзя передать в базу данных: выберите значение и отбирайте во внешнем запросе"
@@ -7297,10 +7412,18 @@ msgstr "переходу по ссылке нужны сама ссылка и �
 msgid "'%s' cannot be walked to: no table '%s' refers to has that field"
 msgstr "к '%s' нельзя перейти: ни в одной таблице, на которую ссылается '%s', нет такого поля"
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:2907
+msgid "a join or a union is read as the source it composes, never handed to a table's read as a tree"
+msgstr "соединение или объединение читается как источник, который оно составляет, и никогда не передаётся чтению таблицы деревом"
+
 #: src/engine/backend/query/dbTableProvider.cpp:3039
 #: src/engine/backend/query/dbTableProvider.cpp:3136
 msgid "a dot-walk GROUP BY / aggregate path did not resolve its reference join"
 msgstr "путь через точку в GROUP BY / агрегате не разрешил своё соединение по ссылке"
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:3856
+msgid "a balance or a figure over an area is folded over the detail rows, not by a GROUP BY"
+msgstr "остаток или показатель по области сворачивается по детальным строкам, а не через GROUP BY"
 
 #: src/engine/backend/query/provider/database/dbTableProvider.cpp
 msgid "a join or union was handed whole to a statement that cannot write it"
@@ -7472,6 +7595,14 @@ msgstr "'%s' - не ссылка на единственный тип для и�
 #, c-format
 msgid "parameter '&%s' is not set"
 msgstr "параметр '&%s' не задан"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:1707
+msgid "arithmetic over constants takes numbers, or two strings to join with '+'"
+msgstr "арифметика над константами принимает числа или две строки, которые соединяет '+'"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp:1710
+msgid "division by zero"
+msgstr "деление на ноль"
 
 #: src/engine/backend/query/queryLowering.cpp:1493
 msgid "TYPE takes a type name"
@@ -8170,6 +8301,10 @@ msgstr "у этого сеанса нет корня, относительно �
 msgid "Role handler '%s' cannot ask the user"
 msgstr "Обработчик роли '%s' не может обращаться к пользователю"
 
+#: src/engine/backend/session/session.cpp:1080
+msgid "A script cannot ask the user while a transaction is open: the transaction would hold its rows until the user answers. Ask before the transaction begins or after it ends."
+msgstr "Скрипт не может спрашивать пользователя, пока открыта транзакция: транзакция удерживала бы свои строки, пока пользователь не ответит. Спросите до начала транзакции или после её завершения."
+
 #: src/engine/backend/session/session.cpp:1718
 msgid "ses_query: no active session"
 msgstr "ses_query: нет активного сеанса"
@@ -8541,6 +8676,20 @@ msgstr "Date: '%s' - не время суток"
 #: src/engine/backend/system/systemManagerFunc.cpp:166
 msgid "Incorrect argument value for built-in function (Sqrt)"
 msgstr "Некорректное значение аргумента для встроенной функции (Sqrt)."
+
+#: src/engine/backend/system/systemManagerFunc.cpp:306
+msgid "StrTemplate takes a template and the values of its places"
+msgstr "StrTemplate принимает шаблон и значения его мест"
+
+#: src/engine/backend/system/systemManagerFunc.cpp:333
+#, c-format
+msgid "StrTemplate: the place %s has no value - %s given"
+msgstr "StrTemplate: у места %s нет значения - передано %s"
+
+#: src/engine/backend/system/systemManagerFunc.cpp:347
+#, c-format
+msgid "StrConcat joins an array, and was given %s"
+msgstr "StrConcat соединяет массив, а получено %s"
 
 #: src/engine/backend/system/systemManagerFunc.cpp:656
 msgid "Question"
@@ -9717,6 +9866,10 @@ msgstr "FindRows ожидает Structure вида колонка = значен
 msgid "GroupBy: a column cannot be both grouped and summed"
 msgstr "GroupBy: колонка не может быть одновременно группируемой и суммируемой"
 
+#: src/engine/backend/system/value/valueTree.cpp:265
+msgid "The row has been deleted from the tree"
+msgstr "Строка удалена из дерева"
+
 #: src/engine/backend/system/value/valueTable.h:158
 #: src/engine/frmclient/win/dlgs/jobSchedule/jobScheduleSettings.cpp:47
 #: src/engine/frmclient/win/editor/gridEditor/gridEditor.h:600
@@ -10182,6 +10335,15 @@ msgstr "\"%s\" не найден!"
 msgid "Not Found!"
 msgstr "Не найдено!"
 
+#: src/engine/backend/databaseLayer/databaseMemoryBase.cpp:133
+#, c-format
+msgid ""
+"A base in memory reads no SQL text: a statement reaches it as the query layer builds it.\n"
+"The text was: %s"
+msgstr ""
+"База в памяти не читает текст SQL: оператор приходит к ней таким, каким его строит слой запросов.\n"
+"Текст был такой: %s"
+
 #: src/engine/coderunner/win/editor/codeEditor/codeEditor.cpp:838
 #: src/engine/frmclient/win/editor/codeEditor/codeEditor.cpp:1148
 #: src/engine/frmserver/docView/docManager.cpp:346
@@ -10307,6 +10469,112 @@ msgstr "Запрос упорядочивает или обрезает стро
 #: src/engine/core/compiler/translateCode.cpp:141
 msgid "Recursive module call (#3)"
 msgstr "Рекурсивный вызов модуля (#3)"
+
+#: src/engine/core/localization/datePattern.cpp:22
+#, c-format
+msgid "The date pattern '%s' of the language '%s' has a field a format cannot write"
+msgstr "В шаблоне даты '%s' языка '%s' есть поле, которое формат не может записать"
+
+#: src/engine/core/localization/datePattern.cpp:66
+#: src/engine/core/localization/datePattern.cpp:81
+#: src/engine/core/localization/firstWeekDay.cpp:21
+#: src/engine/core/localization/firstWeekDay.cpp:27
+#: src/engine/core/localization/numberSeparator.cpp:27
+#: src/engine/core/localization/numberSeparator.cpp:33
+#: src/engine/core/localization/calendarName.cpp:30
+#: src/engine/core/localization/calendarName.cpp:36
+#: src/engine/core/localization/calendarName.cpp:63
+#, c-format
+msgid "The language '%s' is not known"
+msgstr "Язык '%s' неизвестен"
+
+#: src/engine/core/localization/timeZone.cpp:83
+#, c-format
+msgid "The rules of the zone %s cannot tell this reading: %s"
+msgstr "Правила зоны %s не могут определить это время: %s"
+
+#: src/engine/core/localization/numberSeparator.cpp:39
+#, c-format
+msgid "The language '%s' separates a number with more than one character"
+msgstr "Язык '%s' разделяет число более чем одним символом"
+
+#: src/engine/core/localization/numberInWords.cpp:49
+#, c-format
+msgid "NumberInWords: %s is true or false, not '%s'"
+msgstr "NumberInWords: %s - это истина или ложь, а не '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:59
+#: src/engine/core/localization/numberInWords.cpp:68
+#, c-format
+msgid "NumberInWords: the format has no code '%s'"
+msgstr "NumberInWords: в формате нет кода '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:80
+#, c-format
+msgid "NumberInWords: the language '%s' is not known"
+msgstr "NumberInWords: язык '%s' неизвестен"
+
+#: src/engine/core/localization/numberInWords.cpp:131
+#: src/engine/core/localization/numberInWords.cpp:153
+#: src/engine/core/localization/numberInWords.cpp:176
+#, c-format
+msgid "NumberInWords: '%s' has no words for a number"
+msgstr "NumberInWords: у '%s' нет слов для числа"
+
+#: src/engine/core/localization/numberInWords.cpp:144
+#, c-format
+msgid "NumberInWords: a gender is m, f or n, not '%s'"
+msgstr "NumberInWords: род - это m, f или n, а не '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:161
+#, c-format
+msgid "NumberInWords: '%s' has no gender '%s' for a number"
+msgstr "NumberInWords: у '%s' нет рода '%s' для числа"
+
+#: src/engine/core/localization/numberInWords.cpp:166
+#, c-format
+msgid "NumberInWords: '%s' has no verbose form of a number (AU)"
+msgstr "NumberInWords: у '%s' нет развёрнутой формы числа (AU)"
+
+#: src/engine/core/localization/numberInWords.cpp:191
+#, c-format
+msgid "NumberInWords: %s could not be spelled in '%s'"
+msgstr "NumberInWords: не удалось записать %s словами в '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:218
+#, c-format
+msgid "NumberInWords: the plural category of %s in '%s' could not be found"
+msgstr "NumberInWords: не удалось найти категорию множественного числа для %s в '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:225
+#, c-format
+msgid "NumberInWords: %s is '%s' in '%s', and the subject names no form for it"
+msgstr "NumberInWords: %s - это '%s' в '%s', а предмет исчисления не называет для этого формы"
+
+#: src/engine/core/localization/numberInWords.cpp:236
+#, c-format
+msgid "NumberInWords: '%s' puts no minus before a number"
+msgstr "NumberInWords: '%s' не ставит минус перед числом"
+
+#: src/engine/core/localization/numberInWords.cpp:255
+#, c-format
+msgid "NumberInWords: the text could not be capitalized in '%s'"
+msgstr "NumberInWords: не удалось написать текст с заглавной буквы в '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:272
+#: src/engine/core/localization/numberInWords.cpp:297
+#, c-format
+msgid "NumberInWords: the subject has no key '%s'"
+msgstr "NumberInWords: у предмета исчисления нет ключа '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:290
+#, c-format
+msgid "NumberInWords: digits is a whole number from 0, not '%s'"
+msgstr "NumberInWords: digits - целое число от 0, а не '%s'"
+
+#: src/engine/core/localization/numberInWords.cpp:315
+msgid "NumberInWords: digits=0 has no fraction, so the subject names no fraction's forms"
+msgstr "NumberInWords: при digits=0 дробной части нет, поэтому предмет исчисления не называет её форм"
 
 #: src/engine/core/composition/compositionTheme.cpp:13
 msgid "Meadow"
@@ -11198,6 +11466,11 @@ msgstr "ibBinaryProvider: байты не являются пакетом OES-RP
 #, c-format
 msgid "ibBinaryProvider: the packet is OES-RPC version %u, this end reads %u"
 msgstr "ibBinaryProvider: пакет имеет версию OES-RPC %u, а эта сторона читает %u"
+
+#: src/engine/core/serialize/dataBuilder.cpp:1187
+#, c-format
+msgid "ibBinaryProvider: the packet says what this end does not know: flags %u, word %u"
+msgstr "ibBinaryProvider: в пакете то, чего эта сторона не знает: флаги %u, слово %u"
 
 #: src/engine/core/serialize/provider/fileProvider.cpp:40
 #, c-format
@@ -16839,6 +17112,15 @@ msgstr "Заголовок команды: текст кнопки или пун
 msgid "The command's icon on buttons and command bars that show pictures."
 msgstr "Значок команды на кнопках и командных панелях, которые показывают картинки."
 
+#: src/engine/frmserver/visualView/ctrl/formCommand.h:99
+#: src/engine/backend/metaCollection/metaCommandObject.h:158
+msgid "Shortcut"
+msgstr "Клавиша"
+
+#: src/engine/frmserver/visualView/ctrl/formCommand.h:99
+msgid "The key that runs the command: pressed anywhere in the form, it runs the command as its button or command bar item would. It goes over a standard command's key. Set it by pressing the key in the cell; the cross clears it. Empty: none."
+msgstr "Клавиша, которая выполняет команду: нажатая в любом месте формы, она выполняет команду так же, как её кнопка или пункт командной панели. Она перекрывает клавишу стандартной команды. Задаётся нажатием клавиши в ячейке; крестик очищает. Пусто: нет."
+
 #: src/engine/frmserver/visualView/ctrl/formCommand.h:102
 msgid "Action"
 msgstr "Действие"
@@ -17935,6 +18217,21 @@ msgstr "Соединение с сервером %s:%d не подготовле
 msgid "The connection to the server at %s:%d did not open: %s."
 msgstr "Соединение с сервером %s:%d не открылось: %s."
 
+#: src/engine/fileserver/fileBase.cpp:43
+#, c-format
+msgid "No studio session could be opened to load %s"
+msgstr "Не удалось открыть сеанс студии, чтобы загрузить %s"
+
+#: src/engine/fileserver/fileBase.cpp:49
+#, c-format
+msgid "The base has users: it is not made from %s here - restore it in the studio (Administration)"
+msgstr "В базе есть пользователи: здесь она не создана из %s - восстановите её в студии (Администрирование)"
+
+#: src/engine/fileserver/fileBase.cpp:59
+#, c-format
+msgid "The base was not made from %s - the journal says why"
+msgstr "База не создана из %s - причина в журнале"
+
 #: src/engine/deskgui/univ/propgrid/props.cpp:1725
 #: src/engine/deskgui/univ/propgrid/props.cpp:1917
 #: src/engine/deskgui/univ/propgrid/advprops.cpp:1827
@@ -18400,6 +18697,25 @@ msgstr "Вложенный запрос вычислен в памяти"
 #, c-format
 msgid "%s is read into memory"
 msgstr "%s прочитана в память"
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1494
+msgid "a reading in memory has no source to copy"
+msgstr "у чтения в памяти нет источника для копирования"
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1572
+#, c-format
+msgid "a condition the server was to answer (EXISTS over a nested query) names '%s', a source computed in memory"
+msgstr "условие, на которое должен был ответить сервер (EXISTS по вложенному запросу), называет '%s' - источник, вычисляемый в памяти"
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1586
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:1431
+msgid "a restriction of access names a field no source of the reading has"
+msgstr "ограничение доступа называет поле, которого нет ни в одном источнике чтения"
+
+#: src/engine/backend/query/provider/queryComposer.cpp:1830
+#, c-format
+msgid "'%s' could not be copied into a base in memory"
+msgstr "Не удалось скопировать '%s' в базу в памяти"
 
 #, c-format
 msgid "%s is copied into a base in memory"
@@ -19074,6 +19390,11 @@ msgstr "Форма, с которой открывается список жур
 #: src/engine/backend/metaCollection/partial/documentJournalMetaQuery.cpp
 msgid "Document type"
 msgstr "Вид документа"
+
+#: src/engine/backend/metaCollection/partial/documentJournalMetaQuery.cpp:260
+#, c-format
+msgid "the documents of journal '%s' are not read by one statement of its base"
+msgstr "документы журнала '%s' не читаются одним оператором его базы"
 
 #: src/engine/backend/metaCollection/partial/documentJournalMetadata.cpp
 msgid "%s: at least one document is required - a journal lists documents, and its rows are theirs"

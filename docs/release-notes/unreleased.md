@@ -1071,6 +1071,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A server speaks the language its `backend.conf` names, though the machine has no locale of it.** A Linux server
+  with only `C.utf8` and `en_US` generated, told `Locale = uk_UA`, spoke English to every user: a form's stock
+  commands, the menus, the page's own words. The platform's words are its catalogs and ICU's, and never asked the C
+  library; now the process speaks the language named whenever ICU knows it, and the C library alone falls back. The
+  catalogs also have the 65 messages the engine gained since they were last filled, in Ukrainian and Russian.
+
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

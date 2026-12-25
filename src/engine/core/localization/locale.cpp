@@ -386,15 +386,27 @@ ibString ibSetProcessLocale(const ibString& wanted)
 		set = ibSetLocale(ibT("en_US"));
 	if (set.IsEmpty())
 		return set;
-	if (!wanted.IsEmpty() && granted.IsEmpty())
-		ibJournalWarning(ibT("session.locale"), ibT("the locale %s is not supported on this machine; the process speaks %s"),
-			wanted, set);
+
+	// …BUT THE LANGUAGE SPOKEN IS THE WISH, WHEN ICU KNOWS IT, whatever the C library has. The engine's words are its
+	// catalogs and the calendar's names ICU's data inside core: neither asks the C library, whose locale is the separator
+	// printf writes and nothing else. A Linux server with only C.utf8 and en_US generated, named uk_UA in backend.conf,
+	// spoke English to every Ukrainian user - the stock commands, the menus, the page's own words (2026-12-25).
+	const std::string id = !wanted.IsEmpty() && granted.IsEmpty() ? IdOf(wanted.ToUtf8()) : std::string();
+	const ibString spoken = !id.empty() ? ibString::FromUTF8(WithRegion(id)) : set;
+	if (!wanted.IsEmpty() && granted.IsEmpty()) {
+		if (spoken != set)
+			ibJournalWarning(ibT("session.locale"), ibT("the C library of this machine has no locale %s; it writes numbers as %s does, and the process speaks %s"),
+				wanted, set, spoken);
+		else
+			ibJournalWarning(ibT("session.locale"), ibT("the locale %s is not supported on this machine; the process speaks %s"),
+				wanted, set);
+	}
 
 	// THE ENGINE'S OWN WORDS come through its own catalogs (dictionary.h - they find `lang/` beside the program, or
 	// walking up from it in a build tree): one set per language, chosen per thread by the base it works for; the
 	// process's language is this one. (wxLocale loaded them a second time for wx's own windows, and its translations
 	// object took a process-wide lock on every miss - sixty logins at once kept two thirds of an application server's
 	// busy threads waiting on it, 2026-10-06. Neither is here any more.)
-	ibDictionary::SetProcessLanguage(set);
-	return set;
+	ibDictionary::SetProcessLanguage(spoken);
+	return spoken;
 }
