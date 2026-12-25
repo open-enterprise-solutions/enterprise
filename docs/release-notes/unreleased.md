@@ -1221,6 +1221,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A list over a query that groups shows each group once.** The rows of a query that groups (`GROUP BY`) hold no key
+  of the list's table, and they were stamped with it all the same - one empty value each, so every row was the same
+  row. A page read on from the last one came back the first one, and read by portions a list of a few groups showed
+  each of them over and over; after a refresh the row stood on was taken for the first. Such a row is now told by its
+  values, and a read that holds no key is read whole and handed out a page at a time, as a sort no key follows already
+  was.
 - **A heading over a sheet's fixed columns is read whole in the browser.** A text going on over the empty cells beside it was
   covered by those of them that stay in view: a report's heading showed its first letters and its end.
 - **A server speaks the language its `backend.conf` names, though the machine has no locale of it.** A Linux server
