@@ -575,7 +575,7 @@ private:
 		// (`SELECT SUM(x) FROM T`, no TOTALS) is not walked here and keeps its one row, as SQL has it.
 		if (m_totalsOverall) {
 			const ibSelectorTree::Node& root = WalkRoot();
-			if (m_totalLevels.empty() || !root.m_children.empty() || root.m_hasChildren)
+			if (m_totalLevels.empty() || !root.m_children.empty())
 				m_visits.push_back(&root);
 			m_pos = -1;
 			return;
