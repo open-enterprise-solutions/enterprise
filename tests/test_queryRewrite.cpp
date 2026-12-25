@@ -743,6 +743,51 @@ TEST(QueryRewrite, AFoldOfAnExpressionInAHavingOverAJoin_ReadsTheRowsOneLevelDow
 	EXPECT_EQ(sel->m_groupBy[0]->m_path.front(), wxT("q_rows"));       // the grouping stays up, over the rows
 }
 
+TEST(QueryRewrite, AFoldOverACast_ReadsTheCastValueOneLevelDown)
+{
+	// A CAST standing as a value is answered over the row, and the fold is the statement's: the value goes down whole and
+	// is folded up here as a field of the rows (#925). The fold of the field itself stays as it was written.
+	auto sel = ParseAndRewrite(
+		wxT("SELECT T.Ref AS R, SUM(CAST(T.Qty AS Number(15, 2))) AS B, SUM(T.Qty) AS A ")
+		wxT("FROM Document.Sale.Goods AS T GROUP BY T.Ref"));
+
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	const ibQuerySelect& rows = *sel->m_from.m_subquery;
+	const auto cast = std::find_if(rows.m_projections.begin(), rows.m_projections.end(),
+		[](const ibQueryProjection& p) { return p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Cast; });
+	ASSERT_TRUE(cast != rows.m_projections.end());   // the value cast, one level down
+	EXPECT_TRUE(Carries(*sel, wxT("T.Qty")));
+	EXPECT_TRUE(Carries(*sel, wxT("T.Ref")));
+	ASSERT_EQ(sel->m_projections.size(), 3u);
+	const ibQueryAstExprPtr& folded = sel->m_projections[1].m_expr;
+	ASSERT_EQ(folded->m_kind, ibQueryAstExprKind::Func);
+	ASSERT_EQ(folded->m_arg->m_kind, ibQueryAstExprKind::Column);   // …and folded up as a field of the rows
+	ASSERT_EQ(folded->m_arg->m_path.size(), 2u);
+	EXPECT_EQ(folded->m_arg->m_path[0], wxT("q_rows"));
+	EXPECT_EQ(folded->m_arg->m_path[1], cast->m_alias);
+	ASSERT_EQ(sel->m_groupBy.size(), 1u);
+	EXPECT_EQ(sel->m_groupBy[0]->m_path.front(), wxT("q_rows"));
+}
+
+TEST(QueryRewrite, AFoldOverACastAnywhereInAClause_ReadsTheCastValueOneLevelDown)
+{
+	const wxChar* const texts[] = {
+		wxT("SELECT T.Ref AS R FROM Document.Sale.Goods AS T GROUP BY T.Ref HAVING MAX(CAST(T.Qty AS Number)) > 1"),
+		wxT("SELECT T.Ref AS R FROM Document.Sale.Goods AS T GROUP BY T.Ref HAVING MIN(CAST(T.Qty AS String(10))) = \"1\""),
+		wxT("SELECT MAX(T.Qty) + AVG(CAST(T.Qty AS Number)) AS M FROM Document.Sale.Goods AS T"),
+		wxT("SELECT SUM(CAST(T.Qty AS Number(15, 2)) * 2) AS M FROM Document.Sale.Goods AS T"),
+	};
+	for (const wxChar* text : texts) {
+		auto sel = ParseAndRewrite(text);
+		ASSERT_TRUE(sel->m_from.m_subquery != nullptr) << ibString(text).ToStdString();
+		const ibQuerySelect& rows = *sel->m_from.m_subquery;
+		// The argument of the fold went down whole: the cast, or the arithmetic over it.
+		EXPECT_TRUE(std::any_of(rows.m_projections.begin(), rows.m_projections.end(),
+			[](const ibQueryProjection& p) { return p.m_expr && p.m_expr->m_kind != ibQueryAstExprKind::Column; }))
+			<< ibString(text).ToStdString();
+	}
+}
+
 TEST(QueryRewrite, AComparisonComputedOverAJoin_GoesUpOverTheRows)
 {
 	auto sel = ParseAndRewrite(
@@ -791,6 +836,7 @@ TEST(QueryRewrite, WhatTheRowRoadComputesItself_StaysWhereItWasWritten)
 		wxT("SELECT T.Item.Price AS Price FROM Document.Sale.Goods AS T"),                              // a walk alone
 		wxT("SELECT SUM(T.Item.Weight) AS W FROM Document.Sale.Goods AS T"),                            // a walk folded alone
 		wxT("SELECT PRESENTATION(T.Item.Parent) AS P FROM Document.Sale.Goods AS T"),                   // a value asked
+		wxT("SELECT CAST(T.Qty AS Number(15, 2)) AS Q FROM Document.Sale.Goods AS T"),                  // a value cast, not folded
 		wxT("SELECT T.Qty FROM Document.Sale.Goods AS T WHERE T.Item.Kind = 1"),                        // a walk filtered
 		wxT("SELECT B.Qty * G.Price AS Amount FROM AccumulationRegister.Stock AS B ")
 		wxT("LEFT JOIN Catalog.Goods AS G ON G.Ref = B.Item"),                                          // computed over a join: the stitch does it
