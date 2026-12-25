@@ -764,7 +764,7 @@ void ibValueForm::RunIdleHandlers()
 	}
 }
 
-void ibValueForm::AttachIdleHandler(const ibString& procedureName, int interval, bool single)
+void ibValueForm::AttachIdleHandler(const ibString& procedureName, std::chrono::milliseconds interval, bool single)
 {
 	if (appData->StudioMode())
 		return;
@@ -773,12 +773,12 @@ void ibValueForm::AttachIdleHandler(const ibString& procedureName, int interval,
 		ibFrmServerException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
 	// Recorded, not started: the client's tick runs it when it is due (RunIdleHandlers). Attaching one that is
-	// attached already changes nothing, as it did when each was a timer of its own.
-	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true) && interval > 0) {
+	// attached already changes nothing, as it did when each was a timer of its own. The client's round comes once a
+	// second, so an interval under a second runs at the next round.
+	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true) && interval.count() > 0) {
 		if (!m_idleHandlerArray.contains(procedureName)) {
-			const std::chrono::seconds every(interval);
 			m_idleHandlerArray.emplace(procedureName,
-				ibIdleHandler{ every, single, std::chrono::steady_clock::now() + every });
+				ibIdleHandler{ interval, single, std::chrono::steady_clock::now() + interval });
 		}
 	}
 }

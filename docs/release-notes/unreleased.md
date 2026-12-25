@@ -1071,6 +1071,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A form's idle handler takes its interval with the fraction.** `AttachIdleHandler("Check", 0.5, true)` read the
+  interval as a whole number of seconds, so 0.5 was 0, nothing was attached and nobody was told. The interval is now
+  the script's seconds with the fraction; the client asks once a second, so an interval under a second runs at the next
+  round (#928).
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was
