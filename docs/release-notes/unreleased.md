@@ -2159,3 +2159,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   beside it a command its author put on it, and one added by hand is no longer there twice (#918).
 - **`ValueList.ChooseFromMenu()`** shows the items as a popup menu at the cursor and returns the one picked, or `Undefined`: what can be
   done with a value of a read-only table, on its `Selection` (#917).
+- **A form remembers what a person chose last time.** An attribute marked `RememberValue` keeps its value between opens: it is
+  written when the form closes and is back, for the same person, before `BeforeOpen`. The module sees the values as one
+  Structure in `OnSaveData(Data)` and `OnRestoreData(Data)`, and may keep its own keys there too (#824).

@@ -36,6 +36,9 @@
 #include "backend/session/sessionRegistry.h" // MintUnlisted — a harness's session
 #include "backend/appData.h"                // the built-in dispatcher reads appData on entry
 #include "backend/system/value/valueMap.h"  // ibValueStructure, g_valueStructureCLSID
+#include "backend/databaseLayer/connectionPool.h"          // a base for the settings storage (RememberingForms)
+#include "backend/databaseLayer/databaseQueryBuilder.h"
+#include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "frmserver/visualView/ctrl/form.h"          // a real form, DataSource bound on it
 #include "frmserver/visualView/ctrl/formAttribute.h" // the attribute cell the bind points at
 #include "frmserver/visualView/ctrl/tableBox.h"     // a table bound to a value table the module added
@@ -65,6 +68,7 @@
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 #include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
 
+#include <wx/filename.h>   // a temporary file for the settings base (RememberingForms)
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
 
@@ -5663,6 +5667,135 @@ TEST_F(ClosingForms, CloseAllStopsAtTheTabThePersonKeeps) {
 }
 
 // The documents are asked down the whole tree, but for one that outlives its owner; the taking down asks none.
+// WHAT A FORM REMEMBERS BETWEEN OPENS (#824): an attribute marked RememberValue is written as the form closes and comes
+// back the next time it opens, before BeforeOpen; the module sees it as Data in OnSaveData and OnRestoreData, and a key
+// it put there itself comes back too. Against a real settings storage — a base in a file of its own.
+struct RememberingForms : ClosingForms {
+	ibString m_file;
+
+	void SetUp() override {
+		ClosingForms::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		ibConnectionPool* pool = ibApplicationInstance::GetConnectionPool();
+		if (pool == nullptr)
+			GTEST_SKIP() << "no connection pool";
+		m_file = wxFileName::CreateTempFileName(wxT("oes-form-data"));
+		auto db = std::make_shared<ibDatabaseLayerSQLite>();
+		if (m_file.IsEmpty() || !db->Open(m_file))
+			GTEST_SKIP() << "SQLite open failed";
+		pool->Init(db, /*poolSize=*/1, /*minIdle=*/0);
+		// As the base makes it (ibApplicationInstance::CreateTableSettings).
+		ibDatabaseQueryBuilder q;
+		q.Execute(ibCreateTable(settings_table, {
+			{ ibT("entryKey"),   ibTypeString(64),  false, true,  nullptr },
+			{ ibT("category"),   ibTypeInteger(),   true,  false, nullptr },
+			{ ibT("objectKey"),  ibTypeString(128), true,  false, nullptr },
+			{ ibT("settingKey"), ibTypeString(128), true,  false, ibConst(ibValue(ibEmptyString)) },
+			{ ibT("userKey"),    ibTypeString(36),  true,  false, ibConst(ibValue(ibEmptyString)) },
+			{ ibT("changed"),    ibTypeDate(),      true,  false, nullptr },
+			{ ibT("dataSize"),   ibTypeInteger(),   true,  false, nullptr },
+			{ ibT("binaryData"), ibTypeBlob(),      true,  false, nullptr },
+		}));
+		m_creator->SetModuleText(
+			wxT("var saved public; var restored public; var extra public; var seenAtOpen public;\n")
+			wxT("procedure beforeOpen(cancel) { seenAtOpen = ThisForm.Quantity; }\n")
+			wxT("procedure onSaveData(data) { saved = saved + 1; data.Insert(\"Extra\", \"kept\"); }\n")
+			wxT("procedure onRestoreData(data) { restored = restored + 1; extra = data.Extra; }\n"));
+	}
+	void TearDown() override {
+		ClosingForms::TearDown();
+		if (!m_file.IsEmpty())
+			wxRemoveFile(m_file);
+	}
+
+	// A form with a remembered number and a string that is not remembered.
+	ibValuePtr<ibValueForm> OpenRemembering() {
+		ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, nullptr));
+		EXPECT_TRUE(form->InitializeFormModule());
+		Set(form, wxT("saved"), ibValue(0));
+		Set(form, wxT("restored"), ibValue(0));
+		ibFormAttributeValue* const quantity = form->AddAttribute(wxT("Quantity"), g_valueNumberCLSID, ibValue(ibNumber(0)));
+		EXPECT_NE(quantity, nullptr);
+		ibProperty* const remember = quantity != nullptr ? quantity->GetProperty(wxT("RememberValue")) : nullptr;
+		EXPECT_NE(remember, nullptr);
+		if (remember != nullptr)
+			EXPECT_TRUE(remember->SetDataValue(ibValue(true)));
+		EXPECT_NE(form->AddAttribute(wxT("Note"), g_valueStringCLSID, ibValue(ibString(wxT("")))), nullptr);
+		form->ShowForm();
+		EXPECT_NE(form->GetVisualDocument(), nullptr);
+		return form;
+	}
+	static ibValue Held(ibValueForm* form, const ibString& name) {
+		ibValue value;
+		ibFormAttributeValue* const attribute = form->GetAttribute(name);
+		EXPECT_NE(attribute, nullptr);
+		if (attribute != nullptr)
+			attribute->GetValue(value);
+		return value;
+	}
+	static ibValue Var(ibValueForm* form, const ibString& name) {
+		ibValue value;
+		EXPECT_TRUE(form->GetProcUnit()->GetPropVal(name, value));
+		return value;
+	}
+};
+
+TEST_F(RememberingForms, ARememberedValueComesBackOnTheNextOpen) {
+	const ibValuePtr<ibValueForm> first = OpenRemembering();
+	EXPECT_EQ(Count(first, wxT("restored")), 0) << "nothing remembered yet: OnRestoreData has nothing to say";
+	first->GetAttribute(wxT("Quantity"))->SetHeldValue(ibValue(ibNumber(7)));
+	first->GetAttribute(wxT("Note"))->SetHeldValue(ibValue(ibString(wxT("typed"))));
+	EXPECT_TRUE(first->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(Count(first, wxT("saved")), 1);
+
+	const ibValuePtr<ibValueForm> second = OpenRemembering();
+	EXPECT_EQ(Held(second, wxT("Quantity")).GetInteger(), 7);
+	EXPECT_EQ(Var(second, wxT("seenAtOpen")).GetInteger(), 7) << "laid on before BeforeOpen";
+	EXPECT_EQ(Held(second, wxT("Note")).GetString(), wxT("")) << "not marked, not remembered";
+	EXPECT_EQ(Count(second, wxT("restored")), 1);
+	EXPECT_EQ(Var(second, wxT("extra")).GetString(), wxT("kept")) << "a key the module put in Data comes back to it";
+}
+
+TEST_F(RememberingForms, TheMainAttributeIsNotRemembered) {
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, nullptr));
+	ASSERT_TRUE(form->InitializeFormModule());
+	ibFormAttributeValue* const attribute = form->AddAttribute(wxT("Head"), g_valueNumberCLSID, ibValue(ibNumber(0)));
+	ASSERT_NE(attribute, nullptr);
+	ibProperty* const remember = attribute->GetProperty(wxT("RememberValue"));
+	ASSERT_NE(remember, nullptr);
+	ASSERT_TRUE(remember->SetDataValue(ibValue(true)));
+	EXPECT_TRUE(attribute->IsRememberValue());
+	form->SetMainAttribute(attribute);
+	EXPECT_FALSE(attribute->IsRememberValue()) << "the record a form shows is not a person's choice";
+	EXPECT_FALSE(remember->GetValue().GetBoolean()) << "made main, the flag goes off rather than staying and being ignored";
+
+	// …and switching it on again is refused, with the attribute's name, by every road (the gate an inspector and an
+	// assistant's form_set write through).
+	ibString refusal;
+	EXPECT_FALSE(ibPropertyGate::SetValue(nullptr, remember, ibVariant(true), &refusal));
+	EXPECT_NE(refusal.Find(wxT("'Head'")), wxNOT_FOUND) << refusal;
+	EXPECT_FALSE(remember->GetValue().GetBoolean());
+}
+
+TEST_F(RememberingForms, AListIsRefusedRememberValueByName) {
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, nullptr));
+	ASSERT_TRUE(form->InitializeFormModule());
+	ibFormAttributeValue* const lines = form->AddAttribute(wxT("Lines"), g_valueTableCLSID, ibValue());
+	ASSERT_NE(lines, nullptr);
+	ibProperty* const remember = lines->GetProperty(wxT("RememberValue"));
+	ASSERT_NE(remember, nullptr);
+	ibString refusal;
+	EXPECT_FALSE(ibPropertyGate::SetValue(lines, remember, ibVariant(true), &refusal)) << "asked as the inspector asks: the holder";
+	EXPECT_NE(refusal.Find(wxT("'Lines'")), wxNOT_FOUND) << refusal;
+	refusal = ibString();
+	EXPECT_FALSE(ibPropertyGate::SetValue(nullptr, remember, ibVariant(true), &refusal)) << "…and as form_set asks: its owner";
+	EXPECT_NE(refusal.Find(wxT("'Lines'")), wxNOT_FOUND) << refusal;
+	EXPECT_FALSE(lines->IsRememberValue());
+	EXPECT_TRUE(ibPropertyGate::SetValue(nullptr, remember, ibVariant(false), &refusal)) << "switching it off is never refused";
+}
+
 TEST_F(ClosingForms, ADocumentIsAskedBeforeItGoesAndNotAsItGoes) {
 	struct AskedDocument : ibMetaDocument {
 		using ibMetaDocument::ibMetaDocument;

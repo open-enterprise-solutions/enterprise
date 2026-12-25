@@ -694,6 +694,12 @@ public:
 	virtual bool OnPropertyChanging(ibProperty* property, const ibVariant& newValue) {
 		return m_attachOwner != nullptr ? m_attachOwner->OnPropertyChanging(property, newValue) : true;
 	}
+	// …AND WHY, when the object can say it: what a refusal of OnPropertyChanging is told back as (ibPropertyGate) — to a
+	// person in the inspector, to an assistant's tool — in place of the bare "the object refused". Empty: no reason
+	// beyond the refusal itself. Asked only after a refusal, and up the attach chain as the veto is.
+	virtual ibString GetPropertyRefusal(ibProperty* property, const ibVariant& newValue) const {
+		return m_attachOwner != nullptr ? m_attachOwner->GetPropertyRefusal(property, newValue) : ibString();
+	}
 	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) {
 		if (m_attachOwner != nullptr) m_attachOwner->OnPropertyChanged(property, oldValue, newValue);
 	}

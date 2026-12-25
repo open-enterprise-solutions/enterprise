@@ -73,4 +73,27 @@ FRMSERVER_API ibFormSettingsResult ibResetFormSettings(const ibValueForm* form);
 // «restore the default» has anything to undo.
 FRMSERVER_API bool ibHasFormSettings(const ibValueForm* form);
 
+/////////////////////////////////////////////////////////////////////////////
+// WHAT A FORM REMEMBERS OF ITS VALUES — a second shelf beside the arrangement, under the same address.
+//
+// An attribute marked RememberValue (the warehouse last picked, the price kind) is written when the form closes and
+// laid back the next time the same person opens it. The form's module sees all of it as one Structure, by attribute
+// name: OnSaveData(Data) before it is written — a key put there is kept, a key taken out is not — and
+// OnRestoreData(Data) after the values are laid on, with every key that was kept, the ones no attribute has included.
+//
+// ⚠ ITS OWN CATEGORY (ibSettingsCategory::FormData), not the arrangement's row: resetting how a window looks must not
+// forget what was typed into it, nor the other way round.
+//
+// 🛑 NOTHING RAISES. A value that cannot be written (a form, an open object) is left out with a line in the journal; a
+// value that cannot be read back any more (its type was removed) is left out the same way, and the rest still comes.
+/////////////////////////////////////////////////////////////////////////////
+
+// RESTORE — called as the form opens for real, right before BeforeOpen: read the row, lay each remembered attribute's
+// value, then OnRestoreData. Nothing for a form opened in the studio or as a demonstration, nor for one with no address.
+FRMSERVER_API void ibRestoreFormData(ibValueForm* form);
+
+// SAVE — called after OnClose: the remembered attributes into a Structure, OnSaveData, and the Structure into the row.
+// An empty Structure removes the row, so a form that stopped remembering leaves nothing behind.
+FRMSERVER_API ibFormSettingsResult ibSaveFormData(ibValueForm* form);
+
 #endif // !__FORM_SETTINGS_H__

@@ -14,6 +14,9 @@
 #include "core/serialize/dataBuilder.h"
 #include "backend/settings/settingsComposer.h"   // ibUserSettingsKey — whose settings, said once
 #include "backend/settings/settingsStorage.h"
+#include "backend/metadataSerialization.h"   // ibSerializeValue / ibDeserializeValue — a remembered value as it travels
+#include "backend/system/value/valueMap.h"   // ibValueStructure — what OnSaveData and OnRestoreData are handed
+#include "backend/compiler/procUnit.h"       // …and whether the module has an OnSaveData at all
 
 #include <array>
 #include <functional>
@@ -55,7 +58,7 @@ ibGuid FormTypeKey(const ibFormType& formType)
 	return ibGuid(bytes);
 }
 
-bool SettingsKey(const ibValueForm* form, ibSettingsKey& key)
+bool SettingsKey(const ibValueForm* form, ibSettingsKey& key, ibSettingsCategory category = ibSettingsCategory::Form)
 {
 	if (form == nullptr)
 		return false;
@@ -63,7 +66,7 @@ bool SettingsKey(const ibValueForm* form, ibSettingsKey& key)
 	// A DECLARED form: it survives a rename, which a name does not, and it is the same address
 	// whichever record it happens to be showing — a person arranges the FORM, not one document.
 	if (const ibValueMetaObjectFormBase* creator = form->GetFormMetaObject()) {
-		key = ibUserSettingsKey(ibSettingsCategory::Form, creator->GetGuid(),
+		key = ibUserSettingsKey(category, creator->GetGuid(),
 			ibNullGuid, &appData->GetUserInfo());
 		return key.IsOk();
 	}
@@ -75,7 +78,7 @@ bool SettingsKey(const ibValueForm* form, ibSettingsKey& key)
 	if (owner == nullptr)
 		return false;   // a form over nothing — there is genuinely no address for it
 
-	key = ibUserSettingsKey(ibSettingsCategory::Form, owner->GetGuid(),
+	key = ibUserSettingsKey(category, owner->GetGuid(),
 		FormTypeKey(form->GetTypeForm()), &appData->GetUserInfo());
 
 	return key.IsOk();
@@ -90,6 +93,11 @@ void EachControl(ibValueFrame* control, const std::function<void(ibValueFrame*)>
 	for (unsigned int idx = 0; idx < control->GetChildCount(); idx++)
 		EachControl(control->GetChild(idx), visit);
 }
+
+// A remembered value's row: one child per key of the Structure, the key as a field and the value as every value
+// travels (ibSerializeValue) in a sub-node of its own.
+const ibChar* const s_fieldName  = ibT("Name");
+const ibChar* const s_fieldValue = ibT("Value");
 
 } // namespace
 
@@ -262,4 +270,137 @@ bool ibHasFormSettings(const ibValueForm* form)
 
 	ibDataNode node;
 	return storage->Restore(key, node);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+//	what a form remembers of its values
+//////////////////////////////////////////////////////////////////////////////
+
+void ibRestoreFormData(ibValueForm* form)
+{
+	ibSettingsStorage* storage = ibApplicationInstance::GetSettingsStorage();
+	ibSettingsKey key;
+	if (storage == nullptr || appData->StudioMode() || !SettingsKey(form, key, ibSettingsCategory::FormData))
+		return;
+
+	ibDataNode root;
+	if (!storage->Restore(key, root))
+		return;   // nothing remembered yet — the ordinary first open
+
+	ibValuePtr<ibValueStructure> data(new ibValueStructure());
+	int stored = 0, read = 0;
+
+	for (const ibDataNode& child : root.Children()) {
+		stored++;
+		const ibString name = child.GetValue<ibString>(s_fieldName);
+		const auto valueNode = child.FindChild(s_fieldValue);
+		if (name.IsEmpty() || !valueNode)
+			continue;
+		// 🛑 ONE VALUE AT A TIME, GUARDED: a value of a type the application no longer has raises, and this runs as
+		// the form opens.
+		try {
+			data->Insert(ibValue(name), ibDeserializeValue(*valueNode, form->GetMetaData()));
+			read++;
+		}
+		catch (const ibCoreException& err) {
+			ibJournalWarning(ibT("ui.form"), ibT("remembered form value '%s' not restored (%s)"),
+				name, err.GetErrorDescription());
+		}
+		catch (...) {
+			ibJournalWarning(ibT("ui.form"), ibT("remembered form value '%s' not restored"), name);
+		}
+	}
+
+	// Each remembered attribute takes its value; a key no remembered attribute has stays in Data for the module.
+	for (unsigned int idx = 0; idx < form->GetAttributeCount(); idx++) {
+		ibFormAttributeValue* attribute = form->GetAttribute(idx);
+		if (attribute == nullptr || !attribute->IsRememberValue())
+			continue;
+		ibValue value;
+		if (data->Property(ibValue(attribute->GetName()), value))
+			attribute->SetHeldValue(value);
+	}
+
+	ibJournalInfo(ibT("ui.form"), ibT("restore form data: object %s, type %s, stored %d, read %d"),
+		key.m_objectKey.str(), key.m_settingKey.str(), stored, read);
+
+	ibValue dataValue(static_cast<ibValue*>(static_cast<ibValueStructure*>(data)));
+	form->CallAsEvent(ibT("onRestoreData"), dataValue);
+}
+
+ibFormSettingsResult ibSaveFormData(ibValueForm* form)
+{
+	ibSettingsStorage* storage = ibApplicationInstance::GetSettingsStorage();
+	if (storage == nullptr || appData->StudioMode())
+		return ibFormSettingsResult::NoStorage;
+
+	ibSettingsKey key;
+	if (!SettingsKey(form, key, ibSettingsCategory::FormData))
+		return ibFormSettingsResult::NoAddress;
+
+	ibValuePtr<ibValueStructure> data(new ibValueStructure());
+	for (unsigned int idx = 0; idx < form->GetAttributeCount(); idx++) {
+		const ibFormAttributeValue* attribute = form->GetAttribute(idx);
+		if (attribute == nullptr || !attribute->IsRememberValue())
+			continue;
+		ibValue value;
+		attribute->GetValue(value);
+		data->Insert(ibValue(attribute->GetName()), value);
+	}
+
+	// A form that remembers nothing and has no OnSaveData has nothing to write and nothing to clear: no trip to the base
+	// on every close of every form.
+	const std::shared_ptr<ibProcUnit> procUnit = form->GetProcUnit();
+	const ibByteCodeConstPtr byteCode = procUnit != nullptr ? procUnit->GetByteCode() : nullptr;
+	const bool hasHandler = byteCode != nullptr && byteCode->FindMethod(ibT("OnSaveData")) >= 0;
+	if (data->GetNProps() == 0 && !hasHandler)
+		return ibFormSettingsResult::Ok;
+
+	ibValue dataValue(static_cast<ibValue*>(static_cast<ibValueStructure*>(data)));
+	form->CallAsEvent(ibT("onSaveData"), dataValue);
+
+	// The module may have handed back a Structure of its own instead of filling the one it was given.
+	ibValueStructure* given = nullptr;
+	if (!dataValue.ConvertToValue(given) || given == nullptr) {
+		ibJournalWarning(ibT("ui.form"), ibT("form data not saved: OnSaveData left Data without a Structure"));
+		return ibFormSettingsResult::Refused;
+	}
+
+	ibDataNode root;
+	int written = 0, skipped = 0;
+	for (long idx = 0; idx < given->GetNProps(); idx++) {
+		const ibString name = given->GetPropName(idx);
+		ibValue value;
+		if (!given->GetPropVal(idx, value))
+			continue;
+		// Tried apart first, so a value that cannot travel leaves no half-written child behind.
+		try {
+			ibDataNode probe;
+			ibSerializeValue(value, probe);
+		}
+		catch (const ibCoreException& err) {
+			skipped++;
+			ibJournalWarning(ibT("ui.form"), ibT("form value '%s' not remembered (%s)"), name, err.GetErrorDescription());
+			continue;
+		}
+		catch (...) {
+			skipped++;
+			ibJournalWarning(ibT("ui.form"), ibT("form value '%s' not remembered"), name);
+			continue;
+		}
+		ibDataNode& child = root.AddChild(0, written);
+		child.SetValue(s_fieldName, name);
+		ibSerializeValue(value, child.Child(s_fieldValue));
+		written++;
+	}
+
+	ibJournalInfo(ibT("ui.form"), ibT("save form data: object %s, type %s, written %d, skipped %d"),
+		key.m_objectKey.str(), key.m_settingKey.str(), written, skipped);
+
+	// Nothing to remember is not a row of nothing: an old row is taken away, so it cannot come back later.
+	if (written == 0) {
+		storage->Remove(key);
+		return ibFormSettingsResult::Ok;
+	}
+	return storage->Save(key, root) ? ibFormSettingsResult::Ok : ibFormSettingsResult::Refused;
 }
