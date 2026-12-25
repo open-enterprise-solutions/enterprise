@@ -21,6 +21,7 @@
 #include <sstream>
 #include <thread>
 #include "core/diagnostics/debugTrace.h"
+#include "core/localization/numberSeparator.h"   // ibThreadDecimalSeparator - a number typed as it is shown
 
 // Atomic counter — Create/Delete can race across the HTTP and worker
 // threads on the web build, and even on desktop if the studio's debug
@@ -110,8 +111,15 @@ bool ibValue::FindValue(const ibString& input, const ibChoiceCondition& conditio
 		else if (m_typeClass == ibValueTypes::TYPE_NUMBER || m_typeClass == ibValueTypes::TYPE_DATE) {
 			// A text that is no number, no date is refused, as a flag's is: its failed read is an EMPTY value, which
 			// went into the field as found — a date typed `99.10.2026` emptied it.
+			// …A NUMBER TYPED AS IT IS SHOWN: with the decimal separator of the language the thread speaks, a comma in
+			// Ukrainian (ibFormatString::Apply), as well as with the point (#955). Only where that separator is not the
+			// point, and only in a text with no point of its own: in English `1,234` is never read as one and a quarter.
+			ibString typed = input;
+			const ibChar separator = m_typeClass == ibValueTypes::TYPE_NUMBER ? ibThreadDecimalSeparator() : ibT('.');
+			if (separator != ibT('.') && typed.find(ibT('.')) == ibString::npos)
+				typed.Replace(ibString(separator), ibString(ibT(".")), false);
 			ibValue& read = out.emplace_back();
-			const bool taken = m_typeClass == ibValueTypes::TYPE_NUMBER ? read.SetNumber(input) : read.SetDate(input);
+			const bool taken = m_typeClass == ibValueTypes::TYPE_NUMBER ? read.SetNumber(typed) : read.SetDate(input);
 			if (!taken && !input.IsEmpty()) {
 				out.pop_back();
 				return false;

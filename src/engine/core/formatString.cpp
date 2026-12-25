@@ -454,8 +454,11 @@ bool ibFormatString::Apply(const ibVariant& value, ibString& result) const
 		// L names the language whose separators stand instead (numberSeparator.h): `1 234,5` in Russian; NDS and NGS
 		// written win over them.
 		const ibString* const language = m_date.m_language && !m_date.m_language->IsEmpty() ? &*m_date.m_language : nullptr;
+		// With neither, the decimal one is the language the thread speaks - as a date's names are, below: `500,00` in a
+		// Ukrainian session (#955). The group's stays the no-break space, a language's or not.
 		if (m_number.m_decimalSeparator) numFmt.decimalSep = *m_number.m_decimalSeparator;
 		else if (language != nullptr)    numFmt.decimalSep = ibDecimalSeparator(*language);
+		else                             numFmt.decimalSep = ibThreadDecimalSeparator();
 		numFmt.groupSep  = m_number.m_groupSeparator ? *m_number.m_groupSeparator
 			: language != nullptr ? ibGroupSeparator(*language) : static_cast<ibChar>(0x00A0);
 		numFmt.groupSize = m_number.m_groupSize.value_or(3);

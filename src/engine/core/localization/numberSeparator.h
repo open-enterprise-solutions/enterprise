@@ -13,5 +13,9 @@
 CORE_API ibChar ibDecimalSeparator(const ibString& language);
 // …and the one between the groups of digits: a no-break space in Russian, a comma in English.
 CORE_API ibChar ibGroupSeparator(const ibString& language);
+// …THE DECIMAL SEPARATOR OF THE LANGUAGE THE THREAD SPEAKS (ibDictionary::ForThisThread: its session's, else the
+// process's), the one its dates are written in: a comma in Ukrainian. A point where it speaks none, and where it speaks one
+// ICU has no data for - asked per cell, it refuses nothing. Kept per thread for the language it last answered.
+CORE_API ibChar ibThreadDecimalSeparator();
 
 #endif // __CORE_NUMBER_SEPARATOR_H__

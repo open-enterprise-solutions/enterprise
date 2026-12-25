@@ -67,3 +67,26 @@ ibChar ibGroupSeparator(const ibString& language)
 {
 	return SeparatorsOf(language).m_group;
 }
+
+ibChar ibThreadDecimalSeparator()
+{
+	const ibDictionary* const set = ibDictionary::ForThisThread();
+	if (set == nullptr)
+		return ibT('.');
+	// A set lives as long as the process (ForLanguage), so its address names its language. Kept in what is trivially
+	// destroyed: a value may be presented from a static destructor.
+	thread_local const ibDictionary* t_set = nullptr;
+	thread_local ibChar t_separator = ibT('.');
+	if (set != t_set) {
+		ibChar separator = ibT('.');
+		try {
+			separator = ibDecimalSeparator(set->GetLanguage());
+		}
+		catch (const ibCoreException&) {
+			// a language of catalogs alone, which ICU does not know: the engine's own point
+		}
+		t_set = set;
+		t_separator = separator;
+	}
+	return t_separator;
+}
