@@ -566,8 +566,17 @@ private:
 		// Said this way it needs no special case anywhere else. It used to be pushed IN FRONT of the
 		// first level's nodes, which put two different levels in one cursor and made a descent into
 		// the root print everything twice.
+		//
+		// ⚠ …AND THERE IS A TOTAL OF SOMETHING ONLY. Under levels — a grouping, or the records themselves — every row
+		// read stands somewhere under the root, so a root with nothing under it is the fold of no rows, and its figures
+		// are the zeros of nothing. Walked, it was one row of zeros with no rows under it, where a reader counts on no rows
+		// at all: `Rows[0]` of an empty unload is an error it catches, not a total of 0 (#990). With no level at all the
+		// root has nothing under it whatever was read, and it stays the row asked for. A plain aggregate
+		// (`SELECT SUM(x) FROM T`, no TOTALS) is not walked here and keeps its one row, as SQL has it.
 		if (m_totalsOverall) {
-			m_visits.push_back(&WalkRoot());
+			const ibSelectorTree::Node& root = WalkRoot();
+			if (m_totalLevels.empty() || !root.m_children.empty() || root.m_hasChildren)
+				m_visits.push_back(&root);
 			m_pos = -1;
 			return;
 		}

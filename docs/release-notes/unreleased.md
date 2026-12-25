@@ -2216,3 +2216,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **Strings are ordered as words in a query read in memory too** — a capital beside its small letter, `-` before `"`: the order of
   the base's `ORDER BY` and of a value table's `Sort`. A query whose `TOTALS` fold its `GROUP BY` listed its rows by the
   characters' numbers, and `MIN`, `MAX` and a comparison of strings in memory read the same order (#989).
+- **`TOTALS … BY OVERALL` over a query that finds nothing gives no rows.** The grand total stood as one row of zeros with
+  nothing under it, in `Select` and `Unload` by groups alike; with rows it stands as before (#990).
