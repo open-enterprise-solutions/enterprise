@@ -102,6 +102,15 @@ public:
 	// form is showing can be re-derived on the other side; the form itself cannot.
 	virtual bool IsTransferable() const override { return false; }
 
+	// ⭐ A CONTROL IS THE SAME ONLY AS ITSELF (#937). The runtime's rule for an object asks its presentation and its
+	// class (ibValue::CompareValueEQ), and a control's presentation is its kind: any two pages were one, and so were
+	// any two tables. A module that chose a branch by the page shown (`Pages.ActivePage() = Controls.First`) always
+	// took the first. One override covers the whole tree, the form included. A finer `==` than the order keeps the
+	// hash bound to the order (GetValueHash) correct: one control orders equal to itself.
+	virtual bool CompareValueEQ(const ibVariant& cParam) const override {
+		return static_cast<const ibVariant*>(this) == cParam.GetRef();
+	}
+
 	void SetControlName(const ibString& controlName) { SetControlNameAsString(controlName); }
 	ibString GetControlName() const {
 		ibString result;

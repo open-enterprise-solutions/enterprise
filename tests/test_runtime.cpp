@@ -4753,6 +4753,73 @@ TEST_F(FormRuntime, AFormScriptWritesThroughDataSource) {
 	EXPECT_EQ(got.GetInteger(), 3);
 }
 
+// TWO CONTROLS ARE THE SAME ONLY WHEN THEY ARE ONE CONTROL (#937). A control has no equality of its own, so `==` asked
+// the runtime's rule for an object - its presentation and its class - and a control's presentation is its kind: any two
+// pages were one, any two tables were one. A module that picks a branch by the page shown always took the first.
+TEST_F(FormRuntime, TwoControlsOfOneKindAreTwo) {
+	auto session = std::make_shared<FramedSession>(wxT("control-identity"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	ReadableForm* form = new ReadableForm();
+	ibValueFrame* pages = form->CreateControl(ibT("Pages"), form);
+	ASSERT_NE(pages, nullptr);
+	ibValueFrame* first = form->CreateControl(ibT("Page"), pages);
+	ibValueFrame* second = form->CreateControl(ibT("Page"), pages);
+	ibValueFrame* table = form->CreateControl(ibT("Table"), form);
+	ibValueFrame* other = form->CreateControl(ibT("Table"), form);
+	ASSERT_TRUE(first != nullptr && second != nullptr && table != nullptr && other != nullptr);
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	const ibValue formValue(static_cast<ibValue*>(form));
+	cc.AddContextVariable(wxT("ThisForm"), formValue);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Function Same(A, B)\n")
+		wxT("  Return A = B;\n")
+		wxT("EndFunction\n")
+		wxT("Function Differ(A, B)\n")
+		wxT("  Return A <> B;\n")
+		wxT("EndFunction\n")
+		wxT("Function OnFirst(Pages, Page, First)\n")
+		wxT("  Pages.SetActivePage(Page);\n")
+		wxT("  Return Pages.ActivePage() = First;\n")
+		wxT("EndFunction\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValue p(static_cast<ibValue*>(pages)), a(static_cast<ibValue*>(first)), b(static_cast<ibValue*>(second));
+	ibValue t(static_cast<ibValue*>(table)), u(static_cast<ibValue*>(other));
+	const auto ask = [&](const wxChar* name, ibValue& x, ibValue& y) {
+		ibValue ret;
+		EXPECT_TRUE(pu.CallAsFunc(name, ret, x, y));
+		return ret.GetBoolean();
+	};
+	EXPECT_FALSE(ask(wxT("Same"), a, b));
+	EXPECT_TRUE(ask(wxT("Differ"), a, b));
+	EXPECT_FALSE(ask(wxT("Same"), t, u));
+	EXPECT_TRUE(ask(wxT("Same"), a, a));
+	EXPECT_FALSE(ask(wxT("Differ"), t, t));
+
+	// The branch a module takes by the page shown.
+	ibValue ret;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("OnFirst"), ret, p, b, a));
+	EXPECT_FALSE(ret.GetBoolean());
+	ASSERT_TRUE(pu.CallAsFunc(wxT("OnFirst"), ret, p, a, a));
+	EXPECT_TRUE(ret.GetBoolean());
+}
+
 // Reading `Opened` is the engine's own step that runs a form's event, as Show runs beforeOpen.
 class EventRunner : public ibValue {
 public:
