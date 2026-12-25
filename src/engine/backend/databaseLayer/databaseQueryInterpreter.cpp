@@ -430,25 +430,15 @@ int CompareBytes(const void* a, size_t aLen, const void* b, size_t bLen)
 	return aLen < bLen ? -1 : aLen > bLen ? 1 : 0;
 }
 
-// Two texts in ibString::Cmp's order — the words' order, Unicode's (core/localization/collation.cpp), the one a base's
-// ORDER BY has (a string column is COLLATE UNICODE / "und-x-icu") and a value table's Sort has. The characters equal
-// are equal, read where they lie with no text made; past the first character that differs the two are made texts and
-// compared as words. It compared the characters' numbers, so a capital came before every small letter and `"` before
-// `-`, and a read in memory — a query's TOTALS over its GROUP BY among them — ordered its rows otherwise than the same
-// query read by the base (#989). A unit is READ (Rd), not pointed at: the cells of a row lie one after another, so a
-// text's units start wherever the cell before ended, an odd byte as often as not (UBSan, 2026-11-19: "load of
-// misaligned address … for type 'const char16_t'").
-int CompareUnits(const ibMemoryCell& a, const ibMemoryCell& b)
+// Two texts in ibString::Cmp's order, the words' — the one a base's ORDER BY has (a string column is COLLATE UNICODE /
+// "und-x-icu") and a value table's Sort has. By the characters' numbers a capital came before every small letter, and a
+// read in memory — a query's TOTALS over its GROUP BY among them — listed its rows otherwise than the base lists them
+// (#989). The same characters are the same text, told where they lie; two texts are made only to be put in order.
+int CompareTexts(const ibMemoryCell& a, const ibMemoryCell& b)
 {
-	const unsigned char* const x = static_cast<const unsigned char*>(a.GetData());
-	const unsigned char* const y = static_cast<const unsigned char*>(b.GetData());
-	const size_t xn = a.GetDataLen() / sizeof(ibChar), yn = b.GetDataLen() / sizeof(ibChar);
-	for (size_t i = 0, n = std::min(xn, yn); i < n; ++i) {
-		const std::uint32_t at = static_cast<std::uint32_t>(i * sizeof(ibChar));
-		if (Rd<ibChar>(x, at) != Rd<ibChar>(y, at))
-			return a.AsString().Cmp(b.AsString());
-	}
-	return xn < yn ? -1 : xn > yn ? 1 : 0;
+	if (CompareBytes(a.GetData(), a.GetDataLen(), b.GetData(), b.GetDataLen()) == 0)
+		return 0;
+	return a.AsString().Cmp(b.AsString());
 }
 
 // Which stretch of the order a kind occupies — the runtime's (ibVariant::CompareValueLS, KindRank), bytes last.
@@ -496,7 +486,7 @@ int Order(const ibMemoryCell& a, const ibMemoryCell& b)
 		return p < q ? -1 : p > q ? 1 : 0;
 	}
 	case ibCellKind::String:
-		return CompareUnits(a, b);
+		return CompareTexts(a, b);
 	case ibCellKind::Blob:
 		return CompareBytes(a.GetData(), a.GetDataLen(), b.GetData(), b.GetDataLen());
 	}
