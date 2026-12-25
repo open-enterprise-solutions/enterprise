@@ -31,13 +31,13 @@ ibInterfaceCommandType TypeOf(ibInterfaceCommandSection area)
 		? ibInterfaceCommandType_Create : ibInterfaceCommandType_Default;
 }
 
-// A subsection's items, and its subsections' after them — once per subsection (the panel's NextChildConstruct).
+// A subsection's items, and its subsections' after them — once per subsection (the panel's NextChildConstruct). A level
+// that holds nothing of its own still leads to the levels under it: a subsection that only groups others is a common
+// way to lay out a section, and what it groups is reachable from no other place on the page.
 void AppendNested(const ibValueMetaObjectSection* parent, std::vector<ibValueMetaObject*>& items)
 {
 	for (const ibValueMetaObjectSection* child : parent->GetInterfaceArrayObject()) {
 		const std::vector<ibValueMetaObject*> subArray = child->GetInterfaceItemArrayObject();
-		if (subArray.empty())
-			continue;
 		items.insert(items.end(), subArray.begin(), subArray.end());
 		AppendNested(child, items);
 	}
@@ -76,14 +76,16 @@ std::vector<ibSectionBlock> PageOf(const ibValueMetaObjectSection* section)
 		page.push_back(block);
 	}
 
-	// Each subsection — each command ONCE (a catalog answers both the Default and the Create area).
+	// Each subsection — each command ONCE (a catalog answers both the Default and the Create area). Its block is there
+	// when it or a subsection under it holds something: the question is asked of what the block shows, not of the
+	// subsection's own items.
 	for (const ibValueMetaObjectSection* child : section->GetInterfaceArrayObject()) {
 		ibSectionBlock block;
 		block.items = child->GetInterfaceItemArrayObject();
+		AppendNested(child, block.items);
 		if (block.items.empty())
 			continue;
 		block.title = child->GetSynonym();
-		AppendNested(child, block.items);
 		page.push_back(block);
 	}
 

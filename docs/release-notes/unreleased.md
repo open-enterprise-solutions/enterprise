@@ -1071,6 +1071,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A subsection that only groups others is a block of its section's page.** The page asked whether a subsection
+  held anything before it had gathered the items of the subsections under it, and left out a subsection with no items
+  of its own together with everything under it: those items were on no page and opened only from All functions. A
+  level with no items under one that has some was skipped the same way, with the levels under it. A subsection's block
+  now holds its own items and those of every level under it, and is left out only when all of them are empty. The
+  link opens what the page now offers, in the browser and in the desktop client alike.
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

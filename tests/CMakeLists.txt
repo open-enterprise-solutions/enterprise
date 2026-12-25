@@ -271,6 +271,7 @@ add_executable(oes_tests
     test_metadataMove.cpp
     test_metadataRename.cpp
     test_sectionInterfaceItems.cpp
+    test_sectionPage.cpp
     test_debugServer.cpp
     test_debugClient.cpp
     test_sharedModuleCheck.cpp
