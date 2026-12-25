@@ -17,6 +17,7 @@
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"
+#include "frmserver/visualView/ctrl/formAddedColumn.h"             // a column the form adds to a section's rows (#785)
 #include "frmserver/visualView/ctrl/gridBox.h"                      // g_controlGridBoxCLSID
 #include "frmserver/visualView/ctrl/tableBox.h"                     // g_controlTableBoxCLSID
 #include "frmserver/visualView/ctrl/field.h"                        // g_controlFieldCLSID
@@ -113,9 +114,19 @@ ibDataNode& AppendRow(ibDataNode& parent, const ibFormId& id, const ibString& la
 // is finite / non-cyclic, so its columns are built inline in this same pass (a reference column INSIDE
 // it still expands lazily). `metaData` resolves reference targets; `suffix` disambiguates composite-
 // reference branches by target name.
+// The row's own menu item that adds a column to what it is — a value table's attribute, an object's tabular section.
+void AppendAddColumn(ibDataNode& row)
+{
+	ibDataNode& item = row.Child(ibProtocol::ibView::ibFormDesigner::Menu).AddChild(0, 0);
+	item.SetValue(ibProtocol::ibView::ibFormDesigner::Name, ibString(ibProtocol::ibView::ibFormDesigner::Column));
+	item.SetValue(ibProtocol::ibView::ibFormDesigner::Title, ibString(_("Add column")));
+}
+
+// `sectionsGrow`: the source is an object a form attribute holds — its tabular sections take columns the form adds to
+// their rows (#785), so their rows offer Add column.
 void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefix,
 	const ibSourceExplorer& explorer, const ibMetaData* metaData, const ibString& suffix = ibEmptyString,
-	bool parentIsList = false)
+	bool parentIsList = false, bool sectionsGrow = false)
 {
 	for (unsigned int i = 0; i < explorer.GetHelperCount(); ++i) {
 		const ibSourceExplorer* col = explorer.GetHelper(i);
@@ -138,6 +149,8 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 		// …and a FIELD under it (a column's total) is no column of its rows: it drops as a scalar control.
 		ibDataNode& child = AppendRow(parent, ibFormId(), label, childPath, refTypes, col->IsTableSection(), dropControl,
 			parentIsList && !col->IsField());
+		if (sectionsGrow && col->IsTableSection())
+			AppendAddColumn(child);
 		if (refTypes.empty() && col->GetHelperCount() > 0) {
 			// table section / nested composite: finite, non-cyclic -> build its columns inline now. A
 			// section's columns are list-like (not standalone-bindable) -> parentIsList = true for them.
@@ -179,11 +192,8 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 			row.SetValue(ibProtocol::ibView::ibFormDesigner::HasComposition, true);   // [+]; built lazily on expand
 		// A value table or a value tree grows COLUMNS on the attribute side (the desktop's "Add column", theirs only): what
 		// the row adds in itself, as a class's Menu says it.
-		if (ibIsColumnsEditable(*entry->GetBindValue())) {
-			ibDataNode& item = row.Child(ibProtocol::ibView::ibFormDesigner::Menu).AddChild(0, 0);
-			item.SetValue(ibProtocol::ibView::ibFormDesigner::Name, ibString(ibProtocol::ibView::ibFormDesigner::Column));
-			item.SetValue(ibProtocol::ibView::ibFormDesigner::Title, ibString(_("Add column")));
-		}
+		if (ibIsColumnsEditable(*entry->GetBindValue()))
+			AppendAddColumn(row);
 	}
 }
 
@@ -191,8 +201,13 @@ ibPropertyObject* ibFormDesignView::FindColumnById(ibFormAttributeValue* entry, 
 {
 	// The model the attribute holds, its column of that id — a value table's or tree's column IS the property object (the
 	// desktop's SelectColumnInInspector).
+	if (entry == nullptr)
+		return nullptr;
+	// …or one the attribute adds to a section of the object it holds (#785) — its own, kept with it.
+	if (ibFormAddedColumn* const added = entry->FindAddedColumn(id))
+		return added;
 	ibValueModel* model = nullptr;
-	if (entry == nullptr || !entry->GetBindValue()->ConvertToValue(model))
+	if (!entry->GetBindValue()->ConvertToValue(model))
 		return nullptr;
 	ibValueModel::ibValueModelColumnCollection* const cols = model->GetColumnCollection();
 	ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const ci =
@@ -200,6 +215,7 @@ ibPropertyObject* ibFormDesignView::FindColumnById(ibFormAttributeValue* entry, 
 	ibPropertyObject* column = nullptr;
 	return ci != nullptr && ci->ConvertToValue(column) ? column : nullptr;
 }
+
 
 void ibFormDesignView::ReadPath(const ibDataNode& node, ibSourceDescription& desc)
 {
@@ -266,7 +282,7 @@ bool ibFormDesignView::FetchComposition(const ibDataNode& request, ibDataNode& r
 		// A LIST root's children are COLUMNS (not standalone sources) -> mark them under-list.
 		if (const ibSourceDataObject* src = entry->GetSourceValue())
 			if (const ibSourceExplorer* explorer = src->GetSourceExplorer())
-				AppendComposition(rows, path, *explorer, metaData, ibEmptyString, src->IsTableSource());
+				AppendComposition(rows, path, *explorer, metaData, ibEmptyString, src->IsTableSource(), !src->IsTableSource());
 	}
 	return true;
 }
@@ -284,9 +300,11 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 	if (id.IsOk() && entry == nullptr)
 		return false;
 
-	// A value table's column of it — the row under the attribute (the desktop's SelectColumnInInspector).
+	// A value table's column of it — the row under the attribute (the desktop's SelectColumnInInspector); or one the
+	// attribute adds to a section of its object, the row under that section (#785).
 	const ibMetaId columnId = request.GetValue<std::int32_t>(ibProtocol::ibView::ibFormDesigner::Column);
 	ibPropertyObject* const column = columnId != 0 ? FindColumnById(entry, columnId) : nullptr;
+	const bool isAdded = column != nullptr && entry->FindAddedColumn(columnId) != nullptr;
 	if (columnId != 0 && column == nullptr)
 		return false;
 
@@ -312,6 +330,13 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 		// The controls bound to it now render broken / empty — drawn again with the form.
 		if (entry == nullptr)
 			return false;
+		// A column the attribute adds to a section goes from the attribute, its cells from the rows; the attribute stays.
+		if (isAdded) {
+			if (!entry->RemoveAddedColumn(columnId))
+				return false;
+			shownColumn = 0;
+			break;
+		}
 		m_valueForm->DetachAttribute(entry);
 		shown = nullptr;
 		break;
@@ -324,8 +349,21 @@ bool ibFormDesignView::FetchAttribute(const ibDataNode& request, ibDataNode& res
 		// The desktop's OnAddColumn: a column of the value table or tree the attribute holds — its columns live in the
 		// value and are saved with the attribute; named uniquely among them (Column, Column1, …), String — a column
 		// added by hand is typed in, the type changed in the inspector after; the new one shown.
+		if (entry == nullptr)
+			return false;
+		// A row under the attribute — a tabular section of the object it holds: a column the form adds to its rows,
+		// named uniquely among the section's columns, a String (#785).
+		ibSourceDescription at;
+		ReadPath(request, at);
+		if (at.GetHopCount() == 2) {
+			ibFormAddedColumn* const made = entry->AddColumnToSection(ibAppMetaId(at.GetLeaf()));
+			if (made == nullptr)
+				return false;
+			shownColumn = static_cast<ibMetaId>(made->GetColumnId());
+			break;
+		}
 		ibValueModel* model = nullptr;
-		if (entry == nullptr || !entry->GetBindValue()->ConvertToValue(model))
+		if (!entry->GetBindValue()->ConvertToValue(model))
 			return false;
 		ibValueModel::ibValueModelColumnCollection* const cols = model->GetColumnCollection();
 		if (cols == nullptr)

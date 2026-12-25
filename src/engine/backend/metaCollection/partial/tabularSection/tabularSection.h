@@ -128,15 +128,18 @@ public:
 		ibValueTabularSectionDataObjectColumnCollection(ibValueTabularSectionDataObjectBase* ownerTable);
 		virtual ~ibValueTabularSectionDataObjectColumnCollection();
 
+		// The section's attributes, then the columns added to its rows from outside (SetAddedColumns), in that order.
 		virtual ibValueModelColumnInfo* GetColumnInfo(unsigned int idx) const {
-			if (idx >= m_listColumnInfo.size())   // `size() < idx` let idx == size() through onto end()
-				return nullptr;
-			auto it = m_listColumnInfo.begin();
-			std::advance(it, idx);
-			return it->second;
+			if (idx < m_listColumnInfo.size()) {
+				auto it = m_listColumnInfo.begin();
+				std::advance(it, idx);
+				return it->second;
+			}
+			idx -= static_cast<unsigned int>(m_listColumnInfo.size());
+			return idx < m_listAddedColumn.size() ? static_cast<ibValueModelColumnInfo*>(m_listAddedColumn[idx]) : nullptr;
 		}
 
-		virtual unsigned int GetColumnCount() const { return m_listColumnInfo.size(); }
+		virtual unsigned int GetColumnCount() const { return static_cast<unsigned int>(m_listColumnInfo.size() + m_listAddedColumn.size()); }
 
 		//array support 
 		virtual bool SetAt(const ibValue& varKeyValue, const ibValue& varValue);
@@ -148,12 +151,23 @@ public:
 			return found != m_listColumnInfo.end() ? found->second->m_metaAttribute : nullptr;
 		}
 
+		// …and the column added to the rows of that id — none for an attribute's.
+		const ibValueModelColumnInfo* GetAddedById(const ibModelId& id) const {
+			for (const auto& column : m_listAddedColumn)
+				if (column->GetColumnId() == id)
+					return column;
+			return nullptr;
+		}
+
 		friend class ibValueTabularSectionDataObjectBase;
 
 	protected:
 
 		ibValueTabularSectionDataObjectBase* m_ownerTable;
 		std::map<ibModelId, ibValuePtr<ibValueTabularSectionColumnInfo>> m_listColumnInfo;
+		// Whoever added them owns them (a form's attribute declares them); the section reads them, held so that a row
+		// outliving the form still reads its cell's column.
+		std::vector<ibValuePtr<ibValueModelColumnInfo>> m_listAddedColumn;
 	};
 
 	class ibValueTabularSectionDataObjectReturnLine : public ibValueModelReturnLine {
@@ -180,6 +194,17 @@ public:
 
 	const ibValueMetaObjectTableData* GetMetaObject() const { return m_metaTable; }
 	ibAppMetaId GetMetaId() const { return m_metaTable != nullptr ? m_metaTable->GetAppMetaId() : ibAppMetaId(); }
+
+	// ⭐ COLUMNS ADDED TO THE ROWS FROM OUTSIDE — by a form that shows the section (#785): values each row holds while
+	// the section is open, computed by whoever added them, never stored with the object. They stand after the
+	// section's attributes in its column collection and its explorer, a row reads and writes them by name, and
+	// LoadData / SaveData do not know them: a re-read drops them, a write keeps nothing of them, and writing one
+	// does not modify the object. Each id must be none of the attributes' (ibSyntheticKind::Added). Given again
+	// whole: a column no longer given goes, its cells with it.
+	void SetAddedColumns(const std::vector<ibValuePtr<ibValueModelColumnCollection::ibValueModelColumnInfo>>& columns);
+	const ibValueModelColumnCollection::ibValueModelColumnInfo* GetAddedColumn(const ibModelId& id) const {
+		return m_recordColumnCollection != nullptr ? m_recordColumnCollection->GetAddedById(id) : nullptr;
+	}
 
 #pragma region _source_data_
 

@@ -282,7 +282,9 @@ public:
 	public:
 		// A MODEL'S COLUMN IS A COLUMN OF A SOURCE (ibBackendSourceColumn), as the model is a source: the explorer lists
 		// it as it stands, and the dot returns it as the leaf. ibValue stays the FIRST base (ibValueDynamicMembers).
-		class ibValueModelColumnInfo : public ibValueDynamicMembers, public ibBackendSourceColumn {
+		// EXPORTED BY ITSELF: a class nested in a BACKEND_API class is not exported with it on MSVC, and a form's added
+		// column (frmserver, ibFormAddedColumn) derives from this one.
+		class BACKEND_API ibValueModelColumnInfo : public ibValueDynamicMembers, public ibBackendSourceColumn {
 	public:
 
 			virtual ibModelId GetColumnId() const = 0;

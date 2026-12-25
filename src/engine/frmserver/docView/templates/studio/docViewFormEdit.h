@@ -87,7 +87,8 @@ private:
 	// A property or an event of an attribute, of a form command, given the value the request carries (Name, Value) —
 	// its owner asked and told, as the inspector's door asks and tells it.
 	static bool SetProperty(ibPropertyObject* object, const ibDataNode& request);
-	// The column of that id of the value table an attribute holds — the property object its row shows; none: null.
+	// The column of that id of the value table an attribute holds, or of one it adds to a section of its object (#785) —
+	// the property object its row shows; none: null.
 	static ibPropertyObject* FindColumnById(class ibFormAttributeValue* entry, ibMetaId id);
 
 	// THE TREES BESIDE THE FORM — the desktop's (visualEditorAttributeTree.cpp, visualEditorCommandTree.cpp): the form's
