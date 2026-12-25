@@ -100,7 +100,7 @@ struct ibAcctArgs
 	int m_begin        = -1;   // the moment (Balance) or the start of the interval
 	int m_end          = -1;
 	int m_periodicity  = -1;
-	int m_fillMethod   = -1;   // BalanceAndTurnovers — what to do with a period nothing moved in
+	int m_fillMethod   = -1;   // BalanceAndTurnovers — whether the interval's boundaries are rows
 	int m_accountDr    = -1;   // a CONDITION over the account; in a one-sided register simply THE account
 	int m_accountCr    = -1;
 	int m_kindsDr      = -1;   // the requested breakdown: one kind or an ARRAY of them, in the caller's order
@@ -137,8 +137,8 @@ struct ibAcctArgs
 		    || shape == ibAcctShape::BalanceAndTurnovers)
 			a.m_periodicity = slot++;
 
-		// …and what to do with a period NOTHING moved in — a question only the symbiosis can ask,
-		// because only it reports a balance per period that a movement never touched.
+		// …and whether the interval's BOUNDARIES are rows — a question only the symbiosis can ask,
+		// because only it reports a balance where no movement stands.
 		if (shape == ibAcctShape::BalanceAndTurnovers)
 			a.m_fillMethod = slot++;
 
@@ -216,6 +216,7 @@ struct ibAcctCallArgs
 	// credit pass the credit ones. So that half is built per pass, where the side is known.
 	ibValue              m_condition;
 	ibRegFold            m_fold;
+	ibTurnoverFillMethod m_fill = eTurnoverMovements;   // BalanceAndTurnovers — the interval's boundaries as rows
 };
 
 // The requested breakdown as a list: one kind, an ARRAY of them in the caller's order, or nothing at
@@ -504,6 +505,7 @@ public:
 	                                          const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                          const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
 	                                          const ibQueryPredicatePtr& filter, const ibRegFold& fold,
+	                                          ibTurnoverFillMethod fill = eTurnoverMovements,
 	                                          const ibValue& condition = ibValue(),
 	                                          const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 	// A figure of a finished reading as the row's account keeps it: EMPTY where the account keeps no such
@@ -1309,10 +1311,11 @@ public:
 	                                  const ibQueryPredicatePtr& accountDr = nullptr, const ibQueryPredicatePtr& accountCr = nullptr,
 	                                  const std::vector<ibValue>& kindsDr = {}, const std::vector<ibValue>& kindsCr = {},
 	                                  const ibQueryPredicatePtr& filter = nullptr, const ibRegFold& fold = ibRegFold(),
+	                                  ibTurnoverFillMethod fill = eTurnoverMovements,
 	                                  const ibValue& condition = ibValue(), const ibQueryReadColumns& read = ibQueryReadColumns())
 		: ibAcctTotalsQueryable(reg, ibAcctShape::BalanceAndTurnovers, kindsDr, kindsCr, condition, read),
 		  m_begin(begin), m_end(end), m_accountDr(accountDr), m_accountCr(accountCr),
-		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)), m_fold(fold) {}
+		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)), m_fold(fold), m_fill(fill) {}
 
 	virtual ibRegFold Fold() const override { return m_fold; }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
@@ -1327,6 +1330,7 @@ private:
 	ibQueryPredicatePtr m_accountDr, m_accountCr;   // conditions, consumed here
 	ibQueryPredicatePtr m_filter;
 	ibRegFold           m_fold;
+	ibTurnoverFillMethod m_fill;   // the interval's boundaries as rows, read by document
 };
 
 // RecordsWithAccountDimensions — the movement LINES themselves, with the dimension slots widened

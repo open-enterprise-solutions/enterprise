@@ -7,6 +7,11 @@
 // by the account alone, it is one row, 60 on the debit. The rows were cut by the counterparty whether the query named it
 // or not, and a trial balance showed both sides.
 //
+// ⭐ BY DOCUMENT, THE INTERVAL'S BOUNDARIES ARE ROWS WHERE THEY ARE ASKED FOR (#985). `BalanceAndTurnovers(&From, &To,
+// Recorder, MovementsAndBoundaries)` opens with a row at `&From` holding the balance carried in and closes with one at
+// `&To` holding the balance carried out, neither with a document or a turnover. The fill method was not read, and a
+// report by document had no row to open or to close with.
+//
 // ⭐ THE CORRESPONDENCE TABLE IS CUT AS IT IS ASKED (#988). Over a register whose line names both accounts,
 // `DrCrTurnovers(, , Recorder)` is one row per document and pair, with the document and its date; `Record` one per line,
 // with its number; `Month` one per month. The periodicity was read and dropped: the table published neither `Recorder`
@@ -345,6 +350,63 @@ TEST_F(AccountingReadings, AnExpandedBalanceIsMadeAtTheLevelItIsAskedAt)
 		wxT("FROM AccountingRegister.Ledger.Turnovers() AS L"));
 	ASSERT_EQ(turnovers.size(), 1u);
 	ExpectSides(turnovers.front().second, 100, 40, "the turnovers");
+}
+
+TEST_F(AccountingReadings, BalanceAndTurnovers_ByRecorderWithBoundaries_OpensAndClosesTheInterval)
+{
+	if (!ready) return;
+	// 10 March, before the interval: shipped 100. 11 March: 40 received from another. 12 March: that one is paid 70.
+	// 13 March, after the interval: 10 more shipped.
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("We owe"), 70));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 10));
+
+	const ibDateTime from(2026, 3, 11, 0, 0, 0), to(2026, 3, 12, 23, 59, 59);
+	const std::map<ibString, ibValue> interval = { { wxT("From"), ibValue(from) }, { wxT("To"), ibValue(to) } };
+	const std::vector<ibString> outputs = { wxT("At"), wxT("Doc"), wxT("OpenDr"), wxT("TurnDr"), wxT("TurnCr"), wxT("CloseDr") };
+	const auto ask = [&](const ibString& fill) {
+		return Rows(wxT("SELECT L.Period AS At, L.Recorder AS Doc, L.AmountOpeningBalanceDr AS OpenDr, L.AmountTurnoverDr AS TurnDr, ")
+			wxT("L.AmountTurnoverCr AS TurnCr, L.AmountClosingBalanceDr AS CloseDr ")
+			wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, &To, Recorder") + fill + wxT(") AS L ORDER BY L.Period"),
+			outputs, interval);
+	};
+	const auto expectRow = [](const std::map<ibString, ibValue>& row, bool document, int openDr, int turnDr, int turnCr, int closeDr,
+		const std::string& where) {
+		EXPECT_EQ(!row.at(wxT("Doc")).IsEmpty(), document) << where;
+		EXPECT_EQ(0, row.at(wxT("OpenDr")).GetNumber().Compare(ibNumber(openDr))) << where << ": opens " << row.at(wxT("OpenDr")).GetNumber().ToString();
+		EXPECT_EQ(0, row.at(wxT("TurnDr")).GetNumber().Compare(ibNumber(turnDr))) << where << ": debit " << row.at(wxT("TurnDr")).GetNumber().ToString();
+		EXPECT_EQ(0, row.at(wxT("TurnCr")).GetNumber().Compare(ibNumber(turnCr))) << where << ": credit " << row.at(wxT("TurnCr")).GetNumber().ToString();
+		EXPECT_EQ(0, row.at(wxT("CloseDr")).GetNumber().Compare(ibNumber(closeDr))) << where << ": closes " << row.at(wxT("CloseDr")).GetNumber().ToString();
+	};
+
+	// The movements alone, named or left out: a row a document.
+	for (const ibString& fill : { ibString(), ibString(wxT(", Movements")) }) {
+		const std::vector<std::map<ibString, ibValue>> rows = ask(fill);
+		ASSERT_EQ(rows.size(), 2u) << fill.ToStdString();
+		expectRow(rows[0], true, 100, 0, 40, 60, "the receipt");
+		expectRow(rows[1], true, 60, 70, 0, 130, "the payment");
+	}
+
+	// With the boundaries: the interval opens with what was carried in and closes with what is carried out.
+	const std::vector<std::map<ibString, ibValue>> rows = ask(wxT(", MovementsAndBoundaries"));
+	ASSERT_EQ(rows.size(), 4u);
+	expectRow(rows[0], false, 100, 0, 0, 100, "the beginning");
+	EXPECT_TRUE(rows[0].at(wxT("At")).GetDate() == from);
+	expectRow(rows[1], true, 100, 0, 40, 60, "the receipt");
+	expectRow(rows[2], true, 60, 70, 0, 130, "the payment");
+	expectRow(rows[3], false, 130, 0, 0, 130, "the end");
+	EXPECT_TRUE(rows[3].at(wxT("At")).GetDate() == to);
+
+	// By month the word changes nothing: one row, March.
+	for (const ibString& fill : { ibString(wxT(", Movements")), ibString(wxT(", MovementsAndBoundaries")) }) {
+		const std::vector<std::map<ibString, ibValue>> months = Rows(
+			wxT("SELECT L.Period AS At, L.AmountClosingBalanceDr AS CloseDr ")
+			wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, &To, Month") + fill + wxT(") AS L"),
+			{ wxT("At"), wxT("CloseDr") }, interval);
+		ASSERT_EQ(months.size(), 1u) << fill.ToStdString();
+		EXPECT_EQ(0, months.front().at(wxT("CloseDr")).GetNumber().Compare(ibNumber(130))) << fill.ToStdString();
+	}
 }
 
 TEST_F(AccountingCorrespondence, DrCrTurnovers_ByRecorderRecordAndMonth_CutAsAsked)

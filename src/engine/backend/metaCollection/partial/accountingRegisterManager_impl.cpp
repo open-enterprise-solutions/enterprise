@@ -100,7 +100,7 @@ ibValue ibValueManagerDataObjectAccountingRegister::BalanceAndTurnovers(ibValue*
 	return ReadThrough<ibAcctBalanceAndTurnoverQueryable>(m_metaObject, ibAcctShape::BalanceAndTurnovers, call.m_fold,
 		call.m_kindsDr, call.m_kindsCr,
 		call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-		call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition);
+		call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_fill, call.m_condition);
 }
 
 

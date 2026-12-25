@@ -67,6 +67,10 @@ posting check and a script all ask the same reading.
   (date + document), so a balance before and after a document differ by that document.
 - **A period with a balance and no movement is still a row** in a periodised `BalanceAndTurnovers`: the
   calendar of the interval is generated, not read from the movements.
+- **Read by document, an accounting `BalanceAndTurnovers` can open and close with the interval's boundaries.** With
+  `Recorder` or `Record` and the fill method `MovementsAndBoundaries`, every key has a row at the beginning of the
+  interval (no document; what it enters with) and at its end (what it leaves with), turnovers nothing. Left out, the
+  fill method is `Movements`: a row a document, and a key nothing moved on at the beginning.
 
 ## Where it stops
 
