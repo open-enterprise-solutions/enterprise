@@ -29,6 +29,9 @@
 #include "backend/metaCollection/partial/reference/reference.h"     // …and the reference it answers with
 
 #include "backend/system/systemManager.h"
+#include "backend/system/value/valueMap.h"   // ibValueStructure — what Select narrows by
+
+#include "selector/objectSelector.h"           // …and the selection it answers with
 
 #include <algorithm>
 
@@ -150,6 +153,36 @@ ibValue ibValueManagerDataObjectPredefined::FindByAttribute(const ibValue& name,
 		within.emplace_back(ownerAttribute, owner);
 	}
 	return ibFindRefByAttribute(meta, attribute, value, true, within);
+}
+
+// `Select(Parent, Owner, Filter)` — every argument given narrows the selection (#698: they were taken and dropped, and
+// every item came back; #992: the chart of accounts took none of them, and its `Select(Parent)` gave the whole chart).
+// The parent and the owner are two more fields of the filter. Undefined, or one left out (`Select(, Owner)`), narrows
+// nothing; an empty reference is a value like any other — the items at the top, the items of no owner.
+ibValue ibValueManagerDataObjectPredefined::Select(const ibValue& parent, const ibValue& owner, const ibValue& filter) const
+{
+	const ibValueMetaObjectRecordDataHierarchyMutableRef* meta = GetMetaObject();
+	const ibValuePtr<ibValueStructure> fields(new ibValueStructure());
+	ibValueStructure* given = nullptr;
+	if (filter.ConvertToValue(given) && given != nullptr) {
+		for (long key = 0; key < given->GetNProps(); ++key) {
+			ibValue value;
+			given->GetPropVal(key, value);
+			fields->Insert(given->GetPropName(key), value);
+		}
+	}
+	if (parent.GetType() != ibValueTypes::TYPE_EMPTY) {
+		if (!meta->HasParentLink())
+			ibBackendRuntimeException::Error(_("Select: '%s' has no hierarchy - there is no parent to select by"), meta->GetName());
+		fields->Insert(meta->GetDataParent()->GetName(), parent);
+	}
+	if (owner.GetType() != ibValueTypes::TYPE_EMPTY) {
+		const ibValueMetaObjectAttributePredefined* ownerAttribute = meta->GetDataOwner();
+		if (ownerAttribute == nullptr || ownerAttribute->GetClsidCount() == 0)
+			ibBackendRuntimeException::Error(_("Select: '%s' has no list owner - there is no owner to select by"), meta->GetName());
+		fields->Insert(ownerAttribute->GetName(), owner);
+	}
+	return ibValue(new ibValueSelectorRecordDataObject(meta, ibValue(fields)));
 }
 
 bool ibValueRecordManagerObject::ExistData()

@@ -2209,3 +2209,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   object for the property *Type* and left the attribute with no type at all, without a word.
 - **A value tree's rows are found at any depth**: `Tree.Rows.FindRows(New Structure("Item", Item), True)` returns every match below, a
   row before the rows under it. Without the second argument the search stays in its level (#976).
+- **A chart of accounts' `Select(Parent, Filter)` gives the accounts directly under the parent** — and the accounts with the
+  fields of the filter, as a catalog's `Select` does; the same for a chart of characteristic types. The manager took no
+  argument, and every account of the chart came back (#992).

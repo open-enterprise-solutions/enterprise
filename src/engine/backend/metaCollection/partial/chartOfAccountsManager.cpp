@@ -37,7 +37,7 @@ void ibValueManagerDataObjectChartOfAccounts::FillManagerMethods(ibMemberTable& 
 {
 	helper.AppendFunc(ibT("CreateAccount"), 1, ibT("CreateAccount(id? : guid)"));
 	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(id? : guid)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 2, ibT("Select(parent? : any, filter? : structure)"));   // no owner: the items have none
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
 	helper.AppendFunc(ibT("FindByAttribute"), 3, ibT("FindByAttribute(name : string, value : any, parent? : reference)"));
@@ -49,15 +49,15 @@ void ibValueManagerDataObjectChartOfAccounts::FillManagerMethods(ibMemberTable& 
 	helper.AppendFunc(ibT("GetRef"), 1, ibT("GetRef(id : guid)"));
 }
 
-#include "selector/objectSelector.h"
-
 bool ibValueManagerDataObjectChartOfAccounts::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueManagerDataObjectChartOfAccounts::FillManagerMethods))
 	{
 	case eCreateAccount: pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_ITEM, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true); return true;
 	case eCreateFolder: pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true); return true;
-	case eSelect: pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject); return true;
+	case eSelect:
+		pvarRetValue = Select(lSizeArray > 0 ? *paParams[0] : ibValue(), ibValue(), lSizeArray > 1 ? *paParams[1] : ibValue());
+		return true;
 	case eFindByCode: pvarRetValue = FindByCode(*paParams[0]); return true;
 	case eFindByDescription: pvarRetValue = FindByDescription(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue()); return true;
 	case eFindByAttribute: pvarRetValue = FindByAttribute(*paParams[0], lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue(), ibValue()); return true;

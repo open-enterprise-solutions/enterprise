@@ -7,6 +7,9 @@
 // by the account alone, it is one row, 60 on the debit. The rows were cut by the counterparty whether the query named it
 // or not, and a trial balance showed both sides.
 //
+// ⭐ A CHART'S `Select(Parent)` GIVES THE ACCOUNTS UNDER THE PARENT (#992). The manager took no argument, and the parent
+// given was dropped: every account of the chart came back.
+//
 // (What the totals table counts is test_accountingTotals.cpp's.)
 // =============================================================================
 
@@ -22,6 +25,7 @@
 
 #include "frmserver/mcp/mcpTool.h"
 #include "core/clsid.h"
+#include "core/core_exception.h"   // ibCoreException - a field Select cannot narrow by
 #include "core/query/queryParser.h"
 #include "core/serialize/dataBuilder.h"
 #include "backend/appData.h"
@@ -37,6 +41,7 @@
 #include "backend/metaCollection/partial/chartOfAccounts.h"
 #include "backend/metaCollection/partial/chartOfCharacteristicTypes.h"
 #include "backend/metaCollection/partial/reference/reference.h"
+#include "backend/metaCollection/partial/selector/objectSelector.h"   // ibValueSelectorRecordDataObject - what Select answers
 #include "backend/metaCollection/resource/metaResourceObject.h"
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/query/queryLowering.h"
@@ -44,6 +49,7 @@
 #include "backend/query/provider/database/structure/schemaBuilder.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/restructureInfo.h"
+#include "backend/system/value/valueMap.h"   // ibValueStructure - a filter of Select
 
 #include "activeMetaDataAccess.h"
 #include "queryAnswer.h"
@@ -283,4 +289,61 @@ TEST_F(AccountingReadings, AnExpandedBalanceIsMadeAtTheLevelItIsAskedAt)
 		wxT("FROM AccountingRegister.Ledger.Turnovers() AS L"));
 	ASSERT_EQ(turnovers.size(), 1u);
 	ExpectSides(turnovers.front().second, 100, 40, "the turnovers");
+}
+
+// The manager's `Select(Parent, Filter)`, as a script calls it: the accounts directly under the parent, not those under
+// them; nothing given, every account; a field of the filter beside the parent. A field the accounts do not have is
+// refused.
+TEST_F(AccountingReadings, AChartsSelectGivesTheAccountsUnderTheParent)
+{
+	if (!ready) return;
+	const auto account = [&](const ibString& code, const ibValue& parent) {
+		const ibValue self = Reference(chart, ibGuid(ibGuid::newGuid()));
+		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+		q.From(chart->GetQueryable());
+		q.SetValue(chart->GetDataReference()->GetQueryColumn(), self);
+		q.SetValue(chart->GetDataCode()->GetQueryColumn(), ibValue(code));
+		q.SetValue(chart->GetDataDescription()->GetQueryColumn(), ibValue(code));
+		q.SetValue(chart->GetDataParent()->GetQueryColumn(), parent);
+		EXPECT_TRUE(q.Insert()) << code.ToStdString();
+		return self;
+	};
+	const ibValue top = Reference(chart, ibGuid());
+	const ibValue assets = account(wxT("01"), top);
+	const ibValue buildings = account(wxT("01.1"), assets);
+	account(wxT("01.2"), assets);
+	account(wxT("01.1.1"), buildings);
+	account(wxT("02"), top);
+
+	const auto select = [&](std::vector<ibValue> args) {
+		const ibCtorMetaValueType* managerType = chart->GetTypeCtor(ibCtorObjectMetaType::ibCtorObjectMetaType_Manager);
+		EXPECT_NE(managerType, nullptr);
+		ibValue manager = managerType->CreateObject(), selection;
+		std::vector<ibValue*> params;
+		for (ibValue& arg : args)
+			params.push_back(&arg);
+		EXPECT_TRUE(manager.CallAsFunc(manager.FindMethod(wxT("Select")), selection, params.data(), static_cast<long>(params.size())));
+		ibValueSelectorRecordDataObject* selector = nullptr;
+		if (!selection.ConvertToValue(selector) || selector == nullptr)
+			return -1;
+		int count = 0;
+		while (selector->Next())
+			++count;
+		return count;
+	};
+	const auto fieldIs = [](const ibString& name, const ibValue& value) {
+		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
+		filter->Insert(ibValue(name), value);
+		return ibValue(filter);
+	};
+
+	EXPECT_EQ(select({ assets }), 2) << "the accounts directly under the parent";
+	EXPECT_EQ(select({ buildings }), 1);
+	const int all = select({});
+	EXPECT_GE(all, 5) << "nothing given, every account";
+	EXPECT_EQ(select({ ibValue() }), all) << "Undefined narrows nothing";
+	EXPECT_EQ(select({ assets, fieldIs(chart->GetDataCode()->GetName(), ibValue(ibString(wxT("01.2")))) }), 1);
+	EXPECT_EQ(select({ ibValue(), fieldIs(chart->GetDataCode()->GetName(), ibValue(ibString(wxT("01.1.1")))) }), 1);
+
+	EXPECT_THROW(select({ ibValue(), fieldIs(wxT("NoSuchField"), ibValue(ibNumber(1))) }), ibCoreException);
 }
