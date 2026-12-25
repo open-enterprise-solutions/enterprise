@@ -47,7 +47,7 @@ namespace {
 // date it has: Yes is real time, No is regular, Cancel posts nothing. A document of another day is posted
 // regularly — that is how one is posted back-dated — and so is one posted where there is no window to ask in,
 // as the "save changes?" question of a closing form answers itself (docView.cpp).
-std::optional<ibDocumentPostingMode> AskPostingMode(const ibValueRecordDataObjectDocument& document)
+std::optional<ibDocumentPostingMode> TryPostingMode(const ibValueRecordDataObjectDocument& document)
 {
 	const ibDateTime date = document.GetValueByMetaId(document.GetMetaObject()->GetDocumentDate()->GetAppMetaId()).GetDate();
 	const ibDateTime now = ibValueSystemFunction::CurrentDate().GetDate();
@@ -74,13 +74,13 @@ void ibValueRecordDataObjectDocument::CallAsAction(const ibActionId &action, ibB
 	switch (action)
 	{
 	case eDefActionAndClose:
-		if (const std::optional<ibDocumentPostingMode> mode = AskPostingMode(*this)) {
+		if (const std::optional<ibDocumentPostingMode> mode = TryPostingMode(*this)) {
 			if (WriteObject(ibDocumentWriteMode::ibDocumentWriteMode_Posting, *mode))
 				srcForm->CloseForm();
 		}
 		break;
 	case ePost:
-		if (const std::optional<ibDocumentPostingMode> mode = AskPostingMode(*this))
+		if (const std::optional<ibDocumentPostingMode> mode = TryPostingMode(*this))
 			WriteObject(ibDocumentWriteMode::ibDocumentWriteMode_Posting, *mode);
 		break;
 	case eSave: WriteObject(); break;
@@ -129,7 +129,7 @@ void ibValueMetaObjectDocument::CallAsCommand(ibActionId id, const ibUniqueKey& 
 					: ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting;
 				// A posting asks its mode, as the form's does; undoing one has none to ask.
 				const std::optional<ibDocumentPostingMode> mode = (id == ePostValue)
-					? AskPostingMode(*doc)
+					? TryPostingMode(*doc)
 					: ibDocumentPostingMode::ibDocumentPostingMode_Regular;
 				if (mode) {
 					doc->WriteObject(wm, *mode);
