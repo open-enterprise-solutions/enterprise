@@ -2180,6 +2180,15 @@ ibValue EvalOverResultRow(const ibQueryColumnSelect& c, const ibDataResultSource
 	return c.m_expr ? EvalColumnExprRow(c.m_expr, ibResultRow(src, c.m_inputs)) : ibValue();
 }
 
+ibValue EvalOverNoRow(const ibQueryColumnExprPtr& e)
+{
+	class ibNoRow : public ibQueryRow {
+	public:
+		ibValue Get(ibQueryId) const override { return ibValue(); }
+	};
+	return EvalColumnExprRow(e, ibNoRow());
+}
+
 namespace ibProvider {
 
 // Every source column an expression reads.

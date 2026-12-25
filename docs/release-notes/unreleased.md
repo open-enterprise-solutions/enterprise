@@ -1071,10 +1071,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
-- **A date moved from a parameter is a comparison value.** `WHERE T.Period > DATEADD(&To, Month, -1)`, the same in a
+- **A call over parameters is a comparison value.** `WHERE T.Period > DATEADD(&To, Month, -1)`, the same in a
   `CASE WHEN` of the WHERE, and `BEGINOFPERIOD(&At, Month)` or `ENDOFPERIOD(&At, Month)` as the value were refused:
-  "expected a literal or a parameter as the comparison value". The date is now worked out before the rows are read, as
-  `DATETIME(…)` is (#964).
+  "expected a literal or a parameter as the comparison value". The value is now worked out before the rows are read, as
+  `DATETIME(…)` is, whatever the call: `YEAR(T.Period) = YEAR(&At)`, `DATEDIFF`, `SUBSTRING` (#964).
 - **A lambda may call the function it is written in.** A call of `Outer` written in a lambda inside `Outer` was
   given the frame `Outer` had at that point of its compilation, which held nothing: the process died, or the call saw
   its parameters empty. It is now resolved once `Outer` is compiled, as a function calling itself already was.

@@ -46,5 +46,7 @@ public:
 // A column computed over a result's row — by the one evaluator the RAM road uses (queryComposer.cpp), the row
 // answering its own outputs. Asked by the selection for the columns it answers itself (queryResult.cpp).
 ibValue EvalOverResultRow(const ibQueryColumnSelect& c, const ibDataResultSource& src);
+// …and an expression that reads no column at all, a constant spelled as a call — the lowering's (EvalValue).
+ibValue EvalOverNoRow(const ibQueryColumnExprPtr& e);
 
 #endif // __RESULT_SOURCE_H__

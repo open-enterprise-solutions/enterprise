@@ -871,14 +871,24 @@ TEST_F(QueryCompositeWalk, AUnionAndAnInReadTurnoversByRecorderAsWritten)
 TEST_F(QueryCompositeWalk, AComparisonValueMovedByAPeriodFromAParameter)
 {
 	FillSettlements();
+	std::map<ibString, ibValue> parameters = Interval();
+	parameters[wxT("Name")] = ibValue(ibString(wxT("N-A-1")));
 	const auto count = [&](const ibString& where) {
 		return Column(ibString(wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T WHERE ")) + where,
-		              wxT("N"), Interval()).size();
+		              wxT("N"), parameters).size();
 	};
 	EXPECT_EQ(3u, count(wxT("T.Period > DATEADD(&From, Day, 5)")));
 	EXPECT_EQ(0u, count(wxT("T.Period > DATEADD(&From, Day, 10)")));
 	EXPECT_EQ(3u, count(wxT("CASE WHEN T.Period > DATEADD(&To, Month, -1) AND T.Period <= &To THEN 4 ELSE 1 END IN (4)")));
 	EXPECT_EQ(3u, count(wxT("T.Period >= BEGINOFPERIOD(&To, Month) AND T.Period <= ENDOFPERIOD(&From, Month)")));
+
+	// …and any other call over constants, one inside another, and a condition of constants alone.
+	EXPECT_EQ(3u, count(wxT("YEAR(T.Period) = YEAR(&To)")));
+	EXPECT_EQ(0u, count(wxT("MONTH(T.Period) = MONTH(DATEADD(&To, Month, 1))")));
+	EXPECT_EQ(0u, count(wxT("T.Period > DATEADD(&From, Day, DATEDIFF(&From, &To, Day))")));
+	EXPECT_EQ(3u, count(wxT("DATEDIFF(&From, &To, Day) = 30")));
+	EXPECT_EQ(0u, count(wxT("BEGINOFPERIOD(&To, Month) > &From")));
+	EXPECT_EQ(1u, count(wxT("T.Doc.Number = SUBSTRING(&Name, 3, 3)")));
 }
 
 // ⭐ A TOTAL OF AN OPENING IS THE GROUP'S OPENING, once a key however many rows a join repeats it on (#834) — where the

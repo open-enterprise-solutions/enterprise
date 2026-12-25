@@ -13,6 +13,7 @@
 #include "core/query/queryParser.h"                  // ibQueryCastType — the primitive a CAST converts to, as the parser read it
 #include "backend/query/queryProfiler.h"                          // ibQueryProfiler::AddPlanStep — what was decided, for whoever measures
 #include "backend/query/queryRamTable.h"                          // ibQueryRamTable — a package's temp table IS a snapshot
+#include "backend/query/resultSource.h"                           // EvalOverNoRow — a call over constants, worked out
 #include "backend/query/queryTempStore.h"                         // ibQueryTempDataStore — WHO keeps the temp tables alive
 #include "backend/query/tempTableQueryable.h"                     // ibTempTableQueryable — a table handed in as a PARAMETER is a source
 #include "backend/query/queryable.h"                              // ibBackendQueryColumn / ibQueryFilterOp
@@ -1674,8 +1675,9 @@ std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::
 	return every;
 }
 
-ibTotalsPeriod ReadUnitArgument(const ibQueryAstExpr& call, size_t index, const ibString& what);
-ibTotalsPeriod ReadLengthArgument(const ibQueryAstExpr& call, size_t index, const ibString& what);
+bool IsConstantSide(const ibQueryAstExpr& e);   // defined below
+ibQueryColumnExprPtr BuildScalarCallFromAst(const std::vector<ibSourceBinding>& sources,
+                                            const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);   // defined below
 
 ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params)
 {
@@ -1731,28 +1733,6 @@ ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& pa
 		}
 		return DateTimeOfParts(parts, e);
 	}
-	// ⭐ A PERIOD OF A CONSTANT IS A CONSTANT — `DATEADD(&ReportDate, Month, -3)`, `BEGINOFPERIOD(&At, Month)`: the
-	// comparison value a report sets its ages by (stock that came in three to six months before the report date). It
-	// was refused as "expected a literal or a parameter as the comparison value", although the date it names is known
-	// before a row is read. Settled here like DATETIME(…), with the calendar the server's own roads use (fdatetime). A
-	// date still empty is a parameter nobody set while the query is only described, and empty is the answer then too.
-	if (e.m_kind == ibQueryAstExprKind::ScalarCall && !e.m_args.empty() && e.m_args[0]
-	    && (e.m_scalar == ibQueryScalarFn::DateAdd || e.m_scalar == ibQueryScalarFn::BeginOfPeriod
-	        || e.m_scalar == ibQueryScalarFn::EndOfPeriod)) {
-		const ibString word = ibQueryScalarFnText(e.m_scalar);
-		const ibValue date = EvalValue(*e.m_args[0], params);
-		if (e.m_scalar == ibQueryScalarFn::BeginOfPeriod) {
-			const ibTotalsPeriod unit = ReadUnitArgument(e, 1, word);
-			return date.GetType() == ibValueTypes::TYPE_DATE ? ibValue(date.GetDate().BeginOfPeriod(unit)) : ibValue();
-		}
-		const ibTotalsPeriod unit = ReadLengthArgument(e, 1, word);
-		if (e.m_scalar == ibQueryScalarFn::EndOfPeriod)
-			return date.GetType() == ibValueTypes::TYPE_DATE ? ibValue(date.GetDate().EndOfPeriod(unit)) : ibValue();
-		const ibValue count = e.m_args.size() > 2 && e.m_args[2] ? EvalValue(*e.m_args[2], params) : ibValue();
-		if (date.GetType() != ibValueTypes::TYPE_DATE || count.GetType() != ibValueTypes::TYPE_NUMBER)
-			return ibValue();
-		return ibValue(date.GetDate().AddPeriods(unit, static_cast<long>(count.GetNumber().ToInt())));
-	}
 	// ⭐⭐ `TYPE(Number)` IS A CONSTANT TOO — a TYPE is an ordinary value here (ibValueType, registered
 	// as `Type`), so the word denotes one exactly as `DATETIME(…)` denotes a date, and it is settled
 	// with the other constants rather than being a shape only the type test knows about.
@@ -1774,6 +1754,20 @@ ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& pa
 		if (type.IsEmpty())
 			ThrowQueryException(e.m_line, e.m_col, ibString::Format(_("TYPE: '%s' is not a type"), named));
 		return type;
+	}
+	// ⭐ A CALL OVER CONSTANTS IS A CONSTANT — `DATEADD(&ReportDate, Month, -3)`, `BEGINOFPERIOD(&At, Month)`, `YEAR(&At)`: the
+	// comparison value a report sets its ages by (stock that came in three to six months before the report date) is
+	// known before a row is read. It was refused as "expected a literal or a parameter as the comparison value" (#964).
+	// Built as a call over fields is and worked out by the evaluator the rows in memory are computed with, so the two
+	// cannot come to differ. An operand still empty is a parameter nobody set while the query is only described, and
+	// empty is the answer then too.
+	if (e.m_kind == ibQueryAstExprKind::ScalarCall && IsConstantSide(e)) {
+		const ibQueryColumnExprPtr call = BuildScalarCallFromAst({}, e, params);   // its words checked, whatever is set
+		bool described = false;
+		ibQueryForEachOperand(e, [&](const ibQueryAstExprPtr& operand) {
+			described = described || (operand != nullptr && EvalValue(*operand, params).GetType() == ibValueTypes::TYPE_EMPTY);
+		});
+		return described ? ibValue() : EvalOverNoRow(call);
 	}
 	if (e.m_kind == ibQueryAstExprKind::Value) {
 		// value(<Kind>.<Name>.<Member>) — a literal reference constant. Resolve the metaobject through the SAME
@@ -2010,10 +2004,16 @@ bool ComparesComputed(const ibQueryAstExpr& e)
 // for AND / OR / NOT over such; anything reading a field is left to the roads below.
 bool IsConstantSide(const ibQueryAstExpr& e)
 {
+	// A call over constants, a word it takes left out (`Month`, a type's name) — but the one that numbers the rows.
+	if (e.m_kind == ibQueryAstExprKind::ScalarCall) {
+		bool constant = e.m_scalar != ibQueryScalarFn::RecordAutoNumber;
+		ibQueryForEachOperand(e, [&constant](const ibQueryAstExprPtr& operand) {
+			constant = constant && (operand == nullptr || IsConstantSide(*operand));
+		});
+		return constant;
+	}
 	return e.m_kind == ibQueryAstExprKind::Literal || e.m_kind == ibQueryAstExprKind::Param
 	    || e.m_kind == ibQueryAstExprKind::Value
-	    || (e.m_kind == ibQueryAstExprKind::ScalarCall
-	        && (e.m_scalar == ibQueryScalarFn::DateTime || e.m_scalar == ibQueryScalarFn::Type))
 	    // …and arithmetic over them, which EvalValue folds (`-1` is `0 - 1`)
 	    || (e.m_kind == ibQueryAstExprKind::Arith && e.m_lhs && e.m_rhs
 	        && IsConstantSide(*e.m_lhs) && IsConstantSide(*e.m_rhs));
