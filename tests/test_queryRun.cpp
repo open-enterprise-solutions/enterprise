@@ -1032,6 +1032,16 @@ TEST_F(QueryRunFix, TheLeastAndGreatestOfAReferenceAreReferences) {
 		const int number = row.at(wxT("N")).GetInteger();
 		EXPECT_TRUE(row.at(wxT("R")).CompareValueEQ(own[number])) << number;
 	}
+
+	// …over a nested query that groups, computed in memory: the walk to the order is brought into the base in memory as
+	// every other walk of the statement is, and its head is the copy's column. It ranked the rows by a table that base was
+	// never given ("Table unknown").
+	const std::vector<std::map<ibString, ibValue>> nested = Walked(Executed(wxT(
+		"SELECT MIN(T.R) AS L, MAX(T.R) AS G FROM (SELECT S.Ref AS R, S.Number AS N FROM Document.Sale AS S GROUP BY S.Ref, S.Number) AS T")),
+		{ wxT("L"), wxT("G") });
+	ASSERT_EQ(nested.size(), 1u);
+	EXPECT_TRUE(nested[0].at(wxT("L")).CompareValueEQ(least));
+	EXPECT_TRUE(nested[0].at(wxT("G")).CompareValueEQ(greatest));
 }
 
 // A text that runs is described: its outputs are what a dynamic list over it offers. The list offered none — and said

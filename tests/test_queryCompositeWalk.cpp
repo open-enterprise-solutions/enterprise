@@ -1032,6 +1032,75 @@ TEST_F(QueryCompositeWalk, AnAggregateOfTheDateOfACompositeReference_IsItsSubque
 		Keys(wxT("SELECT MIN(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T"))) << "the two documents' dates differ";
 }
 
+// …AND THE LEAST AND THE GREATEST OF THE REFERENCE ITSELF ARE THE ONES A SORT BY IT PUTS FIRST AND LAST, and over a group
+// of one record its own: a field of several kinds is folded by the key, as a sort by it orders it, and the type comes
+// from the same row. It was refused for having no one order — while the sort by it had one.
+TEST_F(QueryCompositeWalk, TheLeastAndGreatestOfACompositeReference_AreTheOnesItsSortPutsFirstAndLast)
+{
+	Fill();
+	const std::vector<ibString> least = Keys(wxT("SELECT TOP 1 T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Doc"));
+	const std::vector<ibString> greatest = Keys(wxT("SELECT TOP 1 T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Doc DESC"));
+	ASSERT_EQ(least.size(), 1u);
+	ASSERT_EQ(greatest.size(), 1u);
+	ASSERT_NE(least, greatest) << "the two documents are two references";
+	EXPECT_EQ(least, Keys(wxT("SELECT MIN(T.Doc) AS Key FROM InformationRegister.Payments AS T")));
+	EXPECT_EQ(greatest, Keys(wxT("SELECT MAX(T.Doc) AS Key FROM InformationRegister.Payments AS T")));
+
+	// A group of one record: its own document, of whichever kind it is.
+	EXPECT_EQ(Keys(wxT("SELECT T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Key")),
+		Keys(wxT("SELECT T.Key AS K, MAX(T.Doc) AS Key FROM InformationRegister.Payments AS T GROUP BY T.Key ORDER BY T.Key")));
+	EXPECT_EQ(Keys(wxT("SELECT T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Key")),
+		Keys(wxT("SELECT T.Key AS K, MIN(T.Doc) AS Key FROM InformationRegister.Payments AS T GROUP BY T.Key ORDER BY T.Key")));
+
+	// …and over a nested query that groups, read as the server's declaration.
+	const ibString nested = wxT(" FROM (SELECT P.Key AS Key, P.Doc AS Doc FROM InformationRegister.Payments AS P GROUP BY P.Key, P.Doc) AS T");
+	EXPECT_EQ(greatest, Keys(wxT("SELECT MAX(T.Doc) AS Key") + nested));
+	EXPECT_EQ(Keys(wxT("SELECT T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Key")),
+		Keys(wxT("SELECT T.Key AS K, MAX(T.Doc) AS Key") + nested + wxT(" GROUP BY T.Key ORDER BY T.Key")));
+}
+
+// ⭐ ISNULL OF A FIELD OF SEVERAL KINDS, COMPARED WITH A REFERENCE, IS COMPARED AS THE FIELD IS — every field of its
+// spread, the reference written as the field writes it — in WHERE and in a CASE's WHEN. Reduced to the layout's first
+// field it compared that field with the reference cast to a number: Firebird refused the statement ("Datatypes are not
+// comparable in expression CASE"), SQLite found nothing. The NULL is the one a LEFT JOIN that met no row gives.
+TEST_F(QueryCompositeWalk, IsNullOfACompositeReferenceComparedWithAReference_ComparesTheReference)
+{
+	Fill();
+	const ibString joined = wxT(" FROM InformationRegister.Payments AS A LEFT JOIN (SELECT P.Key AS Key, P.Doc AS Doc ")
+		wxT("FROM InformationRegister.Payments AS P WHERE P.Key = \"invoice\") AS B ON B.Key = A.Key");
+	// The receipt's row met no invoice: its B.Doc is NULL, taken as the empty invoice.
+	EXPECT_EQ(std::vector<ibString>{ wxT("receipt") }, Keys(wxT("SELECT A.Key AS Key") + joined
+		+ wxT(" WHERE ISNULL(B.Doc, VALUE(Document.Invoice.EmptyRef)) = VALUE(Document.Invoice.EmptyRef)")));
+	EXPECT_EQ(std::vector<ibString>{ wxT("invoice") }, Keys(wxT("SELECT A.Key AS Key") + joined
+		+ wxT(" WHERE ISNULL(B.Doc, VALUE(Document.Invoice.EmptyRef)) <> VALUE(Document.Invoice.EmptyRef)")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("invoice"), wxT("unset") }), Column(wxT("SELECT A.Key AS N, ")
+		wxT("CASE WHEN ISNULL(B.Doc, VALUE(Document.Invoice.EmptyRef)) = VALUE(Document.Invoice.EmptyRef) THEN \"unset\" ")
+		wxT("ELSE B.Key END AS Key") + joined + wxT(" ORDER BY A.Key"), wxT("Key")));
+
+	// …and with a reference that is there: the row holding it, of whichever kind.
+	ibValue doc;
+	{
+		const ibSourceMetaDataScope application(cfg.get());
+		ibValuePtr<ibValueQueryExec> query(new ibValueQueryExec());
+		ibValue text(ibString(wxT("SELECT T.Doc AS Doc FROM InformationRegister.Payments AS T WHERE T.Key = \"receipt\"")));
+		ibValue* init[] = { &text };
+		ASSERT_TRUE(query->Init(init, 1));
+		ibValue result;
+		ASSERT_TRUE(query->CallAsFunc(query->FindMethod(wxT("Execute")), result, nullptr, 0));
+		ibValueQueryResult* rows = nullptr;
+		ASSERT_TRUE(result.ConvertToValue(rows) && rows != nullptr);
+		ibValue selection;
+		ASSERT_TRUE(rows->CallAsFunc(rows->FindMethod(wxT("Select")), selection, nullptr, 0));
+		ibValueQuerySelect* cursor = nullptr;
+		ASSERT_TRUE(selection.ConvertToValue(cursor) && cursor != nullptr);
+		ibValue more;
+		ASSERT_TRUE(cursor->CallAsFunc(cursor->FindMethod(wxT("Next")), more, nullptr, 0) && more.GetBoolean());
+		ASSERT_TRUE(cursor->GetPropVal(cursor->FindProp(wxT("Doc")), doc));
+	}
+	EXPECT_EQ(std::vector<ibString>{ wxT("receipt") }, Column(wxT("SELECT A.Key AS Key FROM InformationRegister.Payments AS A ")
+		wxT("WHERE ISNULL(A.Doc, VALUE(Document.Invoice.EmptyRef)) = &D"), wxT("Key"), { { wxT("D"), doc } }));
+}
+
 // …AND A FIGURE FOLDED THROUGH IT IS ITS NUMBER — the field the fold of the totals takes, not the first of the leaf's
 // spread: the Amount of both documents opens with a Boolean's field, and that is what was summed.
 TEST_F(QueryCompositeWalk, ASumOfAFigureOfACompositeReference_IsOfItsNumber)

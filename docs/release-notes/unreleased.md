@@ -1164,9 +1164,16 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   without grouping by it — came back Undefined in every group. The least and the greatest are the ones the
   reference's order puts first and last, as an `ORDER BY` by it sorts them: a document by its moment, a catalog by its
   description, then the reference; a reference whose kind has no order of its own is folded by its key. A field that
-  holds a reference among other types is refused with a sentence, as it has no one order. On
+  holds references of several kinds is folded by the order a sort by it takes - the order its kinds share, a
+  document's moment, else its key - and the type comes from the same record as the key (#995); only one reached
+  through a walk of several kinds is refused with a sentence. On
   PostgreSQL a base is made with the MIN and MAX of a reference's key, which the engine has not, and those of a guid
   pass over an empty value: they answered nothing in every group.
+- **ISNULL of a field of several types compared with a reference compares the reference.**
+  `ISNULL(B.Slot, VALUE(Catalog.Staff.EmptyRef)) = VALUE(Catalog.Staff.EmptyRef)` - in WHERE or in a CASE's WHEN -
+  compared the field's first stored part with the reference: Firebird refused the statement ("Datatypes are not
+  comparable in expression CASE") and SQLite matched no record. It is compared as the field compared with the value
+  is, part by part (#996).
 - **LIKE over a field of several types compares its string.** `I.Value LIKE &Text` over a characteristic's value
   compared the value's Boolean, and Firebird refused every pattern not in Latin letters. A record whose value is a
   string is compared, one holding a number or a reference does not match; a field whose types hold no string is refused

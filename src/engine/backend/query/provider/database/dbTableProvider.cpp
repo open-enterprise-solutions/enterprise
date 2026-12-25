@@ -457,15 +457,15 @@ std::vector<bool> ComparedFields(const std::vector<ibColumnSlot>& layout, const 
 	return compared;
 }
 
-ibQueryExprPtr DecomposeEquality(const std::shared_ptr<const ibBackendQueryColumn>& col, const ibMetaData* metaData, const ibValue& value,
-                                 const ibString& mainQual = ibEmptyString)
+// ⭐ A COLUMN'S EQUALITY WITH A VALUE, OVER FIELDS THAT STAND WHERE THE CALLER SAYS — `at`, one expression per field of
+// `col`'s layout, in its order: the column's own fields in a row (DecomposeEquality), or a CASE once per field of the
+// composite it answers with (ExprSpreadFields). The rules below are the column's, whoever's fields they are.
+ibQueryExprPtr EqualityOfFields(const std::shared_ptr<const ibBackendQueryColumn>& col, const ibMetaData* metaData, const ibValue& value,
+                                const std::vector<ibQueryExprPtr>& at)
 {
-	// …so it is compared as what it is: one field against the value. ColumnConst rather than a bare
-	// const, because the general encoding still applies — an identity-valued expression is bytes.
-	if (IsComputedColumn(col))
-		return ibBinOp(ibQueryBinOp::Eq, ibColQ(mainQual, FirstSqlFieldOfColumn(col)), ColumnConst(col, value));
-
 	std::vector<ibString> fields = ColumnFieldNames(*col);
+	if (at.size() != fields.size())
+		return nullptr;   // not this column's fields — nothing to compare them by
 	ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), fields);
 	int position = 1;
 	BindWriteValue(capture, *col, metaData, value, position);
@@ -518,8 +518,7 @@ ibQueryExprPtr DecomposeEquality(const std::shared_ptr<const ibBackendQueryColum
 		if (!fields.empty() && !tagLayout.empty() && tagLayout.front().m_role == ibColumnRole::Discriminator) {
 			// (A NULL tag is no value of the row's: a field holds the tag of a fresh value from the moment it is made —
 			// its DEFAULT, structureBatch.cpp — and a NULL comes from an outer join that met no row.)
-			return ibBinOp(ibQueryBinOp::Eq, ibColQ(mainQual, fields.front()),
-				ibConst(ibValue(static_cast<int>(ibFieldTypes_Empty))));
+			return ibBinOp(ibQueryBinOp::Eq, at.front(), ibConst(ibValue(static_cast<int>(ibFieldTypes_Empty))));
 		}
 	}
 
@@ -535,22 +534,22 @@ ibQueryExprPtr DecomposeEquality(const std::shared_ptr<const ibBackendQueryColum
 	// So it asks the one thing it means: the KEY is the zero guid, the one spelling of an empty reference (see
 	// the head of this function). The identity field is taken from the column's own LAYOUT, by role, never by
 	// name. The same predicate `BuildParentRefPredicate` uses for the ROOT of a hierarchy.
+	const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
 	if (emptyReference) {
-		const ibString idField = ReferenceFieldOf(col);
-		if (!idField.IsEmpty()) {
-			const ibReference emptyKey{ ibGuidImpl{} };
-			return ibBinOp(ibQueryBinOp::Eq, ibColQ(mainQual, idField), ibConstBlob(&emptyKey, sizeof(ibReference)));
-		}
+		for (size_t i = 0; i < layout.size() && i < at.size(); ++i)
+			if (layout[i].m_role == ibColumnRole::ReferenceId) {
+				const ibReference emptyKey{ ibGuidImpl{} };
+				return ibBinOp(ibQueryBinOp::Eq, at[i], ibConstBlob(&emptyKey, sizeof(ibReference)));
+			}
 	}
 
-	const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
 	const std::vector<bool> compared = ComparedFields(layout, value);
 	ibQueryExprPtr pred;
 	for (size_t i = 0; i < fields.size(); ++i) {
 		if (i < compared.size() && !compared[i])
 			continue;
 		ibQueryExprPtr c = (i < consts.size() && consts[i]) ? consts[i] : ibConst(ibValue());
-		pred = AndFold(pred, ibBinOp(ibQueryBinOp::Eq, ibColQ(mainQual, fields[i]), c));
+		pred = AndFold(pred, ibBinOp(ibQueryBinOp::Eq, at[i], c));
 	}
 
 	// (THE EMPTY VALUE IS MATCHED AS IT IS WRITTEN. A row whose field held no type — NULL in a field that came
@@ -559,6 +558,20 @@ ibQueryExprPtr DecomposeEquality(const std::shared_ptr<const ibBackendQueryColum
 	// Neither is written any more: a field holds its DEFAULT, a type change writes the empty value (ClearRows,
 	// structureBatch.cpp), so the equality above is the whole answer — the GROUP BY of a level asks the same.)
 	return pred;
+}
+
+// …OF A COLUMN WHERE A ROW HOLDS IT — its fields qualified by `mainQual`.
+ibQueryExprPtr DecomposeEquality(const std::shared_ptr<const ibBackendQueryColumn>& col, const ibMetaData* metaData, const ibValue& value,
+                                 const ibString& mainQual = ibEmptyString)
+{
+	// …so it is compared as what it is: one field against the value. ColumnConst rather than a bare
+	// const, because the general encoding still applies — an identity-valued expression is bytes.
+	if (IsComputedColumn(col))
+		return ibBinOp(ibQueryBinOp::Eq, ibColQ(mainQual, FirstSqlFieldOfColumn(col)), ColumnConst(col, value));
+	std::vector<ibQueryExprPtr> at;
+	for (const ibString& field : ColumnFieldNames(*col))
+		at.push_back(ibColQ(mainQual, field));
+	return EqualityOfFields(col, metaData, value, at);
 }
 
 // ⭐ A SET OF VALUES OF ONE COLUMN — one IN wherever it can be. A column of a single primitive type is two fields,
@@ -2101,6 +2114,32 @@ ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const i
 				return e->m_arith == ibQueryColumnArithOp::Concat ? ibValueTypes::TYPE_STRING : ibValueTypes::TYPE_NUMBER;
 			return ibValueTypes::TYPE_EMPTY;
 		};
+		// ⭐ A CASE THAT ANSWERS WITH A COMPOSITE (ExprSpreadColumn) — what `ISNULL(T.Slot, VALUE(Catalog.Staff.EmptyRef))`
+		// is — compared with a value by `=` or `<>` is compared as a column of that composite is (EqualityOfFields): the
+		// CASE once per field of its spread, the value as a write of that column spells it. Reduced to one field it was
+		// the layout's first, a date, against the reference cast to a number: Firebird refused the statement ("Datatypes
+		// are not comparable in expression CASE") and SQLite matched no row (#996).
+		if (op == ibQueryBinOp::Eq || op == ibQueryBinOp::Ne) {
+			const auto valueOf = [&c](const ibQueryColumnExprPtr& e, ibValue& value) {
+				if (e == nullptr)
+					value = c.m_value;
+				else if (e->m_kind == ibQueryColumnExprKind::Const)
+					value = e->m_const;
+				else
+					return false;
+				return value.GetType() != ibValueTypes::TYPE_NULL;
+			};
+			ibValue value;
+			const ibQueryColumnExprPtr composite = valueOf(c.m_valueExpr, value) ? c.m_expr
+				: (valueOf(c.m_expr, value) ? c.m_valueExpr : nullptr);
+			if (const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(composite)) {
+				std::vector<ibQueryExprPtr> at;
+				for (std::pair<ibColumnRole, ibQueryExprPtr>& field : ExprSpreadFields(composite, spread, queryable, mainQual))
+					at.push_back(std::move(field.second));
+				if (const ibQueryExprPtr eq = EqualityOfFields(spread, queryable->GetMetaData(), value, at))
+					return op == ibQueryBinOp::Ne ? ibNot(eq) : eq;
+			}
+		}
 		const ibQueryExprPtr lhs = BuildColumnExpr(queryable, c.m_expr, mainQual, kindOf(c.m_valueExpr, c.m_value));
 		const ibQueryExprPtr rhs = c.m_valueExpr
 			? BuildColumnExpr(queryable, c.m_valueExpr, mainQual, kindOf(c.m_expr, ibValue())) : ibConst(c.m_value);
@@ -3931,7 +3970,11 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 			}
 			// A reference: each field folded under the output's name and its role (FoldsAReference).
 			if (FoldsAReference(a)) {
-				if (a.m_col->GetTypeValueDesc().GetClsidCount() > 1)
+				// A field of several types folded field by field would take the type of one row and the key of another:
+				// it is folded by its order, below, a row at a time. Through a walk of several kinds the leaf's fields are
+				// merged across them, and a fold of those has no such order.
+				const bool severalTypes = a.m_col->GetTypeValueDesc().GetClsidCount() > 1;
+				if (severalTypes && !spread.empty())
 					ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibString::Format(
 						_("%s(%s) - a field that holds a reference among other types has no one order to fold it by; "
 						  "fold a field of one type, or group by it"), AggregateFnName(a.m_fn), a.m_alias));
@@ -3941,7 +3984,7 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { sf.m_expr }, a.m_distinct),
 							sqlAlias + ibFieldSuffix(sf.m_role) });
 				}
-				else if (a.m_orderPath.empty()) {   // a kind with no order of its own: the reference is its identity
+				else if (a.m_orderPath.empty() && !severalTypes) {   // a kind with no order of its own: the reference is its identity
 					for (const ibColumnSlot& slot : DescribeColumnLayout(*a.m_col))
 						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { qualCol(qual, slot.m_name) }, a.m_distinct),
 							sqlAlias + ibFieldSuffix(slot.m_role) });
@@ -3952,15 +3995,28 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 					// Folded by its key, MIN(S.Ref) was the smallest guid, which no order of the language knows, and
 					// matched a sort by the reference by chance (#868). The group's rows are numbered by that order and
 					// the fields of the first are taken; a window inside a fold is ranked a level down (Build).
-					ibString at = mainQual;   // where the order lies: in the source's own row, or past the reference
-					if (a.m_orderPath.size() > 1) {
+					// ⭐ …AND A FIELD OF SEVERAL TYPES BY THE ORDER A SORT BY IT TAKES: the order column its kinds share,
+					// met across them as a sort by the walk meets it (MergedSpread), or else its own fields, the key
+					// with the type after it (SortFieldsOf). It was refused for having no one order (#995) — while the
+					// sort by it had one.
+					std::vector<ibQueryExprPtr> order;
+					if (a.m_orderPath.empty())
+						order = SortFieldsOf(a.m_col, qual);
+					else {
+						ibString at = mainQual;   // where the order lies: in the source's own row, or past the reference
 						std::shared_ptr<const ibBackendQueryable> tq;
-						if (!chain.Resolve(a.m_orderPath, at, tq) || tq == nullptr)
+						if (a.m_orderPath.size() == 1 || (chain.Resolve(a.m_orderPath, at, tq) && tq != nullptr))
+							order = SortFieldsOf(a.m_orderPath.back(), at);
+						else
+							for (const ibRefJoinChain::SpreadField& sf : chain.MergedSpread(a.m_orderPath))
+								if (ibIsValueRole(sf.m_role))
+									order.push_back(sf.m_expr);
+						if (order.empty())
 							ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
 								_("a dot-walk GROUP BY / aggregate path did not resolve its reference join"));
 					}
 					ibQueryWindow window;
-					for (ibQueryExprPtr& field : SortFieldsOf(a.m_orderPath.back(), at))
+					for (ibQueryExprPtr& field : order)
 						window.m_orderBy.push_back(ibQuerySortKey{ std::move(field),
 							a.m_fn == ibDataQueryBuilder::AggregateFn::Max ? ibQuerySortDir::Desc : ibQuerySortDir::Asc });
 					const ibQueryExprPtr first = ibBinOp(ibQueryBinOp::Eq,
