@@ -1128,6 +1128,28 @@ void WherePeriodRange(ibDataQueryBuilder& b, const std::shared_ptr<const ibBacke
 		b.Where(upTo);
 }
 
+// ⭐ …and WHAT THE FOLD CUTS THEM BY, grouped: the period — truncated by a calendar unit, under its own name; as it stands
+// for any other grain — then the document, then the line. Handed back in that order, which is the shape's
+// (GetShapeQueryable); an interval read whole is cut by none of them.
+std::vector<std::shared_ptr<const ibBackendQueryColumn>> GroupByFold(ibDataQueryBuilder& b,
+                                                                     const ibValueMetaObjectAccountingRegister* reg, const ibRegFold& fold)
+{
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns;
+	if (fold.HasPeriod() || fold.FromMovements())
+		columns.push_back(reg->GetRegisterPeriod()->GetQueryColumn());
+	if (fold.FromMovements())
+		columns.push_back(reg->GetRegisterRecorder()->GetQueryColumn());
+	if (fold.HasLineNumber())
+		columns.push_back(reg->GetRegisterLineNumber()->GetQueryColumn());
+	for (const std::shared_ptr<const ibBackendQueryColumn>& column : columns) {
+		if (fold.IsCalendar())   // cut by the period alone
+			b.GroupByExpr(ibQueryColumnExpr::PeriodTrunc(ibQueryColumnExpr::Col(column), fold.m_unit), column->GetName());
+		else
+			b.GroupBy(column);
+	}
+	return columns;
+}
+
 // ============================================================================
 // The figures — one side of one resource
 // ============================================================================
@@ -2982,27 +3004,9 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 		}
 	}
 
-	// ⭐ THE PERIODICITY IS A KEY OF THE PAIR, as it is of a turnover (ComputeTurnover): a calendar unit truncates the
-	// period, the register's own period and a movement-grained fold group by it as it stands, and `Recorder` / `Record`
-	// add the document and the line. The shape publishes the same columns for the same fold. This reading always stands
-	// on the movements, so every grain is there to group by; the interval read whole groups by none of them.
-	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
-	const bool withPeriod = (fold.HasPeriod() || fold.FromMovements()) && !periodName.IsEmpty();
-	const std::shared_ptr<const ibBackendQueryColumn> periodCol   = withPeriod ? GetRegisterPeriod()->GetQueryColumn() : nullptr;
-	const std::shared_ptr<const ibBackendQueryColumn> recorderCol = fold.FromMovements() && GetRegisterRecorder() != nullptr
-		? GetRegisterRecorder()->GetQueryColumn() : nullptr;
-	const std::shared_ptr<const ibBackendQueryColumn> lineCol     = fold.HasLineNumber() && GetRegisterLineNumber() != nullptr
-		? GetRegisterLineNumber()->GetQueryColumn() : nullptr;
-	if (periodCol != nullptr) {
-		if (fold.IsCalendar())
-			b.GroupByExpr(ibQueryColumnExpr::PeriodTrunc(ibQueryColumnExpr::Col(periodCol), fold.m_unit), periodName);
-		else
-			b.GroupBy(periodCol);
-	}
-	if (recorderCol != nullptr)
-		b.GroupBy(recorderCol);
-	if (lineCol != nullptr)
-		b.GroupBy(lineCol);
+	// ⭐ THE PERIODICITY IS A KEY OF THE PAIR, as it is of a turnover (ComputeTurnover). This reading always stands on the
+	// movements, so every grain is there to group by.
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cuts = GroupByFold(b, this, fold);
 
 	// ONE figure per BALANCED resource: a pair of accounts has no sides of its own — what moved from
 	// that credit to that debit is a single number, and calling it TurnoverDr would be the same value
@@ -3034,9 +3038,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 	AppendBreakdownNames(breakdownDr, keyColumns);
 	AppendBreakdownNames(breakdownCr, keyColumns);
 	for (const auto dimension : dimensions) keyColumns.push_back(dimension->GetName());
-	if (periodCol != nullptr)   keyColumns.push_back(periodName);
-	if (recorderCol != nullptr) keyColumns.push_back(recorderCol->GetName());
-	if (lineCol != nullptr)     keyColumns.push_back(lineCol->GetName());
+	for (const auto& cut : cuts) keyColumns.push_back(cut->GetName());
 
 	ibAcctRowList rows;
 
@@ -3049,9 +3051,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 		AppendBreakdownValues(sel, breakdownCr, key);
 		for (const auto dimension : dimensions) key.push_back(sel.GetValue(dimension));
 		// A calendar fold reports the TRUNCATED period, read by its alias; every other grain reads the column.
-		if (periodCol != nullptr)   key.push_back(fold.IsCalendar() ? sel.GetColumn(periodName) : sel.GetValue(periodCol));
-		if (recorderCol != nullptr) key.push_back(sel.GetValue(recorderCol));
-		if (lineCol != nullptr)     key.push_back(sel.GetValue(lineCol));
+		for (const auto& cut : cuts) key.push_back(fold.IsCalendar() ? sel.GetColumn(cut->GetName()) : sel.GetValue(cut));
 
 		ibAcctRow row{ key, {}, 0 };
 		for (const ibString& figure : figures)
@@ -3129,19 +3129,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 			b.GroupBy(credit);   // a balanced dimension is one column on both sides — grouped once
 	}
 
-	// The periodicity, grouped as the rows ending groups it (ComputeDrCrTurnover).
-	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
-	const bool withPeriod = (fold.HasPeriod() || fold.FromMovements()) && !periodName.IsEmpty();
-	if (withPeriod) {
-		if (fold.IsCalendar())
-			b.GroupByExpr(ibQueryColumnExpr::PeriodTrunc(ibQueryColumnExpr::Col(GetRegisterPeriod()->GetQueryColumn()), fold.m_unit), periodName);
-		else
-			b.GroupBy(GetRegisterPeriod()->GetQueryColumn());
-	}
-	if (fold.FromMovements() && GetRegisterRecorder() != nullptr)
-		b.GroupBy(GetRegisterRecorder()->GetQueryColumn());
-	if (fold.HasLineNumber() && GetRegisterLineNumber() != nullptr)
-		b.GroupBy(GetRegisterLineNumber()->GetQueryColumn());
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cuts = GroupByFold(b, this, fold);
 
 	for (const auto resource : GetResourceArrayObject()) {
 		if (resource == nullptr)
@@ -3189,10 +3177,10 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	for (const ibAcctServerKey& key : slots)
 		labelOf[key.m_published] = key.m_stored;
 	// A truncated period is a computed key, written under the statement's spelling of its alias.
-	if (withPeriod && fold.IsCalendar())
-		if (const std::shared_ptr<const ibBackendQueryColumn> period = published->ResolveColumnByName(periodName))
-			for (const ibColumnSlot& slot : DescribeColumnLayout(*period))
-				labelOf[slot.m_name] = ibSqlAliasOf(periodName);
+	if (fold.IsCalendar())
+		for (const std::shared_ptr<const ibBackendQueryColumn>& cut : cuts)
+			for (const ibColumnSlot& slot : DescribeColumnLayout(*cut))
+				labelOf[slot.m_name] = ibSqlAliasOf(cut->GetName());
 	for (const auto resource : GetResourceArrayObject())
 		if (resource != nullptr)
 			for (const ibString& figure : { ibString(ibAcctFigure::Turnover), ibString(ibAcctFigure::TurnoverDr), ibString(ibAcctFigure::TurnoverCr) })
