@@ -292,6 +292,10 @@ public:
 	// platform's editor shut. A cell's editor opens only when the table takes it (Edit in the frame that answers).
 	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
 
+	// A value handed back by a form opened with the table as its owner (ibValueForm::ChoiceDocForm) — raised as the
+	// table's ChoiceProcessing (#759). A cell's choice is its column's.
+	virtual void ChoiceProcessing(ibValue& selected) override;
+
 	// ⭐ THE ROWS A CLIENT SHOWS, written by the table itself. `request`: Direction (std::int32_t: 0 reset,
 	// 1 forward, -1 backward), Anchor (std::int32_t row handle; 0 none), Count (std::int32_t, 1..500), Parent (std::int32_t handle
 	// of the container whose children are asked for; 0 the top level). `response`: one child per row
@@ -535,6 +539,7 @@ private:
 	// regardless of source.
 	ibEventControl* m_eventOnAddRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnAddRow"), _("On add row"), _("When a new row has been inserted"), std::vector<ibString>{ ibT("Control"), ibT("RowAdded") });
 	ibEventControl* m_eventOnDeleteRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnDeleteRow"), _("On delete row"), _("When a row has been deleted"), std::vector<ibString>{ ibT("Control"), ibT("RowDeleted") });
+	ibEventControl* m_eventChoiceProcessing = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("ChoiceProcessing"), _("Choice processing"), _("When a form opened with the table as its owner hands a value back (NotifyChoice, or a choice in a picker list): items picked into the table's list. The handler does with the value what the form needs: the table itself does nothing with it. The form's own ChoiceProcessing runs first."), std::vector<ibString>{ ibT("Control"), ibT("ValueSelected") });
 
 #pragma endregion
 

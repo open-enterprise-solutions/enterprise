@@ -5925,6 +5925,164 @@ TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
 	EXPECT_EQ(button->FindProp(ibT("CommandBar")), wxNOT_FOUND);
 }
 
+// A CONTROL KNOWS WHERE IT STANDS (#922): code handed a control (an event's Control, passed on to a common module) walks
+// up through Parent to its form - a field in a layout on a page gives the layout, the page, the pages, then the form; a
+// table's column gives its table. The form itself stands nowhere, and Parent is read only.
+TEST_F(TileForm, AControlWalksUpToItsFormThroughParent) {
+	ibValueForm* const form = m_form;
+	ibValueFrame* const pages = form->CreateControl(ibT("Pages"), form);
+	ASSERT_NE(pages, nullptr);
+	ibValueFrame* const page = form->CreateControl(ibT("Page"), pages);
+	ASSERT_NE(page, nullptr);
+	ibValueFrame* const layout = form->CreateControl(ibT("Layout"), page);
+	ASSERT_NE(layout, nullptr);
+	ibValueFrame* const field = form->CreateControl(ibT("Field"), layout);
+	ASSERT_NE(field, nullptr);
+	ibValueFrame* const table = form->CreateControl(ibT("Table"), form);
+	ASSERT_NE(table, nullptr);
+	ibValueFrame* const column = form->CreateControl(ibT("TableColumn"), table);
+	ASSERT_NE(column, nullptr);
+
+	const auto parentOf = [](ibValueFrame* control) {
+		ibValue parent;
+		EXPECT_TRUE(control->GetPropVal(control->FindProp(ibT("Parent")), parent));
+		return parent.GetRef();
+	};
+	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
+	EXPECT_EQ(parentOf(layout), static_cast<ibValue*>(page));
+	EXPECT_EQ(parentOf(page), static_cast<ibValue*>(pages));
+	EXPECT_EQ(parentOf(pages), static_cast<ibValue*>(form));
+	EXPECT_EQ(parentOf(column), static_cast<ibValue*>(table));
+	EXPECT_EQ(parentOf(table), static_cast<ibValue*>(form));
+
+	ibValue nowhere;
+	ASSERT_TRUE(form->GetPropVal(form->FindProp(ibT("Parent")), nowhere));
+	EXPECT_TRUE(nowhere.IsEmpty()) << "the form stands nowhere";
+
+	// The road a common module takes: up from the control it was handed until there is nothing above.
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Handed"), ibValue(static_cast<ibValue*>(field)));
+	cc.AddContextVariable(wxT("Column"), ibValue(static_cast<ibValue*>(column)));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Function FormOf(Control)\n")
+		wxT("  Above = Control;\n")
+		wxT("  While Above.Parent <> Undefined Do\n")
+		wxT("    Above = Above.Parent;\n")
+		wxT("  EndDo;\n")
+		wxT("  Return Above;\n")
+		wxT("EndFunction\n")
+		wxT("Function FieldsForm()\n")
+		wxT("  Return FormOf(Handed);\n")
+		wxT("EndFunction\n")
+		wxT("Function ColumnsTable()\n")
+		wxT("  Return Column.Parent;\n")
+		wxT("EndFunction\n")
+		wxT("Procedure Move()\n")
+		wxT("  Handed.Parent = Column;\n")
+		wxT("EndProcedure\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValue found;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("FieldsForm"), found));
+	EXPECT_EQ(found.GetRef(), static_cast<ibValue*>(form));
+	ASSERT_TRUE(pu.CallAsFunc(wxT("ColumnsTable"), found));
+	EXPECT_EQ(found.GetRef(), static_cast<ibValue*>(table));
+
+	// Read only: a control is moved in the designer, or made where it belongs.
+	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Move")));
+	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
+}
+
+// A TABLE HEARS A VALUE HANDED BACK TO IT (#759): a form opened with the table as its owner hands back what was picked in
+// it, one value at a time, and the table's ChoiceProcessing gets the table and the value - the handler is the whole of
+// it, the table adds no row of its own. A handler written with a third parameter runs too. The event is kept with the form.
+TEST_F(TileForm, ATableHearsAValueHandedBackToIt) {
+	ibValueForm* const form = m_form;
+	ibValueFrame* const table = form->CreateControl(ibT("Table"), form);
+	ASSERT_NE(table, nullptr);
+	ASSERT_NE(table->GetEvent(ibString(ibT("ChoiceProcessing"))), nullptr);
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	cc.AddContextVariable(wxT("Goods"), ibValue(static_cast<ibValue*>(table)));
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("var Seen public;\n")
+		wxT("Procedure Listen()\n")
+		wxT("  Seen = New Array;\n")
+		wxT("  Goods.Events.ChoiceProcessing = Function(Control, ValueSelected) Seen.Add(Control); Seen.Add(ValueSelected); EndFunction;\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure ListenWithThree()\n")
+		wxT("  Seen = New Array;\n")
+		wxT("  Goods.Events.ChoiceProcessing = Function(Control, ValueSelected, StandardProcessing) StandardProcessing = False; Seen.Add(ValueSelected); EndFunction;\n")
+		wxT("EndProcedure\n")
+		wxT("Function SeenCount()\n")
+		wxT("  Return Seen.Count();\n")
+		wxT("EndFunction\n")
+		wxT("Function SeenFirst()\n")
+		wxT("  Return Seen[0];\n")
+		wxT("EndFunction\n")
+		wxT("Function SeenLast()\n")
+		wxT("  Return Seen[Seen.Count() - 1];\n")
+		wxT("EndFunction\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+	ASSERT_TRUE(pu.CallAsProc(wxT("Listen")));
+
+	// The picker: a form whose owner is the table, left open after a choice as a picker of several is.
+	ibValuePtr<ibValueForm> picker(new ibValueForm(ibFormRequest(), nullptr, table));
+	ASSERT_TRUE(picker->SetPropVal(picker->FindProp(ibT("CloseOnChoice")), ibValue(false)));
+	ibValue first(ibString(ibT("Bolt")));
+	picker->NotifyChoice(first);
+	ibValue second(ibString(ibT("Nut")));
+	picker->NotifyChoice(second);
+
+	ibValue answer;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenCount"), answer));
+	EXPECT_EQ(answer.GetInteger(), 4) << "each value, with the table, once";
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenFirst"), answer));
+	EXPECT_EQ(answer.GetRef(), static_cast<ibValue*>(table)) << "Control is the table";
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenLast"), answer));
+	EXPECT_EQ(answer.GetString(), ibString(ibT("Nut")));
+
+	// A handler written as a column's is, with StandardProcessing, runs as well.
+	ASSERT_TRUE(pu.CallAsProc(wxT("ListenWithThree")));
+	ibValue third(ibString(ibT("Washer")));
+	picker->NotifyChoice(third);
+	ASSERT_TRUE(pu.CallAsFunc(wxT("SeenLast"), answer));
+	EXPECT_EQ(answer.GetString(), ibString(ibT("Washer")));
+
+	// Kept with the form, as the table's other events are.
+	ibEvent* const event = table->GetEvent(ibString(ibT("ChoiceProcessing")));
+	event->SetValue(ibVariant(ibString(ibT("GoodsChoiceProcessing"))));
+	ibDataNode written;
+	ASSERT_TRUE(table->WriteData(written));
+	ibValuePtr<ibValueForm> other(new ibValueForm());   // a form of its own: the node carries the table's id and name
+	ibValueFrame* const read = other->CreateControl(ibT("Table"), static_cast<ibValueForm*>(other));
+	ASSERT_NE(read, nullptr);
+	ASSERT_TRUE(read->ReadData(written));
+	EXPECT_EQ(read->GetEvent(ibString(ibT("ChoiceProcessing")))->GetValue().GetString(), ibString(ibT("GoodsChoiceProcessing")));
+}
+
 // A COMMAND THE AUTHOR PUT ON THE BAR IS HIS TO PLACE (#918): the bar does not fill it in beside his, in a submenu as on the
 // bar itself, and hidden there it is on the bar no more - so a form leaves a standard command out, and its code brings it back.
 TEST_F(ScriptedBar, ACommandTheAuthorPutIsNotFilledInBesideHis) {

@@ -2153,3 +2153,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   beside it a command its author put on it, and one added by hand is no longer there twice (#918).
 - **`ValueList.ChooseFromMenu()`** shows the items as a popup menu at the cursor and returns the one picked, or `Undefined`: what can be
   done with a value of a read-only table, on its `Selection` (#917).
+- **A form's control answers `Parent`**: the layout, page or table it stands in, the form for one at the top. Code handed a control —
+  an event's `Control` passed on to a shared module — walks up to its form through it (#922).
+- **A table hears a value handed back to it**: its `ChoiceProcessing(Control, ValueSelected)` runs when a form opened with the table
+  as its owner hands a value back — items picked into a document's lines, one by one. The value reached no handler (#759).
