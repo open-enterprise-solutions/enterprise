@@ -43,6 +43,7 @@
 #include "backend/session/sessionHolder.h"
 #include "backend/session/sessionRegistry.h"
 #include "backend/userInfo.h"
+#include "framedSession.h"                    // FramedSession, KeyFrame — the frame a form is found by
 
 namespace {
 
@@ -74,7 +75,7 @@ struct WriteModeFix : ::testing::Test {
 	ibValueMetaObjectDocument*     orders       = nullptr;   // its BeforeWrite leaves the mode the caller hung on it
 	ibValueMetaObjectEventHandler* subscription = nullptr;   // …and so does the event handler of its BeforeWrite
 	ibValueMetaObjectRole*         role         = nullptr;
-	std::shared_ptr<ibSession> session;
+	std::shared_ptr<FramedSession> session;   // framed only while a test shows a form
 
 	void SetUp() override {
 		if (!m_wxInit.IsOk())
@@ -170,8 +171,8 @@ struct WriteModeFix : ::testing::Test {
 	}
 
 	// A session of a user in the role, its runtime compiled: an object's module runs in one.
-	std::shared_ptr<ibSession> SessionInRole() {
-		auto made = std::make_shared<ibSession>(wxT("clerk"), ibSessionKind::Workspace);
+	std::shared_ptr<FramedSession> SessionInRole() {
+		auto made = std::make_shared<FramedSession>(wxT("clerk"), ibSessionKind::Workspace);
 		ibUserInfo user;
 		user.m_strUserGuid = wxT("33333333-3333-3333-3333-333333333333");
 		user.m_strUserName = wxT("clerk");
@@ -362,4 +363,77 @@ TEST_F(WriteModeFix, ALoad_IsWrittenAsItIsGiven)
 	Set(Get(order, wxT("DataExchange")), wxT("Load"), ibValue(true));
 	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
 	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean()) << "the mark it came with";
+}
+
+// =============================================================================
+// THE FORM THAT SHOWS THE DOCUMENT IS ASKED FIRST (#1005): its BeforeWrite before the write's transaction opens, so it
+// may ask the person, and before the document's own - which meets the modes the form left and has the last word.
+// The form stands here as what the write asks of it: it records whether a transaction was open, and leaves a mode.
+// =============================================================================
+
+namespace {
+
+struct AskedForm : ibValueForm {
+	mutable std::vector<std::string> m_heard;
+	ibValue m_leaves;   // what its BeforeWrite leaves in WriteMode, when there is one
+
+	virtual void ExecAsEvent(const ibString& strEventName, ibValue** paParams, const long lSizeArray) const override {
+		m_heard.push_back(strEventName.ToStdString()
+			+ (ibSession::Current()->Holder()->IsActiveTransaction() ? ", in the transaction" : ""));
+		if (strEventName == wxT("BeforeWrite") && lSizeArray > 1 && !m_leaves.IsEmpty())
+			*paParams[1] = m_leaves;
+	}
+};
+
+// A frame showing one form, whatever object is asked about - attached to the session for the scope, gone with it.
+struct Showing : KeyFrame {
+	explicit Showing(FramedSession& session) : KeyFrame(ibSessionHolder()), m_session(session) {
+		m_session.Attach(this);
+		m_form = new AskedForm();   // made once the frame is there: a form takes its key from its session's frame
+	}
+	~Showing() {
+		m_form = nullptr;   // the form goes before its frame
+		m_session.Attach(nullptr);
+	}
+	virtual ibBackendValueForm* FindFormBySourceUniqueKey(const ibUniqueKey&) override {
+		AskedForm* const shown = m_form;
+		return shown;
+	}
+	FramedSession& m_session;
+	ibValuePtr<AskedForm> m_form;
+};
+
+} // namespace
+
+TEST_F(WriteModeFix, TheForm_IsAskedBeforeTheTransactionOpens)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order();
+	Showing shown(*session);
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
+	EXPECT_EQ(shown.m_form->m_heard,
+		(std::vector<std::string>{ "BeforeWrite", "OnWrite, in the transaction", "AfterWrite" }));
+}
+
+TEST_F(WriteModeFix, AWriteTheFormTurnsIntoAPosting_Posts)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order();
+	Showing shown(*session);
+	shown.m_form->m_leaves = Mode(ibDocumentWriteMode_Posting);
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
+	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_TRUE(PostingRan(order));
+}
+
+// The document's handler runs after its form's, so the mode it leaves is the one the write goes on in.
+TEST_F(WriteModeFix, AModeTheFormLeaves_IsTheDocumentsHandlerToChange)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order(Mode(ibDocumentWriteMode_Write));
+	Showing shown(*session);
+	shown.m_form->m_leaves = Mode(ibDocumentWriteMode_Posting);
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Write) }); }), std::string());
+	EXPECT_FALSE(Get(order, wxT("Posted")).GetBoolean());
+	EXPECT_FALSE(PostingRan(order));
 }

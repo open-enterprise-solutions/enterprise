@@ -750,7 +750,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   offered yet. The protocol's request 22 `FieldChoice` is the field tree alone.
 - **An open form hears its object's write and deletion.** Right after the object's `BeforeWrite`, `OnWrite`,
   `BeforeDelete` and `OnDelete`, the procedure of the same name in the module of the form that shows that object runs,
-  with the same arguments: its `Cancel` stops the write or rolls it back as the object's does. Once the write is
+  with the same arguments: its `Cancel` stops the write or rolls it back as the object's does. The form's `BeforeWrite`
+  alone comes earlier — before the object's and before the write's transaction (#1005, below). Once the write is
   durable, the form's `AfterWrite` runs — the form's alone: the object has no event after its write. In the
   designer a form's *Procedures and functions* offer its own events and, over them, those its main attribute's object
   declares for the form — asked of the form being edited, so a main attribute just changed is the one answered (#770).
@@ -2251,3 +2252,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   fields of the filter, as a document's does: an information, an accumulation, an accounting register, a sequence, and a
   calculation register by its registration period. A document journal's `Select` takes the filter too. Until now a register took
   no argument and gave every record. A bound given to a register that keeps no period is refused.
+- **A form's `BeforeWrite` may ask the person.** The write of an object, a document or a constant raises the `BeforeWrite` of
+  the form that shows it first: after the right to write is checked, before the transaction opens and before the object's own
+  `BeforeWrite`. So the form can ask a question, warn or open a dialog there, and its `Cancel` stops the write with nothing
+  opened; a document's form leaves the write and posting modes the object's handler then meets. Until now the form was asked
+  inside the transaction, where a question is refused, and the write was cancelled. A write inside a transaction a script
+  opened is still in it, and a question there is refused as before (#1005).

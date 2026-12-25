@@ -38,6 +38,7 @@
 #include "backend/session/sessionHolder.h"
 #include "backend/session/sessionRegistry.h"
 #include "backend/userInfo.h"
+#include "framedSession.h"                    // FramedSession, KeyFrame — the frame a form is found by
 
 namespace {
 
@@ -61,7 +62,7 @@ struct ConstantWriteFix : ::testing::Test {
 	std::shared_ptr<ibMetaDataApplicationFile> cfg;
 	ibValueMetaObjectConstant* rate = nullptr;   // a string; its record module is kModule
 	ibValueMetaObjectRole*     role = nullptr;
-	std::shared_ptr<ibSession> session;
+	std::shared_ptr<FramedSession> session;   // framed only while a test shows a form
 
 	void SetUp() override {
 		if (!m_wxInit.IsOk())
@@ -143,8 +144,8 @@ struct ConstantWriteFix : ::testing::Test {
 	}
 
 	// A session of a user in the role, its runtime compiled: the constant's module runs in one.
-	std::shared_ptr<ibSession> SessionInRole() {
-		auto made = std::make_shared<ibSession>(wxT("clerk"), ibSessionKind::Workspace);
+	std::shared_ptr<FramedSession> SessionInRole() {
+		auto made = std::make_shared<FramedSession>(wxT("clerk"), ibSessionKind::Workspace);
 		ibUserInfo user;
 		user.m_strUserGuid = wxT("44444444-4444-4444-4444-444444444444");
 		user.m_strUserName = wxT("clerk");
@@ -247,4 +248,65 @@ TEST_F(ConstantWriteFix, ARefusedWrite_LeavesTheObjectTheValueItHad)
 	ibValue held;
 	ASSERT_TRUE(record->GetValueByMetaId(rate->GetAppMetaId(), held));
 	EXPECT_EQ(held.GetString().ToStdString(), "five") << "the refused value is not left in the object";
+}
+
+// =============================================================================
+// THE FORM THAT SHOWS THE CONSTANT IS ASKED FIRST (#1005): its BeforeWrite before the write's transaction opens, so it
+// may ask the person, and before the constant's own; a Cancel it sets leaves the value the constant had. The form
+// stands here as what the write asks of it: it records whether a transaction was open, and cancels when told to.
+// =============================================================================
+
+namespace {
+
+struct AskedForm : ibValueForm {
+	mutable std::vector<std::string> m_heard;
+	bool m_cancel = false;
+
+	virtual void ExecAsEvent(const ibString& strEventName, ibValue** paParams, const long lSizeArray) const override {
+		m_heard.push_back(strEventName.ToStdString()
+			+ (ibSession::Current()->Holder()->IsActiveTransaction() ? ", in the transaction" : ""));
+		if (strEventName == wxT("BeforeWrite") && lSizeArray > 0 && m_cancel)
+			*paParams[0] = ibValue(true);
+	}
+};
+
+// A frame showing one form, whatever key is asked about - attached to the session for the scope, gone with it.
+struct Showing : KeyFrame {
+	explicit Showing(FramedSession& session) : KeyFrame(ibSessionHolder()), m_session(session) {
+		m_session.Attach(this);
+		m_form = new AskedForm();   // made once the frame is there: a form takes its key from its session's frame
+	}
+	~Showing() {
+		m_form = nullptr;   // the form goes before its frame
+		m_session.Attach(nullptr);
+	}
+	virtual ibBackendValueForm* FindFormByUniqueKey(const ibUniqueKey&) override {
+		AskedForm* const shown = m_form;
+		return shown;
+	}
+	FramedSession& m_session;
+	ibValuePtr<AskedForm> m_form;
+};
+
+} // namespace
+
+TEST_F(ConstantWriteFix, TheForm_IsAskedBeforeTheTransactionOpens)
+{
+	ibSessionScope bound(session.get());
+	Showing shown(*session);
+	ASSERT_EQ(Set(wxT("five")), std::string());
+	EXPECT_EQ(shown.m_form->m_heard,
+		(std::vector<std::string>{ "BeforeWrite", "OnWrite, in the transaction", "AfterWrite" }));
+	EXPECT_EQ(Stored(), "five");
+}
+
+TEST_F(ConstantWriteFix, ACancelInTheFormsBeforeWrite_WritesNothing)
+{
+	ibSessionScope bound(session.get());
+	ASSERT_EQ(Set(wxT("five")), std::string());
+	Showing shown(*session);
+	shown.m_form->m_cancel = true;
+	EXPECT_NE(Set(wxT("seven")).find("BeforeWrite"), std::string::npos);
+	EXPECT_EQ(shown.m_form->m_heard, (std::vector<std::string>{ "BeforeWrite" }));
+	EXPECT_EQ(Stored(), "five");
 }
