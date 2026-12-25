@@ -87,6 +87,7 @@ bool ibFieldViewSwitch::ReadData(const ibDataNode& node)
 {
 	m_propertyChoices->SetNodeValue(node.GetProperty(m_propertyChoices->GetName()));
 	m_propertyOrient->SetNodeValue(node.GetProperty(m_propertyOrient->GetName()));
+	m_propertyCols->SetNodeValue(node.GetProperty(m_propertyCols->GetName()));
 
 	//events
 	m_eventOnChange->SetNodeValue(node.GetProperty(m_eventOnChange->GetName()));
@@ -97,6 +98,7 @@ bool ibFieldViewSwitch::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyChoices->GetName(), m_propertyChoices->GetNodeValue());
 	node.SetProperty(m_propertyOrient->GetName(), m_propertyOrient->GetNodeValue());
+	node.SetProperty(m_propertyCols->GetName(), m_propertyCols->GetNodeValue());
 
 	//events
 	node.SetProperty(m_eventOnChange->GetName(), m_eventOnChange->GetNodeValue());
