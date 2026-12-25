@@ -2,6 +2,7 @@
 #define _MANAGER_CATALOG_H__
 
 #include "catalog.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectCatalog :
 	public ibValueManagerDataObjectPredefined {

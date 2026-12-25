@@ -2,6 +2,7 @@
 #define _MANAGER_CHART_OF_CALCULATION_TYPES_H__
 
 #include "chartOfCalculationTypes.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectChartOfCalculationTypes :
 	public ibValueManagerDataObjectPredefined {

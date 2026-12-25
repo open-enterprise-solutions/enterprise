@@ -18,6 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "commonObject.h"
+#include "commonObjectManager.h"
 
 #include "backend/backend_exception.h"   // IsEvalComplete — the caret's walk reads nothing
 #include "backend/session/session.h"

@@ -2,6 +2,7 @@
 #define _MANAGER_CHART_OF_CHARACTERISTIC_TYPES_H__
 
 #include "chartOfCharacteristicTypes.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectChartOfCharacteristicTypes :
 	public ibValueManagerDataObjectPredefined {

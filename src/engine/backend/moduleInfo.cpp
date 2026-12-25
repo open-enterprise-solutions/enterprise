@@ -31,7 +31,7 @@ std::shared_ptr<ibProcUnit> ibRuntimeModuleDataObject::GetProcUnit() const
 }
 
 #include "backend/metaCollection/metaEventHandlerObject.h"        // who handles an event
-#include "backend/metaCollection/partial/commonObject.h"          // ibValueManagerDataObject — a manager event's Source
+#include "backend/metaCollection/partial/commonObjectManager.h"          // ibValueManagerDataObject — a manager event's Source
 #include "backend/session/session.h"                              // ibSession::EditModuleManagerFor — where they run
 #include "backend/moduleManager/moduleManager.h"                  // FindSharedModule — an event handler's module
 

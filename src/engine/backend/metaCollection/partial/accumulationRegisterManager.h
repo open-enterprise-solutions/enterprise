@@ -2,6 +2,7 @@
 #define _ACC_REGISTER_MANAGER_H__
 
 #include "accumulationRegister.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectAccumulationRegister :
 	public ibValueManagerDataObjectRegister {

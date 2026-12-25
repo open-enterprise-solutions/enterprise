@@ -2,6 +2,7 @@
 #define _DOCUMENT_JOURNAL_MANAGER_H__
 
 #include "documentJournal.h"
+#include "commonObjectManager.h"
 
 // `DocumentJournals.<Name>` — the selection of the documents listed, its forms and its templates, and the
 // Public methods of the journal's manager module.

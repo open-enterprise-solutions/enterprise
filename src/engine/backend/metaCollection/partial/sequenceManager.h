@@ -2,6 +2,7 @@
 #define _SEQUENCE_MANAGER_H__
 
 #include "sequence.h"
+#include "commonObjectManager.h"
 
 // `Sequences.<Name>` — where the border is read and said.
 //

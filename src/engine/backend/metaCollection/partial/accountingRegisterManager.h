@@ -2,6 +2,7 @@
 #define _ACCOUNTING_REGISTER_MANAGER_H__
 
 #include "accountingRegister.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectAccountingRegister :
 	public ibValueManagerDataObjectRegister {

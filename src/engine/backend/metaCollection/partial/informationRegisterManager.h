@@ -2,6 +2,7 @@
 #define _INFO_REGISTER_MANAGER_H__
 
 #include "informationRegister.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectInformationRegister :
 	public ibValueManagerDataObjectRegister {

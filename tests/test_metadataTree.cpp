@@ -16,6 +16,7 @@
 #include "backend/metaCollection/metaObject.h"   // ibValueMetaObject + g_meta*CLSID
 #include "backend/metaCollection/partial/selector/objectSelector.h"
 #include "backend/appData.h"
+#include "backend/metaCollection/partial/commonObjectManager.h"
 #include "backend/metaCollection/partial/enumeration.h"
 #include "backend/metaCollection/partial/reference/reference.h"
 

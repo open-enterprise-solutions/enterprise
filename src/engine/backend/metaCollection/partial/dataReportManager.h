@@ -2,6 +2,7 @@
 #define _MANAGER_REPORT_H__
 
 #include "dataReport.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectReport :
 	public ibValueManagerDataObject {

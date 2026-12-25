@@ -332,6 +332,9 @@
     <ClInclude Include="metaCollection\partial\commonObject.h">
       <Filter>metaCollection\partial</Filter>
     </ClInclude>
+    <ClInclude Include="metaCollection\partial\commonObjectManager.h">
+      <Filter>metaCollection\partial</Filter>
+    </ClInclude>
     <ClInclude Include="metaCollection\partial\accumulationRegister.h">
       <Filter>metaCollection\partial</Filter>
     </ClInclude>
@@ -1367,6 +1370,9 @@
       <Filter>metaCollection\partial</Filter>
     </ClCompile>
     <ClCompile Include="metaCollection\partial\commonObjectRefQuery.cpp">
+      <Filter>metaCollection\partial</Filter>
+    </ClCompile>
+    <ClCompile Include="metaCollection\partial\commonObjectManager.cpp">
       <Filter>metaCollection\partial</Filter>
     </ClCompile>
     <ClCompile Include="metaCollection\partial\commonObjectManagerQuery.cpp">

@@ -2,6 +2,7 @@
 #define _MANAGER_DATATOOL_H__
 
 #include "dataTool.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectDataTool :
 	public ibValueManagerDataObject {

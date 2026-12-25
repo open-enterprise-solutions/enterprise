@@ -2,6 +2,7 @@
 #define _ENUMERATION_MANAGER_H__
 
 #include "enumeration.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectEnumeration :
 	public ibValueManagerDataObject {

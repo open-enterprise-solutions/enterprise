@@ -1,7 +1,7 @@
 #ifndef _CONSTANTS_MANAGER_H__
 #define _CONSTANTS_MANAGER_H__
 
-#include "backend/metaCollection/partial/commonObject.h"   // ibValueManagerObject — what a manager is
+#include "backend/metaCollection/partial/commonObjectManager.h"   // ibValueManagerObject — what a manager is
 #include "backend/metaCollection/metaStoredValueObject.h"  // every stored value has this manager — a constant's and an option's alike
 
 class ibValueManagerDataObjectConstant :

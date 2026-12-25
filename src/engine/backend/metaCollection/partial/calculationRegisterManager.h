@@ -2,6 +2,7 @@
 #define _CALC_REGISTER_MANAGER_H__
 
 #include "calculationRegister.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectCalculationRegister :
 	public ibValueManagerDataObjectRegister {

@@ -6,6 +6,7 @@
                                                  // ibLinqRow / ibLinqNamedColumns, the query's own rules
 #include "backend/system/value/valueTable.h"     // ibValueModelTable — and with a table when they are named
 #include "backend/metaData.h"                    // ibCompileValueCache::FindCompileModule
+#include "backend/metaCollection/partial/commonObjectManager.h"   // ibValueManagerDataObject
 #include "backend/metaCollection/metaObject.h"   // ibValueMetaObject::GetMetaData
 #include "backend/moduleInfo.h"                  // ibRuntimeModuleDataObject::CreateCompiler
 #include "backend/moduleManager/moduleManager.h" // ibValueModuleManager — the context a snippet parents to

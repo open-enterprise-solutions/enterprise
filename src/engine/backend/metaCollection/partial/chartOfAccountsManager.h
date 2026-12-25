@@ -2,6 +2,7 @@
 #define _MANAGER_CHART_OF_ACCOUNTS_H__
 
 #include "chartOfAccounts.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectChartOfAccounts :
 	public ibValueManagerDataObjectPredefined {

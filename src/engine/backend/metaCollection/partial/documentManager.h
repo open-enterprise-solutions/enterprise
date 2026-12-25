@@ -2,6 +2,7 @@
 #define _MANAGER_DOCUMENT_H__
 
 #include "document.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectDocument :
 	public ibValueManagerDataObjectRecorder {

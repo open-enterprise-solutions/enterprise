@@ -11,6 +11,7 @@
 // instead of waiting out an interval.
 
 #include "parameterizedJob.h"
+#include "commonObjectManager.h"
 
 class ibValueManagerDataObjectJob :
 	public ibValueManagerDataObjectPredefined {
