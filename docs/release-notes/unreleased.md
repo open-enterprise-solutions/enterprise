@@ -2166,3 +2166,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A condition on a field of a reference inside a register's table is asked once**, not in every part of it, and conditions on the same
   field are asked together. Over a dimension of any document `Batch.Date >= &From AND Batch.Date <= &To` passed the 256 tables
   Firebird lets a statement read (#872).
+- **`ValueList.ValueType`** says what the list's values are meant to be - a `TypeDescription` of primitives and references, a String until
+  it is set: a table over the list picks values of that type. Set from code, or in the studio on a form's attribute that holds a list,
+  and saved with the form.
+  `Add`, `Insert` and `LoadValues` go on taking any (#852).

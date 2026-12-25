@@ -3,6 +3,7 @@
 #include "backend/backend_exception.h"
 #include "backend/system/value/valueArray.h"
 #include "backend/system/value/valuePicture.h"   // g_valuePictureCLSID — the picture column's type
+#include "backend/system/value/valueType.h"      // ibValueTypeDescription — ValueType, as a script writes it
 #include "backend/choiceRequest.h"           // ibRequestMenu — the items as a menu
 #include "backend/appData.h"                 // ibApplicationInstance::GetActiveMetaData — a picked reference resolves there
 #include "backend/metadataApplication.h"     // ibMetaDataApplicationBase : ibMetaData — the active one, as a base
@@ -12,10 +13,10 @@
 //               the kind's columns                                   //
 //////////////////////////////////////////////////////////////////////
 
-ibValueValueList::ibValueValueListColumnCollection::ibValueValueListColumnCollection() : ibValueModelColumnCollection()
+ibValueValueList::ibValueValueListColumnCollection::ibValueValueListColumnCollection(const ibValueValueList* list) : ibValueModelColumnCollection()
 {
-	// The value is Any; the presentation is text, the check a mark, the picture a picture.
-	m_columns.emplace_back(new ibValueValueListColumnInfo(eValue, ibT("Value"), _("Value"), ibTypeDescription(g_valueAnyCLSID)));
+	// The value is of the list's type; the presentation is text, the check a mark, the picture a picture.
+	m_columns.emplace_back(new ibValueValueListColumnInfo(eValue, ibT("Value"), _("Value"), list));
 	m_columns.emplace_back(new ibValueValueListColumnInfo(ePresentation, ibT("Presentation"), _("Presentation"),
 		ibTypeDescription(g_valueStringCLSID)));
 	m_columns.emplace_back(new ibValueValueListColumnInfo(eCheck, ibT("Check"), _("Check"),
@@ -49,7 +50,7 @@ bool ibValueValueList::ibValueValueListItem::GetPropVal(const long lPropNum, ibV
 //////////////////////////////////////////////////////////////////////
 
 ibValueValueList::ibValueValueList() : ibValueModelStorage(),
-	m_columns(new ibValueValueListColumnCollection())
+	m_columns(new ibValueValueListColumnCollection(this))
 {
 	m_members.Bind(this, &ibValueValueList::FillMembers);
 	Storage().SetColumns(m_columns);
@@ -62,6 +63,7 @@ ibValueValueList::~ibValueValueList()
 void ibValueValueList::FillMembers(ibMemberTable& helper) const
 {
 	helper.AppendConstructor(0, ibT("ValueList()"));
+	helper.AppendProp(ibT("ValueType"));
 	// The picture is kept with the item; a call that leaves it out gives the item an empty one.
 	helper.AppendFunc(ibT("Add"), 4, ibT("Add(value, presentation, check, picture)"));
 	helper.AppendFunc(ibT("Insert"), 5, ibT("Insert(index, value, presentation, check, picture)"));
@@ -304,6 +306,7 @@ void ibValueValueList::LoadValues(const ibValue& source)
 ibValue ibValueValueList::Copy() const
 {
 	ibValuePtr<ibValueValueList> copy(new ibValueValueList());
+	copy->m_propertyValueType->SetValue(GetValueType());
 	for (long row = 0; row < GetRowCount(); ++row)
 		copy->Add(Storage().GetCell(row, eValue), Storage().GetCell(row, ePresentation).GetString(),
 			Storage().GetCell(row, eCheck).GetBoolean(), Storage().GetCell(row, ePicture));
@@ -317,6 +320,37 @@ void ibValueValueList::FillChecks(bool check)
 			node->SetValue(eCheck, ibValue(check));
 	if (!ibBackendException::IsEvalMode())
 		NotifyReset();
+}
+
+void ibValueValueList::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
+{
+	NotifyReset();   // a table over it shows and picks by the type
+	ibPropertyObject::OnPropertyChanged(property, oldValue, newValue);
+}
+
+bool ibValueValueList::WriteProperty(ibDataNode& node) const
+{
+	node.SetProperty(m_propertyValueType->GetName(), m_propertyValueType->GetNodeValue());
+	return ibPropertyObject::WriteProperty(node);
+}
+
+bool ibValueValueList::ReadProperty(const ibDataNode& node)
+{
+	m_propertyValueType->SetNodeValue(node.GetProperty(m_propertyValueType->GetName()));
+	return ibPropertyObject::ReadProperty(node);
+}
+
+// (One property, ValueType.)
+bool ibValueValueList::SetPropVal(const long /*lPropNum*/, const ibValue& varPropVal)
+{
+	if (!ibPropertyGate::SetDataValue(this, m_propertyValueType, varPropVal))
+		ibBackendRuntimeException::Error(_("ValueType of a value list takes a TypeDescription"));
+	return true;
+}
+
+bool ibValueValueList::GetPropVal(const long /*lPropNum*/, ibValue& pvarPropVal)
+{
+	return m_propertyValueType->GetDataValue(pvarPropVal);
 }
 
 ibValue ibValueValueList::ChooseFromMenu()

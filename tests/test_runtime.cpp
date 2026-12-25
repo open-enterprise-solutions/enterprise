@@ -5984,6 +5984,28 @@ TEST_F(ScriptedBar, AFormCommandThatChangesNothingStaysLiveInAFormOnlyViewed) {
 	EXPECT_TRUE(enabled());
 }
 
+// A VALUE LIST SAYS WHAT ITS VALUES ARE MEANT TO BE (#852): the type of its Value column, a String until it is said,
+// picked among the primitives and the references; what is added is taken whatever it is, and a copy keeps the type.
+TEST_F(TileForm, AValueListHasATypeOfItsValues) {
+	ibValuePtr<ibValueValueList> list(new ibValueValueList());
+	const long valueType = list->FindProp(ibT("ValueType"));
+	ASSERT_NE(valueType, wxNOT_FOUND);
+	EXPECT_TRUE(list->GetValueType().ContainType(g_valueStringCLSID));
+	EXPECT_EQ(list->GetValueType().GetLength(), 10);
+	EXPECT_EQ(list->GetFilterDataType(), ibSelectorDataType::ibSelectorDataType_reference);
+
+	ASSERT_TRUE(list->SetPropVal(valueType, ibValue::CreateObjectValue<ibValueTypeDescription>(ibTypeDescription(g_valueNumberCLSID))));
+	EXPECT_TRUE(list->GetColumnCollection()->GetColumnType(ibValueValueList::eValue).ContainType(g_valueNumberCLSID));
+	list->Add(ibValue(ibString(ibT("text"))), ibString(), false, ibValue());
+	EXPECT_EQ(list->Get(0).IsEmpty(), false);
+
+	const ibValue copied = list->Copy();
+	ibValueValueList* copy = nullptr;
+	ASSERT_TRUE(copied.ConvertToValue(copy));
+	EXPECT_TRUE(copy->GetValueType().ContainType(g_valueNumberCLSID));
+	EXPECT_THROW(list->SetPropVal(valueType, ibValue(1.0)), ibCoreException);
+}
+
 // A VALUE LIST AS A MENU (#917): its items by what they show, a checked one ticked; the item picked comes back, and nothing
 // from a menu dismissed or with nobody to ask.
 TEST_F(TileForm, AValueListIsChosenFromAsAMenu) {

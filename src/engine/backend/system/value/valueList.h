@@ -4,6 +4,8 @@
 #include "backend/tabularModel.h"
 #include "backend/srcDataObject.h"       // ibSourceDataObject — a value list is a form's data source, as a table is
 #include "backend/srcColumn.h"          // ibBackendSourceColumn — a column of the list describes itself to a form
+#include "backend/propertyManager/propertyObject.h"          // ibPropertyObject — the type of its values, a property
+#include "backend/propertyManager/property/propertyType.h"   // ibPropertyType, and its owner (ibBackendTypeApplicationFactory)
 
 constexpr ibClassId g_valueListItemCLSID = system_to_clsid("VL_VLIT");
 
@@ -12,7 +14,9 @@ constexpr ibClassId g_valueListItemCLSID = system_to_clsid("VL_VLIT");
 // the check and the picture a row adds on top of it. Nobody declares them and nobody adds to them. So the list
 // reads, moves, sorts and walks its rows the way a table does, and a form shows it as one: a table box, the
 // current row, the table's commands, the same protocol.
-class BACKEND_API ibValueValueList : public ibValueModelStorage {
+// ⭐ …AND A PROPERTY OBJECT, as a value table is: the type of its values is a property, so an attribute of a form that holds
+// a list shows it in the inspector and saves it with the form (#852).
+class BACKEND_API ibValueValueList : public ibValueModelStorage, public ibPropertyObject, public ibBackendTypeApplicationFactory {
 	enum Func {
 		enAdd = 0, enInsert, enCount, enGet, enDelete, enClear, enFindByValue,
 		enUnloadValues, enLoadValues, enCopy, enSortByValue, enSortByPresentation, enFillChecks, enMove, enIndex, enChooseFromMenu,
@@ -28,23 +32,27 @@ public:
 			ibValueValueListColumnInfo() = default;
 			ibValueValueListColumnInfo(ibModelId id, const ibString& name, const ibString& caption, const ibTypeDescription& type) :
 				m_columnId(id), m_name(name), m_caption(caption), m_type(type) {}
+			// …the Value column: its type is the list's, asked of it.
+			ibValueValueListColumnInfo(ibModelId id, const ibString& name, const ibString& caption, const ibValueValueList* list) :
+				m_columnId(id), m_name(name), m_caption(caption), m_list(list) {}
 
 			virtual ibModelId GetColumnId() const override { return m_columnId; }
 			virtual ibString GetColumnName() const override { return m_name; }
 			virtual ibString GetColumnCaption() const override { return m_caption; }
-			virtual const ibTypeDescription GetColumnType() const override { return m_type; }
+			virtual const ibTypeDescription GetColumnType() const override { return GetTypeDesc(); }
 
 			virtual ibString GetName() const override { return m_name; }
 			virtual ibString GetSynonym() const override { return m_caption; }
-			virtual ibTypeDescription& GetTypeDesc() const override { return m_type; }
+			virtual ibTypeDescription& GetTypeDesc() const override { return m_list != nullptr ? m_list->GetTypeDesc() : m_type; }
 
 		private:
+			const ibValueValueList* m_list = nullptr;   // whose column it is, which holds it
 			ibModelId m_columnId = 0;
 			ibString m_name, m_caption;
 			mutable ibTypeDescription m_type;
 		};
 
-		ibValueValueListColumnCollection();
+		explicit ibValueValueListColumnCollection(const ibValueValueList* list = nullptr);
 		virtual ibValueModelColumnInfo* GetColumnInfo(unsigned int idx) const override {
 			return idx < m_columns.size() ? static_cast<ibValueValueListColumnInfo*>(m_columns[idx]) : nullptr;
 		}
@@ -91,11 +99,27 @@ public:
 	}
 
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
+	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 	// list[index] is the item there, as Get answers.
 	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
 	virtual bool IsEmpty() const override { return GetRowCount() == 0; }
 	// Its items' presentations, in its order, by ", " — what a sheet's cell, Message and a string joined with it show.
 	virtual ibString GetString() const override;
+
+	// WHAT ITS VALUES ARE MEANT TO BE — the type of the Value column, primitives and references, a String until it is set: a
+	// table over the list picks values of it. It narrows the picking alone: Add, Insert and LoadValues take whatever they are given.
+	const ibTypeDescription& GetValueType() const { return GetTypeDesc(); }
+
+	virtual ibTypeDescription& GetTypeDesc() const override { return m_propertyValueType->GetValueAsTypeDesc(); }
+	virtual const ibMetaData* GetMetaData() const override { return GetSourceMetaData(); }
+
+	virtual ibString GetClassName() const override { return ibValue::GetClassName(); }   // both bases have one
+	virtual ibString GetObjectTypeName() const override { return GetClassName(); }
+	virtual bool IsEditable() const override { return true; }
+	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
+	virtual bool WriteProperty(ibDataNode& node) const override;
+	virtual bool ReadProperty(const ibDataNode& node) override;
 
 	ibValue Add(const ibValue& value, const ibString& presentation, bool check, const ibValue& picture);
 	ibValue Insert(unsigned int index, const ibValue& value, const ibString& presentation, bool check, const ibValue& picture);
@@ -124,6 +148,11 @@ private:
 	void FillMembers(ibMemberTable& helper) const;
 	// Where an item of this list sits, or the index a number names. Anything else is refused.
 	ibComposerNode* RowOf(const ibValue& item) const;
+
+	ibPropertyCategory* m_categoryList = ibPropertyObject::CreatePropertyCategory(ibT("ValueList"), _("Value list"));
+	ibPropertyType* m_propertyValueType = ibPropertyObject::CreateProperty<ibPropertyType>(m_categoryList, ibT("ValueType"), _("Value type"),
+		_("What the list's values are meant to be: a table over the list picks values of this type. Code may still add a value of another type."),
+		g_valueStringCLSID);
 
 	ibValuePtr<ibValueValueListColumnCollection> m_columns;
 	ibUniqueKey m_guid = ibNewUniqueGuid;
