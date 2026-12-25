@@ -99,11 +99,10 @@ namespace ibProtocol {
 
 		}
 
-		// The desktop's ibDialogSelectTypeForm over a form just made, and a template's the same way (ibDialogSelectKind),
-		// asked inside the Create that made it: Caption — the window's, Name, Synonym, Comment — the object's — and
-		// children Id, Caption, Name — the kinds it is offered, each with the name the object takes with it → Id, Name,
-		// Synonym, Comment — the kind chosen and what the person typed; none — cancelled, and the object taken away again
-		// before the Create answers.
+		// The desktop's ibDialogSelectTypeForm, a form's kind and a template's (ibDialogSelectKind), asked inside the Create
+		// before it makes one: Caption — the window's — and children Id, Caption, Name — the kinds it is offered, each with
+		// the name the object takes with it → Id, Name, Synonym, Comment — the kind chosen and what the person typed;
+		// none — cancelled, and nothing is made.
 		namespace ibObjectKind {
 
 			inline constexpr const char* Caption = "Caption";
