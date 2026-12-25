@@ -289,13 +289,30 @@ bool ibMailMessage::ParseAddress(const std::string& text, std::string& name, std
 		if (whole.empty() || whole.back() != '>')
 			return false;
 		address = Trim(whole.substr(open + 1, whole.size() - open - 2));
-		name = Trim(whole.substr(0, open));
-		// ONE ADDRESS: what stands before it is a name and never another address - `<a@b.c>, <d@e.f>` is two.
-		const bool quoted = name.size() >= 2 && name.front() == '"' && name.back() == '"';
-		if (quoted)
-			name = name.substr(1, name.size() - 2);
-		if (name.find_first_of(quoted ? "\"" : "\"<>@,;") != std::string::npos)
-			return false;
+		const std::string written = Trim(whole.substr(0, open));
+		// A QUOTED STRING (RFC 5322) gives its text, a backslash taking the next character as it is:
+		// `"Acme \"Best\"" <a@b.c>` names `Acme "Best"`. A quote left bare inside it ends nothing, and is refused.
+		if (written.size() >= 2 && written.front() == '"' && written.back() == '"') {
+			name.clear();
+			for (std::size_t i = 1; i + 1 < written.size(); ++i) {
+				char c = written[i];
+				if (c == '\\') {
+					if (i + 2 >= written.size())
+						return false;   // the closing quote escaped: the string never closes
+					c = written[++i];
+				}
+				else if (c == '"')
+					return false;
+				name += c;
+			}
+		}
+		// ...and a bare name is the name as it is written, a company's quotes and all (`Acme "Best" <a@b.c>` names the
+		// same). ONE ADDRESS: it is never another address - `<a@b.c>, <d@e.f>` is two.
+		else {
+			if (written.find_first_of("<>@,;") != std::string::npos)
+				return false;
+			name = written;
+		}
 	}
 	else {
 		address = whole;

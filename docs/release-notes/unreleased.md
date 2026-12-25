@@ -555,6 +555,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   server does not offer it. A message has `From`, `To`, `Cc`, `Bcc` (arrays of addresses), `Subject`,
   `Texts.Add(text, InternetMailTextType)` and `Attachments.Add(BinaryData or a file, name)`. `Logon`, `Send`, `Logoff`
   send it over SMTP as MIME in UTF-8: to every recipient or, when the server refuses one, to none. Sending only.
+  An address's name may hold quotes, as a company's does: `Acme "Best" <a@b.c>`, or the quoted string
+  `"Acme \"Best\"" <a@b.c>`; both name `Acme "Best"`.
 - **`COMObject` compiles everywhere and is complete on Windows.** `New COMObject(progId)` compiles on
   macOS and Linux too, and is refused there when it runs ("COM objects are available on Windows only").
   On Windows it works on the application server's threads as well as in the client; arrays (an `Array` with

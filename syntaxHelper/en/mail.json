@@ -202,7 +202,7 @@
         "mail"
       ],
       "signature": "Message.From : string",
-      "description": "The sender: `address` or `Name <address>`. The address is also the envelope's sender.",
+      "description": "The sender: `address` or `Name <address>`. A name holding quotes is written as it is (`Acme \"Best\" <address>`) or as a quoted string with each quote escaped. The address is also the envelope's sender.",
       "syntax_block": "Value = Message.From;",
       "parameters": "",
       "return_descr": "String.",

@@ -468,6 +468,42 @@ TEST(MailMessage, AddressesAndHeadersAreChecked)
 	EXPECT_FALSE(message.Compose(text, error)) << "a message with no recipient";
 }
 
+// A NAME MAY HOLD A QUOTE, as a company's name does: written as a quoted string with its quotes escaped, or as it is.
+// Both name it with the quotes, and the header carries them - escaped in a quoted string when the name is ASCII, in
+// encoded words when it is not (#943). A quote left bare inside a quoted string, or an escape with nothing after it, is
+// not a name.
+TEST(MailMessage, ANameHoldingAQuoteKeepsIt)
+{
+	const std::string company = Utf8(ibString(wxT("\u0422\u041E\u0412 \"\u0420\u043E\u043C\u0430\u0448\u043A\u0430\"")));   // a company: TOV "Romashka"
+	std::string name, address;
+	for (const std::string& written : {
+			"\"" + Utf8(ibString(wxT("\u0422\u041E\u0412 \\\"\u0420\u043E\u043C\u0430\u0448\u043A\u0430\\\""))) + "\" <ds@example.com>",
+			company + " <ds@example.com>" }) {
+		name.clear();
+		EXPECT_TRUE(ibMailMessage::ParseAddress(written, name, address)) << written;
+		EXPECT_EQ(name, company) << written;
+		EXPECT_EQ(address, "ds@example.com") << written;
+	}
+	EXPECT_TRUE(ibMailMessage::ParseAddress("\"Shop \\\\ Co\" <shop@example.com>", name, address));
+	EXPECT_EQ(name, "Shop \\ Co") << "an escaped backslash is one";
+	for (const char* wrong : { "\"Shop \"Best\"\" <shop@example.com>", "\"Shop \\\" <shop@example.com>",
+			"Shop \"Best\" <a@b.c>, <d@e.f>" })
+		EXPECT_FALSE(ibMailMessage::ParseAddress(wrong, name, address)) << wrong;
+
+	ibMailMessage message = AMessage();
+	message.m_from = "Shop \"Best\" <shop@example.com>";
+	std::string text, error;
+	ASSERT_TRUE(message.Compose(text, error)) << error;
+	EXPECT_NE(text.find("From: \"Shop \\\"Best\\\"\" <shop@example.com>\r\n"), std::string::npos) << text;
+
+	message.m_from = company + " <ds@example.com>";
+	ASSERT_TRUE(message.Compose(text, error)) << error;
+	const std::size_t open = text.find("From: =?UTF-8?B?");
+	ASSERT_NE(open, std::string::npos) << text;
+	const std::size_t begin = open + std::string("From: =?UTF-8?B?").size();
+	EXPECT_EQ(Base64Decoded(text.substr(begin, text.find("?=", begin) - begin)), company);
+}
+
 // A name that is not ASCII goes as encoded words, an attachment's as RFC 2231 pieces - and no line runs past 998.
 TEST(MailMessage, ANameThatIsNotAsciiIsEncoded)
 {
