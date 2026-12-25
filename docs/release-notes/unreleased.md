@@ -1071,6 +1071,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **The turnovers between accounts are cut by the periodicity the query gives them.** `DrCrTurnovers(&Start, &End,
+  Recorder)` is a row per document and pair of accounts, with the document and its date (`Recorder`, `Period`);
+  `Record` a row per line, with `LineNumber`; `Month` and the other calendar units a row per period. The periodicity
+  was read and dropped: the table had neither `Recorder` nor `Period` and folded the interval whole (#988).
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

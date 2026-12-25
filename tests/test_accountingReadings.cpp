@@ -7,6 +7,11 @@
 // by the account alone, it is one row, 60 on the debit. The rows were cut by the counterparty whether the query named it
 // or not, and a trial balance showed both sides.
 //
+// ⭐ THE CORRESPONDENCE TABLE IS CUT AS IT IS ASKED (#988). Over a register whose line names both accounts,
+// `DrCrTurnovers(, , Recorder)` is one row per document and pair, with the document and its date; `Record` one per line,
+// with its number; `Month` one per month. The periodicity was read and dropped: the table published neither `Recorder`
+// nor `Period`, and folded the interval whole.
+//
 // (What the totals table counts is test_accountingTotals.cpp's.)
 // =============================================================================
 
@@ -68,6 +73,7 @@ struct AccountingReadings : ::testing::Test {
 	ibValueMetaObjectAccountingRegister* reg = nullptr;
 	int lines = 0;
 	bool ready = false;
+	bool correspondence = false;   // a line names one account; the fixture below names both
 
 	void SetUp() override
 	{
@@ -133,7 +139,7 @@ struct AccountingReadings : ::testing::Test {
 	}
 
 	// The chart of analytics (one kind, a string), the chart of accounts (Settlements - both sides, by counterparty),
-	// the one-sided register over it.
+	// the register over it: one-sided, or naming both accounts on a line where the fixture says so.
 	void Declare()
 	{
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
@@ -153,7 +159,7 @@ struct AccountingReadings : ::testing::Test {
 		reg = dynamic_cast<ibValueMetaObjectAccountingRegister*>(cfg->CreateMetaObject(g_metaAccountingRegisterCLSID, root, false));
 		ASSERT_NE(reg, nullptr);
 		reg->SetName(wxT("Ledger"));
-		ASSERT_TRUE(reg->GetProperty(ibT("Correspondence"))->SetNodeValue(ibDataValue::Bool(false)));   // a line, one account
+		ASSERT_TRUE(reg->GetProperty(ibT("Correspondence"))->SetNodeValue(ibDataValue::Bool(correspondence)));
 		ASSERT_NO_FATAL_FAILURE(Bind(reg, ibString(wxT("ChartOfAccounts")), chart));
 		auto* amount = dynamic_cast<ibValueMetaObjectResource*>(cfg->CreateMetaObject(g_metaResourceCLSID, reg, false));
 		ASSERT_NE(amount, nullptr);
@@ -162,7 +168,7 @@ struct AccountingReadings : ::testing::Test {
 		reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
-		ASSERT_FALSE(reg->IsCorrespondence());
+		ASSERT_EQ(reg->IsCorrespondence(), correspondence);
 		ASSERT_GT(reg->GetAccountDimensionCount(), 0u);
 
 		ASSERT_NO_FATAL_FAILURE(Predefine(analytics, wxT("Counterparty"), wxT("1"), wxT("Type"), wxT("String")));
@@ -227,6 +233,47 @@ struct AccountingReadings : ::testing::Test {
 		++lines;
 	}
 
+	// One line of a correspondence register: Settlements to Settlements, from one counterparty to another.
+	void PostPair(const ibValue& recorder, const ibDateTime& at, int line, const ibString& debit, const ibString& credit, int amount)
+	{
+		const ibValue settlements = Reference(chart, chart->FindPredefinedValue(ibString(wxT("Settlements")))->m_guid);
+		const ibValue counterparty = Reference(analytics, analytics->FindPredefinedValue(ibString(wxT("Counterparty")))->m_guid);
+		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+		q.From(reg->GetQueryable());
+		q.SetValue(reg->GetRegisterActive()->GetQueryColumn(), ibValue(true));
+		q.SetValue(reg->GetRegisterPeriod()->GetQueryColumn(), ibValue(at));
+		q.SetValue(reg->GetRegisterRecorder()->GetQueryColumn(), recorder);
+		q.SetValue(reg->GetRegisterLineNumber()->GetQueryColumn(), ibValue(ibNumber(line)));
+		q.SetValue(reg->GetRegisterAccount()->GetQueryColumn(), settlements);
+		q.SetValue(reg->GetRegisterAccountCr()->GetQueryColumn(), settlements);
+		for (const bool creditSide : { false, true }) {
+			q.SetValue(reg->GetAccountDimensionKindSlot(creditSide, 0)->GetQueryColumn(), counterparty);
+			q.SetValue(reg->GetAccountDimensionSlot(creditSide, 0)->GetQueryColumn(), ibValue(creditSide ? credit : debit));
+		}
+		q.SetValue(reg->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(amount)));
+		ASSERT_TRUE(q.Insert());
+	}
+
+	// The answer of a query, each row as its outputs by name.
+	std::vector<std::map<ibString, ibValue>> Rows(const ibString& text, const std::vector<ibString>& outputs,
+		const std::map<ibString, ibValue>& params = {}) const
+	{
+		const ibSourceMetaDataScope application(cfg.get());
+		std::vector<std::map<ibString, ibValue>> out;
+		const std::vector<ibQueryLowering::ibQueryPackageResult> answers =
+			ibQueryLowering::ExecutePackage(ibQueryParser().ParsePackage(text), params);
+		if (answers.empty() || answers.back().m_result == nullptr) {
+			ADD_FAILURE() << "no answer: " << text.ToStdString();
+			return out;
+		}
+		while (answers.back().m_result->Next()) {
+			std::map<ibString, ibValue>& row = out.emplace_back();
+			for (const ibString& output : outputs)
+				row[output] = AnswerOf(answers.back(), output);
+		}
+		return out;
+	}
+
 	// The rows of a query of three outputs: Who, Dr, Cr.
 	std::vector<std::pair<ibString, Sides>> Ask(const ibString& text) const
 	{
@@ -247,6 +294,16 @@ void ExpectSides(const Sides& got, int debit, int credit, const std::string& whe
 {
 	EXPECT_EQ(0, got.m_debit.Compare(ibNumber(debit))) << where << ": debit " << got.m_debit.ToString();
 	EXPECT_EQ(0, got.m_credit.Compare(ibNumber(credit))) << where << ": credit " << got.m_credit.ToString();
+}
+
+// The same application, its register naming both accounts on a line.
+struct AccountingCorrespondence : AccountingReadings {
+	AccountingCorrespondence() { correspondence = true; }
+};
+
+ibString Day(const ibValue& period)
+{
+	return period.GetDate().Format(wxT("%Y-%m-%d"));
 }
 
 } // namespace
@@ -283,4 +340,128 @@ TEST_F(AccountingReadings, AnExpandedBalanceIsMadeAtTheLevelItIsAskedAt)
 		wxT("FROM AccountingRegister.Ledger.Turnovers() AS L"));
 	ASSERT_EQ(turnovers.size(), 1u);
 	ExpectSides(turnovers.front().second, 100, 40, "the turnovers");
+}
+
+TEST_F(AccountingCorrespondence, DrCrTurnovers_ByRecorderRecordAndMonth_CutAsAsked)
+{
+	if (!ready) return;
+	const ibValue first  = Reference(document, ibGuid(ibGuid::newGuid()));
+	const ibValue second = Reference(document, ibGuid(ibGuid::newGuid()));
+	const ibValue third  = Reference(document, ibGuid(ibGuid::newGuid()));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 1, wxT("Buyer"), wxT("Seller"), 100));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 2, wxT("Buyer"), wxT("Seller"), 30));
+	ASSERT_NO_FATAL_FAILURE(PostPair(second, ibDateTime(2026, 3, 12, 9, 0, 0),  1, wxT("Buyer"), wxT("Seller"), 50));
+	ASSERT_NO_FATAL_FAILURE(PostPair(third,  ibDateTime(2026, 4, 2, 15, 0, 0),  1, wxT("Buyer"), wxT("Seller"), 20));
+
+	const auto expectRow = [](const std::map<ibString, ibValue>& row, const ibValue& recorder, const ibString& day, int amount,
+		const std::string& where) {
+		EXPECT_TRUE(row.at(wxT("Doc")).CompareValueEQ(recorder)) << where << ": another document";
+		EXPECT_EQ(Day(row.at(wxT("At"))).ToStdString(), day.ToStdString()) << where;
+		EXPECT_EQ(0, row.at(wxT("Amount")).GetNumber().Compare(ibNumber(amount))) << where << ": " << row.at(wxT("Amount")).GetNumber().ToString();
+	};
+
+	// A row per document: the two lines of the first are one row, dated as the document is.
+	{
+		std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT T.Recorder AS Doc, T.Period AS At, T.AmountTurnover AS Amount ")
+			wxT("FROM AccountingRegister.Ledger.DrCrTurnovers(, , Recorder) AS T ORDER BY T.Period"),
+			{ wxT("Doc"), wxT("At"), wxT("Amount") });
+		ASSERT_EQ(rows.size(), 3u);
+		expectRow(rows[0], first,  wxT("2026-03-10"), 130, "the first document");
+		expectRow(rows[1], second, wxT("2026-03-12"), 50,  "the second document");
+		expectRow(rows[2], third,  wxT("2026-04-02"), 20,  "the third document");
+	}
+
+	// …and grouped over it by the query, the document is a key like any other.
+	{
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT T.Recorder AS Doc, SUM(T.AmountTurnover) AS Amount ")
+			wxT("FROM AccountingRegister.Ledger.DrCrTurnovers(, , Recorder) AS T GROUP BY T.Recorder"),
+			{ wxT("Doc"), wxT("Amount") });
+		ASSERT_EQ(rows.size(), 3u);
+		int matched = 0;
+		for (const auto& row : rows)
+			if (row.at(wxT("Doc")).CompareValueEQ(first)) {
+				EXPECT_EQ(0, row.at(wxT("Amount")).GetNumber().Compare(ibNumber(130)));
+				++matched;
+			}
+		EXPECT_EQ(matched, 1);
+	}
+
+	// A row per line, with its number.
+	{
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT T.Recorder AS Doc, T.Period AS At, T.LineNumber AS Line, T.AmountTurnover AS Amount ")
+			wxT("FROM AccountingRegister.Ledger.DrCrTurnovers(, , Record) AS T ORDER BY T.Period, T.LineNumber"),
+			{ wxT("Doc"), wxT("At"), wxT("Line"), wxT("Amount") });
+		ASSERT_EQ(rows.size(), 4u);
+		expectRow(rows[0], first, wxT("2026-03-10"), 100, "the first line");
+		expectRow(rows[1], first, wxT("2026-03-10"), 30,  "the second line");
+		EXPECT_EQ(0, rows[0].at(wxT("Line")).GetNumber().Compare(ibNumber(1)));
+		EXPECT_EQ(0, rows[1].at(wxT("Line")).GetNumber().Compare(ibNumber(2)));
+	}
+
+	// A row per month and pair.
+	{
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT T.Period AS At, T.AmountTurnover AS Amount ")
+			wxT("FROM AccountingRegister.Ledger.DrCrTurnovers(, , Month) AS T ORDER BY T.Period"),
+			{ wxT("At"), wxT("Amount") });
+		ASSERT_EQ(rows.size(), 2u);
+		EXPECT_EQ(Day(rows[0].at(wxT("At"))).ToStdString(), "2026-03-01");
+		EXPECT_EQ(0, rows[0].at(wxT("Amount")).GetNumber().Compare(ibNumber(180)));
+		EXPECT_EQ(Day(rows[1].at(wxT("At"))).ToStdString(), "2026-04-01");
+		EXPECT_EQ(0, rows[1].at(wxT("Amount")).GetNumber().Compare(ibNumber(20)));
+	}
+
+	// The breakdown asked BY KIND is still chosen per slot by the kind filed there, a row per document.
+	{
+		const ibValue counterparty = Reference(analytics, analytics->FindPredefinedValue(ibString(wxT("Counterparty")))->m_guid);
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(
+			wxT("SELECT T.Recorder AS Doc, T.AccountDimensionDr1 AS Dr, T.AccountDimensionCr1 AS Cr, T.AmountTurnover AS Amount ")
+			wxT("FROM AccountingRegister.Ledger.DrCrTurnovers(, , Recorder, , &Kind, , &Kind) AS T ORDER BY T.Period"),
+			{ wxT("Doc"), wxT("Dr"), wxT("Cr"), wxT("Amount") }, { { wxT("Kind"), counterparty } });
+		ASSERT_EQ(rows.size(), 3u);
+		EXPECT_TRUE(rows[0].at(wxT("Doc")).CompareValueEQ(first));
+		EXPECT_EQ(rows[0].at(wxT("Dr")).GetString().ToStdString(), "Buyer");
+		EXPECT_EQ(rows[0].at(wxT("Cr")).GetString().ToStdString(), "Seller");
+		EXPECT_EQ(0, rows[0].at(wxT("Amount")).GetNumber().Compare(ibNumber(130)));
+	}
+
+	// Without a periodicity the interval is one row, and has no date.
+	EXPECT_EQ(Rows(wxT("SELECT T.AmountTurnover AS Amount FROM AccountingRegister.Ledger.DrCrTurnovers() AS T"),
+		{ wxT("Amount") }).size(), 1u);
+}
+
+// The script's door reads the same call (ibAcctParseCall) and the same companion, ended as rows rather than as a relation.
+TEST_F(AccountingCorrespondence, DrCrTurnovers_ComputedRowsByRecorder_OneRowPerDocument)
+{
+	if (!ready) return;
+	const ibValue first  = Reference(document, ibGuid(ibGuid::newGuid()));
+	const ibValue second = Reference(document, ibGuid(ibGuid::newGuid()));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 1, wxT("Buyer"), wxT("Seller"), 100));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 2, wxT("Buyer"), wxT("Seller"), 30));
+	ASSERT_NO_FATAL_FAILURE(PostPair(second, ibDateTime(2026, 3, 12, 9, 0, 0),  1, wxT("Buyer"), wxT("Seller"), 50));
+
+	const ibSourceMetaDataScope application(cfg.get());
+	ibRegFold fold;
+	fold.m_kind = ibRegGranularity::Recorder;
+	const auto companion = std::make_shared<ibAcctDrCrTurnoverQueryable>(reg, ibRegBound(), ibRegBound(), nullptr, nullptr,
+		std::vector<ibValue>{}, std::vector<ibValue>{}, nullptr, fold);
+	const std::shared_ptr<const ibBackendQueryColumn> recorder = companion->ResolveColumnByName(reg->GetRegisterRecorder()->GetName());
+	const std::shared_ptr<const ibBackendQueryColumn> period   = companion->ResolveColumnByName(reg->GetRegisterPeriod()->GetName());
+	ASSERT_NE(recorder, nullptr) << "the table publishes no Recorder";
+	ASSERT_NE(period, nullptr) << "the table publishes no Period";
+
+	const ibQueryRamTable table = companion->ComputeRows({});
+	std::map<ibString, int> amountOn;
+	for (long row = 0; row < table.RowCount(); ++row) {
+		const ibValue doc = table.GetCell(row, recorder->GetColumnId());
+		const ibValue amount = table.GetCell(row, companion->ResolveColumnByName(wxT("AmountTurnover"))->GetColumnId());
+		amountOn[Day(table.GetCell(row, period->GetColumnId()))] += static_cast<int>(amount.GetNumber().ToDouble());
+		EXPECT_TRUE(doc.CompareValueEQ(Day(table.GetCell(row, period->GetColumnId())) == wxT("2026-03-10") ? first : second));
+	}
+	EXPECT_EQ(table.RowCount(), 2);
+	EXPECT_EQ(amountOn[wxT("2026-03-10")], 130);
+	EXPECT_EQ(amountOn[wxT("2026-03-12")], 50);
 }
