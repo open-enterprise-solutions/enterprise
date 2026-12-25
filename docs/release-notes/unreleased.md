@@ -22,3 +22,7 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 ## Metadata
 
 ## Fixes
+
+- **A form remembers what a person chose last time.** An attribute marked `RememberValue` keeps its value between opens: it is
+  written when the form closes and is back, for the same person, before `BeforeOpen`. The module sees the values as one
+  Structure in `OnSaveData(Data)` and `OnRestoreData(Data)`, and may keep its own keys there too (#824).

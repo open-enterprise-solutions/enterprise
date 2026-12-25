@@ -54,6 +54,11 @@ enum class ibSettingsCategory : int {
 	// ⭐ A FILE WAITING TO BE TAKEN — what an assistant from outside made for the person (compose_run's `file`), kept
 	// under random bytes that are its link's pass, for a day: one row, no user (backend/settings/settingsDownload.h).
 	Download,
+	// ⭐ WHAT A FORM REMEMBERS OF ITS VALUES — the attributes marked RememberValue, and whatever the form's OnSaveData
+	// put beside them, written as the form closes and laid back before it opens (frmserver/settings/formSettings.h).
+	// Addressed as Form is — the form, the person — but a different KIND of thing: Form keeps how a window was
+	// arranged, this keeps what was in it, and clearing one must not clear the other.
+	FormData,
 };
 
 // ONE SAVED SETTING as a shelf shows it — the identity, the caption, and when it

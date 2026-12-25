@@ -26,7 +26,8 @@ static bool AskChange(ibPropertyObject* asked, ibProperty* property, const ibVar
 {
 	if (asked->OnPropertyChanging(property, newValue))
 		return true;
-	Refuse(refusal, ibString::Format(
+	const ibString reason = asked->GetPropertyRefusal(property, newValue);
+	Refuse(refusal, !reason.IsEmpty() ? reason : ibString::Format(
 		_("'%s' would not accept that value - the object refused the change."),
 		property->GetName()));
 	return false;

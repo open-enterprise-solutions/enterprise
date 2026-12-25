@@ -23,8 +23,23 @@ void ibFormAttributeValue::OnPropertyChanged(ibProperty* property, const ibVaria
 	// The attribute's Type drives the value's type: re-materialise + re-accumulate, so the
 	// inspector shows the new type's properties. Asked of the attribute — its own Type property is
 	// its own, so whose property this is needs no second question.
-	if (m_attribute->IsTypeProperty(property))
+	if (m_attribute->IsTypeProperty(property)) {
 		Refresh();
+		m_attribute->DropRememberValue();   // a Type that became a list cannot keep the value
+	}
+}
+
+bool ibFormAttributeValue::OnPropertyChanging(ibProperty* property, const ibVariant& newValue)
+{
+	if (m_attribute->RefusesChange(property, newValue))
+		return false;
+	return ibPropertyObject::OnPropertyChanging(property, newValue);
+}
+
+ibString ibFormAttributeValue::GetPropertyRefusal(ibProperty* property, const ibVariant& newValue) const
+{
+	const ibString reason = m_attribute->GetPropertyRefusal(property, newValue);
+	return !reason.IsEmpty() ? reason : ibPropertyObject::GetPropertyRefusal(property, newValue);
 }
 
 void ibFormAttributeValue::OnChildChanged()
@@ -44,4 +59,37 @@ bool ibFormAttributeValue::ibFormAttribute::FillFillCheck(ibPropertyList* prop)
 	prop->AppendItem(_("Don't check"), ibFormAttributeFillCheck_DontCheck, ibPictureDescription());
 	prop->AppendItem(_("Show error"),  ibFormAttributeFillCheck_ShowError, ibPictureDescription());
 	return true;
+}
+
+// RememberValue is offered only where it can be kept: not on the main attribute, not on a list.
+void ibFormAttributeValue::ibFormAttribute::OnPropertyRefresh()
+{
+	HideProperty(m_propertyRememberValue, !CanRememberValue());
+}
+
+bool ibFormAttributeValue::ibFormAttribute::RefusesChange(const ibProperty* property, const ibVariant& newValue) const
+{
+	return property == m_propertyRememberValue && newValue.GetBoolean() && !CanRememberValue();
+}
+
+bool ibFormAttributeValue::ibFormAttribute::OnPropertyChanging(ibProperty* property, const ibVariant& newValue)
+{
+	if (RefusesChange(property, newValue))
+		return false;
+	return ibPropertyObject::OnPropertyChanging(property, newValue);
+}
+
+ibString ibFormAttributeValue::ibFormAttribute::GetPropertyRefusal(ibProperty* property, const ibVariant& newValue) const
+{
+	if (!RefusesChange(property, newValue))
+		return ibPropertyObject::GetPropertyRefusal(property, newValue);
+	return m_isMain
+		? ibString::Format(_("The attribute '%s' is the form's main attribute: its value is not remembered between opens."), GetName())
+		: ibString::Format(_("The attribute '%s' holds a list: a list's value is not remembered between opens."), GetName());
+}
+
+void ibFormAttributeValue::ibFormAttribute::DropRememberValue()
+{
+	if (m_propertyRememberValue->GetValueAsBoolean() && !CanRememberValue())
+		m_propertyRememberValue->SetValue(false);
 }
