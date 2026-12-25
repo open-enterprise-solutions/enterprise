@@ -1116,6 +1116,17 @@ ibQueryRelPtr RenderMovementRows(const ibMaterializeSpec& spec, const ibMaterial
 	return q.Build().m_root;
 }
 
+// The conditions an AND holds together, one by one.
+static void Conjuncts(const ibQueryExprPtr& expr, std::vector<ibQueryExprPtr>& out)
+{
+	if (expr && expr->m_kind == ibQueryExprKind::BinOp && expr->m_binOp == ibQueryBinOp::And) {
+		Conjuncts(expr->m_lhs, out);
+		Conjuncts(expr->m_rhs, out);
+	}
+	else if (expr)
+		out.push_back(expr);
+}
+
 ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ibString& alias)
 {
 	const ibQueryExprPtr zero = ibConst(ibValue(0.0));
@@ -1256,6 +1267,22 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 		q.From(spec.m_view).Project(proj);
 	bool filtersRideInside = false;   // set where a cut is read half by half (below)
 
+	// ⭐ THE CALLER'S FILTERS, AND WHICH OF THEM WALK. One that compares the rows' own fields, or holds one to a set,
+	// narrows each half, where an index can take it. One that walks through a reference (a correlated EXISTS) is a
+	// query of its own for every type the reference may hold, and rides no index of these rows: it is asked ONCE, of
+	// the rows the halves hand up. Said in each half it was multiplied by them — seven for a balance beside
+	// turnovers — and a dimension of any document passed the 256 tables Firebird lets a statement read (#872).
+	std::vector<ibQueryExprPtr> filters, walks;
+	for (const ibQueryExprPtr& f : spec.m_filters) {
+		std::vector<ibQueryExprPtr> conditions;
+		Conjuncts(f, conditions);
+		for (const ibQueryExprPtr& condition : conditions) {
+			bool walk = false;
+			ibQueryForEachExpr(condition, [&walk](const ibQueryExpr& e) { walk = walk || e.m_kind == ibQueryExprKind::Exists; });
+			(walk ? walks : filters).push_back(condition);
+		}
+	}
+
 	// The OUTER bound of the scan. Rows past the interval belong to no reported figure, so they are
 	// excluded before grouping rather than conditioned away column by column.
 	if (spec.m_to.GetType() == TYPE_DATE && !spec.m_periodColumn.IsEmpty())
@@ -1324,9 +1351,9 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 
 	// ⭐ A HALF OF THE ROWS, READ ON ITS OWN — the stored rows or the movements, under what narrows that half: its
 	// condition and the caller's filters, in its own WHERE, where an index can take them (the cut below says what
-	// this was measured against). Both halves read under ONE name (`rows`): they are separate SELECTs, and the
-	// filters were lowered against it — a walk through a reference finds its outer row under that name in either.
-	// Each hands up only what the reading names.
+	// this was measured against). Both halves read under ONE name (`rows`), and what they hand up is read under it
+	// too: they are separate SELECTs, and the filters were lowered against it — a walk through a reference finds its
+	// outer row under that name. Each hands up only what the reading and its walks name.
 	std::vector<ibString> carried;
 	const auto carry = [&carried](const ibString& name) {
 		if (!name.IsEmpty() && std::find(carried.begin(), carried.end(), name) == carried.end())
@@ -1338,6 +1365,11 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 	for (const auto& b : spec.m_boundaryHead) carry(b.first);
 	for (const auto& b : spec.m_boundaryTail) carry(b.first);
 	for (const ibMaterializeReadColumn& c : spec.m_columns) { carry(c.m_columnA); carry(c.m_columnB); }
+	for (const ibQueryExprPtr& walk : walks)   // asked of what the halves hand up, so handed what it reads
+		ibQueryForEachExpr(walk, [&](const ibQueryExpr& e) {
+			if (e.m_kind == ibQueryExprKind::Column && e.m_qualifier.IsSameAs(rows, false))
+				carry(e.m_name);
+		});
 
 	const auto half = [&](const ibQueryExprPtr& narrowed, const ibQueryRelPtr& relation) {
 		std::vector<ibQueryProjItem> columns;
@@ -1346,8 +1378,8 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 		ibDatabaseQueryBuilder arm;
 		arm.From(ibSubquery(relation, rows)).Project(columns);
 		arm.Where(narrowed);
-		for (const ibQueryExprPtr& f : spec.m_filters)
-			if (f) arm.Where(f);
+		for (const ibQueryExprPtr& f : filters)
+			arm.Where(f);
 		return arm.Build().m_root;
 	};
 	// The stored rows unit by unit, and the movements' half after them where there is a cut. No whole day and no
@@ -1452,7 +1484,7 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 			//
 			// The two halves are DISJOINT — the mark is null in one and not null in the other — so the
 			// union of the two selections IS the selection by their OR, row for row. Each is given
-			// everything that narrows it: its half of the cut, the upper bound, the caller's filters.
+			// everything that narrows it: its half of the cut, the upper bound, the filters that do not walk.
 			// The conditions above stay where they were; over rows already chosen by them they cost
 			// nothing and keep this a change of ROAD, not of meaning.
 			//
@@ -1480,15 +1512,14 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 				const ibQueryRelPtr movedHalf = half(upToOuterBound(moved), spec.m_movedRows);
 				filtersRideInside = true;
 				if (byUnits)
-					q.From(ibSubquery(storedByUnits(movedHalf), alias + ibT("_cut")));
+					q.From(ibSubquery(storedByUnits(movedHalf), rows));
 				else {
 					// A turnover's own start (nothingBelowFrom), said to the stored half: the index bounds the
 					// period on BOTH sides, and a day's turnovers no longer walk the warehouse's whole history.
 					// (With a head split the stored half is already bounded below.)
 					if (nothingBelowFrom && !headSplit)
 						stored = ibBinOp(ibQueryBinOp::And, stored, ibBinOp(ibQueryBinOp::Ge, period, ibConst(spec.m_from)));
-					q.From(ibSubquery(ibUnionAll(half(upToOuterBound(stored), spec.m_storedRows), movedHalf),
-						alias + ibT("_cut")));
+					q.From(ibSubquery(ibUnionAll(half(upToOuterBound(stored), spec.m_storedRows), movedHalf), rows));
 				}
 			}
 		}
@@ -1498,14 +1529,16 @@ ibQueryRelPtr RenderMaterializedRead(const ibMaterializeReadSpec& spec, const ib
 	// or names no date at all, and the surface with one arm. The same selections, with no movements under them.
 	if (byUnits && !filtersRideInside) {
 		filtersRideInside = true;
-		q.From(ibSubquery(storedByUnits(nullptr), alias + ibT("_cut")));
+		q.From(ibSubquery(storedByUnits(nullptr), rows));
 	}
 
-	// …unless both halves of a cut already carry them: the relation above then publishes only the columns
-	// the reading names, and a filter is an opaque expression — it may name a column that is not among them.
+	// …unless both halves of a cut already carry them: the relation above then publishes only the columns the
+	// reading and its walks name, and a filter may name one that is not among them.
 	if (!filtersRideInside)
-		for (const ibQueryExprPtr& f : spec.m_filters)
-			if (f) q.Where(f);
+		for (const ibQueryExprPtr& f : filters)
+			q.Where(f);
+	for (const ibQueryExprPtr& walk : walks)
+		q.Where(walk);
 
 	if (anyAggregate) {
 		for (const ibQueryExprPtr& k : keys) q.GroupBy(k);

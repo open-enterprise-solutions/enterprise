@@ -764,7 +764,7 @@ void CheckSelectNames(const ibQuerySelect& astAsTyped, const std::map<ibString, 
 	for (const ibQueryAstJoin& join : ast.m_joins)
 		CollectColumns(join.m_on, strict);
 	for (const ibQueryOrderItem& item : ast.m_orderBy)
-		CollectColumns(item.m_expr, ordering);
+		CollectColumns(ibQuerySortTarget(ast, item.m_expr), ordering);
 	// THE SAME RESOLVER THE EXECUTION USES. Its words are the ones the user sees — there is no
 	// second definition here of what a known field is. A column of a source this check cannot see into
 	// (a nested select) is left alone by the resolver itself (ResolvePath), for this loop and every
@@ -933,7 +933,7 @@ int PruneSelect(ibQuerySelect& ast, const std::map<ibString, ibValue>& params)
 		[&](const ibQueryAstExprPtr& e) { return gone(StillResolves(sources, e)); });
 
 	std::erase_if(ast.m_orderBy,
-		[&](const ibQueryOrderItem& o) { return gone(StillResolves(sources, SortTargetOf(ast, o.m_expr))); });
+		[&](const ibQueryOrderItem& o) { return gone(StillResolves(sources, ibQuerySortTarget(ast, o.m_expr))); });
 
 	std::erase_if(ast.m_indexBy,
 		[&](const ibQueryAstExprPtr& e) { return gone(StillResolves(sources, e)); });

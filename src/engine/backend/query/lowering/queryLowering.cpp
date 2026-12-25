@@ -323,7 +323,7 @@ void CollectReadNamesOfSelect(const ibQuerySelect& select, const ibString& sourc
 	for (const ibQueryAstExprPtr& key : select.m_groupBy) walk(key);
 	walk(select.m_having);
 	for (const ibQueryOrderItem& item : select.m_orderBy)
-		if (FindProjectionByAlias(select, item.m_expr) == nullptr)   // a sort by an output reads what the output does, walked above
+		if (ibQueryFindOutput(select, item.m_expr) == nullptr)   // a sort by an output reads what the output does, walked above
 			walk(item.m_expr);
 	// (INDEX BY names the outputs alone — CheckIndexNamesOutputs — so it reads nothing of a source.)
 	// …AND THE TOTALS: a level may group by a field no output shows, a figure may fold one.
@@ -4641,38 +4641,11 @@ std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
 	return WrapSelectAsQueryable(inner, params, owner, ibSubqueryReader::ByName);   // FROM (SELECT …) AS alias
 }
 
-// ⭐ THE NAME THE SELECTION GAVE A FIELD IS A NAME TO SORT BY — `SELECT G.Description AS D … ORDER BY D`.
-// Only a fold could be sorted by its name (the aggregate branch in PopulateBuilder, 2026-09-04); every
-// other alias was looked for among the SOURCE's attributes, where it never is, and came back "unknown
-// attribute 'D' on source 'G'" (2026-09-26). A bare name that is the explicit alias of a projection that
-// does not fold stands for that projection's expression, and the sort then treats it as if it had been
-// written out — a column, a walk, a computed sort. The alias wins over an attribute of the same name, as
-// an output name does in SQL. A fold keeps its own road: by the output name, after the grouping.
-//
-// ⚠ EVERY ROAD THAT READS AN ORDER BY ASKS THIS — the read, the grouped levels, the prune. The name check
-// already let an output name through (CheckNames), so the check said yes and the run said no.
-const ibQueryAstExprPtr& SortTargetOf(const ibQuerySelect& ast, const ibQueryAstExprPtr& written)
-{
-	const ibQueryProjection* output = FindProjectionByAlias(ast, written);
-	return output != nullptr && !ibQueryMentionsAggregate(output->m_expr) ? output->m_expr : written;
-}
-
-// The projection a bare name is the alias of, a fold among them; null when it is none's.
-const ibQueryProjection* FindProjectionByAlias(const ibQuerySelect& ast, const ibQueryAstExprPtr& written)
-{
-	if (!written || written->m_kind != ibQueryAstExprKind::Column || written->m_path.size() != 1)
-		return nullptr;
-	for (const ibQueryProjection& p : ast.m_projections)
-		if (p.m_expr && !p.m_alias.IsEmpty() && p.m_alias.IsSameAs(written->m_path.front(), false))
-			return &p;
-	return nullptr;
-}
-
-// THE OUTPUT AN ORDER KEY NAMES — by the name the selection gave it (SortTargetOf) or written out as its
+// THE OUTPUT AN ORDER KEY NAMES — by the name the selection gave it (ibQuerySortTarget) or written out as its
 // expression; empty when the key sorts by something the query does not select.
 ibString OrderedOutputName(const ibQuerySelect& ast, const ibQueryAstExprPtr& key)
 {
-	const ibQueryAstExprPtr& target = SortTargetOf(ast, key);
+	const ibQueryAstExprPtr target = ibQuerySortTarget(ast, key);
 	if (!target)
 		return ibString();
 	const ibString written = ibRenderQueryExpr(*target);
@@ -5404,7 +5377,8 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 	for (const ibQueryOrderItem& o : ast.m_orderBy) {
 		if (sortedOverRow)
 			break;
-		const ibQueryAstExpr& oe = *SortTargetOf(ast, o.m_expr);
+		const ibQueryAstExprPtr target = ibQuerySortTarget(ast, o.m_expr);
+		const ibQueryAstExpr& oe = *target;
 		// ORDER BY <expression> — a CASE / arithmetic ("sort by a condition") or a bare constant (value(...) /
 		// &parameter): lower it to an EXPRESSION sort — the statement's over a table of the base, computed per row over
 		// a source read in memory (the computed provider's sort). A computed sort is no keyset key, so the text-query
@@ -5701,7 +5675,7 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 }
 
 // ⭐ …AND THE STACK READ AS ONE SOURCE — the other half of reading a union, for whoever reads it as a table: a nested
-// query over it (`FROM (… UNION ALL …) AS x`), and a union's own ORDER BY that has to walk (LowerUnion). The first
+// query over it (`FROM (… UNION ALL …) AS x`), its own TOTALS and ORDER BY (WithSelectOneLevelDown). The first
 // branch's columns are published by name, as the stack selects them; `top` limits the whole union. A column whose type
 // does not hold every branch's values takes the one the stack's schema folded for it (BuildUnionStack).
 std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& stack, const ibSubqueryQueryable& first,
@@ -5918,6 +5892,10 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 // composition's own query has always taken — and the totals fold its rows under the names the SELECT gave them.
 // What the totals and the order name travels with them: an output's name as it is, a source path the SELECT chose
 // onto that output, anything else carried down as an output of its own that the reader never sees.
+//
+// ⭐ …AND A UNION'S ORDER BY GOES THE SAME WAY (#836): the union is the one source it sorts. Its outputs were sorted by a road of
+// the union's own, which knew their bare names alone — `… UNION ALL … ORDER BY T.Recorder.Counterparty`, the field written as the
+// first branch writes it, and a walk on from an output were refused.
 ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::map<ibString, ibValue>& params)
 {
 	if (ast->m_from.m_name.empty() && !ast->m_from.m_subquery && ast->m_joins.empty() && ast->m_unions.empty())
@@ -6028,9 +6006,9 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 				if (w.first == spelled)
 					return readUp(e, { w.second });
 		}
-		if (star || inner->m_distinct)
-			ThrowQueryException(e->m_line, e->m_col, _("TOTALS and ORDER BY over SELECT * or SELECT DISTINCT may name only "
-			                                           "the fields the query selects"));
+		if (star || inner->m_distinct || !inner->m_unions.empty())
+			ThrowQueryException(e->m_line, e->m_col, _("TOTALS and ORDER BY over SELECT *, SELECT DISTINCT or a UNION may name "
+			                                           "only the fields the query selects"));
 		ibQueryProjection hidden;
 		hidden.m_expr  = e;
 		hidden.m_alias = ibString::Format(ibT("q_carried%d"), carried++);
@@ -6042,7 +6020,7 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 		return readUp(e, { hidden.m_alias });
 	};
 
-	outer->m_hasTotals     = true;
+	outer->m_hasTotals     = ast->m_hasTotals;
 	outer->m_totalsOverall = ast->m_totalsOverall;
 	outer->m_totalsBy      = ast->m_totalsBy;
 	outer->m_totalsSplits  = ast->m_totalsSplits;
@@ -6091,7 +6069,8 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 	}
 	for (const ibQueryOrderItem& o : ast->m_orderBy) {
 		ibQueryOrderItem onto = o;
-		onto.m_expr = ontoOutput(o.m_expr);
+		// (Nothing is carried down into a union, whose branches hold the same fields: an expression is worked out above it.)
+		onto.m_expr = inner->m_unions.empty() ? ontoOutput(o.m_expr) : argOntoOutput(o.m_expr);
 		outer->m_orderBy.push_back(onto);
 	}
 
@@ -6110,7 +6089,7 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 			return p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Func && ibIsAggregateKeyword(p.m_expr->m_func)
 			    && !p.m_expr->m_over;
 		});
-	if (!star && !groupsItself) {
+	if (ast->m_hasTotals && !star && !groupsItself) {
 		std::vector<std::pair<ibString, ibString>> kept;   // (the source, its field): a period or a key
 		bool folds = false;
 		for (const ibQueryProjection& p : inner->m_projections)
@@ -6556,7 +6535,7 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 #undef CteDecline   // one function's word — it ends with the function
 
 // UNION — every branch (the first SELECT's core + each m_unions branch) is wrapped as a queryable and
-// stacked vertically; the trailing ORDER BY applies to the whole. The composer reads the stack as one
+// stacked vertically; one with a trailing ORDER BY is read as a source by it (WithSelectOneLevelDown). The composer reads the stack as one
 // statement (the base's, or a base in memory's). Columns match BY NAME across branches.
 ibDataQueryResult LowerUnion(const ibQuerySelect& ast, const std::map<ibString, ibValue>& params,
                             std::vector<ibQueryOutputColumn>& outSchema, ibSubqueryOwner& owner)
@@ -6569,45 +6548,14 @@ ibDataQueryResult LowerUnion(const ibQuerySelect& ast, const std::map<ibString, 
 	const std::shared_ptr<ibSubqueryQueryable> b0 = BuildUnionStack(ast, params, b, outSchema, owner, &everyBranch);
 	// ⭐ THE RESULT SAYS WHAT ITS COLUMNS HOLD — the classes of every branch. Left unsaid, a temporary table made by a
 	// union had columns of no type: `T.Item.Code` and `T.Item IN HIERARCHY` over it were refused, over the same select
-	// without the union they were not (2026-12-22). Said once the rows are asked for: a column read as a nested source
-	// is typed by its own rule (WrapUnionStack).
-	const auto sayWhatIsHeld = [&] {
-		for (size_t at = 0; at < outSchema.size() && at < everyBranch.size(); ++at)
-			if (everyBranch[at].IsOk())
-				outSchema[at].m_type = everyBranch[at];
-	};
-
-	// ORDER BY on the whole union — resolve against the first branch's columns (by name).
-	const std::vector<ibSourceBinding> usrc{ { ibEmptyString, b0 } };
-	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, bool>> order;
-	bool walks = false;
-	for (const ibQueryOrderItem& o : ast.m_orderBy) {
-		std::shared_ptr<const ibBackendQueryColumn> col = ResolveColumnSingle(usrc, *o.m_expr);
-		order.emplace_back(col, o.m_ascending);
-		walks = walks || b0->GetProvider().ResolveReferenceSortColumn(b0, col) != nullptr;
-	}
+	// without the union they were not (2026-12-22). A column read as a nested source is typed by its own rule
+	// (WrapUnionStack).
+	for (size_t at = 0; at < outSchema.size() && at < everyBranch.size(); ++at)
+		if (everyBranch[at].IsOk())
+			outSchema[at].m_type = everyBranch[at];
 
 	ibReadPageRequest page;
 	page.m_count = ast.m_top;   // TOP on the first core = the whole-union row limit (0 = all)
-
-	// ⭐ A SORT THE STACK CANNOT GIVE IS GIVEN BY ONE READ OVER IT. The stack sorts by its own outputs; a sort by a
-	// reference goes on into what it points at (its kind's order — ibDataQueryBuilder::OrderBy), and a stack of
-	// branches has no one table to walk from. So such an ORDER BY reads the union as ONE source — wrapped as a nested
-	// query over it is (WrapUnionStack) — and sorts there, TOP after the sort; the outputs keep their names.
-	if (walks) {
-		const std::shared_ptr<ibSubqueryQueryable> whole = WrapUnionStack(b, *b0, outSchema, /*top*/ 0, owner);
-		ibDataQueryBuilder over;
-		over.From(whole);
-		for (const std::shared_ptr<const ibBackendQueryColumn>& c : whole->GetQueryColumns())
-			if (c != nullptr) over.Select(c, c->GetName());
-		for (const std::pair<std::shared_ptr<const ibBackendQueryColumn>, bool>& o : order)
-			over.OrderBy(o.first != nullptr ? whole->Column(o.first->GetName()) : nullptr, o.second);
-		sayWhatIsHeld();
-		return over.Execute(page);
-	}
-	for (const std::pair<std::shared_ptr<const ibBackendQueryColumn>, bool>& o : order)
-		b.OrderBy(o.first, o.second);
-	sayWhatIsHeld();
 	return b.Execute(page);
 }
 
@@ -7319,7 +7267,9 @@ ibDataQueryResult ibQueryLowering::ExecuteImpl(const ibQuerySelect& astIn,
 	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
 	const ibQueryProfiler::ibPlanScope plan;   // …and what is decided about it, for whoever measures
 	RefuseIfQueryStackLow(0, 0);
-	const ibQuerySelectPtr astOpt = RewriteToRun(astIn, params);
+	ibQuerySelectPtr astOpt = RewriteToRun(astIn, params);
+	if (!astOpt->m_unions.empty() && !astOpt->m_orderBy.empty())
+		astOpt = WithSelectOneLevelDown(astOpt, params);   // a union is sorted as the one source it is
 	const ibQuerySelect& ast = *astOpt;
 
 	if (ast.m_hasTotals)
@@ -8445,7 +8395,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 			continue;
 		for (size_t oi = 0; oi < ast.m_orderBy.size(); ++oi) {
 			const ibQueryOrderItem& o = ast.m_orderBy[oi];
-			const ibQueryAstExprPtr& sortBy = SortTargetOf(ast, o.m_expr);
+			const ibQueryAstExprPtr sortBy = ibQuerySortTarget(ast, o.m_expr);
 			if (orderConsumed[oi] || !sortBy || IsComputedExprAst(*sortBy))
 				continue;
 			std::vector<std::shared_ptr<const ibBackendQueryColumn>> oc;
@@ -8556,7 +8506,8 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 		const ibQueryOrderItem& o = ast.m_orderBy[oi];
 		if (!o.m_expr)
 			continue;
-		const ibQueryAstExpr& oe = *SortTargetOf(ast, o.m_expr);
+		const ibQueryAstExprPtr target = ibQuerySortTarget(ast, o.m_expr);
+		const ibQueryAstExpr& oe = *target;
 		if (IsComputedExprAst(oe)
 		    || oe.m_kind == ibQueryAstExprKind::Param
 		    || oe.m_kind == ibQueryAstExprKind::Value

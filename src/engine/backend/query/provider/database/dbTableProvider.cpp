@@ -1139,6 +1139,16 @@ public:
 	                                       const ibQueryPredicatePtr& predicate,
 	                                       const ibString& mainQual,
 	                                       bool pathAsExists);
+	// The terms of an AND or an OR as one expression — `negated`, as NOT makes them (De Morgan). The conditions put to
+	// one field reached by one walk are asked of the row it reaches together.
+	static ibQueryExprPtr BuildFoldExpr(const std::shared_ptr<const ibBackendQueryable>& queryable,
+	                                    const ibQueryPredicatePtr& predicate,
+	                                    const ibString& mainQual,
+	                                    bool pathAsExists, bool negated);
+	// The condition a walk carries, put to the row the walk reached.
+	static ibQueryExprPtr BuildReachedExpr(const std::shared_ptr<const ibBackendQueryable>& reached,
+	                                       const ibQueryCondition& c,
+	                                       const ibString& alias, bool negated);
 	// The walk under it, for any test of the row the path ends at (IS NULL and REFS take it too): `test`
 	// is handed that row's queryable and alias.
 	static ibQueryExprPtr BuildPathExists(const std::shared_ptr<const ibBackendQueryable>& queryable,
@@ -1994,6 +2004,12 @@ std::shared_ptr<const ibBackendQueryColumn> ibTypeTestOf(const ibQueryCondition&
 	return !layout.empty() && layout.front().m_role == ibColumnRole::Discriminator ? col : nullptr;
 }
 
+// Is the condition a walk through a reference asked as EXISTS — one of a write, or one marked for it (m_asExists)?
+static bool IsWalkedAsExists(const ibQueryCondition& c, bool pathAsExists)
+{
+	return (pathAsExists || c.m_asExists) && !c.m_path.empty() && !c.m_semiJoin;
+}
+
 ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const ibBackendQueryable>& queryable,
                                                    const ibQueryCondition& c,
                                                    const ibString& mainQual,
@@ -2014,7 +2030,7 @@ ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const i
 	// READS for an RLS-folded condition (c.m_asExists), so the policy FILTERS without multiplying. A user's
 	// own read dot-walk stays a JOIN (pathAsExists false, m_asExists false): pre-resolved in BuildPageIR,
 	// the already-qualified leaf reaches here as a plain column.
-	if ((pathAsExists || c.m_asExists) && !c.m_path.empty())
+	if (IsWalkedAsExists(c, pathAsExists))
 		return BuildDotWalkExists(queryable, c, mainQual);
 
 	// SET-valued `In` (the semi-join key reduction) — reads m_values, not m_value, so it MUST branch before
@@ -2180,18 +2196,9 @@ ibQueryExprPtr ibMetaIRBuilder::BuildPredicateExpr(const std::shared_ptr<const i
 	case ibQueryPredicateKind::Leaf:
 		return BuildConditionExpr(queryable, predicate->m_leaf, mainQual, pathAsExists);
 
-	case ibQueryPredicateKind::And: {
-		ibQueryExprPtr acc;
-		for (const ibQueryPredicatePtr& child : predicate->m_children)
-			acc = AndFold(acc, BuildPredicateExpr(queryable, child, mainQual, pathAsExists));
-		return acc;
-	}
-	case ibQueryPredicateKind::Or: {
-		ibQueryExprPtr acc;
-		for (const ibQueryPredicatePtr& child : predicate->m_children)
-			acc = OrFold(acc, BuildPredicateExpr(queryable, child, mainQual, pathAsExists));
-		return acc;
-	}
+	case ibQueryPredicateKind::And:
+	case ibQueryPredicateKind::Or:
+		return BuildFoldExpr(queryable, predicate, mainQual, pathAsExists, /*negated*/ false);
 	case ibQueryPredicateKind::Not:
 		return predicate->m_children.empty()
 			? nullptr : BuildNegatedExpr(queryable, predicate->m_children.front(), mainQual, pathAsExists);
@@ -2285,27 +2292,15 @@ ibQueryExprPtr ibMetaIRBuilder::BuildNegatedExpr(const std::shared_ptr<const ibB
 	};
 
 	switch (predicate->m_kind) {
-	case ibQueryPredicateKind::And: {
-		ibQueryExprPtr acc;
-		for (const ibQueryPredicatePtr& child : predicate->m_children)
-			acc = OrFold(acc, BuildNegatedExpr(queryable, child, mainQual, pathAsExists));
-		return acc;
-	}
-	case ibQueryPredicateKind::Or: {
-		ibQueryExprPtr acc;
-		for (const ibQueryPredicatePtr& child : predicate->m_children)
-			acc = AndFold(acc, BuildNegatedExpr(queryable, child, mainQual, pathAsExists));
-		return acc;
-	}
+	case ibQueryPredicateKind::And:
+	case ibQueryPredicateKind::Or:
+		return BuildFoldExpr(queryable, predicate, mainQual, pathAsExists, /*negated*/ true);
 	case ibQueryPredicateKind::Not:
 		return predicate->m_children.empty()
 			? nullptr : BuildPredicateExpr(queryable, predicate->m_children.front(), mainQual, pathAsExists);
-	case ibQueryPredicateKind::Leaf: {
-		const ibQueryCondition& c = predicate->m_leaf;
-		if ((pathAsExists || c.m_asExists) && !c.m_path.empty() && !c.m_semiJoin)
-			return BuildDotWalkExists(queryable, c, mainQual, /*negated*/ true);
-		return plainNot();
-	}
+	case ibQueryPredicateKind::Leaf:
+		return IsWalkedAsExists(predicate->m_leaf, pathAsExists)
+			? BuildDotWalkExists(queryable, predicate->m_leaf, mainQual, /*negated*/ true) : plainNot();
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType: {
 		// Both carry their own negation; flipped, they are built the way they would have been written.
@@ -2341,6 +2336,65 @@ ibQueryExprPtr ibMetaIRBuilder::BuildWhere(const std::shared_ptr<const ibBackend
 	               BuildPredicateExpr(queryable, predicate, mainQual, pathAsExists));
 }
 
+// Do two paths walk the same way? Hop by hop they go by the field's name and by the type a CAST names (BuildPathExists),
+// so these two are what the way is.
+static bool IsSameWalk(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& a,
+                       const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& b)
+{
+	return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+		[](const std::shared_ptr<const ibBackendQueryColumn>& x, const std::shared_ptr<const ibBackendQueryColumn>& y) {
+			return x->GetName().IsSameAs(y->GetName(), false) && CastTarget(x) == CastTarget(y);
+		});
+}
+
+// ⭐ ONE WALK, HOWEVER MANY CONDITIONS STAND ON ITS END. A reference reaches one row, so `Batch.Date >= &From AND
+// Batch.Date <= &To` is one question put to that row — and asked as two it was two nested queries for every type the
+// reference may hold: over a dimension that holds any document they passed the 256 tables Firebird lets a statement
+// read (#872). The same of an OR, and of either under a NOT.
+ibQueryExprPtr ibMetaIRBuilder::BuildFoldExpr(const std::shared_ptr<const ibBackendQueryable>& queryable,
+                                              const ibQueryPredicatePtr& predicate,
+                                              const ibString& mainQual,
+                                              bool pathAsExists, bool negated)
+{
+	// `a AND b AND c` is a pair within a pair: its terms are one list.
+	std::vector<ibQueryPredicatePtr> terms;
+	const std::function<void(const ibQueryPredicatePtr&)> gather = [&](const ibQueryPredicatePtr& term) {
+		if (term && term->m_kind == predicate->m_kind)
+			std::for_each(term->m_children.begin(), term->m_children.end(), gather);
+		else if (term)
+			terms.push_back(term);
+	};
+	gather(predicate);
+
+	const auto fold = (predicate->m_kind == ibQueryPredicateKind::And) != negated ? &AndFold : &OrFold;
+	const auto isWalk = [pathAsExists](const ibQueryPredicatePtr& term) {
+		return term->m_kind == ibQueryPredicateKind::Leaf && IsWalkedAsExists(term->m_leaf, pathAsExists);
+	};
+
+	ibQueryExprPtr folded;
+	for (auto term = terms.begin(); term != terms.end(); ) {
+		if (!isWalk(*term)) {
+			folded = fold(folded, negated ? BuildNegatedExpr(queryable, *term, mainQual, pathAsExists)
+			                              : BuildPredicateExpr(queryable, *term, mainQual, pathAsExists));
+			++term;
+			continue;
+		}
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path = (*term)->m_leaf.m_path;
+		const auto next = std::stable_partition(term, terms.end(), [&](const ibQueryPredicatePtr& other) {
+			return isWalk(other) && IsSameWalk(other->m_leaf.m_path, path);
+		});
+		folded = fold(folded, BuildPathExists(queryable, path, mainQual,
+			[&](const std::shared_ptr<const ibBackendQueryable>& reached, const ibString& alias) {
+				ibQueryExprPtr asked;
+				for (auto same = term; same != next; ++same)
+					asked = fold(asked, BuildReachedExpr(reached, (*same)->m_leaf, alias, negated));
+				return asked;
+			}));
+		term = next;
+	}
+	return folded;
+}
+
 // A dot-walk RLS condition on the WRITE path -> a CORRELATED EXISTS (a write cannot JOIN). c.m_path is the
 // reference chain [ref0, ref1, …, leafCol]: ref0 is a reference column on the outer (write) source, each
 // further segment a reference on the prior target, and the last element the leaf attribute being compared.
@@ -2354,21 +2408,27 @@ ibQueryExprPtr ibMetaIRBuilder::BuildDotWalkExists(const std::shared_ptr<const i
                                                    const ibString& mainQual, bool negated)
 {
 	return BuildPathExists(queryable, c.m_path, mainQual,
-		[&c, negated](const std::shared_ptr<const ibBackendQueryable>& owner, const ibString& alias) -> ibQueryExprPtr {
-			// Leaf condition on the last target — qualified by its alias, FLAT: the walk is this function's, so
-			// the copy carries neither the path nor the tag that asks for it. Handed over with them, a leaf
-			// marked m_asExists came straight back here, and back again. The leaf column is found again on the
-			// row the walk reached: a composite reference reaches several tables, and each spells the field its
-			// own way.
-			ibQueryCondition flat = c;
-			flat.m_path.clear();
-			flat.m_asExists = false;
-			flat.m_col = c.m_col != nullptr ? owner->ResolveColumnByName(c.m_col->GetName()) : nullptr;
-			if (c.m_col != nullptr && flat.m_col == nullptr)
-				return nullptr;
-			const ibQueryExprPtr leaf = BuildConditionExpr(owner, flat, alias, /*pathAsExists*/ false);
-			return negated && leaf ? ibNot(leaf) : leaf;
+		[&c, negated](const std::shared_ptr<const ibBackendQueryable>& reached, const ibString& alias) {
+			return BuildReachedExpr(reached, c, alias, negated);
 		});
+}
+
+// The condition is qualified by the reached row's alias and FLAT: the walk is the caller's, so the copy carries neither
+// the path nor the tag that asks for it. Handed over with them, one marked m_asExists came straight back to the walk, and
+// back again. Its column is found again on the row reached: a composite reference reaches several tables, and each spells
+// the field its own way.
+ibQueryExprPtr ibMetaIRBuilder::BuildReachedExpr(const std::shared_ptr<const ibBackendQueryable>& reached,
+                                                 const ibQueryCondition& c,
+                                                 const ibString& alias, bool negated)
+{
+	ibQueryCondition flat = c;
+	flat.m_path.clear();
+	flat.m_asExists = false;
+	flat.m_col = c.m_col != nullptr ? reached->ResolveColumnByName(c.m_col->GetName()) : nullptr;
+	if (c.m_col != nullptr && flat.m_col == nullptr)
+		return nullptr;
+	const ibQueryExprPtr asked = BuildConditionExpr(reached, flat, alias, /*pathAsExists*/ false);
+	return negated && asked ? ibNot(asked) : asked;
 }
 
 // The walk itself, for any test put to the row it ends at — a comparison (above), IS NULL, REFS.

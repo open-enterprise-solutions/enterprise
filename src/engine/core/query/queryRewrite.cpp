@@ -388,6 +388,8 @@ bool InnerIsFlattenable(const ibQuerySelect& inner, const ibQuerySelect& outer)
 	return true;
 }
 
+bool NamesASource(const ibQuerySelect& select, const ibString& segment);   // below, with the naming
+
 // FROM (SELECT … FROM X WHERE p) AS s  +  outer clauses  ->  FROM X, outer names
 // substituted to the inner paths, WHEREs AND-merged. Children are already rewritten
 // (the caller recurses bottom-up), so a still-nested FROM here means the child was
@@ -444,6 +446,17 @@ void FlattenFrom(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 		for (const auto& kv : aliasMap)
 			if (kv.second.size() > 1) return;
 
+	// ⭐ A SORT BY AN OUTPUT OF THE OUTER STAYS AS IT IS WRITTEN: the output keeps its name through the merge, and what it stands
+	// for is asked where the sort is read (ibQuerySortTarget). Taken for a field of the nested query, `SELECT N.A AS B,
+	// N.B AS A … ORDER BY A` was sorted by the nested query's A. The rest are read of it, as every other clause is.
+	std::vector<ibQueryAstExprPtr> sortFields;
+	for (const ibQueryOrderItem& o : s.m_orderBy) {
+		if (ibQueryFindOutput(s, o.m_expr) == nullptr)
+			sortFields.push_back(o.m_expr);
+		else if (o.m_expr->m_path.size() > 1 && NamesASource(inner, o.m_expr->m_path.front()))
+			return;   // a walk on from an output named as the nested query's source is: merged, it would start at the source
+	}
+
 	// Scope check — a subquery exposes ONLY its projections. An outer reference that
 	// names anything else must KEEP failing against the wrapped subquery, not silently
 	// start resolving against the real table after the merge. Pre-scan; bail on a miss.
@@ -464,15 +477,7 @@ void FlattenFrom(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 		WalkColumns(s.m_where, checkRef);
 		for (ibQueryAstExprPtr& g : s.m_groupBy)          WalkColumns(g, checkRef);
 		WalkColumns(s.m_having, checkRef);
-		for (ibQueryOrderItem& o : s.m_orderBy) {
-			const std::set<ibString, NoCaseLess> before = read;
-			WalkColumns(o.m_expr, checkRef);
-			// A sort by the outer's own output reads what that output does, though a field inside is called the same.
-			if (o.m_expr && o.m_expr->m_kind == ibQueryAstExprKind::Column && o.m_expr->m_path.size() == 1
-			    && std::any_of(s.m_projections.begin(), s.m_projections.end(), [&o](const ibQueryProjection& p) {
-			           return !p.m_alias.IsEmpty() && p.m_alias.IsSameAs(o.m_expr->m_path.front(), false); }))
-				read = before;
-		}
+		for (const ibQueryAstExprPtr& field : sortFields) WalkColumns(field, checkRef);
 		for (ibQueryTotalAggregate& t : s.m_totalsAggregates) WalkColumns(t.m_expr, checkRef);
 		for (ibQueryTotalDim& d : s.m_totalsBy)
 			for (ibQueryTotalField& f : d.m_fields)       WalkColumns(f.m_expr, checkRef);
@@ -496,32 +501,52 @@ void FlattenFrom(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 				}
 	}
 
+	// Where an outer column reference stands after the merge: the subquery's alias stripped off it, an output name
+	// replaced with its inner path (the tail of a dot-walk rides along).
+	const auto merged = [&aliasMap, &outerAliasName](std::vector<ibString> path) {
+		if (!outerAliasName.empty() && path.size() > 1 && path[0].CmpNoCase(outerAliasName) == 0)
+			path.erase(path.begin());
+		if (const auto it = path.empty() ? aliasMap.end() : aliasMap.find(path[0]); it != aliasMap.end()) {
+			std::vector<ibString> field = it->second;
+			field.insert(field.end(), path.begin() + 1, path.end());
+			path = std::move(field);
+		}
+		return path;
+	};
+
+	// …AND A SORT BY A FIELD MUST NOT BECOME ONE BY AN OUTPUT: a bare field of the nested query's own source, called as an
+	// output of the outer that is another field, would be taken for that output. Such a query stays nested.
+	const std::vector<ibQueryProjection>& outputs = s.m_selectAll ? inner.m_projections : s.m_projections;
+	for (const ibQueryAstExprPtr& sorted : sortFields) {
+		if (!sorted || sorted->m_kind != ibQueryAstExprKind::Column || sorted->m_arg)
+			continue;
+		const std::vector<ibString> field = merged(sorted->m_path);
+		if (field.empty() || (field.size() > 1 && NamesASource(inner, field.front())))
+			continue;
+		for (const ibQueryProjection& p : outputs) {
+			if (!ibQueryOutputName(p).IsSameAs(field.front(), false))
+				continue;
+			const bool column = p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Column && !p.m_expr->m_arg;
+			const std::vector<ibString> output = !column ? std::vector<ibString>() : s.m_selectAll ? p.m_expr->m_path : merged(p.m_expr->m_path);
+			if (output.size() != 1 || !output.front().IsSameAs(field.front(), false)) {
+				ibJournalInfo(ibT("query.rewrite"), ibT("nested FROM not flattened: it is sorted by '%s', and an output is called so"), field.front());
+				return;
+			}
+		}
+	}
+
 	// A bare-Column projection's output name must survive the substitution (SELECT pn
 	// would otherwise be re-derived from the substituted path's leaf). Stamp it first.
 	for (ibQueryProjection& p : s.m_projections)
 		if (p.m_alias.empty())
 			p.m_alias = ibQueryOutputName(p);   // its NATURAL name, written down before the path moves
 
-	// Substitute an outer column reference: strip the subquery alias qualifier, then
-	// replace an output name with its inner path (the tail of a dot-walk rides along).
-	const ibString& outerAlias = outerAliasName;
-	auto subst = [&aliasMap, &outerAlias](ibQueryAstExpr& col) {
-		std::vector<ibString>& p = col.m_path;
-		if (p.empty()) return;
-		if (!outerAlias.empty() && p.size() > 1 && p[0].CmpNoCase(outerAlias) == 0)
-			p.erase(p.begin());
-		auto it = aliasMap.find(p[0]);
-		if (it != aliasMap.end()) {
-			std::vector<ibString> np = it->second;
-			np.insert(np.end(), p.begin() + 1, p.end());
-			p = std::move(np);
-		}
-	};
+	const auto subst = [&merged](ibQueryAstExpr& col) { col.m_path = merged(std::move(col.m_path)); };
 	for (ibQueryProjection& p : s.m_projections) WalkColumns(p.m_expr, subst);
 	WalkColumns(s.m_where, subst);
 	for (ibQueryAstExprPtr& g : s.m_groupBy)        WalkColumns(g, subst);
 	WalkColumns(s.m_having, subst);
-	for (ibQueryOrderItem& o : s.m_orderBy)         WalkColumns(o.m_expr, subst);
+	for (const ibQueryAstExprPtr& field : sortFields) WalkColumns(field, subst);
 	for (ibQueryTotalAggregate& t : s.m_totalsAggregates) WalkColumns(t.m_expr, subst);
 	for (ibQueryTotalDim& d : s.m_totalsBy)
 		for (ibQueryTotalField& f : d.m_fields)      WalkColumns(f.m_expr, subst);
@@ -971,8 +996,6 @@ bool NeedsTheRows(const ibQueryAstExprPtr& term)
 // `SUM(B.Qty * G.Price)`: the stitched rows of a join carry columns, not expressions ("not yet supported over a
 // JOIN"). Both are the same sentence one level up: the walk is a plain field of the rows below, and the join is ONE
 // source above them, over which every expression is computed. So they read their rows one level down too.
-bool NamesASource(const ibQuerySelect& select, const ibString& segment);   // below, with the naming
-
 // A field reached THROUGH a reference: past the source the path names (when it names one) more than one step — or a
 // field of a CAST (`CAST(x AS T).A`), which walks the fields of T.
 bool IsWalk(const ibQuerySelect& s, const ibQueryAstExpr& e)
@@ -1016,14 +1039,31 @@ bool ConditionReadsAWalk(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
 	return found;
 }
 
+// A WINDOW is worked out over the finished rows: what it folds, keeps them apart by and sorts them by are fields of them,
+// so a walk among those is read with the rows, one level down.
+bool WindowReadsAWalk(const ibQuerySelect& s, const ibQueryAstExpr& window)
+{
+	bool found = false;
+	const auto look = [&s, &found](const ibQueryAstExprPtr& e) {
+		found = found || (e && (IsWalk(s, *e) || ComputesThroughAWalk(s, e) || ConditionReadsAWalk(s, e)));
+	};
+	ibQueryForEachOperand(window, look);
+	for (const ibQueryAstExprPtr& key : window.m_over->m_partitionBy)
+		look(key);
+	for (const ibQueryOrderItem& item : window.m_over->m_orderBy)
+		look(item.m_expr);
+	return found;
+}
+
 bool ComputesThroughAWalk(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
 {
 	if (!e)
 		return false;
 	switch (e->m_kind) {
 	case ibQueryAstExprKind::Func:
-		return !e->m_over && e->m_arg && e->m_arg->m_kind != ibQueryAstExprKind::Column
-		    && ComputesThroughAWalk(s, e->m_arg);
+		if (e->m_over)
+			return WindowReadsAWalk(s, *e);
+		return e->m_arg && e->m_arg->m_kind != ibQueryAstExprKind::Column && ComputesThroughAWalk(s, e->m_arg);
 	case ibQueryAstExprKind::Arith:
 	case ibQueryAstExprKind::Case:
 		break;
@@ -2360,6 +2400,34 @@ bool NamesASource(const ibQuerySelect& select, const ibString& segment)
 }
 
 } // namespace
+
+const ibQueryProjection* ibQueryFindOutput(const ibQuerySelect& select, const ibQueryAstExprPtr& written)
+{
+	if (!written || written->m_kind != ibQueryAstExprKind::Column || written->m_path.empty() || written->m_arg)
+		return nullptr;
+	if (written->m_path.size() > 1 && NamesASource(select, written->m_path.front()))
+		return nullptr;
+	for (const ibQueryProjection& p : select.m_projections)
+		if (p.m_expr && !p.m_alias.IsEmpty() && p.m_alias.IsSameAs(written->m_path.front(), false))
+			return &p;
+	return nullptr;
+}
+
+ibQueryAstExprPtr ibQuerySortTarget(const ibQuerySelect& select, const ibQueryAstExprPtr& written)
+{
+	const ibQueryProjection* const output = ibQueryFindOutput(select, written);
+	if (output == nullptr || ibQueryMentionsAggregate(output->m_expr))
+		return written;
+	if (written->m_path.size() == 1)
+		return output->m_expr;
+	if (output->m_expr->m_kind != ibQueryAstExprKind::Column)
+		return written;   // computed: no field to walk on from
+	const ibQueryAstExprPtr walk = std::make_shared<ibQueryAstExpr>(*output->m_expr);
+	walk->m_path.insert(walk->m_path.end(), written->m_path.begin() + 1, written->m_path.end());
+	walk->m_line = written->m_line;   // the diagnostics point at what was WRITTEN
+	walk->m_col  = written->m_col;
+	return walk;
+}
 
 ibString ibQueryProposedName(const ibQuerySelect& select, const ibQueryProjection& projection)
 {

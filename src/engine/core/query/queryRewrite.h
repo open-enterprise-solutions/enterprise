@@ -236,6 +236,20 @@ CORE_API bool ibQueryIsTrueLiteral(const ibQueryAstExprPtr& expr);
 // SOURCE, or is the first hop of a walk, is a fact about the query and not about the projection.
 CORE_API ibString ibQueryProposedName(const ibQuerySelect& select, const ibQueryProjection& projection);
 
+// ⭐ THE NAME THE SELECTION GAVE A FIELD IS A NAME TO SORT BY — `SELECT G.Description AS D … ORDER BY D`, and a name to walk on
+// from — `SELECT T.Unit AS U … ORDER BY U.Description` (#836). The projection whose explicit alias `written` is, or starts
+// with; null when it is none's. The alias wins over an attribute of the same name, as an output name does in SQL; a path that
+// starts with a source of the select is the source's.
+CORE_API const ibQueryProjection* ibQueryFindOutput(const ibQuerySelect& select, const ibQueryAstExprPtr& written);
+
+// …AND WHAT IS SORTED BY THEN: the output's expression as if it had been written out — a column, a walk, a computed sort —
+// with the walk on from it; `written` itself where it names no output. A fold keeps its own road: by the output name,
+// after the grouping.
+//
+// ⚠ EVERY ROAD THAT READS AN ORDER BY ASKS THIS — the read, the grouped levels, the prune, the check of names, the flattening
+// of a nested query. The check already let an output name through, so the check said yes and the run said no.
+CORE_API ibQueryAstExprPtr ibQuerySortTarget(const ibQuerySelect& select, const ibQueryAstExprPtr& written);
+
 // EVERY OUTPUT COLUMN GETS A NAME, and no two get the same one.
 //
 // An expression with no natural name is called `Field1`, `Field2`, … — a column the author cannot

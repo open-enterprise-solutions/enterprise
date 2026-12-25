@@ -337,9 +337,9 @@ struct ibMaterializeReadSpec
 	std::vector<ibTotalsPeriod> m_storedUnits;
 	ibString                    m_periodUnitColumn;
 
-	// What the statement calls either relation of rows — the qualifier m_filters were lowered with. The
-	// two halves are separate SELECTs, so one name serves both, and a filter walking a reference (a
-	// correlated EXISTS) finds its outer row under it in each.
+	// What the statement calls either relation of rows, and the union of what the two hand up — the qualifier
+	// m_filters were lowered with. They are separate SELECTs, so one name serves all, and a filter walking a
+	// reference (a correlated EXISTS), asked once over the union, finds its outer row under it.
 	ibString m_rowsAlias;
 
 	ibString m_periodColumn;               // empty = this surface carries no period

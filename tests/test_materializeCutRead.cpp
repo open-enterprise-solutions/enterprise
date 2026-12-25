@@ -112,6 +112,16 @@ ibString ReadSql(const ibMaterializeReadSpec& spec)
 	return SqlOf(RenderMaterializedRead(spec, wxT("b")));
 }
 
+// A filter that walks — a correlated EXISTS over another table: the row's warehouse is of the hot kind.
+ibQueryExprPtr OfTheHotKind()
+{
+	ibDatabaseQueryBuilder kinds;
+	kinds.From(ibScan(wxT("Kinds"), wxT("k"))).Project({ ibQueryProjItem{ ibCol(wxT("k"), wxT("wh")), ibString() } });
+	kinds.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("k"), wxT("wh")), ibCol(wxT("b_rows"), wxT("wh"))));
+	kinds.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("k"), wxT("kind")), ibConst(ibValue(ibString(wxT("hot"))))));
+	return ibExists(kinds.Build().m_root);
+}
+
 } // namespace
 
 // =============================================================================
@@ -187,7 +197,6 @@ TEST(MaterializeCutRead, OffANamedViewTheReadingStaysOneSelection) {
 	const ibDateTime moment(2026, 3, 5, 14, 0, 0);
 	const ibString sql = ReadSql(BalanceRead(/*rows*/ false, moment, true));
 	EXPECT_FALSE(sql.Contains(wxT("UNION ALL"))) << sql;
-	EXPECT_FALSE(sql.Contains(wxT("_cut"))) << sql;
 	EXPECT_TRUE(sql.Contains(wxT("FROM Reg9_Turnovers"))) << sql;
 	EXPECT_TRUE(sql.Contains(wxT("rec_ IS NULL"))) << sql;        // the cut is still there, as the one condition it was
 	EXPECT_TRUE(sql.Contains(wxT("rec_ IS NOT NULL"))) << sql;
@@ -412,26 +421,21 @@ TEST_F(CutReadFix, AFilterOnTheKeyKeepsThatKeyWhole) {
 	EXPECT_DOUBLE_EQ(Balance(r, wxT("bar")), -1e9);   // filtered out — no row at all
 }
 
-// ⭐ A FILTER THAT WALKS finds its outer row under the name the rows are read by, in either half. A walk
-// through a reference is a correlated EXISTS; lowered against the dressed view's own name it asked for a
+// ⭐ A FILTER THAT WALKS finds its outer row under the name the rows are read by, whichever half handed it up. A
+// walk through a reference is a correlated EXISTS; lowered against the dressed view's own name it asked for a
 // relation the statement no longer read, and failed on every engine. Here the other table is a kind of
 // warehouse, and only the kitchen is "hot".
-TEST_F(CutReadFix, AFilterThatWalksFindsItsRowInEitherHalf) {
+TEST_F(CutReadFix, AFilterThatWalksFindsItsRowOfEitherHalf) {
 	Fill();
 	db->RunQuery(wxT("CREATE TABLE Kinds (wh TEXT NOT NULL, kind TEXT NOT NULL)"));
 	db->RunQuery(wxT("INSERT INTO Kinds VALUES ('kitchen', 'hot'), ('bar', 'cold')"));
-
-	ibDatabaseQueryBuilder kinds;
-	kinds.From(ibScan(wxT("Kinds"), wxT("k"))).Project({ ibQueryProjItem{ ibCol(wxT("k"), wxT("wh")), ibString() } });
-	kinds.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("k"), wxT("wh")), ibCol(wxT("b_rows"), wxT("wh"))));
-	kinds.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("k"), wxT("kind")), ibConst(ibValue(ibString(wxT("hot"))))));
 
 	const ibDateTime moment(2026, 3, 5, 14, 0, 0);
 	for (const bool inside : { true, false }) {   // a cut (two halves) and a reading at the grain (one)
 		ibMaterializeReadSpec r = BalanceRead(/*rows*/ true, inside ? moment : ibDateTime(2026, 3, 5), true);
 		if (!inside)
 			r.m_floor = ibValue();
-		r.m_filters = { ibExists(kinds.Build().m_root) };
+		r.m_filters = { OfTheHotKind() };
 
 		EXPECT_DOUBLE_EQ(Balance(r, wxT("kitchen")), inside ? 100.0 : 93.0) << "inside the grain = " << inside;
 		EXPECT_DOUBLE_EQ(Balance(r, wxT("bar")), -1e9) << "inside the grain = " << inside;
@@ -456,6 +460,15 @@ TEST_F(CutReadFix, AFilterOnAColumnTheReadingDoesNotCarryStillReads) {
 	ibMaterializeReadSpec r = BalanceRead(/*rows*/ true, moment, true);
 	r.m_filters = { ibBinOp(ibQueryBinOp::Ge, ibCol(wxT("b_rows"), wxT("Qty_Receipt")), ibConst(ibValue(ibNumber(0)))) };   // every row passes
 
+	EXPECT_DOUBLE_EQ(Balance(r, wxT("kitchen")), 100.0);
+
+	// …and one that walks by such a column: the halves hand it up for the asking.
+	db->RunQuery(wxT("CREATE TABLE Least (qty NUMERIC NOT NULL)"));
+	db->RunQuery(wxT("INSERT INTO Least VALUES (0)"));
+	ibDatabaseQueryBuilder least;
+	least.From(ibScan(wxT("Least"), wxT("l"))).Project({ ibQueryProjItem{ ibCol(wxT("l"), wxT("qty")), ibString() } });
+	least.Where(ibBinOp(ibQueryBinOp::Ge, ibCol(wxT("b_rows"), wxT("Qty_Receipt")), ibCol(wxT("l"), wxT("qty"))));
+	r.m_filters = { ibExists(least.Build().m_root) };
 	EXPECT_DOUBLE_EQ(Balance(r, wxT("kitchen")), 100.0);
 }
 
@@ -748,6 +761,29 @@ TEST(MaterializeUnitRead, ABalanceReadsEachUnitAsASelectionOfItsOwn) {
 	EXPECT_EQ(CountOf(sql, wxT("FROM Reg9 ")), 1) << sql;
 }
 
+// ⭐ A FILTER THAT WALKS IS ASKED ONCE, of the rows the selections hand up (#872) — and one beside it, under the same AND,
+// that compares a field of theirs still narrows each of them, as one that holds it to a set does. Said in every
+// selection, a walk through a dimension of any document was one nested query for each document type in each, and
+// Firebird reads 256 tables at most.
+TEST(MaterializeUnitRead, AFilterThatWalksIsAskedOnce) {
+	ibMaterializeReadSpec r = UnitsRead(ibValue(), false, ibValue(ibDateTime(2026, 11, 16, 14, 30, 0)), true);
+	r.m_columns = {
+		{ wxT("Qty_Balance"), wxT("Qty_Turnover"), ibString(), ibMaterializeAgg::Value, ibMaterializeWhen::UpToTo, true },
+	};
+	r.m_filters = { ibBinOp(ibQueryBinOp::And,
+		ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("b_rows"), wxT("wh")), ibConst(ibValue(ibString(wxT("kitchen"))))), OfTheHotKind()) };
+	const ibString sql = ReadSql(r);
+
+	EXPECT_EQ(CountOf(sql, wxT("UNION ALL")), 4) << sql;
+	EXPECT_EQ(CountOf(sql, wxT("b_rows.wh = ?")), 5) << sql;   // the other half of the AND: in each selection
+	EXPECT_EQ(CountOf(sql, wxT("EXISTS")), 1) << sql;
+
+	ibDatabaseQueryBuilder chosen;
+	chosen.From(ibScan(wxT("Chosen"), wxT("c"))).Project({ ibQueryProjItem{ ibCol(wxT("c"), wxT("wh")), ibString() } });
+	r.m_filters = { ibInQuery(ibCol(wxT("b_rows"), wxT("wh")), chosen.Build().m_root) };
+	EXPECT_EQ(CountOf(ReadSql(r), wxT("FROM Chosen")), 5) << "a set is taken to the index of each";
+}
+
 // With no date at all the balance is the years, and nothing else: one selection, no movements.
 TEST(MaterializeUnitRead, WithNoDateTheBalanceIsTheYears) {
 	ibMaterializeReadSpec r = UnitsRead(ibValue(), false, ibValue(), false);
@@ -793,6 +829,16 @@ TEST_F(UnitReadFix, ABalanceIsWhatTheMovementsSayAtEveryMoment) {
 	for (const wxChar* wh : { wxT("kitchen"), wxT("bar") })
 		EXPECT_DOUBLE_EQ(Figure(balance(ibValue(), false), wh, wxT("Qty_Balance")), ByHand(wh, wxT("2999-01-01 00:00:00"), false))
 			<< wxString(wh).ToStdString();
+
+	// …and under a filter that walks, which picks the kitchen: its figures as they were, and nobody else's.
+	db->RunQuery(wxT("CREATE TABLE Kinds (wh TEXT NOT NULL, kind TEXT NOT NULL)"));
+	db->RunQuery(wxT("INSERT INTO Kinds VALUES ('kitchen', 'hot'), ('bar', 'cold')"));
+	for (const Moment& to : Moments()) {
+		ibMaterializeReadSpec r = balance(ibValue(to.m_at), false);
+		r.m_filters = { OfTheHotKind() };
+		EXPECT_DOUBLE_EQ(Figure(r, wxT("kitchen"), wxT("Qty_Balance")), ByHand(wxT("kitchen"), to.m_text, false)) << wxString(to.m_text).ToStdString();
+		EXPECT_DOUBLE_EQ(Figure(r, wxT("bar"), wxT("Qty_Balance")), 0.0) << wxString(to.m_text).ToStdString();
+	}
 }
 
 // ⭐⭐ EVERY INTERVAL BETWEEN THOSE MOMENTS, each end taken in and left out: the turnover read alone (nothing

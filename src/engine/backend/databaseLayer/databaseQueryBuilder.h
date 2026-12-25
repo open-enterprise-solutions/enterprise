@@ -36,6 +36,7 @@
 #include <chrono>          // ibQueryResult — the time its rows took reading, while a measurement runs
 #include <cstdint>
 #include <deque>           // ibQueryResult — its fields, found once per result
+#include <functional>      // ibQueryForEachExpr — what is told each expression
 #include <memory>
 #include <vector>
 
@@ -659,6 +660,12 @@ inline ibQueryExprPtr ibInQuery(ibQueryExprPtr lhs, ibQueryRelPtr subquery, bool
 	e->m_negated  = negated;
 	return e;
 }
+
+// Every expression of a tree, each before what it is made of: operands, branches, a window's keys, and the queries
+// nested in it — the one walk over the IR, for whoever asks what a tree reads. A query an expression hands along
+// (ibQueryExpr::m_with) is not entered: it stands ahead of the statement, and reads nothing of the tree's rows.
+void ibQueryForEachExpr(const ibQueryExprPtr& expr, const std::function<void(const ibQueryExpr&)>& fn);
+void ibQueryForEachExpr(const ibQueryRelPtr& rel, const std::function<void(const ibQueryExpr&)>& fn);
 
 // ⭐ ONE NAMED QUERY, WRITTEN ONCE AND READ BY NAME — a common table expression.
 //

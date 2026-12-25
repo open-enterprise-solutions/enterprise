@@ -29,7 +29,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   and everything under it. A sort by a reference, its `MIN` and its `MAX` go by its kind's order: a document
   by its moment, an account by its code, a catalog by what it is presented by.
 - **Joins.** `INNER`, `LEFT`, `RIGHT`, `FULL`, on any condition; two sources with no condition are
-  multiplied. `UNION` and `UNION ALL` stack selects of the same width, the columns named by the first.
+  multiplied. `UNION` and `UNION ALL` stack selects of the same width, the columns named by the first; the `ORDER BY`
+  after the last sorts them all, by anything the first selects and by a field of a reference it selects.
 - **Expressions.** `CASE`, `CAST` (a narrowing - a composite to one kind, a number to a precision - not
   a conversion), `ISNULL`, `LIKE`, `BETWEEN`, `IN` a list or a subquery, several fields at once too
   (`(Item, Warehouse) IN (SELECT …)`); date parts `YEAR` … `SECOND`,

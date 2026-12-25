@@ -2157,3 +2157,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   as its owner hands a value back — items picked into a document's lines, one by one. The value reached no handler (#759).
 - **A type sent over MCP in a shape that is no type is refused**, and the refusal names the tool that takes one. `form_set` and
   `metadata_set` took any object for the property *Type* and left the attribute with no type at all, without a word.
+- **A `UNION` is sorted by whatever its first select takes, as the first select writes it** — `… UNION ALL … ORDER BY
+  T.Recorder.Counterparty` — by a field of a reference it takes, and by an expression. Only an output's bare name was known (#836).
+- **`ORDER BY` goes on from a name the selection gave** — `SELECT T.Unit AS U … ORDER BY U.Description` — and **a window function folds,
+  partitions and orders by a field of a reference** (#836).
+- **A sort by a name the selection gave is by that field**, also when a nested query calls another of its fields the same: `SELECT N.A AS
+  B, N.B AS A … ORDER BY A` was sorted by the nested query's `A`.
+- **A condition on a field of a reference inside a register's table is asked once**, not in every part of it, and conditions on the same
+  field are asked together. Over a dimension of any document `Batch.Date >= &From AND Batch.Date <= &To` passed the 256 tables
+  Firebird lets a statement read (#872).

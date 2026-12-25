@@ -1268,6 +1268,89 @@ TEST_F(QueryCompositeWalk, AutoIsThePeriodicityOfTheFieldsRead)
 	EXPECT_EQ(read(wxT("Auto"), wxT("T.Period")), read(wxT("Day"), wxT("T.Period")));
 }
 
+// ⭐ HOWEVER MANY CONDITIONS STAND ON ONE FIELD OF A REFERENCE, IT IS WALKED ONCE (#872). Inside a register's table a walk is a
+// nested query for every type the dimension may hold: an interval of the document's date was two of them for each, in each
+// of the selections a balance is read by, and over sixty document types Firebird refused the statement — it reads 256
+// tables at most.
+TEST_F(QueryCompositeWalk, ConditionsOnOneWalkedFieldInsideARegistersTableWalkOnce)
+{
+	FillSettlements();
+	std::map<ibString, ibValue> given = Interval();
+	given[wxT("First")] = ibValue(ibDateTime(2026, 3, 2));
+	given[wxT("Last")]  = ibValue(ibDateTime(2026, 3, 2));
+	std::vector<ibString> found;
+	const auto nestedQueries = [&](const wxChar* condition) {
+		const SentToDatabase sent = MeasureSent([&] { found = Column(
+			ibString(wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder, , "))
+			+ condition + wxT(") AS T ORDER BY T.Doc.Date"), wxT("N"), given); });
+		size_t count = 0;
+		for (const ibString& text : sent.m_texts)
+			for (size_t at = 0; (at = text.find(wxT("EXISTS"), at)) != ibString::npos; ++at)
+				++count;
+		return count;
+	};
+	const size_t one = nestedQueries(wxT("Doc.Date <= &Last"));
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1") }), found);
+	EXPECT_GT(one, 0u);
+	EXPECT_LE(one, 4u) << "two kinds of document, once for the opening balance and once for the turnovers";
+
+	EXPECT_EQ(one, nestedQueries(wxT("Doc.Date >= &First AND Doc.Date <= &Last")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), found);
+	EXPECT_EQ(one, nestedQueries(wxT("Doc.Date >= &First AND Counterparty = \"Acme\" AND Doc.Date <= &Last"))) << "whatever stands between them";
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), found);
+	EXPECT_EQ(one, nestedQueries(wxT("Doc.Date BETWEEN &First AND &Last")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), found);
+	EXPECT_EQ(one, nestedQueries(wxT("Doc.Number = \"A-2\" OR Doc.Number = \"B-1\"")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-2") }), found);
+	EXPECT_EQ(one, nestedQueries(wxT("NOT (Doc.Date >= &First AND Doc.Date <= &Last)")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-2") }), found);
+
+	// Two fields are two questions, each with its own answer: only the invoices have a contract.
+	nestedQueries(wxT("Doc.Contract.Counterparty = \"Beta\" AND Doc.Date >= &First"));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), found);
+}
+
+// ⭐ A UNION IS SORTED AS THE ONE SOURCE IT IS (#836) — by a field as its first select writes it, by a field of a reference
+// it selects, by an expression, by what the reference is; TOP is of the sorted rows. Its ORDER BY knew the outputs' bare
+// names alone, and refused every other.
+TEST_F(QueryCompositeWalk, AUnionIsSortedByAWalk)
+{
+	FillSettlements();
+	const auto sorted = [&](const wxChar* by, const wxChar* column = wxT("N"), const wxChar* top = wxT("")) {
+		return Column(ibString(wxT("SELECT ")) + top + wxT(" T.Doc AS D, T.Doc.Number AS N, T.Amount AS A FROM AccumulationRegister.Settlements AS T ")
+			+ wxT("UNION ALL SELECT I.Ref, I.Number, 100 FROM Document.Invoice AS I WHERE I.Number = \"A-2\" ORDER BY ") + by, column);
+	};
+	const std::vector<ibString> byDate{ wxT("B-1"), wxT("A-1"), wxT("A-2"), wxT("A-2") };
+	EXPECT_EQ(byDate, sorted(wxT("D.Date")));
+	EXPECT_EQ(byDate, sorted(wxT("T.Doc.Date")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-2"), wxT("A-2"), wxT("A-1") }), sorted(wxT("T.Doc.Number DESC")));
+	EXPECT_EQ(sorted(wxT("N DESC")), sorted(wxT("T.Doc.Number DESC"))) << "the output's own name says the same";
+	EXPECT_EQ((std::vector<ibString>{ wxT("100"), wxT("10"), wxT("7"), wxT("5") }), sorted(wxT("0 - T.Amount"), wxT("A")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1") }), sorted(wxT("D.Date"), wxT("N"), wxT("TOP 2")));
+	EXPECT_ANY_THROW(sorted(wxT("T.Counterparty"))) << "no branch hands it up";
+}
+
+// …AND A NAME THE SELECTION GAVE IS WALKED ON FROM outside a union too, as it is grouped into totals by.
+TEST_F(QueryCompositeWalk, ASortWalksOnFromAnOutput)
+{
+	FillSettlements();
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("A-1"), wxT("A-2") }), Column(
+		wxT("SELECT T.Doc AS D, T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ORDER BY D.Date"), wxT("N")));
+}
+
+// ⭐ A WINDOW OVER A WALK reads it with the rows (#836): what it folds, keeps apart by and is ordered by are fields of the
+// rows it is worked out over.
+TEST_F(QueryCompositeWalk, AWindowReadsAFieldOfAReference)
+{
+	FillSettlements();
+	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("15"), wxT("22") }), Column(
+		wxT("SELECT T.Doc.Number AS N, SUM(T.Amount) OVER (ORDER BY T.Doc.Date) AS S ")
+		wxT("FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date"), wxT("S")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("7"), wxT("10"), wxT("5") }), Column(
+		wxT("SELECT T.Doc.Number AS N, SUM(T.Amount) OVER (PARTITION BY T.Doc.Number) AS S ")
+		wxT("FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date DESC"), wxT("S")));
+}
+
 // ⭐ A PERIODICITY THE READER GIVES (docs/private/query-builder.md § 4.4): described, the table has every column it may
 // have; run, a column the value given leaves out is empty and the query answers — Month has no document, nothing at all
 // has no period.

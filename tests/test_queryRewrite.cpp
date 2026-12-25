@@ -17,6 +17,7 @@
 
 #include "core/query/queryParser.h"
 #include "core/query/queryRefusal.h"
+#include "core/query/queryRender.h"   // ibRenderQueryExpr - what a sort target says
 #include "core/query/queryRewrite.h"
 
 #include <algorithm>   // std::find — what the rows one level down carry
@@ -135,6 +136,44 @@ TEST(QueryRewrite, Flatten_SubstitutesAliasedDotWalk)
 	ASSERT_EQ(sel->m_where->m_kind, ibQueryAstExprKind::Like);
 	ASSERT_EQ(sel->m_where->m_lhs->m_path.size(), 2u);
 	EXPECT_EQ(sel->m_where->m_lhs->m_path[0], wxT("Producer"));
+}
+
+TEST(QueryRewrite, Flatten_ASortByAnOutputStaysThatOutputs)
+{
+	// The outer's A is the nested query's B: merged, the sort is by the price — it took the nested query's own A.
+	auto sel = ParseAndRewrite(
+		wxT("SELECT N.A AS B, N.B AS A FROM (SELECT P.Code AS A, P.Price AS B FROM Catalog.Products AS P) AS N ORDER BY A"));
+	EXPECT_TRUE(sel->m_from.m_subquery == nullptr);
+	ASSERT_EQ(sel->m_orderBy.size(), 1u);
+	EXPECT_EQ(ibQuerySortTarget(*sel, sel->m_orderBy[0].m_expr)->m_path.back(), wxT("Price"));
+}
+
+TEST(QueryRewrite, Flatten_ASortByAFoldStaysTheFolds)
+{
+	// A is the sum, though the nested query has a field A of its own.
+	auto sel = ParseAndRewrite(
+		wxT("SELECT N.Code, SUM(N.X) AS A FROM (SELECT Code, Price AS X, Cost AS A FROM Catalog.Products) AS N GROUP BY N.Code ORDER BY A"));
+	EXPECT_TRUE(sel->m_from.m_subquery == nullptr);
+	ASSERT_EQ(sel->m_orderBy.size(), 1u);
+	EXPECT_EQ(sel->m_orderBy[0].m_expr->m_path, (std::vector<ibString>{ wxT("A") }));
+}
+
+TEST(QueryRewrite, Flatten_ASortByAFieldCalledAsAnotherOutputStaysNested)
+{
+	// The code is sorted by, and the merged query's own output Code is the price: merged, the sort would be the price's.
+	auto sel = ParseAndRewrite(
+		wxT("SELECT N.B AS Code, N.A AS Other FROM (SELECT Code AS A, Price AS B FROM Catalog.Products) AS N ORDER BY N.A"));
+	EXPECT_TRUE(sel->m_from.m_subquery != nullptr);
+	// …the same field under its own name is no other output.
+	sel = ParseAndRewrite(wxT("SELECT N.Code AS Code FROM (SELECT Code FROM Catalog.Products) AS N ORDER BY N.Code"));
+	EXPECT_TRUE(sel->m_from.m_subquery == nullptr);
+}
+
+TEST(QueryRewrite, Flatten_AWalkOnFromAnOutputCalledAsTheInnerSourceStaysNested)
+{
+	auto sel = ParseAndRewrite(
+		wxT("SELECT N.Unit AS P FROM (SELECT P.Unit AS Unit FROM Catalog.Products AS P) AS N ORDER BY P.Description"));
+	EXPECT_TRUE(sel->m_from.m_subquery != nullptr);
 }
 
 TEST(QueryRewrite, Flatten_OuterStarTakesInnerProjection)
@@ -635,6 +674,33 @@ TEST(QueryRewrite, AWalkInsideAnExpression_ReadsTheRowsOneLevelDown)
 	ASSERT_EQ(amount->m_kind, ibQueryAstExprKind::Arith);
 	EXPECT_EQ(amount->m_lhs->m_path.front(), wxT("q_rows"));   // …and the arithmetic reads the rows
 	EXPECT_EQ(amount->m_rhs->m_path.front(), wxT("q_rows"));
+}
+
+TEST(QueryRewrite, AWalkInAWindow_ReadsTheRowsOneLevelDown)
+{
+	// What it folds, keeps apart by and is ordered by alike; a window over plain fields stays where it was written.
+	for (const wxChar* window : { wxT("SUM(T.Item.Price) OVER (PARTITION BY T.Qty)"), wxT("SUM(T.Qty) OVER (PARTITION BY T.Item.Price)"),
+	                              wxT("SUM(T.Qty) OVER (ORDER BY T.Item.Price)") }) {
+		auto sel = ParseAndRewrite(ibString(wxT("SELECT ")) + window + wxT(" AS S FROM Document.Sale.Goods AS T"));
+		ASSERT_TRUE(sel->m_from.m_subquery != nullptr) << wxString(window).ToStdString();
+		EXPECT_TRUE(Carries(*sel, wxT("T.Item.Price"))) << wxString(window).ToStdString();
+		EXPECT_TRUE(Carries(*sel, wxT("T.Qty"))) << wxString(window).ToStdString();
+	}
+	EXPECT_TRUE(ParseAndRewrite(wxT("SELECT SUM(T.Qty) OVER (PARTITION BY T.Item) AS S FROM Document.Sale.Goods AS T"))->m_from.m_subquery == nullptr);
+}
+
+// What an ORDER BY names: an output by its alias, a walk on from one — and a source of the select before either.
+TEST(QueryRewrite, SortTarget_IsWhatTheOutputWasWrittenAs)
+{
+	const auto target = [](const wxChar* text) {
+		const ibQuerySelectPtr ast = ibQueryParser().Parse(text);
+		return ibRenderQueryExpr(*ibQuerySortTarget(*ast, ast->m_orderBy.front().m_expr));
+	};
+	EXPECT_EQ(target(wxT("SELECT T.Unit AS U FROM Catalog.Goods AS T ORDER BY U")), wxT("T.Unit"));
+	EXPECT_EQ(target(wxT("SELECT T.Unit AS U FROM Catalog.Goods AS T ORDER BY U.Description")), wxT("T.Unit.Description"));
+	EXPECT_EQ(target(wxT("SELECT T.Unit AS T FROM Catalog.Goods AS T ORDER BY T.Code")), wxT("T.Code"));
+	EXPECT_EQ(target(wxT("SELECT T.Unit AS U FROM Catalog.Goods AS T ORDER BY T.Code")), wxT("T.Code"));
+	EXPECT_EQ(target(wxT("SELECT T.Kind AS K, SUM(T.Price) AS S FROM Catalog.Goods AS T GROUP BY T.Kind ORDER BY S")), wxT("S")) << "a fold is sorted by its name";
 }
 
 TEST(QueryRewrite, AWalkInACaseCondition_ReadsTheRowsOneLevelDown)

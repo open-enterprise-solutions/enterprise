@@ -1240,54 +1240,58 @@ bool       ibQueryResult::IsResultNull(const ibString& name)                    
 // ==========================================================================
 // ibQueryRenderer (merged from queryRenderer.cpp)
 // ==========================================================================
-// Every named query an EXPRESSION hands along (ibQueryExpr::m_with), in the order they are met — gathered into
-// the statement's WITH before the select is written (Render). A walk over the whole tree, operands and
-// subqueries included: a declaration left behind here would leave its name read and never declared. One name
-// is declared once — two conditions that need the same walk share it.
-static void CollectDeclared(const ibQueryRelPtr& rel, std::vector<ibQueryCte>& out);
-
-static void CollectDeclared(const ibQueryExprPtr& expr, std::vector<ibQueryCte>& out)
+void ibQueryForEachExpr(const ibQueryExprPtr& expr, const std::function<void(const ibQueryExpr&)>& fn)
 {
 	if (!expr)
 		return;
-	if (expr->m_with && expr->m_with->m_query
-	    && std::none_of(out.begin(), out.end(), [&expr](const ibQueryCte& c) { return c.m_name == expr->m_with->m_name; })) {
-		CollectDeclared(expr->m_with->m_query, out);   // what it reads, first
-		out.push_back(*expr->m_with);
-	}
-	CollectDeclared(expr->m_lhs, out);
-	CollectDeclared(expr->m_rhs, out);
+	fn(*expr);
+	ibQueryForEachExpr(expr->m_lhs, fn);
+	ibQueryForEachExpr(expr->m_rhs, fn);
 	for (const ibQueryExprPtr& arg : expr->m_args)
-		CollectDeclared(arg, out);
+		ibQueryForEachExpr(arg, fn);
 	for (const auto& branch : expr->m_cases) {
-		CollectDeclared(branch.first, out);
-		CollectDeclared(branch.second, out);
+		ibQueryForEachExpr(branch.first, fn);
+		ibQueryForEachExpr(branch.second, fn);
 	}
-	CollectDeclared(expr->m_else, out);
+	ibQueryForEachExpr(expr->m_else, fn);
 	if (expr->m_over) {
 		for (const ibQueryExprPtr& key : expr->m_over->m_partitionBy)
-			CollectDeclared(key, out);
+			ibQueryForEachExpr(key, fn);
 		for (const ibQuerySortKey& key : expr->m_over->m_orderBy)
-			CollectDeclared(key.m_expr, out);
+			ibQueryForEachExpr(key.m_expr, fn);
 	}
-	CollectDeclared(expr->m_subquery, out);
+	ibQueryForEachExpr(expr->m_subquery, fn);
 }
 
+void ibQueryForEachExpr(const ibQueryRelPtr& rel, const std::function<void(const ibQueryExpr&)>& fn)
+{
+	if (!rel)
+		return;
+	ibQueryForEachExpr(rel->m_predicate, fn);
+	for (const ibQueryProjItem& item : rel->m_projection)
+		ibQueryForEachExpr(item.m_expr, fn);
+	for (const ibQuerySortKey& key : rel->m_sortKeys)
+		ibQueryForEachExpr(key.m_expr, fn);
+	ibQueryForEachExpr(rel->m_joinPredicate, fn);
+	for (const ibQueryExprPtr& key : rel->m_groupKeys)
+		ibQueryForEachExpr(key, fn);
+	ibQueryForEachExpr(rel->m_having, fn);
+	ibQueryForEachExpr(rel->m_input, fn);
+	ibQueryForEachExpr(rel->m_right, fn);
+}
+
+// Every named query an EXPRESSION hands along (ibQueryExpr::m_with), in the order they are met — gathered into
+// the statement's WITH before the select is written (Render). A declaration left behind here would leave its name
+// read and never declared. One name is declared once — two conditions that need the same walk share it.
 static void CollectDeclared(const ibQueryRelPtr& rel, std::vector<ibQueryCte>& out)
 {
-	if (rel == nullptr)
-		return;
-	CollectDeclared(rel->m_predicate, out);
-	for (const ibQueryProjItem& item : rel->m_projection)
-		CollectDeclared(item.m_expr, out);
-	for (const ibQuerySortKey& key : rel->m_sortKeys)
-		CollectDeclared(key.m_expr, out);
-	CollectDeclared(rel->m_joinPredicate, out);
-	for (const ibQueryExprPtr& key : rel->m_groupKeys)
-		CollectDeclared(key, out);
-	CollectDeclared(rel->m_having, out);
-	CollectDeclared(rel->m_input, out);
-	CollectDeclared(rel->m_right, out);
+	ibQueryForEachExpr(rel, [&out](const ibQueryExpr& expr) {
+		if (!expr.m_with || !expr.m_with->m_query
+		    || std::any_of(out.begin(), out.end(), [&expr](const ibQueryCte& c) { return c.m_name == expr.m_with->m_name; }))
+			return;
+		CollectDeclared(expr.m_with->m_query, out);   // what it reads, first
+		out.push_back(*expr.m_with);
+	});
 }
 
 ibRenderedQuery ibQueryRenderer::Render(const ibQueryIR& ir)
