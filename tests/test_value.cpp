@@ -15,6 +15,8 @@
 #include "backend/system/value/valueArray.h"   // ValueHashContract — composite keys
 #include "backend/system/systemManager.h"      // ibValueSystemFunction::Date — the script's door to a date
 #include "core/serialize/dataBuilder.h"     // ibDataNode — a date packed and unpacked
+#include "core/formatString.h"            // ibFormatString — a number presented in a language
+#include "core/localization/dictionary.h"  // the language a thread speaks
 
 #include <tuple>     // std::make_tuple — a date's place in its week and year, asked at once
 #include <utility>   // std::move — the ValueMove cases
@@ -122,6 +124,64 @@ TEST(ValueTest, ABooleanIsFoundByItsWordAndNothingElse) {
     found.clear();
     EXPECT_FALSE(flag.FindValue(ibT("yes"), ibChoiceCondition(), found));
     EXPECT_TRUE(found.empty());
+}
+
+// ⭐ A NUMBER IS WRITTEN WITH ITS LANGUAGE'S DECIMAL SEPARATOR, AND READ BACK WITH IT (#955). A format that names neither
+// NDS nor L takes the separator of the language the thread speaks - its session's, else the process's - as a date's
+// names already were: `500,00` in Ukrainian, where every field, column and report read `500.00`. What a field shows is
+// what is typed into it: `500,5` is read in Ukrainian. NDS and L written still win; in English nothing changes, and a
+// comma there is never a decimal one.
+namespace {
+struct ThreadSpeaks {
+	ibString m_processLanguage = ibDictionary::GetProcessLanguage();
+	ibDictionary::Source m_source = ibDictionary::SetSource(nullptr);   // no session's language over the process's
+	explicit ThreadSpeaks(const ibString& language) { ibDictionary::SetProcessLanguage(language); }
+	~ThreadSpeaks() {
+		ibDictionary::SetSource(m_source);
+		ibDictionary::SetProcessLanguage(m_processLanguage);
+	}
+};
+}
+
+TEST(ValueTest, ANumberIsWrittenWithTheDecimalSeparatorOfTheThreadsLanguage) {
+	const ibVariant number(ibNumber(ibString(ibT("1234.5"))));
+	const ibString nbsp(static_cast<ibChar>(0x00A0));
+	{
+		ThreadSpeaks english{ ibString() };
+		EXPECT_EQ(ibString(ibT("1")) + nbsp + ibT("234.50"), ibFormatString::Parse(ibT("NFD=2")).Apply(number));
+	}
+	{
+		ThreadSpeaks ukrainian{ ibString(ibT("uk")) };
+		EXPECT_EQ(ibString(ibT("1")) + nbsp + ibT("234,50"), ibFormatString::Parse(ibT("NFD=2")).Apply(number));
+		EXPECT_EQ(ibString(ibT("1234,5")), ibFormatString::Parse(ibT("NG=0")).Apply(number)) << "the type's own format too";
+		EXPECT_EQ(ibString(ibT("1234.50")), ibFormatString::Parse(ibT("NFD=2; NDS=.; NG=0")).Apply(number))
+			<< "NDS written wins";
+		EXPECT_EQ(ibString(ibT("1,234.50")), ibFormatString::Parse(ibT("NFD=2; L=en")).Apply(number)) << "and L does";
+		EXPECT_EQ(ibString(ibT("1")) + nbsp + ibT("234.5"), ibVariant(number).GetString())
+			<< "a value's own text keeps the point: it is read back as a number";
+	}
+}
+
+TEST(ValueTest, ANumberIsReadWithTheDecimalSeparatorOfTheThreadsLanguage) {
+	const ibValue number(ibNumber(0));
+	std::vector<ibValue> found;
+	{
+		ThreadSpeaks ukrainian{ ibString(ibT("uk")) };
+		ASSERT_TRUE(number.FindValue(ibT("500,5"), ibChoiceCondition(), found));
+		ASSERT_EQ(found.size(), 1u);
+		EXPECT_EQ(found[0].GetNumber(), ibNumber(ibString(ibT("500.5"))));
+		found.clear();
+		ASSERT_TRUE(number.FindValue(ibT("500.5"), ibChoiceCondition(), found)) << "the point is still read";
+		EXPECT_EQ(found[0].GetNumber(), ibNumber(ibString(ibT("500.5"))));
+	}
+	found.clear();
+	{
+		ThreadSpeaks english{ ibString() };
+		if (number.FindValue(ibT("1,234"), ibChoiceCondition(), found)) {
+			ASSERT_EQ(found.size(), 1u);
+			EXPECT_NE(found[0].GetNumber(), ibNumber(ibString(ibT("1.234")))) << "in English a comma is no decimal one";
+		}
+	}
 }
 
 // A DATE, A NUMBER ARE READ OUT OF THE TEXT — and a text that is none is refused, as a flag's is. Its failed read was an

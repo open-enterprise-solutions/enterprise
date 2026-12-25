@@ -539,7 +539,10 @@ ibString ibVariant::GetString() const
 		// (ibFormatString::Apply): one text for a script's String(), a cell, a message. A query, a file, another
 		// program take the number's own (GetNumber().ToString()); a number read from either takes the groups back
 		// (ibNumber::FromString). Max, 2026-11-25.
-		static const ibFormatString s_presented;
+		// …WITH THE POINT, whatever the language: a field, a column, a report write a number through their format with
+		// the decimal separator of the language spoken (#955), but this text is read back as a number (SetNumber, a
+		// script's Number()), and the reader takes a point.
+		static const ibFormatString s_presented = ibFormatString::Parse(ibT("NDS=."));
 		ibString text;
 		s_presented.Apply(*this, text);
 		return text;
