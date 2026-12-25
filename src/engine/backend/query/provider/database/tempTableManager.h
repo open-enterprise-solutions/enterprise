@@ -77,11 +77,13 @@ private:
 	                   const std::shared_ptr<const ibDbTempTableQueryable>& queryable);
 
 	// ONE WRITER FOR EVERY COPY — the table `tableName`, one field per slot of `columns`, filled from `rows` (a cell by
-	// its column's id), published with `keys`.
+	// its column's id), published with `keys` and, where every field it lies in is the copy's, the order `sort` of the
+	// source it copies (ibBackendQueryable::GetSortColumn).
 	static std::unique_ptr<ibTempTableManager> Materialise(ibDatabaseConnectionHolder* holder, const ibString& tableName,
 	                                                       std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns,
 	                                                       std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys,
-	                                                       const ibQueryRamTable& rows, const ibMetaData* metaData);
+	                                                       const ibQueryRamTable& rows, const ibMetaData* metaData,
+	                                                       const std::shared_ptr<const ibBackendQueryColumn>& sort = nullptr);
 
 	ibConnectionScope                              m_scope;       // pins the holder's connection (the temp table's lifetime anchor)
 	ibDatabaseConnectionHolder*                    m_holder;      // for the DROP query (nests on the still-pinned scope in the dtor)

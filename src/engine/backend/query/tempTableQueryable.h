@@ -153,10 +153,12 @@ public:
 	// …A COPY OF A SOURCE (ibTempTableManager::Materialise of a source): the source's own columns and key, published as
 	// they are — a query built over the source reads the copy with the columns it already holds, their names, types and
 	// what they stand for included.
+	// …and what the source's rows are ordered by, where the copy holds the fields it lies in (#967).
 	ibDbTempTableQueryable(ibString tableName, std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns,
-	                       std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys, const ibMetaData* metaData)
+	                       std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys, const ibMetaData* metaData,
+	                       std::shared_ptr<const ibBackendQueryColumn> sort = nullptr)
 		: m_tableName(std::move(tableName)), m_tableGuid(ibNewUniqueGuid), m_columns(std::move(columns))
-		, m_metaData(metaData), m_keys(std::move(keys)) {}
+		, m_metaData(metaData), m_keys(std::move(keys)), m_sort(std::move(sort)) {}
 
 	ibString          GetQueryTableName() const override { return m_tableName; }
 	const ibUniqueKey& GetQueryTableGuid() const override { return m_tableGuid; }
@@ -165,6 +167,10 @@ public:
 
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return m_columns; }
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return m_keys; }
+	// ⭐ …AND WHAT ITS ROWS ARE ORDERED BY, the source's, as its key is. A sort by a reference into a catalog read in a base
+	// in memory names the catalog's order; the copy that did not answer for it left the sort without a twin in the join,
+	// and the statement asked for the catalog's field by its bare name (`Column unknown: fld1031_S`, #967).
+	std::shared_ptr<const ibBackendQueryColumn> GetSortColumn() const override { return m_sort; }
 	bool ContainColumn(const std::shared_ptr<const ibBackendQueryColumn>& col) const override
 	{
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : m_columns)
@@ -180,6 +186,7 @@ private:
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_columns;   // metadata-format columns (real type), read via the DB spread
 	const ibMetaData*         m_metaData;    // reference / enum reconstruction context
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_keys;      // a copy's: its source's key; none otherwise
+	std::shared_ptr<const ibBackendQueryColumn>              m_sort;      // …and its source's order (see GetSortColumn)
 };
 
 // ==========================================================================

@@ -5517,11 +5517,18 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		// ⭐ …A REFERENCE OVER SEVERAL SOURCES SORTS BY ITS KIND'S ORDER TOO — through the join its walk makes here, as
 		// `Account.Code` would (one source: the builder's OrderBy does it; see there). Not in a grouped statement,
 		// where a sort may name only what it groups by.
+		// …AND A REFERENCE OF SEVERAL KINDS STAYS THE WALK IT IS, as a projection of it does (#733): it has no one table to
+		// join, and the join is read as the composite it is, one source whose statement walks every kind (OverComposite).
+		// Expanded, a sort by a document of a temporary table joined to anything was refused (#967).
 		if (multiSource && cols.size() == 1 && b.GetGroupBy().empty() && b.GetAggregates().empty()) {
 			std::shared_ptr<const ibBackendQueryable> first = sources.front().m_q;
-			if (std::shared_ptr<const ibBackendQueryColumn> by = first->GetProvider().ResolveReferenceSortColumn(first, cols[0]))
-				if (std::shared_ptr<const ibBackendQueryColumn> leaf = ExpandDotWalkHere(sources, { cols[0], by }, oe))
+			if (std::shared_ptr<const ibBackendQueryColumn> by = first->GetProvider().ResolveReferenceSortColumn(first, cols[0])) {
+				const std::vector<std::shared_ptr<const ibBackendQueryColumn>> walk = { cols[0], by };
+				if (OwnerOfPathLeaf(sources, oe, walk) == nullptr)
+					b.OrderBy(walk, o.m_ascending);
+				else if (std::shared_ptr<const ibBackendQueryColumn> leaf = ExpandDotWalkHere(sources, walk, oe))
 					b.OrderBy(leaf, o.m_ascending);
+			}
 		}
 
 		if (cols.size() > 1) b.OrderBy(cols, o.m_ascending);
