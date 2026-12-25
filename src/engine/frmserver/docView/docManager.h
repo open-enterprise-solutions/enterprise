@@ -58,7 +58,9 @@ public:
 	                          long flags = 0);
 
 	const ibString& GetDefaultExtension() const { return m_defaultExt; }
-	const ibString& GetDescription() const { return m_description; }
+	// …in the language of whoever reads it: a manager registers its templates before the login, when nobody's is known, so
+	// it is given the words marked (ibTRANSLATE) and they are said here.
+	ibString GetDescription() const { return ibGetTranslation(m_description); }
 	const ibString& GetDirectory() const { return m_directory; }
 	ibDocManager *GetDocumentManager() const { return m_documentManager; }
 	void SetDocumentManager(ibDocManager *manager)

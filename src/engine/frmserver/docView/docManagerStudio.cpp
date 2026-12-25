@@ -34,9 +34,9 @@ ibDocManagerStudio::ibDocManagerStudio()
 {
 	// The external data tool and report, as the desktop's designer edited them — made anew or opened from a client's
 	// file (the session's temporary storage), kept open, their trees drawn for the client and saved back to a file.
-	AddDocTemplate<ibDataToolEditDocument, ibDataToolTreeView>(g_metaExternalDataToolCLSID, _("External data tool"), ibFileMask(ibFileKind::Tool), ibFileExtension(ibFileKind::Tool), _("Data tool Doc"), _("Data tool View"), ibTEMPLATE_VISIBLE);
-	AddDocTemplate<ibReportEditDocument, ibReportTreeView>(g_metaExternalReportCLSID, _("External report"), ibFileMask(ibFileKind::Report), ibFileExtension(ibFileKind::Report), _("Report Doc"), _("Report View"), ibTEMPLATE_VISIBLE);
-	AddDocTemplate<ibMetadataFileDocument, ibMetadataTreeView>(g_metaApplicationMetadataCLSID, _("Application"), ibFileMask(ibFileKind::Application), ibFileExtension(ibFileKind::Application), _("Application Doc"), _("Application View"), ibTEMPLATE_VISIBLE | ibTEMPLATE_ONLY_OPEN);
+	AddDocTemplate<ibDataToolEditDocument, ibDataToolTreeView>(g_metaExternalDataToolCLSID, ibTRANSLATE("External data tool"), ibFileMask(ibFileKind::Tool), ibFileExtension(ibFileKind::Tool), _("Data tool Doc"), _("Data tool View"), ibTEMPLATE_VISIBLE);
+	AddDocTemplate<ibReportEditDocument, ibReportTreeView>(g_metaExternalReportCLSID, ibTRANSLATE("External report"), ibFileMask(ibFileKind::Report), ibFileExtension(ibFileKind::Report), _("Report Doc"), _("Report View"), ibTEMPLATE_VISIBLE);
+	AddDocTemplate<ibMetadataFileDocument, ibMetadataTreeView>(g_metaApplicationMetadataCLSID, ibTRANSLATE("Application"), ibFileMask(ibFileKind::Application), ibFileExtension(ibFileKind::Application), _("Application Doc"), _("Application View"), ibTEMPLATE_VISIBLE | ibTEMPLATE_ONLY_OPEN);
 
 	// A module's text — a shared module, an object's and a manager's, as the desktop's designer registered them.
 	AddDocTemplate<ibModuleTextDocument, ibModuleTextView>(g_metaSharedModuleCLSID);
@@ -59,7 +59,7 @@ ibDocManagerStudio::ibDocManagerStudio()
 	// What a measurement measured — no metaobject, the registration journal's shape: an invisible template its end makes
 	// (ibClientDebugger::OnProfile).
 	AddDocTemplate<ibProfileDocument, ibProfileView>(g_metaModuleCLSID,
-		_("Performance measurement"), ibEmptyString, ibEmptyString,
+		ibTRANSLATE("Performance measurement"), ibEmptyString, ibEmptyString,
 		_("Profile Doc"), _("Profile View"),
 		ibTEMPLATE_INVISIBLE);
 

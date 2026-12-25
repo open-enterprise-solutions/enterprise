@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -43,6 +44,9 @@
 #include "frmserver/visualView/controlEnum.h"         // a button's Representation, a tile among it
 #include "frmserver/visualView/visualHost.h"          // a form's document — a demonstration's takes no modification
 #include "frmserver/client/clientFrameWorkspace.h"    // a client's frame — its tabs, closed as a client closes them
+#include "frmserver/docView/docManager.h"             // ibDocTemplate - a document's kind
+#include "frmserver/docView/docManagerWorkspace.h"    // a client's document kinds, named in the reader's language
+#include "core/localization/dictionary.h"
 #include "frmserver/client/clientChildFrame.h"
 #include "frmserver/client/clientSession.h"
 #include "protocol/protocol.h"                       // the state a client reads a tile from
@@ -5498,6 +5502,34 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 TEST(ClientFrame, SaysNothingBeforeThePersonIsKnown) {
 	ibClientFrameWorkspace frame(ibSessionHolder(), nullptr);
 	EXPECT_TRUE(frame.GetStatusText().IsEmpty()) << frame.GetStatusText().ToStdString();
+}
+
+// …AND A DOCUMENT'S KIND IS NAMED IN THE LANGUAGE OF WHOEVER READS IT. The manager registers its templates as the frame is
+// made, before the login: "Text document" and "External report" stood in English in everybody's File menu.
+namespace {
+const ibDictionary* t_readersSet = nullptr;
+const ibDictionary* ReadersSet() { return t_readersSet; }
+}
+
+TEST(ClientFrame, ADocumentsKindIsNamedInTheLanguageOfWhoeverReadsIt) {
+	const std::filesystem::path lang = std::filesystem::path(__FILE__).parent_path().parent_path() / "lang";
+	ibDictionary::AddCatalogLookupPathPrefix(ibString::FromUTF8(reinterpret_cast<const char*>(lang.u8string().c_str())));
+	const ibDictionary* const uk = ibDictionary::ForLanguage(ibT("uk"));
+	ASSERT_NE(uk, nullptr);
+	const ibString* const word = uk->GetTranslatedString(ibT("Text document"));
+	ASSERT_NE(word, nullptr);
+
+	const ibDictionary::Source source = ibDictionary::SetSource(&ReadersSet);
+	const ibDocManagerWorkspace manager;   // made where nobody's language is spoken
+	t_readersSet = uk;
+	std::vector<ibString> named;
+	for (const ibDocTemplate* const kind : manager.GetTemplatesVector())
+		named.push_back(kind->GetDescription());
+	t_readersSet = nullptr;
+	ibDictionary::SetSource(source);
+
+	EXPECT_NE(named.end(), std::find(named.begin(), named.end(), *word));
+	EXPECT_EQ(named.end(), std::find(named.begin(), named.end(), ibString(ibT("Text document"))));
 }
 
 // A FORM IS ASKED ONCE WHETHER IT CLOSES, IN THE WORK OF THE CLOSE (#880). Its handlers ran a second time as the tab was

@@ -277,25 +277,25 @@ ibDocManager::ibDocManager(long /*flags*/, bool initialize)
 	// Text / Spreadsheet / Help — file templates, keyed by no CLSID; the id each is given is its picture's, sent with
 	// the template to a client choosing what to create.
 	AddDocTemplate<ibTextFileDocument, ibTextEditView>(g_metaModuleCLSID,
-		_("Text document"), ibTextFileDocument::FileMask(), ibTextFileDocument::FileExtensions(),
+		ibTRANSLATE("Text document"), ibTextFileDocument::FileMask(), ibTextFileDocument::FileExtensions(),
 		_("Text Doc"), _("Text View"),
 		ibTEMPLATE_VISIBLE);
 
 	// EVERY TABLE FORMAT, OURS INCLUDED — asked of the registry (core/spreadsheet/sheetFormat.h), not assembled here.
 	AddDocTemplate<ibSheetFileDocument, ibSheetView>(g_metaTemplateCLSID,
-		_("Spreadsheet document"), ibSheetFormatMask(), ibSheetFormatExtensions(),
+		ibTRANSLATE("Spreadsheet document"), ibSheetFormatMask(), ibSheetFormatExtensions(),
 		_("Spreadsheet Doc"), _("Spreadsheet View"),
 		ibTEMPLATE_VISIBLE);
 
 	AddDocTemplate<ibHelpFileDocument, ibHelpEditView>(g_metaSectionCLSID,
-		_("Help document"), ibT("*.hle"), ibT("hle"),
+		ibTRANSLATE("Help document"), ibT("*.hle"), ibT("hle"),
 		_("Help Doc"), _("Help View"),
 		ibTEMPLATE_INVISIBLE);
 
 	// Registration journal — no metaobject. Invisible to File→New; reached through
 	// CreateDocument<ibAuditLogDocument>(), which resolves via FindTemplate over m_templates.
 	AddDocTemplate<ibAuditLogDocument, ibAuditLogView>(g_picUserActiveCLSID,
-		_("Registration journal"), ibEmptyString, ibEmptyString,
+		ibTRANSLATE("Registration journal"), ibEmptyString, ibEmptyString,
 		_("Audit Log Doc"), _("Audit Log View"),
 		ibTEMPLATE_INVISIBLE);
 
@@ -303,13 +303,13 @@ ibDocManager::ibDocManager(long /*flags*/, bool initialize)
 	// invisible template reached through CreateDocument<ibHomePageDocument>() from ibHomePageDocument::ShowHomePage,
 	// which the client's start calls after the start-up script runs.
 	AddDocTemplate<ibHomePageDocument, ibHomePageView>(g_picHomePageCLSID,
-		_("Home page"), ibEmptyString, ibEmptyString,
+		ibTRANSLATE("Home page"), ibEmptyString, ibEmptyString,
 		_("Home Page Doc"), _("Home Page View"),
 		ibTEMPLATE_INVISIBLE);
 
 	// The assistant window — no metaobject, the registration journal's shape: an invisible template its schema's Open makes.
 	AddDocTemplate<ibAssistantTranscriptDocument, ibAssistantTranscriptView>(g_picAssistantCLSID,
-		_("Assistant"), ibEmptyString, ibEmptyString,
+		ibTRANSLATE("Assistant"), ibEmptyString, ibEmptyString,
 		_("Assistant Doc"), _("Assistant View"),
 		ibTEMPLATE_INVISIBLE);
 
