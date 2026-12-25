@@ -60,13 +60,11 @@ void ibValueManagerDataObjectAccountingRegister::FillManagerMethods(ibMemberTabl
 	helper.AppendFunc(ibT("RecordsWithAccountDimensions"), arity(ibAcctShape::Records), correspondence
 		? ibT("RecordsWithAccountDimensions(beginOfPeriod, endOfPeriod, accountDimensionsDr, accountDimensionsCr, condition)")
 		: ibT("RecordsWithAccountDimensions(beginOfPeriod, endOfPeriod, accountDimensions, condition)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetTemplate"), 1, ibT("GetTemplate(string)"));
 }
-
-#include "selector/objectSelector.h"
 
 bool ibValueManagerDataObjectAccountingRegister::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
@@ -99,7 +97,8 @@ bool ibValueManagerDataObjectAccountingRegister::CallAsFunc(const long lMethodNu
 		pvarRetValue = RecordsWithAccountDimensions(paParams, lSizeArray);
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRegisterDataObject(m_metaObject);
+		pvarRetValue = Select(m_metaObject->GetRegisterPeriod(), lSizeArray > 0 ? *paParams[0] : ibValue(),
+			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eGetForm:
 	{

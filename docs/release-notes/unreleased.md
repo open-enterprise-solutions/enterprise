@@ -2219,5 +2219,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **`TOTALS … BY OVERALL` over a query that finds nothing gives no rows.** The grand total stood as one row of zeros with
   nothing under it, in `Select` and `Unload` by groups alike; with rows it stands as before (#990).
 - **A chart of accounts' `Select(Parent, Filter)` gives the accounts directly under the parent** — and the accounts with the
-  fields of the filter, as a catalog's `Select` does; the same for a chart of characteristic types. The manager took no
-  argument, and every account of the chart came back (#992).
+  fields of the filter, as a catalog's `Select` does; the same for a chart of characteristic types, a chart of calculation
+  types and a scheduled job. The manager took no argument, and every account of the chart came back (#992).
+- **A register's `Select(From, To, Filter)`** gives the records dated from the one bound to the other, both included, with the
+  fields of the filter, as a document's does: an information, an accumulation, an accounting register, a sequence, and a
+  calculation register by its registration period. A document journal's `Select` takes the filter too. Until now a register took
+  no argument and gave every record. A bound given to a register that keeps no period is refused.

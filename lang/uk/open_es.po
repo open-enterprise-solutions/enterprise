@@ -6750,6 +6750,11 @@ msgstr "відбір вказує '%s', що не є полем '%s'"
 msgid "filter names '%s', which is not a dimension of '%s' - this reading folds the records and is filtered by dimensions only"
 msgstr "відбір вказує '%s', що не є виміром '%s' - це читання згортає записи, і відбирати його можна лише за вимірами"
 
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:199
+#, c-format
+msgid "Select: '%s' has no period - there is no date to select by"
+msgstr "Select: у '%s' немає періоду - вибирати за датою не можна"
+
 #: src/engine/backend/metaCollection/partial/catalogManager.cpp:83
 #, c-format
 msgid "Select: '%s' has no hierarchy - there is no parent to select by"

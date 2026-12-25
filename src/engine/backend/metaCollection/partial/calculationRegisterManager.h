@@ -4,7 +4,7 @@
 #include "calculationRegister.h"
 
 class ibValueManagerDataObjectCalculationRegister :
-	public ibValueManagerDataObject {
+	public ibValueManagerDataObjectRegister {
 	public:
 
 	ibValue Get(const ibValue& cFilter = ibValue());

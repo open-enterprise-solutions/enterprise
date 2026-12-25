@@ -9,8 +9,6 @@
 #include "backend/system/value/valueMap.h"    // ibValueStructure — the key is said by name
 #include "backend/metaCollection/dimension/metaDimensionObject.h"
 #include "commonObject.h"
-#include "selector/objectSelector.h"
-
 // The registrations are written as a recorder's set, so the set and the key are here as they are for
 // any register; the two verbs of a sequence are the border's. `GetBorder` / `SetBorder` are declared
 // here and answered in the step that builds the borders table — until then they refuse rather than
@@ -29,7 +27,7 @@ void ibValueManagerDataObjectSequence::FillManagerMethods(ibMemberTable& helper)
 {
 	helper.AppendFunc(ibT("CreateRecordSet"), ibT("CreateRecordSet()"));
 	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	// The key is a STRUCTURE, name to value — `GetBorder(New Structure("Organisation", org))`. Left
 	// out, a sequence that keeps no dimensions has its one border.
 	helper.AppendFunc(ibT("GetBorder"), 1, ibT("GetBorder(Key : structure)"));
@@ -117,7 +115,8 @@ bool ibValueManagerDataObjectSequence::CallAsFunc(const long lMethodNum, ibValue
 		pvarRetValue = m_metaObject->CreateRecordKeyObjectValue(lSizeArray > 0 ? *paParams[0] : ibValue());
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRegisterDataObject(m_metaObject);
+		pvarRetValue = Select(m_metaObject->GetRegisterPeriod(), lSizeArray > 0 ? *paParams[0] : ibValue(),
+			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eGetBorder:
 		pvarRetValue = ibSequenceBorderGet(m_metaObject,

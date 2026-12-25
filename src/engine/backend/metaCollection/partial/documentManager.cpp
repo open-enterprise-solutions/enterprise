@@ -51,8 +51,6 @@ void ibValueManagerDataObjectDocument::FillManagerMethods(ibMemberTable& helper)
 	helper.AppendFunc(ibT("GetRef"), 1, ibT("GetRef(id : guid)"));
 }
 
-#include "selector/objectSelector.h"
-
 bool ibValueManagerDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueManagerDataObjectDocument::FillManagerMethods))
@@ -61,9 +59,7 @@ bool ibValueManagerDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue
 		pvarRetValue = m_metaObject->CreateObjectValue(lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eSelect:
-		// `Select(From, To, Filter)` — a period, as a journal's, and a structure of fields (#698: the arguments were taken
-		// and dropped, and every document came back).
-		pvarRetValue = new ibValueSelectorRecorderDataObject(m_metaObject, lSizeArray > 0 ? *paParams[0] : ibValue(),
+		pvarRetValue = Select(lSizeArray > 0 ? *paParams[0] : ibValue(),
 			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eFindByNumber:

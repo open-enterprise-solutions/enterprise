@@ -42,14 +42,12 @@ void ibValueManagerDataObjectInformationRegister::FillManagerMethods(ibMemberTab
 	helper.AppendFunc(ibT("GetLast"), 2, ibT("GetLast(endOfPeriod, filter...)"));
 	helper.AppendFunc(ibT("SliceFirst"), 2, ibT("SliceFirst(beginOfPeriod, filter...)"));
 	helper.AppendFunc(ibT("SliceLast"), 2, ibT("SliceLast(endOfPeriod, filter...)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetRecordForm"), 3, ibT("GetRecordForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetTemplate"), 1, ibT("GetTemplate(string)"));
 }
-
-#include "selector/objectSelector.h"
 
 bool ibValueManagerDataObjectInformationRegister::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
@@ -92,7 +90,8 @@ bool ibValueManagerDataObjectInformationRegister::CallAsFunc(const long lMethodN
 			: ibValueManagerDataObjectInformationRegister::SliceLast(*paParams[0]);
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRegisterDataObject(m_metaObject);
+		pvarRetValue = Select(m_metaObject->HasPeriod() ? m_metaObject->GetRegisterPeriod() : nullptr, lSizeArray > 0 ? *paParams[0] : ibValue(),
+			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eGetForm:
 	{

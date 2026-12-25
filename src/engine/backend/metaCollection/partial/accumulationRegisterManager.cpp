@@ -31,7 +31,7 @@ void ibValueManagerDataObjectAccumulationRegister::FillManagerMethods(ibMemberTa
 	helper.AppendFunc(ibT("CreateRecordKey"), 1, ibT("CreateRecordKey(key? : structure)"));
 	helper.AppendFunc(ibT("Balance"), 4, ibT("Balance(period, filter, dimensions, resources)"));
 	helper.AppendFunc(ibT("Turnovers"), 4, ibT("Turnovers(beginOfPeriod, endOfPeriod, filter, periodicity)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(string, owner, guid)"));
 	// NOTE: no GetRecordForm here — accumulation register has no record form (the enum Func and CallAsFunc
 	// switch don't handle it). An extra AppendFunc shifts every later method's place off its enum case: a
@@ -39,8 +39,6 @@ void ibValueManagerDataObjectAccumulationRegister::FillManagerMethods(ibMemberTa
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetTemplate"), 1, ibT("GetTemplate(string)"));
 }
-
-#include "selector/objectSelector.h"
 
 bool ibValueManagerDataObjectAccumulationRegister::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
@@ -71,7 +69,8 @@ bool ibValueManagerDataObjectAccumulationRegister::CallAsFunc(const long lMethod
 		                         ibRegArg(paParams, lSizeArray, ibRegTurnoverArg::Periodicity));
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRegisterDataObject(m_metaObject);
+		pvarRetValue = Select(m_metaObject->GetRegisterPeriod(), lSizeArray > 0 ? *paParams[0] : ibValue(),
+			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eGetForm:
 	{

@@ -15,7 +15,7 @@
 // again, in their order, and the border follows them by the rule it always follows (ibSequenceRestore).
 // Its loop is the platform's because the order, the stop at the first failure and the transaction per
 // document are what make it safe, and an application writing that loop itself gets them wrong.
-class ibValueManagerDataObjectSequence : public ibValueManagerDataObject {
+class ibValueManagerDataObjectSequence : public ibValueManagerDataObjectRegister {
 public:
 
 	ibValueManagerDataObjectSequence(const ibValueMetaObjectSequence* metaObject = nullptr) : m_metaObject(metaObject) {

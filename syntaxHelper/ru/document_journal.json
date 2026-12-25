@@ -33,9 +33,9 @@
         "global_context",
         "application_runtime"
       ],
-      "signature": "Select(From : date, To : date)",
-      "description": "Выборка по строкам журнала за период, которую обходят как выборку документа: Next() переходит к следующей строке и отвечает, была ли она, Reset() начинает сначала. Колонки строки - её свойства: Ref, Date, Number, Posted, DeletionMark, DocumentType, а GetObject() - объект документа строки: счёт возвращается счётом.",
-      "parameters": "From - самая ранняя дата; To - самая поздняя; обе включаются. Любую можно опустить.",
+      "signature": "Select(from? : date, to? : date, filter? : structure)",
+      "description": "Выборка по строкам журнала за период и с полями отбора, которую обходят как выборку документа: Next() переходит к следующей строке и отвечает, была ли она, Reset() начинает сначала. Колонки строки - её свойства: Ref, Date, Number, Posted, DeletionMark, DocumentType, а GetObject() - объект документа строки: счёт возвращается счётом.",
+      "parameters": "from - самая ранняя дата; to - самая поздняя; обе включаются; filter - структура: поле журнала и его значение. Любой параметр можно опустить.",
       "return_descr": "Выборка журнала.",
       "example": "sel = DocumentJournals.Sales.Select(BegOfMonth(CurrentDate()));\nwhile (sel.Next()) {\n    Message(sel.DocumentType);\n}",
       "availability": "Клиент, Сервер",

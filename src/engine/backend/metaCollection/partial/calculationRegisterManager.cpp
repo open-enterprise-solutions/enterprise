@@ -33,13 +33,11 @@ void ibValueManagerDataObjectCalculationRegister::FillManagerMethods(ibMemberTab
 	// TWO ARGUMENTS, because there are two forms: Get(filter) and Get(period, filter).
 	helper.AppendFunc(ibT("Get"), 2, ibT("Get(Period, Filter...)"));
 	helper.AppendFunc(ibT("GetBase"), 4, ibT("GetBase(Filter, Resources, Dimensions, Sections)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 3, ibT("Select(from? : date, to? : date, filter? : structure)"));
 	helper.AppendFunc(ibT("GetForm"), 3, ibT("GetForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetListForm"), 3, ibT("GetListForm(string, owner, guid)"));
 	helper.AppendFunc(ibT("GetTemplate"), 1, ibT("GetTemplate(string)"));
 }
-
-#include "selector/objectSelector.h"
 
 bool ibValueManagerDataObjectCalculationRegister::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
@@ -64,7 +62,8 @@ bool ibValueManagerDataObjectCalculationRegister::CallAsFunc(const long lMethodN
 			lSizeArray > 2 ? *paParams[2] : ibValue(), lSizeArray > 3 ? *paParams[3] : ibValue());
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRegisterDataObject(m_metaObject);
+		pvarRetValue = Select(m_metaObject->GetRegistrationPeriod(), lSizeArray > 0 ? *paParams[0] : ibValue(),
+			lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
 	case eGetForm:
 	{

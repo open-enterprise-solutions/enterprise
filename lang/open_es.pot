@@ -6700,6 +6700,11 @@ msgstr ""
 msgid "filter names '%s', which is not a dimension of '%s' - this reading folds the records and is filtered by dimensions only"
 msgstr ""
 
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:199
+#, c-format
+msgid "Select: '%s' has no period - there is no date to select by"
+msgstr ""
+
 #: src/engine/backend/metaCollection/partial/catalogManager.cpp:83
 #, c-format
 msgid "Select: '%s' has no hierarchy - there is no parent to select by"

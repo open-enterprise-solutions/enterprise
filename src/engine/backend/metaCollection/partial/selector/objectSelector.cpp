@@ -34,9 +34,10 @@ ibValueSelectorRecorderDataObject::ibValueSelectorRecorderDataObject(const ibVal
 
 //////////////////////////////////////////////////////////////////////////
 
-ibValueSelectorRegisterDataObject::ibValueSelectorRegisterDataObject(const ibValueMetaObjectRegisterData* metaObject) :
+ibValueSelectorRegisterDataObject::ibValueSelectorRegisterDataObject(const ibValueMetaObjectRegisterData* metaObject,
+	const ibValueMetaObjectAttributeBase* period, const ibValue& from, const ibValue& to, const ibValue& filter) :
 	ibValueSelectorDataObject(ibValueTypes::TYPE_VALUE, true),
-	m_metaObject(metaObject)
+	m_metaObject(metaObject), m_date(period != nullptr ? period->GetQueryColumn() : nullptr), m_from(from), m_to(to), m_filter(filter)
 {
 	m_members.Bind(this, &ibValueSelectorRegisterDataObject::FillMembers);
 	Reset();
@@ -62,9 +63,10 @@ ibValuePtr<ibValueRecordManagerObject> ibValueSelectorRegisterDataObject::GetRec
 #include "backend/metaCollection/partial/documentJournal.h"   // ibValueMetaObjectDocumentJournal — the journal selected
 
 ibValueSelectorDocumentJournalDataObject::ibValueSelectorDocumentJournalDataObject(const ibValueMetaObjectDocumentJournal* metaObject,
-	const ibValue& from, const ibValue& to) :
+	const ibValue& from, const ibValue& to, const ibValue& filter) :
 	ibValueSelectorDataObject(ibValueTypes::TYPE_VALUE, true),
-	m_metaObject(metaObject), m_queryable(metaObject->GetQueryable()), m_date(metaObject->GetDateColumn()), m_from(from), m_to(to)
+	m_metaObject(metaObject), m_queryable(metaObject->GetQueryable()), m_date(metaObject->GetDateColumn()), m_from(from), m_to(to),
+	m_filter(filter)
 {
 	m_members.Bind(this, &ibValueSelectorDocumentJournalDataObject::FillMembers);
 	Reset();

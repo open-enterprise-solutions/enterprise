@@ -9,6 +9,39 @@
 #include "backend/system/value/valueMap.h"    // ibValueStructure — the filter a record's Select is given
 
 /////////////////////////////////////////////////////////////////////////
+// What a selection is narrowed by — said once, for every kind of it.
+/////////////////////////////////////////////////////////////////////////
+
+// The filter: each field by the name a query's WHERE writes it, the source resolving it — and a name it does not know
+// is refused, not dropped: a dropped condition is a wrong answer that looks right.
+static void WhereFields(ibDataQueryBuilder& query, const std::shared_ptr<const ibBackendQueryable>& source,
+	const ibValueMetaObject* metaObject, const ibValue& filter)
+{
+	ibValueStructure* fields = nullptr;
+	if (!filter.ConvertToValue(fields) || fields == nullptr)
+		return;
+	for (long key = 0; key < fields->GetNProps(); ++key) {
+		const ibString name = fields->GetPropName(key);
+		const std::shared_ptr<const ibBackendQueryColumn> col = source->ResolveColumnByName(name);
+		if (col == nullptr)
+			ibBackendQueryNameException::Error(_("filter names '%s', which is not a field of '%s'"), name, metaObject->GetName());
+		ibValue value;
+		fields->GetPropVal(key, value);
+		query.Where(col, value);
+	}
+}
+
+// The period, by the rows' date: both bounds inclusive, an empty one bounding nothing.
+static void WherePeriod(ibDataQueryBuilder& query, const std::shared_ptr<const ibBackendQueryColumn>& date,
+	const ibValue& from, const ibValue& to)
+{
+	if (!from.IsEmpty())
+		query.WhereCompare(date, ibQueryFilterOp::GreaterEqual, from);
+	if (!to.IsEmpty())
+		query.WhereCompare(date, ibQueryFilterOp::LessEqual, to);
+}
+
+/////////////////////////////////////////////////////////////////////////
 // Record selector (catalog / document / chart) — anchor = m_objGuid.
 /////////////////////////////////////////////////////////////////////////
 
@@ -33,30 +66,14 @@ void ibValueSelectorRecordDataObject::Reset()
 
 void ibValueSelectorRecordDataObject::ApplyFilter(ibDataQueryBuilder& query) const
 {
-	// The filter: each field by the name a query's WHERE writes it, the source resolving it — and a name it does not know
-	// is refused, not dropped: a dropped condition is a wrong answer that looks right.
-	ibValueStructure* filter = nullptr;
-	if (m_filter.ConvertToValue(filter) && filter != nullptr) {
-		for (long key = 0; key < filter->GetNProps(); ++key) {
-			const ibString name = filter->GetPropName(key);
-			const std::shared_ptr<const ibBackendQueryColumn> col = GetQueryable()->ResolveColumnByName(name);
-			if (col == nullptr)
-				ibBackendQueryNameException::Error(_("filter names '%s', which is not a field of '%s'"), name, m_metaObject->GetName());
-			ibValue value;
-			filter->GetPropVal(key, value);
-			query.Where(col, value);
-		}
-	}
+	WhereFields(query, GetQueryable(), m_metaObject, m_filter);
 }
 
-// …and a recorder's period, by its date, as a journal's.
+// …and a recorder's period, by its date.
 void ibValueSelectorRecorderDataObject::ApplyFilter(ibDataQueryBuilder& query) const
 {
 	ibValueSelectorRecordDataObject::ApplyFilter(query);
-	if (!m_from.IsEmpty())
-		query.WhereCompare(m_date, ibQueryFilterOp::GreaterEqual, m_from);
-	if (!m_to.IsEmpty())
-		query.WhereCompare(m_date, ibQueryFilterOp::LessEqual, m_to);
+	WherePeriod(query, m_date, m_from, m_to);
 }
 
 bool ibValueSelectorRecordDataObject::ApplyAnchor(ibReadPageRequest& page) const
@@ -119,6 +136,12 @@ void ibValueSelectorRegisterDataObject::Reset()
 	m_anchorSort.clear();
 }
 
+void ibValueSelectorRegisterDataObject::ApplyFilter(ibDataQueryBuilder& query) const
+{
+	WhereFields(query, GetQueryable(), m_metaObject, m_filter);
+	WherePeriod(query, m_date, m_from, m_to);
+}
+
 bool ibValueSelectorRegisterDataObject::ApplyAnchor(ibReadPageRequest& page) const
 {
 	if (m_anchorSort.empty())
@@ -170,13 +193,10 @@ void ibValueSelectorDocumentJournalDataObject::Reset()
 	m_anchorSort.clear();
 }
 
-// The period, by the rows' date: both bounds inclusive, an empty one bounding nothing.
 void ibValueSelectorDocumentJournalDataObject::ApplyFilter(ibDataQueryBuilder& query) const
 {
-	if (!m_from.IsEmpty())
-		query.WhereCompare(m_date, ibQueryFilterOp::GreaterEqual, m_from);
-	if (!m_to.IsEmpty())
-		query.WhereCompare(m_date, ibQueryFilterOp::LessEqual, m_to);
+	WhereFields(query, m_queryable, GetMetaObject(), m_filter);
+	WherePeriod(query, m_date, m_from, m_to);
 }
 
 bool ibValueSelectorDocumentJournalDataObject::ApplyAnchor(ibReadPageRequest& page) const

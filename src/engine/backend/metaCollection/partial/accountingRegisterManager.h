@@ -4,7 +4,7 @@
 #include "accountingRegister.h"
 
 class ibValueManagerDataObjectAccountingRegister :
-	public ibValueManagerDataObject {
+	public ibValueManagerDataObjectRegister {
 	public:
 
 	// ⭐ THE ARGUMENT ARRAY IS PASSED THROUGH, NOT UNPACKED HERE. This register's readings have a

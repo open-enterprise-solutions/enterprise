@@ -28,10 +28,12 @@
 #include "backend/query/columnLayout.h"
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
+#include "backend/metaCollection/partial/selector/objectSelector.h"   // ibValueSelectorRegisterDataObject - what Select answers
 #include "backend/session/session.h"
 #include "backend/system/value/valueMap.h"
 #include "backend/system/value/valueTable.h"
 #include "core/clsid.h"
+#include "core/core_exception.h"   // ibCoreException - what Select refuses with
 
 namespace {
 
@@ -191,6 +193,25 @@ struct InformationRegisterGet : ::testing::Test {
 		EXPECT_TRUE(on.CallAsFunc(on.FindMethod(method), answer, none.data(), 0)) << method;
 		return answer.GetBoolean();
 	}
+	// Select as a script calls it, walked to its end: the records it gave.
+	int Selected(std::vector<ibValue> args) const {
+		const ibValueMetaObjectGenericData& data = *reg;
+		const ibValuePtr<ibValueManagerDataObject> manager = data.CreateManagerDataObjectValue();
+		std::vector<ibValue*> params;
+		for (ibValue& arg : args)
+			params.push_back(&arg);
+		ibValue answer;
+		EXPECT_TRUE(manager->CallAsFunc(manager->FindMethod(wxT("Select")), answer, params.data(), static_cast<long>(params.size())));
+		ibValueSelectorRegisterDataObject* selection = nullptr;
+		if (!answer.ConvertToValue(selection) || selection == nullptr) {
+			ADD_FAILURE() << "Select answered no selection";
+			return -1;
+		}
+		int records = 0;
+		while (selection->Next())
+			++records;
+		return records;
+	}
 	static bool Call(ibValue& on, const ibString& method, std::vector<ibValue> args = {}) {
 		std::vector<ibValue*> params;
 		for (ibValue& arg : args)
@@ -249,6 +270,41 @@ TEST_F(InformationRegisterGet, AnUndefinedPeriodOnAPeriodicRegisterReadsEveryPer
 		<< "no period given is no period's condition, not the empty date";
 	EXPECT_EQ(1, RowsOf(Get({ ibValue(ibDateTime(2026, 4, 1)), KeyFilter(wxT("a")) })))
 		<< "a period given still keys the read";
+}
+
+// A register's `Select(From, To, Filter)`: the records dated between the bounds, both included, with the fields of the
+// filter - a document's, on the manager of every register. It took no argument, and every record came back.
+TEST_F(InformationRegisterGet, SelectIsNarrowedByThePeriodAndTheFilter)
+{
+	Build(ibPeriodicity::eWithinMonth);
+	Insert(wxT("a"), 1, ibDateTime(2026, 3, 1));
+	Insert(wxT("a"), 2, ibDateTime(2026, 4, 1));
+	Insert(wxT("b"), 3, ibDateTime(2026, 4, 1));
+	Insert(wxT("b"), 4, ibDateTime(2026, 5, 1));
+
+	const ibValue april = ibValue(ibDateTime(2026, 4, 1));
+	EXPECT_EQ(4, Selected({}));
+	EXPECT_EQ(4, Selected({ ibValue(), ibValue(), ibValue() })) << "Undefined narrows nothing";
+	EXPECT_EQ(3, Selected({ april }));
+	EXPECT_EQ(3, Selected({ ibValue(), april }));
+	EXPECT_EQ(2, Selected({ april, april })) << "both bounds are included";
+	EXPECT_EQ(2, Selected({ ibValue(), ibValue(), KeyFilter(wxT("a")) }));
+	EXPECT_EQ(1, Selected({ april, ibValue(), KeyFilter(wxT("a")) }));
+
+	ibValuePtr<ibValueStructure> unknown(new ibValueStructure());
+	unknown->Insert(ibValue(ibT("NoSuchField")), ibValue(ibNumber(1)));
+	EXPECT_THROW(Selected({ ibValue(), ibValue(), ibValue(unknown) }), ibCoreException);
+}
+
+TEST_F(InformationRegisterGet, SelectOfARegisterWithNoPeriodRefusesABound)
+{
+	Build(ibPeriodicity::eNonPeriodic);
+	Insert(wxT("a"), 1);
+	Insert(wxT("b"), 2);
+
+	EXPECT_EQ(2, Selected({}));
+	EXPECT_EQ(1, Selected({ ibValue(), ibValue(), KeyFilter(wxT("b")) }));
+	EXPECT_THROW(Selected({ ibValue(ibDateTime(2026, 4, 1)) }), ibCoreException) << "it dates nothing";
 }
 
 // A record read and written again is still there, and holds what it was given (2026-12-19). The manager took its old

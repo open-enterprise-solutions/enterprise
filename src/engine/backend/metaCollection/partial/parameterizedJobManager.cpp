@@ -8,7 +8,6 @@
 #include "backend/metaData.h"
 #include "commonObject.h"
 #include "reference/reference.h"
-#include "selector/objectSelector.h"
 #include "backend/system/value/valueGuid.h"
 #include "backend/system/value/valueBackgroundJob.h"   // LastJob
 #include "backend/job/jobManager.h"                    // LastJob
@@ -49,7 +48,7 @@ void ibValueManagerDataObjectJob::FillManagerMethods(ibMemberTable& helper) cons
 	// (eCreateItem = 0 …).
 	helper.AppendFunc(ibT("CreateItem"), 1, ibT("CreateItem(id? : guid)"));
 	helper.AppendFunc(ibT("CreateFolder"), 1, ibT("CreateFolder(id? : guid)"));
-	helper.AppendFunc(ibT("Select"), ibT("Select()"));
+	helper.AppendFunc(ibT("Select"), 2, ibT("Select(parent? : any, filter? : structure)"));   // no owner: the items have none
 	helper.AppendFunc(ibT("FindByCode"), 1, ibT("FindByCode(code : string)"));
 	helper.AppendFunc(ibT("FindByDescription"), 2, ibT("FindByDescription(descr : string, exact = true : boolean)"));
 	helper.AppendFunc(ibT("FindByAttribute"), 3, ibT("FindByAttribute(name : string, value : any, parent? : reference)"));
@@ -79,7 +78,7 @@ bool ibValueManagerDataObjectJob::CallAsFunc(const long lMethodNum, ibValue& pva
 		pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
 	case eSelect:
-		pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject);
+		pvarRetValue = Select(lSizeArray > 0 ? *paParams[0] : ibValue(), ibValue(), lSizeArray > 1 ? *paParams[1] : ibValue());
 		return true;
 	case eFindByCode:
 		pvarRetValue = FindByCode(*paParams[0]);

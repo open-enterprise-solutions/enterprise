@@ -165,7 +165,10 @@ protected:
 class BACKEND_API ibValueSelectorRegisterDataObject :
 	public ibValueSelectorDataObject<ibValueDynamicMembers> {
 	public:
-	ibValueSelectorRegisterDataObject(const ibValueMetaObjectRegisterData* metaObject);
+	// `period` — the attribute the records are dated by (null: they are not); the bounds are its, both included, an empty
+	// one bounding nothing; `filter` — a structure, a field to its value.
+	ibValueSelectorRegisterDataObject(const ibValueMetaObjectRegisterData* metaObject, const ibValueMetaObjectAttributeBase* period,
+		const ibValue& from = ibValue(), const ibValue& to = ibValue(), const ibValue& filter = ibValue());
 
 	virtual ibValuePtr<ibValueRecordManagerObject> GetRecordManager(const ibRowMetaValues& keyValues) const;
 
@@ -188,6 +191,7 @@ protected:
 	// A register has no single row-key, so the anchor is the row's value at every
 	// effective-sort column (m_anchorSort; empty = from the start).
 	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const { return m_metaObject->GetQueryable(); }
+	virtual void ApplyFilter(ibDataQueryBuilder& query) const override;
 	virtual bool ApplyAnchor(ibReadPageRequest& page) const;
 	virtual void CaptureAnchor(const ibDataQueryResult& selection);
 	virtual void MaterialiseRow(const ibDataQueryResult& selection);
@@ -195,6 +199,10 @@ protected:
 protected:
 
 	const ibValueMetaObjectRegisterData* m_metaObject;
+	std::shared_ptr<const ibBackendQueryColumn> m_date;     // the records' date — null where they have none
+	ibValue                                     m_from;     // the period — empty bounds nothing
+	ibValue                                     m_to;
+	ibValue                                     m_filter;   // a structure, a field to its value — empty narrows nothing
 
 	ibRowMetaValues      m_keyValues;    // current row identity (GetRecordManager / GetPropVal)
 	ibRowMetaValues      m_current;      // current row attributes — GetPropVal's SSOT
@@ -211,7 +219,7 @@ class BACKEND_API ibValueSelectorDocumentJournalDataObject :
 	public ibValueSelectorDataObject<ibValueDynamicMembers> {
 	public:
 	ibValueSelectorDocumentJournalDataObject(const class ibValueMetaObjectDocumentJournal* metaObject,
-		const ibValue& from = ibValue(), const ibValue& to = ibValue());
+		const ibValue& from = ibValue(), const ibValue& to = ibValue(), const ibValue& filter = ibValue());
 
 	virtual ibValuePtr<ibValueRecordDataObjectRef> GetObject() const;
 
@@ -243,6 +251,7 @@ protected:
 	std::shared_ptr<const ibBackendQueryColumn>   m_date;         // …and its rows' date
 	ibValue                                       m_from;         // the period — empty bounds nothing
 	ibValue                                       m_to;
+	ibValue                                       m_filter;       // a structure, a field to its value — empty narrows nothing
 
 	ibRowMetaValues      m_current;      // current row, by the journal's column ids — GetPropVal's SSOT
 	std::vector<ibValue> m_anchorSort;   // keyset anchor (effective-sort values; empty = start)

@@ -4,7 +4,7 @@
 #include "accumulationRegister.h"
 
 class ibValueManagerDataObjectAccumulationRegister :
-	public ibValueManagerDataObject {
+	public ibValueManagerDataObjectRegister {
 	public:
 
 	// ⭐ THE SAME ARGUMENTS THE VIRTUAL TABLE TAKES, in the same order — this is the OTHER entrance to

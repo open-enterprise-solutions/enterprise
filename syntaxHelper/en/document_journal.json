@@ -33,9 +33,9 @@
         "global_context",
         "application_runtime"
       ],
-      "signature": "Select(From : date, To : date)",
-      "description": "A selection over the journal's rows of a period, walked as a document's selection is: Next() moves to the next row and answers whether there was one, Reset() starts again. The row's columns are its properties - Ref, Date, Number, Posted, DeletionMark, DocumentType - and GetObject() is the object of the document the row is: an invoice comes back an invoice.",
-      "parameters": "From - the earliest date; To - the latest; both inclusive. Either may be left out.",
+      "signature": "Select(from? : date, to? : date, filter? : structure)",
+      "description": "A selection over the journal's rows of a period and with the fields of a filter, walked as a document's selection is: Next() moves to the next row and answers whether there was one, Reset() starts again. The row's columns are its properties - Ref, Date, Number, Posted, DeletionMark, DocumentType - and GetObject() is the object of the document the row is: an invoice comes back an invoice.",
+      "parameters": "from - the earliest date; to - the latest; both inclusive; filter - a structure, a field of the journal to its value. Each may be left out.",
       "return_descr": "The journal's selection.",
       "example": "sel = DocumentJournals.Sales.Select(BegOfMonth(CurrentDate()));\nwhile (sel.Next()) {\n    Message(sel.DocumentType);\n}",
       "availability": "Client, Server",

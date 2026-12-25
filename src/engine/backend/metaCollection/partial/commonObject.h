@@ -2115,7 +2115,7 @@ class BACKEND_API ibValueManagerDataObjectPredefined : public ibValueManagerData
 	ibValue FindByAttribute(const ibValue& name, const ibValue& value, const ibValue& parent, const ibValue& owner) const;
 	// THE ITEMS UNDER `parent`, OF `owner`, WITH THE FIELDS OF `filter` — a selection; each argument narrows it when
 	// given (Undefined narrows nothing), and one the items cannot be selected by is refused. Here once, for every
-	// manager whose items are a hierarchy (the catalog, the chart of accounts, the chart of characteristic types).
+	// manager whose items are a hierarchy (the catalog, the charts, the job).
 	ibValue Select(const ibValue& parent, const ibValue& owner, const ibValue& filter) const;
 
 	void FillPredefined(ibMemberTable& helper) const;    // predefined-value props (composes onto FillMembers)
@@ -2139,6 +2139,21 @@ class BACKEND_API ibValueManagerDataObjectRecorder : public ibValueManagerDataOb
 	// THE FIRST DOCUMENT WHOSE ATTRIBUTE `name` HOLDS `value`, exactly — the empty reference when none does. A name the
 	// documents do not have, or a string of no length, is refused.
 	ibValue FindByAttribute(const ibValue& name, const ibValue& value) const;
+	// THE DOCUMENTS DATED FROM `from` TO `to`, both included, WITH THE FIELDS OF `filter` — a selection; each argument
+	// narrows it when given.
+	ibValue Select(const ibValue& from, const ibValue& to, const ibValue& filter) const;
+};
+
+// THE MANAGER OF A REGISTER — of the four and of the sequence, a register's heir: what every one of them answers alike.
+class BACKEND_API ibValueManagerDataObjectRegister : public ibValueManagerDataObject {
+	public:
+
+	virtual const ibValueMetaObjectRegisterData* GetMetaObject() const = 0;
+
+	// THE RECORDS FROM `from` TO `to`, both included, WITH THE FIELDS OF `filter` — a selection; each argument narrows it
+	// when given. `period` is the attribute the register dates its records by: a bound given where it has none (an
+	// information register of no periodicity) is refused.
+	ibValue Select(const ibValueMetaObjectAttributeBase* period, const ibValue& from, const ibValue& to, const ibValue& filter) const;
 };
 
 #pragma endregion

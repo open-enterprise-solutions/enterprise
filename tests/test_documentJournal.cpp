@@ -249,9 +249,10 @@ struct DocumentJournalFix : ::testing::Test {
 		~RootCleared() { if (m_session != nullptr) m_session->ClearRoot(); }
 	};
 
-	// The journal's selection - what `DocumentJournals.<Name>.Select(From, To)` hands code.
-	static ibValue Selection(const ibValueMetaObjectDocumentJournal* of, const ibValue& from = ibValue(), const ibValue& to = ibValue()) {
-		return ibValue(new ibValueSelectorDocumentJournalDataObject(of, from, to));
+	// The journal's selection - what `DocumentJournals.<Name>.Select(From, To, Filter)` hands code.
+	static ibValue Selection(const ibValueMetaObjectDocumentJournal* of, const ibValue& from = ibValue(), const ibValue& to = ibValue(),
+		const ibValue& filter = ibValue()) {
+		return ibValue(new ibValueSelectorDocumentJournalDataObject(of, from, to, filter));
 	}
 	// …walked to its end as code walks it - Next(), and the row's Ref.
 	static std::vector<ibValue> Refs(const ibValue& selected) {
@@ -361,6 +362,18 @@ TEST_F(DocumentJournalFix, SelectionWalksBothDocuments) {
 	ASSERT_EQ(bounded.size(), 2u);
 	for (const ibValue& written : { invoiced, another })
 		EXPECT_NE(std::find_if(bounded.begin(), bounded.end(), [&written](const ibValue& ref) { return Same(ref, written); }), bounded.end());
+
+	// …and with the fields of a filter, by the journal's own names; a name it does not have is refused.
+	const auto fieldIs = [](const ibString& name, const ibValue& value) {
+		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
+		filter->Insert(ibValue(name), value);
+		return ibValue(filter);
+	};
+	const std::vector<ibValue> one = Refs(Selection(journal, ibValue(), ibValue(), fieldIs(ibT("Ref"), refunded)));
+	ASSERT_EQ(one.size(), 1u);
+	EXPECT_TRUE(Same(one.front(), refunded));
+	EXPECT_TRUE(Refs(Selection(journal, ibValue(kDay2), ibValue(), fieldIs(ibT("Ref"), refunded))).empty()) << "both narrow";
+	EXPECT_THROW((void)Refs(Selection(journal, ibValue(), ibValue(), fieldIs(ibT("NoSuchField"), ibValue(ibNumber(1))))), ibCoreException);
 
 	// …and the manager is what code reaches as `DocumentJournals.Sales`: its Select() is this selection, of the
 	// selection type the journal registers.

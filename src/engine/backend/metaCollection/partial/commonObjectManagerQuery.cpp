@@ -185,6 +185,22 @@ ibValue ibValueManagerDataObjectPredefined::Select(const ibValue& parent, const 
 	return ibValue(new ibValueSelectorRecordDataObject(meta, ibValue(fields)));
 }
 
+// …and a document's, by its date: `Select(From, To, Filter)`.
+ibValue ibValueManagerDataObjectRecorder::Select(const ibValue& from, const ibValue& to, const ibValue& filter) const
+{
+	return ibValue(new ibValueSelectorRecorderDataObject(GetMetaObject(), from, to, filter));
+}
+
+// …and a register's, by what it dates its records by.
+ibValue ibValueManagerDataObjectRegister::Select(const ibValueMetaObjectAttributeBase* period, const ibValue& from,
+	const ibValue& to, const ibValue& filter) const
+{
+	const ibValueMetaObjectRegisterData* meta = GetMetaObject();
+	if (period == nullptr && (!from.IsEmpty() || !to.IsEmpty()))
+		ibBackendRuntimeException::Error(_("Select: '%s' has no period - there is no date to select by"), meta->GetName());
+	return ibValue(new ibValueSelectorRegisterDataObject(meta, period, from, to, filter));
+}
+
 bool ibValueRecordManagerObject::ExistData()
 {
 	bool success = false;
