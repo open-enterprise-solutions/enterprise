@@ -377,7 +377,8 @@ narrow everything, on the type, the month, the recorder, and date ranges narrow 
 **Manager verbs** (`CalculationRegisters.<Name>.…`): `CreateRecordSet()`, `CreateRecordKey()`,
 `Get(Filter)` / `Get(Period, Filter)` (a value table of records; the second form narrows to one
 registration period), `GetBase(Filter, Resources, Dimensions, Sections)` (the base of the active records
-the filter selects, in the order of their lines — the filter names the recorder at least), `Select()`, `GetForm`, `GetListForm`,
+the filter selects, in the order of their lines — the filter names the recorder at least), `Select(From, To, Filter)`
+(by the registration period), `GetForm`, `GetListForm`,
 `GetTemplate`. A filter is a `Structure` and may name any field of the records —
 `new Structure("Recorder", Ref)`; a key that names no field is refused by name.
 
