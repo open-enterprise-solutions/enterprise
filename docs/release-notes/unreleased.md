@@ -366,6 +366,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   document; set in the print window, the document takes it and keeps it under the name.
   Each user has their own, in the settings storage. What a script sets before the key is a default, what it sets
   after it wins. A sheet printed from a form or a tab is kept the same way.
+- **A template cell says how its value is written.** A cell filled from a parameter or a template has a *Format*
+  in the sheet's editor, in the language of `Format()`: `NFD=2` writes 8.33333 as 8.33, `DF=dd.MM.yyyy` a date
+  without its time. The area put or joined writes every value of the cell with it, so a report no longer formats each
+  value before it fills the area. A script reads and sets it as `SpreadsheetArea.Format`, an agent through
+  `sheet_cell`. A text cell is written as typed.
 - **The code editor goes to a definition.** F12 on the name of a procedure or a function — or *Go to definition* in
   the editor's menu — opens the module it is written in, this one or another (a shared module, an object's, a
   manager's), with its line selected; a method of the platform has nowhere to go. A line opened from the messages or

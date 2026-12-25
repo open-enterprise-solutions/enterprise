@@ -415,6 +415,8 @@ class FRMCLIENT_API ibGridEditor : public ibGrid {
 			_("For a Parameter cell: the name of the area parameter whose value fills the cell. Code sets it through the area's Parameters before putting the area into a document."), ibEmptyString);
 		ibPropertyUEString* m_propertyDetailsParameter = ibPropertyObject::CreateProperty<ibPropertyUEString>(m_categoryTemplate, ibT("DetailsParameter"), _("Details parameter"),
 			_("The name of an area parameter whose value the cell carries as its details: when the user opens the cell in the finished document, the details processing handler receives that value (a document, an employee) to open or drill into."), ibEmptyString);
+		ibPropertyFormat* m_propertyFormat = ibPropertyObject::CreateProperty<ibPropertyFormat>(m_categoryTemplate, ibT("Format"), _("Format"),
+			_("How a Parameter cell, or each [Name] of a Template cell, writes the value put into it, per language: digits after the point, separators, a date pattern - the format string Format() takes. Empty: the value's own text. A Text cell ignores it."), ibT(""));
 
 		ibPropertyCategory* m_categoryAlignment = ibPropertyObject::CreatePropertyCategory(ibT("Alignment"), _("Alignment"));
 		ibPropertyEnum<ibValueEnumSpreadsheetFitMode>* m_propertyFitMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSpreadsheetFitMode>>(m_categoryAlignment, ibT("Git_mode"), _("Fit mode"),
@@ -674,6 +676,11 @@ protected:
 	}
 
 	void SetCellDetailsParameter(const ibGridBlockCoords& coords, const wxString& s, bool sendUndoCommand = true);
+
+	// How a value put into the cell is written — the template's and the document's, as the details parameter is
+	// (ibSpreadsheetCellDescription::m_format): the format string in every language, as stored.
+	wxString GetCellFormat(int row, int col) const;
+	void SetCellFormat(const ibGridBlockCoords& coords, const wxString& format);
 
 	// Aligned across selection — the document's alone, as the details parameter is: the grid lays the cell's text across
 	// its run (ibSpreadsheetDescription::GetCellAcrossCols, ibGridCellAttr::SetAcrossCols)

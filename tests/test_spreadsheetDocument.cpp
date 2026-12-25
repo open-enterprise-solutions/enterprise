@@ -489,6 +489,79 @@ TEST(SpreadsheetDocument, RowSize_ResetGivesTheRowBackItsAutomaticHeight)
 // An area put into a document takes a height only where its row has one. Copying GetRowSize's answer
 // for every row wrote the default down as a height of its own, and every line of a composed report came
 // out fixed — automatic height gone before anything was shown.
+// THE FORMAT OF A TEMPLATE CELL (#730): how a value filled into the cell is written - the number of
+// decimals, a date pattern - is the cell's own, in the language of Format(). Before it, a report had to
+// format every value in the script before handing it to the area.
+TEST(SpreadsheetDocument, CellFormat_WritesTheParameterAsTheCellAsks)
+{
+	auto area = MakeDocument();
+	area->SetCellValue(0, 0, wxT("Price"));
+	area->SetCellFillType(0, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	area->SetCellFormat(0, 0, wxT("NFD=2; NDS=."));
+	area->SetParameter(wxT("Price"), ibValue(8.33333));
+
+	EXPECT_EQ(wxT("NFD=2; NDS=."), area->GetCellFormat(0, 0));
+	const ibSpreadsheetCellDescription* cell = area->GetSpreadsheetDesc().GetCell(0, 0);
+	ASSERT_NE(nullptr, cell);
+	EXPECT_EQ(wxT("8.33"), area->ComputeStringValueFromParameters(*cell));
+
+	// The cell that takes the value without a format writes it whole, as before.
+	area->SetCellFormat(0, 0, ibString());
+	EXPECT_EQ(wxT("8.33333"), area->ComputeStringValueFromParameters(*cell));
+}
+
+TEST(SpreadsheetDocument, CellFormat_WritesEveryValueOfATemplate)
+{
+	auto area = MakeDocument();
+	area->SetCellValue(0, 0, wxT("[Count] x [Price]"));
+	area->SetCellFillType(0, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrTemplate);
+	area->SetCellFormat(0, 0, wxT("NFD=2; NDS=."));
+	area->SetParameter(wxT("Count"), ibValue(3.0));
+	area->SetParameter(wxT("Price"), ibValue(8.33333));
+
+	const ibSpreadsheetCellDescription* cell = area->GetSpreadsheetDesc().GetCell(0, 0);
+	ASSERT_NE(nullptr, cell);
+	EXPECT_EQ(wxT("3.00 x 8.33"), area->ComputeStringValueFromParameters(*cell));
+}
+
+TEST(SpreadsheetDocument, CellFormat_LandsWithTheArea)
+{
+	auto area = MakeDocument();
+	area->SetCellValue(0, 0, wxT("Price"));
+	area->SetCellFillType(0, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+	area->SetCellFormat(0, 0, wxT("NFD=2; NDS=."));
+	area->SetParameter(wxT("Price"), ibValue(8.33333));
+	// Text is written as typed: a format is for values, and the cell holds none.
+	area->SetCellValue(0, 1, wxT("12.5"));
+	area->SetCellFormat(0, 1, wxT("NFD=2; NDS=."));
+
+	auto doc = MakeDocument();
+	doc->PutArea(area);
+	EXPECT_EQ(wxT("8.33"), doc->GetCellValue(0, 0));
+	EXPECT_EQ(wxT("12.5"), doc->GetCellValue(0, 1));
+
+	doc->JoinArea(area);
+	EXPECT_EQ(wxT("8.33"), doc->GetCellValue(0, 2));
+}
+
+// The clipboard and the template's stored bytes keep the format as well as the node form does.
+TEST(SpreadsheetDocument, CellFormat_TheBytesFormKeepsIt)
+{
+	ibSpreadsheetDescription source;
+	source.SetCellValue(0, 0, wxT("Price"));
+	source.SetCellFormat(0, 0, wxT("NFD=2"));
+	source.SetCellValue(1, 0, wxT("plain"));
+
+	ibWriterMemory writer;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::SaveData(writer, source));
+	ibReaderMemory reader(writer.buffer());
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSpreadsheetDescriptionMemory::LoadData(reader, read));
+	EXPECT_EQ(wxT("NFD=2"), read.GetCellFormat(0, 0));
+	EXPECT_TRUE(read.GetCellFormat(1, 0).IsEmpty());
+	EXPECT_TRUE(read == source);
+}
+
 TEST(SpreadsheetDocument, PutArea_CarriesOnlyTheHeightsThatWereSet)
 {
 	auto area = MakeDocument();

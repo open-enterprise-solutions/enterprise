@@ -297,6 +297,9 @@ public:
 	ibString ComputeStringValueFromParameters(const ibString& strValue,
 		ibSpreadsheetFillType type = ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter,
 		const ibString& strLangCode = ibString()) const;
+	// …A CELL'S: what it holds and how it is filled, a value put into it written through its format (m_format) — what
+	// lands where an area is put or joined, and what a stored cell shows (GetShownValue).
+	ibString ComputeStringValueFromParameters(const ibSpreadsheetCellDescription& cell, const ibString& strLangCode = ibString()) const;
 	// …and a stored cell as a sheet that leaves this document holds it — a file written (Write), a client's fetch: true
 	// when it is shown otherwise than it is stored, `value` the text shown, which the cell then holds as plain text.
 	bool GetShownValue(const ibSpreadsheetCellDescription& cell, ibString& value) const;
@@ -308,6 +311,9 @@ public:
 
 	void GetCellDetailsParameter(int row, int col, ibString& s) const { m_spreadsheetDesc.GetCellDetailsParameter(row, col, s); }
 	void SetCellDetailsParameter(int row, int col, const ibString& s);
+	// …and how a value put into the cell is written — the format string `Format()` reads, in every language.
+	ibString GetCellFormat(int row, int col) const { return m_spreadsheetDesc.GetCellFormat(row, col); }
+	void SetCellFormat(int row, int col, const ibString& format) { m_spreadsheetDesc.SetCellFormat(row, col, format); }
 	// The value a cell was composed from: its details parameter's. False for a cell with none, or for a parameter the
 	// sheet holds no value for.
 	bool GetCellDetails(int row, int col, ibVariant& value) const;
