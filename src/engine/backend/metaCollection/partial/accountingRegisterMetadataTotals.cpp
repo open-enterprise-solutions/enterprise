@@ -2913,13 +2913,13 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 	const ibRegBound& begin, const ibRegBound& end,
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibValue& condition, const ibQueryReadColumns& read) const
+	const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition, const ibQueryReadColumns& read) const
 {
 	ibQueryRamTable retTable;
 	if (!IsCorrespondence())
 		return retTable;   // the pairing was never written down; see above
 
-	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, ibRegFold(), read);
+	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, fold, read);
 	SeedFromShape(retTable, shape);
 
 	const std::shared_ptr<const ibBackendQueryable> movements = GetQueryable();
@@ -2982,6 +2982,28 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 		}
 	}
 
+	// ⭐ THE PERIODICITY IS A KEY OF THE PAIR, as it is of a turnover (ComputeTurnover): a calendar unit truncates the
+	// period, the register's own period and a movement-grained fold group by it as it stands, and `Recorder` / `Record`
+	// add the document and the line. The shape publishes the same columns for the same fold. This reading always stands
+	// on the movements, so every grain is there to group by; the interval read whole groups by none of them.
+	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
+	const bool withPeriod = (fold.HasPeriod() || fold.FromMovements()) && !periodName.IsEmpty();
+	const std::shared_ptr<const ibBackendQueryColumn> periodCol   = withPeriod ? GetRegisterPeriod()->GetQueryColumn() : nullptr;
+	const std::shared_ptr<const ibBackendQueryColumn> recorderCol = fold.FromMovements() && GetRegisterRecorder() != nullptr
+		? GetRegisterRecorder()->GetQueryColumn() : nullptr;
+	const std::shared_ptr<const ibBackendQueryColumn> lineCol     = fold.HasLineNumber() && GetRegisterLineNumber() != nullptr
+		? GetRegisterLineNumber()->GetQueryColumn() : nullptr;
+	if (periodCol != nullptr) {
+		if (fold.IsCalendar())
+			b.GroupByExpr(ibQueryColumnExpr::PeriodTrunc(ibQueryColumnExpr::Col(periodCol), fold.m_unit), periodName);
+		else
+			b.GroupBy(periodCol);
+	}
+	if (recorderCol != nullptr)
+		b.GroupBy(recorderCol);
+	if (lineCol != nullptr)
+		b.GroupBy(lineCol);
+
 	// ONE figure per BALANCED resource: a pair of accounts has no sides of its own — what moved from
 	// that credit to that debit is a single number, and calling it TurnoverDr would be the same value
 	// twice. A SPLIT figure is two numbers even here, because what left is not what arrived.
@@ -3012,6 +3034,9 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 	AppendBreakdownNames(breakdownDr, keyColumns);
 	AppendBreakdownNames(breakdownCr, keyColumns);
 	for (const auto dimension : dimensions) keyColumns.push_back(dimension->GetName());
+	if (periodCol != nullptr)   keyColumns.push_back(periodName);
+	if (recorderCol != nullptr) keyColumns.push_back(recorderCol->GetName());
+	if (lineCol != nullptr)     keyColumns.push_back(lineCol->GetName());
 
 	ibAcctRowList rows;
 
@@ -3023,6 +3048,10 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeDrCrTurnover(
 		AppendBreakdownValues(sel, breakdownDr, key);
 		AppendBreakdownValues(sel, breakdownCr, key);
 		for (const auto dimension : dimensions) key.push_back(sel.GetValue(dimension));
+		// A calendar fold reports the TRUNCATED period, read by its alias; every other grain reads the column.
+		if (periodCol != nullptr)   key.push_back(fold.IsCalendar() ? sel.GetColumn(periodName) : sel.GetValue(periodCol));
+		if (recorderCol != nullptr) key.push_back(sel.GetValue(recorderCol));
+		if (lineCol != nullptr)     key.push_back(sel.GetValue(lineCol));
 
 		ibAcctRow row{ key, {}, 0 };
 		for (const ibString& figure : figures)
@@ -3048,7 +3077,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	const ibRegBound& begin, const ibRegBound& end,
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibValue& condition, const ibQueryReadColumns& read) const
+	const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition, const ibQueryReadColumns& read) const
 {
 	if (!IsCorrespondence())
 		return nullptr;   // the pairing was never written down
@@ -3100,6 +3129,20 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 			b.GroupBy(credit);   // a balanced dimension is one column on both sides — grouped once
 	}
 
+	// The periodicity, grouped as the rows ending groups it (ComputeDrCrTurnover).
+	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
+	const bool withPeriod = (fold.HasPeriod() || fold.FromMovements()) && !periodName.IsEmpty();
+	if (withPeriod) {
+		if (fold.IsCalendar())
+			b.GroupByExpr(ibQueryColumnExpr::PeriodTrunc(ibQueryColumnExpr::Col(GetRegisterPeriod()->GetQueryColumn()), fold.m_unit), periodName);
+		else
+			b.GroupBy(GetRegisterPeriod()->GetQueryColumn());
+	}
+	if (fold.FromMovements() && GetRegisterRecorder() != nullptr)
+		b.GroupBy(GetRegisterRecorder()->GetQueryColumn());
+	if (fold.HasLineNumber() && GetRegisterLineNumber() != nullptr)
+		b.GroupBy(GetRegisterLineNumber()->GetQueryColumn());
+
 	for (const auto resource : GetResourceArrayObject()) {
 		if (resource == nullptr)
 			continue;
@@ -3117,7 +3160,7 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 	}
 
 	const ibQueryRelPtr folded = b.BuildRelation();
-	const std::shared_ptr<const ibBackendQueryable> published = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, ibRegFold(), read);
+	const std::shared_ptr<const ibBackendQueryable> published = GetShapeQueryable(ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, fold, read);
 	if (folded == nullptr || published == nullptr)
 		return folded;
 
@@ -3145,6 +3188,11 @@ ibQueryRelPtr ibValueMetaObjectAccountingRegister::BuildDrCrTurnoverRelation(
 		}
 	for (const ibAcctServerKey& key : slots)
 		labelOf[key.m_published] = key.m_stored;
+	// A truncated period is a computed key, written under the statement's spelling of its alias.
+	if (withPeriod && fold.IsCalendar())
+		if (const std::shared_ptr<const ibBackendQueryColumn> period = published->ResolveColumnByName(periodName))
+			for (const ibColumnSlot& slot : DescribeColumnLayout(*period))
+				labelOf[slot.m_name] = ibSqlAliasOf(periodName);
 	for (const auto resource : GetResourceArrayObject())
 		if (resource != nullptr)
 			for (const ibString& figure : { ibString(ibAcctFigure::Turnover), ibString(ibAcctFigure::TurnoverDr), ibString(ibAcctFigure::TurnoverCr) })
@@ -5492,13 +5540,14 @@ ibQueryRelPtr ibAcctDrCrTurnoverQueryable::GetSourceRelation(const ibString& ali
 		return nullptr;
 	// Wrapped under the alias here, as every other reading wraps itself — see ibAcctRecordsQueryable.
 	const ibQueryRelPtr rel = m_reg->BuildDrCrTurnoverRelation(m_begin, m_end, m_accountDr, m_accountCr,
-		m_kindsDr, m_kindsCr, m_filter, m_condition, m_read);
+		m_kindsDr, m_kindsCr, m_filter, m_fold, m_condition, m_read);
 	return rel != nullptr ? ibSubquery(rel, alias) : nullptr;
 }
 
 ibQueryRamTable ibAcctDrCrTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
-	ibQueryRamTable table = m_reg->ComputeDrCrTurnover(m_begin, m_end, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_condition, m_read);
+	ibQueryRamTable table = m_reg->ComputeDrCrTurnover(m_begin, m_end, m_accountDr, m_accountCr, m_kindsDr, m_kindsCr, m_filter, m_fold,
+		m_condition, m_read);
 	m_reg->ReportFiguresAsKept(table, m_shape, m_kindsDr, m_kindsCr);
 	return table;
 }
@@ -6117,7 +6166,7 @@ std::shared_ptr<const ibBackendQueryable> ibAcctSourceDescriptor::CreateQueryabl
 	case ibAcctShape::DrCrTurnovers:
 		return std::make_shared<ibAcctDrCrTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition, readHere);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, readHere);
 	case ibAcctShape::BalanceAndTurnovers:
 		return std::make_shared<ibAcctBalanceAndTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,

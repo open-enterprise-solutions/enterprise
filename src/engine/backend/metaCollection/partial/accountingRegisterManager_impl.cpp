@@ -88,10 +88,10 @@ ibValue ibValueManagerDataObjectAccountingRegister::DrCrTurnovers(ibValue** paPa
 		ibBackendRuntimeException::Error(_("DrCrTurnovers requires a register in correspondence mode: a one-sided line does not record which debit answered which credit"));
 
 	const ibAcctCallArgs call = ibAcctParseCall(m_metaObject, ibAcctShape::DrCrTurnovers, paParams, lSizeArray);
-	return ReadThrough<ibAcctDrCrTurnoverQueryable>(m_metaObject, ibAcctShape::DrCrTurnovers, ibRegFold(),
+	return ReadThrough<ibAcctDrCrTurnoverQueryable>(m_metaObject, ibAcctShape::DrCrTurnovers, call.m_fold,
 		call.m_kindsDr, call.m_kindsCr,
 		call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-		call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition);
+		call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition);
 }
 
 ibValue ibValueManagerDataObjectAccountingRegister::BalanceAndTurnovers(ibValue** paParams, const long lSizeArray)

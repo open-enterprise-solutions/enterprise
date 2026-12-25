@@ -498,7 +498,7 @@ public:
 	ibQueryRamTable ComputeDrCrTurnover(const ibRegBound& begin, const ibRegBound& end,
 	                                    const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                    const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	                                    const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue(),
+	                                    const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition = ibValue(),
 	                                    const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 	ibQueryRamTable ComputeBalanceAndTurnover(const ibRegBound& begin, const ibRegBound& end,
 	                                          const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
@@ -531,7 +531,7 @@ public:
 	ibQueryRelPtr BuildDrCrTurnoverRelation(const ibRegBound& begin, const ibRegBound& end,
 	                                        const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	                                        const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	                                        const ibQueryPredicatePtr& filter, const ibValue& condition = ibValue(),
+	                                        const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition = ibValue(),
 	                                        const ibQueryReadColumns& read = ibQueryReadColumns()) const;
 
 	// The movement LISTING, same arrangement — built once, ended as rows or as a relation. This one
@@ -1279,12 +1279,13 @@ public:
 	                            const ibRegBound& begin = ibRegBound(), const ibRegBound& end = ibRegBound(),
 	                            const ibQueryPredicatePtr& accountDr = nullptr, const ibQueryPredicatePtr& accountCr = nullptr,
 	                            const std::vector<ibValue>& kindsDr = {}, const std::vector<ibValue>& kindsCr = {},
-	                            const ibQueryPredicatePtr& filter = nullptr, const ibValue& condition = ibValue(),
-	                            const ibQueryReadColumns& read = ibQueryReadColumns())
+	                            const ibQueryPredicatePtr& filter = nullptr, const ibRegFold& fold = ibRegFold(),
+	                            const ibValue& condition = ibValue(), const ibQueryReadColumns& read = ibQueryReadColumns())
 		: ibAcctTotalsQueryable(reg, ibAcctShape::DrCrTurnovers, kindsDr, kindsCr, condition, read),
 		  m_begin(begin), m_end(end), m_accountDr(accountDr), m_accountCr(accountCr),
-		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)) {}
+		  m_filter(ibRegBothConditions(filter, m_read.m_restriction)), m_fold(fold) {}
 
+	virtual ibRegFold Fold() const override { return m_fold; }
 	virtual ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
 
 	// ⭐⭐ ON THE SERVER, AND NOT FROM THE TOTALS. This reading groups the MOVEMENTS — a totals row is
@@ -1297,6 +1298,7 @@ private:
 	ibRegBound          m_begin, m_end;
 	ibQueryPredicatePtr m_accountDr, m_accountCr;   // conditions, consumed here
 	ibQueryPredicatePtr m_filter;
+	ibRegFold           m_fold;   // the READ granularity: a pair's row per period, per document or per line
 };
 
 // BalanceAndTurnovers — opening / debit / credit / closing in one row.

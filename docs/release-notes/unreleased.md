@@ -1071,6 +1071,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **The turnovers between accounts are cut by the periodicity the query gives them.** `DrCrTurnovers(&Start, &End,
+  Recorder)` is a row per document and pair of accounts, with the document and its date (`Recorder`, `Period`);
+  `Record` a row per line, with `LineNumber`; `Month` and the other calendar units a row per period. The periodicity
+  was read and dropped: the table had neither `Recorder` nor `Period` and folded the interval whole (#988).
 - **A call over parameters is a comparison value.** `WHERE T.Period > DATEADD(&To, Month, -1)`, the same in a
   `CASE WHEN` of the WHERE, and `BEGINOFPERIOD(&At, Month)` or `ENDOFPERIOD(&At, Month)` as the value were refused:
   "expected a literal or a parameter as the comparison value". The value is now worked out before the rows are read, as
