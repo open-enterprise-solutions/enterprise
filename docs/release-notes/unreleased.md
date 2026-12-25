@@ -1154,6 +1154,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   holds a reference among other types is refused with a sentence, as it has no one order. On
   PostgreSQL a base is made with the MIN and MAX of a reference's key, which the engine has not, and those of a guid
   pass over an empty value: they answered nothing in every group.
+- **ISNULL of a field of several types compared with a reference compares the reference.**
+  `ISNULL(B.Slot, VALUE(Catalog.Staff.EmptyRef)) = VALUE(Catalog.Staff.EmptyRef)` - in WHERE or in a CASE's WHEN -
+  compared the field's first stored part with the reference: Firebird refused the statement ("Datatypes are not
+  comparable in expression CASE") and SQLite matched no record. It is compared as the field compared with the value
+  is, part by part (#996).
 - **LIKE over a field of several types compares its string.** `I.Value LIKE &Text` over a characteristic's value
   compared the value's Boolean, and Firebird refused every pattern not in Latin letters. A record whose value is a
   string is compared, one holding a number or a reference does not match; a field whose types hold no string is refused
