@@ -2193,3 +2193,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   Firebird lets a statement read (#872).
 - **A type sent over MCP in a shape that is no type is refused**, and the refusal names the tool that takes one. `form_set` and
   `metadata_set` took any object for the property *Type* and left the attribute with no type at all, without a word.
+- **A value tree's rows are found at any depth**: `Tree.Rows.FindRows(New Structure("Item", Item), True)` returns every match below, a
+  row before the rows under it. Without the second argument the search stays in its level (#976).

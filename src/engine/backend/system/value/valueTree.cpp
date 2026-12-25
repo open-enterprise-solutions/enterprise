@@ -294,7 +294,7 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 	}
 
 	// ⭐ A GROUP IS SEARCHED, NOT WHAT IS UNDER IT — the table's two searches, asked of these rows: the rows under some
-	// other row are not looked at, however deep this group goes.
+	// other row are not looked at, however deep this group goes — unless FindRows is asked to go there (`deep`).
 	case enFind:
 	{
 		// The table's Find (FindRow): in the column named — its index answers first where it keeps one, else these rows
@@ -349,23 +349,19 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 				}
 		}
 		else if (matched.ConvertToValue(found) && found->Count() > 0) {
-			std::unordered_multimap<size_t, std::pair<ibDataViewItem, ibValue>> byRow;
+			std::unordered_map<const void*, ibValue> matches;   // by the row itself: a row in memory is its pointer
 			for (const ibValue& row : found->Values()) {
 				ibValueModelReturnLine* line = nullptr;
 				if (row.ConvertToValue(line))
-					byRow.emplace(line->GetLineItem().GetIdentityHash(), std::make_pair(line->GetLineItem(), row));
+					matches.emplace(line->GetLineItem().GetId(), row);
 			}
 			const std::function<void(const ibDataViewItem&)> walk = [&](const ibDataViewItem& parent) {
 				const std::vector<ibDataViewItem>* const under = tree->GetChildRows(parent);
 				if (under == nullptr)
 					return;
 				for (const ibDataViewItem& item : *under) {
-					const auto same = byRow.equal_range(item.GetIdentityHash());
-					for (auto it = same.first; it != same.second; ++it)
-						if (it->second.first == item) {
-							here.push_back(it->second.second);
-							break;
-						}
+					if (const auto match = matches.find(item.GetId()); match != matches.end())
+						here.push_back(match->second);
 					walk(item);
 				}
 			};
