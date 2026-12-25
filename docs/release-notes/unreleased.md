@@ -1113,8 +1113,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   column with a column — `CASE WHEN S.Paid > S.Amount`, with `ISNULL(...)` or with another `CASE` — showed its rows,
   but a click made no row current and a double click opened nothing: such a query is read one level down, and its
   outputs, the main table's reference too, came back as columns of the nested query, so every row had the same empty
-  key. The fields it names are now the main table's fields again. A form built over such a list before keeps its
-  columns: each is bound to its field when the form opens, and the next save in the studio writes it so (#936).
+  key. The fields it names are now the main table's fields again. A form saved over such a list before has its
+  columns of those fields to be bound anew in the studio (#936).
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

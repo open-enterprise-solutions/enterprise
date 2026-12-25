@@ -372,11 +372,6 @@ public:
 		virtual ibValueModelColumnInfo* GetColumnInfo(unsigned int idx) const = 0;
 		virtual unsigned int GetColumnCount() const = 0;
 
-		// THE COLUMN A FORM SAVED UNDER AN ID IT NO LONGER HAS — none, for a collection whose ids do not move. A dynamic
-		// list over a query answers the output that once took this id from its name (ibValueDynamicList), so a table
-		// box bound to it is bound again (ibValueModelTableBox::RebindFormerColumns) instead of losing the column.
-		virtual ibValueModelColumnInfo* GetColumnByFormerId(ibModelId col) const { return nullptr; }
-
 		// WHAT EVERY COLUMN COLLECTION ANSWERS A SCRIPT — Count() and Find(name), the column or Undefined. Both
 		// are read off the two questions above, so they are the collection's, whatever kind it is; a collection
 		// that also changes its columns (the value table's) appends its own verbs after these.

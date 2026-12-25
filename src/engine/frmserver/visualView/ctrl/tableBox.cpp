@@ -354,10 +354,8 @@ void ibValueModelTableBox::CreateModel(bool recreateModel)
 		ibValue bound;
 		ibValueModel* model = nullptr;
 		if (m_formOwner != nullptr && m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), bound)
-			&& bound.ConvertToValue(model)) {
+			&& bound.ConvertToValue(model))
 			SetControlValue(bound);
-			RebindFormerColumns();
-		}
 
 		CreateTable(false);
 	}
@@ -366,34 +364,6 @@ void ibValueModelTableBox::CreateModel(bool recreateModel)
 	}
 	else {
 		CreateTable(recreateModel);
-	}
-}
-
-// ⭐ A COLUMN SAVED UNDER AN ID THE MODEL HAS MOVED IS BOUND AGAIN, NOT LOST (#936). A form keeps its columns bound by id,
-// and a dynamic list over a query that compared what it joined numbered every output from its name, the main table's
-// fields too; those now keep the attribute's id. A column one hop under the table whose id the model no longer has is
-// bound to the column the model knew by it. In the studio the next save writes the new id.
-void ibValueModelTableBox::RebindFormerColumns()
-{
-	const ibValueModel::ibValueModelColumnCollection* const model = m_tableModel != nullptr ? m_tableModel->GetColumnCollection() : nullptr;
-	if (model == nullptr)
-		return;
-	const size_t prefix = GetSourcePath().size();
-	std::vector<ibValueModelTableBoxColumn*> columns;
-	CollectColumns(this, columns);
-	for (ibValueModelTableBoxColumn* column : columns) {
-		const std::vector<ibSourceHop>& path = column->GetSourcePath();
-		if (path.size() != prefix + 1 || !std::equal(path.begin(), path.begin() + prefix, GetSourcePath().begin())
-		    || model->HasColumnId(path.back().m_id))
-			continue;
-		const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const now = model->GetColumnByFormerId(path.back().m_id);
-		if (now == nullptr)
-			continue;
-		ibSourceDescription rebound;
-		for (size_t idx = 0; idx < prefix; ++idx)
-			rebound.AppendSource(path[idx].m_id, path[idx].m_type);
-		rebound.AppendSource(now->GetColumnId(), path.back().m_type);
-		column->RebindSource(rebound);
 	}
 }
 

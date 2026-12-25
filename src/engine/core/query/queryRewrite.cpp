@@ -1421,6 +1421,7 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 	s.m_where   = ibQueryFoldAnd(lifted);
 	s.m_from    = ibQuerySource();
 	s.m_from.m_subquery = inner;
+	s.m_from.m_ownRows  = true;
 	s.m_from.m_alias    = rows.m_alias;
 	s.m_joins.clear();
 	s.m_allowed = false;

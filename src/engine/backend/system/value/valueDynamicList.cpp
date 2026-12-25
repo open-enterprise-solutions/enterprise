@@ -103,7 +103,7 @@ public:
 			else {
 				// (Body 0 would be -1, which every reader takes for "none" — so the bodies start at 1. Two names
 				//  of one hash — about one list in a hundred thousand — take the next body, not one cell.)
-				ibModelId body = NameBody(oc.m_name);
+				ibModelId body = static_cast<ibModelId>(ib_clsid_hash(oc.m_name.Lower()) % (s_nameBodies - 1)) + 1;
 				id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
 				while (std::find(taken.begin(), taken.end(), id) != taken.end()) {
 					body = body % static_cast<ibModelId>(s_nameBodies - 1) + 1;
@@ -121,26 +121,9 @@ public:
 	}
 	virtual unsigned int GetColumnCount() const override { return static_cast<unsigned int>(m_cols.size()); }
 
-	// ⭐ …AND A FIELD OF THE MAIN TABLE ONCE NUMBERED FROM ITS NAME IS THAT FIELD (#936). While a query that compares what
-	// it joined was read one level down, every output of it came back numbered from its name, the main table's fields
-	// too, and a form built over such a list bound its columns to those numbers. Its fields now keep the attribute's id;
-	// asked for the number its name gave, the list answers the field.
-	virtual ibValueDynamicListColumnInfo* GetColumnByFormerId(ibModelId col) const override {
-		if (!ibBackendQueryColumn::IsSyntheticId(col))
-			return nullptr;
-		for (ibValueDynamicListColumnInfo* column : m_cols)
-			if (!ibBackendQueryColumn::IsSyntheticId(column->GetColumnId())
-			    && ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, NameBody(column->GetName())) == col)
-				return column;
-		return nullptr;
-	}
-
 private:
 	// The bodies a name is numbered within.
 	static constexpr ibClassId s_nameBodies = ibClassId(1) << 25;
-	static ibModelId NameBody(const ibString& name) {
-		return static_cast<ibModelId>(ib_clsid_hash(name.Lower()) % (s_nameBodies - 1)) + 1;
-	}
 
 	std::vector<ibValueDynamicListColumnInfo*> m_cols;
 	std::shared_ptr<const ibBackendQueryable>  m_source;   // the reading the columns point into; none for a query's schema

@@ -1583,6 +1583,9 @@ TEST_F(QueryCompositeWalk, AListOverAQueryComparingJoinedFieldsKeepsEachRowsKey)
 		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > ISNULL(S.Amount, 0) THEN 1 ELSE 0 END AS Flag") + balances,
 		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > CASE WHEN S.Amount > 0 THEN S.Amount ELSE 0 END THEN 1 ELSE 0 END AS Flag") + balances,
 		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Amount > 0 THEN 1 ELSE 0 END AS Flag") + balances,   // nothing read lower
+		// …and over a query the author nested: the fields are read through it, and lower still.
+		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > S.Amount THEN 1 ELSE 0 END AS Flag FROM (SELECT I.Ref AS Ref, I.Number AS Number, I.Date AS Date FROM Document.Invoice AS I) AS D LEFT JOIN (SELECT R.Doc AS Doc, SUM(R.AmountBalance) AS Amount, ")
+		wxT("MAX(R.AmountBalance) AS Paid FROM AccumulationRegister.Settlements.Balance(, Doc REFS Document.Invoice) AS R GROUP BY R.Doc) AS S ON S.Doc = D.Ref"),
 	};
 	for (const bool sorted : { false, true })
 	for (const ibString& query : queries) {
@@ -1612,39 +1615,4 @@ TEST_F(QueryCompositeWalk, AListOverAQueryComparingJoinedFieldsKeepsEachRowsKey)
 			keys.push_back(key);
 		}
 	}
-}
-
-// ⭐ …AND A FORM BUILT OVER SUCH A LIST WHILE IT LOST THEM FINDS ITS COLUMNS (#936). Then every output, the document's
-// number too, was numbered from its name, and a form's column was bound to that number. The number now answers the field.
-TEST_F(QueryCompositeWalk, AListOverAQueryComparingJoinedFieldsAnswersTheNumberItsFieldsHadByName)
-{
-	FillSettlements();
-	const ibSourceMetaDataScope application(cfg.get());
-	ibValueDynamicList list(docA->GetQueryable());
-	ibCompositionDescription description;
-	description.m_arbitraryQuery = true;
-	description.SetQuery(wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > S.Amount THEN 1 ELSE 0 END AS Flag ")
-	                     wxT("FROM Document.Invoice AS D LEFT JOIN (SELECT R.Doc AS Doc, SUM(R.AmountBalance) AS Amount, ")
-	                     wxT("MAX(R.AmountBalance) AS Paid FROM AccumulationRegister.Settlements.Balance(, Doc REFS Document.Invoice) AS R ")
-	                     wxT("GROUP BY R.Doc) AS S ON S.Doc = D.Ref"));
-	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
-	list.SetCompositionDesc(description);
-	list.OnChildChanged();
-	const ibValueModel::ibValueModelColumnCollection* const columns = list.GetColumnCollection();
-	ASSERT_NE(columns, nullptr);
-	const auto byName = [](const char* name) {   // the number an output takes from its name
-		return ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output,
-			static_cast<ibModelId>(ib_clsid_hash(ibString(name).Lower()) % ((ibClassId(1) << 25) - 1)) + 1);
-	};
-	const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const number = columns->GetColumnByName(wxT("Number"));
-	ASSERT_NE(number, nullptr);
-	EXPECT_FALSE(ibBackendQueryColumn::IsSyntheticId(number->GetColumnId()));   // the document's own field
-	EXPECT_FALSE(columns->HasColumnId(byName("Number")));
-	EXPECT_EQ(columns->GetColumnByFormerId(byName("Number")), number);
-	// A computed output keeps the number its name gives, and no other id is taken for a field.
-	const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const flag = columns->GetColumnByName(wxT("Flag"));
-	ASSERT_NE(flag, nullptr);
-	EXPECT_EQ(flag->GetColumnId(), byName("Flag"));
-	EXPECT_EQ(columns->GetColumnByFormerId(byName("Nothing")), nullptr);
-	EXPECT_EQ(columns->GetColumnByFormerId(number->GetColumnId()), nullptr);
 }

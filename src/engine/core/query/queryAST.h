@@ -283,6 +283,9 @@ struct ibQuerySource
 {
 	std::vector<ibString>            m_name;       // dotted metaobject path (empty when m_subquery set)
 	std::shared_ptr<ibQuerySelect>  m_subquery;   // nested SELECT (set => this source is a subquery)
+	// …and it is the statement's OWN rows, which the rewrite reads one level down (queryRewrite.cpp, ReadRowsOneLevelDown):
+	// a field named above is the field of the same name below, not a column of a query the author nested.
+	bool                            m_ownRows = false;
 	std::vector<ibQueryAstExprPtr>     m_args;        // source-call args: Balance(&Period, &Filter) — value exprs (param / literal)
 	ibString                        m_alias;
 
