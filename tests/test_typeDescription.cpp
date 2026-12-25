@@ -130,13 +130,13 @@ TEST(TypeDescription, ClearMakesEmpty) {
 // The node it is kept as
 // ---------------------------------------------------------------------------
 
-// A node with no list of types is not a description: refused, and what was held stays. An empty list is one - no type chosen.
-TEST(TypeDescription, ANodeWithoutTheListOfTypesIsRefused) {
+// A node with no list of types says nothing of the type: what was held stays. An empty list does - no type chosen.
+TEST(TypeDescription, ANodeWithoutTheListOfTypesLeavesTheTypeStanding) {
     ibTypeDescription held(g_valueStringCLSID);
     const auto other = std::make_shared<ibDataNode>();
     other->SetValue(ibT("types"), ibString(ibT("String")));
     other->SetValue(ibT("length"), 0);
-    EXPECT_FALSE(ibTypeDescriptionMemory::ReadNode(ibDataValue::Child(other), held));
+    EXPECT_TRUE(ibTypeDescriptionMemory::ReadNode(ibDataValue::Child(other), held));
     EXPECT_EQ(held.GetFirstClsid(), g_valueStringCLSID);
     EXPECT_EQ(held.GetLength(), 10);
 

@@ -1771,7 +1771,7 @@ public:
 		// composite case this road exists for.
 		if (auto shape = params.FindChild(ArgTypeShape().Name())) {
 
-			ibTypeDescription described;
+			ibTypeDescription described = placed();   // what the shape does not name stays
 			const std::shared_ptr<ibDataNode> copy = std::make_shared<ibDataNode>(*shape);
 
 			// ⭐ A TYPE IN THE LIST MAY BE SAID BY ITS NAME — `"Types": ["Number"]` — the way `type` says one.

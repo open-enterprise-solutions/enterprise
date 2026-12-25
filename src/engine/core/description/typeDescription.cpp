@@ -116,10 +116,11 @@ bool ibTypeDescriptionMemory::ReadNode(const ibDataValue& value, ibTypeDescripti
 	if (!root)
 		return false;
 
-	// A node with no list of types is no description: every written one has it, an empty one too (WriteNode).
+	// A node with no list of types says nothing of the type, and the one standing stays: every written one has the list,
+	// an empty one too (WriteNode); an attribute saved before its type could be chosen has none.
 	const ibDataValue typesVal = ReadTypeList(*root);
 	if (typesVal.Kind() != ibDataKind::Array)
-		return false;
+		return true;
 
 	// 🛑 A QUALIFIER ITS FIELD CANNOT HOLD IS REFUSED, NOT CUT (#646). A length of 70000 was read as 4464 and
 	// 300 digits as 44 — a declaration nobody made, which the apply then built a column for. Asked before

@@ -2198,7 +2198,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A condition on a field of a reference inside a register's table is asked once**, not in every part of it, and conditions on the same
   field are asked together. Over a dimension of any document `Batch.Date >= &From AND Batch.Date <= &To` passed the 256 tables
   Firebird lets a statement read (#872).
-- **A type sent over MCP in a shape that is no type is refused**, and the refusal names the tool that takes one. `form_set` and
-  `metadata_set` took any object for the property *Type* and left the attribute with no type at all, without a word.
+- **A type sent over MCP in a shape that names no type leaves the type as it stands.** `form_set` and `metadata_set` took any
+  object for the property *Type* and left the attribute with no type at all, without a word.
 - **A value tree's rows are found at any depth**: `Tree.Rows.FindRows(New Structure("Item", Item), True)` returns every match below, a
   row before the rows under it. Without the second argument the search stays in its level (#976).
