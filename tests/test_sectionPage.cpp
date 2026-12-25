@@ -1,11 +1,9 @@
 // =============================================================================
 // OES Enterprise — the page of a section, as the server sends it (the schema Sections) and as its link opens an item.
 //
-// A section's page has a block per subsection, and each block holds the subsection's items and those of the
-// subsections under it. A subsection that holds nothing of its own and only groups others is a block all the same:
-// what it groups can be reached from no other place on the page. The page asked "is there anything?" of the
-// subsection's own items, before the ones under it were collected, and dropped such a subsection with everything
-// under it; a level holding nothing under one that holds something was dropped the same way, with its levels.
+// A section's page has a block per subsection that holds something, at any depth, headed by the way to it. A subsection
+// that holds nothing of its own and only groups others is no block and leads to those under it: what it groups can be
+// reached from no other place on the page. The page dropped such a subsection with everything under it.
 //
 // Through the door a client comes in by: a session let in to the base (ibSessionRegistry::NotifyAuthenticated), with
 // the application it holds, and ibSchemaSections — its Build for the page, its Command for the link.
@@ -146,8 +144,8 @@ struct SectionPage : ::testing::Test {
 
 } // namespace
 
-// The defect: a subsection that only groups others was no block, and the documents it grouped were on no page.
-TEST_F(SectionPage, AGroupingSubsection_IsABlockOfWhatItsSubsectionsHold)
+// The defect: under a subsection that only groups others, the documents were on no page.
+TEST_F(SectionPage, AGroupingSubsection_LeadsToABlockOfEachUnderIt)
 {
 	if (!ready) return;
 	ibValueMetaObjectSection* directories = Section(wxT("Directories"), warehouse);
@@ -164,9 +162,13 @@ TEST_F(SectionPage, AGroupingSubsection_IsABlockOfWhatItsSubsectionsHold)
 	const auto* shown = Block(page, directories->GetSynonym());
 	ASSERT_NE(shown, nullptr);
 	EXPECT_EQ(*shown, (std::set<std::int64_t>{ Id(shelves) }));
-	const auto* grouped = Block(page, operations->GetSynonym());
-	ASSERT_NE(grouped, nullptr) << "the subsection that only groups others is a block of the page";
-	EXPECT_EQ(*grouped, (std::set<std::int64_t>{ Id(receipt), Id(issue) }));
+	EXPECT_EQ(Block(page, operations->GetSynonym()), nullptr) << "nothing of its own to show";
+	const auto* received = Block(page, operations->GetSynonym() + wxT(" / ") + receipts->GetSynonym());
+	ASSERT_NE(received, nullptr);
+	EXPECT_EQ(*received, (std::set<std::int64_t>{ Id(receipt) }));
+	const auto* issued = Block(page, operations->GetSynonym() + wxT(" / ") + issues->GetSynonym());
+	ASSERT_NE(issued, nullptr);
+	EXPECT_EQ(*issued, (std::set<std::int64_t>{ Id(issue) }));
 }
 
 // …and a level that holds nothing, under one that holds something, leads on to the levels under it.
@@ -184,7 +186,10 @@ TEST_F(SectionPage, ALevelHoldingNothing_UnderOneThatHoldsSomething_LeadsToTheLe
 	const auto page = Page();
 	const auto* shown = Block(page, marketing->GetSynonym());
 	ASSERT_NE(shown, nullptr);
-	EXPECT_EQ(*shown, (std::set<std::int64_t>{ Id(cards), Id(transfer) }));
+	EXPECT_EQ(*shown, (std::set<std::int64_t>{ Id(cards) }));
+	const auto* under = Block(page, marketing->GetSynonym() + wxT(" / ") + programmes->GetSynonym() + wxT(" / ") + certificates->GetSynonym());
+	ASSERT_NE(under, nullptr);
+	EXPECT_EQ(*under, (std::set<std::int64_t>{ Id(transfer) }));
 }
 
 // What the rule does not change: a subsection with nothing at any level under it is still no block.

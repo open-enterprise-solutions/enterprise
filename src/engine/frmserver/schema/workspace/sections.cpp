@@ -31,21 +31,24 @@ ibInterfaceCommandType TypeOf(ibInterfaceCommandSection area)
 		? ibInterfaceCommandType_Create : ibInterfaceCommandType_Default;
 }
 
-// A subsection's items, and its subsections' after them — once per subsection (the panel's NextChildConstruct). A level
-// that holds nothing of its own still leads to the levels under it: a subsection that only groups others is a common
-// way to lay out a section, and what it groups is reachable from no other place on the page.
-void AppendNested(const ibValueMetaObjectSection* parent, std::vector<ibValueMetaObject*>& items)
+// A block for each subsection under `parent`, to any depth, headed by the way to it — «Operations / Receipts». One that holds
+// nothing of its own is no block and still leads to those under it: a subsection that only groups others is a common way
+// to lay out a section, and what it groups is reachable from no other place on the page.
+void AppendSubsections(const ibValueMetaObjectSection* parent, const ibString& above, std::vector<ibSectionBlock>& page)
 {
 	for (const ibValueMetaObjectSection* child : parent->GetInterfaceArrayObject()) {
-		const std::vector<ibValueMetaObject*> subArray = child->GetInterfaceItemArrayObject();
-		items.insert(items.end(), subArray.begin(), subArray.end());
-		AppendNested(child, items);
+		ibSectionBlock block;
+		block.title = above.IsEmpty() ? child->GetSynonym() : above + ibT(" / ") + child->GetSynonym();
+		block.items = child->GetInterfaceItemArrayObject();
+		if (!block.items.empty())
+			page.push_back(block);
+		AppendSubsections(child, block.title, page);
 	}
 }
 
 // THE PAGE OF A SECTION — block by block, in the panel's order (the section popup's constructor): on the left the
 // section's own items (Important first, then Default), the navigation groups the application declares, then each
-// subsection with what it and its own subsections hold; on the right the platform's action groups (Create, Reports,
+// subsection, those under it after it; on the right the platform's action groups (Create, Reports,
 // Service), then the declared ones.
 std::vector<ibSectionBlock> PageOf(const ibValueMetaObjectSection* section)
 {
@@ -76,18 +79,8 @@ std::vector<ibSectionBlock> PageOf(const ibValueMetaObjectSection* section)
 		page.push_back(block);
 	}
 
-	// Each subsection — each command ONCE (a catalog answers both the Default and the Create area). Its block is there
-	// when it or a subsection under it holds something: the question is asked of what the block shows, not of the
-	// subsection's own items.
-	for (const ibValueMetaObjectSection* child : section->GetInterfaceArrayObject()) {
-		ibSectionBlock block;
-		block.items = child->GetInterfaceItemArrayObject();
-		AppendNested(child, block.items);
-		if (block.items.empty())
-			continue;
-		block.title = child->GetSynonym();
-		page.push_back(block);
-	}
+	// Each subsection — each command ONCE (a catalog answers both the Default and the Create area).
+	AppendSubsections(section, ibEmptyString, page);
 
 	// THE ACTIONS PANEL — the platform's groups (Create, Reports, Service), then the declared ones.
 	for (const ibInterfaceCommandSection area : g_platformCommandGroups) {
