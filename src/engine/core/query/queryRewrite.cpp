@@ -1087,20 +1087,28 @@ bool ReadsAWalk(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
 	return e && (IsWalk(s, *e) || ComputesThroughAWalk(s, e));
 }
 
-// A fold whose argument is neither a field nor a constant. A HAVING over a JOIN that holds one reads the rows one level
-// down (ComputesOverItsRows); a projection that holds one no longer does.
-bool FoldsAnExpression(const ibQueryAstExprPtr& e)
+// Does an expression hold a fold `asked` answers yes of? A window is no fold: it is looked into, as a call is.
+bool HoldsAFold(const ibQueryAstExprPtr& e, bool (*asked)(const ibQueryAstExpr& fold))
 {
 	if (!e)
 		return false;
 	if (e->m_kind == ibQueryAstExprKind::Func && !e->m_over && ibIsAggregateKeyword(e->m_func))
-		return e->m_arg && e->m_arg->m_kind != ibQueryAstExprKind::Column && !IsKnownBeforeRows(e->m_arg);
+		return asked(*e);
 	bool found = false;
-	ibQueryForEachOperand(*e, [&found](const ibQueryAstExprPtr& child) {
+	ibQueryForEachOperand(*e, [&found, asked](const ibQueryAstExprPtr& child) {
 		if (!found)
-			found = FoldsAnExpression(child);
+			found = HoldsAFold(child, asked);
 	});
 	return found;
+}
+
+// A fold whose argument is neither a field nor a constant. A HAVING over a JOIN that holds one reads the rows one level
+// down (ComputesOverItsRows); a projection that holds one no longer does.
+bool FoldsAnExpression(const ibQueryAstExprPtr& e)
+{
+	return HoldsAFold(e, [](const ibQueryAstExpr& fold) {
+		return fold.m_arg && fold.m_arg->m_kind != ibQueryAstExprKind::Column && !IsKnownBeforeRows(fold.m_arg);
+	});
 }
 
 // Computed where it stands, the lowering's IsComputedExprAst said of the text: arithmetic, a CASE, a scalar call, a
@@ -1183,19 +1191,7 @@ bool IsFoldOverTheValueAsked(const ibQueryAstExpr& e)
 	    && MentionsTheValueAsked(e.m_arg);
 }
 
-bool FoldsTheValueAsked(const ibQueryAstExprPtr& e)
-{
-	if (!e)
-		return false;
-	if (IsFoldOverTheValueAsked(*e))
-		return true;
-	bool found = false;
-	ibQueryForEachOperand(*e, [&found](const ibQueryAstExprPtr& child) {
-		if (!found)
-			found = FoldsTheValueAsked(child);
-	});
-	return found;
-}
+bool FoldsTheValueAsked(const ibQueryAstExprPtr& e) { return HoldsAFold(e, IsFoldOverTheValueAsked); }
 
 // Does the statement hold an expression — outside its WHERE — that only its rows one level down can compute?
 bool ComputesOverItsRows(const ibQuerySelect& s)
