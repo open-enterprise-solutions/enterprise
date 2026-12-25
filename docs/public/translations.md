@@ -25,7 +25,10 @@ Asked on every call, in this order:
    whose service runs on it. The base answers with its dictionary (`ibApplicationInstance::GetDictionary`).
 3. **The process's language** (`SetProcessLanguage`). On the server it is what `InitLocale` settled
    from the request or `backend.conf` (the shipped one names `en`), else the machine's own language,
-   named as wxWidgets names it (`ibSystemLanguage`), and US English where even that cannot be set. On a thin
+   named as wxWidgets names it (`ibSystemLanguage`), and US English where even that cannot be set. A language named
+   is spoken whenever ICU knows it, even where the machine's C library has no locale of it (a Linux server with only
+   `C.utf8` and `en_US` generated): the catalogs and the calendar do not ask the C library, whose locale then falls
+   to the machine's own and decides only the separator `printf` writes (`ibSetProcessLocale`). On a thin
    client it is the `Locale` of the `connect` answer (the login window: the base's locale, else the server's
    language) and of the login's: the session's language, else the base's, else the server's.
 4. Otherwise the text itself.
