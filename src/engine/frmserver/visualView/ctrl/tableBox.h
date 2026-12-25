@@ -154,6 +154,10 @@ class ibValueModelTableBox : public ibValueWindowCompositeSearch,
 	void CreateModel(bool recreateModel = false);
 	void RefreshModel(bool recreateModel = false);
 
+	// A column bound to an id its model no longer has, which the model knows under another (GetColumnByFormerId), is
+	// bound to that one: the hops before it as they were, the field's own id the model's.
+	void RebindFormerColumns();
+
 	// get current line if exist
 	ibValueModel::ibValueModelReturnLine* GetCurrentLine() const { return m_tableCurrentLine; }
 
@@ -792,6 +796,8 @@ public:
 	void SetSource(const std::vector<ibSourceId>& path) { m_propertySource->SetValue(ibSourceDescription(path)); SetDefaultView(); }
 	// Type-carrying entry: the hops (with any pinned composite types) go in as-is — no id-stripping.
 	void SetSource(const ibSourceDescription& desc) { m_propertySource->SetValue(desc); SetDefaultView(); }
+	// …and a binding moved to the id its field now has (ibValueModelTableBox::RebindFormerColumns): the view it was given stays.
+	void RebindSource(const ibSourceDescription& desc) { m_propertySource->SetValue(desc); }
 	ibSourceId GetSource() const { return m_propertySource->GetValueAsSource(); }
 	// The column's FULL binding path (tablebox prefix + the column's own field id(s)); the
 	// tablebox strips its own prefix to get the row-relative tail it walks per row.

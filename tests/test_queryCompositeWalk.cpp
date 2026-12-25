@@ -42,6 +42,7 @@
 #include "backend/query/queryable.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/session/session.h"
+#include "backend/system/value/valueDynamicList.h"
 #include "backend/system/value/valueQuery.h"
 #include "backend/system/value/valueTable.h"
 #include "core/clsid.h"
@@ -1297,4 +1298,88 @@ TEST_F(QueryCompositeWalk, APeriodicityGivenByAParameterAnswersWhateverIsPicked)
 		EXPECT_ANY_THROW(Column(text, wxT("A"), { { wxT("By"), ibValue(ibString(wxT("Month"))) } }));
 		EXPECT_ANY_THROW(Column(wxT("SELECT T.AmountTurnover AS A FROM AccumulationRegister.Settlements.Turnovers(, , Mnth) AS T"), wxT("A")));
 	}
+}
+
+// ⭐ A LIST OVER A QUERY THAT COMPARES WHAT IT JOINED KEEPS EACH ROW'S KEY (#936). A query that compares a column with a
+// column over a join - `CASE WHEN S.Paid > S.Amount`, or with ISNULL(...) or a CASE - is
+// read one level down, and its outputs came back as columns of the nested query. The list took none of them for the
+// document's attributes, read each row's key by the attribute and found nothing: every row had the same empty key, so a
+// click made no row current and a double click opened nothing. Sorted or not, every row is keyed, and by its own document.
+TEST_F(QueryCompositeWalk, AListOverAQueryComparingJoinedFieldsKeepsEachRowsKey)
+{
+	FillSettlements();
+	NewDocument(docA, ibDateTime(2026, 3, 4), wxT("A-3"));   // nothing settled: the join finds nothing for it
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString balances = wxT(" FROM Document.Invoice AS D LEFT JOIN (SELECT R.Doc AS Doc, SUM(R.AmountBalance) AS Amount, ")
+	                          wxT("MAX(R.AmountBalance) AS Paid FROM AccumulationRegister.Settlements.Balance(, Doc REFS Document.Invoice) AS R ")
+	                          wxT("GROUP BY R.Doc) AS S ON S.Doc = D.Ref");
+	const ibString queries[] = {
+		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > S.Amount THEN 1 ELSE 0 END AS Flag") + balances,
+		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > ISNULL(S.Amount, 0) THEN 1 ELSE 0 END AS Flag") + balances,
+		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > CASE WHEN S.Amount > 0 THEN S.Amount ELSE 0 END THEN 1 ELSE 0 END AS Flag") + balances,
+		wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Amount > 0 THEN 1 ELSE 0 END AS Flag") + balances,   // nothing read lower
+	};
+	for (const bool sorted : { false, true })
+	for (const ibString& query : queries) {
+		SCOPED_TRACE(query.ToStdString() + (sorted ? " (sorted)" : ""));
+		ibValueDynamicList list(docA->GetQueryable());
+		ibCompositionDescription description;
+		description.m_arbitraryQuery = true;
+		description.SetQuery(query);
+		description.m_mainTable = list.GetCompositionDesc().m_mainTable;
+		description.m_variants.resize(1);
+		if (sorted)
+			description.m_variants.front().m_settings.m_sort.Append(wxT("Date"), true);
+		list.SetCompositionDesc(description);
+		list.OnChildChanged();
+		ibDataViewItemArray rows;
+		list.RunComposerPage(s_constIgnoreParent, ibDataViewItem(), 100, ibFetchDirection::Reset, rows);
+		ASSERT_EQ(rows.size(), 3u);
+		std::vector<ibValue> keys;
+		for (const ibDataViewItem& item : rows) {
+			const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+			ASSERT_NE(node, nullptr);
+			ASSERT_EQ(node->GetRowKey().size(), 1u);
+			const ibValue& key = node->GetRowKey().front();
+			EXPECT_FALSE(key.IsEmpty());
+			for (const ibValue& other : keys)
+				EXPECT_FALSE(other.CompareValueEQ(key)) << "two rows share a key";
+			keys.push_back(key);
+		}
+	}
+}
+
+// ⭐ …AND A FORM BUILT OVER SUCH A LIST WHILE IT LOST THEM FINDS ITS COLUMNS (#936). Then every output, the document's
+// number too, was numbered from its name, and a form's column was bound to that number. The number now answers the field.
+TEST_F(QueryCompositeWalk, AListOverAQueryComparingJoinedFieldsAnswersTheNumberItsFieldsHadByName)
+{
+	FillSettlements();
+	const ibSourceMetaDataScope application(cfg.get());
+	ibValueDynamicList list(docA->GetQueryable());
+	ibCompositionDescription description;
+	description.m_arbitraryQuery = true;
+	description.SetQuery(wxT("SELECT D.Ref, D.Number, D.Date, CASE WHEN S.Paid > S.Amount THEN 1 ELSE 0 END AS Flag ")
+	                     wxT("FROM Document.Invoice AS D LEFT JOIN (SELECT R.Doc AS Doc, SUM(R.AmountBalance) AS Amount, ")
+	                     wxT("MAX(R.AmountBalance) AS Paid FROM AccumulationRegister.Settlements.Balance(, Doc REFS Document.Invoice) AS R ")
+	                     wxT("GROUP BY R.Doc) AS S ON S.Doc = D.Ref"));
+	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
+	list.SetCompositionDesc(description);
+	list.OnChildChanged();
+	const ibValueModel::ibValueModelColumnCollection* const columns = list.GetColumnCollection();
+	ASSERT_NE(columns, nullptr);
+	const auto byName = [](const char* name) {   // the number an output takes from its name
+		return ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output,
+			static_cast<ibModelId>(ib_clsid_hash(ibString(name).Lower()) % ((ibClassId(1) << 25) - 1)) + 1);
+	};
+	const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const number = columns->GetColumnByName(wxT("Number"));
+	ASSERT_NE(number, nullptr);
+	EXPECT_FALSE(ibBackendQueryColumn::IsSyntheticId(number->GetColumnId()));   // the document's own field
+	EXPECT_FALSE(columns->HasColumnId(byName("Number")));
+	EXPECT_EQ(columns->GetColumnByFormerId(byName("Number")), number);
+	// A computed output keeps the number its name gives, and no other id is taken for a field.
+	const ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo* const flag = columns->GetColumnByName(wxT("Flag"));
+	ASSERT_NE(flag, nullptr);
+	EXPECT_EQ(flag->GetColumnId(), byName("Flag"));
+	EXPECT_EQ(columns->GetColumnByFormerId(byName("Nothing")), nullptr);
+	EXPECT_EQ(columns->GetColumnByFormerId(number->GetColumnId()), nullptr);
 }

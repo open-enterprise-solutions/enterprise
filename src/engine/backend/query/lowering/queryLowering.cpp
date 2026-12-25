@@ -7243,7 +7243,8 @@ void ibQueryLowering::DescribeOutput(const ibQuerySelect& astIn,
 	}
 
 	const ibQuerySelectPtr grains = WithGrainsSpelled(detail ? *detail : astIn);
-	const ibQuerySelectPtr astOpt = ibQueryRewrite::Rewrite(grains ? *grains : detail ? *detail : astIn);
+	const ibQuerySelect& written = grains ? *grains : detail ? *detail : astIn;   // the statement before the rewrite
+	const ibQuerySelectPtr astOpt = ibQueryRewrite::Rewrite(written);
 	DecideAuto(*astOpt);
 	const ibQuerySelect& ast = *astOpt;
 
@@ -7294,6 +7295,39 @@ void ibQueryLowering::DescribeOutput(const ibQuerySelect& astIn,
 	// query had no columns at all. Collected here and dropped: nothing is read, so nothing asks it anything.
 	std::vector<ibQueryColumnSelect> answeredOverRow;
 	PopulateBuilder(ast, params, sources, b, outSchema, /*asSubquery*/false, sourceConditions, &answeredOverRow);
+
+	// ⭐ …AND A FIELD THE AUTHOR NAMED IS THAT FIELD, WHEREVER THE REWRITE READS IT FROM (#936). A statement that computes
+	// over a join what only its rows can compute — `CASE WHEN S.Paid > S.Amount …` — is read one level down
+	// (queryRewrite.cpp, ReadRowsOneLevelDown): each field it names goes down under the name of its output and comes back
+	// up as a column of the nested query, with an id of that query's. Described so, the document's `Ref` was no longer
+	// the document's: a dynamic list over the query took none of its outputs for the main table's attributes and read each
+	// row's key by the attribute's id, which no row held — every row had the same empty key, and the browser could neither
+	// make a row current nor open one. The field carried down is described here as the statement written reads it: the
+	// column of its source.
+	if (ast.m_from.m_subquery && !written.m_from.m_subquery) {
+		const ibQuerySelect& rows = *ast.m_from.m_subquery;
+		ibSubqueryOwner rowOwners;
+		std::vector<ibSourceBinding> rowSources;
+		ibDataQueryBuilder rowBuilder;
+		std::vector<ibQueryAstExprPtr> rowConditions;
+		BuildSourceTree(rows, params, rowOwners, rowSources, rowBuilder, &rowConditions);
+		for (size_t at = 0; at < outSchema.size() && at < ast.m_projections.size(); ++at) {
+			const ibQueryAstExprPtr& read = ast.m_projections[at].m_expr;
+			if (!read || read->m_kind != ibQueryAstExprKind::Column || read->m_arg || read->m_path.size() != 2
+			    || !read->m_path.front().IsSameAs(ast.m_from.m_alias, false))
+				continue;
+			for (const ibQueryProjection& carried : rows.m_projections) {
+				if (!carried.m_alias.IsSameAs(read->m_path.back(), false))
+					continue;
+				if (carried.m_expr && carried.m_expr->m_kind == ibQueryAstExprKind::Column && !carried.m_expr->m_arg) {
+					const std::vector<std::shared_ptr<const ibBackendQueryColumn>> field = ResolvePath(rowSources, *carried.m_expr);
+					if (field.size() == 1 && field.front() != nullptr)   // a field of a source, not a walk
+						outSchema[at].m_col = field.front();
+				}
+				break;
+			}
+		}
+	}
 }
 
 // ⭐ THE STATEMENT AS IT RUNS — one pass, for the rows and for the totals over them: the reader's filter placed, what the
