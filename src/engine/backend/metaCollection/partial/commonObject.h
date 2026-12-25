@@ -2113,6 +2113,10 @@ class BACKEND_API ibValueManagerDataObjectPredefined : public ibValueManagerData
 	// `owner`, each when given (refused where the items have none). A name the items do not have, or a string of no
 	// length, is refused.
 	ibValue FindByAttribute(const ibValue& name, const ibValue& value, const ibValue& parent, const ibValue& owner) const;
+	// THE ITEMS UNDER `parent`, OF `owner`, WITH THE FIELDS OF `filter` — a selection; each argument narrows it when
+	// given (Undefined narrows nothing), and one the items cannot be selected by is refused. Here once, for every
+	// manager whose items are a hierarchy (the catalog, the chart of accounts, the chart of characteristic types).
+	ibValue Select(const ibValue& parent, const ibValue& owner, const ibValue& filter) const;
 
 	void FillPredefined(ibMemberTable& helper) const;    // predefined-value props (composes onto FillMembers)
 

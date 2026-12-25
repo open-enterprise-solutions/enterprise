@@ -2218,3 +2218,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   characters' numbers, and `MIN`, `MAX` and a comparison of strings in memory read the same order (#989).
 - **`TOTALS … BY OVERALL` over a query that finds nothing gives no rows.** The grand total stood as one row of zeros with
   nothing under it, in `Select` and `Unload` by groups alike; with rows it stands as before (#990).
+- **A chart of accounts' `Select(Parent, Filter)` gives the accounts directly under the parent** — and the accounts with the
+  fields of the filter, as a catalog's `Select` does; the same for a chart of characteristic types. The manager took no
+  argument, and every account of the chart came back (#992).

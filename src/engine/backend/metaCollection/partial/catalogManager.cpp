@@ -53,9 +53,6 @@ void ibValueManagerDataObjectCatalog::FillManagerMethods(ibMemberTable& helper) 
 	helper.AppendFunc(ibT("GetRef"), 1, ibT("GetRef(id : guid)"));
 }
 
-#include "selector/objectSelector.h"
-#include "backend/system/value/valueMap.h"   // ibValueStructure — what Select narrows by
-
 bool ibValueManagerDataObjectCatalog::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueManagerDataObjectCatalog::FillManagerMethods))
@@ -66,34 +63,10 @@ bool ibValueManagerDataObjectCatalog::CallAsFunc(const long lMethodNum, ibValue&
 	case eCreateFolder:
 		pvarRetValue = m_metaObject->CreateObjectValue(ibObjectMode::OBJECT_FOLDER, lSizeArray > 0 ? GuidOf(*paParams[0]) : ibNullGuid, true);
 		return true;
-	case eSelect: {
-		// `Select(Parent, Owner, Filter)` — every argument given narrows the selection (#698: they were taken and
-		// dropped, and every item came back). The parent and the owner are two more fields of the filter. Undefined, or
-		// one left out (`Select(, Owner)`), narrows nothing; an empty reference is a value like any other — the items at
-		// the top, the items of no owner.
-		const ibValuePtr<ibValueStructure> filter(new ibValueStructure());
-		ibValueStructure* given = nullptr;
-		if (lSizeArray > 2 && paParams[2]->ConvertToValue(given) && given != nullptr) {
-			for (long key = 0; key < given->GetNProps(); ++key) {
-				ibValue value;
-				given->GetPropVal(key, value);
-				filter->Insert(given->GetPropName(key), value);
-			}
-		}
-		if (lSizeArray > 0 && paParams[0]->GetType() != ibValueTypes::TYPE_EMPTY) {
-			if (!m_metaObject->HasParentLink())
-				ibBackendRuntimeException::Error(_("Select: '%s' has no hierarchy - there is no parent to select by"), m_metaObject->GetName());
-			filter->Insert(m_metaObject->GetDataParent()->GetName(), *paParams[0]);
-		}
-		if (lSizeArray > 1 && paParams[1]->GetType() != ibValueTypes::TYPE_EMPTY) {
-			const ibValueMetaObjectAttributePredefined* owner = m_metaObject->GetDataOwner();
-			if (owner == nullptr || owner->GetClsidCount() == 0)
-				ibBackendRuntimeException::Error(_("Select: '%s' has no list owner - there is no owner to select by"), m_metaObject->GetName());
-			filter->Insert(owner->GetName(), *paParams[1]);
-		}
-		pvarRetValue = new ibValueSelectorRecordDataObject(m_metaObject, ibValue(filter));
+	case eSelect:
+		pvarRetValue = Select(lSizeArray > 0 ? *paParams[0] : ibValue(), lSizeArray > 1 ? *paParams[1] : ibValue(),
+			lSizeArray > 2 ? *paParams[2] : ibValue());
 		return true;
-	}
 	case eFindByCode:
 		pvarRetValue = FindByCode(*paParams[0]);
 		return true;
