@@ -7323,6 +7323,11 @@ msgstr "В пакетной записи есть строки с разным �
 msgid "A batched write has rows naming different columns"
 msgstr "В пакетной записи есть строки с разными колонками"
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:468
+#, c-format
+msgid "An equality was given %d fields for a column declaring %d"
+msgstr "Равенству передано полей: %d, а колонка описывает %d"
+
 #: src/engine/backend/query/dbTableProvider.cpp:5649
 #: src/engine/backend/query/dbTableProvider.cpp:5702
 #, c-format

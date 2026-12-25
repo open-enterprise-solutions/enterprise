@@ -7270,6 +7270,11 @@ msgstr ""
 msgid "A batched write has rows naming different columns"
 msgstr ""
 
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:468
+#, c-format
+msgid "An equality was given %d fields for a column declaring %d"
+msgstr ""
+
 #: src/engine/backend/query/dbTableProvider.cpp:5649
 #: src/engine/backend/query/dbTableProvider.cpp:5702
 #, c-format

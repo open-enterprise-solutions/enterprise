@@ -465,7 +465,8 @@ ibQueryExprPtr EqualityOfFields(const std::shared_ptr<const ibBackendQueryColumn
 {
 	std::vector<ibString> fields = ColumnFieldNames(*col);
 	if (at.size() != fields.size())
-		return nullptr;   // not this column's fields — nothing to compare them by
+		ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibBackendQueryException::Format(
+			_("An equality was given %d fields for a column declaring %d"), static_cast<int>(at.size()), static_cast<int>(fields.size())));
 	ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), fields);
 	int position = 1;
 	BindWriteValue(capture, *col, metaData, value, position);
@@ -2136,8 +2137,8 @@ ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const i
 				std::vector<ibQueryExprPtr> at;
 				for (std::pair<ibColumnRole, ibQueryExprPtr>& field : ExprSpreadFields(composite, spread, queryable, mainQual))
 					at.push_back(std::move(field.second));
-				if (const ibQueryExprPtr eq = EqualityOfFields(spread, queryable->GetMetaData(), value, at))
-					return op == ibQueryBinOp::Ne ? ibNot(eq) : eq;
+				const ibQueryExprPtr eq = EqualityOfFields(spread, queryable->GetMetaData(), value, at);
+				return op == ibQueryBinOp::Ne ? ibNot(eq) : eq;
 			}
 		}
 		const ibQueryExprPtr lhs = BuildColumnExpr(queryable, c.m_expr, mainQual, kindOf(c.m_valueExpr, c.m_value));
