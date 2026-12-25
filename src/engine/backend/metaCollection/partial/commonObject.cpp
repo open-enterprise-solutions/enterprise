@@ -72,15 +72,29 @@ ibSourcePtr<ibSourceDataObject> ibValueMetaObjectGenericData::CreateSourceObject
 	return nullptr;
 }
 
-ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormType& form_id, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
+ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormType& asked, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
 {
 	const ibSourcePtr<ibSourceDataObject> sourceGuard(srcObject);   // held across the build
 
 	ibValueMetaObjectFormBase* creator = nullptr;
+	ibFormType form_id = asked;
 
 	if (!request.m_formName.IsEmpty()) {
 
 		creator = FindFormObjectByFilter(request.m_formName, form_id);
+
+		// ⭐ A GENERIC FORM IS OPENED BY ITS NAME from any of its owner's getters (#823): a dialog of parameters a
+		// document asks before it prints is `Documents.X.GetForm("PrintParameters")`, and no getter is its own. It is
+		// bound to nothing — the source made for the kind that was asked goes unused, and the form opens without it.
+		// (FindFormObjectByFilter takes defaultFormType for "any kind", so the kind is read off the form found.)
+		if (creator == nullptr) {
+			ibValueMetaObjectFormBase* const named = FindFormObjectByFilter(request.m_formName);
+			if (named != nullptr && named->GetClassType() == g_metaFormCLSID && named->GetTypeForm() == defaultFormType) {
+				creator = named;
+				form_id = defaultFormType;
+				srcObject = nullptr;
+			}
+		}
 
 		if (creator == nullptr) {
 			ibBackendRuntimeException::Error(_("Form not found '%s'"), request.m_formName);

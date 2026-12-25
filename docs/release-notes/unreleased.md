@@ -983,6 +983,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Metadata
 
+- **A generic form over MCP, and opened by its name.** `metadata_create` makes a form of the generic kind
+  (`FormType: "Form"`), and `metadata_set` turns a form into one, without putting the form-kind wizard in front
+  of a person in the middle of the call (#823). Such a form, a dialog of parameters a document asks before it
+  prints, opens from its owner's `GetForm("<name>")` bound to nothing: it no longer opens over a new object with a
+  caption that says so and a question about saving it on close.
 - **The attributes every object of a kind has are a group of their own.** *Predefined attributes*, under *Context*,
   holds Ref, Code, Description, Number, Date, Parent, Owner, Period, Recorder and the rest; they stood under *Common*
   among the name, synonym and comment. An object with none does not show the group.

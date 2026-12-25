@@ -273,8 +273,8 @@ void ibMetaTreeBase::MetaObjectChanged(ibMetaDataNotifier::ibMetaStage stage, ib
 
 // ⭐ A FORM IS ASKED WHAT KIND IT IS — the desktop's wizard (ibDialogSelectKind), its window the client's: the
 // kinds its owner offers, and the form's Name, Synonym and Comment. Asked inside the Create that made the form — the
-// client's call answers once it is answered. Only a form that has no kind yet: a paste, a copy and a tool-made form
-// already know what they are.
+// client's call answers once it is answered. Only a form whose kind is not known (IsKindKnown): a paste, a copy, a
+// form whose FormType was written and a tool-made form already know what they are, a generic one included.
 //
 // ⚠ REFUSED IS ANYTHING BUT A KIND THE OWNER OFFERED, or a generic form — the form is not wanted, and it goes again,
 // through the door a Delete takes, before the Create answers. A generic form's kind is the one it was made with
@@ -288,7 +288,7 @@ bool ibMetaTreeBase::AskFormKind(ibValueMetaObject* object)
 		return true;
 
 	ibValueMetaObjectForm* form = dynamic_cast<ibValueMetaObjectForm*>(object);
-	if (form == nullptr || form->GetTypeForm() != ibNOT_FOUND)
+	if (form == nullptr || form->IsKindKnown())
 		return true;
 
 	ibValueMetaObjectGenericData* owner =

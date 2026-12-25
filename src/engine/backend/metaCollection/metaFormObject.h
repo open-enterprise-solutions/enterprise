@@ -227,6 +227,14 @@ public:
 		return static_cast<ibFormType>(m_properyFormType->GetValueAsInteger());   // a kind: the list holds ibFormType values
 	}
 
+	// ⚠ A GENERIC FORM AND A FORM NOBODY HAS ANSWERED FOR HOLD THE SAME KIND (defaultFormType): a generic form's kind
+	// is the one it is made with. So whether the kind is known is said apart from the kind — known once FormType was
+	// written (the inspector, metadata_set), the form was read from data (a load, a paste) or a tool made it with its
+	// kind (metadata_create). Only a form whose kind is not known is asked it (ibMetaTreeBase::AskFormKind).
+	// Kept while the application is open, not in the file: what is in the file has its kind.
+	bool IsKindKnown() const { return m_kindKnown || GetTypeForm() != defaultFormType; }
+	void SetKindKnown() { m_kindKnown = true; }
+
 #pragma region _form_builder_h_
 	// An object form belongs to a business object, and THAT object knows which source my kind
 	// implies — a list form gets the list, an object form a NEW object. Body out-of-line: the
@@ -241,6 +249,8 @@ protected:
 	virtual bool WriteData(ibDataNode& node) const override;
 
 private:
+
+	bool m_kindKnown = false;
 
 	bool FillGenericFormType(ibPropertyList* prop);
 	bool FillFormType(ibPropertyList* prop) {

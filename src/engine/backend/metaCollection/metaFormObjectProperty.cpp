@@ -21,6 +21,7 @@ void ibValueMetaObjectForm::OnPropertySelected(ibProperty* property)
 void ibValueMetaObjectForm::OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue)
 {
 	if (property == m_properyFormType) {
+		m_kindKnown = true;   // written, generic included: the Created below asks nothing
 		if (auto* cc = m_metaData->GetCompileCache()) {
 			ibValueMetaObjectGenericData* metaObjectValue = dynamic_cast<ibValueMetaObjectGenericData*>(m_parent);
 			ibASSERT(metaObjectValue);

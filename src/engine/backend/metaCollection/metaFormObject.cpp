@@ -247,6 +247,7 @@ bool ibValueMetaObjectForm::ReadData(const ibDataNode& node)
 {
 	m_properyFormType->SetNodeValue(node.GetProperty(m_properyFormType->GetName()));
 	m_propertyForm->SetNodeValue(node.GetProperty(m_propertyForm->GetName()));
+	m_kindKnown = true;   // read with its kind, generic included
 	return true;
 }
 

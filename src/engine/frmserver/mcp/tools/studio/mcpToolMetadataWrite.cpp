@@ -184,7 +184,9 @@ const ibArg& ArgProperties()
 			  "takes one of its ids or one of its words, in the studio's language. The answer "
 			  "lists every property the object has, with what each accepts, so one call is enough "
 			  "to learn the rest. Passing any of these also means the platform will not stop to "
-			  "ASK: a form, which a click answers in a dialog, is created outright."));
+			  "ASK: a form, which a click answers in a dialog, is created outright. A generic form - "
+			  "one not bound to its owner's object, such as a dialog of parameters - is FormType "
+			  "\"Form\" (id -1)."));
 	return s_a;
 }
 
@@ -720,8 +722,14 @@ public:
 					}
 				}
 
-				if (why.IsEmpty())
+				if (why.IsEmpty()) {
+					// A form's kind written at creation is known — the generic one too, whose value the form
+					// already held, so writing it may change nothing the form hears (IsKindKnown says why).
+					if (ibValueMetaObjectForm* form = dynamic_cast<ibValueMetaObjectForm*>(created);
+						form != nullptr && property == form->GetProperty(ibT("FormType")))
+						form->SetKindKnown();
 					continue;
+				}
 
 				auto entry = std::make_shared<ibDataNode>();
 				entry->SetValue(ibT("property"), field.first);
@@ -736,9 +744,10 @@ public:
 		// ⚠ A FORM WITH NO KIND IS NOT FINISHED — and announced, it puts the studio's form wizard in front
 		// of a person in the middle of a tool call (2026-09-28: `FormType: "Object form"`, a word no form
 		// has, taken from this tool's own example). So it is refused here, before anything is told of it,
-		// with the words its owner offers.
+		// with the words its owner offers. A generic form is a kind like the others (#823): asked for by
+		// name, it is made, and the wizard is not put up for it.
 		if (ibValueMetaObjectForm* form = created->ConvertToType<ibValueMetaObjectForm>()) {
-			if (form->GetTypeForm() == ibNOT_FOUND) {
+			if (!form->IsKindKnown()) {
 				// ⚠ IN THE PROPERTY'S OWN WORDS — its ids and the labels it matches, in the studio's language. The
 				// owner's names for the kinds were offered here, and the property refused them: `FormList` (2026-10-28).
 				ibString words;
@@ -746,8 +755,6 @@ public:
 				if (ibProperty* property = form->GetProperty(ibT("FormType")))
 					property->GetValueList(kinds);
 				for (unsigned int idx = 0; idx < kinds.GetCount(); idx++) {
-					if (kinds.GetId(idx) == ibNOT_FOUND)
-						continue;   // the kindless form, the one refused here
 					words += (words.IsEmpty() ? ibString() : ibString(ibT(", "))) +
 						ibString::Format(ibT("%lld (%s)"), static_cast<long long>(kinds.GetId(idx)), kinds.GetLabel(idx));
 				}
