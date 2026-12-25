@@ -456,9 +456,9 @@ static std::vector<std::shared_ptr<const ibBackendQueryColumn>> ReferenceOrderPa
 // it in memory. Asked here, the door every sort goes through — a query's ORDER BY, a report's levels, a list's
 // column, a script's ordering.
 //
-// ⚠ ONE SOURCE. A statement of several reads a walk through the join the lowering makes for it
-// (ExpandDotWalkHere), and asks the provider itself there. And in a GROUPED statement the walk is a key as well,
-// since a sort may name only what it groups by — it decides nothing, the target's field being one per reference.
+// ⚠ ONE SOURCE. A statement of several asks the provider in the lowering, and sorts by the same walk (PopulateBuilder).
+// And in a GROUPED statement the walk is a key as well, since a sort may name only what it groups by — it decides
+// nothing, the target's field being one per reference.
 ibDataQueryBuilder& ibDataQueryBuilder::OrderBy(const std::shared_ptr<const ibBackendQueryColumn>& col, bool ascending)
 {
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> order = ReferenceOrderPath(m_spec, col);

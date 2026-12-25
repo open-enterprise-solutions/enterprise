@@ -1711,22 +1711,6 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 			if (col != nullptr && std::find(cols.begin(), cols.end(), col) == cols.end())
 				cols.push_back(col);
 		}
-		// ⭐ …AND WHAT ITS ROWS ARE ORDERED BY, THROUGH THE COLUMNS IT LIES IN. The order of a kind (GetSortColumn — a
-		// catalog's presentation, then its reference) has no field of its own: the copy reads it off its parts' fields, as
-		// the table does. Not listed, it brought nothing, and a sort by a reference of a temporary table joined to the
-		// register it was made of took the catalog with its key alone: `Column unknown: fld1031_S` (#967).
-		if (const std::shared_ptr<const ibBackendQueryColumn> sort = source->GetSortColumn();
-		    sort != nullptr && !lists(source, sort) && std::find(named.begin(), named.end(), sort) != named.end()) {
-			const std::vector<ibString> lies = ColumnFieldNames(*sort);
-			for (const std::shared_ptr<const ibBackendQueryColumn>& col : source->GetQueryColumns()) {
-				if (col == nullptr || std::find(cols.begin(), cols.end(), col) != cols.end())
-					continue;
-				const std::vector<ibString> fields = ColumnFieldNames(*col);
-				if (std::any_of(fields.begin(), fields.end(),
-				                [&lies](const ibString& f) { return std::find(lies.begin(), lies.end(), f) != lies.end(); }))
-					cols.push_back(col);
-			}
-		}
 		for (const std::shared_ptr<const ibBackendQueryColumn>& key : source->GetPrimaryKeyColumns())
 			if (key != nullptr && std::find(cols.begin(), cols.end(), key) == cols.end())
 				cols.push_back(key);

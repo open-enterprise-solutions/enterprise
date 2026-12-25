@@ -5514,21 +5514,15 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols =
 			ResolveWhereTarget(sources, oe, allowOrderDotWalk || ridesAGroupKey);
 
-		// ⭐ …A REFERENCE OVER SEVERAL SOURCES SORTS BY ITS KIND'S ORDER TOO — through the join its walk makes here, as
-		// `Account.Code` would (one source: the builder's OrderBy does it; see there). Not in a grouped statement,
-		// where a sort may name only what it groups by.
-		// …AND A REFERENCE OF SEVERAL KINDS STAYS THE WALK IT IS, as a projection of it does (#733): it has no one table to
-		// join, and the join is read as the composite it is, one source whose statement walks every kind (OverComposite).
-		// Expanded, a sort by a document of a temporary table joined to anything was refused (#967).
+		// ⭐ …A REFERENCE OVER SEVERAL SOURCES SORTS BY ITS KIND'S ORDER TOO — by the walk to it, as over one source (there the
+		// builder's OrderBy asks for it itself): the join is read as the composite it is, one source, and its statement walks
+		// on from the reference, of one kind or of several. Joined here instead, the kind was one more source to copy where
+		// the statement is read in memory, and its order, which has no field of its own, was not among what was copied:
+		// `Column unknown: fld1031_S` (#967). Not in a grouped statement, where a sort may name only what it groups by.
 		if (multiSource && cols.size() == 1 && b.GetGroupBy().empty() && b.GetAggregates().empty()) {
-			std::shared_ptr<const ibBackendQueryable> first = sources.front().m_q;
-			if (std::shared_ptr<const ibBackendQueryColumn> by = first->GetProvider().ResolveReferenceSortColumn(first, cols[0])) {
-				const std::vector<std::shared_ptr<const ibBackendQueryColumn>> walk = { cols[0], by };
-				if (OwnerOfPathLeaf(sources, oe, walk) == nullptr)
-					b.OrderBy(walk, o.m_ascending);
-				else if (std::shared_ptr<const ibBackendQueryColumn> leaf = ExpandDotWalkHere(sources, walk, oe))
-					b.OrderBy(leaf, o.m_ascending);
-			}
+			const std::shared_ptr<const ibBackendQueryable> first = sources.front().m_q;
+			if (const std::shared_ptr<const ibBackendQueryColumn> by = first->GetProvider().ResolveReferenceSortColumn(first, cols[0]))
+				b.OrderBy({ cols[0], by }, o.m_ascending);
 		}
 
 		if (cols.size() > 1) b.OrderBy(cols, o.m_ascending);

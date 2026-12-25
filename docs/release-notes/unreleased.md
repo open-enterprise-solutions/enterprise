@@ -1084,6 +1084,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A lambda may call the function it is written in.** A call of `Outer` written in a lambda inside `Outer` was
   given the frame `Outer` had at that point of its compilation, which held nothing: the process died, or the call saw
   its parameters empty. It is now resolved once `Outer` is compiled, as a function calling itself already was.
+- **`ORDER BY` a reference of a temporary table works over a join**, and gives the order the same statement has without it: a
+  catalog by its presentation, a document by its date. Joined to the register the table was made of, it was refused with
+  "Column unknown: fldN_S"; a document of several kinds, joined to anything, as a walk (#967).
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was
