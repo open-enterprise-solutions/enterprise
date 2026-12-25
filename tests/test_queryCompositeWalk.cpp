@@ -865,6 +865,39 @@ TEST_F(QueryCompositeWalk, AUnionAndAnInReadTurnoversByRecorderAsWritten)
 		wxT("N"), Interval()));
 }
 
+// Turnovers by record joined to the register's own table on the recorder and the line (a condition on a field the
+// turnovers do not carry), their receipt and expense taken in one figure twice. The line number came twice into the
+// joined read, as the turnovers' own field and as the key's, and Firebird refused it (#963).
+TEST_F(QueryCompositeWalk, TurnoversByRecordJoinedToTheirTableOnTheLine)
+{
+	FillSettlements();
+	std::vector<ibString> amounts;
+	const SentToDatabase sent = MeasureSent([&] {
+		amounts = Column(
+			wxT("SELECT T.Doc AS D, CASE WHEN SUM(T.AmountReceipt - T.AmountExpense) > 0 THEN SUM(T.AmountReceipt - T.AmountExpense) ")
+			wxT("ELSE 0 END AS V, T.Recorder ")
+			wxT("FROM AccumulationRegister.Settlements.Turnovers(&From, &To, Record, ) AS T ")
+			wxT("INNER JOIN AccumulationRegister.Settlements AS S ON T.Recorder = S.Recorder AND T.LineNumber = S.LineNumber ")
+			wxT("WHERE S.Counterparty = \"Acme\" GROUP BY T.Doc, T.Recorder"),
+			wxT("V"), Interval());
+	});
+	std::sort(amounts.begin(), amounts.end());
+	EXPECT_EQ((std::vector<ibString>{ wxT("10.0"), wxT("5.0"), wxT("7.0") }), amounts);
+	// a field given twice in a derived table is refused by a server (Firebird) — SQLite takes it, so it is read off the text
+	// (a field read off a table, `Qual.fld AS j0_fld`; the statement over it names it again as itself)
+	for (const ibString& text : sent.m_texts) {
+		std::map<ibString, int> named;
+		wxString rest = text;
+		for (int at = rest.Find(wxT(" AS j")); at != wxNOT_FOUND; at = rest.Find(wxT(" AS j"))) {
+			const ibString read = rest.Left(at).AfterLast(wxT(' '));
+			rest = rest.Mid(at + 4);
+			const ibString alias = rest.BeforeFirst(wxT(',')).BeforeFirst(wxT(' ')).BeforeFirst(wxT(')'));
+			if (read.Find(wxT('.')) != wxNOT_FOUND)
+				EXPECT_EQ(1, ++named[alias]) << alias << " in " << text;
+		}
+	}
+}
+
 // ⭐ A TOTAL OF AN OPENING IS THE GROUP'S OPENING, once a key however many rows a join repeats it on (#834) — where the
 // field says it is one. A figure computed over a balance is a figure (a SUM of openings over several moments is no
 // opening), and `ROLE OPENING` says what it is: the receipt's opening, joined to both documents that moved it, is 5.
