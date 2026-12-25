@@ -1071,6 +1071,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A date moved from a parameter is a comparison value.** `WHERE T.Period > DATEADD(&To, Month, -1)`, the same in a
+  `CASE WHEN` of the WHERE, and `BEGINOFPERIOD(&At, Month)` or `ENDOFPERIOD(&At, Month)` as the value were refused:
+  "expected a literal or a parameter as the comparison value". The date is now worked out before the rows are read, as
+  `DATETIME(…)` is (#964).
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

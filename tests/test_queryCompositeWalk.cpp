@@ -865,6 +865,22 @@ TEST_F(QueryCompositeWalk, AUnionAndAnInReadTurnoversByRecorderAsWritten)
 		wxT("N"), Interval()));
 }
 
+// A comparison value moved by a period from a parameter — the ages of a stock report: what came in after the report
+// date less a month, in a CASE of the WHERE as in a plain condition. It was refused as "expected a literal or a
+// parameter as the comparison value" (#964).
+TEST_F(QueryCompositeWalk, AComparisonValueMovedByAPeriodFromAParameter)
+{
+	FillSettlements();
+	const auto count = [&](const ibString& where) {
+		return Column(ibString(wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T WHERE ")) + where,
+		              wxT("N"), Interval()).size();
+	};
+	EXPECT_EQ(3u, count(wxT("T.Period > DATEADD(&From, Day, 5)")));
+	EXPECT_EQ(0u, count(wxT("T.Period > DATEADD(&From, Day, 10)")));
+	EXPECT_EQ(3u, count(wxT("CASE WHEN T.Period > DATEADD(&To, Month, -1) AND T.Period <= &To THEN 4 ELSE 1 END IN (4)")));
+	EXPECT_EQ(3u, count(wxT("T.Period >= BEGINOFPERIOD(&To, Month) AND T.Period <= ENDOFPERIOD(&From, Month)")));
+}
+
 // ⭐ A TOTAL OF AN OPENING IS THE GROUP'S OPENING, once a key however many rows a join repeats it on (#834) — where the
 // field says it is one. A figure computed over a balance is a figure (a SUM of openings over several moments is no
 // opening), and `ROLE OPENING` says what it is: the receipt's opening, joined to both documents that moved it, is 5.
