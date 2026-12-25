@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <unordered_map>
 
 //////////////////////////////////////////////////////////////////////
 //                         ibValueModelTree                         //
@@ -239,7 +240,7 @@ void ibValueModelTree::ibValueModelTreeRowCollection::FillMembers(ibMemberTable&
 	helper.AppendProc(ibT("Delete"), 1, ibT("Delete(row : treeRow)"));
 	helper.AppendProc(ibT("Clear"), ibT("Clear()"));
 	helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, column = \"\" : string) : treeRow"));
-	helper.AppendFunc(ibT("FindRows"), 1, ibT("FindRows(filter : structure) : array"));
+	helper.AppendFunc(ibT("FindRows"), 2, ibT("FindRows(filter : structure, deep = false : boolean) : array"));
 	helper.AppendFunc(ibT("Total"), 1, ibT("Total(column : string) : number"));
 	helper.AppendFunc(ibT("UnloadColumn"), 1, ibT("UnloadColumn(column : string) : array"));
 	helper.AppendProc(ibT("Sort"), 2, ibT("Sort(column : string, ascending = true : boolean)"));
@@ -333,16 +334,43 @@ bool ibValueModelTree::ibValueModelTreeRowCollection::CallAsFunc(const long lMet
 	case enFindRows:
 	{
 		// The table's FindRows (ibValueModelStorage::FindRows: its columns checked, an index asked, every term to match),
-		// the rows that stand under another row left out.
+		// the rows that stand under another row left out — or, `deep`, every match below this level's row, in the order
+		// a walk of the level meets them: a row, then the rows under it.
+		const bool deep = lSizeArray > 1 && paParams[1]->GetBoolean();
 		const ibValue matched = tree->FindRows(*paParams[0]);
 		std::vector<ibValue> here;
 		ibValueArray* found = nullptr;
-		if (matched.ConvertToValue(found))
+		if (!deep) {
+			if (matched.ConvertToValue(found))
+				for (const ibValue& row : found->Values()) {
+					ibValueModelReturnLine* line = nullptr;
+					if (row.ConvertToValue(line) && tree->GetParentRow(line->GetLineItem()) == m_parent)
+						here.push_back(row);
+				}
+		}
+		else if (matched.ConvertToValue(found) && found->Count() > 0) {
+			std::unordered_multimap<size_t, std::pair<ibDataViewItem, ibValue>> byRow;
 			for (const ibValue& row : found->Values()) {
 				ibValueModelReturnLine* line = nullptr;
-				if (row.ConvertToValue(line) && tree->GetParentRow(line->GetLineItem()) == m_parent)
-					here.push_back(row);
+				if (row.ConvertToValue(line))
+					byRow.emplace(line->GetLineItem().GetIdentityHash(), std::make_pair(line->GetLineItem(), row));
 			}
+			const std::function<void(const ibDataViewItem&)> walk = [&](const ibDataViewItem& parent) {
+				const std::vector<ibDataViewItem>* const under = tree->GetChildRows(parent);
+				if (under == nullptr)
+					return;
+				for (const ibDataViewItem& item : *under) {
+					const auto same = byRow.equal_range(item.GetIdentityHash());
+					for (auto it = same.first; it != same.second; ++it)
+						if (it->second.first == item) {
+							here.push_back(it->second.second);
+							break;
+						}
+					walk(item);
+				}
+			};
+			walk(m_parent);
+		}
 		ibValuePtr<ibValueArray> inGroup(new ibValueArray(here));   // born held (development.md)
 		pvarRetValue = inGroup;
 		return true;

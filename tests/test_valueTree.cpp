@@ -7,7 +7,8 @@
 //               its place among them, Move(row, offset) shifts one among them; Count, Index and a walk read the same rows;
 //   Parent    - the row above, nothing at the top; Level - 0 at the top; both, and Rows, are only read;
 //   Find      - Find and FindRows look among the rows of their level, as a table's do; the rows under them are not
-//               looked at; Total, UnloadColumn and Sort answer for that level the same way;
+//               looked at, unless FindRows is asked to go deep - then every match below, a row before the rows under
+//               it; Total, UnloadColumn and Sort answer for that level the same way;
 //   Delete    - takes the row with every row under it; a row standing elsewhere is refused, and nothing is put
 //               under a row that is gone;
 //   the view  - a level is the rows under the row opened, and a row with rows under it opens; a walk over the
@@ -215,6 +216,36 @@ TEST_F(ValueTree, Find_LooksAmongItsLevel_NotUnderIt)
     ASSERT_EQ(underRows->Count(), 1u);
     underRows->GetAt(ibValue(0.0), row);
     EXPECT_EQ(Prop(Prop(row, wxT("Parent")), wxT("Name")).GetString(), ibString(wxT("A")));
+}
+
+// …AND, ASKED TO GO DEEP, EVERY MATCH BELOW THE LEVEL'S ROW, in the order a walk meets them: a row, then the rows under
+// it. A report that keeps expense items in a tree looks an item up at any depth before adding it (#976).
+TEST_F(ValueTree, FindRows_Deep_FindsEveryMatchBelow_ParentsFirst)
+{
+    const ibValue a = Add(Rows(), wxT("A"));
+    const ibValue p1 = Add(Prop(a, wxT("Rows")), wxT("P"));   // stored before the top P
+    Add(Prop(p1, wxT("Rows")), wxT("P"));
+    Add(Rows(), wxT("P"));
+
+    const ibValue name(ibString(wxT("Name")));
+    ibValueStructure* filter = new ibValueStructure();
+    ibValue held;
+    held = filter;   // born held
+    filter->Insert(name, ibValue(ibString(wxT("P"))));
+
+    const auto levels = [&](const ibValue& found) {
+        std::vector<int> out;
+        ibValueArray* const rows = found.ConvertToType<ibValueArray>();
+        if (rows != nullptr)
+            for (const ibValue& row : rows->Values())
+                out.push_back(Func(row, wxT("Level")).GetInteger());
+        return out;
+    };
+
+    EXPECT_EQ(levels(Func(Rows(), wxT("FindRows"), { held, ibValue(true) })), (std::vector<int>{ 1, 2, 0 }))
+        << "under A first (the walk meets A before the top P), the deeper P after its parent";
+    EXPECT_EQ(levels(Func(Prop(a, wxT("Rows")), wxT("FindRows"), { held, ibValue(true) })), (std::vector<int>{ 1, 2 }));
+    EXPECT_EQ(levels(Func(Rows(), wxT("FindRows"), { held, ibValue(false) })), (std::vector<int>{ 0 })) << "false - the level only";
 }
 
 // …AND WITH NO COLUMN NAMED, IN ANY COLUMN of the level; a name that is not a column raises (#709). A Find that named no
