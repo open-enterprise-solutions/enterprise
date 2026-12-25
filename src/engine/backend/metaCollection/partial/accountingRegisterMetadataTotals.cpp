@@ -2409,7 +2409,7 @@ void ExpandBalanceByRow(ibQueryRamTable& table, const std::vector<ibAcctExpanded
 				continue;
 			for (long row = 0; row < table.RowCount(); row++) {
 				const ibValue balance = table.GetCell(row, balanceId);
-				if (balance.IsEmpty())
+				if (balance.GetType() != TYPE_NUMBER)   // no balance kept here; a zero is a balance
 					continue;
 				const ibNumber held = balance.GetNumber();
 				table.SetCell(row, debitId,  ibValue(held > ibNumber() ? held : ibNumber()));
@@ -2481,8 +2481,9 @@ void ExpandBalanceByKeys(ibQueryRamTable& table, const ibQueryRamTable& byKeys,
 	const std::vector<ibQueryId> keyOfKey = columnIds(byKeys, allKeyNames);
 
 	// A row that keeps a balance says so by having one; the others (a turnovers-only breakdown) are no part of this.
+	// ⚠ A ZERO IS A BALANCE: a key that enters with 100 and closes at nothing still opens the interval with its 100.
 	const auto keepsBalance = [](const ibQueryRamTable& of, long row, const std::vector<ibFigureIds>& ofIds) {
-		return ofIds.front().m_closing.m_balance != 0 && !of.GetCell(row, ofIds.front().m_closing.m_balance).IsEmpty();
+		return ofIds.front().m_closing.m_balance != 0 && of.GetCell(row, ofIds.front().m_closing.m_balance).GetType() == TYPE_NUMBER;
 	};
 
 	// One row at its moment: the group's own, or a key's.

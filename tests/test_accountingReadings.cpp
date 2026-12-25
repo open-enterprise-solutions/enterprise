@@ -467,6 +467,28 @@ TEST_F(AccountingReadings, ExpandedBalance_OpeningAndClosing_WholeAndByRecorder)
 	}
 }
 
+TEST_F(AccountingReadings, ExpandedBalance_AKeyThatClosesAtNothing_StillOpensTheInterval)
+{
+	if (!ready) return;
+	// 10 March: one is shipped 100. 11 March: it pays the 100. 12 March: another ships us 40.
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+
+	// From the morning of the 11th, by the account: the interval opens with the 100 of a key that ends it at zero.
+	const std::vector<ibString> outputs = { wxT("OpenDr"), wxT("OpenCr"), wxT("CloseDr"), wxT("CloseCr") };
+	const std::vector<std::map<ibString, ibValue>> rows = Rows(
+		wxT("SELECT L.Account AS Account, L.AmountOpeningExpandedBalanceDr AS OpenDr, L.AmountOpeningExpandedBalanceCr AS OpenCr, ")
+		wxT("L.AmountClosingExpandedBalanceDr AS CloseDr, L.AmountClosingExpandedBalanceCr AS CloseCr ")
+		wxT("FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, ) AS L"), outputs,
+		{ { wxT("From"), ibValue(ibDateTime(2026, 3, 11, 0, 0, 0)) } });
+	ASSERT_EQ(rows.size(), 1u);
+	EXPECT_EQ(0, rows.front().at(wxT("OpenDr")).GetNumber().Compare(ibNumber(100))) << rows.front().at(wxT("OpenDr")).GetNumber().ToString();
+	EXPECT_EQ(0, rows.front().at(wxT("OpenCr")).GetNumber().Compare(ibNumber(0))) << rows.front().at(wxT("OpenCr")).GetNumber().ToString();
+	EXPECT_EQ(0, rows.front().at(wxT("CloseDr")).GetNumber().Compare(ibNumber(0))) << rows.front().at(wxT("CloseDr")).GetNumber().ToString();
+	EXPECT_EQ(0, rows.front().at(wxT("CloseCr")).GetNumber().Compare(ibNumber(40))) << rows.front().at(wxT("CloseCr")).GetNumber().ToString();
+}
+
 TEST_F(AccountingCorrespondence, DrCrTurnovers_ByRecorderRecordAndMonth_CutAsAsked)
 {
 	if (!ready) return;
