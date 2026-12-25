@@ -446,13 +446,11 @@ struct ibCompileContext {
 	// each lambda around it — every context up to the module's root but a block, as GetVariable counts an operand's.
 	long GetFrameDepth() const;
 
-	// A function whose body is still being compiled around this context: its own, or the one a lambda here is
-	// written in, at any depth. Its frame size is known only once that body closes.
-	bool IsInBodyOf(const ibFunction* function) const {
-		for (const ibCompileContext* ctx = this; ctx != nullptr; ctx = ctx->m_parentContext)
-			if (ctx->m_functionContext == function)
-				return true;
-		return false;
+	// Whether this context is in the body of that function, or in a lambda written there, at any depth. The body is still
+	// being compiled, and the function's frame size is known only once it closes.
+	bool IsInFunction(const ibFunction& function) const {
+		return m_functionContext == &function
+			|| (m_parentContext != nullptr && m_parentContext->IsInFunction(function));
 	}
 
 	//Reset compile context
@@ -520,18 +518,6 @@ struct ibCompileContext {
 	// it is read. Non-null only on the RETURN_BLOCK-kind context CompileLinqExpression opens for the
 	// LINQ scope; a deque entry does not move, so the pointer stays good for the whole compilation.
 	ibLinqQuery* m_linqQuery = nullptr;
-
-	// LINQ-scope predicate helpers. IsLinq() — this context IS the
-	// LINQ scope (it names the query). IsInLinq() — this
-	// context or any ancestor is a LINQ scope; used by IntelliSense /
-	// validation hooks that need to know "are we inside a LINQ block?"
-	// without caring which level introduced the scope.
-	bool IsLinq() const { return m_linqQuery != nullptr; }
-	bool IsInLinq() const {
-		for (const ibCompileContext* c = this; c; c = c->m_parentContext)
-			if (c->m_linqQuery != nullptr) return true;
-		return false;
-	}
 
 	//LOOPS
 	//Service attributes

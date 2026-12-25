@@ -3569,7 +3569,7 @@ ibParamUnit ibCompileCode::GetCallFunction(ibCompileContext* context, const ibSt
 	// slots, and the callee read its parameters off it — the process died, or saw them empty (#924).
 	//
 	// An expression declares nothing further down, so a variable holding a callable of that name is called at once.
-	if ((foundedFunc != nullptr && !context->IsInBodyOf(foundedFunc.get()))
+	if ((foundedFunc != nullptr && !context->IsInFunction(*foundedFunc))
 		|| (foundedFunc == nullptr && callFunc->m_puCallableVal.m_numArray != DEF_VAR_SKIP && IsExpressionOnly())) {
 
 		if (!PushCallFunction(callFunc))
