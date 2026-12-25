@@ -2155,3 +2155,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   done with a value of a read-only table, on its `Selection` (#917).
 - **A table hears a value handed back to it**: its `ChoiceProcessing(Control, ValueSelected)` runs when a form opened with the table
   as its owner hands a value back — items picked into a document's lines, one by one. The value reached no handler (#759).
+- **A type sent over MCP in a shape that is no type is refused**, and the refusal names the tool that takes one. `form_set` and
+  `metadata_set` took any object for the property *Type* and left the attribute with no type at all, without a word.

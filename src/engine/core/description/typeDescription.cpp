@@ -116,6 +116,11 @@ bool ibTypeDescriptionMemory::ReadNode(const ibDataValue& value, ibTypeDescripti
 	if (!root)
 		return false;
 
+	// A node with no list of types is no description: every written one has it, an empty one too (WriteNode).
+	const ibDataValue typesVal = ReadTypeList(*root);
+	if (typesVal.Kind() != ibDataKind::Array)
+		return false;
+
 	// 🛑 A QUALIFIER ITS FIELD CANNOT HOLD IS REFUSED, NOT CUT (#646). A length of 70000 was read as 4464 and
 	// 300 digits as 44 — a declaration nobody made, which the apply then built a column for. Asked before
 	// anything is touched, so a refused shape leaves the description as it was. The bound is the field's own and
@@ -134,16 +139,13 @@ bool ibTypeDescriptionMemory::ReadNode(const ibDataValue& value, ibTypeDescripti
 
 	typeDesc.ClearMetaType();
 
-	const ibDataValue typesVal = ReadTypeList(*root);
-	if (typesVal.Kind() == ibDataKind::Array) {
-		for (const ibDataValue& item : typesVal.AsArray()) {
-			const auto entry = item.AsChild();
-			if (!entry)
-				continue;
-			const ibClassId clsid = ReadTypeId(*entry);
-			if (clsid != 0)
-				typeDesc.AppendMetaType(clsid);
-		}
+	for (const ibDataValue& item : typesVal.AsArray()) {
+		const auto entry = item.AsChild();
+		if (!entry)
+			continue;
+		const ibClassId clsid = ReadTypeId(*entry);
+		if (clsid != 0)
+			typeDesc.AppendMetaType(clsid);
 	}
 
 	// restore the shared qualifier block (overwrites the per-type defaults set above)
