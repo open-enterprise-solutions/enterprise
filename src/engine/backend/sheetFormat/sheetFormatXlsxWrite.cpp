@@ -442,7 +442,7 @@ ibString DrawingShape(const ibSpreadsheetDescription& sheet, const ibSpreadsheet
 			lined ? fillOf(colour) + ibString::Format(ibT("<a:prstDash val=\"%s\"/>"), dash) : ibString(ibT("<a:noFill/>")));
 }
 
-// The drawing part, and the pictures' PNGs in their order — `xl/media/image<N>.png`.
+// The drawing part, and the pictures' PNGs in their order — `xl/media/image<N>.png`; empty where nothing is drawn.
 ibString Drawing(const ibSpreadsheetDescription& sheet, std::vector<ibMemoryBuffer>& media)
 {
 	const auto rowSize = [&sheet](int row) { return sheet.GetRowSize(row); };
@@ -471,7 +471,7 @@ ibString Drawing(const ibSpreadsheetDescription& sheet, std::vector<ibMemoryBuff
 		if (!shape.IsEmpty())
 			body += shape, id++;
 	}
-	return body + ibT("</xdr:wsDr>");
+	return id > 0 ? body + ibT("</xdr:wsDr>") : ibString();
 }
 
 ibString DrawingRels(size_t count)
@@ -944,23 +944,23 @@ static bool WriteWorkbook(std::ostream& output, const ibSpreadsheetDescription& 
 		body += ibT("</colBreaks>");
 	}
 
-	// --- the pictures over the cells: the sheet's drawing ---------------------------
+	// --- the pictures, lines and rectangles over the cells: the sheet's drawing -----
 	std::vector<ibMemoryBuffer> media;
 	const ibString drawing = sheet.GetDrawingCount() > 0 ? Drawing(sheet, media) : ibString();
-	if (!media.empty())
+	if (!drawing.IsEmpty())
 		body += ibT("<drawing r:id=\"rId1\"/>");
 
 	body += ibT("</worksheet>");
 
 	// --- write the package -------------------------------------------------------
 	ibZipWriter zip(output);
-	AddPart(zip, ibT("[Content_Types].xml"),        ContentTypes(!media.empty()));
+	AddPart(zip, ibT("[Content_Types].xml"),        ContentTypes(!drawing.IsEmpty()));
 	AddPart(zip, ibT("_rels/.rels"),                RootRels());
 	AddPart(zip, ibT("xl/workbook.xml"),            Workbook());
 	AddPart(zip, ibT("xl/_rels/workbook.xml.rels"), WorkbookRels());
 	AddPart(zip, ibT("xl/styles.xml"),              Styles(styles));
 	AddPart(zip, ibT("xl/worksheets/sheet1.xml"),   body);
-	if (!media.empty()) {
+	if (!drawing.IsEmpty()) {
 		AddPart(zip, ibT("xl/worksheets/_rels/sheet1.xml.rels"), SheetRels());
 		AddPart(zip, ibT("xl/drawings/drawing1.xml"),            drawing);
 		AddPart(zip, ibT("xl/drawings/_rels/drawing1.xml.rels"), DrawingRels(media.size()));
