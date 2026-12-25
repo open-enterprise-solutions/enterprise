@@ -168,6 +168,8 @@ class Table extends Control {
 		this.fetchingBack = false;
 		/** where the window stood at the last scroll — which way the person goes */
 		this.scrolled = 0;
+		/** the table was out of sight at the last change of its size: its window has lost its place (comeBack) */
+		this.outOfSight = false;
 		/** the row and the column the cursor stands on */
 		this.currentRow = 0;
 		this.currentColumn = 0;
@@ -233,6 +235,7 @@ class Table extends Control {
 		/** the size the rows and the columns were drawn to; none — to be drawn anew once the table is on show (fit) */
 		this.fitted = { width: 0, height: 0 };
 		this.resized = new ResizeObserver(() => {
+			this.comeBack();
 			this.fit();
 			this.updatePager();
 			this.fill();
@@ -259,6 +262,32 @@ class Table extends Control {
 	/** The size there is to draw the rows and the columns to; none while the table is out of sight. */
 	drawnSize() {
 		return { width: this.frame.clientWidth, height: this.frame.clientHeight };
+	}
+
+	/**
+	 * The window put back where it stood over its rows, as the table comes into sight again: hidden — its tab behind
+	 * another, a page of a notebook not on show — the browser took its scroll away, and the table, standing at the top,
+	 * read the rows before it and showed them, not the row the person had left (a list under a dialog it opened and
+	 * closed, #957).
+	 */
+	comeBack() {
+		const holder = this.holder();
+		if (holder === null)
+			return;
+		if (holder.clientHeight === 0) {
+			this.outOfSight = true;
+			return;
+		}
+		if (!this.outOfSight)
+			return;
+		// …once the grid has drawn its rows again, in the frame after this one: before that the window has nothing to
+		// scroll over and stays at the top.
+		requestAnimationFrame(() => {
+			this.outOfSight = false;
+			const shown = this.holder();
+			if (shown !== null && shown.clientHeight > 0 && shown.scrollTop !== this.scrolled)
+				shown.scrollTop = this.scrolled;
+		});
 	}
 
 	/**
@@ -591,6 +620,10 @@ class Table extends Control {
 		});
 		new ColumnSizer(table, (sized, dragged) => this.sendWidth(sized, dragged));
 		table.on('scrollVertical', (top) => {
+			// Hidden, the window has no place of its own: the browser put it at the top. Not a way the person went, and
+			// not where it stands — it is put back as it comes into sight (comeBack).
+			if (this.outOfSight || this.holder()?.clientHeight === 0)
+				return;
 			const direction = Math.sign(top - this.scrolled);
 			this.scrolled = top;
 			this.edge(direction);
