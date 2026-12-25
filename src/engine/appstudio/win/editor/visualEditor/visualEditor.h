@@ -485,6 +485,10 @@ public:
 		// The control-class CLSID this node maps to (0 = not draggable) — the server's, the drag's gate.
 		ibClassId GetDropControl() const { return m_dropControl; }
 		bool IsUnderList() const { return m_underList; }
+		// What the row adds in itself, as the server's Menu says it (Column — a value table's attribute, an object's
+		// tabular section: Add column) — a root row's is its holder's.
+		const ibProtocolNode& GetMenu() const { return m_menu; }
+		void SetMenu(const ibProtocolNode& menu) { m_menu = menu; }
 	private:
 		ibFormAttributeValue* m_entry = nullptr;
 		std::vector<ibSourceHop> m_path;
@@ -493,6 +497,7 @@ public:
 		ibClassId m_dropControl = 0;
 		bool m_underList = false;
 		bool m_loaded = false;
+		ibProtocolNode m_menu;
 		ibCommandDescription m_commandDesc;
 	};
 
@@ -659,8 +664,11 @@ public:
 	void PasteAttribute();
 	bool RenameAttribute(ibFormAttributeValue* entry, const wxString& newName);
 	void SetMainAttribute(ibFormAttributeValue* entry);
-	// …a value table's column (the desktop's OnAddColumn) — the tree lands on the new one.
-	void AddColumn(ibFormAttributeValue* entry);
+	// …a value table's column (the desktop's OnAddColumn), or a column the form adds to the rows of a tabular section of
+	// the attribute's object — `path` the section's row [attribute, section] (#785); the tree lands on the new one. And
+	// such a column removed by its id.
+	void AddColumn(long long attributeId, const std::vector<ibSourceHop>& path = {});
+	void RemoveColumn(long long attributeId, long long columnId);
 
 	// …and the command tree's, by the form command's id (`FormCommand`): a new one (uniquely named, its Action empty) and
 	// a pasted one — its id, the tree lands on it (0: refused).

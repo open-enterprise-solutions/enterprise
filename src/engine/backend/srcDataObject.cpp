@@ -38,6 +38,22 @@ bool ibSourceDataObject::GetValueByPath(const std::vector<ibSourceHop>& path, ib
 }
 
 
+// ⭐ A COLUMN THE SECTION STOOD IN HOLDS BEYOND ITS OWNER'S NODE (#785). The owner lays a section's columns out from
+// its metadata; the rows of the section a walk stepped into may hold more — columns a form added to them (ibSyntheticKind::
+// Added) — and the section answers for those itself, in its own explorer. Asked only on a miss, so every column the
+// owner lays out is found where it always was.
+static const ibSourceDataObject::ibSourceExplorer* StoodInById(const ibSourceDataObject* standing, const ibSourceId& id)
+{
+	const ibSourceDataObject::ibSourceExplorer* const own = standing != nullptr ? standing->GetSourceExplorer() : nullptr;
+	return own != nullptr ? own->FindById(id) : nullptr;
+}
+
+static const ibSourceDataObject::ibSourceExplorer* StoodInByName(const ibSourceDataObject* standing, const ibString& name)
+{
+	const ibSourceDataObject::ibSourceExplorer* const own = standing != nullptr ? standing->GetSourceExplorer() : nullptr;
+	return own != nullptr ? own->FindByName(name) : nullptr;
+}
+
 const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::StepInto(const ibSourceExplorer* node,
 	const ibSourceHop& hop, const ibSourceDataObject*& standing, std::vector<ibValue>& held)
 {
@@ -98,6 +114,8 @@ bool ibSourceDataObject::WalkColumns(const std::vector<ibSourceHop>& path, size_
 			return false;   // the previous hop no longer resolves
 		const ibSourceExplorer* node = explorer->FindById(path[i].m_id);
 		if (node == nullptr)
+			node = StoodInById(standing, path[i].m_id);   // …a column the section's rows hold beyond its owner's node
+		if (node == nullptr)
 			return false;   // not a column at this level (a plain value has none) -> broken binding
 		if (outText != nullptr) { *outText += ibT("."); *outText += node->GetSourceName(); }
 		leaf = node->GetColumn();
@@ -126,6 +144,8 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 	for (size_t i = from; i < path.size() && explorer != nullptr; ++i) {
 		const ibSourceExplorer* node = explorer->FindById(path[i].m_id);
 		if (node == nullptr)
+			node = StoodInById(standing, path[i].m_id);
+		if (node == nullptr)
 			return nullptr;   // the hop no longer resolves
 		const ibSourceExplorer* const next = StepInto(node, path[i], standing, held);
 		// …and the LAST hop's node stands when its value cannot be read here — a table's field (a column's total) a
@@ -150,6 +170,8 @@ const ibSourceDataObject::ibSourceExplorer* ibSourceDataObject::WalkColumns(cons
 
 		const ibString segment = segments.GetNextToken();
 		const ibSourceExplorer* node = explorer != nullptr ? explorer->FindByName(segment) : nullptr;
+		if (node == nullptr)
+			node = StoodInByName(standing, segment);
 
 		if (node == nullptr) {
 			// A MISS IS A REFUSAL WITH THE ALTERNATIVES — the caller's next move is to pick one of them, and a

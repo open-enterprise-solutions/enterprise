@@ -49,6 +49,7 @@
 
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"   // the main attribute — the head of every binding
+#include "frmserver/visualView/ctrl/formAddedColumn.h" // …and the columns it adds to its object's sections (#785)
 #include "frmserver/visualView/ctrl/formCommand.h"     // …and what the form can DO
 #include "frmserver/visualView/layers/commandBar.h"    // GatherFormCommands — the commands a button may run, as offered
 
@@ -673,12 +674,233 @@ ibDataValue SayColumns(const ibValueModel::ibValueModelColumnCollection* cols)
 	return ibDataValue::Array(std::move(columns));
 }
 
-// An attribute's properties as the walk says them — and, of one holding a model, its `Columns` among them.
+// ⭐ THE COLUMNS AN ATTRIBUTE ADDS TO THE ROWS OF ITS OBJECT'S TABULAR SECTIONS (#785), as one property of it:
+// `AddedColumns`. Kept with the attribute (ibFormAttributeValue::GetAddedColumns), each the property object the studio's
+// inspector edits after the section's Add column; a section named by its name, as the object's explorer names it.
+
+// The tabular sections of the object the attribute holds — its explorer's, by name. None when it holds no object.
+const ibSourceExplorer* SectionsHeld(const ibFormAttributeValue* attribute)
+{
+	const ibSourceDataObject* const source = attribute->GetSourceValue();
+	return source != nullptr && !source->IsTableSource() ? source->GetSourceExplorer() : nullptr;
+}
+
+const ibSourceExplorer* SectionNamed(const ibSourceExplorer* sections, const ibString& name)
+{
+	for (unsigned int index = 0; sections != nullptr && index < sections->GetHelperCount(); ++index) {
+		const ibSourceExplorer* const one = sections->GetHelper(index);
+		if (one != nullptr && one->IsTableSection() && one->GetSourceName().IsSameAs(name, false))
+			return one;
+	}
+	return nullptr;
+}
+
+ibString SectionName(const ibSourceExplorer* sections, const ibAppMetaId& id)
+{
+	for (unsigned int index = 0; sections != nullptr && index < sections->GetHelperCount(); ++index) {
+		const ibSourceExplorer* const one = sections->GetHelper(index);
+		if (one != nullptr && one->IsTableSection() && one->GetSourceId() == id.GetValue())
+			return one->GetSourceName();
+	}
+	return ibString();
+}
+
+ibDataValue SayAddedColumns(const ibFormAttributeValue* attribute)
+{
+	const ibSourceExplorer* const sections = SectionsHeld(attribute);
+	std::vector<ibDataValue> columns;
+	for (const ibValuePtr<ibFormAddedColumn>& column : attribute->GetAddedColumns()) {
+		auto entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("id"), ibDataValue::Int(column->GetColumnId()));
+		entry->SetValue(ibT("Section"), SectionName(sections, column->GetSection()));
+		ibDataNode walked;
+		ibMcpSayProperties(column, walked);
+		if (const std::optional<ibDataValue> said = walked.FindField(ibT("properties"))) {
+			for (const ibDataValue& one : said->AsArray()) {
+				const std::optional<ibDataNode> property = one.AsChild();
+				const std::optional<ibDataValue> value = property ? property->FindField(ibT("value")) : std::nullopt;
+				if (value)
+					entry->AddField(property->GetValue<ibString>(ibT("name")), *value);
+			}
+		}
+		columns.push_back(ibDataValue::Child(entry));
+	}
+	return ibDataValue::Array(std::move(columns));
+}
+
+// …and set whole, as Columns are: an entry by its `id` first, then by its Section and Name among the ones no id took;
+// none, a new one of that Section (a String unless its Type says otherwise). One no entry names goes, its cells with it.
+// A Name a column of the section has already — an attribute of it — is refused: a row reads both by name.
+bool SetAddedColumns(ibFormAttributeValue* attribute, const ibDataNode& params, ibDataNode& result, ibString& refusal)
+{
+	const ibSourceExplorer* const sections = SectionsHeld(attribute);
+	if (sections == nullptr) {
+		refusal = ibString::Format(ibMcpText("'%s' holds no object - AddedColumns are the columns an object attribute "
+			"adds to the rows of its tabular sections."), attribute->GetName());
+		return false;
+	}
+	const std::optional<ibDataValue> given = params.FindField(ArgValue().Name());
+	if (!given || given->Kind() != ibDataKind::Array) {
+		refusal = ibMcpText("AddedColumns take a list - one {Section, Name, Caption, Type} per column, with the `id` "
+			"form_control gave on one there is already; an empty list leaves none.");
+		return false;
+	}
+
+	struct ibWanted { ibDataNode m_entry; ibString m_name; ibAppMetaId m_section; ibFormAddedColumn* m_column = nullptr; };
+	std::vector<ibWanted> wanted;
+	std::set<const ibFormAddedColumn*> kept;
+	for (const ibDataValue& item : given->AsArray()) {
+		const std::optional<ibDataNode> entry = item.AsChild();
+		if (!entry) {
+			refusal = ibMcpText("Each added column is an object - {Section, Name, Caption, Type}, with `id` on one there "
+				"is already.");
+			return false;
+		}
+		ibWanted one{ *entry, entry->GetValue<ibString>(ibT("Name")) };
+		if (entry->Has(ibT("id"))) {
+			const std::int64_t id = entry->GetValue<std::int64_t>(ibT("id"));
+			one.m_column = attribute->FindAddedColumn(id);
+			if (one.m_column == nullptr) {
+				refusal = ibString::Format(ibMcpText("'%s' adds no column with id %lld - form_control lists them."),
+					attribute->GetName(), static_cast<long long>(id));
+				return false;
+			}
+			if (!kept.insert(one.m_column).second) {
+				refusal = ibString::Format(ibMcpText("The column with id %lld is given twice."), static_cast<long long>(id));
+				return false;
+			}
+			one.m_section = one.m_column->GetSection();
+			if (one.m_name.IsEmpty())
+				one.m_name = one.m_column->GetColumnName();
+		}
+		else {
+			const ibString sectionName = entry->GetValue<ibString>(ibT("Section"));
+			const ibSourceExplorer* const section = SectionNamed(sections, sectionName);
+			if (section == nullptr) {
+				refusal = ibString::Format(ibMcpText("'%s' has no tabular section '%s' - form_source lists them."),
+					attribute->GetName(), sectionName);
+				return false;
+			}
+			one.m_section = section->GetSourceId();
+			if (one.m_name.IsEmpty()) {
+				refusal = ibMcpText("An added column needs its Name - or the `id` of one there is already.");
+				return false;
+			}
+		}
+		wanted.push_back(std::move(one));
+	}
+	for (ibWanted& one : wanted) {
+		if (one.m_column != nullptr)
+			continue;
+		for (const ibValuePtr<ibFormAddedColumn>& column : attribute->GetAddedColumns()) {
+			ibFormAddedColumn* const that = column;
+			if (!kept.contains(that) && that->GetSection() == one.m_section && that->GetColumnName().IsSameAs(one.m_name, false)) {
+				one.m_column = that;
+				kept.insert(that);
+				break;
+			}
+		}
+	}
+	for (std::size_t i = 0; i < wanted.size(); ++i) {
+		// …a name the section's own columns have is refused; two of one section with one name too.
+		if (const ibSourceExplorer* const section = SectionNamed(sections, SectionName(sections, wanted[i].m_section))) {
+			for (unsigned int index = 0; index < section->GetHelperCount(); ++index) {
+				const ibSourceExplorer* const own = section->GetHelper(index);
+				if (own != nullptr && own->GetSourceId() >= 0 && own->GetSourceName().IsSameAs(wanted[i].m_name, false)) {
+					refusal = ibString::Format(ibMcpText("The section '%s' has a column '%s' of its own."),
+						section->GetSourceName(), wanted[i].m_name);
+					return false;
+				}
+			}
+		}
+		for (std::size_t j = i + 1; j < wanted.size(); ++j) {
+			if (wanted[i].m_section == wanted[j].m_section && wanted[i].m_name.IsSameAs(wanted[j].m_name, false)) {
+				refusal = ibString::Format(ibMcpText("Two added columns of one section are called '%s'."), wanted[i].m_name);
+				return false;
+			}
+		}
+	}
+
+	// The ones that go are counted now and taken last, so a new one never meets a name one of them still has.
+	std::vector<ibModelId> gone;
+	std::vector<ibDataValue> removed;
+	for (const ibValuePtr<ibFormAddedColumn>& column : attribute->GetAddedColumns()) {
+		const ibFormAddedColumn* const that = column;
+		if (!kept.contains(that)) {
+			gone.push_back(that->GetColumnId());
+			removed.push_back(ibDataValue::String(that->GetColumnName()));
+		}
+	}
+	for (const ibModelId id : gone)
+		attribute->RemoveAddedColumn(id);
+
+	for (ibWanted& one : wanted) {
+		if (one.m_column == nullptr) {
+			one.m_column = attribute->AddColumnToSection(one.m_section, one.m_name);
+			if (one.m_column == nullptr) {
+				refusal = ibString::Format(ibMcpText("'%s' did not take the column '%s'."), attribute->GetName(), one.m_name);
+				return false;
+			}
+		}
+		for (const auto& [field, value] : one.m_entry.Fields()) {
+			if (field == ibT("id") || field == ibT("Section"))
+				continue;
+			ibProperty* const property = one.m_column->GetProperty(field);
+			if (property == nullptr) {
+				refusal = ibString::Format(ibMcpText("An added column has no '%s' - form_control says what one has."), field);
+				return false;
+			}
+			ibDataNode said;
+			said.AddField(ibMcpValueArgument().Name(), value);
+			ibDataNode answer;
+			if (!ibMcpSetProperty(property, said, answer, refusal)) {
+				refusal = ibString::Format(ibMcpText("The column '%s', its %s: %s"), one.m_name, field, refusal);
+				return false;
+			}
+		}
+	}
+	// A name or a type set: the rows' names are made of them again.
+	attribute->ApplyAddedColumns();
+
+	result.SetValue(ibT("property"), ibString(ibT("AddedColumns")));
+	result.AddField(ibT("value"), SayAddedColumns(attribute));
+	if (!removed.empty())
+		result.AddField(ibT("removed"), ibDataValue::Array(std::move(removed)));
+	return true;
+}
+
+// An attribute's properties as the walk says them — and, of one holding a model, its `Columns` among them; of one
+// holding an object, the `AddedColumns` it adds to the object's sections.
 void SayAttribute(ibFormAttributeValue* attribute, ibDataNode& result)
 {
 	const ibValueModel::ibValueModelColumnCollection* const cols = ColumnsHeld(attribute);
-	if (cols == nullptr) {
+	if (cols == nullptr && SectionsHeld(attribute) == nullptr) {
 		ibMcpSayProperties(attribute, result);
+		return;
+	}
+	if (cols == nullptr) {
+		ibDataNode walked;
+		ibMcpSayProperties(attribute, walked);
+		std::vector<ibDataValue> properties;
+		if (const std::optional<ibDataValue> said = walked.FindField(ibT("properties"))) {
+			for (const ibDataValue& one : said->AsArray())
+				properties.push_back(one);
+		}
+		auto added = std::make_shared<ibDataNode>();
+		added->SetValue(ibT("name"), ibString(ibT("AddedColumns")));
+		added->SetValue(ibT("help"), ibMcpText("Columns the form adds to the rows of a tabular section of the object the "
+			"attribute holds - values a row holds while the form is open, filled by the form's module (Row.<Name>), never "
+			"stored with the object; a table column binds to one as to the section's own (<Section>.<Name>). Each with its "
+			"Section, Name, Caption and Type, under the `id` a control bound to it names. form_set sets them whole: one "
+			"given with its `id` is that one; one without is the column of that Section and Name, or a new one - a String "
+			"unless its Type says otherwise; one the list leaves out goes."));
+		added->AddField(ibT("editable"), ibDataValue::Bool(attribute->IsEditable()));
+		added->SetValue(ibT("kind"), ibString(ibT("columns")));
+		added->AddField(ibT("value"), SayAddedColumns(attribute));
+		properties.push_back(ibDataValue::Child(added));
+		const std::int64_t count = (std::int64_t)properties.size();
+		result.AddField(ibT("properties"), ibDataValue::Array(std::move(properties)));
+		result.AddField(ibT("count"), ibDataValue::Int(count));
 		return;
 	}
 
@@ -1481,7 +1703,9 @@ public:
 			"table's or tree's `Columns` - all of them, a list of {Name, Caption, Type, Indexing}: one with the `id` "
 			"form_control gave is that column, renamed when its Name differs; one without is the column of that Name, "
 			"or a new one - a String unless its Type says otherwise; a column the list leaves out goes, its cells "
-			"with it. A command's Caption, Picture, ModifiesData (off - it stays live in a form only viewed), and its "
+			"with it. An object attribute's `AddedColumns` - all of them, a list of {Section, Name, Caption, Type}: columns "
+			"the form adds of its own to the rows of a tabular section of its object, kept with the form and not in the "
+			"object, matched by `id` and then by Section and Name; one the list leaves out goes. A command's Caption, Picture, ModifiesData (off - it stays live in a form only viewed), and its "
 			"event `Action`.\n"
 			"`bar` instead sets a COMMAND BAR's: AutoFill (off - the bar holds only what was put on it; on - a command "
 			"put on it by hand is not filled in beside it, so a standard command is left out by adding it and setting its "
@@ -1560,6 +1784,11 @@ public:
 		// …and its COLUMNS are the model's it holds, which no property of it holds: set whole (SetColumns).
 		else if (name.IsSameAs(ibT("Columns"), false) && attribute != nullptr) {
 			if (!SetColumns(attribute, params, result, refusal))
+				return false;
+		}
+		// …and the columns it adds to its object's sections, kept with it: set whole too (SetAddedColumns).
+		else if (name.IsSameAs(ibT("AddedColumns"), false) && attribute != nullptr) {
+			if (!SetAddedColumns(attribute, params, result, refusal))
 				return false;
 		}
 		else if (ibProperty* property = part->GetProperty(name)) {

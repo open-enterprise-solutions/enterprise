@@ -19002,3 +19002,15 @@ msgstr ""
 #: src/engine/backend/query/registerEnum.h
 msgid "The whole period"
 msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formAddedColumn.h
+msgid "The column's name: how a row reads and writes it in the form's module (Row.<Name>). Unique among the section's columns."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formAddedColumn.h
+msgid "The header of a table column bound to it. Empty: made from the name. Can be written per language."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formAddedColumn.h
+msgid "Which values the column holds; a value of another type is converted to it when written. The form fills it - it is kept with the rows while the form is open and is not stored with the object."
+msgstr ""

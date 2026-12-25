@@ -4,6 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "tabularSection.h"
+#include "backend/system/value/valueType.h"   // an added column's empty value
 //***********************************************************************************
 //*                                  Model                                          *
 //***********************************************************************************
@@ -63,6 +64,8 @@ void ibValueTabularSectionDataObjectBase::GetValueByRow(ibVariant& variant,
 	}
 	else if (node->HasColumnValue(col))
 		node->GetValue(col, variant);
+	else if (const ibValueModelColumnCollection::ibValueModelColumnInfo* added = GetAddedColumn(col))   // not given to this row yet: its empty value
+		variant = ibValueTypeDescription::AdjustValue(added->GetColumnType());
 }
 
 #include "backend/metaData.h"
@@ -77,6 +80,10 @@ bool ibValueTabularSectionDataObjectBase::SetValueByRow(const ibVariant& variant
 	if (!m_metaTable->IsLineNumber(col)) {
 		const ibMetaData* metaData = m_metaTable->GetMetaData();
 		ibASSERT(metaData);
+		// A column added to the rows that this row has no cell of yet gets its empty one first: the text is read as
+		// its type below.
+		if (const ibValueModelColumnCollection::ibValueModelColumnInfo* added = GetAddedColumn(col); added != nullptr && !node->HasColumnValue(col))
+			node->AppendTableValue(col, ibValueTypeDescription::AdjustValue(added->GetColumnType()));
 		const bool hasCol = node->HasColumnValue(col);
 		
 		if (hasCol) {
@@ -154,6 +161,12 @@ void ibValueTabularSectionDataObjectBase::CopyValue(const ibDataViewItem& row)
 		else {
 			rowData->AppendTableValue(object->GetColumnId(), ibValue());
 		}
+	}
+	// …and the cells of the columns added to the rows, which the copy shows as the original does.
+	for (unsigned int idx = 0; idx < m_recordColumnCollection->GetColumnCount(); idx++) {
+		const ibValueModelColumnCollection::ibValueModelColumnInfo* column = m_recordColumnCollection->GetColumnInfo(idx);
+		if (column != nullptr && GetAddedColumn(column->GetColumnId()) != nullptr && node->HasColumnValue(column->GetColumnId()))
+			rowData->AppendTableValue(column->GetColumnId(), node->GetTableValue(column->GetColumnId()));
 	}
 	// Copy goes AFTER the source row so the original keeps its
 	// position; the new row lands at currentLine+1 and ItemInserted

@@ -568,7 +568,10 @@ private:
 enum class ibSyntheticKind : ibSourceId {
 	Total = 1,   // a column's total
 	Field = 2,
-	Other = 3
+	Other = 3,
+	// A column added to a tabular section's rows by a form that shows it — kept with the rows while the form is open,
+	// never stored with the object; the number it stands over is the form's own id of it (ibFormId), not a column's.
+	Added = 4
 };
 
 constexpr ibSourceId SyntheticId(ibSyntheticKind kind, ibSourceId value)
