@@ -228,3 +228,95 @@ TEST_F(McpAppApply, ACatalogsCodeIsNotWrittenWholeBySet)
 	EXPECT_EQ(code->GetMetaId(), codeId);
 	EXPECT_TRUE(code->GetGuid() == codeGuid);
 }
+
+namespace {
+
+// The FullTextSearch entry metadata_get says for an object, or nothing.
+std::optional<bool> SaidFullText(const ibDataNode& result)
+{
+	const auto said = result.FindField(ibT("properties"));
+	if (!said || said->Kind() != ibDataKind::Array)
+		return std::nullopt;
+	for (const ibDataValue& one : said->AsArray()) {
+		if (one.Kind() != ibDataKind::Child)
+			continue;
+		const auto name = one.AsChild()->FindField(ibT("name"));
+		if (name && name->AsString() == ibString(wxT("FullTextSearch")))
+			return one.AsChild()->FindField(ibT("value"))->AsBool();
+	}
+	return std::nullopt;
+}
+
+} // namespace
+
+// A DESCRIPTION'S FULL-TEXT FLAG OVER MCP, AS IN THE INSPECTOR. The field has no property for it - the flag is the
+// owner's, in the field's node beside its type - so metadata_set on the field's id refused it as a property it has not.
+// Now metadata_get on that id says it and metadata_set writes it where the inspector does; the field is then indexed.
+TEST_F(McpAppApply, ADescriptionsFullTextFlagIsReadAndSetOnItsId)
+{
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	ASSERT_NE(registry, nullptr);
+	ibSessionHolder holder = registry->MintUnlisted(
+		std::make_shared<ibSession>(wxT("full-text-flag"), ibSessionKind::Studio));
+	ibSession* const session = holder.Get();
+	ASSERT_NE(session, nullptr);
+	ibSessionScope scope(session);
+
+	registry->NotifyAuthenticated(session);
+	struct Leave {
+		ibSessionRegistry* m_registry;
+		ibSession* m_session;
+		~Leave() { m_registry->NotifyDisconnect(m_session); }
+	} leave{ registry, session };
+
+	ibMetaDataApplicationBase* cfg = session->GetMetaData();
+	ASSERT_NE(cfg, nullptr);
+	if (cfg->IsOpen()) {
+		ASSERT_TRUE(cfg->CloseDatabase(ibRuntimeRequest(forceCloseFlag)));
+	}
+	ibValueMetaObjectCatalog* const goods =
+		dynamic_cast<ibValueMetaObjectCatalog*>(cfg->CreateMetaObject(g_metaCatalogCLSID, cfg->GetRootMetaObject(), false));
+	ASSERT_NE(goods, nullptr);
+	cfg->RenameMetaObject(goods, wxT("Goods"));
+	ASSERT_TRUE(cfg->RunDatabase());
+	const ibValueMetaObjectAttributePredefined* const description = goods->GetDataDescription();
+	ASSERT_NE(description, nullptr);
+	const std::int64_t id = static_cast<std::int64_t>(description->GetMetaId());
+
+	ibDataNode get;
+	get.AddField(ibT("id"), ibDataValue::Int(id));
+	ibDataNode read;
+	ibString refusal;
+	ASSERT_TRUE(CallTool(wxT("metadata_get"), get, read, refusal)) << refusal.ToStdString();
+	ASSERT_EQ(SaidFullText(read), std::optional<bool>(false));
+
+	ibDataNode set;
+	set.AddField(ibT("id"), ibDataValue::Int(id));
+	set.SetValue(ibT("property"), ibString(wxT("FullTextSearch")));
+	set.AddField(ibT("value"), ibDataValue::Bool(true));
+	ibDataNode written;
+	ASSERT_TRUE(CallTool(wxT("metadata_set"), set, written, refusal)) << refusal.ToStdString();
+	EXPECT_TRUE(goods->GetDataDescription()->GetFullTextSearch());
+	EXPECT_TRUE(goods->GetDataDescription()->IsFullTextSearch()) << "a string field with the flag is indexed";
+
+	ibDataNode again;
+	ASSERT_TRUE(CallTool(wxT("metadata_get"), get, again, refusal)) << refusal.ToStdString();
+	EXPECT_EQ(SaidFullText(again), std::optional<bool>(true));
+
+	ibDataNode word;
+	word.AddField(ibT("id"), ibDataValue::Int(id));
+	word.SetValue(ibT("property"), ibString(wxT("FullTextSearch")));
+	word.SetValue(ibT("value"), ibString(wxT("yes")));
+	ibDataNode refused;
+	EXPECT_FALSE(CallTool(wxT("metadata_set"), word, refused, refusal));
+	EXPECT_NE(refusal.Find(wxT("true or false")), wxNOT_FOUND) << refusal.ToStdString();
+
+	// Anything else keeps its sentence: the owner has no such property.
+	ibDataNode other;
+	other.AddField(ibT("id"), ibDataValue::Int(static_cast<std::int64_t>(goods->GetMetaId())));
+	other.SetValue(ibT("property"), ibString(wxT("FullTextSearch")));
+	other.AddField(ibT("value"), ibDataValue::Bool(true));
+	ibDataNode no;
+	EXPECT_FALSE(CallTool(wxT("metadata_set"), other, no, refusal));
+	EXPECT_NE(refusal.Find(wxT("metadata_get lists")), wxNOT_FOUND) << refusal.ToStdString();
+}

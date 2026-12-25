@@ -42,6 +42,7 @@
 #include "backend/restructureInfo.h"                  // the ledger an object complains into
 #include "core/description/typeDescription.h"                  // …and the description it hides
 #include "core/description/compositionDescription.h"           // ibTitleFromName - a created name read out loud, as the corpus is searched
+#include "protocol/protocolStudio.h"                           // ibProperties::FullTextSearch - a predefined field's node
 #include <algorithm>    // std::find — a list offered once
 #include <functional>   // choice_preview — the one write a new record is filled through
 
@@ -1507,6 +1508,30 @@ public:
 		}
 
 		ibProperty* property = object->GetProperty(name);
+
+		// A CODE'S OR A DESCRIPTION'S FULL-TEXT FLAG is the owner's, in the field's node beside its type
+		// (ibMcpMetadata::PredefinedFullTextHolder): written there through the owner's property, as the inspector does.
+		ibValueMetaObject* owner = nullptr;
+		if (property == nullptr && name.IsSameAs(ibT("FullTextSearch"), false)) {
+			if (ibProperty* const holder = ibMcpMetadata::PredefinedFullTextHolder(object, &owner)) {
+				const auto value = params.FindField(ibMcpValueArgument().Name());
+				if (!value || value->Kind() != ibDataKind::Bool) {
+					refusal = ibString::Format(ibMcpText("'%s' FullTextSearch is true or false."), object->GetName());
+					return false;
+				}
+				auto node = std::make_shared<ibDataNode>(*holder->GetNodeValue().AsChild());
+				node->SetField(ibProtocol::ibSchema::ibProperties::FullTextSearch, ibDataValue::Bool(value->AsBool()));   // SetValue adds a second field
+				if (!ibPropertyGate::SetValue(owner, holder, ibDataValue::Child(node), &refusal))
+					return false;
+				metaData->Modify(true);
+				bool now = false;
+				holder->GetNodeValue().AsChild()->GetValue(ibProtocol::ibSchema::ibProperties::FullTextSearch, now);
+				result.SetValue(ibT("property"), name);
+				result.SetValue(ibT("value"), now);
+				return true;
+			}
+		}
+
 		if (property == nullptr) {
 			refusal = ibString::Format(
 				ibMcpText("'%s' has no property called '%s'. metadata_get lists the ones it has."),
