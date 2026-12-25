@@ -152,7 +152,7 @@ private:
 	ibStaticText* m_staticText = nullptr;
 };
 
-// ⭐ SWITCH — its items as radio buttons inside its widget, in a row or a column (Orient); one picked sends Change
+// ⭐ SWITCH — its items as radio buttons inside its widget, in a row or a column (Orient) or Cols columns; one picked sends Change
 // {Member: its place}. Read-only, a button takes no press.
 class ibFieldViewSwitch : public ibFieldViewProvider {
 public:
@@ -168,7 +168,7 @@ private:
 	void OnRadioButton(wxCommandEvent& event);
 
 	ibControl*                  m_box = nullptr;     // the widget: the title column beside, the buttons in it
-	wxBoxSizer*                 m_sizer = nullptr;   // …laid out by it, its orientation the field's Orient
+	wxFlexGridSizer*            m_sizer = nullptr;   // …laid out by it: one row, one column or Cols columns
 	std::vector<ibRadioButton*> m_buttons;           // an item of the State's Choices each, in their order
 };
 

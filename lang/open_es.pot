@@ -16991,6 +16991,10 @@ msgstr ""
 msgid "The number of columns in the grid; controls fill it row by row, left to right. All cells get the same size. Default 2."
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): as Orient says."
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.cpp:993
 msgid "The folder is no longer in the list."
 msgstr ""

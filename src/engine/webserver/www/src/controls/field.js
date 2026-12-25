@@ -269,7 +269,8 @@ class FieldViewLabel extends FieldViewProvider {
 }
 
 // ⭐ SWITCH — its items (the State's Choices, each its Caption, Selected on the one the value stands on) as radios in a
-// row or a column (Orient); one picked is event Change {Member: its place}. Read-only, it takes no pick.
+// row or a column (Orient), or in Cols columns filled row by row (the form.css rule on `cols`, the count in
+// --switch-cols); one picked is event Change {Member: its place}. Read-only, it takes no pick.
 class FieldViewSwitch extends FieldViewProvider {
 	/** @param {ProtocolNode} node */
 	build(node) {
@@ -308,6 +309,12 @@ class FieldViewSwitch extends FieldViewProvider {
 		const selected = items.findIndex((item) => item.Selected === true);
 		this.group.value = selected >= 0 ? String(selected) : null;
 		this.group.orientation = node.Orient === OrientVertical ? 'vertical' : 'horizontal';
+		const cols = node.Cols ?? 0;
+		this.group.toggleAttribute('cols', cols > 0);
+		if (cols > 0)
+			this.group.style.setProperty('--switch-cols', String(cols));
+		else
+			this.group.style.removeProperty('--switch-cols');
 		this.group.toggleAttribute('disabled', state.ReadOnly === true);
 	}
 }

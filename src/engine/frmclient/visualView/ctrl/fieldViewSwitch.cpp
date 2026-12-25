@@ -7,6 +7,7 @@
 
 #include <algorithm>      // std::find - which button was picked
 #include <wx/control.h>   // wxControl::EscapeMnemonics - an item's text is text, not a label with mnemonics
+#include <wx/sizer.h>     // wxFlexGridSizer - the items in a row, a column or Cols columns
 
 #include "deskgui/univ/ctrl/radioButton.h"
 
@@ -54,12 +55,33 @@ protected:
 	}
 };
 
+// HOW THE ITEMS STAND — Cols columns, filled row by row as a layout's grid fills; none, one row (Horizontal, the
+// default) or one column (Orient). A flexible grid each way: every column as wide as its widest item.
+void ArrangeItems(wxFlexGridSizer* sizer, const ibProtocolNode& node)
+{
+	const int cols = static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Cols));
+	const bool vertical = node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL) == wxVERTICAL;
+	if (cols > 0) {
+		sizer->SetRows(0);
+		sizer->SetCols(cols);
+	}
+	else if (vertical) {
+		sizer->SetRows(0);
+		sizer->SetCols(1);
+	}
+	else {
+		sizer->SetCols(0);
+		sizer->SetRows(1);
+	}
+}
+
 }
 
 void ibFieldViewSwitch::Create(wxWindow* parent, const ibProtocolNode& node)
 {
 	m_box = new ibSwitchBox(parent);
-	m_sizer = new wxBoxSizer(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
+	m_sizer = new wxFlexGridSizer(1, 0, 0, 0);
+	ArrangeItems(m_sizer, node);
 	m_box->SetSizer(m_sizer);
 
 	// A button's pick comes up to its box. One that is not editable never says it was picked — its press changes nothing.
@@ -96,7 +118,7 @@ void ibFieldViewSwitch::Update(const ibProtocolNode& node)
 		button->SetEditable(editable);
 	}
 
-	m_sizer->SetOrientation(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
+	ArrangeItems(m_sizer, node);
 	m_box->InvalidateBestSize();
 	m_box->Layout();
 }
