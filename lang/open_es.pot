@@ -7629,7 +7629,7 @@ msgid "a subquery / UNION branch may not use TOTALS yet"
 msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:5172
-msgid "TOTALS and ORDER BY over SELECT * or SELECT DISTINCT may name only the fields the query selects"
+msgid "TOTALS and ORDER BY over SELECT *, SELECT DISTINCT or a UNION may name only the fields the query selects"
 msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:5790
@@ -19005,4 +19005,76 @@ msgstr ""
 
 #: src/engine/backend/query/registerEnum.h
 msgid "The whole period"
+msgstr ""
+
+#: src/engine/backend/system/value/valueList.cpp
+msgid "ValueType of a value list takes a TypeDescription"
+msgstr ""
+
+#: src/engine/backend/system/value/valueList.h
+msgid "Value list"
+msgstr ""
+
+#: src/engine/backend/system/value/valueList.h
+msgid "Value type"
+msgstr ""
+
+#: src/engine/backend/system/value/valueList.h
+msgid "What the list's values are meant to be: a table over the list picks values of this type. Code may still add a value of another type."
+msgstr ""
+
+#: src/engine/backend/system/value/valueSpreadsheet.h
+msgid "Rectangle"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert line"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.cpp
+msgid "Insert rectangle"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "How thick the line is, in pixels. Default 1."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Rising"
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "Which way the line goes: on - from the bottom left corner of its box up to the top right one; off - from the top left one down."
+msgstr ""
+
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h
+msgid "What the rectangle is filled with, over the cells. Unset: the cells show through it."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "Text edit end"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "When the text typed is committed, before it is read as a value. A value list put into ChoiceData is the answer to it: its one value is set, of several the person picks. Turning standard processing off keeps the text from being read."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "Auto complete"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "While a text is typed, after a pause: what to offer under it. A value list put into ChoiceData is offered; with none, the values of the field's reference type found by the text. Turning standard processing off offers nothing; Wait is the pause before the next text, in seconds."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/typeControl.cpp
+msgid "ChoiceData takes a value list: the values to pick from"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/widgets.h
+msgid "Whether the button is the form's main one: drawn standing out, in the accent's colours, and pressed by Enter in a one-line field of the form. Of several, Enter presses the first."
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/widgets.h
+msgid "Whether the button is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the button runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."
 msgstr ""
