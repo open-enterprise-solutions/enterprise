@@ -42,11 +42,11 @@ ibValueNotebookPage* ibValueNotebook::GetActivePage() const
 {
 	// A page taken off the notebook (hidden, or switched off by the feature options) leaves the
 	// selection on the first page that is still on it.
-	if (m_activePage != nullptr && m_activePage->IsPageShown())
+	if (m_activePage != nullptr && m_activePage->IsVisible())
 		return m_activePage;
 	for (unsigned int i = 0; i < GetChildCount(); i++) {
 		ibValueNotebookPage* child = dynamic_cast<ibValueNotebookPage*>(GetChild(i));
-		if (child != nullptr && child->IsPageShown())
+		if (child != nullptr && child->IsVisible())
 			return child;
 	}
 	return nullptr;
@@ -129,7 +129,7 @@ bool ibValueNotebook::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, i
 		ibValueNotebookPage* page = nullptr;
 		if (!paParams[0]->ConvertToValue(page) || page->GetOwner() != this)
 			ibBackendRuntimeException::Error(_("'%s' is not a page of '%s'"), paParams[0]->GetString(), GetControlName());
-		if (!page->IsPageShown())
+		if (!page->IsVisible())
 			ibBackendRuntimeException::Error(_("The page '%s' of '%s' is not shown"), page->GetControlName(), GetControlName());
 		m_activePage = page;
 		return true;

@@ -31,8 +31,10 @@ class Button extends Control {
 		const state = this.state(node);
 		/** @type {string | undefined} its command's key — pressed anywhere in the form, the button is pressed */
 		this.shortcut = state.Shortcut;
+		/** the form's main button — pressed by Enter in a one-line field (ClientForm.pressDefault) */
+		this.isDefault = state.Default === true;
 		const drawn = JSON.stringify([state.Caption, state.Picture, state.Representation, node.PictureLocation, node.View,
-			state.Note, state.Members]);
+			state.Note, state.Members, state.Default, state.Checked]);
 		if (drawn === this.drawn)
 			return true;
 		this.drawn = drawn;
@@ -46,6 +48,12 @@ class Button extends Control {
 			button.setAttribute('size', 's');
 		if (asHyperlink)
 			button.setAttribute('appearance', 'plain');
+		// The main one in the accent's colours; one whose mode is on drawn pressed, as a bar's entry (form.css).
+		if (this.isDefault)
+			button.setAttribute('variant', 'brand');
+		button.classList.toggle('checked', state.Checked === true);
+		if (state.Checked === true)
+			button.setAttribute('aria-pressed', 'true');
 		const picture = state.Representation !== textOnly ? this.context.picture(state.Picture) : '';
 		const image = picture ? document.createElement('img') : null;
 		if (image) {
@@ -111,7 +119,12 @@ class Button extends Control {
 	 * @param {KeyboardEvent} event
 	 */
 	processAccelEvent(event) {
-		if (this.hidden || this.hasAttribute('disabled') || !matchesShortcut(this.shortcut, event))
+		return matchesShortcut(this.shortcut, event) && this.press();
+	}
+
+	/** Pressed by a key, as a click presses it: not a disabled one, not a hidden one. */
+	press() {
+		if (this.hidden || this.hasAttribute('disabled'))
 			return false;
 		commitFocused();
 		/** @type {HTMLElement} */ (this.lookTarget).click();

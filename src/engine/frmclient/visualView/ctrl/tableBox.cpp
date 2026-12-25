@@ -644,8 +644,8 @@ void ibValueModelTableBox::OnItemEditingStarted(ibDataViewEvent& event)
 
 void ibValueModelTableBox::OnItemEditingDone(ibDataViewEvent& event)
 {
-	// What was typed, committed — a boolean's box, as a flag's is toggled (Toggle {Checked}) — or nothing, the edit
-	// cancelled.
+	// What was typed, committed — a boolean's box, as a flag's is toggled (Toggle {Checked}) — or nothing: left as it was
+	// opened, one of what the text may be picked, or cancelled (ibViewCellRendererInput).
 	if (m_editRow != 0 && !event.IsEditCancelled()) {
 		ibProtocolNode args;
 		if (event.GetValue().GetType() == ibValueTypes::TYPE_BOOLEAN) {
@@ -896,7 +896,7 @@ void ibValueModelTableBoxColumn::Create(wxWindow* /*parent*/, const ibProtocolNo
 	switch (static_cast<ibProtocol::ibForm::ibProperty::ibColumnView>(node.GetInt(ibProtocol::ibForm::ibProperty::View))) {
 	case ibProtocol::ibForm::ibProperty::ibColumnView::Flag:  renderer = new ibViewCellRendererFlag(*this); break;
 	case ibProtocol::ibForm::ibProperty::ibColumnView::Label: renderer = new ibViewCellRenderer(*this); break;
-	default:                                                 renderer = new ibViewCellRendererInput(*this); break;
+	default:                                                 renderer = m_input = new ibViewCellRendererInput(*this); break;
 	}
 	m_column = new ibViewTableColumnObject(*this, renderer, node.GetInt(ibProtocol::ibForm::ControlId));
 	if (ibDataViewColumnGroup* const holder = GetParent() != nullptr ? GetParent()->GetColumnHolder() : nullptr)
@@ -966,6 +966,9 @@ void ibValueModelTableBoxColumn::Update(const ibProtocolNode& node)
 			editor->SetInsertionPointEnd();
 		}
 	}
+
+	if (m_input != nullptr)
+		m_input->Update(state);
 
 	// The sort the server keeps, shown by the arrow; a click asks it for another.
 	m_sort = state.GetInt(ibProtocol::ibForm::ibTable::Sort);

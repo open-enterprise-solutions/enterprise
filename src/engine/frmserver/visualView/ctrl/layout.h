@@ -31,6 +31,7 @@ public:
 	// options of this base leave it available.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 	virtual bool IsVisible() const override;
+	virtual bool IsEnabled() const override { return m_propertyEnabled->GetValueAsBoolean(); }
 
 	// What it holds laid out along its Grouping — a grid's cells along none.
 	virtual ibOrientation GetOrient() const override;

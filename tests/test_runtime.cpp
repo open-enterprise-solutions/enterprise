@@ -5687,6 +5687,30 @@ TEST_F(ClosingForms, ADocumentIsAskedBeforeItGoesAndNotAsItGoes) {
 	EXPECT_EQ(grandchild.m_asked, 1);
 }
 
+// WHETHER AN ELEMENT TAKES AN EVENT IS ASKED OF THE ELEMENT and of all it stands in.
+TEST_F(ClosingForms, AnEventIsRefusedByWhatIsHiddenOrDisabled) {
+	const ibValuePtr<ibValueForm> form = Open();
+	ibValueFrame* const layout = form->CreateControl(ibT("Layout"), static_cast<ibValueForm*>(form));
+	ASSERT_NE(layout, nullptr);
+	ibValueFrame* const button = form->CreateControl(ibT("Button"), layout);
+	ASSERT_NE(button, nullptr);
+	const ibFormId there = button->EnsureControlId();
+	const auto set = [](ibValueFrame* control, const ibChar* name, bool value) {
+		EXPECT_TRUE(ibPropertyGate::SetValue(control, control->GetProperty(ibString(name)), ibVariant(value)));
+	};
+	const auto taken = [&]() { return form->DispatchEvent(there, ibProtocol::ibEvent::ibKind::Focus, ibDataNode()); };
+
+	EXPECT_TRUE(taken());
+	for (ibValueFrame* const control : { button, layout }) {
+		for (const ibChar* const name : { ibT("Enabled"), ibT("Visible") }) {
+			set(control, name, false);
+			EXPECT_FALSE(taken()) << ibString(name).ToStdString();
+			set(control, name, true);
+			EXPECT_TRUE(taken()) << ibString(name).ToStdString();
+		}
+	}
+}
+
 // A SHEET THE MODULE COMPOSES FOR ITS PAPER WHILE IT IS ON SHOW: the box's State says the document's print parameters
 // in every frame, so the sheet a client holds is printed as the module said with nothing fetched again.
 TEST_F(TileForm, PrintParametersSetByTheModuleAreSaidInTheNextFrame) {
@@ -5909,6 +5933,35 @@ TEST_F(ScriptedBar, TheModuleDrawsItsCommandPressed) {
 	const auto checkedAfter = entry->FindField(ibProtocol::ibForm::ibCommandBar::Checked);
 	ASSERT_TRUE(checkedAfter.has_value());
 	EXPECT_FALSE(checkedAfter->AsBool());
+}
+
+// …AND A BUTTON OF THE LAYOUT, THE SAME WAY (#810, #784): its state pressed set by code and said in the next frame, the main one
+// said beside it; both saved with the form.
+TEST_F(ScriptedBar, AButtonIsDrawnPressedAndIsTheFormsMainOne) {
+	ibValueFrame* const button = m_form->NewObject(ibString(ibT("Button")), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(button, nullptr);
+	const auto said = [button](const char* key) {
+		ibDataNode state;
+		button->OnUpdate(state, nullptr);
+		const auto field = state.FindField(key);
+		return field && field->AsBool();
+	};
+	EXPECT_FALSE(said(ibProtocol::ibForm::ibButton::Checked));
+	EXPECT_FALSE(said(ibProtocol::ibForm::ibButton::Default));
+
+	ASSERT_TRUE(button->SetPropVal(button->FindProp(ibT("Checked")), ibValue(true)));
+	ASSERT_TRUE(button->SetPropVal(button->FindProp(ibT("Default")), ibValue(true)));
+	EXPECT_TRUE(said(ibProtocol::ibForm::ibButton::Checked));
+	EXPECT_TRUE(said(ibProtocol::ibForm::ibButton::Default));
+
+	ibDataNode saved;
+	ASSERT_TRUE(button->WriteData(saved));
+	ibValueFrame* const read = m_form->NewObject(ibString(ibT("Button")), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(read, nullptr);
+	ASSERT_TRUE(read->ReadData(saved));
+	ibValue checked;
+	ASSERT_TRUE(read->GetPropVal(read->FindProp(ibT("Checked")), checked));
+	EXPECT_TRUE(checked.GetBoolean());
 }
 
 TEST_F(ScriptedBar, ATablesBarIsReachedThroughTheTable) {
@@ -6168,6 +6221,102 @@ TEST_F(TileForm, ATableHearsAValueHandedBackToIt) {
 	ASSERT_NE(read, nullptr);
 	ASSERT_TRUE(read->ReadData(written));
 	EXPECT_EQ(read->GetEvent(ibString(ibT("ChoiceProcessing")))->GetValue().GetString(), ibString(ibT("GoodsChoiceProcessing")));
+}
+
+// THE TEXT TYPED IS THE FORM'S TO ANSWER FIRST (#757): a list to take the value from, a refusal, or nothing said - and the text is
+// read as ever.
+TEST_F(TileForm, TheFormAnswersATypedText) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibValueFrame* const field = m_form->CreateControl(ibT("Field"), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(field, nullptr);
+	ibCompileCode cc(ibT("caller"), ibT("memory"), false);
+	cc.AddContextVariable(ibT("Box"), field);
+	ASSERT_TRUE(TryCompile(cc,
+		ibT("Box.Events.TextEditEnd = Procedure(Control, Text, ChoiceData, StandardProcessing)\n")
+		ibT("  If Text = \"a\" Then ChoiceData = New ValueList; ChoiceData.Add(\"Acme\", \"The one\"); EndIf;\n")
+		ibT("  If Text = \"bad\" Then ChoiceData = 12; EndIf;\n")
+		ibT("  StandardProcessing = (Text <> \"no\");\n")
+		ibT("EndProcedure;\n")));
+	const auto unit = std::make_shared<ibProcUnit>();
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, *unit, err)) << err.ToStdString();
+
+	const auto type = [field](const ibChar* text) {
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibEvent::Text, ibString(text));
+		field->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, args);
+		ibValue value;
+		field->GetPropVal(field->FindProp(ibT("Value")), value);
+		return value.GetString().ToStdString();
+	};
+	EXPECT_EQ(type(ibT("a")), "Acme") << "the list's one value";
+	EXPECT_EQ(type(ibT("no")), "Acme") << "refused";
+	EXPECT_EQ(type(ibT("plain")), "plain");
+	EXPECT_THROW(type(ibT("bad")), ibCoreException) << "ChoiceData takes a value list";
+}
+
+// …AND WHILE IT IS TYPED THE FORM SAYS WHAT IT MAY BE (#758): the values offered for that very text are in the State, one picked is
+// handed back by its place, and one picked for a text typed over since is not taken.
+TEST_F(TileForm, TheFormOffersWhatATypedTextMayBe) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibValueFrame* const field = m_form->CreateControl(ibT("Field"), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(field, nullptr);
+	EXPECT_FALSE(field->IsSubscribed(ibProtocol::ibEvent::ibKind::AutoComplete)) << "no handler - nobody is told";
+	ibCompileCode cc(ibT("caller"), ibT("memory"), false);
+	cc.AddContextVariable(ibT("Box"), field);
+	ASSERT_TRUE(TryCompile(cc,
+		ibT("Box.Events.AutoComplete = Procedure(Control, Text, ChoiceData, Wait, StandardProcessing)\n")
+		ibT("  If Text = \"a\" Then ChoiceData = New ValueList; ChoiceData.Add(\"Acme\", \"The one\"); ChoiceData.Add(\"Apex\"); EndIf;\n")
+		ibT("  Wait = 0.5;\n")
+		ibT("EndProcedure;\n")));
+	const auto unit = std::make_shared<ibProcUnit>();
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, *unit, err)) << err.ToStdString();
+	EXPECT_TRUE(field->IsSubscribed(ibProtocol::ibEvent::ibKind::AutoComplete));
+
+	const auto say = [field](ibProtocol::ibEvent::ibKind event, const ibChar* text, int place = -1) {
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibEvent::Text, ibString(text));
+		if (place >= 0)
+			args.SetValue(ibProtocol::ibEvent::Member, place);
+		field->OnClientEvent(event, args);
+		ibValue value;
+		field->GetPropVal(field->FindProp(ibT("Value")), value);
+		return value.GetString().ToStdString();
+	};
+	const auto offered = [field]() {
+		ibDataNode state;
+		field->OnUpdate(state, nullptr);
+		return state.FindChild(ibProtocol::ibForm::ibState::AutoComplete);
+	};
+	EXPECT_EQ(say(ibProtocol::ibEvent::ibKind::AutoComplete, ibT("a")), "") << "nothing is committed";
+	const auto complete = offered();
+	ASSERT_TRUE(complete.has_value());
+	EXPECT_EQ(complete->GetValue<ibString>(ibProtocol::ibForm::ibState::Text), ibString(ibT("a")));
+	EXPECT_EQ(complete->GetValue<std::int32_t>(ibProtocol::ibForm::ibState::Wait), 500);
+	ASSERT_EQ(complete->Children().size(), 2u);
+	EXPECT_EQ(complete->Children()[0].GetValue<ibString>(ibProtocol::ibForm::ibState::Caption), ibString(ibT("The one")));
+
+	EXPECT_EQ(say(ibProtocol::ibEvent::ibKind::Change, ibT("a"), 1), "Apex");
+	EXPECT_FALSE(offered().has_value()) << "committed, nothing is offered";
+
+	say(ibProtocol::ibEvent::ibKind::AutoComplete, ibT("a"));
+	EXPECT_EQ(say(ibProtocol::ibEvent::ibKind::Change, ibT("ab"), 0), "ab") << "picked for another text: the text is what was typed";
+	say(ibProtocol::ibEvent::ibKind::AutoComplete, ibT("zz"));
+	ASSERT_TRUE(offered().has_value());
+	EXPECT_EQ(offered()->Children().size(), 0u) << "a string is what is typed: the platform offers none of its own";
 }
 
 // A SHEET FILLED IN PLACE IS READ AGAIN — the document stays the one the box was given, so nothing replaced it; its

@@ -88,12 +88,18 @@ class FieldViewInput extends FieldViewProvider {
 				this.send(EventKind.Input);
 			}
 		});
-		this.input.addEventListener('change', () => this.commit());
+		// …said when it is not what the server has: after Enter, after one of the values offered, the field left says nothing again.
+		this.input.addEventListener('change', () => {
+			if (this.input.value !== this.applied)
+				this.commit();
+		});
 		if (!multiline) {
 			this.input.addEventListener('keydown', (/** @type {KeyboardEvent} */ key) => {
 				if (key.key === 'Enter') {
 					key.preventDefault();
 					this.commit();
+					// …and the form's main button is pressed by it: what was typed is said before the command is.
+					/** @type {any} */ (this.control.closest('oes-clientform'))?.pressDefault();
 				}
 			});
 		}
@@ -117,6 +123,7 @@ class FieldViewInput extends FieldViewProvider {
 			this.editor.changeValue(text, 0, text.length);
 		});
 
+		this.editor.onPick = (place) => this.commit(place);
 		this.editor.onButton = async (kind) => {
 			// The button acts on the field as it stands: text typed and not committed is let go.
 			this.applied = this.input.value;
@@ -130,7 +137,8 @@ class FieldViewInput extends FieldViewProvider {
 		};
 	}
 
-	async commit() {
+	/** The text typed, committed — as one of what it may be, by its place, when one was picked. @param {number} [place] */
+	async commit(place) {
 		// A field drawn anew — its view changed under the person's hands — lets what was typed in the old one go: the
 		// change its editor fires as it loses the focus on the way off the page is not the person's (the thin client's
 		// IsBeingDeleted).
@@ -142,7 +150,7 @@ class FieldViewInput extends FieldViewProvider {
 		this.typing = false;
 		this.commits++;
 		try {
-			await this.send(EventKind.Change, { Text: sent });
+			await this.send(EventKind.Change, { Text: sent, ...(place !== undefined ? { Member: place } : {}) });
 		}
 		finally {
 			this.commits--;
@@ -164,6 +172,9 @@ class FieldViewInput extends FieldViewProvider {
 		this.editor.showButtons(node);
 		this.editor.enableButtons(state.ReadOnly !== true);
 		this.editor.setMask(InputMask.parse(state.Mask ?? ''));
+		this.editor.onAutoComplete = this.control.isSubscribed(EventKind.AutoComplete)
+			? (typed) => { this.send(EventKind.AutoComplete, { Text: typed }); } : null;
+		this.editor.showChoices(state);
 
 		this.text = state.Text ?? '';
 		this.editText = state.EditText ?? '';

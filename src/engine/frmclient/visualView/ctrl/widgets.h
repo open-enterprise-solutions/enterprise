@@ -50,9 +50,12 @@ public:
 	virtual wxWindow* GetWindow() const override;
 	// Its command's key — the button pressed, as a click presses it.
 	virtual bool PressShortcut(const wxString& shortcut) override;
+	virtual bool PressDefault() override;
 
 private:
 	void OnButtonPressed(wxCommandEvent& event);
+	// Pressed by a key, as a click presses it. False for one that is not shown or greyed.
+	bool Press();
 
 	ibButton*      m_button = nullptr;
 	ibProtocolNode m_members;   // a copy — the frame changes under a handle into it

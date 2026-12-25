@@ -74,6 +74,14 @@ class ClientForm extends Control {
 		control.send(EventKind.Focus);
 	}
 
+	/** Enter in a one-line field: the form's main button pressed, the first of them that can be. */
+	pressDefault() {
+		[...this.content.querySelectorAll('oes-button')].some((button) => {
+			const one = /** @type {any} */ (button);
+			return one.isDefault === true && one.press();
+		});
+	}
+
 	/** @param {ProtocolNode} node */
 	update(node) {
 		this.setAttribute('orient', node.Orient === horizontal ? 'horizontal' : 'vertical');

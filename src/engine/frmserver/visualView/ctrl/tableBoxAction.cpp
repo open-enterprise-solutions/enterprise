@@ -544,7 +544,7 @@ void ibValueModelTableBox::Command_OutputList()
 				continue;
 			}
 			const ibValueModelTableBoxColumnGroup* group = nullptr;
-			if (!child->ConvertToValue(group) || !group->IsGroupShown())
+			if (!child->ConvertToValue(group) || !group->IsVisible())
 				continue;
 			const bool titled = group->GetGrouping() == ibColumnGroupInCell || group->IsTitleShown();
 			ibSelectedFieldDescription row = ibSelectedFieldDescription::Group(

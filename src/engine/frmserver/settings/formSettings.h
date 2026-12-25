@@ -26,6 +26,7 @@
 #include "frmserver/frmserver.h"
 
 class ibValueForm;
+class ibValueFrame;
 
 // RESTORE — read what this person saved for this form and lay it over the controls that have
 // already loaded, by id, one after another. Called from ibValueForm::InitializeFormModule: after
@@ -63,6 +64,10 @@ enum class ibFormSettingsResult {
 // SAVE — write down how the form stands now: for every control, the properties a person is allowed
 // to touch, and where it sits among its siblings.
 FRMSERVER_API ibFormSettingsResult ibSaveFormSettings(const ibValueForm* form);
+
+// …ONE PROPERTY OF ONE CONTROL, laid into what is saved already — a column's width, the moment the person has dragged it.
+// Nothing else of the form goes with it: what the module has hidden or shown is no choice of theirs.
+FRMSERVER_API ibFormSettingsResult ibSaveFormSettings(const ibValueForm* form, const ibValueFrame* control, const class ibProperty* property);
 
 // RESET — drop the row, so the form comes back the way the engine laid it out. The default is not a
 // saved state of its own, it is the ABSENCE of one; nothing here has to know what the author's form

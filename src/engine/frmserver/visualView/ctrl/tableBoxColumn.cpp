@@ -8,6 +8,7 @@
 #include "core/inputMask.h"            // ibInputMask — what can be typed into it
 #include "backend/appData.h"
 #include "backend/metaData.h"
+#include "frmserver/settings/formSettings.h"   // ibSaveFormSettings — a width the person has dragged
 
 #include <algorithm>   // std::clamp — a width by type, between its floor and its cap
 
@@ -179,6 +180,13 @@ ibString ibValueModelTableBoxColumn::GetControlTitle() const
 	return m_propertyName->GetValueAsString();
 }
 
+bool ibValueModelTableBoxColumn::IsVisible() const
+{
+	// Its own Visible, a binding, the feature options.
+	const bool sourceMissing = m_propertySource->IsEmptyProperty() && m_model_id == ibNOT_FOUND;
+	return m_propertyVisible->GetValueAsBoolean() && !sourceMissing && IsAvailable();
+}
+
 bool ibValueModelTableBoxColumn::IsColumnShown() const
 {
 	// A source-less column is not shown — no binding PATH (m_propertySource) and no explicit model column
@@ -195,10 +203,17 @@ bool ibValueModelTableBoxColumn::IsColumnShown() const
 		const ibValueModelTableBoxColumnGroup* group = dynamic_cast<const ibValueModelTableBoxColumnGroup*>(holder);
 		if (group == nullptr)
 			break;   // the table — the top of the column tree
-		if (!group->IsGroupShown())
+		if (!group->IsVisible())
 			return false;
 	}
 	return true;
+}
+
+void ibValueModelTableBoxColumn::OnResized(int width)
+{
+	SetWidthColumn(width);
+	if (!appData->StudioMode())
+		ibSaveFormSettings(GetOwnerForm(), this, m_propertyWidth);
 }
 
 bool ibValueModelTableBoxColumn::IsReadOnly() const
@@ -268,10 +283,9 @@ void ibValueModelTableBoxColumn::OnUpdate(ibDataNode& state, ibVisualHost* host)
 			state.SetValue(ibProtocol::ibForm::ibTable::FooterPicture, footer);
 	}
 
-	// Its own Visible, a binding, the feature options — the group above says its own (its Visible).
-	const bool sourceMissing = m_propertySource->IsEmptyProperty() && m_model_id == ibNOT_FOUND;
-	state.SetValue(ibProtocol::ibForm::ibState::Visible, m_propertyVisible->GetValueAsBoolean() && !sourceMissing && IsAvailable());
+	state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
 	state.SetValue(ibProtocol::ibForm::ibTable::ReadOnly, IsReadOnly());
+	m_provider->OnUpdate(state);
 	// What can be typed into its cells — the mask in effect, resolved here, as the field's is.
 	const ibInputMask mask = GetMask();
 	if (!mask.IsEmpty())

@@ -182,6 +182,8 @@ class Table extends Control {
 		this.drawing = new Promise((resolve) => { this.drawn = resolve; });
 		/** a row activated with no cell the client may edit: the editor the server opens is opened here */
 		this.awaitEdit = false;
+		/** @type {{editor: TextEditor, column: number} | null} the cell's editor while it is open */
+		this.openEditor = null;
 		/** @type {(() => void) | null} rows read anew while a cell's editor stood open: the read, done as it closes */
 		this.awaitReload = null;
 		/** @type {ProtocolNode | undefined} the table's standard commands, as its State offers them */
@@ -278,6 +280,9 @@ class Table extends Control {
 		const switched = this.viewMode !== undefined && this.viewMode !== mode;
 		this.viewMode = mode;
 		this.columnNodes = node.NodeChildren ?? [];
+		// …what the text typed in the open cell may be: its column's State says it.
+		if (this.openEditor)
+			this.openEditor.editor.showChoices(this.stateOfColumn(this.columnNodes, this.openEditor.column) ?? {});
 		this.drawColumns(node).then(() => {
 			if (this.disposed)
 				return;
@@ -317,6 +322,23 @@ class Table extends Control {
 					this.editIn(cell, column);
 			}
 		});
+	}
+
+	/**
+	 * A column's State, wherever among the groups it stands; null — it is not in the table.
+	 * @param {ProtocolNode[]} nodes
+	 * @param {number} column
+	 * @returns {ProtocolNode | null}
+	 */
+	stateOfColumn(nodes, column) {
+		for (const node of nodes) {
+			if (node.ControlId === column)
+				return this.state(node);
+			const found = this.stateOfColumn(node.NodeChildren ?? [], column);
+			if (found !== null)
+				return found;
+		}
+		return null;
 	}
 
 	/**
@@ -1175,6 +1197,7 @@ class Table extends Control {
 			view: child.View ?? ColumnView.Input,
 			title: state.Representation === pictureOnly ? '' : state.Caption ?? '',
 			typed: state.ReadOnly !== true && child.TexteditMode !== false,
+			autoComplete: (state.Subscribed ?? []).includes(EventKind.AutoComplete),
 			select: child.ButtonSelect !== false,
 			open: child.ButtonOpen === true,
 			clear: child.ButtonClear !== false,
@@ -1996,20 +2019,26 @@ function cellEditor(owner) {
 		if (part.multiline)
 			field.setAttribute('rows', '1');
 		let done = false;
-		const finish = (/** @type {boolean} */ commit) => {
+		// Committed — as one of what the text may be, by its `place`, when one was picked.
+		const finish = (/** @type {boolean} */ commit, /** @type {number | undefined} */ place = undefined) => {
 			if (done)
 				return;
 			done = true;
+			owner.openEditor = null;
 			const typed = field.value ?? begun;
 			cancel();
 			if (commit && typed !== begun)
-				owner.send(EventKind.Change, { Row: row, Column: part.id, Text: typed });
+				owner.send(EventKind.Change, { Row: row, Column: part.id, Text: typed, ...(place !== undefined ? { Member: place } : {}) });
 			const reload = owner.awaitReload;
 			owner.awaitReload = null;
 			reload?.();
 		};
 		owner.awaitEdit = false;
 		owner.send(EventKind.Input, { Row: row, Column: part.id });
+		owner.openEditor = { editor, column: part.id };
+		if (part.autoComplete)
+			editor.onAutoComplete = (typed) => owner.send(EventKind.AutoComplete, { Row: row, Column: part.id, Text: typed });
+		editor.onPick = (place) => finish(true, place);
 		field.classList.add('cell-editor');
 		field.value = begun;
 		editor.showButtons({ ButtonSelect: part.select, ButtonOpen: part.open, ButtonClear: part.clear });

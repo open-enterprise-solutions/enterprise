@@ -2153,10 +2153,35 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   beside it a command its author put on it, and one added by hand is no longer there twice (#918).
 - **`ValueList.ChooseFromMenu()`** shows the items as a popup menu at the cursor and returns the one picked, or `Undefined`: what can be
   done with a value of a read-only table, on its `Selection` (#917).
+- **A title merged wider than the page leaves no blank page before it**, in print and in a PDF alike: a merged block moves a page
+  break to its start only when it fits a page. A narrow margin column before such a title was a first page of its own (#808).
+- **A button of a form has `Checked` and `Default`**, as a command bar's entry: drawn pressed while the form's code says so - a mode
+  it turns on and off - and drawn as the main one. Enter in a one-line field presses the main button, what was typed said first;
+  a bar's default command is not run by it (#810, #784).
 - **A table hears a value handed back to it**: its `ChoiceProcessing(Control, ValueSelected)` runs when a form opened with the table
   as its owner hands a value back — items picked into a document's lines, one by one. The value reached no handler (#759).
-- **A type sent over MCP in a shape that is no type is refused**, and the refusal names the tool that takes one. `form_set` and
-  `metadata_set` took any object for the property *Type* and left the attribute with no type at all, without a word.
+- **`ValueList.ValueType`** says what the list's values are meant to be - a `TypeDescription` of primitives and references, a String until
+  it is set: a table over the list picks values of that type. Set from code, or in the studio on a form's attribute that holds a list,
+  and saved with the form.
+  `Add`, `Insert` and `LoadValues` go on taking any (#852).
+- **A form answers a typed text before it is read as a value** — `TextEditEnd(Control, Text, ChoiceData, StandardProcessing)` on a field
+  and on a table's column: a `ValueList` put into `ChoiceData` sets its one value or lets the person pick, and standard processing
+  off keeps the text from being read (#757).
+- **…and offers values while it is typed** — `AutoComplete(Control, Text, ChoiceData, Wait, StandardProcessing)`: a list under the text,
+  walked by the arrows and picked by Enter, the focus staying in the text. With nothing in `ChoiceData` a reference field offers what
+  it finds by the text. A field without the handler offers nothing, as before (#758).
+- **A cell opened and left as it was changes nothing**: the desktop client committed its text all the same, and the column's
+  `OnChange` ran for a cell nobody had changed.
+- **A column stays as wide as the person has made it**: a width dragged is kept at once, for them, and *Change form → restore the
+  default* drops it with the rest (#824).
+- **Change form offers a control's sizes, colours and stretch again.** They were looked for by names the properties no longer had, so
+  they were neither shown nor kept.
+- **A line and a rectangle over a sheet's cells** — *Spreadsheet → Drawings*, a cell's menu, `Drawings.Add(SpreadsheetDrawingType.Line)`
+  and MCP `sheet_drawing`: the pen is the drawing's `Border`, a line goes down or up (`Rising`), a rectangle has a ground
+  (`BackgroundColour`) or lets the cells show through. On screen, on paper, in a PDF, an XLSX and the browser (#813). Every drawing's
+  line has a width in the inspector.
+- **`New StoragePicture` takes a `BinaryData`** as well as a file: a logo out of a record goes into a template's empty picture with
+  `Area.Drawings.Logo.Picture = New StoragePicture(Data)` before `Put` (#815).
 - **A `UNION` is sorted by whatever its first select takes, as the first select writes it** — `… UNION ALL … ORDER BY
   T.Recorder.Counterparty` — by a field of a reference it takes, and by an expression. Only an output's bare name was known (#836).
 - **`ORDER BY` goes on from a name the selection gave** — `SELECT T.Unit AS U … ORDER BY U.Description` — and **a window function folds,
@@ -2166,15 +2191,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A condition on a field of a reference inside a register's table is asked once**, not in every part of it, and conditions on the same
   field are asked together. Over a dimension of any document `Batch.Date >= &From AND Batch.Date <= &To` passed the 256 tables
   Firebird lets a statement read (#872).
-- **`ValueList.ValueType`** says what the list's values are meant to be - a `TypeDescription` of primitives and references, a String until
-  it is set: a table over the list picks values of that type. Set from code, or in the studio on a form's attribute that holds a list,
-  and saved with the form.
-  `Add`, `Insert` and `LoadValues` go on taking any (#852).
-- **A title merged wider than the page leaves no blank page before it**, in print and in a PDF alike: a merged block moves a page
-  break to its start only when it fits a page. A narrow margin column before such a title was a first page of its own (#808).
-- **A line and a rectangle over a sheet's cells** — *Spreadsheet → Drawings*, a cell's menu, `Drawings.Add(SpreadsheetDrawingType.Line)`
-  and MCP `sheet_drawing`: the pen is the drawing's `Border`, a line goes down or up (`Rising`), a rectangle has a ground
-  (`BackgroundColour`) or lets the cells show through. On screen, on paper, in a PDF, an XLSX and the browser (#813). Every drawing's
-  line has a width in the inspector.
-- **`New StoragePicture` takes a `BinaryData`** as well as a file: a logo out of a record goes into a template's empty picture with
-  `Area.Drawings.Logo.Picture = New StoragePicture(Data)` before `Put` (#815).
+- **A type sent over MCP in a shape that is no type is refused**, and the refusal names the tool that takes one. `form_set` and
+  `metadata_set` took any object for the property *Type* and left the attribute with no type at all, without a word.

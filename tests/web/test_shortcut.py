@@ -119,6 +119,26 @@ class Shortcut(PageTest):
         page.wait_for_function('window.fake.events(3).length === 1')
         self.assertEqual(self.sent(PRESS)[0]['Control'], 710)
 
+    def test_enter_in_a_field_presses_the_main_button_after_what_was_typed(self):
+        apply = button(710, 'Apply', '')
+        apply['State']['Default'] = True
+        page = self.start(form(controls=[button(700, 'Other', ''), apply]))
+        page.locator('oes-field wa-input input').fill('42')
+        page.keyboard.press('Enter')
+        page.wait_for_function('window.fake.events(3).length === 1')
+        kinds = [one['Event'] for one in self.sent()]
+        self.assertEqual(self.sent(PRESS)[0]['Control'], 710)
+        self.assertTrue({INPUT, CHANGE} & set(kinds[:kinds.index(PRESS)]), kinds)
+
+    def test_enter_presses_no_main_button_that_is_disabled(self):
+        apply = button(710, 'Apply', '', enabled=False)
+        apply['State']['Default'] = True
+        page = self.start(form(controls=[apply]))
+        page.locator('oes-field wa-input input').fill('42')
+        page.keyboard.press('Enter')
+        page.wait_for_timeout(100)
+        self.assertEqual(self.sent(PRESS), [])
+
     def test_a_disabled_button_is_not_pressed(self):
         page = self.open(form(controls=[button(710, 'Post', 'Ctrl+Enter', enabled=False)]))
         page.keyboard.press('Control+Enter')

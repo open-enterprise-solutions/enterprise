@@ -1,6 +1,8 @@
 #ifndef __FIELD_H__
 #define __FIELD_H__
 
+#include <optional>
+
 #include "window.h"
 #include "typeControl.h"
 #include "core/description/sourceDescription.h"   // ibSourceDescription — the binding path
@@ -236,10 +238,17 @@ private:
 	// its type (ibValue::Serialize — a date from a calendar) is the same commit. A read-only field takes none of it.
 	bool TextProcessing(const ibString& typed);
 	bool ValueProcessing(const ibDataNode& node);
+
 	void OnTextUpdated();
 	void OnSelectButtonPressed();
 	void OnOpenButtonPressed();
 	void OnClearButtonPressed();
+
+	// …told as it is typed: what it may be, offered.
+	void OnAutoComplete(const ibString& typed);
+
+	// What is offered for the text being typed; none — nothing told, or it is committed.
+	std::optional<ibTextCompletion> m_completion;
 
 	// The format and the mask written on the attribute the field is bound to, and THE MASK IN EFFECT — the field's own,
 	// else the bound attribute's, else the one its type gives (docs/private/input-mask.md); none in multi-line mode.
@@ -285,6 +294,10 @@ private:
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });
 	ibEventControl* m_eventStartChoice = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("StartChoice"), _("Start choice"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
 	ibEventControl* m_eventStartListChoice = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("StartListChoice"), _("Start list choice"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
+	ibEventControl* m_eventTextEditEnd = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("TextEditEnd"), _("Text edit end"),
+		_("When the text typed is committed, before it is read as a value. A value list put into ChoiceData is the answer to it: its one value is set, of several the person picks. Turning standard processing off keeps the text from being read."), std::vector<ibString>{ ibT("Control"), ibT("Text"), ibT("ChoiceData"), ibT("StandardProcessing") });
+	ibEventControl* m_eventAutoComplete = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("AutoComplete"), _("Auto complete"),
+		_("While a text is typed, after a pause: what to offer under it. A value list put into ChoiceData is offered; with none, the values of the field's reference type found by the text. Turning standard processing off offers nothing; Wait is the pause before the next text, in seconds."), std::vector<ibString>{ ibT("Control"), ibT("Text"), ibT("ChoiceData"), ibT("Wait"), ibT("StandardProcessing") });
 	ibEventControl* m_eventClearing = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Clearing"), _("Clearing"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
 	ibEventControl* m_eventOpening = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Opening"), _("Opening"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
 	ibEventControl* m_eventChoiceProcessing = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("ChoiceProcessing"), _("Choice processing"), std::vector<ibString>{ ibT("Control"), ibT("ValueSelected"), ibT("StandardProcessing") });

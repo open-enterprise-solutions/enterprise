@@ -500,7 +500,8 @@ namespace ibProtocol {
 		inline constexpr const char* Args     = "Args";
 		// …the Args a control's event carries:
 		inline constexpr const char* Id       = "Id";         // Command, Action: the command's
-		inline constexpr const char* Member   = "Member";     // Change: a switch's item, by its place among its Choices
+		inline constexpr const char* Member   = "Member";     // Change: a switch's item, by its place among its Choices; one
+		                                                      // offered for a text being typed (Text), by its place there
 		inline constexpr const char* Text     = "Text";       // Change, Search, Find
 		inline constexpr const char* Down     = "Down";       // Find: looked for below the current row (false — above it)
 		inline constexpr const char* MatchCase = "MatchCase"; // Find: the case as written (false — aside)
@@ -545,6 +546,8 @@ namespace ibProtocol {
 			                // the current one — nothing narrowed, the cursor put on it (CurrentRow, CurrentColumn)
 			PageSetup = 19, // a spreadsheet's Page Setup in the print window (PrintParameters — how it goes on paper
 			                // now): the document takes it, printed or not, and keeps it under its print parameters' key
+			AutoComplete = 20, // the text as it stands while it is typed (Text), after a pause — from a field subscribed to it, a
+			                // cell of a column that is: the answer's State says what it may be (AutoComplete)
 		};
 
 		// ⭐ AN EVENT THAT SAYS WHERE THE PERSON IS — the control in focus, the table's cursor, typing begun, a column's place
@@ -1424,6 +1427,11 @@ namespace ibProtocol {
 			inline constexpr const char* Value          = "Value";            // a field's value with its type
 			inline constexpr const char* Mask           = "Mask";             // a field's input mask in effect, resolved
 			                                                                  // (docs/private/input-mask.md); absent: none
+			inline constexpr const char* AutoComplete   = "AutoComplete";     // a field's, a column's: what the text being typed
+			                                                                  // may be — the Text it is said of, the Wait before
+			                                                                  // the next is told (milliseconds; absent: the
+			                                                                  // client's own), a child each, its Caption
+			inline constexpr const char* Wait           = "Wait";
 			inline constexpr const char* EditText       = "EditText";         // …and the text its editor starts from, where
 			                                                                  // Text does not lay into the mask
 			inline constexpr const char* Checked        = "Checked";
@@ -1496,11 +1504,14 @@ namespace ibProtocol {
 		// A button's group of commands — its State's Members: entries as a command bar's group has (ibCommandBar — Id,
 		// Caption, Picture; a group of them Kind Group, its own under it), the one picked pressed back as a bar's is,
 		// event Command {Id}. Shortcut — its command's key, as a menu writes it: pressed anywhere in the form, the button
-		// is pressed.
+		// is pressed. Default — drawn as the main one, and pressed by Enter in a one-line field of the form; Checked — drawn
+		// pressed, the mode it turns on and off is on. As a command bar's entry has them.
 		namespace ibButton {
 
 			inline constexpr const char* Members  = "Members";
 			inline constexpr const char* Shortcut = "Shortcut";
+			inline constexpr const char* Default  = "Default";
+			inline constexpr const char* Checked  = "Checked";
 
 		}
 

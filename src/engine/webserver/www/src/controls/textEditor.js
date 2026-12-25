@@ -40,6 +40,35 @@ export class TextEditor {
 		this.toRedo = [];
 		/** a masked edit not yet said by a change event: the browser says one only of what it typed itself */
 		this.edited = false;
+		/** @type {((typed: string) => void) | null} the text as it is typed, told after a pause — what it may be is answered (showChoices) */
+		this.onAutoComplete = null;
+		/** @type {(place: number) => void} one of what the text may be picked, by its place */
+		this.onPick = () => {};
+		/** the pause, in milliseconds — the server's when it says one */
+		this.wait = 300;
+		/** @type {ReturnType<typeof setTimeout> | undefined} */
+		this.pause = undefined;
+		/** the text told and not answered yet; none — typed on since, or answered */
+		this.asked = '';
+		/** @type {HTMLElement | null} the list under the text, shown for the text as it stands alone */
+		this.list = null;
+		this.field.addEventListener('input', () => {
+			this.hideChoices();   // another text: what was offered was of the one before
+			if (this.onAutoComplete !== null)
+				this.pause = setTimeout(() => {
+					this.asked = this.field.value ?? '';
+					if (this.asked !== '')
+						this.onAutoComplete?.(this.asked);
+				}, this.wait);
+		});
+		// The list's keys first, on the way down: its owner takes Enter and Escape for the edit's.
+		this.field.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
+			if (this.listKey(event)) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, true);
+		this.field.addEventListener('blur', () => this.hideChoices());
 		this.field.addEventListener('beforeinput', (/** @type {InputEvent} */ event) => this.maskInput(event));
 		this.field.addEventListener('change', () => { this.edited = false; });
 		// Enter commits at either owner (a field, a cell): what was typed is said by it, not again when the field is left.
@@ -102,6 +131,89 @@ export class TextEditor {
 		await this.field.updateComplete;
 		this.field.focus();
 		this.field.select?.();
+	}
+
+	/**
+	 * ⭐ WHAT THE TEXT BEING TYPED MAY BE (#758) — said by the State read, listed under it as the thin client's
+	 * (ibTextCompleter): the focus and the keys stay in the text, the arrows walk the list, Enter picks the one marked, Escape
+	 * closes it. Of another text than was told, or answered already, it is let be.
+	 * @param {any} state
+	 */
+	showChoices(state) {
+		const complete = state.AutoComplete;
+		if (this.asked === '' || complete?.Text !== this.asked)
+			return;
+		this.asked = '';
+		this.wait = complete.Wait ?? this.wait;
+		const items = complete.NodeChildren ?? [];
+		if (items.length === 0)
+			return;
+		const list = document.createElement('div');
+		list.className = 'popup-menu quick-choice';
+		list.popover = 'manual';
+		items.forEach((/** @type {any} */ item, /** @type {number} */ place) => {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.tabIndex = -1;
+			button.textContent = item.Caption ?? '';
+			// The text keeps the focus: leaving it would commit it beside the one picked.
+			button.addEventListener('mousedown', (event) => event.preventDefault());
+			button.addEventListener('click', () => this.pick(place));
+			list.append(button);
+		});
+		this.list = list;
+		(this.field.closest('wa-dialog') ?? document.body).append(list);
+		list.showPopover();
+		const under = this.field.getBoundingClientRect();
+		list.style.minWidth = `${under.width}px`;
+		const size = list.getBoundingClientRect();
+		list.style.left = `${Math.max(0, Math.min(under.left, innerWidth - size.width))}px`;
+		list.style.top = `${under.bottom + size.height <= innerHeight ? under.bottom : Math.max(0, under.top - size.height)}px`;
+	}
+
+	hideChoices() {
+		clearTimeout(this.pause);
+		this.asked = '';
+		this.list?.remove();
+		this.list = null;
+	}
+
+	/** @param {number} place */
+	pick(place) {
+		this.hideChoices();
+		this.onPick(place);
+	}
+
+	/**
+	 * A key while the list is down; false — the text's.
+	 * @param {KeyboardEvent} event
+	 */
+	listKey(event) {
+		if (this.list === null || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+			return false;
+		const items = [...this.list.children];
+		const at = items.findIndex((item) => item.classList.contains('selected'));
+		switch (event.key) {
+		case 'ArrowDown':
+		case 'ArrowUp': {
+			const next = Math.max(0, Math.min(items.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)));
+			items.forEach((item, place) => item.classList.toggle('selected', place === next));
+			items[next].scrollIntoView({ block: 'nearest' });
+			return true;
+		}
+		case 'Escape':
+			this.hideChoices();
+			return true;
+		case 'Enter':
+			if (at < 0) {
+				this.hideChoices();
+				return false;   // none marked: Enter commits the text
+			}
+			this.pick(at);
+			return true;
+		default:
+			return false;
+		}
 	}
 
 	/**

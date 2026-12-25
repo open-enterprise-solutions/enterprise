@@ -223,6 +223,7 @@ add_executable(oes_tests
     test_listener.cpp
     test_servedAddress.cpp
     test_oauthServer.cpp
+    test_formSettings.cpp
     test_sessionTokenText.cpp
     test_metaDescription.cpp
     test_backendColumnRawDB.cpp

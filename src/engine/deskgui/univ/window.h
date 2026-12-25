@@ -149,7 +149,7 @@ public:
     virtual bool IsDefault() const;
 
     // return all state flags at once (combination of wxCONTROL_XXX values)
-    int GetStateFlags() const;
+    virtual int GetStateFlags() const;
 
     // set the "highlighted" flag and return true if it changed
     virtual bool WXMakeCurrent(bool doit = true);

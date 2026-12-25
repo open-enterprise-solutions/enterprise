@@ -28,6 +28,12 @@ public:
     // (OnDismiss). W's own for a transient window, declared here for a plain one - so not marked override
     virtual void Dismiss();
 
+    // sized and put under a field (its rectangle on the screen), as wx's wxComboCtrlBase::ShowPopup puts a combo's list:
+    // its left edge on the field's, its right on the field's when it is wider than the room to the right, above the field
+    // when there is no room below. wxPopupWindow::Position is not it: a window overflowing the screen it puts wholly to
+    // the left of the point - a list as wide as its items opened beside a grid's combo at the screen's edge
+    void PositionBelow(const wxRect& field, const wxSize& size);
+
 protected:
     // what the popup's owner is told as it goes
     virtual void OnDismiss() {}

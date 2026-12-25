@@ -26,13 +26,22 @@ ibInputMask ibColumnViewInput::GetMask() const
 bool ibColumnViewInput::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	switch (event) {
-	case ibProtocol::ibEvent::ibKind::Change:
-		// The value with its type when the client has one (Value), else the text it typed.
+	case ibProtocol::ibEvent::ibKind::AutoComplete: OnAutoComplete(args.GetValue<ibString>(ibProtocol::ibEvent::Text)); return true;
+	case ibProtocol::ibEvent::ibKind::Change: {
+		// The value with its type when the client has one (Value); one of what the text may be, picked; else that text. What was
+		// offered was offered till now.
+		const std::optional<ibTextCompletion> offered = std::exchange(m_completion, std::nullopt);
+		const ibValue* const picked = offered && !GetColumn()->IsReadOnly() ? offered->FindPicked(args) : nullptr;
 		if (const auto value = args.FindChild(ibProtocol::ibEvent::Value))
 			ValueProcessing(*value);
+		else if (picked != nullptr) {
+			ibValue selected = *picked;
+			ChoiceProcessing(selected);
+		}
 		else
 			TextProcessing(args.GetValue<ibString>(ibProtocol::ibEvent::Text));
 		return true;
+	}
 	case ibProtocol::ibEvent::ibKind::Toggle: {
 		// The check box a boolean's cell is edited with (Max, 2026-11-24), committed as a Flag's box is toggled: the state
 		// it was ticked to, written as a Boolean.
@@ -53,6 +62,17 @@ bool ibColumnViewInput::OnClientEvent(ibProtocol::ibEvent::ibKind event, const i
 //*******************************************************************
 //*							 Choice     	                        *
 //*******************************************************************
+
+void ibColumnViewInput::OnUpdate(ibDataNode& state) const
+{
+	if (m_completion)
+		m_completion->WriteState(state);
+}
+
+bool ibColumnViewInput::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
+{
+	return event == ibProtocol::ibEvent::ibKind::AutoComplete && GetColumn()->HasHandler(m_eventAutoComplete);
+}
 
 // THE COLUMN'S OWN WORD over what its type says (issue #259): Use and Don't use say it outright, Auto asks the type.
 bool ibColumnViewInput::HasQuickChoice() const
@@ -111,6 +131,15 @@ bool ibColumnViewInput::TextProcessing(const ibString& typed)
 	if (column->IsReadOnly() || !m_propertyTexteditMode->GetValueAsBoolean())
 		return false;
 
+	// ⭐ THE FORM ANSWERS THE TEXT FIRST (TextEditEnd, #757) — a list to pick from, or its own value or refusal with standard
+	// processing off.
+	ibValue choiceData, standardProcessing = true;
+	column->CallAsEvent(m_eventTextEditEnd, column->GetValue(), ibValue(typed), choiceData, standardProcessing);
+	if (ibTypeControlFactory::ListChoice(column, choiceData))
+		return true;
+	if (!standardProcessing.GetBoolean())
+		return false;
+
 	// Through the mask first, as a field reads it.
 	ibString strData, refusal;
 	if (!column->GetMask().Strip(typed, strData, &refusal)) {
@@ -145,6 +174,21 @@ bool ibColumnViewInput::TextProcessing(const ibString& typed)
 
 	column->CallAsEvent(m_eventOnChange, column->GetValue());
 	return true;
+}
+
+// ⭐ THE TEXT AS IT IS TYPED (#758) — nothing is committed: the script says what it may be, or leaves it to the platform, and the
+// State offers it under the text.
+void ibColumnViewInput::OnAutoComplete(const ibString& typed)
+{
+	ibValueModelTableBoxColumn* const column = GetColumn();
+	if (column->IsReadOnly() || !m_propertyTexteditMode->GetValueAsBoolean())
+		return;
+
+	ibValue choiceData, wait = 0, standardProcessing = true;
+	column->CallAsEvent(m_eventAutoComplete, column->GetValue(), ibValue(typed), choiceData, wait, standardProcessing);
+	ibValue current;
+	column->GetControlValue(current);
+	m_completion = ibTypeControlFactory::GetTextCompletion(typed, choiceData, wait, standardProcessing, current, GetChoiceCondition());
 }
 
 // The value the client sent with its type becomes the cell's — made by the application (a reference is its), and only of a
@@ -267,6 +311,8 @@ bool ibColumnViewInput::ReadData(const ibDataNode& node)
 	m_eventOnChange->SetNodeValue(node.GetProperty(m_eventOnChange->GetName()));
 	m_eventStartChoice->SetNodeValue(node.GetProperty(m_eventStartChoice->GetName()));
 	m_eventStartListChoice->SetNodeValue(node.GetProperty(m_eventStartListChoice->GetName()));
+	m_eventTextEditEnd->SetNodeValue(node.GetProperty(m_eventTextEditEnd->GetName()));
+	m_eventAutoComplete->SetNodeValue(node.GetProperty(m_eventAutoComplete->GetName()));
 	m_eventClearing->SetNodeValue(node.GetProperty(m_eventClearing->GetName()));
 	m_eventOpening->SetNodeValue(node.GetProperty(m_eventOpening->GetName()));
 	m_eventChoiceProcessing->SetNodeValue(node.GetProperty(m_eventChoiceProcessing->GetName()));
@@ -294,6 +340,8 @@ bool ibColumnViewInput::WriteData(ibDataNode& node) const
 	node.SetProperty(m_eventOnChange->GetName(), m_eventOnChange->GetNodeValue());
 	node.SetProperty(m_eventStartChoice->GetName(), m_eventStartChoice->GetNodeValue());
 	node.SetProperty(m_eventStartListChoice->GetName(), m_eventStartListChoice->GetNodeValue());
+	node.SetProperty(m_eventTextEditEnd->GetName(), m_eventTextEditEnd->GetNodeValue());
+	node.SetProperty(m_eventAutoComplete->GetName(), m_eventAutoComplete->GetNodeValue());
 	node.SetProperty(m_eventClearing->GetName(), m_eventClearing->GetNodeValue());
 	node.SetProperty(m_eventOpening->GetName(), m_eventOpening->GetNodeValue());
 	node.SetProperty(m_eventChoiceProcessing->GetName(), m_eventChoiceProcessing->GetNodeValue());

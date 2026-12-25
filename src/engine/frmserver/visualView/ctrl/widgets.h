@@ -30,8 +30,9 @@ class ibValueButton : public ibValueWindow, public ibFrontendCommandReceiver {
 	// The caption, the picture and the representation as they come out once the bound command has filled
 	// in what the button leaves unset; disabled when it modifies data on a view-only form.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
-	// …and shown only while its command resolves.
+	// …and shown only while its command resolves; greyed on a form only viewed, when the command modifies data.
 	virtual bool IsVisible() const override;
+	virtual bool IsEnabled() const override;
 
 	// Press — the bound command runs; Command {Id}, one command of its group.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
@@ -81,6 +82,12 @@ private:
 		ibPictureLocation::ibPictureLocation_Auto);
 	ibPropertyTString* m_propertyNote = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryButton, ibT("Note"), _("Note"),
 		_("The line under a tile's title - a price, a count, a state. Shown only when the picture location is Tile. Can be written per language and changed from code while the form is open."), ibT(""));
+	ibPropertyBoolean* m_propertyDefault = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("Default"), _("Default button"),
+		_("Whether the button is the form's main one: drawn standing out, in the accent's colours, and pressed by Enter in a one-line field of the form. Of several, Enter presses the first."), false);
+	// THE PRESSED STATE OF A TOGGLE — a bar item's rule (ibValueCommandBarItem): the form's code sets it when the command
+	// turns a mode on or off; a press runs the command and flips nothing behind the code's back.
+	ibPropertyBoolean* m_propertyChecked = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("Checked"), _("Checked"),
+		_("Whether the button is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the button runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."), false);
 	// A button has NO event — it carries ONLY a bound COMMAND (command-source picker, the command-door twin of a
 	// control's data source). A press RUNS the command through ibFrontendCommandReceiver::ExecuteValueByPath. Internal
 	// name MUST differ from any category name (wxPropertyGrid keys both in one map); lives in the Button category.

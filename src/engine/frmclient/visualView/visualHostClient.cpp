@@ -202,6 +202,16 @@ void ibVisualHostClient::OnCharHook(wxKeyEvent& event)
 	event.Skip();
 }
 
+bool ibVisualHostClient::PressDefault()
+{
+	// Not in the studio's form, as a key (OnCharHook).
+	if (!IsStudioHost())
+		for (const auto& [id, control] : m_controls)
+			if (control->PressDefault())
+				return true;
+	return false;
+}
+
 void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& patch)
 {
 	// A view of no type — a text's — is not one drawn here.

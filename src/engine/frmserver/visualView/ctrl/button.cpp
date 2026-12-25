@@ -48,6 +48,22 @@ bool ibValueButton::IsVisible() const
 	return cmdDesc.IsOk() && GetOwnerForm() != nullptr && ResolveCommand(cmdDesc, caption, picture);
 }
 
+bool ibValueButton::IsEnabled() const
+{
+	if (!ibValueWindow::IsEnabled())
+		return false;
+	// A command button OBEYS the command's "modifies data" flag: a view-only form greys a data-changing command
+	// (controls aren't disabled in view-only, but command projections are — the same rule as the command bar).
+	const ibValueForm* const ownerForm = GetOwnerForm();
+	const ibCommandDescription& cmdDesc = GetCommandDesc();
+	if (ownerForm == nullptr || !ownerForm->IsViewOnly() || !cmdDesc.IsOk())
+		return true;
+	ibString caption;
+	ibPictureDescription picture;
+	bool modifies = false;
+	return !ResolveCommand(cmdDesc, caption, picture, &modifies) || !modifies;
+}
+
 void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
 	ibValueWindow::OnUpdate(state, host);
@@ -59,7 +75,6 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	ibPictureDescription picture = m_propertyPicture->GetValueAsPictureDesc();
 	const ibCommandDescription& cmdDesc = GetCommandDesc();
 	ibValueForm* const ownerForm = GetOwnerForm();
-	bool cmdModifies = false;   // only meaningful when a command is bound (used for the view-only greying below)
 	bool cmdResolved = false;   // the bound command still resolves through the door — a button with no LIVE command hides
 	bool cmdPicAndText = true;  // the bound command's DEFAULT display (a standard action like Close is picture-only)
 	ibString cmdShortcut;       // …and its key: the button has none of its own
@@ -68,7 +83,7 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		// THE one resolve (ResolveCommand on the door): walk + reliable gather fallback -> existence + caption + picture
 		// + modifies + default display + key, decided in ONE place so the button, the command bar and the inspector cell
 		// can't drift.
-		cmdResolved = ResolveCommand(cmdDesc, cmdCaption, cmdPicture, &cmdModifies, nullptr, &cmdPicAndText, &cmdShortcut);
+		cmdResolved = ResolveCommand(cmdDesc, cmdCaption, cmdPicture, nullptr, nullptr, &cmdPicAndText, &cmdShortcut);
 		// The button's OWN Title / Picture win only when actually SET — test the PROPERTY (IsEmptyProperty), not the
 		// resolved value: an unset backend-picture still yields an IsOk() bitmap, which used to mask the command icon.
 		if (m_propertyTitle->IsEmptyProperty())   title = cmdCaption;
@@ -94,11 +109,9 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	if (!cmdShortcut.IsEmpty())
 		state.SetValue(ibProtocol::ibForm::ibButton::Shortcut, cmdShortcut);
 
-	// A command button OBEYS the command's "modifies data" flag: a view-only form greys a data-changing command
-	// (controls aren't disabled in view-only, but command projections are — the same rule as the command bar).
-	// It overwrites the window's own (SetField replaces; SetValue would write the key twice).
-	if (cmdResolved && cmdModifies && ownerForm != nullptr && ownerForm->IsViewOnly())
-		state.SetField(ibProtocol::ibForm::ibState::Enabled, ibDataValue::Bool(false));
+	// …and what the button is among the form's: its main one, a mode shown on.
+	state.SetValue(ibProtocol::ibForm::ibButton::Default, m_propertyDefault->GetValueAsBoolean());
+	state.SetValue(ibProtocol::ibForm::ibButton::Checked, m_propertyChecked->GetValueAsBoolean());
 
 	// A GROUP command opens its sub-commands (groups nest) — the client draws the submenu from these, entries as a command
 	// bar's group has (ibCommandBar), and one picked comes back as a bar's does: Command {Id}.
@@ -144,6 +157,8 @@ bool ibValueButton::ReadData(const ibDataNode& node)
 	m_propertyPicture->SetNodeValue(node.GetProperty(m_propertyPicture->GetName()));
 	m_propertyPictureLocation->SetNodeValue(node.GetProperty(m_propertyPictureLocation->GetName()));
 	m_propertyNote->SetNodeValue(node.GetProperty(m_propertyNote->GetName()));
+	m_propertyDefault->SetNodeValue(node.GetProperty(m_propertyDefault->GetName()));
+	m_propertyChecked->SetNodeValue(node.GetProperty(m_propertyChecked->GetName()));
 	m_propertyCommand->SetNodeValue(node.GetProperty(m_propertyCommand->GetName()));   // the button's ONLY binding (hop path)
 
 	return ibValueWindow::ReadData(node);
@@ -157,6 +172,8 @@ bool ibValueButton::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyPicture->GetName(), m_propertyPicture->GetNodeValue());
 	node.SetProperty(m_propertyPictureLocation->GetName(), m_propertyPictureLocation->GetNodeValue());
 	node.SetProperty(m_propertyNote->GetName(), m_propertyNote->GetNodeValue());
+	node.SetProperty(m_propertyDefault->GetName(), m_propertyDefault->GetNodeValue());
+	node.SetProperty(m_propertyChecked->GetName(), m_propertyChecked->GetNodeValue());
 	node.SetProperty(m_propertyCommand->GetName(), m_propertyCommand->GetNodeValue());   // the button's ONLY binding (hop path)
 
 	return ibValueWindow::WriteData(node);

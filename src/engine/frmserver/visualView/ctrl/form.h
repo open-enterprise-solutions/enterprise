@@ -81,7 +81,7 @@ public:
 	ibColour GetForegroundColour() const { return m_propertyFG->GetValueAsColour(); }
 	ibColour GetBackgroundColour() const { return m_propertyBG->GetValueAsColour(); }
 
-	bool IsFormEnabled() const { return m_propertyEnabled->GetValueAsBoolean(); }
+	virtual bool IsEnabled() const override { return m_propertyEnabled->GetValueAsBoolean(); }
 
 	virtual ibOrientation GetOrient() const override { return m_propertyOrient->GetValueAsEnum(); }
 

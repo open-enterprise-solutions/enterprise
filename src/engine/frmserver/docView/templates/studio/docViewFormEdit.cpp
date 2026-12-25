@@ -24,7 +24,7 @@ namespace {
 // ⭐⭐ EMPTY IS NOT BROKEN — IT IS NEW, and it is built from its kind (the desktop editor's, where it says why).
 bool ReadStoredForm(const ibValueMetaObjectFormBase& creator, ibValueForm& form)
 {
-	if (!creator.GetFormData().IsEmpty())
+	if (!creator.IsEmptyForm())
 		return creator.LoadFormData(&form);
 	form.BuildForm(creator.GetTypeForm());
 	return true;

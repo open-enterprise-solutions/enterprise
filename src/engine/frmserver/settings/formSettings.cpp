@@ -17,6 +17,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>     // what is saved of a control, if anything is
 
 namespace {
 
@@ -25,6 +26,7 @@ namespace {
 // the smallest node that says what a form looks like.
 const ibChar* const s_fieldControl  = ibT("Control");
 const ibChar* const s_fieldPosition = ibT("Position");
+
 
 // ⭐⭐ A GENERATED FORM IS ADDRESSED BY WHAT IT SHOWS. Not every form is declared in the Studio —
 // a catalog with no list form of its own still opens as a list, built on the spot by `BuildForm`,
@@ -79,6 +81,16 @@ bool SettingsKey(const ibValueForm* form, ibSettingsKey& key)
 		FormTypeKey(form->GetTypeForm()), &appData->GetUserInfo());
 
 	return key.IsOk();
+}
+
+// The child kept for this control; none when nothing of it was saved.
+std::optional<ibDataNode> FindSaved(const ibDataNode& root, const ibFormId& id)
+{
+	for (const ibDataNode& child : root.Children()) {
+		if (child.GetValue<ibFormId>(s_fieldControl) == id)
+			return child;
+	}
+	return std::nullopt;
 }
 
 // Everything under this control, itself included.
@@ -142,13 +154,8 @@ void ibApplyFormSettings(ibValueForm* form, const ibDataNode& root)
 			if (property == nullptr)
 				continue;   // the author renamed or dropped it
 
-			// The value where the setting keeps it — its properties, under the list's name (the desktop's too: one
-			// storage); a node read from the wire (the editor's Apply) has it among its fields, under the property's
-			// own name — the row the editor was asked with (AppendControl): JSON has one key set, and a plain value is
-			// read back as a field (ibJsonReader).
-			auto value = stored.FindProperty(name);
-			if (!value)
-				value = stored.FindField(property->GetName());
+			// Under the property's name, in the storage as on the wire (the editor's Apply).
+			const auto value = stored.FindProperty(name);
 			if (!value)
 				continue;
 
@@ -170,6 +177,8 @@ void ibApplyFormSettings(ibValueForm* form, const ibDataNode& root)
 
 		// …and where it sits among its siblings. Clamped rather than refused: the author may have
 		// removed the very controls this one was pushed past.
+		if (!stored.FindField(s_fieldPosition))
+			continue;   // nobody moved it (ibSaveFormSettings, one property)
 		const int position = stored.GetValue<std::int32_t>(s_fieldPosition);
 		ibValueFrame* parent = control->GetParent();
 		if (position != ibNOT_FOUND && parent != nullptr && parent->GetChildCount() > 0) {
@@ -238,6 +247,29 @@ ibFormSettingsResult ibSaveFormSettings(const ibValueForm* form)
 		key.m_objectKey.str(), key.m_settingKey.str(), seen, written, unaddressed, (int)saved);
 
 	return saved ? ibFormSettingsResult::Ok : ibFormSettingsResult::Refused;
+}
+
+ibFormSettingsResult ibSaveFormSettings(const ibValueForm* form, const ibValueFrame* control, const ibProperty* property)
+{
+	ibSettingsStorage* storage = ibApplicationInstance::GetSettingsStorage();
+	if (storage == nullptr)
+		return ibFormSettingsResult::NoStorage;
+
+	ibSettingsKey key;
+	if (control == nullptr || property == nullptr || !control->GetControlId().IsOk() || !SettingsKey(form, key))
+		return ibFormSettingsResult::NoAddress;
+
+	ibDataNode root;
+	storage->Restore(key, root);   // none yet: the first of their arrangement
+
+	const ibFormId controlId = control->GetControlId();
+	const std::optional<ibDataNode> stored = FindSaved(root, controlId);
+	ibDataNode& child = stored ? root.Handle(*stored) : root.AddChild(0, controlId);
+	if (!stored)
+		child.SetValue(s_fieldControl, controlId);
+	child.SetField(property->GetName(), property->GetNodeValue());
+
+	return storage->Save(key, root) ? ibFormSettingsResult::Ok : ibFormSettingsResult::Refused;
 }
 
 ibFormSettingsResult ibResetFormSettings(const ibValueForm* form)

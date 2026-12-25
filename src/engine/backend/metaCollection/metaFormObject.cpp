@@ -108,7 +108,7 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(cons
 		}
 		else {
 			result = ibBackendValueForm::CreateNewForm(request, creator, ownerControl, srcObject);
-			if (creator->GetFormData().IsEmpty())
+			if (creator->IsEmptyForm())
 				result->BuildForm(form_id);
 			else if (!creator->LoadFormData(result.Get()))
 				return nullptr;

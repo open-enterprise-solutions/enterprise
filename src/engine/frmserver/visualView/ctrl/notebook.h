@@ -125,11 +125,11 @@ public:
 	virtual bool ReadData(const ibDataNode& node);
 	virtual bool WriteData(ibDataNode& node) const;
 
-private:
-
 	// On the notebook: its own Visible, and available by the feature options of this base — a page they
 	// switch off is off the notebook the way an invisible one is. Asked by the page and by its notebook.
-	bool IsPageShown() const { return m_propertyVisible->GetValueAsBoolean() && IsAvailable(); }
+	virtual bool IsVisible() const override { return m_propertyVisible->GetValueAsBoolean() && IsAvailable(); }
+
+private:
 
 	ibPropertyCategory* m_categoryPage = ibPropertyObject::CreatePropertyCategory(ibT("Page"), _("Page"));
 	ibPropertyTString* m_propertyTitle = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryPage, ibT("Title"), _("Title"),

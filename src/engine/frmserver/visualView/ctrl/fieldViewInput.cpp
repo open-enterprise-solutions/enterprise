@@ -67,6 +67,9 @@ void ibFieldViewInput::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	if (!mask.IsEmpty())
 		state.SetValue(ibProtocol::ibForm::ibState::Mask, mask.Render());
 
+	if (m_completion)
+		m_completion->WriteState(state);
+
 	// The value as text, through the field's own format or, without one, the bound attribute's. Not in the studio:
 	// there the field shows no value.
 	if (appData->StudioMode())
@@ -153,10 +156,18 @@ bool ibFieldViewInput::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ib
 {
 	switch (event) {
 	case ibProtocol::ibEvent::ibKind::Input:  OnTextUpdated(); return true;
+	case ibProtocol::ibEvent::ibKind::AutoComplete: OnAutoComplete(args.GetValue<ibString>(ibProtocol::ibEvent::Text)); return true;
 	case ibProtocol::ibEvent::ibKind::Change: {
-		// The value with its type when the client has one (Value), else the text it typed.
+		// The value with its type when the client has one (Value); one of what the text may be, picked; else that text. What was
+		// offered was offered till now.
+		const std::optional<ibTextCompletion> offered = std::exchange(m_completion, std::nullopt);
+		const ibValue* const picked = offered && !GetField()->IsReadOnly() ? offered->FindPicked(args) : nullptr;
 		if (const auto value = args.FindChild(ibProtocol::ibEvent::Value))
 			ValueProcessing(*value);
+		else if (picked != nullptr) {
+			ibValue selected = *picked;
+			ChoiceProcessing(selected);
+		}
 		else
 			TextProcessing(args.GetValue<ibString>(ibProtocol::ibEvent::Text));
 		return true;
@@ -170,10 +181,12 @@ bool ibFieldViewInput::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ib
 
 bool ibFieldViewInput::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
 {
+	const ibValueField* const field = GetField();
+	if (event == ibProtocol::ibEvent::ibKind::AutoComplete)
+		return field->HasHandler(m_eventAutoComplete);
 	if (event != ibProtocol::ibEvent::ibKind::Input)
 		return false;
 	// What OnTextUpdated would modify, and only while it is not.
-	const ibValueField* const field = GetField();
 	ibValueForm* const form = field->GetOwnerForm();
 	ibSourceDataObject* const sourceObject = form != nullptr ? form->GetSourceObject() : nullptr;
 	return !field->IsReadOnly() && m_propertyTexteditMode->GetValueAsBoolean()
@@ -187,6 +200,15 @@ bool ibFieldViewInput::TextProcessing(const ibString& typed)
 {
 	ibValueField* const field = GetField();
 	if (field->IsReadOnly() || !m_propertyTexteditMode->GetValueAsBoolean())
+		return false;
+
+	// ⭐ THE FORM ANSWERS THE TEXT FIRST (TextEditEnd, #757) — a list to pick from, or its own value or refusal with standard
+	// processing off.
+	ibValue choiceData, standardProcessing = true;
+	field->CallAsEvent(m_eventTextEditEnd, field->GetValue(), ibValue(typed), choiceData, standardProcessing);
+	if (ibTypeControlFactory::ListChoice(field, choiceData))
+		return true;
+	if (!standardProcessing.GetBoolean())
 		return false;
 
 	// THROUGH THE MASK FIRST — what was typed into its positions, read back (docs/private/input-mask.md). A value typed
@@ -225,6 +247,21 @@ bool ibFieldViewInput::TextProcessing(const ibString& typed)
 
 	field->CallAsEvent(m_eventOnChange, field->GetValue());
 	return true;
+}
+
+// ⭐ THE TEXT AS IT IS TYPED (#758) — nothing is committed: the script says what it may be, or leaves it to the platform, and the
+// State offers it under the text.
+void ibFieldViewInput::OnAutoComplete(const ibString& typed)
+{
+	ibValueField* const field = GetField();
+	if (field->IsReadOnly() || !m_propertyTexteditMode->GetValueAsBoolean())
+		return;
+
+	ibValue choiceData, wait = 0, standardProcessing = true;
+	field->CallAsEvent(m_eventAutoComplete, field->GetValue(), ibValue(typed), choiceData, wait, standardProcessing);
+	ibValue current;
+	field->GetControlValue(current);
+	m_completion = ibTypeControlFactory::GetTextCompletion(typed, choiceData, wait, standardProcessing, current, GetChoiceCondition());
 }
 
 // The value the client sent with its type becomes the field's — made by the application (a reference is its), and only
@@ -375,6 +412,8 @@ bool ibFieldViewInput::ReadData(const ibDataNode& node)
 	m_eventOnChange->SetNodeValue(node.GetProperty(m_eventOnChange->GetName()));
 	m_eventStartChoice->SetNodeValue(node.GetProperty(m_eventStartChoice->GetName()));
 	m_eventStartListChoice->SetNodeValue(node.GetProperty(m_eventStartListChoice->GetName()));
+	m_eventTextEditEnd->SetNodeValue(node.GetProperty(m_eventTextEditEnd->GetName()));
+	m_eventAutoComplete->SetNodeValue(node.GetProperty(m_eventAutoComplete->GetName()));
 	m_eventClearing->SetNodeValue(node.GetProperty(m_eventClearing->GetName()));
 	m_eventOpening->SetNodeValue(node.GetProperty(m_eventOpening->GetName()));
 	m_eventChoiceProcessing->SetNodeValue(node.GetProperty(m_eventChoiceProcessing->GetName()));
@@ -402,6 +441,8 @@ bool ibFieldViewInput::WriteData(ibDataNode& node) const
 	node.SetProperty(m_eventOnChange->GetName(), m_eventOnChange->GetNodeValue());
 	node.SetProperty(m_eventStartChoice->GetName(), m_eventStartChoice->GetNodeValue());
 	node.SetProperty(m_eventStartListChoice->GetName(), m_eventStartListChoice->GetNodeValue());
+	node.SetProperty(m_eventTextEditEnd->GetName(), m_eventTextEditEnd->GetNodeValue());
+	node.SetProperty(m_eventAutoComplete->GetName(), m_eventAutoComplete->GetNodeValue());
 	node.SetProperty(m_eventClearing->GetName(), m_eventClearing->GetNodeValue());
 	node.SetProperty(m_eventOpening->GetName(), m_eventOpening->GetNodeValue());
 	node.SetProperty(m_eventChoiceProcessing->GetName(), m_eventChoiceProcessing->GetNodeValue());

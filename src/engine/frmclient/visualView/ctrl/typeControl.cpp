@@ -16,6 +16,8 @@
 #include "deskgui/univ/ctrl/control.h"         // ibControl — where a quick choice drops down from, beside its title
 #include "deskgui/univ/ctrl/button.h"          // ibButton — the calculator's keys, the OK of a window
 #include "deskgui/univ/ctrl/listBox.h"         // ibListBox — the quick choice's list
+#include "deskgui/univ/ctrl/textCtrl.h"        // ibTextCtrl — the text a list is offered under
+#include "protocol/protocol.h"                 // ibProtocol::ibForm::ibState::AutoComplete
 #include "deskgui/univ/ctrl/staticText.h"      // ibStaticText — the calculator's display
 #include "frmclient/backend/system/value/valueType.h"   // ibValueTypeDescription — the empty value of a settled type
 
@@ -639,6 +641,148 @@ bool ibTypeControlFactory::QuickChoice(ibControlFrame* ownerValue, const ibChoos
 		popup->AppendItem(request.m_captions[idx], request.m_values[idx], static_cast<int>(idx) == request.m_selected);
 	popup->Popup();
 	return true;
+}
+
+//****************************************************************************
+//*                      What a text being typed may be                      *
+//****************************************************************************
+
+// The list under the text — in a window that takes no focus and is not transient: it stands while the text is typed on.
+class ibTextCompleter::ibChoiceList : public ibPopupWindow<wxPopupWindow> {
+
+	class ibList : public ibListBox {
+	public:
+		explicit ibList(wxWindow* parent) : ibListBox(parent, wxID_ANY) {}
+		virtual bool AcceptsFocus() const override { return false; }
+	};
+
+public:
+
+	ibChoiceList(ibTextCtrl* text, std::function<void(int)> pick)
+		: ibPopupWindow<wxPopupWindow>(text, wxBORDER_NONE | wxPU_CONTAINS_CONTROLS), m_text(text), m_pick(std::move(pick)) {
+		m_list = new ibList(this);
+		m_list->SetFont(text->GetFont());
+		m_list->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event) {
+			const int place = m_list->HitTest(event.GetPosition());
+			if (place != wxNOT_FOUND)
+				m_pick(place);
+		});
+	}
+	virtual bool AcceptsFocus() const override { return false; }
+
+	void ShowChoices(const wxArrayString& captions) {
+		m_list->Set(captions);
+		// Eight rows at most, as wide as the field — wider where a caption needs it.
+		int width = m_text->GetSize().x - m_text->GetTitleWidth();
+		for (const wxString& caption : captions)
+			width = wxMax(width, m_list->GetTextExtent(caption).x + FromDIP(24));
+		const int height = m_list->GetLineHeight() * wxMin(static_cast<int>(captions.size()), 8) + 2 * FromDIP(2);
+		wxRect field = m_text->GetScreenRect();
+		field.SetLeft(field.x + m_text->GetTitleWidth());
+		PositionBelow(field, wxSize(width, height));
+		m_list->SetSize(0, 0, width, height);
+		if (!IsShown())
+			Show();
+	}
+
+	// A key while it is shown; false — the text's.
+	bool OnKey(int key) {
+		const int last = static_cast<int>(m_list->GetCount()) - 1;
+		const int at = m_list->GetSelection();
+		switch (key) {
+		case WXK_DOWN: m_list->SetSelection(wxMin(at + 1, last)); return true;
+		case WXK_UP:   m_list->SetSelection(wxMax(at - 1, 0)); return true;
+		case WXK_ESCAPE: Dismiss(); return true;
+		case WXK_RETURN:
+		case WXK_NUMPAD_ENTER:
+			if (at == wxNOT_FOUND) {
+				Dismiss();
+				return false;   // none marked: Enter commits the text
+			}
+			m_pick(at);
+			return true;
+		default: return false;
+		}
+	}
+
+private:
+
+	ibTextCtrl* m_text;
+	std::function<void(int)> m_pick;
+	ibList* m_list = nullptr;
+};
+
+ibTextCompleter::ibTextCompleter(ibTextCtrl* text, std::function<void(const wxString&)> ask, std::function<void(int)> pick)
+	: m_text(text), m_ask(std::move(ask)), m_pick(std::move(pick)), m_timer(this), m_wait(300)
+{
+	Bind(wxEVT_TIMER, &ibTextCompleter::OnTimer, this);
+	text->Bind(wxEVT_TEXT, &ibTextCompleter::OnText, this);
+	text->Bind(wxEVT_CHAR_HOOK, &ibTextCompleter::OnCharHook, this);
+	text->Bind(wxEVT_KILL_FOCUS, &ibTextCompleter::OnKillFocus, this);
+}
+
+ibTextCompleter::~ibTextCompleter()
+{
+	HideChoices();
+}
+
+void ibTextCompleter::Update(const ibProtocolNode& state)
+{
+	const ibProtocolNode complete = state.FindChild(ibProtocol::ibForm::ibState::AutoComplete);
+	if (m_asked.empty() || !m_text || complete.GetString(ibProtocol::ibForm::ibState::Text) != m_asked)
+		return;
+	m_asked.clear();
+	m_wait = static_cast<int>(complete.GetInt(ibProtocol::ibForm::ibState::Wait, m_wait));
+
+	wxArrayString captions;
+	for (const ibProtocolNode& item : complete.Children())
+		captions.Add(item.GetString(ibProtocol::ibForm::ibState::Caption));
+	if (captions.IsEmpty())
+		return;
+	if (!m_list) {
+		// Handed over once the press is done with: what is made of it may take the text away, and this with it.
+		m_list = new ibChoiceList(m_text, [this](int place) {
+			HideChoices();
+			m_text->CallAfter([pick = m_pick, place]() { pick(place); });
+		});
+	}
+	m_list->ShowChoices(captions);
+}
+
+void ibTextCompleter::OnText(wxCommandEvent& event)
+{
+	HideChoices();   // another text: what was offered was of the one before
+	m_timer.StartOnce(m_wait);
+	event.Skip();
+}
+
+void ibTextCompleter::OnTimer(wxTimerEvent& /*event*/)
+{
+	if (!m_text || !m_text->HasFocus())
+		return;
+	m_asked = m_text->GetValue();
+	if (!m_asked.empty())
+		m_ask(m_asked);
+}
+
+void ibTextCompleter::OnCharHook(wxKeyEvent& event)
+{
+	if (!m_list || !m_list->IsShown() || event.HasAnyModifiers() || !m_list->OnKey(event.GetKeyCode()))
+		event.Skip();
+}
+
+void ibTextCompleter::OnKillFocus(wxFocusEvent& event)
+{
+	HideChoices();
+	event.Skip();
+}
+
+void ibTextCompleter::HideChoices()
+{
+	m_timer.Stop();
+	m_asked.clear();
+	if (m_list && m_list->IsShown())
+		m_list->Dismiss();
 }
 
 ibValue ibTypeControlFactory::CreateValue() const

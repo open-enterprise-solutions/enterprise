@@ -79,6 +79,9 @@ public:
 	// host gives it to its editor, whose command it is; the runtime's table tells the server itself (Send).
 	virtual void MovePosition(ibValueFrame* WXUNUSED(control), ibValueFrame* WXUNUSED(parent), unsigned int WXUNUSED(pos)) {}
 
+	// Enter in a one-line field: the form's main button is pressed (ibValueFrame::PressDefault). False: it has none to press.
+	bool PressDefault();
+
 protected:
 
 	// ⭐ A NODE READ BY ITS CONTROL — the one place a control reads what its node says: as it is built (Generate), and

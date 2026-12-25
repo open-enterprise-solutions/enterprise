@@ -137,6 +137,8 @@ public:
 	// A key pressed in the form, written as a Shortcut is ("Ctrl+N", ibVisualHostClient::OnCharHook): the command whose
 	// Shortcut it is, pressed here - its bar's, a button's. False: none.
 	virtual bool PressShortcut(const wxString& shortcut);
+	// Enter in a one-line field of the form (ibVisualHostClient::PressDefault): the form's main button, pressed. False: not it.
+	virtual bool PressDefault() { return false; }
 
 	// What it is in the layout — a window or a sizer.
 	virtual wxWindow* GetWindow() const { return nullptr; }

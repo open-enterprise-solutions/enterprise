@@ -841,6 +841,14 @@ void ibValueModelTableBox::OnRowAdded(const ibDataViewItem& item)
 			ibValue(m_tableModel->GetRowAt(item)));
 }
 
+// ⭐ A VALUE HANDED TO THE TABLE (#759) — items picked in a form the table opened, one by one. The table has nothing of its
+// own to do with it (which column takes it, whether it adds a row or finds one, is the form's), so there is no standard
+// processing to turn off: the handler is all of it.
+void ibValueModelTableBox::ChoiceProcessing(ibValue& selected)
+{
+	CallAsEvent(m_eventChoiceProcessing, GetValue(), selected);
+}
+
 void ibValueModelTableBox::OnRowDeleted(const ibDataViewItem& item)
 {
 	if (!item.IsOk())
@@ -1886,6 +1894,7 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 		OnRowActivated(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Row));
 		return true;
 	case ibProtocol::ibEvent::ibKind::Input:
+	case ibProtocol::ibEvent::ibKind::AutoComplete:
 	case ibProtocol::ibEvent::ibKind::Change:
 	case ibProtocol::ibEvent::ibKind::Toggle:
 	case ibProtocol::ibEvent::ibKind::Select:
@@ -1969,6 +1978,7 @@ bool ibValueModelTableBox::OnCellEvent(ibProtocol::ibEvent::ibKind event, const 
 		column->OnClientEvent(event, args);
 		column->OnEditingDone();
 		return true;
+	case ibProtocol::ibEvent::ibKind::AutoComplete:
 	case ibProtocol::ibEvent::ibKind::Select:
 	case ibProtocol::ibEvent::ibKind::Open:
 	case ibProtocol::ibEvent::ibKind::Clear:
@@ -2079,10 +2089,8 @@ void ibValueModelTableBox::OnColumnResized(const ibFormId& columnId, int width)
 	// columns it has room for. Storing the stretched width instead made the request grow every time: a
 	// column asking 80 and shown 126 came back as asking 126, so reopening the form (or narrowing it a
 	// little) went straight to a scrollbar. The client sends the request; this only records it.
-	if (ibValueModelTableBoxColumn* column = FindColumn(columnId)) {
-		if (width > 0)
-			column->SetWidthColumn(width);
-	}
+	if (ibValueModelTableBoxColumn* column = FindColumn(columnId); column != nullptr && width > 0)
+		column->OnResized(width);
 }
 
 void ibValueModelTableBox::OnViewModeChanged(ibDataViewViewMode viewMode)
@@ -2109,14 +2117,6 @@ void ibValueModelTableBox::OnViewModeChanged(ibDataViewViewMode viewMode)
 	}
 	// The client left its folder by itself, so it is not told (Parent).
 	m_clientParent = 0;
-}
-
-// ⭐ A VALUE HANDED TO THE TABLE (#759) — items picked in a form the table opened, one by one. The table has nothing of its
-// own to do with it (which column takes it, whether it adds a row or finds one, is the form's), so there is no standard
-// processing to turn off: the handler is all of it.
-void ibValueModelTableBox::ChoiceProcessing(ibValue& selected)
-{
-	CallAsEvent(m_eventChoiceProcessing, GetValue(), selected);
 }
 
 ibDataViewViewMode ibValueModelTableBox::GetViewMode() const

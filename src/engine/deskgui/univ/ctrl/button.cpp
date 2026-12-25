@@ -487,6 +487,12 @@ wxBitmap ibButton::BitmapForCurrentState() const
     return normal.IsOk() && which == wxAnyButtonBase::State_Disabled ? normal.ConvertToDisabled() : normal;
 }
 
+int ibButton::GetStateFlags() const
+{
+    const int flags = ibAnyButton::GetStateFlags();
+    return m_isChecked ? flags | wxCONTROL_PRESSED : flags;
+}
+
 ibWindow *ibButton::SetDefault()
 {
     // SEAM vs univ: no native default-button bookkeeping — the flag is ours

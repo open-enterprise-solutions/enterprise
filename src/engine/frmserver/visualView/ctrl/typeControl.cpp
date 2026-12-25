@@ -13,6 +13,8 @@
 #include "core/serialize/dataBuilder.h"                                // the request and its answer
 #include "protocol/protocol.h"                                            // ibProtocol::ibRequest::ibKind::SimpleChoice
 #include "backend/session/session.h"
+#include "backend/system/value/valueList.h"          // ibValueValueList — the choices a handler answers with
+#include "frmserver/frmserver_exception.h"           // ibFrmServerException — an answer that is none
 #include "backend/system/value/valueType.h"          // ibValueTypeDescription / g_valueTypeDescriptionCLSID
 #include "backend/choiceLinkResolver.h"               // what narrows this choice — type and conditions
 #include "backend/tabularDataObject.h"                // a table's rows — a column emptied in each under a changed header
@@ -223,6 +225,94 @@ bool ibTypeControlFactory::SimpleChoice(ibControlFrame* ownerValue, const ibValu
 	return true;   // the type has its own window — shown, whatever the person did with it
 }
 
+void ibTypeControlFactory::DoQuickChoice(ibControlFrame* ownerValue, const std::vector<ibValue>& values, const std::vector<ibChoiceItem>& items)
+{
+	std::int32_t chosen = 0;
+	if (!ibRequestQuickChoice(items, chosen))
+		return;
+	ibValue picked = values[static_cast<size_t>(chosen)];
+	ownerValue->ChoiceProcessing(picked);
+}
+
+namespace {
+
+// What a handler put into ChoiceData: the values of its list, each with the text it is shown by. None — nothing put, or an
+// empty list; anything but a list is refused.
+void ReadChoiceData(const ibValue& choiceData, std::vector<ibValue>& values, std::vector<ibChoiceItem>& items)
+{
+	if (choiceData.GetType() == ibValueTypes::TYPE_EMPTY)
+		return;
+	ibValueValueList* list = nullptr;
+	if (!choiceData.ConvertToValue(list))
+		ibFrmServerException::Error(_("ChoiceData takes a value list: the values to pick from"));
+	for (long line = 0; line < list->GetRowCount(); ++line) {
+		const ibValue value = list->Storage().GetCell(line, ibValueValueList::eValue);
+		const ibString text = list->Storage().GetCell(line, ibValueValueList::ePresentation).GetString();
+		items.push_back(ibChoiceItem{ static_cast<std::int32_t>(values.size()), text.IsEmpty() ? value.GetString() : text, ibPictureDescription(),
+			list->Storage().GetCell(line, ibValueValueList::eCheck).GetBoolean() });
+		values.push_back(value);
+	}
+}
+
+} // namespace
+
+bool ibTypeControlFactory::ListChoice(ibControlFrame* ownerValue, const ibValue& choiceData)
+{
+	std::vector<ibValue> values;
+	std::vector<ibChoiceItem> items;
+	ReadChoiceData(choiceData, values, items);
+	if (ownerValue == nullptr || values.empty())
+		return false;
+
+	if (values.size() == 1)
+		ownerValue->ChoiceProcessing(values.front());   // the answer itself: nothing to pick among
+	else
+		DoQuickChoice(ownerValue, values, items);
+	return true;
+}
+
+ibTextCompletion ibTypeControlFactory::GetTextCompletion(const ibString& typed, const ibValue& choiceData, const ibValue& wait,
+	const ibValue& standardProcessing, const ibValue& current, const ibChoiceCondition& condition)
+{
+	ibTextCompletion completion;
+	completion.m_text = typed;
+	completion.m_wait = std::max(0.0, wait.GetNumber().ToDouble());
+
+	std::vector<ibChoiceItem> items;
+	ReadChoiceData(choiceData, completion.m_values, items);
+	for (const ibChoiceItem& item : items)
+		completion.m_captions.push_back(item.caption);
+
+	// The platform's own: a reference found as a committed text finds it. A number, a date, a string is what is typed.
+	constexpr size_t kOffered = 10;
+	if (completion.m_values.empty() && standardProcessing.GetBoolean() && !typed.IsEmpty() && ::IsReference(current.GetClassType())
+		&& current.FindValue(typed, condition, completion.m_values)) {
+		if (completion.m_values.size() > kOffered)
+			completion.m_values.resize(kOffered);
+		for (const ibValue& value : completion.m_values)
+			completion.m_captions.push_back(value.GetString());
+	}
+	return completion;
+}
+
+void ibTextCompletion::WriteState(ibDataNode& state) const
+{
+	ibDataNode& complete = state.Child(ibProtocol::ibForm::ibState::AutoComplete);
+	complete.SetValue(ibProtocol::ibForm::ibState::Text, m_text);
+	if (m_wait > 0)
+		complete.SetValue(ibProtocol::ibForm::ibState::Wait, static_cast<std::int32_t>(m_wait * 1000));
+	for (const ibString& caption : m_captions)
+		complete.AddChild(0, 0).SetValue(ibProtocol::ibForm::ibState::Caption, caption);
+}
+
+const ibValue* ibTextCompletion::FindPicked(const ibDataNode& args) const
+{
+	if (!args.Has(ibProtocol::ibEvent::Member) || args.GetValue<ibString>(ibProtocol::ibEvent::Text) != m_text)
+		return nullptr;
+	const std::int32_t place = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Member);
+	return place >= 0 && static_cast<size_t>(place) < m_values.size() ? &m_values[static_cast<size_t>(place)] : nullptr;
+}
+
 bool ibTypeControlFactory::QuickChoice(ibControlFrame* ownerValue, const ibValue& current, const ibChoiceCondition& condition,
 	const ibMetaData* metaData)
 {
@@ -242,9 +332,7 @@ bool ibTypeControlFactory::QuickChoice(ibControlFrame* ownerValue, const ibValue
 	for (size_t idx = 0; idx < values.size(); idx++)
 		items.push_back(ibChoiceItem{ static_cast<std::int32_t>(idx), values[idx].GetString(), ibPictureDescription(), values[idx] == current });
 
-	std::int32_t chosen = 0;
-	if (ibRequestQuickChoice(items, chosen))
-		ownerValue->ChoiceProcessing(values[static_cast<size_t>(chosen)]);
+	DoQuickChoice(ownerValue, values, items);
 	return true;   // the type has a quick choice — offered, whatever the person did with it
 }
 

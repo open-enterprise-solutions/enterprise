@@ -8,7 +8,7 @@
 	const packet = import('/pub/src/protocol/packet.js');
 
 	// The events (ibEvent::ibKind) and the questions (ibRequest::ibKind) this server knows of.
-	const Event = { Command: 2, Press: 3, Open: 7, Page: 10, Search: 17 };
+	const Event = { Command: 2, Press: 3, Open: 7, Page: 10, Search: 17, AutoComplete: 20 };
 	// The frame's own commands (ibFrame::ibCommand), done whatever the active tab takes: Quit and Close All.
 	const exitCommand = 6;
 	const closeAllCommand = 13;
@@ -333,6 +333,14 @@
 				const notebook = controlOf(this.tab()?.controls ?? [], params.Control);
 				if (notebook !== undefined)
 					notebook.State = { ...notebook.State, ActivePage: params.Args?.Page };
+			}
+			// What a text being typed may be: a scenario's `completes`, the captions by the text - said in the State of the field or
+			// of the cell's column.
+			else if (params.Event === Event.AutoComplete) {
+				const node = params.Args.Column !== undefined ? table.columns.find((one) => one.ControlId === params.Args.Column)
+					: controlOf(this.tab()?.controls ?? [], params.Control);
+				node.State = { ...node.State, AutoComplete: { Text: params.Args.Text,
+					NodeChildren: (scenario.completes?.[params.Args.Text] ?? []).map((caption) => ({ Caption: caption })) } };
 			}
 			// What is looked for is held, and the bar offers now what the scenario says it does (`onSearch`: an entry's change,
 			// by its Id), as a server whose list moved off its row would.

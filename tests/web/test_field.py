@@ -129,9 +129,10 @@ class Field(PageTest):
         self.start({'tabs': [field_tab({**field(INPUT, 81, Text='Acme', ReadOnly=True), **buttons},
                                        {**field(INPUT, 82, Text='Acme'), **buttons, 'TexteditMode': False})]})
         disabled = '(all) => all.map((one) => one.disabled)'
-        self.at(81, '.side-button').first.wait_for()
-        self.assertEqual(self.at(81, '.side-button').evaluate_all(disabled), [True, False, True])
-        self.assertEqual(self.at(82, '.side-button').evaluate_all(disabled), [False, False, False],
+        shown = '.side-button:not([hidden])'
+        self.at(81, shown).first.wait_for()
+        self.assertEqual(self.at(81, shown).evaluate_all(disabled), [True, False, True])
+        self.assertEqual(self.at(82, shown).evaluate_all(disabled), [False, False, False],
                          'its text not typed, its value still picked')
 
     def test_a_label_no_wider_than_its_author_let_it_is_cut(self):

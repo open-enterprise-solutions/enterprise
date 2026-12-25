@@ -15,6 +15,7 @@ class ibCheckBox;
 class ibTextCtrl;
 class ibViewCommandBar;
 class ibViewTableColumnObject;
+class ibViewCellRendererInput;
 class ibTableViewCtrl;
 class ibDataViewColumnGroup;
 class ibDataViewEvent;
@@ -47,6 +48,8 @@ public:
 
 	// …and a cell named outright, the row and the column, no editor open in it: a flag's box toggled.
 	void SendCell(ibProtocol::ibEvent::ibKind event, long long row, long long column, const ibProtocolNode& args);
+	// What is done in the cell edited, to the server — the cell named with it.
+	void SendCell(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args);
 
 private:
 
@@ -67,8 +70,6 @@ private:
 	// The desktop's EditCurrentRow: the row's editable cell opened at once — the current column's, else the first that
 	// may be edited; false when none may.
 	bool EditCurrentRow(const ibDataViewItem& item);
-	// What is done in the cell edited, to the server — the cell named with it.
-	void SendCell(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args);
 	// The desktop's CallAsAction: a command of the table's (its command bar's, its context menu's), to the server — and
 	// one that edits (eStartEditingFlag) opens the current row's editor here first (EditCurrentRow).
 	void CallAsAction(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args);
@@ -141,6 +142,7 @@ public:
 private:
 
 	ibViewTableColumnObject* m_column = nullptr;   // the table's
+	ibViewCellRendererInput* m_input = nullptr;   // …its renderer, an Input's; none of another view
 
 	long long m_sort = 0;          // 1 ascending, -1 descending, 0 none
 	bool      m_readOnly = false;  // the server's: the column may not be written
@@ -188,19 +190,23 @@ private:
 class ibViewCellRendererInput : public ibViewCellRenderer {
 public:
 
-	explicit ibViewCellRendererInput(const ibValueModelTableBoxColumn& column)
-		: ibViewCellRenderer(column, wxDATAVIEW_CELL_EDITABLE) {}
+	explicit ibViewCellRendererInput(const ibValueModelTableBoxColumn& column);
+	virtual ~ibViewCellRendererInput();
 
 	virtual bool HasEditorCtrl() const override { return true; }
 	// The desktop's CreateEditorCtrl: the field's editor in the cell, as its column says, the table's look on it.
 	virtual wxWindow* CreateEditorCtrl(wxWindow* parent, wxRect labelRect, const ibVariant& value) override;
-	// The text in the editor it made — or the truth, a boolean's.
+	// The text in the editor it made — or the truth, a boolean's; false — left as it was opened: nothing to commit.
 	virtual bool GetValueFromEditorCtrl(wxWindow* editor, ibVariant& value) override;
+
+	void Update(const ibProtocolNode& state);   // the column's State read, for the editor that is open
 
 private:
 
 	ibTextCtrl* m_textEditor = nullptr;    // the editor it made, while the cell is edited
 	ibCheckBox* m_checkEditor = nullptr;   // …a boolean's
+	bool        m_checked = false;         // …as it opened
+	std::unique_ptr<class ibTextCompleter> m_completer;   // what the text being typed may be
 };
 
 // ⭐ FLAG — the value's truth as a check box where the text would start. A click on the box, or Space on the cell, is a

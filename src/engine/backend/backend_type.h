@@ -34,7 +34,7 @@ public:
 	void SetDefaultMetaType(const ibValueTypes& valType = ibValueTypes::TYPE_EMPTY) { GetTypeDesc().SetDefaultMetaType(valType); }
 
 	void SetDefaultMetaType(const ibClassId& clsid) { GetTypeDesc().SetDefaultMetaType(clsid); }
-	void SetDefaultMetaType(const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(clsid); }
+	void SetDefaultMetaType(const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(clsid, descr); }
 
 	void SetDefaultMetaType(const std::vector<ibClassId>& array) { GetTypeDesc().SetDefaultMetaType(array); }
 	void SetDefaultMetaType(const std::vector<ibClassId>& array, const ibTypeDescription::ibTypeData& descr) { GetTypeDesc().SetDefaultMetaType(array, descr); }

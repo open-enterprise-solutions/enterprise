@@ -382,6 +382,9 @@ printed or not.
 
 - A control's `State` may carry `Subscribed`: the events the server is subscribed to on it, by number — something
   there runs on them. A state event listed goes at once.
+- `AutoComplete` (20) goes only where `Subscribed` lists it: the text as it stands while it is typed (`Text`), after a pause. The
+  `State` answers with `AutoComplete` — the `Text` it is said of, `Wait`, and a child for each value offered, its `Caption`; one
+  picked is a `Change` with its place there (`Member`).
 - Any other state event is held by the client: the latest per control and event (`Move` and `Resize` per column), in
   the order last done.
 - A table is always subscribed to `Row`. It subscribes to `Input` on a cell when an `OnActivateRow` handler is hung on

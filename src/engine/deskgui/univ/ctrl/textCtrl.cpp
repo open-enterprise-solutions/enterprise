@@ -2036,22 +2036,9 @@ public:
         const wxRect rectDisplay = wxDisplay(m_field).GetClientArea();
         const wxSize size = popup->GetAdjustedSize(sizeField.x, wxDefaultCoord, rectDisplay.height / 2);
 
-        SetSize(size);
+        PositionBelow(m_field->GetScreenRect(), size);
         popup->GetControl()->SetSize(0, 0, size.x, size.y);
         popup->OnPopup();
-
-        // SEAM vs wxPopupWindow::Position: placed as wx's wxComboCtrlBase::ShowPopup places it - its left edge on the
-        // field's, its right on the field's when wider than the room to the right (Position put a window overflowing
-        // the screen wholly to the left of the point: a list as wide as its items opened beside a grid's combo at the
-        // screen's edge), above the field when there is no room below
-        const wxRect rectField = m_field->GetScreenRect();
-        int x = rectField.x;
-        if ( x + size.x > rectDisplay.GetRight() + 1 )
-            x = wxMax(rectField.GetRight() + 1 - size.x, rectDisplay.x);
-        int y = rectField.GetBottom() + 1;
-        if ( y + size.y > rectDisplay.GetBottom() + 1 && rectField.y - size.y >= rectDisplay.y )
-            y = rectField.y - size.y;
-        Move(x, y, wxSIZE_NO_ADJUSTMENTS);
 
         m_button = button;
         if ( m_button != nullptr )

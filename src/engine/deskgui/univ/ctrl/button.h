@@ -127,6 +127,11 @@ public:
     void SetHyperlink(bool isHyperlink = true);
     bool IsHyperlink() const { return m_isHyperlink; }
 
+    // A button that shows a mode is on is drawn pressed and stays so - a press of it clicks it as any other.
+    void SetChecked(bool checked = true) { if ( checked != m_isChecked ) { m_isChecked = checked; Refresh(); } }
+    bool IsChecked() const { return m_isChecked; }
+    virtual int GetStateFlags() const override;
+
     // a primary-action button is drawn as the default one (palette accent)
     void SetPrimary(bool primary = true) { m_isDefault = primary; Refresh(); }
 
@@ -165,6 +170,7 @@ private:
 
     wxString       m_note;
     bool           m_isHyperlink = false;
+    bool           m_isChecked = false;
 
     wxDECLARE_DYNAMIC_CLASS(ibButton);
     wxDECLARE_EVENT_TABLE();

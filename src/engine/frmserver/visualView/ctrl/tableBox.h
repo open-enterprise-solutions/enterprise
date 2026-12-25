@@ -291,7 +291,6 @@ public:
 	// OnActivateRow, which a cell's Input moving the cursor fires; Open while it handles Selection, which may keep the
 	// platform's editor shut. A cell's editor opens only when the table takes it (Edit in the frame that answers).
 	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
-
 	// A value handed back by a form opened with the table as its owner (ibValueForm::ChoiceDocForm) — raised as the
 	// table's ChoiceProcessing (#759). A cell's choice is its column's.
 	virtual void ChoiceProcessing(ibValue& selected) override;
@@ -653,7 +652,7 @@ public:
 	bool IsTitleShown() const { return m_propertyShowTitle->GetValueAsBoolean(); }
 
 	// Shown — its own Visible and the feature options; what it holds goes with it.
-	bool IsGroupShown() const;
+	virtual bool IsVisible() const override;
 
 	//support icons
 	static ibPicture GetIconGroup();
@@ -666,7 +665,7 @@ public:
 	//get title
 	virtual ibString GetControlTitle() const;
 
-	// Caption (its title, else its name) and Visible (IsGroupShown). Its kind, alignment and whether
+	// Caption (its title, else its name) and Visible (IsVisible). Its kind, alignment and whether
 	// the title is shown are the schema's: the client reads them off the properties as saved.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
@@ -733,6 +732,9 @@ public:
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) { return false; }
 	// Read-only by the view's own word (a Label), over the binding's.
 	virtual bool IsReadOnly() const { return false; }
+	// Its part of the column's State — an Input's: what a text being typed may be.
+	virtual void OnUpdate(ibDataNode& state) const {}
+	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const { return false; }
 
 	// How the cells are shown and typed — an Input's own format and mask over the ones its column has: a view with none of
 	// its own has no format (the model column's shows) and the mask written on its model column, else its type's.
@@ -830,9 +832,13 @@ public:
 	// feature options, and every group above it shown. A column that is not shown has no cells
 	// in a fetch.
 	bool IsColumnShown() const;
+	// …its own part of that alone: the group above says its own.
+	virtual bool IsVisible() const override;
 
 	void SetWidthColumn(int width) const { m_propertyWidth->SetValue(width); }
 	int GetWidthColumn() const { return m_propertyWidth->GetValueAsUInteger(); }
+	// …dragged by the person: theirs, kept for the next time they open the form.
+	void OnResized(int width);
 
 	///////////////////////////////////////////////////////////////////////
 
@@ -932,6 +938,7 @@ public:
 	// WHAT THE PERSON DID IN A CELL of this column — on the table's current row, which the client made current first.
 	// The table receives the events (a column gets none of its own) and hands a cell's here: its view's.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
+	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
 
 	virtual bool CanDeleteControl() const;
 
@@ -1052,6 +1059,9 @@ public:
 	// Clear — the editor's three buttons.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 
+	virtual void OnUpdate(ibDataNode& state) const override;
+	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
+
 	// Its own format and mask; no mask in multi-line mode.
 	virtual const ibTranslateString& GetFormat() const override { return m_propertyFormat->GetValueAsFormatString(); }
 	virtual class ibInputMask GetMask() const override;
@@ -1082,10 +1092,15 @@ private:
 	// parsed by the value's type; a value with its type (ibValue::Serialize) is the same commit. A read-only column takes
 	// none of it.
 	bool TextProcessing(const ibString& typed);
+	// …told as it is typed: what it may be, offered.
+	void OnAutoComplete(const ibString& typed);
 	bool ValueProcessing(const ibDataNode& node);
 	void OnSelectButtonPressed();
 	void OnOpenButtonPressed();
 	void OnClearButtonPressed();
+
+	// What is offered for the text being typed; none — nothing told, or it is committed.
+	std::optional<ibTextCompletion> m_completion;
 
 	ibPropertyCategory* m_categoryInput = ibPropertyObject::CreatePropertyCategory(ibT("Input"), ibGETTEXT_IN_CONTEXT("field view", "Input"));
 	ibPropertyBoolean* m_propertyPasswordMode = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryInput, ibT("PasswordMode"), _("Password mode"), _("Whether the cell editor hides what is typed behind placeholder characters, for secrets such as passwords. Off by default."), false);
@@ -1126,6 +1141,10 @@ private:
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });
 	ibEventControl* m_eventStartChoice = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("StartChoice"), _("Start choice"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
 	ibEventControl* m_eventStartListChoice = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("StartListChoice"), _("Start list choice"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
+	ibEventControl* m_eventTextEditEnd = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("TextEditEnd"), _("Text edit end"),
+		_("When the text typed is committed, before it is read as a value. A value list put into ChoiceData is the answer to it: its one value is set, of several the person picks. Turning standard processing off keeps the text from being read."), std::vector<ibString>{ ibT("Control"), ibT("Text"), ibT("ChoiceData"), ibT("StandardProcessing") });
+	ibEventControl* m_eventAutoComplete = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("AutoComplete"), _("Auto complete"),
+		_("While a text is typed, after a pause: what to offer under it. A value list put into ChoiceData is offered; with none, the values of the field's reference type found by the text. Turning standard processing off offers nothing; Wait is the pause before the next text, in seconds."), std::vector<ibString>{ ibT("Control"), ibT("Text"), ibT("ChoiceData"), ibT("Wait"), ibT("StandardProcessing") });
 	ibEventControl* m_eventClearing = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Clearing"), _("Clearing"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
 	ibEventControl* m_eventOpening = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Opening"), _("Opening"), std::vector<ibString>{ ibT("Control"), ibT("StandardProcessing") });
 	ibEventControl* m_eventChoiceProcessing = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("ChoiceProcessing"), _("Choice processing"), std::vector<ibString>{ ibT("Control"), ibT("ValueSelected"), ibT("StandardProcessing") });

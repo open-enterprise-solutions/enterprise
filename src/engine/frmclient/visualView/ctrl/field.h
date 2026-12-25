@@ -52,6 +52,9 @@ protected:
 	// What the person did, to the server — the field's event: its id is the field's.
 	void Send(ibProtocol::ibEvent::ibKind event) const;
 	void Send(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) const;
+	// Enter in it: the form's main button is pressed (ibVisualHostClient::PressDefault). False: it has none.
+	bool PressDefault() const;
+	bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const;
 
 private:
 
@@ -88,7 +91,8 @@ private:
 class ibFieldViewInput : public ibFieldViewProvider {
 public:
 
-	explicit ibFieldViewInput(ibValueField& field) : ibFieldViewProvider(field) {}
+	explicit ibFieldViewInput(ibValueField& field);
+	virtual ~ibFieldViewInput();
 
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
@@ -99,7 +103,8 @@ public:
 
 private:
 
-	void Commit();
+	// The text typed, committed — as one of what it may be, by its place, when one was picked.
+	void Commit(int place = wxNOT_FOUND);
 	// The text the field shows while nobody types into it: the server's — and under a mask, where the person stands in
 	// the field, the text the mask is typed over, laid into it; elsewhere an empty text is the mask's skeleton.
 	void ShowText(bool focused);
@@ -110,6 +115,7 @@ private:
 	void OnKillFocus(wxFocusEvent& event);
 
 	ibTextCtrl* m_textCtrl = nullptr;
+	std::unique_ptr<class ibTextCompleter> m_completer;   // what the text being typed may be
 	bool        m_editing = false;   // typed into, not committed yet
 	wxString    m_text;              // the server's Text — what the field shows at rest
 	wxString    m_editText;          // …and its EditText: the text the mask is typed over, where Text is not

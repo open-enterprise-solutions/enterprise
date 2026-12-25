@@ -4,6 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "field.h"
+#include "frmclient/visualView/visualHostClient.h"   // ibVisualHostClient::PressDefault
 
 #include "deskgui/univ/ctrl/control.h"
 #include "deskgui/typeconv.h"    // typeConv::ColourToWxColour
@@ -55,6 +56,16 @@ std::unique_ptr<ibFieldViewProvider> ibFieldViewProvider::Make(long long view, i
 		// Input — and a view of a newer server this client does not know: a field is typed into.
 		return std::make_unique<ibFieldViewInput>(field);
 	}
+}
+
+bool ibFieldViewProvider::PressDefault() const
+{
+	return m_field.GetVisualHost().PressDefault();
+}
+
+bool ibFieldViewProvider::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
+{
+	return m_field.IsSubscribed(event);
 }
 
 void ibFieldViewProvider::Send(ibProtocol::ibEvent::ibKind event) const

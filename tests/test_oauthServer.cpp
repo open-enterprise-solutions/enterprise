@@ -52,6 +52,7 @@
 #include "protocol/protocol.h"
 
 #include "activeMetaDataAccess.h"
+#include "settingsTable.h"
 
 namespace {
 
@@ -204,17 +205,7 @@ struct OAuthServerFix : ::testing::Test {
 			{ ibT("dataSize"),   ibTypeInteger(),   /*notNull*/true,  /*pk*/false },
 			{ ibT("binaryData"), ibTypeBlob(),      /*notNull*/true,  /*pk*/false },
 		}));
-		// As the base makes it (ibApplicationInstance::CreateTableSettings).
-		q.Execute(ibCreateTable(settings_table, {
-			{ ibT("entryKey"),   ibTypeString(64),  false, true,  nullptr },
-			{ ibT("category"),   ibTypeInteger(),   true,  false, nullptr },
-			{ ibT("objectKey"),  ibTypeString(128), true,  false, nullptr },
-			{ ibT("settingKey"), ibTypeString(128), true,  false, ibConst(ibValue(ibEmptyString)) },
-			{ ibT("userKey"),    ibTypeString(36),  true,  false, ibConst(ibValue(ibEmptyString)) },
-			{ ibT("changed"),    ibTypeDate(),      true,  false, nullptr },
-			{ ibT("dataSize"),   ibTypeInteger(),   true,  false, nullptr },
-			{ ibT("binaryData"), ibTypeBlob(),      true,  false, nullptr },
-		}));
+		CreateSettingsTable();
 		ASSERT_NE(db_query->RunQuery(ibT(
 			"CREATE TABLE sys_session ("
 			"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, "

@@ -27,6 +27,8 @@ class ibValueWindow : public ibValueControl {
 
 	// Shown: its Visible, while the feature options of this base leave it available and a source control has its source.
 	virtual bool IsVisible() const override;
+	// …and enabled: its Enabled, while its form is.
+	virtual bool IsEnabled() const override;
 
 protected:
 

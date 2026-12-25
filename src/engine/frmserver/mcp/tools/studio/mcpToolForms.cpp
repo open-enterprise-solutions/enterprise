@@ -261,7 +261,7 @@ ibValuePtr<ibValueForm> OpenForm(const ibDataNode& params, ibString& refusal,
 		*creatorOut = creator;
 
 	if (generated != nullptr)
-		*generated = creator->GetFormData().IsEmpty();
+		*generated = creator->IsEmptyForm();
 
 	// ⭐⭐ THROUGH THE OWNER, BECAUSE THE OWNER IS WHAT BINDS THE SOURCE.
 	//
@@ -330,7 +330,7 @@ ibValuePtr<ibValueForm> OpenObjectForm(const ibDataNode& params, ibString& refus
 	}
 
 	const ibValueMetaObjectFormBase* creator = form->GetFormMetaObject();
-	generated = creator == nullptr || creator->GetFormData().IsEmpty();
+	generated = creator == nullptr || creator->IsEmptyForm();
 	return form;
 }
 

@@ -26,6 +26,7 @@
 export const EventKind = Object.freeze({
 	Focus: 1, Command: 2, Press: 3, Input: 4, Change: 5, Select: 6, Open: 7, Clear: 8, Toggle: 9, Page: 10, Move: 11,
 	Row: 12, Sort: 13, Cell: 14, Resize: 15, Action: 16, Search: 17, Find: 18, PageSetup: 19,
+	AutoComplete: 20,
 });
 
 // What a field is for (ibProtocol::ibForm::ibProperty::ibFieldView) — a meaning; the widget is this page's.

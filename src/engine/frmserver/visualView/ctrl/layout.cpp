@@ -46,7 +46,7 @@ void ibValueLayout::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	// this base make unavailable is not shown, whatever its own Visible says.
 	state.SetValue(ibProtocol::ibForm::ibState::Title, m_propertyTitle->GetValueAsTranslateString());
 	state.SetValue(ibProtocol::ibForm::ibState::Tooltip, m_propertyTooltip->GetValueAsTranslateString());
-	state.SetValue(ibProtocol::ibForm::ibState::Enabled, m_propertyEnabled->GetValueAsBoolean());
+	state.SetValue(ibProtocol::ibForm::ibState::Enabled, IsEnabled());
 	state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
 	// …and the room it takes in the holder it stands in, decided here for every client
 	const ibValueFrame* const holder = GetParent();

@@ -104,6 +104,8 @@ public:
 	//set form data 
 	virtual void SetFormData(const ibMemoryBuffer& formData) const = 0;   // const: only mutates *m_propertyForm, not `this`
 	virtual ibMemoryBuffer GetFormData() const = 0;
+	// Nothing laid out yet: a new form, built from its kind when it is opened.
+	bool IsEmptyForm() const { return GetFormData().IsEmpty(); }
 
 	// copy form data — the LIVE form's control tree AS a transparent node (Child), not a
 	// blob: pull the live form, save it to a node directly (no base64 round-trip).

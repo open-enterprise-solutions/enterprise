@@ -345,7 +345,9 @@ public:
 	// SHOWN, as its State says (OnUpdate writes it): here always; a window and a layout by their Visible and what else
 	// decides it.
 	virtual bool IsVisible() const { return true; }
-
+	// …AND MAY BE WORKED WITH, the same way (its Enabled): here always; a window by its Enabled and its form's, a button by
+	// its command's too. What the client was offered, and an event on it is taken by (ibValueForm::DispatchEvent).
+	virtual bool IsEnabled() const { return true; }
 	// THE SEARCH FIELD at the end of its command bar: whether it looks for text — a table; a form, when its command view
 	// does — what it holds, and the text typed into it, looked for.
 	virtual bool HasSearch() const { return false; }
@@ -452,24 +454,15 @@ public:
 
 public:
 
+	// What a person may arrange on a form for themselves, each by the property's own name — a control has those of them it
+	// declares, or its place in a layout does. Named otherwise, one is found on no control and nobody is told: the sizes,
+	// the colours and the stretch were, once the properties were renamed.
 	static inline std::vector<ibString> GetAllowedUserProperty() {
-
-		std::vector<ibString> arr;
-
-		arr.push_back(ibT("title"));
-		arr.push_back(ibT("minimum_size"));
-		arr.push_back(ibT("maximum_size"));
-		arr.push_back(ibT("font"));
-		arr.push_back(ibT("fg"));
-		arr.push_back(ibT("bg"));
-		arr.push_back(ibT("align"));
-		arr.push_back(ibT("stretch"));
-		arr.push_back(ibT("proportion"));
-		arr.push_back(ibT("orient"));
-		arr.push_back(ibT("tooltip"));
-		arr.push_back(ibT("visible"));
-
-		return arr;
+		return {
+			ibT("Title"), ibT("Tooltip"), ibT("Visible"), ibT("Orient"),
+			ibT("MinimumSize"), ibT("MaximumSize"), ibT("Width"), ibT("HorizontalStretch"), ibT("VerticalStretch"),
+			ibT("Font"), ibT("ForegroundColour"), ibT("BackgroundColour"),
+		};
 	}
 
 	// A control a sizer lays out — one the palette offers to place; a system child (a page, a column) only its own
@@ -517,6 +510,7 @@ protected:
 	ibValuePtr<ibValueEventContainer> m_valEventContainer;
 	ibValuePtr<ibValueCommandBar> m_commandBar;
 	std::unique_ptr<ibSizerItem> m_sizerItem;
+
 };
 
 #endif // !_BASE_H_

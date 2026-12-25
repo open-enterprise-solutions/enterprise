@@ -26,6 +26,20 @@ class BACKEND_API ibSourceDataObject;
 class FRMSERVER_API ibControlFrame;
 ///////////////////////////////////////////////////////////////////////////
 
+// ⭐ WHAT A TEXT BEING TYPED MAY BE (#758) — the values offered for it, each shown by its caption and handed back by its
+// place. Made anew for each text told (ibTypeControlFactory::GetTextCompletion), kept by the view until one is committed.
+struct ibTextCompletion {
+	ibString              m_text;       // the text it is of: one picked for another is not taken
+	double                m_wait = 0;   // the pause the script asks for before the next is told, in seconds; 0 — the client's own
+	std::vector<ibValue>  m_values;
+	std::vector<ibString> m_captions;
+
+	void WriteState(ibDataNode& state) const;
+	// The one the person picked, as their Change names it: its place (Member) and the text it was offered for. Null — none was,
+	// or for another text: what is committed is the text.
+	const ibValue* FindPicked(const ibDataNode& args) const;
+};
+
 class FRMSERVER_API ibTypeControlFactory : public ibBackendTypeSourceFactory {
 public:
 
@@ -63,6 +77,13 @@ public:
 	// A number and a date are picked by the client itself (a calculator, a calendar):
 	// what comes back is typed into the field like anything else.
 	static bool ChooseValue(ibControlFrame* ownerValue, const class ibValueMetaObject* choiceForm = nullptr);
+	// …and the value list a handler answered a text with (ChoiceData): its one value, else the one the person picks. False —
+	// no list, or nothing in it; true — answered, whatever the person did. Anything but a list is refused.
+	static bool ListChoice(ibControlFrame* ownerValue, const ibValue& choiceData);
+	// …and what a text being typed may be: the value list a handler answered it with, else — standard processing on — the
+	// values of `current`'s type a committed text would be looked for among, a reference's: the first of them.
+	static ibTextCompletion GetTextCompletion(const ibString& typed, const ibValue& choiceData, const ibValue& wait,
+		const ibValue& standardProcessing, const ibValue& current, const ibChoiceCondition& condition);
 
 	// The type a value is created of, out of those a description admits — an "any" offers every reference it admits; asked
 	// of the person when there are several, 0 when the person closes the choice.
@@ -80,6 +101,8 @@ protected:
 
 private:
 
+	// Values put to the person as a list under the field, the one picked handed to it — the body under every choice from a list.
+	static void DoQuickChoice(ibControlFrame* ownerValue, const std::vector<ibValue>& values, const std::vector<struct ibChoiceItem>& items);
 	// The short list `current` is picked from (an enumeration's members, a boolean, a small reference list), among what
 	// `condition` leaves, put to the person as a choice. False when its type has none.
 	static bool QuickChoice(ibControlFrame* ownerValue, const ibValue& current, const ibChoiceCondition& condition,

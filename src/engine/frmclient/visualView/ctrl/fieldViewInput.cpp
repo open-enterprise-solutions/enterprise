@@ -4,8 +4,13 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "field.h"
+#include "typeControl.h"   // ibTextCompleter
 
 #include "deskgui/univ/ctrl/textCtrl.h"
+
+ibFieldViewInput::ibFieldViewInput(ibValueField& field) : ibFieldViewProvider(field) {}
+
+ibFieldViewInput::~ibFieldViewInput() = default;
 
 void ibFieldViewInput::Create(wxWindow* parent, const ibProtocolNode& node)
 {
@@ -16,6 +21,7 @@ void ibFieldViewInput::Create(wxWindow* parent, const ibProtocolNode& node)
 	m_textCtrl = new ibTextCtrl(parent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, style);
 
 	m_textCtrl->Bind(wxEVT_CONTROL_BUTTON_SELECT, [this](wxCommandEvent&) { Send(ibProtocol::ibEvent::ibKind::Select); });
+	// …its list dropping: sent once the press is over, for what comes back may draw the field anew.
 	m_textCtrl->Bind(wxEVT_CONTROL_BUTTON_OPEN, [this](wxCommandEvent&) { Send(ibProtocol::ibEvent::ibKind::Open); });
 	m_textCtrl->Bind(wxEVT_CONTROL_BUTTON_CLEAR, [this](wxCommandEvent&) { Send(ibProtocol::ibEvent::ibKind::Clear); });
 
@@ -23,6 +29,16 @@ void ibFieldViewInput::Create(wxWindow* parent, const ibProtocolNode& node)
 	m_textCtrl->Bind(wxEVT_TEXT, &ibFieldViewInput::OnTextInput, this);
 	m_textCtrl->Bind(wxEVT_SET_FOCUS, &ibFieldViewInput::OnSetFocus, this);
 	m_textCtrl->Bind(wxEVT_KILL_FOCUS, &ibFieldViewInput::OnKillFocus, this);
+
+	m_completer = std::make_unique<ibTextCompleter>(m_textCtrl,
+		[this](const wxString& typed) {
+			if (!m_editing || !IsSubscribed(ibProtocol::ibEvent::ibKind::AutoComplete))
+				return;
+			ibProtocolNode args;
+			args.SetValue(ibProtocol::ibEvent::Text, typed);
+			Send(ibProtocol::ibEvent::ibKind::AutoComplete, args);
+		},
+		[this](int place) { Commit(place); });
 }
 
 void ibFieldViewInput::Update(const ibProtocolNode& node)
@@ -51,6 +67,7 @@ void ibFieldViewInput::Update(const ibProtocolNode& node)
 	m_textCtrl->ShowClearButton(node.GetBool(ibProtocol::ibForm::ibProperty::ButtonClear));
 	m_textCtrl->EnableSelectButton(writable);
 	m_textCtrl->EnableClearButton(writable);
+	m_completer->Update(state);
 }
 
 ibControl* ibFieldViewInput::GetControl() const
@@ -76,12 +93,14 @@ void ibFieldViewInput::RestoreEdit(const ibViewEdit& edit)
 	m_textCtrl->SetFocus();
 }
 
-void ibFieldViewInput::Commit()
+void ibFieldViewInput::Commit(int place)
 {
 	m_editing = false;
 
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibEvent::Text, m_textCtrl->GetValue());
+	if (place != wxNOT_FOUND)
+		args.SetValue(ibProtocol::ibEvent::Member, place);
 	Send(ibProtocol::ibEvent::ibKind::Change, args);
 }
 
@@ -116,7 +135,10 @@ void ibFieldViewInput::OnTextInput(wxCommandEvent& event)
 void ibFieldViewInput::OnTextEnter(wxCommandEvent& event)
 {
 	Commit();
-	event.Skip();
+	// …and the form's main button is pressed by it: what was typed is said before the command is. Many lines take Enter
+	// themselves.
+	if (m_textCtrl->IsMultiLine() || !PressDefault())
+		event.Skip();
 }
 
 // Coming into a masked field shows the mask: the text it is typed over, laid into it, all of it selected — the first key

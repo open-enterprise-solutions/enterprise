@@ -300,7 +300,8 @@ oes-button.hyperlink wa-button::part(base) {
 
 /* A COMMAND DRAWN PRESSED (its entry's Checked — a mode it turns on and off is on) sits on a light accent pad edged in the
    accent, as the thin client draws a checked tool (ibLunaRenderer::DrawToolBarButton). */
-.command-bar wa-button.checked:not(.default)::part(base) {
+.command-bar wa-button.checked:not(.default)::part(base),
+oes-button wa-button.checked:not([variant="brand"])::part(base) {
 	background-color: color-mix(in srgb, var(--oes-accent) 18%, transparent);
 	box-shadow: inset 0 0 0 1px var(--oes-accent);
 }

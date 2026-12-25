@@ -62,6 +62,10 @@ void ibValueButton::Update(const ibProtocolNode& node)
 	m_members = members.IsNode() ? members.Clone() : ibProtocolNode();
 	m_shortcut = state.GetString(ibProtocol::ibForm::ibButton::Shortcut);
 
+	// The main one in the accent's colours, a mode that is on drawn pressed — as the bar draws such an entry.
+	m_button->SetPrimary(state.GetBool(ibProtocol::ibForm::ibButton::Default));
+	m_button->SetChecked(state.GetBool(ibProtocol::ibForm::ibButton::Checked));
+
 	// Shown and enabled as State says — hidden with no live command, greyed on a view-only form for one that modifies.
 	UpdateWindow(m_button, node);
 }
@@ -73,10 +77,20 @@ wxWindow* ibValueButton::GetWindow() const
 
 bool ibValueButton::PressShortcut(const wxString& shortcut)
 {
+	return !m_shortcut.empty() && ibKeyBinder::GetTextAsKeyBinding(m_shortcut) == ibKeyBinder::GetTextAsKeyBinding(shortcut)
+		&& Press();
+}
+
+bool ibValueButton::PressDefault()
+{
+	return m_button != nullptr && m_button->IsDefault() && Press();
+}
+
+bool ibValueButton::Press()
+{
 	// Not a greyed one's: its command is not to be run now (a view-only form's, one that modifies); not a hidden one's:
 	// it does not stand in the form.
-	if (m_shortcut.empty() || !m_button->IsShown() || !m_button->IsEnabled()
-		|| !(ibKeyBinder::GetTextAsKeyBinding(m_shortcut) == ibKeyBinder::GetTextAsKeyBinding(shortcut)))
+	if (!m_button->IsShown() || !m_button->IsEnabled())
 		return false;
 
 	// …pressed as a click presses it — the field being typed into commits first, as the click's focus would make it, and

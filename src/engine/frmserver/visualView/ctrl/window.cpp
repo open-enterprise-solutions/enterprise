@@ -26,13 +26,7 @@ ibValueWindow::ibValueWindow() : ibValueControl()
 
 void ibValueWindow::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
-	// A control with no owner form (one built by hand, never placed) counts its form as enabled; the
-	// control's own property still decides.
-	ibValueForm* ownerForm = GetOwnerForm();
-	const bool formEnabled = (ownerForm == nullptr) ? true : ownerForm->IsFormEnabled();
-
-	state.SetValue(ibProtocol::ibForm::ibState::Enabled, m_propertyEnabled->GetValueAsBoolean() && formEnabled);
-
+	state.SetValue(ibProtocol::ibForm::ibState::Enabled, IsEnabled());
 	state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
 	// …and the room it takes in the holder it stands in, decided here for every client
 	const ibValueFrame* const holder = GetParent();
@@ -47,6 +41,14 @@ bool ibValueWindow::IsVisible() const
 	// needed. Nor is an element that is NOT AVAILABLE (control.h): the feature options of this base switch
 	// it off, by the field it stands on or by the options it names itself. Two questions, asked side by side.
 	return m_propertyVisible->GetValueAsBoolean() && IsAvailable() && !IsUnbound();
+}
+
+bool ibValueWindow::IsEnabled() const
+{
+	// A control with no owner form (one built by hand, never placed) counts its form as enabled; the
+	// control's own property still decides.
+	const ibValueForm* const ownerForm = GetOwnerForm();
+	return m_propertyEnabled->GetValueAsBoolean() && (ownerForm == nullptr || ownerForm->IsEnabled());
 }
 
 //**********************************************************************************

@@ -2,6 +2,7 @@
 
 #include "deskgui/univ/popupWindow.h"
 
+#include <wx/display.h>
 #include <wx/menu.h>
 
 #include <type_traits>
@@ -80,6 +81,20 @@ void ibPopupWindow<W>::Dismiss()
         this->Hide();
         OnDismiss();
     }
+}
+
+template <class W>
+void ibPopupWindow<W>::PositionBelow(const wxRect& field, const wxSize& size)
+{
+    const wxRect screen = wxDisplay(this->GetParent()).GetClientArea();
+    int x = field.x;
+    if ( x + size.x > screen.GetRight() + 1 )
+        x = wxMax(field.GetRight() + 1 - size.x, screen.x);
+    int y = field.GetBottom() + 1;
+    if ( y + size.y > screen.GetBottom() + 1 && field.y - size.y >= screen.y )
+        y = field.y - size.y;
+    this->SetSize(size);
+    this->Move(x, y, wxSIZE_NO_ADJUSTMENTS);
 }
 
 #ifdef __WXMSW__

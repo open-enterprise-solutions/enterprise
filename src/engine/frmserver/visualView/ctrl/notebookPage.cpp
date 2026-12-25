@@ -19,7 +19,7 @@ void ibValueNotebookPage::OnUpdate(ibDataNode& state, ibVisualHost* host)
     // Auto carries both, as PictureAndText does: the title and the picture, whichever are set.
     const ibRepresentation representation = m_propertyRepresentation->GetValueAsEnum();
 
-    state.SetValue(ibProtocol::ibForm::ibState::Visible, IsPageShown());
+    state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
     state.SetValue(ibProtocol::ibForm::ibState::Title, representation != ibRepresentation::ibRepresentation_Picture ?
         m_propertyTitle->GetValueAsTranslateString() : ibString());
     state.SetValue(ibProtocol::ibForm::ibNotebook::PictureVisible, representation != ibRepresentation::ibRepresentation_Text);
@@ -33,7 +33,7 @@ void ibValueNotebookPage::OnSelected(ibVisualHost* host)
 {
     // The page shows now — the notebook's ActivePage in the next frame. A page not on the notebook stays off.
     ibValueNotebook* const notebook = GetOwner();
-    if (notebook != nullptr && IsPageShown())
+    if (notebook != nullptr && IsVisible())
         notebook->m_activePage = this;
 }
 

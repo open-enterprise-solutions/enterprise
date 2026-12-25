@@ -7,6 +7,11 @@ bool ibValueModelTableBoxColumn::OnClientEvent(ibProtocol::ibEvent::ibKind event
 	return m_provider->OnClientEvent(event, args);
 }
 
+bool ibValueModelTableBoxColumn::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
+{
+	return m_provider->IsSubscribed(event) || ibValueControl::IsSubscribed(event);
+}
+
 void ibValueModelTableBoxColumn::ChoiceProcessing(ibValue& vSelected)
 {
 	m_provider->ChoiceProcessing(vSelected);

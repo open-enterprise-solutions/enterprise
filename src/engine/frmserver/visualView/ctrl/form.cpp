@@ -85,12 +85,8 @@ bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::
 
 	// What the client was offered: the control's own State, and every control it stands inside — a disabled
 	// group or a hidden page takes what it holds with it.
-	for (ibValueFrame* node = control; node != nullptr; node = node->GetParent()) {
-		ibDataNode state;
-		node->OnUpdate(state, host);
-		auto enabled = state.FindField(ibProtocol::ibForm::ibState::Enabled);
-		auto visible = state.FindField(ibProtocol::ibForm::ibState::Visible);
-		if ((enabled && !enabled->AsBool()) || (visible && !visible->AsBool()))
+	for (const ibValueFrame* node = control; node != nullptr; node = node->GetParent()) {
+		if (!node->IsVisible() || !node->IsEnabled())
 			return false;
 	}
 
@@ -115,7 +111,7 @@ void ibValueForm::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	RefreshLockBadge();
 
 	state.SetValue(ibProtocol::ibForm::ibState::Title, GetControlTitle());
-	state.SetValue(ibProtocol::ibForm::ibState::Enabled, IsFormEnabled());
+	state.SetValue(ibProtocol::ibForm::ibState::Enabled, IsEnabled());
 	state.SetValue(ibProtocol::ibForm::ibState::ViewOnly, IsViewOnly());
 	state.SetValue(ibProtocol::ibForm::ibState::Modified, IsModified());
 	if (!m_lockBadgeHolder.IsEmpty())
