@@ -1749,14 +1749,6 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 		AddTypeSet(variable);
 	}
 
-	// Save/restore enclosing-function name — handles nested lambdas
-	// inside named functions (and lambda inside lambda) cleanly. Pre-
-	// Phase A there was no nesting (CompileBlock rejected KEY_FUNCTION
-	// inside a function body) so plain set+clear was safe; with lambdas
-	// as expressions the inner emit can fire while outer is still open.
-	const ibString savedCurFuncName = m_strCurFuncName;
-	m_strCurFuncName                = createdFunction->m_strRealName;
-
 	if (bareExprBody) {
 		// A `restrict` clause body: a bare `Return <expr>` (no `{ … }` block, no closing keyword).
 		// The whole clause expression is read — the join ON is one `s.k <op> a.k` Compare the
@@ -1781,8 +1773,6 @@ bool ibCompileCode::EmitFunctionBody(ibCompileContext* /*context*/,
 		CompileBlock(functionContext);
 
 	functionContext->CreateLabels();
-
-	m_strCurFuncName = savedCurFuncName;
 
 	if (!bareExprBody && GetCodeStyle() == CODE_VES) {
 		// Closer keyword matches the OPENING keyword — derived from
@@ -3572,17 +3562,14 @@ ibParamUnit ibCompileCode::GetCallFunction(ibCompileContext* context, const ibSt
 	(void)GetFunction(callFunc->m_strName, foundedFunc);
 
 
-	// Case-insensitive: m_strCurFuncName holds the function's source-case name
-	// ("Fact"), callFunc->m_strName is upper-cased ("FACT"). A case-sensitive
-	// `!=` mis-classifies a self-call as a non-recursive call, takes the
-	// immediate PushCallFunction path, and emits OPER_CALL with the frame size
-	// (param3 = m_lVarCount) still 0 — the count isn't known until AFTER the
-	// body compiles (it includes the temps created during it). The whole point
-	// of deferring a self-call to m_listCallFunc is to resolve it at finalize
-	// once the count is settled, so the recursive frame is sized correctly.
+	// ⭐ A CALL OF A FUNCTION WHOSE BODY IS STILL OPEN AROUND IT is resolved at the end of the module (m_listCallFunc):
+	// its frame size (param3 = m_lVarCount) is known only once that body closes, temps included, and emitted now it
+	// is 0. The body around a call is not only the innermost one: a lambda written in `Outer` that calls `Outer` is
+	// inside `Outer`'s body too. Asked by NAME, of the innermost body alone, that call went out with a frame of no
+	// slots, and the callee read its parameters off it — the process died, or saw them empty (#924).
 	//
 	// An expression declares nothing further down, so a variable holding a callable of that name is called at once.
-	if ((foundedFunc != nullptr && !stringUtils::IsSameAs(m_strCurFuncName, callFunc->m_strName))
+	if ((foundedFunc != nullptr && !context->IsInBodyOf(foundedFunc.get()))
 		|| (foundedFunc == nullptr && callFunc->m_puCallableVal.m_numArray != DEF_VAR_SKIP && IsExpressionOnly())) {
 
 		if (!PushCallFunction(callFunc))

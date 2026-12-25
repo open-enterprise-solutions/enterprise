@@ -446,6 +446,15 @@ struct ibCompileContext {
 	// each lambda around it — every context up to the module's root but a block, as GetVariable counts an operand's.
 	long GetFrameDepth() const;
 
+	// A function whose body is still being compiled around this context: its own, or the one a lambda here is
+	// written in, at any depth. Its frame size is known only once that body closes.
+	bool IsInBodyOf(const ibFunction* function) const {
+		for (const ibCompileContext* ctx = this; ctx != nullptr; ctx = ctx->m_parentContext)
+			if (ctx->m_functionContext == function)
+				return true;
+		return false;
+	}
+
 	//Reset compile context
 	void Reset() {
 

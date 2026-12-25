@@ -1075,6 +1075,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `CASE WHEN` of the WHERE, and `BEGINOFPERIOD(&At, Month)` or `ENDOFPERIOD(&At, Month)` as the value were refused:
   "expected a literal or a parameter as the comparison value". The date is now worked out before the rows are read, as
   `DATETIME(…)` is (#964).
+- **A lambda may call the function it is written in.** A call of `Outer` written in a lambda inside `Outer` was
+  given the frame `Outer` had at that point of its compilation, which held nothing: the process died, or the call saw
+  its parameters empty. It is now resolved once `Outer` is compiled, as a function calling itself already was.
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

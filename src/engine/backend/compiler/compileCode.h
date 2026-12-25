@@ -621,8 +621,6 @@ private:
 	void Refuse(int nErr, const ibString& strError = ibEmptyString);
 	void Refuse(int nErr, const ibChar& c);
 
-	ibString m_strCurFuncName;//name of the current compiled function (for processing the recursive function call option)
-
 	// ⭐⭐ `foreach (r in src.Where(λ))` — THE SAME FOLD, INTO A LOOP THAT ALREADY EXISTS.
 	//
 	// A chain with no terminal cannot own a loop, and it does not need to: `foreach` is emitting one
