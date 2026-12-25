@@ -1071,6 +1071,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A subsection that only groups others is a block of its section's page.** The page asked whether a subsection
+  held anything before it had gathered the items of the subsections under it, and left out a subsection with no items
+  of its own together with everything under it: those items were on no page and opened only from All functions. A
+  level with no items under one that has some was skipped the same way, with the levels under it. A subsection's block
+  now holds its own items and those of every level under it, and is left out only when all of them are empty. The
+  link opens what the page now offers, in the browser and in the desktop client alike.
 - **A call over parameters is a comparison value.** `WHERE T.Period > DATEADD(&To, Month, -1)`, the same in a
   `CASE WHEN` of the WHERE, and `BEGINOFPERIOD(&At, Month)` or `ENDOFPERIOD(&At, Month)` as the value were refused:
   "expected a literal or a parameter as the comparison value". The value is now worked out before the rows are read, as
