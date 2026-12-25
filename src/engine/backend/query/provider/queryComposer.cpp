@@ -857,8 +857,12 @@ std::vector<const std::vector<std::shared_ptr<const ibBackendQueryColumn>>*> Dot
 		if (s.m_path.size() > 1) paths.push_back(&s.m_path);
 	for (const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& gp : spec.m_groupPaths)
 		if (gp.size() > 1) paths.push_back(&gp);
-	for (const ibAggregateItem& a : spec.m_aggregates)
+	for (const ibAggregateItem& a : spec.m_aggregates) {
 		if (a.m_path.size() > 1) paths.push_back(&a.m_path);
+		// …and the walk to what a reference folded by its order is ordered by (m_orderPath): MAX(T.Doc) over a source
+		// computed in memory ranked its rows by a table the base in memory was never given ("Table unknown").
+		if (a.m_orderPath.size() > 1) paths.push_back(&a.m_orderPath);
+	}
 	for (const ibQueryCondition& c : spec.m_conditions)
 		if (c.m_path.size() > 1) paths.push_back(&c.m_path);   // flat WHERE Ref.Field = X — join the leaf, filter in RAM
 	// Boolean WHERE predicate (OR / NOT / IS NULL over dot-walk leaves) — walk the tree, collect each leaf's path.
@@ -1003,6 +1007,10 @@ static void AggregatesOver(std::vector<ibAggregateItem>& aggregates, const ibCol
 {
 	for (ibAggregateItem& a : aggregates) {
 		PathOver(a.m_col, a.m_path, over);
+		// …and what a reference folded by its order is ordered by: the order in the row, or the reference walked to the
+		// target's order (m_orderPath) — its head is the source's column, the rest the target's.
+		if (!a.m_orderPath.empty())
+			a.m_orderPath.front() = ColumnOver(a.m_orderPath.front(), over);
 		a.m_expr     = ExprOver(a.m_expr, over);
 		a.m_receiver = ColumnOver(a.m_receiver, over);
 		for (std::shared_ptr<const ibBackendQueryColumn>& moment : a.m_balanceMoments)

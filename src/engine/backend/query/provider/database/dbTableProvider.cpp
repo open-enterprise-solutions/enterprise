@@ -3970,7 +3970,11 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 			}
 			// A reference: each field folded under the output's name and its role (FoldsAReference).
 			if (FoldsAReference(a)) {
-				if (a.m_col->GetTypeValueDesc().GetClsidCount() > 1)
+				// A field of several types folded field by field would take the type of one row and the key of another:
+				// it is folded by its order, below, a row at a time. Through a walk of several kinds the leaf's fields are
+				// merged across them, and a fold of those has no such order.
+				const bool severalTypes = a.m_col->GetTypeValueDesc().GetClsidCount() > 1;
+				if (severalTypes && !spread.empty())
 					ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure, ibString::Format(
 						_("%s(%s) - a field that holds a reference among other types has no one order to fold it by; "
 						  "fold a field of one type, or group by it"), AggregateFnName(a.m_fn), a.m_alias));
@@ -3980,7 +3984,7 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { sf.m_expr }, a.m_distinct),
 							sqlAlias + ibFieldSuffix(sf.m_role) });
 				}
-				else if (a.m_orderPath.empty()) {   // a kind with no order of its own: the reference is its identity
+				else if (a.m_orderPath.empty() && !severalTypes) {   // a kind with no order of its own: the reference is its identity
 					for (const ibColumnSlot& slot : DescribeColumnLayout(*a.m_col))
 						projection.push_back(ibQueryProjItem{ ibFunc(AggregateFnName(a.m_fn), { qualCol(qual, slot.m_name) }, a.m_distinct),
 							sqlAlias + ibFieldSuffix(slot.m_role) });
@@ -3991,15 +3995,28 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 					// Folded by its key, MIN(S.Ref) was the smallest guid, which no order of the language knows, and
 					// matched a sort by the reference by chance (#868). The group's rows are numbered by that order and
 					// the fields of the first are taken; a window inside a fold is ranked a level down (Build).
-					ibString at = mainQual;   // where the order lies: in the source's own row, or past the reference
-					if (a.m_orderPath.size() > 1) {
+					// ⭐ …AND A FIELD OF SEVERAL TYPES BY THE ORDER A SORT BY IT TAKES: the order column its kinds share,
+					// met across them as a sort by the walk meets it (MergedSpread), or else its own fields, the key
+					// with the type after it (SortFieldsOf). It was refused for having no one order (#995) — while the
+					// sort by it had one.
+					std::vector<ibQueryExprPtr> order;
+					if (a.m_orderPath.empty())
+						order = SortFieldsOf(a.m_col, qual);
+					else {
+						ibString at = mainQual;   // where the order lies: in the source's own row, or past the reference
 						std::shared_ptr<const ibBackendQueryable> tq;
-						if (!chain.Resolve(a.m_orderPath, at, tq) || tq == nullptr)
+						if (a.m_orderPath.size() == 1 || (chain.Resolve(a.m_orderPath, at, tq) && tq != nullptr))
+							order = SortFieldsOf(a.m_orderPath.back(), at);
+						else
+							for (const ibRefJoinChain::SpreadField& sf : chain.MergedSpread(a.m_orderPath))
+								if (ibIsValueRole(sf.m_role))
+									order.push_back(sf.m_expr);
+						if (order.empty())
 							ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
 								_("a dot-walk GROUP BY / aggregate path did not resolve its reference join"));
 					}
 					ibQueryWindow window;
-					for (ibQueryExprPtr& field : SortFieldsOf(a.m_orderPath.back(), at))
+					for (ibQueryExprPtr& field : order)
 						window.m_orderBy.push_back(ibQuerySortKey{ std::move(field),
 							a.m_fn == ibDataQueryBuilder::AggregateFn::Max ? ibQuerySortDir::Desc : ibQuerySortDir::Asc });
 					const ibQueryExprPtr first = ibBinOp(ibQueryBinOp::Eq,

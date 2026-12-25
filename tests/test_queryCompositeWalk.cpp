@@ -999,6 +999,33 @@ TEST_F(QueryCompositeWalk, AnAggregateOfTheDateOfACompositeReference_IsItsSubque
 		Keys(wxT("SELECT MIN(T.Doc.Date) AS Key FROM InformationRegister.Payments AS T"))) << "the two documents' dates differ";
 }
 
+// …AND THE LEAST AND THE GREATEST OF THE REFERENCE ITSELF ARE THE ONES A SORT BY IT PUTS FIRST AND LAST, and over a group
+// of one record its own: a field of several kinds is folded by the key, as a sort by it orders it, and the type comes
+// from the same row. It was refused for having no one order — while the sort by it had one.
+TEST_F(QueryCompositeWalk, TheLeastAndGreatestOfACompositeReference_AreTheOnesItsSortPutsFirstAndLast)
+{
+	Fill();
+	const std::vector<ibString> least = Keys(wxT("SELECT TOP 1 T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Doc"));
+	const std::vector<ibString> greatest = Keys(wxT("SELECT TOP 1 T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Doc DESC"));
+	ASSERT_EQ(least.size(), 1u);
+	ASSERT_EQ(greatest.size(), 1u);
+	ASSERT_NE(least, greatest) << "the two documents are two references";
+	EXPECT_EQ(least, Keys(wxT("SELECT MIN(T.Doc) AS Key FROM InformationRegister.Payments AS T")));
+	EXPECT_EQ(greatest, Keys(wxT("SELECT MAX(T.Doc) AS Key FROM InformationRegister.Payments AS T")));
+
+	// A group of one record: its own document, of whichever kind it is.
+	EXPECT_EQ(Keys(wxT("SELECT T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Key")),
+		Keys(wxT("SELECT T.Key AS K, MAX(T.Doc) AS Key FROM InformationRegister.Payments AS T GROUP BY T.Key ORDER BY T.Key")));
+	EXPECT_EQ(Keys(wxT("SELECT T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Key")),
+		Keys(wxT("SELECT T.Key AS K, MIN(T.Doc) AS Key FROM InformationRegister.Payments AS T GROUP BY T.Key ORDER BY T.Key")));
+
+	// …and over a nested query that groups, read as the server's declaration.
+	const ibString nested = wxT(" FROM (SELECT P.Key AS Key, P.Doc AS Doc FROM InformationRegister.Payments AS P GROUP BY P.Key, P.Doc) AS T");
+	EXPECT_EQ(greatest, Keys(wxT("SELECT MAX(T.Doc) AS Key") + nested));
+	EXPECT_EQ(Keys(wxT("SELECT T.Doc AS Key FROM InformationRegister.Payments AS T ORDER BY T.Key")),
+		Keys(wxT("SELECT T.Key AS K, MAX(T.Doc) AS Key") + nested + wxT(" GROUP BY T.Key ORDER BY T.Key")));
+}
+
 // ⭐ ISNULL OF A FIELD OF SEVERAL KINDS, COMPARED WITH A REFERENCE, IS COMPARED AS THE FIELD IS — every field of its
 // spread, the reference written as the field writes it — in WHERE and in a CASE's WHEN. Reduced to the layout's first
 // field it compared that field with the reference cast to a number: Firebird refused the statement ("Datatypes are not
