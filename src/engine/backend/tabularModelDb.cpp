@@ -109,6 +109,19 @@ void ibPlaceOf(const std::vector<ibListFetchDriver::Row>& rows, const std::vecto
 		}
 	}
 }
+
+// ⭐ THE KEY A READ HOLDS — its source's, when every column of it is among what the read returns; else none. A list over a
+// query that groups (`GROUP BY G.Code`) reads rows its table's key does not name: stamped with that key, every row of it
+// carried one empty value, so every row was the same row — a page read on from the last one came back the first one, and
+// after a re-read the row the client stood on was found in any row (#938). Without a key a row is told by its values.
+std::vector<std::shared_ptr<const ibBackendQueryColumn>> KeyColumnsRead(const ibValueModel& model, const ibBackendQueryable& q)
+{
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> key = q.GetPrimaryKeyColumns();
+	if (std::any_of(key.begin(), key.end(), [&model](const std::shared_ptr<const ibBackendQueryColumn>& column) {
+			return column == nullptr || model.GetColumnIdByName(column->GetName()) == ibNOT_FOUND; }))
+		key.clear();
+	return key;
+}
 } // namespace
 
 // ibValueModelCursor::EnsureSnapshot — DynamicRead OFF: materialise the WHOLE result set into m_snapshot ONCE, then
@@ -156,7 +169,7 @@ void ibValueModelCursor::EnsureSnapshot() const
 		m_snapshotComposer.PutGroups(savedGroups);
 
 		// One DETAIL copy node per row (same shape as the DB detail fetch), adopted (silent) into the snapshot.
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols = q->GetPrimaryKeyColumns();
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols = KeyColumnsRead(*this, *q);
 		std::shared_ptr<const ibBackendQueryColumn> folderCol = GetFolderDisplayColumn();
 		m_snapshot.Reserve(static_cast<long>(driver.Rows().size()));
 		for (ibListFetchDriver::Row& r : driver.Rows()) {
@@ -361,8 +374,11 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// order (ResolveReferenceSortColumn) — through a join to the target, or by the row's own fields that the
 	// node does not carry — so a keyset over its value would page in another order than the rows come. A list's own query
 	// may name it as no field of the table is (`G.Ref AS Item`): then the list's column says what it holds (2026-12-23).
-	bool dotWalkSort = false;
-	if (!groupLevel) {
+	//
+	// ⭐ …AND SO IS A READ THAT HOLDS NO KEY (KeyColumnsRead): a page is read on from its last row by that row's key, and
+	// a row without one gives the next page nothing to start after.
+	bool dotWalkSort = !groupLevel && KeyColumnsRead(*this, *q).empty();
+	if (!groupLevel && !dotWalkSort) {
 		for (size_t i = 0; i < m_composer.SortCount(); ++i) {
 			ibString f; bool a;
 			if (!m_composer.GetSortAt(i, f, a)) continue;
@@ -723,7 +739,7 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 	// The source's PRIMARY-KEY columns — stamp each DB-list DETAIL copy's stable identity (m_rowKey) so it
 	// survives re-fetch selection AND a guid-keyed FindRowValue stub matches a fetched row by it. (RAM never
 	// reaches here — its short-circuit above returns the LIVE storage rows, identified by their stable pointer.)
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols = q->GetPrimaryKeyColumns();
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols = KeyColumnsRead(*this, *q);
 
 	// A DETAIL level read whole is cut to the window the anchor asks for by the rule a group level is windowed by
 	// (below) — but BEFORE a node is built, its anchor found by the row's key: the level may be a whole catalog, and a

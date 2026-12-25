@@ -1071,6 +1071,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A list over a query that groups shows each group once.** The rows of a query that groups (`GROUP BY`) hold no key
+  of the list's table, and they were stamped with it all the same - one empty value each, so every row was the same
+  row. A page read on from the last one came back the first one, and read by portions a list of a few groups showed
+  each of them over and over; after a refresh the row stood on was taken for the first. Such a row is now told by its
+  values, and a read that holds no key is read whole and handed out a page at a time, as a sort no key follows already
+  was.
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was

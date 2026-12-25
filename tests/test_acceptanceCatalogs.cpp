@@ -763,6 +763,84 @@ TEST_F(AcceptanceCatalogs, AListOverAQueryIsReadByPagesUnderItsFilter)
 	EXPECT_EQ(reached.size(), inFolders);
 }
 
+// ⭐ A LIST OVER A QUERY THAT GROUPS IS READ BY PAGES EACH GROUP ONCE (#938), forward, back and around a row - the read a
+// table makes when its list is read again standing on a row: that row and the rows before it. A grouped query showed each
+// group twice when read by pages, once when read whole.
+TEST_F(AcceptanceCatalogs, AListOverAGroupingQueryIsReadByPagesEachGroupOnce)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	std::set<ibString> codes;
+	for (const auto& node : fixture["goods"]["nodes"])
+		codes.insert(AsWx(node["code"]));
+	ASSERT_GT(codes.size(), 2u) << "more than a page";
+
+	ibCompositionDescription description;
+	description.m_arbitraryQuery = true;
+	description.SetQuery(wxT("SELECT G.Code AS Item, SUM(1) AS Times FROM Catalog.Goods AS G GROUP BY G.Code"));
+	ibValueDynamicList list(goods->GetQueryable());
+	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
+	list.SetCompositionDesc(description);
+	list.OnChildChanged();
+	ASSERT_TRUE(list.IsDynamicRead());
+
+	const auto itemOf = [&list](const ibDataViewItem& item) {
+		const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+		ibValue code;
+		if (node != nullptr)
+			node->GetValue(list.GetColumnIdByName(wxT("Item")), code);
+		return code.GetString();
+	};
+	const auto read = [&](const ibDataViewItem& anchor, unsigned int count, ibFetchDirection way) {
+		ibDataViewItemArray rows;
+		list.RunComposerPage(s_constIgnoreParent, anchor, count, way, rows);
+		return rows;
+	};
+
+	// Forward, two at a time: every code once. (The rows hold no key of the catalog's: a read keyed by it repeated them.)
+	std::vector<ibString> forward;
+	ibDataViewItem last, first;
+	for (int page = 0; page < 50; ++page) {
+		const ibDataViewItemArray rows = read(last, 2, last.IsOk() ? ibFetchDirection::Forward : ibFetchDirection::Reset);
+		if (rows.empty())
+			break;
+		if (!first.IsOk())
+			first = rows.front();
+		for (const ibDataViewItem& item : rows)
+			forward.push_back(itemOf(item));
+		last = rows.back();
+	}
+	EXPECT_EQ(forward.size(), codes.size());
+	EXPECT_EQ(std::set<ibString>(forward.begin(), forward.end()).size(), forward.size()) << "a group twice";
+
+	// Back from the first row read: nothing before it.
+	EXPECT_TRUE(read(first, 5, ibFetchDirection::Backward).empty()) << "the first group again, before itself";
+	// Back from the last: every other code once, none of them the last again.
+	const ibDataViewItemArray before = read(last, static_cast<unsigned int>(codes.size()), ibFetchDirection::Backward);
+	EXPECT_EQ(before.size(), codes.size() - 1);
+	for (const ibDataViewItem& item : before)
+		EXPECT_NE(itemOf(item), itemOf(last));
+
+	// Read again standing on a row in the middle, as a table does after a refresh: the window is around THAT row, told
+	// by its values. Stamped with the catalog's key, every row carried one empty value and was the first one.
+	ASSERT_GE(forward.size(), 5u);
+	ibDataViewItem middle;
+	for (int page = 0; !middle.IsOk() && page < 50; ++page) {
+		const ibDataViewItemArray rows = read(middle, 50, ibFetchDirection::Reset);
+		for (const ibDataViewItem& item : rows)
+			if (itemOf(item) == forward[4]) { middle = item; break; }
+		if (!middle.IsOk()) break;
+	}
+	ASSERT_TRUE(middle.IsOk());
+	const ibDataViewItemArray around = read(middle, 2, ibFetchDirection::Forward);
+	ASSERT_FALSE(around.empty());
+	EXPECT_EQ(itemOf(around.front()), forward[5]) << "the next page after the middle row starts after it";
+	list.RefetchAll();
+	const ibDataViewItemArray again = read(middle, 2, ibFetchDirection::Forward);
+	ASSERT_FALSE(again.empty());
+	EXPECT_EQ(itemOf(again.front()), forward[5]) << "after a re-read the row stood on is found by its values, not as the first";
+}
+
 // ⭐ A LIST'S HEADINGS STAND IN THEIR OWN ORDER, AND A PAGE OF THEM IS A PAGE (Max, 2026-12-23). Ordered by what the rows are
 // sorted by, forty-two headings cost the fold of every record; by name they are read off the table they point into - each
 // once, forward and back, the one nobody names not at all, and those that lead nowhere (no owner, an owner that is gone)
