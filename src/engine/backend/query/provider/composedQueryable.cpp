@@ -157,7 +157,12 @@ ibComposedQueryable::ibComposedQueryable(const std::shared_ptr<ibQueryNode>& roo
 	// ⭐ ONE ID PER TWIN. The origin's own while no other twin answers to it — so a result read by a column's id finds
 	// it — and an id of its own by position where two leaves publish one id (a register's balance beside its
 	// turnovers), as the co-located join numbered such outputs.
-	// Its name — an output's alias as the statement spells it, else the origin's under the leaf's number.
+	// Its name — an output's alias as the statement spells it, else the origin's under the twin's own number.
+	// ⭐ NO TWO NAMES ARE ALIKE, by the number: a name is a field of the statement, and a field given twice is refused
+	// (Firebird: "column J0_FLD1202_TYPE was specified multiple times for derived table OES_COMPOSED"; the base in memory:
+	// "ambiguous"). One field of a leaf may come as two columns — a balance's Item beside the Item of its key (2026-11-19), a
+	// turnover's line number as the field it is and as the register's column of a type and a number (#963) — and under the
+	// leaf's number the two spelled one name.
 	// A union's twin is told the columns of its name the other branches give (the union's relation, dbTableProvider).
 	const auto mint = [this, isUnion](const std::shared_ptr<const ibBackendQueryColumn>& origin, size_t leaf, const ibString& alias) {
 		ibQueryId id = origin->GetColumnId();
@@ -167,37 +172,8 @@ ibComposedQueryable::ibComposedQueryable(const std::shared_ptr<ibQueryNode>& roo
 				                                      static_cast<ibQueryId>(m_twins.size()));
 				break;
 			}
-		ibString name = !alias.IsEmpty() ? ibSqlAliasOf(alias)
-			: ibString::Format(ibT("j%u_"), static_cast<unsigned>(leaf)) + origin->GetPhysicalName();
-		// ⭐ ONE NAME, ONE TWIN — a name is a field of the statement, and a field given twice is refused (Firebird: "column
-		// J0_FLD1202_TYPE was specified multiple times for derived table OES_COMPOSED"; the base in memory: "ambiguous").
-		// A leaf's key may be another object for a field its list already gave (a balance's Item beside the Item a query
-		// names, 2026-11-19): the field it names is the twin there is.
-		for (const std::shared_ptr<ibComposedQueryColumn>& t : m_twins)
-			if (t->GetPhysicalName().CmpNoCase(name) == 0)
-				return std::shared_ptr<const ibBackendQueryColumn>(t);
-		// ⭐ ONE FIELD, ONE TWIN TOO — two names may still spell one field: a register's turnovers by record list their line
-		// number as `fld_N` beside the key's `fld` of a type and a number, and `j0_fld_N` came twice — Firebird refused the
-		// read ("column J0_FLD…_N was specified multiple times", a business report joining its turnovers to its movements on
-		// the recorder and the line, 2026-12-25). A twin whose field another twin already gives takes a name of its own.
-		const auto fieldTaken = [this](const ibString& field) {
-			for (const std::shared_ptr<ibComposedQueryColumn>& t : m_twins)
-				for (const ibColumnSlot& slot : t->DescribeLayout())
-					if (slot.m_name.CmpNoCase(field) == 0)
-						return true;
-			return false;
-		};
-		const auto anyTaken = [&](const ibString& candidate) {
-			for (const ibColumnSlot& slot : origin->DescribeLayout())
-				if (fieldTaken(candidate + ibFieldSuffix(slot.m_role)))
-					return true;
-			return false;
-		};
-		if (anyTaken(name)) {
-			const ibString base = name;
-			for (unsigned n = 2; anyTaken(name); ++n)
-				name = base + ibString::Format(ibT("_%u"), n);
-		}
+		const ibString name = !alias.IsEmpty() ? ibSqlAliasOf(alias)
+			: ibString::Format(ibT("j%u_"), static_cast<unsigned>(m_twins.size())) + origin->GetPhysicalName();
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> branches;
 		if (isUnion)
 			for (size_t b = 1; b < m_leaves.size(); ++b)
@@ -307,4 +283,3 @@ bool ibCanJoinOn(const std::shared_ptr<ibQueryNode>& root, ibDatabaseConnectionH
 	return !leaves.empty() && std::all_of(leaves.begin(), leaves.end(),
 		[holder](const std::shared_ptr<const ibBackendQueryable>& leaf) { return leaf->GetProvider().CanJoinOn(holder); });
 }
-
