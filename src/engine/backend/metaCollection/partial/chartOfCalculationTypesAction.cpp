@@ -12,6 +12,7 @@ enum
 	eCopy,
 	eGenerate,
 	eMarkAsDelete,
+	eRead,
 };
 
 ibValueRecordDataObjectChartOfCalculationTypes::ibStandardCommandSet ibValueRecordDataObjectChartOfCalculationTypes::GetStandardCommands(const ibFormType& formType)
@@ -23,6 +24,8 @@ ibValueRecordDataObjectChartOfCalculationTypes::ibStandardCommandSet ibValueReco
 	actions.AddAction(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate).SetModify(false);   // creates a NEW object — doesn't modify THIS one
 	actions.AddSeparator();
 	actions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	actions.AddSeparator();
+	actions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 	return actions;
 }
 
@@ -37,5 +40,6 @@ void ibValueRecordDataObjectChartOfCalculationTypes::CallAsAction(const ibAction
 	case eSave: WriteObject(); break;
 	case eGenerate: Generate(); break;
 	case eCopy: CopyObject(true); break;
+	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
 	}
 }

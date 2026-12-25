@@ -274,19 +274,40 @@ TEST_F(FormRead, AnObjectSomebodyElseWrote_IsShownAsItIsInTheDatabase)
 	EXPECT_EQ(Write(item), std::string());
 }
 
+// Every attribute that holds something of the base is read, not the main one alone; what shows a section goes on showing it.
+TEST_F(FormRead, EveryObjectTheFormHolds_IsReadAgain_AndItsSectionStaysTheSame)
+{
+	ibSessionScope bound(session.get());
+	const ibValue item = Call(Written(wxT("Bolt")), wxT("GetObject")), other = Call(Written(wxT("Washer")), wxT("GetObject"));
+	const ibValuePtr<ibValueForm> form = FormOf(item);
+	ASSERT_NE(form->AddAttribute(wxT("Other"), other.GetClassType(), other), nullptr);
+
+	const ibValue lines = Get(other, wxT("Lines"));
+	Set(item, wxT("Note"), ibValue(ibString(wxT("typed"))));
+	Set(other, wxT("Note"), ibValue(ibString(wxT("typed too"))));
+	AddLine(other, 7);
+	ASSERT_EQ(Lines(other), 2);
+
+	ASSERT_EQ(ReadRefusal(form), std::string());
+	EXPECT_EQ(Get(item, wxT("Note")).GetString(), wxT("as written"));
+	EXPECT_EQ(Get(other, wxT("Note")).GetString(), wxT("as written"));
+	EXPECT_EQ(Call(lines, wxT("Count")).GetInteger(), 1) << "the section held before is the one read";
+	EXPECT_FALSE(other.ConvertToType<ibValueRecordDataObjectRef>()->IsModified());
+}
+
 TEST_F(FormRead, AnObjectNotWrittenYet_HasNothingToRead)
 {
 	ibSessionScope bound(session.get());
 	const ibValue item = Call(Manager(goods), wxT("CreateItem"));
 	const ibValuePtr<ibValueForm> form = FormOf(item);
-	EXPECT_NE(ReadRefusal(form).find("not written yet"), std::string::npos);
+	EXPECT_NE(ReadRefusal(form).find("nothing to read again"), std::string::npos);
 }
 
 TEST_F(FormRead, AFormWithNoObject_HasNothingToRead)
 {
 	ibSessionScope bound(session.get());
 	const ibValuePtr<ibValueForm> form(new ibValueForm());
-	EXPECT_NE(ReadRefusal(form).find("no object"), std::string::npos);
+	EXPECT_NE(ReadRefusal(form).find("nothing to read again"), std::string::npos);
 }
 
 TEST_F(FormRead, AnObjectNoLongerInTheDatabase_IsSaidSo)

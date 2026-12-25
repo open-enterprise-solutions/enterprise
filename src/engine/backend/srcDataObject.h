@@ -334,6 +334,9 @@ public:
 	//save source modify  
 	virtual bool SaveModify() { return true; }
 
+	//read the source from the database again: what was changed and not written is replaced (false — nothing of it is there)
+	virtual bool ReadSource() { return false; }
+
 	//check is changes data in db
 	virtual bool ModifiesData() { return false; }
 

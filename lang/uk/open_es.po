@@ -16785,13 +16785,29 @@ msgstr "Як форма розташовує елементи верхнього
 msgid "Update"
 msgstr "Оновити"
 
-#: src/engine/frmserver/visualView/ctrl/formAction.cpp:88
+#: src/engine/backend/metaCollection/partial/catalogAction.cpp:28
+#: src/engine/backend/metaCollection/partial/chartOfAccountsAction.cpp:20
+#: src/engine/backend/metaCollection/partial/chartOfCalculationTypesAction.cpp:28
+#: src/engine/backend/metaCollection/partial/chartOfCharacteristicTypesAction.cpp:28
+#: src/engine/backend/metaCollection/partial/documentAction.cpp:41
+#: src/engine/backend/metaCollection/partial/parameterizedJobAction.cpp:34
 msgid "Read again"
 msgstr "Перечитати"
 
-#: src/engine/frmserver/visualView/ctrl/formAction.cpp:130
-msgid "The changes will be lost. Read the object again?"
-msgstr "Зміни буде втрачено. Перечитати об'єкт?"
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp:30
+#, c-format
+msgid "Read %s again? What was changed and not saved will be lost."
+msgstr "Перечитати %s? Усе, що змінено й не збережено, буде втрачено."
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:566
+msgid "The form holds nothing written to the database yet: there is nothing to read again"
+msgstr "У формі немає нічого, що вже записано в базу: перечитувати нічого"
+
+#: src/engine/backend/metaCollection/partial/commonObjectManagerQuery.cpp:271
+#: src/engine/backend/metaCollection/partial/commonObjectRefQuery.cpp:95
+#, c-format
+msgid "%s is no longer in the database"
+msgstr "%s більше немає в базі"
 
 #: src/engine/frmserver/visualView/ctrl/formAttribute.cpp:122
 #, c-format
@@ -16871,20 +16887,6 @@ msgstr "Не вдалося створити елемент форми (іден
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:437
 msgid "Error occurred while trying to create a form element!"
 msgstr "Сталася помилка при спробі створити елемент форми!"
-
-#: src/engine/frmserver/visualView/ctrl/formObject.cpp:571
-msgid "The form holds no object to read again"
-msgstr "У формі немає об'єкта, який можна перечитати"
-
-#: src/engine/frmserver/visualView/ctrl/formObject.cpp:573
-#, c-format
-msgid "%s is not written yet: there is nothing to read again"
-msgstr "%s ще не записано: перечитувати нічого"
-
-#: src/engine/frmserver/visualView/ctrl/formObject.cpp:575
-#, c-format
-msgid "%s is no longer in the database"
-msgstr "%s більше немає в базі"
 
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:645
 msgid "Nothing has been written about this yet."

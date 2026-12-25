@@ -63,11 +63,14 @@ bool ibValueRecordDataObjectRef::ReadData(const ibGuid& srcGuid)
 			if (!m_metaObject->IsDataReference(object->GetAppMetaId()))
 				SetObjectValue(object->GetAppMetaId(), selection.GetValue(object->GetQueryColumn()));
 		}
-		// A section read again is put in place of the one read before; whoever still holds the old one keeps
-		// it, and this object with it (valueInfo.h). Held before it is read.
+		// A section read again is the same section with the rows of the base: whoever shows it goes on showing it. Held
+		// before it is read.
 		for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
-			ibValueTabularSectionDataObjectRef* const table = new ibValueTabularSectionDataObjectRef(this, object);
-			SetObjectValue(object->GetAppMetaId(), table);
+			ibValueTabularSectionDataObjectRef* table = nullptr;
+			if (!GetObjectValue(object->GetAppMetaId()).ConvertToValue(table)) {
+				table = new ibValueTabularSectionDataObjectRef(this, object);
+				SetObjectValue(object->GetAppMetaId(), table);
+			}
 			if (!table->LoadData(srcGuid)) succes = false;
 		}
 	}
@@ -83,10 +86,13 @@ bool ibValueRecordDataObjectRef::ReadData(const ibGuid& srcGuid)
 	return succes;
 }
 
-bool ibValueRecordDataObjectRef::ReadAgain()
+// Its attributes, its tabular sections and the data version the next write compares with (#946).
+bool ibValueRecordDataObjectRef::ReadSource()
 {
-	if (m_newObject || !ReadData())
+	if (m_newObject)
 		return false;
+	if (!ReadData())
+		ibBackendRuntimeException::Error(_("%s is no longer in the database"), GetSourceCaption());
 	Modify(false);   // the form showing it too
 	return true;
 }

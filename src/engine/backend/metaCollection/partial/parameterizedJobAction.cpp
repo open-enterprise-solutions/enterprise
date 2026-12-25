@@ -13,6 +13,7 @@ enum action {
 	eSave,
 	eCopy,
 	eMarkAsDelete,
+	eRead,
 };
 
 // The CARD's command band. EXECUTE COMES FIRST — it is what this object exists for; writing it is
@@ -29,6 +30,8 @@ ibValueRecordDataObjectParameterizedJob::ibStandardCommandSet ibValueRecordDataO
 	jobActions.AddAction(ibT("Save"), _("Save"), g_picSaveCLSID, true, eSave);
 	jobActions.AddSeparator();
 	jobActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	jobActions.AddSeparator();
+	jobActions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 	return jobActions;
 }
 
@@ -61,6 +64,7 @@ void ibValueRecordDataObjectParameterizedJob::CallAsAction(const ibActionId& act
 		break;
 	}
 	case eCopy: CopyObject(true); break;
+	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
 	}
 }
 

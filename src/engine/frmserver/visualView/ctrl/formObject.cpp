@@ -550,38 +550,20 @@ void ibValueForm::UpdateForm()
 		host->UpdateControl(this);
 }
 
-// Every table under `parent` bound by a path — through the column groups and pages, as the form holds them.
-static void CollectBoundTables(ibValueFrame* parent, std::vector<ibValueModelTableBox*>& out)
-{
-	for (unsigned int idx = 0; idx < parent->GetChildCount(); idx++) {
-		ibValueFrame* const child = parent->GetChild(idx);
-		if (ibValueModelTableBox* const table = dynamic_cast<ibValueModelTableBox*>(child); table != nullptr && !table->IsUnbound())
-			out.push_back(table);
-		CollectBoundTables(child, out);
-	}
-}
-
+// ⭐ THE FORM READ AGAIN (#946) — every attribute that holds a source has it read itself, and what was changed and not written
+// is replaced by what the base holds. What a source is and where it lies is its own to know. Nobody is
+// asked: the module that calls it (`ThisForm.Read()`) knows what it drops.
 void ibValueForm::ReadForm()
 {
 	if (ibBackendException::IsEvalMode())
 		return;
 
-	ibValueRecordDataObjectRef* const object = dynamic_cast<ibValueRecordDataObjectRef*>(GetSourceObject());
-	if (object == nullptr)
-		ibFrmServerException::Error(_("The form holds no object to read again"));
-	if (object->IsNewObject())
-		ibFrmServerException::Error(_("%s is not written yet: there is nothing to read again"), object->GetMetaObject()->GetSynonym());
-	if (!object->ReadAgain())
-		ibFrmServerException::Error(_("%s is no longer in the database"), object->GetSourceCaption());
-
-	// A tabular section read again is a new one, and a table bound into it still holds the old: each takes what its
-	// path now reaches. (ReadAgain marked the object, and this form with it, not modified.)
-	const ibFormAttributeValue* const main = GetMainAttribute();
-	std::vector<ibValueModelTableBox*> tables;
-	CollectBoundTables(this, tables);
-	for (ibValueModelTableBox* const table : tables)
-		if (main != nullptr && table->GetSourceDesc().GetFirst() == main->GetId())
-			table->RefreshModel(false);
+	bool read = false;
+	for (const auto& attribute : m_attributes)
+		if (ibSourceDataObject* const source = attribute->GetValueAsSource())
+			read |= source->ReadSource();
+	if (!read)
+		ibFrmServerException::Error(_("The form holds nothing written to the database yet: there is nothing to read again"));
 
 	UpdateForm();
 }

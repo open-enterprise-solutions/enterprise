@@ -19,7 +19,8 @@ enum action {
 	eGenerate,
 	eCopy,
 	eMarkAsDelete,
-	eSave,   // last: an action's number is what a form's button keeps
+	eSave,
+	eRead,   // last: an action's number is what a form's button keeps
 };
 
 ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDocument::GetStandardCommands(const ibFormType &formType)
@@ -36,6 +37,8 @@ ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDoc
 	documentActions.AddAction(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate).SetModify(false);   // creates a NEW object — doesn't modify THIS one
 	documentActions.AddSeparator();
 	documentActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	documentActions.AddSeparator();
+	documentActions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 
 	return documentActions;
 }
@@ -87,6 +90,7 @@ void ibValueRecordDataObjectDocument::CallAsAction(const ibActionId &action, ibB
 	case eClearPosting: WriteObject(ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting, ibDocumentPostingMode::ibDocumentPostingMode_Regular); break;
 	case eGenerate: Generate(); break;
 	case eCopy: CopyObject(true); break;
+	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
 	}
 }
 

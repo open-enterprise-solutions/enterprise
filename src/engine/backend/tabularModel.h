@@ -1729,6 +1729,9 @@ public:
 	// Bind the whole-list RAM SNAPSHOT's composer to its storage (used only when DynamicRead is off, see below).
 	ibValueModelCursor() { m_snapshotComposer.FromStorage(&m_snapshot); }
 
+	// Its rows are the base's, fetched anew with every update of the form it is shown in.
+	virtual bool ReadSource() override { return true; }
+
 	// DYNAMIC DATA READ — the safety toggle. TRUE (default): the list is a LIVE keyset cursor, paged from the DB one
 	// batch at a time (the fast path, in-sync with concurrent writes). FALSE: the WHOLE result set is materialised
 	// ONCE into an in-memory snapshot (ibRamValueStorage) and every fetch / scroll / group is served from RAM through

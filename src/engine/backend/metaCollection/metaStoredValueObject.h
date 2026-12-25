@@ -362,6 +362,7 @@ public:
 	//get unique identifier
 	virtual const ibUniqueKey& GetSourceGuid() const override { return m_metaObject->GetGuid(); }
 	virtual bool SaveModify() override { return SetConstValue(m_constValue); }
+	virtual bool ReadSource() override;
 
 	// Constants are single-row "global" - lock keyed by namespace path
 	// only, no per-key sub-identifier, as a ref-object's is by its Ref.

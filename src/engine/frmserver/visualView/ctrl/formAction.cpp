@@ -7,10 +7,6 @@
 #include "backend/appData.h"
 #include "backend/srcDataObject.h"        // ibSourceDataObject COMPLETE — the dynamic_cast<ibStandardCommandSource*>(GetSourceObject())
 #include "core/picturePredefined.h"    // g_pic*FormCLSID — the form-level chrome commands
-#include "backend/metaCollection/partial/commonObject.h"   // ibValueRecordDataObjectRef — the object a form reads again
-#include "backend/session/session.h"        // ibSession::CurrentFrame — whom the question goes to
-#include "backend/backend_mainFrame.h"
-#include "protocol/protocol.h"              // ibStyle — the question's buttons and the one pressed
 
 enum
 {
@@ -19,7 +15,6 @@ enum
 	enHelp,
 
 	enChange,
-	enRead,
 };
 
 //****************************************************************************
@@ -80,14 +75,6 @@ ibValueForm::ibStandardCommandSet ibValueForm::GetStandardCommands(const ibFormT
 	// it, add a row); what follows is about the WINDOW. Run together they read as one list of
 	// equals, and the eye has to know the vocabulary to tell them apart (Max, 2026-08-20: "and
 	// there is no separator").
-	// ⭐ …AND THE OBJECT READ AGAIN, the last of them (#946): what the form shows is the object's, as it stands in the
-	// database now — after a write met a newer version, or something else wrote it. An object not written yet has
-	// nothing to read: shown, not run.
-	if (FindMainCommandView(this) == nullptr) {
-		if (const ibValueRecordDataObjectRef* const object = dynamic_cast<const ibValueRecordDataObjectRef*>(GetSourceObject()))
-			actionData.AddAction(ibT("Read"), _("Read again"), enRead).SetModify(false).SetEnabled(!object->IsNewObject());
-	}
-
 	if (actionData.GetCount() > 0)
 		actionData.AddSeparator();
 
@@ -121,17 +108,6 @@ void ibValueForm::CallAsAction(const ibActionId& lNumAction, ibBackendValueForm*
 		break;
 	case enChange:
 		ChangeForm();
-		break;
-	case enRead:
-		// What was changed and not written is lost, so a person is asked first; code that reads again does not ask.
-		if (IsModified()) {
-			namespace style = ibProtocol::ibRequest::ibMessage::ibStyle;
-			ibBackendDocFrame* const frame = ibSession::CurrentFrame();
-			if (frame == nullptr || frame->ShowModalMessage(_("The changes will be lost. Read the object again?"),
-				_("Question"), style::Yes | style::No | style::IconQuestion) != style::Yes)
-				break;
-		}
-		ReadForm();
 		break;
 	default:
 		// Not a form-level id — hand it to the command provider. A tablebox routes it internally (a view-state

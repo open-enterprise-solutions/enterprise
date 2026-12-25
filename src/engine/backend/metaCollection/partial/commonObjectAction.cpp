@@ -10,12 +10,30 @@
 
 #include "commonObject.h"
 #include "backend/backend_form.h"             // ibBackendControlFrame COMPLETE — the dynamic_cast target in ShowFormValue
+#include "backend/backend_mainFrame.h"        // ibBackendDocFrame::ShowModalMessage
+#include "backend/session/session.h"          // ibSession::CurrentFrame — whom the question is asked of
+#include "protocol/protocol.h"                // ibStyle — the question's buttons, and the one pressed
 #include "backend/choiceLinkResolver.h"      // a row added in a narrowed list is born matching it
 #include "backend/srcDataObject.h"            // ibSourceDataObject::ibSourceExplorer — FillSourceExplorer's out-param
 #include "backend/system/systemManager.h"     // ibValueSystemFunction::Alert
 #include "core/picturePredefined.h"        // g_picAdd/Copy/Edit/Delete/MarkAsDelete/AddFolderCLSID — the command band
 #include "backend/rowValues.h"                // ibRowMetaValues::find — reading the reference cell for GetSelectValue
 #include "backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject::GetGuid — GetItemKey's row guid
+
+// READ AGAIN (#946) — asked first, as a posting's mode is before it posts: what was changed and not saved is lost. Nothing
+// changed, or no window to ask in — read at once.
+bool ibValueRecordDataObjectRef::TryReadSource()
+{
+	if (ibBackendDocFrame* const frame = IsModified() ? ibSession::CurrentFrame() : nullptr) {
+		namespace style = ibProtocol::ibRequest::ibMessage::ibStyle;
+		if (frame->ShowModalMessage(
+			ibString::Format(_("Read %s again? What was changed and not saved will be lost."), GetSourceCaption()),
+			ibString(),   // the client's own caption
+			style::YesNo | style::IconQuestion | style::Centre) != style::Yes)
+			return false;
+	}
+	return ReadSource();
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Reference-record BASE — column fill + the reference select value (shared by catalog / document / enum / charts).

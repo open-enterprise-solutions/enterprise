@@ -261,6 +261,18 @@ bool ibValueRecordManagerObject::ReadData(const ibUniqueKeyPair& key)
 	return false;
 }
 
+// The record by the key it was read by, whatever the form changed since (#946).
+bool ibValueRecordManagerObject::ReadSource()
+{
+	if (IsNewObject())
+		return false;
+	const ibUniqueKeyPair key = m_objGuid;
+	if (!ReadData(key))
+		ibBackendRuntimeException::Error(_("%s is no longer in the database"), GetSourceCaption());
+	Modify(false);
+	return true;
+}
+
 // The key the manager's own fields name — every dimension of the register, the period among them.
 ibUniqueKeyPair ibRecordKeyOf(const ibValueMetaObjectRegisterData* meta, ibValueModel::ibValueModelReturnLine* line)
 {

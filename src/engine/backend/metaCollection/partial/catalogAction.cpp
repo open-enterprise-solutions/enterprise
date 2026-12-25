@@ -12,6 +12,7 @@ enum
 	eCopy,
 	eGenerate, 
 	eMarkAsDelete,
+	eRead,
 };
 
 ibValueRecordDataObjectCatalog::ibStandardCommandSet ibValueRecordDataObjectCatalog::GetStandardCommands(const ibFormType &formType)
@@ -23,6 +24,8 @@ ibValueRecordDataObjectCatalog::ibStandardCommandSet ibValueRecordDataObjectCata
 	catalogActions.AddAction(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate).SetModify(false);   // creates a NEW object — doesn't modify THIS one
 	catalogActions.AddSeparator();
 	catalogActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	catalogActions.AddSeparator();
+	catalogActions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 	return catalogActions;
 }
 
@@ -37,5 +40,6 @@ void ibValueRecordDataObjectCatalog::CallAsAction(const ibActionId &action, ibBa
 	case eSave: WriteObject(); break;
 	case eGenerate: Generate(); break;
 	case eCopy: CopyObject(true); break;
+	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
 	}
 }

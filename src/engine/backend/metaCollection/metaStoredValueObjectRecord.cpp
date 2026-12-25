@@ -121,6 +121,13 @@ ibBackendValueForm* ibValueRecordDataObjectConstant::GetForm() const
 	return ibBackendValueForm::FindFormByUniqueKey(m_metaObject->GetGuid());
 }
 
+bool ibValueRecordDataObjectConstant::ReadSource()
+{
+	m_constValue = GetConstValue();
+	Modify(false);
+	return true;
+}
+
 void ibValueRecordDataObjectConstant::Modify(bool mod)
 {
 	// Same as the catalog / document objects (commonObject.cpp): marking a constant modified is an

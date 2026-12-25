@@ -694,12 +694,13 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
-- **An object form reads its object again.** When a write met a newer version ("data was changed by another user.
-  Please reload") or something else wrote the object, the form kept what it had read when it opened, and only closing
-  it and opening the object again showed the database. The form's command *Read again* and `ThisForm.Read()` read the
-  object from the database again - its attributes, its tabular sections and the version the next write compares
-  with - and leave the form not modified. What was changed and not written is lost: the command asks first, code does
-  not. A form whose object is not written yet has nothing to read: the command is greyed, `Read()` refuses (#946).
+- **A form reads its data again.** When a write met a newer version ("data was changed by another user. Please reload")
+  or something else wrote the object, the form kept what it had read when it opened, and only closing it and opening the
+  object again showed the database. A document, a catalog item and a chart's item have the command *Read again*: the
+  object is read from the database with its tabular sections and the version the next write compares with, and so are the
+  lists beside it, in place of what was changed and not written; the command asks first, and an object not written yet has
+  nothing to read. In code `ThisForm.Read()` reads everything the form holds, a register's record and a constant among it,
+  and asks nobody (#946).
 - **A form's code shows a page.** `Pages.SetActivePage(page)` shows a page of these pages as the person's click on its
   tab does - a form that remembers the page left open shows it again, a panel without tabs switches its page; it does
   not raise `OnPageChanged`, which is the person's. A page of other pages, a value that is no page and a page that is

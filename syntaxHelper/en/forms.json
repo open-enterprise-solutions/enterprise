@@ -359,7 +359,7 @@
       "kind": "procedure",
       "category_keys": ["value_types", "runtime", "forms"],
       "signature": "Read()",
-      "description": "Reads the object the form shows from the database again: its attributes, its tabular sections, and the data version the next write compares with. What was changed in the form and not written is dropped, and the form is not modified. The form stays the form it was: OnOpen does not run again, so a module that derives attributes of its own from the object calls its procedure after Read(). Raises on a form whose main attribute holds no object with a reference, one not written yet, or one no longer in the database. A person does the same with the form's command Read again, which asks first when the form is modified.",
+      "description": "Reads the form's data from the database again, whatever holds it: an object with its tabular sections, a register's record, a constant, a list's rows - of the main attribute and of the others alike. What was changed in them and not written is replaced by what is there, the data version the next write compares with among it, and the form is not modified. What is not written yet is left as it is. The form stays the form it was: OnOpen does not run again, so a module that derives attributes of its own from the object calls its procedure after Read(). Raises on a form that holds nothing written to the database, and when an object is no longer there. A document, a catalog item and a chart's item have the command Read again for a person: it reads that object, and the lists beside it, and asks first when the object is modified.",
       "syntax_block": "ThisForm.Read();",
       "parameters": "",
       "return_descr": "",

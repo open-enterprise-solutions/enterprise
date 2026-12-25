@@ -2315,6 +2315,7 @@ public:
 
 	virtual bool WriteObject() = 0;
 	virtual bool DeleteObject() = 0;
+	virtual bool ReadSource() override;
 
 	//Get ref class 
 	virtual ibClassId GetClassType() const;
@@ -2338,11 +2339,6 @@ public:
 
 	//set modify 
 	virtual void Modify(bool mod);
-
-	// ⭐ READ FROM THE DATABASE AGAIN (#946) — its attributes, its tabular sections (new ones in place of those read
-	// before, as ReadData puts them) and the data version the next write compares with; what was changed and not
-	// written is dropped, and the object is not modified. False for an object not written yet, or no longer there.
-	bool ReadAgain();
 
 	//Get presentation 
 	virtual ibString GetSourceCaption() const {
@@ -2394,6 +2390,10 @@ public:
 
 	//copy new object
 	virtual ibValuePtr<ibValueRecordDataObject> CopyObjectValue();
+
+protected:
+	// The command Read again: read (ReadSource) once the person lets go of what was changed and not saved; false - they did not.
+	bool TryReadSource();
 
 public:
 	virtual void SetDeletionMark(bool deletionMark = true);
@@ -3398,6 +3398,7 @@ public:
 
 	//save modify
 	virtual bool SaveModify() override { return WriteRegister(); }
+	virtual bool ReadSource() override;
 
 	//check is changes data in db
 	virtual bool ModifiesData() override { return true; }

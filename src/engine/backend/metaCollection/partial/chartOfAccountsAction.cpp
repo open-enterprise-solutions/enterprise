@@ -5,7 +5,7 @@
 
 #include "chartOfAccounts.h"
 
-enum { eDefActionAndClose = 1, eSave, eCopy, eGenerate, eMarkAsDelete };
+enum { eDefActionAndClose = 1, eSave, eCopy, eGenerate, eMarkAsDelete, eRead };
 
 ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataObjectChartOfAccounts::GetStandardCommands(const ibFormType& formType)
 {
@@ -16,6 +16,8 @@ ibValueRecordDataObjectChartOfAccounts::ibStandardCommandSet ibValueRecordDataOb
 	actions.AddAction(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate).SetModify(false);   // creates a NEW object — doesn't modify THIS one
 	actions.AddSeparator();
 	actions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	actions.AddSeparator();
+	actions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 	return actions;
 }
 
@@ -26,5 +28,6 @@ void ibValueRecordDataObjectChartOfAccounts::CallAsAction(const ibActionId& acti
 	case eSave: WriteObject(); break;
 	case eGenerate: Generate(); break;
 	case eCopy: CopyObject(true); break;
+	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
 	}
 }

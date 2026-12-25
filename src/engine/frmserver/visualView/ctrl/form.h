@@ -530,11 +530,7 @@ public:
 	virtual void ActivateForm() { ActivateDocForm(); }
 	virtual void RefreshForm();
 	virtual void UpdateForm();
-	// ⭐ THE OBJECT READ FROM THE DATABASE AGAIN (#946) — what `ThisForm.Read()` and the command Read again do: the object
-	// the main attribute holds reads itself again, each table bound into it takes the section just read, and the form is
-	// not modified. Raises on a form whose main attribute holds no object with a reference, one not written yet, or one
-	// that is no longer in the database.
-	void ReadForm();
+	virtual void ReadForm();
 	virtual bool CloseForm(bool force = false);
 	virtual void HelpForm();
 	virtual void ChangeForm();
