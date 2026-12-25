@@ -2209,3 +2209,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   object for the property *Type* and left the attribute with no type at all, without a word.
 - **A value tree's rows are found at any depth**: `Tree.Rows.FindRows(New Structure("Item", Item), True)` returns every match below, a
   row before the rows under it. Without the second argument the search stays in its level (#976).
+- **Strings are ordered as words in a query read in memory too** — a capital beside its small letter, `-` before `"`: the order of
+  the base's `ORDER BY` and of a value table's `Sort`. A query whose `TOTALS` fold its `GROUP BY` listed its rows by the
+  characters' numbers, and `MIN`, `MAX` and a comparison of strings in memory read the same order (#989).
