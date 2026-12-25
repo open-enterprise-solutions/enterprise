@@ -1071,6 +1071,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **Two controls are equal only when they are one control.** `=` between controls compared their kind, so any two
+  pages were equal, and so were any two tables: `Pages.ActivePage() = Controls.First` was true on every page, and a
+  module choosing a branch by the page shown always took the first. A control is now equal to itself alone.
 - **A join's ON known true before a row is read is a cross join.** `LEFT JOIN G ON (TRUE = TRUE)` and `ON &All` with
   `&All` true were taken for a link condition comparing no two sides, and an outer join was refused; only a bare
   `ON TRUE` was a cross join. The ON is now asked the question a WHERE is asked. On Firebird every join on TRUE was
