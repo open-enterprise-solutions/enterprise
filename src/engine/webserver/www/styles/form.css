@@ -313,6 +313,14 @@ oes-field {
 	min-width: 0;
 }
 
+/* A switch in Cols columns (the field's Cols, src/controls/field.js): its radios fill them row by row, as a layout's grid
+   fills, each column as wide as its widest item — the columns are not stretched across the form. */
+oes-field wa-radio-group[cols]::part(form-control-input) {
+	display: grid;
+	grid-template-columns: repeat(var(--switch-cols, 1), max-content);
+	column-gap: 0.5rem;
+}
+
 /* …its caption on the right, after what it names (the field's TitleLocation). */
 oes-field.title-right .caption {
 	order: 1;

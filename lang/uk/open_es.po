@@ -18896,6 +18896,10 @@ msgstr "Пункти, які пропонує перемикач, по поря�
 msgid "How the items stand: side by side (the default) or one under another."
 msgstr "Як стоять пункти: поруч (за замовчуванням) або один під одним."
 
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): as Orient says."
+msgstr "Кількість колонок, у яких стоять пункти; вони заповнюють їх по рядках, зліва направо, кожна колонка завширшки з найширший пункт. 0 (за замовчуванням): як вказує Orient."
+
 #: src/engine/backend/propertyManager/property/propertyChoices.cpp
 msgid "<empty>"
 msgstr "<порожньо>"

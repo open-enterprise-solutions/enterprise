@@ -345,7 +345,7 @@ private:
 };
 
 // ⭐ SWITCH — one of its Choices picked: the items set on the field, each the value it writes and the text it shows; the
-// item whose value the field holds is the chosen one.
+// item whose value the field holds is the chosen one. They stand in a row or a column (Orient), or in Cols columns.
 class ibFieldViewSwitch : public ibFieldViewProvider {
 public:
 
@@ -379,6 +379,8 @@ private:
 	ibPropertyEnum<ibValueEnumOrient>* m_propertyOrient = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumOrient>>(m_categorySwitch, ibT("Orient"), _("Orient"),
 		_("How the items stand: side by side (the default) or one under another."),
 		ibOrientation_Horizontal);
+	ibPropertyUInteger* m_propertyCols = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categorySwitch, ibT("Cols"), _("Cols"),
+		_("The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): as Orient says."), 0);
 
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });
