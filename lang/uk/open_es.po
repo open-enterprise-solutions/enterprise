@@ -16785,6 +16785,14 @@ msgstr "Як форма розташовує елементи верхнього
 msgid "Update"
 msgstr "Оновити"
 
+#: src/engine/frmserver/visualView/ctrl/formAction.cpp:88
+msgid "Read again"
+msgstr "Перечитати"
+
+#: src/engine/frmserver/visualView/ctrl/formAction.cpp:130
+msgid "The changes will be lost. Read the object again?"
+msgstr "Зміни буде втрачено. Перечитати об'єкт?"
+
 #: src/engine/frmserver/visualView/ctrl/formAttribute.cpp:122
 #, c-format
 msgid "'%s' cannot be the name of a form attribute: it takes letters, digits and the symbol \"_\", and does not start with a digit"
@@ -16863,6 +16871,20 @@ msgstr "Не вдалося створити елемент форми (іден
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:437
 msgid "Error occurred while trying to create a form element!"
 msgstr "Сталася помилка при спробі створити елемент форми!"
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:571
+msgid "The form holds no object to read again"
+msgstr "У формі немає об'єкта, який можна перечитати"
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:573
+#, c-format
+msgid "%s is not written yet: there is nothing to read again"
+msgstr "%s ще не записано: перечитувати нічого"
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:575
+#, c-format
+msgid "%s is no longer in the database"
+msgstr "%s більше немає в базі"
 
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:645
 msgid "Nothing has been written about this yet."

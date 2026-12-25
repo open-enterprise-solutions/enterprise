@@ -16677,6 +16677,14 @@ msgstr ""
 msgid "Update"
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/formAction.cpp:88
+msgid "Read again"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formAction.cpp:130
+msgid "The changes will be lost. Read the object again?"
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/formAttribute.cpp:122
 #, c-format
 msgid "'%s' cannot be the name of a form attribute: it takes letters, digits and the symbol \"_\", and does not start with a digit"
@@ -16754,6 +16762,20 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:437
 msgid "Error occurred while trying to create a form element!"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:571
+msgid "The form holds no object to read again"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:573
+#, c-format
+msgid "%s is not written yet: there is nothing to read again"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp:575
+#, c-format
+msgid "%s is no longer in the database"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/formObject.cpp:645

@@ -108,6 +108,7 @@ add_executable(oes_tests
     test_choiceDataFilter.cpp
     test_beforeWriteMode.cpp
     test_documentMovements.cpp
+    test_formRead.cpp
     test_constantWrite.cpp
     test_roleComposition.cpp
     test_rolePolicyFold.cpp

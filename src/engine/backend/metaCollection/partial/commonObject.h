@@ -2339,6 +2339,11 @@ public:
 	//set modify 
 	virtual void Modify(bool mod);
 
+	// ⭐ READ FROM THE DATABASE AGAIN (#946) — its attributes, its tabular sections (new ones in place of those read
+	// before, as ReadData puts them) and the data version the next write compares with; what was changed and not
+	// written is dropped, and the object is not modified. False for an object not written yet, or no longer there.
+	bool ReadAgain();
+
 	//Get presentation 
 	virtual ibString GetSourceCaption() const {
 		return m_metaObject->GetSynonym() + ibT(": ") + (IsNewObject() ? ibString(_("Creating")) : GetString());

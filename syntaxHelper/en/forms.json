@@ -295,7 +295,7 @@
       "class_id": 257319551325903325,
       "category_keys": ["value_types", "runtime", "forms"],
       "signature": "ThisForm : ClientForm",
-      "description": "An open form. Its own module names it `ThisForm`, and its members need no name before them there; other code holds what GetSharedForm or a manager's form function returned.\n\nWHAT IS ON IT is reached through three lists: Controls (its elements), Attributes (the values it is built over) and Commands. An attribute is also a member by its own name — `ThisForm.Filter` is the attribute's value; a control is not one, it is reached through Controls alone.\n\nITS PROPERTIES: Title, ForegroundColour, BackgroundColour, Enabled, Orient — the designer's; Modified — whether something in it has changed; ReadOnly; CloseOnChoice and CloseOnOwnerClose (whether it closes with the form it was opened from; True); and, to be read only, FormOwner — the control or form it was opened from, UniqueKey, CurrentItem — the control in focus, FormName — its full metadata name, empty for a form made in code. Events and CommandBar are here too.\n\nITS VERBS: Show() opens it, or brings it to the front when it is open; Activate(); Update() reads it anew, its tables' rows with it; Close() answers whether it closed; IsShown(); CheckFilling() names every required attribute left empty and answers whether there was none; NotifyChoice(value); AttachIdleHandler(procedureName, interval, single) runs a procedure of its module every interval seconds, or once, and DetachIdleHandler(procedureName) stops that.",
+      "description": "An open form. Its own module names it `ThisForm`, and its members need no name before them there; other code holds what GetSharedForm or a manager's form function returned.\n\nWHAT IS ON IT is reached through three lists: Controls (its elements), Attributes (the values it is built over) and Commands. An attribute is also a member by its own name — `ThisForm.Filter` is the attribute's value; a control is not one, it is reached through Controls alone.\n\nITS PROPERTIES: Title, ForegroundColour, BackgroundColour, Enabled, Orient — the designer's; Modified — whether something in it has changed; ReadOnly; CloseOnChoice and CloseOnOwnerClose (whether it closes with the form it was opened from; True); and, to be read only, FormOwner — the control or form it was opened from, UniqueKey, CurrentItem — the control in focus, FormName — its full metadata name, empty for a form made in code. Events and CommandBar are here too.\n\nITS VERBS: Show() opens it, or brings it to the front when it is open; Activate(); Update() reads it anew, its tables' rows with it; Close() answers whether it closed; IsShown(); CheckFilling() names every required attribute left empty and answers whether there was none; Read() reads the object it shows from the database again; NotifyChoice(value); AttachIdleHandler(procedureName, interval, single) runs a procedure of its module every interval seconds, or once, and DetachIdleHandler(procedureName) stops that.",
       "syntax_block": "ThisForm.Title = \"Orders of the week\";",
       "parameters": "",
       "return_descr": "",
@@ -350,6 +350,22 @@
       "example": "Procedure PickCommand() {\n    ThisForm.NotifyChoice(Controls.List.CurrentRow.Ref);\n}",
       "availability": "Client, Server",
       "see_also": ["cls.ClientForm.CloseOnChoice", "cls.Table.ChoiceMode", "cls.ClientForm"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.ClientForm.Read",
+      "name_local": "Read",
+      "name_en": "Read",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms"],
+      "signature": "Read()",
+      "description": "Reads the object the form shows from the database again: its attributes, its tabular sections, and the data version the next write compares with. What was changed in the form and not written is dropped, and the form is not modified. The form stays the form it was: OnOpen does not run again, so a module that derives attributes of its own from the object calls its procedure after Read(). Raises on a form whose main attribute holds no object with a reference, one not written yet, or one no longer in the database. A person does the same with the form's command Read again, which asks first when the form is modified.",
+      "syntax_block": "ThisForm.Read();",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Procedure WriteCommand() {\n    try {\n        Object.Write();\n    } except {\n        Message(ErrorDescription());\n        ThisForm.Read();   // somebody wrote it first: show what is there now\n    }\n}",
+      "availability": "Client, Server",
+      "see_also": ["cls.ClientForm", "cls.ClientForm.ReadOnly"],
       "reviewed": false
     },
     {
