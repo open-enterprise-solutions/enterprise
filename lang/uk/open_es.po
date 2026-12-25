@@ -16816,6 +16816,24 @@ msgstr "Які значення зберігає реквізит: приміт�
 msgid "Whether the attribute must be filled. Show error: ThisForm.CheckFilling() reports it when empty and answers False. Checked only when code calls CheckFilling() - the form does not check on its own."
 msgstr "Чи має реквізит бути заповнений. Видавати помилку: ThisForm.CheckFilling() повідомляє про незаповнений реквізит і повертає False. Перевіряється, лише коли код викликає CheckFilling() - сама форма не перевіряє."
 
+#: src/engine/frmserver/visualView/ctrl/formAttribute.h:160
+msgid "Remember value"
+msgstr "Запам'ятовувати значення"
+
+#: src/engine/frmserver/visualView/ctrl/formAttribute.h:161
+msgid "Keep the value for the next time this person opens the form: it is written when the form closes and comes back before BeforeOpen. The form's OnSaveData and OnRestoreData see it in their Data structure. Not for the main attribute or a list."
+msgstr "Зберігати значення до наступного відкриття форми цим користувачем: воно записується під час закриття форми і повертається перед BeforeOpen. Обробники форми OnSaveData і OnRestoreData бачать його в структурі Data. Не для основного реквізиту і не для списку."
+
+#: src/engine/frmserver/visualView/ctrl/formAttributeProperty.cpp:87
+#, c-format
+msgid "The attribute '%s' is the form's main attribute: its value is not remembered between opens."
+msgstr "Реквізит '%s' - основний реквізит форми: його значення не запам'ятовується між відкриттями."
+
+#: src/engine/frmserver/visualView/ctrl/formAttributeProperty.cpp:88
+#, c-format
+msgid "The attribute '%s' holds a list: a list's value is not remembered between opens."
+msgstr "Реквізит '%s' зберігає список: значення списку не запам'ятовується між відкриттями."
+
 #: src/engine/frmserver/visualView/ctrl/formAttributeProperty.cpp:44
 msgid "Don't check"
 msgstr "Не перевіряти"

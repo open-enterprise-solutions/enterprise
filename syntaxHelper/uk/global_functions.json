@@ -1315,6 +1315,25 @@
       "reviewed": true
     },
     {
+      "id": "fn.NotifyForms",
+      "name_local": "NotifyForms",
+      "name_en": "NotifyForms",
+      "kind": "system_procedure",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "NotifyForms(name : string, parameter : any = Undefined, source : any = Undefined)",
+      "description": "Повідомляє відкриті форми сеансу, що щось сталося: кожна відкрита форма, у модулі якої є процедура NotificationProcessing(EventName, Parameter, Source), одразу виконує її — у порядку відкриття форм, включно з формою відправника, — до повернення з NotifyForms. Що її стосується, форма вирішує за EventName. Помилка в обробнику йде відправникові, і форми після неї оповіщення не отримують. Без вікна (фонове завдання, HTTP-сервіс) оповіщати нікого, і нічого не відбувається. Конструктор пропонує NotificationProcessing серед процедур модуля форми.",
+      "syntax_block": "NotifyForms(name, parameter, source)",
+      "parameters": "name — що сталося; форми-отримувачі порівнюють це ім'я.\nparameter — будь-яке значення до оповіщення (необов'язково).\nsource — хто відправив, зазвичай ThisForm або записаний об'єкт (необов'язково).",
+      "return_descr": "",
+      "example": "// a document form, after its write\nprocedure AfterWrite() {\n    NotifyForms(\"Written\", Object.Ref, ThisForm);\n}\n\n// a list form\nprocedure NotificationProcessing(EventName, Parameter, Source) {\n    if (EventName == \"Written\") {\n        Controls.List.Refresh();\n    }\n}",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["fn.ActiveWindow", "cls.ClientForm.NotifyChoice"],
+      "reviewed": false
+    },
+    {
       "id": "fn.Message",
       "name_local": "Повідомити",
       "name_en": "Message",

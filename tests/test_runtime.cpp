@@ -30,11 +30,15 @@
 #include "core/compiler/codeDef.h"             // OPER_LINQ_LOCK — the block's lock, found in its bytecode
 #include "backend/compiler/value.h"
 #include "backend/system/systemManager.h"   // ibValueSystemFunction — IsNull / ValueIsFilled impls
+#include "backend/system/value/valueArray.h"   // the array a notification carries (NotifyingForms)
 #include "backend/compiler/procUnitState.h"   // m_errorPlace — which opcode raised
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h" // MintUnlisted — a harness's session
 #include "backend/appData.h"                // the built-in dispatcher reads appData on entry
 #include "backend/system/value/valueMap.h"  // ibValueStructure, g_valueStructureCLSID
+#include "backend/databaseLayer/connectionPool.h"          // a base for the settings storage (RememberingForms)
+#include "backend/databaseLayer/databaseQueryBuilder.h"
+#include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "frmserver/visualView/ctrl/form.h"          // a real form, DataSource bound on it
 #include "frmserver/visualView/ctrl/formAttribute.h" // the attribute cell the bind points at
 #include "frmserver/visualView/ctrl/tableBox.h"     // a table bound to a value table the module added
@@ -64,6 +68,7 @@
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 #include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
 
+#include <wx/filename.h>   // a temporary file for the settings base (RememberingForms)
 #include <wx/init.h>
 #include <wx/log.h>    // wxLogStderr — a wx warning must not become a modal box                        // wxInitializer — wxBase before appData
 
@@ -5662,6 +5667,135 @@ TEST_F(ClosingForms, CloseAllStopsAtTheTabThePersonKeeps) {
 }
 
 // The documents are asked down the whole tree, but for one that outlives its owner; the taking down asks none.
+// WHAT A FORM REMEMBERS BETWEEN OPENS (#824): an attribute marked RememberValue is written as the form closes and comes
+// back the next time it opens, before BeforeOpen; the module sees it as Data in OnSaveData and OnRestoreData, and a key
+// it put there itself comes back too. Against a real settings storage — a base in a file of its own.
+struct RememberingForms : ClosingForms {
+	ibString m_file;
+
+	void SetUp() override {
+		ClosingForms::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		ibConnectionPool* pool = ibApplicationInstance::GetConnectionPool();
+		if (pool == nullptr)
+			GTEST_SKIP() << "no connection pool";
+		m_file = wxFileName::CreateTempFileName(wxT("oes-form-data"));
+		auto db = std::make_shared<ibDatabaseLayerSQLite>();
+		if (m_file.IsEmpty() || !db->Open(m_file))
+			GTEST_SKIP() << "SQLite open failed";
+		pool->Init(db, /*poolSize=*/1, /*minIdle=*/0);
+		// As the base makes it (ibApplicationInstance::CreateTableSettings).
+		ibDatabaseQueryBuilder q;
+		q.Execute(ibCreateTable(settings_table, {
+			{ ibT("entryKey"),   ibTypeString(64),  false, true,  nullptr },
+			{ ibT("category"),   ibTypeInteger(),   true,  false, nullptr },
+			{ ibT("objectKey"),  ibTypeString(128), true,  false, nullptr },
+			{ ibT("settingKey"), ibTypeString(128), true,  false, ibConst(ibValue(ibEmptyString)) },
+			{ ibT("userKey"),    ibTypeString(36),  true,  false, ibConst(ibValue(ibEmptyString)) },
+			{ ibT("changed"),    ibTypeDate(),      true,  false, nullptr },
+			{ ibT("dataSize"),   ibTypeInteger(),   true,  false, nullptr },
+			{ ibT("binaryData"), ibTypeBlob(),      true,  false, nullptr },
+		}));
+		m_creator->SetModuleText(
+			wxT("var saved public; var restored public; var extra public; var seenAtOpen public;\n")
+			wxT("procedure beforeOpen(cancel) { seenAtOpen = ThisForm.Quantity; }\n")
+			wxT("procedure onSaveData(data) { saved = saved + 1; data.Insert(\"Extra\", \"kept\"); }\n")
+			wxT("procedure onRestoreData(data) { restored = restored + 1; extra = data.Extra; }\n"));
+	}
+	void TearDown() override {
+		ClosingForms::TearDown();
+		if (!m_file.IsEmpty())
+			wxRemoveFile(m_file);
+	}
+
+	// A form with a remembered number and a string that is not remembered.
+	ibValuePtr<ibValueForm> OpenRemembering() {
+		ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, nullptr));
+		EXPECT_TRUE(form->InitializeFormModule());
+		Set(form, wxT("saved"), ibValue(0));
+		Set(form, wxT("restored"), ibValue(0));
+		ibFormAttributeValue* const quantity = form->AddAttribute(wxT("Quantity"), g_valueNumberCLSID, ibValue(ibNumber(0)));
+		EXPECT_NE(quantity, nullptr);
+		ibProperty* const remember = quantity != nullptr ? quantity->GetProperty(wxT("RememberValue")) : nullptr;
+		EXPECT_NE(remember, nullptr);
+		if (remember != nullptr)
+			EXPECT_TRUE(remember->SetDataValue(ibValue(true)));
+		EXPECT_NE(form->AddAttribute(wxT("Note"), g_valueStringCLSID, ibValue(ibString(wxT("")))), nullptr);
+		form->ShowForm();
+		EXPECT_NE(form->GetVisualDocument(), nullptr);
+		return form;
+	}
+	static ibValue Held(ibValueForm* form, const ibString& name) {
+		ibValue value;
+		ibFormAttributeValue* const attribute = form->GetAttribute(name);
+		EXPECT_NE(attribute, nullptr);
+		if (attribute != nullptr)
+			attribute->GetValue(value);
+		return value;
+	}
+	static ibValue Var(ibValueForm* form, const ibString& name) {
+		ibValue value;
+		EXPECT_TRUE(form->GetProcUnit()->GetPropVal(name, value));
+		return value;
+	}
+};
+
+TEST_F(RememberingForms, ARememberedValueComesBackOnTheNextOpen) {
+	const ibValuePtr<ibValueForm> first = OpenRemembering();
+	EXPECT_EQ(Count(first, wxT("restored")), 0) << "nothing remembered yet: OnRestoreData has nothing to say";
+	first->GetAttribute(wxT("Quantity"))->SetHeldValue(ibValue(ibNumber(7)));
+	first->GetAttribute(wxT("Note"))->SetHeldValue(ibValue(ibString(wxT("typed"))));
+	EXPECT_TRUE(first->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(Count(first, wxT("saved")), 1);
+
+	const ibValuePtr<ibValueForm> second = OpenRemembering();
+	EXPECT_EQ(Held(second, wxT("Quantity")).GetInteger(), 7);
+	EXPECT_EQ(Var(second, wxT("seenAtOpen")).GetInteger(), 7) << "laid on before BeforeOpen";
+	EXPECT_EQ(Held(second, wxT("Note")).GetString(), wxT("")) << "not marked, not remembered";
+	EXPECT_EQ(Count(second, wxT("restored")), 1);
+	EXPECT_EQ(Var(second, wxT("extra")).GetString(), wxT("kept")) << "a key the module put in Data comes back to it";
+}
+
+TEST_F(RememberingForms, TheMainAttributeIsNotRemembered) {
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, nullptr));
+	ASSERT_TRUE(form->InitializeFormModule());
+	ibFormAttributeValue* const attribute = form->AddAttribute(wxT("Head"), g_valueNumberCLSID, ibValue(ibNumber(0)));
+	ASSERT_NE(attribute, nullptr);
+	ibProperty* const remember = attribute->GetProperty(wxT("RememberValue"));
+	ASSERT_NE(remember, nullptr);
+	ASSERT_TRUE(remember->SetDataValue(ibValue(true)));
+	EXPECT_TRUE(attribute->IsRememberValue());
+	form->SetMainAttribute(attribute);
+	EXPECT_FALSE(attribute->IsRememberValue()) << "the record a form shows is not a person's choice";
+	EXPECT_FALSE(remember->GetValue().GetBoolean()) << "made main, the flag goes off rather than staying and being ignored";
+
+	// …and switching it on again is refused, with the attribute's name, by every road (the gate an inspector and an
+	// assistant's form_set write through).
+	ibString refusal;
+	EXPECT_FALSE(ibPropertyGate::SetValue(nullptr, remember, ibVariant(true), &refusal));
+	EXPECT_NE(refusal.Find(wxT("'Head'")), wxNOT_FOUND) << refusal;
+	EXPECT_FALSE(remember->GetValue().GetBoolean());
+}
+
+TEST_F(RememberingForms, AListIsRefusedRememberValueByName) {
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), m_creator, nullptr));
+	ASSERT_TRUE(form->InitializeFormModule());
+	ibFormAttributeValue* const lines = form->AddAttribute(wxT("Lines"), g_valueTableCLSID, ibValue());
+	ASSERT_NE(lines, nullptr);
+	ibProperty* const remember = lines->GetProperty(wxT("RememberValue"));
+	ASSERT_NE(remember, nullptr);
+	ibString refusal;
+	EXPECT_FALSE(ibPropertyGate::SetValue(lines, remember, ibVariant(true), &refusal)) << "asked as the inspector asks: the holder";
+	EXPECT_NE(refusal.Find(wxT("'Lines'")), wxNOT_FOUND) << refusal;
+	refusal = ibString();
+	EXPECT_FALSE(ibPropertyGate::SetValue(nullptr, remember, ibVariant(true), &refusal)) << "…and as form_set asks: its owner";
+	EXPECT_NE(refusal.Find(wxT("'Lines'")), wxNOT_FOUND) << refusal;
+	EXPECT_FALSE(lines->IsRememberValue());
+	EXPECT_TRUE(ibPropertyGate::SetValue(nullptr, remember, ibVariant(false), &refusal)) << "switching it off is never refused";
+}
+
 TEST_F(ClosingForms, ADocumentIsAskedBeforeItGoesAndNotAsItGoes) {
 	struct AskedDocument : ibMetaDocument {
 		using ibMetaDocument::ibMetaDocument;
@@ -5685,6 +5819,161 @@ TEST_F(ClosingForms, ADocumentIsAskedBeforeItGoesAndNotAsItGoes) {
 
 	grandchild.Close();
 	EXPECT_EQ(grandchild.m_asked, 1);
+}
+
+// A NOTIFICATION TO THE OPEN FORMS (#921): NotifyForms reaches every form open in the session's frame whose module has
+// NotificationProcessing, in the order the forms were opened, with the name, parameter and source the sender gave. The
+// forms are a client's own, shown in tabs as ClosingForms shows them. A form module here has no module manager over it
+// and so no global functions (no form test calls one): the notification is sent as the script's NotifyForms sends it,
+// through ibValueSystemFunction::NotifyForms on the current session.
+struct NotifyingForms : FormRuntime {
+	const short m_savedStyle = ibCompileCode::GetCodeStyle();
+	std::shared_ptr<ibClientSession> m_session;
+	std::unique_ptr<ibClientFrameWorkspace> m_frame;
+	std::unique_ptr<ibSessionScope> m_scope;
+	std::unique_ptr<ibMetaDataApplicationFile> m_application;
+	ibValueMetaObjectFormBase* m_hearing = nullptr;   // a module with NotificationProcessing
+	ibValueMetaObjectFormBase* m_deaf = nullptr;      // one without
+
+	void SetUp() override {
+		FormRuntime::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		ibCompileCode::SetCodeStyle(CODE_CES);
+		m_session = std::make_shared<ibClientSession>(wxT("notifying-forms"), ibSessionKind::Workspace);
+		m_frame = std::make_unique<ibClientFrameWorkspace>(
+			ibApplicationInstance::GetSessionRegistry()->MintUnlisted(m_session), nullptr);
+		m_scope = std::make_unique<ibSessionScope>(m_session.get());
+		m_application = std::make_unique<ibMetaDataApplicationFile>();
+		m_hearing = dynamic_cast<ibValueMetaObjectFormBase*>(
+			m_application->CreateMetaObject(g_metaSharedFormCLSID, m_application->GetRootMetaObject(), false));
+		m_deaf = dynamic_cast<ibValueMetaObjectFormBase*>(
+			m_application->CreateMetaObject(g_metaSharedFormCLSID, m_application->GetRootMetaObject(), false));
+		ASSERT_NE(m_hearing, nullptr);
+		ASSERT_NE(m_deaf, nullptr);
+		// `fails` true: a Boolean has no Refuse, and the call fails as a handler's error does.
+		m_hearing->SetModuleText(
+			wxT("var heard public; var fails public; var opens public; var opened public; var mark public;\n")
+			wxT("procedure NotificationProcessing(eventName, parameter, source) {\n")
+			wxT("\tif (eventName == \"Order\") { parameter.Add(mark); return; }\n")
+			wxT("\theard = heard + mark + \"<\" + eventName + \",\" + parameter + \",\" + source + \">\";\n")
+			wxT("\tif (fails) { fails.Refuse(); }\n")
+			wxT("\tif (opens) { opened.Show(); }\n")
+			wxT("}\n"));
+		m_deaf->SetModuleText(wxT("var heard public;\n"));
+	}
+	void TearDown() override {
+		if (m_frame != nullptr)
+			m_frame->CloseDocuments();
+		m_application.reset();
+		m_scope.reset();
+		m_frame.reset();
+		m_session.reset();
+		ibCompileCode::SetCodeStyle(m_savedStyle);
+		FormRuntime::TearDown();
+	}
+
+	ibValuePtr<ibValueForm> Make(ibValueMetaObjectFormBase* creator, const ibString& mark, ibValueForm* owner = nullptr) {
+		ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), creator, owner));
+		EXPECT_TRUE(form->InitializeFormModule());
+		Set(form, wxT("heard"), ibValue(ibString()));
+		if (creator == m_hearing) {
+			Set(form, wxT("mark"), ibValue(mark));
+			Set(form, wxT("fails"), ibValue(false));
+			Set(form, wxT("opens"), ibValue(false));
+		}
+		return form;
+	}
+	ibValuePtr<ibValueForm> Open(ibValueMetaObjectFormBase* creator, const ibString& mark, ibValueForm* owner = nullptr) {
+		const ibValuePtr<ibValueForm> form = Make(creator, mark, owner);
+		form->ShowForm();
+		EXPECT_NE(form->GetVisualDocument(), nullptr);
+		return form;
+	}
+	static void Set(ibValueForm* form, const ibString& name, const ibValue& value) {
+		EXPECT_TRUE(form->GetProcUnit()->SetPropVal(name, value));
+	}
+	static ibString Heard(ibValueForm* form) {
+		ibValue heard;
+		EXPECT_TRUE(form->GetProcUnit()->GetPropVal(wxT("heard"), heard));
+		return heard.GetString();
+	}
+	static void Send(const ibString& name, const ibValue& parameter = ibValue(), const ibValue& source = ibValue()) {
+		ibValueSystemFunction::NotifyForms(name, parameter, source);
+	}
+};
+
+TEST_F(NotifyingForms, EveryOpenFormWithTheProcedureHearsItInTheOrderTheyWereOpened) {
+	const ibValuePtr<ibValueForm> first = Open(m_hearing, wxT("1"));
+	const ibValuePtr<ibValueForm> deaf = Open(m_deaf, wxT("-"));
+	const ibValuePtr<ibValueForm> child = Open(m_hearing, wxT("2"), first);
+	const ibValuePtr<ibValueForm> last = Open(m_hearing, wxT("3"));
+
+	Send(wxT("Written"), ibValue(42), ibValue(ibString(wxT("list"))));
+	EXPECT_EQ(Heard(first), ibString(wxT("1<Written,42,list>")));
+	EXPECT_EQ(Heard(child), ibString(wxT("2<Written,42,list>"))) << "a form opened from another is open too";
+	EXPECT_EQ(Heard(last), ibString(wxT("3<Written,42,list>")));
+	EXPECT_EQ(Heard(deaf), ibString()) << "a form without the procedure is passed by";
+
+	// The order: each form adds its mark to the array the sender passes, as it hears.
+	ibValuePtr<ibValueArray> marks(new ibValueArray());
+	Send(wxT("Order"), ibValue(static_cast<ibValue*>(static_cast<ibValueArray*>(marks))));
+	ASSERT_EQ(marks->Count(), 3u);
+	ibString order;
+	for (unsigned int i = 0; i < 3; ++i) {
+		ibValue mark;
+		ASSERT_TRUE(marks->GetAt(ibValue(static_cast<int>(i)), mark));
+		order += mark.GetString();
+	}
+	EXPECT_EQ(order, ibString(wxT("123"))) << "first, the child opened from it, the last";
+}
+
+TEST_F(NotifyingForms, AHandlersFailureGoesToTheSenderAndStopsTheWalk) {
+	const ibValuePtr<ibValueForm> first = Open(m_hearing, wxT("1"));
+	const ibValuePtr<ibValueForm> second = Open(m_hearing, wxT("2"));
+	Set(first, wxT("fails"), ibValue(true));
+
+	EXPECT_ANY_THROW(Send(wxT("Written"), ibValue(1), ibValue(ibString(wxT("s"))))) << "the sender is told";
+	EXPECT_EQ(Heard(first), ibString(wxT("1<Written,1,s>")));
+	EXPECT_EQ(Heard(second), ibString()) << "the forms after the failing one are not told";
+}
+
+TEST_F(NotifyingForms, AFormAHandlerOpensIsNotToldByTheSameCall) {
+	const ibValuePtr<ibValueForm> first = Open(m_hearing, wxT("1"));
+	const ibValuePtr<ibValueForm> later = Make(m_hearing, wxT("2"));
+	Set(first, wxT("opens"), ibValue(true));
+	Set(first, wxT("opened"), ibValue(static_cast<ibValue*>(static_cast<ibValueForm*>(later))));
+
+	Send(wxT("Written"), ibValue(1), ibValue(ibString(wxT("s"))));
+	EXPECT_NE(later->GetVisualDocument(), nullptr) << "the handler opened it";
+	EXPECT_EQ(Heard(later), ibString());
+
+	Set(first, wxT("opens"), ibValue(false));
+	Send(wxT("Again"), ibValue(2), ibValue(ibString(wxT("s"))));
+	EXPECT_EQ(Heard(later), ibString(wxT("2<Again,2,s>"))) << "the next call finds it open";
+}
+
+// No frame - a background job, an HTTP service: nobody to tell, and nothing refused.
+TEST_F(NotifyingForms, WithoutAFrameNothingHappens) {
+	const ibValuePtr<ibValueForm> open = Open(m_hearing, wxT("1"));
+	auto session = std::make_shared<FramedSession>(wxT("no-frame"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	{
+		ibSessionScope scope(session.get());
+		ASSERT_EQ(ibSession::CurrentFrame(), nullptr);
+		EXPECT_NO_THROW(Send(wxT("Written")));
+	}
+	EXPECT_EQ(Heard(open), ibString()) << "another session's forms are not its";
+}
+
+// The designer offers the procedure in a form's module, as it offers BeforeOpen.
+TEST_F(NotifyingForms, TheDesignerOffersTheProcedure) {
+	ibStandartProcedureList list;
+	m_hearing->GetStandartProcedures(list, ibStandartProcedureKind::Form);
+	bool offered = false;
+	for (const auto& procedure : list)
+		offered = offered || procedure.m_name == ibString(wxT("NotificationProcessing"));
+	EXPECT_TRUE(offered);
 }
 
 // A SHEET THE MODULE COMPOSES FOR ITS PAPER WHILE IT IS ON SHOW: the box's State says the document's print parameters

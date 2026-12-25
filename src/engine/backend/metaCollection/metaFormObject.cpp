@@ -232,6 +232,11 @@ void ibValueMetaObjectFormBase::GetStandartProcedures(ibStandartProcedureList& l
 	list.SetDefaultProcedure(ibT("OnReOpen"), ibContentHelper::eProcedureHelper);
 	list.SetDefaultProcedure(ibT("ChoiceProcessing"), ibContentHelper::eProcedureHelper, { ibT("SelectedValue"), ibT("ChoiceSource") });
 	list.SetDefaultProcedure(ibT("RefreshDisplay"), ibContentHelper::eProcedureHelper);
+	list.SetDefaultProcedure(ibT("NotificationProcessing"), ibContentHelper::eProcedureHelper,
+		{ ibT("EventName"), ibT("Parameter"), ibT("Source") });
+	// The values the form remembers between opens (its attributes marked RememberValue), as one Structure by name.
+	list.SetDefaultProcedure(ibT("OnSaveData"), ibContentHelper::eProcedureHelper, { ibT("Data") });
+	list.SetDefaultProcedure(ibT("OnRestoreData"), ibContentHelper::eProcedureHelper, { ibT("Data") });
 }
 
 

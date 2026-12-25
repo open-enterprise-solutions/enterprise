@@ -126,7 +126,7 @@ const ibArg& ArgAttribute()
 {
 	static const ibArg s_a(ibT("attribute"), ibArg::Kind::Text,
 		ibMcpText("A form ATTRIBUTE, by name - form_get lists them. Given instead of `control`, the verb acts on the "
-			  "attribute: its Name, Caption, Type, FillCheck, and what its value carries - a dynamic list's or a "
+			  "attribute: its Name, Caption, Type, FillCheck, RememberValue (kept between opens), and what its value carries - a dynamic list's or a "
 			  "data composition's `Settings` is the whole composition, in the shape report_get answers; a value "
 			  "table's or tree's `Columns` its columns."));
 	return s_a;

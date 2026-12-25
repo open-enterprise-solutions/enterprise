@@ -14,6 +14,7 @@
 #include "backend/metaCollection/metaObject.h"                     // g_metaSharedCommandCLSID / g_metaCommandCLSID
 
 #include "backend/appData.h"
+#include "frmserver/settings/formSettings.h"                       // ibRestoreFormData / ibSaveFormData — the values a form remembers
 
 #define runFlag 0x000000
 #define demoFlag 0x000001
@@ -210,6 +211,10 @@ bool ibValueForm::CreateDocForm(ibDocument* docParent, bool createContext)
 
 	if (createContext) {
 
+		// What the person had in the remembered attributes last time comes back first, so BeforeOpen already sees it
+		// and may still decide otherwise.
+		ibRestoreFormData(this);
+
 		ibValue bCancel = false;
 
 		if (!CallAsEvent(ibT("beforeOpen"), bCancel))
@@ -295,5 +300,7 @@ void ibValueForm::CloseDocForm()
 	const ibFormVisualDocument* const visualDoc = GetVisualDocument();
 	if (!appData->StudioMode() && visualDoc != nullptr && !visualDoc->IsVisualDemonstrationDoc()) {
 		CallAsEvent(ibT("onClose"));
+		// …and what the form remembers is written once OnClose has had its say: the values as the form leaves them.
+		ibSaveFormData(this);
 	}
 }

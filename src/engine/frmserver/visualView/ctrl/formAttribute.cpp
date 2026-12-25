@@ -1103,6 +1103,7 @@ bool ibFormAttributeValue::ibFormAttribute::ReadProperty(const ibDataNode& node)
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
 	m_propertyType->SetNodeValue(node.GetProperty(m_propertyType->GetName()));
 	m_propertyFillCheck->SetNodeValue(node.GetProperty(m_propertyFillCheck->GetName()));
+	m_propertyRememberValue->SetNodeValue(node.GetProperty(m_propertyRememberValue->GetName()));
 	// Pure definition — no value here. The facade (ibFormAttributeValue::ReadProperty) reads
 	// this attribute FIRST (Type now known), then materialises + reads the generated value.
 	return ibPropertyObject::ReadProperty(node);
@@ -1116,6 +1117,7 @@ bool ibFormAttributeValue::ibFormAttribute::WriteProperty(ibDataNode& node) cons
 	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());
 	node.SetProperty(m_propertyType->GetName(), m_propertyType->GetNodeValue());
 	node.SetProperty(m_propertyFillCheck->GetName(), m_propertyFillCheck->GetNodeValue());
+	node.SetProperty(m_propertyRememberValue->GetName(), m_propertyRememberValue->GetNodeValue());
 
 	// The attached value (a dynamic list) writes its own data through the base entry.
 	return ibPropertyObject::WriteProperty(node);

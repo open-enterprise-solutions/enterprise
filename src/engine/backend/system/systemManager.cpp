@@ -78,6 +78,7 @@ enum
 	enWriteJSON,
 	//--- Window operations: 
 	enActiveWindow,
+	enNotifyForms,
 	//--- Special:
 	enMessage,
 	enWriteJournalEvent,
@@ -227,6 +228,7 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("WriteJSON"), 2, ibT("WriteJSON(writer : JSONWriter, value : any)"));
 	//--- Window operations: 
 	helper.AppendFunc(ibT("ActiveWindow"), ibT("ActiveWindow()"));
+	helper.AppendProc(ibT("NotifyForms"), 3, ibT("NotifyForms(name : string, parameter : any = Undefined, source : any = Undefined)"));
 	//--- Special:
 	helper.AppendProc(ibT("Message"), 2, ibT("Message(message : string, statusMessage : statusMessage)"));
 	// ⭐ THE DURABLE TWIN OF `Message` — see systemManager.h. Registered beside it because that is
@@ -559,6 +561,9 @@ bool ibValueSystemFunction::CallAsProc(const long lMethodNum, ibValue** paParams
 		case enRunApp: RunApp(paParams[0]->GetString()); return true;
 		case enSetAppTitle: SetAppTitle(paParams[0]->GetString()); return true;
 		case enSetSingleUserMode: SetSingleUserMode(paParams[0]->GetBoolean()); return true;
+		case enNotifyForms:
+			NotifyForms(paParams[0]->GetString(), lSizeArray > 1 ? *paParams[1] : ibValue(), lSizeArray > 2 ? *paParams[2] : ibValue());
+			return true;
 		case enEndJob: EndJob(paParams[0]->GetInteger()); return true;
 		case enUserInterruptProcessing: UserInterruptProcessing(); return true;
 		case enShowSharedForm: ShowSharedForm(
@@ -592,6 +597,7 @@ bool ibValueSystemFunction::CallAsProc(const long lMethodNum, ibValue** paParams
 			// transaction — and a call to one is done, not refused.
 		case enMessage:
 		case enWriteJournalEvent:
+		case enNotifyForms:
 		case enSetSingleUserMode:
 		case enBeginTransaction:
 		case enCommitTransaction:
