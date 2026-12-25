@@ -33,6 +33,8 @@
     #include <wx/validate.h>
 #endif
 
+#include <wx/collpane.h>   // wxCollapsiblePaneEvent - what a press on a box's label says
+
 #include "deskgui/univ/renderer.h"
 
 // SEAM vs univ: A STATIC BOX IN wx's RTTI as the canon's box is one in C++ (univ's wxStaticBox) - wx knows the children
@@ -47,6 +49,8 @@ wxIMPLEMENT_DYNAMIC_CLASS2(ibStaticBox, ibControl, wxStaticBox);
 
 wxBEGIN_EVENT_TABLE(ibStaticBox, ibControl)
     EVT_PAINT(ibStaticBox::OnPaint)
+    EVT_LEFT_DOWN(ibStaticBox::OnLeftDown)
+    EVT_LEFT_DCLICK(ibStaticBox::OnLeftDown)
 wxEND_EVENT_TABLE()
 
 // ----------------------------------------------------------------------------
@@ -86,6 +90,53 @@ void ibStaticBox::SetAccent(ibStaticBoxAccent accent)
     Refresh();
 }
 
+void ibStaticBox::SetCollapsible(bool collapsible)
+{
+    if ( collapsible == m_collapsible )
+        return;
+
+    m_collapsible = collapsible;
+    InvalidateBestSize();
+    Refresh();
+}
+
+void ibStaticBox::Collapse(bool collapse)
+{
+    if ( collapse == m_collapsed )
+        return;
+
+    m_collapsed = collapse;
+    InvalidateBestSize();
+    Refresh();
+}
+
+ibStaticBoxAccent ibStaticBox::GetDrawnAccent() const
+{
+    return IsCollapsed() && m_accent == ibStaticBoxAccent::Strong ? ibStaticBoxAccent::None : m_accent;
+}
+
+int ibStaticBox::GetExpanderRoom() const
+{
+    // asked for the parent, on the same screen: the renderer takes a window it might change
+    return m_collapsible ? GetRenderer()->GetExpanderSize(GetParent()).x + FromDIP(4) : 0;
+}
+
+void ibStaticBox::OnLeftDown(wxMouseEvent& event)
+{
+    int top, other;
+    GetBordersForSizer(&top, &other);
+    if ( !m_collapsible || event.GetY() >= top )
+    {
+        event.Skip();
+        return;
+    }
+
+    // nobody to fold it for - a form drawn in the studio: a press like any other
+    wxCollapsiblePaneEvent pressed(this, GetId(), !m_collapsed);
+    if ( !ProcessWindowEvent(pressed) )
+        event.Skip();
+}
+
 void ibStaticBox::OnPaint(wxPaintEvent& WXUNUSED(event))
 {
     ibThemePaintDC dc(this);
@@ -99,32 +150,41 @@ void ibStaticBox::OnPaint(wxPaintEvent& WXUNUSED(event))
     // round what the box holds (GetBordersForSizer)
     const wxString label = GetLabelText();
     const wxSize size = GetClientSize();
-    const int height = label.empty() ? 0 : GetCharHeight();
+    const int height = GetHeadHeight();
     const int border = FromDIP(5);
-    switch ( m_accent )
+    const int room = GetExpanderRoom();
+    wxPoint start(0, 0);   // of the label, where the chevron stands
+    switch ( GetDrawnAccent() )
     {
         case ibStaticBoxAccent::None:
             if ( !label.empty() )
-                GetRenderer()->DrawLabel(dc, label, wxRect(0, 0, size.x, height), GetStateFlags(), GetAlignment(),
-                                         GetAccelIndex());
+                GetRenderer()->DrawLabel(dc, label, wxRect(room, 0, size.x - room, height), GetStateFlags(), GetAlignment(), GetAccelIndex());
             break;
 
         case ibStaticBoxAccent::Weak:
             if ( !label.empty() )
-                GetRenderer()->DrawLabel(dc, label, wxRect(0, 0, size.x, height), GetStateFlags(), GetAlignment(),
-                                         GetAccelIndex());
+                GetRenderer()->DrawLabel(dc, label, wxRect(room, 0, size.x - room, height), GetStateFlags(), GetAlignment(), GetAccelIndex());
             GetRenderer()->DrawHorizontalLine(dc, GetLineY(), 0, size.x - 1);
             break;
 
         case ibStaticBoxAccent::Fill:
+            start = wxPoint(border, border);
             if ( !label.empty() )
-                GetRenderer()->DrawLabel(dc, label, wxRect(border, border, size.x - 2 * border, height),
+                GetRenderer()->DrawLabel(dc, label, wxRect(border + room, border, size.x - 2 * border - room, height),
                                          GetStateFlags(), GetAlignment(), GetAccelIndex());
             break;
 
         case ibStaticBoxAccent::Strong:
-            GetRenderer()->DrawFrame(dc, label, wxRect(size), GetStateFlags(), GetAlignment(), GetAccelIndex());
+            start = wxPoint(5, 0);   // where the frame's label begins (ibThemeRenderer::DrawFrame)
+            GetRenderer()->DrawFrame(dc, label, wxRect(size), GetStateFlags(), GetAlignment(), GetAccelIndex(), room);
             break;
+    }
+
+    if ( m_collapsible )
+    {
+        const wxSize chevron = GetRenderer()->GetExpanderSize(this);
+        GetRenderer()->DrawTreeItemButton(this, dc,
+            wxRect(wxPoint(start.x, start.y + (height - chevron.y) / 2), chevron), m_collapsed ? 0 : wxCONTROL_EXPANDED);
     }
 }
 
@@ -159,12 +219,12 @@ wxPoint ibStaticBox::GetBoxAreaOrigin() const
 void ibStaticBox::GetBordersForSizer(int *borderTop, int *borderOther) const
 {
     const int BORDER = FromDIP(5); // FIXME: hardcoded value
-    const int label = GetLabelText().empty() ? 0 : GetCharHeight();
+    const int label = GetHeadHeight();
 
     // SEAM vs univ: as its accent draws (OnPaint) - a plain label above, nothing
     // on the other sides; a label and its line above, the same; a ground, the
     // border all round and the label under the top one; a frame, the canon's
-    switch ( m_accent )
+    switch ( GetDrawnAccent() )
     {
         case ibStaticBoxAccent::None:
             *borderTop = label;
@@ -190,7 +250,12 @@ void ibStaticBox::GetBordersForSizer(int *borderTop, int *borderOther) const
 
 int ibStaticBox::GetLineY() const
 {
-    return (GetLabelText().empty() ? 0 : GetCharHeight()) + FromDIP(2);
+    return GetHeadHeight() + FromDIP(2);
+}
+
+int ibStaticBox::GetHeadHeight() const
+{
+    return GetLabelText().empty() && !m_collapsible ? 0 : GetCharHeight();
 }
 
 void ibStaticBox::WXDestroyWithoutChildren()
@@ -217,6 +282,7 @@ wxSize ibStaticBox::DoGetBestSize() const
 
     int wBox;
     GetTextExtent(GetLabelText(), &wBox, &cy);
+    wBox += GetExpanderRoom();
 
     // SEAM vs wx: the corners of a frame or a ground round its label; a label
     // drawn plain (None, Weak) needs its own width alone

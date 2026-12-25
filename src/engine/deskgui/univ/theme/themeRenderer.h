@@ -92,7 +92,8 @@ public:
                            const wxRect& rect,
                            int flags = 0,
                            int alignment = wxALIGN_LEFT,
-                           int indexAccel = -1) override;
+                           int indexAccel = -1,
+                           int indent = 0) override;
 
 
     virtual void DrawItem(wxDC& dc,
@@ -315,14 +316,16 @@ protected:
     virtual void DrawExtraBorder(wxDC& dc, wxRect *rect);
 
 
-    // draw the frame with non-empty label inside the given rectText
+    // draw the frame with non-empty label inside the given rectText, after
+    // the indent the frame's gap takes in
     virtual void DrawFrameWithLabel(wxDC& dc,
                                     const wxString& label,
                                     const wxRect& rectFrame,
                                     const wxRect& rectText,
                                     int flags,
                                     int alignment,
-                                    int indexAccel);
+                                    int indexAccel,
+                                    int indent);
 
     // draw the (static box) frame without the part corresponding to rectLabel
     void DrawFrameWithoutLabel(wxDC& dc,

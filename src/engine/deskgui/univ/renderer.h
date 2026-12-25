@@ -201,13 +201,15 @@ public:
     virtual void DrawVerticalLine(wxDC& dc,
                                   wxCoord x, wxCoord y1, wxCoord y2) = 0;
 
-    // draw a frame with the label (horizontal alignment can be specified)
+    // draw a frame with the label (horizontal alignment can be specified); indent - the room left before the label, in the
+    // gap its line leaves for it
     virtual void DrawFrame(wxDC& dc,
                            const wxString& label,
                            const wxRect& rect,
                            int flags = 0,
                            int alignment = wxALIGN_LEFT,
-                           int indexAccel = -1) = 0;
+                           int indexAccel = -1,
+                           int indent = 0) = 0;
 
     // draw an arrow in the given direction
     virtual void DrawArrow(wxDC& dc,
@@ -694,8 +696,9 @@ public:
                            const wxRect& rect,
                            int flags = 0,
                            int align = wxALIGN_LEFT,
-                           int indexAccel = -1) override
-        { m_renderer->DrawFrame(dc, label, rect, flags, align, indexAccel); }
+                           int indexAccel = -1,
+                           int indent = 0) override
+        { m_renderer->DrawFrame(dc, label, rect, flags, align, indexAccel, indent); }
     virtual void DrawHorizontalLine(wxDC& dc,
                                     wxCoord y, wxCoord x1, wxCoord x2) override
         { m_renderer->DrawHorizontalLine(dc, y, x1, x2); }

@@ -904,10 +904,15 @@ void ibThemeRenderer::DrawFrameWithLabel(wxDC& dc,
                                        const wxRect& rectText,
                                        int flags,
                                        int alignment,
-                                       int indexAccel)
+                                       int indexAccel,
+                                       int indent)
 {
-    wxRect rectLabel;
-    DrawLabel(dc, label, rectText, flags, alignment, indexAccel, &rectLabel);
+    wxRect rectLabel(rectText.x + indent, rectText.y, 0, rectText.height);
+    if ( !label.empty() )
+        DrawLabel(dc, label, wxRect(rectText.x + indent, rectText.y, rectText.width - indent, rectText.height),
+                  flags, alignment, indexAccel, &rectLabel);
+    rectLabel.x -= indent;
+    rectLabel.width += indent;
 
     DrawFrameWithoutLabel(dc, rectFrame, rectLabel);
 }
@@ -917,15 +922,16 @@ void ibThemeRenderer::DrawFrame(wxDC& dc,
                               const wxRect& rect,
                               int flags,
                               int alignment,
-                              int indexAccel)
+                              int indexAccel,
+                              int indent)
 {
     wxCoord height = 0; // of the label
     wxRect rectFrame = rect;
-    if ( !label.empty() )
+    if ( !label.empty() || indent > 0 )
     {
         // the text should touch the top border of the rect, so the frame
         // itself should be lower
-        dc.GetTextExtent(label, nullptr, &height);
+        height = label.empty() ? dc.GetCharHeight() : dc.GetTextExtent(label).y;
         rectFrame.y += height / 2;
         rectFrame.height -= height / 2;
 
@@ -942,7 +948,7 @@ void ibThemeRenderer::DrawFrame(wxDC& dc,
         rectText.height = height;
 
         DrawFrameWithLabel(dc, label, rectFrame, rectText, flags,
-                           alignment, indexAccel);
+                           alignment, indexAccel, indent);
     }
     else // no label
     {

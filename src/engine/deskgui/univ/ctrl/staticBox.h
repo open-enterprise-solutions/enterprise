@@ -97,6 +97,15 @@ public:
     void SetAccent(ibStaticBoxAccent accent);
     ibStaticBoxAccent GetAccent() const { return m_accent; }
 
+    // SEAM vs univ: a box the person may COLLAPSE to its label - a chevron before
+    // the label, and a press on the label's line says what the person wants of it
+    // (wxEVT_COLLAPSIBLEPANE_CHANGED, wxCollapsiblePane's words). Whoever made the
+    // box folds it - Collapse - with what it holds: it does not fold by itself
+    void SetCollapsible(bool collapsible = true);
+    bool IsCollapsible() const { return m_collapsible; }
+    void Collapse(bool collapse = true);
+    bool IsCollapsed() const { return m_collapsible && m_collapsed; }
+
     // wxStaticBoxBase's: destroy the box but not its children, which are
     // reparented to its parent - this is used by ibStaticBoxSizer, which owns
     // the box but not the windows it lays out
@@ -113,12 +122,25 @@ protected:
 
     // draw the control
     void OnPaint(wxPaintEvent& event);
+    void OnLeftDown(wxMouseEvent& event);
 
 private:
     // SEAM vs univ: where a Weak box's line runs - under its label
+    // the label's height, or the chevron's line where there is none
+    int GetHeadHeight() const;
     int GetLineY() const;
 
+    // SEAM vs univ: the accent drawn now - no frame round a box collapsed to its
+    // label, there is nothing in it to hold apart
+    ibStaticBoxAccent GetDrawnAccent() const;
+
+    // SEAM vs univ: the room the chevron takes before the label, none for a box
+    // that does not collapse
+    int GetExpanderRoom() const;
+
     ibStaticBoxAccent m_accent = ibStaticBoxAccent::Strong;
+    bool m_collapsible = false;
+    bool m_collapsed = false;
 
     wxDECLARE_DYNAMIC_CLASS(ibStaticBox);
     wxDECLARE_EVENT_TABLE();
