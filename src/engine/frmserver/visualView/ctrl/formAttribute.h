@@ -39,6 +39,7 @@ class BACKEND_API ibSourceDataObject;
 class ibDataNode;
 class BACKEND_API ibMetaData;
 class FRMSERVER_API ibValueForm;
+class FRMSERVER_API ibFormAddedColumn;   // formAddedColumn.h — a column the form adds to a tabular section's rows
 
 // ⭐ WHAT A FORM ATTRIBUTE ASKS OF ITS FILLING. Two answers, and the picker offering them is a VIEW
 // of this — not the other way round: the property stores a number, and every caller that read that
@@ -117,6 +118,8 @@ class FRMSERVER_API ibFormAttributeValue :
 		void SetOwnerForm(ibValueForm* ownerForm) { m_ownerForm = ownerForm; }
 		virtual bool ReadProperty(const ibDataNode& node) override;
 		virtual bool WriteProperty(ibDataNode& node) const override;
+		// The added columns as WriteProperty wrote them — the main reads them from the stored node (ReadAttributes).
+		void ReadAddedColumns(const ibDataNode& node);
 		void SetAttributeId(const ibFormId& id) { m_attributeId = id; }
 		// ⭐ WHAT THIS ATTRIBUTE ASKS OF ITS FILLING — and it comes back as the KIND, not as the
 		// index of a row in a picker. The list's two entries and the number they store are one fact
@@ -129,6 +132,10 @@ class FRMSERVER_API ibFormAttributeValue :
 		ibFormAttributeFillCheck GetFillCheck() const {
 			return static_cast<ibFormAttributeFillCheck>(m_propertyFillCheck->GetValueAsInteger());
 		}
+
+		// The columns this attribute adds to the rows of its object's tabular sections (#785) — declared here, saved with
+		// the attribute, handed to the sections by the holder (ApplyAddedColumns).
+		std::vector<ibValuePtr<ibFormAddedColumn>> m_addedColumns;
 
 	protected:
 
@@ -242,8 +249,9 @@ public:
 	ibPropertyObject*   GetValueAsProperty() const;   // → Source / Settings (a dynamic list)
 	ibSourceDataObject* GetValueAsSource()   const;   // → the form's data source
 
-	// ibBackendSourceHolder — the source is just the value as a source (not a stored field).
-	const ibSourceDataObject* GetSourceValue() const override { return GetValueAsSource(); }
+	// ibBackendSourceHolder — the source is just the value as a source (not a stored field), its sections carrying the
+	// columns this attribute adds to them (EnsureAddedColumns).
+	const ibSourceDataObject* GetSourceValue() const override { EnsureAddedColumns(); return GetValueAsSource(); }
 	void SetSourceValue(ibSourceDataObject* source);
 
 	// True when the declared TYPE is a REFERENCE — everything read THROUGH it is read-only (only an OBJECT
@@ -256,8 +264,26 @@ public:
 	bool GetValueByPath(const std::vector<ibSourceHop>& tail, ibValue& result) const;
 	bool SetValueByPath(const std::vector<ibSourceHop>& tail, const ibValue& value);
 
+	// ⭐ COLUMNS ADDED TO THE ROWS OF A TABULAR SECTION of the object this attribute holds (#785) — values a row holds
+	// while the form is open and the form fills, never stored with the object. Declared and saved here, with the
+	// attribute; the section of the held object is given them each time the object is seated or they change. A new one
+	// is a String named uniquely among the section's columns (Column, Column1, …), its id the form's next; a section
+	// the object has not is refused (null). Removed by its column id (GetColumnId) — false: none of that id.
+	ibFormAddedColumn* AddColumnToSection(const ibAppMetaId& section, const ibString& name = ibEmptyString);
+	bool RemoveAddedColumn(ibModelId columnId);
+	ibFormAddedColumn* FindAddedColumn(ibModelId columnId) const;
+	const std::vector<ibValuePtr<ibFormAddedColumn>>& GetAddedColumns() const { return m_attribute->m_addedColumns; }
+	// …given to the sections of the held object — each section it names its columns, and `cleared` none (the section
+	// whose last one went).
+	void ApplyAddedColumns(const ibAppMetaId& cleared = ibAppMetaId()) const;
+	// …and given again when a section of the held object has not got them: an object prepares itself anew
+	// (PrepareEmptyObject) and makes new sections, and a module assigns another object into the slot. Asked each time the
+	// object is read through the attribute — a walk, a binding, a table's rows — so no road reaches a section without them.
+	void EnsureAddedColumns() const;
+
 private:
 	ibValuePtr<ibFormAttribute> m_attribute;   // the nested description (private Impl), created in the ctor
+	mutable bool m_ensuring = false;           // EnsureAddedColumns under way: what it reads does not ask again
 	mutable ibValue m_value;                         // the value the holder manages — IS the source/property; synced to Type via AdjustValue
 };
 

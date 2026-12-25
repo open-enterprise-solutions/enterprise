@@ -12,6 +12,7 @@
 #include "backend/system/value/composition/valueComposerSettings.h"   // its filter, sort and grouping as tables
 
 #include "backend/appData.h"
+#include "backend/system/value/valueType.h"   // ibValueTypeDescription::AdjustValue — an added column's cell takes its type
 
 //////////////////////////////////////////////////////////////////////
 //               ibValueTabularSectionDataObjectBase                          //
@@ -95,7 +96,34 @@ ibAppMetaId ibValueTabularSectionDataObjectBase::GetChoiceForm(const ibSourceId&
 ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibSourceId& id, const ibValue& value) const
 {
 	const ibValueMetaObjectAttributeBase* attribute = m_recordColumnCollection->GetAttributeById(id);
-	return attribute != nullptr ? attribute->AdjustValue(value) : ibSourceDataObject::AdjustValue(id, value);
+	if (attribute != nullptr)
+		return attribute->AdjustValue(value);
+	// A column added to the rows takes its own type.
+	if (const ibValueModelColumnCollection::ibValueModelColumnInfo* added = m_recordColumnCollection->GetAddedById(id))
+		return ibValueTypeDescription::AdjustValue(added->GetColumnType(), value);
+	return ibSourceDataObject::AdjustValue(id, value);
+}
+
+void ibValueTabularSectionDataObjectBase::SetAddedColumns(const std::vector<ibValuePtr<ibValueModelColumnCollection::ibValueModelColumnInfo>>& columns)
+{
+	// A column no longer given takes its cells with it; one given anew makes its cell when it is first written (a row
+	// without the cell reads the type's empty value — GetValueByMetaId), so the rows read from the base need nothing.
+	for (const auto& was : m_recordColumnCollection->m_listAddedColumn) {
+		const ibModelId id = was->GetColumnId();
+		const bool kept = std::any_of(columns.begin(), columns.end(),
+			[id](const ibValuePtr<ibValueModelColumnCollection::ibValueModelColumnInfo>& column) { return column->GetColumnId() == id; });
+		if (kept)
+			continue;
+		for (long row = 0; row < GetRowCount(); row++)
+			if (ibComposerNode* node = GetViewData<ibComposerNode>(GetItem(row)))
+				node->EraseValue(id);
+	}
+	m_recordColumnCollection->m_listAddedColumn = columns;
+	// The names of the rows and the empty row a new one copies are made of the columns — made again, as a value table's
+	// are when its columns change (ibValueModelTableBase::OnColumnsChanged); the composer reads them by name.
+	Storage().SetColumns(m_recordColumnCollection);
+	m_methodHelperReturnLine.Invalidate();
+	InvalidateNewRow();
 }
 
 // The columns come from the section's OWN column collection — each column-info is its attribute's source-column
@@ -108,6 +136,9 @@ const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase:
 		if (column != nullptr)
 			table.AppendColumn(column, id);
 	}
+	// …the columns added to its rows after them, each under its own id: a table box binds to one as to the others.
+	for (const auto& column : m_recordColumnCollection->m_listAddedColumn)
+		table.AppendColumn(column, column->GetColumnId());
 	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
 		if (column == nullptr || !column->IsAllowed() || m_metaTable->IsLineNumber(id))
 			continue;   // …not the row number: the platform counts the rows with it, a sum of it says nothing
@@ -214,6 +245,14 @@ bool ibValueTabularSectionDataObjectBase::SetValueByMetaId(const ibDataViewItem&
 	if (node == nullptr)
 		return false;
 
+	// A column added to the rows: its own type, no link, and the cell made by the first write.
+	if (const ibValueModelColumnCollection::ibValueModelColumnInfo* added = m_recordColumnCollection->GetAddedById(id)) {
+		const ibValue settled = ibValueTypeDescription::AdjustValue(added->GetColumnType(), varMetaVal);
+		if (!node->HasColumnValue(id))
+			node->AppendTableValue(id, ibValueTypeDescription::AdjustValue(added->GetColumnType()));
+		return node->SetValue(id, settled, true);
+	}
+
 	const ibValueMetaObjectAttributeBase* attribute = ibSectionColumnById(m_metaTable, id);
 	ibASSERT(attribute);
 	if (attribute == nullptr) return false;
@@ -253,10 +292,16 @@ bool ibValueTabularSectionDataObjectBase::GetValueByMetaId(const ibDataViewItem&
 		return true;
 	}
 
-	// A row that exists answers with its cell, in the studio too (SetValueByMetaId above says why).
+	// A row that exists answers with its cell, in the studio too (SetValueByMetaId above says why) — and a column added to
+	// the rows that this row has not been given yet with its type's empty value.
 	ibComposerNode* node = GetViewData<ibComposerNode>(item);
-	if (node != nullptr)
+	const ibValueModelColumnCollection::ibValueModelColumnInfo* added = m_recordColumnCollection->GetAddedById(id);
+	if (node != nullptr && (added == nullptr || node->HasColumnValue(id)))
 		return node->GetValue(id, pvarMetaVal);
+	if (added != nullptr && (node != nullptr || appData->StudioMode())) {
+		pvarMetaVal = ibValueTypeDescription::AdjustValue(added->GetColumnType());
+		return true;
+	}
 
 	// …and the studio's shape of a row, which has none, with the column's empty value: what it holds.
 	if (appData->StudioMode()) {
@@ -446,6 +491,10 @@ bool ibValueTabularSectionDataObjectRef::SetValueByMetaId(const ibDataViewItem& 
 	// characteristics do not work at all"; the journal showed the clearing with no `choice.type` after it).
 	//
 	// The write always goes through the base; whether the OBJECT changed is read off the cell afterwards.
+	// A column added to the rows is not the object's: writing it changes nothing the object stores.
+	if (GetAddedColumn(id) != nullptr)
+		return ibValueTabularSectionDataObjectBase::SetValueByMetaId(item, id, varMetaVal);
+
 	const ibValue before = ibValueTabularSectionDataObjectBase::GetValueByMetaId(item, id);
 	const bool result = ibValueTabularSectionDataObjectBase::SetValueByMetaId(item, id, varMetaVal);
 
@@ -496,6 +545,9 @@ void ibValueTabularSectionDataObjectBase::DescribeReturnLine(ibMemberTable& help
 			object->GetAppMetaId()
 		);
 	}
+	// …and the columns added to the rows, read and written by name as the others.
+	for (const auto& column : m_recordColumnCollection->m_listAddedColumn)
+		helper.AppendProp(column->GetColumnName(), true, true, column->GetColumnId());
 }
 
 bool ibValueTabularSectionDataObjectBase::ibValueTabularSectionDataObjectReturnLine::SetPropVal(const long lPropNum, const ibValue& varPropVal)
@@ -622,6 +674,10 @@ void ibValueTabularSectionDataObjectBase::DescribeNewRow(ibNewRowColumns& column
 	for (const auto object : m_metaTable->GetGenericAttributeArrayObject())
 		if (!m_metaTable->IsLineNumber(object->GetAppMetaId()))
 			columns.push_back({ object->GetColumnId(), [object]() { return object->CreateValue(); } });
+	for (const auto& column : m_recordColumnCollection->m_listAddedColumn) {
+		const ibTypeDescription type = column->GetColumnType();
+		columns.push_back({ column->GetColumnId(), [type]() { return ibValueTypeDescription::AdjustValue(type); } });
+	}
 }
 
 long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const ibDataViewItem& contextRow)

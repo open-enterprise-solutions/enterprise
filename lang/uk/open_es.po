@@ -19642,3 +19642,15 @@ msgstr "%s не приймає %s: це одне з %s, параметр тип�
 #: src/engine/backend/query/registerEnum.h
 msgid "The whole period"
 msgstr "За весь період"
+
+#: src/engine/frmserver/visualView/ctrl/formAddedColumn.h
+msgid "The column's name: how a row reads and writes it in the form's module (Row.<Name>). Unique among the section's columns."
+msgstr "Ім'я колонки: під ним рядок читає і пише її в модулі форми (Рядок.<Ім'я>). Унікальне серед колонок табличної частини."
+
+#: src/engine/frmserver/visualView/ctrl/formAddedColumn.h
+msgid "The header of a table column bound to it. Empty: made from the name. Can be written per language."
+msgstr "Заголовок колонки таблиці, прив'язаної до неї. Порожньо: складається з імені. Можна задати для кожної мови."
+
+#: src/engine/frmserver/visualView/ctrl/formAddedColumn.h
+msgid "Which values the column holds; a value of another type is converted to it when written. The form fills it - it is kept with the rows while the form is open and is not stored with the object."
+msgstr "Які значення зберігає колонка; значення іншого типу під час запису приводиться до нього. Її заповнює форма: значення живе в рядках, поки форма відкрита, і не записується з об'єктом."

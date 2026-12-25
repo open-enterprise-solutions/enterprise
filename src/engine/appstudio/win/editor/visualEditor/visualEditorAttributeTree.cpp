@@ -320,6 +320,7 @@ void ibAttributeTree::AppendRows(const wxTreeItemId& parent, const ibProtocolNod
 		ibAttributeTreeItemData* const itemData = new ibAttributeTreeItemData(entry, path, refTypes,
 			row.GetBool(ibProtocol::ibView::ibFormDesigner::TableSection), ClsidOf(row.GetString(ibProtocol::ibView::ibFormDesigner::DropControl)),
 			row.GetBool(ibProtocol::ibView::ibFormDesigner::UnderList));
+		itemData->SetMenu(row.FindChild(ibProtocol::ibView::ibFormDesigner::Menu).Clone());
 		const wxTreeItemId item = m_tcAttributes->AppendItem(parent, row.GetString(ibProtocol::ibView::ibFormDesigner::Name), image, image, itemData);
 		if (row.GetBool(ibProtocol::ibView::ibFormDesigner::Main))
 			m_tcAttributes->SetItemBold(item);
@@ -385,16 +386,25 @@ bool ibAttributeTree::SelectColumnInInspector(const wxTreeItemId& item)
 	ibAttributeTreeItemData* data = (ibAttributeTreeItemData*)m_tcAttributes->GetItemData(item);
 	if (data == nullptr || data->GetEntry() != nullptr)   // a root holder is handled by SelectInInspector
 		return false;
+	// [attrId, columnId] under a value table's attribute, or [attrId, sectionId, columnId] under a section the form adds
+	// columns to (#785) — its row's parent adds columns (its Menu has Column); a deeper row is a field of the column's
+	// type (its Date, 404), and only a column the form added is the form's to show (its id below 0).
 	const std::vector<ibSourceHop>& path = data->GetPath();
-	if (path.size() != 2)                                  // [attrId, columnId] — shallower can't name a column, and a
-		return false;                                      // deeper row is a field of the column's type (its Date, 404)
+	const wxTreeItemId parent = m_tcAttributes->GetItemParent(item);
+	const ibAttributeTreeItemData* const parentData = parent.IsOk() ? (ibAttributeTreeItemData*)m_tcAttributes->GetItemData(parent) : nullptr;
+	const bool underSection = path.size() == 3 && path[2].m_id < 0 && parentData != nullptr && parentData->GetEntry() == nullptr &&
+		FindMenuItem(parentData->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column).Has(ibProtocol::ibView::ibFormDesigner::Name);
+	if (path.size() != 2 && !underSection)
+		return false;
 
 	const long long attributeId = static_cast<long long>(path.front().m_id);
 	const auto head = m_entries.find(attributeId);
-	if (head == m_entries.end() || !FindMenuItem(head->second->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column).Has(ibProtocol::ibView::ibFormDesigner::Name))
+	if (head == m_entries.end())
+		return false;
+	if (!underSection && !FindMenuItem(head->second->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column).Has(ibProtocol::ibView::ibFormDesigner::Name))
 		return false;
 
-	const long long columnId = static_cast<long long>(path[1].m_id);
+	const long long columnId = static_cast<long long>(path.back().m_id);
 	std::unique_ptr<ibFormAttributeValue>& held = m_columns[{ attributeId, columnId }];
 	if (held == nullptr)
 		held.reset(new ibFormAttributeValue(m_formHandler, attributeId, columnId));
@@ -415,9 +425,22 @@ bool ibAttributeTree::SelectColumn(long long attributeId, long long columnId)
 		if (entry == nullptr || entry->GetId() != attributeId)
 			continue;
 		m_tcAttributes->Expand(attrItem);   // OnItemExpanding asks for the column rows
+		// …a column's row under the attribute, or under one of its sections (a column the form adds to its rows — #785).
+		std::vector<wxTreeItemId> rows;
 		wxTreeItemIdValue childCookie;
 		for (wxTreeItemId col = m_tcAttributes->GetFirstChild(attrItem, childCookie); col.IsOk();
 			col = m_tcAttributes->GetNextChild(attrItem, childCookie)) {
+			rows.push_back(col);
+			const ibAttributeTreeItemData* const sectionData = (ibAttributeTreeItemData*)m_tcAttributes->GetItemData(col);
+			if (columnId >= 0 || sectionData == nullptr ||
+				!FindMenuItem(sectionData->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column).Has(ibProtocol::ibView::ibFormDesigner::Name))
+				continue;
+			wxTreeItemIdValue sectionCookie;
+			for (wxTreeItemId under = m_tcAttributes->GetFirstChild(col, sectionCookie); under.IsOk();
+				under = m_tcAttributes->GetNextChild(col, sectionCookie))
+				rows.push_back(under);
+		}
+		for (const wxTreeItemId& col : rows) {
 			const ibAttributeTreeItemData* colData = (ibAttributeTreeItemData*)m_tcAttributes->GetItemData(col);
 			if (colData == nullptr || colData->GetPath().empty() ||
 				static_cast<long long>(colData->GetPath().back().m_id) != columnId)
@@ -461,8 +484,15 @@ void ibAttributeTree::OnContextMenu(wxContextMenuEvent& event)
 	const bool isMain = selEntry != nullptr && selEntry->IsMain();
 	// A value-table attribute grows COLUMNS on the attribute side (edited here; the bound tablebox then shows them) —
 	// its row's menu says so, and its title.
+	// …and so does a tabular section of an object attribute: columns the form adds to its rows (#785) — its row's menu.
+	const ibAttributeTreeItemData* const selData = m_tcAttributes->GetSelection().IsOk() ?
+		(ibAttributeTreeItemData*)m_tcAttributes->GetItemData(m_tcAttributes->GetSelection()) : nullptr;
 	const ibProtocolNode addColumn = selEntry != nullptr ?
-		FindMenuItem(selEntry->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column) : ibProtocolNode();
+		FindMenuItem(selEntry->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column) :
+		selData != nullptr ? FindMenuItem(selData->GetMenu(), ibProtocol::ibView::ibFormDesigner::Column) : ibProtocolNode();
+	// A column the form added to a section's rows is removed from the attribute — Delete on its row.
+	const bool addedColumn = selEntry == nullptr && selData != nullptr && selData->GetPath().size() == 3 &&
+		m_columns.count({ static_cast<long long>(selData->GetPath().front().m_id), static_cast<long long>(selData->GetPath().back().m_id) }) > 0;
 	// A LOCKED form (over read-only metadata — an application opened from a DB / file) can be VIEWED but not
 	// restructured: every MUTATING action is disabled; the read-only-safe ones (Copy, Properties) stay live.
 	const bool editable = m_formHandler->IsEditable();
@@ -478,7 +508,7 @@ void ibAttributeTree::OnContextMenu(wxContextMenuEvent& event)
 	if (addColumn.Has(ibProtocol::ibView::ibFormDesigner::Name))
 		appendItem(ID_ATTR_ADD_COLUMN, addColumn.GetString(ibProtocol::ibView::ibFormDesigner::Title), wxART_NEW, editable);   // value-table only
 	appendItem(ID_ATTR_EDIT, _("Edit"), wxART_EDIT, hasAttr && editable);
-	appendItem(ID_ATTR_REMOVE, _("Delete"), wxART_DELETE, hasAttr && editable);
+	appendItem(ID_ATTR_REMOVE, _("Delete"), wxART_DELETE, (hasAttr || addedColumn) && editable);
 	menu.AppendSeparator();
 	appendItem(ID_ATTR_CUT, _("Cut"), wxART_CUT, hasAttr && editable);
 	appendItem(ID_ATTR_COPY, _("Copy"), wxART_COPY, hasAttr);        // read-only safe
@@ -754,7 +784,13 @@ void ibAttributeTree::OnAddColumn(wxCommandEvent& WXUNUSED(event))
 	// A column of the selected VALUE-TABLE attribute — a UNIQUE name (Column, Column1, …) and a default Type (String),
 	// made by the server's editor; the tree lands on it and shows it, as the desktop's OnAddColumn — the answer shows it
 	// (SelectAttribute): the attribute opened, its columns asked with this one.
-	m_formHandler->AddColumn(GetEntryFromItem(m_tcAttributes->GetSelection()));
+	// …or of the selected tabular section of an object attribute — a column the form adds to its rows (#785).
+	const wxTreeItemId sel = m_tcAttributes->GetSelection();
+	if (const ibFormAttributeValue* entry = GetEntryFromItem(sel))
+		m_formHandler->AddColumn(entry->GetId());
+	else if (const ibAttributeTreeItemData* data = sel.IsOk() ? (ibAttributeTreeItemData*)m_tcAttributes->GetItemData(sel) : nullptr)
+		if (data->GetPath().size() == 2)
+			m_formHandler->AddColumn(static_cast<long long>(data->GetPath().front().m_id), data->GetPath());
 }
 
 void ibAttributeTree::OnEdit(wxCommandEvent& WXUNUSED(event))
@@ -791,8 +827,19 @@ void ibAttributeTree::OnEndLabelEdit(wxTreeEvent& event)
 void ibAttributeTree::OnRemove(wxCommandEvent& WXUNUSED(event))
 {
 	// Through the server's command processor (undoable): the rows lose it, and controls bound to it render broken/empty.
-	if (ibFormAttributeValue* entry = GetEntryFromItem(m_tcAttributes->GetSelection()))
+	const wxTreeItemId sel = m_tcAttributes->GetSelection();
+	if (ibFormAttributeValue* entry = GetEntryFromItem(sel)) {
 		m_formHandler->RemoveAttribute(entry);
+		return;
+	}
+	// …a column the form added to a section's rows: from its attribute (#785) — a row SelectColumnInInspector took.
+	const ibAttributeTreeItemData* data = sel.IsOk() ? (ibAttributeTreeItemData*)m_tcAttributes->GetItemData(sel) : nullptr;
+	if (data == nullptr || data->GetPath().size() != 3)
+		return;
+	const long long attributeId = static_cast<long long>(data->GetPath().front().m_id);
+	const long long columnId = static_cast<long long>(data->GetPath().back().m_id);
+	if (m_columns.count({ attributeId, columnId }) > 0)
+		m_formHandler->RemoveColumn(attributeId, columnId);
 }
 
 void ibAttributeTree::OnSetMain(wxCommandEvent& WXUNUSED(event))

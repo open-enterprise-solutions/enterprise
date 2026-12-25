@@ -944,6 +944,9 @@
     <ClInclude Include="visualView\ctrl\form.h">
       <Filter>visualView\ctrl</Filter>
     </ClInclude>
+    <ClInclude Include="visualView\ctrl\formAddedColumn.h">
+      <Filter>visualView\ctrl</Filter>
+    </ClInclude>
     <ClInclude Include="visualView\ctrl\formAttribute.h">
       <Filter>visualView\ctrl</Filter>
     </ClInclude>

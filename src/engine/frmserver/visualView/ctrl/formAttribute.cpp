@@ -3,6 +3,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "formAttribute.h"
+#include "formAddedColumn.h"
 #include "formCommand.h"
 #include "form.h"
 
@@ -22,6 +23,7 @@
 #include "backend/metaCollection/metaFormObject.h"            // ibValueMetaObjectFormBase::SaveFormData — the live form back into its blob
 #include "frmserver/frmserver_exception.h"                    // ibFrmServerException — a module asked for an attribute it cannot have
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibFormDesigner
+#include "backend/metaCollection/partial/tabularSection/tabularSection.h"   // the section an added column is given to
 
 
 //*********************************************************************************************
@@ -51,6 +53,9 @@ bool ibValueForm::ReadAttributes(const ibDataNode& node)
 				// An object is no property object and has nothing here to take back.
 				if (ibPropertyObject* held = GetMainAttribute()->GetValueAsProperty())
 					held->ReadProperty(attrNode);
+				// …and the columns it adds to its object's sections, which the description keeps (#785).
+				GetMainAttribute()->m_attribute->ReadAddedColumns(attrNode);
+				GetMainAttribute()->ApplyAddedColumns();
 				continue;
 			}
 			ibValuePtr<ibFormAttributeValue> holder(new ibFormAttributeValue(this));   // builds its description
@@ -904,6 +909,7 @@ void ibFormAttributeValue::Refresh()
 	if (ibPropertyObject* po = GetValueAsProperty())
 		AttachPropertyObject(po);
 	InvalidateNames();   // the members are what is attached
+	ApplyAddedColumns();   // a value made anew has sections that have not had them
 }
 
 // (THE PROPERTY ASPECT LIVES IN formAttributeProperty.cpp — OnPropertyChanged, OnChildChanged and
@@ -959,6 +965,7 @@ void ibFormAttributeValue::SetSourceValue(ibSourceDataObject* source)
 	// converts it back. nullptr → empty.
 	ibValue* srcVal = source != nullptr ? dynamic_cast<ibValue*>(source) : nullptr;
 	SetHeldValue(srcVal != nullptr ? *srcVal : ibValue());
+	ApplyAddedColumns();
 }
 
 bool ibFormAttributeValue::IsReferenceType() const
@@ -981,7 +988,9 @@ bool ibFormAttributeValue::IsReferenceType() const
 bool ibFormAttributeValue::GetValueByPath(const std::vector<ibSourceHop>& tail, ibValue& result) const
 {
 	if (tail.empty()) { result = m_value; return true; }
-	// The value IS a source object — walk the tail hops through it.
+	// The value IS a source object — walk the tail hops through it. One assigned by the module straight into the bound
+	// slot has not been given the added columns yet: given them on the first walk into it.
+	EnsureAddedColumns();
 	ibSourceDataObject* src = GetValueAsSource();
 	return src != nullptr && src->GetValueByPath(tail, result);
 }
@@ -1103,6 +1112,7 @@ bool ibFormAttributeValue::ibFormAttribute::ReadProperty(const ibDataNode& node)
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
 	m_propertyType->SetNodeValue(node.GetProperty(m_propertyType->GetName()));
 	m_propertyFillCheck->SetNodeValue(node.GetProperty(m_propertyFillCheck->GetName()));
+	ReadAddedColumns(node);
 	// Pure definition — no value here. The facade (ibFormAttributeValue::ReadProperty) reads
 	// this attribute FIRST (Type now known), then materialises + reads the generated value.
 	return ibPropertyObject::ReadProperty(node);
@@ -1116,9 +1126,164 @@ bool ibFormAttributeValue::ibFormAttribute::WriteProperty(ibDataNode& node) cons
 	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());
 	node.SetProperty(m_propertyType->GetName(), m_propertyType->GetNodeValue());
 	node.SetProperty(m_propertyFillCheck->GetName(), m_propertyFillCheck->GetNodeValue());
+	// The columns it adds to its object's sections (#785) — a node each; none written when there are none, so a form
+	// without any is stored as it was.
+	if (!m_addedColumns.empty()) {
+		ibDataNode& columns = node.Child(ibT("AddedColumns"));
+		for (const ibValuePtr<ibFormAddedColumn>& column : m_addedColumns)
+			column->WriteProperty(columns.AddChild(column->GetClassType(), column->GetFormId().GetValue()));
+	}
 
 	// The attached value (a dynamic list) writes its own data through the base entry.
 	return ibPropertyObject::WriteProperty(node);
+}
+
+void ibFormAttributeValue::ibFormAttribute::ReadAddedColumns(const ibDataNode& node)
+{
+	m_addedColumns.clear();
+	const auto columns = node.FindChild(ibT("AddedColumns"));
+	if (!columns)
+		return;
+	for (const ibDataNode& one : columns->Children()) {
+		ibValuePtr<ibFormAddedColumn> column(new ibFormAddedColumn(GetMetaData()));
+		column->ReadProperty(one);
+		m_addedColumns.push_back(column);
+	}
+}
+
+//*********************************************************************************************
+//*                    columns added to a tabular section's rows (#785)                       *
+//*********************************************************************************************
+
+ibFormAddedColumn::ibFormAddedColumn(const ibMetaData* metaData, const ibAppMetaId& section, const ibFormId& id, const ibString& name)
+	: m_metaData(metaData), m_section(section), m_id(id)
+{
+	m_propertyName->SetValue(name);
+}
+
+ibFormAddedColumn::~ibFormAddedColumn()
+{
+}
+
+bool ibFormAddedColumn::WriteProperty(ibDataNode& node) const
+{
+	node.SetValue<std::int64_t>(ibT("Section"), m_section.GetValue());
+	node.SetValue<std::int64_t>(ibT("Id"), m_id.GetValue());
+	node.SetProperty(m_propertyName->GetName(), m_propertyName->GetNodeValue());
+	node.SetProperty(m_propertyCaption->GetName(), m_propertyCaption->GetNodeValue());
+	node.SetProperty(m_propertyType->GetName(), m_propertyType->GetNodeValue());
+	return ibPropertyObject::WriteProperty(node);
+}
+
+bool ibFormAddedColumn::ReadProperty(const ibDataNode& node)
+{
+	m_section = node.GetValue<std::int64_t>(ibT("Section"));
+	m_id = node.GetValue<std::int64_t>(ibT("Id"));
+	m_propertyName->SetNodeValue(node.GetProperty(m_propertyName->GetName()));
+	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
+	m_propertyType->SetNodeValue(node.GetProperty(m_propertyType->GetName()));
+	return ibPropertyObject::ReadProperty(node);
+}
+
+namespace {
+
+// The tabular section of that id of the object a holder holds — none when it holds no object, or one without it.
+ibValueTabularSectionDataObjectBase* ibSectionOf(const ibSourceDataObject* source, const ibAppMetaId& section, ibValue& held)
+{
+	ibValueTabularSectionDataObjectBase* table = nullptr;
+	if (source == nullptr || !source->GetValueBySourceHop(ibSourceHop{ section.GetValue() }, held) || !held.ConvertToValue(table))
+		return nullptr;
+	return table;
+}
+
+} // namespace
+
+ibFormAddedColumn* ibFormAttributeValue::AddColumnToSection(const ibAppMetaId& section, const ibString& name)
+{
+	ibValue held;
+	const ibValueTabularSectionDataObjectBase* table = ibSectionOf(GetValueAsSource(), section, held);
+	ibValueForm* form = m_attribute->GetOwnerForm();
+	if (table == nullptr || form == nullptr)
+		return nullptr;
+
+	// Unique among the section's columns — its attributes' and the ones added already.
+	const ibValueModel::ibValueModelColumnCollection* columns = table->GetColumnCollection();
+	const ibString base = name.IsEmpty() ? ibString(_("Column")) : name;
+	ibString unique = base;
+	for (unsigned int suffix = 0; columns != nullptr && columns->GetColumnByName(unique) != nullptr;)
+		unique = ibString::Format(ibT("%s%u"), base, ++suffix);
+
+	ibValuePtr<ibFormAddedColumn> column(new ibFormAddedColumn(GetMetaData(), section, form->GenerateNewId(), unique));
+	m_attribute->m_addedColumns.push_back(column);
+	ApplyAddedColumns();
+	return column;
+}
+
+bool ibFormAttributeValue::RemoveAddedColumn(ibModelId columnId)
+{
+	std::vector<ibValuePtr<ibFormAddedColumn>>& columns = m_attribute->m_addedColumns;
+	const auto found = std::find_if(columns.begin(), columns.end(),
+		[columnId](const ibValuePtr<ibFormAddedColumn>& column) { return column->GetColumnId() == columnId; });
+	if (found == columns.end())
+		return false;
+	const ibAppMetaId section = (*found)->GetSection();
+	columns.erase(found);
+	ApplyAddedColumns(section);
+	return true;
+}
+
+ibFormAddedColumn* ibFormAttributeValue::FindAddedColumn(ibModelId columnId) const
+{
+	for (const ibValuePtr<ibFormAddedColumn>& column : m_attribute->m_addedColumns)
+		if (column->GetColumnId() == columnId)
+			return column;
+	return nullptr;
+}
+
+void ibFormAttributeValue::ApplyAddedColumns(const ibAppMetaId& cleared) const
+{
+	const ibSourceDataObject* source = GetValueAsSource();
+	if (source == nullptr)
+		return;
+
+	// Each section named once, with all its columns, in the order they were added — and the one whose last went, with none.
+	std::vector<std::pair<ibAppMetaId, std::vector<ibValuePtr<ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo>>>> sections;
+	auto sectionOf = [&sections](const ibAppMetaId& id) -> auto& {
+		for (auto& one : sections)
+			if (one.first == id)
+				return one.second;
+		return sections.emplace_back(id, std::vector<ibValuePtr<ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo>>()).second;
+	};
+	if (cleared.IsOk())
+		sectionOf(cleared);
+	for (const ibValuePtr<ibFormAddedColumn>& column : m_attribute->m_addedColumns)
+		sectionOf(column->GetSection()).emplace_back(static_cast<ibFormAddedColumn*>(column));
+
+	for (const auto& [id, columns] : sections) {
+		ibValue held;
+		if (ibValueTabularSectionDataObjectBase* table = ibSectionOf(source, id, held))
+			table->SetAddedColumns(columns);
+	}
+}
+
+void ibFormAttributeValue::EnsureAddedColumns() const
+{
+	if (m_ensuring || m_attribute->m_addedColumns.empty())
+		return;
+	m_ensuring = true;
+	const ibSourceDataObject* source = GetValueAsSource();
+	bool missing = false;
+	for (const ibValuePtr<ibFormAddedColumn>& column : m_attribute->m_addedColumns) {
+		ibValue held;
+		const ibValueTabularSectionDataObjectBase* table = ibSectionOf(source, column->GetSection(), held);
+		if (table != nullptr && table->GetAddedColumn(column->GetColumnId()) == nullptr) {
+			missing = true;
+			break;
+		}
+	}
+	if (missing)
+		ApplyAddedColumns();
+	m_ensuring = false;
 }
 
 //*********************************************************************************************
@@ -1131,6 +1296,8 @@ SYSTEM_TYPE_REGISTER(ibFormAttributeValue, "FormAttributeValue");
 // The nested description is also a runtime property object (the inspector can reach it via GetClassName on a
 // re-select), so it must be registered too — a SYSTEM type (no ctor; the holder creates it programmatically).
 SYSTEM_TYPE_REGISTER(ibFormAttributeValue::ibFormAttributeImpl, "FormAttribute");
+// …and a column one of them adds to a tabular section's rows — the inspector's after Add column (#785).
+SYSTEM_TYPE_REGISTER(ibFormAddedColumn, "FormAddedColumn");
 // …and the form's lists of them, as a module walks them (ThisForm.Attributes / ThisForm.Commands).
 SYSTEM_TYPE_REGISTER(ibValueForm::ibValueFormCollectionAttribute, "FormAttributes");
 SYSTEM_TYPE_REGISTER(ibValueForm::ibValueFormCollectionCommand, "FormCommands");

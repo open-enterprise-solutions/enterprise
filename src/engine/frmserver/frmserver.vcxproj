@@ -432,6 +432,7 @@
     <ClInclude Include="visualView\ctrl\control.h" />
     <ClInclude Include="visualView\ctrl\field.h" />
     <ClInclude Include="visualView\ctrl\form.h" />
+    <ClInclude Include="visualView\ctrl\formAddedColumn.h" />
     <ClInclude Include="visualView\ctrl\formAttribute.h" />
     <ClInclude Include="visualView\ctrl\formCommand.h" />
     <ClInclude Include="visualView\ctrl\frame.h" />
