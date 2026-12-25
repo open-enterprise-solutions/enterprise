@@ -843,5 +843,37 @@ class RowsWithTheForm(PageTest):
         self.assertEqual(second.locator('.tabulator-row').count(), 3)
 
 
+
+class TabGoneBackTo(PageTest):
+    """A list whose tab was behind another — a dialog it opened, closed, or a tab chosen and left — shows the rows it
+    showed: hidden, the browser took its window's scroll away, and the list, standing at the top, read the rows before
+    it and showed those."""
+
+    def first_shown(self):
+        return self.page.evaluate("""() => {
+            const holder = document.querySelector('oes-clientform:not([hidden]) .tabulator-tableholder');
+            const top = holder.getBoundingClientRect().top;
+            const row = [...holder.querySelectorAll('.tabulator-row')].find((one) => one.getBoundingClientRect().bottom > top + 1);
+            return [row?.textContent.trim(), Math.round(row.getBoundingClientRect().top - top)];
+        }""")
+
+    def test_the_rows_on_show_stay_when_the_tab_is_come_back_to(self):
+        page = self.start({'tabs': [tab('First', rows=[row(n, f'Item {n}') for n in range(1, 301)], currentRow=150)]})
+        self.row('Item 150').wait_for()
+        holder = page.locator('oes-clientform:not([hidden]) .tabulator-tableholder')
+        holder.hover()
+        page.mouse.wheel(0, 200)
+        page.wait_for_timeout(500)
+        shown = self.first_shown()
+        page.evaluate("(tab) => window.fake.open(tab)", {'title': 'Second', 'table': table()})
+        page.wait_for_function("document.querySelectorAll('.tab').length === 2")
+        self.wait_rows(5)
+        read = len(self.reads())
+        page.locator('.tab', has_text='First').click()
+        self.row('Item 150').wait_for(state='attached')
+        page.wait_for_timeout(500)
+        self.assertEqual(self.first_shown(), shown)
+        self.assertEqual(self.reads()[read:], [], 'rows were read as the tab came back')
+
 if __name__ == '__main__':
     unittest.main()

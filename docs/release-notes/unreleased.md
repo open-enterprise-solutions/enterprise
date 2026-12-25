@@ -1079,6 +1079,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   on the page before the components in them were loaded: the first frame showed them raw, without their tab and at
   another height, laid out a moment later. A window is now shown once what it holds has drawn itself — two seconds at
   most.
+- **A list in the browser keeps its place when its tab comes back.** Scrolled down, a list whose tab was left — for a
+  dialog it opened, or another tab chosen — jumped higher up on return, its current row out of sight: hidden, the
+  browser had put its window at the top, and the list read the rows before it. It is put back where it stood (#957).
 - **A choice form's own settings open in the browser.** A choice form opened for a setting's value — a filter's — is
   a list with settings of its own. Asked for them, the settings window waiting behind it took the question and stayed
   aside, and the windows came up one after another only once Change form was pressed. Each window open through its
