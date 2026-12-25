@@ -2209,3 +2209,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   object for the property *Type* and left the attribute with no type at all, without a word.
 - **A value tree's rows are found at any depth**: `Tree.Rows.FindRows(New Structure("Item", Item), True)` returns every match below, a
   row before the rows under it. Without the second argument the search stays in its level (#976).
+- **`TOTALS … BY OVERALL` over a query that finds nothing gives no rows.** The grand total stood as one row of zeros with
+  nothing under it, in `Select` and `Unload` by groups alike; with rows it stands as before (#990).

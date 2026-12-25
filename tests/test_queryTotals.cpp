@@ -133,6 +133,48 @@ TEST(QueryTotals, GrandTotalOnlyWhenNoGroups)
 	EXPECT_TRUE(tree.Root().m_children.empty());
 }
 
+// ⭐ A GRAND TOTAL OF NO ROWS IS NO ROW (#990). `TOTALS … BY OVERALL` over a query that found nothing walked the root
+// anyway: one row of zeros with nothing under it, where a reader counts on no rows at all. Under levels — a grouping, or
+// the records themselves — the grand total stands when something stands under it; with no level at all the root is the
+// whole answer, and it stays.
+TEST(QueryTotals, AGrandTotalOfNoRowsIsNoRow)
+{
+	const ibQueryId ITEM = 1, AMOUNT = 2;
+	const auto item   = std::make_shared<TestCol>(wxT("item"), ITEM);
+	const auto amount = std::make_shared<TestCol>(wxT("amount"), AMOUNT);
+	ibDataQueryBuilder::AggregateItem sum;
+	sum.m_fn = ibDataQueryBuilder::AggregateFn::Sum; sum.m_col = amount; sum.m_alias = wxT("total");
+
+	std::vector<ibTotalLevel> byItem;
+	byItem.push_back(ibTotalLevel::One(item, ibDimensionKind::Elements));
+	std::vector<ibTotalLevel> records(1);   // a level of no fields: the rows themselves
+
+	const auto walk = [&](const std::vector<long>& amounts, const std::vector<ibTotalLevel>& levels) {
+		ibQueryRamTable detail;
+		detail.AddColumn(ITEM, wxT("item"), ibTypeDescription());
+		detail.AddColumn(AMOUNT, wxT("amount"), ibTypeDescription());
+		for (const long a : amounts) {
+			const long row = detail.AppendRow();
+			detail.SetCell(row, ITEM, ibValue(ibString(wxT("Apple"))));
+			detail.SetCell(row, AMOUNT, ibValue(ibNumber(a)));
+		}
+		ibSelector s(std::move(detail), ibSelectKind::ibSelectKind_ByGroups);
+		s.WithTotals(levels, { sum }, /*overall*/ true);
+		long seen = 0;
+		while (s.Next()) {
+			++seen;
+			EXPECT_EQ(s.Level(), 0) << "the walk visits the grand total and nothing beside it";
+		}
+		return seen;
+	};
+
+	EXPECT_EQ(walk({}, byItem), 0) << "no rows grouped: no grand total";
+	EXPECT_EQ(walk({}, records), 0) << "no records: no grand total";
+	EXPECT_EQ(walk({ 4, 6 }, byItem), 1);
+	EXPECT_EQ(walk({ 4, 6 }, records), 1);
+	EXPECT_EQ(walk({}, {}), 1) << "with no level the root is the whole answer";
+}
+
 // ⭐⭐ A BALANCE IS TAKEN AT A MOMENT, NOT ADDED UP. The rows are a key's readings over time — an item on a
 // warehouse, a day, what stood before it and what stands after. A group's OPENING is, for each key, its
 // reading at the key's FIRST period, and those added up; its CLOSING the same at the LAST. A warehouse whose
