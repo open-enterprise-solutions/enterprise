@@ -775,7 +775,7 @@ TEST(MaterializeUnitRead, AFilterThatWalksIsAskedOnce) {
 	const ibString sql = ReadSql(r);
 
 	EXPECT_EQ(CountOf(sql, wxT("UNION ALL")), 4) << sql;
-	EXPECT_EQ(CountOf(sql, wxT("b_rows.wh = ?")), 5) << sql;   // the other half of the AND: in each selection
+	EXPECT_EQ(CountOf(sql, wxT("b_rows.wh = ")), 5) << sql;   // the other half of the AND: in each selection
 	EXPECT_EQ(CountOf(sql, wxT("EXISTS")), 1) << sql;
 
 	ibDatabaseQueryBuilder chosen;

@@ -5725,16 +5725,16 @@ TEST_F(ClosingForms, AnEventIsRefusedByWhatIsHiddenOrDisabled) {
 	const ibValuePtr<ibValueForm> form = Open();
 	ibValueFrame* const layout = form->CreateControl(ibT("Layout"), static_cast<ibValueForm*>(form));
 	ASSERT_NE(layout, nullptr);
-	ibValueFrame* const button = form->CreateControl(ibT("Button"), layout);
-	ASSERT_NE(button, nullptr);
-	const ibFormId there = button->EnsureControlId();
+	ibValueFrame* const inner = form->CreateControl(ibT("Layout"), layout);   // shown whatever it holds, as a field or a button is not
+	ASSERT_NE(inner, nullptr);
+	const ibFormId there = inner->EnsureControlId();
 	const auto set = [](ibValueFrame* control, const ibChar* name, bool value) {
 		EXPECT_TRUE(ibPropertyGate::SetValue(control, control->GetProperty(ibString(name)), ibVariant(value)));
 	};
 	const auto taken = [&]() { return form->DispatchEvent(there, ibProtocol::ibEvent::ibKind::Focus, ibDataNode()); };
 
 	EXPECT_TRUE(taken());
-	for (ibValueFrame* const control : { button, layout }) {
+	for (ibValueFrame* const control : { inner, layout }) {
 		for (const ibChar* const name : { ibT("Enabled"), ibT("Visible") }) {
 			set(control, name, false);
 			EXPECT_FALSE(taken()) << ibString(name).ToStdString();
@@ -6996,10 +6996,11 @@ TEST(RuntimeTest, ValueListIsATableSourceWithTheKindsColumns) {
 	EXPECT_EQ(wxT("Picture"), explorer->GetHelper(3)->GetSourceName());
 	EXPECT_FALSE(explorer->GetHelper(3)->IsVisible());
 
-	// The value is Any — the type that lists nothing; the presentation is a string, the check a boolean, the picture a
-	// picture.
+	// The value is what the list's ValueType says, a string until it is set; the presentation is a string, the check a
+	// boolean, the picture a picture.
 	const ibValueModel::ibValueModelColumnCollection* const columns = list->GetColumnCollection();
-	EXPECT_EQ(0u, columns->GetColumnInfo(0)->GetColumnType().GetClsidCount());
+	EXPECT_EQ(1u, columns->GetColumnInfo(0)->GetColumnType().GetClsidCount());
+	EXPECT_TRUE(columns->GetColumnInfo(0)->GetColumnType().ContainType(ibValueTypes::TYPE_STRING));
 	EXPECT_TRUE(columns->GetColumnInfo(1)->GetColumnType().ContainType(ibValueTypes::TYPE_STRING));
 	EXPECT_TRUE(columns->GetColumnInfo(2)->GetColumnType().ContainType(ibValueTypes::TYPE_BOOLEAN));
 	EXPECT_TRUE(columns->GetColumnInfo(3)->GetColumnType().ContainType(g_valuePictureCLSID));

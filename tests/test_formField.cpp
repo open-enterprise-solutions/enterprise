@@ -318,7 +318,7 @@ TEST(FormField, AnInputKeepsItsLinks)
 	EXPECT_TRUE(read.m_frame->GetChoiceParameterLinks() == paramsDesc);
 }
 
-TEST(FormField, AnInputHasItsSixEvents)
+TEST(FormField, AnInputHasItsEightEvents)
 {
 	wxInitializer wxInit;
 	if (!wxInit.IsOk())
@@ -326,9 +326,10 @@ TEST(FormField, AnInputHasItsSixEvents)
 
 	FieldUnderTest field;
 	ASSERT_TRUE(field.IsOk());
-	for (const ibChar* name : { ibT("OnChange"), ibT("StartChoice"), ibT("StartListChoice"), ibT("Clearing"), ibT("Opening"), ibT("ChoiceProcessing") })
+	for (const ibChar* name : { ibT("OnChange"), ibT("StartChoice"), ibT("StartListChoice"), ibT("TextEditEnd"), ibT("AutoComplete"),
+	                           ibT("Clearing"), ibT("Opening"), ibT("ChoiceProcessing") })
 		EXPECT_NE(field.Event(name), nullptr) << ibString(name).ToStdString();
-	EXPECT_EQ(field.m_frame->GetEventCount(), 6u);
+	EXPECT_EQ(field.m_frame->GetEventCount(), 8u);
 }
 
 // The view's properties are the field's members: read and written by a script under their own names, and gone with the
