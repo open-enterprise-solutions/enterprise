@@ -1847,6 +1847,8 @@ public:
 	// thin delegators to the storage (which does the notify through this model).
 	long Append(ibComposerNode* node, bool notify = true)                       { return m_storage.AddValue(this, node, notify); }
 	long Insert(ibComposerNode* node, unsigned int row, bool notify = true)     { return m_storage.InsertValue(this, node, row, notify); }
+	// …a COPY of `source`, right after it.
+	long Insert(ibComposerNode* node, const ibDataViewItem& source, bool notify = true) { return Insert(node, StorageIndexOf(source) + 1, notify); }
 	bool Remove(ibComposerNode*& node, bool notify = true)                      { return m_storage.RemoveValue(this, node, notify); }
 	void Clear(bool notify = true)                                               { m_storage.Clear(this, notify); }
 	// MOVING A ROW BY HAND **IS** THE ORDER — so it takes the question away from whatever else was

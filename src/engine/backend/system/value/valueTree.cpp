@@ -43,7 +43,7 @@ void ibValueModelTree::CopyRow(const ibDataViewItem& row)
 		rowData->AppendTableValue(col, node->GetTableValue(col));
 	}
 	rowData->AppendTableValue(eCellParent, node->GetTableValue(eCellParent));
-	ibValueModelStorage::Insert(rowData, StorageIndexOf(row) + 1, !ibBackendException::IsEvalMode());
+	ibValueModelStorage::Insert(rowData, row, !ibBackendException::IsEvalMode());
 }
 
 void ibValueModelTree::DeleteRow(const ibDataViewItem& row)

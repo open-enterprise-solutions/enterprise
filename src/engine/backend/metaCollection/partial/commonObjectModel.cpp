@@ -85,7 +85,7 @@ void ibValueRecordSetObject::CallAsCommand(const ibActionId& lNumAction, const i
 			const ibModelId col = m_recordColumnCollection->GetColumnInfo(idx)->GetColumnId();
 			copy->AppendTableValue(col, m_metaObject->IsRegisterLineNumber(col) ? ibValue() : node->GetTableValue(col));
 		}
-		ibValueModelStorage::Insert(copy, line + 1);
+		ibValueModelStorage::Insert(copy, ctx.m_selection);
 		break;
 	}
 	case eDeleteValue:

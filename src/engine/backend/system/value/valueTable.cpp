@@ -798,27 +798,15 @@ void ibValueModelTableBase::EditRow(const ibDataViewItem& row)
 
 void ibValueModelTableBase::CopyRow(const ibDataViewItem& row)
 {
-	ibDataViewItem currentItem = row;
-	if (!currentItem.IsOk())
-		return;
-	// The displayed item is a composer COPY — resolve the REAL storage row (+ index) via the bridge.
-	ibComposerNode* node = StorageRowOf(currentItem);
+	const ibComposerNode* const node = StorageRowOf(row);
 	if (node == nullptr)
 		return;
-	ibComposerNode* rowData = new ibComposerNode();
+	ibComposerNode* const rowData = new ibComposerNode();
 	for (unsigned int i = 0; i < m_tableColumnCollection->GetColumnCount(); ++i) {
 		const ibModelId col = m_tableColumnCollection->GetColumnInfo(i)->GetColumnId();
 		rowData->AppendTableValue(col, node->GetTableValue(col));
 	}
-	// Copy goes AFTER the source row so the original keeps its position; the new row lands at currentLine + 1 and
-	// the ItemInserted handler moves focus onto it via Select. (Mirrors the tabular section.)
-	const long currentLine = StorageIndexOf(currentItem);
-	if (currentLine != ibNOT_FOUND) {
-		ibValueModelStorage::Insert(rowData, currentLine + 1, !ibBackendException::IsEvalMode());
-	}
-	else {
-		ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
-	}
+	ibValueModelStorage::Insert(rowData, row, !ibBackendException::IsEvalMode());
 }
 
 void ibValueModelTableBase::DeleteRow(const ibDataViewItem& row)

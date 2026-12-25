@@ -133,14 +133,10 @@ void ibValueTabularSectionDataObjectBase::AddValue(const ibDataViewItem& row, co
 
 void ibValueTabularSectionDataObjectBase::CopyValue(const ibDataViewItem& row)
 {
-	const ibDataViewItem& currentItem = row;
-	if (!currentItem.IsOk())
-		return;
-	// The displayed item is a composer COPY — resolve the REAL storage row (and its index) via the bridge.
-	ibComposerNode* node = StorageRowOf(currentItem);
+	const ibComposerNode* const node = StorageRowOf(row);
 	if (node == nullptr)
 		return;
-	ibComposerNode* rowData = new ibComposerNode();
+	ibComposerNode* const rowData = new ibComposerNode();
 	// THE GENERIC LIST — the section's own columns AND the predefined ones. GetAttributeArrayObject
 	// answers "what did a person add to this section", which is the right question for the studio
 	// tree and the wrong one for copying a ROW: every other walk over a row (create, read, write —
@@ -155,16 +151,7 @@ void ibValueTabularSectionDataObjectBase::CopyValue(const ibDataViewItem& row)
 			rowData->AppendTableValue(object->GetColumnId(), ibValue());
 		}
 	}
-	// Copy goes AFTER the source row so the original keeps its
-	// position; the new row lands at currentLine+1 and ItemInserted
-	// pushes focus onto it via Select.
-	long currentLine = StorageIndexOf(currentItem);
-	if (currentLine != ibNOT_FOUND) {
-		ibValueModelStorage::Insert(rowData, currentLine + 1, !ibBackendException::IsEvalMode());
-	}
-	else {
-		ibValueModelStorage::Append(rowData, !ibBackendException::IsEvalMode());
-	}
+	ibValueModelStorage::Insert(rowData, row, !ibBackendException::IsEvalMode());
 }
 
 void ibValueTabularSectionDataObjectBase::EditValue(const ibDataViewItem& row)
