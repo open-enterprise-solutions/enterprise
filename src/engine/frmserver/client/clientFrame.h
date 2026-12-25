@@ -57,6 +57,12 @@ public:
 	// way to the person from its first step, which a failed compile already speaks through. Nothing by default.
 	virtual void OnCreate() {}
 
+	// THE STATUS LINE'S FIRST WORDS, "Ready" - said at the start (ibClientInstance::Start), on the session's worker,
+	// where the thread speaks the person's language. Said in the constructor they were the process's: the frame is
+	// made on the host's connection thread, which works for no session yet, and a Ukrainian publication on a server
+	// that speaks English showed every command in Ukrainian and "Ready" under them.
+	void SetReadyStatus();
+
 	// THE MODE'S VETO POINT — the runtime runs the application's start, the studio asks for the right to
 	// edit it. False: the client is refused, and the frame goes with its session.
 	virtual bool AllowRun() = 0;

@@ -43,6 +43,7 @@
 #include "frmserver/visualView/controlEnum.h"         // a button's Representation, a tile among it
 #include "frmserver/visualView/visualHost.h"          // a form's document — a demonstration's takes no modification
 #include "frmserver/client/clientFrameWorkspace.h"    // a client's frame — its tabs, closed as a client closes them
+#include "core/localization/dictionary.h"              // the language a thread speaks - the status line's first words
 #include "frmserver/client/clientChildFrame.h"
 #include "frmserver/client/clientSession.h"
 #include "protocol/protocol.h"                       // the state a client reads a tile from
@@ -5457,6 +5458,38 @@ TEST_F(FormDocument, ARunningFormsDocumentTakesIt) {
 	document.Modify(true);
 	EXPECT_TRUE(document.IsModified());
 	EXPECT_TRUE(m_form->IsModified());
+}
+
+// THE STATUS LINE SAYS "READY" IN THE PERSON'S LANGUAGE. The frame is made on the host's connection thread, which works
+// for no session yet (ibClientInstance::CreateSession): said there, the word was the process's, and a Ukrainian
+// publication on a server that speaks English drew every command in Ukrainian and "Ready" under them. It is said at the
+// start (SetReadyStatus), on the session's worker, which speaks the person's language - here, a source that answers it.
+namespace {
+const ibDictionary* t_frameThreadSet = nullptr;
+const ibDictionary* FrameThreadSet() { return t_frameThreadSet; }
+}
+
+TEST(ClientFrame, ReadyIsSaidInThePersonsLanguageAtTheStart) {
+	const ibDictionary* const uk = ibDictionary::ForLanguage(ibT("uk"));
+	if (uk == nullptr || uk->GetTranslatedString(ibT("Ready")) == nullptr)
+		GTEST_SKIP() << "no Ukrainian catalog beside the program";
+	const ibString word = *uk->GetTranslatedString(ibT("Ready"));
+
+	const ibString processLanguage = ibDictionary::GetProcessLanguage();
+	ibDictionary::SetProcessLanguage(ibString());   // the process speaks no language of its own: English
+	t_frameThreadSet = nullptr;
+	const ibDictionary::Source source = ibDictionary::SetSource(&FrameThreadSet);
+
+	ibClientFrameWorkspace frame(ibSessionHolder(), nullptr);
+	EXPECT_TRUE(frame.GetStatusText().IsEmpty()) << "made where no one's language is spoken, it says nothing yet";
+
+	t_frameThreadSet = uk;   // the session's worker, speaking the person's language
+	frame.SetReadyStatus();
+	EXPECT_EQ(word, frame.GetStatusText());
+
+	t_frameThreadSet = nullptr;
+	ibDictionary::SetSource(source);
+	ibDictionary::SetProcessLanguage(processLanguage);
 }
 
 // A FORM IS ASKED ONCE WHETHER IT CLOSES, IN THE WORK OF THE CLOSE (#880). Its handlers ran a second time as the tab was

@@ -78,8 +78,7 @@ ibClientFrame::ibClientFrame(ibSessionHolder&& holder, ibClientInstance* clientI
 	if (ibClientSession* const session = Session())
 		session->SetFrame(this);
 
-	// The status bar's first words — the desktop window's, both modes' (CreateWideGui); the client draws what is here.
-	SetStatusText(_("Ready"));
+	// The status line's first words come with the start, in the person's language (SetReadyStatus).
 }
 
 ibClientSession* ibClientFrame::Session() const
@@ -113,6 +112,12 @@ ibClientFrame::~ibClientFrame()
 	ibSession* const session = GetSession();
 	if (ibWorkerPool* const pool = !withdrawn.empty() && session != nullptr ? session->GetWorkerPool() : nullptr)
 		pool->Wake(session);
+}
+
+void ibClientFrame::SetReadyStatus()
+{
+	// The status bar's first words - the desktop window's, both modes' (CreateWideGui); the client draws what is here.
+	SetStatusText(_("Ready"));
 }
 
 void ibClientFrame::SetStatusText(const ibString& strStatus, int /*number*/)
