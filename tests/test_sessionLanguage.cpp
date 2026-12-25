@@ -7,6 +7,7 @@
 #include <wx/string.h>   // wxT - the engine's headers include no wx
 #include <memory>
 #include <optional>
+#include <thread>
 #include "backend/appData.h"
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
@@ -125,6 +126,16 @@ TEST_F(SessionLanguage, TheLocaleOfTheUsersLanguageNamesTheMonths)
 	LogIn(ibT("en"));
 	EXPECT_EQ(ibString(ibT("January")), ibDateTime::MonthName(1));
 	LogIn(ibT("ru"));
+	EXPECT_EQ(ibString(ibT("январь")), ibDateTime::MonthName(1));
+}
+
+// …and whatever the other threads work for: one of them taking a session and letting it go leaves this thread's words where
+// they were. The first word said after it was in the machine's language - "Ready" under a Ukrainian menu (#956).
+TEST_F(SessionLanguage, AnotherThreadsSessionChangesNoWord)
+{
+	LogIn(ibT("ru"));
+	ASSERT_EQ(ibString(ibT("январь")), ibDateTime::MonthName(1));
+	std::thread([] { const ibSessionScope another(nullptr); }).join();
 	EXPECT_EQ(ibString(ibT("январь")), ibDateTime::MonthName(1));
 }
 

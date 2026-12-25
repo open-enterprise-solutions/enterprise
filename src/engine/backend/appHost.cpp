@@ -83,13 +83,15 @@ struct ibRegisterAppHostLocal {
 // ⭐ THE WORDS THIS THREAD SPEAKS (ibDictionary, core/localization/dictionary.h): its session's - the user's language,
 // else the base's (ibSession::GetDictionary); with no session, the dictionary of the base it works for - the base the
 // thread is bound to, else the base whose service runs on it - and null for a thread that works for no base, or for a
-// base that names no locale: the process's language then. A pointer read off the session or the base, no lock on the
-// way: _() is said a dozen times per control made, on every thread.
+// base that names no locale: the process's language then. _() is said a dozen times per control made, on every thread, and
+// Current() answers it from the thread's own copy of its binding.
+// ⚠ NOT CurrentCached(): it answers nothing once any thread has changed its binding, and the word went to the base's
+// language instead of the person's - "Ready" in English under a Ukrainian menu (#956), and any other said first after it.
 const ibDictionary* DictionaryOfThisThread()
 {
 	if (ibApplicationHost::IsEmpty())
 		return nullptr;
-	const ibSession* const session = ibSession::CurrentCached();
+	const ibSession* const session = ibSession::Current();
 	if (session != nullptr && session->GetApplicationInstance() != nullptr)
 		return session->GetDictionary();
 	const ibApplicationInstance* base = t_instance;

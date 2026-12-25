@@ -120,10 +120,14 @@ bool ibClientInstance::Start()
 	if (m_frame == nullptr)
 		return false;   // never made, or the login let it go
 
-	// The status line's first words and the frame's own parts — the menus by the rights the login brought (OnCreate). Then the mode's start — the veto
+	// The status bar's first words — the desktop window's, both modes' (CreateWideGui) — said here, on the session's worker,
+	// where the thread speaks the person's language: the frame is made before the login, on a thread that works for no
+	// session, and there they were the process's (#956).
+	m_frame->SetStatusText(_("Ready"));
+
+	// The frame's own parts — the menus by the rights the login brought (OnCreate). Then the mode's start — the veto
 	// point of the whole login. Then the mode's own tabs, as the desktop window opens
 	// them (ibFrontendMainFrame::Show).
-	m_frame->SetReadyStatus();
 	m_frame->OnCreate();
 	if (!m_frame->AllowRun()) {
 		m_frame.reset();   // the frame releases the holder — the session ends
