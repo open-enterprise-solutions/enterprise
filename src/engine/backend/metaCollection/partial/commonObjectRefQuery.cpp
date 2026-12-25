@@ -83,6 +83,14 @@ bool ibValueRecordDataObjectRef::ReadData(const ibGuid& srcGuid)
 	return succes;
 }
 
+bool ibValueRecordDataObjectRef::ReadAgain()
+{
+	if (m_newObject || !ReadData())
+		return false;
+	Modify(false);   // the form showing it too
+	return true;
+}
+
 bool ibValueRecordDataObjectRef::TryLock(ibLockMode mode)
 {
 	m_lockAsked = true;                       // its write keeps to this lock from now (BeginWriteScope)

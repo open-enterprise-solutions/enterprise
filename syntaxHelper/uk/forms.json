@@ -295,7 +295,7 @@
       "class_id": 257319551325903325,
       "category_keys": ["value_types", "runtime", "forms"],
       "signature": "ThisForm : ClientForm",
-      "description": "Відкрита форма. У власному модулі вона називається `ThisForm`, і її члени пишуться там без імені попереду; інший код тримає те, що повернули GetSharedForm або функція форми в менеджера.\n\nТЕ, ЩО НА НІЙ Є, дістають через три списки: Controls (її елементи), Attributes (значення, на яких її побудовано) і Commands. Реквізит — ще й член форми під своїм іменем: `ThisForm.Filter` — це значення реквізиту; елемент ним не є, до нього дістаються лише через Controls.\n\nЇЇ ВЛАСТИВОСТІ: Title, ForegroundColour, BackgroundColour, Enabled, Orient — ті, що в дизайнері; Modified — чи змінилося в ній щось; ReadOnly; CloseOnChoice і CloseOnOwnerClose (чи закривається вона разом із формою, з якої відкрита; True); і лише для читання — FormOwner: елемент або форма, з яких її відкрили, UniqueKey, CurrentItem — елемент у фокусі, FormName — повне ім'я в метаданих, порожнє у форми, створеної в коді. Тут же Events і CommandBar.\n\nЇЇ ДІЇ: Show() відкриває її, а відкриту виводить уперед; Activate(); Update() перечитує її разом із рядками таблиць; Close() відповідає, чи вона закрилася; IsShown(); CheckFilling() називає кожен незаповнений обов'язковий реквізит і відповідає, що таких не було; NotifyChoice(value); AttachIdleHandler(procedureName, interval, single) виконує процедуру модуля форми кожні interval секунд або один раз, а DetachIdleHandler(procedureName) це припиняє.",
+      "description": "Відкрита форма. У власному модулі вона називається `ThisForm`, і її члени пишуться там без імені попереду; інший код тримає те, що повернули GetSharedForm або функція форми в менеджера.\n\nТЕ, ЩО НА НІЙ Є, дістають через три списки: Controls (її елементи), Attributes (значення, на яких її побудовано) і Commands. Реквізит — ще й член форми під своїм іменем: `ThisForm.Filter` — це значення реквізиту; елемент ним не є, до нього дістаються лише через Controls.\n\nЇЇ ВЛАСТИВОСТІ: Title, ForegroundColour, BackgroundColour, Enabled, Orient — ті, що в дизайнері; Modified — чи змінилося в ній щось; ReadOnly; CloseOnChoice і CloseOnOwnerClose (чи закривається вона разом із формою, з якої відкрита; True); і лише для читання — FormOwner: елемент або форма, з яких її відкрили, UniqueKey, CurrentItem — елемент у фокусі, FormName — повне ім'я в метаданих, порожнє у форми, створеної в коді. Тут же Events і CommandBar.\n\nЇЇ ДІЇ: Show() відкриває її, а відкриту виводить уперед; Activate(); Update() перечитує її разом із рядками таблиць; Close() відповідає, чи вона закрилася; IsShown(); CheckFilling() називає кожен незаповнений обов'язковий реквізит і відповідає, що таких не було; Read() читає показаний нею об'єкт із бази заново; NotifyChoice(value); AttachIdleHandler(procedureName, interval, single) виконує процедуру модуля форми кожні interval секунд або один раз, а DetachIdleHandler(procedureName) це припиняє.",
       "syntax_block": "ThisForm.Title = \"Orders of the week\";",
       "parameters": "",
       "return_descr": "",
@@ -350,6 +350,22 @@
       "example": "Procedure PickCommand() {\n    ThisForm.NotifyChoice(Controls.List.CurrentRow.Ref);\n}",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ClientForm.CloseOnChoice", "cls.Table.ChoiceMode", "cls.ClientForm"],
+      "reviewed": false
+    },
+    {
+      "id": "cls.ClientForm.Read",
+      "name_local": "Read",
+      "name_en": "Read",
+      "kind": "procedure",
+      "category_keys": ["value_types", "runtime", "forms"],
+      "signature": "Read()",
+      "description": "Читає показаний формою об'єкт із бази заново: його реквізити, табличні частини та версію даних, з якою порівнює наступний запис. Те, що змінено у формі й не записано, відкидається, і форма не модифікована. Форма лишається тією самою формою: OnOpen заново не виконується, тому модуль, який виводить з об'єкта свої реквізити, викликає свою процедуру після Read(). Викликає помилку у формі, основний реквізит якої не містить об'єкта з посиланням, у ще не записаного об'єкта та в об'єкта, якого в базі вже немає. Людина робить те саме командою форми «Перечитати», яка спершу запитує, якщо форму модифіковано.",
+      "syntax_block": "ThisForm.Read();",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Procedure WriteCommand() {\n    try {\n        Object.Write();\n    } except {\n        Message(ErrorDescription());\n        ThisForm.Read();   // somebody wrote it first: show what is there now\n    }\n}",
+      "availability": "Клієнт, Сервер",
+      "see_also": ["cls.ClientForm", "cls.ClientForm.ReadOnly"],
       "reviewed": false
     },
     {

@@ -321,6 +321,7 @@ enum Func
 	// ⚠ APPENDED AT THE END, and that is not a style choice: these are INDEXES into the order the
 	// members are registered in below. Inserting one in the middle renumbers every method after it.
 	enCheckFilling,
+	enRead,
 };
 
 void ibValueForm::FillFormMembers(ibMemberTable& helper) const
@@ -351,6 +352,9 @@ void ibValueForm::FillFormMembers(ibMemberTable& helper) const
 	// ⭐ IS EVERY REQUIRED ATTRIBUTE FILLED — see ibValueForm::CheckFilling. A FUNCTION, because the
 	// answer is the point: it reports what is missing and lets the caller decide to stop.
 	helper.AppendFunc(ibT("CheckFilling"), ibT("CheckFilling()"));
+	// ⭐ THE OBJECT READ AGAIN — see ibValueForm::ReadForm. What was changed and not written is dropped: a module that
+	// calls it means it, so it asks nothing.
+	helper.AppendProc(ibT("Read"), ibT("Read()"));
 
 	// The module's names AND the export binds (ThisForm.Controls / DataSource) come
 	// from ibValueModuleDataObject, bound first — NOT here.
@@ -470,6 +474,9 @@ bool ibValueForm::CallAsProc(const long lMethodNum, ibValue** paParams, const lo
 		return true;
 	case enNotifyChoice:
 		NotifyChoice(*paParams[0]);
+		return true;
+	case enRead:
+		ReadForm();
 		return true;
 	}
 
