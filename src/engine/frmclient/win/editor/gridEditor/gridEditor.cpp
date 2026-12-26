@@ -333,6 +333,28 @@ void ibGridEditor::SetCellDetailsParameter(int row, int col, const wxString& s)
 	SetColBrake(col);
 }
 
+wxString ibGridEditor::GetCellFormat(int row, int col) const
+{
+	return m_spreadsheetObject != nullptr ? wxString(m_spreadsheetObject->GetCellFormat(row, col)) : wxString();
+}
+
+// Written where the details parameter is written: into the template the editor shows, and into the sheet it draws.
+void ibGridEditor::SetCellFormat(const ibGridBlockCoords& coords, const wxString& format)
+{
+	ibValueMetaObjectTemplateBase* const creator = m_document != nullptr
+		? m_document->ConvertMetaObjectToType<ibValueMetaObjectTemplateBase>() : nullptr;
+	for (int row = coords.GetTopRow(); row <= coords.GetBottomRow(); row++) {
+		for (int col = coords.GetLeftCol(); col <= coords.GetRightCol(); col++) {
+			if (creator != nullptr)
+				creator->GetSpreadsheetDesc().SetCellFormat(row, col, format);
+			if (m_spreadsheetObject != nullptr)
+				m_spreadsheetObject->SetCellFormat(row, col, format);
+		}
+	}
+	if (m_document != nullptr)
+		m_document->Modify(true);
+}
+
 void ibGridEditor::SetCellDetailsParameter(const ibGridBlockCoords& coords, const wxString& s, bool sendUndoCommand)
 {
 	for (int row = coords.GetTopRow(); row <= coords.GetBottomRow(); row++)

@@ -201,6 +201,7 @@ struct ibSpreadsheetCellDescription {
 		m_fillSetType = rhs->m_fillSetType;
 		m_value = rhs->m_value;
 		m_detailsParameter = rhs->m_detailsParameter;
+		m_format = rhs->m_format;
 	}
 
 	ibSpreadsheetCellDescription& operator =(const ibSpreadsheetCellDescription& rhs) {
@@ -228,7 +229,8 @@ struct ibSpreadsheetCellDescription {
 			&& m_row_size == rhs.m_row_size && m_col_size == rhs.m_col_size
 			&& m_isReadOnly == rhs.m_isReadOnly
 			&& m_fillSetType == rhs.m_fillSetType
-			&& m_detailsParameter == rhs.m_detailsParameter;
+			&& m_detailsParameter == rhs.m_detailsParameter
+			&& m_format == rhs.m_format;
 	}
 
 	// Whether the other cell LOOKS the same — every field of a look, each by its own equality; what it holds and where
@@ -282,6 +284,11 @@ struct ibSpreadsheetCellDescription {
 	bool m_isReadOnly = false;
 	ibSpreadsheetFillType m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 	ibString m_detailsParameter;
+	// HOW A VALUE PUT INTO THE CELL IS WRITTEN — the format string `Format()` reads (`NFD=2`, `DF=dd.MM.yyyy`), in every
+	// language it is declared in, as a field's Format is. Read where a parameter's value meets the cell
+	// (ibSpreadsheetObject::ComputeStringValueFromParameters); empty: the value's own text. What the cell holds, not how
+	// it looks — a style shared by several cells does not carry it (SameStyle).
+	ibString m_format;
 };
 
 class CORE_API ibSpreadsheetCellDescriptionMemory {
@@ -1483,6 +1490,20 @@ struct ibSpreadsheetDescription {
 		if (cell != nullptr)
 			return cell->m_detailsParameter;
 		return ibString();
+	}
+
+	// How a value put into the cell is written (ibSpreadsheetCellDescription::m_format) — empty for a cell nobody made.
+	ibString GetCellFormat(int row, int col) const {
+		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
+		if (cell != nullptr)
+			return cell->m_format;
+		return ibString();
+	}
+
+	void SetCellFormat(int row, int col, const ibString& format) {
+		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
+		if (cell != nullptr)
+			cell->m_format = format;
 	}
 
 	// The whole cell at once, from a description of one — found once instead of once per thing it says.

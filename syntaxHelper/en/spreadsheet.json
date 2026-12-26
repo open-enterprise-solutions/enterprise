@@ -823,6 +823,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetArea.Format",
+      "name_local": "Format",
+      "name_en": "Format",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Cell.Format",
+      "description": "How a value put into the cell is written: the format string Format() takes — `NFD=2` for money, `NFD=3` for a quantity, `DF=dd.MM.yyyy` for a date — per language when it is written as one (`en = 'DF=MM/dd/yyyy'; uk = 'DF=dd.MM.yyyy'`). Read when an area is put into a document: by a Parameter cell, and by each [Name] of a Template cell. A Text cell ignores it. Empty — the default — writes the value as its own text. Set in the template editor (the cell's Format) or here; written into an area, it goes into each of its cells.",
+      "syntax_block": "Cell.Format = format;",
+      "parameters": "None.",
+      "return_descr": "String.",
+      "example": "Area = Template.GetArea(\"Row\");\nArea.Area(1, 4).Format = \"NFD=2\";   // 8.33333 is printed 8.33\nArea.Parameters.Amount = 8.33333;\nSheet.Put(Area);",
+      "availability": "Client, Server",
+      "see_also": ["cls.SpreadsheetArea.Value", "cls.SpreadsheetDocument.Parameters"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetArea.Value",
       "name_local": "Value",
       "name_en": "Value",

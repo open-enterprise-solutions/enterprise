@@ -1,6 +1,7 @@
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "core/spreadsheet/sheetFormat.h"   // a table that came from somewhere else (Excel today)
 #include "core/localization/localization.h"   // ibLocalization — a caption, a template, a value in the language asked for
+#include "core/formatString.h"   // ibFormatString — how a cell writes a value put into it (m_format)
 
 #include <limits>   // an axis an area does not narrow (TakeDrawings)
 
@@ -287,7 +288,7 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 			// included, which used to arrive as it was written down, every language at once, and was
 			// printed that way. Rendered once here, so the grid, the printout, a script and an export all
 			// read the same text and none of them has to take a stored form apart.
-			cell->m_value = doc->ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, strLangCode);
+			cell->m_value = doc->ComputeStringValueFromParameters(*cell, strLangCode);
 			cell->m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 
 			const ibString& detailsParameter =
@@ -368,7 +369,7 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 				m_spreadsheetDesc.GetOrCreateCell(line.m_row + row, line.m_col + col, doc->GetSpreadsheetDesc().GetCell(row, col));
 
 			// what lands is the text, in this document's language — see PutArea
-			cell->m_value = doc->ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, strLangCode);
+			cell->m_value = doc->ComputeStringValueFromParameters(*cell, strLangCode);
 			cell->m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 
 			const ibString& detailsParameter =
@@ -674,14 +675,25 @@ void ibSpreadsheetObject::SetParameter(const ibString& strParameter, const ibVar
 // the paper (2026-09-21), a script's Value did with a fallback of its own. Now the door answers with
 // the text, and every value read through it — a caption, a template, a parameter's value — is read the
 // one way a translated text is read (GetTranslateGetRawLocText).
-ibString ibSpreadsheetObject::ComputeStringValueFromParameters(const ibString& strValue, ibSpreadsheetFillType type, const ibString& strAskedLangCode) const
+// The text a cell shows — the two doors below, one body: what the cell holds, how it is filled and the format a value put
+// into it is written through (empty: none).
+static ibString ComputeStringValue(const ibSpreadsheetObject& doc, const ibString& strValue, ibSpreadsheetFillType type,
+	const ibString& strFormat, const ibString& strAskedLangCode)
 {
-	const ibString& strLangCode = strAskedLangCode.IsEmpty() ? m_docLangCode : strAskedLangCode;
+	const ibString& strLangCode = strAskedLangCode.IsEmpty() ? doc.GetLangCode() : strAskedLangCode;
+
+	// A PARAMETER'S VALUE AS THE CELL WRITES IT: through its format, read in the language asked as a field reads its
+	// own, or as the value's own text when it has none. A Text cell holds no value and ignores it.
+	const std::optional<ibFormatString> format = strFormat.IsEmpty() ? std::optional<ibFormatString>()
+		: std::optional<ibFormatString>(ibFormatString::Parse(ibLocalization::GetTranslateGetRawLocText(strLangCode, strFormat)));
+	const auto valueText = [&format](const ibVariant& value) {
+		return format ? format->Apply(value) : value.GetString();
+	};
 
 	if (type == ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter) {
 		ibVariant cVal;//scratch for one call — see the template below
-		if (!strValue.IsEmpty() && GetParameter(strValue, cVal))
-			return ibLocalization::GetTranslateGetRawLocText(strLangCode, cVal.GetString());
+		if (!strValue.IsEmpty() && doc.GetParameter(strValue, cVal))
+			return ibLocalization::GetTranslateGetRawLocText(strLangCode, valueText(cVal));
 		return ibString();
 	}
 
@@ -713,8 +725,8 @@ ibString ibSpreadsheetObject::ComputeStringValueFromParameters(const ibString& s
 						// one thread clobbers it if GetParameter re-enters. Constructing
 						// one is cheap; the static was not a win.
 						ibVariant cVal;
-						const ibString replacement = GetParameter(token, cVal)
-							? ibLocalization::GetTranslateGetRawLocText(strLangCode, cVal.GetString())
+						const ibString replacement = doc.GetParameter(token, cVal)
+							? ibLocalization::GetTranslateGetRawLocText(strLangCode, valueText(cVal))
 							: ibString();
 						strTemplateValue.replace(start_pos, end_pos - start_pos + 1, replacement);
 
@@ -750,11 +762,21 @@ ibString ibSpreadsheetObject::ComputeStringValueFromParameters(const ibString& s
 	return ibLocalization::GetTranslateGetRawLocText(strLangCode, strValue);
 }
 
+ibString ibSpreadsheetObject::ComputeStringValueFromParameters(const ibString& strValue, ibSpreadsheetFillType type, const ibString& strAskedLangCode) const
+{
+	return ComputeStringValue(*this, strValue, type, ibString(), strAskedLangCode);
+}
+
+ibString ibSpreadsheetObject::ComputeStringValueFromParameters(const ibSpreadsheetCellDescription& cell, const ibString& strAskedLangCode) const
+{
+	return ComputeStringValue(*this, cell.m_value, cell.m_fillSetType, cell.m_format, strAskedLangCode);
+}
+
 bool ibSpreadsheetObject::GetShownValue(const ibSpreadsheetCellDescription& cell, ibString& value) const
 {
 	// A caption in the document's language, a parameter by its value, a template filled in — a plain text the same in
 	// every language is shown as it is stored.
-	value = ComputeStringValueFromParameters(cell.m_value, cell.m_fillSetType);
+	value = ComputeStringValueFromParameters(cell);
 	return value != cell.m_value || cell.m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 }
 

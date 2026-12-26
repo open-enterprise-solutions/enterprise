@@ -823,6 +823,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetArea.Format",
+      "name_local": "Format",
+      "name_en": "Format",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Cell.Format",
+      "description": "Як пишеться значення, що потрапило в комірку: рядок формату, який приймає Format(), — `NFD=2` для грошей, `NFD=3` для кількості, `DF=dd.MM.yyyy` для дати — за мовами, якщо записаний так (`en = 'DF=MM/dd/yyyy'; uk = 'DF=dd.MM.yyyy'`). Читається, коли область виводиться в документ: коміркою Parameter і кожним [Name] комірки Template. Комірка Text його не читає. Порожній — за замовчуванням — пише значення його власним текстом. Задається в редакторі макета (Format комірки) або тут; записаний в область, потрапляє в кожну її комірку.",
+      "syntax_block": "Cell.Format = format;",
+      "parameters": "Немає.",
+      "return_descr": "Рядок.",
+      "example": "Area = Template.GetArea(\"Row\");\nArea.Area(1, 4).Format = \"NFD=2\";   // 8.33333 is printed 8.33\nArea.Parameters.Amount = 8.33333;\nSheet.Put(Area);",
+      "availability": "Client, Server",
+      "see_also": ["cls.SpreadsheetArea.Value", "cls.SpreadsheetDocument.Parameters"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetArea.Value",
       "name_local": "Value",
       "name_en": "Value",

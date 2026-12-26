@@ -36,6 +36,7 @@ void FillCell(ibSpreadsheetCellDescription& cell)
 {
 	cell.m_value = wxT("[Partner] owes [Sum]");
 	cell.m_detailsParameter = wxT("Cell_3_4");
+	cell.m_format = wxT("en = 'NFD=2; NDS=.'; uk = 'NFD=2; NDS=,'");
 
 	cell.m_alignHorz = wxALIGN_RIGHT;
 	cell.m_alignVert = wxALIGN_BOTTOM;
@@ -170,6 +171,7 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNodeReadNode_EverySetField_RoundTrip
 	// what is IN it
 	EXPECT_EQ(source.m_value, target.m_value);
 	EXPECT_EQ(source.m_detailsParameter, target.m_detailsParameter);
+	EXPECT_EQ(source.m_format, target.m_format);
 	EXPECT_EQ(source.m_fillSetType, target.m_fillSetType);
 
 	// alignment and orientation
@@ -253,6 +255,7 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNode_ADefaultCell_WritesNothingButSt
 	EXPECT_FALSE(node->Has(ibT("readOnly")));
 	EXPECT_FALSE(node->Has(ibT("acrossSelection")));
 	EXPECT_FALSE(node->Has(ibT("fill")));
+	EXPECT_FALSE(node->Has(ibT("format")));
 
 	ibSpreadsheetCellDescription target(1, 1);
 	ASSERT_TRUE(ibSpreadsheetCellDescriptionMemory::ReadNode(value, target));
@@ -329,6 +332,17 @@ TEST(SpreadsheetCellDescription, Equality_LooksAtEveryFieldTheCellCarries)
 	second.m_isReadOnly = true;
 	second.m_detailsParameter = wxT("Ref");
 	EXPECT_FALSE(first == second);
+
+	first.m_detailsParameter = wxT("Ref");
+	first.m_format = wxT("NFD=2");
+	EXPECT_FALSE(first == second) << "how a value is written is part of the cell";
+	second.m_format = wxT("NFD=2");
+	EXPECT_TRUE(first == second);
+
+	ibSpreadsheetCellDescription copy(first);
+	EXPECT_EQ(copy.m_format, first.m_format) << "a copy carries it";
+	copy.m_format = wxT("NFD=3");
+	EXPECT_TRUE(first.SameStyle(copy)) << "...and it is not part of how the cell looks";
 }
 
 // 🛑 A CELL POINTER MUST SURVIVE THE NEXT CELL BEING MADE, and for a long time it did not.

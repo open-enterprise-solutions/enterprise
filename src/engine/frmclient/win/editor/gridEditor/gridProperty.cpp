@@ -131,6 +131,9 @@ void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnPropertyCreated(ibProperty
 	else if (m_propertyDetailsParameter == property) {
 		m_propertyDetailsParameter->SetValue(m_view->GetCellDetailsParameter(coords.GetTopRow(), coords.GetLeftCol()));
 	}
+	else if (m_propertyFormat == property) {
+		m_propertyFormat->SetValue(ibString(m_view->GetCellFormat(coords.GetTopRow(), coords.GetLeftCol())));
+	}
 }
 
 void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnPropertyChanged(ibProperty* property, const ibGridBlockCoords& coords)
@@ -208,6 +211,9 @@ void ibGridEditor::ibPropertyGridEditorSpreadsheet::OnPropertyChanged(ibProperty
 	}
 	else if (m_propertyDetailsParameter == property) {
 		m_view->SetCellDetailsParameter(coords, m_propertyDetailsParameter->GetValueAsString());
+	}
+	else if (m_propertyFormat == property) {
+		m_view->SetCellFormat(coords, m_propertyFormat->GetValueAsRawString());
 	}
 }
 

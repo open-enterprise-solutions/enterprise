@@ -823,6 +823,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SpreadsheetArea.Format",
+      "name_local": "Format",
+      "name_en": "Format",
+      "kind": "property",
+      "category_keys": ["value_types", "spreadsheet"],
+      "signature": "Cell.Format",
+      "description": "Как пишется значение, попавшее в ячейку: строка формата, которую принимает Format(), — `NFD=2` для денег, `NFD=3` для количества, `DF=dd.MM.yyyy` для даты — по языкам, если записана так (`en = 'DF=MM/dd/yyyy'; uk = 'DF=dd.MM.yyyy'`). Читается, когда область выводится в документ: ячейкой Parameter и каждым [Name] ячейки Template. Ячейка Text её не читает. Пустая — по умолчанию — пишет значение его собственным текстом. Задаётся в редакторе макета (Format ячейки) или здесь; записанная в область, попадает в каждую её ячейку.",
+      "syntax_block": "Cell.Format = format;",
+      "parameters": "Нет.",
+      "return_descr": "Строка.",
+      "example": "Area = Template.GetArea(\"Row\");\nArea.Area(1, 4).Format = \"NFD=2\";   // 8.33333 is printed 8.33\nArea.Parameters.Amount = 8.33333;\nSheet.Put(Area);",
+      "availability": "Client, Server",
+      "see_also": ["cls.SpreadsheetArea.Value", "cls.SpreadsheetDocument.Parameters"],
+      "reviewed": false
+    },
+    {
       "id": "cls.SpreadsheetArea.Value",
       "name_local": "Value",
       "name_en": "Value",

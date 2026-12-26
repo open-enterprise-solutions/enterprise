@@ -16059,6 +16059,10 @@ msgstr "Параметр розшифровки"
 msgid "The name of an area parameter whose value the cell carries as its details: when the user opens the cell in the finished document, the details processing handler receives that value (a document, an employee) to open or drill into."
 msgstr "Ім'я параметра області, значення якого клітинка містить як розшифровку: коли користувач відкриває клітинку в готовому документі, обробник розшифровки отримує це значення (документ, працівника), щоб відкрити його або деталізувати."
 
+#: src/engine/frmclient/win/editor/gridEditor/gridEditor.h:419
+msgid "How a Parameter cell, or each [Name] of a Template cell, writes the value put into it, per language: digits after the point, separators, a date pattern - the format string Format() takes. Empty: the value's own text. A Text cell ignores it."
+msgstr "Як комірка Parameter або кожен [Name] комірки Template записує значення, що потрапило в неї, для кожної мови: цифри після крапки, роздільники, шаблон дати - рядок формату, який приймає Format(). Якщо порожньо, значення пишеться своїм власним текстом. Комірка Text цю властивість не читає."
+
 #: src/engine/frmclient/win/editor/gridEditor/gridEditor.h:617
 msgid "Alignment"
 msgstr "Вирівнювання"

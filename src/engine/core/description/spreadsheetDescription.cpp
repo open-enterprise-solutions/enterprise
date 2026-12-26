@@ -64,6 +64,7 @@ bool ibSpreadsheetCellDescriptionMemory::LoadData(ibReaderMemory& reader, ibSpre
 
 	spreadsheetCellDesc.m_detailsParameter = reader.r_stringZ();
 	spreadsheetCellDesc.m_acrossSelection = reader.r_u8();
+	spreadsheetCellDesc.m_format = reader.r_stringZ();
 	return true;
 }
 
@@ -105,6 +106,7 @@ bool ibSpreadsheetCellDescriptionMemory::SaveData(ibWriterMemory& writer, const 
 
 	writer.w_stringZ(spreadsheetCellDesc.m_detailsParameter);
 	writer.w_s8(spreadsheetCellDesc.m_acrossSelection);
+	writer.w_stringZ(spreadsheetCellDesc.m_format);
 	return true;
 }
 
@@ -517,6 +519,9 @@ void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 		node.SetValue(ibT("value"), cell.m_value);
 	if (!cell.m_detailsParameter.IsEmpty())
 		node.SetValue(ibT("parameter"), cell.m_detailsParameter);
+	// …and how a value put into it is written.
+	if (!cell.m_format.IsEmpty())
+		node.SetValue(ibT("format"), cell.m_format);
 
 	if (cell.m_row_size != 1)
 		node.AddField(ibT("rowSpan"), ibDataValue::Int((std::int64_t)cell.m_row_size));
@@ -734,12 +739,13 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 		kFont = ibT("font"), kBackground = ibT("background"), kTextColour = ibT("textColour"),
 		kLeft = ibT("left"), kRight = ibT("right"), kTop = ibT("top"), kBottom = ibT("bottom"),
 		kRowSpan = ibT("rowSpan"), kColSpan = ibT("colSpan"), kFit = ibT("fit"), kReadOnly = ibT("readOnly"),
-		kFill = ibT("fill"), kAcrossSelection = ibT("acrossSelection");
+		kFill = ibT("fill"), kAcrossSelection = ibT("acrossSelection"), kFormat = ibT("format");
 
 	// What it holds is the node's — absent is empty, over a cell that held something too (a sheet's paste reads a cell
 	// over the one standing there); the look stays where the node says nothing of it.
 	cell.m_value = ibString();
 	cell.m_detailsParameter = ibString();
+	cell.m_format = ibString();
 
 	for (const auto& [name, field] : node->Fields()) {
 		switch (name.length()) {
@@ -768,6 +774,8 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 				cell.m_textOrient = (std::int32_t)field.AsInt();
 			else if (name == kBottom)
 				ReadBorder(field, cell.m_borderAt[3]);
+			else if (name == kFormat)
+				cell.m_format = field.AsString();
 			break;
 		case 7:
 			if (name == kRowSpan)

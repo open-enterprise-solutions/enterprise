@@ -19,7 +19,8 @@ enum
 	eSize,
 	eReadOnly,
 
-	eValue
+	eValue,
+	eFormat
 };
 
 void ibValueSpreadsheetDocumentArea::FillMembers(ibMemberTable& helper) const
@@ -40,6 +41,7 @@ void ibValueSpreadsheetDocumentArea::FillMembers(ibMemberTable& helper) const
 	helper.AppendProp(ibT("ReadOnly"));
 
 	helper.AppendProp(ibT("Value"));
+	helper.AppendProp(ibT("Format"));
 }
 
 #include "valueFont.h"
@@ -171,6 +173,13 @@ bool ibValueSpreadsheetDocumentArea::SetPropVal(const long lPropNum, const ibVal
 		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellValue(row, col, value); });
 		return true;
 	}
+	case eFormat:
+	{
+		// How a parameter's value put into the cells is written — the format string Format() takes, every cell of the area.
+		const ibString format = varPropVal.GetString();
+		cells(m_row, toRow, m_col, toCol, [&](int row, int col) { m_spreadsheetDoc->SetCellFormat(row, col, format); });
+		return true;
+	}
 	}
 
 	return false;
@@ -264,6 +273,11 @@ bool ibValueSpreadsheetDocumentArea::GetPropVal(const long lPropNum, ibValue& pv
 		// a parameter's name, a template's own wording — in the document's language, as it always did.
 		pvarPropVal = m_spreadsheetDoc->ComputeStringValueFromParameters(
 			m_spreadsheetDoc->GetCellValue(m_row, m_col), ibSpreadsheetFillType::ibSpreadsheetFillType_StrText);
+		return true;
+	}
+	case eFormat:
+	{
+		pvarPropVal = m_spreadsheetDoc->GetCellFormat(m_row, m_col);
 		return true;
 	}
 	}
