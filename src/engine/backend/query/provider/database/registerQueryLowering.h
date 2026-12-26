@@ -254,6 +254,16 @@ namespace ibRegFigure {
 	inline constexpr const ibChar* OpeningGrossBalance = ibT("OpeningGrossBalance");
 	inline constexpr const ibChar* ClosingGrossBalance = ibT("ClosingGrossBalance");
 
+	// ⭐ THE BALANCE SPLIT BY ITS KEYS — the third reading of the same numbers. Every key of the balance (the account,
+	// its analytics, the register's dimensions) puts what it holds on the side it stands on: a positive balance on
+	// the debit, a negative one on the credit, whatever the account's type; the sides are then added up to the rows
+	// the query reads. One cash desk overdrawn by 7 000 beside others holding 60 000 reads 53 000 folded and
+	// 60 000 / 7 000 expanded — what a trial balance prints for an account whose sub-ledgers stand on both sides.
+	// The gross pair is neither: it is what each side ever received.
+	inline constexpr const ibChar* ExpandedBalance        = ibT("ExpandedBalance");
+	inline constexpr const ibChar* OpeningExpandedBalance = ibT("OpeningExpandedBalance");
+	inline constexpr const ibChar* ClosingExpandedBalance = ibT("ClosingExpandedBalance");
+
 	// ⭐ WHAT THE CORRESPONDENT MOVED, beside what the account moved. A figure the two sides of an entry
 	// do not agree on (a quantity, a currency amount — `Balance` cleared) is two numbers on one line: what
 	// reached the debit account and what left the credit one. A turnover row about one account reports its
@@ -293,17 +303,22 @@ inline ibString ibRegFigureCaption(const ibString& figure)
 	if (figure == ibRegFigure::GrossBalance)        return _("Gross balance");
 	if (figure == ibRegFigure::OpeningGrossBalance) return _("Opening gross balance");
 	if (figure == ibRegFigure::ClosingGrossBalance) return _("Closing gross balance");
+	if (figure == ibRegFigure::ExpandedBalance)        return _("Expanded balance");
+	if (figure == ibRegFigure::OpeningExpandedBalance) return _("Opening expanded balance");
+	if (figure == ibRegFigure::ClosingExpandedBalance) return _("Closing expanded balance");
 	if (figure == ibRegFigure::CorrTurnover)        return _("Corresponding turnover");
 	return figure;   // a figure nobody captioned reads as its own name rather than as nothing
 }
 
 // ⭐ …AND WHAT THE FIGURE IS IN A BALANCE — its two edges, beside the words, for the same reason the
-// caption is here: a figure added to the list is known everywhere it appears. A gross balance is an edge
-// too; a movement, and the balance a register reports at one moment, are ordinary values.
+// caption is here: a figure added to the list is known everywhere it appears. A gross balance and an expanded
+// one are edges too; a movement, and the balance a register reports at one moment, are ordinary values.
 inline ibBalanceRole ibRegFigureBalanceRole(const ibString& figure)
 {
-	if (figure == ibRegFigure::OpeningBalance || figure == ibRegFigure::OpeningGrossBalance) return ibBalanceRole::Opening;
-	if (figure == ibRegFigure::ClosingBalance || figure == ibRegFigure::ClosingGrossBalance) return ibBalanceRole::Closing;
+	if (figure == ibRegFigure::OpeningBalance || figure == ibRegFigure::OpeningGrossBalance
+	    || figure == ibRegFigure::OpeningExpandedBalance) return ibBalanceRole::Opening;
+	if (figure == ibRegFigure::ClosingBalance || figure == ibRegFigure::ClosingGrossBalance
+	    || figure == ibRegFigure::ClosingExpandedBalance) return ibBalanceRole::Closing;
 	return ibBalanceRole::None;
 }
 

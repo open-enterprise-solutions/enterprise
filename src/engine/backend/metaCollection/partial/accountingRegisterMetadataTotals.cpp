@@ -1630,6 +1630,16 @@ std::pair<ibQueryExprPtr, ibQueryExprPtr> FoldedPairOnServer(const ibQueryExprPt
 	return { dr, cr };
 }
 
+// ⭐ THE EXPANDED PAIR OF A ROW THAT IS ONE KEY, SAID TO THE SERVER — ExpandBalanceByRow as two CASEs over the
+// row's signed balance: on the debit what stands above zero, on the credit what stands below. A row across
+// several keys is not the server's to split (ReadsExpandedBalance, at the gates).
+std::pair<ibQueryExprPtr, ibQueryExprPtr> ExpandedPairOnServer(const ibQueryExprPtr& balance)
+{
+	const ibQueryExprPtr zero = ibConst(ibValue(0.0));
+	return { ibCase({ { ibBinOp(ibQueryBinOp::Gt, balance, zero), balance } }, zero),
+	         ibCase({ { ibBinOp(ibQueryBinOp::Lt, balance, zero), ibBinOp(ibQueryBinOp::Sub, zero, balance) } }, zero) };
+}
+
 // ⭐ IS THIS FIGURE KEPT ON THE ACCOUNT JOINED AS `chartAlias` — said to the server. Null when the
 // resource names no kind of accounting: such a figure belongs to every account. The flag is the chart's
 // own boolean the resource names, compared through the codec like any other value; a chart that never
@@ -2150,12 +2160,15 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 		// (`…Dr` / `…Cr`, the figure a bookkeeper signs), and the GROSS pair (the same before the fold
 		// by account type — what each side actually holds). All of them are synthetic columns of this
 		// surface: one set of numbers, three ways of reporting it, nothing stored twice.
+		// …and a fourth, the EXPANDED pair: the balance split by its keys (ibRegFigure::ExpandedBalance).
 		case ibAcctShape::Balance:
 			addSidelessFigure(resource, ibRegFigure::Balance);
 			addFigure(resource, ibRegFigure::Balance, /*credit*/ false);
 			addFigure(resource, ibRegFigure::Balance, /*credit*/ true);
 			addFigure(resource, ibRegFigure::GrossBalance, /*credit*/ false);
 			addFigure(resource, ibRegFigure::GrossBalance, /*credit*/ true);
+			addFigure(resource, ibRegFigure::ExpandedBalance, /*credit*/ false);
+			addFigure(resource, ibRegFigure::ExpandedBalance, /*credit*/ true);
 			break;
 		case ibAcctShape::Turnovers:
 			addSidelessFigure(resource, ibRegFigure::Turnover);
@@ -2197,6 +2210,11 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 			addFigure(resource, ibRegFigure::ClosingBalance, /*credit*/ true);
 			addFigure(resource, ibRegFigure::ClosingGrossBalance, /*credit*/ false);
 			addFigure(resource, ibRegFigure::ClosingGrossBalance, /*credit*/ true);
+			// The expanded pairs of the two edges, numbered after the rest: the columns above keep their ids.
+			addFigure(resource, ibRegFigure::OpeningExpandedBalance, /*credit*/ false);
+			addFigure(resource, ibRegFigure::OpeningExpandedBalance, /*credit*/ true);
+			addFigure(resource, ibRegFigure::ClosingExpandedBalance, /*credit*/ false);
+			addFigure(resource, ibRegFigure::ClosingExpandedBalance, /*credit*/ true);
 			break;
 		// A movement line reports the resource ITSELF — it is not folded, so no figure suffix. Under its own
 		// attribute, like every other field of the line: the resource, or its two sides when it is kept per
@@ -2293,6 +2311,343 @@ void PourRows(ibQueryRamTable& table,
 		table.AppendRow(ids, cells);
 	}
 
+}
+
+// The key a balance is carried by, as the columns a reading of this shape publishes it under: the account, its
+// breakdown, the register's dimensions — those the query reads. `layout` is the breakdown half as described.
+std::vector<ibString> BalanceKeyNames(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape,
+                                      const std::vector<ibValue>& kinds, const ibQueryReadColumns& read,
+                                      std::vector<ibAcctBreakdownColumn>& layout)
+{
+	std::vector<ibString> names;
+	if (reg->GetRegisterAccount() != nullptr)
+		names.push_back(PublishedAccountName(reg, shape));
+
+	// The breakdown half, named by THE one rule — the same description the readings that queried for
+	// these rows built their keys from, so what they wrote and what is read back cannot be two
+	// spellings of one order.
+	DescribeBreakdown(reg, shape, /*creditSide*/ false, kinds, read, layout);
+	AppendBreakdownNames(layout, names);
+
+	for (const auto dimension : reg->GetDimensionArrayObject())
+		if (dimension != nullptr && read.Reads(dimension->GetName()))
+			names.push_back(dimension->GetName());
+	return names;
+}
+
+// ⭐⭐ THE EXPANDED PAIR — THE BALANCE SPLIT BY ITS KEYS (ibRegFigure::ExpandedBalance).
+//
+// One edge of one figure: the row's signed balance there, its two sides before the fold, and the pair the split
+// fills. A balance reading has one edge; a balance and turnovers two, and a key's opening is what it enters the
+// interval with.
+struct ibAcctExpandedEdge
+{
+	ibString m_balance;
+	ibString m_grossDr, m_grossCr;
+	ibString m_debit, m_credit;
+};
+
+struct ibAcctExpandedFigure
+{
+	bool               m_opens = false;   // is there an opening edge?
+	ibAcctExpandedEdge m_opening;
+	ibAcctExpandedEdge m_closing;
+};
+
+std::vector<ibAcctExpandedFigure> ExpandedFiguresOf(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape)
+{
+	std::vector<ibAcctExpandedFigure> figures;
+	if (shape != ibAcctShape::Balance && shape != ibAcctShape::BalanceAndTurnovers)
+		return figures;
+	for (const auto resource : reg->GetResourceArrayObject()) {
+		if (resource == nullptr)
+			continue;
+		ibAcctExpandedFigure figure;
+		if (shape == ibAcctShape::Balance) {
+			figure.m_closing = { FigureName(resource, ibRegFigure::Balance),
+				FigureName(resource, ibAcctFigure::GrossBalanceDr), FigureName(resource, ibAcctFigure::GrossBalanceCr),
+				FigureName(resource, ibAcctFigure::ExpandedBalanceDr), FigureName(resource, ibAcctFigure::ExpandedBalanceCr) };
+		}
+		else {
+			figure.m_opens = true;
+			figure.m_opening = { FigureName(resource, ibRegFigure::OpeningBalance),
+				FigureName(resource, ibAcctFigure::OpeningGrossBalanceDr), FigureName(resource, ibAcctFigure::OpeningGrossBalanceCr),
+				FigureName(resource, ibAcctFigure::OpeningExpandedBalanceDr), FigureName(resource, ibAcctFigure::OpeningExpandedBalanceCr) };
+			figure.m_closing = { FigureName(resource, ibRegFigure::ClosingBalance),
+				FigureName(resource, ibAcctFigure::ClosingGrossBalanceDr), FigureName(resource, ibAcctFigure::ClosingGrossBalanceCr),
+				FigureName(resource, ibAcctFigure::ClosingExpandedBalanceDr), FigureName(resource, ibAcctFigure::ClosingExpandedBalanceCr) };
+		}
+		figures.push_back(std::move(figure));
+	}
+	return figures;
+}
+
+// Does the query take an expanded figure from a reading it reads only some columns of? Then its rows stand across
+// several keys of the balance, and the split has to be made below them (ExpandBalanceByKeys). A reader of every
+// column has one key on a row.
+bool ReadsExpandedBalance(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape, const ibQueryReadColumns& read)
+{
+	if (reg == nullptr || read.m_all)
+		return false;
+	for (const ibAcctExpandedFigure& figure : ExpandedFiguresOf(reg, shape))
+		for (const ibAcctExpandedEdge* edge : { &figure.m_opening, &figure.m_closing })
+			if (!edge->m_debit.IsEmpty() && (read.Reads(edge->m_debit) || read.Reads(edge->m_credit)))
+				return true;
+	return false;
+}
+
+// A ROW THAT IS ONE KEY splits its own balance: on the debit what stands above zero, on the credit what stands
+// below. A row that keeps no balance (a turnovers-only breakdown) has none to split and stays empty.
+void ExpandBalanceByRow(ibQueryRamTable& table, const std::vector<ibAcctExpandedFigure>& figures)
+{
+	for (const ibAcctExpandedFigure& figure : figures)
+		for (const ibAcctExpandedEdge* edge : { &figure.m_opening, &figure.m_closing }) {
+			const ibQueryId balanceId = edge->m_balance.IsEmpty() ? 0 : table.ColumnIdByName(edge->m_balance);
+			const ibQueryId debitId   = balanceId != 0 ? table.ColumnIdByName(edge->m_debit) : 0;
+			const ibQueryId creditId  = balanceId != 0 ? table.ColumnIdByName(edge->m_credit) : 0;
+			if (debitId == 0 || creditId == 0)
+				continue;
+			for (long row = 0; row < table.RowCount(); row++) {
+				const ibValue balance = table.GetCell(row, balanceId);
+				if (balance.GetType() != TYPE_NUMBER)   // no balance kept here; a zero is a balance
+					continue;
+				const ibNumber held = balance.GetNumber();
+				table.SetCell(row, debitId,  ibValue(held > ibNumber() ? held : ibNumber()));
+				table.SetCell(row, creditId, ibValue(held < ibNumber() ? -held : ibNumber()));
+			}
+		}
+}
+
+// ⭐⭐ A ROW ACROSS SEVERAL KEYS takes the split from below it. `byKeys` is the same reading with every column
+// read — one row per key of the balance (and per moment, where the reading is cut by one); `table` is what the
+// query reads. Each key's balance goes to the side it stands on, and the sides are added up over the keys of a
+// row's group: `keyNames` of both tables say which group a row is of, `allKeyNames` which key.
+//
+// ⭐ BY MOMENT, A KEY IS COUNTED WHERE IT HAS NO ROW. A reading cut by period or by document has a row of a key
+// only where the key moved, and the group's row there still stands on every key of the group. So the keys are
+// walked in the order of their moments, each holding what its last row closed with — before its first row, what
+// that row opens with — and a group's row is the sides of all of them as they stand: before the moment's rows
+// for its opening, after them for its closing.
+//
+// ⭐ A GROUP THAT NETS TO NOTHING IS STILL A ROW HERE. Two keys standing 100 on opposite sides fold to zero and
+// the reading drops the row; expanded, the group holds 100 and 100. Such a row is added with the pair, the gross
+// sides and zeros in `otherFigures` — where the reading has no row of the group at all, and in any period of a
+// reading that has a row for every period (`everyMoment`).
+void ExpandBalanceByKeys(ibQueryRamTable& table, const ibQueryRamTable& byKeys,
+                         const std::vector<ibString>& keyNames, const std::vector<ibString>& allKeyNames,
+                         const std::vector<ibString>& momentNames, const std::vector<ibAcctExpandedFigure>& figures,
+                         const std::vector<ibString>& otherFigures, bool everyMoment)
+{
+	if (figures.empty())
+		return;
+
+	struct ibEdgeIds { ibQueryId m_balance = 0, m_grossDr = 0, m_grossCr = 0, m_debit = 0, m_credit = 0; };
+	struct ibFigureIds { ibEdgeIds m_opening, m_closing; };
+	const auto idsOf = [&figures](const ibQueryRamTable& of) {
+		std::vector<ibFigureIds> ids;
+		const auto edgeIds = [&of](const ibAcctExpandedEdge& edge) {
+			ibEdgeIds found;
+			if (edge.m_balance.IsEmpty())
+				return found;
+			found.m_balance = of.ColumnIdByName(edge.m_balance);
+			found.m_grossDr = of.ColumnIdByName(edge.m_grossDr);
+			found.m_grossCr = of.ColumnIdByName(edge.m_grossCr);
+			found.m_debit   = of.ColumnIdByName(edge.m_debit);
+			found.m_credit  = of.ColumnIdByName(edge.m_credit);
+			return found;
+		};
+		for (const ibAcctExpandedFigure& figure : figures)
+			ids.push_back({ edgeIds(figure.m_opening), edgeIds(figure.m_closing) });
+		return ids;
+	};
+	const std::vector<ibFigureIds> ids = idsOf(table);
+	const std::vector<ibFigureIds> keyIds = idsOf(byKeys);
+
+	const auto columnIds = [](const ibQueryRamTable& of, const std::vector<ibString>& names) {
+		std::vector<ibQueryId> found;
+		for (const ibString& name : names)
+			found.push_back(of.ColumnIdByName(name));
+		return found;
+	};
+	const auto valuesOf = [](const ibQueryRamTable& of, long row, const std::vector<ibQueryId>& columns) {
+		std::vector<ibValue> values;
+		values.reserve(columns.size());
+		for (const ibQueryId id : columns)
+			values.push_back(id != 0 ? of.GetCell(row, id) : ibValue());
+		return values;
+	};
+	const std::vector<ibQueryId> groupOfRow = columnIds(table, keyNames),    groupOfKey = columnIds(byKeys, keyNames);
+	const std::vector<ibQueryId> momentOfRow = columnIds(table, momentNames), momentOfKey = columnIds(byKeys, momentNames);
+	const std::vector<ibQueryId> keyOfKey = columnIds(byKeys, allKeyNames);
+
+	// A row that keeps a balance says so by having one; the others (a turnovers-only breakdown) are no part of this.
+	// ⚠ A ZERO IS A BALANCE: a key that enters with 100 and closes at nothing still opens the interval with its 100.
+	const auto keepsBalance = [](const ibQueryRamTable& of, long row, const std::vector<ibFigureIds>& ofIds) {
+		return ofIds.front().m_closing.m_balance != 0 && of.GetCell(row, ofIds.front().m_closing.m_balance).GetType() == TYPE_NUMBER;
+	};
+
+	// One row at its moment: the group's own, or a key's.
+	struct ibAtMoment { std::vector<ibValue> m_moment; bool m_ofKey = false; long m_row = 0; };
+	struct ibGroup { std::vector<ibAtMoment> m_rows; bool m_read = false; };
+	std::unordered_map<ibAcctKey, size_t, ibValueSeqHash, ibValueSeqEqual> groupNo;
+	std::vector<ibGroup> groups;   // in the order met, so the rows added come out in one order every time
+	const auto groupOf = [&](const ibAcctKey& group) -> ibGroup& {
+		const auto [found, inserted] = groupNo.try_emplace(group, groups.size());
+		if (inserted)
+			groups.emplace_back();
+		return groups[found->second];
+	};
+	for (long row = 0; row < table.RowCount(); row++)
+		if (keepsBalance(table, row, ids)) {
+			ibGroup& group = groupOf(valuesOf(table, row, groupOfRow));
+			group.m_rows.push_back({ valuesOf(table, row, momentOfRow), false, row });
+			group.m_read = true;
+		}
+	for (long row = 0; row < byKeys.RowCount(); row++)
+		if (keepsBalance(byKeys, row, keyIds))
+			groupOf(valuesOf(byKeys, row, groupOfKey)).m_rows.push_back({ valuesOf(byKeys, row, momentOfKey), true, row });
+
+	// The order of the moments is the roll's: the period, then the recorder and the line within one second.
+	const auto before = [](const std::vector<ibValue>& a, const std::vector<ibValue>& b) {
+		const ibValueEqual same;
+		for (size_t i = 0; i < a.size() && i < b.size(); ++i) {
+			if (same(a[i], b[i]))
+				continue;
+			return i == 0 ? a[i].GetDate() < b[i].GetDate() : a[i] < b[i];
+		}
+		return false;
+	};
+
+	// What one key holds at an edge, and what the keys of a group hold together.
+	struct ibHeld { ibNumber m_balance, m_grossDr, m_grossCr; };
+	struct ibSides { ibNumber m_debit, m_credit, m_grossDr, m_grossCr; };
+	const auto heldAt = [&byKeys](long row, const ibEdgeIds& edge) {
+		ibHeld held;
+		if (edge.m_balance == 0)
+			return held;
+		held.m_balance = byKeys.GetCell(row, edge.m_balance).GetNumber();
+		held.m_grossDr = byKeys.GetCell(row, edge.m_grossDr).GetNumber();
+		held.m_grossCr = byKeys.GetCell(row, edge.m_grossCr).GetNumber();
+		return held;
+	};
+	const auto count = [](ibSides& sides, const ibHeld& held, bool in) {
+		const ibNumber debit  = held.m_balance > ibNumber() ? held.m_balance : ibNumber();
+		const ibNumber credit = held.m_balance < ibNumber() ? -held.m_balance : ibNumber();
+		if (in) {
+			sides.m_debit += debit;            sides.m_credit += credit;
+			sides.m_grossDr += held.m_grossDr; sides.m_grossCr += held.m_grossCr;
+		}
+		else {
+			sides.m_debit -= debit;            sides.m_credit -= credit;
+			sides.m_grossDr -= held.m_grossDr; sides.m_grossCr -= held.m_grossCr;
+		}
+	};
+
+	const std::vector<ibQueryId> otherIds = columnIds(table, otherFigures);
+	std::vector<ibQueryId> addedIds;
+	std::vector<ibValue> addedCells;
+
+	for (ibGroup& group : groups) {
+		std::stable_sort(group.m_rows.begin(), group.m_rows.end(),
+			[&before](const ibAtMoment& a, const ibAtMoment& b) { return before(a.m_moment, b.m_moment); });
+
+		// Every key of the group enters with what its first row opens with.
+		std::unordered_map<ibAcctKey, std::vector<ibHeld>, ibValueSeqHash, ibValueSeqEqual> holds;
+		std::vector<ibSides> sides(figures.size());
+		for (const ibAtMoment& at : group.m_rows) {
+			if (!at.m_ofKey)
+				continue;
+			const auto [found, inserted] = holds.try_emplace(valuesOf(byKeys, at.m_row, keyOfKey));
+			if (!inserted)
+				continue;
+			for (size_t f = 0; f < figures.size(); ++f) {
+				found->second.push_back(figures[f].m_opens ? heldAt(at.m_row, keyIds[f].m_opening) : ibHeld());
+				count(sides[f], found->second.back(), /*in*/ true);
+			}
+		}
+
+		for (size_t first = 0; first < group.m_rows.size(); ) {
+			size_t last = first + 1;
+			while (last < group.m_rows.size() && !before(group.m_rows[first].m_moment, group.m_rows[last].m_moment))
+				++last;
+
+			const std::vector<ibSides> opening = sides;
+			long keyRow = -1;
+			bool read = false;
+			for (size_t i = first; i < last; ++i) {
+				const ibAtMoment& at = group.m_rows[i];
+				if (!at.m_ofKey) {
+					read = true;
+					continue;
+				}
+				keyRow = at.m_row;
+				std::vector<ibHeld>& held = holds[valuesOf(byKeys, at.m_row, keyOfKey)];
+				for (size_t f = 0; f < figures.size(); ++f) {
+					count(sides[f], held[f], /*in*/ false);
+					held[f] = heldAt(at.m_row, keyIds[f].m_closing);
+					count(sides[f], held[f], /*in*/ true);
+				}
+			}
+
+			const auto pairOf = [](const ibEdgeIds& edge, const ibSides& of, std::vector<ibQueryId>& toIds, std::vector<ibValue>& toCells, bool gross) {
+				if (edge.m_debit == 0 || edge.m_credit == 0)
+					return;
+				toIds.push_back(edge.m_debit);  toCells.push_back(ibValue(of.m_debit));
+				toIds.push_back(edge.m_credit); toCells.push_back(ibValue(of.m_credit));
+				if (gross && edge.m_grossDr != 0 && edge.m_grossCr != 0) {
+					toIds.push_back(edge.m_grossDr); toCells.push_back(ibValue(of.m_grossDr));
+					toIds.push_back(edge.m_grossCr); toCells.push_back(ibValue(of.m_grossCr));
+				}
+			};
+
+			if (read) {
+				for (size_t i = first; i < last; ++i) {
+					if (group.m_rows[i].m_ofKey)
+						continue;
+					addedIds.clear();
+					addedCells.clear();
+					for (size_t f = 0; f < figures.size(); ++f) {
+						pairOf(ids[f].m_opening, opening[f], addedIds, addedCells, /*gross*/ false);
+						pairOf(ids[f].m_closing, sides[f],   addedIds, addedCells, /*gross*/ false);
+					}
+					for (size_t c = 0; c < addedIds.size(); ++c)
+						table.SetCell(group.m_rows[i].m_row, addedIds[c], addedCells[c]);
+				}
+			}
+			else if (keyRow >= 0 && (everyMoment || !group.m_read)) {
+				bool stands = false;
+				for (size_t f = 0; f < figures.size(); ++f)
+					for (const ibSides& of : { opening[f], sides[f] })
+						if (!of.m_debit.IsZero() || !of.m_credit.IsZero())
+							stands = true;
+				if (stands) {
+					addedIds.clear();
+					addedCells.clear();
+					for (size_t c = 0; c < keyNames.size(); ++c)
+						if (groupOfRow[c] != 0) {
+							addedIds.push_back(groupOfRow[c]);
+							addedCells.push_back(byKeys.GetCell(keyRow, groupOfKey[c]));
+						}
+					for (size_t c = 0; c < momentNames.size(); ++c)
+						if (momentOfRow[c] != 0) {
+							addedIds.push_back(momentOfRow[c]);
+							addedCells.push_back(group.m_rows[first].m_moment[c]);
+						}
+					for (const ibQueryId other : otherIds)
+						if (other != 0) {
+							addedIds.push_back(other);
+							addedCells.push_back(ibValue(ibNumber()));
+						}
+					for (size_t f = 0; f < figures.size(); ++f) {
+						pairOf(ids[f].m_opening, opening[f], addedIds, addedCells, /*gross*/ true);
+						pairOf(ids[f].m_closing, sides[f],   addedIds, addedCells, /*gross*/ true);
+					}
+					table.AppendRow(addedIds, addedCells);
+				}
+			}
+			first = last;
+		}
+	}
 }
 
 } // namespace
@@ -2580,6 +2935,26 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalance(
 		});
 
 	PourRows(retTable, layouts, rows);
+
+	// ⭐ AND THE EXPANDED PAIR, AFTER THE FOLD — the split of the balance by its keys. A reader of every column has
+	// one key on a row and the row splits itself. A query that reads fewer and names the pair has rows across
+	// several keys: the reading is asked once more with every column read, and the split is added up from there
+	// (ExpandBalanceByKeys). A query that does not name the pair pays for neither.
+	const std::vector<ibAcctExpandedFigure> expanded = ExpandedFiguresOf(this, ibAcctShape::Balance);
+	if (read.m_all) {
+		ExpandBalanceByRow(retTable, expanded);
+	}
+	else if (ReadsExpandedBalance(this, ibAcctShape::Balance, read)) {
+		const ibQueryRamTable byKeys = ComputeBalance(bound, accountDr, accountCr, kindsDr, kindsCr, filter, condition, ibQueryReadColumns());
+		std::vector<ibAcctBreakdownColumn> readLayout, wholeLayout;
+		std::vector<ibString> folded;
+		for (const ibBalanceNames& name : balanceNames)
+			folded.insert(folded.end(), { name.m_dr, name.m_cr, name.m_balance });
+		ExpandBalanceByKeys(retTable, byKeys,
+			BalanceKeyNames(this, ibAcctShape::Balance, kindsDr, read, readLayout),
+			BalanceKeyNames(this, ibAcctShape::Balance, kindsDr, ibQueryReadColumns(), wholeLayout),
+			/*momentNames*/ {}, expanded, folded, /*everyMoment*/ false);
+	}
 	return retTable;
 }
 
@@ -2862,8 +3237,15 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeTurnover(
 				key.push_back(sel.GetValue(dimension));
 			// A calendar fold reports the TRUNCATED period, which is an aggregate alias; every other
 			// reading of it groups by the column itself and reads it as one.
-			if (withPeriod)
-				key.push_back(fold.IsCalendar() ? sel.GetColumn(periodName) : sel.GetValue(periodCol));
+			// ⚠ AND IT IS A DATE WHATEVER THE PROVIDER HANDED BACK: one that answers a truncated period as text
+			// made a second row of every period the calendar then filled in (ComputeBalanceAndTurnover asks
+			// which periods a key has by value).
+			if (withPeriod) {
+				ibValue period = fold.IsCalendar() ? sel.GetColumn(periodName) : sel.GetValue(periodCol);
+				if (fold.IsCalendar() && !period.IsEmpty() && period.GetType() != TYPE_DATE)
+					period = ibValue(period.GetDate());
+				key.push_back(period);
+			}
 			if (recorderCol != nullptr)
 				key.push_back(sel.GetValue(recorderCol));
 			if (lineCol != nullptr)
@@ -3305,20 +3687,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	// ⚠ BOTH ARE COMPLETE BEFORE ANYTHING READS BY THEM. Appended afterwards, a period column is
 	// missing from every key already built — every period of a key then lands on one row (the last one
 	// written wins) and the column the periodicity was asked for is never filled at all.
-	std::vector<ibString> keyColumns;
-	if (GetRegisterAccount() != nullptr)
-		keyColumns.push_back(PublishedAccountName(this, ibAcctShape::BalanceAndTurnovers));
-
-	// The breakdown half, named by THE one rule — the same description the readings that queried for
-	// these rows built their keys from, so what they wrote and what is read back cannot be two
-	// spellings of one order.
 	std::vector<ibAcctBreakdownColumn> layout;
-	DescribeBreakdown(this, ibAcctShape::BalanceAndTurnovers, /*creditSide*/ false, kindsDr, read, layout);
-	AppendBreakdownNames(layout, keyColumns);
-
-	for (const auto dimension : GetDimensionArrayObject())
-		if (dimension != nullptr && read.Reads(dimension->GetName()))
-			keyColumns.push_back(dimension->GetName());
+	const std::vector<ibString> keyColumns = BalanceKeyNames(this, ibAcctShape::BalanceAndTurnovers, kindsDr, read, layout);
 
 	const ibString periodName = GetRegisterPeriod() != nullptr ? GetRegisterPeriod()->GetName() : ibString();
 	const bool withPeriod = (fold.HasPeriod() || fold.FromMovements()) && !periodName.IsEmpty();
@@ -3855,6 +4225,32 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 			retTable.EraseRow(row);
 	}
 
+	// ⭐ AND THE EXPANDED PAIRS OF THE TWO EDGES, as the balance reading makes its own (ComputeBalance): a row that
+	// is one key splits itself, and rows across several keys take the split from the same reading with every
+	// column read — by moment, where this one is cut by one.
+	const std::vector<ibAcctExpandedFigure> expanded = ExpandedFiguresOf(this, ibAcctShape::BalanceAndTurnovers);
+	if (read.m_all) {
+		ExpandBalanceByRow(retTable, expanded);
+	}
+	else if (ReadsExpandedBalance(this, ibAcctShape::BalanceAndTurnovers, read)) {
+		const ibQueryRamTable byKeys = ComputeBalanceAndTurnover(begin, end, accountDr, accountCr, kindsDr, kindsCr,
+			filter, fold, condition, ibQueryReadColumns());
+		std::vector<ibAcctBreakdownColumn> wholeLayout;
+		std::vector<ibString> folded;
+		for (const auto resource : GetResourceArrayObject()) {
+			if (resource == nullptr)
+				continue;
+			for (const ibString& suffix : { ibString(ibAcctFigure::OpeningBalanceDr), ibString(ibAcctFigure::OpeningBalanceCr), ibString(ibRegFigure::OpeningBalance),
+			                                ibString(ibAcctFigure::TurnoverDr), ibString(ibAcctFigure::TurnoverCr), ibString(ibRegFigure::Turnover),
+			                                ibString(ibAcctFigure::ClosingBalanceDr), ibString(ibAcctFigure::ClosingBalanceCr), ibString(ibRegFigure::ClosingBalance) })
+				folded.push_back(FigureName(resource, suffix));
+		}
+		ExpandBalanceByKeys(retTable, byKeys, keyColumns,
+			BalanceKeyNames(this, ibAcctShape::BalanceAndTurnovers, kindsDr, ibQueryReadColumns(), wholeLayout),
+			std::vector<ibString>(rowColumns.begin() + static_cast<std::ptrdiff_t>(keyColumns.size()), rowColumns.end()),
+			expanded, folded, /*everyMoment*/ everyPeriod);
+	}
+
 	return retTable;
 }
 
@@ -3909,7 +4305,10 @@ void ibValueMetaObjectAccountingRegister::ReportFiguresAsKept(ibQueryRamTable& t
 		                                ibString(ibAcctFigure::OpeningBalanceDr), ibString(ibAcctFigure::OpeningBalanceCr), ibString(ibRegFigure::OpeningBalance),
 		                                ibString(ibAcctFigure::OpeningGrossBalanceDr), ibString(ibAcctFigure::OpeningGrossBalanceCr),
 		                                ibString(ibAcctFigure::ClosingBalanceDr), ibString(ibAcctFigure::ClosingBalanceCr), ibString(ibRegFigure::ClosingBalance),
-		                                ibString(ibAcctFigure::ClosingGrossBalanceDr), ibString(ibAcctFigure::ClosingGrossBalanceCr) })
+		                                ibString(ibAcctFigure::ClosingGrossBalanceDr), ibString(ibAcctFigure::ClosingGrossBalanceCr),
+		                                ibString(ibAcctFigure::ExpandedBalanceDr), ibString(ibAcctFigure::ExpandedBalanceCr),
+		                                ibString(ibAcctFigure::OpeningExpandedBalanceDr), ibString(ibAcctFigure::OpeningExpandedBalanceCr),
+		                                ibString(ibAcctFigure::ClosingExpandedBalanceDr), ibString(ibAcctFigure::ClosingExpandedBalanceCr) })
 			add(suffix, ibAcctJudgedBy::Account, true);
 	}
 	if (cells.empty())
@@ -5043,24 +5442,31 @@ ibQueryRelPtr PeriodisedOnServer(const ibValueMetaObjectAccountingRegister* reg,
 		nonZero(turnCr);
 		const ibQueryExprPtr balanceKept = BothKept(kept, keepsBalance);   // …and none on a turnovers-only row
 		const auto foldPair = [&](const ibString& debitName, const ibString& creditName,
-			const ibString& grossDebitName, const ibString& grossCreditName, const ibString& netName) {
+			const ibString& grossDebitName, const ibString& grossCreditName, const ibString& netName,
+			const ibString& expandedDebitName, const ibString& expandedCreditName) {
 			const ibQueryExprPtr grossDr = ibCol(aR, debitName);
 			const ibQueryExprPtr grossCr = ibCol(aR, creditName);
 			const auto folded = FoldedPairOnServer(accountType, grossDr, grossCr, apFolds);
+			const ibQueryExprPtr balance = ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second);
+			const auto expanded = ExpandedPairOnServer(balance);
 			projection.push_back({ FigureWhereKept(balanceKept, grossDr), grossDebitName });
 			projection.push_back({ FigureWhereKept(balanceKept, grossCr), grossCreditName });
 			projection.push_back({ FigureWhereKept(balanceKept, folded.first),  debitName });
 			projection.push_back({ FigureWhereKept(balanceKept, folded.second), creditName });
-			projection.push_back({ FigureWhereKept(balanceKept, ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second)), netName });
+			projection.push_back({ FigureWhereKept(balanceKept, balance), netName });
+			projection.push_back({ FigureWhereKept(balanceKept, expanded.first),  expandedDebitName });
+			projection.push_back({ FigureWhereKept(balanceKept, expanded.second), expandedCreditName });
 			nonZero(folded.first);
 			nonZero(folded.second);
 		};
 		foldPair(FigureField(resource, ibAcctFigure::OpeningBalanceDr), FigureField(resource, ibAcctFigure::OpeningBalanceCr),
 			FigureField(resource, ibAcctFigure::OpeningGrossBalanceDr), FigureField(resource, ibAcctFigure::OpeningGrossBalanceCr),
-			FigureField(resource, ibRegFigure::OpeningBalance));
+			FigureField(resource, ibRegFigure::OpeningBalance),
+			FigureField(resource, ibAcctFigure::OpeningExpandedBalanceDr), FigureField(resource, ibAcctFigure::OpeningExpandedBalanceCr));
 		foldPair(FigureField(resource, ibAcctFigure::ClosingBalanceDr), FigureField(resource, ibAcctFigure::ClosingBalanceCr),
 			FigureField(resource, ibAcctFigure::ClosingGrossBalanceDr), FigureField(resource, ibAcctFigure::ClosingGrossBalanceCr),
-			FigureField(resource, ibRegFigure::ClosingBalance));
+			FigureField(resource, ibRegFigure::ClosingBalance),
+			FigureField(resource, ibAcctFigure::ClosingExpandedBalanceDr), FigureField(resource, ibAcctFigure::ClosingExpandedBalanceCr));
 	}
 
 	// --- and a period where every figure is zero is no row ---------------------------------------------
@@ -5350,6 +5756,11 @@ bool ibAcctBalanceQueryable::CanReadOnServer() const
 	if (!m_condition.IsEmpty())
 		return false;
 
+	// AN EXPANDED PAIR OVER ROWS ACROSS SEVERAL KEYS is added up from the reading with every column read
+	// (ExpandBalanceByKeys); the statement here answers rows of one key.
+	if (ReadsExpandedBalance(m_reg, m_shape, m_read))
+		return false;
+
 	// The fold by account type is a join to the chart, so the chart has to be there and readable.
 	const ibValueMetaObjectChartOfAccounts* chart = m_reg->GetChartOfAccounts();
 	if (chart == nullptr || chart->GetAccountType() == nullptr || chart->GetDataReference() == nullptr
@@ -5502,7 +5913,13 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 		projection.push_back({ FigureWhereKept(kept, folded.second), FigureField(resource, ibAcctFigure::BalanceCr) });
 
 		// …and the sideless net, from the folded pair: one number, signed, on whichever side it stands.
-		projection.push_back({ FigureWhereKept(kept, ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second)), FigureField(resource, ibRegFigure::Balance) });
+		const ibQueryExprPtr balance = ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second);
+		projection.push_back({ FigureWhereKept(kept, balance), FigureField(resource, ibRegFigure::Balance) });
+
+		// …and the expanded pair, the split of that number (ExpandedPairOnServer).
+		const auto expanded = ExpandedPairOnServer(balance);
+		projection.push_back({ FigureWhereKept(kept, expanded.first),  FigureField(resource, ibAcctFigure::ExpandedBalanceDr) });
+		projection.push_back({ FigureWhereKept(kept, expanded.second), FigureField(resource, ibAcctFigure::ExpandedBalanceCr) });
 		nonZero(folded.first);
 		nonZero(folded.second);
 	}
@@ -5566,6 +5983,8 @@ bool ibAcctBalanceAndTurnoverQueryable::CanReadOnServer() const
 		return false;               // the credit kinds belong to a paired row, which this reading does not publish
 	if (!m_condition.IsEmpty())
 		return false;               // its slot half is built per side
+	if (ReadsExpandedBalance(m_reg, m_shape, m_read))
+		return false;               // rows across several keys — see the balance reading's gate
 
 	// RECORDER / LINE: no fold discards them now — each movement opens where the one before it closed, a window along
 	// the movements (ibRegRunningMovements, read by PeriodisedOnServer as a calendar is, #646).
@@ -5771,16 +6190,22 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 	// ⭐ THREE READINGS OF ONE MOMENT, projected together: the GROSS pair as the inner read holds it,
 	// the folded pair, and the sideless net taken from the folded one — the same three the RAM road
 	// fills, so a reading answers the same whichever road it took.
+	// …and the expanded pair, the split of the net (ExpandedPairOnServer).
 	const auto foldPair = [&](const ibQueryExprPtr& kept, const ibString& debitName, const ibString& creditName,
-		const ibString& grossDebitName, const ibString& grossCreditName, const ibString& netName) {
+		const ibString& grossDebitName, const ibString& grossCreditName, const ibString& netName,
+		const ibString& expandedDebitName, const ibString& expandedCreditName) {
 		const ibQueryExprPtr grossDr = ibCol(innerAlias, debitName);
 		const ibQueryExprPtr grossCr = ibCol(innerAlias, creditName);
 		projection.push_back({ FigureWhereKept(kept, grossDr), grossDebitName });
 		projection.push_back({ FigureWhereKept(kept, grossCr), grossCreditName });
 		const auto folded = FoldedPairOnServer(accountType, grossDr, grossCr, apFolds);
+		const ibQueryExprPtr balance = ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second);
+		const auto expanded = ExpandedPairOnServer(balance);
 		projection.push_back({ FigureWhereKept(kept, folded.first),  debitName });
 		projection.push_back({ FigureWhereKept(kept, folded.second), creditName });
-		projection.push_back({ FigureWhereKept(kept, ibBinOp(ibQueryBinOp::Sub, folded.first, folded.second)), netName });
+		projection.push_back({ FigureWhereKept(kept, balance), netName });
+		projection.push_back({ FigureWhereKept(kept, expanded.first),  expandedDebitName });
+		projection.push_back({ FigureWhereKept(kept, expanded.second), expandedCreditName });
 	};
 
 	for (const auto resource : m_reg->GetResourceArrayObject()) {
@@ -5791,10 +6216,12 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 			KeptByBreakdownOnServer(m_reg, resource, breakdowns)), keepsBalance);
 		foldPair(kept, FigureField(resource, ibAcctFigure::OpeningBalanceDr), FigureField(resource, ibAcctFigure::OpeningBalanceCr),
 			FigureField(resource, ibAcctFigure::OpeningGrossBalanceDr), FigureField(resource, ibAcctFigure::OpeningGrossBalanceCr),
-			FigureField(resource, ibRegFigure::OpeningBalance));
+			FigureField(resource, ibRegFigure::OpeningBalance),
+			FigureField(resource, ibAcctFigure::OpeningExpandedBalanceDr), FigureField(resource, ibAcctFigure::OpeningExpandedBalanceCr));
 		foldPair(kept, FigureField(resource, ibAcctFigure::ClosingBalanceDr), FigureField(resource, ibAcctFigure::ClosingBalanceCr),
 			FigureField(resource, ibAcctFigure::ClosingGrossBalanceDr), FigureField(resource, ibAcctFigure::ClosingGrossBalanceCr),
-			FigureField(resource, ibRegFigure::ClosingBalance));
+			FigureField(resource, ibRegFigure::ClosingBalance),
+			FigureField(resource, ibAcctFigure::ClosingExpandedBalanceDr), FigureField(resource, ibAcctFigure::ClosingExpandedBalanceCr));
 	}
 
 	return ibSubquery(ibProject(joined, std::move(projection)), alias);

@@ -57,6 +57,13 @@ namespace ibAcctFigure {
 	inline const ibString OpeningGrossBalanceCr = ibRegSidedFigure(ibRegFigure::OpeningGrossBalance, true);
 	inline const ibString ClosingGrossBalanceDr = ibRegSidedFigure(ibRegFigure::ClosingGrossBalance, false);
 	inline const ibString ClosingGrossBalanceCr = ibRegSidedFigure(ibRegFigure::ClosingGrossBalance, true);
+	// …and SPLIT BY THE KEYS OF THE BALANCE — see ibRegFigure::ExpandedBalance.
+	inline const ibString ExpandedBalanceDr        = ibRegSidedFigure(ibRegFigure::ExpandedBalance, false);
+	inline const ibString ExpandedBalanceCr        = ibRegSidedFigure(ibRegFigure::ExpandedBalance, true);
+	inline const ibString OpeningExpandedBalanceDr = ibRegSidedFigure(ibRegFigure::OpeningExpandedBalance, false);
+	inline const ibString OpeningExpandedBalanceCr = ibRegSidedFigure(ibRegFigure::OpeningExpandedBalance, true);
+	inline const ibString ClosingExpandedBalanceDr = ibRegSidedFigure(ibRegFigure::ClosingExpandedBalance, false);
+	inline const ibString ClosingExpandedBalanceCr = ibRegSidedFigure(ibRegFigure::ClosingExpandedBalance, true);
 }
 
 // WHICH ACCOUNT DECIDES WHETHER A FIGURE HAS A PLACE — asked at write (a line's field) and at read (a row's

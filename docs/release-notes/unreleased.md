@@ -2191,6 +2191,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   judges the item over all warehouses, so a shortage in one is covered by the stock of another. Name every dimension the
   balance may not go negative by. `COUNT(*)` over such a table counts fewer rows as well. LINQ and a script reading the
   table directly still get every dimension.
+- **An accounting register's balance has an expanded pair.** `<Resource>ExpandedBalanceDr` / `Cr` in `Balance`, and the
+  opening and closing pairs `<Resource>OpeningExpandedBalanceDr` / `Cr`, `<Resource>ClosingExpandedBalanceDr` / `Cr` in
+  `BalanceAndTurnovers`: each key of the balance on the side it stands on, added up to the rows the query reads. An
+  account whose sub-ledgers stand on both sides shows both in a trial balance, where the folded pair shows their
+  difference; keys that net to nothing are still a row when the pair is asked for (#979).
 - **A role that restricts a register through another table restricts its readings too.** A `Join` in the restriction was
   refused inside a virtual table's condition.
 - **A calculation register's base sums only the records its reader may read.** `Base<Register>` narrowed the records it

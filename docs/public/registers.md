@@ -34,6 +34,13 @@ posting check and a script all ask the same reading.
   as named. A filter on a figure judges the rows so made: `WHERE B.QuantityBalance < 0` finds a shortage in one
   warehouse only when the query names the warehouse. A nested query's rows are its own: naming the warehouse, it is a
   row an item and warehouse, whatever the query around it takes.
+- **An accounting balance has an expanded pair.** `<Resource>ExpandedBalanceDr` / `Cr` in `Balance`,
+  `<Resource>OpeningExpandedBalanceDr` / `Cr` and `<Resource>ClosingExpandedBalanceDr` / `Cr` in `BalanceAndTurnovers`:
+  every key of the balance - the account, its account dimensions, the register's dimensions - stands on the debit when
+  its balance is above zero and on the credit when below, whatever the account's type, and the sides are added up to the
+  rows the query reads. A cash account with one desk overdrawn by 7 000 and the others holding 60 000 reads 53 000 in
+  `AmountBalanceDr` and 60 000 / 7 000 in the expanded pair, as a trial balance prints it. A query that names the pair
+  and reads fewer fields than the key is answered in memory.
 - **LINQ and a script read every dimension.** `Data.AccumulationRegisters.Stock.Balance(At)` is made before anything is
   read of it, so its rows are kept apart by all the register's dimensions, and the same balance has more rows there than
   in a query by the item. The sums agree; `group ... by` folds them to the level needed.

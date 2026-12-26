@@ -6753,6 +6753,18 @@ msgstr "Начальный развёрнутый остаток"
 msgid "Closing gross balance"
 msgstr "Конечный развёрнутый остаток"
 
+#: src/engine/backend/query/provider/database/registerQueryLowering.h
+msgid "Expanded balance"
+msgstr "Развёрнутый по аналитике остаток"
+
+#: src/engine/backend/query/provider/database/registerQueryLowering.h
+msgid "Opening expanded balance"
+msgstr "Начальный развёрнутый по аналитике остаток"
+
+#: src/engine/backend/query/provider/database/registerQueryLowering.h
+msgid "Closing expanded balance"
+msgstr "Конечный развёрнутый по аналитике остаток"
+
 #: src/engine/backend/query/provider/database/registerQueryLowering.h:291
 msgid "Corresponding turnover"
 msgstr "Корреспондирующий оборот"
