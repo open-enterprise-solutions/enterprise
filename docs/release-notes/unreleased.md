@@ -1163,7 +1163,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A format in quotes is a format.** `DF='MMMM yyyy'` on a report's field, a column or an attribute was read as a
   translation into a language called DF, and the date was shown as its type shows it.
 - **A report's formula is written in the format set on it.** `SUM(Margin) * 100 / SUM(Revenue) AS MarginPercent` with
-  `NFD=1` on `MarginPercent` printed every digit: the format was looked for under the formula.
+  `NFD=1` on `MarginPercent` printed every digit: the format was looked for under the formula. Over MCP `report_field` gives
+  a formula its format as well as its title.
 - **A report's parameter has a title** — what its reader sees on the settings page and in the report's heading, in every
   language: the *Title* column of the composer's parameters, `report_parameter {title}` over MCP. Without one it is its
   name read out loud, as before.

@@ -2561,7 +2561,8 @@ public:
 			"otherwise a field is what its source says it is. A report's roles are said HERE, not with `ROLE` in its "
 			"query - the composer drops that. The fields themselves are what the query's SELECT yields: a field is "
 			"added, removed or renamed by changing the query. The field is named by `path` as report_fields lists "
-			"it; a resource may be titled by the name it answers to.");
+			"it; a resource over an expression, by the name it answers to, has a title and a format - `SUM(Margin) * 100 / "
+			"SUM(Revenue)` with `NFD=1` is 15.6.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
@@ -2592,7 +2593,8 @@ public:
 		// 🛑 A FIELD FIRST, then a resource. `SUM(Opening) AS Opening` is the ordinary way to total a field, and the
 		// name then belongs to both: taken as the resource, its role and its format were refused and the report's
 		// every figure lost its title with them (2026-09-29, the first report built through this verb). Only a name
-		// the query does not offer is a resource alone — one over an expression, which has no field to describe.
+		// the query does not offer is a resource alone — one over an expression, which has a title and a format of its
+		// own and no role: it is folded, not read from a balance.
 		const bool isResourceName = std::any_of(composition.m_resources.begin(), composition.m_resources.end(),
 			[&path](const ibResourceDescription& r) { return r.AnswersTo().IsSameAs(path, false); });
 		ibString fault;
@@ -2601,9 +2603,9 @@ public:
 			refusal = fault;
 			return false;
 		}
-		if (!isField && (saysRole || ArgFormat().Given(params))) {
+		if (!isField && saysRole) {
 			refusal = ibString::Format(ibMcpText("'%s' is a resource over an expression, not a field of the query: a "
-				"role and a format are a field's - give them to the fields it folds. Its title is said here."), path);
+				"role is a field's - give it to the fields it folds. Its title and its format are said here."), path);
 			return false;
 		}
 
