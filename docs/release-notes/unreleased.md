@@ -449,6 +449,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   the dynamic list's own query and reads the list again; the value is the open form's, not saved with the list. A name
   the query does not mention is refused with the names it does. A list that followed the current line of another
   table, or showed an element's own records, could not be built: nothing could give its query a value.
+- **A form narrows its list.** `Documents.SetFilter("Status", Status)` keeps the dynamic list to the rows whose field
+  compares as asked (`ComparisonKind`, Equal when not given) for as long as the form is open; `ResetFilter("Status")` takes
+  it away. The condition is the form's: not saved, not in the list's settings, and the person's own filter is narrowed by
+  it rather than replaced. The same field and comparison again replaces the value, so a period is two calls. A field the
+  list does not have is refused with the ones it has. A switch over a list, a period picked in a dialog, a choice form
+  opened for one owner could not be built over a list with no query of its own.
 - **A script puts drawings on a sheet.** `SpreadsheetDocument.Drawings.Add(SpreadsheetDrawingType.Picture)` adds a
   drawing named D and the first free number, standing on the first cell till its `Place(row, col, toRow, toCol)` puts
   it over the cells given, both ends included, counted from 0 as `Area` counts them; `Left`, `Top`, `Width` and

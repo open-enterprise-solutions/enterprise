@@ -915,6 +915,87 @@ TEST_F(AcceptanceCatalogs, AListsHeadingsStandInTheirOwnOrderAndAreReadByPages)
 	}
 }
 
+// ⭐ A FORM NARROWS ITS LIST (#890). `SetFilter(field, value[, comparison])` — what a switch above a list does: a condition
+// on a field, the form's, joined by AND to whatever filter is in force and kept out of the reader's setting, which is
+// assigned and cleared under it. The same field and comparison again replaces the value; `ResetFilter` takes it away. A
+// field the list does not have is refused with the ones it has. Read by pages from the base and whole into memory alike.
+TEST_F(AcceptanceCatalogs, AFormNarrowsItsListByAFieldOfIt)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString owner = contracts->GetDataOwner()->GetName();
+	const ibString code = contracts->GetDataCode()->GetName();
+	const ibString marked = contracts->GetDataDeletionMark()->GetName();
+
+	for (const bool dynamicRead : { true, false }) {
+		SCOPED_TRACE(dynamicRead ? "read by pages" : "read whole");
+		const auto session = std::make_shared<ibSession>(ibT("form-filter"), ibSessionKind::Workspace);
+		const ibSessionScope bound(session.get());
+		ibValueDynamicList list(contracts->GetQueryable());
+		list.GetProperty(ibT("DynamicRead"))->SetValue(ibVariant(dynamicRead));
+
+		const auto codes = [&]() {
+			ibDataViewItemArray rows;
+			list.RunComposerPage(ibDataViewItem(), ibDataViewItem(), 100, ibFetchDirection::Reset, rows);
+			std::set<ibString> read;
+			for (const ibDataViewItem& item : rows) {
+				const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+				ibValue value;
+				if (node != nullptr && node->GetValue(contracts->GetDataCode()->GetColumnId(), value))
+					read.insert(value.GetString());
+			}
+			return read;
+		};
+		const long setFilter = list.FindMethod(ibT("SetFilter")), resetFilter = list.FindMethod(ibT("ResetFilter"));
+		ASSERT_GE(setFilter, 0);
+		ASSERT_GE(resetFilter, 0);
+		const auto narrow = [&](const ibString& field, const ibValue& value, const ibValue& comparison = ibValue()) {
+			ibValue name(field), what(value), how(comparison);
+			ibValue* args[] = { &name, &what, &how };
+			list.CallAsProc(setFilter, args, comparison.GetType() == TYPE_EMPTY ? 2 : 3);
+		};
+		const auto reset = [&](const ibString& field) {
+			ibValue name(field);
+			ibValue* args[] = { &name };
+			list.CallAsProc(resetFilter, args, field.IsEmpty() ? 0 : 1);
+		};
+
+		EXPECT_EQ((std::set<ibString>{ wxT("C1"), wxT("C2"), wxT("C3") }), codes());
+		narrow(owner, partyRef.at(wxT("ACME")));
+		EXPECT_EQ((std::set<ibString>{ wxT("C1"), wxT("C2") }), codes());
+		narrow(marked, ibValue(true), ibValue::CreateEnumObject<ibValueEnumComparisonKind>(ibComparisonKind_NotEqual));
+		EXPECT_EQ((std::set<ibString>{ wxT("C1") }), codes());
+
+		// The reader's setting is theirs, its OR included, and the form's lines narrow it; it does not hold them.
+		ibSettingsDescription theirs;
+		theirs.m_filter.m_rootKind = ibFilterGroupKind_Or;
+		theirs.m_filter.Append(code, ibComparisonKind_Equal, ibStoreValue(ibValue(ibString(wxT("C2")))));
+		theirs.m_filter.Append(code, ibComparisonKind_Equal, ibStoreValue(ibValue(ibString(wxT("C3")))));
+		list.GetModelComposer().SetUserSettingsDesc(theirs);
+		list.RefetchAll();
+		EXPECT_TRUE(codes().empty());
+		EXPECT_EQ(2u, list.GetModelComposer().GetCurrentSettingsDesc().m_filter.m_nodes.size());
+		list.GetModelComposer().ClearUserSettings();
+		list.RefetchAll();
+		EXPECT_EQ((std::set<ibString>{ wxT("C1") }), codes());
+		EXPECT_FALSE(list.GetModelComposer().GetCurrentSettingsDesc().m_filter.IsOk());
+
+		// The same field and comparison again is another value, not another line.
+		narrow(owner, partyRef.at(wxT("GLOBEX")));
+		EXPECT_EQ((std::set<ibString>{ wxT("C3") }), codes());
+		EXPECT_EQ(2u, list.GetModelComposer().GetFormFilter().m_nodes.size());
+		reset(owner);
+		EXPECT_EQ((std::set<ibString>{ wxT("C1"), wxT("C3") }), codes());
+		reset(owner);   // none left on it: nothing to take away, no error
+		reset(ibString());
+		EXPECT_EQ((std::set<ibString>{ wxT("C1"), wxT("C2"), wxT("C3") }), codes());
+
+		EXPECT_THROW(narrow(wxT("Nobody"), ibValue(1)), ibBackendRuntimeException);
+		EXPECT_THROW(narrow(owner, ibValue(), ibValue(1)), ibBackendRuntimeException);
+		EXPECT_FALSE(list.GetModelComposer().GetFormFilter().IsOk());
+	}
+}
+
 // EVERY LIST IS ITS OWN. A form's key falls back to its source's identity; a list keyed by its catalog's table made a
 // choice opened over an open list come up as the list (Max, 2026-12-09). A list, a choice or not, is a window of its own
 // and never the table; what it reads is still the catalog, which its settings are kept by (SettingsObjectKey).

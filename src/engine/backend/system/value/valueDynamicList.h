@@ -176,6 +176,11 @@ public:
 	// Give a PARAMETER of the list's query a value — the form's, never saved; a name the query does not mention is
 	// refused. Another value reads the list again.
 	void SetParameter(const ibString& name, const ibValue& value);
+	// Narrow the list by a condition on one of its fields — the form's, never saved and never the reader's setting; the
+	// same field and comparison again replaces the value. A field the list does not have is refused. Another filter
+	// reads the list again; ResetFilter takes the form's conditions on the field away (all of them with no field).
+	void SetFilter(const ibString& field, const ibValue& value, ibComparisonKind comparison);
+	void ResetFilter(const ibString& field);
 
 	// The FOLDER-flag column of a hierarchical list — set at creation (ibCreateHierarchyList) so folder rows render
 	// as drillable containers even when EMPTY (the DB level-fetch reports hasChildren=false for every row). The

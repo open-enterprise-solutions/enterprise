@@ -834,12 +834,12 @@ std::shared_ptr<ibValueIteratorState> ibValueModel::CreateIterator()
 	// is a tree — Max) and the flat iterator would walk only one level.
 	const ibDataComposer& composer = GetModelComposer();
 
-	// ⭐ NOTHING IS ARRANGED — so walk the rows where they are. No filter, no sort, no grouping means
+	// ⭐ NOTHING IS ARRANGED — so walk the rows where they are. No filter (the form's included), no sort, no grouping means
 	// the paged fetch would compute the order of the whole table per batch and hand back exactly the
 	// rows in storage order; this is that answer, at the price it should cost. Any arrangement at
 	// all, and the question goes back to the composer, which is the only thing that can answer it.
 	if (composer.GroupCount() == 0 && composer.SortCount() == 0
-		&& !composer.GetCurrentFilterDesc().IsOk())
+		&& !composer.GetCurrentFilterDesc().IsOk() && !composer.GetFormFilter().IsOk())
 		return std::make_shared<ibValueModelRowWalk>(this);
 
 	if (composer.GroupCount() == 0)

@@ -295,7 +295,7 @@ ibDataComposer& ibDataComposer::ScopeTo(const ibFilterNodeDescription& node)
 ibFilterDescription ibDataComposer::GetScopedFilterDesc() const
 {
 	const ibFilterDescription& current = GetCurrentFilterDesc();
-	if (m_scopeNodes.empty())
+	if (m_scopeNodes.empty() && !m_formFilter.IsOk())
 		return current;
 
 	// ANDed, whatever the filter's own root joins by: a filter whose root is OR goes in as one group of that kind, so
@@ -308,6 +308,8 @@ ibFilterDescription ibDataComposer::GetScopedFilterDesc() const
 			ibFilterDescription::AppendGroup(scoped.m_nodes, current.m_rootKind).m_children = current.m_nodes;
 	}
 	scoped.m_nodes.insert(scoped.m_nodes.end(), m_scopeNodes.begin(), m_scopeNodes.end());
+	// …and the form's lines: its root joins by AND, so they are siblings of the rest.
+	scoped.m_nodes.insert(scoped.m_nodes.end(), m_formFilter.m_nodes.begin(), m_formFilter.m_nodes.end());
 	return scoped;
 }
 
@@ -1317,7 +1319,7 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 	// and the author's verbatim text is handed back unchanged, with the setting silently dropped.
 	const bool hasSettings = !ProjectionFor(output).empty()
 	                       || output.m_settings.m_filter.IsOk() || output.m_settings.m_sort.IsOk()
-	                       || !m_scopeConditions.empty() || !m_scopeNodes.empty()
+	                       || !m_scopeConditions.empty() || !m_scopeNodes.empty() || m_formFilter.IsOk()
 	                       || !m_resources.empty() || !ChainFrom(output).empty()
 	                       || GetCurrentSettingsDesc().IsOk();   // …and whatever composes
 
@@ -2156,6 +2158,7 @@ void ibDataDBComposer::EnsureAst()
 		boundBefore.push_back(name);
 	m_rendered.m_ast->m_filter = BuildFilterAst(GetCurrentFilterDesc());
 	AndWhere(*m_rendered.m_ast, BuildFilterAst({ ibFilterGroupKind_And, m_scopeNodes }));
+	AndWhere(*m_rendered.m_ast, BuildFilterAst(m_formFilter));   // …and what the form narrows its list to
 	for (const auto& [name, value] : m_params) {
 		if (std::find(boundBefore.begin(), boundBefore.end(), name) == boundBefore.end())
 			m_rendered.m_filterParams.push_back(name);

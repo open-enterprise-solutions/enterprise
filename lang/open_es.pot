@@ -6890,6 +6890,16 @@ msgstr ""
 msgid "The list's query has no parameter '%s'; it has: %s"
 msgstr ""
 
+#: src/engine/backend/system/value/valueDynamicList.cpp:896
+#, c-format
+msgid "The list has no field '%s' to filter by; it has: %s"
+msgstr ""
+
+#: src/engine/backend/system/value/valueDynamicList.cpp:839
+#, c-format
+msgid "SetFilter: the comparison must be a ComparisonKind, not '%s'"
+msgstr ""
+
 #: src/engine/backend/system/value/valueTree.cpp:395
 #: src/engine/backend/tabularModel.cpp:354
 msgid "The row does not stand among these rows"
