@@ -209,7 +209,10 @@ void ibValueRecordDataObjectRef::CaptureLoadedDataVersion()
 // See commonObject.h ibValueRecordDataObjectRef Begin*/Commit* docs.
 //----------------------------------------------------------------------
 
-bool ibValueRecordDataObjectRef::BeginWriteScope(ibConnectionScope& scope)
+// ⭐ WHAT A WRITE IS REFUSED FOR BEFORE ANYTHING IS OPENED, apart from the transaction (BeginWriteScope below) — so
+// the form that shows the object is asked between the two (#1005): after the right, as every handler is, and with no
+// transaction open, so it may ask the person.
+bool ibValueRecordDataObjectRef::CanWrite(const ibConnectionScope& scope) const
 {
 	if (appData->StudioMode())          return false;   // studio skip
 	if (!scope || !scope->IsOpen())
@@ -228,12 +231,15 @@ bool ibValueRecordDataObjectRef::BeginWriteScope(ibConnectionScope& scope)
 		ibBackendAccessException::Error(ibString::Format(_("writing '%s'"), m_metaObject->GetSynonym()));
 		return false;
 	}
+	return true;
+}
 
+void ibValueRecordDataObjectRef::BeginWriteScope(ibConnectionScope& scope)
+{
 	scope.SafeBeginTransaction();
 	if (m_lockAsked)
 		TryLock();                                         // its own lock: taken, or refused at once
 	LockAndCheckDataVersion(/*bump=*/true);                // row lock + version + bump
-	return true;
 }
 
 bool ibValueRecordDataObjectRef::BeginDeleteScope(ibConnectionScope& scope)

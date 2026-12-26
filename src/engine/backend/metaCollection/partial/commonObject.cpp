@@ -2785,11 +2785,11 @@ void CheckPredefinedTables(const ibValueRecordDataObjectHierarchyRef& object)
 bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 {
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
-	if (!BeginWriteScope(scope)) return true;
-	ibWriteScope objectScope(*this);   // a refusal below leaves the object as it was (commonObject.h)
+	if (!CanWrite(scope)) return true;
 
-	// Asked so an OPEN window hears the write — each event after the object's (#770) — and is told afterwards: see
-	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a write to fail.
+	// Asked so an OPEN window hears the write (#770) — BeforeWrite ahead of the transaction, OnWrite after the
+	// object's — and is told afterwards: see ibFormToNotify (backend_form.h). A server has none, and that is not a
+	// reason for a write to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 	const bool newObject = IsNewObject();
 	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): it takes no code — an empty one stays empty — and
@@ -2804,11 +2804,25 @@ bool ibValueRecordDataObjectHierarchyRef::WriteObject()
 		return false;
 	};
 
+	// ⭐ THE FORM IS ASKED BEFORE THE TRANSACTION OPENS (#1005). Its BeforeWrite is where a form looks at what is on
+	// the screen and asks the person whether to go on, and a question is refused while a transaction is open
+	// (ibSession::RefuseQuestion): it would hold its rows until the person answers. So the form hears BeforeWrite
+	// first, with nothing opened and nothing locked; its Cancel refuses the write before there is anything to roll
+	// back. The object's own follows inside the transaction. A write inside a transaction somebody else opened is
+	// still in it here.
+	if (valueForm != nullptr) {
+		ibValue cancel = false;
+		valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel);
+		if (cancel.GetBoolean())
+			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
+	}
+
+	BeginWriteScope(scope);
+	ibWriteScope objectScope(*this);   // a refusal below leaves the object as it was (commonObject.h)
+
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeWrite"), cancel);
-		if (valueForm != nullptr)
-			valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
 	}
@@ -3191,11 +3205,11 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 	// register cascade (CreateRecordSet for new, Posting/UndoPosting
 	// scripts + WriteRecordSet/DeleteRecordSet) + OnWrite.
 	ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
-	if (!BeginWriteScope(scope)) return true;
-	ibWriteScope objectScope(*this);   // a refusal below leaves the recorder as it was, posted mark and sets included (commonObject.h)
+	if (!CanWrite(scope)) return true;
 
-	// Asked so an OPEN window hears the write — each event after the object's (#770) — and is told afterwards: see
-	// ibFormToNotify (backend_form.h). A server has none, and that is not a reason for a write to fail.
+	// Asked so an OPEN window hears the write (#770) — BeforeWrite ahead of the transaction, OnWrite after the
+	// object's — and is told afterwards: see ibFormToNotify (backend_form.h). A server has none, and that is not a
+	// reason for a write to fail.
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 	const bool newObject = IsNewObject();
 
@@ -3212,16 +3226,27 @@ bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMo
 		return false;
 	};
 
-	{
-		// ⭐ THE MODES ARE THE HANDLER'S TO CHANGE, AS CANCEL IS (#895): what it leaves is how the write goes on — an
-		// order not closed yet is only written when somebody posts it, a closed one is posted when somebody writes it.
-		// A load is written as it is given.
+	// ⭐ THE MODES ARE THE HANDLER'S TO CHANGE, AS CANCEL IS (#895): what it leaves is how the write goes on — an
+	// order not closed yet is only written when somebody posts it, a closed one is posted when somebody writes it.
+	// A load is written as it is given.
+	ibValue writeModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(writeMode);
+	ibValue postingModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentPostingMode>(postingMode);
+
+	// ⭐ THE FORM IS ASKED BEFORE THE TRANSACTION OPENS (#1005), so its BeforeWrite may ask the person — see the
+	// hierarchy's write above. The modes it leaves are the ones the object's handler meets.
+	if (valueForm != nullptr) {
 		ibValue cancel = false;
-		ibValue writeModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentWriteMode>(writeMode);
-		ibValue postingModeValue = ibValue::CreateEnumObject<ibValueEnumDocumentPostingMode>(postingMode);
+		valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel, writeModeValue, postingModeValue);
+		if (cancel.GetBoolean())
+			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
+	}
+
+	BeginWriteScope(scope);
+	ibWriteScope objectScope(*this);   // a refusal below leaves the recorder as it was, posted mark and sets included (commonObject.h)
+
+	{
+		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeWrite"), cancel, writeModeValue, postingModeValue);
-		if (valueForm != nullptr)
-			valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel, writeModeValue, postingModeValue);
 		if (cancel.GetBoolean())
 			return refuse(_("%s: writing cancelled by the BeforeWrite handler"));
 		if (!load) {

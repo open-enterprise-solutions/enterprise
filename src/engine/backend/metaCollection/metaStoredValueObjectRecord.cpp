@@ -338,6 +338,23 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 	// ibFormToNotify (backend_form.h).
 	ibBackendValueForm* const valueForm = ibFormToNotify([this] { return GetForm(); });
 
+	// BeforeWrite meets the value being written in `Value`, and what it leaves there is what is written — as an object's
+	// handler meets the object as it is about to be written.
+	m_constValue = m_metaObject->AdjustValue(cValue);
+
+	// ⭐ THE FORM IS ASKED BEFORE THE TRANSACTION OPENS (#1005), so its BeforeWrite may ask the person — as an object's
+	// form is (ibValueRecordDataObjectHierarchyRef::WriteObject). The constant's own follows inside the transaction.
+	if (valueForm != nullptr) {
+		ibValue cancel = false;
+		valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel);
+		if (cancel.GetBoolean()) {
+			m_constValue = constValue;
+			ibBackendException::Error(_("Constant '%s': writing cancelled by the BeforeWrite handler"),
+				m_metaObject->GetSynonym());
+			return false;
+		}
+	}
+
 	scope.SafeBeginTransaction();
 
 	// DB row-lock on this constant's singleton row. Concurrent writes to different constants don't
@@ -361,15 +378,9 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 		scope.SafeRollBackTransaction();
 	};
 
-	// BeforeWrite meets the value being written in `Value`, and what it leaves there is what is written — as an object's
-	// handler meets the object as it is about to be written.
-	m_constValue = m_metaObject->AdjustValue(cValue);
-
 	{
 		ibValue cancel = false;
 		ExecAsEvent(ibT("BeforeWrite"), cancel);
-		if (valueForm != nullptr)
-			valueForm->ExecAsEvent(ibT("BeforeWrite"), cancel);
 		if (cancel.GetBoolean()) {
 			rollback();
 			ibBackendException::Error(_("Constant '%s': writing cancelled by the BeforeWrite handler"),

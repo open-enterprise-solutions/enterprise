@@ -136,6 +136,9 @@ public:
 	// the form that shows it too, right after the object's own and with the same arguments — a `Cancel` the form sets
 	// is the one the write reads, and a procedure that declares fewer takes the first ones. The procedure of the form's
 	// module of that name; none, nothing.
+	//
+	// ONE OF THEM COMES FIRST (#1005): a write raises the form's BeforeWrite before its transaction opens and before
+	// the object's own, so the form may ask the person there — a question is refused while a transaction is open.
 	virtual void ExecAsEvent(const ibString& strEventName, ibValue** paParams, const long lSizeArray) const = 0;
 
 	//form event

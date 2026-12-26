@@ -32,6 +32,7 @@
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/value.h"
 #include "backend/databaseLayer/connectionPool.h"
+#include "backend/databaseLayer/connectionScope.h"   // a transaction a write finds open
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaModuleObject.h"
@@ -348,12 +349,13 @@ TEST_F(DataExchangeFix, AdditionalProperties_LiveThroughTheWrite)
 }
 
 // =============================================================================
-// AN OPEN FORM HEARS ITS OBJECT'S WRITE (#770). Right after the object's BeforeWrite and OnWrite the write raises the
-// event of the same name on the form that shows that object — the one the session's frame finds by the object's key —
-// with the same arguments, so the Cancel the form sets is the one the write reads; once the row is durable, the
-// form's own AfterWrite. A form stands here as what the
-// write asks of it: it records what it heard, and whether the object's OnWrite had run by then (the marked catalog's
-// OnWrite hangs `Written` on AdditionalProperties).
+// AN OPEN FORM HEARS ITS OBJECT'S WRITE (#770). The write raises its events on the form that shows that object too —
+// the one the session's frame finds by the object's key — with the same arguments, so the Cancel the form sets is the
+// one the write reads: BeforeWrite before the write's transaction opens and before the object's own, so the form may
+// ask the person there (#1005); OnWrite right after the object's, inside the transaction; once the row is durable,
+// the form's own AfterWrite. A form stands here as what the
+// write asks of it: it records what it heard, whether the object's OnWrite had run by then (the marked catalog's
+// OnWrite hangs `Written` on AdditionalProperties), and whether a transaction was open — what a question is refused in.
 // =============================================================================
 
 namespace {
@@ -374,7 +376,8 @@ struct HeardForm : ibValueForm {
 		return get != wxNOT_FOUND && props.CallAsFunc(get, found, args, 2) && found.GetBoolean() && value.GetBoolean();
 	}
 	virtual void ExecAsEvent(const ibString& strEventName, ibValue** paParams, const long lSizeArray) const override {
-		m_heard.push_back(strEventName.ToStdString() + (ObjectWrote() ? ", after the object's" : ""));
+		m_heard.push_back(strEventName.ToStdString() + (ObjectWrote() ? ", after the object's" : "")
+			+ (ibSession::Current()->Holder()->IsActiveTransaction() ? ", in the transaction" : ""));
 		if (lSizeArray > 0 && strEventName == m_cancel)
 			*paParams[0] = ibValue(true);
 	}
@@ -412,7 +415,7 @@ struct Showing : KeyFrame {
 
 } // namespace
 
-TEST_F(DataExchangeFix, FormWrite_HearsEachEventRightAfterTheObject)
+TEST_F(DataExchangeFix, FormWrite_HearsBeforeWriteAheadOfTheTransactionAndTheRestAfterTheObject)
 {
 	ibSessionScope bound(session.get());
 
@@ -422,8 +425,42 @@ TEST_F(DataExchangeFix, FormWrite_HearsEachEventRightAfterTheObject)
 	Showing shown(*session, item);
 	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
 	EXPECT_EQ(shown.m_form->m_heard,
-		(std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's", "AfterWrite, after the object's" }));
+		(std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's, in the transaction",
+			"AfterWrite, after the object's" }));
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 1);
+}
+
+// The form is asked first: a write the object's own BeforeWrite refuses has asked its form by then.
+TEST_F(DataExchangeFix, FormWrite_BeforeWriteIsHeardBeforeTheObjects)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kRefusedId) });
+	ASSERT_FALSE(item.IsEmpty());
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Refused"))));
+	Call(Get(item, wxT("AdditionalProperties")), wxT("Insert"), { ibValue(ibString(wxT("Refuse"))), ibValue(true) });
+	Showing shown(*session, item);
+	const std::string refusal = Refusal([&] { Call(item, wxT("Write")); });
+	EXPECT_NE(refusal.find("BeforeWrite"), std::string::npos) << refusal;
+	EXPECT_EQ(shown.m_form->m_heard, (std::vector<std::string>{ "BeforeWrite" }));
+	EXPECT_EQ(RowsUnder(marked, kRefusedId), 0);
+}
+
+// A write inside a transaction somebody else opened is still in it: the form hears so, and a question there is refused.
+TEST_F(DataExchangeFix, FormWrite_InsideAnOuterTransaction_BeforeWriteIsHeardInIt)
+{
+	ibSessionScope bound(session.get());
+
+	ibValue item = Call(Manager(marked), wxT("CreateItem"), { GuidValue(kWrittenId) });
+	ASSERT_FALSE(item.IsEmpty());
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Written"))));
+	Showing shown(*session, item);
+	ibConnectionScope outer = session->OpenConnectionScope();
+	outer.SafeBeginTransaction();
+	ASSERT_EQ(Refusal([&] { Call(item, wxT("Write")); }), std::string());
+	outer.SafeCommitTransaction();
+	ASSERT_FALSE(shown.m_form->m_heard.empty());
+	EXPECT_EQ(shown.m_form->m_heard.front(), "BeforeWrite, in the transaction");
 }
 
 TEST_F(DataExchangeFix, FormWrite_ACancelBeforeWriteWritesNothing)
@@ -452,7 +489,8 @@ TEST_F(DataExchangeFix, FormWrite_ACancelOnWriteRollsTheWriteBack)
 	shown.m_form->m_cancel = wxT("OnWrite");
 	const std::string refusal = Refusal([&] { Call(item, wxT("Write")); });
 	EXPECT_NE(refusal.find("OnWrite"), std::string::npos) << refusal;
-	EXPECT_EQ(shown.m_form->m_heard, (std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's" }));
+	EXPECT_EQ(shown.m_form->m_heard,
+		(std::vector<std::string>{ "BeforeWrite", "OnWrite, after the object's, in the transaction" }));
 	EXPECT_EQ(RowsUnder(marked, kWrittenId), 0) << "the row the object wrote is rolled back";
 }
 

@@ -2447,11 +2447,15 @@ protected:
 	//
 	//   bool ibValueRecordDataObjectCatalog::WriteObject() {
 	//     ibConnectionScope scope = ibSession::Current()->OpenConnectionScope();
-	//     if (!BeginWriteScope(scope)) return true;          // studio / eval
-	//     ibWriteScope objectScope(*this);                   // put back if never durable
+	//     if (!CanWrite(scope)) return true;                 // studio / eval
 	//
 	//     ibBackendValueForm* const valueForm = GetForm();
 	//     const bool newObject = IsNewObject();
+	//
+	//     /* === the form's BeforeWrite: nothing is open yet, it may ask the person === */
+	//
+	//     BeginWriteScope(scope);                            // transaction, locks, version
+	//     ibWriteScope objectScope(*this);                   // put back if never durable
 	//
 	//     /* === middle: BeforeWrite + codegen + SaveData + OnWrite === */
 	//
@@ -2459,10 +2463,12 @@ protected:
 	//     return true;
 	//   }
 	//
-	// Begin*Scope returns true to proceed, false to skip silently
-	// (studio / eval mode). Throws ibBackendAccessException on
-	// access denial; ibBackendLockException on lock conflict /
-	// version mismatch; ibBackendRuntimeException on DB-not-open.
+	// CanWrite and BeginDeleteScope return true to proceed, false to
+	// skip silently (studio / eval mode), and throw
+	// ibBackendAccessException on access denial,
+	// ibBackendRuntimeException on DB-not-open. BeginWriteScope and
+	// BeginDeleteScope throw ibBackendLockException on lock conflict /
+	// version mismatch.
 	//
 	// Commit*Scope assumes the middle completed without throwing. If
 	// the middle threw, scope's RAII rollback fires automatically and
@@ -2505,7 +2511,8 @@ protected:
 		bool       m_committed = false;
 	};
 
-	bool BeginWriteScope (ibConnectionScope& scope);
+	bool CanWrite        (const ibConnectionScope& scope) const;
+	void BeginWriteScope (ibConnectionScope& scope);
 	bool BeginDeleteScope(ibConnectionScope& scope);
 	void CommitWriteScope (ibConnectionScope& scope, ibWriteScope& objectScope,
 	                        ibBackendValueForm* valueForm, bool newObject);
