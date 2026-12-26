@@ -4876,8 +4876,8 @@ msgid "AS OF WHEN the balance stands - one moment, not an interval. It may name 
 msgstr "НА КАКОЙ МОМЕНТ берётся остаток - один момент, а не интервал. Вместо даты можно указать ДОКУМЕНТ, так запрашивается \"остаток на момент этой проводки\"."
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:6062
-msgid "What to do with a period nothing moved in: report only the periods that have movements, or a row on every period boundary of the interval - which is what a month-by-month column needs so the quiet months are not simply missing."
-msgstr "Что делать с периодом без движений: выдавать только периоды, в которых есть движения, или строку на каждой границе периода в интервале - это нужно помесячной колонке, чтобы месяцы без движений не пропадали."
+msgid "Read by document (Recorder, Record): the movements alone, or with a row of every key at the beginning of the interval and at its end, holding the balance it enters and leaves with. By a calendar period every period where a balance stands is a row, whichever is named."
+msgstr "При чтении по документам (Recorder, Record): только движения или ещё и строка каждого ключа на начало интервала и на его конец, с остатком, с которым ключ входит в интервал и выходит из него. При календарной периодичности каждый период, в котором есть остаток, даёт строку при любом значении."
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:6096
 msgid "WHICH BREAKDOWN to report, as a KIND from the chart of characteristic types - or an array of kinds, in the order the columns should come out. Not a filter: it says what the figures are split BY. Left out, the reading reports the account's own totals with no breakdown at all."

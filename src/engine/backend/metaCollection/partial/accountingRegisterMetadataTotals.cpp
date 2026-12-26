@@ -3267,7 +3267,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	const ibRegBound& begin, const ibRegBound& end,
 	const ibQueryPredicatePtr& accountDr, const ibQueryPredicatePtr& accountCr,
 	const std::vector<ibValue>& kindsDr, const std::vector<ibValue>& kindsCr,
-	const ibQueryPredicatePtr& filter, const ibRegFold& fold, const ibValue& condition, const ibQueryReadColumns& read) const
+	const ibQueryPredicatePtr& filter, const ibRegFold& fold, ibTurnoverFillMethod fill, const ibValue& condition,
+	const ibQueryReadColumns& read) const
 {
 	ibQueryRamTable retTable;
 	const std::shared_ptr<const ibBackendQueryable> shape = GetShapeQueryable(ibAcctShape::BalanceAndTurnovers, kindsDr, kindsCr, fold, read);
@@ -3487,8 +3488,15 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 	// it: no document wrote the row, but a report by period still has to find it somewhere — with no date it
 	// made a month heading of its own with none (2026-09-29, the ROLE battery).
 	const bool atBeginning = withPeriod && fold.FromMovements() && begin.m_date.GetType() == TYPE_DATE;
+	// ⭐⭐ THE BOUNDARIES OF THE INTERVAL, WHERE THEY WERE ASKED FOR (#985). Read by document, a key that enters the
+	// interval with a balance is a row at the beginning only when nothing moves on it — the one above — and the
+	// reading never says what a key leaves with. `MovementsAndBoundaries` makes both rows for every key: at the
+	// beginning what it enters with, at the end (below) what it leaves with, turnovers nothing. By a calendar
+	// period every period where a balance stands is a row already, and the word changes nothing there.
+	const bool boundaries = fill == eTurnoverMovementsAndBoundaries && withPeriod && fold.FromMovements();
+	std::unordered_map<size_t, int> boundaryOf;   // row -> -1 the beginning, +1 the end: where it stands among the rows of its second
 	for (const auto& entry : openingByKey) {
-		if (byKey.contains(entry.first))
+		if (byKey.contains(entry.first) && !(boundaries && atBeginning))
 			continue;
 
 		ibAcctKey identity = entry.first;
@@ -3509,6 +3517,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 		if (rows.size() != before) {
 			byKey[entry.first].push_back(rows.size() - 1);
 			balanceless.push_back(false);
+			if (atBeginning)
+				boundaryOf[rows.size() - 1] = -1;
 		}
 		for (const auto resource : GetResourceArrayObject()) {
 			if (resource == nullptr)
@@ -3652,6 +3662,26 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 		}
 	}
 
+	// …and the row at the END of the interval, for every key that keeps a balance: no figures of its own — the roll
+	// below carries the key's last closing into it, and one that leaves with nothing is pruned after it.
+	if (boundaries && end.m_date.GetType() == TYPE_DATE) {
+		const size_t slot = keyColumns.size();
+		for (auto& group : byKey) {
+			if (group.second.empty() || balanceless[group.second.front()])
+				continue;
+			ibAcctRow added = rows[group.second.front()].second;   // the key as it stands on a row that exists
+			added.m_figures.clear();
+			for (size_t i = slot; i < added.m_key.size(); ++i)
+				added.m_key[i] = i == slot ? end.m_date : ibValue();   // the end, and no document
+			ibAcctKey identity = group.first;
+			identity.push_back(end.m_date);
+			boundaryOf[rows.size()] = 1;
+			group.second.push_back(rows.size());
+			rows.push_back({ identity, std::move(added) });
+			balanceless.push_back(false);
+		}
+	}
+
 	// ⭐⭐ POURED IN THE ORDER THE ROLL NEEDS — every row of one balance key together, and the periods
 	// of a key ascending. The running step is sequential by nature (a period's opening IS the previous
 	// period's closing), and the order a GROUP BY answers in is the engine's business, not a promise.
@@ -3670,6 +3700,13 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 			std::stable_sort(group.second.begin(), group.second.end(), [&](size_t a, size_t b) {
 				if (periodOf(rows[a].second) != periodOf(rows[b].second))
 					return periodOf(rows[a].second) < periodOf(rows[b].second);
+				// A boundary row stands before every document of the beginning's second, and after every one of
+				// the end's.
+				const auto boundA = boundaryOf.find(a), boundB = boundaryOf.find(b);
+				const int edgeA = boundA != boundaryOf.end() ? boundA->second : 0;
+				const int edgeB = boundB != boundaryOf.end() ? boundB->second : 0;
+				if (edgeA != edgeB)
+					return edgeA < edgeB;
 				// …and at movement grain within one second by the recorder, then the line (the slots after the
 				// period): the order a TOTALS fold counts moments in (ibMomentBefore), so the row it calls a key's
 				// first is the row the roll reached first (2026-09-29).
@@ -5570,6 +5607,9 @@ bool ibAcctBalanceAndTurnoverQueryable::CanReadOnServer() const
 	// RECORDER / LINE: no fold discards them now — each movement opens where the one before it closed, a window along
 	// the movements (ibRegRunningMovements, read by PeriodisedOnServer as a calendar is, #646).
 	if (m_fold.FromMovements()) {
+		// The boundary rows of the interval are the live path's to make (ComputeBalanceAndTurnover).
+		if (m_fill == eTurnoverMovementsAndBoundaries)
+			return false;
 		// The rows standing on a turnovers-only breakdown are laid under the run with the period and no recorder, so
 		// such a chart keeps the live path here.
 		if (AnyTurnoverOnlyKind(m_reg->GetChartOfAccounts()))
@@ -5803,7 +5843,7 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 ibQueryRamTable ibAcctBalanceAndTurnoverQueryable::ComputeRows(const std::vector<ibQueryCondition>& /*extra*/) const
 {
 	ibQueryRamTable table = m_reg->ComputeBalanceAndTurnover(m_begin, m_end, m_accountDr, m_accountCr,
-	                                                         m_kindsDr, m_kindsCr, m_filter, m_fold, m_condition, m_read);
+	                                                         m_kindsDr, m_kindsCr, m_filter, m_fold, m_fill, m_condition, m_read);
 	m_reg->ReportFiguresAsKept(table, m_shape, m_kindsDr, m_kindsCr);
 	return table;
 }
@@ -6024,11 +6064,16 @@ ibAcctCallArgs ibAcctParseCall(const ibValueMetaObjectAccountingRegister* reg, i
 		call.m_condition = condition;
 	call.m_fold      = ibReadRegisterFold(ibRegArg(paParams, lSizeArray, layout.m_periodicity));
 
-	// ⭐⭐ EVERY SLOT THE LAYOUT DECLARES IS READ HERE — with one that is declared and answers nothing, and
-	// says so. The FILL METHOD of balance-and-turnovers is the reference's argument and keeps its place in
-	// the call, but the owner's rule made its two words one answer (2026-09-16): every period of the
-	// interval where a balance stands or something moved is a row, whichever is named. So it is not read,
-	// and nothing downstream carries a flag that changes nothing.
+	// ⭐⭐ EVERY SLOT THE LAYOUT DECLARES IS READ HERE. The FILL METHOD of balance-and-turnovers: by a calendar
+	// period the owner's rule made its two words one answer (2026-09-16) — every period of the interval where a
+	// balance stands or something moved is a row, whichever is named. Read by document they are two (#985):
+	// `MovementsAndBoundaries` adds each key's row at the beginning of the interval and at its end
+	// (ComputeBalanceAndTurnover). Left out, it is `Movements`, as the parameter says.
+	if (layout.m_fillMethod >= 0) {
+		const ibValue fill = ibTurnoverWord(ibRegArg(paParams, lSizeArray, layout.m_fillMethod));
+		if (fill.GetType() == TYPE_STRING && stringUtils::IsSameAs(fill.GetString(), ibT("MovementsAndBoundaries")))
+			call.m_fill = eTurnoverMovementsAndBoundaries;
+	}
 	return call;
 }
 
@@ -6158,7 +6203,7 @@ std::shared_ptr<const ibBackendQueryable> ibAcctSourceDescriptor::CreateQueryabl
 	case ibAcctShape::BalanceAndTurnovers:
 		return std::make_shared<ibAcctBalanceAndTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, readHere);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_fill, call.m_condition, readHere);
 	case ibAcctShape::Records:
 		return std::make_shared<ibAcctRecordsQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition);
@@ -6245,15 +6290,15 @@ void ibAcctSourceDescriptor::DescribeParameters(std::vector<ibQuerySourceParamet
 	if (layout.m_periodicity >= 0)
 		ibAppendRegisterPeriodicityParameter(out);
 
-	// …and what to do with a period nothing moved in.
+	// …and whether the interval's own two boundaries are rows.
 	if (layout.m_fillMethod >= 0) {
 		ibQuerySourceParameter fill;
 		fill.m_name    = ibT("FillMethod");
 		fill.m_type    = ibTypeDescription(g_enumTurnoverFillMethodCLSID);
-		fill.m_description = _("What to do with a period nothing moved in: report only the periods "
-		                       "that have movements, or a row on every period boundary of the "
-		                       "interval - which is what a month-by-month column needs so the "
-		                       "quiet months are not simply missing.");
+		fill.m_description = _("Read by document (Recorder, Record): the movements alone, or with a row "
+		                       "of every key at the beginning of the interval and at its end, holding "
+		                       "the balance it enters and leaves with. By a calendar period every "
+		                       "period where a balance stands is a row, whichever is named.");
 		fill.m_choices = { ibT("Movements"), ibT("MovementsAndBoundaries") };
 		fill.m_default = ibT("Movements");
 		out.push_back(fill);

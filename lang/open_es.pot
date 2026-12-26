@@ -4827,7 +4827,7 @@ msgid "AS OF WHEN the balance stands - one moment, not an interval. It may name 
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:6062
-msgid "What to do with a period nothing moved in: report only the periods that have movements, or a row on every period boundary of the interval - which is what a month-by-month column needs so the quiet months are not simply missing."
+msgid "Read by document (Recorder, Record): the movements alone, or with a row of every key at the beginning of the interval and at its end, holding the balance it enters and leaves with. By a calendar period every period where a balance stands is a row, whichever is named."
 msgstr ""
 
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:6096
