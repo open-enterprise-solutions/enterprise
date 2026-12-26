@@ -3158,27 +3158,49 @@ msgstr "Пісочниця завершила роботу, усе записа�
 msgid "The sandbox stopped: %s"
 msgstr "Пісочницю зупинено: %s"
 
-#: src/engine/backend/debugger/debugServer.cpp:1860
-msgid "The application is stopped at a breakpoint, so its window is not being drawn - nothing can be captured until it runs on. Continue it and ask again."
-msgstr "Застосунок зупинено на точці зупинки, тому його вікно не перемальовується - знімок неможливий, доки він не продовжить роботу. Продовжте виконання і запитайте знову."
-
-#: src/engine/backend/debugger/debugServer.cpp:1885
-msgid "The window could not be captured."
-msgstr "Не вдалося зробити знімок вікна."
-
 #: src/engine/backend/debugger/debugServer.cpp:2108
 msgid "The application left its stop before the report was read. Ask again."
 msgstr "Застосунок вийшов із зупинки раніше, ніж звіт було прочитано. Запитайте знову."
 
-#: src/engine/backend/debugger/debugServer.cpp:1912
-#, c-format
-msgid "The user allowed a picture of their window to be sent to the assistant (%u bytes). Reason given: %s"
-msgstr "Користувач дозволив надіслати асистентові знімок свого вікна (%u байтів). Вказана причина: %s"
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The application left its stop before its window was read. Ask again."
+msgstr "Застосунок вийшов із зупинки раніше, ніж його вікно було прочитано. Запитайте знову."
 
-#: src/engine/backend/debugger/debugServer.cpp:1915
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The window could not be captured."
+msgstr "Не вдалося зробити знімок вікна."
+
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The session has no window."
+msgstr "У сеансу немає вікна."
+
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The person did not allow it. Nothing was sent."
+msgstr "Користувач не дозволив. Нічого не надіслано."
+
+#: src/engine/backend/debugger/debugServer.cpp
 #, c-format
-msgid "The user was asked for a picture of their window and DECLINED. Nothing was captured. Reason given: %s"
-msgstr "У користувача запитали знімок його вікна, і він ВІДМОВИВ. Знімок не зроблено. Вказана причина: %s"
+msgid "What the user's window shows was sent to the assistant. Reason given: %s"
+msgstr "Те, що показує вікно користувача, надіслано асистенту. Вказана причина: %s"
+
+#: src/engine/backend/debugger/debugServer.cpp
+#, c-format
+msgid "What the user's window shows was asked for and NOT sent. Reason given: %s"
+msgstr "Те, що показує вікно користувача, запитано і НЕ надіслано. Вказана причина: %s"
+
+#: src/engine/frmserver/client/clientFrame.cpp
+#, c-format
+msgid "The assistant asks to see this window:\n\n%s\n\nEverything shown on it right now will be sent. Allow it?"
+msgstr "Асистент просить показати йому це вікно:\n\n%s\n\nБуде надіслано все, що на ньому зараз видно. Дозволити?"
+
+#: src/engine/frmserver/client/clientFrame.cpp
+msgid "The window for the assistant"
+msgstr "Вікно для асистента"
+
+#: src/engine/frmclient/app.h
+#, c-format
+msgid "--mcp-port: %ld is not a port."
+msgstr "--mcp-port: %ld - не порт."
 
 #: src/engine/backend/job/jobBackground.cpp:246
 msgid "Background job: no procedure name given"
@@ -5418,8 +5440,8 @@ msgid "List owner"
 msgstr "Список власників"
 
 #: src/engine/backend/metaCollection/partial/catalog.h:227
-msgid "The catalogs whose items own this catalog's items - contracts owned by counterparties, say. When set, every item has an Owner and is not written without one. The list and the choice are not narrowed to one owner by themselves yet - a query or a form filters by Owner. Empty: the catalog is not subordinate."
-msgstr "Довідники, елементи яких володіють елементами цього довідника, - наприклад, договори, що належать контрагентам. Якщо задано, кожен елемент має Власника, і без нього елемент не записується. Список і вибір поки самі не обмежуються одним власником - за Власником фільтрує запит або форма. Порожньо: довідник не підпорядкований."
+msgid "The catalogs whose items own this catalog's items - contracts owned by counterparties, say. When set, every item has an Owner and is not written without one. A field of this catalog's type set beside one that holds an owner is narrowed to that owner's items (its Choice parameter links); the catalog's own list is not. Empty: the catalog is not subordinate."
+msgstr "Довідники, елементи яких володіють елементами цього довідника, - наприклад, договори, що належать контрагентам. Якщо задано, кожен елемент має Власника, і без нього елемент не записується. Поле типу цього довідника, що стоїть поруч із полем, де лежить власник, обмежується його елементами (Зв'язки параметрів вибору поля); сам список довідника - ні. Порожньо: довідник не підпорядкований."
 
 #: src/engine/backend/metaCollection/partial/catalog.h:230
 msgid "Owner"
@@ -10399,6 +10421,14 @@ msgstr "Виводити фільтр"
 msgid "Show parameters"
 msgstr "Виводити параметри"
 
+#: src/engine/core/description/compositionDescription.cpp
+msgid "Show grand total"
+msgstr "Виводити загальний підсумок"
+
+#: src/engine/core/description/compositionDescription.cpp
+msgid "Show row totals"
+msgstr "Виводити підсумки за рядками"
+
 #: src/engine/backend/system/value/valueSpreadsheet.h:113
 #: src/engine/core/description/compositionDescription.cpp:1017
 #: src/engine/frmclient/backend/system/value/valueSpreadsheet.h:68
@@ -13104,10 +13134,12 @@ msgid "Area"
 msgstr "Область"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:115
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:428
 msgid "Freeze row"
 msgstr "Зафіксувати рядок"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:117
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:430
 msgid "Freeze column"
 msgstr "Зафіксувати колонку"
 
@@ -16645,6 +16677,10 @@ msgstr "Помилка при спробі очистити базу даних!
 msgid "Successfully reverted to the database's application!"
 msgstr "Застосунок бази даних успішно повернуто!"
 
+#: src/engine/frmserver/schema/studio/metaData.cpp:331
+msgid "'%s' cannot be dropped into '%s': it is an object of another kind. To make one from it, use Copy and Paste."
+msgstr "«%s» не можна перетягнути в «%s»: це об'єкт іншого виду. Щоб створити такий об'єкт на його основі, скопіюйте його та вставте."
+
 #: src/engine/frmserver/schema/studio/metaData.cpp:350
 msgid "The data tool or report could not be read from the file."
 msgstr "Не вдалося прочитати обробку або звіт із файлу."
@@ -17180,17 +17216,9 @@ msgstr "Висота підвалу"
 msgid "The footer's height in text lines, used when the footer is shown. Default 1."
 msgstr "Висота підвалу в рядках тексту; використовується, коли підвал показано. За замовчуванням 1."
 
-#: src/engine/frmserver/visualView/ctrl/tableBox.h:428
-msgid "Frezee row"
-msgstr "Зафіксувати рядок"
-
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:429
 msgid "How many leading rows stay in place while the rest scroll vertically. 0 (the default): none."
 msgstr "Скільки перших рядків залишаються на місці під час вертикального прокручування решти. 0 (за замовчуванням): жодного."
-
-#: src/engine/frmserver/visualView/ctrl/tableBox.h:430
-msgid "Frezee column"
-msgstr "Зафіксувати колонку"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:431
 msgid "How many leading columns stay in place while the rest scroll horizontally - keeps a name column visible in a wide table. 0 (the default): none."

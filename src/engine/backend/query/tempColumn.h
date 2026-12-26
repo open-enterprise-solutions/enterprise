@@ -69,9 +69,11 @@ public:
 	ibString           GetSynonym()      const override { return m_synonym.IsEmpty() ? m_name : m_synonym; }
 
 	// ⭐ WHAT IT STANDS FOR, when that is something the application declared — a register's dimension,
-	// resource or analytics slot published into a view: its QUERY face (the attribute's bridge), handed over by
-	// the publisher, and the road to the attribute from there — its picture, its availability.
+	// resource or analytics slot published into a view, a field of the row a nested query selected: its QUERY face
+	// (the attribute's bridge), handed over by the publisher, and the road to the attribute from there — its picture, its
+	// availability, the field itself.
 	ibTempColumn& StandsFor(const std::shared_ptr<const ibBackendQueryColumn>& declared) { m_standsFor = declared; return *this; }
+	std::shared_ptr<const ibBackendQueryColumn> GetDeclaredColumn() const override { return m_standsFor; }
 
 	// …AND WHAT IT IS IN A BALANCE (ibBalanceRole), handed over at the same moment by the view that
 	// publishes it. An ordinary temp table's column is an ordinary value.

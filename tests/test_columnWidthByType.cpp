@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
+#include "backend/backend_localization.h"   // ibTranslateString — a format as an application keeps it
 #include "backend/backend_type.h"
 #include "backend/metaCollection/metaObject.h"   // g_metaCatalogCLSID — a reference's metaclass
 #include "core/formatString.h"
@@ -34,10 +35,11 @@ constexpr ibClassId g_goodsRefCLSID = reference_to_clsid(ibAppMetaId(0, 42), cls
 
 } // namespace
 
-// A string is as wide as its length, kept between 3 and 40; one of no length is 30.
+// A string is as wide as its length and one more, its letters wider than the digit a character is counted by: `ДТ-00000217`
+// of eleven lost its end. Kept between 3 and 40; one of no length is 30.
 TEST(ColumnWidthByType, AStringIsItsLength)
 {
-	EXPECT_EQ(WidthOf(StringOf(5)), 5u);
+	EXPECT_EQ(WidthOf(StringOf(5)), 6u);
 	EXPECT_EQ(WidthOf(StringOf(1)), 3u);
 	EXPECT_EQ(WidthOf(StringOf(100)), 40u);
 	EXPECT_EQ(WidthOf(StringOf(0)), 30u);
@@ -108,4 +110,21 @@ TEST(ColumnWidthByType, CompositeTakesItsWidest)
 TEST(ColumnWidthByType, NoTypeGivesZero)
 {
 	EXPECT_EQ(WidthOf(ibTypeDescription()), 0u);
+}
+
+// ⭐ A FORMAT IN QUOTES IS A FORMAT, not a translation into a language called DF (`DF='MMMM yyyy'` is written as
+// `uk = 'MMMM yyyy'` is): read in the language in force it lost its code, and the date was shown as its type shows it.
+TEST(FormatText, AQuotedFormatKeepsItsCode)
+{
+	const auto shown = [](const ibString& written) {
+		ibString scratch;
+		ibFormatString format;
+		const bool read = ibFormatString::Parse(
+			ibBackendTypeApplicationFactory::GetFormatText(ibTranslateString(written), scratch), format);
+		return read ? format.Apply(ibVariant(ibDateTime(2026, 10, 1))) : ibString();
+	};
+	EXPECT_EQ(shown(ibT("DF=yyyy.MM")), ibString(ibT("2026.10")));
+	EXPECT_EQ(shown(ibT("DF='yyyy.MM'")), ibString(ibT("2026.10")));
+	EXPECT_EQ(shown(ibT("NFD=2; DF='yyyy.MM'")), ibString(ibT("2026.10"))) << "beside another code";
+	EXPECT_EQ(shown(ibT("en = 'DF=yyyy.MM'; uk = 'DF=yyyy.MM'")), ibString(ibT("2026.10"))) << "one written in several languages";
 }

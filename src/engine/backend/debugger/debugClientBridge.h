@@ -72,9 +72,9 @@ public:
 	// whoever asked for the evaluation reads them.
 	virtual void OnEvalMessage(const ibString& message, MessageType type) {}
 
-	// A picture of the running application's window, sent because its user allowed it. Empty bytes
-	// mean they declined — the one outcome a listener must not mistake for a broken transfer.
-	virtual void OnScreenshot(const ibMemoryBuffer& png, const ibString& focus) {}
+	// What the running application's person sees — the frame their client was sent (ibProtocol::ibFrame),
+	// serialised — sent because they allowed it; or `captured` false and why in `refusal`.
+	virtual void OnFrameCaptured(bool captured, const ibString& refusal, const ibMemoryBuffer& state) {}
 
 	// The state of a filling run over there: one shape for start, status and cancel alike, since all
 	// three ask about the same run. `which` is the CommandId being answered, so a waiter can tell an

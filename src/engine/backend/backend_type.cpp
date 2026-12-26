@@ -414,6 +414,18 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 
 #include "core/formatString.h"   // ibFormatString — what the type description gives
 
+// 🛑 A FORMAT IS WRITTEN AS A TRANSLATED TEXT IS — `DF='MMMM yyyy'` beside `uk = 'MMMM yyyy'` — and was taken for one: its
+// code for a language, what stood in the quotes for the text, and a month's heading was printed as the type prints a date
+// (2026-12-25). A format says `CODE=value` and no value holds a `=` (ibFormatString::IsWritable), so a text with none is
+// no format: the codes were read as languages, and the whole record is what was written.
+const ibString& ibBackendTypeApplicationFactory::GetFormatText(const ibTranslateString& format, ibString& scratch)
+{
+	const ibString& text = format.GetString(scratch);
+	if (text.IsEmpty() || text.find(ibT('=')) != ibString::npos)
+		return text;
+	return scratch = format.GetRawText();
+}
+
 const ibFormatString& ibBackendTypeApplicationFactory::GetFormatFromColumn(const ibTranslateString& format, const ibTypeDescription& type)
 {
 	// Compared by what they say, not by whose they are: an attribute edited in the studio keeps its
@@ -432,7 +444,7 @@ const ibFormatString& ibBackendTypeApplicationFactory::GetFormatFromColumn(const
 	// The text in the language in force, through a scratch: compared with the one kept without allocating
 	// (comparing the translations themselves copied every language of both, every cell).
 	thread_local ibString s_text;
-	const ibString& text = format.GetString(s_text);
+	const ibString& text = GetFormatText(format, s_text);
 	if (s_kept.m_text == text && s_kept.m_type == type)
 		return s_kept.m_formatString;
 
@@ -455,8 +467,9 @@ unsigned int ibBackendTypeApplicationFactory::GetWidthFromColumn(const ibFormatS
 	for (const ibClassId& clsid : type.GetClsidList()) {
 		unsigned int width = unboundedText;   // …the default, unless a simple type below measures itself
 		if (clsid == g_valueStringCLSID) {
+			// …and one more: a character is counted by a digit, and a letter is wider - a number with a prefix lost its end.
 			const unsigned int length = type.GetLength();
-			width = length == 0 ? unboundedText : std::clamp(length, stringLeast, stringMost);
+			width = length == 0 ? unboundedText : std::clamp(length + 1, stringLeast, stringMost);
 		}
 		else if (clsid == g_valueNumberCLSID) {
 			// Its widest figure, all nines, the sign unless it holds none — printed, so the format's separators count.

@@ -21,6 +21,7 @@
 #include "backend/compiler/enumUnit.h"          // its alignment, an enumeration member…
 #include "core/description/spreadsheetDescription.h"   // …in the sheet's own word, ibSpreadsheetAlignmentHorz
 #include "backend/backend_localization.h"       // its Text and Format, in every language
+#include "backend/backend_type.h"               // ibBackendTypeApplicationFactory::GetFormatText — …its Format as written
 #include "core/formatString.h"               // what its Format writes a value as
 #include "core/style/style.h"                // NegativeColour — the platform style's NegativeNumber
 
@@ -196,6 +197,25 @@ bool ibCompositionSayRules(const std::vector<ibCompositionRule>& rules, const ib
 	return any;
 }
 
+// (Out of line, as TextOf below: the contract names ibFormatString and does not include it.)
+ibFormatString ibCompositionOutputInfo::FormatOf(size_t column) const
+{
+	ibFormatString format;
+	ibString scratch;
+	const ibString& said = ibBackendTypeApplicationFactory::GetFormatText(ibTranslateString(
+		ibStoredValue(AppearanceOf(column).ValueInForce(ibAppearanceParameter::Format), m_metaData).GetString()), scratch);
+	if (said.IsEmpty() || !ibFormatString::Parse(said, format)) {
+		format = ibFormatString();
+		if (column < m_schema.size())
+			ibFormatString::FromTypeDesc(m_schema[column].GetTypeDesc(), format);
+	}
+	if (!format.m_number.m_zero)
+		format.m_number.m_zero = ibString();
+	if (!format.m_date.m_empty)
+		format.m_date.m_empty = ibString();
+	return format;
+}
+
 // (Out of line, beside the Format it applies: the contract names ibFormatString and does not include it.)
 bool ibCompositionAttr::TextOf(const ibValue& value, ibString& text) const
 {
@@ -285,8 +305,9 @@ ibCompositionAttr AttrOfAppearance(const ibAppearanceDescription& appearance, co
 	if (!text.IsEmpty())
 		attr.m_text = ibTranslateString(text.GetString()).GetString();
 	else {
-		const ibString written = ibTranslateString(
-			ibStoredValue(appearance.ValueInForce(ibAppearanceParameter::Format), metaData).GetString()).GetString();
+		ibString scratch;
+		const ibString& written = ibBackendTypeApplicationFactory::GetFormatText(ibTranslateString(
+			ibStoredValue(appearance.ValueInForce(ibAppearanceParameter::Format), metaData).GetString()), scratch);
 		std::shared_ptr<ibFormatString> format = std::make_shared<ibFormatString>();
 		if (!written.IsEmpty() && ibFormatString::Parse(written, *format))
 			attr.m_format = std::move(format);

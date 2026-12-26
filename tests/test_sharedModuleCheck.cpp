@@ -19,7 +19,9 @@
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "frmserver/mcp/mcpTool.h"
+#include "backend/metaCollection/metaIntrospect.h"   // ibFindMetaObjectById
 #include "backend/metaCollection/metaModuleObject.h"
+#include "backend/metaCollection/partial/catalog.h"
 #include "backend/metadataApplication.h"
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/session/session.h"
@@ -235,9 +237,10 @@ TEST_F(SharedModuleCheck, AGlobalModuleIsReadWithTheTextThatBindsIt)
 	EXPECT_TRUE(removed.m_diagnostics.front().m_message.Contains(wxT("GlobalDouble")));
 }
 
-// A method the manager does not have is the check's to say, not the run's (#646): `Catalogs.Products.CreateElement()`
-// compiled, and failed only when it ran, with "Aggregate object field not found".
-TEST_F(SharedModuleCheck, AMethodTheManagerDoesNotHaveIsReported)
+// A member the receiver has not got is the check's to say, not the run's (#646): `Catalogs.Products.CreateElement()`
+// compiled, and failed only when it ran, with "Aggregate object field not found"; `Goods.CurrentRow` — a table's word said
+// of an object's section — as the form opened. A method called, a property read, a property written.
+TEST_F(SharedModuleCheck, AMemberTheReceiverHasNotGotIsReported)
 {
 	CodeStyleRestore style;
 	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
@@ -270,6 +273,9 @@ TEST_F(SharedModuleCheck, AMethodTheManagerDoesNotHaveIsReported)
 	ASSERT_NE(products, nullptr);
 	ASSERT_NE(user, nullptr);
 	products->SetName(wxT("Products"));
+	ibValueMetaObject* const parts = cfg->CreateMetaObject(g_metaTableCLSID, products, false);
+	ASSERT_NE(parts, nullptr);
+	parts->SetName(wxT("Parts"));
 	user->SetModuleText(wxT("Procedure Make() {\n\tvar item = Catalogs.Products.CreateItem();\n}\n"));
 
 	ASSERT_TRUE(cfg->RunDatabase());
@@ -285,4 +291,30 @@ TEST_F(SharedModuleCheck, AMethodTheManagerDoesNotHaveIsReported)
 	EXPECT_EQ(wrong.m_diagnostics.front().m_line, 2u);
 	EXPECT_TRUE(wrong.m_diagnostics.front().m_message.Contains(wxT("CreateElement")))
 		<< wrong.m_diagnostics.front().m_message.ToStdString();
+
+	// …and of the object's own module: its attribute, its section, a method of the section — there; the rest is not, each
+	// said once, on its line.
+	const auto* const catalog = products->ConvertToType<ibValueMetaObjectCatalog>();
+	ASSERT_NE(catalog, nullptr);
+	ibValueMetaObject* const found = ibFindMetaObjectById(cfg, catalog->GetObjectModule()->GetAppMetaId());
+	ASSERT_NE(found, nullptr);
+	auto* const module = found->ConvertToType<ibValueMetaObjectModuleBase>();
+	ASSERT_NE(module, nullptr);
+
+	module->SetModuleText(wxT("Procedure Fine() {\n\tThisObject.Description = \"a\";\n\tvar code = ThisObject.Code;\n"
+		"\tvar count = ThisObject.Parts.Count();\n}\n"));
+	const ibScriptCheckAnswer fine = ibCheckModule(module);
+	EXPECT_EQ(fine.m_outcome, ibScriptCheckOutcome::Checked);
+	EXPECT_TRUE(fine.m_diagnostics.empty())
+		<< (fine.m_diagnostics.empty() ? std::string() : fine.m_diagnostics.front().m_message.ToStdString());
+
+	module->SetModuleText(wxT("Procedure Wrong() {\n\tvar row = ThisObject.Parts.CurrentRow;\n\tvar count = ThisObject.Parts.Count;\n"
+		"\tThisObject.Parts.Caption = \"a\";\n\tThisObject.Descripton = \"a\";\n}\n"));
+	const ibScriptCheckAnswer missing = ibCheckModule(module);
+	ASSERT_EQ(missing.m_diagnostics.size(), 4u);
+	const wxChar* const said[] = { wxT("CurrentRow"), wxT("is a method of"), wxT("Caption"), wxT("Descripton") };
+	for (size_t i = 0; i < 4; ++i) {
+		EXPECT_EQ(missing.m_diagnostics[i].m_line, static_cast<unsigned int>(i + 2));
+		EXPECT_TRUE(missing.m_diagnostics[i].m_message.Contains(said[i])) << missing.m_diagnostics[i].m_message.ToStdString();
+	}
 }

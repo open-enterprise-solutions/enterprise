@@ -372,12 +372,6 @@ public:
 	// anything — the membership already says how it is to be compared.
 	const std::vector<ibUserInfo::ibUserRole>& GetUserRoleArray() const;
 
-#pragma region language
-
-	ibString GetUserLanguageCode() const;
-
-#pragma endregion
-
 	// Process-level force-exit machinery (m_forceExit, ForceExit,
 	// IsForceExit, SetProcessExitHook) was removed — force-exit is now
 	// per-session. ibSession::Close(true) sets the session's flag and

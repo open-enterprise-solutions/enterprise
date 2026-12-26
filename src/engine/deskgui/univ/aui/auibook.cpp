@@ -2163,7 +2163,12 @@ protected:
                    int WXUNUSED(sizeFlags = wxSIZE_AUTO)) override
     {
         m_rect = wxRect(x, y, width, height);
-        DoSizing();
+
+        // SEAM vs wx: given its size, it places its pages in it, frozen or not - as any window lays out what is in it. Left
+        // to the thaw (DoSizing), the pages of a form built frozen stood at the corner they were made in while the form
+        // was laid out, and what was measured on them - the fields' titles, lined up through the pages - stood a frame's
+        // width off, till the next change of the form lined them up anew (2026-12-26)
+        PlacePages();
     }
 
     void DoGetClientSize(int* x, int* y) const override
@@ -2180,6 +2185,12 @@ public:
         if (m_tabs->IsFrozen() || m_tabs->GetParent()->IsFrozen())
             return;
 
+        PlacePages();
+    }
+
+    // The row of tabs and the pages, each in its part of the frame's rectangle.
+    void PlacePages()
+    {
         m_tabs->DoApplyRect(m_rect, m_tabCtrlHeight);
         m_tab_rect = m_tabs->GetRect();
 

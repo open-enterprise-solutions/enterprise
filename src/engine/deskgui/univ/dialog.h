@@ -51,6 +51,9 @@ public:
                 long style = wxDEFAULT_DIALOG_STYLE,
                 const wxString& name = wxASCII_STR(wxDialogNameStr));
 
+    // wxDialog's - and the window it stands over may go meanwhile: it stands on over the next one (OnParentDestroyed)
+    virtual int ShowModal() override;
+
     // wxDialogBase's, of the library's static texts: the message wrapped at widthMax, a text per line - the wrapper's
     // texts when one is given (textSizerWrapper.h)
     wxSizer *CreateTextSizer(const wxString& message, int widthMax = -1);
@@ -72,6 +75,7 @@ protected:
 private:
     void OnCharHook(wxKeyEvent& event);
     void OnCloseWindow(wxCloseEvent& event);
+    void OnParentDestroyed(wxWindowDestroyEvent& event);
 
     wxDECLARE_DYNAMIC_CLASS(ibDialog);
     wxDECLARE_EVENT_TABLE();

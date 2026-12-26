@@ -47,8 +47,10 @@ public:
 	// A column of its own, apart from the others: its number.
 	size_t AddColumn();
 
-	// The titles of each column ending at one x in `root`, the form laid out again before each (`layOut`).
+	// The titles of each column ending at one x in `root`, the form laid out (`layOut`) before they are measured and after.
 	void Align(wxWindow* root, const std::function<void()>& layOut);
+	// Each title given the width its column needs as the form is laid out in `root` now. False: every one had it already.
+	bool Align(const wxWindow* root);
 
 private:
 

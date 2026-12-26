@@ -1210,8 +1210,10 @@ void ibValueSystemFunction::SetSingleUserMode(bool on) {
 	s->SetSingleUser(on);
 }
 
+// The language in force — the user's own, else the application's: the one every caption is read in. Asked of the user's
+// record it was empty for a user with none of their own, and in a base with no users at all.
 ibString ibValueSystemFunction::GeneralLanguage() {
-	return appData->GetUserLanguageCode();
+	return ibBackendLocalization::GetUserLanguage();
 }
 
 #include "backend/metaData.h"

@@ -703,7 +703,8 @@ void ibMetaTreeBase::PasteItem()
 }
 
 // THE SERVER'S COPY AND THE SERVER'S PASTE OVER ONE FILE — uploaded empty, written by the Copy, read by the Paste where
-// `target` says (the class and the object New would make there); the row it made selected, as the Paste leaves it.
+// `target` says (the class and the object New would make there); the row it made selected, as the Paste leaves it. The
+// Paste is told whose copy it is (Id): dropped where another kind lives, it is refused.
 void ibMetaTreeBase::DuplicateItem(const wxTreeItemId& item, const wxTreeItemId& target)
 {
 	if (m_readOnly)
@@ -727,6 +728,7 @@ void ibMetaTreeBase::DuplicateItem(const wxTreeItemId& item, const wxTreeItemId&
 		copy.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);
 		if (Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Copy, copy)) {
 			ibProtocolNode paste;
+			paste.SetValue(ibProtocol::ibSchema::ibMetaData::Id, id);
 			paste.SetValue(ibProtocol::ibSchema::ibMetaData::Type, type);
 			paste.SetValue(ibProtocol::ibSchema::ibMetaData::Parent, parent);
 			paste.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);

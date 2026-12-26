@@ -890,6 +890,166 @@ const ibBackendSourceHolder* PathHead(const ibValueForm* form, const ibString& p
 	return named ? head : form->GetMainAttribute();
 }
 
+// ⭐⭐ THE STEPS THE VERBS ARE MADE OF — each on the form its caller opened and will store: form_add, form_set, form_bind
+// and form_move take one, form_layout as many as its tree says.
+
+// A CONTROL MADE in `parent`.
+ibValueFrame* AddControl(ibValueForm* form, ibValueFrame* parent, const ibString& className, ibString& refusal)
+{
+	ibValueFrame* const created = form->CreateControl(className, parent);
+	if (created == nullptr) {
+		// The factory said no. It knows the nesting rules; repeating them here
+		// would be a second copy that could disagree with the first.
+		refusal = ibString::Format(
+			ibMcpText("A %s cannot go there. type_list with kind=control names the classes; "
+			  "form_get shows what each control already holds."), className);
+	}
+	return created;
+}
+
+// …TAKEN TO ITS PLACE: among the controls of its own group, or into another — asked of that group as a paste asks it
+// (FilterChild), and never into the control itself or into one of its own. `moved` — it stood elsewhere.
+bool MoveControl(ibValueFrame* control, ibValueFrame* into, std::int32_t position, bool& moved, ibString& refusal)
+{
+	ibValueFrame* const group = control->GetParent();
+	if (into != group) {
+		for (const ibValueFrame* up = into; up != nullptr; up = up->GetParent())
+			if (up == control) {
+				refusal = ibString::Format(ibMcpText("'%s' cannot go inside itself."), control->GetControlName());
+				return false;
+			}
+		if (!into->FilterChild(control->GetClassType())) {
+			refusal = ibString::Format(ibMcpText("A %s cannot go into '%s'. form_accepts says what goes where."),
+				control->GetClassName(), into->GetControlName());
+			return false;
+		}
+	}
+
+	// Among its own: a place it has. In another group: one more — its count puts it last.
+	const std::int32_t places = into != nullptr ? (std::int32_t)into->GetChildCount() + (into != group ? 1 : 0) : 0;
+	if (group == nullptr || position < 0 || position >= places) {
+		refusal = ibString::Format(
+			ibMcpText("Position %i is past the controls of this group. Nothing was moved."), (int)position);
+		return false;
+	}
+
+	moved = into != group || group->GetChildPosition(control) != (unsigned int)position;
+	if (into != group) {
+		// Taken off its group and put in the other as ibValueForm::PasteObject puts a copy — the SAME control, held
+		// across the step: a child is owned by its parent's list.
+		const ibValuePtr<ibValueFrame> keep(control);
+		group->RemoveChild(control);
+		control->SetParent(nullptr);
+		into->AddChild(control);
+		control->SetParent(into);
+	}
+	into->ChangeChildPosition(control, (unsigned int)position);
+	return true;
+}
+
+// A PROPERTY OF A PART SET, OR AN EVENT — by its name and the `value` beside it. `called` — the part, as a refusal names it.
+bool SetPart(ibPropertyObject* part, const ibString& called, const ibString& name, const ibDataNode& params,
+	ibDataNode& result, ibString& refusal)
+{
+	// ONE RULE FOR BOTH TREES — see ibMcpSetProperty. An attribute's Type in words among them: the property takes a type
+	// by its name itself (ibPropertyType::ReadNodeValue).
+	if (ibProperty* const property = part->GetProperty(name))
+		return ibMcpSetProperty(property, params, result, refusal, called);
+
+	// ⭐ AN EVENT IS ADDRESSED THE SAME WAY A PROPERTY IS, so it is answered by the same verb rather than by a second one.
+	// ibEvent and ibProperty are SIBLINGS — both ibBackendProperty — and form_control already lists them together; a caller
+	// reading that list and then being told the name does not exist would be reading one tool's answer into another tool's
+	// blind spot.
+	//
+	// ⚠ AND WITHOUT IT THERE IS NO MOUSE. A button could be put on a form and never given anything to do: writing a print
+	// module and laying a template produced something only a script could reach. The handler is the last link between what
+	// is built and what a person can press.
+	//
+	// The value is a plain string — the NAME of a procedure in the form's module — so this does not go through
+	// ibMcpSetProperty: there is no enum, no list and no language dimension to a handler name.
+	if (ibEvent* const event = part->GetEvent(name)) {
+		const ibString handler = ArgValue().Text(params);
+		event->SetValue(handler);
+
+		result.SetValue(ibT("event"), name);
+		result.SetValue(ibT("handler"), handler);
+
+		// WHAT THE HANDLER RECEIVES, said here because it cannot be guessed from the event's name and decides what the
+		// procedure can be written to do.
+		std::vector<ibDataValue> args;
+		for (const ibString& arg : event->GetArgs())
+			args.push_back(ibDataValue::String(arg));
+		result.AddField(ibT("arguments"), ibDataValue::Array(args));
+		return true;
+	}
+
+	refusal = ibString::Format(ibMcpText("'%s' has no property or event called '%s'. form_control lists both."), called, name);
+	return false;
+}
+
+// …of a control: its NAME is what a module calls it by, and on this tree it is not an ordinary property write.
+bool SetControl(ibValueFrame* control, const ibString& name, const ibDataNode& params, ibDataNode& result, ibString& refusal)
+{
+	if (!name.IsSameAs(ibT("Name"), false))
+		return SetPart(control, control->GetControlName(), name, params, result, refusal);
+
+	control->SetControlName(ArgValue().Text(params));
+	result.SetValue(ibT("property"), name);
+	result.SetValue(ibT("value"), control->GetControlName());
+	return true;
+}
+
+// A CONTROL BOUND by a path — `name` the property that holds the binding, and which of the two kinds it is, handed back.
+//
+// ⭐⭐ A COMMAND IS BOUND BY A PATH TOO, and by the same kind of path — hops that walk, each step naming the next. What
+// differs is only where the candidates live: a source's are the fields of what the form holds, a command's are the form's
+// own commands and the ones its object declares. So it is the same step: asking a caller to remember a second one for the
+// same idea is how two mechanisms drift into three.
+bool BindControl(ibValueForm* form, ibValueFrame* control, const ibString& name, const ibString& path,
+	ibPropertyCommandSource*& command, ibPropertySource*& source, ibString& refusal)
+{
+	ibProperty* const property = control->GetProperty(name);
+	command = dynamic_cast<ibPropertyCommandSource*>(property);
+	source = dynamic_cast<ibPropertySource*>(property);
+
+	if (command != nullptr) {
+		ibCommandDescription offered;
+		ibString leaf;
+		if (!OfferedCommandNamed(form, command->GetReceiver(), control->GetControlName(), path, offered, leaf, refusal))
+			return false;
+		command->SetValue(offered, leaf);
+		return true;
+	}
+
+	if (source == nullptr) {
+		refusal = ibString::Format(
+			ibMcpText("'%s' has no binding called '%s'. form_control lists its properties."),
+			control->GetControlName(), name);
+		return false;
+	}
+
+	// ⭐⭐ WRITTEN AS A SCRIPT WRITES IT (ibPropertyGate::SetDataValue, as ibValueFrame::SetPropVal does): the control asked,
+	// set, told — and the path read by the binding's own door, ibPropertySource::SetDataValue, which reads
+	// the path with the control's WalkSource: its head is one of the attributes THIS control can show (the main one
+	// unless the path opens with another's name — a table to a list, a grid box to a composition, by the name alone),
+	// then every segment through the source's own explorers, across references, as deep as the path goes. A segment
+	// that does not resolve raises with what that level offers — said back as the refusal, because the caller's next
+	// move is to pick one. An empty path unbinds, as it does for a script.
+	//
+	// 🛑 IT WAS WALKED HERE, a road of its own beside the engine's, and a script had none at all: its Source write
+	// was dropped (ibPropertySource::SetDataValue answered false and did nothing).
+	try {
+		return ibPropertyGate::SetDataValue(nullptr, property, ibValue(path), &refusal);
+	}
+	catch (const ibBackendInterruptException&) {
+		throw;
+	}
+	catch (const ibCoreException& thrown) {
+		refusal = thrown.GetErrorDescription();
+		return false;
+	}
+}
+
 } // namespace
 
 //---------------------------------------------------------------------------
@@ -1276,15 +1436,9 @@ public:
 			return true;
 		}
 
-		ibValueFrame* created = form->CreateControl(className, parent);
-		if (created == nullptr) {
-			// The factory said no. It knows the nesting rules; repeating them here
-			// would be a second copy that could disagree with the first.
-			refusal = ibString::Format(
-				ibMcpText("A %s cannot go there. type_list with kind=control names the classes; "
-				  "form_get shows what each control already holds."), className);
+		ibValueFrame* const created = AddControl(form, parent, className, refusal);
+		if (created == nullptr)
 			return false;
-		}
 
 		// ⚠ THE NAME ONLY — NO TITLE. An empty Title is what a bound control shows its binding's caption by (a field's
 		// synonym, a command's caption), and the studio writes none; a title made here from the name hid them —
@@ -1539,14 +1693,11 @@ public:
 
 		const ibString name = ArgProperty().Text(params);
 
-		// A control's NAME is what a module calls it by, and on this tree it is not
-		// an ordinary property write.
-		if (name.IsSameAs(ibT("Name"), false) && control != nullptr) {
-			control->SetControlName(ArgValue().Text(params));
-			result.SetValue(ibT("property"), name);
-			result.SetValue(ibT("value"), control->GetControlName());
+		if (control != nullptr) {
+			if (!SetControl(control, name, params, result, refusal))
+				return false;
 		}
-		// …and an attribute's is a module VARIABLE, bound again under the new one - the form's rename, as the
+		// An attribute's NAME is a module VARIABLE, bound again under the new one - the form's rename, as the
 		// studio's tree renames it. A command's is a property its own guard keeps unique.
 		else if (name.IsSameAs(ibT("Name"), false) && attribute != nullptr) {
 			if (!form->RenameAttribute(attribute, ArgValue().Text(params))) {
@@ -1562,56 +1713,12 @@ public:
 			if (!SetColumns(attribute, params, result, refusal))
 				return false;
 		}
-		else if (ibProperty* property = part->GetProperty(name)) {
-
-			// ONE RULE FOR BOTH TREES — see ibMcpSetProperty. An attribute's Type in words among them: the property
-			// takes a type by its name itself (ibPropertyType::ReadNodeValue). The part is named as it was asked for.
-			const ibString named = control != nullptr ? control->GetControlName()
-				: attribute != nullptr ? attribute->GetName() : layer != nullptr ? layer->GetName() : ibString();
-			if (!ibMcpSetProperty(property, params, result, refusal, named))
-				return false;
-		}
-		// ⭐ AN EVENT IS ADDRESSED THE SAME WAY A PROPERTY IS, so it is answered by
-		// the same verb rather than by a second one. ibEvent and ibProperty are
-		// SIBLINGS — both ibBackendProperty — and form_control already lists them
-		// together; a caller reading that list and then being told the name does
-		// not exist would be reading one tool's answer into another tool's blind
-		// spot.
-		//
-		// ⚠ AND WITHOUT IT THERE IS NO MOUSE. A button could be put on a form and
-		// never given anything to do: writing a print module and laying a template
-		// produced something only a script could reach. The handler is the last
-		// link between what is built and what a person can press.
-		//
-		// The value is a plain string — the NAME of a procedure in the form's
-		// module — so this does not go through ibMcpSetProperty: there is no enum,
-		// no list and no language dimension to a handler name.
-		else if (ibEvent* event = part->GetEvent(name)) {
-
-			const ibString handler = ArgValue().Text(params);
-
-			event->SetValue(handler);
-
-			result.SetValue(ibT("event"), name);
-			result.SetValue(ibT("handler"), handler);
-
-			// WHAT THE HANDLER RECEIVES, said here because it cannot be guessed
-			// from the event's name and decides what the procedure can be written
-			// to do.
-			std::vector<ibDataValue> args;
-			for (const ibString& arg : event->GetArgs())
-				args.push_back(ibDataValue::String(arg));
-
-			result.AddField(ibT("arguments"), ibDataValue::Array(args));
-		}
 		else {
-			refusal = ibString::Format(
-				ibMcpText("'%s' has no property or event called '%s'. form_control lists both."),
-				control != nullptr ? control->GetControlName()
-					: attribute != nullptr ? attribute->GetName()
-					: command != nullptr ? command->GetName()
-					: !layer->GetName().IsEmpty() ? layer->GetName() : layer->GetString(), name);
-			return false;
+			const ibString called = attribute != nullptr ? attribute->GetName()
+				: command != nullptr ? command->GetName()
+				: !layer->GetName().IsEmpty() ? layer->GetName() : layer->GetString();
+			if (!SetPart(part, called, name, params, result, refusal))
+				return false;
 		}
 
 		if (!StoreForm(creator, form, result, refusal, ibMcpText("The property was set")))
@@ -1810,11 +1917,7 @@ public:
 			return false;
 		}
 
-		ibValueFrame* const group = control->GetParent();
-
-		// INTO ANOTHER GROUP — asked of that group as a paste asks it (FilterChild), and never into the control itself
-		// or into one of its own.
-		ibValueFrame* into = group;
+		ibValueFrame* into = control->GetParent();
 		if (ArgParentToMove().Given(params)) {
 			const ibFormId intoId = ArgParentToMove().Whole(params);
 			into = !intoId.IsOk() || intoId == form->GetControlId()
@@ -1824,42 +1927,11 @@ public:
 					ibMcpText("This form has no control with id %lld. form_get lists them."), static_cast<long long>(intoId.GetValue()));
 				return false;
 			}
-			for (const ibValueFrame* up = into; up != nullptr; up = up->GetParent())
-				if (up == control) {
-					refusal = ibString::Format(ibMcpText("'%s' cannot go inside itself."), control->GetControlName());
-					return false;
-				}
-			if (!into->FilterChild(control->GetClassType())) {
-				refusal = ibString::Format(ibMcpText("A %s cannot go into '%s'. form_accepts says what goes where."),
-					control->GetClassName(), into->GetControlName());
-				return false;
-			}
 		}
 
-		// Among its own: a place it has. In another group: one more — its count puts it last.
-		const std::int32_t position = (std::int32_t)ArgPosition().Whole(params);
-		const std::int32_t places = into != nullptr ? (std::int32_t)into->GetChildCount() + (into != group ? 1 : 0) : 0;
-		if (group == nullptr || position < 0 || position >= places) {
-			refusal = ibString::Format(
-				ibMcpText("Position %i is past the controls of this group. Nothing was moved."), (int)position);
+		bool moved = false;
+		if (!MoveControl(control, into, (std::int32_t)ArgPosition().Whole(params), moved, refusal))
 			return false;
-		}
-
-		bool moved = into != group;
-		if (moved) {
-			// Taken off its group and put in the other as ibValueForm::PasteObject puts a copy — the SAME control, held
-			// across the step: a child is owned by its parent's list.
-			const ibValuePtr<ibValueFrame> keep(control);
-			group->RemoveChild(control);
-			control->SetParent(nullptr);
-			into->AddChild(control);
-			control->SetParent(into);
-			into->ChangeChildPosition(control, (unsigned int)position);
-		}
-		else {
-			moved = group->GetChildPosition(control) != (unsigned int)position;
-			group->ChangeChildPosition(control, (unsigned int)position);
-		}
 
 		if (moved) {
 			if (!StoreForm(creator, form, result, refusal, ibMcpText("The control was moved")))
@@ -1948,6 +2020,225 @@ private:
 };
 
 MCP_TOOL_REGISTER_STUDIO(ibMcpToolFormMove);
+
+//---------------------------------------------------------------------------
+// form_layout — a part of a form drawn in one call, from a tree of what stands in what
+//---------------------------------------------------------------------------
+//
+// ⭐ A FORM IS THOUGHT OF AS A TREE — a header of two columns, pages under it, a table on each — and was drawn a step at
+// a time: a control, its name, its binding, each property, each a call that opened the form, stored it and closed it
+// again. Eighteen forms took fifty seconds and four hundred calls (2026-12-25), and one refused in the middle left the
+// form half drawn. Here the tree is said whole, taken with the same steps (AddControl, MoveControl, BindControl,
+// SetControl), and stored once — or, refused anywhere, taken back (ibUndo).
+//
+class ibMcpToolFormLayout : public ibMcpTool {
+
+	static const ibArg& ArgItems()
+	{
+		static const ibArg s_a(ibT("items"), ibArg::Kind::Many,
+			ibMcpText("What stands in the group, in order, each an object: `class` - a control to make (Layout, Field, Table, "
+				"TableColumn, Pages, Page, Button, Static...) - or `control`, the id of one already on the form to take "
+				"here, itself, with its binding and all in it; `name`; `path` - what a control made here is bound to, as form_bind "
+				"takes one: a field's, a table's, a column's Source, a button's Command; `items` - what stands in it, the same again; and any "
+				"property or event of it by its own name, the value as form_set takes it."),
+			/*required*/ true);
+		return s_a;
+	}
+
+public:
+
+	ibString GetName() const override { return ibT("form_layout"); }
+
+	ibString GetActivity(const ibDataNode& params) const override
+	{
+		return ibString::Format(ibMcpText("laying out the form '%s'"), ibMcpNameOf(params, ArgForm().Name()));
+	}
+
+	ibString GetDescription() const override
+	{
+		return ibMcpText("Draw a form, or a group of it, in ONE call - a tree of what stands in what, instead of a form_add, "
+			"form_bind and form_set for every control. `items` go into `parent` (omitted: the form) after what it holds "
+			"already, in the order written:\n"
+			"{\"form\": 1840, \"items\": [{\"class\": \"Layout\", \"name\": \"Header\", \"Grouping\": \"Horizontal\", "
+			"\"items\": [{\"class\": \"Field\", \"name\": \"Number\", \"path\": \"Object.Number\"}, {\"control\": 27}]}, "
+			"{\"class\": \"Button\", \"name\": \"Fill\", \"path\": \"FillByStock\"}]}\n"
+			"Each item is taken in this order: made (or taken from where it stands), bound, its properties and events set, "
+			"what is in it placed. A control the platform generated is best TAKEN by its id - it comes with its binding and, a "
+			"table, with its columns; form_get lists them. Names, properties and their words are form_accepts' and "
+			"form_control's. All or nothing: refused anywhere, the refusal names the item by its place in the tree and the "
+			"form is as it was. The attributes and form commands a path names are there first (form_add). form_remove takes "
+			"off what is not wanted. The answer is the tree again with every control's id.");
+	}
+
+	const std::vector<ibMcpArgument>& Arguments() const override
+	{
+		static const std::vector<ibMcpArgument> s_arguments = { ArgForm(), ArgParent(), ArgItems(), ibMcpMetaDataArgument() };
+		return s_arguments;
+	}
+
+	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
+	{
+		ibValueMetaObjectFormBase* creator = nullptr;
+		const ibValuePtr<ibValueForm> form = OpenForm(params, refusal, nullptr, &creator);
+		if (form == nullptr)
+			return false;
+
+		ibValueFrame* parent = form;
+		const ibFormId into = ArgParent().Whole(params);
+		if (into.IsOk()) {
+			parent = form->FindControlById(into);
+			if (parent == nullptr) {
+				refusal = ibString::Format(
+					ibMcpText("This form has no control with id %lld. form_get lists them."), static_cast<long long>(into.GetValue()));
+				return false;
+			}
+		}
+
+		ibUndo undo;
+		if (!PlaceItems(form, parent, params, result, undo, refusal)) {
+			refusal += ibMcpText(" Nothing was placed.");
+			return false;
+		}
+
+		if (!StoreForm(creator, form, result, refusal, ibMcpText("The items were placed")))
+			return false;
+		undo.Clear();
+
+		creator->GetMetaData()->Modify(true);
+		return true;
+	}
+
+private:
+
+	// ⭐ WHAT WAS DONE, TAKEN BACK from the last step to the first, unless it was stored. In a studio the form a verb is given
+	// is the one its editor shows (ibMetaData::GetCompileCache), so a tree refused half way down would stay half drawn in
+	// front of the person — and be stored by their next step. Gone on every way out, a property that threw included.
+	class ibUndo {
+	public:
+		~ibUndo()
+		{
+			for (auto step = m_steps.rbegin(); step != m_steps.rend(); ++step) {
+				try { (*step)(); }
+				catch (const ibCoreException&) {}   // the steps before it are taken back all the same
+			}
+		}
+		void Add(std::function<void()> step) { m_steps.push_back(std::move(step)); }
+		void Clear() { m_steps.clear(); }
+	private:
+		std::vector<std::function<void()>> m_steps;
+	};
+
+	// The `items` of `holder` — the call or an item — each put in `group` after what it holds, and said into `placed`.
+	static bool PlaceItems(ibValueForm* form, ibValueFrame* group, const ibDataNode& holder, ibDataNode& placed, ibUndo& undo,
+		ibString& refusal)
+	{
+		const auto items = holder.FindField(ArgItems().Name());
+		if (!items)
+			return true;
+		if (items->Kind() != ibDataKind::Array) {
+			refusal = ibMcpText("`items` is a list of objects.");
+			return false;
+		}
+
+		std::vector<ibDataValue> said;
+		for (const ibDataValue& entry : items->AsArray()) {
+			const std::optional<ibDataNode> item = entry.AsChild();
+			std::shared_ptr<ibDataNode> one = std::make_shared<ibDataNode>();
+			if (!item)
+				refusal = ibMcpText("each of `items` is an object with a `class` or a `control`.");
+			if (!item || !PlaceItem(form, group, *item, *one, undo, refusal)) {
+				// WHERE — the way down to it, built as the refusal climbs back out: `Header: Number: There is no …`.
+				ibString called = item ? ArgName().Text(*item) : ibString();
+				if (called.IsEmpty())
+					called = ibString::Format(ibMcpText("item %u"), static_cast<unsigned>(said.size() + 1));
+				refusal = called + ibT(": ") + refusal;
+				return false;
+			}
+			said.push_back(ibDataValue::Child(one));
+		}
+		placed.AddField(ArgItems().Name(), ibDataValue::Array(said));
+		return true;
+	}
+
+	static bool PlaceItem(ibValueForm* form, ibValueFrame* group, const ibDataNode& item, ibDataNode& placed, ibUndo& undo,
+		ibString& refusal)
+	{
+		ibValueFrame* control = nullptr;
+		const bool taken = ArgControl().Given(item);
+		if (taken) {
+			control = form->FindControlById(ArgControl().Whole(item));
+			if (control == nullptr) {
+				refusal = ibString::Format(ibMcpText("This form has no control with id %lld. form_get lists them."),
+					static_cast<long long>(ArgControl().Whole(item)));
+				return false;
+			}
+			if (ArgPath().Given(item)) {
+				refusal = ibMcpText("a control taken comes with its binding - form_bind binds it anew.");
+				return false;
+			}
+			ibValueFrame* const from = control->GetParent();
+			const std::int32_t position = from != nullptr ? (std::int32_t)from->GetChildPosition(control) : 0;
+			const std::int32_t last = (std::int32_t)group->GetChildCount() - (from == group ? 1 : 0);
+			bool moved = false;
+			if (!MoveControl(control, group, last, moved, refusal))
+				return false;
+			undo.Add([control, from, position]() {
+				bool back = false;
+				ibString said;
+				MoveControl(control, from, position, back, said);
+			});
+		}
+		else {
+			const ibString className = ArgClassToAdd().Text(item);
+			if (className.IsEmpty()) {
+				refusal = ibMcpText("it says neither the `class` to make nor the `control` to take.");
+				return false;
+			}
+			control = AddControl(form, group, className, refusal);
+			if (control == nullptr)
+				return false;
+			undo.Add([form, control]() { form->RemoveControl(control); });
+		}
+
+		if (ArgPath().Given(item)) {
+			ibPropertyCommandSource* command = nullptr;
+			ibPropertySource* source = nullptr;
+			const ibString binding = control->GetProperty(ibT("Source")) != nullptr ? ibT("Source") : ibT("Command");
+			if (!BindControl(form, control, binding, ArgPath().Text(item), command, source, refusal))
+				return false;
+		}
+
+		// THE REST IS THE CONTROL'S OWN — every other word a property or an event of it, its `name` among them.
+		for (const auto& [word, value] : item.Fields()) {
+			if (word == ArgControl().Name() || word == ArgClassToAdd().Name() || word == ArgPath().Name() || word == ArgItems().Name())
+				continue;
+			if (taken)
+				AddUndo(undo, control, word);
+			ibDataNode given, answered;
+			given.AddField(ArgValue().Name(), value);
+			if (!SetControl(control, word, given, answered, refusal))
+				return false;
+		}
+
+		SayControl(control, placed);
+		return PlaceItems(form, control, item, placed, undo, refusal);
+	}
+
+	// …what a word of a control taken says now, to be said again: a control made here goes with all it was told.
+	static void AddUndo(ibUndo& undo, ibValueFrame* control, const ibString& word)
+	{
+		if (word.IsSameAs(ibT("Name"), false))
+			undo.Add([control, name = control->GetControlName()]() { control->SetControlName(name); });
+		else if (ibProperty* const property = control->GetProperty(word))
+			undo.Add([property, held = property->GetNodeValue()]() {
+				ibPropertyGate::SetValue(property->GetPropertyObject(), property, held);
+			});
+		else if (ibEvent* const event = control->GetEvent(word))
+			undo.Add([event, held = event->GetValue()]() { event->SetValue(held); });
+	}
+};
+
+MCP_TOOL_REGISTER_STUDIO(ibMcpToolFormLayout);
 
 //---------------------------------------------------------------------------
 // form_attribute
@@ -2326,69 +2617,19 @@ public:
 		if (name.IsEmpty())
 			name = ibT("Source");
 
-		ibProperty* property = control->GetProperty(name);
+		ibPropertyCommandSource* wiring = nullptr;
+		ibPropertySource* binding = nullptr;
+		if (!BindControl(form, control, name, ArgPath().Text(params), wiring, binding, refusal))
+			return false;
 
-		// ⭐⭐ A COMMAND IS BOUND BY A PATH TOO, and by the same kind of path — hops
-		// that walk, each step naming the next. What differs is only where the
-		// candidates live: a source's are the fields of what the form holds, a
-		// command's are the form's own commands and the ones its object declares.
-		//
-		// So it is the same verb. Asking a caller to remember a second one for the
-		// same idea is how two mechanisms drift into three.
-		if (ibPropertyCommandSource* wiring =
-				dynamic_cast<ibPropertyCommandSource*>(property)) {
-
-			const ibString wanted = ArgPath().Text(params);
-			ibCommandDescription command;
-			ibString leaf;
-			if (!OfferedCommandNamed(form, wiring->GetReceiver(), control->GetControlName(), wanted, command, leaf, refusal))
-				return false;
-			wiring->SetValue(command, leaf);
-
-			if (!StoreBoundCommand(creator, form, wanted, command, leaf, result, refusal))
+		if (wiring != nullptr) {
+			if (!StoreBoundCommand(creator, form, ArgPath().Text(params), wiring->GetValueAsCommandDesc(),
+					wiring->GetValueAsString(), result, refusal))
 				return false;
 
 			SayControl(control, result);
 			result.SetValue(ibT("property"), name);
 			return true;
-		}
-
-		ibPropertySource* binding = dynamic_cast<ibPropertySource*>(property);
-
-		if (binding == nullptr) {
-			refusal = ibString::Format(
-				ibMcpText("'%s' has no binding called '%s'. form_control lists its properties."),
-				control->GetControlName(), name);
-			return false;
-		}
-
-		// ⭐⭐ WRITTEN AS A SCRIPT WRITES IT — through the binding's own door, ibPropertySource::SetDataValue, which reads
-		// the path with the control's WalkSource: its head is one of the attributes THIS control can show (the main one
-		// unless the path opens with another's name — a table to a list, a grid box to a composition, by the name alone),
-		// then every segment through the source's own explorers, across references, as deep as the path goes. A segment
-		// that does not resolve raises with what that level offers — said back as the refusal, because the caller's next
-		// move is to pick one. An empty path unbinds, as it does for a script.
-		//
-		// 🛑 IT WAS WALKED HERE, a road of its own beside the engine's, and a script had none at all: its Source write
-		// was dropped (ibPropertySource::SetDataValue answered false and did nothing).
-		//
-		// …and placed THROUGH THE ONE DOOR (ibPropertyGate), as a script's write is (ibValueFrame::SetPropVal): the value
-		// read, the one before it put back, the value read handed to the door — the control asked, set, told (2026-11-23:
-		// it was set alone, and a field never heard its source changed).
-		try {
-			const ibVariant oldValue = property->GetValue();
-			binding->SetDataValue(ibValue(ArgPath().Text(params)));
-			const ibVariant newValue = property->GetValue();
-			property->SetValue(oldValue);
-			if (!ibPropertyGate::SetValue(nullptr, property, newValue, &refusal))
-				return false;
-		}
-		catch (const ibBackendInterruptException&) {
-			throw;
-		}
-		catch (const ibCoreException& thrown) {
-			refusal = thrown.GetErrorDescription();
-			return false;
 		}
 
 		if (!StoreForm(creator, form, result, refusal, ibMcpText("The binding was set")))

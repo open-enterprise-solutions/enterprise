@@ -472,15 +472,16 @@ wxSize ibStaticBoxSizer<S>::CalcMin()
 }
 
 template <class S>
-bool ibStaticBoxSizer<S>::InformFirstDirection(int direction, int size, int availableOtherDir)
+wxSize ibStaticBoxSizer<S>::CalcMinSizeFromKnownDirection(int direction, int size, int availableOtherDir)
 {
     int top_border, other_border;
     m_staticBox->GetBordersForSizer(&top_border, &other_border);
 
     const int along = direction == wxHORIZONTAL ? 2*other_border : top_border + other_border;
     const int across = direction == wxHORIZONTAL ? top_border + other_border : 2*other_border;
-    return S::InformFirstDirection(direction, wxMax(size - along, 0),
-                                   availableOtherDir > 0 ? wxMax(availableOtherDir - across, 0) : availableOtherDir);
+    // the answer is S's own CalcMin, which is this one: its borders with it
+    return S::CalcMinSizeFromKnownDirection(direction, wxMax(size - along, 0),
+                                            availableOtherDir > 0 ? wxMax(availableOtherDir - across, 0) : availableOtherDir);
 }
 
 template <class S>
@@ -518,7 +519,7 @@ bool ibStaticBoxSizer<S>::Detach( wxWindowBase *window )
 
 template class DESKGUI_API ibStaticBoxSizer<wxBoxSizer>;
 template class DESKGUI_API ibStaticBoxSizer<ibBoxSizer>;
-template class DESKGUI_API ibStaticBoxSizer<wxWrapSizer>;
+template class DESKGUI_API ibStaticBoxSizer<ibWrapSizer>;
 template class DESKGUI_API ibStaticBoxSizer<wxGridSizer>;
 
 #if 0

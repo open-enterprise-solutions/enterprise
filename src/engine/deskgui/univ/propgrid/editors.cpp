@@ -31,7 +31,7 @@
 #include "deskgui/univ/ctrl/control.h"   // ibControl — the simple check box's base
 #include "deskgui/univ/ctrl/button.h"    // ibButton — the editor's lone "…"
 #include "deskgui/univ/ctrl/textCtrl.h"  // ibTextCtrl — the text editor, and a field's buttons' pictures
-#include "core/picturePredefined.h"      // g_picSelectButtonCLSID — the lone "…"
+#include "deskgui/artProvider.h"         // wxART_SELECT_BUTTON — the lone "…"
 #include "deskgui/univ/ctrl/comboBox.h"  // ibComboBox — the choice editor, drawn by the grid
 
 // SEAM vs wx: one set for every port, as private.h's - the editors are the library's controls (the values are wx's
@@ -1854,7 +1854,7 @@ wxWindow* ibPropertyGrid::GenerateEditorButton( const wxPoint& pos, const wxSize
     ibButton* but = new ibButton();
     but->Hide();
     but->Create(GetPanel(), wxID_ANY, wxString(), p, wxSize(width, sz.y), wxWANTS_CHARS|wxBU_EXACTFIT|wxBORDER_NONE);
-    but->SetBitmap(ibTextCtrl::GetButtonBitmap(g_picSelectButtonCLSID, but));
+    but->SetBitmap(ibTextCtrl::GetButtonBitmap(wxART_SELECT_BUTTON, but));
 
     if ( selected->HasFlag(ibPGFlags::ReadOnly) && !selected->HasFlag(ibPGPropertyFlags_ActiveButton) )
         but->Disable();

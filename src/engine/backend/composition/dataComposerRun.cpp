@@ -362,6 +362,9 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		[this](const Output& other) { return other.m_driver != nullptr && Declares(other); })));
 	// …and the palette it is painted in — its own theme, else the setting's (ThemeFor).
 	info.m_theme = &ThemeFor(output, nullptr);
+	// …and the totals it closes with, unless it was told not to.
+	info.m_showsGrandTotal = IsShown(OutputParameterFor(output, nullptr, ibOutputParameter::ShowGrandTotal), true);
+	info.m_showsRowTotals  = IsShown(OutputParameterFor(output, nullptr, ibOutputParameter::ShowRowTotals), true);
 	// …and whether it is the whole of it or the page the driver asked for: a plain read is cut to the page, a TOTALS
 	// read only where the DBMS paged the level's groups — a fold is the whole level, whatever page was asked for.
 	// (A shared read serves a report: whole.)
@@ -401,11 +404,13 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 		size_t measure = 0;
 		std::map<int, size_t> filledInLevel;   // level -> how many of its fields are already titled
 		for (size_t i = 0; i < schema.size(); ++i) {
+			ibString published;   // a named resource's: the name it is a field under
 			switch (schema[i].m_role) {
 			case ibQueryLowering::ibColumnRole::Measure:
 				if (measure < folded.size()) {
 					const ibResourceDescription& resource = *folded[measure];
 					info.m_paths[i] = resource.m_path;
+					published = resource.m_alias;
 					// ⭐ …EXCEPT A RESOURCE WITH NO FUNCTION, whose path is an EXPRESSION (RenderText):
 					// `100 * SUM(Margin) / SUM(Revenue) AS MarginPct` reads no one field, and asked by its
 					// path it was headed by the formula itself. The field it IS is the one it is published
@@ -466,7 +471,12 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				info.m_paths[i] = schema[i].m_name;
 			// …AND HOW IT IS SHOWN — the appearance of the field it is a reading of, a figure's field too
 			// (a SUM of Amount is written as Amount is). No field, no appearance.
-			if (!info.m_paths[i].IsEmpty())
+			// ⭐ …BUT A NAMED RESOURCE AS ITS NAME IS, where a person said so of it — as its title above: a formula's path is
+			// the formula, and a format set on `MarginPct` was looked for under `SUM(Margin) * 100 / SUM(Revenue)`
+			// (2026-12-25: 15.583537405787442 under NFD=1).
+			if (!published.IsEmpty())
+				info.m_appearances[i] = AppearanceForPath(published);
+			if (info.m_appearances[i].IsEmpty() && !info.m_paths[i].IsEmpty())
 				info.m_appearances[i] = AppearanceForPath(info.m_paths[i]);
 		}
 	}

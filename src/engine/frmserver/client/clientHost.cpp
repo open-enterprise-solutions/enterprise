@@ -544,24 +544,30 @@ ibMcpServer* ibClientHost::GetMcpServer(const ibSession* session)
 	if (host == nullptr)
 		return nullptr;
 
-	std::shared_ptr<Client> found;
-	{
-		std::lock_guard<std::mutex> lock(host->m_mutex);
-		for (const auto& entry : host->m_clients) {
-			if (entry.second->instance->ShareSession().get() == session) {
-				found = entry.second;
-				break;
-			}
-		}
-		// …or an assistant's from outside: its server was made with its session.
-		if (found == nullptr) {
-			for (const auto& entry : host->m_assistants) {
-				if (entry.second->session.Get() == session)
-					return entry.second->server.get();
-			}
-		}
+	if (const std::shared_ptr<Client> client = host->FindClient(session))
+		return host->GetMcpServer(*client);
+
+	// …or an assistant's from outside: its server was made with its session.
+	std::lock_guard<std::mutex> lock(host->m_mutex);
+	for (const auto& entry : host->m_assistants) {
+		if (entry.second->session.Get() == session)
+			return entry.second->server.get();
 	}
-	return found != nullptr ? host->GetMcpServer(*found) : nullptr;
+	return nullptr;
+}
+
+bool ibClientHost::CaptureFrame(const ibSession* session, ibDataNode& state)
+{
+	const ibClientHost* const host = session != nullptr ? Find(session->GetApplicationInstance()) : nullptr;
+	const std::shared_ptr<Client> client = host != nullptr ? host->FindClient(session) : nullptr;
+	if (client == nullptr)
+		return false;
+
+	std::lock_guard<std::mutex> lock(host->m_mutex);
+	if (client->sent.Fields().empty())
+		return false;
+	state = client->sent;   // the same bytes, one more owner of them
+	return true;
 }
 
 ibMcpServer* ibClientHost::GetMcpServer(Client& client)
@@ -658,6 +664,16 @@ std::shared_ptr<ibClientHost::Client> ibClientHost::FindClient(const ibString& i
 	std::lock_guard<std::mutex> lock(m_mutex);
 	auto it = m_clients.find(id);
 	return it != m_clients.end() ? it->second : nullptr;
+}
+
+std::shared_ptr<ibClientHost::Client> ibClientHost::FindClient(const ibSession* session) const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	for (const auto& entry : m_clients) {
+		if (entry.second->instance->ShareSession().get() == session)
+			return entry.second;
+	}
+	return nullptr;
 }
 
 void ibClientHost::RemoveClient(const ibString& id)
@@ -928,19 +944,47 @@ void ibClientHost::SetNotifier(const void* connection, std::function<void(const 
 
 void ibClientHost::NotifyChanged(const ibClientInstance* instance)
 {
+	std::shared_ptr<Client> client;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		for (const auto& entry : m_clients) {
+			if (entry.second->instance.get() == instance)
+				client = entry.second;
+		}
+	}
+	// …unless the call being answered carries it, or it is to be told already.
+	if (client == nullptr || client->answering.load(std::memory_order_acquire)
+		|| client->changed.exchange(true, std::memory_order_acq_rel))
+		return;
+
+	// ⭐ TOLD WHEN THE SESSION IS FREE, NOT NOW. The client asks for its frame at once and its window waits for the answer,
+	// and only the session's worker can draw one: told in the middle of the session's work — an assistant's edit, an
+	// application being applied — the window stood until that work ended, and asked again for each step of it
+	// (2026-12-25: the studio stopped answering while an application was being built in it). Handed to the round, which
+	// puts it behind the work under way: from here it would run at once, inside it (ibWorkerPool::Submit).
+	{
+		std::lock_guard<std::mutex> lock(m_roundMutex);
+		m_changedClients.push_back(std::move(client));
+	}
+	m_roundSignal.notify_all();
+}
+
+void ibClientHost::SendChanged(Client& client)
+{
+	if (!client.changed.exchange(false, std::memory_order_acq_rel))
+		return;   // a frame drawn since carried it (Run)
+
 	// The client's id and how its connection is told — sent outside the lock: a transport's send may wait on its socket.
 	ibString id;
 	std::function<void(const ibMemoryBuffer& packet)> notify;
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
-		for (const auto& [clientId, client] : m_clients) {
-			if (client->instance.get() != instance)
+		for (const auto& entry : m_clients) {
+			if (entry.second.get() != &client)
 				continue;
-			if (client->answering.load(std::memory_order_acquire))
-				break;   // the call being answered carries it
-			const auto found = m_notifiers.find(client->connection.load(std::memory_order_acquire));
+			const auto found = m_notifiers.find(client.connection.load(std::memory_order_acquire));
 			if (found != m_notifiers.end()) {
-				id = clientId;
+				id = entry.first;
 				notify = found->second;
 			}
 			break;
@@ -1556,15 +1600,18 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 					refusal, error, params);
 			}
 			else if (method == ibProtocol::ibMethod::Activate || method == ibProtocol::ibMethod::Close) {
-				// A TAB BY ITS ID — a position shifts the moment a tab closes. One the frame does not have is refused
-				// before anything is done (asked on the session, where the tabs are).
+				// A TAB BY ITS ID — a position shifts the moment a tab closes. One the frame never had is refused before
+				// anything is done (asked on the session, where the tabs are). ⭐ ONE CLOSED SINCE IS NO REFUSAL: code closed it as
+				// the person did, and the frame answered shows it gone. Refused, a person closing a form that closed itself was told
+				// "no tab 3" in a box, and the window stood till it was pressed (2026-12-26).
 				const std::int32_t tabId = params.GetValue<std::int32_t>(ibProtocol::ibFrame::Tab);
 				const bool activate = method == ibProtocol::ibMethod::Activate;
 				ibClientFrame* const frame = client->instance->GetFrame();
 				std::shared_ptr<ibSession> session = client->instance->ShareSession();
 				bool found = false;
 				if (frame != nullptr && session != nullptr)
-					session->Submit([frame, tabId, &found]() { found = frame->FindTab(tabId) < frame->TabCount(); }).get();
+					session->Submit([frame, tabId, &found]() {
+						found = frame->FindTab(tabId) < frame->TabCount() || frame->IsTabClosed(tabId); }).get();
 				if (frame == nullptr || session == nullptr)
 					refuse(ibProtocol::ibRefusal::NoSession, ibT("the client has no session"));
 				else if (!found)
@@ -2550,6 +2597,7 @@ bool ibClientHost::Run(Client& client, std::function<void(ibClientFrame*)> work,
 			ibClientFrame* const frame = instance->GetFrame();
 			if (frame == nullptr)
 				return;
+			client.changed.store(false, std::memory_order_release);   // what changed so far is in this frame
 			frame->DrainPendingCloses();
 			DrawFrame(frame, drawn, events);
 			drew = true;
@@ -2626,6 +2674,7 @@ bool ibClientHost::Run(Client& client, std::function<void(ibClientFrame*)> work,
 			it = open.contains(it->first) ? std::next(it) : client.views.erase(it);
 	}
 
+	std::lock_guard<std::mutex> lock(m_mutex);   // CaptureFrame reads it
 	client.sent = std::move(drawn);
 	return true;
 }
@@ -2830,12 +2879,27 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 
 void ibClientHost::RoundBody()
 {
+	auto next = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 	for (;;) {
+		std::vector<std::shared_ptr<Client>> changed;
 		{
 			std::unique_lock<std::mutex> lock(m_roundMutex);
-			if (m_roundSignal.wait_for(lock, std::chrono::seconds(1), [this]() { return m_stop; }))
+			m_roundSignal.wait_until(lock, next, [this]() { return m_stop || !m_changedClients.empty(); });
+			if (m_stop)
 				return;
+			changed.swap(m_changedClients);
 		}
+
+		// The clients whose frame changed by itself — told behind the work their session is at (NotifyChanged).
+		for (const std::shared_ptr<Client>& client : changed) {
+			if (const std::shared_ptr<ibSession> session = client->instance->ShareSession())
+				(void)session->Submit([this, client]() { SendChanged(*client); });
+		}
+
+		// …and the rest once a second, whatever it was woken for.
+		if (std::chrono::steady_clock::now() < next)
+			continue;
+		next = std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
 		std::vector<std::pair<ibString, std::shared_ptr<Client>>> clients;
 		{

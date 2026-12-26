@@ -143,9 +143,10 @@ void ibDebuggerClient::ibDebuggerClientAdapter::OnSetStack(const ibStackData& da
 	IB_DEBUG_FANOUT(OnSetStack(data));
 }
 
-void ibDebuggerClient::ibDebuggerClientAdapter::OnScreenshot(const ibMemoryBuffer& png, const ibString& focus)
+void ibDebuggerClient::ibDebuggerClientAdapter::OnFrameCaptured(bool captured, const ibString& refusal,
+	const ibMemoryBuffer& state)
 {
-	IB_DEBUG_FANOUT(OnScreenshot(png, focus));
+	IB_DEBUG_FANOUT(OnFrameCaptured(captured, refusal, state));
 }
 
 void ibDebuggerClient::ibDebuggerClientAdapter::OnEvalMessage(const ibString& message, MessageType type)

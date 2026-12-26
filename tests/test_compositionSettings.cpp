@@ -1152,6 +1152,20 @@ TEST(CompositionOtherSettings, ANodeSaysItsOwnElseTheOutputElseTheSetting)
 	EXPECT_EQ(ibCompositionThemes().front(), &ibCompositionThemeById(wxT("NoSuchTheme")));
 }
 
+// ⭐ WHETHER A PART IS PRINTED — the mode said for it; said by nobody, or `Auto`, what the report does by itself.
+TEST(CompositionOtherSettings, AutoIsWhatTheReportDoesByItself)
+{
+	const auto shown = [](ibShowMode mode, bool autoShown) {
+		return ibDataComposer::IsShown(ibValue(static_cast<int>(mode)), autoShown);
+	};
+	for (const bool autoShown : { false, true }) {
+		EXPECT_EQ(autoShown, ibDataComposer::IsShown(ibValue(), autoShown));
+		EXPECT_EQ(autoShown, shown(ibShowMode::Auto, autoShown));
+		EXPECT_TRUE(shown(ibShowMode::Show, autoShown));
+		EXPECT_FALSE(shown(ibShowMode::Hide, autoShown));
+	}
+}
+
 // ⭐ A VALUE THE STUDIO DECLARED READS BACK AS IT WAS WRITTEN — its text was written under `t`, the name the header
 // gives the type, and a read finds the first field of a name: it came back reading as its type's id (2026-10-29).
 TEST(CompositionParameters, ADeclaredValueIsKeptThroughTheStore)
@@ -1610,4 +1624,24 @@ TEST(ComposerSettings, Use_ASwitchedOffLevelGoesFromTheRun)
 	ASSERT_EQ(1u, levels.size()) << "the level switched off went, with the one under it";
 	EXPECT_TRUE(levels[0].m_settings.m_group.m_lines.empty()) << "its only line switched off — no grouping left";
 	EXPECT_EQ(2u, composer.GetCurrentStructure().front().m_rowGroups.size()) << "the setting keeps both";
+}
+
+// A PARAMETER IS CALLED WHAT ITS AUTHOR CALLS IT, else by its name read out loud — and the title is kept with it.
+TEST(CompositionSettings, AParameterKeepsItsTitle)
+{
+	ibCompositionDescription written;
+	ibParameterDescription from, to;
+	from.m_name = ibT("PeriodFrom");
+	from.m_title = ibT("en = 'From the day'; uk = 'З дня'");
+	to.m_name = ibT("PeriodTo");
+	written.m_parameters = { from, to };
+
+	ibDataNode node;
+	ASSERT_TRUE(ibCompositionDescriptionMemory::WriteNode(node, written));
+	ibCompositionDescription read;
+	ASSERT_TRUE(ibCompositionDescriptionMemory::ReadNode(node, read));
+	ASSERT_EQ(2u, read.m_parameters.size());
+	EXPECT_EQ(from.m_title, read.m_parameters[0].GetTitle());
+	EXPECT_EQ(ibString(ibT("Period To")), read.m_parameters[1].GetTitle());
+	EXPECT_FALSE(read.m_parameters[0] == to);
 }

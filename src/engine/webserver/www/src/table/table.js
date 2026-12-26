@@ -369,8 +369,8 @@ class Table extends Control {
 			first.minWidth += lead;
 			first.widthGrow += lead;
 		}
-		// The columns frozen at the left (its FrezeeCol).
-		const frozen = node.FrezeeCol ?? 0;
+		// The columns frozen at the left (its FreezeCol).
+		const frozen = node.FreezeCol ?? 0;
 		if (frozen > 0)
 			definitions.slice(0, frozen).forEach((definition) => { definition.frozen = true; });
 		const drawn = JSON.stringify(definitions, (name, value) => typeof value === 'function' ? undefined : value);
@@ -384,7 +384,7 @@ class Table extends Control {
 	}
 
 	/**
-	 * The grid, built once with its first columns — and the rows frozen at its top (its FrezeeRow), which the grid
+	 * The grid, built once with its first columns — and the rows frozen at its top (its FreezeRow), which the grid
 	 * takes only as it is built.
 	 * @param {object[]} definitions
 	 * @param {ProtocolNode} node
@@ -420,7 +420,7 @@ class Table extends Control {
 				},
 				// A cell's editor opens as the row is activated, as the desktop's does — a click only moves the cursor.
 				editTriggerEvent: 'dblclick',
-				frozenRows: node.FrezeeRow > 0 ? node.FrezeeRow : 0,
+				frozenRows: node.FreezeRow > 0 ? node.FreezeRow : 0,
 				columns: definitions,
 				data: [],
 			});

@@ -1196,6 +1196,16 @@ inline std::shared_ptr<const ibBackendQueryColumn> ibOriginColumn(const std::sha
 	}
 	return column;
 }
+// …AND THE FIELD OF A ROW OF THIS SOURCE IT IS, through every nested query it was carried by (GetDeclaredColumn): its origin
+// where nothing carried it. Null: no column of this source — a field of another one joined to it.
+inline std::shared_ptr<const ibBackendQueryColumn> ibDeclaredColumn(const std::shared_ptr<const ibBackendQueryable>& q,
+                                                                    const std::shared_ptr<const ibBackendQueryColumn>& col) {
+	if (q == nullptr || !q->ContainColumn(col))
+		return nullptr;
+	const std::shared_ptr<const ibBackendQueryColumn> origin = ibOriginColumn(q, col);
+	const std::shared_ptr<const ibBackendQueryColumn> declared = origin->GetDeclaredColumn();
+	return declared != nullptr ? declared : origin;
+}
 
 // ==========================================================================
 // ibComputedRegisterQueryable<TReg> — the shared base for a register's call-scoped,

@@ -49,8 +49,21 @@ void ibValueNotebook::Create(wxWindow* parent, const ibProtocolNode& node)
 
 void ibValueNotebook::Update(const ibProtocolNode& node)
 {
-	const ibProtocolNode state = node.FindChild(ibProtocol::ibForm::ibState::State);
+	m_activePage = node.FindChild(ibProtocol::ibForm::ibState::State).GetInt(ibProtocol::ibForm::ibNotebook::ActivePage);
+	UpdateNotebook(node);
+}
 
+void ibValueNotebook::Update(const ibProtocolNode& node, const ibProtocolNode& patch)
+{
+	const ibProtocolNode changed = patch.FindChild(ibProtocol::ibForm::ibState::State);
+	if (changed.Has(ibProtocol::ibForm::ibNotebook::ActivePage) || changed.Has(ibProtocol::ibForm::ibNotebook::Version))
+		Update(node);
+	else
+		UpdateNotebook(node);
+}
+
+void ibValueNotebook::UpdateNotebook(const ibProtocolNode& node)
+{
 	m_notebook->SetWindowStyle(NotebookStyleOf(node, GetVisualHost()));
 	// …and its tabs nowhere when OrientPage is None: a panel, the active page alone, switched by the server
 	// (ActivePage). The studio keeps them, as the desktop's (ibValueNotebook::OnUpdated).
@@ -58,7 +71,6 @@ void ibValueNotebook::Update(const ibProtocolNode& node)
 		TabLocationOf(node) != ibProtocol::ibForm::ibNotebook::ibTabLocation::None;
 	m_notebook->SetTabCtrlHeight(tabs ? -1 : 0);
 
-	m_activePage = state.GetInt(ibProtocol::ibForm::ibNotebook::ActivePage);
 	SelectActivePage();
 
 	UpdateWindow(m_notebook, node);

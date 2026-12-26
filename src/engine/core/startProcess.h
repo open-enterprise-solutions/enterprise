@@ -29,7 +29,7 @@ CORE_API long ibStartProcess(const ibString& command, const std::vector<unsigned
 // is empty, and no window is shown for it. Callable from any thread, as ibStartProcess is.
 CORE_API long ibRunProcess(const ibString& command, ibString& output, ibString& error);
 
-// Starts the web server (webserver) and waits, up to five seconds, for the address it serves at: `command` is the
+// Starts the web server (webserver) and waits, half a minute while it is there, for the address it serves at: `command` is the
 // binary and what it publishes; `--port=0 --manifest=<file>` are added here, and the server writes `url=` there once
 // its port is open. The process's id, or 0; `url` stays empty when the server never said one. `waiting` is called
 // between the looks - a window keeps painting meanwhile (wxYieldIfNeeded is the caller's: the core has no window).

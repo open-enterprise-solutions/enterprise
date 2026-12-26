@@ -32,9 +32,14 @@
 #include "backend/debugger/debugClient.h"     // one debug session at a time — the menu's own guard
 #include "backend/metadataApplication.h"      // …and the application must already be in the base
 #include "backend/session/session.h"          // app_close — the session's Close, the person's [X]
+#include "backend/session/sessionRegistry.h"  // who is in the base — a started application is ready when somebody is
+#include "backend/session/sessionSnapshot.h"
 #include "core/startProcess.h"                // ibStopProcess, ibKillProcess, ibProcessExists — asked to close, made to, gone
 
 #include <chrono>
+#include <memory>
+#include <mutex>
+#include <set>
 #include <thread>                             // the wait while it goes
 
 namespace {
@@ -108,6 +113,9 @@ const ibArg& ArgForce()
 // whether the application is still there. Zero when this studio has started nothing, which is
 // honest: a run somebody else started is one this cannot watch, and the wait falls back to a fixed one.
 
+// One start or one end at a time: each waits on its own connection's thread, and nothing else stands between two of them.
+std::mutex s_launching;
+
 // THE RUN THAT IS GOING, ENDED - app_run's restart and app_stop alike. True when there was one to end.
 bool StopStartedApplication()
 {
@@ -146,6 +154,71 @@ bool StopStartedApplication()
 	return ended;
 }
 
+// The people's sessions in this base, of every process - the rows the application itself is found by when code is sent
+// to it (debugServer.cpp, DebuggedSession).
+std::set<ibString> GetWorkspaceSessions()
+{
+	std::set<ibString> found;
+	if (const ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(appData)) {
+		const ibSessionSnapshot sessions = registry->GetClusterSnapshot();
+		for (unsigned int idx = 0; idx < sessions.GetSessionCount(); ++idx) {
+			if (sessions.GetSessionKind(idx) == static_cast<int>(ibSessionKind::Workspace))
+				found.insert(sessions.GetSession(idx));
+		}
+	}
+	return found;
+}
+
+// WHAT THE STUDIO IS ASKED BEFORE A LAUNCH — its open application, and the base whether it lets the account in: why not,
+// or nothing. As the session's work (ibMcpExecuteInSession). `user` empty — the studio's own account, put into both.
+ibString GetLaunchRefusal(bool webServer, ibString& user, ibString& password)
+{
+	// ⚠ THE APPLICATION MUST ALREADY BE IN THE BASE. The running application reads the database's
+	// copy, so launching with unapplied changes runs the OLD application while the caller
+	// believes it is testing the new one — a failure that looks like a bug in the code just
+	// written.
+	//
+	// ⭐ ASKED OF THE BASE, with nothing to recognise first. IsApplicationSave is virtual on
+	// ibMetaDataApplicationBase and the active metadata is an application by definition, so
+	// the cast to the storage class was a conversion to reach a question already in hand.
+	//
+	// 🛑 AND AN EDIT NOT YET SAVED IS ONE TOO. IsApplicationSave compares what was SAVED with the base, so a
+	// module written a moment ago (module_write marks the application modified and saves nothing)
+	// passed, and the restarted application ran the old text with nothing said (measured 2026-09-11).
+	// The studio's own Debug menu asks the same question of IsModified before it launches.
+	//
+	// ⚠ ASKED BEFORE ANYTHING IS ENDED: a refusal that arrives after `restart` has closed the running
+	// application has cost the caller that application for nothing.
+	if (activeMetaData->IsModified() || !activeMetaData->IsApplicationSave()) {
+		return ibMcpText("The application has edits the base does not hold yet, so the application would "
+			"run the old text - a module written a moment ago as much as a change of structure. "
+			"app_apply puts them in the base (a module's text needs no single-user mode; database_diff "
+			"lists only the structure, so it shows nothing for code), then app_run again.");
+	}
+
+	// 🛑 A LOGIN WINDOW IS A PERSON'S, AND THE LAUNCH WAS NOT THEIRS. An account the base does not let in — nobody,
+	// from a studio opened before any account existed, or a name with the wrong password — came up as the login
+	// window on the screen of whoever sits there, asking for a launch they did not make (2026-12-17, the demo base:
+	// it stood on the person's screen while the reports ran under the debugger). Asked here, with the login's own
+	// check (AuthenticateUser — it lets nobody in, it only answers), and BEFORE anything is ended.
+	if (user.IsEmpty()) {
+		if (const ibSession* const session = ibSession::Current()) {
+			user = session->GetUserInfo().m_strUserName;
+			password = session->GetSessionRawPassword();
+		}
+	}
+	ibUserInfo admitted;
+	if (!webServer && !appData->AuthenticateUser(user, password, admitted)) {
+		return user.IsEmpty()
+			? ibString(ibMcpText("This base has accounts, and this studio is logged in as nobody - it was opened "
+				"before any existed. Name the account the application is to come up as: user, and password if it "
+				"has one (user_list lists them). Launched as nobody, it would ask the person at this screen to log in."))
+			: ibString::Format(ibMcpText("The account '%s' is not let in with that password, so the application would "
+				"ask the person at this screen to log in. user_list lists the accounts and which have a password."), user);
+	}
+	return ibEmptyString;
+}
+
 } // namespace
 
 //---------------------------------------------------------------------------
@@ -155,6 +228,11 @@ class ibMcpToolAppRun : public ibMcpTool {
 public:
 
 	ibString GetName() const override { return ibT("app_run"); }
+
+	// 🛑 NOT AS THE SESSION'S TASK - it WAITS: for the run before it to go, for the debugger to find the new one, for
+	// somebody to be in it, half a minute in all. On the session's worker the studio's window stood through every second
+	// of it (2026-12-25). What is the session's in it is asked of the session (GetLaunchRefusal).
+	bool IsSessionTask() const override { return false; }
 
 	ibString GetActivity(const ibDataNode& params) const override
 	{
@@ -166,7 +244,8 @@ public:
 	{
 		return ibMcpText("Start the application on this base - the thin client or the web server, with or "
 			"without the debugger attached, as this studio's account or the one `user` names. The same launch the "
-			"studio's Debug menu performs, so connection flags and the debug port are handled; the web server answers its "
+			"studio's Debug menu performs, so connection flags and the debug port are handled. Answers once somebody is in "
+			"it (`ready`), so code_run may follow at once; the web server answers its "
 			"page's address in `page` - no browser is opened. Refuses when the "
 			"application has edits the base does not hold - a module written a moment ago as much as "
 			"a change of structure: app_apply them first, because a launch must never write to a base "
@@ -201,55 +280,24 @@ public:
 
 		const bool restart = ArgRestart().Flag(params);
 
-		// ⚠ THE APPLICATION MUST ALREADY BE IN THE BASE. The running application reads the database's
-		// copy, so launching with unapplied changes runs the OLD application while the caller
-		// believes it is testing the new one — a failure that looks like a bug in the code just
-		// written.
-		// ⭐ ASKED OF THE BASE, with nothing to recognise first. IsApplicationSave is virtual on
-		// ibMetaDataApplicationBase and the active metadata is an application by definition, so
-		// the cast to the storage class was a conversion to reach a question already in hand.
-		//
-		// 🛑 AND AN EDIT NOT YET SAVED IS ONE TOO. IsApplicationSave compares what was SAVED with the base, so a
-		// module written a moment ago (module_write marks the application modified and saves nothing)
-		// passed, and the restarted application ran the old text with nothing said (measured 2026-09-11).
-		// The studio's own Debug menu asks the same question of IsModified before it launches.
-		//
-		// ⚠ ASKED BEFORE ANYTHING IS ENDED: a refusal that arrives after `restart` has closed the running
-		// application has cost the caller that application for nothing.
-		if (activeMetaData->IsModified() || !activeMetaData->IsApplicationSave()) {
-			refusal = ibMcpText("The application has edits the base does not hold yet, so the application would "
-				"run the old text - a module written a moment ago as much as a change of structure. "
-				"app_apply puts them in the base (a module's text needs no single-user mode; database_diff "
-				"lists only the structure, so it shows nothing for code), then app_run again.");
-			return false;
-		}
-
 		const ibString useWeb = program.Lower();
 		const bool manifest = useWeb.IsSameAs(ibT("webserver"));
 
-		// 🛑 A LOGIN WINDOW IS A PERSON'S, AND THE LAUNCH WAS NOT THEIRS. An account the base does not let in — nobody,
-		// from a studio opened before any account existed, or a name with the wrong password — came up as the login
-		// window on the screen of whoever sits there, asking for a launch they did not make (2026-12-17, the demo base:
-		// it stood on the person's screen while the reports ran under the debugger). Asked here, with the login's own
-		// check (AuthenticateUser — it lets nobody in, it only answers), and BEFORE anything is ended.
-		ibString user = ArgUser().Text(params);
-		ibString password = ArgPassword().Text(params);
-		if (user.IsEmpty()) {
-			if (const ibSession* const session = ibSession::Current()) {
-				user = session->GetUserInfo().m_strUserName;
-				password = session->GetSessionRawPassword();
-			}
-		}
-		ibUserInfo admitted;
-		if (!manifest && !appData->AuthenticateUser(user, password, admitted)) {
-			refusal = user.IsEmpty()
-				? ibString(ibMcpText("This base has accounts, and this studio is logged in as nobody - it was opened "
-					"before any existed. Name the account the application is to come up as: user, and password if it "
-					"has one (user_list lists them). Launched as nobody, it would ask the person at this screen to log in."))
-				: ibString::Format(ibMcpText("The account '%s' is not let in with that password, so the application would "
-					"ask the person at this screen to log in. user_list lists the accounts and which have a password."), user);
+		struct ibLaunch {
+			ibString m_user, m_password, m_refusal;
+		};
+		const std::shared_ptr<ibLaunch> launch = std::make_shared<ibLaunch>();
+		launch->m_user = ArgUser().Text(params);
+		launch->m_password = ArgPassword().Text(params);
+		if (!ibMcpExecuteInSession([launch, manifest]() {
+				launch->m_refusal = GetLaunchRefusal(manifest, launch->m_user, launch->m_password); }, refusal))
+			return false;
+		if (!launch->m_refusal.IsEmpty()) {
+			refusal = launch->m_refusal;
 			return false;
 		}
+
+		const std::lock_guard<std::mutex> one(s_launching);
 
 		// ONE RUN AT A TIME, asked as StopStartedApplication asks it: the debugger's connection, and the process this
 		// studio started, with the debugger or without it. A second debug launch attaches nothing and leaves the
@@ -274,12 +322,13 @@ public:
 		}
 
 		const bool ended = restart && StopStartedApplication();
+		const std::set<ibString> before = GetWorkspaceSessions();   // what is not its own
 
 		ibString page;
-		const long pid = appData->RunApplication(useWeb, user, password, withDebug, manifest, &page);
-		for (size_t i = 0; i < password.length(); ++i)   // the copy on this stack, as RunApplication's own
-			password[i] = ibT('x');
-		password.clear();
+		const long pid = appData->RunApplication(useWeb, launch->m_user, launch->m_password, withDebug, manifest, &page);
+		for (size_t i = 0; i < launch->m_password.length(); ++i)   // this copy, as RunApplication's own
+			launch->m_password[i] = ibT('x');
+		launch->m_password.clear();
 
 		if (pid == 0) {
 			refusal = ibString::Format(ibMcpText("%s could not be started."), program);
@@ -291,18 +340,38 @@ public:
 		result.SetValue(ibT("started"), program);
 		result.AddField(ibT("pid"), ibDataValue::Int((std::int64_t)pid));
 		result.AddField(ibT("debug"), ibDataValue::Bool(withDebug));
-		if (!page.IsEmpty())
-			result.SetValue(ibT("page"), page);   // the web server's page, to open in a browser
-
 		if (ended)
 			result.AddField(ibT("endedPrevious"), ibDataValue::Bool(true));
 
-		if (withDebug) {
-			result.SetValue(ibT("note"),
-				ibMcpText("The debugger attaches as the application comes up; debug_state says when it "
-				  "has stopped somewhere."));
+		if (manifest) {
+			if (!page.IsEmpty())
+				result.SetValue(ibT("page"), page);   // the web server's page, to open in a browser
+			else
+				result.SetValue(ibT("note"), ibProcessExists(pid)
+					? ibMcpText("The server is up and has not said its page's address in half a minute - the base may still be "
+						"opening. app_run with restart: true asks again.")
+					: ibMcpText("The server came up and went at once. trace_read says what it met."));
+			return true;
 		}
 
+		// 🛑 ANSWERED WHEN SOMEBODY IS IN IT, not when the process is there: its session comes seconds later, and code sent
+		// before it was refused - "nobody is working in this application" - so what a caller ran right after the start was
+		// not run (2026-12-25, a base's options left off). Stopped at a breakpoint in its start is as far as it goes.
+		bool ready = false, stopped = false;
+		for (int waited = 0; waited < 150 && !ready && !stopped && ibProcessExists(pid); ++waited) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+			for (const ibString& session : GetWorkspaceSessions())
+				ready = ready || !before.contains(session);
+			stopped = debugClient != nullptr && debugClient->IsEnterLoop();
+		}
+		result.AddField(ibT("ready"), ibDataValue::Bool(ready));
+		result.SetValue(ibT("note"), ready
+			? (withDebug ? ibMcpText("Somebody is in it: code_run, compose_run and client_frame reach it now.")
+				: ibMcpText("Somebody is in it. It runs without the debugger, so nothing here reaches it."))
+			: stopped ? ibMcpText("It is stopped at a breakpoint in its start - debug_state says where; debug_run lets it go on.")
+			: !ibProcessExists(pid) ? ibMcpText("It came up and went at once. trace_read and journal_read say what it met.")
+			: ibMcpText("It is up, and nobody is in it yet: a login window, or a start that takes long. session_list says when "
+				"somebody is; code sent before that is refused."));
 		return true;
 	}
 };
@@ -320,6 +389,9 @@ class ibMcpToolAppStop : public ibMcpTool {
 public:
 
 	ibString GetName() const override { return ibT("app_stop"); }
+
+	// …nor this one: it waits for the application to go (see app_run).
+	bool IsSessionTask() const override { return false; }
 
 	ibString GetActivity(const ibDataNode&) const override
 	{
@@ -341,6 +413,7 @@ public:
 
 	bool Call(const ibDataNode&, ibDataNode& result, ibString& refusal) const override
 	{
+		const std::lock_guard<std::mutex> one(s_launching);
 		if (!StopStartedApplication()) {
 			refusal = ibMcpText("Nothing started from here is running, and no debug session is attached. An "
 				"application somebody else started is theirs to close; session_list shows its session.");

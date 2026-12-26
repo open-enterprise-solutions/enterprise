@@ -146,6 +146,7 @@
     <ClCompile Include="client\clientHost.cpp" />
     <ClCompile Include="client\clientInstance.cpp" />
     <ClCompile Include="client\clientMenu.cpp" />
+    <ClCompile Include="client\clientOutline.cpp" />
     <ClCompile Include="client\clientPatch.cpp" />
     <ClCompile Include="client\clientSession.cpp" />
     <ClCompile Include="client\protocolProfiler.cpp" />
@@ -217,7 +218,6 @@
     <ClCompile Include="mcp\tools\studio\mcpToolRoles.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolRunCode.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSchema.cpp" />
-    <ClCompile Include="mcp\tools\studio\mcpToolScreen.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolScript.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSection.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSession.cpp" />
@@ -350,6 +350,7 @@
     <ClInclude Include="client\clientHostCtorToken.h" />
     <ClInclude Include="client\clientInstance.h" />
     <ClInclude Include="client\clientMenu.h" />
+    <ClInclude Include="client\clientOutline.h" />
     <ClInclude Include="client\clientPatch.h" />
     <ClInclude Include="client\clientSession.h" />
     <ClInclude Include="client\protocolProfiler.h" />

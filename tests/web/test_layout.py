@@ -1,6 +1,6 @@
 """A layout, one control whose Grouping says how it lays out and Accent how it stands out. A Grid: every cell one size, as
 the desktop's grid gives them - a column's share of the width, not its widest content, and every row as tall as the
-tallest - an item that does not stretch keeping its own width in its cell, half the gap in from it, and the columns
+tallest - an item that does not stretch keeping its own width at its cell's start, and the columns
 counted from the rows when only the rows are given. A title: drawn whatever the accent, above what the layout holds and
 in no cell of a grid, the layout named by it to a reader of the screen - none, none drawn. And the label columns the
 layouts make (labels.js)."""
@@ -16,9 +16,10 @@ OWN, WIDTH, HEIGHT, ROOM = 0, 4, 8, 12
 # What a layout says of its labels (ibProtocol::ibForm::ibProperty::ibThroughAlign).
 THROUGH_AUTO, THROUGH_USE = 0, 1
 # How a layout lays out (ibProtocol::ibForm::ibLayoutGrouping) and stands out (ibLayoutAccent).
-VERTICAL, HORIZONTAL, GRID = 0, 1, 3
+VERTICAL, HORIZONTAL, WRAP, GRID = 0, 1, 2, 3
 NONE, WEAK, STRONG, FILL = 0, 1, 2, 3
-# Half of the form's gap (Single), kept on each side of a control (placeChildren, control.js).
+# Half of the form's gap (Single): kept on each side of a control by the form, a page and a layout that draws something
+# round what it holds; a plain layout keeps the whole of it between what it holds (placeChildren, control.js; layout.js).
 GAP = 5
 
 GRID_SELECTOR = 'oes-layout[grouping="grid"]'
@@ -92,15 +93,15 @@ class AGrid(PageTest):
         self.assertEqual(len(rows.split()), 3, rows)
 
     def test_an_item_that_does_not_stretch_keeps_its_own_width_at_the_cells_start(self):
-        # A button's own size (Auto): as wide as its caption, not its column, as the desktop places it - half the gap in
-        # from the cell's edge. On the harness's wide page, where a column is far wider than "OK".
+        # A button's own size (Auto): as wide as its caption, not its column, as the desktop places it. On the harness's
+        # wide page, where a column is far wider than "OK".
         page = self.start(scenario(['OK', 'A caption much longer than the one beside it', 'B', 'C'], stretch=OWN))
         page.wait_for_selector(f'{GRID_SELECTOR} oes-button')
         grid = page.locator(GRID_SELECTOR).evaluate('(grid) => grid.getBoundingClientRect().left')
         column = page.locator(GRID_SELECTOR).evaluate('(grid) => parseFloat(getComputedStyle(grid).gridTemplateColumns)')
         ok = page.locator(f'{GRID_SELECTOR} oes-button').first.evaluate('(b) => { const box = b.getBoundingClientRect(); return [box.left, box.width]; }')
         self.assertLess(ok[1], column / 2, (ok, column))
-        self.assertLess(abs(ok[0] - grid - GAP), 1, (ok, grid))
+        self.assertLess(abs(ok[0] - grid), 1, (ok, grid))
 
     def test_no_cols_and_rows_given_counts_the_columns_from_the_rows(self):
         page = self.start(scenario(['A', 'B', 'C', 'D', 'E'], cols=0, rows=2))
@@ -217,7 +218,7 @@ class LabelColumns(PageTest):
         self.assertOneX(self.header(through=THROUGH_USE), 'input', 501, 502, 512, 513, 521, 522)
 
     def test_the_second_in_a_row_follows_the_first_its_label_its_own(self):
-        # …the gap after the first: half of it kept by each.
+        # …the row's gap after the first.
         fields = self.header()
         for first, second in ((531, 532), (541, 542)):
             self.assertAlmostEqual(fields[str(second)]['left'] - fields[str(first)]['right'], 2 * GAP, delta=1,
@@ -263,6 +264,128 @@ class AStretch(PageTest):
 
     def test_a_row_takes_the_height_there_is_where_a_field_in_it_does(self):
         self.assertEqual(self.row_of_columns(ROOM, HEIGHT), '1')
+
+
+class ARow(PageTest):
+    """What stands side by side: single lines by their middle, plain columns by the gap the row asks."""
+
+    def boxes(self, items, spacing=0):
+        row = {'NodeType': 'Layout', 'Grouping': HORIZONTAL, 'ControlId': 801, 'HorizontalSpacing': spacing,
+               'NodeChildren': [placed(item) for item in items]}
+        page = self.start({'tabs': [{'title': 'Panel', 'controls': [placed(row, WIDTH)], 'table': table()}]})
+        page.wait_for_selector('[data-control="801"] > [data-control]:not([hidden])')
+        return page.locator('[data-control="801"] > [data-control]').evaluate_all(
+            '(items) => items.map((item) => { const box = item.getBoundingClientRect();'
+            ' return [box.left, box.right, box.top, box.bottom]; })')
+
+    def test_single_lines_are_lined_up_by_their_middle(self):
+        # Two buttons, one much taller: the lower one stands at its middle, not at its top.
+        tall, low = self.boxes([button(810, 'A', '0,90'), button(811, 'B')])
+        self.assertLess(abs((tall[2] + tall[3]) - (low[2] + low[3])) / 2, 1, (tall, low))
+
+    def test_beside_a_column_each_stands_at_the_top(self):
+        column = {'NodeType': 'Layout', 'Grouping': VERTICAL, 'ControlId': 812,
+                  'NodeChildren': [placed(button(813, 'A', '0,60')), placed(button(814, 'B', '0,60'))]}
+        beside, single = self.boxes([column, button(815, 'C')])
+        self.assertLess(single[2] - beside[2], 2 * GAP + 1, (beside, single))
+
+    def columns(self, at=820):
+        # Two plain columns, a button in each.
+        return [{'NodeType': 'Layout', 'Grouping': VERTICAL, 'ControlId': at + place,
+                 'NodeChildren': [placed(button(at + 10 + place, 'A'))]} for place in range(2)]
+
+    def test_plain_columns_stand_as_far_apart_as_the_row_says(self):
+        # Between what is in them, less than the form's gap as well as more; the outer edge does not move. A row for each
+        # spacing: Auto, None, Half, Single, Double.
+        rows = [placed({'NodeType': 'Layout', 'Grouping': HORIZONTAL, 'ControlId': 900 + spacing,
+                        'HorizontalSpacing': spacing, 'NodeChildren': [placed(item) for item in self.columns(1000 + 20 * spacing)]}, WIDTH)
+                for spacing in range(5)]
+        page = self.start({'tabs': [{'title': 'Panel', 'controls': rows, 'table': table()}]})
+        page.wait_for_selector('[data-control="904"] oes-button')
+        drawn = [page.locator(f'[data-control="{900 + spacing}"] oes-button').evaluate_all(
+            '(items) => items.map((item) => item.getBoundingClientRect()).map((box) => [box.left, box.right])')
+            for spacing in range(5)]
+        for (first, second), gap in zip(drawn, (2 * GAP, 0, 2 * (GAP // 2), 2 * GAP, 4 * GAP)):
+            self.assertLess(abs(second[0] - first[1] - gap), 1, (gap, drawn))
+            self.assertLess(abs(first[0] - drawn[0][0][0]), 1, (gap, drawn))
+
+    def test_a_plain_row_that_wraps_keeps_its_gaps_between(self):
+        # Two buttons to a line: Half between them, Double between the lines, none at the edges - level with the row over it.
+        items = [placed(button(860 + place, 'A', '200,30')) for place in range(3)]
+        lines = {'NodeType': 'Layout', 'Grouping': WRAP, 'ControlId': 850, 'HorizontalSpacing': 2, 'VerticalSpacing': 4,
+                 'NodeChildren': items}
+        page = self.start({'tabs': [{'title': 'Panel', 'controls': [
+            placed({'NodeType': 'Layout', 'Grouping': VERTICAL, 'ControlId': 849, 'MaximumSize': '500,-1',
+                    'NodeChildren': [placed(button(848, 'B')), placed(lines, WIDTH)]})], 'table': table()}]})
+        page.wait_for_selector('[data-control="862"]')
+        page.locator('[data-control="850"]').evaluate("(row) => { row.style.width = '450px'; }")
+        over, first, second, third = [page.locator(f'[data-control="{item}"]').evaluate(
+            '(item) => { const box = item.getBoundingClientRect(); return [box.left, box.right, box.top, box.bottom]; }')
+            for item in (848, 860, 861, 862)]
+        self.assertLess(abs(first[0] - over[0]), 1, (over, first))
+        self.assertLess(abs(second[0] - first[1] - 2 * (GAP // 2)), 1, (first, second))
+        self.assertLess(abs(third[0] - first[0]), 1, (first, third))
+        self.assertLess(abs(third[2] - first[3] - 4 * GAP), 1, (first, third))
+
+    def test_a_hidden_one_leaves_no_gap(self):
+        # The first of a plain row hidden: the next stands at its edge.
+        gone = button(840, 'A')
+        gone['State']['Visible'] = False
+        shown = self.boxes([gone, button(841, 'B')])[1]
+        row = self.page.locator('[data-control="801"]').evaluate('(item) => item.getBoundingClientRect().left')
+        self.assertLess(abs(shown[0] - row), 1, (row, shown))
+
+    def test_a_group_with_a_ground_of_its_own_keeps_the_gap_inside_it(self):
+        painted, plain = self.columns()
+        painted['BackgroundColour'] = 'rgb(255, 250, 200)'
+        self.boxes([painted, plain])
+        left = "(item) => item.getBoundingClientRect().left"
+        for column, held, gap in ((820, 830, GAP), (821, 831, 0)):
+            inside = self.page.locator(f'[data-control="{held}"]').evaluate(left) - \
+                self.page.locator(f'[data-control="{column}"]').evaluate(left)
+            self.assertLess(abs(inside - gap), 1, (column, inside))
+
+
+class ALine(PageTest):
+    """A line of a form is one height, whatever stands in it: a flag, a value shown and a text as high as a field, so two
+    columns side by side stand line against line."""
+
+    def test_two_columns_stand_line_against_line(self):
+        flag = {'NodeType': 'Field', 'ControlId': 701, 'View': 1, 'State': {'Caption': 'Prices include the tax', 'Checked': True}}
+        shown = {'NodeType': 'Field', 'ControlId': 702, 'View': 2, 'State': {'Caption': 'Owed', 'Text': '1 200.00'}}
+        text = {'NodeType': 'Static', 'ControlId': 703, 'View': 0, 'State': {'Caption': 'A note of one line'}}
+        left = [flag, shown, text, captioned(704, 'Discount')]
+        right = [captioned(710 + place, f'Field {place}') for place in range(4)]
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [laid(700, HORIZONTAL, laid(720, VERTICAL, *[placed(one) for one in left]),
+                                                                        laid(721, VERTICAL, *[placed(one) for one in right]))],
+                                     'table': table()}]})
+        page.wait_for_selector('oes-field[data-control="713"] wa-input')
+        page.wait_for_timeout(100)
+        middles = lambda column: page.locator(f'oes-layout[data-control="{column}"] > [data-control]').evaluate_all(
+            '(lines) => lines.map((line) => { const box = line.getBoundingClientRect(); return (box.top + box.bottom) / 2; })')
+        for beside, field in zip(middles(720), middles(721)):
+            self.assertLess(abs(beside - field), 1, (middles(720), middles(721)))
+
+
+class ACrowdedRow(PageTest):
+    """More fields in a row than it has room for: their inputs give way, and what cannot - a tick, its caption - keeps its
+    place. Squeezed as an input is, a tick was drawn over the next field's caption."""
+
+    def test_nothing_of_a_field_is_drawn_past_its_end(self):
+        flag = placed({'NodeType': 'Field', 'ControlId': 604, 'View': 1, 'TitleLocation': 1,
+                       'State': {'Caption': 'Prices include the tax', 'Checked': True}}, WIDTH)
+        row = laid(510, HORIZONTAL, *[placed(captioned(600 + n, f'A caption of the field {n}'), WIDTH) for n in range(1, 4)],
+                   flag, placed(captioned(605, 'Discount on the document, %'), WIDTH))
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [laid(500, HORIZONTAL, row, laid(520, VERTICAL, captioned(521, 'Beside')))],
+                                     'table': table()}]})
+        page.set_viewport_size({'width': 1650, 'height': 700})   # the inputs have room to give, and must
+        page.wait_for_selector('oes-field[data-control="604"] wa-checkbox')
+        page.wait_for_timeout(200)
+        fields = page.locator('oes-layout[data-control="510"] > oes-field').evaluate_all("""(fields) => fields.map((field) => [
+            field.dataset.control, Math.max(...[...field.children].map((part) => part.getBoundingClientRect().right)),
+            field.getBoundingClientRect().right])""")
+        for control, drawn, end in fields:
+            self.assertLessEqual(drawn, end + 1, (control, fields))
 
 
 if __name__ == '__main__':

@@ -18,7 +18,6 @@
 
 #include <wx/containr.h>
 #include <wx/sizer.h>
-#include <wx/wrapsizer.h>
 
 #include <concepts>   // std::derived_from - a box sizer's own constructor (ibStaticBoxSizer)
 #include <utility>    // std::forward - what S is made with
@@ -151,7 +150,7 @@ private:
 // library's static box - SEAM vs wx: THE SIZER IT IS, ANY (S): wx's is a box
 // sizer alone; a row that wraps and a grid are set apart by a box as a row and a
 // column are (frmclient's ibValueLayout). S is wxBoxSizer (a dialog's),
-// ibBoxSizer (a form's row or column), wxWrapSizer or wxGridSizer
+// ibBoxSizer (a form's row or column), ibWrapSizer or wxGridSizer
 // ----------------------------------------------------------------------------
 
 template <class S>
@@ -188,7 +187,7 @@ public:
 
     // SEAM vs wx: what it holds is told the room inside its borders, as it is
     // laid out in it - a row that wraps breaks its lines at that width
-    virtual bool InformFirstDirection(int direction, int size, int availableOtherDir) override;
+    virtual wxSize CalcMinSizeFromKnownDirection(int direction, int size, int availableOtherDir) override;
 
     ibStaticBox *GetStaticBox() const
         { return m_staticBox; }
@@ -230,7 +229,7 @@ private:
 #endif // _MSC_VER
 extern template class ibStaticBoxSizer<wxBoxSizer>;
 extern template class ibStaticBoxSizer<ibBoxSizer>;
-extern template class ibStaticBoxSizer<wxWrapSizer>;
+extern template class ibStaticBoxSizer<ibWrapSizer>;
 extern template class ibStaticBoxSizer<wxGridSizer>;
 #ifdef _MSC_VER
     #pragma warning(pop)
@@ -238,7 +237,7 @@ extern template class ibStaticBoxSizer<wxGridSizer>;
 #else
 extern template class DESKGUI_API ibStaticBoxSizer<wxBoxSizer>;
 extern template class DESKGUI_API ibStaticBoxSizer<ibBoxSizer>;
-extern template class DESKGUI_API ibStaticBoxSizer<wxWrapSizer>;
+extern template class DESKGUI_API ibStaticBoxSizer<ibWrapSizer>;
 extern template class DESKGUI_API ibStaticBoxSizer<wxGridSizer>;
 #endif // DESKGUI_EXPORTS
 

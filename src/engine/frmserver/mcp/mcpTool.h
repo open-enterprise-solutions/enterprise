@@ -506,6 +506,14 @@ FRMSERVER_API bool ibMcpReadChoiceParameters(const class ibPropertyObject* field
 // declares it.
 FRMSERVER_API bool ibMcpReadDeclared(const ibString& said, const struct ibTypeDescription& typeDesc,
 	const class ibMetaData* metaData, class ibValue& value);
+// A TYPE AS A CALLER SAYS IT — one by its name (`Number`, `CatalogRef.Goods`), one as an object with its `TypeId` or its
+// name in `TypeDesc`, or the whole description metadata_get gives, each entry of its `Types` said any of these ways. The
+// one reader of a type here: a property's, a form column's, metadata_set_type's, a predefined item's, a report parameter's.
+// What is not said stays as `typeDesc` has it. `offered` — the types the field may hold, beside the ones `typeDesc` holds;
+// null: any the application knows. `named` is how the field is called in a refusal. False — refused in words, `typeDesc`
+// as it was.
+FRMSERVER_API bool ibMcpReadTypeDescription(const class ibMetaData* metaData, const ibString& named,
+	const ibDataValue& said, const std::vector<ibClassId>* offered, struct ibTypeDescription& typeDesc, ibString& refusal);
 
 // ⭐ WHAT THE OBJECT ITSELF SAYS AGAINST BEING STORED — from BOTH places it may
 // say it. A metaobject reports "not ready" either into the restructuring ledger
@@ -683,6 +691,13 @@ FRMSERVER_API long ibMcpStartedApplication();   // 0 when app_run has started no
 // The refusal for a wait that expired: `usual` while the application's process is there (or unknown —
 // started by somebody else), and "it is gone" when the process this studio started has exited.
 FRMSERVER_API ibString ibMcpNoAnswer(const ibString& usual);
+
+// ⭐ THE PART OF A TOOL THAT IS THE SESSION'S, from a tool that waits and so is not its task (IsSessionTask): what the
+// studio's own objects are asked — the open application, its modules, the base in the session's name. Run by the
+// session's worker, which uses them too, and waited for; what it throws is thrown here. False — the studio did not get
+// to it in five minutes, and `refusal` says so. `work` holds what it writes into: reached after the wait ended, it
+// still runs, and the caller's frame is gone.
+FRMSERVER_API bool ibMcpExecuteInSession(const std::function<void()>& work, ibString& refusal);
 
 // ⭐⭐ A CAPTION GOES IN EVERY LANGUAGE THE APPLICATION DECLARES. True when `text` already carries
 // its languages (`en = '...'; ru = '...';`), is empty, or the application has one language at most;

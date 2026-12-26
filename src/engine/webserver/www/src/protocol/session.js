@@ -35,8 +35,8 @@ const besideFrame = ['Messages', 'Clear', 'Exit', 'Properties', 'Client', 'Proto
 	'Since', 'Patch'];
 
 // The state events — where the person is, held until the next call unless the control is subscribed to them
-// (ibEvent::IsStateEvent): Focus, Input, Move, Row, Resize.
-const stateEvents = new Set([1, 4, 11, 12, 15]);
+// (ibEvent::IsStateEvent): Focus, Input, Page, Move, Row, Resize.
+const stateEvents = new Set([1, 4, 10, 11, 12, 15]);
 
 // What the page accepts of the server (ibLogin::FeatureResume): a session kept through a dropped connection.
 const resumeFeature = 'resume';

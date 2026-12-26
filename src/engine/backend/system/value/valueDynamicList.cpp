@@ -93,12 +93,17 @@ public:
 	// and the column went blank (2026-10-28). A declared attribute under its own name keeps the attribute's id
 	// — the row's key, its folder flag and the commands read it by that id; every other output is numbered
 	// from its name.
-	explicit ibValueDynamicListColumnCollection(const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema) {
+	//
+	// …A FIELD OF THE MAIN TABLE KEEPS ITS OWN AS WELL, attribute or not: the table is asked whether the output is one
+	// (ibDeclaredColumn). A document journal's fields are nobody's attributes, and numbered from their names they were
+	// none of its own: a double click on a row opened nothing, the captions were gone (2026-12-26).
+	ibValueDynamicListColumnCollection(const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema,
+		const std::shared_ptr<const ibBackendQueryable>& mainTable) {
 		std::vector<ibModelId> taken;
 		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema) {
 			ibModelId id = ibNOT_FOUND;
-			if (oc.m_col != nullptr && !ibBackendQueryColumn::IsSyntheticId(oc.m_col->GetColumnId())
-			    && oc.m_col->GetName().IsSameAs(oc.m_name, false))
+			if (oc.m_col != nullptr && oc.m_col->GetName().IsSameAs(oc.m_name, false)
+			    && (ibDeclaredColumn(mainTable, oc.m_col) != nullptr || !ibBackendQueryColumn::IsSyntheticId(oc.m_col->GetColumnId())))
 				id = oc.m_col->GetColumnId();
 			else {
 				// (Body 0 would be -1, which every reader takes for "none" — so the bodies start at 1. Two names
@@ -308,7 +313,7 @@ void ibValueDynamicList::RebuildSource()
 				rowKey.push_back(key->GetName());
 			}
 		m_composer.FromText(text, rowKey);
-		m_columns = new ibValueDynamicListColumnCollection(m_querySchema);   // ibValuePtr owns
+		m_columns = new ibValueDynamicListColumnCollection(m_querySchema, queryable);   // ibValuePtr owns
 		// …and the settings the author gave the list are stated again, as below: a list over a query opened without its
 		// filter, sort and groups until something refreshed it (2026-12-23). Another query is another set of rows too.
 		RefreshComposerSettings();

@@ -550,8 +550,47 @@ namespace ibProtocol {
 			                // cell of a column that is: the answer's State says what it may be (AutoComplete)
 		};
 
-		// ⭐ AN EVENT THAT SAYS WHERE THE PERSON IS — the control in focus, the table's cursor, typing begun, a column's place
-		// and width. Nothing on the server has to run for it unless the server is subscribed to it (the State's
+		// The word an event goes by where it is written by hand (an assistant's call), as MethodName is a method's — the
+		// wire carries the number.
+		inline const char* KindName(ibKind event)
+		{
+			switch (event) {
+			case ibKind::Focus:        return "Focus";
+			case ibKind::Command:      return "Command";
+			case ibKind::Press:        return "Press";
+			case ibKind::Input:        return "Input";
+			case ibKind::Change:       return "Change";
+			case ibKind::Select:       return "Select";
+			case ibKind::Open:         return "Open";
+			case ibKind::Clear:        return "Clear";
+			case ibKind::Toggle:       return "Toggle";
+			case ibKind::Page:         return "Page";
+			case ibKind::Move:         return "Move";
+			case ibKind::Row:          return "Row";
+			case ibKind::Sort:         return "Sort";
+			case ibKind::Cell:         return "Cell";
+			case ibKind::Resize:       return "Resize";
+			case ibKind::Action:       return "Action";
+			case ibKind::Search:       return "Search";
+			case ibKind::Find:         return "Find";
+			case ibKind::PageSetup:    return "PageSetup";
+			case ibKind::AutoComplete: return "AutoComplete";
+			}
+			return "";
+		}
+
+		// …and the event a word means; 0 for a word that is none.
+		inline ibKind KindFromName(const char* name)
+		{
+			for (int event = static_cast<int>(ibKind::Focus); event <= static_cast<int>(ibKind::AutoComplete); ++event) {
+				if (std::strcmp(name, KindName(static_cast<ibKind>(event))) == 0)
+					return static_cast<ibKind>(event);
+			}
+			return static_cast<ibKind>(0);
+		}
+
+		// ⭐ AN EVENT THAT SAYS WHERE THE PERSON IS — the control in focus, the table's cursor, a notebook's page, typing begun,
+		// a column's place and width. Nothing on the server has to run for it unless the server is subscribed to it (the State's
 		// Subscribed), so it waits for the client's next call (protocol 3, Pending): a walk down a list with the arrow keys
 		// is one record, not a call a row. Every other event is something done, and goes at once.
 		inline bool IsStateEvent(ibKind event)
@@ -559,6 +598,7 @@ namespace ibProtocol {
 			switch (event) {
 			case ibKind::Focus:
 			case ibKind::Input:
+			case ibKind::Page:
 			case ibKind::Row:
 			case ibKind::Move:
 			case ibKind::Resize:
@@ -1520,6 +1560,9 @@ namespace ibProtocol {
 
 			inline constexpr const char* OrientPage     = "OrientPage";       // ibTabLocation
 			inline constexpr const char* ActivePage     = "ActivePage";       // by its control id; 0 — none
+			// …another number each time the server shows a page the client does not (code chose it, the one picked is hidden):
+			// it goes over one the person picked, and is told even where the frame before named the same page.
+			inline constexpr const char* Version        = "Version";
 			inline constexpr const char* PictureVisible = "PictureVisible";
 
 			// Where the tabs are — the numbers a saved form holds (the server's ibTabLocation). None: no tabs, the
@@ -1542,8 +1585,8 @@ namespace ibProtocol {
 			inline constexpr const char* HeaderHeight     = "HeaderHeight";
 			inline constexpr const char* Footer           = "Footer";
 			inline constexpr const char* FooterHeight     = "FooterHeight";
-			inline constexpr const char* FreezeRow        = "FrezeeRow";   // the server's spelling
-			inline constexpr const char* FreezeCol        = "FrezeeCol";
+			inline constexpr const char* FreezeRow        = "FreezeRow";
+			inline constexpr const char* FreezeCol        = "FreezeCol";
 			inline constexpr const char* RowSelectionMode = "RowSelectionMode";
 			inline constexpr const char* HorizontalLines  = "HorizontalLines";   // a line between two rows; on when absent
 			inline constexpr const char* VerticalLines    = "VerticalLines";     // …between two columns
@@ -1627,6 +1670,8 @@ namespace ibProtocol {
 				Ancestors = 2,    // the folders it lies in, from the top: the model's BuildAncestorBreadcrumb, which a
 				                  // client's data view asks to open a tree on it or enter its folder (a choice form opened
 				                  // on a value in a folder). No Parent, no Count: each folder lies in the one before it.
+				Shown     = 3,    // the rows handed out so far, each with its Parent: nothing is read, and neither the
+				                  // cursor nor the folder moves — how a person's window is looked at from beside
 			};
 
 			// Where a cell's text stands.

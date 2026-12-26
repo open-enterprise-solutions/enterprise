@@ -4,6 +4,7 @@
 #include "backend/metadataApplication.h"
 #include "backend/metadataDataTool.h"        // ibMetaDataDataTool — a data tool read from its file, written into one
 #include "backend/metadataReport.h"          // ibMetaDataReport — …a report
+#include "backend/metaCollection/metaGroups.h"       // ibMetaGroupCaption — the group a drop was refused by
 #include "backend/metaCollection/metaIntrospect.h"   // ibFindMetaObjectById — an object by its id, anywhere in the tree
 #include "backend/propertyManager/property/variant/variantTemplate.h"   // ibVariantTemplate — the kinds of a template
 #include "backend/session/session.h"
@@ -317,6 +318,21 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 		ibClassId clsid = 0;
 		if (!FindPlace(metaData, args, parent, clsid, refusal, error))
 			return nullptr;
+		// A ROW DRAGGED NAMES ITS OBJECT (Id), and lands only where its kind goes: a hand slips, and an object of another
+		// kind came of it unasked (2026-12-26, a document let go over another's Templates). The place's owner says what the
+		// kind is to it (ResolveChild), so a tabular section still goes from a document to a data tool. A paste names none:
+		// it makes what the place holds of whatever was copied (ibMetaData::PasteMetaObject).
+		if (args.GetValue<ibAppMetaId>(ibProtocol::ibSchema::ibMetaData::Id).IsOk()) {
+			const ibValueMetaObject* const object = FindObject(metaData, args, ibProtocol::ibSchema::ibMetaData::Id, refusal, error);
+			if (object == nullptr)
+				return nullptr;
+			if (parent->ResolveChild(object->GetClassType()) != parent->ResolveChild(clsid)) {
+				refusal = ibProtocol::ibRefusal::BadParameter;
+				error = ibString::Format(_("'%s' cannot be dropped into '%s': it is an object of another kind. To make one from it, use Copy and Paste."),
+					object->GetName(), ibMetaGroupCaption(clsid));
+				return nullptr;
+			}
+		}
 		const ibTempFile file(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File));
 		if (!file.IsOpened()) {
 			refusal = ibProtocol::ibRefusal::NotFound;

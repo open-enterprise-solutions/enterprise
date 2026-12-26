@@ -198,80 +198,85 @@ bool ibMcpDebugBridge::Sandbox(const ibString& code, bool& ran, ibString& answer
 	return arrived;
 }
 
-bool ibMcpDebugBridge::Screenshot(const ibString& reason, const ibString& area, const ibString& format,
-	bool& allowed, ibMemoryBuffer& png, ibString& focus, int timeoutMs)
+// ONE ROUND TRIP FOR A NODE — `send` asks, and the answer is a node or why there is none.
+//
+// ⚠ NO STOP REQUIRED by either that asks this way, and that is the difference from everything above: connected is
+// the whole precondition.
+bool ibMcpDebugBridge::RequestNode(Pending pending, const std::function<void()>& send, ibDataNode& node,
+	bool& answered, ibString& refusal, int timeoutMs)
 {
 	const std::lock_guard<std::mutex> one(s_oneQuestion);
-	allowed = false;
-	png.SetDataLen(0);
-	focus.Clear();
+	answered = false;
+	refusal.Clear();
 
-	if (debugClient == nullptr)
-		return false;
-
-	// ⚠ NO STOP REQUIRED, and that is the difference from everything else here. A parked runtime
-	// is needed to read a stack or evaluate in a session; a window can draw itself while the
-	// application is running, which is precisely when somebody is looking at the wrong list.
-	if (!GetStop().m_connected)
+	if (debugClient == nullptr || !GetStop().m_connected)
 		return false;
 
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
 
-		m_pending = Pending::Picture;
-		m_picture.SetDataLen(0);
-		m_pictureAllowed = false;
-		m_pictureFocus.Clear();
+		m_pending      = pending;
+		m_nodeAnswered = false;
+		m_nodeRefusal.Clear();
+		m_node.SetDataLen(0);
 	}
 
-	debugClient->RequestScreenshot(reason, area, format);
+	send();
 
-	// ⭐ THE DEADLINE IS LONG BECAUSE A PERSON IS IN IT. What is being waited for is not a machine
-	// answering but somebody reading a question and deciding — a three-second timeout would report
-	// "no answer" while they were still looking at it.
 	std::unique_lock<std::mutex> lock(m_mutex);
 	const bool arrived = m_answered.wait_for(lock,
 		std::chrono::milliseconds(timeoutMs),
 		[this]() { return m_pending == Pending::None; });
 
 	if (arrived) {
-		allowed = m_pictureAllowed;
-		focus = m_pictureFocus;
-		if (m_picture.GetDataLen() > 0)
-			png.AppendData(m_picture.GetData(), m_picture.GetDataLen());
+		answered = m_nodeAnswered;
+		refusal  = m_nodeRefusal;
+		if (answered && m_node.GetDataLen() > 0) {
+			ibReaderMemory reader(m_node);
+			ibBinaryProvider().Read(reader, node);
+		}
 	}
 
 	m_pending = Pending::None;
 	return arrived;
 }
 
-void ibMcpDebugBridge::OnScreenshot(const ibMemoryBuffer& png, const ibString& focus)
+void ibMcpDebugBridge::RecordNode(Pending pending, bool answered, const ibString& refusal, const ibMemoryBuffer& node)
 {
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
-		if (m_pending != Pending::Picture)
+		if (m_pending != pending)
 			return;             // nobody is waiting — a late answer to a request that timed out
 
-		// EMPTY MEANS THEY SAID NO. It is an answer, and it must not read as a failed transfer:
-		// the difference decides whether asking again is reasonable or is pestering somebody who
-		// has already declined.
-		m_pictureAllowed = png.GetDataLen() > 0;
-		m_pictureFocus = focus;
+		m_nodeAnswered = answered;
+		m_nodeRefusal  = refusal;
 
-		m_picture.SetDataLen(0);
-		if (png.GetDataLen() > 0)
-			m_picture.AppendData(png.GetData(), png.GetDataLen());
+		m_node.SetDataLen(0);
+		if (node.GetDataLen() > 0)
+			m_node.AppendData(node.GetData(), node.GetDataLen());
 
 		m_pending = Pending::None;
 	}
 	m_answered.notify_all();
 }
 
+bool ibMcpDebugBridge::CaptureFrame(const ibString& reason, ibDataNode& state, bool& captured, ibString& refusal,
+	int timeoutMs)
+{
+	return RequestNode(Pending::Frame, [&reason]() { debugClient->RequestCaptureFrame(reason); },
+		state, captured, refusal, timeoutMs);
+}
+
+void ibMcpDebugBridge::OnFrameCaptured(bool captured, const ibString& refusal, const ibMemoryBuffer& state)
+{
+	RecordNode(Pending::Frame, captured, refusal, state);
+}
+
 // ⭐⭐ PUTTING DATA IN — one round trip per request, and the three share everything but the sending.
 // What is waited for is the far end ACCEPTING: a fill that runs for an hour answers this at once and
 // is watched afterwards, which is the whole point of it not blocking anybody.
 //
-// ⚠ NO STOP REQUIRED, as with the screenshot and unlike the sandbox: what is asked for is a
+// ⚠ NO STOP REQUIRED, as with the frame and unlike the sandbox: what is asked for is a
 // background job in a session of its own, and a running application can start one at any moment.
 // Connected is the whole precondition.
 bool ibMcpDebugBridge::SendJob(unsigned int which, const ibString& token,
@@ -354,47 +359,21 @@ void ibMcpDebugBridge::OnJobState(unsigned int which, const ibJobRunByteCodeStat
 // double comes back as nearly itself.
 //
 // ⚠ NO STOP REQUIRED — what happens over there is a rented read on a connection of its own, so the
-// person at that application keeps working while it runs. The deadline is long for the same reason
-// the screenshot's is: what is being waited for is work, not a lookup.
+// person at that application keeps working while it runs. The deadline is long: what is being waited for
+// is work, not a lookup.
 bool ibMcpDebugBridge::Compose(const ibDataNode& request, ibDataNode& result, bool& answered,
 	ibString& refusal, int timeoutMs)
 {
-	const std::lock_guard<std::mutex> one(s_oneQuestion);
-	answered = false;
-	refusal.Clear();
+	return RequestNode(Pending::Composition, [&request]() {
+		ibWriterMemory payload;
+		ibBinaryProvider().Write(request, payload);
+		debugClient->RequestCompose(payload.buffer());
+	}, result, answered, refusal, timeoutMs);
+}
 
-	if (debugClient == nullptr || !GetStop().m_connected)
-		return false;
-
-	{
-		std::lock_guard<std::mutex> lock(m_mutex);
-
-		m_pending         = Pending::Composition;
-		m_composeAnswered = false;
-		m_composeRefusal.Clear();
-		m_composed.SetDataLen(0);
-	}
-
-	ibWriterMemory payload;
-	ibBinaryProvider().Write(request, payload);
-	debugClient->RequestCompose(payload.buffer());
-
-	std::unique_lock<std::mutex> lock(m_mutex);
-	const bool arrived = m_answered.wait_for(lock,
-		std::chrono::milliseconds(timeoutMs),
-		[this]() { return m_pending == Pending::None; });
-
-	if (arrived) {
-		answered = m_composeAnswered;
-		refusal  = m_composeRefusal;
-		if (answered && m_composed.GetDataLen() > 0) {
-			ibReaderMemory reader(m_composed);
-			ibBinaryProvider().Read(reader, result);
-		}
-	}
-
-	m_pending = Pending::None;
-	return arrived;
+void ibMcpDebugBridge::OnComposed(bool answered, const ibString& refusal, const ibMemoryBuffer& result)
+{
+	RecordNode(Pending::Composition, answered, refusal, result);
 }
 
 bool ibMcpDebugBridge::StartProfile()
@@ -453,25 +432,6 @@ void ibMcpDebugBridge::OnProfile(bool measured, const ibProfileData& profile)
 
 		m_profiled = measured;
 		m_pending  = Pending::None;
-	}
-	m_answered.notify_all();
-}
-
-void ibMcpDebugBridge::OnComposed(bool answered, const ibString& refusal, const ibMemoryBuffer& result)
-{
-	{
-		std::lock_guard<std::mutex> lock(m_mutex);
-		if (m_pending != Pending::Composition)
-			return;             // nobody is waiting — a late answer to a request that timed out
-
-		m_composeAnswered = answered;
-		m_composeRefusal  = refusal;
-
-		m_composed.SetDataLen(0);
-		if (result.GetDataLen() > 0)
-			m_composed.AppendData(result.GetData(), result.GetDataLen());
-
-		m_pending = Pending::None;
 	}
 	m_answered.notify_all();
 }

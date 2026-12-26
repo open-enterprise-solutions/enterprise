@@ -1617,9 +1617,38 @@ TEST(RuntimeTest, AWordOfTheLanguageAsAName_IsRefusedByName) {
 	EXPECT_FALSE(TryCompileNamed(assigned, wxT("in = 5;\n"), why));
 	EXPECT_TRUE(why.Contains(wxT("'in' is a word of the language"))) << why.ToStdString();
 
+	// …and called: a procedure named by it, the call standing above its declaration too.
+	ibCompileCode called(wxT("test"), wxT("memory"), false);
+	EXPECT_FALSE(TryCompileNamed(called, wxT("Procedure Run() {\n\tTake(1);\n}\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("'Take' is a word of the language"))) << why.ToStdString();
+
 	// After a dot it is a member's name, as it always was.
 	ibCompileCode member(wxT("test"), wxT("memory"), false);
 	EXPECT_TRUE(TryCompileNamed(member, wxT("s = 1;\nx = s.To;\n"), why)) << why.ToStdString();
+}
+
+// `Export`, another language's word for it, was read as the body and refused "Symbol expected '='" (2026-12-26, an
+// assistant's, run after run): the word this language has there is said.
+TEST(RuntimeTest, AnotherLanguagesModifier_IsRefusedWithTheWordThatStandsThere) {
+	struct StyleGuard {
+		const short saved = ibCompileCode::GetCodeStyle();
+		~StyleGuard() { ibCompileCode::SetCodeStyle(saved); }
+	} guard;
+
+	ibString why;
+	ibCompileCode::SetCodeStyle(CODE_CES);
+	ibCompileCode braces(wxT("test"), wxT("memory"), false);
+	EXPECT_FALSE(TryCompileNamed(braces, wxT("Procedure P() Export {\n\tn = 1;\n}\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("Keyword expected Public"))) << why.ToStdString();
+
+	// …what may stand there is taken as it was: a body of one statement.
+	ibCompileCode statement(wxT("test"), wxT("memory"), false);
+	EXPECT_TRUE(TryCompileNamed(statement, wxT("Var n;\nProcedure P() n = 1;\n"), why)) << why.ToStdString();
+
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	ibCompileCode words(wxT("test"), wxT("memory"), false);
+	EXPECT_FALSE(TryCompileNamed(words, wxT("Procedure P() Export\n\tn = 1;\nEndProcedure\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("Keyword expected Public"))) << why.ToStdString();
 }
 
 TEST(RuntimeTest, ALoopWithAStep_IsRefusedWithTheLoopThatCounts) {
@@ -6390,6 +6419,67 @@ TEST_F(TileForm, TheFormOffersWhatATypedTextMayBe) {
 	say(ibProtocol::ibEvent::ibKind::AutoComplete, ibT("zz"));
 	ASSERT_TRUE(offered().has_value());
 	EXPECT_EQ(offered()->Children().size(), 0u) << "a string is what is typed: the platform offers none of its own";
+}
+
+// A PAGE PICKED IS THE PERSON'S OWN AND NO NEWS TO THEM; one the server shows instead is told by another Version, the same
+// page as before the pick too. And it is asked for at once only where something runs on it (2026-12-26).
+TEST_F(TileForm, APageTheServerShowsGoesOverTheOnePicked) {
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibValueFrame* const pages = m_form->CreateControl(ibT("Pages"), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(pages, nullptr);
+	ibValueFrame* const first = m_form->CreateControl(ibT("Page"), pages);
+	ibValueFrame* const second = m_form->CreateControl(ibT("Page"), pages);
+	ASSERT_NE(first, nullptr);
+	ASSERT_NE(second, nullptr);
+	const ibFormId firstId = first->EnsureControlId(), secondId = second->EnsureControlId();
+
+	struct Said {
+		ibFormId     page;
+		std::int32_t version = 0;
+	};
+	const auto said = [pages] {
+		ibDataNode state;
+		pages->OnUpdate(state, nullptr);
+		return Said{ state.GetValue<ibFormId>(ibProtocol::ibForm::ibNotebook::ActivePage),
+			state.GetValue<std::int32_t>(ibProtocol::ibForm::ibNotebook::Version) };
+	};
+	const auto pick = [pages](const ibFormId& page) {
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibEvent::Page, page);
+		pages->OnClientEvent(ibProtocol::ibEvent::ibKind::Page, args);
+	};
+	const auto run = [&](const ibString& code) {
+		ibCompileCode cc(ibT("caller"), ibT("memory"), false);
+		cc.AddContextVariable(ibT("Box"), pages);
+		cc.AddContextVariable(ibT("First"), first);
+		ibString err;
+		const auto unit = std::make_shared<ibProcUnit>();
+		ASSERT_TRUE(TryCompile(cc, code));
+		ASSERT_TRUE(RunBound(cc, *unit, err)) << err.ToStdString();
+	};
+
+	const Said opened = said();
+	EXPECT_EQ(opened.page, firstId);
+	EXPECT_EQ(said().version, opened.version) << "drawn again, nothing is chosen";
+
+	pick(secondId);
+	EXPECT_EQ(said().page, secondId);
+	EXPECT_EQ(said().version, opened.version) << "the person's own";
+
+	run(ibT("Box.SetActivePage(First);\n"));
+	const Said shown = said();
+	EXPECT_EQ(shown.page, firstId);
+	EXPECT_NE(shown.version, opened.version) << "the page the frame before named - told all the same";
+
+	EXPECT_FALSE(pages->IsSubscribed(ibProtocol::ibEvent::ibKind::Page)) << "nothing runs on it";
+	run(ibT("Box.Events.OnPageChanged = Procedure(Page)\nEndProcedure;\n"));
+	EXPECT_TRUE(pages->IsSubscribed(ibProtocol::ibEvent::ibKind::Page));
 }
 
 // A SHEET FILLED IN PLACE IS READ AGAIN — the document stays the one the box was given, so nothing replaced it; its

@@ -602,6 +602,44 @@ TEST_F(QueryRunFix, ACaseOfAStringAndAReferenceReadsEach) {
 	EXPECT_EQ(referenced, 4);   // the sales numbered 1 and 3, a group each
 }
 
+// …AND ONE LEVEL DOWN: a nested query publishes an ISNULL or a CASE of references as the reference it answers with - read,
+// walked through, grouped by and ordered by from outside. It was declared as one field: the bytes of the key, or nothing,
+// with nothing said (2026-12-26, a list over a query of its own).
+TEST_F(QueryRunFix, AnIsNullOfReferencesIsReadOneLevelDown) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibString& nested : {
+		ibString(wxT("(SELECT S.Number AS N, S.Ref AS R, ISNULL(S.Ref, S.Ref) AS C FROM Document.Sale AS S)")),
+		ibString(wxT("(SELECT S.Number AS N, S.Ref AS R, CASE WHEN S.Number = 2 THEN S.Ref ELSE S.Ref END AS C FROM Document.Sale AS S)")),
+		ibString(wxT("(SELECT A.Number AS N, A.Ref AS R, ISNULL(B.Ref, A.Ref) AS C "
+			"FROM Document.Sale AS A LEFT JOIN Document.Sale AS B ON A.Ref = B.Ref)")) }) {
+		SCOPED_TRACE(nested.ToStdString());
+		const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(
+			wxT("SELECT V.N AS N, V.R AS R, V.C AS C, V.C.Number AS W FROM ") + nested + wxT(" AS V ORDER BY V.C")),
+			{ wxT("N"), wxT("R"), wxT("C"), wxT("W") });
+		ASSERT_EQ(read.size(), 3u);
+		for (const std::map<ibString, ibValue>& row : read) {
+			EXPECT_TRUE(IsReference(row.at(wxT("C")).GetClassType()));
+			EXPECT_TRUE(row.at(wxT("C")).CompareValueEQ(row.at(wxT("R"))));
+			EXPECT_EQ(row.at(wxT("W")).GetInteger(), row.at(wxT("N")).GetInteger());
+		}
+
+		const std::vector<std::map<ibString, ibValue>> grouped = Walked(Executed(
+			wxT("SELECT V.C AS C, SUM(V.N) AS Q FROM ") + nested + wxT(" AS V GROUP BY V.C")), { wxT("C"), wxT("Q") });
+		ASSERT_EQ(grouped.size(), 3u);
+		for (const std::map<ibString, ibValue>& row : grouped)
+			EXPECT_TRUE(IsReference(row.at(wxT("C")).GetClassType()));
+	}
+
+	// A placeholder beside the reference: each is read as it is.
+	int strings = 0, references = 0;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT(
+		"SELECT V.C AS C FROM (SELECT CASE WHEN S.Number = 2 THEN \"two\" ELSE S.Ref END AS C FROM Document.Sale AS S) AS V")),
+		{ wxT("C") }))
+		++(IsReference(row.at(wxT("C")).GetClassType()) ? references : strings);
+	EXPECT_EQ(strings, 1);
+	EXPECT_EQ(references, 2);
+}
+
 // A walk inside a CASE branch on the joined side of a LEFT JOIN is read through the rows one level down, and the select
 // that carries it publishes it under the name it is read by (#742: "Column unknown Q_SUB0.OUT_…"); a joined nested query
 // the same.

@@ -39,7 +39,7 @@
 // from a studio perfectly well, and the wall is met only by the verb that runs CODE.
 //
 // ⚠ WHICH MAKES THE ROAD A DEBUGGER COMMAND, not a job started here: sent the way the sandbox is
-// sent, but WITHOUT requiring a stop - the shape CommandId_Screenshot already has ("it does not need
+// sent, but WITHOUT requiring a stop - the shape CommandId_CaptureFrame already has ("it does not need
 // a breakpoint... a running application can do it at any moment"). On that side the frame question
 // answers itself, because that process HAS the ibProcUnit.
 //
@@ -91,8 +91,7 @@
 
 #include "backend/compiler/scriptCheck.h"     // the code is CHECKED here, before anything is sent
 #include "core/compiler/codeDef.h"            // ibScriptError_UseReturn - a Return in the run's own statements
-#include "backend/session/session.h"          // ibSession::Current — whose worker the check is handed to
-#include "backend/session/workerPool.h"       // …on the thread that owns what it is checked against
+#include "backend/session/session.h"          // ibSession::Current — whose window a measurement is shown in
 #include "backend/metadataApplication.h"      // activeMetaData - whose application it checks against
 #include "backend/system/systemEnum.h"        // ibStatusMessage - the level of what the code said
 #include "backend/job/jobManager.h"           // ibJobManager::kKeptBackgroundJobs - how many ended runs are answered for
@@ -159,8 +158,10 @@ const ibArg& ArgSaid()
 const ibArg& ArgCommit()
 {
 	static const ibArg s_a(ibT("commit"), ibArg::Kind::Flag,
-		ibMcpText("FALSE (the default) runs the code for real and then UNDOES it - the base is unchanged "
-			  "and what comes back is what actually happened. TRUE keeps it, and NOTHING can undo that. "
+		ibMcpText("FALSE (the default) runs the code for real and then UNDOES it - no record is kept "
+			  "and what comes back is what actually happened. The one thing it leaves is the NUMBERS it took: a number is "
+			  "given out in a transaction of its own, so that writing side by side does not wait for it, and a "
+			  "document written on trial leaves its number unused. TRUE keeps it, and NOTHING can undo that. "
 			  "Run false first whenever a file is being interpreted; skip it when the data is invented "
 			  "here and there is nothing to misread."));
 	return s_a;
@@ -368,9 +369,8 @@ ibMcpDebugBridge* ProfileBridge(ibString& refusal)
 // and this tool runs on an MCP connection's thread (it waits for the application; see IsSessionTask). Two
 // runs asked at once compiled that one module on two threads: one cleared the bytecode the other was reading,
 // and the studio went down (2026-10-01, a dump with ibByteCode::Reset under ibCheckScript on an httplib
-// worker). So the check is handed to the session's worker and waited for; the wait for the APPLICATION that
-// follows stays on this thread, where it has to. Its state is shared, not borrowed from this frame: a check the
-// worker reaches after we stopped waiting writes into its own.
+// worker). So the check is handed to the session's worker and waited for (ibMcpExecuteInSession); the wait for the
+// APPLICATION that follows stays on this thread, where it has to.
 bool CheckCode(const ibString& text, ibString& refusal)
 {
 	struct ibCheckCall {
@@ -379,23 +379,8 @@ bool CheckCode(const ibString& text, ibString& refusal)
 	};
 	auto call = std::make_shared<ibCheckCall>();
 	call->m_text = text;
-	const auto check = [call]() { call->m_found = ibCheckScript(call->m_text, ibT("JobCode"), activeMetaData); };
-
-	ibSession* const session = ibSession::Current();
-	ibWorkerPool* const pool = session != nullptr ? session->GetWorkerPool() : nullptr;
-	if (pool == nullptr)
-		check();
-	else {
-		std::future<void> done = pool->Submit(session, check);
-		// The same five minutes RunTool gives a main-thread call, for the same reason: a modal dialog is a
-		// main loop busy until a person clicks, and a run is better refused than wedged behind it.
-		if (done.wait_for(std::chrono::minutes(5)) != std::future_status::ready) {
-			refusal = ibMcpText("The studio did not get to checking that code within five minutes - it is most "
-				"likely waiting behind a dialog. Nothing was sent.");
-			return false;
-		}
-		done.get();
-	}
+	if (!ibMcpExecuteInSession([call]() { call->m_found = ibCheckScript(call->m_text, ibT("JobCode"), activeMetaData); }, refusal))
+		return false;
 
 	const std::vector<ibDiagnostic>& found = call->m_found;
 	if (found.empty())
@@ -904,7 +889,7 @@ public:
 		// the wall. The two tools sit side by side and do not share the constraint.
 		//
 		// So this sends a command to the APPLICATION, the way the sandbox is sent — but without
-		// needing a stop, which is the exemption `CommandId_Screenshot` already has. What happens
+		// needing a stop, which is the exemption `CommandId_CaptureFrame` already has. What happens
 		// over there is ibJobRunByteCode; what happens here is a request and an answer.
 		ibMcpDebugBridge* const bridge = JobBridge(refusal);
 		if (bridge == nullptr)

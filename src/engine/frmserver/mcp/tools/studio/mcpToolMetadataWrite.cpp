@@ -1717,6 +1717,23 @@ public:
 				typeValue->SetFromTypeDesc(type);
 				return ibMcpApplyByHand(typeProperty, ibVariant(new ibVariantAttribute(*typeValue)), refusal);
 			}
+			// A holder takes one of the types it tells the inspector (its row), and is refused another by their names.
+			ibDataNode row;
+			holder->GetProtocolValue(row, ibProperty::ibReader::Cell);
+			const auto nameOf = ibMetaTypeResolver(metaData);
+			ibString asked, takes;
+			for (const ibClassId& clsid : type.GetClsidList())
+				asked << (asked.IsEmpty() ? ibT("") : ibT(", ")) << nameOf(clsid);
+			bool taken = false;
+			for (const ibDataNode& offered : row.Children()) {
+				const ibString name = offered.GetValue<ibString>(ibProtocol::ibSchema::ibProperties::Title);
+				takes << (takes.IsEmpty() ? ibT("") : ibT(", ")) << name;
+				taken = taken || name == asked;
+			}
+			if (!taken) {
+				refusal = ibString::Format(ibMcpText("'%s' cannot hold '%s'. It takes one of: %s."), object->GetName(), asked, takes);
+				return false;
+			}
 			ibDataValue fields;
 			ibTypeDescriptionMemory::WriteNode(fields, type);
 			auto node = std::make_shared<ibDataNode>(*holder->GetNodeValue().AsChild());
@@ -1757,81 +1774,23 @@ public:
 
 		const ibString typeName = ArgType().Text(params);
 
-		// A NAME RESOLVES TWO WAYS, and the application's own goes first: a
-		// reference type ("CatalogRef.Goods") exists only against the tree that
-		// declared it, while a primitive is registered process-wide.
-		// ⭐ AN ID IS ACCEPTED TOO, AND IT IS THE STABLE HALF. A name like
-		// "CatalogRef.Goods" carries the OBJECT'S NAME inside it, so a rename
-		// breaks every stored reference to it — silently, because the string
-		// still looks like a type. The class id does not move: for a reference
-		// type it is constructive, its body being the identity of what it points
-		// at. So a caller that already has the id (type_list gives it) should
-		// use it, and a name stays the convenient way to say it once.
+		// ⭐⭐ A TYPE THIS FIELD MAY NOT HOLD IS REFUSED, by the rule the studio's type picker offers by
+		// (ibBackendTypeApplicationFactory::GetTypesByFilter) - two doors, one answer: `TypeDescription`, which
+		// belongs to a chart of characteristic types' own Type, could be set here on an ordinary attribute (Max,
+		// 2026-09-23). The kind of slot is the type property's own answer; a holder judges the type itself as it is placed.
+		std::vector<ibClassId> allowed;
+		if (typeValue != nullptr)
+			ibBackendTypeApplicationFactory::GetTypesByFilter(typeValue->GetFilterDataType(), metaData, allowed);
+		const std::vector<ibClassId>* const offered = typeValue != nullptr ? &allowed : nullptr;
+
 		// ⭐ THE WHOLE DESCRIPTION IS ANSWERED FIRST, and before a type NAME is resolved — because a
 		// caller sending one has said everything, and demanding a name beside it would refuse the
 		// composite case this road exists for.
-		if (auto shape = params.FindChild(ArgTypeShape().Name())) {
+		if (const auto shape = params.FindField(ArgTypeShape().Name()); shape && shape->Kind() == ibDataKind::Child) {
 
 			ibTypeDescription described = placed();   // what the shape does not name stays
-			const std::shared_ptr<ibDataNode> copy = std::make_shared<ibDataNode>(*shape);
-
-			// ⭐ A TYPE IN THE LIST MAY BE SAID BY ITS NAME — `"Types": ["Number"]` — the way `type` says one.
-			// The reader takes only the objects metadata_get writes, and a bare name reached it as a value of
-			// the wrong kind: the call died inside with "ibDataValue: wrong value kind (expected 6, got 4)",
-			// which tells the caller nothing (2026-09-17). A name is resolved here the two ways `type` resolves
-			// one, and anything else in the list is refused in words.
-			if (auto types = copy->FindField(ibT("Types")); types && types->Kind() == ibDataKind::Array) {
-				std::vector<ibDataValue> entries;
-				for (const ibDataValue& item : types->AsArray()) {
-					// …and AN OBJECT WITHOUT ITS ID is named by its TypeDesc, the name metadata_get writes beside the id.
-					// The reader takes the id alone and passed such an entry over without a word: a chart's
-					// TypesOfCharacteristics given {"TypeDesc": "CatalogRef.Counterparties"} came back String, the call
-					// answered as done, and the apply then refused every characteristic for a type the chart could not
-					// hold (2026-11-14, an application built by script, measured)
-					ibDataValue said = item;
-					if (item.Kind() == ibDataKind::Child) {
-						const std::optional<ibDataNode> object = item.AsChild();
-						if (object && object->FindField(ibT("TypeId"))) {
-							entries.push_back(item);
-							continue;
-						}
-						const std::optional<ibDataValue> named = object ? object->FindField(ibT("TypeDesc")) : std::nullopt;
-						if (!named) {
-							refusal = ibMcpText("An entry of Types names its type - by TypeId, or by TypeDesc as metadata_get "
-								"writes it.");
-							return false;
-						}
-						said = *named;
-					}
-					if (said.Kind() != ibDataKind::String) {
-						refusal = ibMcpText("Each entry of Types is a type's name (\"Number\", \"CatalogRef.Goods\") or the object "
-							"metadata_get gives for one.");
-						return false;
-					}
-					const ibString name = said.AsString();
-					const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(name);
-					const ibClassId named = ctor != nullptr ? ctor->GetClassType() : 0;
-					if (named == 0) {
-						refusal = ibString::Format(
-							ibMcpText("'%s' in Types is not a type this application knows. type_list shows the names."), name);
-						return false;
-					}
-					const std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-					entry->AddField(ibT("TypeId"), ibDataValue::String(ibString::Format(ibT("%llu"), static_cast<unsigned long long>(named))));
-					entries.push_back(ibDataValue::Child(entry));
-				}
-				copy->SetField(ibT("Types"), ibDataValue::Array(entries));
-			}
-			ibDataValue carried = ibDataValue::Child(copy);
-
-			bool readable = false;
-			try { readable = ibTypeDescriptionMemory::ReadNode(carried, described); }
-			catch (...) { readable = false; }   // a value of the wrong kind anywhere in the shape — refused below, in words
-			if (!readable) {
-				refusal = ibMcpText("That is not a type description this platform can read. Send back the "
-					"shape metadata_get gives, with your changes in it.");
+			if (!ibMcpReadTypeDescription(metaData, object->GetName(), *shape, offered, described, refusal))
 				return false;
-			}
 			if (!fits(described.ContainType(ibValueTypes::TYPE_STRING), described.ContainType(ibValueTypes::TYPE_NUMBER),
 			          described.GetLength(), described.GetPrecision(), described.GetScale()))
 				return false;
@@ -1852,66 +1811,27 @@ public:
 			return true;
 		}
 
-		ibClassId clsid = 0;
-		if (auto typeId = params.FindField(ArgTypeId().Name())) {
-			if (typeId->Kind() == ibDataKind::Number)
-				clsid = (ibClassId)typeId->AsUInt();
+		// ⭐ ONE TYPE, BY ITS NAME OR BY ITS ID, AND THE ID IS THE STABLE HALF: a name like "CatalogRef.Goods" carries
+		// the OBJECT'S NAME inside it, so a rename breaks every stored reference to it, and the id does not move
+		// (type_list gives both).
+		ibDataValue said = ibDataValue::String(typeName);
+		if (const auto typeId = params.FindField(ArgTypeId().Name()); typeId && typeId->Kind() == ibDataKind::Number
+			&& typeId->AsUInt() != 0) {
+			const std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+			entry->AddField(ibT("TypeId"), *typeId);
+			if (!typeName.IsEmpty())
+				entry->AddField(ibT("TypeDesc"), said);
+			said = ibDataValue::Child(entry);
 		}
-
-		if (clsid == 0) {
-			if (const ibCtorAbstractType* const named = metaData->GetAvailableCtor(typeName))
-				clsid = named->GetClassType();
-		}
-
-		if (clsid == 0) {
-			refusal = ibString::Format(
-				ibMcpText("'%s' is not a type this application knows. type_list shows the names."),
-				typeName);
+		ibTypeDescription description;
+		if (!ibMcpReadTypeDescription(metaData, object->GetName(), said, offered, description, refusal))
 			return false;
-		}
-
-		// ⭐⭐ AND A TYPE THIS FIELD MAY NOT HOLD IS REFUSED — by the SAME rule the studio's type
-		// picker offers by (ibBackendTypeApplicationFactory::GetTypesByFilter). A field says what KIND of
-		// slot it is (a resource takes numbers, a boolean flag takes a flag, a reference field takes
-		// references and primitives), and the picker has always thrown the rest out while building its
-		// list.
-		//
-		// 🛑 THIS DOOR DID NOT ASK, because the rule lived inside that dialog and nothing here could
-		// reach it. So `TypeDescription` — which belongs to exactly one place in the platform, a chart
-		// of characteristic types' own Type — could be set on an ordinary attribute over MCP, making a
-		// application the editor cannot produce and does not mean to have (Max, 2026-09-23: "it is
-		// the wrong type, you cannot put it here at all — the question is how you got here").
-		//
-		// The rule moved to the backend for this: two doors, one answer.
-		//
-		// The KIND of slot is the field's own answer — every attribute, dimension and resource is an
-		// ibBackendTypeApplicationFactory. Something that is not one cannot be asked, and is not refused for
-		// failing to answer a question it was never given.
-		const ibBackendTypeApplicationFactory* field = dynamic_cast<const ibBackendTypeApplicationFactory*>(object);
-		std::vector<ibClassId> allowed;
-		if (field != nullptr)
-			ibBackendTypeApplicationFactory::GetTypesByFilter(field->GetFilterDataType(), metaData, allowed);
-		if (!allowed.empty() && std::find(allowed.begin(), allowed.end(), clsid) == allowed.end()) {
-			ibString offered;
-			for (const ibClassId& may : allowed) {
-				const ibString name = metaData->GetNameObjectFromId(may);
-				if (!name.IsEmpty())
-					offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << name;
-			}
-			refusal = ibString::Format(
-				ibMcpText("'%s' cannot hold a '%s'. It takes: %s."),
-				object->GetName(), typeName, offered);
-			return false;
-		}
-
+		const ibClassId clsid = description.GetFirstClsid();
 
 		std::int32_t length = 10, precision = 10, scale = 0;
 		params.GetValue(ibT("length"), length);
 		params.GetValue(ibT("precision"), precision);
 		params.GetValue(ibT("scale"), scale);
-
-		ibTypeDescription description;
-		description.SetDefaultMetaType(clsid);
 
 		// The qualifiers only mean something for the type they belong to; set
 		// unconditionally they would silently rewrite a neighbour's. Asked before they are cast (`fits`).
@@ -1920,7 +1840,7 @@ public:
 		// so a code made 30 long came back Variable and a non-negative sum took a sign again, without a word (Max,
 		// 2026-11-10). The field's type as it stands answers for an allowed length, a sign, a fraction not given.
 		const ibTypeDescription was = placed();
-		if (typeName.IsSameAs(ibT("String"), false)) {
+		if (clsid == g_valueStringCLSID) {
 			if (!fits(true, false, length, precision, scale))
 				return false;
 			const ibAllowedLength allowed = length == 0 ? ibAllowedLength::ibAllowedLength_Variable
@@ -1929,13 +1849,13 @@ public:
 				: ibAllowedLength::ibAllowedLength_Variable;
 			description.SetString(static_cast<unsigned short>(length), allowed);
 		}
-		else if (typeName.IsSameAs(ibT("Number"), false)) {
+		else if (clsid == g_valueNumberCLSID) {
 			if (!fits(false, true, length, precision, scale))
 				return false;
 			description.SetNumber(static_cast<unsigned char>(precision), static_cast<unsigned char>(scale),
 				ArgNonNegative().Given(params) ? ArgNonNegative().Flag(params) : was.IsNonNegative());
 		}
-		else if (typeName.IsSameAs(ibT("Date"), false)) {
+		else if (clsid == g_valueDateCLSID) {
 			const ibString fraction = ArgDateFraction().Text(params);
 			description.SetDate(!ArgDateFraction().Given(params) ? was.GetDateFraction()
 				: fraction.IsSameAs(ibT("Date"), false) ? ibDateFractions::ibDateFractions_Date

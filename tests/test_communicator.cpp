@@ -395,6 +395,33 @@ TEST(SubscribedEventsClient, HeldEventsGoWithTheNextCall)
 	EXPECT_TRUE(PendingOf(raw->sent.back()).empty());
 }
 
+// THE FRAME READ BESIDE THE WINDOW is the window's to take: read, it leaves the one kept as it was; taken, it does not go
+// over a later one a call brought meanwhile.
+TEST(FrameBesideTheWindow, IsTakenUnlessALaterOneCame)
+{
+	auto script = std::make_unique<ScriptedConnection>();
+	ScriptedConnection* const raw = script.get();
+	raw->fail = { false, false, false, false, false };
+	raw->answers = { ConnectAnswer(3), LoginAnswer(), FrameAnswer(3, 2), FrameAnswer(4, 3), FrameAnswer(5, 4) };
+
+	ibCommunicator communicator(std::move(script));
+	ibProtocolNode result, second, fourth;
+	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+	ibString error;
+	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
+
+	ASSERT_TRUE(communicator.Frame(second, refusal, error)) << error;
+	EXPECT_EQ(communicator.GetFrameNumber(), 1) << "read, not taken";
+	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, ibProtocolNode(), result, refusal, error)) << error;
+	EXPECT_EQ(communicator.GetFrameNumber(), 3);
+	communicator.Take(second);
+	EXPECT_EQ(communicator.GetFrameNumber(), 3) << "a later one came";
+
+	ASSERT_TRUE(communicator.Frame(fourth, refusal, error)) << error;
+	communicator.Take(fourth);
+	EXPECT_EQ(communicator.GetFrameNumber(), 4);
+}
+
 // A server of protocol 2 would never hear a held event: the client sends it at once.
 TEST(SubscribedEventsClient, NothingHeldBelowProtocol3)
 {

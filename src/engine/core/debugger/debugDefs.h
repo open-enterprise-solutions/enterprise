@@ -116,19 +116,17 @@ enum CommandId
 	// them, and the person is shown whatever the assistant decides is worth showing.
 	CommandId_EvalMessage = 31,
 
-	// ⭐⭐ "SEND ME A PICTURE OF WHAT YOU ARE SEEING" — asked of the running application through the
-	// studio, answered with the window as PNG bytes. The hardest reports to act on are the ones a
-	// person cannot phrase: "the list displays wrongly", "the numbers do not add up". Which form,
-	// which period, which column — all of it is in one image and none of it is in the sentence.
+	// ⭐⭐ "SEND ME WHAT YOU ARE SEEING" — asked of the running application through the studio, answered with
+	// the frame its person was last sent (ibBackendDocFrame::CaptureFrame). The hardest reports to act on are
+	// the ones a person cannot phrase: "the list displays wrongly", "the numbers do not add up". Which form,
+	// which period, which column — all of it is in the frame and none of it is in the sentence.
 	//
-	// ⭐ IT DOES NOT NEED A BREAKPOINT. Every other command here speaks to a runtime that is PARKED;
-	// this one asks a window to draw itself, which a running application can do at any moment. That
-	// is the point — the person is looking at the wrong list right now, not at a stop.
+	// ⭐ IT DOES NOT NEED A BREAKPOINT, and it does not mind one: the frame is sent already, nothing has to be
+	// drawn. (It was a picture first, and a window at a stop paints nothing.)
 	//
-	// 🛑 AND IT IS NEVER SILENT: the far end asks its user, showing them why, and a refusal comes
-	// back as empty bytes. A screen holds whatever happened to be open, and no caller on this side
-	// may photograph it by deciding to.
-	CommandId_Screenshot = 32,
+	// 🛑 AND IT IS NEVER SILENT: a release build asks its user, showing them why, and what was answered is
+	// written into the journal either way. A screen holds whatever happened to be open.
+	CommandId_CaptureFrame = 32,
 
 	// ⭐⭐ PUTTING DATA IN — the sandbox's road, WITHOUT the sandbox's stop, and keeping what it
 	// wrote. Three commands rather than one with a mode, because they are three different requests
@@ -142,7 +140,7 @@ enum CommandId
 	// travels as a debugger command.
 	//
 	// ⭐ AND IT NEEDS NO BREAKPOINT, which is the difference from CommandId_RunSandbox and the same
-	// exemption CommandId_Screenshot already has. A sandbox borrows the PARKED session's frame and
+	// exemption CommandId_CaptureFrame already has. A sandbox borrows the PARKED session's frame and
 	// connection, so without a stop it has neither; a fill asks for a background job in its own
 	// session, which a running application can start at any moment. So these are deliberately not
 	// guarded by IsEnterLoop / IsDebugLooped.

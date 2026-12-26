@@ -200,61 +200,16 @@ bool ReadCell(const ibMetaData* metaData, const ibPredefinedAttributeDescription
 	}
 
 	if (attribute.m_holdsType) {
+		// Only among the types offered — a characteristic's Type within its chart's types of characteristics.
 		ibTypeDescription described;
-		if (given.Kind() == ibDataKind::String) {
-			const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(given.AsString());
-			if (ctor == nullptr) {
-				refusal = ibString::Format(ibMcpText("'%s' is not a type this application knows. type_list shows the names."),
-					given.AsString());
-				return false;
-			}
-			described.SetDefaultMetaType(ctor->GetClassType());
-		}
-		else if (const auto shape = given.AsChild()) {
-			// A type in the list may be said by its name, the way metadata_set_type takes one.
-			std::shared_ptr<ibDataNode> copy = std::make_shared<ibDataNode>(*shape);
-			if (auto types = copy->FindField(ibT("Types")); types && types->Kind() == ibDataKind::Array) {
-				std::vector<ibDataValue> entries;
-				for (const ibDataValue& item : types->AsArray()) {
-					if (item.Kind() != ibDataKind::String) {
-						entries.push_back(item);
-						continue;
-					}
-					const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(item.AsString());
-					if (ctor == nullptr) {
-						refusal = ibString::Format(ibMcpText("'%s' in Types is not a type this application knows."), item.AsString());
-						return false;
-					}
-					const std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
-					entry->AddField(ibT("TypeId"), ibDataValue::String(ibString::Format(ibT("%llu"),
-						static_cast<unsigned long long>(ctor->GetClassType()))));
-					entries.push_back(ibDataValue::Child(entry));
-				}
-				copy->SetField(ibT("Types"), ibDataValue::Array(entries));
-			}
-			bool readable = false;
-			try { readable = ibTypeDescriptionMemory::ReadNode(ibDataValue::Child(copy), described); }
-			catch (...) { readable = false; }   // a value of the wrong kind anywhere in the shape — refused below
-			if (!readable) {
-				refusal = ibString::Format(ibMcpText("'%s' takes a type's name or the description metadata_get shows."),
-					attribute.m_name);
-				return false;
-			}
-		}
+		if (!ibMcpReadTypeDescription(metaData, attribute.m_name, given,
+				attribute.m_offered.empty() ? nullptr : &attribute.m_offered, described, refusal))
+			return false;
 		if (described.GetClsidCount() == 0) {
 			refusal = ibString::Format(ibMcpText("'%s' takes a type's name or the description metadata_get shows."),
 				attribute.m_name);
 			return false;
 		}
-		// Only among the types offered — a characteristic's Type within its chart's types of characteristics.
-		if (!attribute.m_offered.empty())
-			for (const ibClassId& clsid : described.GetClsidList())
-				if (std::find(attribute.m_offered.begin(), attribute.m_offered.end(), clsid) == attribute.m_offered.end()) {
-					const ibCtorAbstractType* const ctor = metaData->GetAvailableCtor(clsid);
-					refusal = ibString::Format(ibMcpText("'%s' may not name the type '%s' - it names: %s."), attribute.m_name,
-						ctor != nullptr ? ctor->GetClassName() : ibString(), TakesText(Takes(metaData, attribute)));
-					return false;
-				}
 		stored = ibValue(new ibValueTypeDescription(described));
 		return true;
 	}

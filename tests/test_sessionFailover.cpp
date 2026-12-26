@@ -795,6 +795,36 @@ TEST_F(SessionFailover, StudioGetsNoToken)
 	EXPECT_FALSE(SessionRowExists(client));
 }
 
+// A TAB CLOSED SINCE IS CLOSED - code closed the form in the moment the person did: the second close is answered the frame, not
+// refused in a box. One the frame never had is refused (2026-12-26).
+TEST_F(SessionFailover, ATabClosedTwiceIsClosed)
+{
+	int connection = 0;
+	const Rpc login = g_base->LogIn(70, PasswordLogin(), &connection);
+	ASSERT_TRUE(login.ok) << login.message;
+	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
+	ibProtocolNode open;
+	open.SetValue(ibProtocol::ibLogin::Client, client);
+	open.SetValue(ibProtocol::ibFile::Extension, ibString(wxT("txt")));
+	const Rpc opened = g_base->Call(Request(71, "open", open), &connection);
+	ASSERT_TRUE(opened.ok) << opened.message;
+	const long long tab = opened.result.GetInt(ibProtocol::ibFrame::ActiveTab);
+	ASSERT_GT(tab, 0) << opened.result.Write().ToUtf8();
+
+	const auto close = [&](long long id, long long tabId) {
+		ibProtocolNode params;
+		params.SetValue(ibProtocol::ibLogin::Client, client);
+		params.SetValue(ibProtocol::ibFrame::Tab, tabId);
+		return g_base->Call(Request(id, "close", params), &connection);
+	};
+	EXPECT_TRUE(close(72, tab).ok);
+	const Rpc again = close(73, tab);
+	EXPECT_TRUE(again.ok) << again.message;
+	const Rpc never = close(74, tab + 1000);
+	EXPECT_FALSE(never.ok);
+	EXPECT_EQ(never.code, static_cast<long long>(ibProtocol::ibRefusal::NotFound));
+}
+
 // The studio's syntax helper asks the server for the names its articles do not write up, and what one offers.
 TEST_F(SessionFailover, TheSyntaxHelperAsksForATypeAndWhatItOffers)
 {

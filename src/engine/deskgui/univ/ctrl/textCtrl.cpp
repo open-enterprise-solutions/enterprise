@@ -128,9 +128,7 @@
 #include "deskgui/univ/ctrl/comboCtrl.h"   // ibComboPopup — the field's list
 #include "deskgui/univ/popupWindow.h"      // ibPopupWindow — …dropped in a transient window
 #include "deskgui/univ/menuItem.h"
-#include "deskgui/artProvider.h"      // ibStockArtProvider::BundleOf — a button's picture, drawn by the core
-#include "core/picturePredefined.h"   // g_picSelectButtonCLSID… — the buttons' pictures
-#include "core/pictureRegistry.h"     // ibPictureRegistry — …kept as their drawings
+#include "deskgui/artProvider.h"      // wxART_SELECT_BUTTON… — the buttons' pictures
 
 #include <utility>                    // std::pair — a button and its picture (UpdateTextRect)
 
@@ -1909,7 +1907,7 @@ void ibTextCtrl::EnableClearButton(bool enable)
         m_buttonClear->Enable(enable);
 }
 
-wxBitmapBundle ibTextCtrl::GetButtonBitmap(const ibPictureId& picture, const wxWindow* button)
+wxBitmapBundle ibTextCtrl::GetButtonBitmap(const wxArtID& id, const wxWindow* button)
 {
     // In DIP, as a bundle is asked: drawn at the button's scale by the window that shows it (GetBitmapFor). The nearest
     // fourth of its drawing's 16 - 12, 16, 20 - where the dots of "…", a quarter apart, fall on the pixels' edges: at 14
@@ -1917,7 +1915,9 @@ wxBitmapBundle ibTextCtrl::GetButtonBitmap(const ibPictureId& picture, const wxW
     // the ...")
     const wxSize size = button->ToDIP(button->GetSize());
     const int side = wxMax((wxMin(size.x, size.y) - 4 + 2) / 4 * 4, 8);
-    return ibStockArtProvider::BundleOf(ibPictureRegistry::GetPicture(picture), wxSize(side, side));
+    // Asked of the art provider, which keeps what it made: drawn here for each button of each field, a form's "x" and "…"
+    // were rendered and written as PNG again and again - an eighth of what a document it opened in was drawn in (2026-12-26)
+    return wxArtProvider::GetBitmapBundle(id, wxART_BUTTON, wxSize(side, side));
 }
 
 void ibTextCtrl::ShowButton(ibButton*& button, bool show)
@@ -2993,11 +2993,11 @@ void ibTextCtrl::UpdateTextRect()
     int xButton = rectTotal.GetRight() + 1;
     rectTotal.x += m_widthCustomPaint;
     rectTotal.width = wxMax(0, rectTotal.width - m_widthCustomPaint);
-    const std::pair<ibButton*, ibPictureId> buttons[] = { { m_buttonDropDown, g_picDropDownButtonCLSID },
-                                                          { m_buttonSelect, g_picSelectButtonCLSID },
-                                                          { m_buttonClear, g_picClearButtonCLSID },
-                                                          { m_buttonOpen, g_picOpenButtonCLSID } };
-    for ( const auto& [button, picture] : buttons )
+    const std::pair<ibButton*, wxArtID> buttons[] = { { m_buttonDropDown, wxART_DROP_DOWN_BUTTON },
+                                                      { m_buttonSelect, wxART_SELECT_BUTTON },
+                                                      { m_buttonClear, wxART_CLEAR_BUTTON },
+                                                      { m_buttonOpen, wxART_OPEN_BUTTON } };
+    for ( const auto& [button, id] : buttons )
     {
         if ( button == nullptr || !button->IsShown() )
             continue;
@@ -3005,7 +3005,7 @@ void ibTextCtrl::UpdateTextRect()
         const bool resized = button->GetSize() != size;
         button->SetSize(xButton, 0, size.x, size.y);
         if ( resized || !button->GetBitmap().IsOk() )
-            button->SetBitmap(GetButtonBitmap(picture, button));
+            button->SetBitmap(GetButtonBitmap(id, button));
         xButton += GetButtonWidth();
     }
 

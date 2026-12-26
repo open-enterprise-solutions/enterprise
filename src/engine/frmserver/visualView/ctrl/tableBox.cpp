@@ -1211,6 +1211,65 @@ struct ibSearchScope {
 
 } // namespace
 
+// THE CELLS ARE WRITTEN THROUGH EACH COLUMN'S FORMAT, found once for the whole fetch (finding it per
+// cell was a third of preparing a value — paint probe, 2026-09-26) — and only for the columns shown.
+class ibValueModelTableBox::ibRowWriter {
+public:
+	explicit ibRowWriter(const ibValueModelTableBox* table) : m_model(table->GetTableModel())
+	{
+		CollectColumns(table, m_columns);
+		std::erase_if(m_columns, [](const ibValueModelTableBoxColumn* column) { return !column->IsColumnShown(); });
+		m_formats.reserve(m_columns.size());
+		m_masks.reserve(m_columns.size());
+		m_editable.reserve(m_columns.size());
+		for (const ibValueModelTableBoxColumn* column : m_columns) {
+			const ibFormatString* format = column->GetCellFormat();
+			m_formats.push_back(format != nullptr ? std::optional<ibFormatString>(*format) : std::nullopt);
+			m_masks.push_back(column->GetMask());
+			m_editable.push_back(!column->IsReadOnly());
+		}
+	}
+
+	void WriteRow(const ibDataViewItem& item, ibDataNode& row) const
+	{
+		row.SetValue(ibProtocol::ibForm::ibTable::Container, item.IsContainer());
+
+		ibString groupCaption;
+		if (item.GetGroupCaption(groupCaption))
+			row.SetValue(ibProtocol::ibForm::ibTable::Group, groupCaption);
+
+		// The row's state picture, by its id — the picture itself the client loads apart.
+		const ibPictureId picture = m_model->GetRowPicture(item);
+		if (picture != 0)
+			row.SetValue(ibProtocol::ibForm::ibTable::Picture, ibBackendPicture::SendPicture(picture));
+
+		// A row none of whose shown cells can be edited (a list row, a group heading) — the client opens
+		// no inline editor on it, and a double-click goes to the table (OnRowActivated).
+		bool rowEditable = false;
+		for (size_t col = 0; col < m_columns.size() && !rowEditable; col++)
+			rowEditable = m_editable[col]
+				&& m_model->EditableLine(item, m_columns[col]->GetModelColumn());
+		if (!rowEditable)
+			row.SetValue(ibProtocol::ibForm::ibTable::ReadOnly, true);
+
+		for (size_t col = 0; col < m_columns.size(); col++) {
+			// A container's cells only where the model has a value — and always the first column shown, where the
+			// data view draws a folder's own (the desktop's expander column). A cell not written is drawn empty.
+			if (col != 0 && !m_model->HasValue(item, m_columns[col]->GetModelColumn()))
+				continue;
+			ibDataNode& cell = row.AddChild(0, m_columns[col]->GetControlId());
+			m_columns[col]->UpdateCell(item, cell, m_formats[col].has_value() ? &*m_formats[col] : nullptr, m_masks[col], !m_editable[col]);
+		}
+	}
+
+private:
+	ibValueModel* const                        m_model;
+	std::vector<ibValueModelTableBoxColumn*>   m_columns;
+	std::vector<std::optional<ibFormatString>> m_formats;
+	std::vector<ibInputMask>                   m_masks;
+	std::vector<bool>                          m_editable;
+};
+
 bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response)
 {
 	// Nothing is read in the studio (see Update).
@@ -1228,6 +1287,27 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 	const ibSearchScope searchScope(m_tableModel->GetModelComposer(), GetSearchCondition());
 
 	const std::int32_t direction = request.GetValue<std::int32_t>(ibProtocol::ibForm::ibTable::Direction);
+
+	// THE ROWS THE CLIENT HOLDS, written again — and nothing after this: a read moves the cursor and the folder, and
+	// forgets the rows it did not read again.
+	if (direction == static_cast<std::int32_t>(ibProtocol::ibForm::ibTable::ibDirection::Shown)) {
+		const ibRowWriter writer(this);
+		// …the ones still to write, the next one last: a row, the ones under it, then what follows it.
+		std::vector<std::int32_t> handles(m_topRows.rbegin(), m_topRows.rend());
+		while (!handles.empty()) {
+			const std::int32_t handle = handles.back();
+			handles.pop_back();
+			const ibFetchedRow& shown = m_fetchedRows.at(handle);
+			handles.insert(handles.end(), shown.m_children.rbegin(), shown.m_children.rend());
+
+			ibDataNode& row = response.AddChild(0, handle);
+			if (shown.m_parent != 0)
+				row.SetValue(ibProtocol::ibForm::ibTable::Parent, shown.m_parent);
+			writer.WriteRow(shown.m_item, row);
+		}
+		return true;
+	}
+
 	const std::int32_t anchorHandle = request.GetValue<std::int32_t>(ibProtocol::ibForm::ibTable::Anchor);
 	const std::int32_t parentHandle = request.GetValue<std::int32_t>(ibProtocol::ibForm::ibTable::Parent);
 	const int count = std::clamp<int>(request.GetValue<std::int32_t>(ibProtocol::ibForm::ibTable::Count), 1, s_maxFetchCount);
@@ -1350,26 +1430,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 	}
 	}
 
-	// THE CELLS ARE WRITTEN THROUGH EACH COLUMN'S FORMAT, found once for the whole fetch (finding it per
-	// cell was a third of preparing a value — paint probe, 2026-09-26) — and only for the columns shown.
-	std::vector<ibValueModelTableBoxColumn*> allColumns, columns;
-	CollectColumns(this, allColumns);
-	for (ibValueModelTableBoxColumn* column : allColumns) {
-		if (column->IsColumnShown())
-			columns.push_back(column);
-	}
-	std::vector<std::optional<ibFormatString>> formats;
-	std::vector<ibInputMask> masks;
-	std::vector<bool> columnEditable;
-	formats.reserve(columns.size());
-	masks.reserve(columns.size());
-	columnEditable.reserve(columns.size());
-	for (ibValueModelTableBoxColumn* column : columns) {
-		const ibFormatString* format = column->GetCellFormat();
-		formats.push_back(format != nullptr ? std::optional<ibFormatString>(*format) : std::nullopt);
-		masks.push_back(column->GetMask());
-		columnEditable.push_back(!column->IsReadOnly());
-	}
+	const ibRowWriter writer(this);
 
 	// THE LEVEL READ ANEW: a row handed out at it before and read again keeps its handle — and the rows handed out under
 	// it: the client may hold them (a tree's folder open, the folders a choice form's row lies in, Ancestors — the reads
@@ -1495,35 +1556,7 @@ bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response
 				m_tableCurrentLine = m_tableModel->GetRowAt(item);
 		}
 
-		ibDataNode& row = response.AddChild(0, handle);
-		row.SetValue(ibProtocol::ibForm::ibTable::Container, item.IsContainer());
-
-		ibString groupCaption;
-		if (item.GetGroupCaption(groupCaption))
-			row.SetValue(ibProtocol::ibForm::ibTable::Group, groupCaption);
-
-		// The row's state picture, by its id — the picture itself the client loads apart.
-		const ibPictureId picture = m_tableModel->GetRowPicture(item);
-		if (picture != 0)
-			row.SetValue(ibProtocol::ibForm::ibTable::Picture, ibBackendPicture::SendPicture(picture));
-
-		// A row none of whose shown cells can be edited (a list row, a group heading) — the client opens
-		// no inline editor on it, and a double-click goes to the table (OnRowActivated).
-		bool rowEditable = false;
-		for (size_t col = 0; col < columns.size() && !rowEditable; col++)
-			rowEditable = columnEditable[col]
-				&& m_tableModel->EditableLine(item, columns[col]->GetModelColumn());
-		if (!rowEditable)
-			row.SetValue(ibProtocol::ibForm::ibTable::ReadOnly, true);
-
-		for (size_t col = 0; col < columns.size(); col++) {
-			// A container's cells only where the model has a value — and always the first column shown, where the
-			// data view draws a folder's own (the desktop's expander column). A cell not written is drawn empty.
-			if (col != 0 && !m_tableModel->HasValue(item, columns[col]->GetModelColumn()))
-				continue;
-			ibDataNode& cell = row.AddChild(0, columns[col]->GetControlId());
-			columns[col]->UpdateCell(item, cell, formats[col].has_value() ? &*formats[col] : nullptr, masks[col], !columnEditable[col]);
-		}
+		writer.WriteRow(item, response.AddChild(0, handle));
 	}
 
 	// A backward portion stands BEFORE the rows the client has; the others after them.

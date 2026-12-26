@@ -1674,6 +1674,18 @@ bool ibCompileCode::ParseFunctionSignature(ibCompileContext* context,
 		Refuse(ibScriptError_Code); // only one access modifier (Public / Private / Protected) is allowed
 		return false;
 	}
+	// ⭐ ANOTHER LANGUAGE'S WORD WHERE THE MODIFIER STANDS - `Procedure Fill() Export {` - was read as the body, one
+	// statement of no braces, and refused "Symbol expected '='": true, and no help to someone sure of the word (an
+	// assistant's, run after run, 2026-12-26). No statement begins with a name and a `{`, nor with two names.
+	// Not a lambda's: its body may be a name alone, what follows it the code round it.
+	if (!IsReturnLambda(functionContext->m_numReturn) && m_numCurrentCompile + 2 < m_translateCode.GetLexCount()
+		&& m_translateCode.GetLexAt(m_numCurrentCompile + 1).m_lexType == IDENTIFIER) {
+		const ibLexem& next = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
+		if (next.m_lexType == IDENTIFIER || (next.m_lexType == DELIMITER && next.m_numData == '{')) {
+			Refuse(ibScriptError_Keyword, s_listKeyWord[KEY_PUBLIC].m_strKeyWord);
+			return false;
+		}
+	}
 	// A PROCEDURE has no result to keep, so the modifier has nothing to mean
 	// there — refused rather than ignored, because a silently-dropped Cached
 	// looks exactly like a cache that never helps.
@@ -2315,10 +2327,14 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 				// A WORD OF THE LANGUAGE ASSIGNED TO is a variable named by it (`in = 5`): no bracket that ends a
 				// block is followed by '='. Taken for one, it ended the block and was refused as the end of the
 				// program two lines on. (The word is the next lexem - PreviewGetLexem stepped back - so '=' is the one
-				// after it.)
+				// after it.) …AND ONE CALLED is a procedure named by it (`Take(line);`), except the brackets a
+				// parenthesis may follow.
 				if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
 					const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
-					if (after.m_lexType == DELIMITER && after.m_numData == ibT('=')) {
+					const bool called = after.m_lexType == DELIMITER && after.m_numData == ibT('(')
+						&& lex.m_numData != KEY_ELSE && lex.m_numData != KEY_ELSEIF
+						&& lex.m_numData != KEY_WHILE && lex.m_numData != KEY_EXCEPT;
+					if (called || (after.m_lexType == DELIMITER && after.m_numData == ibT('='))) {
 						GetLexem();   // onto the word, so the report points at it
 						Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
 						return false;

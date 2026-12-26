@@ -8,8 +8,6 @@
 #include <algorithm>   // std::max — at least one column; std::min — what a grid's cells keep round them
 #include <vector>      // the label columns of a grid's columns
 
-#include <wx/wrapsizer.h>
-
 #include "deskgui/typeconv.h"
 #include "deskgui/univ/ctrl/staticBox.h"
 #include "core/style/style.h"   // ibStyle::Platform — a Fill accent's ground in the light look
@@ -53,6 +51,28 @@ int ibLayoutGap(const ibProtocolNode& node, const char* spacing)
 	}
 }
 
+int ibLayoutGap(const ibProtocolNode& holder)
+{
+	const int along = ibOrientOf(holder);
+	const int x = ibLayoutGap(holder, ibProtocol::ibForm::ibProperty::HorizontalSpacing);
+	const int y = ibLayoutGap(holder, ibProtocol::ibForm::ibProperty::VerticalSpacing);
+	return ibIsLayoutWrapped(holder) || along == 0 ? std::min(x, y) : along == wxHORIZONTAL ? x : y;
+}
+
+bool ibIsLayoutPlain(const ibProtocolNode& node)
+{
+	return node.GetType() == ibProtocol::ibForm::ibType::Layout &&
+		node.GetInt(ibProtocol::ibForm::ibProperty::Accent) == static_cast<int>(ibProtocol::ibForm::ibProperty::ibLayoutAccent::None) &&
+		node.FindChild(ibProtocol::ibForm::ibState::State).GetString(ibProtocol::ibForm::ibState::Title).IsEmpty() &&
+		node.GetString(ibProtocol::ibForm::ibProperty::BackgroundColour).IsEmpty();
+}
+
+bool ibIsLayoutWrapped(const ibProtocolNode& node)
+{
+	return node.GetType() == ibProtocol::ibForm::ibType::Layout &&
+		node.GetInt(ibProtocol::ibForm::ibProperty::Grouping) == static_cast<int>(ibProtocol::ibForm::ibProperty::ibLayoutGrouping::HorizontalWrap);
+}
+
 int ibOrientOf(const ibProtocolNode& holder)
 {
 	const wxString type = holder.GetType();
@@ -86,9 +106,8 @@ void ibValueLayout::Create(wxWindow* parent, const ibProtocolNode& node)
 		m_sizer = new ibStaticBoxSizer<ibBoxSizer>(m_box, wxHORIZONTAL);
 		break;
 	case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::HorizontalWrap:
-		// Not wxWRAPSIZER_DEFAULT_FLAGS, as on the desktop: its wxEXTEND_LAST_ON_EACH_LINE stretches the last control of
-		// every line to the line's end, whatever its own sizer item and MaximumSize say. Leading spaces are still dropped.
-		m_sizer = new ibStaticBoxSizer<wxWrapSizer>(m_box, wxHORIZONTAL, wxREMOVE_LEADING_SPACES);
+		m_lines = new ibStaticBoxSizer<ibWrapSizer>(m_box, wxHORIZONTAL);
+		m_sizer = m_lines;
 		break;
 	case ibProtocol::ibForm::ibProperty::ibLayoutGrouping::Grid:
 		m_cells = new ibStaticBoxSizer<wxGridSizer>(m_box, static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Rows)),
@@ -102,16 +121,21 @@ void ibValueLayout::Create(wxWindow* parent, const ibProtocolNode& node)
 
 void ibValueLayout::Update(const ibProtocolNode& node)
 {
-	// A grid's rows and columns, and the gaps between its cells — the rest of each of its two over the least of them,
-	// which each cell keeps round it (the host's PlaceChildren).
+	// A grid's rows and columns, and the gaps between its cells, a wrapping row's between its controls and its lines — a plain
+	// one's whole; else the rest of each of its two over the least of them, which each keeps round it (the host's
+	// PlaceChildren).
+	const int x = ibLayoutGap(node, ibProtocol::ibForm::ibProperty::HorizontalSpacing);
+	const int y = ibLayoutGap(node, ibProtocol::ibForm::ibProperty::VerticalSpacing);
+	const int border = ibIsLayoutPlain(node) ? 0 : std::min(x, y);
 	if (m_cells != nullptr) {
 		m_cells->SetRows(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Rows)));
 		m_cells->SetCols(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Cols)));
-		const int x = ibLayoutGap(node, ibProtocol::ibForm::ibProperty::HorizontalSpacing);
-		const int y = ibLayoutGap(node, ibProtocol::ibForm::ibProperty::VerticalSpacing);
-		const int border = std::min(x, y);
 		m_cells->SetHGap(2 * (x - border));
 		m_cells->SetVGap(2 * (y - border));
+	}
+	if (m_lines != nullptr) {
+		m_lines->SetHGap(2 * (x - border));
+		m_lines->SetVGap(2 * (y - border));
 	}
 	m_throughAlign = static_cast<ibProtocol::ibForm::ibProperty::ibThroughAlign>(
 		node.GetInt(ibProtocol::ibForm::ibProperty::ThroughAlign));

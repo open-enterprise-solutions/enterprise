@@ -113,9 +113,24 @@ void ibComposerCompositionView::OnDraw(ibDataNode& frame)
 	state.SetValue(ibProtocol::ibView::ibComposer::ReadOnly, !metaComposer->IsEditable());
 
 	const ibCompositionDescription& composition = metaComposer->GetTemplateDesc().GetCompositionDesc();
-	ibCompositionDescriptionMemory::WriteNode(frame.Child(ibProtocol::ibView::ibComposer::Composition), composition);
-	WriteQueryFields(frame, composition.m_query, metaComposer->GetMetaData(), composition.m_parameters);
+	ibDataNode written;
+	ibCompositionDescriptionMemory::WriteNode(written, composition);
 
+	// ⭐ WHAT ITS QUERY OFFERS IS WORKED OUT ONCE A COMPOSITION AND A VERSION OF THE APPLICATION, asked here as the tree's rows
+	// and a form's are: the query is parsed and its sources looked up for it, and the tab is drawn with every frame. Worked
+	// out for each, it was half of what the studio did while an application was being built with a report open (2026-12-25).
+	const ibMetaData* const metaData = metaComposer->GetMetaData();
+	const unsigned int version = metaData != nullptr ? metaData->GetFactoryCountChanges() : 0;
+	if (m_fieldsVersion != version || !(m_composition == written)) {
+		m_fields = ibDataNode();
+		WriteQueryFields(m_fields, composition.m_query, metaData, composition.m_parameters);
+		m_fieldsVersion = version;
+		m_composition = written;
+	}
+
+	frame.Child(ibProtocol::ibView::ibComposer::Composition) = written;
+	for (const auto& field : m_fields.Fields())
+		frame.AddField(field.first, field.second);
 }
 
 bool ibComposerCompositionView::Fetch(const ibDataNode& request, ibDataNode& response)

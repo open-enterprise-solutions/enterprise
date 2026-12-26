@@ -147,6 +147,17 @@ cell already has a description; a column already has an accessor. Put the new th
 that neighbour's form. A new file beside an existing one that does the same job is the most
 common way a feature fails to fit the next one.
 
+**Is the role there already, left empty?** An object often says of itself what you need, under a word you
+would not have searched for: one maker fills it in, another never did. Open the class of the thing the
+question is about and read every answer it gives before you add one. A nested query's column had to say
+which field of the row it is. The first design was a method on the source with four overrides, and a
+list kept beside its columns. A temporary table's column had said it all along (`ibTempColumn::StandsFor`:
+its picture and its availability come from there), and the nested query was the one maker that left it
+empty.
+
+**Are you keeping a list beside a list?** What runs parallel to a list of things is a property of the
+thing. On the element it is set once, where the element is made, and nobody has to keep the two in step.
+
 **Is the new name really an overload?** If it does what an existing function does, on a
 different input, it takes that function's name and its shape (`GetColumn(prefix, col)` beside
 `GetColumn(col)`, `bool` result if the neighbour answers with `bool`). Keep public names when you

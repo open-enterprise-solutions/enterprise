@@ -144,6 +144,19 @@ struct AnsweringStudio : ibClientFrameStudio {
 		ASSERT_TRUE(static_cast<bool>(act)) << error.ToStdString();
 		act();
 	}
+	// The tree's Paste - `dragged` the object a drag carries, none for Ctrl+V. No file is uploaded, so what is let in is
+	// refused after all, by the file: NotFound.
+	ibProtocol::ibRefusal Paste(ibSession& session, const ibClassId& clsid, const ibAppMetaId& parent, const ibAppMetaId& dragged, ibString& error) {
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibSchema::ibMetaData::Type, ibString::Format(ibT("%llu"), static_cast<unsigned long long>(clsid)));
+		args.SetValue(ibProtocol::ibSchema::ibMetaData::Parent, parent);
+		if (dragged.IsOk())
+			args.SetValue(ibProtocol::ibSchema::ibMetaData::Id, dragged);
+		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+		GetDocumentManager()->FindSchema(ibProtocol::ibSchema::ibKind::MetaData)->Command(session,
+			static_cast<std::int32_t>(ibProtocol::ibSchema::ibMetaData::ibCommand::Paste), args, refusal, error);
+		return refusal;
+	}
 	int m_asked = 0;
 	bool m_answers = true;
 	std::int32_t m_kind = defaultFormType;
@@ -305,5 +318,34 @@ TEST_F(McpGenericForm, TheKindIsAskedOfThePersonWhoCreates_BeforeAnythingIsMade)
 	ASSERT_NO_FATAL_FAILURE(window.New(*studio.m_framed, g_metaTemplateCLSID, document));
 	EXPECT_EQ(4, window.m_asked);
 	EXPECT_EQ(total, owner->GetChildCount());
+	studio.m_framed->Attach(studio.m_frame.get());
+}
+
+// A row let go over a group of another kind makes nothing; Ctrl+V there makes what the group holds, as before. What is the
+// same kind is the owner's to say: a document's tabular section goes to a data tool, which keeps its own variant of one.
+TEST_F(McpGenericForm, ARowDragged_LandsOnlyWhereItsKindGoes)
+{
+	Studio studio;
+	ASSERT_NE(studio.Open(), nullptr);
+	AnsweringStudio window;
+	studio.m_framed->Attach(&window);
+
+	ibAppMetaId document, attribute, section, tool;
+	ibString refusal;
+	ASSERT_TRUE(Create(wxT("Document"), wxT("Invoice"), ibAppMetaId(), nullptr, document, refusal)) << refusal.ToStdString();
+	ASSERT_TRUE(Create(wxT("Attribute"), wxT("Amount"), document, nullptr, attribute, refusal)) << refusal.ToStdString();
+	ASSERT_TRUE(Create(wxT("TabularSection"), wxT("Goods"), document, nullptr, section, refusal)) << refusal.ToStdString();
+	ASSERT_TRUE(Create(wxT("DataTool"), wxT("Loader"), ibAppMetaId(), nullptr, tool, refusal)) << refusal.ToStdString();
+
+	ibString error;
+	EXPECT_EQ(ibProtocol::ibRefusal::BadParameter, window.Paste(*studio.m_framed, g_metaTemplateCLSID, document, document, error));
+	EXPECT_NE(error.Find(ibT("Invoice")), wxNOT_FOUND) << error.ToStdString();
+	EXPECT_EQ(ibProtocol::ibRefusal::BadParameter, window.Paste(*studio.m_framed, g_metaCatalogCLSID, ibAppMetaId(), document, error));
+
+	EXPECT_EQ(ibProtocol::ibRefusal::NotFound, window.Paste(*studio.m_framed, g_metaDocumentCLSID, ibAppMetaId(), document, error));
+	EXPECT_EQ(ibProtocol::ibRefusal::NotFound, window.Paste(*studio.m_framed, g_metaAttributeCLSID, tool, attribute, error));
+	EXPECT_EQ(ibProtocol::ibRefusal::NotFound, window.Paste(*studio.m_framed, g_metaTableCLSID, tool, section, error));
+
+	EXPECT_EQ(ibProtocol::ibRefusal::NotFound, window.Paste(*studio.m_framed, g_metaTemplateCLSID, document, ibAppMetaId(), error)) << "Ctrl+V";
 	studio.m_framed->Attach(studio.m_frame.get());
 }

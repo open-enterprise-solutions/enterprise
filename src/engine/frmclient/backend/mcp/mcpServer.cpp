@@ -439,6 +439,13 @@ ibMcpSettings ibMcpServer::GetSettings() const
 		appData->StudioMode() ? ibPort::Assistant.m_first : ibPort::Assistant.Last()));
 	settings.m_token = config->Read(group + wxT("Token"), wxString());
 
+	// …BUT THE PORT THIS RUN WAS STARTED WITH (--mcp-port) — the settings are the program's, one for every base it opens:
+	// a second studio beside the first wanted the same port, and its assistant did not come up.
+	if (appData->m_mcpPort != 0) {
+		settings.m_enabled = true;
+		settings.m_port = appData->m_mcpPort;
+	}
+
 	// Kept as it is made: a token made again next time would refuse every client told this one.
 	if (settings.m_token.IsEmpty()) {
 		const std::vector<unsigned char> raw = ibSessionToken::Generate();
@@ -458,6 +465,7 @@ void ibMcpServer::SaveSettings(const ibMcpSettings& settings)
 	config->Write(group + wxT("Port"), static_cast<long>(settings.m_port));
 	config->Write(group + wxT("Token"), wxString(settings.m_token));
 	config->Flush();
+	appData->m_mcpPort = 0;   // said by the person now, over what the run was started with
 }
 
 bool ibMcpServer::Start(ibString& refusal)

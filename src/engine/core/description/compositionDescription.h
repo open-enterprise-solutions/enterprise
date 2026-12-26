@@ -484,10 +484,12 @@ enum class ibOutputParameter {
 	ShowTitle,        // ibShowMode — is the heading printed
 	ShowFilter,       // ibShowMode — are the conditions printed under it
 	ShowParameters,   // ibShowMode — are the values the reader filled in printed under it
+	ShowGrandTotal,   // ibShowMode — is the line that closes an output printed, everything summed
+	ShowRowTotals,    // ibShowMode — is the column that closes a table printed, each row summed
 };
 
-// WHETHER A PART OF THE HEADING IS PRINTED. `Auto` is what the report does when nobody said anything, which
-// is an answer of its own and not "yes": a title and the conditions print by themselves, parameters do not.
+// WHETHER A PART OF THE REPORT IS PRINTED. `Auto` is what the report does when nobody said anything, which
+// is an answer of its own and not "yes": a title, the conditions and the totals print by themselves, parameters do not.
 enum class ibShowMode {
 	Auto = 0,
 	Show,
@@ -498,7 +500,8 @@ CORE_API ibString ibShowModeCaption(ibShowMode mode);
 // WHICH PARAMETERS TAKE ONE — asked of the list, so a window and a verb cannot disagree about it.
 inline bool ibOutputParameterShows(ibOutputParameter parameter) {
 	return parameter == ibOutputParameter::ShowTitle || parameter == ibOutputParameter::ShowFilter
-	    || parameter == ibOutputParameter::ShowParameters;
+	    || parameter == ibOutputParameter::ShowParameters
+	    || parameter == ibOutputParameter::ShowGrandTotal || parameter == ibOutputParameter::ShowRowTotals;
 }
 
 // ⭐ WHERE A PARAMETER MEANS SOMETHING. The heading is the REPORT's — a grouping has none to title or to hide,
@@ -594,6 +597,7 @@ struct ibSettingsDescription {
 // here — a re-parse may drop what the text stopped mentioning and must not touch a hand-made one.
 struct ibParameterDescription {
 	ibString         m_name;
+	ibString         m_title;   // what the reader is shown it by, in every language it is written in; empty — its name
 	ibString         m_expression;
 
 	// ⭐⭐ THE VALUE IS A BLOB — the packed form, and nothing else (Max, 2026-08-29: "m_value is a
@@ -613,10 +617,14 @@ struct ibParameterDescription {
 	ibTypeDescription m_type;
 	bool             m_userSettable = false;
 	bool             m_fromQuery    = false;
+
+	// WHAT A READER SEES, as a field's (ibFieldDescription::GetTitle): what was written, else its name read out loud.
+	CORE_API ibString GetTitle() const;
+
 	bool operator==(const ibParameterDescription& o) const {
 		// ⭐ THE VALUE IS COMPARED AS THE NODE IT IS. Nothing is built to answer it: what a store holds
 		// is what was written, and two writings that say the same thing are the same value.
-		return m_name == o.m_name && m_expression == o.m_expression && m_value == o.m_value
+		return m_name == o.m_name && m_title == o.m_title && m_expression == o.m_expression && m_value == o.m_value
 		    && m_userSettable == o.m_userSettable && m_fromQuery == o.m_fromQuery;
 	}
 };
@@ -740,7 +748,7 @@ struct ibFieldDescription {
 
 	// …AND WHAT A READER SEES. What a person took over, else what the SOURCE calls the field (`caption`,
 	// when the caller knows it — a register's "Amount Closing balance"), else its own name read out loud.
-	ibString TitleInForce(const ibString& caption = ibString()) const {
+	ibString GetTitle(const ibString& caption = ibString()) const {
 		if (m_useTitle)
 			return m_title;
 		return !caption.IsEmpty() ? caption : ibTitleFromName(ibNameFromPath(NameInForce()));

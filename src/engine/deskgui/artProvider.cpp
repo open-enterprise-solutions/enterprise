@@ -83,7 +83,12 @@ wxBitmapBundle ibStockArtProvider::CreateBitmapBundle(const wxArtID& id, const w
 		{ wxART_ADVANCED, g_picComposerSettingsCLSID },
 		{ wxART_COMMON_FOLDER, g_picRowFolderCLSID },
 		// …the code editor's translation constructor (a language's picture)
-		{ wxART_TRANSLATION_CONSTRUCTOR, g_picTranslationCLSID }
+		{ wxART_TRANSLATION_CONSTRUCTOR, g_picTranslationCLSID },
+		// …a field's buttons
+		{ wxART_DROP_DOWN_BUTTON, g_picDropDownButtonCLSID },
+		{ wxART_SELECT_BUTTON, g_picSelectButtonCLSID },
+		{ wxART_CLEAR_BUTTON, g_picClearButtonCLSID },
+		{ wxART_OPEN_BUTTON, g_picOpenButtonCLSID }
 	};
 
 	for (const auto& entry : s_stockPictures) {

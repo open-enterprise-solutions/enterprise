@@ -6,6 +6,7 @@
 #include "document.h"
 
 #include "backend/choiceRequest.h"                                // ibRequestChoice — which document Add makes
+#include "backend/featureOption/featureOptionGate.h"               // ibFeatureOptionGate::IsAvailable — a document this base does not use is not added
 #include "backend/metaData.h"
 #include "backend/databaseLayer/databaseQueryBuilder.h"           // L2 — the journal's fields over the union
 #include "backend/databaseLayer/databaseLayerException.h"         // ibDatabaseLayerException — a type read from no field
@@ -391,9 +392,12 @@ void ibDocumentJournalSource::GetCommandCollection(const ibFormType& formType, s
 		documents.front()->GetCommandCollection(formType, commands);
 }
 
-// The document a new row is: the one listed, or the one the person picks among them. Null - cancelled.
-static const ibValueMetaObjectDocument* ChooseDocument(const std::vector<const ibValueMetaObjectDocument*>& documents)
+// The document a new row is: the one listed, or the one the person picks among them. Null - cancelled. One this base does
+// not use is not offered, as no section offers it; its rows written before are listed all the same.
+static const ibValueMetaObjectDocument* ChooseDocument(std::vector<const ibValueMetaObjectDocument*> documents)
 {
+	documents.erase(std::remove_if(documents.begin(), documents.end(),
+		[](const ibValueMetaObjectDocument* document) { return !ibFeatureOptionGate::IsAvailable(document); }), documents.end());
 	if (documents.size() < 2)
 		return documents.empty() ? nullptr : documents.front();
 

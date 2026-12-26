@@ -793,11 +793,6 @@ ibApplicationInstance::GetUserRoleArray() const
 	return GetUserInfo().m_roleArray;
 }
 
-ibString ibApplicationInstance::GetUserLanguageCode() const
-{
-	return GetUserInfo().m_strLanguageCode;
-}
-
 ///////////////////////////////////////////////////////////////////////////////
 
 // ⭐ OPENING ADDS A BASE — to the process's set (ibApplicationHost), and a host that opens once holds a set
@@ -1225,7 +1220,7 @@ long ibApplicationInstance::RunApplication(const ibString& strAppName, const ibS
 			executeCmd += ibString::Format(ibT(" --debug --owner=%u"), ibCrashGuard::CurrentPidPortable());   // a debug run goes with whoever debugs it
 		add(executeCmd, ibT("locale"), GetLocale());   // the base's, else the process's: the child comes up as this base's clients do
 
-		// The wait is the core's (std::this_thread::sleep_for between its looks, up to five seconds). The page is the
+		// The wait is the core's (std::this_thread::sleep_for between its looks, half a minute while the server is there). The page is the
 		// caller's to open — a browser is a window's, and the engine draws none.
 		ibString url;
 		const long pid = ibStartWebServer(executeCmd, url);

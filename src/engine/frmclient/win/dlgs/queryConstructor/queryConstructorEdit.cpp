@@ -13,7 +13,7 @@
 #include "deskgui/univ/ctrl/staticText.h"
 #include "deskgui/univ/ctrl/button.h"
 #include "deskgui/univ/ctrl/textCtrl.h"   // ibTextCtrl::GetButtonBitmap — a condition's "…", drawn as a field's Select
-#include "core/picturePredefined.h"       // g_picSelectButtonCLSID
+#include "deskgui/artProvider.h"          // wxART_SELECT_BUTTON
 #include "deskgui/univ/ctrl/choice.h"
 #include "deskgui/univ/ctrl/treeCtrl.h"
 #include "deskgui/univ/menu.h"
@@ -637,7 +637,7 @@ public:
 				// "…" as a field's Select draws it, beside the box rather than in it: the box is a code editor
 				ibButton* open = new ibButton(this, wxID_ANY, wxString(),
 					wxDefaultPosition, wxSize(FromDIP(28), -1));
-				open->SetBitmap(ibTextCtrl::GetButtonBitmap(g_picSelectButtonCLSID, open));
+				open->SetBitmap(ibTextCtrl::GetButtonBitmap(wxART_SELECT_BUTTON, open));
 				open->Bind(wxEVT_BUTTON, [this, row, slot = parameter.m_name](wxCommandEvent&) { EditCondition(row, slot); });
 				rows->Add(open, 0);
 			}

@@ -7,7 +7,7 @@
 // (styles/form.css): a form drawn for a desktop still reads on a phone. A new Grouping or Accent is a new layout: update
 // answers false, and the form draws it anew.
 
-import { Control, LayoutAccent, LayoutGrouping, defineControl, layoutGap } from './control.js';
+import { Control, LayoutAccent, LayoutGrouping, defineControl, isLayoutPlain, layoutGap } from './control.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
@@ -56,15 +56,17 @@ class Layout extends Control {
 			const rows = node.Rows ?? 0;
 			this.style.gridTemplateColumns = `repeat(${effectiveColsCount(node, (node.NodeChildren ?? []).length)}, 1fr)`;
 			this.style.gridTemplateRows = rows > 0 ? `repeat(${rows}, 1fr)` : '';
-
-			// The gaps between its cells — the rest of each of its two over the least of them, which each cell keeps round
-			// it (placeChildren).
-			const x = layoutGap(node, 'HorizontalSpacing');
-			const y = layoutGap(node, 'VerticalSpacing');
-			const border = Math.min(x, y);
-			this.style.columnGap = `${2 * (x - border)}px`;
-			this.style.rowGap = `${2 * (y - border)}px`;
 		}
+
+		// The gaps between what it holds — a plain one's whole; a grid's and a wrapping row's else the rest of each of its two
+		// over the least of them, which each keeps round it (placeChildren); any other's each of what it holds keeps.
+		const plain = isLayoutPlain(node);
+		const between = plain || this.grouping === LayoutGrouping.Grid || this.grouping === LayoutGrouping.HorizontalWrap;
+		const x = layoutGap(node, 'HorizontalSpacing');
+		const y = layoutGap(node, 'VerticalSpacing');
+		const border = plain ? 0 : Math.min(x, y);
+		this.style.columnGap = between ? `${2 * (x - border)}px` : '';
+		this.style.rowGap = between ? `${2 * (y - border)}px` : '';
 
 		// …named by it to a reader of the screen, a group, while it has one.
 		const title = this.state(node).Title ?? '';

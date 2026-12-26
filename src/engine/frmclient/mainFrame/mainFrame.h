@@ -3,6 +3,7 @@
 
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <set>
@@ -319,6 +320,14 @@ private:
 		std::vector<ibProtocolNode> held;   // the state events held while it waited — held once it is made (Hold)
 	};
 
+	// What a frame read beside the window brought (PostFrame).
+	struct ibFrameAnswer {
+		bool                  called = false;
+		ibProtocolNode        answer;
+		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+		ibString              error;
+	};
+
 	// What the item node of the frame's Menu does.
 	static ibMenuItem MenuItemOf(const ibProtocolNode& item);
 
@@ -352,6 +361,10 @@ private:
 	void CallSettled();
 	// The first call posted, made — unless a call is under way: that one makes it when it has settled.
 	void CallPosted();
+	// The frame the server said changed, read on a thread beside the window (ibCommunicator::Frame), one at a time.
+	void PostFrame();
+	// …drawn, once it is here and no call is under way; waited for when it is not here yet — a call of the window's asks so.
+	void SettleFrame();
 
 	// The document whose tab is that page of the notebook.
 	ibTabDocument* DocumentAt(int page) const;
@@ -400,6 +413,9 @@ private:
 	std::set<long long>                   m_tabsClosing;   // the tabs a close was posted for and not answered yet
 	std::map<long long, ibTabDocument*>   m_documents;   // the tabs' documents the frame raised (DrawTabs), by their ids
 	std::size_t                           m_calling = 0;             // calls under way — a posted call waits for them
+	std::future<ibFrameAnswer>            m_frameAnswer;             // of the frame posted, till it is settled (SettleFrame)
+	unsigned int                          m_framePostCount = 0;      // which one it is, by number
+	bool                                  m_frameChanged = false;    // the server said changed again since it was posted
 	// The windows up asking, the newest last — each by the id of the question it answers, the one it was asked again
 	// with when it answered along the way (Respond). A call standing at one lets a posted call go.
 	std::vector<wxString>                 m_asking;

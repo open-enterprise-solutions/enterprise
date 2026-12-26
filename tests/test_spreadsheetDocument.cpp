@@ -1164,6 +1164,34 @@ TEST(SpreadsheetDocument, JoinArea_AppendsToTheRight)
 	EXPECT_EQ(wxT("right"), doc->GetCellValue(0, before));
 }
 
+// …OF THE LINE LAST PUT: joined always from the first row and past the widest line, an area joined to the second line
+// stood beside the first.
+TEST(SpreadsheetDocument, JoinArea_GoesOnWithTheLineLastPut)
+{
+	const auto piece = [](const wxString& text, int cols) {
+		auto area = MakeDocument();
+		for (int col = 0; col < cols; ++col)
+			area->SetCellValue(0, col, wxString::Format(wxT("%s%d"), text, col));
+		return area;
+	};
+	auto doc = MakeDocument();
+	doc->PutArea(piece(wxT("title"), 5));   // the widest line, and not the one joined to
+	for (const wxString& line : { wxString(wxT("a")), wxString(wxT("b")) }) {
+		doc->PutArea(piece(line, 2));
+		doc->JoinArea(piece(line + wxT("x"), 1));
+		doc->JoinArea(piece(line + wxT("y"), 1));
+	}
+
+	EXPECT_EQ(3, doc->GetNumberRows());
+	EXPECT_EQ(5, doc->GetNumberCols()) << "no line is longer than the title";
+	EXPECT_EQ(wxT("a1"), doc->GetCellValue(1, 1));
+	EXPECT_EQ(wxT("ax0"), doc->GetCellValue(1, 2));
+	EXPECT_EQ(wxT("ay0"), doc->GetCellValue(1, 3));
+	EXPECT_EQ(wxT("bx0"), doc->GetCellValue(2, 2));
+	EXPECT_EQ(wxT("by0"), doc->GetCellValue(2, 3));
+	EXPECT_EQ(wxT("title2"), doc->GetCellValue(0, 2)) << "the first line keeps its own";
+}
+
 // ---------------------------------------------------------------------------
 //  Notifiers — the contract a renderer subscribes to
 // ---------------------------------------------------------------------------

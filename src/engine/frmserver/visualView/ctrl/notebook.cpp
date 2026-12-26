@@ -57,7 +57,13 @@ void ibValueNotebook::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	ibValueWindow::OnUpdate(state, host);
 
 	ibValueNotebookPage* selectedPage = GetActivePage();
-	state.SetValue(ibProtocol::ibForm::ibNotebook::ActivePage, selectedPage != nullptr ? selectedPage->GetControlId() : ibFormId());
+	const ibFormId activePage = selectedPage != nullptr ? selectedPage->GetControlId() : ibFormId();
+	if (m_shownPage != activePage) {
+		m_shownPage = activePage;
+		++m_pageVersion;
+	}
+	state.SetValue(ibProtocol::ibForm::ibNotebook::ActivePage, activePage);
+	state.SetValue(ibProtocol::ibForm::ibNotebook::Version, m_pageVersion);
 }
 
 //**********************************************************************************

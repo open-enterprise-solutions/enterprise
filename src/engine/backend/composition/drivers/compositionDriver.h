@@ -83,6 +83,10 @@ struct ibCompositionOutputInfo
 	// ⭐ …AND THE PALETTE IT IS PAINTED IN — the output's own theme, else the setting's (ibOutputParameter::Theme).
 	// Its header, its grid and every line whose node names no theme of its own. Null = the platform's first.
 	const ibCompositionTheme*                  m_theme = nullptr;
+	// ⭐ …AND WHAT IT CLOSES WITH — the line under it, everything summed, and a table's last column, each row summed
+	// (ibOutputParameter::ShowGrandTotal, ShowRowTotals). A list of prices adds up to nothing, down or across.
+	bool                                       m_showsGrandTotal = true;
+	bool                                       m_showsRowTotals = true;
 	// ⭐ …AND WHETHER THE ROWS ARE THE WHOLE OUTPUT, or the page its driver asked for (GetPageRequest). A plain read
 	// is cut to the page; a fold is the whole level unless the DBMS read a page of its groups — and a reader that
 	// pages a level itself must know which it was handed: a page kept as the whole level ends where the page does.
@@ -134,6 +138,13 @@ struct ibCompositionOutputInfo
 	ibAppearanceDescription AppearanceOf(size_t column) const {
 		return column < m_appearances.size() ? m_appearances[column] : ibAppearanceDescription();
 	}
+	// …AND THE FORMAT ITS VALUES ARE WRITTEN IN — the one its appearance says, in the language in force, else the one
+	// its type gives (ibQueryOutputColumn::GetTypeDesc): as many digits after the point as the column keeps, so a sum
+	// of kopecks reads `1500.00` and not `1500`. ⭐ A REPORT WRITES NOTHING WHERE THERE IS NOTHING: a zero and an empty
+	// date are an empty cell unless the format says how to write them (NZ, DE) — a column of amounts reads as the rows
+	// that HAVE an amount, not as a wall of zeros (Max, 2026-09-26). A driver asks once per column, never per cell. (Out
+	// of line: the contract names ibFormatString and does not include it.)
+	BACKEND_API ibFormatString FormatOf(size_t column) const;
 
 	// ⭐⭐ AND WHETHER THE COLUMN IS SHOWN AT ALL — one entry per schema column.
 	//
@@ -492,8 +503,8 @@ public:
 	//
 	// Asked here rather than written into the query text as `BY OVERALL`, because the text is the
 	// SETTINGS' — one composition feeds a list and a report, and rewriting it for the printer would
-	// change what the list reads. (When the settings grow an explicit "grand totals" switch of their
-	// own, this is the seam it lands on.)
+	// change what the list reads. (The settings' own switch is not this one: a report that prints no total still
+	// walks the root, which puts a table's columns in order — ibCompositionOutputInfo::m_showsGrandTotal.)
 	virtual bool WantsGrandTotal() const { return false; }
 
 	// (⚠ AND NO `WantsColumnTotals`. It used to buy a SECOND FOLD of the whole output, on the

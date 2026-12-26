@@ -6,7 +6,7 @@
 
 #include "backend/backend_exception.h"
 #include "backend/compiler/compileModule.h"     // ibCompileModule — the contextual compile
-#include "backend/compiler/scriptComplete.h"    // ibCheckMethodCalls — the walk asked about each call
+#include "backend/compiler/scriptComplete.h"    // ibCheckMembers — the walk asked about each member
 #include "backend/metaData.h"                   // ibCompileValueCache::FindCompileModule
 #include "backend/metaCollection/metaObject.h"  // ibValueMetaObject::GetMetaData
 #include "backend/moduleInfo.h"                 // ibRuntimeModuleDataObject::CreateCompiler
@@ -205,10 +205,10 @@ ibScriptCheckAnswer ibCheckModule(const ibValueMetaObject* metaObject)
 	answer.m_diagnostics = CollectFrom([&] { compileModule->Compile(); });
 	answer.m_outcome = ibScriptCheckOutcome::Checked;
 
-	// ⭐ …AND THE TEXT THAT COMPILED IS ASKED ABOUT ITS METHOD CALLS, which the compile cannot judge: a method is looked
-	// up by name when it runs (scriptComplete.h, ibCheckMethodCalls; #646).
+	// ⭐ …AND THE TEXT THAT COMPILED IS ASKED ABOUT THE MEMBERS IT NAMES, which the compile cannot judge: a member is looked
+	// up by name when it runs (scriptComplete.h, ibCheckMembers; #646).
 	if (answer.m_diagnostics.empty())
-		answer.m_diagnostics = ibCheckMethodCalls(compileModule->m_translateCode.GetBuffer(), metaObject);
+		answer.m_diagnostics = ibCheckMembers(compileModule->m_translateCode.GetBuffer(), metaObject);
 	return answer;
 }
 

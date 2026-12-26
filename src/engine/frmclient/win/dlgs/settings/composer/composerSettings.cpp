@@ -511,7 +511,7 @@ public:
 			// TICKED, THE TITLE STARTS FROM WHAT WAS SHOWN — the generated one becomes the person's to edit, not an
 			// empty cell to retype it into. Unticked, the field follows its source and its name again.
 			said->SayTitle(variant.GetBoolean()
-				? said->TitleInForce(FieldAt(row) != nullptr ? FieldAt(row)->m_caption : ibString())
+				? said->GetTitle(FieldAt(row) != nullptr ? FieldAt(row)->m_caption : ibString())
 				: ibString());
 		}
 		else {
@@ -589,12 +589,13 @@ private:
 //   Expression  — evaluated BEFORE the read; its result becomes the value. `CurrentDate()`, a call
 //                 into a shared module — legitimate here precisely because it runs once, not per row.
 //   For user    — whether the author fixes it or hands it to the person reading the report.
+//   Title       — what that person sees it called; empty, its name read out loud.
 //
 // Read straight from the composition: the window keeps no copy.
 class ibParameterModel : public ibDataViewVirtualListModel {
 public:
 	// Column 0 is reserved by the fork, so these start at 1.
-	enum { kColName = 1, kColValue, kColType, kColExpression, kColUser };
+	enum { kColName = 1, kColValue, kColType, kColExpression, kColUser, kColTitle };
 
 	// ⭐⭐ ON THE DESCRIPTION THIS WINDOW IS EDITING, like the resources and the structure. A parameter
 	// is a line of it (`ibParameterDescription`); it used to be read and written through the live
@@ -650,10 +651,10 @@ public:
 		case kColName:
 			// ⭐ THE READER IS SHOWN THE PRESENTATION, not the technical name: `PeriodFrom` is written
 			// for the query, "Period From" is written for a person, and the page a person fills in is
-			// the one that owes them the second (Max, 2026-08-28). The author's page keeps the name —
-			// it is what the query text says, and that is what has to match there.
+			// the one that owes them the second (Max, 2026-08-28) — or the title the author gave it. The
+			// author's page keeps the name — it is what the query text says, and that is what has to match there.
 			if (m_onlyUser) {
-				variant = ibTitleFromName(parameter.m_name);
+				variant = ibTranslateString(parameter.GetTitle()).GetString();
 				break;
 			}
 			// AN AUTO PARAMETER SAYS SO. Not decoration: it is the difference between a row that can
@@ -673,6 +674,7 @@ public:
 		case kColType:       variant = ibDescribeTypes(m_typeOf ? m_typeOf(parameter) : parameter.m_type, m_metaData ? m_metaData() : nullptr); break;
 		case kColExpression: variant = parameter.m_expression; break;
 		case kColUser:       variant = parameter.m_userSettable; break;
+		case kColTitle:      variant = ibTranslateString(parameter.GetTitle()).GetString(); break;
 		default: break;
 		}
 	}
@@ -691,6 +693,20 @@ public:
 		case kColValue:      return false;
 		case kColExpression: parameter.m_expression   = variant.GetString();          return true;
 		case kColUser:       parameter.m_userSettable = variant.GetBoolean();            return true;
+		case kColTitle: {
+			// …in the language in force, the others as they were; emptied, that language is taken out, and with none
+			// left the parameter is called by its name again — a column group's title above, the same.
+			const ibString text = variant.GetString();
+			if (text == ibTranslateString(parameter.GetTitle()).GetString())
+				return false;   // nothing changed — a click through the cell is not an edit of it
+			ibTranslateString title(parameter.m_title);
+			if (text.IsEmpty())
+				title.RemoveTranslate(ibBackendLocalization::GetUserLanguage());
+			else
+				title.SetTranslate(text);
+			parameter.m_title = title.GetRawText();
+			return true;
+		}
 		default: return false;
 		}
 	}
@@ -4185,6 +4201,11 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 		return panel;
 	}
 
+	// WHAT THE READER SEES IT CALLED — typed for the language in force, every language behind "...", as a field's title.
+	m_parameterView->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Title"),
+		new ibTextWithDotsRenderer(this,
+			[this](wxString& text) -> bool { return EditParameterTitle(text); }),
+		ibParameterModel::kColTitle, FromDIP(170), wxAlignment::wxALIGN_LEFT));
 	// THE EXPRESSION IS EVALUATED BEFORE THE READ and its result becomes the value — which is why a
 	// call into a shared module is legitimate here and a scripted FIELD is not: this runs once.
 	// One line in the cell, and "..." opens the same text with room to write it.
@@ -4400,6 +4421,29 @@ bool ibComposerSettingsPanel::EditParameterType(wxString& text)
 	text = ibDescribeTypes(declared, GetEditedMetaData());
 	return true;
 }
+
+bool ibComposerSettingsPanel::EditParameterTitle(wxString& text)
+{
+	const int idx = SelectedParameter();
+	if (idx == wxNOT_FOUND || (size_t)idx >= m_edited.m_parameters.size())
+		return false;
+	ibParameterDescription& parameter = m_edited.m_parameters[idx];
+
+	// A NAME READ OUT LOUD OPENS AS ITSELF — what the cell showed, in the language in force.
+	const ibTranslateString before(!parameter.m_title.IsEmpty() ? parameter.m_title : ibString(text));
+	ibDialogTranslateConstructor dialog(this, _("Title"), before, GetEditedMetaData(), m_readOnly);
+	if (dialog.ShowModal() != wxID_OK)
+		return false;
+	const ibTranslateString after = dialog.GetTranslate();
+	if (after == before)
+		return false;
+
+	parameter.m_title = after.IsEmpty() ? ibString() : after.GetRawText();
+	MarkSettingsTouched();
+	text = ibTranslateString(parameter.GetTitle()).GetString();
+	return true;
+}
+
 bool ibComposerSettingsPanel::EditParameterExpression(wxString& text)
 {
 	ibDialog dlg(this, wxID_ANY, _("Expression editor"), wxDefaultPosition, FromDIP(wxSize(620, 380)),

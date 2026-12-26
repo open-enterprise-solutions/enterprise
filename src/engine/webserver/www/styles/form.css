@@ -156,6 +156,7 @@ oes-layout[accent="fill"] > .legend {
 @property --oes-place-align { syntax: '*'; inherits: false; }
 @property --oes-place-justify { syntax: '*'; inherits: false; }
 @property --oes-place-margin { syntax: '*'; inherits: false; }
+@property --oes-place-line { syntax: '*'; inherits: false; }
 
 :where(:is(oes-layout, oes-page, oes-clientform > .content) > [data-control]) {
 	flex-grow: var(--oes-place-grow, 0);
@@ -314,13 +315,41 @@ oes-field {
 	min-width: 0;
 }
 
+/* A LINE OF A FORM IS ONE HEIGHT, whatever stands in it: a flag, a text and a switch no lower than a field, so two columns
+   side by side stand line against line, as the desktop's (ibLineWindow). A strut of no width holds the line open: a
+   field's height is said in its own font (its size, s), smaller than the form's, and so is the strut's. A text in the middle
+   of its line; one that takes the height there is (its State's Stretch, placeChildren) begins at its top. */
+oes-field:has(> :is(wa-checkbox, wa-radio-group, .text))::before,
+oes-static[view="text"]::before {
+	content: '';
+	font-size: var(--wa-font-size-s);
+	min-height: var(--wa-form-control-height);
+}
+
+oes-field:has(> :is(wa-checkbox, wa-radio-group, .text))::before {
+	margin-inline-end: -0.5rem;   /* the gap after it, which is between the caption and what it names */
+}
+
+oes-static[view="text"] {
+	display: flex;
+	align-items: var(--oes-place-line, center);
+}
+
 /* …its caption on the right, after what it names (the field's TitleLocation). */
 oes-field.title-right .caption {
 	order: 1;
 }
 
+/* …and never narrower than what in it cannot give way: a caption stands on one line, a tick and a text have the size they
+   have. An input gives, down to its own floor (below). Squeezed as an input is, a tick was drawn over the next field's
+   caption. */
+oes-field:has(> :is(wa-checkbox, .text:not(.cut))) {
+	min-width: min-content;
+}
+
 oes-field .caption {
 	flex: 0 0 auto;
+	width: max-content;
 	/* The label column's width, given by the form's pass (src/controls/labels.js). */
 	min-width: var(--oes-caption-width, 0);
 	color: var(--oes-muted);
@@ -538,12 +567,34 @@ oes-pages.no-tabs wa-tab-panel {
 	--padding: 0;
 }
 
+/* THE HEIGHT THE FORM GIVES THE PAGES IS THE PAGE'S — handed down through the group and its panel, so a table on a page
+   stretches in it as one on the form does: kept by the group, it stood at its least height over an empty page. A page is
+   as tall as what it holds where the form gives no more. */
+oes-pages,
+oes-pages wa-tab-group,
+oes-pages wa-tab-group::part(body),
+oes-pages wa-tab-panel[active],
+oes-pages wa-tab-panel::part(base) {
+	display: flex;
+	flex-direction: column;
+}
+
+oes-pages wa-tab-group,
+oes-pages wa-tab-group::part(base),
+oes-pages wa-tab-group::part(body) {
+	flex: 1 1 auto;
+}
+
+oes-pages wa-tab-panel[active],
+oes-pages wa-tab-panel::part(base),
+oes-pages wa-tab-panel > oes-page {
+	flex: 1 0 auto;
+}
+
 /* Pages no taller than their author let them be: the tabs stay, the page scrolls under them. Kept to its natural height,
    it was drawn over what stands below. */
 oes-pages[capped],
 oes-pages[capped] wa-tab-group {
-	display: flex;
-	flex-direction: column;
 	min-height: 0;
 }
 
@@ -1523,7 +1574,12 @@ oes-spreadsheet .selection-summary {
 		gap: 0.125rem;
 	}
 
+	oes-field::before {
+		display: none !important;
+	}
+
 	oes-field .caption {
+		width: auto;
 		min-width: 0;
 	}
 

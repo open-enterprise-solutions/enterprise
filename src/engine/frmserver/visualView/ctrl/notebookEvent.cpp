@@ -12,6 +12,13 @@ bool ibValueNotebook::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibD
 	}
 }
 
+bool ibValueNotebook::IsSubscribed(ibProtocol::ibEvent::ibKind event) const
+{
+	if (event == ibProtocol::ibEvent::ibKind::Page)
+		return HasHandler(m_eventOnPageChanged) || HasHandler(ibT("refreshDisplay"));
+	return ibValueWindow::IsSubscribed(event);
+}
+
 void ibValueNotebook::OnPageChanged(const ibFormId& pageId)
 {
 	ibValueNotebookPage* activePage = nullptr;
@@ -22,7 +29,10 @@ void ibValueNotebook::OnPageChanged(const ibFormId& pageId)
 			activePage = child;
 	}
 
-	if (activePage == nullptr || m_activePage == activePage)
+	if (activePage == nullptr)
+		return;
+	m_shownPage = pageId;
+	if (m_activePage == activePage)
 		return;
 
 	m_activePage = activePage;
@@ -31,7 +41,9 @@ void ibValueNotebook::OnPageChanged(const ibFormId& pageId)
 		m_eventOnPageChanged, ibValue(m_activePage)
 	);
 
-	m_formOwner->RefreshForm();
+	// …and the form's RefreshDisplay, the form drawn whole. With nothing to run on it the notebook alone is drawn.
+	if (IsSubscribed(ibProtocol::ibEvent::ibKind::Page))
+		m_formOwner->RefreshForm();
 }
 
 void ibValueNotebook::OnEndDrag(unsigned int position)

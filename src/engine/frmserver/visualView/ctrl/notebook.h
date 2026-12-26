@@ -34,6 +34,8 @@ public:
 
 	// Page — a page picked (Page: its control id); Move — the active page's tab dragged (Position).
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
+	// …Page while something runs on it: its handler, or the form's RefreshDisplay, raised after a page as after any change.
+	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
 
 	// Its pages.
 	virtual bool FilterChild(const ibClassId& clsid) const override { return clsid == g_controlNotebookPageCLSID; }
@@ -69,6 +71,8 @@ private:
 	void OnEndDrag(unsigned int position);
 
 	ibValueNotebookPage* m_activePage;
+	ibFormId             m_shownPage;  // the page the client shows: the one picked there, or the one it was told
+	int                  m_pageVersion = 0;   // another each time it was told one (the State's Version)
 	std::vector< ibValueNotebookPage*> m_pageArray;
 
 	ibPropertyCategory* m_categoryNotebook = ibPropertyObject::CreatePropertyCategory(ibT("Pages"), _("Pages"));

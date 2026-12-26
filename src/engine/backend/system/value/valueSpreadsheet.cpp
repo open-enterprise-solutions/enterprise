@@ -220,23 +220,22 @@ public:
 		{
 		case enFill:
 		{
-			ibMemberTable* methodHelper = paParams[0]->GetPMethods();
-			if (methodHelper != nullptr) {
-				const long lSelfProps = GetPMethods()->GetNProps();
-				for (int lPropPos = 0; lPropPos < lSelfProps; lPropPos++) {
-					if (lPropPos >= methodHelper->GetNProps())
-						continue;
-					const ibString& strPropName = methodHelper ->GetPropName(lPropPos);
-					long lPropNum = methodHelper->FindProp(strPropName);
-					if (lPropNum == ibNOT_FOUND)
-						continue;
-					ibValue pvarRetValue;
-					paParams[0]->GetPropVal(lPropNum, pvarRetValue);
+			if (paParams[0]->GetPMethods() == nullptr)
+				return false;
+
+			// EACH PARAMETER OF THE SHEET, looked for in the value by its name — asked of the VALUE, not of its member
+			// table: a structure's fields are its keys, which only it knows, and from a structure nothing was filled and
+			// nothing said (2026-12-25). Walked the other way, the value's first members were taken, as many as the
+			// sheet has parameters: a field after them was not.
+			const long lSelfProps = GetNProps();
+			for (long lSelfProp = 0; lSelfProp < lSelfProps; lSelfProp++) {
+				const ibString& strPropName = GetPropName(lSelfProp);
+				const long lPropNum = paParams[0]->FindProp(strPropName);
+				ibValue pvarRetValue;
+				if (lPropNum != ibNOT_FOUND && paParams[0]->GetPropVal(lPropNum, pvarRetValue))
 					m_spreadsheetDoc->SetParameter(strPropName, pvarRetValue);
-				}
-				return true;
 			}
-			return false;
+			return true;
 		}
 		case enSet:
 			m_spreadsheetDoc->SetParameter(paParams[0]->GetString(), *paParams[1]);

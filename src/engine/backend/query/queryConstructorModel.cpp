@@ -62,16 +62,13 @@ static ibQueryableSourceDescriptor* DescriptorOf(ibQueryableFactory* factory, co
 	if (factory == nullptr || source.m_name.size() < 2 || source.m_subquery)
 		return nullptr;
 
-	const ibString ns = source.m_name[0];
 	ibString name = source.m_name[1];
 	for (size_t i = 2; i < source.m_name.size(); ++i)
 		name += ibT(".") + source.m_name[i];   // `Register.Stock.Balance` — the virtual table is the third segment
 
-	for (ibQueryableSourceDescriptor* descriptor : factory->GetDescriptors(ibQueryableSourceKind::Any))
-		if (descriptor != nullptr && descriptor->GetNamespace().IsSameAs(ns, false)
-		    && descriptor->GetName().IsSameAs(name, false))
-			return descriptor;
-	return nullptr;
+	// By its key: the whole list is put in the application's order before it is handed over, and this is asked of every
+	// source of a query — a fifth of what a composer's tab took to draw (sampler, 2026-12-25).
+	return factory->FindDescriptor(source.m_name[0], name);
 }
 
 ibQueryConstructorModel::ibQueryConstructorModel(const ibMetaData* metaData)

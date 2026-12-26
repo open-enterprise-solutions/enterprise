@@ -67,9 +67,9 @@ bool ibValueFrame::CallAsEvent(const ibEvent* event, ibValue** ppParams, const l
 
 bool ibValueFrame::CallAsEvent(const ibString& functionName, ibValue** ppParams, const long lSizeArray) const
 {
+	if (!HasHandler(functionName))
+		return true;   // undefined -> no-op, as above
 	std::shared_ptr<ibProcUnit> formProcUnit = GetFormProcUnit();
-	if (formProcUnit == nullptr || functionName.IsEmpty())
-		return true;
 	ibFormVisualDocument* const document = GetVisualDocument();
 	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
 		host->UpdateControl(GetOwnerForm());
@@ -81,6 +81,13 @@ bool ibValueFrame::HasHandler(const ibEvent* event) const
 {
 	const ibEventDispatcher* const dispatcher = event != nullptr ? event->GetDispatcher() : nullptr;
 	return dispatcher != nullptr && !dispatcher->IsEmpty();
+}
+
+bool ibValueFrame::HasHandler(const ibString& functionName) const
+{
+	const std::shared_ptr<ibProcUnit> formProcUnit = GetFormProcUnit();
+	return formProcUnit != nullptr && formProcUnit->GetByteCode() != nullptr
+		&& formProcUnit->GetByteCode()->FindMethod(functionName) != ibNOT_FOUND;
 }
 
 const ibValueMetaObjectGenericData* ibValueForm::GetMetaObject() const

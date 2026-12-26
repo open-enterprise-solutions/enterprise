@@ -120,6 +120,9 @@ public:
 	// it is the base's authorization server's (backend/served/oauthServer.h), and a call to it is answered by the MCP
 	// server of the session its grant works in. `prefix` — the address up to the entry's path and the path itself.
 	static ibHttpResponse AnswerMcp(const ibServedAddress& address, const ibHttpRequest& request, const ibString& prefix);
+	// THE FRAME THAT PERSON WAS LAST SENT, whole, as it went to them, into `state`. False — the session is no client's of
+	// this process, or its client was answered no frame yet.
+	static bool CaptureFrame(const ibSession* session, ibDataNode& state);
 
 private:
 
@@ -147,6 +150,9 @@ private:
 		// work's own changes are not told (NotifyChanged) as well — the client would ask for an empty frame. Cleared
 		// on the worker right before the frame is drawn, so a change made after the draw is still told.
 		std::atomic<bool>                 answering{ false };
+		// Set while a change of its frame is to be told and is not yet (NotifyChanged): the changes of one piece of work
+		// are told once. Cleared as it is told, or by a frame drawn meanwhile.
+		std::atomic<bool>                 changed{ false };
 		// One call of a client at a time: a call that leaves its work waiting for a response has returned by
 		// then, so the call carrying the response gets in.
 		std::mutex                        lock;
@@ -163,7 +169,8 @@ private:
 		ibDataValue                       pendingId;
 		std::condition_variable           replyWait;
 		// The last frame answered — its number and itself, as sent: a call naming that number (Since) is answered
-		// with the patch from it.
+		// with the patch from it. Written under `lock` and m_mutex both: the client's own call reads it under the first,
+		// CaptureFrame — while such a call still waits — under the second.
 		std::int32_t                               frame = 0;
 		ibDataNode                        sent;
 		// The version of the protocol it speaks (the older of its and ours) — and, from 2, the view it was last sent
@@ -209,6 +216,7 @@ private:
 		std::int64_t read, std::size_t size);
 
 	std::shared_ptr<Client> FindClient(const ibString& id) const;
+	std::shared_ptr<Client> FindClient(const ibSession* session) const;
 	std::shared_ptr<Client> FindByDigest(const unsigned char* digest) const;
 	void                    RemoveClient(const ibString& id);
 	// login {Token} and no User — the same client, no frame drawn.
@@ -240,6 +248,8 @@ private:
 	std::shared_ptr<Assistant> GetAssistant(const ibGuid& grant, const ibGuid& user, const ibString& address);
 	// …and ended: its MCP server stopped in its session, then the session; its grant withdrawn when `withdrawn`.
 	void                    RemoveAssistant(const ibString& id, bool withdrawn);
+	// `changed {Client}` to the client's connection, once its session is free (NotifyChanged) — on the session's worker.
+	void                    SendChanged(Client& client);
 	// News to a client's second connection — the id and the notifier taken under the lock, sent outside it.
 	void                    NotifyChannel(const ibClientInstance* instance, Channel Client::* channel, const char* method,
 		const ibDataNode& params);
@@ -281,6 +291,8 @@ private:
 	std::mutex              m_roundMutex;
 	std::condition_variable m_roundSignal;
 	bool                    m_stop = false;
+	// The clients whose frame changed by itself, for the round to put the telling behind their sessions' work; under m_roundMutex.
+	std::vector<std::shared_ptr<Client>> m_changedClients;
 	std::thread             m_round;
 };
 

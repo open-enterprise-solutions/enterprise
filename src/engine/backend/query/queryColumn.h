@@ -156,6 +156,11 @@ public:
 	virtual ibBalanceRole GetBalanceRole() const { return ibBalanceRole::None; }
 	virtual int GetPeriodRank() const { return 0; }
 
+	// …AND THE FIELD IT STANDS FOR, one the application declared (ibTempColumn::StandsFor) — answered by whoever published
+	// it too: a nested query's column over a field of the rows it reads. Null (the default): a field itself — or one joined
+	// to those rows, walked to or computed. Never told by its name: two readings of one table spell a field alike.
+	virtual std::shared_ptr<const ibBackendQueryColumn> GetDeclaredColumn() const { return nullptr; }
+
 	// THE COLUMN'S OWN PICTURE — asked of the column, never deduced by the reader. The default is the plain ATTRIBUTE
 	// picture, so a column that stands behind no metaobject (a view's, a temp table's) is dressed too; an attribute's
 	// column answers with the attribute's. A NUMBER, NOT AN IMAGE — whoever draws it makes its own image from it.

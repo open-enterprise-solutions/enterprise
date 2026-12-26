@@ -77,7 +77,7 @@ bool IsSessionParked(const ibString& sessionGuid)
 	return sess && sess->Debug().m_debugLoop.load(std::memory_order_acquire);
 }
 
-// ⭐⭐ THE SESSION A COMMAND THAT NEEDS NO STOP ACTS FOR — a report read, sent code, a picture of the window: the
+// ⭐⭐ THE SESSION A COMMAND THAT NEEDS NO STOP ACTS FOR — a report read, sent code, the frame of the window: the
 // stopped one while there is a stop, else the process's own (what this thread's Current() answers — a server's
 // login), else THE ONE PERSON working in this base.
 //
@@ -87,7 +87,7 @@ bool IsSessionParked(const ibString& sessionGuid)
 // sent code ran as no user, and a picture found no window and was written down as refused (2026-12-04).
 //
 // ⚠ SEVERAL PEOPLE ARE NOT GUESSED BETWEEN: the one to act for is named by stopping it. A guess would read, run and
-// photograph as somebody else.
+// look as somebody else.
 std::shared_ptr<ibSession> DebuggedSession(ibString& refusal)
 {
 	if (std::shared_ptr<ibSession> stopped = ParkedSession(ibString()))
@@ -167,6 +167,45 @@ bool RunInParkedSession(const ibString& sessionGuid, const std::function<void(ib
 	}
 	done.get();
 	return true;
+}
+
+// 🛑⭐⭐ WORK THAT NEEDS NO STOP, ON THAT SESSION'S OWN THREAD (DebuggedSession), never on this one, and waited for: the
+// answer has to be in hand before the reply is written. A session is worked by one thread at a time, and what it
+// holds has no lock of its own: a report read from here took every reference the session had not read yet
+// (ibReferenceRegistry::Unread) from under its own thread while that thread was still making them — a reference
+// freed in the middle of the read, 0xdddddde1 (2026-12-07: a report asked of an application drawing its start page).
+//
+// Which door, the session's state says. STOPPED at a breakpoint, it takes the debugger's work between two waits, as
+// an evaluation is taken (RunInParkedSession); RUNNING, its pool runs it there. What the work throws is thrown here.
+//
+// False when it left its stop before taking the work: nothing ran.
+bool RunInDebuggedSession(ibSession& session, const std::function<void()>& work)
+{
+	const ibSessionScope actingFor(&session);
+	if (IsSessionParked(session.GetId()))
+		return RunInParkedSession(session.GetId(), [&work](ibRunContext*) { work(); });
+
+	if (ibWorkerPool* const pool = session.GetWorkerPool())
+		pool->Execute(&session, work);
+	else
+		work();   // no pool — a host that runs everything on one thread anyway
+	return true;
+}
+
+// A NODE ANSWERED — whether there is one, why there is none, then its bytes, their length first: only the sender
+// knows how many. In the node's own binary form, not as text: a decimal that goes out through a double comes back
+// as nearly itself, and a report's whole point is exact figures.
+void WriteNodeAnswer(ibWriterMemory& commandChannel, bool answered, const ibString& refusal, const ibDataNode& node)
+{
+	ibWriterMemory payload;
+	if (answered)
+		ibBinaryProvider().Write(node, payload);
+
+	commandChannel.w_u8(answered ? 1 : 0);
+	commandChannel.w_stringZ(refusal);
+	commandChannel.w_u32((unsigned int)payload.size());
+	if (payload.size() > 0)
+		commandChannel.w(payload.pointer(), (std::uint32_t)payload.size());
 }
 } // namespace
 
@@ -1919,73 +1958,45 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 			ms_debugServer->WakeDebugSession(sid);
 		}
 	}
-	// ⭐⭐ "SHOW ME WHAT YOU ARE SEEING." The one command here that does not speak to a PARKED
-	// runtime: it asks a window to draw itself, which a running application can do at any moment —
-	// and that is the point, since the person is looking at the wrong list right now, not at a stop.
+	// ⭐⭐ "SHOW ME WHAT YOU ARE SEEING" — the frame the person was last sent, stopped or running alike.
 	//
-	// 🛑 THE ANSWER IS THEIR DECISION. CaptureWindow asks the person, showing them the reason this
-	// carries, and a refusal comes back as zero bytes — which the caller reports as a refusal, not
-	// as a failure. Nothing on this side may photograph somebody's screen by deciding to.
-	else if (commandFromClient == CommandId_Screenshot) {
+	// 🛑 THE ANSWER IS THEIR DECISION. CaptureFrame asks the person, showing them the reason this carries, and a
+	// refusal comes back as one, not as a failure. Nothing on this side may read somebody's screen by deciding to.
+	else if (commandFromClient == CommandId_CaptureFrame) {
 
-		ibString reason, area, format;
+		ibString reason;
 		commandReader.r_stringZ(reason);
-		commandReader.r_stringZ(area);
-		commandReader.r_stringZ(format);
 
-		ibMemoryBuffer png;
-		ibString focus;
-		bool asked = false;   // …and only a person who was asked has an answer to write down
-
-		// 🛑⭐⭐ NOT WHILE THE RUNTIME IS PARKED, and this is the whole nature of the thing. Every other
-		// command here NEEDS the stop: the stack, the locals and the sandbox exist only because
-		// execution is standing still. A picture is the opposite — a window paints itself on the main
-		// thread, and while that thread sits in the debug loop there is nobody to paint it. The
-		// request would simply wait out its deadline and answer "no reply", which reads as a broken
-		// connection rather than as the plain fact it is (measured 2026-09-04: sixty seconds of
-		// nothing, with both processes alive and well).
-		//
-		// So it is refused HERE, immediately, with the reason and the way out. Continue the run and
-		// ask again — the window will be drawing by then.
-		if (ms_debugServer->IsDebugLooped()) {
-			focus = _("The application is stopped at a breakpoint, so its window is not being drawn - "
-				"nothing can be captured until it runs on. Continue it and ask again.");
-		}
-		// 🛑⭐⭐ ON THE APPLICATION'S OWN THREAD, NEVER ON THIS ONE. This runs on the debug socket
-		// thread, and a window may only be drawn by the thread that owns it — touching it from here
-		// HANGS WHERE IT DOES NOT CRASH, which is exactly what it did: both processes alive, both
-		// answering, and the request sitting out its full minute (measured 2026-09-04, twice).
-		//
-		// The same rule the sandbox already keeps two branches up for its `tell`, and the same door:
-		// the session's worker pool, which on the desktop IS wxTheApp::CallAfter and runs the task
-		// inline when the caller is already on the main thread.
-		else if (const std::shared_ptr<ibSession> session = DebuggedSession(focus)) {
-
-			const ibSessionScope actingFor(session.get());
-			const auto capture = [&]() {
-				if (auto* frame = ibSession::CurrentFrame()) {
-					asked = true;
-					frame->CaptureWindow(reason, area, format, png, focus);
-				}
-			};
-
-			if (ibWorkerPool* const pool = session->GetWorkerPool()) {
-				try {
-					// Waits for it: the answer has to be in hand before the reply is written, and the
-					// far end is already waiting on us.
-					pool->Execute(session.get(), capture);
-				}
-				catch (...) {
-					focus = _("The window could not be captured.");
-				}
+		ibDataNode state;
+		ibString   refusal;
+		bool       captured = false;
+		bool       asked = false;   // …and only a person who was asked has an answer to write down
+		if (const std::shared_ptr<ibSession> session = DebuggedSession(refusal)) {
+			try {
+				if (!RunInDebuggedSession(*session, [&]() {
+					if (ibBackendDocFrame* const frame = ibSession::CurrentFrame()) {
+						asked = true;
+						captured = frame->CaptureFrame(reason, state);
+					}
+				}))
+					refusal = _("The application left its stop before its window was read. Ask again.");
+				else if (!asked)
+					refusal = _("The session has no window.");
+				else if (!captured)
+					refusal = _("The person did not allow it. Nothing was sent.");
 			}
-			else {
-				capture();   // no pool — a host that runs everything on one thread anyway
+			catch (const ibCoreException& err) {
+				refusal = err.GetErrorDescription();
+				captured = false;
+			}
+			catch (...) {   // …its session went with the question open: let out, it would take this connection down
+				refusal = _("The window could not be captured.");
+				captured = false;
 			}
 		}
 
-		// 🛑⭐⭐ WRITTEN DOWN, ALWAYS, AND ON BOTH ANSWERS. A picture of somebody's screen is a picture
-		// of their business — customers, sums, whoever they were paying — so consent alone is not
+		// 🛑⭐⭐ WRITTEN DOWN, ALWAYS, AND ON BOTH ANSWERS. What is on somebody's screen is
+		// their business — customers, sums, whoever they were paying — so consent alone is not
 		// enough: there has to be a RECORD of what was permitted, why, and whether it happened. That
 		// is what makes this auditable rather than merely polite (Max, 2026-09-04: *"my consent, an
 		// entry in the journal, and only then you work with it — you cannot photograph business
@@ -1999,29 +2010,15 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		// was written down as "DECLINED" all the same (2026-12-04).
 		if (ibLogger* const logger = ibApplicationInstance::GetLogger(debugServer->GetApplicationInstance()); asked && logger != nullptr) {
 
-			const bool taken = png.GetDataLen() > 0;
-
-			// ⚠ TWO SENTENCES, NOT ONE WITH A HOLE IN IT. The two outcomes carry different facts —
-			// a size only exists for one of them — and a single format string reused for both is
-			// how an argument ends up read as the wrong type.
-			const ibString said = taken
-				? ibString::Format(
-					_("The user allowed a picture of their window to be sent to the assistant "
-					  "(%u bytes). Reason given: %s"), (unsigned)png.GetDataLen(), reason)
-				: ibString::Format(
-					_("The user was asked for a picture of their window and DECLINED. Nothing was "
-					  "captured. Reason given: %s"), reason);
-
-			logger->Audit(ibT("assistant"),
-				taken ? ibT("screen.captured") : ibT("screen.refused"), said);
+			logger->Audit(ibT("assistant"), captured ? ibT("frame.captured") : ibT("frame.refused"),
+				ibString::Format(captured
+					? _("What the user's window shows was sent to the assistant. Reason given: %s")
+					: _("What the user's window shows was asked for and NOT sent. Reason given: %s"), reason));
 		}
 
 		ibWriterMemory commandChannel;
-		commandChannel.w_u16(CommandId_Screenshot);
-		commandChannel.w_stringZ(focus);   // …and what they were pointing at, which is half the answer
-		commandChannel.w_u32((unsigned int)png.GetDataLen());
-		if (png.GetDataLen() > 0)
-			commandChannel.w(png.GetData(), (std::uint32_t)png.GetDataLen());
+		commandChannel.w_u16(CommandId_CaptureFrame);
+		WriteNodeAnswer(commandChannel, captured, refusal, state);
 
 		SendCommand(commandChannel.pointer(), commandChannel.size());
 	}
@@ -2104,55 +2101,22 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 
 		// …FOR THE SESSION IT IS READ FOR (DebuggedSession): its root works out a computed parameter, and the read
 		// rents its policy.
-		//
-		// 🛑⭐⭐ ON THAT SESSION'S OWN THREAD, NEVER ON THIS ONE, and waited for: the answer has to be in hand before
-		// the reply is written. A session is worked by one thread at a time, and what it holds has no lock of its
-		// own: the read takes every reference the session has not read yet (ibReferenceRegistry::Unread), and acting
-		// for it from here took them from under its own thread while that thread was still making them — a
-		// reference freed in the middle of the read, 0xdddddde1 (2026-12-07: a report asked of an application
-		// drawing its start page).
-		//
-		// Which door, the session's state says. STOPPED at a breakpoint, it takes the debugger's work between two
-		// waits, as an evaluation is taken (RunInParkedSession); RUNNING, its pool runs it there, as the picture is
-		// taken above (Execute).
 		ibDataNode result;
 		ibString   refusal;
 		bool       answered = false;
 		if (const std::shared_ptr<ibSession> session = DebuggedSession(refusal)) {
-
-			const ibSessionScope actingFor(session.get());
-			const auto compose = [&]() {
-				answered = ibComposeRunSchema::Run(request, result, refusal);
-			};
-
 			try {
-				if (IsSessionParked(session->GetId())) {
-					if (!RunInParkedSession(session->GetId(), [&](ibRunContext*) { compose(); }))
-						refusal = _("The application left its stop before the report was read. Ask again.");
-				}
-				else if (ibWorkerPool* const pool = session->GetWorkerPool()) {
-					pool->Execute(session.get(), compose);
-				}
-				else {
-					compose();   // no pool — a host that runs everything on one thread anyway
-				}
+				if (!RunInDebuggedSession(*session, [&]() { answered = ibComposeRunSchema::Run(request, result, refusal); }))
+					refusal = _("The application left its stop before the report was read. Ask again.");
 			}
 			catch (const ibCoreException& err) {
 				refusal = err.GetErrorDescription();
 			}
 		}
 
-		ibWriterMemory payload;
-		if (answered)
-			ibBinaryProvider().Write(result, payload);
-
 		ibWriterMemory commandChannel;
 		commandChannel.w_u16(CommandId_Compose);
-		commandChannel.w_u8(answered ? 1 : 0);
-		commandChannel.w_stringZ(refusal);
-		commandChannel.w_u32((unsigned int)payload.size());
-		if (payload.size() > 0)
-			commandChannel.w(payload.pointer(), (std::uint32_t)payload.size());
+		WriteNodeAnswer(commandChannel, answered, refusal, result);
 
 		SendCommand(commandChannel.pointer(), commandChannel.size());
 	}

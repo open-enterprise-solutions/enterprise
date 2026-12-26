@@ -26,6 +26,7 @@
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include "backend/composition/drivers/spreadsheetComposeDriver.h"
+#include "backend/composition/drivers/tableComposeDriver.h"   // ibGroupingComposeDriver — the same run, read as rows
 #include "backend/system/value/valueSpreadsheetDetails.h"   // what a composed cell is bound to
 
 namespace {
@@ -172,6 +173,43 @@ TEST(SpreadsheetCompose, ZeroFigure_IsAnEmptyCell)
 	EXPECT_EQ(wxT("Alpha"), doc->GetCellValue(1, 0));
 	EXPECT_TRUE(doc->GetCellValue(1, 1).IsEmpty());
 	EXPECT_EQ(wxT("10"), doc->GetCellValue(2, 1));
+}
+
+// WHAT compose_run SAYS OF A FIGURE IS WHAT THE SHEET WRITES IN ITS CELL — one run handed to both drivers: as many digits
+// as the column's type keeps, a zero as nothing, what a conditional appearance has the cell say. The figure itself whole.
+TEST(SpreadsheetCompose, ARowReadAsDataSaysWhatItsCellDoes)
+{
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema = Schema();
+	schema[1].m_type.SetDefaultMetaType(g_valueNumberCLSID);
+	schema[1].m_type.SetNumber(15, 2);
+	const ibCompositionOutputInfo info = SchemaInfo(schema);
+
+	auto doc = MakeDocument();
+	ibSpreadsheetComposeDriver sheet(doc.get());
+	ibGroupingComposeDriver rows;
+	for (ibCompositionDriver* const driver : std::initializer_list<ibCompositionDriver*>{ &sheet, &rows }) {
+		ibCompositionAttr said;
+		said.m_text = ibString(wxT("below cost"));
+		ibCompositionLineAttr attr;
+		attr.m_cells.emplace_back(1, said);
+		ibCompositionLine marked = RowAt(0);
+		marked.m_attr = &attr;
+
+		driver->OnOutputBegin(info);
+		driver->OnRow(RowAt(0), { ibValue(ibT("Alpha")), ibValue(1500) });
+		driver->OnRow(RowAt(0), { ibValue(ibT("Beta")), ibValue(0) });
+		driver->OnRow(marked, { ibValue(ibT("Gamma")), ibValue(7) });
+		driver->OnOutputEnd(false);
+	}
+
+	ASSERT_EQ(3u, rows.Lines().size());
+	for (int row = 0; row < 3; ++row)
+		for (int column = 0; column < 2; ++column)
+			EXPECT_EQ(doc->GetCellValue(row + 1, column), rows.ColumnText(column, rows.Lines()[row])) << row << ", " << column;
+	EXPECT_TRUE(rows.ColumnText(1, rows.Lines()[0]).EndsWith(wxT("00"))) << "two digits after the point";
+	EXPECT_TRUE(rows.ColumnText(1, rows.Lines()[1]).IsEmpty());
+	EXPECT_EQ(wxT("below cost"), rows.ColumnText(1, rows.Lines()[2]));
+	EXPECT_EQ(ibNumber(7), rows.Lines()[2].m_values[1].GetNumber());
 }
 
 // A heading pushes the table down and leaves ONE blank row between the two, so
@@ -460,6 +498,26 @@ TEST(SpreadsheetCompose, GrandTotal_ArrivesFirstAndIsPrintedLast)
 	EXPECT_TRUE(doc->GetCellValue(2, 0).EndsWith(wxT("Beta")));
 	EXPECT_EQ(wxT("140"), doc->GetCellValue(3, 1));
 	EXPECT_FALSE(doc->GetCellValue(3, 0).IsEmpty());   // and it says what it is
+}
+
+// ⭐ …AND NOT AT ALL WHERE THE SETTINGS SAY SO (ibOutputParameter::ShowGrandTotal): the last group ends the section. The
+// root closed (OnGroupEnd) prints none either — it is the other place the line is written.
+TEST(SpreadsheetCompose, GrandTotalNotAskedFor_TheLastGroupEndsTheSection)
+{
+	auto doc = MakeDocument();
+	ibSpreadsheetComposeDriver driver(doc.get());
+
+	ibCompositionOutputInfo info = SchemaInfo({ Dim(wxT("Partner"), 0), Measure(wxT("Amount")) });
+	info.m_showsGrandTotal = false;
+	driver.OnOutputBegin(info);
+	const ibCompositionLine root = HeadAt(0, ibSelectorNodeKind::Group, true, true);
+	driver.OnGroupBegin(root, { ibValue(), ibValue(140) });
+	driver.OnGroupBegin(HeadAt(1, ibSelectorNodeKind::Group, true, true), { ibValue(ibT("Alpha")), ibValue(140) });
+	driver.OnGroupEnd(root, { ibValue(), ibValue(140) });
+	driver.OnOutputEnd(true);
+
+	EXPECT_TRUE(doc->GetCellValue(1, 0).EndsWith(wxT("Alpha")));
+	EXPECT_EQ(2, doc->GetNumberRows());   // the header and the group
 }
 
 // …AND ITS CAPTION STAYS INSIDE THE DIMENSION AREA. With no dimensions there IS no such area —
@@ -810,6 +868,36 @@ TEST(SpreadsheetCross, ColumnTotalsComeFromTheRootAndCloseTheTable)
 	EXPECT_EQ(wxT("60"),    doc->GetCellValue(3, 1));
 	EXPECT_EQ(wxT("40"),    doc->GetCellValue(3, 2));
 	EXPECT_EQ(wxT("100"),   doc->GetCellValue(3, 3));   // the corner
+}
+
+// ⭐ A PRICE LIST ADDS UP TO NOTHING — down or across (ibOutputParameter::ShowGrandTotal, ShowRowTotals): the table ends
+// at its last key and at its last row, the names of its two measures with it, and the root still puts its columns in
+// order: South, met first by a row, stands where the root met it.
+TEST(SpreadsheetCross, NoTotalsAskedFor_TheTableEndsAtItsLastKeyAndRow)
+{
+	auto doc = MakeDocument();
+	ibSpreadsheetComposeDriver driver(doc.get());
+
+	ibCompositionOutputInfo info = CrossInfo({ Dim(wxT("Partner"), 0), Dim(wxT("Warehouse"), 1),
+		Measure(wxT("Amount")), Measure(wxT("Count")) }, 1);
+	info.m_showsGrandTotal = false;
+	info.m_showsRowTotals  = false;
+	driver.OnOutputBegin(info);
+	driver.OnGroupBegin(HeadAt(0, ibSelectorNodeKind::Group, true, false), { ibValue(), ibValue(), ibValue(100), ibValue(3) });
+	driver.OnGroupBegin(HeadAt(2, ibSelectorNodeKind::Group, false, false), { ibValue(), ibValue(ibT("North")), ibValue(60), ibValue(2) });
+	driver.OnGroupBegin(HeadAt(2, ibSelectorNodeKind::Group, false, false), { ibValue(), ibValue(ibT("South")), ibValue(40), ibValue(1) });
+	driver.OnGroupBegin(HeadAt(1, ibSelectorNodeKind::Group, true, false), { ibValue(ibT("Alpha")), ibValue(), ibValue(100), ibValue(3) });
+	driver.OnGroupBegin(HeadAt(2, ibSelectorNodeKind::Group, false, false), { ibValue(), ibValue(ibT("South")), ibValue(40), ibValue(1) });
+	driver.OnGroupBegin(HeadAt(2, ibSelectorNodeKind::Group, false, false), { ibValue(), ibValue(ibT("North")), ibValue(60), ibValue(2) });
+	driver.OnOutputEnd(true);
+
+	EXPECT_EQ(5, doc->GetNumberCols());   // the partner, then two measures under each warehouse
+	EXPECT_EQ(3, doc->GetNumberRows());   // two lines of header and Alpha
+	EXPECT_EQ(wxT("North"), doc->GetCellValue(0, 1));
+	EXPECT_EQ(wxT("South"), doc->GetCellValue(0, 3));
+	EXPECT_EQ(wxT("Count"), doc->GetCellValue(1, 4));
+	EXPECT_EQ(wxT("60"),    doc->GetCellValue(2, 1));
+	EXPECT_EQ(wxT("1"),     doc->GetCellValue(2, 4));
 }
 
 // ⭐⭐ THE TOTALS SETTLE THE COLUMN ORDER. They are the ROOT's cells, so they arrive before any row

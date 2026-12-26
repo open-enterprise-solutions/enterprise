@@ -308,6 +308,12 @@ public:
 	const ibCompositionTheme& ThemeFor(const Output& output, const GroupNode* node) const {
 		return ibCompositionThemeById(OutputParameterFor(output, node, ibOutputParameter::Theme).GetString());
 	}
+	// …and WHETHER A PART IS PRINTED, by the mode in force for it (ibShowMode) — said by nobody, or `Auto`, `autoShown`:
+	// what a report does about that part when it is not told.
+	static bool IsShown(const ibValue& mode, bool autoShown) {
+		const ibShowMode said = mode.IsEmpty() ? ibShowMode::Auto : static_cast<ibShowMode>(mode.GetInteger());
+		return said == ibShowMode::Auto ? autoShown : said == ibShowMode::Show;
+	}
 
 	// ⭐ THE READER'S GROUPING, less the lines switched off (m_use) and those on a field this base does not use
 	// (IsAvailable, below) — what every reader of the grouping in force asks: the render, the printer and the list

@@ -296,6 +296,8 @@ private:
 	bool EditParameterExpression(wxString& text);
 	// The "..." behind the Type cell: the product.s type picker over this parameter.s declaration.
 	bool EditParameterType(wxString& text);
+	// The "..." behind the Title cell: every language of it at once, as a field's (EditFieldTitle).
+	bool EditParameterTitle(wxString& text);
 	// COMPILE-time check of one expression, and of every parameter.s — the window asks before closing.
 	static bool CheckExpression(const wxString& expression, wxString& complaint,
 	                            const class ibMetaData* metaData);

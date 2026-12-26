@@ -9,6 +9,7 @@
 // Its document is the template's (ibTemplateDocument, docViewSpreadsheetEdit.h), which makes this view for the kind.
 // Not the desktop's names — see docViewModuleEdit.h.
 
+#include "core/serialize/dataBuilder.h"   // ibDataNode — what the query offers, held between frames
 #include "frmserver/docView/docView.h"
 
 class FRMSERVER_API ibComposerCompositionView : public ibMetaView {
@@ -30,6 +31,15 @@ public:
 	// the composer (the desktop's panel edited the metaobject's description in place); Select — a cell's "...", a
 	// settings window's Act Choose: chosen by the frame through the composer's application (ibClientFrame::ChooseValue).
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
+
+private:
+
+	// What the query offers as last worked out — Fields, References, ParameterTypes, Error, Classes, as the view carries
+	// them — and what it was worked out of: the composition as written, and the application's version
+	// (ibMetaData::GetFactoryCountChanges).
+	ibDataNode   m_fields;
+	ibDataNode   m_composition;
+	unsigned int m_fieldsVersion = 0;
 };
 
 // WHAT A COMPOSITION'S PANEL ASKS OF THE APPLICATION, on whichever studio tab it is — a composer's own, or a form's

@@ -297,7 +297,7 @@ bool ibCommunicator::Login(const ibString& user, const ibString& password, ibPro
 		if (feature.AsString() == ibProtocol::ibLogin::FeatureResume)
 			m_resume = true;
 	}
-	Take(result);
+	TakeLocked(result);
 	return true;
 }
 
@@ -525,8 +525,21 @@ bool ibCommunicator::Call(ibProtocol::ibMethod method, const ibProtocolNode& par
 			Forget();
 		return false;
 	}
-	Take(result);
+	TakeLocked(result);
 	return true;
+}
+
+bool ibCommunicator::Frame(ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error)
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	return CallLocked(ibProtocol::ibMethod::Frame, ibProtocolNode(), result, refusal, error);
+}
+
+void ibCommunicator::Take(const ibProtocolNode& answer)
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	if (answer.GetInt(ibProtocol::ibFrame::Frame) > m_number)
+		TakeLocked(answer);
 }
 
 bool ibCommunicator::Hold(const ibProtocolNode& event)
@@ -672,7 +685,7 @@ bool ibCommunicator::Resume(const ibMemoryBuffer& sent, ibProtocolNode& answer, 
 	return true;
 }
 
-void ibCommunicator::Take(const ibProtocolNode& answer)
+void ibCommunicator::TakeLocked(const ibProtocolNode& answer)
 {
 	if (!answer.Has(ibProtocol::ibFrame::Frame))
 		return;   // not a frame — a fetch's rows, a schema's tree, a file's part

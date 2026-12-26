@@ -957,3 +957,27 @@ TEST(SheetFormatPdf, PrintScale_AScriptsWriteGoesAcrossOnePage)
 	EXPECT_TRUE(fitted.Text(pages[0]).EndsWith(ibT("C13\n42.50")));
 	EXPECT_NEAR(PageScale(fitted, pages[0]), 718.0 / 1050.0, 0.001);
 }
+
+// THE SHEET'S PARAMETERS FILLED FROM A STRUCTURE, by their names: a structure's fields are its keys, which its member table
+// does not hold, and nothing was filled and nothing said. The field wanted stands after one the sheet has no parameter for.
+TEST(SheetParameters, FillTakesAStructuresFieldsByName)
+{
+	ibValue sheet = ibValue::CreateObject(ibT("SpreadsheetDocument"));
+	const std::shared_ptr<ibSpreadsheetObject> doc = sheet.ConvertToType<ibValueSpreadsheetDocument>()->GetSpreadsheetDocument();
+	doc->SetCellValue(0, 0, ibT("Total"));
+	doc->SetCellFillType(0, 0, ibSpreadsheetFillType::ibSpreadsheetFillType_StrParameter);
+
+	ibValue structure = ibValue::CreateObject(ibT("Structure"));
+	for (const auto& [name, value] : { std::pair<ibString, ibString>(ibT("Extra"), ibT("x")), std::pair<ibString, ibString>(ibT("Total"), ibT("42.50")) }) {
+		ibValue key(name), held(value);
+		ibValue* insert[] = { &key, &held, nullptr };
+		ASSERT_TRUE(structure.CallAsProc(structure.FindMethod(ibT("Insert")), insert, 2));
+	}
+
+	ibValue parameters;
+	ASSERT_TRUE(sheet.GetPropVal(sheet.FindProp(ibT("Parameters")), parameters));
+	ibValue* fill[] = { &structure, nullptr };
+	ASSERT_TRUE(parameters.CallAsProc(parameters.FindMethod(ibT("Fill")), fill, 1));
+	EXPECT_EQ(ibString(ibT("42.50")), ibValue(doc->GetParameter(ibT("Total"))).GetString());
+	EXPECT_TRUE(ibValue(doc->GetParameter(ibT("Extra"))).IsEmpty()) << "the sheet has no such parameter";
+}

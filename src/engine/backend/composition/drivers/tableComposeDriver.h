@@ -40,8 +40,10 @@
 //   composer.Run();
 
 #include "backend/composition/drivers/compositionDriver.h"   // a DRIVER needs the contract, not the composer
+#include "core/formatString.h"                               // how a column writes its values — ibComposedColumn::m_format
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 // ==========================================================================
@@ -59,6 +61,8 @@ struct ibComposedNode
 	bool m_isHeading        = false;   // came from OnGroupBegin rather than OnRow
 
 	std::vector<ibValue> m_values;     // the figures this node carries
+	std::map<size_t, ibString> m_texts;   // …and what a cell says instead, by its column, where a conditional appearance has
+	                                      // it say anything (ibCompositionAttr::TextOf) — most lines have none
 
 	// ⭐⭐ WHERE IT STOOD — the headings open above it, outermost first, each as the values it was
 	// opened with. Without this a figure is a number with no address: the walk emits ONE node at a
@@ -79,6 +83,7 @@ struct ibComposedColumn
 	ibString m_alias;
 	ibQueryId m_id   = 0;
 	bool     m_hasId = false;   // …because 0 is a value
+	ibFormatString m_format;    // how its values are written (ibCompositionOutputInfo::FormatOf)
 };
 
 // The shared beginning: an output opens, its schema is recorded, open headings are tracked.
@@ -92,6 +97,16 @@ public:
 	const ibString&                      Name()    const { return m_name; }
 	const std::vector<ibComposedColumn>& Columns() const { return m_columns; }
 	bool                                 Totals()  const { return m_totals; }
+
+	// WHAT A VALUE SAYS IN ITS COLUMN, and what a node's cell does — as the report's sheet writes them
+	// (ibSpreadsheetComposeDriver::ColumnText).
+	ibString ColumnText(size_t column, const ibValue& value) const {
+		return column < m_columns.size() ? m_columns[column].m_format.Apply(value) : value.GetString();
+	}
+	ibString ColumnText(size_t column, const ibComposedNode& node) const {
+		const auto said = node.m_texts.find(column);
+		return said != node.m_texts.end() ? said->second : ColumnText(column, node.m_values[column]);
+	}
 
 	void OnOutputBegin(const ibCompositionOutputInfo& info) override
 	{
@@ -115,6 +130,7 @@ public:
 			c.m_name  = !info.PathOf(i).IsEmpty() ? info.PathOf(i) : oc.m_name;
 			c.m_alias = oc.m_alias;
 			if (oc.m_col != nullptr) { c.m_id = oc.m_col->GetColumnId(); c.m_hasId = true; }
+			c.m_format = info.FormatOf(i);
 			m_columns.push_back(std::move(c));
 		}
 		m_open.clear();
@@ -135,6 +151,17 @@ protected:
 		n.m_showsWhatIsUnder = line.m_showsWhatIsUnder;
 		n.m_isHeading        = heading;
 		n.m_values           = ShownValues(values);
+		if (line.m_attr != nullptr) {
+			size_t column = 0;
+			for (size_t i = 0; i < values.size(); ++i) {
+				if (!IsShown(i))
+					continue;
+				ibString text;
+				if (line.m_attr->AttrOf(i).TextOf(values[i], text))
+					n.m_texts.emplace(column, std::move(text));
+				++column;
+			}
+		}
 		n.m_path             = m_open;   // the address, snapshotted as it stood
 		return n;
 	}
@@ -145,6 +172,8 @@ protected:
 	void Pop() { if (!m_open.empty()) m_open.pop_back(); }
 
 private:
+	bool IsShown(size_t i) const { return i >= m_shown.size() || m_shown[i]; }
+
 	// A line arrives with the whole schema's values; it keeps those of the shown columns, so they line up
 	// with Columns() positionally — the address of a heading as much as its figures.
 	std::vector<ibValue> ShownValues(const std::vector<ibValue>& values) const
@@ -152,7 +181,7 @@ private:
 		std::vector<ibValue> shown;
 		shown.reserve(values.size());
 		for (size_t i = 0; i < values.size(); ++i)
-			if (i >= m_shown.size() || m_shown[i])
+			if (IsShown(i))
 				shown.push_back(values[i]);
 		return shown;
 	}

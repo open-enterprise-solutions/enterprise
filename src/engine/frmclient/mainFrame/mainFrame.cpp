@@ -6,11 +6,12 @@
 #include "mainFrame.h"
 #include "mainFrameChild.h"
 
+#include <chrono>
 #include <functional>
 #include <set>
 
 #include "deskgui/univ/choiceDialog.h"   // ibSingleChoiceDialog, ibMultiChoiceDialog — the theme, a server's choice
-#include "deskgui/univ/topLevel.h"   // ibWindowShowLocker — the window on the screen whole
+#include "deskgui/univ/topLevel.h"   // ibWindowShowLocker — the window on the screen whole; ibMSWPaintPending (CallPosted)
 #include <wx/config.h>
 #include <wx/file.h>
 #include <wx/filedlg.h>
@@ -853,10 +854,8 @@ bool ibFrontendMainFrame::Show(bool show)
 	}
 
 	// WHAT THE SERVER SAYS UNASKED — the frame changed by itself (a report composed, a question asked by work nobody
-	// called): the frame asked for, after whatever the window is doing; told on another thread, made on this one.
-	m_communicator->Listen([this]() {
-		CallAfter([this]() { Post(ibProtocol::ibMethod::Frame, ibProtocolNode()); });
-	});
+	// called): the frame read beside the window and drawn once it is here (PostFrame); told on another thread.
+	m_communicator->Listen([this]() { CallAfter(&ibFrontendMainFrame::PostFrame); });
 
 	SetClientSize(FromDIP(wxSize(800, 600)));
 	Center();
@@ -910,6 +909,8 @@ bool ibFrontendMainFrame::Destroy()
 	m_closingWindow = true;
 	// The assistant's port goes first: it carries over the connection the logout closes.
 	ibApplicationInstance::StopMcpServer();
+	if (m_frameAnswer.valid())
+		m_frameAnswer.wait();   // its thread tells this window
 	m_communicator->Logout();
 
 	// …and the tabs' documents here with it: the frame has no tab any more, so none of them asks the server
@@ -925,8 +926,56 @@ bool ibFrontendMainFrame::Destroy()
 	return ibAuiMDIParentFrame::Destroy();
 }
 
+// ⭐ WHAT CHANGED BY ITSELF IS READ BESIDE THE WINDOW. Asked for as the window's own call, the frame was waited for on the
+// window's thread, behind the work its session was at; and the news that came meanwhile put the next call among the events
+// due, which wx runs until none is left (wxAppConsoleBase::ProcessPendingEvents) — with an assistant at work there always
+// was one, and the window answered nobody until it stopped: 7.9 s of the 8 measured (2026-12-26).
+void ibFrontendMainFrame::PostFrame()
+{
+	if (!m_communicator->IsLoggedIn())
+		return;
+	// One at a time: said again while one is out, it is read again once that one is drawn.
+	m_frameChanged = m_frameAnswer.valid();
+	if (m_frameChanged)
+		return;
+
+	const unsigned int number = ++m_framePostCount;
+	m_frameAnswer = std::async(std::launch::async, [this, number]() {
+		ibFrameAnswer frame;
+		frame.called = m_communicator->Frame(frame.answer, frame.refusal, frame.error);
+		CallAfter([this, number]() {
+			if (number == m_framePostCount)   // …else a call waited for it, and another is out
+				SettleFrame();
+		});
+		return frame;
+	});
+}
+
+void ibFrontendMainFrame::SettleFrame()
+{
+	// None out, or a call under way — it is settled as that one is (CallSettled).
+	if (!m_frameAnswer.valid() || m_calling != m_asking.size())
+		return;
+
+	const ibFrameAnswer frame = m_frameAnswer.get();
+	++m_calling;
+	if (frame.called) {
+		m_communicator->Take(frame.answer);
+		Settle(frame.answer);
+	}
+	else {
+		Refused(frame.refusal, frame.error);
+	}
+	--m_calling;
+
+	CallSettled();
+	if (m_frameChanged)
+		PostFrame();
+}
+
 bool ibFrontendMainFrame::Call(ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& answer)
 {
+	SettleFrame();   // the frame out first: this call would wait for the connection all the same, and names the frame it holds
 	// Under way until it has settled — its questions asked, its refusal said: a call posted meanwhile waits for it.
 	++m_calling;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
@@ -957,6 +1006,7 @@ bool ibFrontendMainFrame::Mcp(const ibProtocolNode& params, ibProtocolNode& resu
 bool ibFrontendMainFrame::Call(ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& answer,
 	ibProtocol::ibRefusal& refusal, ibString& error)
 {
+	SettleFrame();
 	++m_calling;
 	const bool called = m_communicator->Call(method, params, answer, refusal, error);
 	if (called)
@@ -973,8 +1023,12 @@ void ibFrontendMainFrame::CallSettled()
 {
 	// Exit done, the client goes from the main loop's idle (OnIdle), not from here: posted from here, the close was made in
 	// whatever loop came round first — a modal's, over a call still on the stack (#715).
-	if (m_calling == m_asking.size() && !m_posted.empty())
+	if (m_calling != m_asking.size())
+		return;
+	if (!m_posted.empty())
 		CallAfter(&ibFrontendMainFrame::CallPosted);
+	if (m_frameAnswer.valid() && m_frameAnswer.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+		CallAfter(&ibFrontendMainFrame::SettleFrame);
 }
 
 void ibFrontendMainFrame::Post(ibProtocol::ibMethod method, const ibProtocolNode& params)
@@ -2016,6 +2070,14 @@ void ibFrontendMainFrame::CallPosted()
 
 	const ibPostedCall posted = std::move(m_posted.front());
 	m_posted.pop_front();
+
+#ifdef __WXMSW__
+	// ⭐ WHAT THE PERSON DID IS ON THE SCREEN BEFORE THE SERVER IS ASKED — the window waits for the answer on this thread, and
+	// a paint comes after every other message, this call among them: a page turned, a row chosen stood unpainted, whatever
+	// had been laid out on the way to it showing, for as long as the server worked (2026-12-26, Max: "for a moment a
+	// scrollbar appears, and it takes time all the same").
+	ibMSWPaintPending(this);
+#endif
 	ibProtocolNode answer;
 	Call(posted.method, posted.params, answer);
 

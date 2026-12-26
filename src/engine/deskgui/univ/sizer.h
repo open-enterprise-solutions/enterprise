@@ -5,6 +5,8 @@
 
 #include <wx/sizer.h>
 
+#include <vector>
+
 // ----------------------------------------------------------------------------
 // ibBoxSizer: a form's row or column (frmclient: the form's content, a page, a layout - ibStaticBoxSizer<ibBoxSizer>) -
 // SEAM vs wx: ITS LEAST IS ITS ITEMS' LEAST ADDED UP. wx's box sizer keeps the proportions in its least too: every item
@@ -24,6 +26,51 @@ public:
     }
 
     virtual wxSize CalcMin() override;
+};
+
+// ----------------------------------------------------------------------------
+// ibWrapSizer: a row (or a column) broken into lines where the next item does not fit - SEAM vs wx: ITS GAPS STAND
+// BETWEEN, as a grid's do (wxGridSizer::SetHGap, SetVGap): between two items of a line and between two lines, none at an
+// edge. wx's has no gaps: a border round each item stood for them and kept half of one at the edge too, since where a line
+// begins is known only as it is laid out - a row that wraps never stood level with the rows round it. Broken as wx's is
+// (wxWrapSizer), a line laid out as a form's row (ibBoxSizer)
+// ----------------------------------------------------------------------------
+
+class DESKGUI_API ibWrapSizer : public wxBoxSizer
+{
+public:
+    explicit ibWrapSizer(int orient)
+        : wxBoxSizer(orient)
+    {
+    }
+
+    void SetHGap(int gap) { m_hgap = gap; }
+    void SetVGap(int gap) { m_vgap = gap; }
+    int GetHGap() const { return m_hgap; }
+    int GetVGap() const { return m_vgap; }
+
+    // broken at the room it was told last; before it is told any, one item to a line - it can go that narrow
+    virtual wxSize CalcMin() override;
+    virtual wxSize CalcMinSizeFromKnownDirection(int direction, int size, int availableOtherDir) override;
+    virtual void RepositionChildren(const wxSize& minSize) override;
+
+private:
+    using ibLine = std::vector<wxSizerItem*>;
+
+    int GetMajorGap() const { return m_orient == wxHORIZONTAL ? m_hgap : m_vgap; }
+    int GetMinorGap() const { return m_orient == wxHORIZONTAL ? m_vgap : m_hgap; }
+
+    // the shown items, line by line, in a room so long; what a line takes, and what all of them do
+    std::vector<ibLine> BreakLines(int room) const;
+    wxSize CalcLine(const ibLine& line) const;
+    wxSize CalcLines(const std::vector<ibLine>& lines) const;
+    // …and the shortest room whose lines are no higher than that
+    std::vector<ibLine> FitLines(int minor) const;
+
+    int m_hgap = 0;
+    int m_vgap = 0;
+    int m_direction = 0;   // which way the room it was told last runs; 0 - told none
+    int m_room = 0;
 };
 
 // ----------------------------------------------------------------------------

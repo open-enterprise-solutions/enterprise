@@ -129,6 +129,11 @@ public:
 	// form modified, as the desktop's did: the edit happened in a window of its own, nothing else would notice it.
 	virtual bool ShowScheduleEditor(ibJobScheduleDescription& schedule) override;
 
+	// THE PERSON'S WINDOW FOR AN ASSISTANT — the frame the host sent them (ibClientHost::CaptureFrame), not one drawn
+	// for it: drawing takes the messages waiting for the person and counts a table's rows told. A release build asks
+	// them first (Yes / No); a debug one is the developer's own.
+	virtual bool CaptureFrame(const ibString& reason, ibDataNode& state) override;
+
 	//***************************************************************************************
 	//*                       The client's side of the frame                                *
 	//***************************************************************************************
@@ -229,6 +234,8 @@ public:
 
 	// Where the tab of that id stands — TabCount() when the frame has none (a client names a tab by its id).
 	std::size_t FindTab(std::int32_t id) const;
+	// …and whether it had one: an id is given once (m_lastTabId), so one given and not there is a tab closed since.
+	bool IsTabClosed(std::int32_t id) const;
 
 	void SetActiveTab(std::size_t i);
 

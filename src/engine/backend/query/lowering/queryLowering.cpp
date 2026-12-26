@@ -6341,6 +6341,22 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		innerKeys = innerSources[0].m_q->GetPrimaryKeyColumns();
 		innerSort = innerSources[0].m_q->GetSortColumn();
 	}
+	// …AND THE TABLE THAT ROW IS OF, whose fields the outputs stand for (ibTempColumn::StandsFor). Over a join it is the one
+	// whose key the reader named (ibQuerySelect::m_rowKey). A walk is no field of that row, though it may end at a column
+	// the table has too — `Parent.Code` beside `Code` — so the door is asked, which records it.
+	std::shared_ptr<const ibBackendQueryable> rowTable;
+	if (sel.m_rowKey.empty() && innerSources.size() == 1)
+		rowTable = innerSources[0].m_q;
+	for (const ibQueryOutputColumn& oc : innerSchema)
+		if (oc.m_col != nullptr && !inner.HasDotWalk(oc.m_alias)
+		    && std::any_of(sel.m_rowKey.begin(), sel.m_rowKey.end(), [&oc](const ibString& key) { return key.IsSameAs(oc.m_name, false); }))
+			for (const ibSourceBinding& src : innerSources) {
+				if (src.m_q == nullptr)
+					continue;
+				const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = src.m_q->GetPrimaryKeyColumns();
+				if (std::find(keys.begin(), keys.end(), oc.m_col) != keys.end())
+					rowTable = src.m_q;
+			}
 	// Every physical field this declaration actually writes, so the synthetic columns below can be
 	// asked the only question that decides them: are the fields you are made of in here?
 	std::vector<ibString> writtenFields;
@@ -6403,13 +6419,25 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		// (giveIdentity), which says Computed: published as one field, it was read as `q_sub0.out_<name>` while the body
 		// wrote the leaf's spread under that name — `-206 Column unknown Q_SUB0.OUT_822CA2C7`, a walk inside a CASE
 		// carried down over a LEFT JOIN (#742).
+		//
+		// ⭐ …AND ONE THE BODY COMPUTES IS THE COLUMN IT IS WRITTEN AS (ExprSpreadColumn, the question the body asks as it
+		// writes it): a CASE or an ISNULL answering with a reference is the reference's fields. Published as one, it was
+		// read as the bytes of its key or as nothing, and an outer grouping by it had an empty group for every value
+		// (2026-12-26).
 		std::shared_ptr<const ibBackendQueryColumn> column = oc.m_col;
-		if (column != nullptr && column->GetColumnKind() == ibBackendQueryColumn::Kind::Computed)
+		if (column != nullptr && column->GetColumnKind() == ibBackendQueryColumn::Kind::Computed) {
 			for (const auto& selected : inner.GetSelectColumns())
 				if (selected.first != nullptr && selected.second.IsSameAs(oc.m_name, false)) {
 					column = selected.first;
 					break;
 				}
+			for (const ibQueryColumnSelect& selected : inner.GetSelectExprs())
+				if (selected.m_alias.IsSameAs(oc.m_name, false)) {
+					if (const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(selected.m_expr))
+						column = spread;
+					break;
+				}
+		}
 		const bool computed = column == nullptr
 			|| column->GetColumnKind() == ibBackendQueryColumn::Kind::Computed;
 
@@ -6452,6 +6480,8 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 			? !repeated && oc.m_col != nullptr && std::find(innerKeys.begin(), innerKeys.end(), oc.m_col) != innerKeys.end()
 			: std::any_of(sel.m_rowKey.begin(), sel.m_rowKey.end(), [&oc](const ibString& key) { return key.IsSameAs(oc.m_name, false); });
 		field.m_isSort = !repeated && oc.m_col != nullptr && oc.m_col == innerSort;
+		if (!inner.HasDotWalk(oc.m_alias))
+			field.m_declared = ibDeclaredColumn(rowTable, oc.m_col);
 		// …and what it is in a balance, so totals read over the declaration still find their period and keys.
 		field.m_balanceRole = oc.GetBalanceRole();
 		field.m_periodRank  = oc.GetPeriodRank();

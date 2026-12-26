@@ -1,6 +1,4 @@
 #include "backend/composition/drivers/spreadsheetComposeDriver.h"
-#include "backend/backend_localization.h"                   // ibTranslateString — an appearance's format, in the language in force
-#include "backend/backend_composition.h"                    // ibStoredValue — …unpacked from the appearance
 #include "backend/system/value/valueSpreadsheetDetails.h"   // what a cell is stamped with — value + its links
 #include "backend/session/session.h"                        // ibSession::RunState — the lines hear a cancel
 #include "core/composition/compositionTheme.h"              // ibCompositionTheme — what the tints and the grid are
@@ -166,6 +164,8 @@ void ibSpreadsheetComposeDriver::OnOutputBegin(const ibCompositionOutputInfo& in
 	// THE PALETTE, and the grid's pen made from it — a host that names none gets the platform's first.
 	m_theme   = info.m_theme != nullptr ? info.m_theme : ibCompositionThemes().front();
 	m_gridPen = GridPen(*m_theme);
+	m_showsGrandTotal = info.m_showsGrandTotal;
+	m_showsRowTotals  = info.m_showsRowTotals;
 
 	std::vector<int> columnDepths;
 	for (size_t i = 0; i < info.m_schema.size(); ++i) {
@@ -215,25 +215,11 @@ void ibSpreadsheetComposeDriver::OnOutputBegin(const ibCompositionOutputInfo& in
 	m_paths.reserve(info.m_schema.size());
 	for (size_t i = 0; i < info.m_schema.size(); ++i)
 		m_paths.push_back(info.PathOf(i));
-	// …AND HOW EACH COLUMN WRITES ITS FIGURES — the format its field's APPEARANCE says, in the language in
-	// force, else the one its type gives (ibQueryOutputColumn::GetTypeDesc) — the way a list column's Format stands
-	// over its type (GetFormatFromColumn). Once here rather than once per cell.
+	// …AND HOW EACH COLUMN WRITES ITS FIGURES — once here rather than once per cell.
 	m_formats.clear();
-	m_formats.resize(info.m_schema.size());
-	for (size_t i = 0; i < info.m_schema.size(); ++i) {
-		ibFormatString& format = m_formats[i];
-		const ibString said = ibTranslateString(
-			ibStoredValue(info.AppearanceOf(i).ValueInForce(ibAppearanceParameter::Format), info.m_metaData).GetString()).GetString();
-		if (said.IsEmpty() || !ibFormatString::Parse(said, format)) {
-			format = ibFormatString();
-			ibFormatString::FromTypeDesc(info.m_schema[i].GetTypeDesc(), format);
-		}
-		// …and the report's own rule, where the format says nothing of its own: nothing is written empty.
-		if (!format.m_number.m_zero)
-			format.m_number.m_zero = ibString();
-		if (!format.m_date.m_empty)
-			format.m_date.m_empty = ibString();
-	}
+	m_formats.reserve(info.m_schema.size());
+	for (size_t i = 0; i < info.m_schema.size(); ++i)
+		m_formats.push_back(info.FormatOf(i));
 	// …AND WHICH OF THEM ARE SHOWN, taken here for the same reason as the two above: the layout is
 	// decided later and the info does not outlive this call. And how they hang, for the same reason.
 	m_shown = info.m_shown;
@@ -294,8 +280,8 @@ void ibSpreadsheetComposeDriver::OnGroupEnd(const ibCompositionLine& line, const
 	// deep inside the first rung is still rung zero, and its page number is not. The two callers used
 	// to disagree on exactly this (`Page()` from the walk, `m_level` from the RAM composer); they agree
 	// wherever indent is zero, which is why nothing has shown it yet.
-	if (line.m_level != 0 || !m_hasMeasures)
-		return;   // only the root carries the grand total, and only where there are figures to show
+	if (line.m_level != 0 || !m_hasMeasures || !m_showsGrandTotal)
+		return;   // only the root carries the grand total, and only where there are figures to show and it was asked for
 	WriteTotalLine(0, values, /*grand*/true, line.m_attr);
 	m_hasGrandTotal = false;   // …written here, so the end of the output has nothing left to do
 }
@@ -824,7 +810,7 @@ void ibSpreadsheetComposeDriver::PrintRow(const ibCompositionLine& line, const s
 	// of everything. Held here and written by OnComplete, at the bottom of this output's section.
 	if (level == 0 && hasChildren) {
 		m_grandTotal = values;
-		m_hasGrandTotal = true;
+		m_hasGrandTotal = m_showsGrandTotal;
 		return;
 	}
 
@@ -1469,7 +1455,8 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 	const int measures  = static_cast<int>(m_measureAt.size());
 	const int keys      = static_cast<int>(slots.size());
 	const int perKey    = std::max(measures, 1);   // a table with no resources still has one column per key
-	const int totalCols = dimWidth + keys * perKey + (measures > 0 ? measures : 0);
+	const bool rowTotals = m_showsRowTotals && measures > 0;   // the block after the last key
+	const int totalCols = dimWidth + keys * perKey + (rowTotals ? measures : 0);
 
 	m_columnCount = totalCols;
 	m_dimWidth    = dimWidth;
@@ -1651,7 +1638,7 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 	// The measure names, when there is more than one — otherwise the key above says it all. Over the row total
 	// too, the block after the last key: its word is merged over them and promises them underneath.
 	if (measures > 1) {
-		for (int k = 0; k <= keys; ++k)
+		for (int k = 0; k < keys + (rowTotals ? 1 : 0); ++k)
 			for (int m = 0; m < measures; ++m) {
 				const int col = dimWidth + k * perKey + m;
 				const ibString name = ColumnTitle(m_measureAt[static_cast<size_t>(m)]);
@@ -1663,7 +1650,7 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 
 	// THE ROW TOTAL closes the table on the right. It is not a column key — it is what the row adds
 	// up to — so it stands outside the key blocks and outside their folds.
-	if (measures > 0) {
+	if (rowTotals) {
 		const int first = dimWidth + keys * perKey;
 		header->SetCellValue(0, first, _("Total"));
 		if (measures > 1)
@@ -1831,7 +1818,7 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 		}
 		// THE ROW TOTAL stands under the ROW only — it is what this heading adds up to across every
 		// column, so naming one of them would be a link that is not true.
-		if (measures > 0)
+		if (rowTotals)
 			writeFigures(dimWidth + keys * perKey, source.m_measures, ibValue(), rowAttr);
 
 		// A HEADING IS TINTED BY ITS LEVEL AND BOLD; A RECORD IS NEITHER — same rule the streaming
@@ -1885,7 +1872,7 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 	// ⭐ ONE ROW, NOT TWO. The column totals and the grand total are the same sentence — "and
 	// altogether" — read across and then closed at the right. A separate grand-total line under
 	// them would repeat the corner figure a row lower with nothing new to say.
-	if (!m_columnTotalCells.empty() || m_hasGrandTotal) {
+	if (m_showsGrandTotal && (!m_columnTotalCells.empty() || m_hasGrandTotal)) {
 		std::shared_ptr<ibSpreadsheetObject> totals(std::make_shared<ibSpreadsheetObject>());
 		// The root's line, as the streaming layout's (WriteTotalLine) — one word for it in both, the person's.
 		totals->SetCellValue(0, 0, _("Grand total"));
@@ -1937,7 +1924,7 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 			for (const std::pair<CrossKey, std::vector<ibValue>>& kept : m_columnTotalSubtotals)
 				if (kept.first == slots[s].m_key) { writeAt(at, kept.second, slotChain[s], totalAttr); break; }
 		}
-		if (m_hasGrandTotal && measures > 0)
+		if (m_hasGrandTotal && rowTotals)
 			writeAt(dimWidth + keys * perKey, m_crossGrandTotal, ibValue(), m_crossGrandTotalAttr.get());
 
 		ibFont font = ibDefaultSpreadsheetFont();

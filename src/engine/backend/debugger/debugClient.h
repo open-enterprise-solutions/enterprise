@@ -106,9 +106,9 @@ class BACKEND_API ibDebuggerClient {
 		// whoever asked for the evaluation and shown to nobody else.
 		void OnEvalMessage(const ibString& message, MessageType type);
 
-		// The picture the running application was asked for. Empty when its user declined, which is
-		// an answer and not a failure.
-		void OnScreenshot(const ibMemoryBuffer& png, const ibString& focus);
+		// What the running application's person sees — the frame they were sent, still serialised — or
+		// why it was not sent: a person's no is an answer, not a failure.
+		void OnFrameCaptured(bool captured, const ibString& refusal, const ibMemoryBuffer& state);
 
 		// What the sandbox did — ran or failed, what it answered with, and the RESULT VALUE as
 		// text when it could be written (empty when the value cannot travel, which is not a
@@ -384,15 +384,15 @@ public:
 	// back. The answer arrives as OnSandboxResult.
 	void RunSandbox(const ibString& code);
 
-	// ⭐ ASK THE RUNNING APPLICATION FOR A PICTURE OF ITS WINDOW. `reason` is shown to the person on
-	// the other end, who decides — the answer arrives as OnScreenshot, empty when they declined.
-	// Unlike everything above it, this does not need the runtime to be stopped.
-	void RequestScreenshot(const ibString& reason, const ibString& area, const ibString& format);
+	// ⭐ ASK THE RUNNING APPLICATION WHAT ITS PERSON SEES. `reason` is shown to the person on the other
+	// end, who decides — the answer arrives as OnFrameCaptured. Unlike everything above it, this does not
+	// need the runtime to be stopped.
+	void RequestCaptureFrame(const ibString& reason);
 
 	// ⭐⭐ PUTTING DATA IN — start an application procedure over there as a background job, then
 	// watch it and stop it by the token that comes back. All three answer as OnFillState.
 	//
-	// ⚠ LIKE THE SCREENSHOT AND UNLIKE THE SANDBOX, these do not need a stop: what is asked for is a
+	// ⚠ LIKE THE FRAME AND UNLIKE THE SANDBOX, these do not need a stop: what is asked for is a
 	// job in a session of its own, which a running application can start at any moment. Which is
 	// also why a fill cannot be stepped through — there is no frame to stop in. See debugDefs.h.
 	//

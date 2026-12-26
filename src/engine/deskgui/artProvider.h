@@ -34,6 +34,12 @@ class ibPicture;   // core/graphics/picture.h — a picture as data, the drawing
 // A form's tool with neither a picture nor a caption (client wxART_VISUALHOST): a "?", so it can still be seen.
 #define wxART_NO_PICTURE			 wxART_MAKE_ART_ID(wxART_NO_PICTURE)
 
+// A field's buttons (ibTextCtrl::GetButtonBitmap): its list dropped, a value picked, cleared, opened.
+#define wxART_DROP_DOWN_BUTTON		 wxART_MAKE_ART_ID(wxART_DROP_DOWN_BUTTON)
+#define wxART_SELECT_BUTTON			 wxART_MAKE_ART_ID(wxART_SELECT_BUTTON)
+#define wxART_CLEAR_BUTTON			 wxART_MAKE_ART_ID(wxART_CLEAR_BUTTON)
+#define wxART_OPEN_BUTTON			 wxART_MAKE_ART_ID(wxART_OPEN_BUTTON)
+
 #define wxART_FUNCTION				 wxART_MAKE_ART_ID(wxART_FUNCTION)
 #define wxART_PROCEDURE				 wxART_MAKE_ART_ID(wxART_PROCEDURE)
 #define wxART_VARIABLE				 wxART_MAKE_ART_ID(wxART_VARIABLE)

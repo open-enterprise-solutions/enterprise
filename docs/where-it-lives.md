@@ -26,6 +26,7 @@ it by hand**, and follow that; the questions to go through are in [development.m
 | Ask what a field says: its link, its format, what may be chosen | The source that holds the field, by the field's id: `GetTypeLink`, `GetFormat`, `GetSelectMode`, `AdjustValue` of `ibSourceDataObject`, `backend/srcDataObject.h`. Not the metadata behind it |
 | Copy an object, give it new ids and bind its forms again | `CopyMetaObject` / `PasteMetaObject`, `backend/metaData.h`; a property that holds ids has the pair `CopyNodeValue` / `PasteNodeValue` |
 | Find a type by its name | `GetAvailableCtor(name)` of the application, `backend/metaData.h`; it asks the common registry behind its own |
+| Read a type an assistant names, by its name, its id or a whole description | `ibMcpReadTypeDescription`, `frmserver/mcp/mcpTool.h`: it refuses an unknown one. `ibTypeDescriptionMemory::ReadNode` keeps an unknown id, since an application is read through it |
 | Refuse a change of the structure | The table's `m_beforeChange`, attached in `ContributeTables` by the metaobject that declares the table. Not the comparison of the two structures |
 
 ## Data
@@ -34,6 +35,7 @@ it by hand**, and follow that; the questions to go through are in [development.m
 |---|---|
 | Fold, sort or filter what is in the base | The query door, `ibDataQueryBuilder`, `backend/query/dataQueryBuilder.h`. Not a value table filled first |
 | Sort, find or total rows already held | `SortRows`, `IndexOf`, `TotalOf` of `ibValueModelStorage`, `backend/tabularModel.h`: one for the value table and the tabular section |
+| Ask which field a column of a query stands for | `ibDeclaredColumn(source, column)`, `backend/query/queryable.h`, through every nested query. The maker of the column says it: `ibTempColumn::StandsFor`, as it says its picture, its availability and its role in a balance |
 | Walk an expression of a query | `ibQueryForEachOperand`, `ibQueryForEachChild`, `core/query/queryAST.h` |
 | Read a guid from text | `ibGuid::parse`, `core/guid.h`; it says when the text is not one |
 

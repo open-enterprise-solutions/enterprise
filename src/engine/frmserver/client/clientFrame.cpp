@@ -47,6 +47,52 @@ ibValueForm* FormOfTab(const ibClientChildFrame* tab)
 	return document != nullptr ? document->GetValueForm() : nullptr;
 }
 
+// WHAT A CLIENT FETCHES APART FROM THE FRAME, put into the State it belongs to: a table's rows as shown (Rows, as a new
+// Version carries them), a sheet's first ones (Sheet). `target` — a control, or a tab's own view.
+template<class ibTarget>
+void WriteFetched(ibTarget& target, ibDataNode& node)
+{
+	ibDataNode request, fetched;
+	request.SetValue(ibProtocol::ibForm::ibTable::Direction, static_cast<std::int32_t>(ibProtocol::ibForm::ibTable::ibDirection::Shown));
+	request.SetValue(ibProtocol::ibForm::ibTable::Count, 200);   // a sheet's: a report's whole is megabytes
+	if (!target.Fetch(request, fetched))
+		return;
+
+	ibDataNode& state = node.Child(ibProtocol::ibForm::ibState::State);
+	if (fetched.FindField(ibProtocol::ibForm::ibSpreadsheet::Sheet)) {
+		for (const auto& field : fetched.Fields())
+			state.SetField(field.first, field.second);
+	}
+	else {
+		state.SetField(ibProtocol::ibForm::ibTable::Rows, ibDataValue::Child(std::make_shared<ibDataNode>(fetched)));
+	}
+}
+
+// …of every control in a view. `form` — whose controls the node is among: a form's node names it by its Key, a start
+// page has several.
+void WriteFetched(ibDataNode& node, const ibValueForm* form)
+{
+	const ibString key = node.GetValue<ibString>(ibProtocol::ibForm::Key);
+	if (!key.IsEmpty())
+		form = ibFormVisualDocument::FindFormByGuid(ibGuid(key));
+
+	// ⚠ EVERY PART TAKEN BEFORE ANY IS WRITTEN INTO: a handle moves with what is put ahead of it, a walk over the children
+	// does not — the second table's rows would go where the first one's now lie.
+	std::vector<ibDataNode*> parts;
+	for (const char* part : { ibProtocol::ibView::ibHomePage::Columns, ibProtocol::ibView::ibHomePage::View }) {
+		if (node.FindChild(part))
+			parts.push_back(&node.Child(part));
+	}
+	for (const ibDataNode& child : node.Children())
+		parts.push_back(&node.Handle(child));
+	for (ibDataNode* const part : parts)
+		WriteFetched(*part, form);
+
+	if (ibValueFrame* const control = form != nullptr
+		? form->FindControlById(node.GetValue<ibFormId>(ibProtocol::ibForm::ControlId)) : nullptr)
+		WriteFetched(*control, node);
+}
+
 } // namespace
 
 // THE DOCUMENTS ARE THE CLIENT'S — every client keeps its own (two people with the same form open hold two
@@ -522,6 +568,32 @@ bool ibClientFrame::ShowScheduleEditor(ibJobScheduleDescription& schedule)
 	return true;
 }
 
+bool ibClientFrame::CaptureFrame(const ibString& reason, ibDataNode& state)
+{
+	// ⭐ ASKED IN A RELEASE BUILD, SILENT IN A DEBUG ONE — whose screen it is: a shipped installation is somebody's
+	// workplace, a debug binary the developer's own machine (Max, 2026-09-04: "in the release version it always asks;
+	// in debug you need not ask me"). The journal is written either way (CommandId_CaptureFrame).
+#ifdef NDEBUG
+	namespace style = ibProtocol::ibRequest::ibMessage::ibStyle;
+	const ibString question = ibString::Format(
+		_("The assistant asks to see this window:\n\n%s\n\nEverything shown on it right now will be sent. Allow it?"), reason);
+	if (ShowModalMessage(question, _("The window for the assistant"), style::YesNo | style::IconQuestion) != style::Yes)
+		return false;
+#endif
+
+	if (!ibClientHost::CaptureFrame(GetSession(), state))
+		return true;   // allowed, and nothing shown yet: the start has not answered
+
+	if (state.FindChild(ibProtocol::ibFrame::View)) {
+		ibDataNode& node = state.Child(ibProtocol::ibFrame::View);
+		WriteFetched(node, nullptr);
+		const ibClientChildFrame* const tab = Tab(FindTab(state.GetValue<std::int32_t>(ibProtocol::ibFrame::ActiveTab)));
+		if (ibView* const view = tab != nullptr ? tab->GetView() : nullptr)
+			WriteFetched(*view, node);
+	}
+	return true;
+}
+
 ibClientChildFrame* ibClientFrame::CreateChildFrame(ibView* view)
 {
 	ibClientFrame* const frame = GetFrame();
@@ -612,6 +684,11 @@ std::size_t ibClientFrame::FindTab(std::int32_t id) const
 			return i;
 	}
 	return m_tabs.size();
+}
+
+bool ibClientFrame::IsTabClosed(std::int32_t id) const
+{
+	return id > 0 && id <= m_lastTabId && FindTab(id) == m_tabs.size();
 }
 
 bool ibClientFrame::ActivateTab(const ibClientChildFrame* tab)

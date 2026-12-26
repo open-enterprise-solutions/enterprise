@@ -3,7 +3,6 @@
 
 #include "frmclient/visualView/ctrl/window.h"
 
-class ibStaticText;
 class ibStaticLine;
 
 // THE VIEW A STATIC IS DRAWN WITH — the server's ibStaticViewProvider, this client's half: the widget of the view, made
@@ -50,7 +49,7 @@ public:
 
 private:
 
-	ibStaticText* m_staticText = nullptr;
+	ibLineText* m_staticText = nullptr;
 };
 
 // ⭐ LINE — across or down (Orient), separating parts of a form; it shows nothing of the State.

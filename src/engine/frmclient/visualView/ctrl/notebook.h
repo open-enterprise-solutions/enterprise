@@ -8,18 +8,25 @@
 class ibPanelPage;
 
 // THE NOTEBOOK OF A VIEW — the old desktop's:its pages the controls in it, the one
-// the State's ActivePage names brought up. A page picked goes to the server (Page), a tab dragged too (Move).
+// the State's ActivePage names brought up. A page picked goes to the server (Page), a tab dragged too (Move) - each with
+// the next call while nothing there runs on it (Subscribed).
 class ibValueNotebook : public ibValueWindow {
 public:
 	ibValueNotebook(ibVisualHostClient& host, long long controlId) : ibValueWindow(host, controlId) {}
 
 	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
 	virtual void Update(const ibProtocolNode& node) override;
+	// …its page the server's where the patch says so (ActivePage, Version): one the person picked and the server has not been
+	// told of yet stays - the node still names the page before it.
+	virtual void Update(const ibProtocolNode& node, const ibProtocolNode& patch) override;
 	virtual wxWindow* GetWindow() const override { return m_notebook; }
 	// …its pages' titles in the column it stands in; none while it is hidden
 	virtual void CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const override;
 
 private:
+
+	// Its tabs and its look, and the active page brought up.
+	void UpdateNotebook(const ibProtocolNode& node);
 
 	// The active page brought up once it is on the notebook — the server's, or the one the studio selected (a page
 	// selected in the editor, ibValueNotebookPage::OnSelected); asked by the notebook as it is drawn, and by each page put

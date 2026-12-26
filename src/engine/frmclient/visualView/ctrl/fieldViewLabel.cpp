@@ -7,13 +7,11 @@
 
 #include <wx/control.h>   // wxControl::EscapeMnemonics - a value is text, not a label with mnemonics
 
-#include "deskgui/univ/ctrl/staticText.h"
-
 void ibFieldViewLabel::Create(wxWindow* parent, const ibProtocolNode& /*node*/)
 {
 	// ONE widget for both cases, as the desktop's caption: bound, a title and a value; unbound, the caption alone is the
 	// text. Only the value sends a click, and only where it is a link.
-	m_staticText = new ibStaticText(parent, wxID_ANY, wxEmptyString);
+	m_staticText = new ibLineText(parent);
 	m_staticText->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Send(ibProtocol::ibEvent::ibKind::Open); });
 }
 
@@ -24,6 +22,7 @@ void ibFieldViewLabel::Update(const ibProtocolNode& node)
 	if (state.Has(ibProtocol::ibForm::ibState::Text))
 		m_staticText->SetLabel(wxControl::EscapeMnemonics(state.GetString(ibProtocol::ibForm::ibState::Text)));
 	m_staticText->SetHyperlink(state.GetBool(ibProtocol::ibForm::ibState::Link));
+	m_staticText->SetStretch(state);
 }
 
 ibControl* ibFieldViewLabel::GetControl() const

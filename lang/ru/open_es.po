@@ -3161,27 +3161,49 @@ msgstr "Песочница завершила работу, всё записа�
 msgid "The sandbox stopped: %s"
 msgstr "Песочница остановлена: %s"
 
-#: src/engine/backend/debugger/debugServer.cpp:1860
-msgid "The application is stopped at a breakpoint, so its window is not being drawn - nothing can be captured until it runs on. Continue it and ask again."
-msgstr "Приложение остановлено на точке останова, поэтому его окно не отрисовывается - снимок невозможен, пока оно не продолжит работу. Продолжите выполнение и запросите снова."
-
-#: src/engine/backend/debugger/debugServer.cpp:1885
-msgid "The window could not be captured."
-msgstr "Не удалось сделать снимок окна."
-
 #: src/engine/backend/debugger/debugServer.cpp:2108
 msgid "The application left its stop before the report was read. Ask again."
 msgstr "Приложение вышло из остановки раньше, чем отчёт был прочитан. Запросите снова."
 
-#: src/engine/backend/debugger/debugServer.cpp:1912
-#, c-format
-msgid "The user allowed a picture of their window to be sent to the assistant (%u bytes). Reason given: %s"
-msgstr "Пользователь разрешил отправить ассистенту снимок своего окна (%u байт). Указанная причина: %s"
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The application left its stop before its window was read. Ask again."
+msgstr "Приложение вышло из остановки раньше, чем его окно было прочитано. Запросите снова."
 
-#: src/engine/backend/debugger/debugServer.cpp:1915
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The window could not be captured."
+msgstr "Не удалось сделать снимок окна."
+
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The session has no window."
+msgstr "У сеанса нет окна."
+
+#: src/engine/backend/debugger/debugServer.cpp
+msgid "The person did not allow it. Nothing was sent."
+msgstr "Пользователь не разрешил. Ничего не отправлено."
+
+#: src/engine/backend/debugger/debugServer.cpp
 #, c-format
-msgid "The user was asked for a picture of their window and DECLINED. Nothing was captured. Reason given: %s"
-msgstr "У пользователя запросили снимок его окна, и он ОТКАЗАЛ. Снимок не сделан. Указанная причина: %s"
+msgid "What the user's window shows was sent to the assistant. Reason given: %s"
+msgstr "То, что показывает окно пользователя, отправлено ассистенту. Указанная причина: %s"
+
+#: src/engine/backend/debugger/debugServer.cpp
+#, c-format
+msgid "What the user's window shows was asked for and NOT sent. Reason given: %s"
+msgstr "То, что показывает окно пользователя, запрошено и НЕ отправлено. Указанная причина: %s"
+
+#: src/engine/frmserver/client/clientFrame.cpp
+#, c-format
+msgid "The assistant asks to see this window:\n\n%s\n\nEverything shown on it right now will be sent. Allow it?"
+msgstr "Ассистент просит показать ему это окно:\n\n%s\n\nБудет отправлено всё, что на нём сейчас видно. Разрешить?"
+
+#: src/engine/frmserver/client/clientFrame.cpp
+msgid "The window for the assistant"
+msgstr "Окно для ассистента"
+
+#: src/engine/frmclient/app.h
+#, c-format
+msgid "--mcp-port: %ld is not a port."
+msgstr "--mcp-port: %ld - не порт."
 
 #: src/engine/backend/job/jobBackground.cpp:246
 msgid "Background job: no procedure name given"
@@ -5421,8 +5443,8 @@ msgid "List owner"
 msgstr "Список владельцев"
 
 #: src/engine/backend/metaCollection/partial/catalog.h:227
-msgid "The catalogs whose items own this catalog's items - contracts owned by counterparties, say. When set, every item has an Owner and is not written without one. The list and the choice are not narrowed to one owner by themselves yet - a query or a form filters by Owner. Empty: the catalog is not subordinate."
-msgstr "Справочники, элементы которых владеют элементами этого справочника, - например, договоры, принадлежащие контрагентам. Если задано, у каждого элемента есть Владелец, и без него элемент не записывается. Список и выбор пока сами не ограничиваются одним владельцем - по Владельцу фильтрует запрос или форма. Пусто: справочник не подчинённый."
+msgid "The catalogs whose items own this catalog's items - contracts owned by counterparties, say. When set, every item has an Owner and is not written without one. A field of this catalog's type set beside one that holds an owner is narrowed to that owner's items (its Choice parameter links); the catalog's own list is not. Empty: the catalog is not subordinate."
+msgstr "Справочники, элементы которых владеют элементами этого справочника, - например, договоры, принадлежащие контрагентам. Если задано, у каждого элемента есть Владелец, и без него элемент не записывается. Поле типа этого справочника, стоящее рядом с полем, где лежит владелец, ограничивается его элементами (Связи параметров выбора поля); сам список справочника - нет. Пусто: справочник не подчинённый."
 
 #: src/engine/backend/metaCollection/partial/catalog.h:230
 msgid "Owner"
@@ -10402,6 +10424,14 @@ msgstr "Выводить фильтр"
 msgid "Show parameters"
 msgstr "Выводить параметры"
 
+#: src/engine/core/description/compositionDescription.cpp
+msgid "Show grand total"
+msgstr "Выводить общий итог"
+
+#: src/engine/core/description/compositionDescription.cpp
+msgid "Show row totals"
+msgstr "Выводить итоги по строкам"
+
 #: src/engine/backend/system/value/valueSpreadsheet.h:113
 #: src/engine/core/description/compositionDescription.cpp:1017
 #: src/engine/frmclient/backend/system/value/valueSpreadsheet.h:68
@@ -13107,10 +13137,12 @@ msgid "Area"
 msgstr "Область"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:115
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:428
 msgid "Freeze row"
 msgstr "Зафиксировать строку"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:117
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:430
 msgid "Freeze column"
 msgstr "Зафиксировать колонку"
 
@@ -16648,6 +16680,10 @@ msgstr "Ошибка при попытке очистить базу данны�
 msgid "Successfully reverted to the database's application!"
 msgstr "Приложение базы данных успешно возвращено!"
 
+#: src/engine/frmserver/schema/studio/metaData.cpp:331
+msgid "'%s' cannot be dropped into '%s': it is an object of another kind. To make one from it, use Copy and Paste."
+msgstr "«%s» нельзя перетащить в «%s»: это объект другого вида. Чтобы создать такой объект на его основе, скопируйте его и вставьте."
+
 #: src/engine/frmserver/schema/studio/metaData.cpp:350
 msgid "The data tool or report could not be read from the file."
 msgstr "Не удалось прочитать обработку или отчёт из файла."
@@ -17183,17 +17219,9 @@ msgstr "Высота подвала"
 msgid "The footer's height in text lines, used when the footer is shown. Default 1."
 msgstr "Высота подвала в строках текста; используется, когда подвал показан. По умолчанию 1."
 
-#: src/engine/frmserver/visualView/ctrl/tableBox.h:428
-msgid "Frezee row"
-msgstr "Зафиксировать строку"
-
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:429
 msgid "How many leading rows stay in place while the rest scroll vertically. 0 (the default): none."
 msgstr "Сколько первых строк остаются на месте при вертикальной прокрутке остальных. 0 (по умолчанию): ни одной."
-
-#: src/engine/frmserver/visualView/ctrl/tableBox.h:430
-msgid "Frezee column"
-msgstr "Зафиксировать колонку"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:431
 msgid "How many leading columns stay in place while the rest scroll horizontally - keeps a name column visible in a wide table. 0 (the default): none."

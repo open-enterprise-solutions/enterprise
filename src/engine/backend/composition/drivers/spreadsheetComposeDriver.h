@@ -140,14 +140,9 @@ private:
 		return column < m_paths.size() ? m_paths[column] : ibString();
 	}
 
-	// ⭐ HOW EACH COLUMN WRITES ITS FIGURES — the format its TYPE gives (ibFormatString::FromTypeDesc), taken beside
-	// the titles: as many digits after the point as the column keeps, so a sum of kopecks reads `1500.00`
-	// and not `1500`. No codes where the type states nothing — an average, a product — and the value's own
-	// text is written. Nothing is cut before this: the figure travels whole to here.
-	//
-	// ⭐ …AND A REPORT WRITES NOTHING WHERE THERE IS NOTHING: a zero and an empty date are an empty cell
-	// unless the format says how to write them (NZ, DE). A column of amounts reads as the rows that HAVE an
-	// amount, not as a wall of zeros (Max, 2026-09-26). Set once per column in OnOutputBegin.
+	// ⭐ HOW EACH COLUMN WRITES ITS FIGURES (ibCompositionOutputInfo::FormatOf), taken beside the titles, once per column
+	// in OnOutputBegin. No codes where the type states nothing — an average, a product — and the value's own text is
+	// written. Nothing is cut before this: the figure travels whole to here.
 	std::vector<ibFormatString> m_formats;
 	ibString ColumnText(size_t column, const ibValue& value) const {
 		if (column < m_formats.size())
@@ -218,6 +213,9 @@ private:
 	// so a node's own theme tints its rows and never redraws the grid.
 	const ibCompositionTheme*   m_theme = nullptr;
 	ibSpreadsheetBorderDescription m_gridPen;
+	// …and what the output closes with (ibCompositionOutputInfo): the line under it, a table's last column.
+	bool                        m_showsGrandTotal = true;
+	bool                        m_showsRowTotals = true;
 	// THE PALETTE A LINE IS PAINTED IN — its node's, else the output's.
 	const ibCompositionTheme& ThemeOf(const ibCompositionLine& line) const {
 		return *(line.m_theme != nullptr ? line.m_theme : m_theme);

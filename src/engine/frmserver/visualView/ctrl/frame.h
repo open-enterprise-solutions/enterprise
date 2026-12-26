@@ -299,6 +299,7 @@ public:
 	bool CallAsEvent(const ibString& functionName, ibValue** ppParams, const long lSizeArray) const;
 	// …something to run: a named handler or a lambda — what CallAsEvent dispatches, and IsSubscribed asks.
 	bool HasHandler(const ibEvent* event) const;
+	bool HasHandler(const ibString& functionName) const;   // …a procedure of the form's module, by its name
 
 public:
 

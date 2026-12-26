@@ -301,6 +301,8 @@ public:
 	// (metaId = its handle) with Container, Group (a group row's caption), ReadOnly (no cell of it can be
 	// edited) and one child per SHOWN column (metaId = the column's control id) carrying the cell (the
 	// column's UpdateCell); End when that side is exhausted; CurrentRow when the current row is among them.
+	// Direction 3 (Shown) — the rows handed out so far, in the order they are shown, a folder's under it (Parent, its
+	// handle): nothing is read and nothing moves — neither the cursor, nor the folder, nor what the client holds.
 	virtual bool Fetch(const ibDataNode& request, ibDataNode& response) override;
 
 	//get component type
@@ -487,6 +489,8 @@ private:
 
 	// The model's view, defined in tableBox.cpp.
 	class ibTableModelView;
+	// …and the writer of a fetch's rows, there too.
+	class ibRowWriter;
 
 	// One row handed out: the row, the container it was fetched under (0 = the top level) and the rows
 	// fetched under it.
@@ -507,9 +511,9 @@ private:
 		_("Whether a footer row is shown under the rows, carrying each column's footer text (a total, for example). Off by default."), false);
 	ibPropertyUInteger* m_propertyFooterHeight = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryInfo, ibT("FooterHeight"), _("Footer height"),
 		_("The footer's height in text lines, used when the footer is shown. Default 1."), 1);
-	ibPropertyUInteger* m_propertyFreezeRow = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryInfo, ibT("FrezeeRow"), _("Frezee row"),
+	ibPropertyUInteger* m_propertyFreezeRow = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryInfo, ibT("FreezeRow"), _("Freeze row"),
 		_("How many leading rows stay in place while the rest scroll vertically. 0 (the default): none."), 0);
-	ibPropertyUInteger* m_propertyFreezeCol = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryInfo, ibT("FrezeeCol"), _("Frezee column"),
+	ibPropertyUInteger* m_propertyFreezeCol = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categoryInfo, ibT("FreezeCol"), _("Freeze column"),
 		_("How many leading columns stay in place while the rest scroll horizontally - keeps a name column visible in a wide table. 0 (the default): none."), 0);
 	ibPropertyBoolean* m_propertyHorizontalLines = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryInfo, ibT("HorizontalLines"), _("Horizontal lines"),
 		_("Whether a line is drawn between two rows. On by default. Off, the rows run on unlined - a list of names reads as a list; the header and the footer keep their own lines, and the current row keeps its highlight."), true);

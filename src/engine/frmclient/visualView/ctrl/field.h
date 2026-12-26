@@ -7,7 +7,6 @@
 class ibControl;
 class ibTextCtrl;
 class ibCheckBox;
-class ibStaticText;
 class ibRadioButton;
 class ibGauge;
 class ibSlider;
@@ -149,7 +148,7 @@ public:
 
 private:
 
-	ibStaticText* m_staticText = nullptr;
+	ibLineText* m_staticText = nullptr;
 };
 
 // ⭐ SWITCH — its items as radio buttons inside its widget, in a row or a column (Orient); one picked sends Change

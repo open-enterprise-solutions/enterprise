@@ -94,6 +94,9 @@
     <ClCompile Include="client\clientMenu.cpp">
       <Filter>client</Filter>
     </ClCompile>
+    <ClCompile Include="client\clientOutline.cpp">
+      <Filter>client</Filter>
+    </ClCompile>
     <ClCompile Include="client\clientPatch.cpp">
       <Filter>client</Filter>
     </ClCompile>
@@ -305,9 +308,6 @@
       <Filter>mcp\tools\studio</Filter>
     </ClCompile>
     <ClCompile Include="mcp\tools\studio\mcpToolSchema.cpp">
-      <Filter>mcp\tools\studio</Filter>
-    </ClCompile>
-    <ClCompile Include="mcp\tools\studio\mcpToolScreen.cpp">
       <Filter>mcp\tools\studio</Filter>
     </ClCompile>
     <ClCompile Include="mcp\tools\studio\mcpToolScript.cpp">
@@ -696,6 +696,9 @@
       <Filter>client</Filter>
     </ClInclude>
     <ClInclude Include="client\clientMenu.h">
+      <Filter>client</Filter>
+    </ClInclude>
+    <ClInclude Include="client\clientOutline.h">
       <Filter>client</Filter>
     </ClInclude>
     <ClInclude Include="client\clientPatch.h">

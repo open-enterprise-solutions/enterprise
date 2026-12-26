@@ -47,6 +47,8 @@
 #include "core/picturePredefined.h"    // g_picRowDocument* — a row's picture
 #include "core/query/queryParser.h"
 #include "backend/metaCollection/partial/selector/objectSelector.h"   // the journal's selection — Select() in code
+#include "backend/srcDataObject.h"             // ibSourceExplorer — the fields a list offers
+#include "backend/system/value/valueDynamicList.h"   // a list over the journal, and over a query of its own
 #include "backend/system/value/valueMap.h"    // ibValueStructure — the fields a document's Select narrows by
 #include "backend/system/value/valueType.h"   // ibValueType — a row's document, as a Type
 #include "backend/system/value/valueQuery.h"  // ibValueQueryExec — a query's text, run as a script runs it
@@ -531,6 +533,31 @@ TEST_F(DocumentJournalFix, TheListIsTheSameRowsAndARowIsItsDocument) {
 	row[refId] = doc;
 	EXPECT_TRUE(Same(source->GetSelectValue(row), doc));
 	EXPECT_TRUE(Same(source->GetItemKey(row).GetKey(refId), doc));
+}
+
+// A LIST OVER A QUERY OF ITS OWN is still the journal's list: the query names what the journal lacks, and the journal's
+// fields stand beside it under their own ids and captions - the reference among them, by which a row is opened.
+TEST_F(DocumentJournalFix, AListOverAQueryKeepsTheJournalsFields) {
+	const ibSourceMetaDataScope application(cfg.get());
+	ibValueDynamicList list(journal->GetQueryable());
+	ibCompositionDescription description;
+	description.m_arbitraryQuery = true;
+	description.SetQuery(ibT("SELECT J.Ref.Number AS PaperNumber FROM DocumentJournal.Sales AS J"));
+	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
+	description.m_variants.resize(1);
+	list.SetCompositionDesc(description);
+	list.OnChildChanged();
+
+	const ibSourceExplorer* const fields = list.GetSourceExplorer();
+	ASSERT_NE(fields, nullptr);
+	EXPECT_NE(fields->FindByName(ibT("PaperNumber")), nullptr);
+	for (const std::shared_ptr<const ibBackendQueryColumn>& column : journal->GetQueryable()->GetQueryColumns()) {
+		SCOPED_TRACE(column->GetName().ToStdString());
+		const ibSourceExplorer* const field = fields->FindByName(column->GetName());
+		ASSERT_NE(field, nullptr);
+		EXPECT_EQ(field->GetSourceId(), column->GetColumnId());
+		EXPECT_EQ(field->GetSourceSynonym(), column->GetSynonym());
+	}
 }
 
 // ⭐ A ROW IS COMMANDED AND DRAWN AS ITS DOCUMENT: the journal's list offers what a document's list offers, and a

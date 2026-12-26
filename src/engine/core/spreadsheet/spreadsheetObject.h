@@ -19,6 +19,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class ibSpreadsheetObject;
@@ -153,6 +154,8 @@ public:
 	ibSpreadsheetDescription GetArea(int rowLeft, int rowRight, int colTop = -1, int colBottom = -1);
 	ibSpreadsheetDescription GetAreaByName(const ibString& strAreaLeftName, const ibString& strAreaTopName = ibString());
 
+	// PutArea begins a new line below the sheet; JoinArea goes on with that line — at its first row, right of what it
+	// holds so far (of the whole sheet, where no area was put).
 	// What lands is read in this document's language (LanguageCode), else in the area's own; where neither names
 	// one, in its reader's — the session's, which the core cannot know and the caller says (#680).
 	void PutArea(const std::shared_ptr<ibSpreadsheetObject>& doc, unsigned int groupLevel = 0,
@@ -377,6 +380,14 @@ private:
 	// Stacks of Begin*Group row/col counts — each End* pops and emits a group.
 	std::vector<int> m_rowGroupStack;
 	std::vector<int> m_colGroupStack;
+
+	// The line the last PutArea began, for JoinArea to go on with: its first row and the column past what it holds.
+	// None — no area was put into this sheet.
+	struct ibAreaLine {
+		int m_row = 0;
+		int m_col = 0;
+	};
+	std::optional<ibAreaLine> m_areaLine;
 
 	//param value
 	std::map<ibString, ibVariant, ibStringCaseFoldLess> m_paramVector;   // matched as GetParameter matches them

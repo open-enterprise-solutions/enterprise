@@ -468,7 +468,10 @@ long ibStartWebServer(const ibString& command, ibString& url, const std::functio
 
 	// A file base is opened before the port is, so the first looks find the file empty. A line counts once its end
 	// is there - the server may be half way through writing it.
-	for (int waited = 0; waited < 5000 && url.IsEmpty(); waited += 100) {
+	//
+	// ⚠ AS LONG AS IT IS COMING UP: five seconds were not enough for a base opened by a debug build, and the caller was
+	// answered with no address of a server that said it a moment later (2026-12-25). One that has gone says nothing more.
+	for (int waited = 0; waited < 30000 && url.IsEmpty() && ibProcessExists(pid); waited += 100) {
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
 		if (waiting)
 			waiting();

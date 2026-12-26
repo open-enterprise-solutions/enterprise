@@ -162,7 +162,7 @@
 				})), {
 					NodeType: 'Table', ControlId: table.id ?? 1, HorizontalStretch: 0, VerticalStretch: 0, Header: true,
 					HeaderHeight: table.headerHeight ?? 1, Footer: table.footer === true, FooterHeight: table.footerHeight ?? 1,
-					FrezeeRow: 0, FrezeeCol: 0, RowSelectionMode: table.selection ?? 1,
+					FreezeRow: 0, FreezeCol: 0, RowSelectionMode: table.selection ?? 1,
 					// The table's own saved properties as the server writes them - its colours, say.
 					...(table.node ?? {}),
 					State: state,
@@ -238,6 +238,10 @@
 			// person's login is refused so as whatever else is no name or password: Failed, 500.
 			if (method !== 'connect' && (params.Client !== 'test' || !this.connected))
 				throw method === 'login' ? { code: 500, message: 'no such client: connect first' } : { code: 410, message: 'no such client' };
+			// What the page held for this call is done first, as the server does it.
+			for (const held of params.Pending ?? [])
+				if (held.Event === Event.Page)
+					this.showPage(held);
 			switch (method) {
 			// The language the client's own words are said in (the base's), when the scenario names one — the login window's
 			// too.
@@ -320,6 +324,17 @@
 			}
 		}
 
+		// A page picked is the notebook's active one in the next frame, as the server's (ibValueNotebook) - unless the scenario's
+		// code shows one of its own (`showsPage`): then that one, told by another Version.
+		showPage(params) {
+			const notebook = controlOf(this.tab()?.controls ?? [], params.Control);
+			if (notebook === undefined)
+				return;
+			const shown = scenario.showsPage;
+			notebook.State = { ...notebook.State, ActivePage: shown ?? params.Args?.Page,
+				Version: (notebook.State.Version ?? 0) + (shown !== undefined ? 1 : 0) };
+		}
+
 		event(params) {
 			const table = this.tab()?.table;
 			if (params.Event === Event.Command && params.Args?.Id === viewModeCommand)
@@ -328,12 +343,8 @@
 			// server whose handler changed what the button says would: the next frame carries it.
 			else if (params.Event === Event.Press && scenario.onPress?.[params.Control] !== undefined)
 				Object.assign(controlOf(this.tab()?.controls ?? [], params.Control)?.State ?? {}, scenario.onPress[params.Control]);
-			// A page picked is the notebook's active one in the next frame, as the server's (ibValueNotebook).
-			else if (params.Event === Event.Page) {
-				const notebook = controlOf(this.tab()?.controls ?? [], params.Control);
-				if (notebook !== undefined)
-					notebook.State = { ...notebook.State, ActivePage: params.Args?.Page };
-			}
+			else if (params.Event === Event.Page)
+				this.showPage(params);
 			// What a text being typed may be: a scenario's `completes`, the captions by the text - said in the State of the field or
 			// of the cell's column.
 			else if (params.Event === Event.AutoComplete) {

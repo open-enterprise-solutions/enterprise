@@ -42,16 +42,19 @@ namespace {
 // ⭐⭐ A FIGURE TRAVELS AS MORE THAN ITS SPELLING. Everything in this family writes values as text,
 // which is right when a person reads them and wrong here: this exists to COMPARE numbers, and a
 // number rendered to a string has already lost its exactness and its type. So a value carries what
-// it IS - the number, the date, the flag - and its presentation beside them, for reading.
+// it IS - the number, the date, the flag - and `text` beside them, for reading: the cell as the
+// report's sheet writes it (ibComposedDriverBase::ColumnText), so what a person sees and what is
+// answered here are one. It was the value's own spelling, and whether a Format was in force could not
+// be told from the answer (2026-12-26).
 //
 // A reference carries neither: what identifies it is not text at all. Its presentation is what a
 // person sees, so that is what travels, and anything needing the identity asks the schema for the
 // column instead (docs/private/reference-key-metaid.md - the name carries the name, the id carries the
 // object).
-ibDataValue ValueEntry(const ibValue& value)
+ibDataValue ValueEntry(const ibValue& value, const ibString& text)
 {
 	std::shared_ptr<ibDataNode> out = std::make_shared<ibDataNode>();
-	out->SetValue(ibT("text"), value.GetString());
+	out->SetValue(ibT("text"), text);
 	switch (value.GetType()) {
 	case ibValueTypes::TYPE_NUMBER:  out->AddField(ibT("number"), ibDataValue::Number(value.GetNumber())); break;
 	case ibValueTypes::TYPE_BOOLEAN: out->AddField(ibT("bool"),   ibDataValue::Bool(value.GetBoolean())); break;
@@ -109,7 +112,7 @@ ibValue ValueFrom(const ibDataValue& given)
 
 // --- what a driver accumulated, as a node --------------------------------------------------------
 
-ibDataValue NodeEntry(const ibComposedNode& node)
+ibDataValue NodeEntry(const ibComposedDriverBase& driver, const ibComposedNode& node)
 {
 	std::shared_ptr<ibDataNode> out = std::make_shared<ibDataNode>();
 	out->SetValue(ibT("level"), (std::int32_t)node.m_level);
@@ -125,8 +128,8 @@ ibDataValue NodeEntry(const ibComposedNode& node)
 
 	std::vector<ibDataValue> values;
 	values.reserve(node.m_values.size());
-	for (const ibValue& v : node.m_values)
-		values.push_back(ValueEntry(v));
+	for (size_t i = 0; i < node.m_values.size(); ++i)
+		values.push_back(ValueEntry(node.m_values[i], driver.ColumnText(i, node)));
 	out->AddField(ibT("values"), ibDataValue::Array(values));
 
 	// ⭐⭐ WHERE IT STOOD. Without this a figure is a number nobody can place: the walk emits one node
@@ -139,8 +142,8 @@ ibDataValue NodeEntry(const ibComposedNode& node)
 		for (const std::vector<ibValue>& step : node.m_path) {
 			std::vector<ibDataValue> stepValues;
 			stepValues.reserve(step.size());
-			for (const ibValue& v : step)
-				stepValues.push_back(ValueEntry(v));
+			for (size_t i = 0; i < step.size(); ++i)
+				stepValues.push_back(ValueEntry(step[i], driver.ColumnText(i, step[i])));
 			path.push_back(ibDataValue::Array(stepValues));
 		}
 		out->AddField(ibT("path"), ibDataValue::Array(path));
@@ -179,14 +182,14 @@ void WriteColumns(ibDataNode& into, const ibComposedDriverBase& driver)
 constexpr std::size_t kAnsweredLines = 1000;
 
 // Writes the first `most` of them; answers how many it left out.
-std::size_t WriteNodes(ibDataNode& into, const ibString& field, const std::vector<ibComposedNode>& nodes,
-	std::size_t most = kAnsweredLines)
+std::size_t WriteNodes(ibDataNode& into, const ibString& field, const ibComposedDriverBase& driver,
+	const std::vector<ibComposedNode>& nodes, std::size_t most = kAnsweredLines)
 {
 	const std::size_t written = std::min(nodes.size(), most);
 	std::vector<ibDataValue> out;
 	out.reserve(written);
 	for (std::size_t i = 0; i < written; ++i)
-		out.push_back(NodeEntry(nodes[i]));
+		out.push_back(NodeEntry(driver, nodes[i]));
 	into.AddField(field, ibDataValue::Array(out));
 	return nodes.size() - written;
 }
@@ -597,18 +600,18 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 
 		if (const ibCrossComposeDriver* cross = dynamic_cast<const ibCrossComposeDriver*>(driver.get())) {
 			table->SetValue(ibT("shape"), ibString(ibT("cross")));
-			const std::size_t rowsLeftOut = WriteNodes(*table, ibT("rows"), cross->Rows());
+			const std::size_t rowsLeftOut = WriteNodes(*table, ibT("rows"), *driver, cross->Rows());
 			leftOut += rowsLeftOut;
 			// ⭐ The axis, in ARRIVAL order - that order IS the axis. The root heading's cells come
 			// first, which is why a printed cross-table carries its total column leftmost. The cells under the
 			// rows written and none under a row left out: cut by its own count, the axis of 100 rows by 12
 			// months lost the second half of its rows' cells while every row was there.
-			WriteNodes(*table, ibT("axis"), cross->Axis(), cross->AxisUnder(cross->Rows().size() - rowsLeftOut));
+			WriteNodes(*table, ibT("axis"), *driver, cross->Axis(), cross->AxisUnder(cross->Rows().size() - rowsLeftOut));
 		}
 		else if (const ibGroupingComposeDriver* grouping =
 				dynamic_cast<const ibGroupingComposeDriver*>(driver.get())) {
 			table->SetValue(ibT("shape"), ibString(ibT("grouping")));
-			leftOut += WriteNodes(*table, ibT("rows"), grouping->Lines());
+			leftOut += WriteNodes(*table, ibT("rows"), *driver, grouping->Lines());
 		}
 		tables.push_back(ibDataValue::Child(table));
 	}

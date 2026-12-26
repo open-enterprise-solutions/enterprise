@@ -43,7 +43,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "backend/compiler/value.h"   // a branch HOLDS its value, and holding it is owning it
-#include "backend/backend_diagnostic.h"   // ibDiagnostic - what ibCheckMethodCalls answers with
+#include "backend/backend_diagnostic.h"   // ibDiagnostic - what ibCheckMembers answers with
 
 #include <vector>
 
@@ -300,19 +300,21 @@ BACKEND_API std::vector<ibQueryOutline> ibOutlineScriptQueries(const ibString& t
 	const ibString& moduleName = ibT("module"),
 	const class ibMetaData* metaData = nullptr);
 
-// ⭐⭐ A METHOD CALL THE RECEIVER HAS NO METHOD FOR — the fourth question off the same compile, and the one a compile
-// cannot ask: a method is looked up by name when it RUNS, so `Catalogs.Products.CreateElement()` compiled and failed
-// only at run time with "Aggregate object field not found" (#646). The walk knows the receiver, so it is asked.
+// ⭐⭐ A MEMBER THE RECEIVER HAS NOT GOT — a method called, a property read or written: the fourth question off the same
+// compile, and the one a compile cannot ask, for a member is looked up by name when it RUNS. So
+// `Catalogs.Products.CreateElement()` compiled and failed only at run time (#646), and `Goods.CurrentRow` — a table's
+// word said of a document's section — as its form opened (2026-12-25). The walk knows the receiver, so it is asked.
 //
 // 🛑 ONLY WHERE THE ANSWER IS SURE, because a check that refuses good code is worse than none:
-//   - the receiver is READ AS A MEMBER (`Catalogs.Products.`, `ThisObject.Ref.`) — one that came out of a call is
-//     passed by, so the check never runs a query to find out what a method returned;
-//   - it is an application's own value — a manager, an object, a reference — whose methods are all known while
-//     designing, its module's exports included (read off the text, moduleInfo.h);
+//   - the receiver is READ AS A MEMBER (`Catalogs.Products.`, `ThisObject.Ref.`) or is the object the module is of
+//     (`ThisObject.`) — one that came out of a call is passed by, so the check never runs a query to find out what a method returned;
+//   - it is an application's own value — a manager, an object, a reference, a tabular section — whose members are all
+//     known while designing, its module's exports included (read off the text, moduleInfo.h). A form's control is not
+//     one: a field's view brings properties of its own, and a script may give the field another view;
 //   - the call is not a bare platform one (`Write()` in an object module), whose receiver slot nobody wrote.
 // The text is the module's, `moduleObject` the module it lives in — as for ibValueAtCaret. Empty means nothing to
 // say, which includes a text that does not compile: that is the compiler's to report.
-BACKEND_API std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text,
+BACKEND_API std::vector<ibDiagnostic> ibCheckMembers(const ibString& text,
 	const ibValueMetaObject* moduleObject);
 
 #endif

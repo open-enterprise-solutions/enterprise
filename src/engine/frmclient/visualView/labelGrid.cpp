@@ -26,6 +26,25 @@ int GetLeftIn(const wxWindow* window, const wxWindow* root)
 	return left;
 }
 
+// The titles of a column ending at one x, where the furthest of them ends; one alone in it keeps its own width. False:
+// they ended there already.
+bool AlignColumn(const std::vector<ibLabelGrid::ibTitle*>& column, const wxWindow* root)
+{
+	std::vector<int> lefts;
+	int end = 0;
+	for (const ibLabelGrid::ibTitle* const title : column) {
+		lefts.push_back(GetLeftIn(title->GetWindow(), root));
+		end = std::max(end, lefts.back() + title->GetTitleExtent().x);
+	}
+	bool changed = false;
+	for (size_t idx = 0; idx < column.size(); idx++) {
+		const int width = column[idx]->GetTitleWidth();
+		column[idx]->SetTitleWidth(column.size() < 2 ? wxDefaultCoord : end - lefts[idx]);
+		changed = changed || column[idx]->GetTitleWidth() != width;
+	}
+	return changed;
+}
+
 } // namespace
 
 void ibLabelGrid::Add(ibTitle& title, size_t column)
@@ -65,21 +84,22 @@ void ibLabelGrid::Align(wxWindow* root, const std::function<void()>& layOut)
 			title->SetTitleWidth(column.size() < 2 ? wxDefaultCoord : title->GetTitleExtent().x);
 	}
 
-	// …then each column of more than one, in the order they were made: a column opened in a row stands after the one its
-	// row stands in, so where it starts is where that one ends — laid out before it.
-	std::vector<int> lefts;
-	for (const std::vector<ibTitle*>& column : m_columns) {
-		if (column.size() < 2)
-			continue;
+	// …then every column at once, and again while that left one out of line. What stands before a column in its row moves
+	// the whole of it, not one title past another, so one pass is enough as a rule, and the next finds them in line. Laid out
+	// for each column in turn, that was nearly half of what the client drew a form it opened in (2026-12-26, a sale of 52
+	// controls). No more passes than columns.
+	for (size_t pass = 0; pass < m_columns.size(); pass++) {
 		layOut();
-
-		lefts.clear();
-		int end = 0;
-		for (const ibTitle* const title : column) {
-			lefts.push_back(GetLeftIn(title->GetWindow(), root));
-			end = std::max(end, lefts.back() + title->GetTitleExtent().x);
-		}
-		for (size_t idx = 0; idx < column.size(); idx++)
-			column[idx]->SetTitleWidth(end - lefts[idx]);
+		if (!Align(root))
+			return;
 	}
+	layOut();
+}
+
+bool ibLabelGrid::Align(const wxWindow* root)
+{
+	bool changed = false;
+	for (const std::vector<ibTitle*>& column : m_columns)
+		changed = AlignColumn(column, root) || changed;
+	return changed;
 }

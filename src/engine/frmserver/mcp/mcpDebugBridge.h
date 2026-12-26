@@ -8,6 +8,7 @@
 #include "backend/job/jobRunByteCode.h"      // …and a job request/state travels as itself
 
 #include <condition_variable>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -159,15 +160,14 @@ public:
 	// measured run's (code_run {profile}) last asked after — none: nothing heard yet.
 	std::shared_ptr<const ibProfileData> GetProfile() const;
 
-	// ⭐⭐ ASK THE RUNNING APPLICATION FOR A PICTURE OF ITS WINDOW, and wait for the answer. `reason`
-	// is shown to the PERSON at that window, who decides — this is the one verb here whose outcome
-	// belongs to somebody else, and `allowed` comes back false when they say no.
+	// ⭐⭐ ASK THE RUNNING APPLICATION WHAT ITS PERSON SEES — the frame they were last sent, into `state` — and
+	// wait for the answer. `reason` is shown to the PERSON at that window, who decides — this is the one verb
+	// here whose outcome belongs to somebody else: `captured` false and why in `refusal` when they say no.
 	//
-	// ⚠ IT DOES NOT NEED A STOP. Everything else on this bridge speaks to a parked runtime; a window
-	// draws itself while the application runs, which is exactly the moment somebody is looking at
-	// the wrong list. Longer default than an evaluation: a person has to read the question first.
-	bool Screenshot(const ibString& reason, const ibString& area, const ibString& format, bool& allowed,
-		ibMemoryBuffer& bytes, ibString& focus, int timeoutMs = 60000);
+	// ⚠ NO STOP REQUIRED, and none in the way: the frame was sent already. The deadline is long because a
+	// person is in it — a three-second one would report "no answer" while they were still reading the question.
+	bool CaptureFrame(const ibString& reason, ibDataNode& state, bool& captured, ibString& refusal,
+		int timeoutMs = 60000);
 
 	// Forgets the stop. Called when the runtime is told to continue, so a stale
 	// stack cannot be read back as the current one.
@@ -186,13 +186,18 @@ public:
 	void OnSetVariable(const ibWatchWindowData& watchData) override;
 	void OnSetExpanded(const ibWatchWindowData& watchData) override;
 	void OnEvalMessage(const ibString& message, MessageType type) override;
-	void OnScreenshot(const ibMemoryBuffer& png, const ibString& focus) override;
+	void OnFrameCaptured(bool captured, const ibString& refusal, const ibMemoryBuffer& state) override;
 	void OnSandboxResult(bool ran, const ibString& answer, const ibString& json, long long microseconds) override;
 	void OnJobState(unsigned int which, const struct ibJobRunByteCodeState& state) override;
 	void OnComposed(bool answered, const ibString& refusal, const ibMemoryBuffer& result) override;
 	void OnProfile(bool measured, const ibProfileData& profile) override;
 
 private:
+
+	// The pending question: one at a time, which is all a stopped runtime can
+	// meaningfully answer anyway. A kind per event the runtime answers through:
+	// mixing them would let a tooltip satisfy a request for structure.
+	enum class Pending { None, Value, Members, Sandbox, Frame, Fill, Composition, Profile };
 
 	// Tells the assistant's window that the runtime has stopped. The wake-up road
 	// already exists — this is the same one a chat message travels.
@@ -203,6 +208,12 @@ private:
 	// carry `token`.
 	bool SendJob(unsigned int which, const ibString& token, const struct ibJobRunRequest& request,
 		struct ibJobRunByteCodeState& state, int timeoutMs);
+
+	// …and the one the two answered with a node share: a composition's tables, the person's frame.
+	// `send` puts the question on the wire; RecordNode is its answer arriving.
+	bool RequestNode(Pending pending, const std::function<void()>& send, ibDataNode& node, bool& answered,
+		ibString& refusal, int timeoutMs);
+	void RecordNode(Pending pending, bool answered, const ibString& refusal, const ibMemoryBuffer& node);
 
 	// Both watch events carry the same shape; `complete` says whether this one
 	// ends the wait.
@@ -222,12 +233,6 @@ private:
 	// asking at once would each take the other's.
 	static std::mutex       s_oneQuestion;
 
-	// The pending question: one at a time, which is all a stopped runtime can
-	// meaningfully answer anyway. Two kinds because the runtime answers them
-	// through two different events, and mixing them would let a tooltip satisfy
-	// a request for structure.
-	enum class Pending { None, Value, Members, Sandbox, Picture, Fill, Composition, Profile };
-
 	std::condition_variable m_answered;
 	Pending                 m_pending = Pending::None;
 	ibString                m_answer;
@@ -245,20 +250,15 @@ private:
 	ibJobRunByteCodeState   m_job;
 	unsigned int            m_jobWhich = 0;
 
-	// The composition last asked for: the tables still serialised, or the reason there are none.
-	ibMemoryBuffer          m_composed;
-	bool                    m_composeAnswered = false;
-	ibString                m_composeRefusal;
+	// The node last asked for (RequestNode), still serialised, or the reason there is none.
+	ibMemoryBuffer          m_node;
+	bool                    m_nodeAnswered = false;
+	ibString                m_nodeRefusal;
 
 	// The measurement last heard (GetProfile), and whether the stop asked for was of one running.
 	std::shared_ptr<const ibProfileData> m_profile;
 	bool                    m_profiled = false;
 
-	// The picture asked for, and whether its owner allowed it at all — empty bytes with allowed
-	// true would be a broken transfer, which is a different answer from "they said no".
-	ibMemoryBuffer          m_picture;
-	bool                    m_pictureAllowed = false;
-	ibString                m_pictureFocus;   // …and what had the focus when it was taken
 	std::vector<Local>      m_members;
 	unsigned long long      m_nextWatchId = 1;
 	std::map<unsigned long long, ibString> m_watched;   // the watches, by the number each was registered under

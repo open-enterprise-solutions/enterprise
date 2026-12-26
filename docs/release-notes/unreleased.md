@@ -1080,6 +1080,118 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **MCP: an assistant sees the window a person has open, and works in one of its own by reading it.** `client_frame`
+  answers the frame the running application last sent its person, over the debugger, stopped or going: the tabs, the
+  open form with its fields, tables and buttons, a report's sheet, the question waiting. `client_call` answers the same
+  way for a window of the assistant's: `window` — the screen as lines, each control with its id and what it shows — and
+  `todo`, what those controls take, by words (`Press`, `Change {Text}`, `Open {Row}`); `detail: "whole"` gives the frame
+  itself, which was the answer before. `screen_capture` is gone: it drew the desktop program that went with the old
+  front, answered nothing since, and wrote into the journal that the person had refused.
+- **MCP: a type nobody knows is refused, wherever one is said.** A form's value table took a column's type with a wrong
+  `TypeId` as String, and one with `TypeDesc` alone as no type, and `form_set` answered both as done. A type is read one way now —
+  a property's, a column's, `metadata_set_type`'s, a predefined item's, a report parameter's: by its name, by `TypeId` or `TypeDesc`,
+  or as a whole description, and a type the field may not hold is refused in a description too, a code's and a number's by
+  the types they take. A length or a precision not
+  said stays as it was: it became no limit.
+- **A document's number is read whole in its list.** A column with no width of its own is as wide as its type's characters, and
+  a character was a digit: a number with a letter prefix lost its last digits for a pixel.
+- **A line of a form is one height.** A flag, a text and a switch are as high as a field, so two columns side by side stand
+  line against line; each was as high as its own words, and the lines drifted apart. A form with flags and texts is a little
+  longer for it. The desktop and the browser alike.
+- **A row of a form is lined up by its middle**, its captions level to the pixel. A flag and a text beside fields stood at the top
+  of the row, above the fields' words; beside a group or a table each stands at the top, as before. And `HorizontalSpacing` / `VerticalSpacing` hold
+  between groups that draw nothing of their own: `None`, `Half` and `Double` between two columns of a header left the ordinary
+  gap. A row that wraps stands level with the rows round it, and `VerticalSpacing` is the gap between its lines; in a frame
+  its lines break at the width inside it. The desktop and the browser alike.
+- **MCP: `compose_run` answers each figure as the report's sheet writes it.** `text` was the value's own spelling, so a format on
+  a field, the kopecks of a sum and what a conditional appearance has a cell say could be seen in a file alone. The number, the date
+  and the flag travel beside it whole, as before.
+- **Folders keep their names in a list with a filter.** A hierarchical list filtered by a field of the items — the choice of
+  an item for a sale, "Item type = Goods" — showed the folders of what it found with no code and no name, and so did a
+  report and a query's `TOTALS BY Ref HIERARCHY`: a folder does not fit such a filter itself, and it is there by what lies
+  under it. Its own fields are read now, with the reader's rights; what the query joins to a row or works out stays empty
+  for it.
+- **`ISNULL` and `CASE` answer with a reference inside a nested query too.** `SELECT X.N FROM (SELECT ISNULL(Warehouse,
+  Invoice.Warehouse) AS N FROM Document.GoodsSale) AS X` read nothing, or the bytes of the key, and a grouping by it had an
+  empty group for every value; nothing was said. A list over a query of its own nests it, so its column stood empty.
+- **A document journal's list may read a query of its own.** The journal's fields lost themselves under one: their columns
+  went blank, their captions turned into names, and a double click on a row opened nothing. They stay as they are now,
+  and the query adds what a journal has not - whom the document is with, its sum.
+- **A journal's Add does not offer a document whose feature option is off.** What was written of it stays listed.
+- **MCP: the pattern corpus has `document-journals`** - when to make a journal, the calls that make it, its columns, and the
+  query that shows whom a document is with and its sum.
+- **An object dragged in the application tree lands only among its own kind.** A document let go over another document's
+  Templates made an empty template there, and nothing said so. The studio now refuses and names both; a tabular section
+  still goes from a document to a data tool. Copy and Paste makes an object of another kind, as before.
+- **The studio answers while an application is being built in it.** Every step of the assistant's work told the window to
+  ask for its frame, and the window waited for each on its own thread, one after another, until that work ended: 7.9
+  seconds of 8 it answered nothing. The frame is read beside the window now, and drawn once it is here. With a report's
+  composer open, its query was parsed anew for every frame, whatever was edited; its fields are worked out once a change.
+- **A caption changed by code no longer moves the form.** A hint beside a table, set as a row is chosen, had every field's
+  title lined up anew: each field moved to its own width and back, the form laid out once for each column of titles and
+  painted whole - half a second and a flicker at every row of a form of fifty controls. It is laid out once, as it
+  stands; what keeps its place is neither moved nor painted, and the titles are lined up only when they are out of line.
+  The titles on a form's pages are in line from its opening: they were measured before the pages had their place.
+- **A form closed by its code and by the person at one moment is closed.** The person was told "no tab 3" in a box, and the
+  window waited for it to be pressed.
+- **A question outlives the form it is asked over.** "Save the changes?" stood over a form as its code closed it, went with
+  the form, and the desktop client ended with a broken heap; it stands on over the next window and is answered.
+- **A form opens with fewer layouts.** The desktop client laid it out once for each column of titles and at every group
+  while it was made - about half of the time it took to draw a document of fifty controls; now it is laid out once it is
+  made, and once more with its titles in line.
+- **What a person did is painted before the server is asked.** A page turned or a row chosen stood half painted, pieces of
+  the page before under the new tab, until the server's answer came: the window waits for it on the thread it paints on.
+- **A page turned does not ask the server when nothing there runs on it** - no `OnPageChanged` handler, no `RefreshDisplay`
+  in the form's module: it is told with the next call, as a control in focus is. It asked at every tab, and the form was
+  drawn whole. A handler that brings the person back to the page before is seen now; the page stayed turned.
+- **MCP: the corpus names what the platform has.** The pattern of what must hold for every object described a subscription and
+  never said there is one: `cross-cutting-hooks` gives `EventHandler` now, with a number's prefix said once for every document,
+  ready to paste. `FeatureOption`, `Sequence`, `PredefinedJob`, `ScheduledJob`, `Section` and `DocumentJournal` are named where they are
+  the answer.
+- **MCP: the corpus says how a printed form's blocks each keep widths of their own** - the parties, the goods and the signatures on
+  one grid of narrow columns, every cell spanned between its own edges (`form-to-areas`, with an invoice worked through).
+- **MCP: the corpus has `form-sizes`** - how wide each field, column and table of a form is, so that it reads well on a laptop and
+  on a wide screen: what stretches and what never does, the header's columns row against row, the total seen in any window.
+- **MCP: the corpus has `form-pages`** - a form divided into pages, goods on one and services on another: what earns a page,
+  what stays outside them, the pages drawn in one `form_layout`, the count on a tab, a page shown or hidden by code.
+- **Another language's word for `Public` is answered with `Public`.** `Procedure Fill() Export {` was refused "Symbol
+  expected '='", the word taken for the procedure's body; it says "Keyword expected Public".
+- **`Join` puts an area on the line last put.** It stood at the top of the sheet, past its widest line, so an area joined
+  to the second line of a table was printed beside the first (`SpreadsheetDocument.Join`).
+- **`Parameters.Fill` takes a structure's fields**, and any value's by name: from a structure nothing was filled and
+  nothing said, and of a wider value only as many first fields as the sheet has parameters.
+- **A format in quotes is a format.** `DF='MMMM yyyy'` on a report's field, a column or an attribute was read as a
+  translation into a language called DF, and the date was shown as its type shows it.
+- **A report's formula is written in the format set on it.** `SUM(Margin) * 100 / SUM(Revenue) AS MarginPercent` with
+  `NFD=1` on `MarginPercent` printed every digit: the format was looked for under the formula.
+- **A report's parameter has a title** — what its reader sees on the settings page and in the report's heading, in every
+  language: the *Title* column of the composer's parameters, `report_parameter {title}` over MCP. Without one it is its
+  name read out loud, as before.
+- **MCP: a form is drawn in one call.** `form_layout {form, parent, items}` takes the tree of what stands in what - groups,
+  pages, fields, tables, buttons, each with its binding, its properties and its events, or a control already on the form
+  taken to its place - and stores the form once. Refused anywhere, it names the item and leaves the form as it was.
+- **A report's totals are switched off where they say nothing** — a price list adds up to nothing, down or across. Two
+  more lines on the *Other settings* page, `Auto` / `Show` / `Do not show`: *Show grand total*, the line under an output,
+  and *Show row totals*, the last column of a table; `report_other_settings {showGrandTotal, showRowTotals}` over MCP.
+- **A field of a subordinate catalog is narrowed to its owner by itself.** Its type set beside one field that holds such
+  an owner, it takes the choice parameter link `Owner ← that field`; with two such fields, or none, the author says.
+- **An object's own command may belong to a feature option**, as a shared one could.
+- **`GeneralLanguage()` answers the language in force.** It was empty for a user with no language of their own, and in a
+  base with no users.
+- **A table's frozen rows and columns are `FreezeRow` and `FreezeCol`**, in a script and in a saved form. They were
+  `FrezeeRow` and `FrezeeCol`: rename them in modules; a form saved with the old names opens with nothing frozen.
+- **The syntax check finds a property that is not there**, as it found a method: `Goods.CurrentRow` said of a document's
+  section, a misspelled attribute of an object or a reference, a value an enumeration has not got - read or written. It
+  was found as the form opened. Judged only where the members are all known: a control's are not.
+- **A call of a procedure named by a word of the language is refused by that name.** `Take(1)` was answered
+  "Unexpected program code termination"; it says that `Take` is a word of the language, as its declaration does.
+- **The browser client: a table on a page takes the height the page has**, and a tick in a crowded row is no longer drawn
+  over the next field's caption.
+- **`--mcp-port`** turns the assistant's access on at that port for one run of the studio or the application: a second
+  studio beside the first wanted the same port, the settings being one for every base.
+- **MCP: `app_run` answers once somebody is in the application** (`ready`), so code sent right after it runs; and the web
+  server's page is waited for as long as the server is coming up. The studio's window works meanwhile: `app_run` and
+  `app_stop` waited in its session, and it stood until the application had come up or gone.
 - **The turnovers between accounts are cut by the periodicity the query gives them.** `DrCrTurnovers(&Start, &End,
   Recorder)` is a row per document and pair of accounts, with the document and its date (`Recorder`, `Period`);
   `Record` a row per line, with `LineNumber`; `Month` and the other calendar units a row per period. The periodicity
@@ -1792,9 +1904,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   kept; a client that opens with `initialize` is answered as before. The assistant window names the revision a
   client settled on: *Claude Code has connected (2026-07-28).*
 
-- **MCP: `screen_capture` sends its picture once.** The answer's text carried the image's base64 beside the image
-  itself.
-
 - **MCP: an assistant reads all of what it is told on connecting.** A client keeps the first 2048 characters of it
   (Claude Code), and the studio's ran to 14 500: how work goes, the notes, running what was built never arrived. It
   now fits, and names where the rest is - `pattern_read` `where-to-start` and `platform_state`.
@@ -1925,12 +2034,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   no debugger and names `app_run` with `restart: true`; `app_run`'s `debug` says which verbs need it. And `app_run`
   no longer starts a second application beside one it started without the debugger: it asks for `restart: true`,
   as it did beside a debug session.
-- **MCP: `compose_run`, `code_run` and the window's picture act for the person in the running application.** Not
+- **MCP: `compose_run` and `code_run` act for the person in the running application.** Not
   stopped at a breakpoint, the application had nobody for them: a parameter given as an `expression` was refused as
-  "there is no runtime in this process to evaluate against", `code_run` ran its code as no user, and a picture
-  captured nothing and was written to the journal as declined. They act for the session stopped at a breakpoint,
+  "there is no runtime in this process to evaluate against", and `code_run` ran its code as no user. They act for the session stopped at a breakpoint,
   else the server's own, else the one person working in the application; with several working, they say to stop
-  the one meant. A picture that nobody was asked for is no longer written down as declined.
+  the one meant.
 - **MCP: an object created and deleted before the application is written leaves no trace in `database_diff`.**
   Its parents read "changed" and the change read as structural until the application was written; the same
   count was in `app_apply`'s `changes`.

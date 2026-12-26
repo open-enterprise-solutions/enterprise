@@ -9,7 +9,7 @@
 
 void ibFieldViewFlag::Create(wxWindow* parent, const ibProtocolNode& /*node*/)
 {
-	m_checkbox = new ibCheckBox(parent, wxID_ANY, wxEmptyString);
+	m_checkbox = new ibLineWindow<ibCheckBox>(parent, wxID_ANY, wxEmptyString);
 
 	// A box that is not editable never says it was toggled — its press changes nothing.
 	m_checkbox->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent& event) {

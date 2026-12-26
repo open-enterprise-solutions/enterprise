@@ -43,10 +43,13 @@
 #include <memory>
 #include <set>      // one link per id — the same object named twice is one fact; a property met once
 #include <atomic>   // which application app_run started — read from any thread
+#include <chrono>
+#include <future>   // the session's part of a waiting tool (ibMcpExecuteInSession)
 #include "core/startProcess.h"   // ibProcessExists - is the application app_run started still there
 
 #include "backend/restructureInfo.h"              // the ledger an object complains into
 #include "backend/session/session.h"              // who is asking — which tools are there for them
+#include "backend/session/workerPool.h"           // …and whose worker does a waiting tool's part (ibMcpExecuteInSession)
 #include "frmserver/docView/docView.h"            // ibMetaDataDocument — an external open in the studio, in its tab
 
 namespace {
@@ -366,8 +369,8 @@ void ibRegisterMcpTool(const ibMcpTool* tool, ibMcpToolMode mode)
 	ModeStore()[tool] = mode;
 }
 
-// The application app_run started — see the header. An atomic, because the tools that wait on the
-// application run on the connection's thread (IsSessionTask), and app_run as the session's task.
+// The application app_run started — see the header. An atomic: the tools that start it, end it and wait on it run each
+// on its connection's thread (IsSessionTask).
 static std::atomic<long>& StartedApplication()
 {
 	static std::atomic<long> s_pid{ 0 };
@@ -396,6 +399,27 @@ ibString ibMcpNoAnswer(const ibString& usual)
 			  "module, and a debugger attached before the repeat gives the stack. Whatever it was "
 			  "writing is rolled back with it. app_run starts it again."),
 		pid);
+}
+
+bool ibMcpExecuteInSession(const std::function<void()>& work, ibString& refusal)
+{
+	ibSession* const session = ibSession::Current();
+	ibWorkerPool* const pool = session != nullptr ? session->GetWorkerPool() : nullptr;
+	if (pool == nullptr) {
+		work();
+		return true;
+	}
+
+	// The same five minutes ibMcpServer::RunTool gives a session's tool, for the same reason: a dialog holds the
+	// session until a person clicks, and a call is better refused than wedged behind it.
+	std::future<void> done = pool->Submit(session, work);
+	if (done.wait_for(std::chrono::minutes(5)) != std::future_status::ready) {
+		refusal = ibMcpText("The studio did not get to this within five minutes - it is most likely waiting behind a "
+			"dialog. Nothing was started and nothing was sent.");
+		return false;
+	}
+	done.get();
+	return true;
 }
 
 // ⭐ THE GREETING'S OWN VERBS. Each one is here because the greeting cannot be made without it:
@@ -1225,6 +1249,117 @@ bool ibMcpReadDeclared(const ibString& said, const ibTypeDescription& typeDesc, 
 		return true;
 	}
 	return false;
+}
+
+// 🛑 AN UNKNOWN TYPE IS REFUSED HERE, at the caller's door (mcpTool.h). The node's own reader keeps an id nobody knows and
+// passes over an entry with none, since an application is read through it before its types are registered. Taken straight
+// from a caller, a column with a wrong id came back String, one with a name alone held no type, and form_set answered both
+// as done (2026-12-26).
+bool ibMcpReadTypeDescription(const ibMetaData* metaData, const ibString& named, const ibDataValue& said,
+	const std::vector<ibClassId>* offered, ibTypeDescription& typeDesc, ibString& refusal)
+{
+	const auto find = [metaData](const auto& type) -> const ibCtorAbstractType* {
+		return metaData != nullptr ? metaData->GetAvailableCtor(type) : ibValue::GetAvailableCtor(type);
+	};
+	const auto holds = [&held = typeDesc.GetClsidList()](const ibClassId& clsid) {
+		return std::find(held.begin(), held.end(), clsid) != held.end();
+	};
+
+	// One type, found and allowed; null, refused in words.
+	const auto read = [&](const ibDataValue& entry) -> const ibCtorAbstractType* {
+		const std::optional<ibDataNode> object = entry.Kind() == ibDataKind::Child ? entry.AsChild() : std::nullopt;
+		const std::optional<ibDataValue> id = object ? object->FindField(ibT("TypeId")) : std::nullopt;
+		const std::optional<ibDataValue> name = object ? object->FindField(ibT("TypeDesc")) : std::optional<ibDataValue>(entry);
+		const bool byName = name && name->Kind() == ibDataKind::String;
+
+		const ibCtorAbstractType* type = byName ? find(name->AsString()) : nullptr;
+		if (id) {
+			// THE ID IS THE IDENTITY: a reference's name has the object's name in it, so one read before a rename names
+			// nothing and is passed over. A name of ANOTHER type is a mistake, and which of the two is the caller's to say.
+			unsigned long long parsed = 0;
+			const ibString digits = id->Kind() == ibDataKind::String ? id->AsString()
+				: id->Kind() == ibDataKind::Number ? ibString::Format(ibT("%llu"), static_cast<unsigned long long>(id->AsUInt()))
+				: ibString();
+			const ibCtorAbstractType* const byId = digits.ToULongLong(&parsed) ? find(static_cast<ibClassId>(parsed)) : nullptr;
+			if (byId == nullptr) {
+				refusal = ibString::Format(ibMcpText("TypeId '%s' is not a type this application knows. type_list gives the "
+					"ids, sent as text; a type's name alone, in TypeDesc, is enough."), digits);
+				return nullptr;
+			}
+			if (type != nullptr && type->GetClassType() != byId->GetClassType()) {
+				refusal = ibString::Format(ibMcpText("TypeId '%s' is '%s', and the TypeDesc beside it says '%s' - send the one "
+					"that is meant."), digits, byId->GetClassName(), type->GetClassName());
+				return nullptr;
+			}
+			type = byId;
+		}
+		if (type == nullptr) {
+			refusal = byName
+				? ibString::Format(ibMcpText("'%s' is not a type this application knows. type_list shows the names."),
+					name->AsString())
+				: ibMcpText("A type is said by its name (\"Number\", \"CatalogRef.Goods\"), or by the object metadata_get gives "
+					"for one, with its TypeId or its TypeDesc.");
+			return nullptr;
+		}
+
+		if (offered != nullptr && !holds(type->GetClassType())
+			&& std::find(offered->begin(), offered->end(), type->GetClassType()) == offered->end()) {
+			ibString takes;
+			for (const ibClassId& clsid : *offered)
+				if (const ibCtorAbstractType* const may = find(clsid))
+					takes << (takes.IsEmpty() ? ibT("") : ibT(", ")) << may->GetClassName();
+			refusal = ibString::Format(ibMcpText("'%s' cannot hold a '%s'. It takes: %s."), named, type->GetClassName(),
+				takes.IsEmpty() ? ibMcpText("nothing") : takes);
+			return nullptr;
+		}
+		return type;
+	};
+
+	const std::optional<ibDataNode> shape = said.Kind() == ibDataKind::Child ? said.AsChild() : std::nullopt;
+	std::optional<ibDataValue> types;
+	if (!shape || shape->Has(ibT("TypeId")) || shape->Has(ibT("TypeDesc")))
+		types = ibDataValue::Array(std::vector<ibDataValue>{ said });
+	else
+		types = shape->FindField(ibT("Types"));
+
+	// A type held already keeps its length and its precision, a new one begins with its kind's.
+	ibTypeDescription described = typeDesc;
+	if (types) {
+		if (types->Kind() != ibDataKind::Array) {
+			refusal = ibMcpText("Types is a list - of types' names, or of the objects metadata_get gives for them.");
+			return false;
+		}
+		described.ClearMetaType();
+		for (const ibDataValue& entry : types->AsArray()) {
+			const ibCtorAbstractType* const type = read(entry);
+			if (type == nullptr)
+				return false;
+			if (holds(type->GetClassType()))
+				described.AppendMetaType(type->GetClassType(), typeDesc.GetTypeData());
+			else
+				described.AppendMetaType(type->GetClassType());
+		}
+	}
+
+	// …and the qualifiers the shape names, over those, judged by the node's own reader.
+	if (shape) {
+		ibDataValue written;
+		ibTypeDescriptionMemory::WriteNode(written, described);
+		const std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>(*written.AsChild());
+		for (const auto& [field, value] : shape->Fields())
+			if (field != ibT("Types"))
+				node->SetField(field, value);
+		bool readable = false;
+		try { readable = ibTypeDescriptionMemory::ReadNode(ibDataValue::Child(node), described); }
+		catch (const ibCoreException&) { readable = false; }   // a value of the wrong kind — refused below, in words
+		if (!readable) {
+			refusal = ibMcpText("That is not a type description this platform can read. Send back the "
+				"shape metadata_get gives, with your changes in it.");
+			return false;
+		}
+	}
+	typeDesc = described;
+	return true;
 }
 
 // A link's value is said where it comes from: a field beside this one, and what becomes of the value on its change.
@@ -2749,26 +2884,16 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 	    && !ibMcpCaptionInEveryLanguage(owner, value.AsString(), ibString::Format(ibT("'%s'"), name), refusal))
 		return false;
 
-	// ⭐ A TYPE BY ITS NAME — `String`, `CatalogRef.Goods`, `DynamicList` — is turned here into the node the property
-	// reads, and goes in by the same gate. A node is the property's serialization, and a word is not one: it is read at
-	// the door that reads what a caller sends, as the application names it (GetAvailableCtor — an external
-	// data tool's falls through to its host's), and only a type the field's picker offers or it holds already
-	// (GetProtocolValue's list). Its length, precision, a composite: metadata_set_type's.
+	// ⭐ A TYPE — by its name or as a description — is read here into the node the property takes, and goes in by the same
+	// gate: a type the application knows (an external data tool's falls through to its host's), and one the field's picker
+	// offers or it holds already (GetProtocolValue's list).
 	const ibPropertyType* const asType = dynamic_cast<const ibPropertyType*>(property);
-	if (asType != nullptr && value.Kind() == ibDataKind::String) {
-		const ibCtorAbstractType* const named = owner != nullptr
-			? owner->GetAvailableCtor(value.AsString()) : ibValue::GetAvailableCtor(value.AsString());
+	if (asType != nullptr && (value.Kind() == ibDataKind::String || value.Kind() == ibDataKind::Child)) {
 		std::vector<ibClassId> offered;
 		ibBackendTypeApplicationFactory::GetTypesByFilter(asType->GetFilterDataType(), owner, offered);
-		const std::vector<ibClassId>& held = asType->GetValueAsTypeDesc().GetClsidList();
-		if (named == nullptr || (std::find(offered.begin(), offered.end(), named->GetClassType()) == offered.end()
-				&& std::find(held.begin(), held.end(), named->GetClassType()) == held.end())) {
-			refusal = ibString::Format(ibMcpText("'%s' is not a type '%s' may hold - type_list names the types, "
-				"metadata_properties {property: \"%s\"} the ones it is offered."), value.AsString(), name, name);
+		ibTypeDescription described = asType->GetValueAsTypeDesc();
+		if (!ibMcpReadTypeDescription(owner, name, value, &offered, described, refusal))
 			return false;
-		}
-		ibTypeDescription described;
-		described.SetDefaultMetaType(named->GetClassType());
 		ibTypeDescriptionMemory::WriteNode(value, described);
 	}
 

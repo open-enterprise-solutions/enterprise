@@ -1609,6 +1609,9 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 //
 // Null for anything else, and then the single-field road stands exactly as before: arms of one primitive type, an
 // arithmetic, a window. Nothing this walk does not fully understand is half-served.
+//
+// Asked by the lowering too, of what a nested query publishes (resultSource.h), so it is not this file's alone.
+} // namespace
 std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumnExprPtr& e)
 {
 	if (e == nullptr || e->m_kind != ibQueryColumnExprKind::Case)
@@ -1693,6 +1696,7 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 		return nullptr;   // one type after all — a string beside a string is the field it is
 	return std::make_shared<ibTempColumn>(ibT("Case"), type, 0, columns.front()->GetMetaData());
 }
+namespace {
 
 // …AND ITS FIELDS: the expression once per field of the spread, by ROLE, in the spread's order — what a projection
 // writes under the output's label and the role's suffix, and what a GROUP BY groups by. Each arm gives its field of
@@ -6891,8 +6895,16 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 							continue;
 						projectedNames.push_back(se.m_alias);
 						const ibString alias = ibSqlAliasOf(se.m_alias);
+						// ⭐ A VALUE THAT IS SEVERAL FIELDS IS WRITTEN AS THEM, as the ordinary read writes it — and published
+						// as them, by the same question (DeclareNamedResultAsCte). As one field, `ISNULL(Warehouse, …)` left
+						// the declaration as the bytes of its key: garbage in a cell, or nothing (2026-12-26).
+						if (const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(se.m_expr)) {
+							for (const auto& [role, field] : ExprSpreadFields(se.m_expr, spread, innerSpec.m_queryable, innerQual))
+								proj.push_back(ibQueryProjItem{ field, alias + ibFieldSuffix(role) });
+							continue;
+						}
 						proj.push_back(ibQueryProjItem{
-							computedInBody && ExprSpreadColumn(se.m_expr) == nullptr ? ibColQ(innerQual, alias)
+							computedInBody ? ibColQ(innerQual, alias)
 								: ibMetaIRBuilder::BuildColumnExpr(innerSpec.m_queryable, se.m_expr, innerQual),
 							alias });
 					}

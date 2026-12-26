@@ -19,6 +19,7 @@ ibSpreadsheetObject& ibSpreadsheetObject::operator=(ibSpreadsheetObject&& compos
 	m_paramVector = std::move(composed.m_paramVector);
 	m_rowGroupStack = std::move(composed.m_rowGroupStack);
 	m_colGroupStack = std::move(composed.m_colGroupStack);
+	m_areaLine = composed.m_areaLine;
 	m_docLangCode = std::move(composed.m_docLangCode);
 	m_docPrinterName = std::move(composed.m_docPrinterName);
 	m_printParameters = std::move(composed.m_printParameters);
@@ -39,6 +40,7 @@ void ibSpreadsheetObject::ClearSpreadsheet(int count)
 {
 	spreadsheetNotify->ClearSpreadsheet();
 	m_spreadsheetDesc.ClearSpreadsheet(count);
+	m_areaLine.reset();
 }
 
 void ibSpreadsheetObject::EnableEditing(bool edit)
@@ -339,6 +341,8 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 		m_spreadsheetDesc.AddRowGroup(
 			maxRowBrake, maxRowBrake + doc->GetNumberRows() - 1, groupLevel);
 	}
+
+	m_areaLine = ibAreaLine{ maxRowBrake, doc->GetNumberCols() };
 }
 
 void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& doc, unsigned int groupLevel,
@@ -346,6 +350,10 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 {
 	const int maxRowBrake = GetNumberRows();
 	const int maxColBrake = GetNumberCols();
+
+	// 🛑 ON THE LINE LAST PUT, not at the top of the sheet: joined always from the first row and past the widest line, an
+	// area joined to the tenth line stood beside the first (2026-12-25, a waybill's columns).
+	const ibAreaLine line = m_areaLine.value_or(ibAreaLine{ 0, maxColBrake });
 
 	// …in this document's language, else the area's, else its reader's — see PutArea
 	const ibString& strLangCode = !m_docLangCode.IsEmpty() ? m_docLangCode
@@ -357,7 +365,7 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 		for (int row = 0; row < doc->GetNumberRows(); row++) {
 
 			ibSpreadsheetCellDescription* cell =
-				m_spreadsheetDesc.GetOrCreateCell(row, maxColBrake + col, doc->GetSpreadsheetDesc().GetCell(row, col));
+				m_spreadsheetDesc.GetOrCreateCell(line.m_row + row, line.m_col + col, doc->GetSpreadsheetDesc().GetCell(row, col));
 
 			// what lands is the text, in this document's language — see PutArea
 			cell->m_value = doc->ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, strLangCode);
@@ -369,7 +377,7 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 			if (!detailsParameter.IsEmpty()) {
 
 				ibString detailsComputeParameter;   // separated, one name per cell — see PutArea
-				detailsComputeParameter << detailsParameter << ibT('_') << row << ibT('_') << maxColBrake + col;
+				detailsComputeParameter << detailsParameter << ibT('_') << line.m_row + row << ibT('_') << line.m_col + col;
 
 				SetParameter(detailsComputeParameter, doc->GetParameter(detailsParameter));
 				cell->m_detailsParameter = detailsComputeParameter;
@@ -380,15 +388,15 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 	// a height only where the area's row has one — see PutArea
 	for (int row = 0; row < doc->GetNumberRows(); row++)
 		if (doc->GetSpreadsheetDesc().HasRowSize(row))
-			SetRowSize(row, doc->GetRowSize(row));
+			SetRowSize(line.m_row + row, doc->GetRowSize(row));
 
 	for (int col = 0; col < doc->GetNumberCols(); col++)
-		SetColSize(maxColBrake + col, doc->GetColSize(col));
+		SetColSize(line.m_col + col, doc->GetColSize(col));
 
-	// …and its drawings, as far right as its cells went
+	// …and its drawings, as far as its cells went
 	for (int idx = 0; idx < doc->GetSpreadsheetDesc().GetDrawingCount(); idx++) {
 		ibSpreadsheetDrawingDescription drawing(*doc->GetSpreadsheetDesc().GetDrawingByIdx(idx));
-		drawing.Move(0, maxColBrake);
+		drawing.Move(line.m_row, line.m_col);
 		AddDrawing(drawing);
 	}
 
@@ -396,18 +404,22 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 	const bool rowPage = maxRowBrake > 0 && IsRowBrake(maxRowBrake);
 	const bool colPage = maxColBrake > 0 && IsColBrake(maxColBrake);
 
-	if (maxRowBrake < doc->GetNumberRows()) {   // …and one joined from the first row ends at its own last — see PutArea
-		SetRowBrake(doc->GetNumberRows() - 1);
+	// …and the sheet grows only where the line goes on past it — a taller area, a longer line
+	if (maxRowBrake < line.m_row + doc->GetNumberRows()) {
+		SetRowBrake(line.m_row + doc->GetNumberRows() - 1);
 		if (rowPage) AddRowBrake(maxRowBrake);
 	}
-
-	SetColBrake(maxColBrake + doc->GetNumberCols() - 1);
-	if (colPage) AddColBrake(maxColBrake);
+	if (maxColBrake < line.m_col + doc->GetNumberCols()) {
+		SetColBrake(line.m_col + doc->GetNumberCols() - 1);
+		if (colPage) AddColBrake(maxColBrake);
+	}
 
 	if (groupLevel > 0 && doc->GetNumberCols() > 0) {
 		m_spreadsheetDesc.AddColGroup(
-			maxColBrake, maxColBrake + doc->GetNumberCols() - 1, groupLevel);
+			line.m_col, line.m_col + doc->GetNumberCols() - 1, groupLevel);
 	}
+
+	m_areaLine = ibAreaLine{ line.m_row, line.m_col + doc->GetNumberCols() };
 }
 
 // ----- block-style grouping ---------------------------------------------

@@ -58,7 +58,7 @@ protected:
 
 void ibFieldViewSwitch::Create(wxWindow* parent, const ibProtocolNode& node)
 {
-	m_box = new ibSwitchBox(parent);
+	m_box = new ibLineWindow<ibSwitchBox>(parent);
 	m_sizer = new wxBoxSizer(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
 	m_box->SetSizer(m_sizer);
 
@@ -96,7 +96,10 @@ void ibFieldViewSwitch::Update(const ibProtocolNode& node)
 		button->SetEditable(editable);
 	}
 
+	// In a row the buttons stand in the middle of their line.
 	m_sizer->SetOrientation(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
+	for (wxSizerItem* const item : m_sizer->GetChildren())
+		item->SetFlag(wxRIGHT | (m_sizer->IsVertical() ? 0 : wxALIGN_CENTRE_VERTICAL));
 	m_box->InvalidateBestSize();
 	m_box->Layout();
 }

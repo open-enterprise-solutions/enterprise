@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <vector>
 
+#include <wx/app.h>   // wxApp::GetMainTopWindow
 #include <wx/settings.h>
 
 #include "deskgui/univ/textSizerWrapper.h"
@@ -55,6 +56,47 @@ bool ibDialog::Create(wxWindow *parent, wxWindowID id, const wxString& title, co
     // its shadow the system's, as every top-level window's of the theme (ibTopLevelWindow::Create) - Max, 2026-11-10:
     // "the dialogs should cast a shadow too"
     return ibTopLevelWindow<wxDialog>::Create(parent, id, title, pos, size, style, name);
+}
+
+// ⭐ A MODAL OUTLIVES THE WINDOW IT STANDS OVER. It runs a loop of its own, and what goes on in it may close the form under it:
+// "Save the changes?" stood over a form as its code closed it, the form deleted its children, and the box - an object on the
+// stack - was one of them: the heap was broken and the program gone (2026-12-26). Told that window goes, before its children
+// do, it moves over the next one that stays.
+int ibDialog::ShowModal()
+{
+    if ( wxWindow* const parent = GetParent() )
+        parent->Bind(wxEVT_DESTROY, &ibDialog::OnParentDestroyed, this);
+
+    const int code = ibTopLevelWindow<wxDialog>::ShowModal();
+
+    if ( wxWindow* const parent = GetParent() )
+        parent->Unbind(wxEVT_DESTROY, &ibDialog::OnParentDestroyed, this);
+    return code;
+}
+
+void ibDialog::OnParentDestroyed(wxWindowDestroyEvent& event)
+{
+    event.Skip();
+    wxWindow* const parent = GetParent();
+    if ( event.GetWindow() != parent )
+        return;     // a window in it goes
+
+    // the ones it stands on may be going with it, the outermost first
+    wxWindow* next = parent->GetParent();
+    while ( next != nullptr && next->IsBeingDeleted() )
+        next = next->GetParent();
+    if ( next == nullptr )
+        next = wxApp::GetMainTopWindow();
+    if ( next == nullptr || next == parent || next == this || next->IsBeingDeleted() )
+        return;     // the program ends
+
+#ifdef __WXMSW__
+    Reparent(next);
+#else
+    // wxWindow's of GTK and Cocoa puts a child into its parent's own; a dialog is in none, its owner's list alone changes
+    wxWindowBase::Reparent(next);
+#endif
+    next->Bind(wxEVT_DESTROY, &ibDialog::OnParentDestroyed, this);
 }
 
 wxSizer *ibDialog::CreateTextSizer(const wxString& message, int widthMax)

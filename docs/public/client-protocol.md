@@ -53,7 +53,7 @@ browser's `DecompressionStream("deflate-raw")`); a packet begins `OES1`, a defla
 | `event` | `Client`, `Control`, `Event`, `Args`, `Form` — or `Tab` for a tab's view that is no form | the frame |
 | `respond` | `Client`, `Id`, `Response` | the frame |
 | `fetch` | `Client`, `Control`, `Request`, `Form` — or `Tab` for a tab's view that is no form; `Command` (protocol 9) | a table's rows, a spreadsheet's sheet — beside the client's calls, never the frame — [A view's reads](#a-views-reads) |
-| `activate`, `close` | `Client`, `Tab` (the tab's id) | the frame |
+| `activate`, `close` | `Client`, `Tab` (the tab's id) | the frame; a tab closed since is no refusal - the frame shows it gone |
 | `upload` | `Client`, `Name`, `Data` — then `Client`, `File`, `Data` for each next part | `File` |
 | `download` | `Client`, `File`, `Part` | `Name`, `Part`, `Parts`, `Data` |
 | `open` | `Client`, `File` or `Extension` | the frame — the file opened as a document; without a file, a new document of the template that opens `Extension` (File → New) |
@@ -290,6 +290,10 @@ when it stands on no row, else around its current row — with as many rows ahea
 when that is more. A page at the top of its level says `Begin`, as one at the bottom says `End`: the client takes the
 top from it, not from how many rows came.
 
+`Direction` 3 (Shown) answers the rows handed out so far, in the order they are shown, a folder's under it — each with
+its `Parent` below the top. Nothing is read and nothing moves: neither the cursor, nor the folder the client stands in,
+nor the rows it holds. It is how a window is looked at from beside, not how one is drawn.
+
 From protocol 5 a table's `State` may carry `Rows` with a new `Version` — the first page, the same shape as `fetch`
 (rows as children, `Begin`, `End`, `Before`, `Pictures`) — so the client need not fetch to draw the tab; a server that
 does not put `Rows` in the state is answered with `fetch`, as before. The first page is read as a fetch from the start
@@ -375,8 +379,8 @@ with `fetch`, as before.
 
 ## Events held until the next call
 
-From protocol 3. A **state event** says where the person is: `Focus` (1), `Input` (4), `Move` (11), `Row` (12),
-`Resize` (15). Every other event is something done and goes at once — among them `PageSetup` (19): a control's sheet
+From protocol 3. A **state event** says where the person is: `Focus` (1), `Input` (4), `Page` (10), `Move` (11),
+`Row` (12), `Resize` (15). Every other event is something done and goes at once — among them `PageSetup` (19): a control's sheet
 set up in the print window's Page Setup, `PrintParameters` how it goes on paper now, which the server's document takes,
 printed or not.
 
@@ -390,6 +394,10 @@ printed or not.
 - A table is always subscribed to `Row`. It subscribes to `Input` on a cell when an `OnActivateRow` handler is hung on
   it — the cell's `Input` moves the current row. Without one, a cell's `Input` is held and rides with the `Change` that
   commits the edit.
+- `Pages` is subscribed to `Page` while something runs on a page turned: its `OnPageChanged` handler, or the form's
+  `RefreshDisplay`. Without either the page picked is held. The page the server shows instead of the one picked - code chose
+  another, the one picked was hidden - is told by `ActivePage` with another `Version`: a client takes `ActivePage` when either
+  changes, and keeps the person's page otherwise.
 - An event done that is listed is the server's to answer before the client acts on it. A table lists `Open` while a
   `Selection` handler is hung on it: a double click or Enter on a row opens no cell editor of the client's own — the
   client sends `Open` and waits, and the server's answer names the cell to edit (`Edit`) when the handler left the row

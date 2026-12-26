@@ -135,6 +135,8 @@ public:
 	// column and an input field alike. A table is painted a column at a time, top to bottom, so the answer is
 	// kept per thread and read again only when the column asked is another one.
 	static const class ibFormatString& GetFormatFromColumn(const class ibTranslateString& format, const ibTypeDescription& type);
+	// …AND A FORMAT AS IT IS WRITTEN, read in the language in force into `scratch` - the text to parse; empty for none.
+	static const ibString& GetFormatText(const class ibTranslateString& format, ibString& scratch);
 	// …AND THE WIDTH IT IS SHOWN IN, in characters: a simple type's widest value, printed through `format` — a
 	// string's length, a number's widest figure, a date's pattern, a boolean's texts; a reference, and any other type
 	// that is not a simple one, one width for all; a composite type its widest member; no type, 0. A client turns it

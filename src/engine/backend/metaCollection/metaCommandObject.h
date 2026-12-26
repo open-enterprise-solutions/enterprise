@@ -45,6 +45,9 @@ public:
 	virtual bool GetCommandByHop(const ibCommandHop& hop, ibValue& out) override;
 	virtual void GetStandartProcedures(ibStandartProcedureList& list, ibStandartProcedureKind kind) const override;
 
+	// Any command — an object's own as a shared one: a command bar leaves out one of a part this base does not use.
+	virtual bool IsFeatureOptionAllowed() const override { return true; }
+
 	// ⭐ WHERE THE COMMAND IS FILED once a section includes it — its GROUP, one property, one number: a platform
 	// group (Important / Normal / Create / Reports / Service) or a group the application declares. Property-driven,
 	// NOT hardcoded by type: a command is a free citizen, the developer places it. A section's page reads it through

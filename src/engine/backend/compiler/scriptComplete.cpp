@@ -2606,10 +2606,10 @@ std::vector<ibQueryOutline> ibOutlineScriptQueries(const ibString& text, const i
 }
 
 //---------------------------------------------------------------------------
-// The same compile, asked whether each method call has a method to call.
+// The same compile, asked whether each member named is there.
 //---------------------------------------------------------------------------
 
-std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text, const ibValueMetaObject* moduleObject)
+std::vector<ibDiagnostic> ibCheckMembers(const ibString& text, const ibValueMetaObject* moduleObject)
 {
 	std::vector<ibDiagnostic> found;
 	if (text.IsEmpty() || moduleObject == nullptr)
@@ -2635,15 +2635,20 @@ std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text, const ibValue
 
 	for (long ip = 0; ip < (long)bc.m_listCode.size(); ip++) {
 		const ibByteUnit& code = bc.m_listCode[(size_t)ip];
-		if ((code.m_numOper % TYPE_DELTA1) != OPER_CALL_METHOD)
+		const short asked = code.m_numOper % TYPE_DELTA1;
+		const bool call = asked == OPER_CALL_METHOD, write = asked == OPER_SET_A;
+		if (!call && !write && asked != OPER_GET_A)
 			continue;
-		if (code.m_param3.m_numIndex < 0 || (size_t)code.m_param3.m_numIndex >= bc.m_listConst.size())
+		// …of what, and which: a write names them a place earlier, the value it writes standing last.
+		const auto& receiverSlot = write ? code.m_param1 : code.m_param2;
+		const long nameAt = write ? code.m_param2.m_numIndex : code.m_param3.m_numIndex;
+		if (nameAt < 0 || (size_t)nameAt >= bc.m_listConst.size())
 			continue;
-		const ibString method = bc.m_listConst[(size_t)code.m_param3.m_numIndex].GetString();
-		if (method.IsEmpty() || isContextMethod(method))
+		const ibString name = bc.m_listConst[(size_t)nameAt].GetString();
+		if (name.IsEmpty() || (call && isContextMethod(name)))
 			continue;
 
-		// Back from the call: the instruction that wrote the receiver, and the body the call stands in - the opener
+		// Back from it: the instruction that wrote the receiver, and the body the call stands in - the opener
 		// met with no body still open, the bodies that closed above it passed whole.
 		const ibByteCode::ibByteFunction* frame = nullptr;
 		short producer = -1;
@@ -2656,28 +2661,28 @@ std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text, const ibValue
 				foreign--;
 				continue;
 			}
-			if (foreign == 0 && producer < 0 && SameSlot(step.m_param1, code.m_param2))
+			if (foreign == 0 && producer < 0 && SameSlot(step.m_param1, receiverSlot))
 				producer = oper;
 		}
-		if (producer != OPER_GET_A && producer != OPER_GET_SCOPE)
-			continue;   // not read as a member: a call's answer, a parameter - see the header
+		if (producer != OPER_GET_A && producer != OPER_GET_SCOPE && producer != OPER_GET_CONTEXT)
+			continue;   // not read as a member, nor the object the module is of: a call's answer, a parameter - see the header
 
 		std::vector<ibCaretValue> receivers;
 		try {
 			const ibCaretWalk walk(compiled.Chain(), frame, FrameDepthAt(bc, ip), ip, metaData);
-			if (!walk.ValuesOfSlot(code.m_param2, receivers, 0, ip))
+			if (!walk.ValuesOfSlot(receiverSlot, receivers, 0, ip))
 				continue;
 		}
 		catch (...) {
 			continue;   // a speculative question must not surface as an error
 		}
 
-		// Every branch an application's value, and none of them with the method.
+		// Every branch an application's value, and none of them with the member.
 		bool judged = !receivers.empty();
 		for (const ibCaretValue& receiver : receivers) {
 			const ibClassId clsid = receiver.m_value.GetClassType();
-			if ((!IsManager(clsid) && !IsObject(clsid) && !IsReference(clsid))
-				|| receiver.m_value.FindMethod(method) != ibNOT_FOUND) {
+			if ((!IsManager(clsid) && !IsObject(clsid) && !IsReference(clsid) && !IsTabularSection(clsid))
+				|| (call ? receiver.m_value.FindMethod(name) : receiver.m_value.FindProp(name)) != ibNOT_FOUND) {
 				judged = false;
 				break;
 			}
@@ -2692,8 +2697,12 @@ std::vector<ibDiagnostic> ibCheckMethodCalls(const ibString& text, const ibValue
 		diagnostic.m_docPath = moduleObject->GetDocPath();
 		diagnostic.m_line = code.m_numLine + 1;
 		diagnostic.m_position = code.m_numString;
-		diagnostic.m_message = ibString::Format(_("%s has no method '%s'"),
-			receivers.front().m_value.GetClassName(), method);
+		// …in the words the run itself refuses it in (RaiseMemberNotFound).
+		const ibValue& receiver = receivers.front().m_value;
+		const ibString type = receiver.GetClassName();
+		diagnostic.m_message = call ? ibString::Format(_("%s has no method '%s'"), type, name)
+			: receiver.FindMethod(name) != ibNOT_FOUND ? ibString::Format(_("'%s' is a method of %s - not a property"), name, type)
+			: ibString::Format(_("'%s' is not a member of %s"), name, type);
 		found.push_back(std::move(diagnostic));
 	}
 

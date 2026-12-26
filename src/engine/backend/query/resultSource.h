@@ -48,5 +48,9 @@ public:
 ibValue EvalOverResultRow(const ibQueryColumnSelect& c, const ibDataResultSource& src);
 // …and an expression that reads no column at all, a constant spelled as a call — the lowering's (EvalValue).
 ibValue EvalOverNoRow(const ibQueryColumnExprPtr& e);
+// THE COLUMN WHOSE FIELDS A COMPUTED VALUE LIES IN, when one field cannot hold it — a CASE or an ISNULL that answers with
+// a reference; null, one field. Asked by whoever writes the value into a statement, reads it back (Column, above) or
+// publishes it from a nested query, so the three name the same fields (dbTableProvider.cpp).
+std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumnExprPtr& e);
 
 #endif // __RESULT_SOURCE_H__

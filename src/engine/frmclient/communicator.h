@@ -48,6 +48,12 @@ public:
 	// frame are read from it, and so are a fetch's rows, a schema's tree, a file's part.
 	bool Call(ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& result,
 		ibProtocol::ibRefusal& refusal, ibString& error);
+	// ⭐ frame {} BESIDE THE WINDOW — what the server said changed (Listen), on a thread of the caller's: the session may be at
+	// work that goes on and on (an assistant's edits, one after another), and a window that waited its turn for the frame
+	// stood through all of it (2026-12-26). The answer is given back and NOT taken: the frame kept is the window's (Take).
+	bool Frame(ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error);
+	// …taken into the one kept, on the window's thread — unless a call answered since brought a later one.
+	void Take(const ibProtocolNode& answer);
 	// ⭐ A STATE EVENT LEFT FOR THE NEXT CALL — an event's params (protocol 3, ibProtocol::ibEvent::IsStateEvent): kept, the latest of
 	// its kind per control in place of the one before, and carried by the next call, whatever it is, as Pending, in the
 	// order done. False — the server speaks no protocol that carries it: the caller sends it as its own call.
@@ -102,7 +108,7 @@ private:
 	bool Resume(const ibMemoryBuffer& sent, ibProtocolNode& answer, ibProtocol::ibRefusal& refusal, ibString& error);
 	// The answer's frame, whole or as a patch, taken into the one kept; an answer that is no frame leaves it. A whole one
 	// is copied out of the answer as it lies — what it carries beside the frame stays in it.
-	void Take(const ibProtocolNode& answer);
+	void TakeLocked(const ibProtocolNode& answer);
 	// The client is gone (logged out, or its session is): nothing of it is kept.
 	void Forget();
 	// A CONNECTION OF ITS OWN (protocol 6) — the client it is bound for, its calls' ids, and who is told what comes on it.

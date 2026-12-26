@@ -35,6 +35,7 @@ public:
 		parser.AddOption(wxT("ib_usr"), wxT("ibuser"),   "IB user",                 wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("ib_pwd"), wxT("ibpwd"),    "IB password",             wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("lc"),     wxT("locale"),   "UI locale",               wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+		parser.AddOption(wxT("mcp"),    wxT("mcp-port"), "The assistant's access on at this port, for this run (default: as its settings say)", wxCMD_LINE_VAL_NUMBER, wxCMD_LINE_PARAM_OPTIONAL);
 
 		wxApp::OnInitCmdLine(parser);
 	}
@@ -74,6 +75,15 @@ public:
 		appData->m_strIBPassword = line.m_ibPassword;
 
 		found(wxT("lc"), appData->m_strLocale);
+
+		long mcpPort = 0;
+		if (parser.Found(wxT("mcp"), &mcpPort)) {
+			if (mcpPort <= 0 || mcpPort > 65535) {
+				wxLogError(_("--mcp-port: %ld is not a port."), mcpPort);
+				return false;
+			}
+			appData->m_mcpPort = static_cast<unsigned short>(mcpPort);
+		}
 
 		return wxApp::OnCmdLineParsed(parser);
 	}

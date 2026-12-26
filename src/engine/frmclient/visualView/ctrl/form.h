@@ -19,6 +19,8 @@ public:
 	virtual void Update(const ibProtocolNode& WXUNUSED(node)) override {}
 	// …so its command bar is the host's.
 	virtual ibViewCommandBar* GetCommandBar() const override;
+	// What it holds, along `orient` — the way its host lays it out.
+	virtual void CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const override;
 
 	// Its id is the view's — named as the view is drawn.
 	void SetControlId(long long controlId) { m_controlId = controlId; }

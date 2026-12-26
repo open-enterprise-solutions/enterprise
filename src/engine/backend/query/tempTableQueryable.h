@@ -303,6 +303,9 @@ public:
 		// …and whether the inner source's rows are ordered by it (GetSortColumn) — what a sort by the row's own
 		// reference sorts by, carried across the same way.
 		bool                        m_isSort = false;
+		// …and the field of that row it stands for (ibTempColumn::StandsFor) — null for one joined to it, walked to or
+		// computed.
+		std::shared_ptr<const ibBackendQueryColumn> m_declared;
 		// …and what it is in a balance, carried across the declaration as the type is: a register's period
 		// read one level down is still the moment its totals are taken at.
 		ibBalanceRole               m_balanceRole = ibBalanceRole::None;
@@ -341,7 +344,7 @@ public:
 				field.m_physical.IsEmpty() ? field.m_name : field.m_physical, field.m_type,
 				ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Subquery, ordinal++),
 				metaData, ibEmptyString, field.m_kind);
-			column->PlaysInBalance(field.m_balanceRole, field.m_periodRank);
+			column->StandsFor(field.m_declared).PlaysInBalance(field.m_balanceRole, field.m_periodRank);
 			m_columns.push_back(column);
 			if (field.m_isKey) m_keys.push_back(column);
 			if (field.m_isSort) m_sort = column;

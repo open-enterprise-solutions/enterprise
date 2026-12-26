@@ -726,6 +726,7 @@ bool ibCompositionDescriptionMemory::WriteNode(ibDataNode& node, const ibComposi
 namespace {
 constexpr ibClassId g_parameterNodeClsid = make_clsid("CompositionParameter", ibClassKind_None);
 const ibString  kParamName       = ibT("Name");
+const ibString  kParamTitle      = ibT("Title");
 const ibString  kParamExpression = ibT("Expression");
 const ibString  kParamUser       = ibT("ForUser");
 const ibString  kParamFromQuery  = ibT("FromQuery");
@@ -895,6 +896,7 @@ bool ibParameterDescriptionMemory::ReadNode(const ibDataNode& node,
 		parameter.m_name = child.GetValue<ibString>(kParamName);
 		if (parameter.m_name.IsEmpty())
 			continue;   // a nameless parameter answers nothing
+		parameter.m_title        = child.GetValue<ibString>(kParamTitle);
 		parameter.m_expression   = child.GetValue<ibString>(kParamExpression);
 		parameter.m_userSettable = child.GetValue<std::int32_t>(kParamUser) != 0;
 		parameter.m_fromQuery    = child.GetValue<std::int32_t>(kParamFromQuery) != 0;
@@ -927,6 +929,8 @@ bool ibParameterDescriptionMemory::WriteNode(ibDataNode& node,
 		sub.Child(kParamValue) = parameter.m_value;
 		if (!full)
 			continue;   // a VARIANT keeps only what it owns — see the header
+		if (!parameter.m_title.IsEmpty())
+			sub.SetValue<ibString>(kParamTitle, parameter.m_title);
 		sub.SetValue<std::int32_t>(kParamUser, parameter.m_userSettable ? 1 : 0);
 		sub.SetValue<std::int32_t>(kParamFromQuery, parameter.m_fromQuery ? 1 : 0);
 		ibDataValue declared;
@@ -934,6 +938,11 @@ bool ibParameterDescriptionMemory::WriteNode(ibDataNode& node,
 		sub.SetProperty(kParamType, declared);
 	}
 	return true;
+}
+
+ibString ibParameterDescription::GetTitle() const
+{
+	return m_title.IsEmpty() ? ibTitleFromName(m_name) : m_title;
 }
 
 // ⭐ A NAME READ OUT LOUD — see the header. The rule is the one a person applies without thinking:
@@ -990,7 +999,7 @@ ibString ibTitleForPath(const std::vector<ibSelectDescription>& selects, const i
 	const ibString leaf = ibNameFromPath(path);
 	if (const ibSelectDescription* select = ibSelectOfPath(selects, path))
 		if (const ibFieldDescription* field = select->Find(leaf))
-			return field->TitleInForce(caption);
+			return field->GetTitle(caption);
 	return !caption.IsEmpty() ? caption : ibTitleFromName(leaf);
 }
 
@@ -1063,6 +1072,8 @@ const std::vector<ibOutputParameter>& ibOutputParameters(ibOutputParameterScope 
 		ibOutputParameter::ShowTitle,
 		ibOutputParameter::ShowFilter,
 		ibOutputParameter::ShowParameters,
+		ibOutputParameter::ShowGrandTotal,
+		ibOutputParameter::ShowRowTotals,
 	};
 	static const std::vector<ibOutputParameter> s_node = {
 		ibOutputParameter::Theme,
@@ -1078,6 +1089,8 @@ ibString ibOutputParameterCaption(ibOutputParameter parameter)
 		case ibOutputParameter::ShowTitle:      return _("Show title");
 		case ibOutputParameter::ShowFilter:     return _("Show filter");
 		case ibOutputParameter::ShowParameters: return _("Show parameters");
+		case ibOutputParameter::ShowGrandTotal: return _("Show grand total");
+		case ibOutputParameter::ShowRowTotals:  return _("Show row totals");
 	}
 	return ibEmptyString;
 }

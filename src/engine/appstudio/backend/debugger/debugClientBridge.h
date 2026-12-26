@@ -3,7 +3,7 @@
 
 #include <wx/wx.h>
 
-#include "core/memory/memoryBuffer.h"   // OnScreenshot / OnComposed — the bytes the engine sent
+#include "core/memory/memoryBuffer.h"   // OnComposed — the bytes the engine sent
 
 #include "core/debugger/debugDefs.h"
 
@@ -75,10 +75,6 @@ public:
 	// A line printed by evaluated code. Not shown to the person: the studio drops these, and
 	// whoever asked for the evaluation reads them.
 	virtual void OnEvalMessage(const wxString& message, MessageType type) {}
-
-	// A picture of the running application's window, sent because its user allowed it. Empty bytes
-	// mean they declined — the one outcome a listener must not mistake for a broken transfer.
-	virtual void OnScreenshot(const ibMemoryBuffer& png, const wxString& focus) {}
 
 	// The state of a filling run over there: one shape for start, status and cancel alike, since all
 	// three ask about the same run. `which` is the CommandId being answered, so a waiter can tell an

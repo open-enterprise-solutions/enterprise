@@ -340,7 +340,8 @@ const Spacing = Object.freeze({ Auto: 0, None: 1, Half: 2, Single: 3, Double: 4 
 /**
  * ⭐ THE PLACES OF WHAT A HOLDER HOLDS, BY THE FORM'S AXES — once they are drawn, as the thin client's (ibVisualHostClient::
  * PlaceChildren): whether each takes the width and the height there is, and the gap round it, half of the holder's along
- * it — a grid's, the least of its two, the rest its cells' gaps (layout.js). Said, not set: what lays it out reads it
+ * it — a grid's, the least of its two, the rest its cells' gaps (layout.js); a plain layout's none, its gaps standing
+ * between what it holds alone (isLayoutPlain). Said, not set: what lays it out reads it
  * (styles/form.css) — a share of the room along a row or a column, the whole of it across, a grid's whole cell. A holder
  * that lays out nothing (a notebook, a table) places none.
  * @param {HTMLElement} parent where its controls stand, in the order reconcileChildren laid them in
@@ -350,28 +351,50 @@ export function placeChildren(parent, holder) {
 	const along = orientOf(holder);
 	if (along === null)
 		return;
+	const gap = isLayoutPlain(holder) ? 0 : gapRound(holder);
+	const children = holder.NodeChildren ?? [];
+	const controls = controlsIn(parent);
+	// the axes each takes, as the server decided them (ibValueFrame::GetStretch) — not worked out here
+	const stretchOf = (/** @type {number} */ index) => controls[index]?.state(children[index]).Stretch ?? 0;
+	// A ROW OF SINGLE LINES IS LINED UP BY ITS MIDDLE: a flag and a text are lower than a field. Beside what is taller than
+	// a line — a layout, what takes the height — each stands at the top.
+	const lined = along === horizontal &&
+		!children.some((child, index) => child.NodeType === 'Layout' || (stretchOf(index) & vertical) !== 0);
+
+	controls.forEach((control, index) => {
+		// A row or a column gives a share of its room along it and the whole of it across, a grid the whole cell.
+		const stretch = stretchOf(index);
+		const expand = along !== 0 ? (stretch & ~along & both) !== 0 : stretch !== 0;
+		control.style.setProperty('--oes-place-grow', along !== 0 && (stretch & along) !== 0 ? '1' : '0');
+		control.style.setProperty('--oes-place-align', expand ? 'stretch' : lined ? 'center' : 'flex-start');
+		control.style.setProperty('--oes-place-justify', expand ? 'stretch' : 'start');
+		control.style.setProperty('--oes-place-margin', `${gap}px`);
+		control.style.setProperty('--oes-place-line', (stretch & vertical) !== 0 ? 'flex-start' : 'center');
+	});
+}
+
+/**
+ * Whether a layout draws nothing round what it holds — no accent, no title, no ground of its own: the gap at its edge is
+ * then its holder's, as round a control, and its own stand between what it holds alone — as the thin client's
+ * (ibIsLayoutPlain).
+ * @param {ProtocolNode} node
+ */
+export function isLayoutPlain(node) {
+	return node.NodeType === 'Layout' && (node.Accent ?? LayoutAccent.None) === LayoutAccent.None &&
+		(node.State?.Title ?? '') === '' && (node.BackgroundColour ?? '') === '';
+}
+
+/**
+ * Half of the gap round each of what a holder holds, in pixels: the holder's along it — a grid's and a wrapping row's, the
+ * least of its two, the rest between its cells and its lines (layout.js) — as the thin client's (ibLayoutGap).
+ * @param {ProtocolNode} holder
+ */
+function gapRound(holder) {
+	const along = orientOf(holder);
 	const x = layoutGap(holder, 'HorizontalSpacing');
 	const y = layoutGap(holder, 'VerticalSpacing');
-	const gap = along === horizontal ? x : along === vertical ? y : Math.min(x, y);
-
-	const children = holder.NodeChildren ?? [];
-	controlsIn(parent).forEach((control, index) => {
-		// A row or a column gives a share of its room along it and the whole of it across, a grid the whole cell. A layout
-		// drawing nothing round what it holds keeps no gap — what is in it keeps its own; one with an accent or a title
-		// stands as a control does.
-		const node = children[index];
-		// the axes it takes, as the server decided them (ibValueFrame::GetStretch) — not worked out here
-		const stretch = control.state(node).Stretch ?? 0;
-		const expand = along !== 0 ? (stretch & ~along & both) !== 0 : stretch !== 0;
-		const layout = node.NodeType === 'Layout';
-		const framed = layout &&
-			((node.Accent ?? LayoutAccent.None) !== LayoutAccent.None || (control.state(node).Title ?? '') !== '');
-		const border = layout && !framed ? 0 : gap;
-		control.style.setProperty('--oes-place-grow', along !== 0 && (stretch & along) !== 0 ? '1' : '0');
-		control.style.setProperty('--oes-place-align', expand ? 'stretch' : 'flex-start');
-		control.style.setProperty('--oes-place-justify', expand ? 'stretch' : 'start');
-		control.style.setProperty('--oes-place-margin', `${border}px`);
-	});
+	const wrapped = holder.NodeType === 'Layout' && holder.Grouping === LayoutGrouping.HorizontalWrap;
+	return wrapped || along === 0 ? Math.min(x, y) : along === horizontal ? x : y;
 }
 
 /**

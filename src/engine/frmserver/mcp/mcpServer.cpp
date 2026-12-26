@@ -2165,44 +2165,6 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 			if (ok && name == ibT("chat_say"))
 				m_introduced = true;
 
-			// ⭐⭐ AN IMAGE TRAVELS AS AN IMAGE. A tool that answers with a picture (screen_capture)
-			// puts the bytes in `image` with `imageType` beside them, and they leave here as a
-			// content block of their own — the protocol has a kind for exactly this. Left in the
-			// text they would arrive as a wall of base64: technically the same bytes, and
-			// unreadable, which for a picture means useless.
-			std::shared_ptr<ibDataNode> picture;
-			ibString                    caption;
-			if (ok) {
-				auto image = payload.FindField(ibT("image"));
-				auto type  = payload.FindField(ibT("imageType"));
-
-				if (image && image->Kind() == ibDataKind::String && !image->AsString().IsEmpty()) {
-
-					picture = std::make_shared<ibDataNode>();
-					picture->SetValue(ibT("type"), ibString(ibT("image")));
-					picture->SetValue(ibT("data"), image->AsString());
-					picture->SetValue(ibT("mimeType"),
-						type && type->Kind() == ibDataKind::String && !type->AsString().IsEmpty()
-							? type->AsString() : ibString(ibT("image/png")));
-
-					// 🛑 AND THE TEXT BLOCK STOPS CARRYING THE SAME BYTES. Rendered whole, the answer
-					// would repeat the picture as a wall of base64 beside it — the identical data in
-					// the form that costs the most and reads the least. What stays is what the image
-					// cannot say for itself: what was in focus, and how big it is.
-					ibString said = ibMcpText("A picture is attached.");
-
-					if (auto focus = payload.FindField(ibT("focus")))
-						if (focus->Kind() == ibDataKind::String && !focus->AsString().IsEmpty())
-							said << ibT("\n") << ibMcpText("In focus: ") << focus->AsString();
-
-					if (auto note = payload.FindField(ibT("note")))
-						if (note->Kind() == ibDataKind::String && !note->AsString().IsEmpty())
-							said << ibT("\n") << note->AsString();
-
-					caption = said;
-				}
-			}
-
 			// ⭐⭐ A FILE TRAVELS AS A FILE (compose_run's `file`): a report for the PERSON, not text for the model. Where the
 			// transport has an address of its own (the base's assistant address — claude.ai) the bytes are kept for a day and
 			// the answer carries a link to them (ibSaveDownload): the model reads a line, the person's browser takes the
@@ -2410,8 +2372,8 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 			// THE TEXT, WRITTEN NOW THAT EVERYTHING IT CARRIES IS KNOWN. A JSON answer takes the notes as fields of its
 			// own - a field the tool answered stays the tool's - and is rendered against the application this server
 			// serves, so a type reads as "CatalogRef.Goods" rather than as a number that means nothing on the other
-			// side of the socket. A refusal, or a picture's caption, is text already: the notes follow it as paragraphs.
-			if (ok && picture == nullptr) {
+			// side of the socket. A refusal is text already: the notes follow it as paragraphs.
+			if (ok) {
 				for (const auto& [field, value] : notes.Fields())
 					if (!payload.Has(field))
 						payload.AddField(field, value);
@@ -2419,7 +2381,7 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 				content->SetValue(ibT("text"), ibRpcRenderNode(payload, ibMetaTypeResolver(GetMetaData())));
 			}
 			else {
-				ibString text = picture != nullptr ? caption : refusal;
+				ibString text = refusal;
 				for (const auto& [field, value] : notes.Fields())
 					text << ibT("\n\n") << value.AsString();
 
@@ -2427,10 +2389,8 @@ ibString ibMcpServer::Answer(const ibString& request, const ibMcpWireHeaders& he
 			}
 
 			// ⚠ AND THE BLOCKS ARE MADE AFTER IT: a block takes a COPY of its node (ibDataValue::Child), so a text set
-			// after the block was made never left - the picture's caption did not, and its bytes went out twice.
+			// after the block was made never leaves.
 			std::vector<ibDataValue> blocks = { ibDataValue::Child(content) };
-			if (picture != nullptr)
-				blocks.push_back(ibDataValue::Child(picture));
 			if (handed != nullptr)
 				blocks.push_back(ibDataValue::Child(handed));
 

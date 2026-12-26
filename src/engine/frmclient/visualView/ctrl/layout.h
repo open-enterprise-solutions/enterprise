@@ -4,12 +4,22 @@
 #include "frmclient/visualView/ctrl/control.h"
 
 class ibStaticBox;
+class ibWrapSizer;
 class wxGridSizer;
 
 // Half of the gap a holder keeps between what it holds along one axis, in pixels — kept by each control on each side: a
 // layout's `spacing` (HorizontalSpacing, VerticalSpacing — ibProtocol::ibForm::ibProperty::ibSpacing) as it says; Auto,
 // and a holder that says none (a page, the form), the form's ordinary gap (Single).
 int ibLayoutGap(const ibProtocolNode& node, const char* spacing);
+// …and the one round each of what it holds: its gap along it — a grid's and a wrapping row's, the least of its two, the rest
+// between its cells and its lines (ibValueLayout::Update).
+int ibLayoutGap(const ibProtocolNode& holder);
+// Whether a layout draws nothing round what it holds — no accent, no title, no ground of its own. The gap at its edge is
+// then its holder's, as round a control, and its own stand between what it holds alone: two such groups side by side are
+// as far apart as their row says, none and half included.
+bool ibIsLayoutPlain(const ibProtocolNode& node);
+// …and whether it is a row that wraps: its lines are its sizer's to break, and the gaps between them (ibWrapSizer).
+bool ibIsLayoutWrapped(const ibProtocolNode& node);
 
 // How a holder lays out what it holds, by its node: a layout by its Grouping — a column (wxVERTICAL), a row or a row that
 // wraps (wxHORIZONTAL), a grid's cells (0: no direction), one this client does not know a column (ibValueLayout::Create);
@@ -49,8 +59,9 @@ private:
 	ibStaticBox* m_box = nullptr;
 	// The sizer: a column, a row or a row that wraps; a grid — none…
 	wxBoxSizer* m_sizer = nullptr;
-	// …the grid's, when the grouping is a grid.
+	// …the grid's, when the grouping is a grid; the row's again, when it wraps — each keeps its gaps itself.
 	wxGridSizer* m_cells = nullptr;
+	ibWrapSizer* m_lines = nullptr;
 	ibProtocol::ibForm::ibProperty::ibThroughAlign m_throughAlign = ibProtocol::ibForm::ibProperty::ibThroughAlign::Auto;
 };
 

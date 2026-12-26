@@ -71,6 +71,7 @@ class ibTextCtrlCommandProcessor;
 // ibTextCtrl
 // ----------------------------------------------------------------------------
 
+#include <wx/artprov.h>       // wxArtID - a button's picture by its name (GetButtonBitmap)
 #include <wx/bmpbndl.h>       // wxBitmapBundle - a button's picture (GetButtonBitmap)
 #include <wx/textctrl.h>      // wxTextCtrlIface, wxTE_* styles
 #include "deskgui/univ/ctrl/control.h"
@@ -344,10 +345,10 @@ public:
     void SetCustomPaintWidth(int width);
     int GetCustomPaintWidth() const { return m_widthCustomPaint; }
 
-    // A field's button's picture (g_picSelectButtonCLSID…) drawn to fill the button as large as it now is - a square
+    // A field's button's picture (wxART_SELECT_BUTTON…) drawn to fill the button as large as it now is - a square
     // as wide as its narrower side, less a margin: it grows with the field, as a character of its font would not. The
     // field's own and the inspector's lone "..." alike (ibPropertyGrid::GenerateEditorButton).
-    static wxBitmapBundle GetButtonBitmap(const ibPictureId& picture, const wxWindow* button);
+    static wxBitmapBundle GetButtonBitmap(const wxArtID& id, const wxWindow* button);
 
     // the text area of a field whose width is set, in DIP (GetMinSize)
     static constexpr int kMinimumTextWidth = 56;

@@ -7,7 +7,50 @@
 
 #include "backend/metaData.h"
 #include "backend/objCtor.h"
-#include "backend/choiceHolder.h"   // ibFieldReferenceTypes — what the field refers to
+#include "backend/choiceHolder.h"   // ibFieldReferenceTypes — what the field refers to; ibChoiceHolderFields — what stands beside it
+
+#include <algorithm>   // std::any_of — a neighbour of one of the owner's types
+
+namespace {
+
+// ⭐ THE OWNER'S ROW, WRITTEN FOR A FIELD OF A SUBORDINATE CATALOG as its type is set (choiceLinkDescription.h): the
+// parameter is the catalog's Owner, the source the field beside this one that holds such an owner. The author sees it in
+// the table, edits it, takes it out.
+//
+// Only where it is KNOWN: one field beside it of an owner's type. With two of them, or none yet, whose contracts these
+// are is the author's to say - and a row the author has for the owner already is theirs.
+bool GetOwnerRow(const ibValueMetaObjectAttribute* attribute, ibChoiceParameterLinkDescription& row)
+{
+	if (attribute->GetClsidCount() != 1)
+		return false;
+	const ibCtorMetaValueType* const chosen = attribute->GetMetaData()->GetTypeCtor(attribute->GetFirstClsid());
+	const ibValueMetaObjectRecordDataHierarchyMutableRef* catalog = nullptr;
+	if (chosen == nullptr || chosen->GetMetaTypeCtor() != ibCtorObjectMetaType::ibCtorObjectMetaType_Reference
+		|| !chosen->GetMetaObject()->ConvertToValue(catalog))
+		return false;
+	const ibValueMetaObjectAttributePredefined* const owner = catalog->GetDataOwner();
+	if (owner == nullptr || owner->GetClsidCount() == 0)
+		return false;
+
+	row.m_parameter = owner->GetAppMetaId();
+	for (const ibChoiceParameterLinkDescription& held : attribute->GetChoiceParameterLinks().m_rows) {
+		if (held.m_parameter == row.m_parameter)
+			return false;
+	}
+
+	const std::vector<ibClassId>& owners = owner->GetTypeDesc().GetClsidList();
+	unsigned int found = 0;
+	for (const ibChoiceHolderField& field : ibChoiceHolderFields(attribute)) {
+		if (std::any_of(owners.begin(), owners.end(),
+			[&field](const ibClassId& clsid) { return field.m_column->GetTypeDesc().ContainType(clsid); })) {
+			row.m_source = field.m_path;
+			++found;
+		}
+	}
+	return found == 1;
+}
+
+} // namespace
 
 void ibValueMetaObjectAttribute::OnPropertyCreated(ibProperty* property)
 {
@@ -69,6 +112,12 @@ void ibValueMetaObjectAttribute::OnPropertyChanged(ibProperty* property, const i
 	ibASSERT(metaObject);
 
 	if (metaObject->OnReloadMetaObject()) {
+		ibChoiceParameterLinkDescription ownerRow;
+		if (property == m_propertyType && GetOwnerRow(this, ownerRow)) {
+			ibChoiceParameterLinksDescription links = GetChoiceParameterLinks();
+			links.SetRow(ownerRow);
+			m_propertyChoiceParameterLinks->SetValue(links);
+		}
 		ibValueMetaObject::OnPropertyChanged(property, oldValue, newValue);
 	}
 }

@@ -716,11 +716,8 @@ bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target,
 	// ⭐ …AND WHAT THE OTHER SETTINGS LET IT SAY (ibOutputParameter) — the report's own storey, the setting in
 	// force. `Auto` is what a heading does by itself: a title and the conditions print, the parameters do not.
 	const ibOutputParametersDescription& other = composer.GetCurrentOutputParametersDesc();
-	const auto shows = [metaData, &other](ibOutputParameter parameter, bool byItself) {
-		if (!other.Says(parameter))
-			return byItself;
-		const ibShowMode mode = static_cast<ibShowMode>(ibStoredValue(other.ValueInForce(parameter), metaData).GetInteger());
-		return mode == ibShowMode::Auto ? byItself : mode == ibShowMode::Show;
+	const auto shows = [metaData, &other](ibOutputParameter parameter, bool autoShown) {
+		return ibDataComposer::IsShown(ibStoredValue(other.ValueInForce(parameter), metaData), autoShown);
 	};
 	if (shows(ibOutputParameter::ShowTitle, true)) {
 		// A title a person wrote, read in the reader's language — else what the report is called.
@@ -735,7 +732,8 @@ bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target,
 				continue;
 			const auto value = settled.find(parameter.m_name);
 			if (value != settled.end())
-				driver.AddHeaderLine(ibTitleFromName(parameter.m_name) + ibT(": ") + value->second.GetString());
+				driver.AddHeaderLine(ibBackendLocalization::GetTranslateGetRawLocText(parameter.GetTitle())
+					+ ibT(": ") + value->second.GetString());
 		}
 	}
 	// 🛑 IT PRINTED THE SCOPE AND NOT THE FILTER. This walked the flat list — the engine's own

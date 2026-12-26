@@ -575,6 +575,57 @@ TEST_F(AcceptanceCatalogs, TotalsByAReferencesHierarchyUnloadAsTheCatalogsTree)
 	EXPECT_EQ(codeOf(field(food, wxT("Parent"))), ibString(wxT("GOODS")));
 }
 
+// ⭐ A FOLDER A FILTER LEFT OUT IS STILL CALLED WHAT IT IS. A filter by a field of the items leaves out every folder, each is
+// in the tree by the items under it, and it came with no field at all: the choice of an item for a sale showed folders with
+// not a word in them (Max, 2026-12-26). Its fields are its own row's — and only those: the code of the folder it lies in,
+// walked to or read from the same table joined a second time, is no field of that row, though both spell it `Code`.
+TEST_F(AcceptanceCatalogs, AFolderAFilterLeftOutKeepsItsOwnFields)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const ibString& text : {
+			ibString(wxT("SELECT T.Ref AS Ref, T.Code AS Code, T.Parent.Code AS Folder FROM Catalog.Goods AS T WHERE NOT T.IsFolder")),
+			ibString(wxT("SELECT T.Ref AS Ref, T.Code AS Code, O.Code AS Folder FROM Catalog.Goods AS T "
+			             "LEFT JOIN Catalog.Goods AS O ON O.Ref = T.Parent WHERE NOT T.IsFolder")) }) {
+		ibDataDBComposer composer;
+		composer.SetMetaData(cfg.get());
+		composer.FromText(text, { wxT("Ref") });   // the key named, as a list names it
+		composer.SetReadsEveryField(true);
+		composer.TotalBy(wxT("Ref"), ibQueryDimUnfold::Hierarchy);
+		std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+		bool hasTotals = false;
+		ibDataQueryResult result = composer.Execute(schema, hasTotals);
+		const std::shared_ptr<ibSelectorTree> folded = result.Select(ibSelectKind_ByGroups).FoldedTree();
+		ASSERT_NE(folded, nullptr) << text;
+
+		const auto cell = [&folded](const ibSelectorTree::Node& node, const ibString& name) {
+			for (const ibQueryRamColumn& column : folded->Columns())
+				if (column.m_name == name)
+					if (const ibValue* const value = node.m_values.find_value(column.m_id))
+						return *value;
+			return ibValue();
+		};
+		std::map<ibString, const ibSelectorTree::Node*> drawn;
+		const std::function<void(const ibSelectorTree::Node&)> walk = [&](const ibSelectorTree::Node& node) {
+			for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children) {
+				const ibValue ref = cell(*child, wxT("Ref"));
+				for (const auto& known : goodsRef)
+					if (known.second.CompareValueEQ(ref))
+						drawn[known.first] = child.get();
+				walk(*child);
+			}
+		};
+		walk(folded->Root());
+
+		for (const auto& node : fixture["goods"]["nodes"]) {
+			const ibString code = AsWx(node["code"]);
+			ASSERT_TRUE(drawn.count(code)) << text << ": " << code;
+			EXPECT_EQ(cell(*drawn[code], wxT("Code")).GetString(), code) << text;
+			EXPECT_EQ(cell(*drawn[code], wxT("Folder")).GetString(), node["folder"].get<bool>() ? ibString() : AsWx(node["parent"])) << text << ": " << code;
+		}
+	}
+}
+
 // A CATALOG BY ITS OWN REFERENCE, HIERARCHYONLY, IS ITS FOLDERS ALONE. A heading on the reference IS the row it names, so
 // no record stands under it; an element's one place is its record, so it is drawn nowhere — inside a folder, or at the top,
 // where it came out as a record under an empty heading. The list reads this fold too (RunComposerPage), and showed every

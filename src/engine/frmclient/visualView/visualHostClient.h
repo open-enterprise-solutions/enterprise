@@ -123,10 +123,12 @@ private:
 	// server decided it), and the gap round it, half of the holder's along the holder (ibLayoutGap)
 	// (Max, 2026-12-03: "a proportion is a thing nobody understands"). Laid where what is in the holder is drawn: Build,
 	// Generate, UpdateChildren, and back up a patch (UpdateNode) — a control's change reaches the holders above it on the
-	// way back. The holder's window laid out again when a place in it changed; the form's is, with the labels.
-	void PlaceChildren(const ibProtocolNode& holder);
+	// way back. True: a place in it changed.
+	bool PlaceChildren(const ibProtocolNode& holder);
+	// …and the window what is in it stands in laid out again; the form's is, with the labels.
+	void LayoutChildren(const ibProtocolNode& holder);
 	
-	// The label columns lined up (the desktop's CalculateLabelSize).
+	// The label columns lined up (the desktop's CalculateLabelSize), the form laid out with them.
 	void AlignLabels();
 
 	void Clear();

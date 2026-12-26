@@ -48,6 +48,7 @@ enum class ibAccessStage { Table, Value };
 
 #include "backend/lock/lockTypes.h"                         // ibLockMode — how a read or a write holds what it touches (WithLock)
 
+#include <algorithm>   // std::any_of — HasDotWalk
 #include <vector>
 #include <utility>
 #include <memory>
@@ -1241,6 +1242,9 @@ public:
 	// looked only at the list above published none of them, and the outer query naming one was told
 	// there is no such attribute. A nested table's columns are its whole output, both kinds.
 	const std::vector<ibDotWalkColumn>& GetDotWalks() const { return m_spec.m_dotWalks; }
+	bool HasDotWalk(const ibString& alias) const {
+		return std::any_of(m_spec.m_dotWalks.begin(), m_spec.m_dotWalks.end(), [&alias](const ibDotWalkColumn& walk) { return walk.m_alias == alias; });
+	}
 	// …AND THE COMPUTED ONES (arithmetic, CASE), for the same reason: a nested table publishes every
 	// kind of projection its inner query names, not just the ones that happen to be plain columns.
 	const std::vector<ibQueryColumnSelect>& GetSelectExprs() const { return m_spec.m_selectExprs; }

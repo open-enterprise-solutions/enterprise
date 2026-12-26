@@ -521,21 +521,18 @@ void ibDebuggerClient::RunSandbox(const ibString& code)
 }
 
 // ⭐⭐ AND THIS ONE IS NOT GUARDED BY IsEnterLoop, which every command above it is. Those speak to a
-// PARKED runtime — there is no stack to read and no session to evaluate in while it runs. A window,
-// though, can draw itself at any moment, and that is exactly when it is worth asking: the person is
-// looking at the wrong list NOW, not at a breakpoint (Max, 2026-09-04: *"it can also send it while
-// debugging is active — what is the problem with photographing a screen"*).
-void ibDebuggerClient::RequestScreenshot(const ibString& reason, const ibString& area, const ibString& format)
+// PARKED runtime — there is no stack to read and no session to evaluate in while it runs. What the person
+// sees, though, was sent to them already, and it is worth asking while they are looking at the wrong list,
+// not at a breakpoint.
+void ibDebuggerClient::RequestCaptureFrame(const ibString& reason)
 {
 	ibWriterMemory commandChannel;
-	commandChannel.w_u16(CommandId_Screenshot);
+	commandChannel.w_u16(CommandId_CaptureFrame);
 	commandChannel.w_stringZ(reason);
-	commandChannel.w_stringZ(area);
-	commandChannel.w_stringZ(format);
 	SendCommand(commandChannel.pointer(), commandChannel.size());
 }
 
-// ⭐⭐ PUTTING DATA IN, AND NOT GUARDED BY IsEnterLoop EITHER — for the same reason the screenshot is
+// ⭐⭐ PUTTING DATA IN, AND NOT GUARDED BY IsEnterLoop EITHER — for the same reason the frame is
 // not. A sandbox needs the stop because it borrows the parked session's frame and connection; a fill
 // asks for a background job in a session of its own, which a running application can start whenever.
 //
@@ -1047,26 +1044,6 @@ void ibDebuggerClient::ibDebuggerClientConnection::RecvCommand(void* pointer, un
 			);
 		}
 	}
-	else if (commandFromServer == CommandId_Screenshot) {
-
-		// LENGTH FIRST, THEN THE BYTES — and a length of zero is the person having said no. That is
-		// an answer, not a truncated packet, so it travels the same road and is read as one.
-		ibString focus;
-		commandReader.r_stringZ(focus);
-
-		const unsigned int length = commandReader.r_u32();
-
-		ibMemoryBuffer png;
-		if (length > 0) {
-			png.SetBufSize(length);
-			commandReader.r(png.GetWriteBuf(length), length);
-			png.SetDataLen(length);
-		}
-
-		ms_debugClient->CallAfter(
-			&ibDebuggerClient::ibDebuggerClientAdapter::OnScreenshot, png, focus
-		);
-	}
 	else if (commandFromServer == CommandId_EvalMessage) {
 
 		ibString message;
@@ -1107,16 +1084,17 @@ void ibDebuggerClient::ibDebuggerClientConnection::RecvCommand(void* pointer, un
 			(unsigned int)commandFromServer, state
 		);
 	}
-	else if (commandFromServer == CommandId_Compose) {
+	// The two answered with a node — see WriteNodeAnswer at the far end.
+	else if (commandFromServer == CommandId_Compose || commandFromServer == CommandId_CaptureFrame) {
 
 		const bool answered = commandReader.r_u8() != 0;
 
 		ibString refusal;
 		commandReader.r_stringZ(refusal);
 
-		// LENGTH FIRST, THEN THE BYTES — the same shape the screenshot uses, and for the same reason:
-		// what comes back is a blob whose size only the sender knows. (Named apart from the enclosing
-		// `length` parameter: a shadow here would be read as the packet's length by anybody skimming.)
+		// LENGTH FIRST, THEN THE BYTES: what comes back is a blob whose size only the sender knows.
+		// (Named apart from the enclosing `length` parameter: a shadow here would be read as the
+		// packet's length by anybody skimming.)
 		const unsigned int payloadLength = commandReader.r_u32();
 
 		ibMemoryBuffer answer;
@@ -1127,7 +1105,10 @@ void ibDebuggerClient::ibDebuggerClientConnection::RecvCommand(void* pointer, un
 		}
 
 		ms_debugClient->CallAfter(
-			&ibDebuggerClient::ibDebuggerClientAdapter::OnComposed, answered, refusal, answer
+			commandFromServer == CommandId_Compose
+				? &ibDebuggerClient::ibDebuggerClientAdapter::OnComposed
+				: &ibDebuggerClient::ibDebuggerClientAdapter::OnFrameCaptured,
+			answered, refusal, answer
 		);
 	}
 	else if (commandFromServer == CommandId_ProfileStop) {

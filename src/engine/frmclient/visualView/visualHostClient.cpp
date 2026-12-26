@@ -223,7 +223,7 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 	m_formKey = view.GetString(ibProtocol::ibForm::Key);
 	m_valueForm->SetControlId(view.GetInt(ibProtocol::ibForm::ControlId));
 
-	// Held still while it is laid out again — and repainted whole when let go; so only when it is laid out again.
+	// Held still while it is built, or its titles are lined up anew — and repainted whole when let go; so only then.
 	wxWindowUpdateLocker freeze;
 
 	// ⭐ WHAT THE PATCH CHANGED IS DRAWN, NOTHING ELSE — a control whose node in it has entries of its own; the rest is
@@ -231,15 +231,25 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 	// patch changes its shape, when it was not built yet, and when there is no patch: a frame sent whole.
 	if (patch.IsNode() && !m_shape.empty() && !IsShapeChanged(view, patch)) {
 		const bool layoutChanged = IsLayoutChanged(patch);
-		if (layoutChanged)
-			freeze.Lock(this);
 		UpdateNode(view, patch);
-		ibJournalInfo(wxT("view"), wxT("form %s drawn by its patch%s"), m_formKey,
-			layoutChanged ? wxT(", laid out") : wxT(""));
+		// ⭐ LAID OUT AS IT STANDS FIRST, AND ONCE — a window whose place came out the same is neither moved nor painted. The
+		// titles are lined up anew only when that left them out of line: lined up at every caption changed, each field was
+		// given its own title's width and its column's back, moved there and back and laid out once for each column, and the
+		// form repainted whole — half a second of a form of 50 controls for a hint beside a table, at every row chosen in it
+		// (2026-12-26, Max: "it hangs and comes to").
+		bool aligned = false;
 		if (layoutChanged) {
-			AlignLabels();
 			UpdateVirtualSize();
+			ibLabelGrid grid;
+			m_valueForm->CollectLabelGrid(grid, 0, m_content->GetOrientation());
+			aligned = grid.Align(GetBackgroundWindow());
 		}
+		if (aligned) {
+			freeze.Lock(this);
+			AlignLabels();
+		}
+		ibJournalInfo(wxT("view"), wxT("form %s drawn by its patch%s"), m_formKey, aligned ? wxT(", laid out, its titles lined up")
+			: layoutChanged ? wxT(", laid out") : wxT(""));
 		return;
 	}
 
@@ -296,7 +306,6 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 		found->second->RestoreEdit(edit);
 
 	AlignLabels();
-	UpdateVirtualSize();
 }
 
 void ibVisualHostClient::Send(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args)
@@ -525,8 +534,8 @@ void ibVisualHostClient::UpdateNode(const ibProtocolNode& node, const ibProtocol
 
 	// …and back up it, the places of what is in it, where what changed takes room: shown or hidden, made to stretch, a
 	// gap — a layout above stretches by what is in it.
-	if (IsLayoutChanged(patch))
-		PlaceChildren(node);
+	if (IsLayoutChanged(patch) && PlaceChildren(node))
+		LayoutChildren(node);
 }
 
 // ⭐ WHAT IS IN A CONTROL IS LAID IN WHERE IT CHANGED — the rest keep their windows. A form built anew for each control
@@ -678,7 +687,8 @@ bool ibVisualHostClient::UpdateChildren(const ibProtocolNode& node, const ibProt
 	}
 
 	// The places of what is in it — of each laid in, and of each that changed.
-	PlaceChildren(node);
+	if (PlaceChildren(node))
+		LayoutChildren(node);
 
 	// ⭐ A PAGE'S SIZER IS NOT LAID OUT WITH THE FORM'S — a window laid in here, or made anew in its place, is laid out by
 	// the window the sizer is in. Laid out for the first alone, a table made anew on a page for a column dropped on it stood
@@ -719,36 +729,57 @@ ibValueFrame* ibVisualHostClient::GetObjectBase(const wxObject* ibobject) const
 	return nullptr;
 }
 
-void ibVisualHostClient::PlaceChildren(const ibProtocolNode& holder)
+bool ibVisualHostClient::PlaceChildren(const ibProtocolNode& holder)
 {
-	// The gap round each is half of the holder's along it — a grid's, the least of its two, the rest its cells' gaps
-	// (ibValueLayout::Update).
 	const int along = ibOrientOf(holder);
-	const int x = ibLayoutGap(holder, ibProtocol::ibForm::ibProperty::HorizontalSpacing);
-	const int y = ibLayoutGap(holder, ibProtocol::ibForm::ibProperty::VerticalSpacing);
-	const int gap = along == wxHORIZONTAL ? x : along == wxVERTICAL ? y : std::min(x, y);
+	const int gap = ibLayoutGap(holder);
+	const int before = along == wxHORIZONTAL ? wxLEFT : wxTOP, after = along == wxHORIZONTAL ? wxRIGHT : wxBOTTOM;
+	const std::vector<ibProtocolNode> children = holder.Children();
+	const auto itemOf = [this](const ibProtocolNode& child) -> wxSizerItem* {
+		const auto found = m_controls.find(child.GetId());
+		return found != m_controls.end() ? found->second->GetSizerItem() : nullptr;
+	};
+	const auto isLayout = [](const ibProtocolNode& child) { return child.GetType() == ibProtocol::ibForm::ibType::Layout; };
+	const auto stretchOf = [](const ibProtocolNode& child) {
+		return static_cast<int>(child.FindChild(ibProtocol::ibForm::ibState::State).GetInt(ibProtocol::ibForm::ibState::Stretch));
+	};
+	// A ROW OF SINGLE LINES IS LINED UP BY ITS MIDDLE: a flag and a text are lower than a field, and at the top they stood
+	// above its words. Beside what is taller than a line — a layout, what takes the height — each stands at the top.
+	const bool lined = along == wxHORIZONTAL && std::none_of(children.begin(), children.end(),
+		[&](const ibProtocolNode& child) { return isLayout(child) || (stretchOf(child) & wxVERTICAL) != 0; });
+
+	// A PLAIN HOLDER KEEPS ITS GAPS BETWEEN WHAT IT HOLDS (ibIsLayoutPlain), none at its edge: a row's and a column's first
+	// and last shown have none on their outer side; what a grid and a row that wraps hold has none at all, the sizer keeps
+	// them.
+	const bool plain = ibIsLayoutPlain(holder);
+	const bool kept = plain && (along == 0 || ibIsLayoutWrapped(holder));
+	const wxSizerItem* first = nullptr;
+	const wxSizerItem* last = nullptr;
+	if (plain && !kept) {
+		for (const ibProtocolNode& child : children) {
+			const wxSizerItem* const item = itemOf(child);
+			if (item == nullptr || !item->IsShown())
+				continue;
+			if (first == nullptr)
+				first = item;
+			last = item;
+		}
+	}
 
 	bool changed = false;
-	for (const ibProtocolNode& child : holder.Children()) {
-		const auto found = m_controls.find(child.GetId());
-		if (found == m_controls.end())
-			continue;
-		wxSizerItem* const item = found->second->GetSizerItem();
+	for (const ibProtocolNode& child : children) {
+		wxSizerItem* const item = itemOf(child);
 		if (item == nullptr)
 			continue;
 
-		// A box gives a share of its room along it and the whole of it across, a grid the whole cell. A layout drawing
-		// nothing round what it holds keeps no gap — what is in it keeps its own; one with an accent or a title stands as a
-		// control does.
-		const int stretch = static_cast<int>(child.FindChild(ibProtocol::ibForm::ibState::State).GetInt(ibProtocol::ibForm::ibState::Stretch));
+		// A box gives a share of its room along it and the whole of it across, a grid the whole cell. The gap is the holder's,
+		// round a layout as round a control.
+		const int stretch = stretchOf(child);
 		const int proportion = along != 0 && (stretch & along) != 0 ? 1 : 0;
 		const bool expand = along != 0 ? (stretch & ~along & wxBOTH) != 0 : stretch != 0;
-		const bool layout = child.GetType() == ibProtocol::ibForm::ibType::Layout;
-		const bool framed = layout &&
-			(child.GetInt(ibProtocol::ibForm::ibProperty::Accent) != static_cast<int>(ibProtocol::ibForm::ibProperty::ibLayoutAccent::None) ||
-				!child.FindChild(ibProtocol::ibForm::ibState::State).GetString(ibProtocol::ibForm::ibState::Title).IsEmpty());
-		const int border = layout && !framed ? 0 : gap;
-		const int flag = (expand ? wxEXPAND : 0) | (border != 0 ? wxALL : 0);
+		const int border = kept ? 0 : gap;
+		const int sides = first == nullptr ? wxALL : (item != first ? before : 0) | (item != last ? after : 0);
+		const int flag = (expand ? wxEXPAND : lined ? wxALIGN_CENTRE_VERTICAL : 0) | (border != 0 ? sides : 0);
 		if (item->GetProportion() != proportion || item->GetFlag() != flag || item->GetBorder() != border) {
 			item->SetProportion(proportion);
 			item->SetFlag(flag);
@@ -757,10 +788,17 @@ void ibVisualHostClient::PlaceChildren(const ibProtocolNode& holder)
 		}
 	}
 
+	return changed;
+}
+
+void ibVisualHostClient::LayoutChildren(const ibProtocolNode& holder)
+{
 	// ⭐ A PAGE'S SIZER IS NOT LAID OUT WITH THE FORM'S — a holder's is laid out here by the window it is in when a place
-	// in it changed, as UpdateChildren lays it out; the form's is, with the labels (UpdateVirtualSize).
+	// in it changed, as UpdateChildren lays it out; the form's is, with the labels (UpdateVirtualSize). Not as it is built
+	// (Generate): the whole is laid out once it is, and laid out at every holder too, that was a seventh of what the
+	// client drew a form it opened in (2026-12-26).
 	const auto found = m_controls.find(holder.GetId());
-	if (changed && found != m_controls.end()) {
+	if (found != m_controls.end()) {
 		wxSizer* const sizer = found->second->GetSizer();
 		if (wxWindow* const window = sizer != nullptr ? sizer->GetContainingWindow() : nullptr)
 			window->Layout();
@@ -772,9 +810,9 @@ void ibVisualHostClient::AlignLabels()
 	if (m_content == nullptr)
 		return;
 
-	// The form's titles in one grid, the form laid out as it says (m_content) — and laid out again before each column.
+	// The form's titles in one grid, the form laid out as it says (m_content).
 	ibLabelGrid grid;
-	grid.Add(*m_valueForm, m_content->GetOrientation(), 0);
+	m_valueForm->CollectLabelGrid(grid, 0, m_content->GetOrientation());
 	grid.Align(GetBackgroundWindow(), [this] { UpdateVirtualSize(); });
 }
 
@@ -797,5 +835,4 @@ void ibVisualHostClient::UpdateVirtualSize()
 		if (window != nullptr && window->GetSizer() != nullptr && window->GetSizer() == control->GetSizer())
 			window->Layout();
 	}
-	m_contentWindow->Refresh();
 }

@@ -29,11 +29,12 @@ private:
 
 	// THE BASE THIS CLIENT OPENED — the engine's appData's fields: what the program read from its command line
 	// (ibAppClient, frmclient/app.h) or had the person pick (appstudio/mainApp.cpp), and who the login let in
-	// (ibFrontendMainFrame::Show — a launch carries them).
+	// (ibFrontendMainFrame::Show — a launch carries them). And the assistant's server, whose port for this run is below.
 	friend class ibAppClient;
 	friend class ibAppStudio;
 	friend class ibAppWorkspace;
 	friend class ibFrontendMainFrame;
+	friend class ibMcpServer;
 
 	// APPLICATION SERVER ENTRY — oes://server[:port]/<base>, or oess:// over TLS; the authorities it trusts, a PEM file
 	// (empty — the platform's store)
@@ -56,6 +57,9 @@ private:
 
 	//LOCALE
 	ibString m_strLocale;
+
+	// THE ASSISTANT'S PORT FOR THIS RUN (--mcp-port); 0 — as its settings say (ibMcpServer::GetSettings)
+	unsigned short m_mcpPort = 0;
 };
 
 // THE APPLICATION INSTANCE as the copied windows reach the base's parts through it — the server's: asked of their

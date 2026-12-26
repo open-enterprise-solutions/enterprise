@@ -1340,7 +1340,7 @@ MCP_TOOL_REGISTER_STUDIO(ibMcpToolReportOrder);
 //---------------------------------------------------------------------------
 //
 // ⭐⭐ HOW THE REPORT BEHAVES AS A WHOLE — the settings window's Other settings page (ibOutputParameter): its
-// theme, its heading. Part of a VARIANT like the filter, and set on the report or a node the way the filter is (Max,
+// theme, its heading, its totals. Part of a VARIANT like the filter, and set on the report or a node the way the filter is (Max,
 // 2026-09-29: "the other settings are part of the variant, exactly as the filters, only set within a node"):
 // on the report, or on a node, where a grouping paints its own rows. Said through the page's own door
 // (ibParameterValuesDescription::Say), one argument per parameter of the platform's list, the way report_field
@@ -1401,6 +1401,21 @@ class ibMcpToolReportOtherSettings : public ibMcpTool {
 		return a;
 	}
 
+	static const ibArg& ArgShowGrandTotal() {
+		static const ibArg a(ibT("showGrandTotal"), ibArg::Kind::Text,
+			ibMcpText("Print the line that closes the report, everything summed: `show`, `hide`, or `auto` (it prints). "
+				"`hide` where a sum says nothing - a price list. The report's only. Omit to leave it."),
+			false, ShowWordsOrEmpty());
+		return a;
+	}
+	static const ibArg& ArgShowRowTotals() {
+		static const ibArg a(ibT("showRowTotals"), ibArg::Kind::Text,
+			ibMcpText("Print the last column of a cross table, each row summed: `show`, `hide`, or `auto` (it prints). "
+				"The report's only. Omit to leave it."),
+			false, ShowWordsOrEmpty());
+		return a;
+	}
+
 	// WHICH ARGUMENT SAYS WHICH PARAMETER — the platform's list, in its order.
 	static const std::vector<std::pair<ibOutputParameter, const ibArg*>>& Words() {
 		static const std::vector<std::pair<ibOutputParameter, const ibArg*>> s_words = {
@@ -1409,6 +1424,8 @@ class ibMcpToolReportOtherSettings : public ibMcpTool {
 			{ ibOutputParameter::ShowTitle,      &ArgShowTitle() },
 			{ ibOutputParameter::ShowFilter,     &ArgShowFilter() },
 			{ ibOutputParameter::ShowParameters, &ArgShowParameters() },
+			{ ibOutputParameter::ShowGrandTotal, &ArgShowGrandTotal() },
+			{ ibOutputParameter::ShowRowTotals,  &ArgShowRowTotals() },
 		};
 		return s_words;
 	}
@@ -1426,7 +1443,7 @@ public:
 	{
 		return ibMcpText("The report's OTHER SETTINGS - the settings window's page after Sort: its THEME (the colour "
 			"palette), its TITLE and whether the title, the filter and the reader's parameter values are printed "
-			"over the table. Part of a variant, like the filter. On the report by default; name an `output` (and a "
+			"over the table, and the TOTALS that close it. Part of a variant, like the filter. On the report by default; name an `output` (and a "
 			"`groupBy`) to set a node, which holds only a theme - a grouping tinted apart from the rest. A node "
 			"that says nothing takes the report's. Each argument omitted leaves its parameter as it is; an empty "
 			"one gives it back to the report's. With none, the settings named are read back.");
@@ -1435,7 +1452,8 @@ public:
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgNodeOutput(), ArgGroupBy(), ArgTheme(),
-			ArgTitle(), ArgShowTitle(), ArgShowFilter(), ArgShowParameters(), ArgVariant() };
+			ArgTitle(), ArgShowTitle(), ArgShowFilter(), ArgShowParameters(), ArgShowGrandTotal(), ArgShowRowTotals(),
+			ArgVariant() };
 		return s_arguments;
 	}
 
@@ -1927,6 +1945,15 @@ MCP_TOOL_REGISTER_STUDIO(ibMcpToolReportConditionalAppearance);
 // ⚠ THE TYPE IS NOT INFERRED FROM THE QUERY (a known gap, 2026-09-02). Say it here - otherwise the
 // form has a field it does not know how to draw, and a date parameter arrives as an empty string.
 class ibMcpToolReportParameter : public ibMcpTool {
+
+	static const ibArg& ArgTitle() {
+		static const ibArg a(ibT("title"), ibArg::Kind::Text,
+			ibMcpText("What the reader sees it called - on the settings page and in the report's heading. Several "
+				"languages in the synonym form - `en = 'Period from'; uk = '...'` - are read in the reader's. Empty gives "
+				"back its name read out loud. Omit to leave it."));
+		return a;
+	}
+
 public:
 
 	ibString GetName() const override { return ibT("report_parameter"); }
@@ -1943,13 +1970,14 @@ public:
 			"person to set before generating; without, it is the author's own value, which is also "
 			"how a query branch is switched off (`WHERE (&Flag = FALSE OR ...)`). GIVE IT A TYPE: it "
 			"is not deduced from the query text, and a parameter with no type is a field the form "
-			"cannot draw. remove:true takes one out.");
+			"cannot draw. GIVE ONE FOR THE READER A `title`: its name is English and the query's, and "
+			"without one that is what a person fills in. remove:true takes one out.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgName(), ArgType(), ArgForUser(), ibMcpValueArgument(), ArgRemove() };
+			{ ArgId(), ArgName(), ArgTitle(), ArgType(), ArgForUser(), ibMcpValueArgument(), ArgRemove() };
 		return s_arguments;
 	}
 
@@ -1996,21 +2024,12 @@ public:
 			// covers attributes, dimensions and parameters alike.
 			const ibString typeName = ArgType().Text(params);
 
-			if (!typeName.IsEmpty()) {
+			if (!typeName.IsEmpty()
+				&& !ibMcpReadTypeDescription(metaData, name, ibDataValue::String(typeName), nullptr, found->m_type, refusal))
+				return false;
 
-				const ibCtorAbstractType* const named = metaData->GetAvailableCtor(typeName);
-				const ibClassId clsid = named != nullptr ? named->GetClassType() : 0;
-
-				if (clsid == 0) {
-					refusal = ibString::Format(
-						ibMcpText("'%s' is not a type this application knows. type_list shows the "
-						  "names."), typeName);
-					return false;
-				}
-
-				found->m_type = ibTypeDescription();
-				found->m_type.SetDefaultMetaType(clsid);
-			}
+			if (ArgTitle().Given(params))
+				found->m_title = ArgTitle().Text(params);
 
 			if (params.Has(ArgForUser().Name()))
 				found->m_userSettable = ArgForUser().Flag(params);
@@ -2061,6 +2080,7 @@ public:
 		for (const ibParameterDescription& parameter : composition.m_parameters) {
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 			entry->SetValue(ibT("name"), parameter.m_name);
+			entry->SetValue(ibT("title"), parameter.GetTitle());
 			entry->AddField(ibT("forUser"), ibDataValue::Bool(parameter.m_userSettable));
 			entry->AddField(ibT("fromQuery"), ibDataValue::Bool(parameter.m_fromQuery));
 			declared.push_back(ibDataValue::Child(entry));
@@ -2634,7 +2654,7 @@ public:
 		activeMetaData->Modify(true);
 
 		result.SetValue(ibT("path"), path);
-		result.SetValue(ibT("title"), field->TitleInForce(caption));
+		result.SetValue(ibT("title"), field->GetTitle(caption));
 		result.SetValue(ibT("role"), ibString(ibBalanceRoleWord(field->RoleInForce(sourceRole))).Lower());
 		if (field->m_useRole && field->m_periodRank > 0)
 			result.SetValue(ibT("period_number"), static_cast<std::int32_t>(field->m_periodRank));

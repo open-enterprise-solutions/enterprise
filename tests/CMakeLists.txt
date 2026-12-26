@@ -282,6 +282,7 @@ add_executable(oes_tests
     test_applicationCheckRegisters.cpp
     test_mcpPictureSet.cpp
     test_mcpCommandBar.cpp
+    test_mcpFormLayout.cpp
     test_mcpReportSelect.cpp
     test_mcpValuePack.cpp
     test_mcpSheetCell.cpp
@@ -749,6 +750,7 @@ oes_discover_tests(oes_multi_base_test)
 # ---------------------------------------------------------------------------
 add_executable(oes_protocol_test
     test_clientFrameApply.cpp
+    test_clientFrameOutline.cpp
     test_connectionAddress.cpp
     test_sessionFailover.cpp
 )

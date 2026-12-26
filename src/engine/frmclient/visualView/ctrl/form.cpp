@@ -4,6 +4,7 @@
 
 #include "frmclient/backend/serialize/dataProtocol.h"   // ibDataNode — a control's properties, as the wire carries them
 #include "frmclient/mainFrame/mainFrame.h"
+#include "frmclient/visualView/labelGrid.h"          // ibLabelGrid — its controls' titles in the form's columns
 #include "frmclient/visualView/visualHostClient.h"   // the host — the tab's document, by the host's tab
 
 namespace {
@@ -38,6 +39,11 @@ void WriteControl(const ibValueFrame* control, long long position, ibProtocolNod
 ibViewCommandBar* ibValueForm::GetCommandBar() const
 {
 	return GetVisualHost().GetCommandBar();
+}
+
+void ibValueForm::CollectLabelGrid(ibLabelGrid& grid, size_t column, int orient) const
+{
+	grid.Add(*this, orient, column);
 }
 
 ibValueFrame* ibValueForm::GetActiveControl() const

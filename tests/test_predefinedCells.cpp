@@ -394,6 +394,7 @@ TEST(PredefinedCells, ACodesTypeIsChosenAndItsItemsFitIt) {
 	EXPECT_EQ(catalog->GetDataCode()->GetTypeDesc().GetFirstClsid(), g_valueNumberCLSID);
 	EXPECT_EQ(static_cast<int>(catalog->GetDataCode()->GetTypeDesc().GetPrecision()), 3);
 	EXPECT_FALSE(setType(catalog->GetDataDescription(), wxT("Date"), 0, refusal)) << "a string or a number, nothing else";
+	EXPECT_NE(refusal.Find(wxT("String, Number")), wxNOT_FOUND) << "…and it says so: " << refusal.ToStdString();
 
 	// …and read back where it was placed: the owner's Code is a type, with the attribute's id that took it. It read as
 	// {"name": "Code", "id": …}, so a type could not be read, changed and sent back (2026-11-05).

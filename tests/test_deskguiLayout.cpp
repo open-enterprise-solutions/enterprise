@@ -8,7 +8,9 @@
 //   * a layout (ibStaticBoxSizer<ibBoxSizer>) keeps the room its accent draws — none when it draws nothing — and
 //     what it holds stands inside it, in the box's own coordinates;
 //   * a table's best is its frame and a few rows' room, whatever it shows and whatever room it was given last;
-//   * a grid's best width is its columns', not its rows'.
+//   * a grid's best width is its columns', not its rows';
+//   * a notebook given its size places its pages in it, frozen or not;
+//   * a modal outlives the window it stands over.
 //
 // A GUI PROGRAM OF ITS OWN (main below): the windows are made under a frame, the theme set as wx starts
 // (ibThemeModule). On Linux it needs a display — CI runs it under Xvfb.
@@ -23,8 +25,10 @@
 
 #include "core/fstring.h"
 #include "core/variant.h"   // ibVariant — a table's cell
+#include "deskgui/univ/aui/auibook.h"   // ibAuiNotebook
 #include "deskgui/univ/ctrl/staticBox.h"
 #include "deskgui/univ/dataview/dataview.h"   // ibDataViewListCtrl
+#include "deskgui/univ/dialog.h"
 #include "deskgui/univ/grid/gridext.h"
 #include "deskgui/univ/sizer.h"
 
@@ -65,6 +69,70 @@ TEST(DeskguiSizer, TheRoomPastTheLeastGoesToTheOnesShortOfTheirShare)
 	// 250 a share: the notebook keeps its least, the table has what is left
 	EXPECT_EQ(notebook->GetRect().height, 300);
 	EXPECT_EQ(table->GetRect().height, 200);
+}
+
+// A row that wraps breaks where the next does not fit, its gaps between its items and its lines and none at an edge, as a
+// grid's: a border round each stood for them, and the row never stood level with the ones round it (2026-12-26).
+TEST(DeskguiSizer, AWrappedRowKeepsItsGapsBetween)
+{
+	ibWrapSizer row(wxHORIZONTAL);
+	row.SetHGap(20);
+	row.SetVGap(8);
+	wxSizerItem* const first = row.Add(60, 20);
+	wxSizerItem* const second = row.Add(60, 30);
+	wxSizerItem* const third = row.Add(60, 20);
+
+	// told no room yet, it can be as narrow as one item; told one, it is as long and as high as its lines there
+	EXPECT_EQ(row.CalcMin(), wxSize(60, 30));
+	EXPECT_EQ(row.CalcMinSizeFromKnownDirection(wxHORIZONTAL, 150, -1), wxSize(140, 58));
+	EXPECT_EQ(row.CalcMinSizeFromKnownDirection(wxHORIZONTAL, 220, -1), wxSize(220, 30));
+
+	row.SetDimension(wxPoint(5, 5), wxSize(150, 58));
+	EXPECT_EQ(first->GetPosition(), wxPoint(5, 5));
+	EXPECT_EQ(second->GetPosition(), wxPoint(85, 5));
+	EXPECT_EQ(third->GetPosition(), wxPoint(5, 43));
+
+	// …and told a height, as in a row of its own: the shortest whose lines fit it
+	EXPECT_EQ(row.CalcMinSizeFromKnownDirection(wxVERTICAL, 58, -1), wxSize(140, 58));
+	EXPECT_EQ(row.CalcMinSizeFromKnownDirection(wxVERTICAL, 30, -1), wxSize(220, 30));
+}
+
+// One that stretches takes what is left of its line; a hidden one leaves no gap; its items stay its own.
+TEST_F(DeskguiLayout, AWrappedRowSharesOutWhatIsLeftOfALine)
+{
+	ibWrapSizer row(wxHORIZONTAL);
+	row.SetHGap(10);
+	wxWindow* const hidden = new wxWindow(m_frame, wxID_ANY, wxDefaultPosition, wxSize(50, 20));
+	wxWindow* const button = new wxWindow(m_frame, wxID_ANY, wxDefaultPosition, wxSize(50, 20));
+	wxWindow* const field = new wxWindow(m_frame, wxID_ANY, wxDefaultPosition, wxSize(50, 20));
+	hidden->Hide();
+	row.Add(hidden);
+	row.Add(button);
+	row.Add(field, 1);
+
+	row.SetDimension(wxPoint(0, 0), wxSize(200, 20));
+
+	EXPECT_EQ(button->GetPosition().x, 0);
+	EXPECT_EQ(field->GetPosition().x, 60);
+	EXPECT_EQ(field->GetSize().x, 140);
+	EXPECT_EQ(row.GetItemCount(), 3u);
+	EXPECT_EQ(field->GetContainingSizer(), &row);
+	row.Clear(true);
+}
+
+// In a box with a frame the lines are broken at the room inside it.
+TEST_F(DeskguiLayout, AWrappedRowInAFrameBreaksAtTheRoomInsideIt)
+{
+	ibStaticBox* const box = new ibStaticBox(m_frame, wxID_ANY, wxT("Goods"));
+	box->SetAccent(ibStaticBoxAccent::Strong);
+	ibStaticBoxSizer<ibWrapSizer> layout(box, wxHORIZONTAL);
+	layout.Add(100, 30);
+	layout.Add(100, 30);
+
+	int top = 0, other = 0;
+	box->GetBordersForSizer(&top, &other);
+	EXPECT_EQ(layout.CalcMinSizeFromKnownDirection(wxHORIZONTAL, 200 + 2 * other, -1), wxSize(200 + 2 * other, 30 + top + other));
+	EXPECT_EQ(layout.CalcMinSizeFromKnownDirection(wxHORIZONTAL, 199 + 2 * other, -1).y, 60 + top + other);
 }
 
 TEST_F(DeskguiLayout, ALayoutDrawingNothingRoundWhatItHoldsKeepsNoRoom)
@@ -166,6 +234,47 @@ TEST_F(DeskguiLayout, AColumnsBestHasItsTablesRows)
 
 // The fork counted every row in a grid's width too (gridext.cpp, until 2026-12-04): a sheet of a few hundred rows asked
 // a width of tens of thousands of pixels, and the studio stood still selecting it.
+// A message box is an object on the stack: the form under it closed by its code while it was asked, it was deleted as the
+// form's child and broke the heap (2026-12-26). It goes on over the next window that stays - of a form over a form too.
+TEST_F(DeskguiLayout, AModalOutlivesTheWindowItStandsOver)
+{
+	m_frame->Show();
+	ibDialog* const outer = new ibDialog(m_frame, wxID_ANY, wxT("a form"));
+	ibDialog* const inner = new ibDialog(outer, wxID_ANY, wxT("a form over it"));
+	outer->Show();
+	inner->Show();
+
+	ibDialog message(inner, wxID_ANY, wxT("a question"));
+	wxWindow* over = nullptr;
+	message.CallAfter([&] {
+		delete outer;   // the one over it with it
+		over = message.GetParent();
+		message.EndModal(wxID_YES);
+	});
+	EXPECT_EQ(message.ShowModal(), wxID_YES) << "it is answered all the same";
+	EXPECT_EQ(over, m_frame);
+}
+
+// A form is built frozen, and what stands on its pages is measured before it is thawed (the fields' titles lined up): the
+// pages stood where they were made till then, and the titles on them a frame's width off (2026-12-26).
+TEST_F(DeskguiLayout, ANotebookSizedFrozenPlacesItsPages)
+{
+	ibAuiNotebook* const notebook = new ibAuiNotebook(m_frame, wxID_ANY, wxDefaultPosition, wxSize(100, 100));
+	wxWindow* const first = new wxWindow(notebook, wxID_ANY);
+	wxWindow* const second = new wxWindow(notebook, wxID_ANY);
+	m_frame->Freeze();
+	notebook->AddPage(first, wxT("Goods"));
+	notebook->AddPage(second, wxT("Delivery"));
+	notebook->SetSize(0, 0, 400, 300);
+	const wxRect frozen = first->GetRect(), behind = second->GetRect();
+	m_frame->Thaw();
+
+	EXPECT_GT(frozen.width, 300) << "it has the notebook's width, not the one it was made with";
+	EXPECT_GT(frozen.y, 0) << "...under the tabs";
+	EXPECT_EQ(frozen, behind) << "the one behind its tab has the same place";
+	EXPECT_EQ(frozen, first->GetRect()) << "thawed, it stands where it stood";
+}
+
 TEST_F(DeskguiLayout, AGridsBestWidthIsItsColumnsNotItsRows)
 {
 	ibGrid* const grid = new ibGrid(m_frame, wxID_ANY);

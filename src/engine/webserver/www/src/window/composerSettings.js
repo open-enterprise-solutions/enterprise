@@ -390,7 +390,7 @@ class ParametersEditor extends SettingsEditor {
 			const name = String(declared.Name ?? '');
 			const row = this.lineRow(false, () => {});
 			const title = document.createElement('td');
-			title.textContent = titleFromName(name);
+			title.textContent = declared.Title ? readingOf(String(declared.Title), language()) : titleFromName(name);
 			const value = document.createElement('td');
 			// The reader's own where they set one, an empty one too; the author's otherwise. How it reads is said beside it
 			// (Presentation) by whoever wrote it: a reference, a member of an enumeration has no other word here.

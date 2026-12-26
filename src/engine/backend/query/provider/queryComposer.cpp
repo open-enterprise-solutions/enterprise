@@ -100,8 +100,9 @@ public:
 	// `available` — what the road to `from` adds: a dot-walk's hops before its leaf (one of them hidden and
 	// the leaf goes with it).
 	// `role` — what the output is in a balance: the query's own `ROLE`, else the column's (the schema's answer).
+	// `declared` — the field of the inner source's row it stands for; null for a walk's leaf, a joined source's column.
 	ibSubqueryAliasColumn(const ibString& alias, const std::shared_ptr<const ibBackendQueryColumn>& from, ibQueryId id, bool available,
-	                      ibBalanceRole role, int rank)
+	                      ibBalanceRole role, int rank, const std::shared_ptr<const ibBackendQueryColumn>& declared = nullptr)
 		: m_alias(alias)
 		, m_physical(from != nullptr ? from->GetPhysicalName() : alias)
 		, m_type(from != nullptr ? from->GetTypeDesc() : ibTypeDescription())
@@ -109,7 +110,8 @@ public:
 		, m_id(id)
 		, m_available(available && (from == nullptr || from->IsAvailable()))
 		, m_balanceRole(role)
-		, m_periodRank(rank) {}
+		, m_periodRank(rank)
+		, m_declared(declared) {}
 
 	ibString GetName() const override { return m_alias; }
 	ibString GetPhysicalName() const override { return m_physical; }
@@ -123,6 +125,7 @@ public:
 	int           GetPeriodRank()  const override { return m_periodRank; }
 	// …and whose values it holds — its column's application, taken with its type.
 	const ibMetaData* GetMetaData() const override { return m_metaData; }
+	std::shared_ptr<const ibBackendQueryColumn> GetDeclaredColumn() const override { return m_declared; }
 
 private:
 	ibString                  m_alias;
@@ -133,6 +136,7 @@ private:
 	bool                      m_available;
 	ibBalanceRole             m_balanceRole;
 	int                       m_periodRank;
+	std::shared_ptr<const ibBackendQueryColumn> m_declared;   // see GetDeclaredColumn
 };
 
 // ⭐ …AND A RAW ONE IS STILL RAW UNDER ITS OUTPUT NAME — its one field, its own codec: a section's `Ref` is sixteen
@@ -557,7 +561,9 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 			: out.m_col != nullptr
 			? std::static_pointer_cast<const ibBackendQueryColumn>(
 			      std::make_shared<ibSubqueryAliasColumn>(out.m_name, out.m_col, mintedId, out.m_available,
-			                                              out.m_balanceRole, out.m_periodRank))
+			                                              out.m_balanceRole, out.m_periodRank,
+			                                              m_aggregate || m_inner->HasDotWalk(out.m_alias) ? nullptr
+			                                              : ibDeclaredColumn(m_inner->GetPrimarySource(), out.m_col)))
 			: std::static_pointer_cast<const ibBackendQueryColumn>(
 			      std::make_shared<ibSubqueryExprColumn>(out.m_name, mintedId, GetMetaData(), out.m_type, out.m_available,
 			                                             out.m_balanceRole, out.m_periodRank)));
@@ -4183,6 +4189,9 @@ struct DimCtx {
 	// ⭐ …AND THE ROWS BY THEIR IDENTITY, OVER THE WHOLE READ — read once, when a node keyed by it has no row of its own
 	// under its heading (RowOfIdentity).
 	mutable std::optional<ibRowsByValue> rowsByIdentity;
+	// ⭐ …AND THE FIELDS OF THE FOLDERS THE READ HAS NO ROW OF, by their key, each under the read's column — read once, when
+	// a node is one of them (FindFolderFields).
+	mutable std::optional<std::unordered_map<ibValue, std::vector<std::pair<ibQueryId, ibValue>>, ibValueHash, ibValueEqual>> folderFields;
 };
 
 // The row of the read that IS this key — looked for over the WHOLE read, not the part a heading holds: a folder a tree
@@ -4199,18 +4208,75 @@ long RowOfIdentity(const DimCtx& ctx, const ibValue& key)
 	return it != ctx.rowsByIdentity->end() && !it->second.empty() ? it->second.front() : -1;
 }
 
-// The tree a level field's values stand in (ReadValueHierarchy): the target catalog of the reference field (cross),
-// or the source itself when the field is the source's OWN parent column (self) — read once per fold (DimCtx::trees).
-// Empty when there is no hierarchy target.
+// The table a level field's values are rows of: the target catalog of the reference field (cross), or the source itself
+// when the field is the source's OWN parent column (self). Null when there is no hierarchy target.
+std::shared_ptr<const ibBackendQueryable> FindHierarchyTarget(const DimCtx& ctx, const std::shared_ptr<const ibBackendQueryColumn>& field)
+{
+	if (ctx.source == nullptr)
+		return nullptr;
+	std::shared_ptr<const ibBackendQueryable> target = ctx.source->GetProvider().ResolveReferenceTarget(ctx.source, field);
+	return target == nullptr && field == ctx.source->GetHierarchyColumn() ? ctx.source : target;
+}
+
+// …and the tree they stand in there (ReadValueHierarchy) — read once per fold (DimCtx::trees), empty with no target.
 const ibValueHierarchy& HierarchyForField(const DimCtx& ctx, const std::shared_ptr<const ibBackendQueryColumn>& field)
 {
 	const auto known = ctx.trees.find(field);
 	if (known != ctx.trees.end())
 		return known->second;
-	std::shared_ptr<const ibBackendQueryable> target = (ctx.source != nullptr) ? ctx.source->GetProvider().ResolveReferenceTarget(ctx.source, field) : nullptr;
-	if (target == nullptr && ctx.source != nullptr && field == ctx.source->GetHierarchyColumn())
-		target = ctx.source;
-	return ctx.trees.emplace(field, ReadValueHierarchy(target, ctx.holder)).first->second;
+	return ctx.trees.emplace(field, ReadValueHierarchy(FindHierarchyTarget(ctx, field), ctx.holder)).first->second;
+}
+
+// ⭐ THE FIELDS OF A FOLDER THE READ HAS NO ROW OF — one a filter left out, in the tree by what lies under it. What it is
+// called is its own row's to say, and a filter by a field of the items leaves out every folder there is: the choice of
+// an item for a sale showed folders with not a word in them (Max, 2026-12-26). Those rows are read by their keys from
+// the folders' own table, all of them at once, with the user's rights as every read of it is. A column of the read takes
+// the field of that row it stands for (ibDeclaredColumn); one joined to the row, walked to or computed stays empty:
+// nobody read it.
+// Null — the table has no such row for this user.
+const std::vector<std::pair<ibQueryId, ibValue>>* FindFolderFields(const DimCtx& ctx,
+	const std::shared_ptr<const ibBackendQueryColumn>& field, const ibValue& key)
+{
+	if (!ctx.folderFields) {
+		ctx.folderFields.emplace();
+		const std::shared_ptr<const ibBackendQueryable> target = FindHierarchyTarget(ctx, field);
+		const std::shared_ptr<const ibBackendQueryColumn> targetKey = SelfReferenceColumn(target);
+		if (targetKey == nullptr)
+			return nullptr;
+
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols{ targetKey };
+		std::vector<std::pair<ibQueryId, ibQueryId>> filled;   // the read's column, and the folder's it takes
+		for (const std::shared_ptr<const ibBackendQueryColumn>& col : ctx.source->GetQueryColumns()) {
+			std::shared_ptr<const ibBackendQueryColumn> own = ibDeclaredColumn(ctx.source, col);
+			if (own == nullptr || !target->ContainColumn(own))
+				continue;
+			own = target->ResolveColumnByName(own->GetName());   // the table's own, where a twin answered for it
+			if (std::find(cols.begin(), cols.end(), own) == cols.end())
+				cols.push_back(own);
+			filled.emplace_back(col->GetColumnId(), own->GetColumnId());
+		}
+
+		// Every folder above a row that was read, up to the top, with no row of its own.
+		const ibValueParentMap& parentOf = HierarchyForField(ctx, field).parentOf;
+		std::vector<ibValue> keys;
+		ibValueSeen seen;
+		for (long r = 0; r < ctx.snapshot->RowCount(); ++r)
+			for (auto up = parentOf.find(ctx.snapshot->GetCell(r, ctx.identity));
+			     up != parentOf.end() && !IsNoKey(up->second) && !seen[up->second]; up = parentOf.find(up->second)) {
+				seen[up->second] = 1;
+				if (RowOfIdentity(ctx, up->second) < 0)
+					keys.push_back(up->second);
+			}
+
+		const ibQueryRamTable rows = MaterialiseLeafToRam(target, ctx.holder, {}, cols, &keys);
+		for (long r = 0; r < rows.RowCount(); ++r) {
+			std::vector<std::pair<ibQueryId, ibValue>>& fields = (*ctx.folderFields)[rows.GetCell(r, targetKey->GetColumnId())];
+			for (const auto& [read, own] : filled)
+				fields.emplace_back(read, rows.GetCell(r, own));
+		}
+	}
+	const auto found = ctx.folderFields->find(key);
+	return found != ctx.folderFields->end() ? &found->second : nullptr;
 }
 
 // `across` — this call is building the COLUMN branch of a cross-table: the levels past the seam,
@@ -4307,7 +4373,7 @@ std::vector<long> AttachDimValue(const DimCtx& ctx, ibSelectorTree::Node* parent
 	// tree by `chainUp` whenever something UNDER it matched, so under a filter it can stand there with no
 	// row behind it — and the values it inherited from its parent are that parent's, not a blank. Left
 	// alone it would print its parent's Code and Description as if they were its own, which is worse than
-	// printing nothing: a wrong line reads as data.
+	// printing nothing: a wrong line reads as data. Its own fields are then read from its table (FindFolderFields).
 	// ⭐ …BUT ITS ROW IS LOOKED FOR IN THE WHOLE READ FIRST. Under a heading of another rung the folder's own row may
 	// stand elsewhere — grouped by Unit, a folder has none, and its row is under the empty Unit — and the folder drew
 	// blank under every unit (2026-12-07, the MCP run: Unit, then Ref in a hierarchy).
@@ -4317,6 +4383,10 @@ std::vector<long> AttachDimValue(const DimCtx& ctx, ibSelectorTree::Node* parent
 			node->m_values[col.m_id] = row < 0
 				? ibValue()
 				: ctx.snapshot->GetCell(row, col.m_id);
+		if (row < 0)
+			if (const std::vector<std::pair<ibQueryId, ibValue>>* const fields = FindFolderFields(ctx, level.HeadCol(), valueKey))
+				for (const auto& [column, value] : *fields)
+					node->m_values[column] = value;
 		node->m_values[level.HeadCol()->GetColumnId()] = valueKey;   // …its own key survives either way
 	}
 
