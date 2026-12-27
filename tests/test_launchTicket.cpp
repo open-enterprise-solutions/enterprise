@@ -9,10 +9,6 @@
 #include <wx/stdpaths.h>
 #include <wx/utils.h>
 
-#include "backend/appData.h"
-#include "backend/session/session.h"
-#include "backend/session/sessionRegistry.h"
-#include "backend/userInfo.h"
 #include "core/launchTicket.h"
 
 #if !defined(__WXMSW__)
@@ -43,9 +39,9 @@ ibString ReadFile(const ibString& path)
 
 } // namespace
 
-// The process a launch starts. It reads the password from its own stdin and
-// writes that password where the parent asked. Skipped when this binary was
-// not started as that child.
+// The process a launch starts. It reads who comes in from its own stdin and
+// writes the name and the password where the parent asked. Skipped when this
+// binary was not started as that child.
 TEST(LaunchSecrets, ChildWritesWhatItRead)
 {
 	if (std::getenv("OES_LAUNCH_CHILD") == nullptr) {
@@ -53,13 +49,12 @@ TEST(LaunchSecrets, ChildWritesWhatItRead)
 		return;
 	}
 	ibLaunchSecrets got;
-	ibApplyLaunchSecrets(got, false, false);
-	ASSERT_FALSE(got.m_ibPassword.IsEmpty());
+	ibApplyLaunchSecrets(got, false);
 	const char* out = std::getenv("OES_LAUNCH_OUT");
 	ASSERT_NE(out, nullptr);
 	wxFile file;
 	ASSERT_TRUE(file.Create(ibString::FromUTF8(out), true));
-	const std::string utf8 = got.m_ibPassword.utf8_str();
+	const std::string utf8 = (got.m_ibUser + wxT("/") + got.m_ibPassword).utf8_str();
 	ASSERT_EQ(file.Write(utf8.data(), utf8.length()), static_cast<wxFileOffset>(utf8.length()));
 }
 
@@ -70,7 +65,6 @@ TEST(LaunchSecrets, AChildReadsThePasswordTwiceAndTheCommandLineDoesNotCarryIt)
 	const ibString password = wxT("p@ss\nword\"oes");
 	ibLaunchSecrets secrets;
 	secrets.m_ibPassword = password;
-	secrets.m_dbPassword = wxT("db-secret-oes-9f3a");
 
 	const ibString exe = wxStandardPaths::Get().GetExecutablePath();
 	const ibString cmd = wxT("\"") + exe + wxT("\" --gtest_filter=LaunchSecrets.ChildWritesWhatItRead");
@@ -94,41 +88,27 @@ TEST(LaunchSecrets, AChildReadsThePasswordTwiceAndTheCommandLineDoesNotCarryIt)
 
 	once(first);
 	once(second);
-	EXPECT_EQ(ReadFile(first), password);
-	EXPECT_EQ(ReadFile(second), password);
+	EXPECT_EQ(ReadFile(first), wxT("/") + password);
+	EXPECT_EQ(ReadFile(second), wxT("/") + password);
 	wxRemoveFile(first);
 	wxRemoveFile(second);
+
+	// An account with no password is let in by its name, which goes the same way: a quote in it begins no option.
+	const ibString name = wxT("Ivan\" --file=\"/tmp");
+	secrets.m_ibUser = name;
+	secrets.m_ibPassword.Clear();
+	once(first);
+	EXPECT_EQ(ReadFile(first), name + wxT("/"));
+	wxRemoveFile(first);
+	secrets.m_ibPassword = password;
 
 	const long sleeper = ibStartProcess(wxT("sleep 30"), secrets);
 	ASSERT_GT(sleeper, 0);
 	const ibString cmdlinePath = ibString::Format(wxT("/proc/%ld/cmdline"), sleeper);
 	const ibString cmdline = ReadFile(cmdlinePath);
 	EXPECT_FALSE(cmdline.Contains(password));
-	EXPECT_FALSE(cmdline.Contains(wxT("db-secret-oes-9f3a")));
 	EXPECT_FALSE(cmdline.Contains(wxT("--password=")));
 	kill(static_cast<pid_t>(sleeper), SIGTERM);
 }
 
 #endif
-
-TEST(LaunchSecrets, ASecondLaunchKeepsTheSessionPassword)
-{
-	const bool mine = ibApplicationInstance::Get() == nullptr;
-	if (mine && !ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
-		GTEST_SKIP() << "appData env unavailable";
-
-	ibSession session(wxT("launch-keep"), ibSessionKind::Studio);
-	ibSessionScope scope(&session);
-	ibUserInfo info;
-	info.m_strUserName = wxT("Ada");
-	ibApplicationInstance::GetSessionRegistry()->InstallUser(&session, info, wxT("kept-secret"));
-	ASSERT_EQ(session.GetSessionRawPassword(), wxT("kept-secret"));
-
-	(void)ibApplicationInstance::Get()->RunApplication(wxT("oes-no-such-binary-387e"), false, false);
-	EXPECT_EQ(session.GetSessionRawPassword(), wxT("kept-secret"));
-	(void)ibApplicationInstance::Get()->RunApplication(wxT("oes-no-such-binary-387e"), false, false);
-	EXPECT_EQ(session.GetSessionRawPassword(), wxT("kept-secret"));
-
-	if (mine)
-		ibApplicationInstance::DestroyAppDataEnv();
-}

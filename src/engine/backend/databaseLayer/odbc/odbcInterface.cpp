@@ -4,14 +4,14 @@ bool ibInterfaceODBC::Init()
 {
 	// If Windows, then default to odbc32 and try odbc second
 	// Otherwise try odbc first and try odbc32 second
-#ifdef __WIN32__
+#ifdef __IBMSW__
 	bool bLoaded = m_ODBCDLL.Load(ibDynamicLibrary::CanonicalizeName(ibT("odbc32")));
 #else
 	bool bLoaded = m_ODBCDLL.Load(ibDynamicLibrary::CanonicalizeName(ibT("odbc")));
 #endif
 	if (!bLoaded)
 	{
-#ifdef __WIN32__
+#ifdef __IBMSW__
 		bLoaded = m_ODBCDLL.Load(ibDynamicLibrary::CanonicalizeName(ibT("odbc")));
 #else
 		bLoaded = m_ODBCDLL.Load(ibDynamicLibrary::CanonicalizeName(ibT("odbc32")));

@@ -1,5 +1,7 @@
 ﻿#include "firebirdDatabaseLayer.h"
 
+#include "backend/appData.h"                          // ibInstanceStorage — where a base lives
+#include "backend/databaseLayer/databaseDriver.h"
 #include "backend/databaseLayer/databaseErrorCodes.h"
 #include "backend/databaseLayer/databaseLayerException.h"
 
@@ -2325,6 +2327,35 @@ bool ibDatabaseLayerFirebird::IsAvailable()
 	ibInterfaceFirebird library;
 	return library.Init();
 }
+
+namespace {
+
+// A FILE BASE — sys.fdb in the base's folder.
+class ibDatabaseDriverFirebird : public ibDatabaseDriver {
+public:
+	virtual ibString GetName() const override { return ibT("Firebird"); }
+	virtual bool IsFile() const override { return true; }
+
+	virtual std::shared_ptr<ibDatabaseLayer> Open(const ibInstanceStorage& storage, bool create) const override
+	{
+		// ⭐ NO FILE, NO BASE — asked before the layer is. Given a path with nothing at it the layer CREATES the database
+		// there (that is how a base is made), so an opening that makes nothing — a server, which only opens what its settings
+		// name — left an empty sys.fdb behind and refused it without a word, at every start (2026-10-06).
+		const ibChar* const file = ibT("sys.fdb");
+		const ibString database = storage.m_directory + ibFILE_SEP_PATH + file;
+		if (!create && !ibFileExists(database))
+			ibBackendException::Error(_("There is no base in %s (no %s), and this opening does not create one."),
+				storage.m_directory, file);
+		const std::shared_ptr<ibDatabaseLayerFirebird> db = std::make_shared<ibDatabaseLayerFirebird>();
+		if (!db->Open(database))
+			ibBackendException::Error(_("The database %s did not open."), database);
+		return db;
+	}
+};
+
+} // namespace
+
+DATABASE_DRIVER_REGISTER(ibDatabaseDriverFirebird, "firebird");
 
 
 

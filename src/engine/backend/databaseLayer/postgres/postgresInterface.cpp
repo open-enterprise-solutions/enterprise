@@ -2,7 +2,7 @@
 
 bool ibInterfacePostgres::Init()
 {
-#ifdef __WIN32__
+#ifdef __IBMSW__
 	bool bLoaded = m_PostgresDLL.Load(ibDynamicLibrary::CanonicalizeName(ibT("libpq")));
 #else
 	bool bLoaded = m_PostgresDLL.Load(ibDynamicLibrary::CanonicalizeName(ibT("pq")));
@@ -116,6 +116,16 @@ bool ibInterfacePostgres::Init()
 	if (m_PostgresDLL.HasSymbol(symbol))
 	{
 		m_pPQcmdTuples = (PQcmdTuplesType)m_PostgresDLL.GetSymbol(symbol);
+	}
+	else
+	{
+		return false;
+	}
+
+	symbol = ibT("PQexecParams");
+	if (m_PostgresDLL.HasSymbol(symbol))
+	{
+		m_pPQexecParams = (PQexecParamsType)m_PostgresDLL.GetSymbol(symbol);
 	}
 	else
 	{

@@ -114,6 +114,9 @@
     <ClCompile Include="crypto\dataHash.cpp">
       <Filter>crypto</Filter>
     </ClCompile>
+    <ClCompile Include="crypto\passwordHash.cpp">
+      <Filter>crypto</Filter>
+    </ClCompile>
     <ClCompile Include="crypto\sessionToken.cpp">
       <Filter>crypto</Filter>
     </ClCompile>
@@ -368,6 +371,12 @@
     <ClCompile Include="server\listener.cpp">
       <Filter>server</Filter>
     </ClCompile>
+    <ClCompile Include="server\clusterControl.cpp">
+      <Filter>server</Filter>
+    </ClCompile>
+    <ClCompile Include="server\clusterConnection.cpp">
+      <Filter>server</Filter>
+    </ClCompile>
     <ClCompile Include="server\serverConfig.cpp">
       <Filter>server</Filter>
     </ClCompile>
@@ -431,6 +440,9 @@
       <Filter>crypto</Filter>
     </ClInclude>
     <ClInclude Include="crypto\dataHash.h">
+      <Filter>crypto</Filter>
+    </ClInclude>
+    <ClInclude Include="crypto\passwordHash.h">
       <Filter>crypto</Filter>
     </ClInclude>
     <ClInclude Include="crypto\sessionToken.h">
@@ -595,6 +607,9 @@
     <ClInclude Include="net\ioThreads.h">
       <Filter>net</Filter>
     </ClInclude>
+    <ClInclude Include="net\ioThreadsState.h">
+      <Filter>net</Filter>
+    </ClInclude>
     <ClInclude Include="net\ports.h">
       <Filter>net</Filter>
     </ClInclude>
@@ -716,6 +731,9 @@
     </ClInclude>
     <ClInclude Include="zip\zip.h">
       <Filter>zip</Filter>
+    </ClInclude>
+    <ClInclude Include="server\clusterConnection.h">
+      <Filter>server</Filter>
     </ClInclude>
     <ClInclude Include="server\clusterControl.h">
       <Filter>server</Filter>

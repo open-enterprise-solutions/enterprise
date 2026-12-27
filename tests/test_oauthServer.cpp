@@ -41,7 +41,7 @@
 #include "backend/served/servedKind.h"
 #include "backend/session/sessionRegistry.h"           // Start — a base put together by hand starts its registry
 #include "backend/userInfo.h"
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #include "core/core_exception.h"
 #include "core/fileSystem.h"                           // ibPathOf — the lock file taken off after
 #include "core/guid.h"

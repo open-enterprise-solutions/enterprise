@@ -154,7 +154,7 @@ struct McpPersonNames : ::testing::Test {
 	}
 
 	void LogIn(const ibUserInfo& who) {
-		ibApplicationInstance::GetSessionRegistry()->InstallUser(m_holder.Get(), who, wxEmptyString);
+		ibApplicationInstance::GetSessionRegistry()->InstallUser(m_holder.Get(), who);
 	}
 
 	ibString Greeting() {

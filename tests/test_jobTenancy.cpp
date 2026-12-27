@@ -173,7 +173,7 @@ TEST_F(JobTenancyFix, RentedRunAnswersItsParentsUser)
 	ibUserInfo user;
 	user.m_strUserGuid = wxT("22222222-2222-2222-2222-222222222222");
 	user.m_strUserName = wxT("clerk");
-	ibApplicationInstance::GetSessionRegistry()->InstallUser(parent.get(), user, wxEmptyString);
+	ibApplicationInstance::GetSessionRegistry()->InstallUser(parent.get(), user);
 
 	ibJobManager manager(ib::AppDataCtorToken{});
 
@@ -207,7 +207,7 @@ TEST_F(JobTenancyFix, AHostedSessionDoesNotAnswerItsServersUser)
 	ibUserInfo user;
 	user.m_strUserGuid = wxT("33333333-3333-3333-3333-333333333333");
 	user.m_strUserName = wxT("server");
-	ibApplicationInstance::GetSessionRegistry()->InstallUser(parent.get(), user, wxEmptyString);
+	ibApplicationInstance::GetSessionRegistry()->InstallUser(parent.get(), user);
 
 	const auto client = std::make_shared<ibSession>(ibString(wxT("hosted-client")), ibSessionKind::Workspace);
 	client->SetServer(parent.get());

@@ -31,10 +31,11 @@
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/databaseLayer.h"
 #include "backend/rpc/rpcMessage.h"     // ibRpcParseRequest — a call as the server's port reads it
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #ifdef OES_USE_FIREBIRD
 #include "backend/databaseLayer/firebird/firebirdDatabaseLayer.h"
 #endif
+#include "backend/session/sessionRegistry.h"
 #include "backend/served/servedAddressRegistry.h"   // the browser's assistant at its web address
 #include "core/build.h"               // GetPlatformVersion — the build a connect compares
 #include "core/crypto/sessionToken.h"
@@ -1161,6 +1162,30 @@ TEST_F(SessionFailover, DetachedSessionSaysUntilWhen)
 		}
 	}
 	EXPECT_TRUE(found) << last;
+}
+
+// An administrator ends the session of a client whose connection broke: its Exit had nobody to be told to, and the
+// session held the base till the resume window passed (2026-12-27, a structure's change refused for nobody at work).
+TEST_F(SessionFailover, ADetachedSessionToldToGoGoesAtOnce)
+{
+	int connection = 0;
+	const Rpc login = g_base->LogIn(160, PasswordLogin(), &connection);
+	ASSERT_TRUE(login.ok) << login.message;
+	const ibString client = login.result.GetString(ibProtocol::ibLogin::Client);
+	g_base->host->Disconnect(&connection);
+
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(g_base->app);
+	ASSERT_NE(registry, nullptr);
+	const std::shared_ptr<ibSession> session = registry->Find(client).Share();
+	ASSERT_NE(session, nullptr) << "detached, it waits for its client";
+	EXPECT_TRUE(session->Close(true));
+
+	bool gone = false;
+	for (int attempt = 0; attempt < 50 && !gone; ++attempt) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		gone = session->State() == ibSessionState::Gone;
+	}
+	EXPECT_TRUE(gone) << "told to go, it still holds the base";
 }
 
 // What the client holds for the next call goes in its Pending as the communicator puts it there (ibProtocolNode::AddItem

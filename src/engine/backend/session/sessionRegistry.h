@@ -417,29 +417,18 @@ public:
 	// process use this pool.
 	class ibWorkerPool* GetWorkerPool() const;
 
-	// Close every session this process owns. force=true interrupts any
-	// in-flight script and closes each window without asking; force=false
-	// runs each window's normal close path, so a session may refuse.
-	// Used by GUI hosts on app shutdown so the wx event loop ends after
-	// every session has cleaned up — without the host having to
-	// enumerate sessions itself.
-	void CloseAll(bool force);
-
 	// ---- Session-state mutators (single-authority entry points) ----
 	// Registry is the only mutator of ibSession internals. Auth flow
 	// (appData / login dialog) routes through here instead of poking the
-	// session directly — keeps SetUserInfo / SetSessionRawPassword under
-	// one friend declaration (friend class ibSessionRegistry) and out of
-	// the public ibSession surface.
+	// session directly — keeps SetUserInfo under one friend declaration
+	// (friend class ibSessionRegistry) and out of the public ibSession
+	// surface.
 
-	// Install authenticated user identity on a session. Writes the user
-	// info struct + caches the plain-text password for Studio "Start
-	// debugging" child spawn. Caller must already be under a
-	// ibSessionScope bound to the target session (registry's
-	// ProcessAttach, or the GUI login dialog on the main thread).
-	void InstallUser(ibSession* s,
-	                 const ibUserInfo& info,
-	                 const ibString& rawPassword);
+	// Install authenticated user identity on a session. Caller must
+	// already be under a ibSessionScope bound to the target session
+	// (registry's ProcessAttach, or the GUI login dialog on the main
+	// thread).
+	void InstallUser(ibSession* s, const ibUserInfo& info);
 
 	// ---- Fallback session ----
 	// Returned by Current() when the calling thread is unbound. The
@@ -515,7 +504,7 @@ private:
 	// for by `find` under the session's scope — not found, false; found (empty — open access) installed on the session,
 	// handed to the registry thread to write (ProcessAttach), waited for — written, or refused (RegistryRefused) — and
 	// the session brought up. Whatever way it ends but in, the ticket is burnt.
-	bool Attach(ibSession* session, const std::function<bool(ibUserInfo& found)>& find, const ibString& rawPassword);
+	bool Attach(ibSession* session, const std::function<bool(ibUserInfo& found)>& find);
 
 	// Per-request handlers, executed on the registry thread outside the submit
 	// lock. See the Process* bodies in sessionRegistry.cpp.

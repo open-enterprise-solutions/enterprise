@@ -39,16 +39,14 @@ export async function showAbout(session) {
 		paragraph('purpose', _('Business applications from metadata and a language of their own')));
 	head.append(logo, title);
 
-	// The facts — a dash for one that is empty; no base, no row for it; the plugins only when any are loaded.
+	// The facts — a dash for one that is empty; the base by its address here, not by where it lies on the server; the
+	// plugins only when any are loaded.
 	const plugins = (answer.Plugins?.NodeChildren ?? [])
 		.map((/** @type {ProtocolNode} */ plugin) => `${plugin.Name ?? ''} ${plugin.Version ?? ''}`).join(', ');
 	/** @type {[string, string][]} */
-	const facts = [];
-	if (answer.Database)
-		facts.push([_('Database'), answer.Database]);
-	facts.push([_('Connection'), answer.Program ?? ''], [_('User'), answer.User ?? ''],
+	const facts = [[_('Database'), location.origin + location.pathname], [_('Connection'), answer.Program ?? ''], [_('User'), answer.User ?? ''],
 		[_('User language'), answer.UserLocale ?? ''], [_('Platform language'), answer.Locale ?? ''],
-		[_('System'), /** @type {any} */ (navigator).userAgentData?.platform || navigator.platform || '']);
+		[_('System'), /** @type {any} */ (navigator).userAgentData?.platform || navigator.platform || '']];
 	if (plugins)
 		facts.push([_('Plugins'), plugins]);
 	const info = document.createElement('dl');

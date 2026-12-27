@@ -5,7 +5,6 @@
 
 #include "backend/appData.h"
 #include "backend/appHost.h"
-#include "core/launchTicket.h"
 #include "core/build.h"                // kBaseFormatVersion, ibFormatStamp — the base's sys_format and its archive's
 
 #include <thread>
@@ -38,24 +37,11 @@
 #include "core/server/serverConfig.h"      // a server reads where its base lives itself
 
 #include "backend/backend_exception.h"        // ibBackendException — a build with no driver says so
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 
 #include "backend/moduleManager/moduleManager.h"
 
-// databases. The driver headers are INCLUDED UNDER THE SAME GUARD as the code using them,
-// and that is load-bearing on MSVC rather than tidiness: these classes are BACKEND_API, i.e.
-// __declspec(dllexport) while backend.dll is being built, and an exported class is
-// instantiated in FULL by every translation unit that merely sees its definition. So an
-// unguarded #include makes this object file demand the driver's whole vtable, constructor and
-// destructor even when every use of it is compiled out — which is exactly how a build with
-// OES_USE_POSTGRESQL=OFF failed to link (CI, 2026-08-02). SQLite is always embedded, so it
-// needs no guard.
-#ifdef OES_USE_FIREBIRD
-#include "backend/databaseLayer/firebird/firebirdDatabaseLayer.h"
-#endif
-#ifdef OES_USE_POSTGRESQL
-#include "backend/databaseLayer/postgres/postgresDatabaseLayer.h"
-#endif
+#include "backend/databaseLayer/databaseDriver.h"   // a base's DBMS, by its kind: no driver is named here by its class
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/databaseLayer/connectionPool.h"
 
@@ -542,18 +528,17 @@ void ibApplicationInstance::WireSessionEvents()
 			}
 		} catch (...) {}
 		ibSession::BindSessionToThread(s, std::this_thread::get_id());
-		// ⭐ THE PROCESS'S OWN SESSION IN THIS BASE — the application server's login. Not a job's and not a
-		// visitor's, which are let in through this same door and used to take what follows by being FIRST: the
-		// job manager starts with the base, before anybody logs in, so a scheduled job due at start made its run-as
-		// user what every unbound thread answered with, and a job under a user with settings of their own re-pointed
-		// the running MCP server at that user's token (census, 2026-10-01).
-		// …and the studio's in a FILE base: a base has one studio, and it has its person's MCP settings.
+		// ⭐ THE PROCESS'S OWN SESSION IN THIS BASE — the studio's in a FILE base: a base has one studio, and it has its
+		// person's MCP settings. Not a job's and not a visitor's, which are let in through this same door and used to
+		// take what follows by being FIRST: the job manager starts with the base, before anybody logs in, so a scheduled
+		// job due at start made its run-as user what every unbound thread answered with, and a job under a user with
+		// settings of their own re-pointed the running MCP server at that user's token (census, 2026-10-01). An
+		// application server has none: nobody is let into its session (appServer.cpp).
 		// ⭐ A WORKSPACE'S NEVER: A FILE BASE IS A SERVER WITH ONE BASE, and its connections a cluster with one server
 		// (2026-10-31). It was taken here for the process's own, true of the one client a desktop process holds —
 		// and under a web server every visitor was: ten at once wrote the one MCP server's settings below, the strings
 		// were freed twice, and the process fell somewhere else entirely.
-		const bool ownSession = s->GetKind() == ibSessionKind::Service
-			|| (m_runMode == ibRunMode::eFILE_MODE && s->GetKind() == ibSessionKind::Studio);
+		const bool ownSession = m_runMode == ibRunMode::eFILE_MODE && s->GetKind() == ibSessionKind::Studio;
 		auto* registry = m_sessionRegistry.get();
 		if (ownSession && registry && registry->GetFallback() == nullptr) {
 			// What an UNBOUND thread resolves to (ibSession::Current — one rule everywhere). On the desktop
@@ -807,13 +792,10 @@ bool ibApplicationInstance::CreateAppDataEnv(ibRunMode runMode)
 	return SetLocaleAppDataEnv();
 }
 
-#define sys_db ibT("sys.fdb")
-
-// THE REQUEST'S TYPE IS THE RUN MODE — a file base holds its base itself, a server holds it for its clients. Only a
-// file base makes a base not made yet (the studio's opening); a server never does.
+// THE REQUEST'S TYPE IS THE RUN MODE — a file base holds its base itself, a server holds it for its clients.
 ibApplicationInstance* ibApplicationInstance::CreateAppDataEnv(const ibFileInstanceRequest& request)
 {
-	return Open(ibRunMode::eFILE_MODE, request, request, request.m_create);
+	return Open(ibRunMode::eFILE_MODE, request, request);
 }
 
 // A SERVER IS STARTED FROM ITS SETTINGS — it reads where the base lives itself, from the base's group in server.conf:
@@ -835,98 +817,49 @@ ibApplicationInstance* ibApplicationInstance::CreateAppDataEnv(const ibServerIns
 		ibBackendException::Error(ibT("the config %s has no base '%s'"), config.GetConfPath(), request.m_name);
 
 	ibInstanceStorage storage;
+	storage.m_kind      = base->m_kind;
 	storage.m_directory = base->m_path;
-	if (base->m_kind == ibT("postgresql")) {
-		storage.m_server   = base->m_server;
-		storage.m_port     = base->m_port;
-		storage.m_user     = base->m_user;
-		storage.m_database = base->m_database;
-		ibString password;
-		if (!config.OpenSecret(base->m_name, ibT("Password"), base->m_password, password, error))
-			ibBackendException::Error(ibT("%s"), error);
-		storage.m_password = password;
-	}
-	else if (base->m_kind != ibT("firebird"))
-		ibBackendException::Error(ibT("unknown Kind '%s' - expected firebird or postgresql"), base->m_kind);
-	return Open(ibRunMode::eSERVER_MODE, request, storage, false);
+	storage.m_server    = base->m_server;
+	storage.m_port      = base->m_port;
+	storage.m_user      = base->m_user;
+	storage.m_database  = base->m_database;
+	if (!config.OpenSecret(base->m_name, ibT("Password"), base->m_password, storage.m_password, error))
+		ibBackendException::Error(ibT("%s"), error);
+	return Open(ibRunMode::eSERVER_MODE, request, storage);
 }
 
 ibApplicationInstance* ibApplicationInstance::Open(ibRunMode runMode, const ibInstanceRequest& request,
-	const ibInstanceStorage& storage, bool create)
+	const ibInstanceStorage& storage)
 {
-	// WHERE THE BASE LIVES — the folder's sys.fdb (Firebird), or a PostgreSQL server when one is named.
-	if (storage.m_server.IsEmpty()) {
-#ifndef OES_USE_FIREBIRD
-		// ⭐⭐ A BUILD WITHOUT THE DRIVER MUST SAY SO — this used to be a bare `return false`.
-		//
-		// A base in a folder IS a Firebird base (sys.fdb), so with the driver left out there is nothing to
-		// open. But the caller reports what it is GIVEN, and it was given nothing: no exception, no
-		// error chain, no code. The startup dialog then said "the failure carried no description" —
-		// which is true and useless, because the reason is not a runtime failure at all. It is a
-		// property OF THE BUILD, known before the program ran.
-		//
-		// It cost a day. Release binaries were shipped for months with every OES_USE_* macro dropped
-		// (the Release ItemDefinitionGroups had lost `%(PreprocessorDefinitions)`, so nothing was
-		// inherited from ApplicationDefs.props) — and the only symptom anyone could see was an
-		// infobase that would not open, with no reason given, in Release but never in Debug.
-		ibBackendException::Error(
-			_("This build has no Firebird driver (OES_USE_FIREBIRD is not defined), and a base kept in a folder is a Firebird one."));
-		return nullptr;
-#else
-		// The process first — it refuses a base it has no room for before the database is touched.
-		ibApplicationHost* const host = ibApplicationHost::Ensure(runMode);
+	// A new base's folder — a file base's database, and any base's settings and journal.
+	if (request.m_create && !storage.m_directory.IsEmpty()) {
+		std::error_code made;   // not made: what is written there says so
+		std::filesystem::create_directories(ibPathOf(storage.m_directory), made);
+	}
 
-		// ⭐ NO FILE, NO BASE — asked before the driver is. Given a path with nothing at it the driver CREATES the
-		// database there (that is how a base is made), so an opening that makes nothing — a server, which only opens
-		// what its settings name — left an empty sys.fdb behind and refused it without a word, at every start
-		// (2026-10-06). Whether to create is this opening's word, said once.
-		const ibString database = storage.m_directory + ibFILE_SEP_PATH + sys_db;
-		if (!create && !ibFileExists(database))
-			ibBackendException::Error(_("There is no base in %s (no %s), and this opening does not create one."),
-				storage.m_directory, sys_db);
+	const ibDatabaseDriver& driver = ibDatabaseDriver::Get(storage.m_kind.IsEmpty() ? ibString(ibT("firebird")) : storage.m_kind);
 
-		std::shared_ptr<ibDatabaseLayerFirebird> db(new ibDatabaseLayerFirebird());
-		if (!db->Open(database))
-			return nullptr;
+	// The process first — it refuses a base it has no room for before the database is touched.
+	ibApplicationHost* const host = ibApplicationHost::Ensure(runMode);
+	const std::shared_ptr<ibDatabaseLayer> db = driver.Open(storage, request.m_create);
 
-		std::unique_ptr<ibApplicationInstance> opening(new ibApplicationInstance(host, runMode));
+	std::unique_ptr<ibApplicationInstance> opening(new ibApplicationInstance(host, runMode));
+	if (driver.IsFile()) {
 		opening->m_strFile = storage.m_directory;
 		const std::filesystem::path folder = ibPathOf(storage.m_directory).lexically_normal();   // "base/" and "base" alike
 		const ibString last = ibTextOf(folder.has_filename() ? folder.filename() : folder.parent_path().filename());
 		opening->m_strInstance = !request.m_name.IsEmpty() ? request.m_name
 			: last.IsEmpty() ? storage.m_directory : last;
-
-		return Open(std::move(opening), db, storage.m_directory, request, create);
-#endif
 	}
-
-#ifndef OES_USE_POSTGRESQL
-	// The PostgreSQL base — same silence, same reason, same cure as the Firebird one above.
-	// A build missing this driver would otherwise refuse every server connection with no cause
-	// given, and the search would go to the network and the credentials, where nothing is wrong.
-	ibBackendException::Error(
-		_("This build has no PostgreSQL driver (OES_USE_POSTGRESQL is not defined), and a base on a database server is a PostgreSQL one."));
-	return nullptr;
-#else
-	// The process first — see the Firebird base above.
-	ibApplicationHost* const host = ibApplicationHost::Ensure(runMode);
-
-	std::shared_ptr<ibDatabaseLayerPostgres> db(new ibDatabaseLayerPostgres());
-	if (!db->Open(storage.m_server, storage.m_port, storage.m_database, storage.m_user, storage.m_password))
-		return nullptr;
-
-	std::unique_ptr<ibApplicationInstance> opening(new ibApplicationInstance(host, runMode));
-	opening->m_strServer   = storage.m_server;
-	opening->m_strPort     = storage.m_port;
-	opening->m_strUser     = storage.m_user;
-	opening->m_strPassword = storage.m_password;
-	opening->m_strDatabase = storage.m_database;
-	opening->m_strDirLocal = storage.m_directory;
-	opening->m_strInstance = !request.m_name.IsEmpty() ? request.m_name : storage.m_database;
-
-	// A PostgreSQL base has no directory of its own: its settings and its journal are kept in its local folder.
-	return Open(std::move(opening), db, storage.m_directory, request, create);
-#endif
+	else {
+		opening->m_strServer   = storage.m_server;
+		opening->m_strPort     = storage.m_port;
+		opening->m_strDatabase = storage.m_database;
+		// No directory of its own: its settings and its journal are kept in its local folder.
+		opening->m_strDirLocal = storage.m_directory;
+		opening->m_strInstance = !request.m_name.IsEmpty() ? request.m_name : storage.m_database;
+	}
+	return Open(std::move(opening), db, storage.m_directory, request);
 }
 
 // THE LOCALE THE BASE NAMES — a shared row of sys_settings (Regional, a fixed object, no user): which language its
@@ -948,7 +881,7 @@ static ibString ReadLocale(const ibApplicationInstance* applicationInstance)
 // the process, the opening thread working for it, then its pool, its tables, its locale, its journal and its jobs.
 // A base that does not come up — refused or thrown — is closed again, alone, and the thread gets back what it had.
 ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplicationInstance> opening,
-	std::shared_ptr<ibDatabaseLayer> db, const ibString& folder, const ibInstanceRequest& request, bool create)
+	std::shared_ptr<ibDatabaseLayer> db, const ibString& folder, const ibInstanceRequest& request)
 {
 	const ibRunMode runMode = opening->m_runMode;
 	ibApplicationInstance* const applicationInstance = ibApplicationHost::Adopt(std::move(opening));
@@ -999,7 +932,7 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 		// ⭐ A NEW BASE GETS EVERY TABLE, AND ONLY A NEW ONE. An existing base is not healed table by table: what an
 		// earlier engine shaped otherwise is brought over by its format's steps, when its application is next updated
 		// (UpgradeFormat).
-		if (create && !TableAlreadyCreated()) {
+		if (request.m_create && !TableAlreadyCreated()) {
 			CreateTableFormat(ibFormatStamp(kBaseFormatVersion));   // sys_format — born in the format this platform writes
 			CreateTableSession();
 			CreateTableUser();
@@ -1155,162 +1088,6 @@ bool ibApplicationInstance::DestroyAppDataEnv()
 // (coderunner, appserver, tests).
 // ---------------------------------------------------------------------------
 
-
-///////////////////////////////////////////////////////////////////////////////
-#include "backend/debugger/debugClient.h"
-#include "core/startProcess.h"   // ibStartProcess — a launch is asked for from a fiber too (app_run on the server)
-
-#pragma region execute 
-long ibApplicationInstance::RunApplication(const ibString& strAppName, bool searchDebug, bool useManifest, ibString* page) const
-{
-	// Hand the child process the raw password captured at login, not the stored hash.
-	// Otherwise the child authenticates with the hash itself — which only worked
-	// before MD5→PBKDF2 because the verifier silently treated hash==hash as a match,
-	// and even then it let the stored hash act as a bearer token.
-	//
-	// Creds come from the calling thread's ibSession (ibSessionScope set
-	// by the host app's mainApp once session->Open succeeds). If no
-	// session is scoped — coderunner or pre-auth tools that have no
-	// business spawning interactive children — we still call through with
-	// empty strings; the child will fall back to its own login flow.
-	ibString userName, rawPassword;
-	if (auto* s = ibSession::Current()) {
-		userName    = s->GetUserInfo().m_strUserName;
-		rawPassword = s->GetSessionRawPassword();
-	}
-	const long started = RunApplication(strAppName, userName, rawPassword, searchDebug, useManifest, page);
-	// The session keeps the password. A second launch of this same session
-	// still has it; only the copy on this stack is overwritten.
-	for (size_t i = 0; i < rawPassword.length(); ++i)
-		rawPassword[i] = ibT('x');
-	rawPassword.clear();
-	return started;
-}
-
-long ibApplicationInstance::RunApplication(const ibString& strAppName, const ibString& strUserName, const ibString& strUserPassword, bool searchDebug, bool useManifest, ibString* page) const
-{
-	// All OES binaries spawn with unified `--flag=value` syntax: one long-name
-	// set (server/dbport/db/user/file/ibuser/locale/debug). Passwords go on
-	// the child's stdin. appworkspace.exe / appstudio.exe declare these as the
-	// long name of their legacy short options, so one builder feeds every
-	// parser - webserver aside, below.
-
-	const auto add = [](ibString& cmd, const ibString& name, const ibString& value) {
-		if (value.IsEmpty()) return;
-		cmd += ibT(" --") + name + ibT("=\"") + value + ibT("\"");
-	};
-
-	// Resolve the binary next to this one (ibExecutablePath). A bare "enterprise" is looked up on PATH and in the
-	// working directory, and it is in neither; on macOS it is not even a plain file, since the sibling is enterprise.app
-	// and the executable sits inside it. Without this the fork succeeds, the exec fails, and wxExecute still returns a
-	// pid — so the caller is told the application started while nothing runs. Quoted because a resolved path can contain
-	// a space and the command is split on those.
-	ibString executeCmd = ibT('"') + ibExecutablePath(strAppName) + ibT("\" ");
-
-	// THE WEB SERVER publishes a file base: the base, its debugger, its language - a login is the browser's, and a
-	// base on a DBMS server is no publication of it (webserver/webServer.h). Its page is opened once the server says
-	// where it is.
-	if (useManifest) {
-		if (m_strFile.IsEmpty()) {
-			ibJournalWarning(ibT("process"), ibT("%s publishes a file base, not one on a DBMS server"), strAppName);
-			return 0;
-		}
-		add(executeCmd, ibT("file"), m_strFile);
-		if (searchDebug)
-			executeCmd += ibString::Format(ibT(" --debug --owner=%u"), ibCrashGuard::CurrentPidPortable());   // a debug run goes with whoever debugs it
-		add(executeCmd, ibT("locale"), GetLocale());   // the base's, else the process's: the child comes up as this base's clients do
-
-		// The wait is the core's (std::this_thread::sleep_for between its looks, half a minute while the server is there). The page is the
-		// caller's to open — a browser is a window's, and the engine draws none.
-		ibString url;
-		const long pid = ibStartWebServer(executeCmd, url);
-		if (page != nullptr)
-			*page = url;
-
-		// Web debug attach: the server is up with --debug, its in-process
-		// ibDebuggerServer is listening on one of ibPort::Debugger
-		// in non-blocking (wait=false) mode. SearchServer scans + verifies
-		// each port, but verified+Scanner stays Scanner — studio never
-		// auto-promotes to Debugger on a non-waiting server. We retry
-		// SearchServer in rounds because a single sweep can race with the
-		// server's metadataCreate (debug server still coming up) — first sweep's
-		// scan threads exit on connect-refused, leaving counter=-1, which
-		// lets the next SearchServer call create fresh threads. Once verify
-		// succeeds (m_connectionSuccess), AttachAllVerified pushes
-		// CommandId_StartSession so the server flips to Debugger mode.
-		if (searchDebug && pid != 0) {
-			const int kRounds      = 20;   // 20 rounds * 250ms = ~5s
-			const int kRoundSleepMs = 250;
-			for (int round = 0; round < kRounds; ++round) {
-				if (debugClient == nullptr) break;
-				debugClient->SearchServer(true);
-				std::this_thread::sleep_for(std::chrono::milliseconds(kRoundSleepMs));
-				if (debugClient->GetConnectionSuccess())
-					break;
-			}
-			if (debugClient != nullptr && debugClient->GetConnectionSuccess())
-				debugClient->AttachAllVerified();
-		}
-		return pid;
-	}
-
-	if (m_strFile.IsEmpty()) {
-		add(executeCmd, ibT("server"), m_strServer);
-		add(executeCmd, ibT("dbport"), m_strPort);
-		add(executeCmd, ibT("db"), m_strDatabase);
-		add(executeCmd, ibT("user"), m_strUser);
-	}
-	else {
-		// QUOTED, for the same reason the binary above is: the command is split on spaces, so
-		// a base under "C:\My Bases\…" reached the child as two arguments and the second one was not a
-		// flag anything declared. The path is the one thing here a person chooses, so it is the one
-		// most likely to carry a space (2026-08-20).
-		add(executeCmd, ibT("file"), m_strFile);
-	}
-
-	if (searchDebug)
-		executeCmd += ibT(" --debug");
-
-	add(executeCmd, ibT("ibuser"), strUserName);
-
-	ibLaunchSecrets secrets;
-	secrets.m_dbUser     = m_strUser;
-	secrets.m_dbPassword = m_strPassword;
-	secrets.m_ibUser     = strUserName;
-	secrets.m_ibPassword = strUserPassword;
-
-	add(executeCmd, ibT("locale"), GetLocale());   // the base's, else the process's: the child comes up as this base's clients do
-
-	const long execute = ibStartProcess(executeCmd, secrets);
-
-	if (searchDebug && execute != 0) {
-		// Scan in rounds, the same way the web server's path above does, and for the same
-		// reason: one sweep races the process that was just started. Its debug server
-		// is created near the end of bootstrap, after the database is open, so the
-		// first sweep finds nothing listening and its threads exit on connect-refused
-		// with the counter spent - which is what lets the next SearchServer call make
-		// fresh ones. A single sweep followed by a 1.5-second wait, which is what stood
-		// here, could only ever succeed on a fast warm start.
-		const int kRounds       = 60;   // 60 rounds * 250ms = ~15s, and it stops on success
-		const int kRoundSleepMs = 250;
-
-		for (int round = 0; round < kRounds; ++round) {
-
-			if (debugClient == nullptr)
-				break;
-
-			debugClient->SearchServer(true);
-			std::this_thread::sleep_for(std::chrono::milliseconds(kRoundSleepMs));
-
-			if (debugClient->GetConnectionSuccess())
-				break;
-		}
-	}
-
-	return execute;
-}
-
-#pragma endregion
 
 ///////////////////////////////////////////////////////////////////////////////
 

@@ -21,6 +21,7 @@
 #include "appstudio/backend/metaCollection/metaDiff.h"
 #include "appstudio/docManager/templates/docViewApplicationCompare.h"
 #include "core/core_exception.h"   // ibCoreException — a directory of files refused on this computer, said here
+#include "core/startProcess.h"     // ibProcessExists, ibStopProcess, ibKillProcess
 #include "protocol/protocolStudio.h"   // ibProtocol::ibSchema::ibMetaData, ibProtocol::ibSchema::ibApplicationCompare
 
 // ⭐ THE BASE'S APPLICATION BEFORE A RUN — a child (appworkspace, webserver) runs what the base holds, and the studio's
@@ -77,14 +78,17 @@ static void LaunchWebDebug(wxWindow* parent, bool withDebug)
 	// The publication's name and the port are the web server's own (the base's folder or its name on the server, a
 	// port the system picks); the manifest reports the page's address back and the browser opens it. Its debug server
 	// is looked for as the thin client's is.
+	ibString page;
 	if (appData->RunApplication(wxT("webserver"),
-			/*searchDebug=*/withDebug, /*useManifest=*/true) == 0) {
+			/*searchDebug=*/withDebug, /*useManifest=*/true, &page) == 0) {
 		ibMessageBox(_("Failed to start webserver"),
 			wxTheApp->GetAppDisplayName(), wxOK | wxICON_ERROR, parent);
+		return;
 	}
-	else if (withDebug) {
+	if (!page.IsEmpty())
+		wxLaunchDefaultBrowser(page);
+	if (withDebug)
 		debugClient->SearchServer(true);
-	}
 }
 
 void ibFrontendMainFrameStudio::OnStartDebugWeb(wxCommandEvent& WXUNUSED(event))
@@ -103,6 +107,41 @@ void ibFrontendMainFrameStudio::OnStartDebugWithoutDebugWeb(wxCommandEvent& WXUN
 	if (!UpdateBeforeChildLaunch(this, m_metaWindow))
 		return;
 	LaunchWebDebug(this, /*withDebug=*/false);
+}
+
+void ibFrontendMainFrameStudio::AnswerLaunch(const ibProtocolNode& request, ibProtocolNode& response)
+{
+	namespace ibLaunch = ibProtocol::ibRequest::ibLaunch;
+
+	switch (static_cast<ibLaunch::ibAct>(request.GetInt(ibLaunch::Act))) {
+	case ibLaunch::ibAct::Start: {
+		const bool webServer = static_cast<ibLaunch::ibProgram>(request.GetInt(ibLaunch::Program)) == ibLaunch::ibProgram::WebServer;
+		const ibString program = webServer ? ibT("webserver") : ibT("appworkspace");
+		const ibString user = request.GetString(ibLaunch::User);
+		const bool debug = request.GetBool(ibLaunch::Debug);
+		// The web server is waited for till it says its page, and the server refuses every other call till this one is
+		// answered: nothing is pressed meanwhile.
+		const wxWindowDisabler waiting(webServer);
+		ibString page;
+		m_launchedPid = user.IsEmpty() ? appData->RunApplication(program, debug, webServer, &page)
+			: appData->RunApplication(program, user, request.GetString(ibLaunch::Password), debug, webServer, &page);
+		response.SetValue(ibLaunch::Debug, m_launchedPid != 0 && debug && appData->CanDebug());
+		response.SetValue(ibLaunch::Page, page);
+		break;
+	}
+	case ibLaunch::ibAct::Stop:
+		if (m_launchedPid != 0 && ibProcessExists(m_launchedPid))
+			ibStopProcess(m_launchedPid);
+		break;
+	case ibLaunch::ibAct::Kill:
+		if (m_launchedPid != 0 && ibProcessExists(m_launchedPid))
+			ibKillProcess(m_launchedPid);
+		break;
+	case ibLaunch::ibAct::State:
+		break;
+	}
+	response.SetValue(ibLaunch::Pid, static_cast<long long>(m_launchedPid));
+	response.SetValue(ibLaunch::Running, m_launchedPid != 0 && ibProcessExists(m_launchedPid));
 }
 
 #include "appstudio/win/dlg/debugItem/debugItem.h"

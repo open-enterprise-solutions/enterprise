@@ -12,12 +12,12 @@
 // start debugging" becomes one sequence instead of a sentence handed to a
 // person to carry out.
 //
-// It is the same door the studio's Debug menu takes —
-// ibApplicationInstance::RunApplication — which is why the connection flags, the
-// manifest handshake for the web server and the debug port offset all come for
-// free. What the MENU does around that door is ask questions: it saves a
-// modified application first, and it refuses to start a second debug session.
-// Those become a refusal and an argument here, because a tool has nobody to ask.
+// It is the same door the studio's Debug menu takes, and it is the STUDIO's: this tool runs where the engine
+// is, which is another machine when an application server serves the base, so the studio is asked
+// (ibProtocol::ibRequest::ibLaunch) and starts it beside itself, over the base as it reaches it. Started from
+// here it went past the server, straight to its DBMS, and was refused there (2026-12-27). What the MENU does
+// around that door is ask questions: it saves a modified application first, and it refuses to start a second
+// debug session. Those become a refusal and an argument here, because a tool has nobody to ask.
 //
 // ⚠ IT DOES NOT SAVE FOR YOU. The menu offers; this refuses. A launch that
 // silently applied pending changes to the database would be the one action in
@@ -34,7 +34,7 @@
 #include "backend/session/session.h"          // app_close — the session's Close, the person's [X]
 #include "backend/session/sessionRegistry.h"  // who is in the base — a started application is ready when somebody is
 #include "backend/session/sessionSnapshot.h"
-#include "core/startProcess.h"                // ibStopProcess, ibKillProcess, ibProcessExists — asked to close, made to, gone
+#include "protocol/protocolStudio.h"          // ibRequest::ibLaunch — what the studio is asked
 
 #include <chrono>
 #include <memory>
@@ -45,6 +45,7 @@
 namespace {
 
 using ibArg = ibMcpTool::ibMcpArgument;
+namespace ibLaunch = ibProtocol::ibRequest::ibLaunch;
 
 const ibArg& ArgDebug()
 {
@@ -107,19 +108,39 @@ const ibArg& ArgForce()
 	return s_a;
 }
 
-// The last run STARTED FROM HERE is remembered in mcpTool.cpp (ibMcpStartedApplication) — so a
+// The last run STARTED FROM HERE is the studio's to know (ibMcpGetStartedApplication) — so a
 // restart can wait for the process to actually go before starting its replacement (two of them on one
 // file base is a lock fight, and the loser is silent), and so every tool whose wait expires can ask
-// whether the application is still there. Zero when this studio has started nothing, which is
-// honest: a run somebody else started is one this cannot watch, and the wait falls back to a fixed one.
+// whether the application is still there. A run somebody else started is one this cannot watch, and
+// the wait falls back to a fixed one.
 
 // One start or one end at a time: each waits on its own connection's thread, and nothing else stands between two of them.
 std::mutex s_launching;
 
+// The studio's launch asked for one act over the run started last.
+void AskLaunch(ibLaunch::ibAct act)
+{
+	ibDataNode request, response;
+	request.SetValue(ibLaunch::Act, static_cast<std::int32_t>(act));
+	ibString refusal;   // a studio that does not answer has nothing running that this could end
+	ibMcpRequestLaunch(request, response, refusal);
+}
+
+// Five seconds for that run to go. True — it has.
+bool WaitApplicationGone()
+{
+	for (int waited = 0; waited < 20; ++waited) {
+		if (!ibMcpGetStartedApplication().m_running)
+			return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(250));
+	}
+	return false;
+}
+
 // THE RUN THAT IS GOING, ENDED - app_run's restart and app_stop alike. True when there was one to end.
 bool StopStartedApplication()
 {
-	const long lastStarted = ibMcpStartedApplication();
+	const ibMcpStartedApplication started = ibMcpGetStartedApplication();
 	bool ended = false;
 
 	// ⭐ THE PLATFORM'S OWN ENDING, asked of every connection rather than of a chosen one — the debugger's Stop:
@@ -128,7 +149,7 @@ bool StopStartedApplication()
 	if (debugClient != nullptr && debugClient->HasConnections()) {
 		debugClient->Stop(/*kill=*/true);
 		ended = true;
-		if (lastStarted == 0)
+		if (started.m_pid == 0)
 			std::this_thread::sleep_for(std::chrono::milliseconds(1000));   // started by somebody else - there is no pid to watch
 	}
 
@@ -141,14 +162,12 @@ bool StopStartedApplication()
 	// ⚠ AND WAIT FOR IT TO ACTUALLY GO. It unwinds, closes its session and lets go of the base; starting the
 	// replacement before that is two processes on one file base — Firebird gives the second one a lock error
 	// that reads like a corrupt installation.
-	if (lastStarted != 0 && ibProcessExists(lastStarted)) {
-		ibStopProcess(lastStarted);
-		for (int waited = 0; waited < 100 && ibProcessExists(lastStarted); ++waited)
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
-		if (ibProcessExists(lastStarted))
-			ibKillProcess(lastStarted);
-		for (int waited = 0; waited < 100 && ibProcessExists(lastStarted); ++waited)
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	if (started.m_running) {
+		AskLaunch(ibLaunch::ibAct::Stop);
+		if (!WaitApplicationGone()) {
+			AskLaunch(ibLaunch::ibAct::Kill);
+			WaitApplicationGone();
+		}
 		ended = true;
 	}
 	return ended;
@@ -170,8 +189,8 @@ std::set<ibString> GetWorkspaceSessions()
 }
 
 // WHAT THE STUDIO IS ASKED BEFORE A LAUNCH — its open application, and the base whether it lets the account in: why not,
-// or nothing. As the session's work (ibMcpExecuteInSession). `user` empty — the studio's own account, put into both.
-ibString GetLaunchRefusal(bool webServer, ibString& user, ibString& password)
+// or nothing. As the session's work (ibMcpExecuteInSession). `user` empty — the studio's own account.
+ibString GetLaunchRefusal(bool webServer, const ibString& user, const ibString& password)
 {
 	// ⚠ THE APPLICATION MUST ALREADY BE IN THE BASE. The running application reads the database's
 	// copy, so launching with unapplied changes runs the OLD application while the caller
@@ -201,14 +220,12 @@ ibString GetLaunchRefusal(bool webServer, ibString& user, ibString& password)
 	// window on the screen of whoever sits there, asking for a launch they did not make (2026-12-17, the demo base:
 	// it stood on the person's screen while the reports ran under the debugger). Asked here, with the login's own
 	// check (AuthenticateUser — it lets nobody in, it only answers), and BEFORE anything is ended.
-	if (user.IsEmpty()) {
-		if (const ibSession* const session = ibSession::Current()) {
-			user = session->GetUserInfo().m_strUserName;
-			password = session->GetSessionRawPassword();
-		}
-	}
+	// The studio's own account needs no asking: it was let in as the studio was.
+	const ibSession* const session = ibSession::Current();
+	if (webServer || (user.IsEmpty() && session != nullptr && session->GetUserInfo().IsOk()))
+		return ibEmptyString;
 	ibUserInfo admitted;
-	if (!webServer && !appData->AuthenticateUser(user, password, admitted)) {
+	if (!appData->AuthenticateUser(user, password, admitted)) {
 		return user.IsEmpty()
 			? ibString(ibMcpText("This base has accounts, and this studio is logged in as nobody - it was opened "
 				"before any existed. Name the account the application is to come up as: user, and password if it "
@@ -217,6 +234,21 @@ ibString GetLaunchRefusal(bool webServer, ibString& user, ibString& password)
 				"ask the person at this screen to log in. user_list lists the accounts and which have a password."), user);
 	}
 	return ibEmptyString;
+}
+
+// THE DEBUGGER SENT AFTER WHAT WAS STARTED, in rounds: one sweep races a program that brings its debug server up near the
+// end of its start, once its base is open. Fifteen seconds of them, till it is found.
+void AttachDebugger(bool webServer)
+{
+	for (int round = 0; round < 60 && debugClient != nullptr; ++round) {
+		debugClient->SearchServer(true);
+		std::this_thread::sleep_for(std::chrono::milliseconds(250));
+		if (debugClient->GetConnectionSuccess())
+			break;
+	}
+	// The web server does not wait for a debugger, so a connection to it stays a scanning one till it is told.
+	if (webServer && debugClient != nullptr && debugClient->GetConnectionSuccess())
+		debugClient->AttachAllVerified();
 }
 
 } // namespace
@@ -283,17 +315,17 @@ public:
 		const ibString useWeb = program.Lower();
 		const bool manifest = useWeb.IsSameAs(ibT("webserver"));
 
-		struct ibLaunch {
+		struct ibAccount {
 			ibString m_user, m_password, m_refusal;
 		};
-		const std::shared_ptr<ibLaunch> launch = std::make_shared<ibLaunch>();
-		launch->m_user = ArgUser().Text(params);
-		launch->m_password = ArgPassword().Text(params);
-		if (!ibMcpExecuteInSession([launch, manifest]() {
-				launch->m_refusal = GetLaunchRefusal(manifest, launch->m_user, launch->m_password); }, refusal))
+		const std::shared_ptr<ibAccount> account = std::make_shared<ibAccount>();   // …let in, or why not
+		account->m_user = ArgUser().Text(params);
+		account->m_password = ArgPassword().Text(params);
+		if (!ibMcpExecuteInSession([account, manifest]() {
+				account->m_refusal = GetLaunchRefusal(manifest, account->m_user, account->m_password); }, refusal))
 			return false;
-		if (!launch->m_refusal.IsEmpty()) {
-			refusal = launch->m_refusal;
+		if (!account->m_refusal.IsEmpty()) {
+			refusal = account->m_refusal;
 			return false;
 		}
 
@@ -304,9 +336,8 @@ public:
 		// caller waiting at a breakpoint that will never be hit; and the run remembered is the last one, so one
 		// started beside a run without the debugger took its place, and a restart ended only the second (#362: that
 		// run was out of code_run's reach, and app_run started another beside it, on the same base).
-		const long lastStarted = ibMcpStartedApplication();
 		const bool debugging = debugClient != nullptr && debugClient->HasConnections();
-		if (!restart && (debugging || (lastStarted != 0 && ibProcessExists(lastStarted)))) {
+		if (!restart && (debugging || ibMcpGetStartedApplication().m_running)) {
 			// ⭐ A REFUSAL THAT NAMES THE DOOR. "Let it finish" is advice a tool cannot act on,
 			// and it is not even what the caller wants — they want the new code running.
 			refusal = debugging
@@ -324,22 +355,28 @@ public:
 		const bool ended = restart && StopStartedApplication();
 		const std::set<ibString> before = GetWorkspaceSessions();   // what is not its own
 
-		ibString page;
-		const long pid = appData->RunApplication(useWeb, launch->m_user, launch->m_password, withDebug, manifest, &page);
-		for (size_t i = 0; i < launch->m_password.length(); ++i)   // this copy, as RunApplication's own
-			launch->m_password[i] = ibT('x');
-		launch->m_password.clear();
-
+		ibDataNode request, response;
+		request.SetValue(ibLaunch::Act, static_cast<std::int32_t>(ibLaunch::ibAct::Start));
+		request.SetValue(ibLaunch::Program, static_cast<std::int32_t>(manifest ? ibLaunch::ibProgram::WebServer : ibLaunch::ibProgram::Workspace));
+		request.SetValue(ibLaunch::User, account->m_user);
+		request.SetValue(ibLaunch::Password, account->m_password);
+		request.SetValue(ibLaunch::Debug, withDebug);
+		if (!ibMcpRequestLaunch(request, response, refusal))
+			return false;
+		const long pid = static_cast<long>(response.GetValue<std::int64_t>(ibLaunch::Pid));
 		if (pid == 0) {
 			refusal = ibString::Format(ibMcpText("%s could not be started."), program);
 			return false;
 		}
-
-		ibMcpRememberStartedApplication(pid);
+		const ibString page = response.GetValue<ibString>(ibLaunch::Page);
+		// Asked to be debugged, and out of a debugger's reach: the base is an application server's.
+		const bool debugged = response.GetValue<bool>(ibLaunch::Debug);
+		if (debugged)
+			AttachDebugger(manifest);
 
 		result.SetValue(ibT("started"), program);
 		result.AddField(ibT("pid"), ibDataValue::Int((std::int64_t)pid));
-		result.AddField(ibT("debug"), ibDataValue::Bool(withDebug));
+		result.AddField(ibT("debug"), ibDataValue::Bool(debugged));
 		if (ended)
 			result.AddField(ibT("endedPrevious"), ibDataValue::Bool(true));
 
@@ -347,7 +384,7 @@ public:
 			if (!page.IsEmpty())
 				result.SetValue(ibT("page"), page);   // the web server's page, to open in a browser
 			else
-				result.SetValue(ibT("note"), ibProcessExists(pid)
+				result.SetValue(ibT("note"), ibMcpGetStartedApplication().m_running
 					? ibMcpText("The server is up and has not said its page's address in half a minute - the base may still be "
 						"opening. app_run with restart: true asks again.")
 					: ibMcpText("The server came up and went at once. trace_read says what it met."));
@@ -357,8 +394,10 @@ public:
 		// 🛑 ANSWERED WHEN SOMEBODY IS IN IT, not when the process is there: its session comes seconds later, and code sent
 		// before it was refused - "nobody is working in this application" - so what a caller ran right after the start was
 		// not run (2026-12-25, a base's options left off). Stopped at a breakpoint in its start is as far as it goes.
-		bool ready = false, stopped = false;
-		for (int waited = 0; waited < 150 && !ready && !stopped && ibProcessExists(pid); ++waited) {
+		bool ready = false, stopped = false, running = true;
+		for (int waited = 0; waited < 150 && !ready && !stopped && running; ++waited) {
+			if (waited % 10 == 9)   // asked of the studio, so not at every look
+				running = ibMcpGetStartedApplication().m_running;
 			std::this_thread::sleep_for(std::chrono::milliseconds(100));
 			for (const ibString& session : GetWorkspaceSessions())
 				ready = ready || !before.contains(session);
@@ -366,10 +405,13 @@ public:
 		}
 		result.AddField(ibT("ready"), ibDataValue::Bool(ready));
 		result.SetValue(ibT("note"), ready
-			? (withDebug ? ibMcpText("Somebody is in it: code_run, compose_run and client_frame reach it now.")
+			? (debugged ? ibMcpText("Somebody is in it: code_run, compose_run and client_frame reach it now.")
+				: withDebug ? ibMcpText("Somebody is in it. The base is an application server's: the application's code runs in "
+					"that server, which brings no debug server up, so code_run, compose_run and client_frame do not reach it. "
+					"session_list shows who is in it, journal_read what they did.")
 				: ibMcpText("Somebody is in it. It runs without the debugger, so nothing here reaches it."))
 			: stopped ? ibMcpText("It is stopped at a breakpoint in its start - debug_state says where; debug_run lets it go on.")
-			: !ibProcessExists(pid) ? ibMcpText("It came up and went at once. trace_read and journal_read say what it met.")
+			: !running ? ibMcpText("It came up and went at once. trace_read and journal_read say what it met.")
 			: ibMcpText("It is up, and nobody is in it yet: a login window, or a start that takes long. session_list says when "
 				"somebody is; code sent before that is refused."));
 		return true;

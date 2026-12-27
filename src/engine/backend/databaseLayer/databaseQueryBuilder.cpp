@@ -1508,11 +1508,24 @@ ibString ibQueryRenderer::RenderSelect(const ibQueryRelPtr& root)
 		sql += ibT(" HAVING ") + RenderExpr(having);
 
 	if (!sortKeys.empty()) {
+		// ⭐ A PAGE WALKS AN INDEX, which is in the engine's own order: a key of the table the page reads says nothing of NULL
+		// — a stored value never is one (its empty value is written). A joined table's key and a computed one do, page or not:
+		// a row the join did not reach holds NULL there.
+		ibQueryRelPtr paged = hasLimit ? source : nullptr;
+		while (paged != nullptr && paged->m_kind == ibQueryRelKind::Join)
+			paged = paged->m_input;
+		const auto isOfPagedTable = [&paged](const ibQueryExprPtr& key) {
+			return paged != nullptr && paged->m_kind == ibQueryRelKind::Scan && key->m_kind == ibQueryExprKind::Column
+				&& (key->m_qualifier.empty() || key->m_qualifier == (paged->m_alias.empty() ? paged->m_table : paged->m_alias));
+		};
 		sql += ibT(" ORDER BY ");
 		for (size_t i = 0; i < sortKeys.size(); ++i) {
 			if (i) sql += ibT(", ");
 			sql += renderKey(sortKeys[i].m_expr);
-			sql += (sortKeys[i].m_dir == ibQuerySortDir::Desc) ? ibT(" DESC") : ibT(" ASC");
+			const bool down = sortKeys[i].m_dir == ibQuerySortDir::Desc;
+			sql += down ? ibT(" DESC") : ibT(" ASC");
+			if (m_dialect.m_nullsSortLast && !isOfPagedTable(sortKeys[i].m_expr))
+				sql += down ? ibT(" NULLS LAST") : ibT(" NULLS FIRST");
 		}
 	}
 

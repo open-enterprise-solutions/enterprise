@@ -14,6 +14,10 @@ class ibAppStudio : public ibAppClient {
 	// --LOAD-DATABASE — the unload the base of --file is made from: made, and nothing shown (the nightly's bases)
 	ibString m_loadDatabase;
 
+	// The file base opened in this process (fileserver); made in its folder where there is none yet, as the desktop designer
+	// made it.
+	class ibProtocolNode CreateFileBaseRequest() const;
+
 public:
 
 	virtual wxString GetExeName() const override { return wxT("appstudio"); }

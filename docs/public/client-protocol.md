@@ -434,7 +434,7 @@ A schema is a dialog of the desktop held as data: the client shows it however it
 | 1 All functions | the workspace | the objects the person may open, grouped by kind, each by its `Item` | 1 Open `{Item, Type}` | the mode of all functions |
 | 2 Active users | both | `Sessions` and `Locks` | the studio's: 5 Kick `{Session}`, 6 Reload `{Session}`, 7 Release `{Lock}` | active users |
 | 3 Sections | the workspace | the section panel: `Sections` with their `Blocks` of items | 1 Open `{Item, Type}` | — |
-| 4 About | both | `Version` (the platform's), `Build`, `Picture`, `Database`, `Program`, `User`, `Locale`, `Plugins` (`Name`, `Version`) | — | — |
+| 4 About | both | `Version` (the platform's), `Build`, `Picture`, `Database` (a file base's folder; any other base's client shows the address it came by, and a DBMS's is said to nobody), `Program`, `User`, `Locale`, `Plugins` (`Name`, `Version`) | — | — |
 | 5 Registration journal | both | nothing | 1 Open — opens its tab (`Kind` 4) | active users |
 | 6 Debugging | the workspace | `Debugging` — the session's process listens for the studio; `Allowed` — it may be switched now (not on an application server, not while a start waits for the studio) | 2 Start, 3 Stop | — |
 | 7 Assistant access | both, in the application as the roles say | `Allowed`; the settings lie on the person's machine | — | — |
@@ -490,6 +490,7 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 20 Search | a table's advanced search, a settings window over one condition: `Picture`, `Fields` and `References` as ListSettings has them — the columns it may look in (`Id` — the column), `Column` — the cursor's, `Value` — its cell's value with its `Presentation`, `How` | `Column`, `How`: 1 from the start, 2 anywhere, 3 the whole field, 4 by value; `Value` — the text looked for, or by value the value (none — nothing); none — closed. A value of the server's choosing is chosen on the way as a ListSettings window's (`Act` 2 Choose) |
 | 21 TypeSelector | a field holding a type description (a characteristic's Type): `Value` — the description in its stored form (`Types` — `TypeId` each, a class id as text; `Precision`, `Scale`, `NonNegative`, `DateFraction`, `Length`, `AllowedLength`), `Classes` — the types it may take (`Type` — a class id as text, `Name`, `Picture`) | `Value` — the description edited; none — cancelled |
 | 22 FieldChoice | a cell holding a field (a settings table's — a list's filter, sort, grouping): the settings window's field tree alone — `Fields` and `References` as a ListSettings window's, `Path` — the field held now; a reference opened on the way is `Act` 1 (Expand), asked again with `Expanded` | `Value` — the field chosen; none — closed |
+| 23 Launch | no window — what the studio's assistant wants of the studio's machine: `Act` 1 State, 2 Start (`Program` beside the studio, `User` and `Password` — none: whoever the studio let in, `Debug`), 3 Stop, 4 Kill — about the program started so last | `Pid`, `Running`; to a Start also `Debug` — a debugger finds it there, and `Page` — the web server's |
 
 A SavedSettings window stays open through its acts: each act is a `respond`, done by the server, which asks again with
 the shelf as it now stands and `Done` — how the act went — until the window answers with no `Act`. A FormEditor window
@@ -695,8 +696,8 @@ for its `Commands` — the person's right for a schema.
 ## Sessions
 
 A client's session is the workspace's or the studio's, whatever process hosts it.
-Active users shows both columns: the application (Application Workspace, Application Studio, Application server, …) and
-the kind (Client, Server, Job). A thin client whose socket has dropped stays in the list for the resume window, and its
+Active users shows both columns: the application (Application Workspace, Application Studio, …) and the kind (Client,
+Job, HTTP request, Assistant). The application server itself is nobody in the base and is not among them. A thin client whose socket has dropped stays in the list for the resume window, and its
 activity says `detached until HH:MM:SS` — the moment the window ends — so an administrator can end it.
 
 ## A dropped connection

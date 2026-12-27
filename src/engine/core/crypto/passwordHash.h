@@ -1,5 +1,5 @@
 /////////////////////////////////////////////////////////////////////////////
-// Password hashing for OES user authentication.
+// Password hashing for OES user authentication - a base's users, and the administrators of an application cluster.
 //
 // Passwords are stored as PBKDF2-HMAC-SHA256 with a per-user salt and
 // a modest iteration count (OWASP-recommended class of primitive).
@@ -12,9 +12,9 @@
 #ifndef _IB_PASSWORD_HASH_H_
 #define _IB_PASSWORD_HASH_H_
 
-#include "backend/backend.h"
+#include "core/fstring.h"
 
-class BACKEND_API ibPasswordHash {
+class CORE_API ibPasswordHash {
 public:
 	// Hash a plain-text password for storage. Returns the PHC-style string.
 	static ibString Hash(const ibString& password);

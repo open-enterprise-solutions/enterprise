@@ -1,9 +1,12 @@
 #include "core/system.h"
 
+#include <cstdio>
+#include <iostream>        // a line typed at the console
 #include <string>
 
 #ifdef __IBMSW__
 #include <windows.h>
+#include <psapi.h>      // K32GetProcessMemoryInfo
 #include <shellapi.h>   // CommandLineToArgvW
 #else
 #include <cstdlib>         // getenv - the user's font folders
@@ -13,6 +16,7 @@
 #include <pwd.h>           // getpwuid - the user's name
 #include <stdlib.h>        // setenv
 #include <sys/utsname.h>   // uname - the system in words
+#include <termios.h>       // a line typed and not shown
 #include <unistd.h>
 #ifdef __IBOSX__
 #include <crt_externs.h>   // _NSGetArgc / _NSGetArgv - a shared library on macOS has no argv of its own
@@ -172,3 +176,64 @@ std::vector<ibString> ibCommandLineArguments()
 	return args;
 }
 #endif
+
+ibString ibReadPassword()
+{
+	ibString line;
+#ifdef __IBMSW__
+	const HANDLE in = ::GetStdHandle(STD_INPUT_HANDLE);
+	DWORD mode = 0;
+	if (::GetConsoleMode(in, &mode)) {
+		::SetConsoleMode(in, mode & ~ENABLE_ECHO_INPUT);
+		wchar_t buffer[512];
+		DWORD read = 0;
+		if (::ReadConsoleW(in, buffer, 511, &read, nullptr))
+			line = ibString(buffer, read);
+		::SetConsoleMode(in, mode);
+	}
+	else {
+		std::string raw;
+		std::getline(std::cin, raw);
+		line = ibString::FromUTF8(raw);
+	}
+#else
+	termios old{};
+	const bool tty = ::tcgetattr(STDIN_FILENO, &old) == 0;
+	if (tty) {
+		termios quiet = old;
+		quiet.c_lflag &= ~ECHO;
+		::tcsetattr(STDIN_FILENO, TCSANOW, &quiet);
+	}
+	std::string raw;
+	std::getline(std::cin, raw);
+	if (tty)
+		::tcsetattr(STDIN_FILENO, TCSANOW, &old);
+	line = ibString::FromUTF8(raw);
+#endif
+	std::fputs("\n", stderr);
+	line.Replace(ibT("\r"), ibEmptyString);
+	line.Replace(ibT("\n"), ibEmptyString);
+	return line;
+}
+
+std::uint64_t ibProcessMemory(long pid)
+{
+#if defined(__IBMSW__)
+	const HANDLE process = pid == 0 ? ::GetCurrentProcess()
+		: ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+	if (process == nullptr)
+		return 0;
+	PROCESS_MEMORY_COUNTERS_EX counters{};
+	const bool read = ::K32GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters)) != FALSE;
+	if (pid != 0)
+		::CloseHandle(process);
+	return read ? counters.PrivateUsage : 0;
+#elif defined(__linux__)
+	std::ifstream statm(pid == 0 ? std::string("/proc/self/statm") : "/proc/" + std::to_string(pid) + "/statm");
+	std::uint64_t size = 0, resident = 0;
+	return statm >> size >> resident ? resident * static_cast<std::uint64_t>(::sysconf(_SC_PAGESIZE)) : 0;
+#else
+	(void)pid;
+	return 0;
+#endif
+}

@@ -29,12 +29,15 @@ class About(PageTest):
     def test_says_what_the_session_runs_on(self):
         # Two languages: the one the session is spoken to in (its user's) and the platform's (the base's).
         facts = self.facts(self.show())
-        self.assertEqual(facts[:10], ['Database', 'file base', 'Connection', 'File base', 'User', 'Admin',
-                                      'User language', 'uk_UA', 'Platform language', 'en_US'])
+        self.assertEqual(facts[2:10], ['Connection', 'File base', 'User', 'Admin', 'User language', 'uk_UA',
+                                       'Platform language', 'en_US'])
         self.assertEqual(facts[10], 'System')
 
-    def test_no_base_no_line_for_it(self):
-        self.assertNotIn('Database', self.facts(self.show({**ANSWER, 'Database': ''})))
+    def test_the_base_is_named_by_its_address_not_by_where_it_lies(self):
+        page = self.show({**ANSWER, 'Database': 'D:/bases/shop'})
+        facts = self.facts(page)
+        self.assertEqual(facts[:2], ['Database', page.evaluate('location.origin + location.pathname')])
+        self.assertNotIn('D:/bases/shop', facts)
 
     def test_an_empty_fact_is_a_dash(self):
         facts = self.facts(self.show({**ANSWER, 'User': ''}))

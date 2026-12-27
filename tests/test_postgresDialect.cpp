@@ -163,6 +163,51 @@ TEST_F(PostgresDialect, NumericSurvivesTheRoundTripUnrounded)
 	s_db->RunQuery(wxT("DROP TABLE oes_dialect_numeric"));
 }
 
+// The zeros at the end of a fraction are the scale the server computed with, not the value.
+TEST_F(PostgresDialect, AComputedNumberHasNoZerosOfTheScale)
+{
+	ibResultSetGuard rs(s_db, s_db->RunQueryWithResults(wxT("SELECT -127.000000::numeric, 57251.950000::numeric, 100::numeric, 0.000::numeric, 1200.50::numeric(15,2)")));
+	ASSERT_TRUE(static_cast<bool>(rs));
+	ASSERT_TRUE(rs->Next());
+	EXPECT_EQ(rs->GetResultNumber(1).ToString(), ibString(wxT("-127")));
+	EXPECT_EQ(rs->GetResultNumber(2).ToString(), ibString(wxT("57251.95")));
+	EXPECT_EQ(rs->GetResultNumber(3).ToString(), ibString(wxT("100")));
+	EXPECT_EQ(rs->GetResultNumber(4).ToString(), ibString(wxT("0")));
+	EXPECT_EQ(rs->GetResultNumber(5).ToString(), ibString(wxT("1200.5")));
+}
+
+// The server spells a boolean `t` or `f`, and `f` is not `0`: compared with that alone every boolean of a base read as true -
+// a document not posted as posted (2026-12-27).
+TEST_F(PostgresDialect, AFalseBooleanReadsAsFalse)
+{
+	ibResultSetGuard rs(s_db, s_db->RunQueryWithResults(wxT("SELECT FALSE, TRUE, NULL::boolean, 0, 1, bool_and(v) FROM (VALUES (TRUE), (FALSE)) AS s(v)")));
+	ASSERT_TRUE(static_cast<bool>(rs));
+	ASSERT_TRUE(rs->Next());
+	EXPECT_FALSE(rs->GetResultBool(1));
+	EXPECT_TRUE(rs->GetResultBool(2));
+	EXPECT_FALSE(rs->GetResultBool(3));
+	EXPECT_FALSE(rs->GetResultBool(4));
+	EXPECT_TRUE(rs->GetResultBool(5));
+	EXPECT_FALSE(rs->GetResultBool(6));
+}
+
+// What the statement computed has the type the driver tells: nobody else knows it - no column of the application stands behind
+// a sum of a nested query. A NUMERIC the driver did not know was read as text, and a report's totals passed it over: 0 in
+// place of the sum (2026-12-27).
+TEST_F(PostgresDialect, AComputedColumnTellsItsType)
+{
+	ibResultSetGuard rs(s_db, s_db->RunQueryWithResults(
+		wxT("SELECT SUM(s.v), COUNT(*), MAX(s.w), MAX(s.k::text)::uuid, 1.5::numeric / 3 FROM (SELECT 1.25::numeric(15,2) AS v, 'a'::char(3) AS w, '00000000-0000-0000-0000-000000000001'::uuid AS k) AS s")));
+	ASSERT_TRUE(static_cast<bool>(rs));
+	ibResultSetMetaData* const types = rs->GetMetaData();
+	ASSERT_NE(types, nullptr);
+	EXPECT_EQ(types->GetColumnType(1), ibResultSetMetaData::COLUMN_DOUBLE);
+	EXPECT_EQ(types->GetColumnType(2), ibResultSetMetaData::COLUMN_INTEGER);
+	EXPECT_EQ(types->GetColumnType(3), ibResultSetMetaData::COLUMN_STRING);
+	EXPECT_EQ(types->GetColumnType(4), ibResultSetMetaData::COLUMN_STRING);
+	EXPECT_EQ(types->GetColumnType(5), ibResultSetMetaData::COLUMN_DOUBLE);
+}
+
 // A floating value the server computed is spelled at its own digits - fifteen for a float8, six for a float4 - as
 // SQLite spells its doubles: 0.3, not PostgreSQL 12's shortest 0.30000000000000004 (extra_float_digits = 0, set at
 // Open, 2026-11-05).

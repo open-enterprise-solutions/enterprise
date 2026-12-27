@@ -89,7 +89,8 @@ ibDialogAbout::ibDialogAbout(wxWindow* parent, const ibProtocolNode& shown, int 
 	wxFlexGridSizer* grid = new wxFlexGridSizer(0, 2, gap, pad * 2);
 	grid->AddGrowableCol(1, 1);
 
-	const wxString database = shown.GetString(ibProtocol::ibSchema::ibAbout::Database);
+	const wxString database = !appData->GetAddress().IsEmpty() ? appData->GetAddress()
+		: shown.GetString(ibProtocol::ibSchema::ibAbout::Database);
 	if (!database.IsEmpty())
 		AddFact(this, grid, m_facts, _("Database"), database);
 	AddFact(this, grid, m_facts, _("Connection"), shown.GetString(ibProtocol::ibSchema::ibAbout::Program));

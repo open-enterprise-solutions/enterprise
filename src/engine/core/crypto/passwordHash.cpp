@@ -2,7 +2,7 @@
 // PBKDF2-HMAC-SHA256 password hashing.
 /////////////////////////////////////////////////////////////////////////////
 
-#include "passwordHash.hpp"
+#include "passwordHash.h"
 #include "core/crypto/sha256.hpp"
 #include "core/fstring.h"
 #include "core/utils/base64.h"
@@ -20,7 +20,6 @@
 #if defined(__IBMSW__)
   #include <windows.h>
   #include <bcrypt.h>
-  #pragma comment(lib, "bcrypt.lib")
 #elif defined(__APPLE__)
   #include <cstdlib>          // arc4random_buf
 #else

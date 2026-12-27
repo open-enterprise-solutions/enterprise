@@ -24,6 +24,10 @@
 #include <wx/init.h>
 #include <wx/utils.h>
 
+#ifdef _WIN32
+#include <process.h>   // _spawnlp - a program given every handle there is to inherit
+#endif
+
 // As in mcp/mcpServer.cpp, which says why: wx and cpp-httplib both alias ssize_t, and MSVC refuses the second.
 #if defined(_WIN32) && !defined(_SSIZE_T_DEFINED)
 #	define _SSIZE_T_DEFINED
@@ -37,6 +41,7 @@
 #include "core/net/httpServer.h"
 #include "core/net/ioThreads.h"
 #include "core/server/listener.h"
+#include "core/startProcess.h"
 
 namespace {
 
@@ -132,7 +137,7 @@ std::shared_ptr<Told> Ping(int port, std::shared_ptr<const ibTlsContext> tls)
 	const std::shared_ptr<Told> told = std::make_shared<Told>();
 	ibIoThreads threads;
 	{
-		ibWebSocketClient client(threads.GetContext(), nullptr,
+		ibWebSocketClient client(threads, nullptr,
 			[told](const ibString& text) {
 				std::lock_guard<std::mutex> lock(told->m_mutex);
 				told->m_text = text.ToUtf8();
@@ -352,4 +357,34 @@ TEST(Listener, TheConfFileIsReadAsWritten)
 	const ibString why = Refusal(wxT("0.0.0.0"), files);
 	EXPECT_TRUE(why.IsEmpty()) << why.ToStdString();
 	EXPECT_TRUE(ibListenerOptions(wxT("0.0.0.0"), 0, files).m_httpsPort.has_value());
+}
+
+// A program started while the port is open is given no copy of it: the port is free the moment the server leaves it. The
+// application cluster's stayed held by the servers it had started, and the next cluster found it taken (2026-12-27).
+TEST(Listener, APortLeftIsNotHeldByAProgramStartedMeanwhile)
+{
+	const ibHttpServerOptions options = ibListenerOptions(wxT("127.0.0.1"), 0, ibTlsFiles());
+	std::string error;
+	ibHttpServer first;
+	ASSERT_TRUE(first.Start(options, error)) << error;
+	const std::uint16_t port = first.GetHttpPort();
+	// Started so that it inherits what there is to inherit: ibStartProcess names the handles it gives on Windows.
+#ifdef _WIN32
+	const intptr_t child = _spawnlp(_P_NOWAIT, "ping", "ping", "-n", "20", "127.0.0.1", nullptr);
+	ASSERT_NE(child, -1);
+#else
+	const long child = ibStartProcess(wxT("sleep 20"));
+	ASSERT_NE(child, 0);
+#endif
+	first.Stop();
+
+	ibHttpServer next;
+	EXPECT_TRUE(next.Start(ibListenerOptions(wxT("127.0.0.1"), port, ibTlsFiles()), error)) << error;
+	next.Stop();
+#ifdef _WIN32
+	::TerminateProcess(reinterpret_cast<HANDLE>(child), 0);
+	::CloseHandle(reinterpret_cast<HANDLE>(child));
+#else
+	ibKillProcess(child);
+#endif
 }

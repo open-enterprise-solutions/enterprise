@@ -151,6 +151,24 @@ ibString ExpandEnvVars(const ibString& text)
 	return result;
 }
 
+// …and a value written so that the expansion above gives it back as it is.
+ibString EscapeEnvVars(const ibString& value)
+{
+	ibString text;
+	for (size_t n = 0; n < value.Len(); ++n) {
+		if (value[n] == ibT('$') || (kPercentVariables && value[n] == ibT('%')))
+			text += ibT('\\');
+		text += value[n];
+	}
+	return text;
+}
+
+// A group as a line names it, its leading slash aside.
+ibString GetGroupName(const ParsedLine& line)
+{
+	return line.name.StartsWith(ibT("/")) ? line.name.Mid(1) : line.name;
+}
+
 // The groups at the top of the file, in its order, each once: [a/b] is a group of a.
 std::vector<ibString> TopGroups(const std::vector<ibString>& lines)
 {
@@ -159,7 +177,7 @@ std::vector<ibString> TopGroups(const std::vector<ibString>& lines)
 		const ParsedLine line = Parse(text);
 		if (line.kind != LineKind::Group)
 			continue;
-		const ibString top = (line.name.StartsWith(ibT("/")) ? line.name.Mid(1) : line.name).BeforeFirst(ibT('/'));
+		const ibString top = GetGroupName(line).BeforeFirst(ibT('/'));
 		if (top.IsEmpty())
 			continue;
 		bool known = false;
@@ -206,7 +224,7 @@ long ibFileConfig::FindEntry(const ibString& group, const ibString& name) const
 	for (size_t i = 0; i < m_lines.size(); ++i) {
 		const ParsedLine line = Parse(m_lines[i]);
 		if (line.kind == LineKind::Group)
-			current = line.name.StartsWith(ibT("/")) ? line.name.Mid(1) : line.name;
+			current = GetGroupName(line);
 		else if (line.kind == LineKind::Entry && SameName(current, group) && SameName(line.name, name))
 			found = static_cast<long>(i);
 	}
@@ -255,7 +273,7 @@ bool ibFileConfig::Write(const ibString& key, const ibString& value)
 	if (name.IsEmpty())
 		return false;
 
-	const ibString text = name + ibT("=") + value;
+	const ibString text = name + ibT("=") + EscapeEnvVars(value);
 	const long at = FindEntry(group, name);
 	if (at >= 0) {
 		if (m_lines[at] != text) {
@@ -273,7 +291,7 @@ bool ibFileConfig::Write(const ibString& key, const ibString& value)
 	for (size_t i = 0; i < m_lines.size(); ++i) {
 		const ParsedLine line = Parse(m_lines[i]);
 		if (line.kind == LineKind::Group) {
-			current = line.name.StartsWith(ibT("/")) ? line.name.Mid(1) : line.name;
+			current = GetGroupName(line);
 			if (SameName(current, group)) {
 				hasGroup = true;
 				after = static_cast<long>(i);
@@ -294,6 +312,40 @@ bool ibFileConfig::Write(const ibString& key, const ibString& value)
 bool ibFileConfig::Write(const ibString& key, long value)
 {
 	return Write(key, ibString::Format(ibT("%ld"), value));
+}
+
+bool ibFileConfig::DeleteEntry(const ibString& key)
+{
+	ibString group, name;
+	Split(key, group, name);
+	const long at = FindEntry(group, name);
+	if (at < 0)
+		return false;
+	m_lines.erase(m_lines.begin() + at);
+	m_dirty = true;
+	return true;
+}
+
+bool ibFileConfig::DeleteGroup(const ibString& group)
+{
+	bool found = false;
+	for (size_t i = 0; i < m_lines.size();) {
+		const ParsedLine line = Parse(m_lines[i]);
+		if (line.kind != LineKind::Group || !SameName(GetGroupName(line).BeforeFirst(ibT('/')), group)) {
+			++i;
+			continue;
+		}
+		// To the next group's line - back over what stands right above it, where there is one.
+		size_t end = i + 1;
+		while (end < m_lines.size() && Parse(m_lines[end]).kind != LineKind::Group)
+			++end;
+		if (end < m_lines.size())
+			while (end > i + 1 && Parse(m_lines[end - 1]).kind == LineKind::Other && !m_lines[end - 1].IsEmpty())
+				--end;
+		m_lines.erase(m_lines.begin() + i, m_lines.begin() + end);
+		found = m_dirty = true;
+	}
+	return found;
 }
 
 bool ibFileConfig::Flush()

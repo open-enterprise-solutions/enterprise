@@ -176,7 +176,7 @@ bool ibProtocolConnectionServer::Open(const ibString& address, const ibString& t
 	}
 
 	m_ioThreads = std::make_unique<ibIoThreads>();
-	m_socketClient = std::make_shared<ibWebSocketClient>(m_ioThreads->GetContext(),
+	m_socketClient = std::make_shared<ibWebSocketClient>(*m_ioThreads,
 		[this]() {
 			{
 				std::lock_guard<std::mutex> lock(m_mutex);

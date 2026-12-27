@@ -357,6 +357,12 @@ struct ibDialectDictionary
 	// because MSSQL (reached through ODBC) has no positional GROUP BY.
 	bool m_groupByPosition = false;
 
+	// WHERE NULL STANDS IN AN ORDER — true: past every value, as in PostgreSQL (and Oracle). The platform's order holds NULL
+	// the least of all (ibValue::CompareValueLS), as Firebird, SQLite and MSSQL do; an engine that does not is told so in
+	// words, NULLS FIRST going up and NULLS LAST going down — but for a page by its own table's fields: it walks an index,
+	// which is ordered the engine's own way, and a stored value never is NULL.
+	bool m_nullsSortLast = false;
+
 	// A source-less SELECT (SELECT <consts> with no FROM — the derived one-row VALUES relation the
 	// write-time WITH CHECK builds). Most engines allow a bare FROM-less SELECT (empty here); Firebird
 	// requires a one-row dummy table -> "RDB$DATABASE". Set per driver; empty = emit no FROM at all.

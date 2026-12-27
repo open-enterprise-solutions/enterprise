@@ -86,6 +86,9 @@ void ibFrontendMainFrameStudio::ShowRequest(const ibProtocolNode& request, ibPro
 		// answered with no Id.
 		ibShowPredefinedSelector(this, request, response);
 		break;
+	case ibProtocol::ibRequest::ibKind::Launch:
+		AnswerLaunch(request, response);
+		break;
 	default:
 		ibFrontendMainFrame::ShowRequest(request, response);
 		break;

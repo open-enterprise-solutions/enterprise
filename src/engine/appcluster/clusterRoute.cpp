@@ -38,7 +38,7 @@ unsigned RouteOf(const std::string& message)
 
 } // namespace
 
-ibClusterRoute::ibClusterRoute(asio::io_context& io, std::vector<ibClusterWorker*> workers,
+ibClusterRoute::ibClusterRoute(ibIoThreads& io, std::vector<ibClusterWorker*> workers,
 	std::shared_ptr<ibWebSocket> socket) :
 	m_io(io), m_workers(std::move(workers)), m_socket(std::move(socket))
 {

@@ -113,11 +113,11 @@ builds this application from an empty base.
 - **Report composer** — groupings, totals, cross tables, drill-down from a cell to the records
   behind it, parameters, and the user's own saved settings and variants. Output
   to a spreadsheet document that prints, and exports to **Excel (`.xlsx`, read and write)**,
-  **Word (`.docx`, write)** and **PDF (write)**.
+  **Word (`.docx`, write)** and **PDF (write)**. Barcodes and QR codes, twenty types, are the platform's own.
 - **Scripting language** — two dialects over one compiler (**CES**, C-flavoured, the default; **VES**,
   keyword-fenced), procedures and functions, lambdas with closure capture, `try … except`,
   multi-line strings for query texts, **LINQ** (`from … where … join … group by … orderby … select`)
-  compiled into the bytecode, 112 built-in functions and 8 procedures. Bytecode of 82 opcodes, kept
+  compiled into the bytecode, 113 built-in functions and 8 procedures. Bytecode of 82 opcodes, kept
   in an ahead-of-time cache so a module compiles once per application version and engine.
 - **Studio** — metadata tree, form designer (drag a field onto a form and a bound control
   appears), code editor with IntelliSense, a query constructor that edits the query inside the
@@ -151,7 +151,10 @@ builds this application from an empty base.
   holds the clients' port in front of them: a base whose process falls takes only its own clients with
   it and is started again; the other bases do not notice. A console program or a service of the system
   (`appcluster --install` on Windows, a systemd unit on Linux). `appcluster-tray` shows each base's
-  server and starts, stops and restarts it — and starts the cluster itself when none runs.
+  server and starts, stops and restarts it — and starts the cluster itself when none runs. `appcluster-console` is where
+  the bases are added — a Firebird one in a folder, a PostgreSQL one on its server, made there when there is none —
+  changed and taken away, on this machine's cluster or another's, and a cluster of this machine is started
+  ([application-cluster.md](docs/public/application-cluster.md#adding-a-base)).
 - **Workspace** — `appworkspace` runs no code of the application: the server holds the session,
   its forms and documents, the client draws what it is answered and sends what the person did. One
   [client protocol](docs/public/client-protocol.md) — binary OES-RPC packets over WebSocket, or JSON-RPC
@@ -162,7 +165,8 @@ builds this application from an empty base.
 - **Integration** — an application answers HTTP requests of its own ([HTTP services](docs/public/http-services.md))
   and makes them ([HTTP and HTTPS client](docs/public/http-client.md)); a script reads and writes
   [JSON](docs/public/json.md), [XML](docs/public/xml.md) and [ZIP archives](docs/public/zip.md) and sends
-  [mail](docs/public/mail.md); COM objects on Windows; an application kept as a
+  [mail](docs/public/mail.md), and speaks to a device — a payment terminal, a scale — over TCP or a serial port; COM
+  objects on Windows; an application kept as a
   [directory of text files](docs/public/application-files.md) for version control.
 - **Desktop look** — the controls are drawn by the platform itself (the Luna theme), in a light and a dark look
   taken from one [style](docs/public/style.md); its pictures are SVG, drawn at any scale.
@@ -268,7 +272,7 @@ the interface translations. On Linux the desktop programs need GTK 3 (`libgtk-3-
    (`Win32` or `Win64`).
 6. Run `appstudio.exe` to build an application, `appworkspace.exe` to work in it — or
    `launcher.exe` to pick a base first (it starts the same two programs). `appcluster.exe` serves the bases of a server folder with no
-   window, an `appserver.exe` process per base (`appcluster-tray.exe` shows and steers it); both
+   window, an `appserver.exe` process per base (`appcluster-tray.exe` shows and steers it, `appcluster-console.exe` adds its bases); both
    clients work in a base it serves, or in a file base.
 
 ### macOS
@@ -401,7 +405,7 @@ for all three platforms whenever it changed.
 
 ```
 enterprise/
-├── enterprise.sln            # MSBuild solution (28 projects, Mbed TLS, llhttp, LodePNG, lunasvg, libharu, expat, ICU, Scintilla and Lexilla among them)
+├── enterprise.sln            # MSBuild solution (30 projects, Mbed TLS, llhttp, LodePNG, lunasvg, zint, libharu, expat, ICU, Scintilla and Lexilla among them)
 ├── CMakeLists.txt            # the cross-platform build, tests included
 ├── CMakePresets.json         # the build presets, Debug and Release, per platform
 ├── Common.props              # Shared MSBuild properties (paths, platforms)
@@ -421,7 +425,7 @@ enterprise/
 │                             # organisation only and is empty for everyone else. The build never
 │                             # needs it, so links to docs/private/… will not open for you.
 └── src/
-    ├── 3rdparty/             # Git submodules: wxWidgets 3.3.4, Mbed TLS, Asio, llhttp, expat, LodePNG, lunasvg, libharu, ICU, Lexilla, nlohmann/json, cpp-httplib (the tests'); Scintilla in the tree
+    ├── 3rdparty/             # Git submodules: wxWidgets 3.3.4, Mbed TLS, Asio, llhttp, expat, LodePNG, lunasvg, zint, libharu, ICU, Lexilla, nlohmann/json, cpp-httplib (the tests'); Scintilla in the tree
     └── engine/
         ├── core/             # What the engine and its clients share: values, strings, dates, nodes, the query text, the journal
         ├── backend/          # Core engine DLL
@@ -452,6 +456,7 @@ enterprise/
         ├── appserver/        # The application server
         ├── appcluster/       # The application cluster: a server process per base, the port, restarts; a service
         ├── appcluster-tray/  # The cluster's tray: its servers and their verbs, starting the cluster
+        ├── appcluster-console/ # The clusters' console: their bases added, changed and taken away
         ├── coderunner/       # Script runner (its own code editor, no document behind it)
         └── simple-plugin/    # Example plugin
 ```
@@ -472,6 +477,7 @@ enterprise/
 | Network | Asio (standalone) + llhttp — the core's HTTP and WebSocket, server and client |
 | TLS and ciphers | Mbed TLS |
 | Pictures | LodePNG and lunasvg — the core reads, scales and writes PNG and draws SVG; the server has no wx image |
+| Barcodes | zint — a code laid out as a picture for a sheet, a PDF or a form |
 | PDF | libharu — a sheet written as the pages printing lays out, in the server's fonts (Liberation shipped) |
 | XML | expat — under the core's reader and writer, the application's files and the spreadsheet formats |
 | Language rules | ICU — a number in words in every language it knows; static in the core, its data inside it |

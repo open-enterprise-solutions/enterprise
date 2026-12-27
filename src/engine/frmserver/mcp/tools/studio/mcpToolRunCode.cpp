@@ -87,7 +87,6 @@
 
 #include "frmserver/mcp/mcpDebugBridge.h"   // the run is asked for over the debugger's wire
 #include "backend/debugger/debugClient.h" // …and there has to BE one to ask over
-#include "core/startProcess.h"            // ibProcessExists — the application app_run started, still there
 
 #include "backend/compiler/scriptCheck.h"     // the code is CHECKED here, before anything is sent
 #include "core/compiler/codeDef.h"            // ibScriptError_UseReturn - a Return in the run's own statements
@@ -318,8 +317,7 @@ ibMcpDebugBridge* JobBridge(ibString& refusal)
 	// attached - app_run starts one" was read as "start another": app_run without restart sees no debug session
 	// and starts a second application beside the first, on the same base.
 	if (!bridge->GetStop().m_connected) {
-		const long started = ibMcpStartedApplication();
-		refusal = started != 0 && ibProcessExists(started)
+		refusal = ibMcpGetStartedApplication().m_running
 			? ibMcpText("The application started from here is running without the debugger, and code is sent to "
 				"an application only over the debugger's connection. app_run with restart: true brings it back "
 				"with the debugger (debug is true unless debug: false is passed); then run the code again.")

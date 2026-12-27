@@ -962,11 +962,12 @@ void ibMcpDescribePlatform(const ibApplicationInstance* applicationInstance, ibD
 	// and two studios can stand open on two different bases — so an answer naming the application but
 	// not the base lets a caller work in the wrong one and never learn it from anything but the journal
 	// (2026-09-22: a print form, a command and an applied application, all built in the base somebody
-	// else had open). Where the base lives is said beside it: a Firebird folder, or a PostgreSQL server's database.
-	// A studio's to know: an application's person is given the base by their client, not where it lies.
+	// else had open). A file base is said by its folder, an application server's by its name there: what is behind that
+	// server is told to no client. A studio's to know: an application's person is given the base by their client.
 	if (!ibIsMcpInApplication()) {
-		into.SetValue(ibT("connection"), applicationInstance->GetDatabaseDescription());
-		if (!applicationInstance->GetFile().IsEmpty())
+		into.SetValue(ibT("connection"), applicationInstance->ServiceMode()
+			? applicationInstance->GetInstanceName() : applicationInstance->GetFile());
+		if (!applicationInstance->ServiceMode())
 			into.SetValue(ibT("base"), applicationInstance->GetFile());
 	}
 

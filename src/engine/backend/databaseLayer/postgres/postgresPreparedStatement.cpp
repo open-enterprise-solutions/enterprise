@@ -2,7 +2,6 @@
 #include "postgresDatabaseLayer.h"
 #include "backend/databaseLayer/databaseErrorCodes.h"
 
-#include <atomic>   // the statement-name counter
 #include <memory>   // the statement held until it is returned
 
 ibPreparedStatementPostgres::ibPreparedStatementPostgres(ibInterfacePostgres* pInterface)
@@ -10,14 +9,6 @@ ibPreparedStatementPostgres::ibPreparedStatementPostgres(ibInterfacePostgres* pI
 {
 	m_pInterface = pInterface;
 }
-
-ibPreparedStatementPostgres::ibPreparedStatementPostgres(ibInterfacePostgres* pInterface, PGconn* pDatabase, const ibString& strSQL, const ibString& strStatementName)
-	: ibPreparedStatement()
-{
-	m_pInterface = pInterface;
-	AddStatement(pDatabase, strSQL, strStatementName);
-}
-
 
 ibPreparedStatementPostgres::~ibPreparedStatementPostgres()
 {
@@ -37,9 +28,9 @@ void ibPreparedStatementPostgres::Close()
 	m_Statements.clear();
 }
 
-void ibPreparedStatementPostgres::AddStatement(PGconn* pDatabase, const ibString& strSQL, const ibString& strStatementName)
+void ibPreparedStatementPostgres::AddStatement(PGconn* pDatabase, const ibString& strSQL)
 {
-	ibPreparedStatementPostgresWrapper Statement(m_pInterface, pDatabase, strSQL, strStatementName);
+	ibPreparedStatementPostgresWrapper Statement(m_pInterface, pDatabase, strSQL);
 	m_Statements.push_back(Statement);
 }
 
@@ -50,31 +41,10 @@ ibPreparedStatementPostgres* ibPreparedStatementPostgres::CreateStatement(ibInte
 	std::vector<ibString>::iterator start = Queries.begin();
 	std::vector<ibString>::iterator stop = Queries.end();
 
-	// Held until it is returned: a statement the server refuses to prepare raises, and the statement goes with it.
 	std::unique_ptr<ibPreparedStatementPostgres> pStatement = std::make_unique<ibPreparedStatementPostgres>(pInterface);
 	while (start != stop)
 	{
-		ibString strName = ibPreparedStatementPostgres::GenerateStatementName();
-		pStatement->AddStatement(pDatabase, (*start), strName);
-		std::string nameBuffer = ibDatabaseStringConverter::ConvertToUnicodeStream(strName);
-		std::string sqlBuffer = ibDatabaseStringConverter::ConvertToUnicodeStream(TranslateSQL((*start)));
-		PGresult* pResult = pInterface->GetPQprepare()(pDatabase, nameBuffer.c_str(), sqlBuffer.c_str(), 0, nullptr);
-		if (pResult == nullptr)
-			return nullptr;
-
-		if (pInterface->GetPQresultStatus()(pResult) != PGRES_COMMAND_OK)
-		{
-			const char* state = pInterface->GetPQresultErrorField()(pResult, PG_DIAG_SQLSTATE);
-			pStatement->SetErrorCode(ibDatabaseLayerPostgres::TranslateErrorCode(pInterface->GetPQresultStatus()(pResult), state),
-				ibDatabaseLayerPostgres::ClassifySqlState(state != nullptr ? ibString::FromUTF8(state) : ibString()));
-			pStatement->SetErrorMessage(ibDatabaseStringConverter::ConvertFromUnicodeStream(
-				pInterface->GetPQresultErrorMessage()(pResult)));
-			pInterface->GetPQclear()(pResult);
-			pStatement->ThrowDatabaseException();
-			return nullptr;
-		}
-		pInterface->GetPQclear()(pResult);
-
+		pStatement->AddStatement(pDatabase, (*start));
 		start++;
 	}
 
@@ -206,18 +176,6 @@ ibDatabaseResultSet* ibPreparedStatementPostgres::RunQueryWithResults()
 
 	LogResultSetForCleanup(pResultSet);
 	return pResultSet;
-}
-
-// ⭐ A NAME NO STATEMENT OF THIS PROCESS HAS HAD — the server keeps a prepared statement for the life of its
-// connection (nothing here deallocates one), and the pool hands a connection from thread to thread, so a
-// name must never come round again. It was ten digits of rand(), whose state the CRT keeps PER THREAD from
-// the same seed: a registry thread drew exactly the names the main thread had already prepared on the same
-// connection ("prepared statement … already exists", 2026-10-01, the first application-server run on
-// PostgreSQL). A counter cannot repeat.
-ibString ibPreparedStatementPostgres::GenerateStatementName()
-{
-	static std::atomic<unsigned long long> s_counter{ 0 };
-	return ibString::Format(ibT("databaselayer_%llu"), ++s_counter);
 }
 
 int ibPreparedStatementPostgres::FindStatementAndAdjustPositionIndex(int* pPosition)

@@ -17,13 +17,22 @@ public:
 
 	// A client of the same base started beside this one, on this computer — `strAppName` the binary next to this one,
 	// given the base this one opened (the fields below; `--debug` when `searchDebug`). Its pid; 0 — not started.
-	// `useManifest` — the web server (ibStartWebServer) publishing this base, its page opened in the browser. ⚠ The
-	// debugger's search for it is the caller's.
-	long RunApplication(const ibString& strAppName, bool searchDebug = true, bool useManifest = false) const;
+	// `useManifest` — the web server (ibStartWebServer) publishing this base; `page` is given its address, and opening it
+	// is the caller's. ⚠ The debugger's search for it is the caller's too.
+	long RunApplication(const ibString& strAppName, bool searchDebug = true, bool useManifest = false, ibString* page = nullptr) const;
+	// …let in as another account than this one's.
+	long RunApplication(const ibString& strAppName, const ibString& strUserName, const ibString& strUserPassword,
+		bool searchDebug = true, bool useManifest = false, ibString* page = nullptr) const;
+
+	// The code of a client started from here runs on this computer, where the debugger looks for it. Over an application
+	// server's address it runs in the server, which brings no debug server up.
+	bool CanDebug() const { return GetAddress().IsEmpty(); }
 
 	// The file base's folder this client opened (the engine's: a Firebird base's — the VCS working copy root); empty: a
-	// base on a server, or on a DBMS.
+	// base on an application server.
 	const ibString& GetFile() const { return m_strFile; }
+	// …or its address there: oes://server[:port]/<base>; empty — a file base.
+	const ibString& GetAddress() const { return m_strAddress; }
 
 private:
 
@@ -43,13 +52,6 @@ private:
 
 	// FILE ENTRY
 	ibString m_strFile;
-
-	// SERVER ENTRY — a file base on a DBMS server (PostgreSQL)
-	ibString m_strServer;
-	ibString m_strPort;
-	ibString m_strDatabase;
-	ibString m_strUser;
-	ibString m_strPassword;
 
 	// IB ENTRY
 	ibString m_strIBUser;

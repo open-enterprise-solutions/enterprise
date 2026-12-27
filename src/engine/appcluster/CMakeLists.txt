@@ -10,6 +10,8 @@ cmake_minimum_required(VERSION 3.16)
 
 set(APPCLUSTER_SOURCES
     appCluster.cpp
+    appClusterControl.cpp
+    clusterControlSocket.cpp
     clusterRoute.cpp
     clusterWorker.cpp
 )

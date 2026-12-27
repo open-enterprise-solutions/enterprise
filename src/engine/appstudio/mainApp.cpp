@@ -49,6 +49,15 @@ bool ibAppStudio::OnCmdLineParsed(wxCmdLineParser& parser)
 
 #endif
 
+ibProtocolNode ibAppStudio::CreateFileBaseRequest() const
+{
+	ibProtocolNode request;
+	request.SetValue(ibProtocol::ibFileBase::Locale, appData->m_strLocale)
+		.SetValue(ibProtocol::ibFileBase::Create, true)
+		.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile);
+	return request;
+}
+
 bool ibAppStudio::DoOnInit()
 {
 	// The journal, the dumps and the machine's appearance are the base's (ibWxApp::OnInit, deskgui/app.h), set
@@ -71,7 +80,7 @@ bool ibAppStudio::DoOnInit()
 
 	// NO BASE NAMED — the desktop designer's: the person picks the folder of a file base, which is made there when
 	// there is none yet.
-	if (appData->m_strAddress.IsEmpty() && appData->m_strFile.IsEmpty() && appData->m_strServer.IsEmpty()) {
+	if (appData->m_strAddress.IsEmpty() && appData->m_strFile.IsEmpty()) {
 		wxDirDialog dlg(nullptr, _("Select application database folder"),
 			wxStandardPaths::Get().GetDocumentsDir(),
 			wxDD_DEFAULT_STYLE | wxDD_DIR_MUST_EXIST | wxDD_NEW_DIR_BUTTON);
@@ -99,45 +108,16 @@ bool ibAppStudio::DoOnInit()
 		}
 		connection = std::move(server);
 	}
-	else if (!appData->m_strFile.IsEmpty() || (!appData->m_strServer.IsEmpty() && !appData->m_strDatabase.IsEmpty())) {
-		// A file base — opened in this process, by the library that brings the server in; the studio's is made
-		// where there is none yet, as the desktop designer made it.
-		ibProtocolNode request;
-		request.SetValue(ibProtocol::ibFileBase::Locale, appData->m_strLocale)
-			.SetValue(ibProtocol::ibFileBase::Create, true);
-		if (!appData->m_strFile.IsEmpty()) {
-			request.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile);
-		}
-		else {
-			request.SetValue(ibProtocol::ibFileBase::Server, appData->m_strServer)
-				.SetValue(ibProtocol::ibFileBase::Port, appData->m_strPort)
-				.SetValue(ibProtocol::ibFileBase::User, appData->m_strUser)
-				.SetValue(ibProtocol::ibFileBase::Password, appData->m_strPassword)
-				.SetValue(ibProtocol::ibFileBase::Database, appData->m_strDatabase);
-		}
+	else {
+		// A file base — opened in this process, by the library that brings the server in.
 		auto file = std::make_unique<ibProtocolConnectionFile>();
-		if (!file->Open(request.Write(), error)) {
+		if (!file->Open(CreateFileBaseRequest().Write(), error)) {
 			splash.reset();
-			ibMessageBox(error + wxT("\n\n") + (appData->m_strFile.IsEmpty()
-				? appData->m_strServer + wxT(" / ") + appData->m_strDatabase : appData->m_strFile),
+			ibMessageBox(error + wxT("\n\n") + appData->m_strFile,
 				_("OES Application Studio - startup error"), wxOK | wxICON_ERROR);
 			return false;
 		}
 		connection = std::move(file);
-	}
-	else {
-		splash.reset();
-		ibMessageBox(
-			_("Cannot start appstudio.exe - no infobase specified.\n\n"
-			  "Provide one of:\n"
-			  "  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n"
-			  "  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n"
-			  "  --file=<path>          (Firebird embedded / SQLite file)\n"
-			  "  --server=<host> --db=<name> [--dbport=...] [--user=...] [--password=...]"),
-			_("OES Application Studio"),
-			wxOK | wxICON_ERROR
-		);
-		return false;
 	}
 
 	// The window holds the client from here: it logs in as it is shown, and a refused start takes it down again —
@@ -165,14 +145,11 @@ int ibAppStudio::DoOnRun()
 	// ibFileBase::Load) — the studio's Restore, nobody asked — and closed. The exit code says how it went, the journal
 	// why it failed.
 	if (appData->m_strFile.IsEmpty()) {
-		ibJournalError(ibT("studio"), ibT("--load-database makes the base of --file, and no --file was given"));
+		ibJournalError(ibT("studio"), ibT("--load-database makes the base of --file, and none was given"));
 		return 1;
 	}
-	ibProtocolNode request;
-	request.SetValue(ibProtocol::ibFileBase::Locale, appData->m_strLocale)
-		.SetValue(ibProtocol::ibFileBase::Create, true)
-		.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile)
-		.SetValue(ibProtocol::ibFileBase::Load, m_loadDatabase);
+	ibProtocolNode request = CreateFileBaseRequest();
+	request.SetValue(ibProtocol::ibFileBase::Load, m_loadDatabase);
 	ibProtocolFileBase base;
 	ibString error;
 	if (!base.Open(request.Write(), error)) {

@@ -218,6 +218,35 @@ done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- '
   $n++;
 ')
 
+# 10. The libraries without wx ask the platform by the engine's own names (portability.md section 1): __IBMSW__,
+# __IBOSX__, __IBGTK__. wx's are not defined there, so a test of one is false on every system, and in silence: since
+# backend stopped including wx its PostgreSQL driver looked for pq.dll on Windows, and no PostgreSQL base opened
+# (2026-12-27). Asked of the ADDED preprocessor lines of those libraries only.
+while IFS=$'\t' read -r file n; do
+  [ -n "$file" ] || continue
+  report "$file" "$n" "wx's name for the platform, which nothing defines in this library: the branch is dead on every system. Ask __IBMSW__, __IBOSX__ or __IBGTK__ (core/coreApi.h). See docs/portability.md section 1."
+done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- src/engine/core src/engine/backend src/engine/protocol src/engine/frmserver src/engine/fileserver "${exclude[@]}" | perl -ne '
+  if (/^\+\+\+ (?:b\/(.*)|\/dev\/null)$/) { $f = $1; next }
+  if (/^@@ -\S+ \+(\d+)/)                { $n = $1; next }
+  next unless defined $f && /^\+/;
+  print "$f\t$n\n" if substr($_, 1) =~ /^\s*#\s*(?:if|ifdef|ifndef|elif)\b.*\b__(?:WIN32|WXMSW|WXOSX|WXMAC|WXGTK|WINDOWS|UNIX|LINUX|DARWIN)__\b/;
+  $n++;
+')
+
+# 11. Asio stays in core/net: whoever holds a connection's threads holds ibIoThreads and hands on that (core/net/ioThreads.h).
+# Its name had come into the headers of the console, the cluster, the web server and the relay, none of which use it
+# (2026-12-27). Asked of the ADDED lines of the code outside that folder: Asio itself, or a header that carries it.
+while IFS=$'\t' read -r file n; do
+  [ -n "$file" ] || continue
+  report "$file" "$n" "Asio outside core/net. Hold ibIoThreads and hand on a reference to it (core/net/ioThreads.h); what needs a socket of its own is a class of core/net."
+done < <(git -c core.quotePath=false diff -U0 -M --no-color "$base...$head" -- src/engine tests ':(exclude)src/engine/core/net' "${exclude[@]}" | perl -ne '
+  if (/^\+\+\+ (?:b\/(.*)|\/dev\/null)$/) { $f = $1; next }
+  if (/^@@ -\S+ \+(\d+)/)                { $n = $1; next }
+  next unless defined $f && /^\+/;
+  print "$f\t$n\n" if substr($_, 1) =~ /^\s*(?!\/\/).*(?:\basio::|<asio[\/.]|\bnamespace\s+asio\b)|#\s*include\s+"(?:core\/net\/)?(?:httpStream|tlsStream|ioThreadsState)\.h"/;
+  $n++;
+')
+
 range="$(git rev-parse --short "$base")..$(git rev-parse --short "$head")"
 if [ "$failures" -gt 0 ]; then
   echo "lint: $failures finding(s) in $range"

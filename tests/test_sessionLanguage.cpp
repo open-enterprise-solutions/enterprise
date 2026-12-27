@@ -115,7 +115,7 @@ struct SessionLanguage : ::testing::Test {
 		ibUserInfo who;
 		who.m_strUserName = wxT("Emma");
 		who.m_strLanguageCode = language;
-		ibApplicationInstance::GetSessionRegistry()->InstallUser(m_holder.Get(), who, ibString());
+		ibApplicationInstance::GetSessionRegistry()->InstallUser(m_holder.Get(), who);
 	}
 };
 

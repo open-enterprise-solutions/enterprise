@@ -69,25 +69,28 @@ int ibSessionSnapshot::GetSessionKind(unsigned int idx) const
 	return m_listSession[idx].m_kind;
 }
 
+bool ibSessionSnapshot::IsServer(unsigned int idx) const
+{
+	return GetSessionKind(idx) == static_cast<int>(ibSessionKind::Service);
+}
+
 ibString ibSessionSnapshot::GetSessionKindDescr(unsigned int idx) const
 {
 	if (idx >= m_listSession.size())
 		return ibEmptyString;
 	const auto& row = m_listSession[idx];
-	// The kind carries the server/client split; everything else is user-facing, reported as "Client" for
-	// consistency in the Active Users dialog — a row without a kind (m_kind = 0) included.
+	// Whatever is not said below is user-facing, reported as "Client" for consistency in the Active Users dialog — a row
+	// without a kind (m_kind = 0) included.
 	// Jobs are neither: nobody is sitting at them. Saying "Client" here would
 	// claim a person is connected, which is the one thing an administrator reads
 	// this column to find out.
-	// A server's own session is the server, not somebody at it; a client of the protocol is a client, as every other -
-	// the syntax helper's words, client and server (it said "Thin client" until 2026-11-13, Max: everything is thin).
+	// A client of the protocol is a client, as every other - the syntax helper's word (it said "Thin client" until
+	// 2026-11-13, Max: everything is thin).
 	switch (row.m_kind) {
 	case static_cast<int>(ibSessionKind::BackgroundJob):
 	case static_cast<int>(ibSessionKind::ScheduledJob):
 	case static_cast<int>(ibSessionKind::SystemJob):
 		return _("Job");
-	case static_cast<int>(ibSessionKind::Service):
-		return _("Server");
 	// …and a request to an HTTP service is a system's call, not a person's; an assistant from outside is not one either.
 	case static_cast<int>(ibSessionKind::HttpService):
 		return _("HTTP request");

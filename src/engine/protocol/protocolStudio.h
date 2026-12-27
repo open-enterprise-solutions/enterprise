@@ -126,6 +126,36 @@ namespace ibProtocol {
 
 		}
 
+		// NO WINDOW, AND NOBODY IS ASKED: what the studio's assistant wants of the machine the studio is on (MCP's app_run
+		// and app_stop) — an application started beside the studio, over the base as the studio itself reaches it, as its
+		// Debug menu starts one. The one started last this way is what the other acts are about. Each answers Pid, Running.
+		namespace ibLaunch {
+
+			inline constexpr const char* Act      = "Act";        // ibAct
+			inline constexpr const char* Program  = "Program";    // Start: ibProgram…
+			inline constexpr const char* User     = "User";       // …who comes in; none — whoever the studio let in
+			inline constexpr const char* Password = "Password";
+			inline constexpr const char* Debug    = "Debug";      // …to be debugged; answered — a debugger finds it there
+			inline constexpr const char* Page     = "Page";       // …the web server's, once it said it
+			inline constexpr const char* Pid      = "Pid";        // none — nothing was started
+			inline constexpr const char* Running  = "Running";
+
+			enum class ibAct : int {
+				State = 1,
+				Start = 2,
+				Stop  = 3,   // told to close, as its person would close it
+				Kill  = 4,
+			};
+
+			// WHAT MAY BE STARTED, and nothing else: a program is never named by the server, which would then start whatever
+			// it pleased on the machine of whoever works in the studio.
+			enum class ibProgram : int {
+				Workspace = 1,   // the thin client
+				WebServer = 2,
+			};
+
+		}
+
 	}
 
 	namespace ibSchema {

@@ -58,7 +58,9 @@ clear does not cross a network.
   `oess://server[:port]/<base>` - the server prints it for every base. None: `oes://`, on this machine.
 - **The cluster** ends TLS at its port: the servers it starts for each base listen on `127.0.0.1` in the
   clear, and are reached through the cluster alone. Its tray speaks TLS to it too, on `127.0.0.1`, without
-  checking the certificate's name - it is let in by the folder's token.
+  checking the certificate's name - it is let in by the folder's token. So does the clusters' console on this machine; to
+  a cluster of another machine it comes as a client does, the certificate checked against the system's store or the PEM
+  file named for that cluster, and is let in by an administrator's login.
 - **The client** - `appworkspace`, `appstudio`, the web server's publication of a server's base -
   checks the server's certificate: its chain against the system's store, or against the authorities of a
   PEM file it is given (`--trusted=<file>`; web.conf's `Trusted=`), and its name against the address's
@@ -73,7 +75,7 @@ as written; taken by another process, it is refused, never moved off.
 
 | Port | Whose | Kept in |
 |---|---|---|
-| 7373 | the cluster: every client, and its tray | `server.conf` `Port` |
+| 7373 | the cluster: every client, its tray and its console | `server.conf` `Port` |
 | 7374, 7375 | the assistant access (MCP), on the person's own machine: their client listens, the studio on the first, the workspace on the second | their settings on that machine, one set for each |
 | 7500-7599 | the cluster's servers, as many a base as its `Processes`, on `127.0.0.1`: the first free one | - |
 | 7700-7709 | the debugger: the first free one, the studio looks in all | - |

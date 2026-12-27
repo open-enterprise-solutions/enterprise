@@ -18,6 +18,7 @@
 #include "backend/plugin/pluginManager.h"
 #include "core/fiber/fiberLocals.h"
 #include "core/fileSystem.h"   // backend.conf and lang/ sit in the program folder, not inside a bundle
+#include "core/system.h"       // ibProcessMemory
 #include "backend/session/session.h"   // ibSession::CurrentCached — the journal's first question
 #include "backend/session/workerPoolHeadless.h"   // the process's worker pool
 #include "backend/databaseLayer/databaseMemoryBase.h"   // the process's queries' memory manager
@@ -30,10 +31,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <psapi.h>     // K32GetProcessMemoryInfo — what the process holds, against MemoryLimit
-#elif defined(__linux__)
-#include <fstream>
-#include <unistd.h>    // sysconf — the page /proc/self/statm counts in
 #endif
 
 // ⭐ THE QUERIES' MEMORY MANAGER'S LOCK OUTLIVES THE BASES — defined before them, so it goes after them. A base left to
@@ -100,22 +97,10 @@ const ibDictionary* DictionaryOfThisThread()
 	return base != nullptr ? base->GetDictionary() : nullptr;
 }
 
-// What the process holds: its private bytes on Windows, what it has resident on Linux, where running out is the OOM
-// killer and no refusal. Elsewhere unknown: 0, and the limit is not reached.
+// What the process holds, against MemoryLimit; 0 where it is not known, and the limit is not reached.
 std::size_t HeldMegabytes()
 {
-	std::uint64_t held = 0;
-#if defined(__IBMSW__)
-	PROCESS_MEMORY_COUNTERS_EX counters{};
-	if (::K32GetProcessMemoryInfo(::GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters), sizeof(counters)))
-		held = counters.PrivateUsage;
-#elif defined(__linux__)
-	std::ifstream statm("/proc/self/statm");
-	std::uint64_t size = 0, resident = 0;
-	if (statm >> size >> resident)
-		held = resident * static_cast<std::uint64_t>(::sysconf(_SC_PAGESIZE));
-#endif
-	return static_cast<std::size_t>(held / (1024 * 1024));
+	return static_cast<std::size_t>(ibProcessMemory() / (1024 * 1024));
 }
 
 } // namespace

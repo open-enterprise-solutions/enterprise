@@ -18,7 +18,6 @@
 #include <unordered_map>
 
 #include <asio/dispatch.hpp>
-#include <asio/executor_work_guard.hpp>
 #include <asio/io_context.hpp>
 #include <asio/ip/tcp.hpp>
 #include <asio/post.hpp>
@@ -32,6 +31,7 @@
 #include <llhttp.h>
 
 #include "httpStream.h"
+#include "ioThreadsState.h"
 #include "tlsStream.h"
 #include "webSocketFrame.h"
 
@@ -555,11 +555,10 @@ struct ibHttpServerState {
 
 	ibHttpServerOptions m_options;
 
-	asio::io_context                                                         m_io;
-	std::optional<asio::executor_work_guard<asio::io_context::executor_type>> m_work;
-	std::vector<std::thread>                                                 m_threads;
-	std::unique_ptr<asio::thread_pool>                                       m_workers;
-	std::shared_ptr<const ibTlsContext>                                      m_tls;
+	ibIoThreads                         m_ioThreads{ 0 };                        // started once the ports are open
+	asio::io_context&                   m_io = m_ioThreads.GetState().m_io;
+	std::unique_ptr<asio::thread_pool>  m_workers;
+	std::shared_ptr<const ibTlsContext> m_tls;
 
 	// THE PORTS — HTTPS's, HTTP's, or both.
 	struct ibListener {
@@ -575,6 +574,14 @@ struct ibHttpServerState {
 	std::map<std::string, ibHttpHandler>      m_get;
 	std::map<std::string, ibHttpHandler>      m_post;
 	std::map<std::string, ibWebSocketOpening> m_sockets;
+	mutable std::mutex                        m_socketMutex;   // the paths added while requests come (WebSocket)
+	// The opening said for `path`, or none.
+	ibWebSocketOpening FindSocket(const std::string& path) const
+	{
+		std::lock_guard<std::mutex> lock(m_socketMutex);
+		const auto found = m_sockets.find(path);
+		return found != m_sockets.end() ? found->second : ibWebSocketOpening();
+	}
 	std::map<std::string, ibEventStreamOpening> m_streams;
 	struct ibMount {
 		std::string           m_prefix;
@@ -1235,8 +1242,8 @@ private:
 	void Upgrade()
 	{
 		m_refused = true;   // whatever is answered here but the 101 ends the connection
-		const auto found = m_server.m_sockets.find(m_request.m_path);
-		if (m_request.m_method != ibHttp::Get || found == m_server.m_sockets.end()) {
+		const ibWebSocketOpening opening = m_server.FindSocket(m_request.m_path);
+		if (m_request.m_method != ibHttp::Get || !opening) {
 			Answer(Plain(404, "Not Found"));
 			return;
 		}
@@ -1270,7 +1277,6 @@ private:
 		m_accept = ibWebSocketAccept(key);
 		m_work.emplace(asio::make_strand(*m_server.m_workers));
 		const auto socket = std::make_shared<ibServerWebSocket>(weak_from_this(), m_request);
-		const ibWebSocketOpening opening = found->second;
 		asio::post(*m_work, [self = shared_from_this(), socket, opening]() {
 			std::shared_ptr<ibWebSocketHandler> handler;
 			try {
@@ -1703,6 +1709,7 @@ bool ibHttpServerState::Listen(const asio::ip::address& address, std::uint16_t& 
 	std::error_code code;
 	acceptor.open(endpoint.protocol(), code);
 	if (!code) {
+		ibDisableInherit(acceptor.native_handle());
 #ifdef __IBMSW__
 		// 🛑 ONE LISTENER PER PORT, said to the system — without it a second process binds the port this one listens on
 		// and which of them a connection reaches is undefined (appserver/clientListener.cpp says the same).
@@ -1758,7 +1765,7 @@ void ibHttpServerState::Open(const ibListener& listener, asio::ip::tcp::socket s
 		address = asio::ip::make_address_v4(asio::ip::v4_mapped, address.to_v6());
 	// The engine's text once, here: the connection, each of its requests and whoever serves them hold this one.
 	const ibString name(address.to_string().c_str());
-	socket.set_option(asio::ip::tcp::no_delay(true), error);   // an answer goes out at once, not after Nagle's wait
+	ibPrepareSocket(socket);
 
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
@@ -1822,6 +1829,7 @@ void ibHttpServer::Post(const std::string& path, ibHttpHandler handler)
 
 void ibHttpServer::WebSocket(const std::string& path, ibWebSocketOpening opening)
 {
+	std::lock_guard<std::mutex> lock(m_state->m_socketMutex);
 	m_state->m_sockets[path] = std::move(opening);
 }
 
@@ -1964,20 +1972,7 @@ bool ibHttpServer::Start(const ibHttpServerOptions& options, std::string& error)
 	const std::size_t threads = options.m_threads != 0 ? options.m_threads : cores;
 	const std::size_t workers = options.m_workers != 0 ? options.m_workers : std::max<std::size_t>(32, cores * 4);
 	state.m_workers = std::make_unique<asio::thread_pool>(workers);
-	state.m_work.emplace(asio::make_work_guard(state.m_io));
-	for (std::size_t i = 0; i < threads; ++i) {
-		state.m_threads.emplace_back([&state]() {
-			// A handler that throws is not the end of the threads that carry every connection.
-			for (;;) {
-				try {
-					state.m_io.run();
-					return;
-				}
-				catch (...) {
-				}
-			}
-		});
-	}
+	state.m_ioThreads.Start(threads);
 	for (const std::unique_ptr<ibHttpServerState::ibListener>& listener : state.m_listeners) {
 		ibHttpServerState::ibListener* const each = listener.get();
 		asio::post(state.m_io, [&state, each]() { state.Accept(*each); });
@@ -2001,8 +1996,8 @@ bool ibHttpServer::Start(ibHttpServerOptions options, unsigned int tries, std::s
 void ibHttpServer::Stop()
 {
 	ibHttpServerState& state = *m_state;
-	if (state.m_threads.empty())
-		return;
+	if (state.m_ioThreads.GetState().m_threads.empty())
+		return;   // never started, or stopped already
 
 	// No one more comes in…
 	std::vector<std::shared_ptr<ibConnection>> open;
@@ -2034,11 +2029,7 @@ void ibHttpServer::Stop()
 	}
 
 	state.m_workers->join();
-	state.m_work.reset();
-	state.m_io.stop();
-	for (std::thread& thread : state.m_threads)
-		thread.join();
-	state.m_threads.clear();
+	state.m_ioThreads.Stop();
 }
 
 std::uint16_t ibHttpServer::GetHttpPort() const
@@ -2051,7 +2042,7 @@ std::uint16_t ibHttpServer::GetHttpsPort() const
 	return m_state->m_httpsPort;
 }
 
-asio::io_context& ibHttpServer::GetContext()
+ibIoThreads& ibHttpServer::GetIoThreads()
 {
-	return m_state->m_io;
+	return m_state->m_ioThreads;
 }

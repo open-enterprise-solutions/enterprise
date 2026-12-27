@@ -15,7 +15,7 @@ class ibPreparedStatementPostgresWrapper : public ibDatabaseErrorReporter, publi
 {
 public:
 	// ctor
-	ibPreparedStatementPostgresWrapper(ibInterfacePostgres* pInterface, PGconn* pDatabase, const ibString& strSQL, const ibString& strStatementName);
+	ibPreparedStatementPostgresWrapper(ibInterfacePostgres* pInterface, PGconn* pDatabase, const ibString& strSQL);
 
 	// dtor
 	virtual ~ibPreparedStatementPostgresWrapper();
@@ -29,7 +29,7 @@ public:
 	void SetParam(int nPosition, const void* pData, long nDataLength);
 	void SetParam(int nPosition, const ibDateTimeParts& date);
 	void SetParam(int nPosition, bool bValue);
-	int GetParameterCount();
+	int GetParameterCount() const { return m_nParameterCount; }
 
 	int DoRunQuery();
 	ibDatabaseResultSet* DoRunQueryWithResults();
@@ -38,15 +38,20 @@ public:
 	// has to be on this reporter or the exception leaves with an empty one.
 	ibString GetSqlState() const override { return m_sqlState; }
 
-	// Frees the statement on the server. Called by its owner's Close, once — not by this dtor: the owner's
+	// Frees the statement on the server, if it is kept there. Called by its owner's Close, once — not by this dtor: the owner's
 	// array holds copies, and a temporary copy dying would free a statement still in use.
 	void Deallocate();
 
 private:
+	// The statement run with the parameters set, and its result; a refusal throws.
+	PGresult* Execute();
+
 	ibInterfacePostgres* m_pInterface;
 	PGconn* m_pDatabase;
-	ibString m_strSQL;
-	ibString m_strStatementName;
+	std::string m_sql;       // as it is sent: its parameters numbered, in UTF-8
+	bool m_hasRun = false;
+	int m_nParameterCount;   // counted once, as the statement is made: every parameter set asks it
+	ibString m_strStatementName;   // what the server keeps it under; empty — it does not
 
 	ibPreparedStatementPostgresParameterCollection m_Parameters;
 	ibString m_sqlState;

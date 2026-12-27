@@ -2912,6 +2912,7 @@ void ibClientHost::RoundBody()
 		for (auto& entry : clients) {
 			ibClientInstance* const instance = entry.second->instance.get();
 			const std::int64_t deadline = entry.second->resumeDeadlineMs.load(std::memory_order_acquire);
+			const bool connectionless = entry.second->connectionless;
 			// The window, not the idle limit: a detached thin client is ended when Resume has passed, and not before.
 			if (deadline != 0 && now >= deadline) {
 				RemoveClient(entry.first);
@@ -2919,19 +2920,21 @@ void ibClientHost::RoundBody()
 			}
 			// Only a connectionless client is idle: one whose socket is alive is someone at a window, however long
 			// they think; a dropped socket already went through Disconnect (a window or removal).
-			const bool idle = deadline == 0 && entry.second->connectionless
+			const bool idle = deadline == 0 && connectionless
 				&& now - instance->LastActiveMs() > std::chrono::duration_cast<std::chrono::milliseconds>(kIdleLimit).count();
 			// …and one nobody was let into, whatever its connection: counted from its connect, or from its login's start.
 			const std::shared_ptr<ibSession> session = instance->ShareSession();
 			const bool unclaimed = session != nullptr && session->Auth() == ibAuthState::Anonymous
 				&& now - instance->LastActiveMs() > std::chrono::duration_cast<std::chrono::milliseconds>(kLoginLimit).count();
-			// …and a connectionless client TOLD TO GO (an administrator's kick, a debugger's Stop — ExitClient) goes now:
-			// its Exit waits in the frame for a call, and nothing calls an in-memory client but the one who made it, so
-			// its logout never came and the kicked session held the base until the idle limit (2026-11-14, five of an
-			// assistant's clients). Its next call is refused as a client that has gone. One TOLD TO CLOSE (CloseClient)
-			// goes as well: it has no window to ask what it keeps.
-			ibClientFrame* const frame = entry.second->connectionless ? instance->GetFrame() : nullptr;
-			const bool exited = frame != nullptr && (frame->TakeExitPending() || frame->TakeClosePending());
+			// …and a client nobody calls for, TOLD TO GO (an administrator's kick, a debugger's Stop — ExitClient), goes
+			// now: its Exit waits in the frame for a call. A connectionless one is called by nobody but the one who made
+			// it, so its logout never came and the kicked session held the base until the idle limit (2026-11-14, five of
+			// an assistant's clients); a detached one has no socket to be called over, and held it until its window passed
+			// (2026-12-27). Its next call is refused as a client that has gone. One TOLD TO CLOSE (CloseClient) goes as
+			// well when it is connectionless: it has no window to ask what it keeps — a detached one has, and comes back.
+			ibClientFrame* const frame = connectionless || deadline != 0 ? instance->GetFrame() : nullptr;
+			const bool exited = frame != nullptr
+				&& (frame->TakeExitPending() || (connectionless && frame->TakeClosePending()));
 			if (idle || unclaimed || exited) {
 				RemoveClient(entry.first);
 				continue;

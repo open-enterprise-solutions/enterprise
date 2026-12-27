@@ -3,8 +3,12 @@
 #include "postgresResultSet.h"
 #include "postgresPreparedStatement.h"
 
+#include "backend/appData.h"                          // ibInstanceStorage — where a base lives
+#include "backend/databaseLayer/databaseDriver.h"
 #include "backend/databaseLayer/databaseErrorCodes.h"
 #include "backend/databaseLayer/databaseLayerException.h"
+
+#include "core/codePage.h"   // a refusal in the server's own encoding
 
 #include <cstdlib>   // std::strtol — the affected-row count off libpq's ASCII buffer
 #include <cstring>   // std::strcmp — the SQLSTATE of a cancelled statement (TranslateErrorCode)
@@ -21,6 +25,7 @@ const ibDialectDictionary& ibDatabaseLayerPostgres::Dialect()
 		d.m_pagination = ibPagination::LimitOffset;
 		d.m_boolForm   = ibBoolForm::TrueFalse;
 		d.m_groupByPosition = true;                   // GROUP BY 2 — a key that binds a value is named by its position
+		d.m_nullsSortLast = true;
 		d.m_features.m_window        = true;
 		d.m_features.m_cte           = true;
 		d.m_features.m_recursiveCte      = true;
@@ -424,6 +429,21 @@ ibDatabaseLayerPostgres::~ibDatabaseLayerPostgres()
 	delete m_pInterface;
 }
 
+// WHY THE SERVER DID NOT LET A CONNECTION IN — in its own language and encoding: no client encoding is agreed on till it is
+// in. A server of a Windows machine in Ukrainian says it in windows-1251, and read as UTF-8 the reason was lost: "port 5432
+// failed: ", and nothing after it (2026-12-27). What is not UTF-8 is read in this machine's page: a server's neighbour, most
+// often the same one.
+static ibString ConvertFromServerStream(const char* text)
+{
+	const std::string bytes = text != nullptr ? text : "";
+	ibString refusal;
+	ibMemoryBuffer raw;
+	raw.AppendData(bytes.data(), bytes.size());
+	if (ibIsUtf8(bytes) || !ibCodePage::Of(ibCodePage::kAnsi).Decode(raw, refusal))
+		refusal = ibString::FromUTF8(bytes);
+	return refusal.Trim();
+}
+
 // open database
 bool ibDatabaseLayerPostgres::Open()
 {
@@ -469,60 +489,19 @@ bool ibDatabaseLayerPostgres::Open()
 		pPort = portCharBuffer.c_str();
 	}
 
-	m_pDatabase = m_pInterface->GetPQsetdbLogin()(pHost, pPort, pOptions, pTty, nullptr, pUser, pPassword);
-	if (m_pInterface->GetPQstatus()((PGconn*)m_pDatabase) == CONNECTION_BAD)
-	{
-		SetErrorCode(ibDatabaseLayerPostgres::TranslateErrorCode(m_pInterface->GetPQstatus()((PGconn*)m_pDatabase)));
-		SetErrorMessage(ConvertFromUnicodeStream(m_pInterface->GetPQerrorMessage()((PGconn*)m_pDatabase)));
-		ThrowDatabaseException();
-		return false;
-	}
-	else
-	{
-		m_pInterface->GetPQsetClientEncoding()((PGconn*)m_pDatabase, "UTF-8");
-	}
-
-	// The connection above deliberately carries no database name: it lands on the server's
-	// default so that CREATE DATABASE can run. Once the database is there, the connection is
-	// dropped and reopened against it below.
 	if (m_strDatabase != ibT(""))
 	{
 		databaseBuffer = ConvertToUnicodeStream(m_strDatabase);
 		pDatabase = databaseBuffer.c_str();
-
-		if (!DatabaseExists(m_strDatabase))
-		{
-			// CREATE DATABASE affects no rows, so its return value is 0 and carries no verdict.
-			// Failure arrives as an exception from DoRunQuery — that is what decides here.
-			// (This used to compare the return against DATABASE_LAYER_QUERY_RESULT_ERROR, which
-			// is 0; it only ever passed because the driver reported a hardcoded 1.)
-			try {
-				DoRunQuery(ibT("CREATE DATABASE ") + m_strDatabase, false);
-			}
-			catch (const ibCoreException&) {
-				return false;
-			}
-			DoRunQuery(ibT("GRANT ALL PRIVILEGES ON DATABASE ") + m_strDatabase + ibT(" to ") + m_strUser, false);
-		}
 	}
 
-	if (m_pDatabase != nullptr) {
-		{
-			std::lock_guard<std::mutex> guard(m_cancelGuard);   // not under a Cancel still using it
-			if (m_pCancel != nullptr) {
-				m_pInterface->GetPQfreeCancel()((PGcancel*)m_pCancel);
-				m_pCancel = nullptr;
-			}
-		}
-		m_pInterface->GetPQfinish()((PGconn*)m_pDatabase);
-		m_pDatabase = nullptr;
-	}
-
+	// The database itself at once: the connection used to go to the server's default one first, look the name up there and
+	// make the database when it was not found - so an opening with the name mistyped left an empty database on the server.
 	m_pDatabase = m_pInterface->GetPQsetdbLogin()(pHost, pPort, pOptions, pTty, pDatabase, pUser, pPassword);
 	if (m_pInterface->GetPQstatus()((PGconn*)m_pDatabase) == CONNECTION_BAD)
 	{
 		SetErrorCode(ibDatabaseLayerPostgres::TranslateErrorCode(m_pInterface->GetPQstatus()((PGconn*)m_pDatabase)));
-		SetErrorMessage(ConvertFromUnicodeStream(m_pInterface->GetPQerrorMessage()((PGconn*)m_pDatabase)));
+		SetErrorMessage(ConvertFromServerStream(m_pInterface->GetPQerrorMessage()((PGconn*)m_pDatabase)));
 		ThrowDatabaseException();
 		return false;
 	}
@@ -591,6 +570,23 @@ bool ibDatabaseLayerPostgres::Open(const ibString& strServer, const ibString& st
 	m_strDatabase = strDatabase;
 
 	return Open();
+}
+
+bool ibDatabaseLayerPostgres::CreateDatabase(const ibString& strServer, const ibString& strPort, const ibString& strDatabase, const ibString& strUser, const ibString& strPassword)
+{
+	// `postgres` is the database every server has to connect to while the one wanted is not there yet.
+	if (!Open(strServer, strPort, ibT("postgres"), strUser, strPassword))
+		return false;
+	if (!DatabaseExists(strDatabase))
+	{
+		// By its name as written - the opening names it so too - and in UTF-8 whatever the server makes by default: the
+		// platform's text is Unicode. Only template0 is made in another encoding than its own. Failure arrives as an
+		// exception: the statement affects no rows, so its answer carries no verdict.
+		ibString quoted = strDatabase;
+		quoted.Replace(ibT("\""), ibT("\"\""));
+		DoRunQuery(ibT("CREATE DATABASE \"") + quoted + ibT("\" ENCODING 'UTF8' TEMPLATE template0"), false);
+	}
+	return Close();
 }
 
 // close database
@@ -771,7 +767,7 @@ bool ibDatabaseLayerPostgres::DatabaseExists(const ibString& database)
 		ibString query = ibT("SELECT COUNT(*) FROM pg_catalog.pg_database WHERE datname=?;");
 		pStatement = DoPrepareStatement(query);
 		if (pStatement != nullptr) {
-			pStatement->SetParamString(1, database.Lower());
+			pStatement->SetParamString(1, database);
 			pResult = pStatement->ExecuteQuery();
 			if (pResult) {
 				if (pResult->Next()) {
@@ -1087,3 +1083,24 @@ bool ibDatabaseLayerPostgres::IsAvailable()
 	return library.Init();
 }
 
+namespace {
+
+// A BASE ON A POSTGRESQL SERVER.
+class ibDatabaseDriverPostgres : public ibDatabaseDriver {
+public:
+	virtual ibString GetName() const override { return ibT("PostgreSQL"); }
+
+	virtual std::shared_ptr<ibDatabaseLayer> Open(const ibInstanceStorage& storage, bool create) const override
+	{
+		const std::shared_ptr<ibDatabaseLayerPostgres> db = std::make_shared<ibDatabaseLayerPostgres>();
+		const bool there = !create
+			|| db->CreateDatabase(storage.m_server, storage.m_port, storage.m_database, storage.m_user, storage.m_password);
+		if (!there || !db->Open(storage.m_server, storage.m_port, storage.m_database, storage.m_user, storage.m_password))
+			ibBackendException::Error(_("The database %s on the server %s did not open."), storage.m_database, storage.m_server);
+		return db;
+	}
+};
+
+} // namespace
+
+DATABASE_DRIVER_REGISTER(ibDatabaseDriverPostgres, "postgresql");

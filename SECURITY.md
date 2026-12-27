@@ -26,6 +26,8 @@ the next one.
 | Passwords of the base's users | PBKDF2-HMAC-SHA256, 600 000 iterations, a 16-byte random salt per password; a stored hash below the policy is re-hashed at the next successful login |
 | The network | Every server listens through one door: TLS when `backend.conf` names a certificate; with none, plain HTTP on this machine's own addresses only, and a refusal on any other ([listeners.md](docs/public/listeners.md)). TLS is Mbed TLS, linked into the core and nowhere else |
 | Server configuration | The database passwords in a server folder's configuration are sealed (AES-256-GCM) |
+| The database server | Its address, login and password stay with the application cluster: no client connects to it, and no window names it |
+| The cluster | Steered from its own machine by a token only its folder holds, from another by an administrator's login over TLS; logins are verified one at a time and a refused one waits, so a password is not guessed at speed ([application-cluster.md](docs/public/application-cluster.md)) |
 | Rights | Rights per object and operation, folded across a user's roles; a restricting role takes away whatever the others grant; row-level restrictions are code in the role and fail closed ([access-rights.md](docs/public/access-rights.md)) |
 | Database access | A value goes to the database as a parameter of a prepared statement, never joined into the SQL text — a rule every change is reviewed against ([development.md](docs/development.md)) |
 | Assistant access (MCP) | Off until a person turns it on; on that person's own machine, behind a token; every call is journalled; until the assistant has introduced itself in the person's window, it may only read what it needs to do so |

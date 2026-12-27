@@ -83,14 +83,22 @@ struct BACKEND_API ibInstanceRequest {
 
 	// _app_start_* — read as the base's application is made, at its opening (the debug server comes up with it).
 	int       m_loadMetadataFlags = _app_start_default_flag;
+
+	// A base not made yet is made — its database, its tables, its settings file: the studio's opening, and a server's when
+	// the cluster is asked to add one (appserver --check --create). Otherwise a base that is not there, or with nothing in
+	// it, is refused.
+	bool      m_create = false;
 };
 
-// WHERE A BASE LIVES — a Firebird base in its folder, or a PostgreSQL one on the server named.
+// WHERE A BASE LIVES — in its folder, or on the server of a DBMS named; its kind says which driver opens it
+// (databaseLayer/databaseDriver.h).
 struct BACKEND_API ibInstanceStorage {
-	// The base's folder — its journal and its infobase.conf, and a Firebird base's sys.fdb. A PostgreSQL base's may
-	// be left empty — the user's local data, as before.
+	// A driver's kind; none named — a file base of the platform's own, Firebird's.
+	ibString  m_kind;
+	// The base's folder — its journal and its infobase.conf, and a file base's database. A base's on a server may be left
+	// empty — the user's local data, as before.
 	ibString  m_directory;
-	// A PostgreSQL base — on the server named; no server — the base is the folder's sys.fdb (Firebird).
+	// …and a base's on a server: the server of the DBMS, and the database there.
 	ibString  m_server;
 	ibString  m_port;
 	ibString  m_user;        // the DBMS's
@@ -100,9 +108,6 @@ struct BACKEND_API ibInstanceStorage {
 
 // A FILE BASE — the process holds it itself, and its opener says where it lives.
 struct BACKEND_API ibFileInstanceRequest : ibInstanceRequest, ibInstanceStorage {
-	// A base not made yet is made — its tables, its settings file: the studio's opening. Otherwise a base with
-	// nothing in it is refused. A server makes none.
-	bool      m_create = false;
 };
 
 // A SERVER — started from its settings: it reads where the base lives itself, from the base's group (m_name) in
@@ -120,14 +125,14 @@ class BACKEND_API ibApplicationInstance {
 	ibApplicationInstance(class ibApplicationHost* host, ibRunMode runMode);
 
 	// Opening a base held as `runMode` says: its database — a Firebird folder or a PostgreSQL server, as `storage`
-	// says — and then the road below. `create` — a base not made yet is made.
+	// says — and then the road below.
 	static ibApplicationInstance* Open(ibRunMode runMode, const ibInstanceRequest& request,
-		const ibInstanceStorage& storage, bool create);
+		const ibInstanceStorage& storage);
 	// The one road a base comes up by once its database is open, a file base and a server base alike (the
 	// pool, the tables, the locale, the journal, the jobs): the base it now is, or null — refused or thrown, it
-	// is closed again. `folder` keeps its infobase.conf; `request` says the locale.
+	// is closed again. `folder` keeps its infobase.conf; `request` says the locale, and whether a base not made is made.
 	static ibApplicationInstance* Open(std::unique_ptr<ibApplicationInstance> opening,
-		std::shared_ptr<class ibDatabaseLayer> db, const ibString& folder, const ibInstanceRequest& request, bool create);
+		std::shared_ptr<class ibDatabaseLayer> db, const ibString& folder, const ibInstanceRequest& request);
 
 	// Its teardown, in order — run by its owner while it is still listed (ibApplicationHost::Close), before it
 	// is freed. Idempotent: the destructor runs it again over the empty shell.
@@ -262,27 +267,6 @@ public:
 	static class ibConnectionPool* GetConnectionPool(const ibApplicationInstance* applicationInstance) {
 		return applicationInstance != nullptr ? applicationInstance->m_connectionPool.get() : nullptr;
 	}
-
-#pragma region execute
-	// RunApplication overloads spawn any OES bin (enterprise / studio /
-	// appserver / codeRunner / webserver). Connection flags are
-	// emitted in unified `--flag=value` form which every bin's parser
-	// accepts.
-	// useManifest=true starts the web server (ibStartWebServer): it
-	// publishes this file base, and `page` is given its address - the caller
-	// opens it, a browser being a window's (the engine opens none).
-	// Returns pid.
-	long RunApplication(const ibString& strAppName,
-		bool searchDebug = true,
-		bool useManifest = false,
-		ibString* page = nullptr) const;
-	long RunApplication(const ibString& strAppName,
-		const ibString& strUserName,
-		const ibString& strUserPassword,
-		bool searchDebug = true,
-		bool useManifest = false,
-		ibString* page = nullptr) const;
-#pragma endregion
 
 	ibRunMode GetAppMode() const { return m_runMode; }
 
@@ -693,9 +677,6 @@ private:
 	ibString m_strServer;
 	ibString m_strPort;
 	ibString m_strDatabase;
-
-	ibString m_strUser;
-	ibString m_strPassword;
 
 	// A PostgreSQL base's own folder on this machine, when its opener keeps one (ibInstanceRequest::m_directory).
 	ibString m_strDirLocal;

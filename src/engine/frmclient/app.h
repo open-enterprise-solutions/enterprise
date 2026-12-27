@@ -3,12 +3,14 @@
 
 // ibAppClient — the thin client's program: the workspace and the studio.
 //
-// Both open a base the same way — an application server by its address, a file base, a file base on a DBMS server —
-// and log somebody in, so both read their command line here, into appData (frmclient/backend/appData.h): the options
-// that name the base and who logs in, and the passwords handed on stdin (core/launchTicket.h) — the launcher's way of
-// giving them, as every process of the machine can read a password on the command line (the journal says the flag
-// was there). An option of one program only is that program's, added in its own override around this one (the
-// workspace's --debug).
+// Both open a base the same way — a base of an application server by its address, or a file base — and log somebody in,
+// so both read their command line here, into appData (frmclient/backend/appData.h): the options that name the base and
+// who logs in, and the password handed on stdin (core/launchTicket.h) — the launcher's way of giving it, as every
+// process of the machine can read a password on the command line (the journal says the flag was there). An option of
+// one program only is that program's, added in its own override around this one (the workspace's --debug).
+//
+// ⚠ A DBMS IS NEVER OPENED FROM HERE (Max, 2026-12-27: "it is not safe"). A base on one is an application server's: its
+// address and its password are the server's alone, never a person's machine's.
 //
 // Header-only, as ibWxApp under it is: every method body is inline, made in the program that derives from it.
 
@@ -27,11 +29,6 @@ public:
 		parser.AddOption(wxT("address"), wxT("address"), "Application server: oes://server[:port]/<base>, oess:// over TLS; or a web server's publication: http(s)://server[:port]/<base>/", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("trusted"), wxT("trusted"), "oess://: the authorities trusted, a PEM file (default: the system's store)", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("file"),   wxT("file"),     "Database file path",      wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-		parser.AddOption(wxT("srv"),    wxT("server"),   "Database server address", wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-		parser.AddOption(wxT("p"),      wxT("dbport"),   "Database server port",    wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-		parser.AddOption(wxT("db"),     wxT("db"),       "Database name",           wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-		parser.AddOption(wxT("usr"),    wxT("user"),     "Database user",           wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
-		parser.AddOption(wxT("pwd"),    wxT("password"), "Database password",       wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("ib_usr"), wxT("ibuser"),   "IB user",                 wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("ib_pwd"), wxT("ibpwd"),    "IB password",             wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 		parser.AddOption(wxT("lc"),     wxT("locale"),   "UI locale",               wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
@@ -54,23 +51,13 @@ public:
 
 		found(wxT("file"), appData->m_strFile);
 
-		found(wxT("srv"), appData->m_strServer);
-		found(wxT("p"), appData->m_strPort);
-		found(wxT("db"), appData->m_strDatabase);
-		found(wxT("usr"), appData->m_strUser);
-		found(wxT("pwd"), appData->m_strPassword);
-
 		found(wxT("ib_usr"), appData->m_strIBUser);
 		found(wxT("ib_pwd"), appData->m_strIBPassword);
 
 		ibLaunchSecrets line;
-		line.m_dbUser = appData->m_strUser;
-		line.m_dbPassword = appData->m_strPassword;
 		line.m_ibUser = appData->m_strIBUser;
 		line.m_ibPassword = appData->m_strIBPassword;
-		ibApplyLaunchSecrets(line, parser.Found(wxT("pwd")), parser.Found(wxT("ib_pwd")));
-		appData->m_strUser = line.m_dbUser;
-		appData->m_strPassword = line.m_dbPassword;
+		ibApplyLaunchSecrets(line, parser.Found(wxT("ib_pwd")));
 		appData->m_strIBUser = line.m_ibUser;
 		appData->m_strIBPassword = line.m_ibPassword;
 

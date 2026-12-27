@@ -22,8 +22,6 @@
 #include "core/net/httpServer.h"       // ibHttpRequest, ibHttpResponse — what a client sends and is answered, too
 #include "core/net/webSocketFrame.h"   // ibWebSocketOpcode — what a message's opcode is compared with
 
-namespace asio { class io_context; }
-
 // WHOM A CLIENT TRUSTS AND WHAT IT SHOWS — Mbed TLS's, kept in the core (tlsStream.h): held by whoever opens the
 // connections, made once and shared by all of them.
 class ibTlsContext;
@@ -68,7 +66,7 @@ public:
 	// The socket is gone — refused, closed by either side, or dropped; once. `reason` — why, for the journal.
 	using ibClosed = std::function<void(const std::string& reason)>;
 
-	ibWebSocketClient(asio::io_context& io, ibOpened opened, ibText text, ibBinary binary, ibClosed closed);
+	ibWebSocketClient(ibIoThreads& io, ibOpened opened, ibText text, ibBinary binary, ibClosed closed);
 	// Closes it, as Close: a client let go holds no socket open. `closed` is still told, on the strand — so neither
 	// handler holds what dies with the client.
 	~ibWebSocketClient();
@@ -91,7 +89,7 @@ private:
 // ONE POST to host:port at `target` — over `tls` when it is given (ibTlsClientContext), in the clear when it is null —
 // answered to `done` on an I/O thread, once: the status (0 — none came, and `error` says why) and the body. `wait` —
 // how long the answer may take.
-CORE_API void ibHttpPost(asio::io_context& io, const std::string& host, std::uint16_t port,
+CORE_API void ibHttpPost(ibIoThreads& io, const std::string& host, std::uint16_t port,
 	std::shared_ptr<const ibTlsContext> tls, const std::string& target, std::string body, const std::string& type,
 	std::chrono::seconds wait, std::function<void(int status, std::string body, const std::string& error)> done);
 

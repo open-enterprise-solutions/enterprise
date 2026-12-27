@@ -3,9 +3,9 @@
 
 // THE BASE AS A WHOLE — the studio's Administration → Restore, Dump and Clear database (designer/mainFrame,
 // OnLoadDatabase, OnSaveDatabase and OnClearDatabase), as the server holds them: the calls those handlers made on
-// appData, the questions they asked the person and what they told them after, and the registry's CloseAll after a
-// restore. The file the person picks is asked of them as File → Open asks it (Request File), the dump taken down the
-// same way. The studio's own: a runtime does not restore its base.
+// appData, the questions they asked the person and what they told them after, and after a restore the end of the
+// session that asked for it. The file the person picks is asked of them as File → Open asks it (Request File), the dump
+// taken down the same way. The studio's own: a runtime does not restore its base.
 
 #include "frmserver/schema/clientSchema.h"
 

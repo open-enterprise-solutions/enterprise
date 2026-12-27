@@ -76,14 +76,15 @@ public:
 
 		std::vector<ibDataValue> sessions;
 		for (unsigned int index = 0; index < snapshot.GetSessionCount(); ++index) {
+			if (snapshot.IsServer(index))
+				continue;
 
 			std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
 			entry->SetValue(ibT("user"), snapshot.GetUserName(index));
 			entry->SetValue(ibT("computer"), snapshot.GetComputerName(index));
 			entry->SetValue(ibT("program"), snapshot.GetProgram(index));
 
-			// Server or client — the same program name means different things
-			// on the two sides, and the label is already worked out for the
+			// A client, a job, a request — the label is already worked out for the
 			// studio's own Active Users list.
 			entry->SetValue(ibT("side"), snapshot.GetSessionKindDescr(index));
 			entry->SetValue(ibT("started"), snapshot.GetStartedDate(index));
@@ -194,7 +195,7 @@ public:
 
 		const ibSessionSnapshot snapshot = registry->GetClusterSnapshot();
 		for (unsigned int index = 0; index < snapshot.GetSessionCount(); ++index) {
-			if (snapshot.GetSession(index).IsSameAs(wanted, false)) {
+			if (!snapshot.IsServer(index) && snapshot.GetSession(index).IsSameAs(wanted, false)) {
 				user = snapshot.GetUserName(index);
 				computer = snapshot.GetComputerName(index);
 				found = true;

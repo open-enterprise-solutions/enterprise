@@ -230,7 +230,7 @@ struct DocumentJournalFix : ::testing::Test {
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
 		if (registry == nullptr)
 			return nullptr;
-		registry->InstallUser(session.get(), user, wxEmptyString);
+		registry->InstallUser(session.get(), user);
 
 		ibSessionScope bound(session.get());
 		if (session->CreateRoot(cfg.get()) == nullptr)

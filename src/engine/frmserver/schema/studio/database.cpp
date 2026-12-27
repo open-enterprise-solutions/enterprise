@@ -87,7 +87,9 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 		return nullptr;
 	}
 
-	// ⚠ A RESTORE DOES NOT CLOSE THE TABS FIRST, as the desktop's did: it closes every session after, this one among them.
+	// ⚠ A RESTORE DOES NOT CLOSE THE TABS FIRST, as the desktop's did: it ends the session that asked for it after. Nobody
+	// else worked in the base while it was replaced (ibSingleUserScope), and whoever came in since came into the restored
+	// one; closed with the rest, the server's own session left its base unheld (2026-12-27).
 	switch (static_cast<ibProtocol::ibSchema::ibCommand>(command)) {
 	case ibProtocol::ibSchema::ibCommand::Load:
 		return [applicationInstance]() {
@@ -104,8 +106,8 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 				if (file.IsOpened() && applicationInstance->LoadDatabase(stream)) {
 					frame->ShowModalMessage(_("Loading of tasks completed successful. Restart the program!"),
 						ibString(), style::OK | style::Centre);
-					if (ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(applicationInstance))
-						registry->CloseAll(true);
+					if (ibSession* const asking = ibSession::Current())
+						asking->Close(true);
 					return;
 				}
 				failure = _("Error when trying to load database from a file!") + ibT("\n\n") + BackendErrorChain();

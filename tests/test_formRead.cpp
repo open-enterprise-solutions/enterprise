@@ -145,7 +145,7 @@ struct FormRead : ::testing::Test {
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
 		if (registry == nullptr)
 			return nullptr;
-		registry->InstallUser(made.get(), user, wxEmptyString);
+		registry->InstallUser(made.get(), user);
 		frame = std::make_unique<KeyFrame>(registry->MintUnlisted(made));
 		made->Attach(frame.get());
 		ibSessionScope bound(made.get());

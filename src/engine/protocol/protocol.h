@@ -643,6 +643,7 @@ namespace ibProtocol {
 			Search           = 20,   // ibSearch
 			TypeSelector     = 21,   // ibTypeSelector
 			FieldChoice      = 22,   // ibFieldChoice
+			Launch           = 23,   // ibLaunch
 		};
 
 		// Text, Caption, Style (ibStyle's flags) → Button (the ibStyle button pressed: Yes, No, OK, Cancel).
@@ -1740,11 +1741,6 @@ namespace ibProtocol {
 		inline constexpr const char* Name      = "Name";     // the base's — a web server's publication
 		inline constexpr const char* Locale    = "Locale";
 		inline constexpr const char* Directory = "Directory";
-		inline constexpr const char* Server    = "Server";
-		inline constexpr const char* Port      = "Port";
-		inline constexpr const char* Database  = "Database";
-		inline constexpr const char* User      = "User";
-		inline constexpr const char* Password  = "Password";
 		inline constexpr const char* Create    = "Create";   // made there when there is none yet (the studio's)
 		inline constexpr const char* Debug     = "Debug";    // the engine in the client's process brings its debug server up
 		                                                     // (the studio's Start debugging)

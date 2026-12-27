@@ -690,10 +690,19 @@ FRMSERVER_API const std::vector<const ibMcpAudit*>& ibMcpAudits();
 // waits for its answer, and a wait that expires used to be reported one way whatever caused it — "it did
 // not answer in time, it may still be running" — about an application that had CRASHED a second after
 // the request went out (2026-09-10, three times in one evening; the process list and the Windows event
-// log were what told them apart). The process THIS studio started (app_run) is remembered by id, so
+// log were what told them apart). The process THIS studio started (app_run) is known to the studio, so
 // an expired wait asks whether it is still there before it counsels patience.
-FRMSERVER_API void ibMcpRememberStartedApplication(long pid);
-FRMSERVER_API long ibMcpStartedApplication();   // 0 when app_run has started nothing
+//
+// ⭐ ASKED OF THE STUDIO, NEVER REMEMBERED HERE (ibProtocol::ibRequest::ibLaunch): it is started on the studio's machine,
+// and the engine is on another one when an application server serves the base.
+struct ibMcpStartedApplication {
+	long m_pid     = 0;       // none — app_run has started nothing
+	bool m_running = false;
+};
+FRMSERVER_API ibMcpStartedApplication ibMcpGetStartedApplication();
+// …and told what to do about it: `request` — the act and what it takes. False, with why — there is no studio to ask. For a
+// tool that is not the session's task: the session is what waits for the studio.
+FRMSERVER_API bool ibMcpRequestLaunch(const ibDataNode& request, ibDataNode& response, ibString& refusal);
 
 // The refusal for a wait that expired: `usual` while the application's process is there (or unknown —
 // started by somebody else), and "it is gone" when the process this studio started has exited.

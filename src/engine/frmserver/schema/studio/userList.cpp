@@ -11,7 +11,7 @@
 #include "backend/session/sessionRegistry.h"   // Kick — an account's sessions ended
 #include "backend/session/sessionSnapshot.h"   // the sessions signed in under its name
 #include "backend/userInfo.h"
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #include "core/diagnostics/journal.h"          // ibJournalWarning — a kick that could not be queued
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/frmserver_exception.h"     // ibFrmServerException — what the accounts' doors refuse

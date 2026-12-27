@@ -45,7 +45,8 @@ wxString BuildLaunchCommand(const wxString& exeName, const ibListInfo& info, ibL
 wxString ibListInfo::GetAddress() const {
 	switch (m_connection) {
 	case ibLauncherConnection::Server:
-		return wxT("oes://") + m_strServer + wxT("/") + m_strDatabase;
+		// Its scheme written with it, a cluster on another machine is reached over TLS: oess://server.
+		return (m_strServer.Contains(wxT("://")) ? m_strServer : wxT("oes://") + m_strServer) + wxT("/") + m_strDatabase;
 	case ibLauncherConnection::Web:
 		return m_strAddress;
 	default:

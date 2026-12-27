@@ -34,7 +34,7 @@
 #include "backend/served/servedAddressRegistry.h"      // the base's web addresses — where a service is registered
 #include "backend/session/sessionRegistry.h"           // Start — a base put together by hand starts its registry
 #include "backend/userInfo.h"
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #include "core/core_exception.h"
 #include "core/guid.h"
 #include "core/utils/base64.h"

@@ -525,8 +525,7 @@ struct ibSmtpClientState {
 		if (connected->m_error)
 			return Fail(ibSmtpError::Connection, authority + " is not reached: " + ibErrorText(connected->m_error), error);
 
-		std::error_code ignored;
-		m_connecting->set_option(asio::ip::tcp::no_delay(true), ignored);
+		ibPrepareSocket(*m_connecting);
 		if (m_tls && m_implicit)
 			m_stream = std::make_unique<ibTlsStream>(std::move(*m_connecting), m_tls, m_host);
 		else

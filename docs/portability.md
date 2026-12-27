@@ -89,7 +89,9 @@ to build the other platform.
 
 The core asks the platform by its own names — `__IBMSW__` (Windows), `__IBOSX__` (macOS), `__IBGTK__`
 (the rest) — from `core/coreApi.h` (2026-10-27). wx's `__WXMSW__` / `__WXOSX__` / `__WXGTK__` belong
-to the code that is a wx program; the core does not ask wx where it runs. ⚠ The names exist only
+to the code that is a wx program; the core does not ask wx where it runs, nor do backend, protocol, frmserver and
+fileserver, which include no wx either (`lint.sh` rule 10: a `#ifdef __WIN32__` left in the PostgreSQL driver had it look for
+`pq.dll` on Windows). ⚠ The names exist only
 after `core/coreApi.h` is included: a `#if defined(__IBMSW__)` above the first include is false on
 every platform and drops its branch without a word. Before any include, the compiler's own
 `_WIN32` / `__APPLE__` — `fiber.cpp`'s `_GNU_SOURCE`, the Mbed TLS configuration headers.

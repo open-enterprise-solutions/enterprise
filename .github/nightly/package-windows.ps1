@@ -39,7 +39,7 @@ foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
 
 $required = @(
     'appworkspace.exe', 'appstudio.exe', 'launcher.exe', 'coderunner.exe', 'appserver.exe',
-    'appcluster.exe', 'appcluster-tray.exe', 'webserver.exe', 'web\www.wpk',
+    'appcluster.exe', 'appcluster-tray.exe', 'appcluster-console.exe', 'webserver.exe', 'web\www.wpk',
     'core.dll', 'backend.dll', 'protocol.dll', 'deskgui.dll', 'frmclient.dll', 'frmserver.dll', 'fileserver.dll',
     'backend.conf',
     '_fb\fbclient.dll', '_fb\firebird.msg', '_fb\firebird.conf', '_fb\plugins\engine13.dll', '_fb\intl\fbintl.dll',

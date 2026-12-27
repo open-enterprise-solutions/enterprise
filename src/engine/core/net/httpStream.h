@@ -14,6 +14,14 @@
 
 #include "core/core_exception.h"   // ibErrorText — why a socket failed, as a refusal here says it
 
+// A SOCKET THIS PROCESS'S ALONE — said of every one it opens or takes. A program started from here is otherwise given a copy
+// of each: the application cluster's port stayed held by the servers it had started, after the cluster had left it — for
+// another port, or for good (2026-12-27).
+void ibDisableInherit(asio::ip::tcp::socket::native_handle_type socket);
+// A CONNECTED SOCKET, made ready — either end's: its own process's alone, and what is written goes out at once, not after
+// Nagle's wait.
+void ibPrepareSocket(asio::ip::tcp::socket& socket);
+
 class ibHttpStream {
 public:
 

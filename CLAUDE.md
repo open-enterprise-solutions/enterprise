@@ -12,8 +12,8 @@ This file gives an AI assistant (Claude Code or similar) the context needed to w
 language and its compiler, the bytecode interpreter, the query engine, the database layer and the
 form layer — builds from one code base and runs an **identical suite** under three toolchains on
 two architectures: MSVC on Windows x64, GCC on Linux x64, and Apple Clang on macOS 15 **arm64**.
-Every application (`appworkspace`, `appstudio`, `appserver`, `webserver`, `appcluster`, `launcher`,
-`coderunner`, `simple-plugin`) links on every platform.
+Every application (`appworkspace`, `appstudio`, `appserver`, `webserver`, `appcluster`, `appcluster-console`,
+`launcher`, `coderunner`, `simple-plugin`) links on every platform.
 
 The suite GROWS, so the number here is a reading and not a property: **919** on 2026-08-03 when
 the three jobs first agreed; about 3 900 `TEST` cases live in `tests/` on 2026-12-22 (CI's
@@ -48,7 +48,7 @@ The runtime executes compiled bytecode, renders forms through wxWidgets, and sto
 
 ```
 enterprise/
-├── enterprise.sln           # MSBuild solution (28 C++ projects; folders: services / exec / plugins / 3rdparty)
+├── enterprise.sln           # MSBuild solution (30 C++ projects; folders: services / exec / plugins / 3rdparty)
 ├── Common.props             # Shared output paths and macros
 ├── ConfigurationDefs.props  # Per-configuration preprocessor defines
 ├── CLAUDE.md                # This file
@@ -101,7 +101,7 @@ enterprise/
 │       ├── spreadsheet-editor.md # the grid behind templates and report output
 │       ├── sheet-formats.md      # reading/writing foreign tables — xlsx in and out, docx out, the registry
 │       ├── printing.md           # Print / Print Preview — the two roads, pagination, what is NOT built
-│       ├── system-functions.md   # the global script API — 112 functions + 8 procedures (2026-12-22)
+│       ├── system-functions.md   # the global script API — 113 functions + 8 procedures (2026-12-27)
 │       ├── database-modes.md     # HISTORY — the file/server axis, removed 2026-10-06; where a base puts its artefacts
 │       ├── debugger-architecture.md # the transport (WebSocket), why the debuggee is the server
 │       ├── technology-journal.md # ibJournal — the engine's running commentary (wxLog* lives in one file)
@@ -145,6 +145,7 @@ enterprise/
         ├── appserver/       # appserver.exe (the application server)
         ├── appcluster/      # appcluster.exe (servers per base, the port and routing, restarts; console or a service)
         ├── appcluster-tray/ # appcluster-tray.exe (the cluster's tray: its servers, its verbs, starting it)
+        ├── appcluster-console/ # appcluster-console.exe (the clusters' console: their bases added, changed, taken away)
         ├── coderunner/      # coderunner.exe
         └── simple-plugin/   # simple-plugin.dll (example)
 ```
@@ -155,7 +156,10 @@ enterprise/
 
 ### 1. ibDatabaseLayer Abstraction
 
-All database access goes through the abstract `ibDatabaseLayer` interface (`src/engine/backend/databaseLayer/databaseLayer.h`). The four concrete drivers (Firebird, PostgreSQL, SQLite, ODBC) implement this interface. Code everywhere uses `db_query->RunQuery(...)` or `db_query->PrepareStatement(...)`. Never access driver classes directly.
+All database access goes through the abstract `ibDatabaseLayer` interface (`src/engine/backend/databaseLayer/databaseLayer.h`). The four concrete drivers (Firebird, PostgreSQL, SQLite, ODBC) implement this interface. Code everywhere uses `db_query->RunQuery(...)` or `db_query->PrepareStatement(...)`. Never access driver classes directly. A base is opened by its kind, a string (`firebird`,
+`postgresql` — server.conf's `Kind`): the driver registered under it, `ibDatabaseDriver` (`databaseLayer/databaseDriver.h`,
+`DATABASE_DRIVER_REGISTER` beside the layer); a kind nobody registered is refused by name, and the cluster's console offers
+the kinds the server says it has (`appserver --kinds`).
 
 ### 2. ibValue Universal Type
 
@@ -343,7 +347,7 @@ ibFormPtr<ibBackendValueForm> form = ibBackendValueForm::CreateNewForm(   // bor
 
 ### Password Hashing — PBKDF2-HMAC-SHA256
 
-New passwords are hashed via `ibPasswordHash::Hash` (`src/engine/backend/utils/passwordHash.{hpp,cpp}`) using PBKDF2-HMAC-SHA256 at 600k iterations (OWASP 2023) with a 16-byte system-RNG salt, stored in PHC-style format `$pbkdf2-sha256$<iter>$<saltB64>$<hashB64>`. `Verify` knows this form only — a bare MD5 is no password; callers use `NeedsRehash` + `Hash` to re-hash one below the policy's iterations on a successful login (see `ibApplicationInstance::AuthenticateUser`). MD5 stays in-tree for metadata integrity (`ibMD5::ComputeMd5`) — **never** reuse it for passwords.
+New passwords are hashed via `ibPasswordHash::Hash` (`src/engine/core/crypto/passwordHash.{h,cpp}`) using PBKDF2-HMAC-SHA256 at 600k iterations (OWASP 2023) with a 16-byte system-RNG salt, stored in PHC-style format `$pbkdf2-sha256$<iter>$<saltB64>$<hashB64>`. `Verify` knows this form only — a bare MD5 is no password; callers use `NeedsRehash` + `Hash` to re-hash one below the policy's iterations on a successful login (see `ibApplicationInstance::AuthenticateUser`). MD5 stays in-tree for metadata integrity (`ibMD5::ComputeMd5`) — **never** reuse it for passwords.
 
 Argon2id (OWASP #1, memory-hard) would be the stronger option but requires vendoring an external library; revisit when the threat model calls for it.
 
@@ -407,17 +411,16 @@ bin\Win32\Debug\appstudio.exe   --file=F:\projects\oes-bin\examples\fb_test301
 bin\Win32\Debug\appworkspace.exe --file=F:\projects\oes-bin\examples\fb_test301
 ```
 
-`--file=` is the **folder**, not a `.fdb`. Started with no `--file`, no `--server` and no `--address`, the
-studio asks for the folder with a picker. A base in a PostgreSQL server takes `--server` / `--dbport` / `--db` /
-`--user` / `--password` (short: `-srv`, `-p`, `-db`, `-usr`, `-pwd`) instead, a base an application server serves `--address=oes://server[:port]/<base>`, a web server's publication
-`--address=` its link as the browser shows it (`https://server/<base>/`); the full list is
-`ibAppClient::OnInitCmdLine` (`frmclient/app.h`, the thin client's program both derive from, reads it into `appData`:
-`address`, `trusted`, `file`, `srv`, `dbport`, `db`, `user`, `password`, `ibuser`, `ibpwd`, `locale`; the application
-adds `--debug`, the studio `--load-database=<unload>`: the base of `--file` made from an unload, nothing shown, exit 0 or
-1 — how the nightly makes `examples/fb_test_buh`, kept as its `database.osv`). **The application's account is `--ibuser` / `--ibpwd`**; `--user` / `--password` are the database
-server's, and given for a file base they log nobody in — the login window comes up. A password is better handed on
-stdin, as the launcher does (`core/launchTicket.h`): every process of the machine can read one on the command line,
-and the journal says the flag was there.
+`--file=` is the **folder**, not a `.fdb`. Started with no `--file` and no `--address`, the studio asks for the folder with
+a picker. A base an application server serves takes `--address=oes://server[:port]/<base>`, a web server's publication
+`--address=` its link as the browser shows it (`https://server/<base>/`). **A base on a DBMS (PostgreSQL) is an application
+server's and is opened by no client**: the cluster's console adds it, and its address, login and password stay with the
+cluster, which decides whom to let in. The full list is `ibAppClient::OnInitCmdLine` (`frmclient/app.h`, the thin client's
+program both derive from, reads it into `appData`: `address`, `trusted`, `file`, `ibuser`, `ibpwd`, `locale`; the
+application adds `--debug`, the studio `--load-database=<unload>`: the base of `--file` made from an unload, nothing shown,
+exit 0 or 1 — how the nightly makes `examples/fb_test_buh`, kept as its `database.osv`). The application's account is
+`--ibuser` / `--ibpwd`. A password is better handed on stdin (`core/launchTicket.h`): every process of the machine can
+read one on the command line, and the journal says the flag was there.
 
 ### The MCP server — how an assistant reaches the platform
 
@@ -653,7 +656,7 @@ See `docs/private/serialization-io.md` §4a.
 
 - **Opcodes:** defined in `src/engine/core/compiler/codeDef.h` as `OPER_*` enumerators. Call-family: `OPER_CALL` (named call — its frame is the call, whatever lambdas the body makes), `OPER_CALL_METHOD` (per-class method; a context method's call carries its number and its name's hash — `ibString::GetHashNoCase`, the one every member row keeps — so the interpreter compares two integers and asks by name only when they differ), `OPER_CALL_LINQ` (universal pipeline op dispatched by `ibLinqMethod` enum id, no string lookup), `OPER_CALL_LAMBDA` (dynamic call — target read from a slot at runtime, must wrap an `ibValueFunction`). Lambda body fences `OPER_LFUNC` (the active materialiser) / `OPER_ENDLFUNC`. (`OPER_FUNC_PTR` is retired — `OPER_LFUNC` materialises the lambda value.) The ternary `?(cond, a, b)` has no opcode of its own: it compiles as If does (`OPER_IF`, the chosen branch writes the result, `OPER_GOTO` over the other), so only the chosen branch runs — a call or a raise in the other one does not happen. (`OPER_ITER`, which computed both, is gone — 2026-10-09.)
 - **Keywords:** 65, defined as `KEY_*` enumerators (`KEY_IF`=0 … `KEY_SHARED`) in the same file — includes access modifiers (`Public`/`Private`/`Protected`), the memoisation modifier (`Cached` — a SECOND axis that combines with an access one, legal on a Function only), preprocessor (`#Define`/`#Ifdef`/…), the LINQ block (`From`/`Where`/`Select`/`Join`/`Group`/…), the access-policy filter (`Restrict`) and the block's lock (`Lock` [`Shared`]). The matching token strings are `s_listKeyWord[]` in `translateCode.cpp`, in lock-step index order with the enum.
-- **Built-in globals:** 112 functions + 8 procedures = 120 as of 2026-12-22, registered in `ibValueSystemFunction` (`src/engine/backend/system/systemManager.cpp`); count drifts as features land — grep `AppendFunc\|AppendProc` for the live total
+- **Built-in globals:** 113 functions + 8 procedures = 121 as of 2026-12-27, registered in `ibValueSystemFunction` (`src/engine/backend/system/systemManager.cpp`); count drifts as features land — grep `AppendFunc\|AppendProc` for the live total
 - **Syntax modes:** VES (`If…Then…EndIf`, Visual-Basic-style, a legacy business-scripting dialect) and CES (`if (…) { … }`, C-flavoured); both compile to the same bytecode. The mode is the session's (`ibCompileState`, `compiler/compileState.h` — its application's, taken when its runtime is built; a thread with no session has its own): a process may hold bases written in different syntaxes. **CES is the default** for new applications (2026-05-10); existing serialised applications preserve their stored Syntax. The stored token is `ves` / `ces` (`ProgramSyntax.ves` / `.ces`; `vbs` was renamed on 2026-11-19 and is not read).
 - **Anonymous functions:** `Function(args) ... EndFunction` and `Procedure(args) ... EndProcedure` (or CES `Function(args) { … }`) work as expressions — assignable to slots, callable through variables. Backed by `ibValueFunction` (`compiler/procUnitLambda.h`, CLSID `VL_FUNC`). Lambda's compile-context return kind is `RETURN_LAMBDA_FUNCTION` / `RETURN_LAMBDA_PROCEDURE` (`compileCode.h`). A lambda runs on the unit it was written in (`ibValueFunction::m_procUnit`, weak — refused once that module has ended), with its frame list laid on the call's frame (`ibRunContext::m_ppArrayContext`, which every frame carries); eval-in-lambda reads the outer frames from that list in `CompileExpression`. **Closure capture: a lambda takes the variables it references, not the frames** (2026-11-03; it took whole frames from 2026-05-11). The compiler lists them in `ibByteFunction::m_listCaptured` as (depth, slot) — depth 0 on the function they live in, which makes them cells (heap `ibValue`s) on entry (`ibRunContext::Capture`), depth ≥ 1 on each lambda that takes them; at runtime the lambda holds, per outer frame, an `ibRunCaptureContext` with just those cells, and outer-function locals resolve at depth ≥ 1 as before. See `docs/private/lambda.md`, `docs/private/closure-capture.md`.
 - **Debugger ports:** 7700–7709 (`ibPort::Debugger`, `src/engine/core/net/ports.h`) — every process that can be debugged listens on the first free one, the studio looks in all of them

@@ -63,6 +63,7 @@ std::terminate_handler       s_prevTerminate = nullptr;
 std::atomic<bool>            s_installed{ false };
 std::atomic<bool>            s_stopRequested{ false };   // MarkStopRequested — lock-free, so a signal handler may set it
 std::atomic<void (*)(int)>   s_stopWake{ nullptr };      // InstallStopSignals — …and read this
+std::atomic<bool>            s_stopped{ false };         // MarkStopped — what a console closing waits for
 
 void EnsureCrashDir()
 {
@@ -532,13 +533,34 @@ void OnStopSignal(int signal)
 		wake(signal);
 }
 
+#ifdef __IBMSW__
+// Ctrl+C and Ctrl+Break go on to the signals.
+BOOL WINAPI OnConsoleClose(DWORD type)
+{
+	if (type != CTRL_CLOSE_EVENT && type != CTRL_LOGOFF_EVENT && type != CTRL_SHUTDOWN_EVENT)
+		return FALSE;
+	MarkStopRequested();
+	for (int waited = 0; waited < 4500 && !s_stopped.load(); waited += 50)
+		::Sleep(50);
+	return TRUE;
+}
+#endif
+
 } // namespace
+
+void MarkStopped() noexcept
+{
+	s_stopped.store(true);
+}
 
 void InstallStopSignals(void (*wake)(int))
 {
 	s_stopWake.store(wake);
 	for (const int stop : kStopSignals)
 		std::signal(stop, OnStopSignal);
+#ifdef __IBMSW__
+	::SetConsoleCtrlHandler(OnConsoleClose, TRUE);   // after the signals: asked first, it passes on what is theirs
+#endif
 }
 
 int WrapStartup(const ibString& exeName, std::function<int()> body)

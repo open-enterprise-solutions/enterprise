@@ -42,15 +42,15 @@
 #include <map>
 #include <memory>
 #include <set>      // one link per id — the same object named twice is one fact; a property met once
-#include <atomic>   // which application app_run started — read from any thread
 #include <chrono>
 #include <future>   // the session's part of a waiting tool (ibMcpExecuteInSession)
-#include "core/startProcess.h"   // ibProcessExists - is the application app_run started still there
 
+#include "backend/backend_mainFrame.h"            // the studio, asked what is its machine's to do (ibMcpRequestLaunch)
 #include "backend/restructureInfo.h"              // the ledger an object complains into
 #include "backend/session/session.h"              // who is asking — which tools are there for them
 #include "backend/session/workerPool.h"           // …and whose worker does a waiting tool's part (ibMcpExecuteInSession)
 #include "frmserver/docView/docView.h"            // ibMetaDataDocument — an external open in the studio, in its tab
+#include "protocol/protocolStudio.h"              // ibRequest::ibLaunch
 
 namespace {
 
@@ -369,28 +369,46 @@ void ibRegisterMcpTool(const ibMcpTool* tool, ibMcpToolMode mode)
 	ModeStore()[tool] = mode;
 }
 
-// The application app_run started — see the header. An atomic: the tools that start it, end it and wait on it run each
-// on its connection's thread (IsSessionTask).
-static std::atomic<long>& StartedApplication()
+bool ibMcpRequestLaunch(const ibDataNode& request, ibDataNode& response, ibString& refusal)
 {
-	static std::atomic<long> s_pid{ 0 };
-	return s_pid;
+	struct ibAsked {
+		ibDataNode m_request, m_response;
+		bool       m_answered = false;
+	};
+	const std::shared_ptr<ibAsked> asked = std::make_shared<ibAsked>();   // the session may come to it after this call gave up
+	asked->m_request = request;
+	asked->m_request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::Launch));
+	if (!ibMcpExecuteInSession([asked]() {
+			ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+			asked->m_answered = frame != nullptr && frame->Request(asked->m_request, asked->m_response); }, refusal))
+		return false;
+	if (!asked->m_answered) {
+		refusal = ibMcpText("The studio did not answer: its window is closed, or it was drawing itself. Ask again.");
+		return false;
+	}
+	response = std::move(asked->m_response);
+	return true;
 }
 
-void ibMcpRememberStartedApplication(long pid)
+ibMcpStartedApplication ibMcpGetStartedApplication()
 {
-	StartedApplication().store(pid);
-}
+	namespace ibLaunch = ibProtocol::ibRequest::ibLaunch;
 
-long ibMcpStartedApplication()
-{
-	return StartedApplication().load();
+	ibDataNode request, response;
+	request.SetValue(ibLaunch::Act, static_cast<std::int32_t>(ibLaunch::ibAct::State));
+	ibString refusal;
+	ibMcpStartedApplication started;
+	if (ibMcpRequestLaunch(request, response, refusal)) {
+		started.m_pid = static_cast<long>(response.GetValue<std::int64_t>(ibLaunch::Pid));
+		started.m_running = response.GetValue<bool>(ibLaunch::Running);
+	}
+	return started;
 }
 
 ibString ibMcpNoAnswer(const ibString& usual)
 {
-	const long pid = ibMcpStartedApplication();
-	if (pid == 0 || ibProcessExists(pid))
+	const ibMcpStartedApplication started = ibMcpGetStartedApplication();
+	if (started.m_pid == 0 || started.m_running)
 		return usual;
 	return ibString::Format(
 		ibMcpText("The application is GONE - its process (%ld, started by app_run) is no longer running, "
@@ -398,7 +416,7 @@ ibString ibMcpNoAnswer(const ibString& usual)
 			  "in hand: the Windows event log (Application, 'Application Error') names the faulting "
 			  "module, and a debugger attached before the repeat gives the stack. Whatever it was "
 			  "writing is rolled back with it. app_run starts it again."),
-		pid);
+		started.m_pid);
 }
 
 bool ibMcpExecuteInSession(const std::function<void()>& work, ibString& refusal)

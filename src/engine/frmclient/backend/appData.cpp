@@ -20,7 +20,13 @@ bool ibApplicationData::StudioMode() const
 	return frame != nullptr && frame->GetMode() == ibProtocol::ibLogin::ibMode::Studio;
 }
 
-long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDebug, bool useManifest) const
+long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDebug, bool useManifest, ibString* page) const
+{
+	return RunApplication(strAppName, m_strIBUser, m_strIBPassword, searchDebug, useManifest, page);
+}
+
+long ibApplicationData::RunApplication(const ibString& strAppName, const ibString& strUserName, const ibString& strUserPassword,
+	bool searchDebug, bool useManifest, ibString* page) const
 {
 	// Resolve the binary next to this one, as the engine's (ibExecutablePath): a bare name is looked up on PATH and in the
 	// working directory, and it is in neither; on macOS it is inside its bundle. Quoted because a resolved path can
@@ -32,39 +38,35 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 	// (ibLogin::Locale), the process's since. Neither — none passed, the program settles its own.
 	const ibString locale = !m_strLocale.IsEmpty() ? m_strLocale : ibDictionary::GetProcessLanguage();
 
-	// THE WEB SERVER publishes this base — the application server's, or the file base with its debugger — and the
-	// browser opens its page once the server says where it is; a login is the browser's. A base on a DBMS server is no
-	// publication of it (webserver/webServer.h).
+	// THE WEB SERVER publishes this base — the application server's, or the file base with its debugger — and says where
+	// its page is; a login is the browser's (webserver/webServer.h).
 	if (useManifest) {
 		if (!m_strAddress.IsEmpty()) {
 			executeCmd += ibString::Format(ibT(" --server=\"%s\""), m_strAddress);
 			if (!m_strTrusted.IsEmpty())
 				executeCmd += ibString::Format(ibT(" --trusted=\"%s\""), m_strTrusted);
 		}
-		else if (!m_strFile.IsEmpty()) {
+		else {
 			executeCmd += ibString::Format(ibT(" --file=\"%s\""), m_strFile);
 			if (searchDebug)
 				executeCmd += ibString::Format(ibT(" --debug --owner=%u"), ibCrashGuard::CurrentPidPortable());   // a debug run goes with whoever debugs it
-		}
-		else {
-			ibJournalWarning(ibT("process"), ibT("%s publishes a file base or a base of an application server, not one on a DBMS server"),
-				strAppName);
-			return 0;
 		}
 		if (!locale.IsEmpty())
 			executeCmd += ibString::Format(ibT(" --locale=%s"), locale);
 
 		ibString url;
 		const long pid = ibStartWebServer(executeCmd, url, []() { wxYieldIfNeeded(); });
-		if (!url.IsEmpty())
-			wxLaunchDefaultBrowser(url);
+		if (page != nullptr)
+			*page = url;
 		return pid;
 	}
 
-	// THE PASSWORDS go on the child's stdin, as the launcher hands them (core/launchTicket.h): every process of the
-	// machine can read a command line, and the child's journal would say a password flag was on it. The users stay on
-	// the command line — no secret, and the ticket fills a user only where the line left it empty.
+	// WHO COMES IN goes on the child's stdin, as the launcher hands a password (core/launchTicket.h): every process of the
+	// machine can read a command line, and the child's journal would say a password flag was on it. The name with it: one
+	// an assistant gave is a server's word here, and a quote in it would have begun an option of its own.
 	ibLaunchSecrets secrets;
+	secrets.m_ibUser = strUserName;
+	secrets.m_ibPassword = strUserPassword;
 
 	// THE BASE THIS ONE OPENED, as the engine's built it from the connection it held — the fields, not this process's
 	// command line: a base the person picked (the folder dialog) is on none. Quoted, for the same reason the binary is.
@@ -73,17 +75,6 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 		if (!m_strTrusted.IsEmpty())
 			executeCmd += ibString::Format(ibT(" --trusted=\"%s\""), m_strTrusted);
 	}
-	else if (m_strFile.IsEmpty()) {
-		if (!m_strServer.IsEmpty())
-			executeCmd += ibString::Format(ibT(" --server=%s"), m_strServer);
-		if (!m_strPort.IsEmpty())
-			executeCmd += ibString::Format(ibT(" --dbport=%s"), m_strPort);
-		if (!m_strDatabase.IsEmpty())
-			executeCmd += ibString::Format(ibT(" --db=%s"), m_strDatabase);
-		if (!m_strUser.IsEmpty())
-			executeCmd += ibString::Format(ibT(" --user=%s"), m_strUser);
-		secrets.m_dbPassword = m_strPassword;
-	}
 	else {
 		executeCmd += ibString::Format(ibT(" --file=\"%s\""), m_strFile);
 	}
@@ -91,9 +82,6 @@ long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDe
 	if (searchDebug)
 		executeCmd += ibT(" --debug");
 
-	if (!m_strIBUser.IsEmpty())
-		executeCmd += ibString::Format(ibT(" --ibuser=%s"), m_strIBUser);
-	secrets.m_ibPassword = m_strIBPassword;
 	if (!locale.IsEmpty())
 		executeCmd += ibString::Format(ibT(" --locale=%s"), locale);
 

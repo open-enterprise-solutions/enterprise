@@ -676,6 +676,11 @@ bool ibMetaDataApplicationStorage::RestoreDataFromBuffer(const ibMemoryBuffer& b
 	if (form != static_cast<std::uint32_t>(ibDataMover::DateForm::DateTime))
 		ibBackendException::Error(_("The data was saved by another build (date form %u) that this build cannot read. Nothing was loaded."), form);
 
+	// THE ROWS ARE LOADED WHOLE OR NOT AT ALL: one transaction over every table, undone by the scope on any way out but the
+	// last. Each statement used to be one of its own, and a loading that stopped left the tables before it filled.
+	ibConnectionScope scope;
+	scope.SafeBeginTransaction();
+
 	//common data
 	ibMemoryBuffer bufferData;
 
@@ -706,6 +711,7 @@ bool ibMetaDataApplicationStorage::RestoreDataFromBuffer(const ibMemoryBuffer& b
 		LoadSequenceFromBuffer(readerSequence);
 	}
 
+	scope.SafeCommitTransaction();
 	return true;
 }
 

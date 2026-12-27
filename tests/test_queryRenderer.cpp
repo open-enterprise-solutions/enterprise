@@ -720,6 +720,31 @@ TEST(QueryRenderer, BlobConst_BindsAsOpaqueBytes)
 // the text, and WHICH frame is spelled. The frame is the part worth guarding — it is the whole
 // reason the enum has no "Default" member.
 
+// NULL is the least of all in the platform's order, and an engine that puts it last is told so - but for a page by the
+// fields of the table it reads, which walks its index in the engine's own order (2026-12-27: a report's group with no
+// contract stood first on Firebird and last on PostgreSQL).
+TEST(QueryRenderer, AnOrderSaysWhereNullStandsUnlessAPageWalksItsIndex)
+{
+	const auto sorted = [](const ibQueryRelPtr& rel, const ibQueryExprPtr& key, ibQuerySortDir dir) {
+		std::vector<ibQuerySortKey> keys(1);
+		keys[0].m_expr = key;
+		keys[0].m_dir = dir;
+		return ibSort(rel, keys);
+	};
+	const auto ordered = [&sorted](ibQuerySortDir dir) { return sorted(ibScan(wxT("T")), ibCol(wxT("code")), dir); };
+	const auto sql = [](const ibDialectDictionary& dialect, const ibQueryRelPtr& rel) { return Sql(ibQueryRenderer(dialect).Render(ibQueryIR(rel))); };
+	EXPECT_EQ(sql(PgDialect(), ordered(ibQuerySortDir::Asc)), "SELECT * FROM T ORDER BY code ASC NULLS FIRST");
+	EXPECT_EQ(sql(PgDialect(), ordered(ibQuerySortDir::Desc)), "SELECT * FROM T ORDER BY code DESC NULLS LAST");
+	EXPECT_EQ(sql(PgDialect(), ibLimit(ordered(ibQuerySortDir::Asc), 50)), "SELECT * FROM T ORDER BY code ASC LIMIT 50");
+
+	const ibQueryRelPtr joined = ibJoin(ibScan(wxT("T")), ibScan(wxT("U"), wxT("u0")),
+		ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("T"), wxT("maker")), ibCol(wxT("u0"), wxT("id"))), ibQueryJoinType::Left);
+	const auto page = [&](const ibQueryExprPtr& key) { return sql(PgDialect(), ibLimit(sorted(joined, key, ibQuerySortDir::Asc), 50)); };
+	EXPECT_EQ(page(ibCol(wxT("T"), wxT("code"))).find("NULLS"), std::string::npos);
+	EXPECT_NE(page(ibCol(wxT("u0"), wxT("name"))).find("ORDER BY u0.name ASC NULLS FIRST LIMIT 50"), std::string::npos);
+	EXPECT_EQ(sql(FbDialect(), ordered(ibQuerySortDir::Asc)), "SELECT * FROM T ORDER BY code ASC");
+}
+
 // The running balance. PARTITION BY the key, ORDER BY the period, and the frame written OUT: RANGE
 // takes every row sharing this row's period, so a period holding three movements closes at one
 // figure whatever order they arrive in.

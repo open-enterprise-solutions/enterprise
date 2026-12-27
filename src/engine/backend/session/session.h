@@ -436,21 +436,6 @@ public:
 	// so it reads under that session's rights (session.cpp).
 	const ibUserInfo& GetUserInfo() const;
 
-	// Plain-text password cached for the Studio "Start debugging" path —
-	// the spawned child re-authenticates without prompting. Public read
-	// because the writer (SetSessionRawPassword in registry-driven
-	// InstallUser) is single-threaded; readers observe Auth() ==
-	// Authenticated before relying on the value.
-	const ibString& GetSessionRawPassword() const { return m_sessionRawPassword; }
-
-	// The child has the password in its ticket. Drop the copy this session
-	// was keeping for the next Studio launch, overwriting it first.
-	void ClearSessionRawPassword() {
-		for (size_t i = 0; i < m_sessionRawPassword.length(); ++i)
-			m_sessionRawPassword[i] = ibT('x');
-		m_sessionRawPassword.clear();
-	}
-
 	// ⭐⭐ THE ONE COMMAND TO STOP: "finish your current operation" — from any thread, from anyone (a closed
 	// window, Ctrl+Break, an administrator's kick, a debugger's Pause, a cancelled job, shutdown). The session
 	// passes it on to everything that is doing its work:
@@ -867,12 +852,7 @@ private:
 	// Auth-flow mutators. Driven only through ibSessionRegistry façades
 	// (InstallUser) — registry is the single
 	// mutator of session state, callers from appData / login dialogs
-	// route through it. SetSessionRawPassword writes the plain-text
-	// cache used by the Studio "Start debugging" child spawn; the
-	// matching read accessor stays public (the logging-in thread writes
-	// it — ibSessionRegistry::Attach — before the registry announces the
-	// login, so reads from any thread are race-free against atomic-flag
-	// observation of Auth() == Authenticated).
+	// route through it.
 	void SetUserInfo(const ibUserInfo& info) {
 		m_userInfo = info;
 		// The new user's preferred language — under an explicit
@@ -880,7 +860,6 @@ private:
 		m_translateState.m_userLanguageCode = info.m_strLanguageCode;
 		m_translateState.Resolve();
 	}
-	void SetSessionRawPassword(const ibString& pwd) { m_sessionRawPassword = pwd; }
 
 public:
 	// Per-session debug state — where a stop of this session parks. MADE WITH THE SESSION: a studio
@@ -1075,10 +1054,8 @@ private:
 	// under a ibSessionScope on the main thread). m_identity holds the row
 	// fields written to sys_session; m_userInfo carries the full user record
 	// (roles, language) used by script-side AppUser() readers and access
-	// checks. m_sessionRawPassword caches the plain-text for Studio
-	// "Start debugging" — handed to spawned child processes so they can
-	// re-authenticate without prompting.
-	ibString                  m_sessionRawPassword;
+	// checks. ⚠ NO PASSWORD IS KEPT: a program started beside a client is
+	// given its password by the client (frmclient's RunApplication).
 	ibUserInfo 				  m_userInfo;
 
 	// Script-visible "working date" — see GetWorkDate/SetWorkDate.

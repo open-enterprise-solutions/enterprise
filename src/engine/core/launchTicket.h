@@ -1,9 +1,10 @@
 #ifndef __LAUNCH_TICKET_H__
 #define __LAUNCH_TICKET_H__
 
-// A child is started with its passwords on its own stdin, as one
-// length-prefixed block. The command line carries none of them, and nothing
-// is written to a file. A launch from a terminal leaves stdin alone.
+// A child is started with who comes in - the name and the password - on
+// its own stdin, as one length-prefixed block. The command line does not
+// carry the password, and nothing is written to a file. A launch from a
+// terminal leaves stdin alone.
 
 #include <cstdint>
 
@@ -13,8 +14,6 @@
 struct CORE_API ibLaunchSecrets {
 	static constexpr std::uint32_t kMaxFieldBytes = 256u * 1024u;
 
-	ibString m_dbUser;
-	ibString m_dbPassword;
 	ibString m_ibUser;
 	ibString m_ibPassword;
 };
@@ -27,8 +26,8 @@ CORE_API long ibStartProcess(const ibString& command, const ibLaunchSecrets& sec
 // Read the block from stdin when stdin is not a terminal, and fold it into
 // `line`. A password in the block replaces one that arrived on the command
 // line. A user is filled only where the command line left it empty.
-// `plaintextDb` / `plaintextIb` record that those flags were present.
-CORE_API void ibApplyLaunchSecrets(ibLaunchSecrets& line, bool plaintextDb, bool plaintextIb);
+// `plaintext` — the password's flag was on the line: said in the journal.
+CORE_API void ibApplyLaunchSecrets(ibLaunchSecrets& line, bool plaintext);
 
 // Says, once per call, that a password flag was on a command line.
 CORE_API void ibNotePlaintextLaunchPassword(const ibString& flag);

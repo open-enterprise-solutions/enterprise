@@ -14,7 +14,7 @@
 #include "backend/databaseLayer/databaseQueryBuilder.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/userInfo.h"
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #include "core/core_exception.h"   // ibCoreException — a save refused for its name
 #include "core/guid.h"
 

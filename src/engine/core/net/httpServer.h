@@ -28,8 +28,7 @@
 
 #include "core/core.h"
 #include "core/fstring.h"   // ibString — the peer's address, made once for its connection
-
-namespace asio { class io_context; }
+#include "core/net/ioThreads.h"
 
 // What the server's threads share — its routes, its threads, its connections (httpServer.cpp).
 struct ibHttpServerState;
@@ -190,7 +189,8 @@ public:
 	~ibHttpServer();
 
 	// THE ROUTES — by the exact decoded path; a request for none of them goes to what is mounted, and failing that
-	// is answered 404. Said before Start.
+	// is answered 404. Said before Start - but a WebSocket's, which may be said while requests come, from any thread: a base
+	// added to the cluster has its path at once. The opening that answers null refuses the socket, so none is ever taken off.
 	void Get(const std::string& path, ibHttpHandler handler);
 	void Post(const std::string& path, ibHttpHandler handler);
 	void WebSocket(const std::string& path, ibWebSocketOpening opening);
@@ -223,9 +223,9 @@ public:
 	std::uint16_t GetHttpPort() const;
 	std::uint16_t GetHttpsPort() const;
 
-	// THE I/O THREADS' CONTEXT — for a connection a handler opens itself (the web server's to an application server):
-	// it is carried by the same threads, and stops with them.
-	asio::io_context& GetContext();
+	// ITS I/O THREADS — for a connection a handler opens itself (the web server's to an application server): it is
+	// carried by the same threads, and stops with them.
+	ibIoThreads& GetIoThreads();
 
 private:
 	std::unique_ptr<ibHttpServerState> m_state;

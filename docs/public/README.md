@@ -69,7 +69,7 @@ Add a row to the group it belongs to when you add a document, so this folder can
 
 | Document | What it holds |
 |---|---|
-| [application-cluster.md](application-cluster.md) | The application cluster: a process per base, the server folder, restarts, routing, TLS, sealed passwords, the memory wall |
+| [application-cluster.md](application-cluster.md) | The application cluster: a process per base, the server folder, adding a base in its console, restarts, routing, TLS, sealed passwords, the memory wall |
 | [applying-an-application.md](applying-an-application.md) | Updating the database's application: the schema as a function of two applications, all or nothing, the dry run, where it stops |
 | [debugger.md](debugger.md) | The debugger: the debuggee listens, one debugger and many listeners, a stop per session, the sandbox that changes nothing |
 | [jobs.md](jobs.md) | Jobs: platform, scheduled and background work in one manager, the schedule, starting one from a script, one run across servers |

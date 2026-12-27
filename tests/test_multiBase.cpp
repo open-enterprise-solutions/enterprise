@@ -355,6 +355,7 @@ TEST(SingleUserBesideTheHost, TheHostsOwnLoginPassesAJobAndASecondClientDoNot)
 	};
 
 	EXPECT_EQ(acquire(), R::Granted) << "the host's own login is not another session";
+	EXPECT_TRUE(host->GetUserInfo().m_strUserName.IsEmpty()) << "nobody is let into the host's session";
 	EXPECT_EQ(registry->GetClusterSnapshot().CountByKind(ibSessionKind::Service), 1u)
 		<< "the snapshot the acquire read held the host's row — the second check knew it as this registry's";
 
@@ -371,6 +372,69 @@ TEST(SingleUserBesideTheHost, TheHostsOwnLoginPassesAJobAndASecondClientDoNot)
 	}
 
 	EXPECT_EQ(acquire(), R::Granted) << "the job and the client gone, the request made again is granted";
+}
+
+// …and ANOTHER server's login passes with it: a base served by two processes (server.conf's Processes) had a Service
+// row of the other one, alive, and its structure was never changed from the studio (2026-12-27). Whoever WORKS in the
+// other server stands in the way as anybody does. The base opened twice is the two processes: each has a registry of
+// its own, and knows the other's sessions by their rows alone.
+TEST(SingleUserBesideTheHost, AnotherServersLoginPassesAndItsClientDoesNot)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	const ibString path = wxFileName::CreateTempFileName(wxT("oes-two-servers"));
+	ASSERT_FALSE(path.IsEmpty());
+	struct Gone {
+		ibString path;
+		~Gone() {
+			ibApplicationInstance::DestroyAppDataEnv();
+			wxRemoveFile(path);
+		}
+	} gone{ path };
+
+	ibApplicationInstance* const first = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	if (first == nullptr)
+		GTEST_SKIP() << "appData env unavailable headless";
+	{
+		ibApplicationInstanceScope working(first);
+		ASSERT_NE(db_query->RunQuery(wxT(
+			"CREATE TABLE sys_session ("
+			"session TEXT PRIMARY KEY, userName TEXT, application INTEGER, started TEXT, lastActive TEXT, "
+			"computer TEXT, pid INTEGER, address TEXT, currentActivity TEXT, kind INTEGER, signal TEXT, "
+			"singleUser INTEGER NOT NULL DEFAULT 0, tokenHash TEXT)")), -1);
+	}
+	ibApplicationInstance* const second = OpenBase(ibRunMode::eFILE_MODE, /*poolSize=*/4, path);
+	ASSERT_NE(second, nullptr);
+	ASSERT_NE(first, second);
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(first);
+	registry->Start();
+	ibApplicationInstance::GetSessionRegistry(second)->Start();
+
+	ibApplicationInstanceScope working(first);
+	ibSessionHolder host = first->CreateSession(ibSessionKind::Service);
+	ibSessionHolder studio = first->CreateSession(ibSessionKind::Studio);
+	ibSessionHolder peer = second->CreateSession(ibSessionKind::Service);
+	ASSERT_NE(host.Get(), nullptr);
+	ASSERT_NE(studio.Get(), nullptr);
+	ASSERT_NE(peer.Get(), nullptr);
+
+	using R = ibSession::ibSingleUserResult;
+	const auto acquire = [&]() {
+		const R verdict = registry->SetSingleUser(studio.Get(), true);
+		if (verdict == R::Granted)
+			registry->SetSingleUser(studio.Get(), false);
+		return verdict;
+	};
+
+	EXPECT_EQ(acquire(), R::Granted) << "the other server's own login is nobody at work";
+	EXPECT_EQ(registry->GetClusterSnapshot().CountByKind(ibSessionKind::Service), 2u)
+		<< "the other server's row stood there, alive, as the mode was taken";
+
+	ibSessionHolder client = second->CreateSession(ibSessionKind::Workspace);
+	ASSERT_NE(client.Get(), nullptr);
+	EXPECT_EQ(acquire(), R::NotSole) << "a client of the other server is somebody at work";
 }
 
 // #404 — an apply that will run DDL takes the session's OWN single-user mode before its first step (ApplyApplication),

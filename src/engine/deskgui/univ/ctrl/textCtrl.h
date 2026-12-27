@@ -305,6 +305,9 @@ public:
 
     // SEAM vs univ: the kind of field, changed in place (the canon fixed both at creation) - the text carried over
     void SetPassword(bool password);
+
+    // A password's hint too. wx refuses one: a native field would show it as asterisks, and this one draws its text itself.
+    virtual bool SetHint(const wxString& hint) override;
     void SetMultiLine(bool multiLine);
     // SEAM vs univ: THE INPUT MASK (core/inputMask.h) - what the person may type, position by position: a key its
     // position does not take does not go in, the characters written in the mask stay; an empty one is none. A
@@ -464,6 +467,8 @@ protected:
     // get the text to show: either the text itself or the text replaced with
     // starts for wxTE_PASSWORD control
     wxString GetTextToShow(const wxString& text) const;
+    // The text shown is the hint, not what was typed.
+    bool IsHintShown() const;
 
     // find the row in this line where the given position (counted from the
     // start of line) is

@@ -49,9 +49,15 @@ it by hand**, and follow that; the questions to go through are in [development.m
 | Show a sheet that is composed still | `ibSpreadsheetObject::SetComposing`, `core/spreadsheet/spreadsheetObject.h`: the sheet holds the work, whoever shows it draws the wheel (`IsComposing`), and the finished one is moved into it |
 | Let a form hear what happens to its object | `ibBackendValueForm::ExecAsEvent`, `backend/backend_form.h`; what a module is offered comes from its owner's `GetStandartProcedures` |
 | Start a program with a password | `ibStartProcess` with `ibLaunchSecrets`, `core/launchTicket.h`: over the child's input, never its command line |
+| Find a program that stands beside this one | `ibExecutablePath(name)`, `core/fileSystem.h` |
+| Stop in order when told to: a signal, a console closing, the cluster | `ibCrashGuard::InstallStopSignals`, `IsStopRequested`, and `MarkStopped` once it is done, `core/diagnostics/crashGuard.h` |
+| Open a base by its kind, or add a kind | `ibDatabaseDriver::Get(kind)`, `DATABASE_DRIVER_REGISTER` beside the layer, `backend/databaseLayer/databaseDriver.h` |
+| Speak to a cluster, or teach it a verb | `ibClusterConnection`, `core/server/clusterConnection.h`; the words and what they carry are `ibClusterControl`'s, `core/server/clusterControl.h` |
+| Hold the threads of a connection | `ibIoThreads`, `core/net/ioThreads.h`, by reference; Asio's own names stay in `core/net` |
 | Add an option to a client's command line | `ibAppClient::OnInitCmdLine`, `frmclient/app.h`: the studio and the workspace share it |
 
 ---
 
 **Keep it true.** A door found missing here in a review is added in the same commit, and a door that is renamed or
-moved is changed here with it. All the names above were checked against the code on 2026-12-22.
+moved is changed here with it. All the names above were checked against the code on 2026-12-22, those
+added since on the day they were added.

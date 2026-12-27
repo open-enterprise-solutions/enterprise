@@ -104,6 +104,7 @@
     <ClInclude Include="compiler\value.h" />
     <ClInclude Include="compiler\valueSerialization.h" />
     <ClInclude Include="databaseLayer\databaseErrorCodes.h" />
+    <ClInclude Include="databaseLayer\databaseDriver.h" />
     <ClInclude Include="databaseLayer\databaseErrorReporter.h" />
     <ClInclude Include="databaseLayer\connectionPool.h" />
     <ClInclude Include="databaseLayer\connectionScope.h" />
@@ -445,7 +446,6 @@
     <ClInclude Include="plugin\pluginApi.h" />
     <ClInclude Include="plugin\pluginHost.h" />
     <ClInclude Include="plugin\pluginManager.h" />
-    <ClInclude Include="utils\passwordHash.hpp" />
     <ClInclude Include="utils\dataVersion.hpp" />
     <ClInclude Include="valueInfo.h" />
     <ClInclude Include="value_cast.h" />
@@ -547,6 +547,7 @@
     <ClCompile Include="databaseLayer\databaseMaterializeBuilder.cpp" />
     <ClCompile Include="databaseLayer\databaseQueryInterpreter.cpp" />
     <ClCompile Include="databaseLayer\databaseMemoryBase.cpp" />
+    <ClCompile Include="databaseLayer\databaseDriver.cpp" />
     <ClCompile Include="databaseLayer\databaseErrorReporter.cpp" />
     <ClCompile Include="databaseLayer\databaseLayer.cpp" />
     <ClCompile Include="databaseLayer\databaseLayerException.cpp" />
@@ -1000,7 +1001,6 @@
     <ClCompile Include="vcs\gitService.cpp" />
     <ClCompile Include="plugin\pluginManager.cpp" />
     <ClCompile Include="plugin\pluginHost.cpp" />
-    <ClCompile Include="utils\passwordHash.cpp" />
     <ClCompile Include="utils\dataVersion.cpp" />
     <ClCompile Include="value_cast.cpp" />
     <ClCompile Include="value_collection.cpp" />

@@ -241,6 +241,7 @@ add_executable(oes_tests
     test_readerWriterMemory.cpp
     test_openAccess.cpp
     test_passwordHash.cpp
+    test_clusterControl.cpp
     test_launchTicket.cpp
     test_sessionLanguage.cpp
     test_loginName.cpp

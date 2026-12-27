@@ -182,11 +182,14 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="appCluster.cpp" />
+    <ClCompile Include="appClusterControl.cpp" />
+    <ClCompile Include="clusterControlSocket.cpp" />
     <ClCompile Include="clusterRoute.cpp" />
     <ClCompile Include="clusterWorker.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="appCluster.h" />
+    <ClInclude Include="clusterControlSocket.h" />
     <ClInclude Include="clusterRoute.h" />
     <ClInclude Include="clusterWorker.h" />
   </ItemGroup>

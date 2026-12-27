@@ -40,9 +40,16 @@ public:
 	bool Read(const ibString& key, long* value, long byDefault) const;
 
 	// The value of `key`, replaced where the file says it, else added to its group - and the group to the end of the
-	// file when it has none. On disk at Flush.
+	// file when it has none. It is written so that Read gives it back as it is: a character that begins a variable is
+	// told from one (`\$`). On disk at Flush.
 	bool Write(const ibString& key, const ibString& value);
 	bool Write(const ibString& key, long value);
+
+	// The line that says `key` taken out; false when the file does not say it.
+	bool DeleteEntry(const ibString& key);
+	// A group at the top taken out with its entries and what is said among them - and the groups in it, [group/other]; false
+	// when the file has none of that name. The comments standing right above the next group are the next group's.
+	bool DeleteGroup(const ibString& group);
 
 	// The lines written back, when anything was written; false when the file could not be.
 	bool Flush();

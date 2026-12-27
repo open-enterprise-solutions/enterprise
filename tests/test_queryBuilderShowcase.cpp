@@ -260,15 +260,15 @@ TEST(QueryBuilderShowcase, RefJoin_QualifiedColumnsAliasedProjection)
 	ASSERT_EQ(out.m_params.size(), 0u);   // the join key is a column-to-column equality, no binds
 }
 
-// The whole join is metadata→physical structure with no dialect divergence (no
-// pagination, no params) — so it renders byte-identical across every driver.
+// The whole join is metadata→physical structure with no dialect divergence (no pagination, no params) — so it renders
+// byte-identical across every driver, but for the words an engine that sorts NULL last is told in.
 TEST(QueryBuilderShowcase, RefJoin_DialectIndependent)
 {
 	const std::string fb = Sql(ibQueryRenderer(FbDialect()).Render(RefJoinIR()));
 	const std::string pg = Sql(ibQueryRenderer(PgDialect()).Render(RefJoinIR()));
 	const std::string sl = Sql(ibQueryRenderer(SqliteDialect()).Render(RefJoinIR()));
 	EXPECT_EQ(fb, sl);
-	EXPECT_EQ(pg, sl);
+	EXPECT_EQ(pg, sl + " NULLS FIRST");
 }
 
 // Virtual-table join — "Catalog ⋈ SliceLast". The slice's

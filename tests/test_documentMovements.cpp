@@ -180,7 +180,7 @@ struct DocumentMovements : ::testing::Test {
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
 		if (registry == nullptr)
 			return nullptr;
-		registry->InstallUser(made.get(), user, wxEmptyString);
+		registry->InstallUser(made.get(), user);
 		ibSessionScope bound(made.get());
 		if (made->CreateRoot(cfg.get()) == nullptr)
 			return nullptr;

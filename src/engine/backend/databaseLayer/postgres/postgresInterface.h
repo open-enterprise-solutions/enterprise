@@ -18,6 +18,8 @@ typedef PGresult* (*PQexecType)(const PGconn*, const char*);
 typedef ExecStatusType(*PQresultStatusType)(const PGresult*);
 typedef void(*PQclearType)(PGresult*);
 typedef char* (*PQcmdTuplesType)(const PGresult*);
+typedef PGresult* (*PQexecParamsType)(PGconn*, const char*, int, const Oid*, const char* const*,
+	const int*, const int*, int resultFormat);
 typedef PGresult* (*PQprepareType)(PGconn*, const char*, const char*, int, const Oid*);
 typedef PGresult* (*PQexecPreparedType)(PGconn*, const char*, int, const char* const*,
 	const int*, const int*, int resultFormat);
@@ -61,6 +63,7 @@ public:
 	PQresultStatusType GetPQresultStatus() { return m_pPQresultStatus; }
 	PQclearType GetPQclear() { return m_pPQclear; }
 	PQcmdTuplesType GetPQcmdTuples() { return m_pPQcmdTuples; }
+	PQexecParamsType GetPQexecParams() { return m_pPQexecParams; }
 	PQprepareType GetPQprepare() { return m_pPQprepare; }
 	PQexecPreparedType GetPQexecPrepared() { return m_pPQexecPrepared; }
 	PQresultErrorMessageType GetPQresultErrorMessage() { return m_pPQresultErrorMessage; }
@@ -96,6 +99,7 @@ private:
 	PQresultStatusType m_pPQresultStatus;
 	PQclearType m_pPQclear;
 	PQcmdTuplesType m_pPQcmdTuples;
+	PQexecParamsType m_pPQexecParams;
 	PQprepareType m_pPQprepare;
 	PQexecPreparedType m_pPQexecPrepared;
 	PQresultErrorMessageType m_pPQresultErrorMessage;

@@ -5801,6 +5801,32 @@ const ibDictionary* t_readersSet = nullptr;
 const ibDictionary* ReadersSet() { return t_readersSet; }
 }
 
+namespace {
+int g_documentsGone = 0;
+
+struct ibNotShownView : public ibView {
+	virtual void OnDraw(ibDataNode& /*frame*/) override {}
+	virtual bool OnCreate(ibDocument* /*doc*/, long /*flags*/) override { return false; }
+};
+
+struct ibNotShownDocument : public ibDocument {
+	virtual ~ibNotShownDocument() { ++g_documentsGone; }
+	virtual ibView* DoCreateView() override { return new ibNotShownView; }
+};
+}
+
+// Gone with the view that did not show, the document was deleted by its maker a second time: an application closed while
+// its home page came up crashed (2026-12-27).
+TEST(ClientFrame, ADocumentStaysItsMakersWhenItsViewIsNotShown) {
+	g_documentsGone = 0;
+	ibDocument* const document = new ibNotShownDocument;
+	EXPECT_FALSE(document->OnCreate(ibEmptyString, 0));
+	ASSERT_EQ(g_documentsGone, 0);
+	EXPECT_TRUE(document->GetViews().empty());
+	document->DeleteAllViews();
+	EXPECT_EQ(g_documentsGone, 1);
+}
+
 TEST(ClientFrame, ADocumentsKindIsNamedInTheLanguageOfWhoeverReadsIt) {
 	const std::filesystem::path lang = std::filesystem::path(__FILE__).parent_path().parent_path() / "lang";
 	ibDictionary::AddCatalogLookupPathPrefix(ibString::FromUTF8(reinterpret_cast<const char*>(lang.u8string().c_str())));

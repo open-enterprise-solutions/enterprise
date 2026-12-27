@@ -162,8 +162,10 @@ bool ibDatabaseResultSetPostgres::GetResultBool(int nField)
 		{
 			if (m_pInterface->GetPQgetisnull()(m_pResult, m_nCurrentRow, nField - 1) != 1)
 			{
-				ibString strValue = ConvertFromUnicodeStream(m_pInterface->GetPQgetvalue()(m_pResult, m_nCurrentRow, nField - 1));
-				bValue = (strValue != ibT("0"));
+				// The server spells a boolean `t` or `f`; a number is false by its 0. Compared with "0" alone, every `f` was
+				// true: a document not posted read as posted, on every PostgreSQL base (2026-12-27).
+				const char* const text = m_pInterface->GetPQgetvalue()(m_pResult, m_nCurrentRow, nField - 1);
+				bValue = std::strcmp(text, "f") != 0 && std::strcmp(text, "0") != 0;
 			}
 		}
 	}
@@ -268,8 +270,15 @@ ibNumber ibDatabaseResultSetPostgres::GetResultNumber(int nField)
 	{
 		if (m_pInterface->GetPQgetisnull()(m_pResult, m_nCurrentRow, nField - 1) != 1)
 		{
-			ibString strValue = ConvertFromUnicodeStream(m_pInterface->GetPQgetvalue()(m_pResult, m_nCurrentRow, nField - 1));
-			dblValue.FromString(strValue);
+			// The zeros at a fraction's end are the scale the server computed with, not the value: `SUM(a - b)` of whole
+			// numbers comes as -127.000000, and stood so in a report.
+			std::string text = m_pInterface->GetPQgetvalue()(m_pResult, m_nCurrentRow, nField - 1);
+			if (text.find('.') != std::string::npos && text.find_first_of("eE") == std::string::npos) {
+				text.erase(text.find_last_not_of('0') + 1);
+				if (text.back() == '.')
+					text.pop_back();
+			}
+			dblValue.FromString(ibString::FromUTF8(text));
 		}
 	}
 

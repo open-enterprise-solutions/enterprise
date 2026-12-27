@@ -138,6 +138,33 @@ bool ibSystemService::Uninstall(const wchar_t* name, ibString& error)
 	return removed;
 }
 
+bool ibSystemService::Start(const wchar_t* name, bool& installed, ibString& error)
+{
+	installed = false;
+	const SC_HANDLE manager = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+	if (manager == nullptr)
+		return false;
+	const SC_HANDLE service = ::OpenServiceW(manager, name, SERVICE_START);
+	if (service == nullptr) {
+		const DWORD code = ::GetLastError();
+		::CloseServiceHandle(manager);
+		if (code == ERROR_SERVICE_DOES_NOT_EXIST)
+			return false;
+		installed = true;
+		error = Refusal(ibT("the service is not opened"), code);
+		return false;
+	}
+	installed = true;
+	const bool started = ::StartServiceW(service, 0, nullptr) != FALSE;
+	const DWORD code = started ? 0 : ::GetLastError();
+	::CloseServiceHandle(service);
+	::CloseServiceHandle(manager);
+	if (started || code == ERROR_SERVICE_ALREADY_RUNNING)
+		return true;
+	error = Refusal(ibT("the service is not started"), code);
+	return false;
+}
+
 bool ibSystemService::Connect(const wchar_t* name, std::function<void()> stop, ibString& error)
 {
 	s_name = name;
@@ -187,6 +214,12 @@ bool ibSystemService::Install(const wchar_t*, const wchar_t*, const ibString&, c
 bool ibSystemService::Uninstall(const wchar_t*, ibString& error)
 {
 	error = ibT("a service is removed here with its systemd unit");
+	return false;
+}
+
+bool ibSystemService::Start(const wchar_t*, bool& installed, ibString&)
+{
+	installed = false;   // a systemd unit is started by systemctl, which asks who does it
 	return false;
 }
 

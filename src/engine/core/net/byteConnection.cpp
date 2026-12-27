@@ -10,6 +10,7 @@
 #include <asio/serial_port.hpp>
 #include <asio/write.hpp>
 
+#include "httpStream.h"            // ibPrepareSocket
 #include "core/core_exception.h"   // ibErrorText — why a wire failed, as a refusal here says it
 
 namespace {
@@ -267,8 +268,7 @@ ibByteConnectionError ibTcpConnection::Open(const std::string& host, std::uint16
 		state.LetGo();
 		return ibByteConnectionError::Opening;
 	}
-	std::error_code ignored;
-	state.m_wire.set_option(asio::ip::tcp::no_delay(true), ignored);   // a question is a few bytes, and waits for nothing
+	ibPrepareSocket(state.m_wire);
 	return ibByteConnectionError::None;
 }
 

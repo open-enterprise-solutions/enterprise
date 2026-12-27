@@ -1,7 +1,7 @@
 // =============================================================================
 // OES Enterprise — password hashing tests
 //
-// Covers ibPasswordHash (backend/utils/passwordHash.hpp): PBKDF2-HMAC-SHA256
+// Covers ibPasswordHash (core/crypto/passwordHash.h): PBKDF2-HMAC-SHA256
 // storage format, verify (correct / wrong), per-hash salt, a bare MD5 refused,
 // and the re-hash predicate (NeedsRehash).
 //
@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #include "core/utils/md5.hpp"
 
 // ---------------------------------------------------------------------------

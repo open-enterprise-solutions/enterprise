@@ -46,7 +46,7 @@ while IFS= read -r -d '' f; do
 done < <(find "$stage" -type f -print0)
 
 required=(appworkspace appstudio launcher coderunner appserver
-          appcluster appcluster-tray webserver web/www.wpk
+          appcluster appcluster-tray appcluster-console webserver web/www.wpk
           libcore.so libbackend.so libprotocol.so libdeskgui.so libfrmclient.so libfrmserver.so libfileserver.so
           backend.conf help/en.hlk lang/ru/open_es.po fonts/LiberationSans-Regular.ttf
           _fb/lib/libfbclient.so.2 _fb/lib/libtommath.so.1 _fb/plugins/libEngine13.so _fb/intl/fbintl _fb/firebird.msg _fb/firebird.conf)
@@ -57,7 +57,7 @@ done
 # Resolve, from a clean environment, what our own files need.
 unresolved=0
 for f in "$stage"/appworkspace "$stage"/appstudio "$stage"/launcher "$stage"/coderunner "$stage"/appserver \
-         "$stage"/appcluster "$stage"/appcluster-tray "$stage"/webserver \
+         "$stage"/appcluster "$stage"/appcluster-tray "$stage"/appcluster-console "$stage"/webserver \
          "$stage"/libcore.so "$stage"/libbackend.so "$stage"/libprotocol.so "$stage"/libdeskgui.so "$stage"/libfrmclient.so \
          "$stage"/libfrmserver.so "$stage"/libfileserver.so "$stage"/_fb/lib/libfbclient.so.2 "$stage"/_fb/plugins/libEngine13.so "$stage"/_fb/intl/fbintl; do
   # Read whole, then searched: piped into `grep -q`, which stops at the first match, ldd still writing behind

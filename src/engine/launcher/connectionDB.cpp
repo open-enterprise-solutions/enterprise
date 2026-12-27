@@ -105,7 +105,7 @@ ibDialogConnection::ibDialogConnection(wxWindow* parent, wxWindowID id, const wx
 	sizerServer->Add(m_staticTextServer, 1, wxALIGN_CENTER_VERTICAL, 0);
 	m_textCtrlServer = new ibTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
 	// The port after a colon, left out — the cluster's own.
-	m_textCtrlServer->SetHint(wxString::Format(wxT("localhost[:%u]"), static_cast<unsigned>(ibPort::Clients.m_first)));
+	m_textCtrlServer->SetHint(wxString::Format(wxT("localhost[:%u], oess://server[:%u]"), static_cast<unsigned>(ibPort::Clients.m_first), static_cast<unsigned>(ibPort::Clients.m_first)));
 	sizerServer->Add(m_textCtrlServer, 3, wxALL | wxEXPAND, FromDIP(5));
 	m_sizerServerMode->Add(sizerServer, 0, wxEXPAND, FromDIP(5));
 

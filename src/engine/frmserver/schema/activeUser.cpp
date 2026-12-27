@@ -30,6 +30,8 @@ void ibSchemaActiveUser::Build(const ibSession& session, const ibDataNode& /*arg
 	if (ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(applicationInstance)) {
 		const ibSessionSnapshot snapshot = registry->GetClusterSnapshot();
 		for (unsigned int idx = 0; idx < snapshot.GetSessionCount(); idx++) {
+			if (snapshot.IsServer(idx))
+				continue;
 			ibDataNode& row = sessions.AddChild(0, static_cast<ibMetaId>(idx));
 			row.SetValue(ibProtocol::ibSchema::ibActiveUser::User, snapshot.GetUserName(idx));
 			row.SetValue(ibProtocol::ibSchema::ibActiveUser::Program, snapshot.GetProgram(idx));

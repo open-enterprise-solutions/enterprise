@@ -20,6 +20,10 @@ namespace ibSystemService {
 		ibString& error);
 	CORE_API bool Uninstall(const wchar_t* name, ibString& error);
 
+	// THE SERVICE ASKED TO START, by another program — or found running. False: not installed, `installed` false, and the
+	// program is started as one; or refused, with the reason.
+	CORE_API bool Start(const wchar_t* name, bool& installed, ibString& error);
+
 	// UNDER THE MANAGER: its connection kept on a thread of its own, and `stop` called there when it asks the service to
 	// stop. False, with the reason, when this process was not started by it.
 	CORE_API bool Connect(const wchar_t* name, std::function<void()> stop, ibString& error);

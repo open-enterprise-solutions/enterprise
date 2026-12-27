@@ -1795,6 +1795,22 @@ void ibTextCtrl::SetPassword(bool password)
     Refresh();
 }
 
+bool ibTextCtrl::SetHint(const wxString& hint)
+{
+    // wx asks the window's style whether it is a password; the style is back before anything is drawn
+    const long style = GetWindowStyleFlag();
+    wxWindowBase::SetWindowStyleFlag(style & ~wxTE_PASSWORD);
+    const bool done = wxTextEntryBase::SetHint(hint);
+    wxWindowBase::SetWindowStyleFlag(style);
+    return done;
+}
+
+bool ibTextCtrl::IsHintShown() const
+{
+    // by the text itself too: the first letter typed is there before wx hears of it
+    return !GetHint().empty() && GetValue().empty() && DoGetValue() == GetHint();
+}
+
 void ibTextCtrl::SetMultiLine(bool multiLine)
 {
     if ( IsMultiLine() == multiLine )
@@ -4571,7 +4587,7 @@ void ibTextCtrl::DrawBorder(wxDC& dc, const wxRect& rect)
 wxString ibTextCtrl::GetTextToShow(const wxString& text) const
 {
     wxString textShown;
-    if ( IsPassword() )
+    if ( IsPassword() && !IsHintShown() )
         textShown = wxString(wxT('*'), text.length());
     else
         textShown = text;

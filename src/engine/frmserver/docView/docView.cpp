@@ -202,8 +202,6 @@ bool ibDocument::OnCloseDocument()
 // deleted.
 bool ibDocument::DeleteAllViews()
 {
-    ibDocManager* manager = GetDocumentManager();
-
     // first check if all views agree to be closed
     for ( ibView *view : m_documentViews )
     {
@@ -220,9 +218,9 @@ bool ibDocument::DeleteAllViews()
     if ( m_documentViews.empty() )
     {
         // normally the document would be implicitly deleted when the last view
-        // is, but if don't have any views, do it here instead
-        if ( manager && std::ranges::find(manager->GetDocuments(), this) != manager->GetDocuments().end() )
-            delete this;
+        // is, but if don't have any views, do it here instead - one the manager
+        // does not hold too: a parent's, or one that was never shown
+        delete this;
     }
     else // have views
     {
@@ -1307,8 +1305,21 @@ bool ibDocument::OnCreate(const ibString& /*path*/, long flags)
 	else
 		ibClientFrame::CreateChildFrame(view.get());
 
-	if (!view->OnCreate(this, flags))
+	// ⭐ A VIEW THAT COULD NOT BE SHOWN GOES ALONE — refused or thrown, it is taken off the document first, and the document
+	// stays its maker's, who deletes it (DeleteAllViews). Going as the last view, it took the document with it, and the maker
+	// deleted it a second time: an application closed while its home page came up crashed (2026-12-27).
+	bool shown = false;
+	try {
+		shown = view->OnCreate(this, flags);
+	}
+	catch (...) {
+		m_documentViews.remove(view.get());
+		throw;
+	}
+	if (!shown) {
+		m_documentViews.remove(view.get());
 		return false;
+	}
 
 	// The explicit "show it" trigger: the new tab becomes the one its client shows. A composed
 	// view shows in a frame that is already up, so this simply reports "nothing to do" there.

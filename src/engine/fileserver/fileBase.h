@@ -28,8 +28,8 @@ struct ibFileBase;
 
 extern "C" {
 
-// `request` — a JSON object saying where the base lives, as ibFileInstanceRequest does: Directory (a Firebird base's
-// folder), or Server, Port, User, Password, Database (PostgreSQL); Name, Locale; Create (true — made there when there
+// `request` — a JSON object (ibProtocol::ibFileBase) saying where the base lives: Directory, its folder — a base on a DBMS
+// is an application server's, never opened here; Name, Locale; Create (true — made there when there
 // is none yet, as the studio makes it); Debug (true — the engine's debug server comes up, as appworkspace.exe's
 // `--debug`). Null when it did not open, and why in `error`.
 FILESERVER_API ibFileBase* ibFileBaseOpen(const ibString& request, ibString& error);

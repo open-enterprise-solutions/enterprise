@@ -3,6 +3,26 @@
 #include <asio/post.hpp>
 #include <asio/write.hpp>
 
+#ifndef __IBMSW__
+#include <fcntl.h>
+#endif
+
+void ibDisableInherit(asio::ip::tcp::socket::native_handle_type socket)
+{
+#ifdef __IBMSW__
+	const SOCKET handle = socket;   // Asio's own type for it here
+	::SetHandleInformation(reinterpret_cast<HANDLE>(handle), HANDLE_FLAG_INHERIT, 0);
+#else
+	::fcntl(socket, F_SETFD, FD_CLOEXEC);
+#endif
+}
+
+void ibPrepareSocket(asio::ip::tcp::socket& socket)
+{
+	ibDisableInherit(socket.native_handle());
+	std::error_code ignored;
+	socket.set_option(asio::ip::tcp::no_delay(true), ignored);
+}
 
 ibPlainStream::ibPlainStream(asio::ip::tcp::socket socket) :
 	m_socket(std::move(socket))

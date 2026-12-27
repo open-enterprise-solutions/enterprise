@@ -31,9 +31,18 @@ public:
 	void Stop();
 	void Restart();
 
-	// What it said since the last read: on stdout the port it serves on, on stderr its journal's lines — the last error
-	// kept, the cause a fall is said with.
+	// What it said since the last read: on stdout the port it serves on and what it was asked for (ibWorkerPipe), on stderr
+	// its journal's lines — the last error kept, the cause a fall is said with.
 	void ReadPipes();
+	// A line to its stdin (ibWorkerPipe), while it serves; false — it does not.
+	bool Ask(const std::string& line);
+
+	// The sockets carried to it and the memory it holds, taken anew for the list; true — not what they were.
+	bool UpdateLoad();
+
+	// THE APPLICATION SERVER'S COMMAND LINE — the program beside the cluster, for the server folder `folder`: a base served
+	// here, and a base checked before the cluster keeps it (ibAppCluster).
+	static ibString GetCommand(const ibAppCluster& cluster, const ibString& folder, const ibString& arguments);
 
 	// What the list says of it. Its base and route never change — the port's threads read them as a client comes in;
 	// the rest is the main thread's.

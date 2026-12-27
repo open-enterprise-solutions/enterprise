@@ -34,7 +34,7 @@ enum class ibLauncherConnection { File, Server, Web };
 struct ibListInfo {
 	ibLauncherConnection m_connection = ibLauncherConnection::File;
 	wxString m_strFilePath;   // File: the base's folder
-	wxString m_strServer;     // Server: the cluster, server[:port] — the port left out is the cluster's own…
+	wxString m_strServer;     // Server: the cluster, [oess://]server[:port] — the port left out is the cluster's own…
 	wxString m_strDatabase;   // …and the base's name in it
 	wxString m_strAddress;    // Web: the publication's link, copied from the browser's address bar
 

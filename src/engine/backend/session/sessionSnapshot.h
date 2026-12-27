@@ -83,8 +83,10 @@ public:
 
 	ibRunMode GetSessionApplication(unsigned int idx) const;
 	int       GetSessionKind       (unsigned int idx) const;
+	// A server's own session: it holds the base for whoever works through the server and is nobody at it, so a list of
+	// who is in the base leaves it out.
+	bool      IsServer             (unsigned int idx) const;
 	// Short label derived from the kind:
-	//   Service → "Server"
 	//   a job → "Job"
 	//   an HTTP service's request → "HTTP request"
 	//   anything else (Workspace, Studio) → "Client"

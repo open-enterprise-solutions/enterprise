@@ -4,7 +4,8 @@
 // THE APPLICATION SERVER — one base of its folder, for the cluster that started it (appserver --worker=<base>,
 // appcluster): opens the base, holds it by a session of its own (kind Service: while it lives the base admits other
 // application servers and no client process), serves the clients the cluster hands it, and lets the base go when told
-// to stop. A base that does not open is said, and the server ends: the cluster shows that line as the cause.
+// to stop. A base that does not open is said, and the server ends: the cluster shows that line as the cause. The cluster
+// has a base checked the same way before it keeps it (Check).
 
 #include <map>
 #include <memory>
@@ -27,11 +28,16 @@ public:
 
 	// The whole life: open, serve until Ctrl+C / SIGTERM / the console closing, stop. The process's exit code.
 	int Run();
+	// …or the base opened once and let go, nothing served (appserver --check): whether a server of it would come up.
+	// `create` — a base not made yet is made. The exit code: 0 — it opens; 1 — not, its last error says why.
+	int Check(bool create);
 
 private:
-	// Opens one base and logs the server into it. False — and the reason said — when either step fails; a base
-	// that opened but refused the login is closed again, alone.
-	bool Open(const ibConfiguredInstance& instance);
+	// The base this server is for, as the config says it. False — and the reason said — when it names none.
+	bool ReadInstance(ibConfiguredInstance& instance);
+	// Opens one base and makes the server's session in it. False — and the reason said — when either step fails; a base
+	// that opened but did not take the server is closed again, alone.
+	bool Open(const ibConfiguredInstance& instance, bool create);
 
 	// The server's sessions first, newest first — each ended by its base's registry — then every base.
 	void Stop();

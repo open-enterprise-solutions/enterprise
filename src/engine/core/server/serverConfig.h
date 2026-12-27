@@ -10,6 +10,8 @@
 //   <server folder>/
 //     server.conf             the bases — one group each
 //     server.key              this installation's key: made at the first start, never part of a release
+//     administrators.conf     who may steer the cluster from another machine (clusterControl.h): a group each, their
+//                             password's hash in it
 //     <Id>/                   one folder per base, named by its Id: a Firebird base's sys.fdb, the base's
 //                             infobase.conf and its journal (a PostgreSQL base: infobase.conf and journal)
 //
@@ -21,15 +23,15 @@
 //                             at the first start, so it stays the one clients are pointed at. Taken, it is refused,
 //                             never moved off
 //   [trade]                   the group is the base's name in the journal
-//   Kind=firebird             firebird — a file base, in <server folder>/<Id> unless Path names another;
-//                             postgresql — a server one: Server, Port, Database, User, Password
+//   Kind=firebird             the driver that opens the base: firebird — a file one, in <server folder>/<Id> unless Path
+//                             names another; postgresql — on a server: Server, Port, Database, User, Password
 //   Id=…                      written at the first start — the folder keeps it, not the name
 //   Processes=1               how many servers the cluster runs for the base, side by side: a client goes to the one
 //                             its session lives in (ibSessionToken::WithRoute), a new one to the least busy
-//   IbUser=Admin              the base's user the server logs in as
-//   IbPassword=               empty, or enc:… — sealed by `appserver --set-password=trade/IbPassword`
 //
-// A secret is empty — a DBMS that trusts the machine, a base user without one — or sealed with the key. A
+// Written by hand, or by the cluster itself as its console asks (appcluster-console): the comments a person wrote stay.
+//
+// A secret is empty — a DBMS that trusts the machine — or sealed with the key. A
 // copy of the config alone opens nowhere; a copy of the whole folder carries the key with it.
 
 #include <vector>
@@ -51,16 +53,20 @@ void ibAppServerSay(ibJournalMark mark, const ibString& format, const Args&... a
 struct ibConfiguredInstance {
 	ibString       m_name;            // the group — the base's name in the journal
 	ibString       m_id;              // its folder's name, given at the first start
-	ibString       m_kind;            // lower-cased: firebird, postgresql — the opening decides, and refuses another
+	ibString       m_kind;            // lower-cased: the driver that opens it (backend/databaseLayer/databaseDriver.h)
 	ibString       m_path;            // its folder: <server folder>/<Id> unless Path names another
 	ibString       m_server;
 	ibString       m_port;
 	ibString       m_database;
 	ibString       m_user;            // the DBMS's
 	ibString       m_password;        // as stored: empty or sealed
-	ibString       m_ibUser;          // the base's user the server logs in as
-	ibString       m_ibPassword;      // as stored: empty or sealed
 	unsigned       m_processes = 1;   // its servers side by side — at least one
+};
+
+// One administrator of the cluster, as administrators.conf keeps them.
+struct ibClusterAdministrator {
+	ibString m_name;
+	ibString m_password;   // its hash (ibPasswordHash)
 };
 
 class CORE_API ibServerConfig {
@@ -70,6 +76,8 @@ public:
 	const ibString& GetFolder() const { return m_folder; }
 	const ibString& GetConfPath() const { return m_confPath; }
 	bool            HasConf() const;
+	// The folder and an empty config in it, at a first start with none. False, with the reason, when it cannot be.
+	bool            CreateConf(ibString& error) const;
 
 	// The installation's key, read — or made, at the first start. False, with the reason, when it cannot be.
 	bool LoadKey(ibString& error);
@@ -84,6 +92,20 @@ public:
 	// Every base the config lists, as written.
 	std::vector<ibConfiguredInstance> ReadInstances() const;
 
+	// WHETHER A BASE MAY BE WRITTEN AS IT IS SAID — its name a group's and a path's, its port a port, nothing that would
+	// break a line. Its kind is the drivers' to know. False, with the reason for a person.
+	static bool CheckInstance(const ibConfiguredInstance& instance, ibString& error);
+	// The base written under its name: its group made, or changed key by key, the rest of the file as it was. Its secrets as
+	// they are in it: empty, or sealed (SealSecret). False, with the reason, when the file cannot be written.
+	bool WriteInstance(const ibConfiguredInstance& instance, ibString& error) const;
+	// …and its group taken out. Its folder, and its data, stay where they are.
+	bool DeleteInstance(const ibString& name, ibString& error) const;
+
+	// THE CLUSTER'S ADMINISTRATORS (administrators.conf) — none: the cluster is steered from its own machine alone.
+	std::vector<ibClusterAdministrator> ReadAdministrators() const;
+	bool WriteAdministrator(const ibClusterAdministrator& administrator, ibString& error) const;
+	bool DeleteAdministrator(const ibString& name, ibString& error) const;
+
 	// A base seen for the first time is assigned its Id, written back into the config — its folder is named by
 	// it, so renaming the group does not lose the folder — and every base learns its folder.
 	void AssignIds(std::vector<ibConfiguredInstance>& instances) const;
@@ -95,6 +117,7 @@ public:
 	ibString ReadHost() const;
 	bool     ReadPort(unsigned short& port, ibString& error) const;
 	void     WritePort(unsigned short port) const;
+	bool     WriteHost(const ibString& host, ibString& error) const;
 
 	// Where a server started without --dir keeps its bases — `server` in the program folder (beside the .app in a bundle).
 	static ibString DefaultFolder();
@@ -109,15 +132,20 @@ public:
 private:
 	ibString                   m_folder;
 	ibString                   m_confPath;
+	ibString                   m_administratorsPath;
 	std::vector<unsigned char> m_key;
 };
 
 // THE PIPE BETWEEN THE CLUSTER AND A SERVER IT RUNS (`appserver --worker=<base>`) — a line each way: the server says
 // where its clients come in once it serves (`serving <port>`, on its stdout), the cluster tells it to stop (`stop`, on
 // its stdin). Its stdin closing — the cluster gone — is a stop too: a server is never left without its cluster.
+// While it serves, the cluster may ask it for its base's sessions (`sessions`, answered with a line `sessions <JSON>`,
+// ibClusterControl::WriteSessions) and have one ended (`end-session <id>`).
 namespace ibWorkerPipe {
-	inline constexpr const char* Serving = "serving";
-	inline constexpr const char* Stop    = "stop";
+	inline constexpr const char* Serving    = "serving";
+	inline constexpr const char* Stop       = "stop";
+	inline constexpr const char* Sessions   = "sessions";
+	inline constexpr const char* EndSession = "end-session";
 }
 
 #endif

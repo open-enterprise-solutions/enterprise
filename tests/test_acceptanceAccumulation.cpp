@@ -549,7 +549,7 @@ struct AccumulationUnderRole : AcceptanceAccumulation {
 		ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
 		if (registry == nullptr)
 			return false;
-		registry->InstallUser(session.get(), user, wxEmptyString);
+		registry->InstallUser(session.get(), user);
 
 		ibSessionScope bound(session.get());
 		if (session->CreateRoot(cfg.get()) == nullptr)

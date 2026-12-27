@@ -12,6 +12,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Breaking changes
 
+- **Studio and Workspace no longer open a base on a DBMS themselves.** `--server`, `--dbport`, `--db`, `--user` and
+  `--password` are gone: a base on PostgreSQL is an application cluster's, added in its console, and opened by its address
+  (`--address=oes://server/<base>`). The DBMS's address, login and password stay with the cluster and are known to nobody's
+  machine; the cluster decides whom to let in.
 - **The programs take new names.** The designer `designer-thin` is `appstudio` (OES Application Studio), the
   application `enterprise-thin` is `appworkspace` (OES Application Workspace), `codeRunner` is `coderunner` and the
   example plugin is `simple-plugin`. The launcher's buttons say *Workspace (GUI)*, *Workspace (Web)* and *Studio (GUI)*.
@@ -183,6 +187,42 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Application
 
+- **A console for the application clusters.** `appcluster-console` adds a base to a cluster while it runs — a Firebird one
+  in a folder or a PostgreSQL one on its server, made there when there is none — changes it, checks it and takes it out;
+  starts and stops its servers, and the cluster itself; shows who works in it and ends a session; adds the cluster's
+  administrators and sets its address and port. The cluster opens a base before it keeps it, so one that does not open is refused with the reason and
+  never stands in `server.conf`. Clusters of other machines are reached by their address, over TLS, as an administrator:
+  the first is added on the cluster's own machine, `appcluster --set-administrator=<name>`. A cluster starts with no base
+  now, and makes its `server.conf` itself ([application-cluster.md](../public/application-cluster.md)).
+- **A cluster whose window is closed stops in order.** Windows ended it as it stood: its bases were cut off with their
+  sessions in hand, and its key stayed behind as if it were running. Every server is stopped first now.
+- **An application server is nobody in its base.** It logged in as one of the base's users, named with a password in
+  `server.conf`, and stood in Active users as that person. It holds the base without an account now: `IbUser` and
+  `IbPassword` are gone, and the lists show people, jobs and requests alone.
+- **A base served by several servers takes a new structure and a restored unload.** The other server's own session was
+  counted as somebody at work, so single-user mode was never given.
+- **Ending the session of a client that dropped ends it at once.** The client was told to go and could not hear it, and
+  the session held the base until its time to come back had passed.
+- **The launcher reaches a cluster on another machine.** The server is written with its scheme, `oess://server`: it was
+  always taken for `oes://`, which does not leave the machine.
+- **PostgreSQL opens on Windows again.** The driver looked for its client library under another system's name, `pq.dll`
+  instead of `libpq.dll`, and refused every PostgreSQL base there with "Error loading PostgreSQL library".
+- **A PostgreSQL database that is not there is refused.** An opening that names it wrongly used to make an empty one under
+  that name on the server; and a user with no database of their own name could not connect at all. A database is made only
+  where a base is asked to be created, under its name as written, in UTF-8.
+- **PostgreSQL answers as Firebird does.** Every "No" was read as "Yes": a document not posted looked posted, a mark for
+  deletion stood on every row. A sum computed by the server came as text, so a report's grand total passed it over and
+  showed 0. An absent value stood last in an order and stands first now, as everywhere else. A computed number no longer
+  shows the zeros the server counted with.
+- **About names the base as the person reached it.** Over an application server it showed the DBMS's address; it shows the
+  base's own, `oes://server/<base>`, and a browser the page's.
+- **MCP: `app_run` starts the application where the studio is.** On a base an application server serves it was started on
+  that server, past it and straight to its DBMS, and was refused there. The studio starts it now, over its own address, as
+  its Debug menu does; `app_stop` and a restart end it there too.
+- **PostgreSQL is asked once for a statement run once.** It was prepared, run and freed in three trips to the server each
+  time, and a document's posting is eighty statements.
+- **An unload goes into PostgreSQL as fast as into a file base.** The parameters of a statement were counted anew for each
+  one set; the unload of a trading base took 82 seconds and takes 13.
 - **The section panel shows pictures and captions, pictures only, or captions only** — the person's choice, from the panel's
   own menu, kept on the machine in both clients. A section with no picture keeps its caption.
 - **The window says which application and which platform it is.** The application's version and the platform's build stand

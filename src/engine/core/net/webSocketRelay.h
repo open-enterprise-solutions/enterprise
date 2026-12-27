@@ -23,7 +23,7 @@ public:
 	using ibLost = std::function<void(const ibString& reason)>;
 
 	// `tls` — the carrier's TLS to the server (ibTlsClientContext), made once for all its sockets; null — in the clear.
-	ibWebSocketRelay(asio::io_context& io, const std::string& host, std::uint16_t port,
+	ibWebSocketRelay(ibIoThreads& io, const std::string& host, std::uint16_t port,
 		std::shared_ptr<const ibTlsContext> tls, const std::string& target, std::shared_ptr<ibWebSocket> socket, ibLost lost) :
 		m_socket(std::move(socket))
 	{

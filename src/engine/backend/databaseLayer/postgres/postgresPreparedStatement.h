@@ -16,14 +16,13 @@ class ibPreparedStatementPostgres : public ibPreparedStatement
 public:
 	// ctor
 	ibPreparedStatementPostgres(ibInterfacePostgres* pInterface);
-	ibPreparedStatementPostgres(ibInterfacePostgres* pInterface, PGconn* pDatabase, const ibString& strSQL, const ibString& strStatementName);
 
 	// dtor
 	virtual ~ibPreparedStatementPostgres();
 
 	virtual void Close();
 
-	void AddStatement(PGconn* pDatabase, const ibString& strSQL, const ibString& strStatementName);
+	void AddStatement(PGconn* pDatabase, const ibString& strSQL);
 	static ibPreparedStatementPostgres* CreateStatement(ibInterfacePostgres* pInterface, PGconn* pDatabase, const ibString& strSQL);
 
 	// set field
@@ -45,7 +44,6 @@ public:
 private:
 	ibInterfacePostgres* m_pInterface;
 	int FindStatementAndAdjustPositionIndex(int* pPosition);
-	static ibString GenerateStatementName();
 
 	ArrayOfPostgresPreparedStatementWrappers m_Statements;
 };

@@ -14,16 +14,6 @@ msgstr ""
 "X-Poedit-Basepath: ../src/engine\n"
 "X-Poedit-SearchPath-0: .\n"
 
-#: src/engine/appcluster-tray/appClusterTray.cpp:63
-#, c-format
-msgid "The cluster's service is not opened: %s"
-msgstr "Службу кластера не відкрито: %s"
-
-#: src/engine/appcluster-tray/appClusterTray.cpp:73
-#, c-format
-msgid "The cluster's service is not started: %s"
-msgstr "Службу кластера не запущено: %s"
-
 #: src/engine/appcluster-tray/appClusterTray.cpp:178
 #, c-format
 msgid "%s names no port - the cluster has never started"
@@ -52,30 +42,30 @@ msgstr "Служба кластера зупинилася з кодом %lu - �
 msgid "The application cluster ended with code %d - its journal in %s says why."
 msgstr "Кластер застосунків завершився з кодом %d - причину вказано в його журналі в %s."
 
-#: src/engine/appcluster-tray/clusterTray.cpp:29
+#: src/engine/core/server/clusterControl.cpp
 #, c-format
 msgid "starting, process %ld"
 msgstr "запускається, процес %ld"
 
-#: src/engine/appcluster-tray/clusterTray.cpp:30
+#: src/engine/core/server/clusterControl.cpp
 #, c-format
 msgid "serving, process %ld"
 msgstr "обслуговує, процес %ld"
 
-#: src/engine/appcluster-tray/clusterTray.cpp:31
+#: src/engine/core/server/clusterControl.cpp
 msgid "stopping"
 msgstr "зупиняється"
 
-#: src/engine/appcluster-tray/clusterTray.cpp:32
+#: src/engine/core/server/clusterControl.cpp
 msgid "restarting"
 msgstr "перезапускається"
 
-#: src/engine/appcluster-tray/clusterTray.cpp:33
+#: src/engine/core/server/clusterControl.cpp
 #, c-format
 msgid "fallen (%u), started again soon"
 msgstr "впав (%u), незабаром буде запущений знову"
 
-#: src/engine/appcluster-tray/clusterTray.cpp:34
+#: src/engine/core/server/clusterControl.cpp
 msgid "stopped"
 msgstr "зупинено"
 
@@ -124,6 +114,11 @@ msgstr "Перезапустити"
 #: src/engine/appcluster-tray/clusterTray.cpp:113
 msgid "Stop the cluster"
 msgstr "Зупинити кластер"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:77
+#: src/engine/appcluster-tray/clusterTray.cpp:106
+msgid "Restart the cluster"
+msgstr "Перезапустити кластер"
 
 #: src/engine/appcluster-tray/clusterTray.cpp:117
 msgid "Open the server folder"
@@ -467,24 +462,6 @@ msgstr "Виберіть папку бази даних застосунку"
 #: src/engine/appstudio/mainApp.cpp:113 src/engine/appstudio/mainApp.cpp:139
 msgid "OES Application Studio - startup error"
 msgstr "OES Application Studio - помилка запуску"
-
-#: src/engine/appstudio/mainApp.cpp:147
-msgid ""
-"Cannot start appstudio.exe - no infobase specified.\n"
-"\n"
-"Provide one of:\n"
-"  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n"
-"  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n"
-"  --file=<path>          (Firebird embedded / SQLite file)\n"
-"  --server=<host> --db=<name> [--dbport=...] [--user=...] [--password=...]"
-msgstr ""
-"Не вдалося запустити appstudio.exe - не вказано інформаційну базу.\n"
-"\n"
-"Вкажіть один із варіантів:\n"
-"  --address=oes://<server>[:port]/<base>   (сервер застосунків; oess:// через TLS)\n"
-"  --address=http(s)://<server>[:port]/<base>/   (публікація веб-сервера, її посилання)\n"
-"  --file=<path>          (Firebird embedded / файл SQLite)\n"
-"  --server=<host> --db=<name> [--dbport=...] [--user=...] [--password=...]"
 
 #: src/engine/appstudio/mainApp.cpp:153
 #: src/engine/appstudio/mainFrame/mainFrameStudio.h:106
@@ -1766,16 +1743,14 @@ msgid ""
 "Provide one of:\n"
 "  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n"
 "  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n"
-"  --file=<path>          (Firebird embedded / SQLite file)\n"
-"  --server=<host> --db=<name> [--dbport=...] [--user=...]"
+"  --file=<folder>        (a file base)"
 msgstr ""
 "Не вдалося запустити appworkspace.exe - не вказано інформаційну базу.\n"
 "\n"
 "Вкажіть один із варіантів:\n"
 "  --address=oes://<server>[:port]/<base>   (сервер застосунків; oess:// через TLS)\n"
 "  --address=http(s)://<server>[:port]/<base>/   (публікація веб-сервера, її посилання)\n"
-"  --file=<path>          (Firebird embedded / файл SQLite)\n"
-"  --server=<host> --db=<name> [--dbport=...] [--user=...]"
+"  --file=<folder>        (файлова база)"
 
 #: src/engine/appworkspace/mainApp.cpp:144
 #: src/engine/appworkspace/mainFrame/mainFrameWorkspace.h:16
@@ -1791,18 +1766,10 @@ msgstr "Усі функції"
 msgid "Thread %s works for no base: it has no session and no base bound to it."
 msgstr "Потік %s не працює з жодною базою: до нього не прив'язано ні сеансу, ні бази."
 
-#: src/engine/backend/appData.cpp:759
-msgid "This build has no Firebird driver (OES_USE_FIREBIRD is not defined), and a base kept in a folder is a Firebird one."
-msgstr "У цій збірці немає драйвера Firebird (OES_USE_FIREBIRD не визначено), а база в теці - це база Firebird."
-
 #: src/engine/backend/appData.cpp:771
 #, c-format
 msgid "There is no base in %s (no %s), and this opening does not create one."
 msgstr "У теці %s немає бази (немає %s), а це відкриття базу не створює."
-
-#: src/engine/backend/appData.cpp:802
-msgid "This build has no PostgreSQL driver (OES_USE_POSTGRESQL is not defined), and a base on a database server is a PostgreSQL one."
-msgstr "У цій збірці немає драйвера PostgreSQL (OES_USE_POSTGRESQL не визначено), а база на сервері СУБД - це база PostgreSQL."
 
 #: src/engine/backend/appData.cpp:903
 #, c-format
@@ -8329,7 +8296,7 @@ msgstr "Application Studio"
 msgid "Web server"
 msgstr "Веб-сервер"
 
-#: src/engine/backend/session/sessionSnapshot.cpp:92
+#: src/engine/appcluster-console/consoleFrame.cpp:376
 msgid "Server"
 msgstr "Сервер"
 
@@ -18061,6 +18028,14 @@ msgstr "Файли %s (%s)|%s"
 msgid "All image files"
 msgstr "Усі файли зображень"
 
+#: src/engine/core/server/serverConfig.cpp
+msgid "The cluster of the folder %s is not started."
+msgstr "Кластер теки %s не запущено."
+
+#: src/engine/appcluster-console/consoleFrame.cpp
+msgid "Start brings it up, if it is not running."
+msgstr "«Запустити» підніме його, якщо він не працює."
+
 #~ msgid "Client (GUI)"
 #~ msgstr "Клієнт (GUI)"
 #~ msgid "Client (Studio)"
@@ -20076,3 +20051,503 @@ msgstr "Ви справді хочете зняти позначку видал�
 msgid "%s: do you really want to take the deletion mark off the rows picked out (%u)?"
 msgstr "%s: ви справді хочете зняти позначку видалення з вибраних рядків (%u)?"
 
+#: src/engine/appcluster-console/clusterList.cpp:52
+#, c-format
+msgid "'%s' is not the address of a cluster: server[:port], over TLS, or oes://localhost[:port] on this machine."
+msgstr "'%s' не є адресою кластера: server[:порт], через TLS, або oes://localhost[:порт] на цьому комп'ютері."
+
+#: src/engine/appcluster-console/clusterList.cpp:58
+#, c-format
+msgid "%s is another machine, and oes:// would carry the password there in the clear: write oess://."
+msgstr "%s - інший комп'ютер, і oes:// передав би туди пароль відкритим: напишіть oess://."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:19
+#, c-format
+msgid "%s (file base)"
+msgstr "%s (файлова база)"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:152
+msgid "Cluster"
+msgstr "Кластер"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:152
+msgid "New cluster"
+msgstr "Новий кластер"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:156
+msgid "on this machine, by its server folder"
+msgstr "на цьому комп'ютері, за текою сервера"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:157
+msgid "The cluster is"
+msgstr "Кластер розташований"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:158
+msgid "anywhere, by its address"
+msgstr "будь-де, за адресою"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:160
+msgid "Server folder"
+msgstr "Тека сервера"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:161
+msgid "Address"
+msgstr "Адреса"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:163
+msgid "Administrator"
+msgstr "Адміністратор"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:165
+msgid "Trusted certificates"
+msgstr "Довірені сертифікати"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:166
+msgid "the system's store"
+msgstr "сховище системи"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:191
+msgid "Whoever may read the server folder steers its cluster: nothing else is asked."
+msgstr "Хто може читати теку сервера, той керує її кластером: більше нічого не питають."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:192
+msgid "The cluster lets in its administrators, over TLS. They are added from its own machine first: by this console there, or by appcluster --set-administrator=<name>. The password is not kept."
+msgstr "Кластер впускає своїх адміністраторів, через TLS. Спершу їх додають на його комп'ютері: цією ж консоллю або командою appcluster --set-administrator=<name>. Пароль не зберігається."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:216
+msgid "The server folder is not named."
+msgstr "Теку сервера не вказано."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:216
+msgid "The address is not named."
+msgstr "Адресу не вказано."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:228
+msgid "A cluster reached by its address lets in its administrators: name one."
+msgstr "Кластер, до якого йдуть за адресою, впускає своїх адміністраторів: вкажіть одного."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:240
+msgid "Base of the cluster"
+msgstr "База кластера"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:240
+msgid "New base of the cluster"
+msgstr "Нова база кластера"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:247
+msgid "the last part of the base's address"
+msgstr "остання частина адреси бази"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:256
+msgid "Folder"
+msgstr "Тека"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:257
+msgid "in the server folder, a folder of its own"
+msgstr "у теці сервера, своя окрема тека"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:258
+msgid "Database server"
+msgstr "Сервер баз даних"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:260
+msgid "the server's usual one"
+msgstr "звичайний порт сервера"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:262
+msgid "Database user"
+msgstr "Користувач бази даних"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:263
+msgid "Its password"
+msgstr "Його пароль"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:265
+msgid "create the base when there is none"
+msgstr "створити базу, якщо її немає"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:274
+msgid "Servers"
+msgstr "Серверів"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:276
+msgid "not changed"
+msgstr "без змін"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:280
+msgid "The cluster opens the base before it keeps the change. Its servers start again then, and the people in it come in anew."
+msgstr "Кластер відкриває базу, перш ніж зберегти зміну. Потім її сервери запускаються знову, і люди в ній входять заново."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:281
+msgid "The cluster opens the base before it keeps it."
+msgstr "Кластер відкриває базу, перш ніж зберегти її."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:351
+msgid "The cluster opens the base..."
+msgstr "Кластер відкриває базу..."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:352
+msgid "The base opens."
+msgstr "База відкривається."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:361
+msgid "The cluster opens the base, and makes it when there is none..."
+msgstr "Кластер відкриває базу і створює її, якщо немає..."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:371
+msgid "New administrator"
+msgstr "Новий адміністратор"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:371
+msgid "Administrator's password"
+msgstr "Пароль адміністратора"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:375
+msgid "Password again"
+msgstr "Пароль ще раз"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:376
+msgid "An administrator steers the cluster from another machine, over TLS."
+msgstr "Адміністратор керує кластером з іншого комп'ютера, через TLS."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:385
+msgid "The passwords are not the same."
+msgstr "Паролі не збігаються."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:391
+msgid "The cluster is asked..."
+msgstr "Запит до кластера..."
+
+#: src/engine/appcluster-console/consoleDialog.cpp:399
+msgid "Where the cluster listens"
+msgstr "Де слухає кластер"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:403
+msgid "this machine alone"
+msgstr "лише цей комп'ютер"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:404
+msgid "Clients come from"
+msgstr "Клієнти приходять"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:405
+msgid "the network, by every address of the machine"
+msgstr "мережа, за будь-якою адресою комп'ютера"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:407
+msgid "the network, by one address of it"
+msgstr "мережа, за однією адресою"
+
+#: src/engine/appcluster-console/consoleDialog.cpp:415
+msgid "From the network the cluster speaks TLS: backend.conf beside it names the certificate and its key (Certificate, PrivateKey). Everyone connected now is let go and comes in anew."
+msgstr "З мережі кластер працює через TLS: backend.conf поруч із ним називає сертифікат і його ключ (Certificate, PrivateKey). Усіх, хто зараз під'єднаний, буде відключено, вони зайдуть заново."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:63
+msgid "Add a cluster..."
+msgstr "Додати кластер..."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:64
+msgid "Connect"
+msgstr "Під'єднатися"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:65
+msgid "Disconnect"
+msgstr "Від'єднатися"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:66
+msgid "Add a base..."
+msgstr "Додати базу..."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:67
+msgid "Add an administrator..."
+msgstr "Додати адміністратора..."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:68
+msgid "Change..."
+msgstr "Змінити..."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:73
+msgid "Address and port..."
+msgstr "Адреса і порт..."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:97
+#, c-format
+msgid "%lld MB"
+msgstr "%lld МБ"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:104
+msgid "in the server folder"
+msgstr "у теці сервера"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:112
+msgid "Application clusters"
+msgstr "Кластери застосунків"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:142
+msgid "Clusters"
+msgstr "Кластери"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:166
+msgid "This machine"
+msgstr "Цей комп'ютер"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:210
+msgid "The list of clusters could not be kept."
+msgstr "Список кластерів не вдалося зберегти."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:226
+#, c-format
+msgid "Password of %s in the cluster %s:"
+msgstr "Пароль %s у кластері %s:"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:291
+msgid "Bases"
+msgstr "Бази"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:293
+msgid "Administrators"
+msgstr "Адміністратори"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:313
+msgid "Sessions"
+msgstr "Сеанси"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:328
+msgid "Where"
+msgstr "Де"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:335
+#, c-format
+msgid "port %u, bases: %u"
+msgstr "порт %u, баз: %u"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:337
+msgid "connecting..."
+msgstr "з'єднання..."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:345
+msgid "The cluster is not connected"
+msgstr "Кластер не під'єднано"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:347
+msgid "Connect asks for the administrator's password."
+msgstr "«Під'єднатися» запитає пароль адміністратора."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:356
+msgid "Clients"
+msgstr "Клієнти"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:356
+msgid "Memory"
+msgstr "Пам'ять"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:356
+msgid "Trouble"
+msgstr "Несправність"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:374
+#, c-format
+msgid "%u of %u"
+msgstr "%u з %u"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:378
+msgid "Falls"
+msgstr "Падінь"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:378
+msgid "Why it fell"
+msgstr "Чому впав"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:393
+msgid "The sessions are not known"
+msgstr "Сеанси невідомі"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:397
+msgid "Since"
+msgstr "З якого часу"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:397
+msgid "What it does"
+msgstr "Що робить"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:560
+#, c-format
+msgid "Stop the cluster '%s'? Every base of it stops being served, and everyone in them is let go."
+msgstr "Зупинити кластер '%s'? Усі його бази перестануть обслуговуватися, і всіх у них буде відключено."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:579
+#, c-format
+msgid "Restart the cluster '%s'? Every base of it is not served for a moment, and everyone in them is let go."
+msgstr "Перезапустити кластер '%s'? Його бази якусь мить не обслуговуватимуться, і всіх у них буде відключено."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:623
+msgid "The cluster has not said yet which kinds of a base it opens: it asks its application server as it starts. Try again in a moment."
+msgstr "Кластер ще не повідомив, які види баз він відкриває: він питає про це свій сервер застосунків під час запуску. Спробуйте ще раз за мить."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:648
+#, c-format
+msgid "Take the cluster '%s' off the list? The cluster itself is not touched."
+msgstr "Прибрати кластер '%s' зі списку? Сам кластер не зміниться."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:657
+#, c-format
+msgid "Take the base '%s' out of the cluster? Its servers stop, and the people in it are let go. Its data are not touched."
+msgstr "Прибрати базу '%s' з кластера? Її сервери зупиняться, а людей у ній буде відключено. Дані бази не зміняться."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:663
+#, c-format
+msgid "Delete the administrator '%s' of the cluster?"
+msgstr "Видалити адміністратора '%s' кластера?"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:669
+msgid "End the session? What the person has not written is lost."
+msgstr "Завершити сеанс? Незаписане людиною буде втрачено."
+
+#: src/engine/appcluster-console/consoleFrame.cpp:688
+#, c-format
+msgid "Clients connected: %u. What they have not written is lost. Go on?"
+msgstr "Під'єднано клієнтів: %u. Незаписане ними буде втрачено. Продовжити?"
+
+#: src/engine/appcluster-console/consoleFrame.cpp:785
+msgid "End the session"
+msgstr "Завершити сеанс"
+
+#: src/engine/appcluster-tray/clusterTray.cpp:109
+msgid "Manage the bases..."
+msgstr "Керувати базами..."
+
+#: src/engine/appcluster/appCluster.cpp:265
+#, c-format
+msgid "Port %u did not open - another program is probably holding it; another one is written as Port in %s (%s)."
+msgstr "Порт %u не відкрився - імовірно, його тримає інша програма; інший порт записують як Port у %s (%s)."
+
+#: src/engine/appcluster/appClusterControl.cpp:75
+msgid "The server that checked the base ended and did not say why; its journal may."
+msgstr "Сервер, що перевіряв базу, завершився і не сказав чому; можливо, це є в його журналі."
+
+#: src/engine/appcluster/appClusterControl.cpp:149
+msgid "The cluster is stopping."
+msgstr "Кластер зупиняється."
+
+#: src/engine/appcluster/appClusterControl.cpp:193
+#, c-format
+msgid "The cluster knows no '%s': its console is newer than it is."
+msgstr "Кластер не знає '%s': його консоль новіша за нього."
+
+#: src/engine/appcluster/appClusterControl.cpp:207
+msgid "The cluster is letting others in - come again in a moment."
+msgstr "Кластер зараз впускає інших - спробуйте за мить."
+
+#: src/engine/appcluster/appClusterControl.cpp:232
+msgid "The cluster has no such administrator, or the password is another. Its administrators are added from its own machine: by its console there, or by appcluster --set-administrator=<name>."
+msgstr "У кластера немає такого адміністратора, або пароль інший. Адміністраторів додають на його комп'ютері: консоллю там або командою appcluster --set-administrator=<name>."
+
+#: src/engine/appcluster/appClusterControl.cpp:267
+msgid "An administrator comes in from another machine: an empty password is none."
+msgstr "Адміністратор заходить з іншого комп'ютера: порожній пароль - не пароль."
+
+#: src/engine/appcluster/appClusterControl.cpp:301
+#, c-format
+msgid "The cluster has no such server: '%s' #%u."
+msgstr "У кластера немає такого сервера: '%s' #%u."
+
+#: src/engine/appcluster/appClusterControl.cpp:342
+msgid "Another base is being checked - ask again in a moment."
+msgstr "Зараз перевіряється інша база - спробуйте за мить."
+
+#: src/engine/appcluster/appClusterControl.cpp:351
+#, c-format
+msgid "The cluster has a base '%s' already."
+msgstr "База '%s' у кластері вже є."
+
+#: src/engine/appcluster/appClusterControl.cpp:355
+#, c-format
+msgid "The cluster has no base '%s'."
+msgstr "У кластері немає бази '%s'."
+
+#: src/engine/appcluster/appClusterControl.cpp:376
+#, c-format
+msgid "The cluster opens no base of the kind '%s'."
+msgstr "Кластер не відкриває баз виду '%s'."
+
+#: src/engine/appcluster/appClusterControl.cpp:380
+msgid "A base on a database server is named by the server and the database."
+msgstr "Для бази на сервері баз даних вказують сервер і базу даних."
+
+#: src/engine/appcluster/appClusterControl.cpp:504
+#, c-format
+msgid "No server of the base '%s' serves now."
+msgstr "Жоден сервер бази '%s' зараз не працює."
+
+#: src/engine/appcluster/appClusterControl.cpp:524
+msgid "The base's server did not say its sessions."
+msgstr "Сервер бази не повідомив її сеансів."
+
+#: src/engine/appcluster/appClusterControl.cpp:546
+msgid "No such session."
+msgstr "Такого сеансу немає."
+
+#: src/engine/appcluster/appClusterControl.cpp:566
+msgid "The port is being changed already - ask again in a moment."
+msgstr "Порт уже змінюється - спробуйте за мить."
+
+#: src/engine/appcluster/appClusterControl.cpp:568
+#, c-format
+msgid "'%d' is not a port."
+msgstr "'%d' - не порт."
+
+#: src/engine/backend/databaseLayer/databaseDriver.cpp:28
+#, c-format
+msgid "This build has no driver for a base of the kind '%s'. It has: %s."
+msgstr "У цій збірці немає драйвера для бази виду '%s'. Є: %s."
+
+#: src/engine/backend/databaseLayer/firebird/firebirdDatabaseLayer.cpp:2351
+#, c-format
+msgid "The database %s did not open."
+msgstr "База даних %s не відкрилася."
+
+#: src/engine/backend/databaseLayer/postgres/postgresDatabaseLayer.cpp:1081
+#, c-format
+msgid "The database %s on the server %s did not open."
+msgstr "База даних %s на сервері %s не відкрилася."
+
+#: src/engine/core/server/clusterConnection.cpp:80
+msgid "the cluster is not reached"
+msgstr "до кластера немає зв'язку"
+
+#: src/engine/core/server/clusterConnection.cpp:95
+msgid "what answers there is not an application cluster"
+msgstr "там відповідає не кластер застосунків"
+
+#: src/engine/core/server/clusterConnection.cpp:199
+msgid "the connection to the cluster is closed"
+msgstr "з'єднання з кластером закрито"
+
+#: src/engine/core/server/serverConfig.cpp:196
+msgid "A line break or another control character stands in the settings of the base."
+msgstr "У параметрах бази є перенесення рядка або інший керівний символ."
+
+#: src/engine/core/server/serverConfig.cpp:205
+#, c-format
+msgid "'%s' is no name for a base: it stands in the address, so no blanks round it and none of / \\ [ ] ? # %% \""
+msgstr "'%s' не може бути ім'ям бази: воно стоїть в адресі, тож без пробілів по краях і без / \\ [ ] ? # %% \""
+
+#: src/engine/core/server/serverConfig.cpp:211
+#, c-format
+msgid "'%s' is not a port."
+msgstr "'%s' - не порт."
+
+#: src/engine/core/server/serverConfig.cpp:215
+#, c-format
+msgid "A cluster has ports for %u servers, and the base is given %u."
+msgstr "У кластера є порти для %u серверів, а базі задано %u."
+
+#: src/engine/core/server/serverConfig.cpp:275
+#, c-format
+msgid "'%s' is no name for an administrator."
+msgstr "'%s' не може бути ім'ям адміністратора."
+
+#: src/engine/core/server/serverConfig.cpp:290
+#, c-format
+msgid "The cluster has no administrator '%s'."
+msgstr "У кластера немає адміністратора '%s'."

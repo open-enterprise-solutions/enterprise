@@ -170,6 +170,10 @@ protected:
 
 private:
 
+	// What its assistant asks of this computer (ibProtocol::ibRequest::ibLaunch) — done with no window.
+	void AnswerLaunch(const ibProtocolNode& request, ibProtocolNode& response);
+	long m_launchedPid = 0;   // the program started so last
+
 	// The application's tree's pane — the desktop's.
 	void CreateMetadataPane();
 	// …and version control's, the desktop's: hidden, floating on the right, over the working copy beside the file base.

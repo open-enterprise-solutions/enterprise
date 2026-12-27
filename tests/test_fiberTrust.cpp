@@ -319,7 +319,7 @@ TEST(FiberTrust, ARoleHandlerThatAsksThroughTheGateDoesNotHang)
 	// SetUserInfo is the registry's. The policy reads this session's roles.
 	ibSessionRegistry* registry = ibApplicationInstance::GetSessionRegistry();
 	ASSERT_NE(registry, nullptr);
-	registry->InstallUser(session.get(), user, wxEmptyString);
+	registry->InstallUser(session.get(), user);
 
 	{
 		ibSessionScope bound(session.get());

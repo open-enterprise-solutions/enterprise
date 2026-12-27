@@ -31,11 +31,15 @@ int ibResultSetMetaDataPostgres::GetColumnType(int i)
 		break;
 	case 1043://VARCHAROID:
 	case 25://TEXTOID:
+	case 1042://BPCHAROID:
 	case 2275://CSTRINGOID:
+	case 2950://UUIDOID:
 		returnType = COLUMN_STRING;
 		break;
 	case 700://FLOAT4OID:
 	case 701://FLOAT8OID:
+	case 1700://NUMERICOID: every sum and every column of money. Unknown here, a computed one was read as text and a report's
+		// total passed it over: 0 in place of 850 605.15 (2026-12-27)
 		returnType = COLUMN_DOUBLE;
 		break;
 	case 17://BYTEAOID:

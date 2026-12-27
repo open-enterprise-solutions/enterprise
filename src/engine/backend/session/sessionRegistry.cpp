@@ -104,34 +104,10 @@ ibWorkerPool* ibSessionRegistry::GetWorkerPool() const
 	return host != nullptr ? host->GetWorkerPool() : nullptr;
 }
 
-void ibSessionRegistry::CloseAll(bool force)
-{
-	// Snapshot under shared lock — Close() submits Remove which acquires
-	// m_ownMutex unique-locked from the registry thread, so we can't
-	// hold the snapshot lock while calling Close. shared_ptr keeps
-	// each session alive across the iteration even if the registry
-	// drops its strong-ref via ProcessRemove mid-loop.
-	std::vector<std::shared_ptr<ibSession>> snapshot;
-	{
-		std::shared_lock<std::shared_mutex> lk(m_ownMutex);
-		snapshot.reserve(m_own.size());
-		for (auto& kv : m_own)
-			if (auto s = kv.second.Share()) snapshot.push_back(std::move(s));
-	}
-	// force closes each window without asking (and breaks any in-flight
-	// script out of its loop); without it every session gets the normal
-	// close path and may refuse.
-	for (auto& s : snapshot)
-		s->Close(force);
-}
-
-void ibSessionRegistry::InstallUser(ibSession* s,
-                                     const ibUserInfo& info,
-                                     const ibString& rawPassword)
+void ibSessionRegistry::InstallUser(ibSession* s, const ibUserInfo& info)
 {
 	if (s == nullptr) return;
 	s->SetUserInfo(info);
-	s->SetSessionRawPassword(rawPassword);
 }
 
 ibSessionRegistry::~ibSessionRegistry()
@@ -1081,7 +1057,7 @@ bool ibSessionRegistry::Attach(ibSession* session, const ibString& user, const i
 		else
 			m_authThrottle->Fail(user, address, ibAuthThrottle::Clock::now());
 		return known;
-	}, password);
+	});
 }
 
 bool ibSessionRegistry::Attach(ibSession* session, const ibGuid& user)
@@ -1089,7 +1065,7 @@ bool ibSessionRegistry::Attach(ibSession* session, const ibGuid& user)
 	return Attach(session, [&](ibUserInfo& found) {
 		found = ibUserInfo::Read(user);
 		return found.IsOk();
-	}, ibEmptyString);
+	});
 }
 
 bool ibSessionRegistry::Attach(ibSession* session, const ibSession& initiator)
@@ -1097,10 +1073,10 @@ bool ibSessionRegistry::Attach(ibSession* session, const ibSession& initiator)
 	return Attach(session, [&](ibUserInfo& found) {
 		found = initiator.GetUserInfo();
 		return true;
-	}, ibEmptyString);
+	});
 }
 
-bool ibSessionRegistry::Attach(ibSession* session, const std::function<bool(ibUserInfo& found)>& find, const ibString& rawPassword)
+bool ibSessionRegistry::Attach(ibSession* session, const std::function<bool(ibUserInfo& found)>& find)
 {
 	if (session == nullptr) return false;
 	if (session->Auth() != ibAuthState::Anonymous)
@@ -1122,7 +1098,7 @@ bool ibSessionRegistry::Attach(ibSession* session, const std::function<bool(ibUs
 
 		// The session is not authenticated meanwhile, so nobody reads what is installed here until ProcessAttach
 		// announces it.
-		InstallUser(session, found, rawPassword);
+		InstallUser(session, found);
 		ibRegistryRequest req;
 		req.kind    = ibRegistryRequestKind::Attach;
 		req.session = session->shared_from_this();
@@ -1358,11 +1334,17 @@ void ibSessionRegistry::ProcessSetSingleUser(ibRegistryRequest& req)
 		s.m_cv.notify_all();
 	};
 
-	// WHO STANDS IN THE WAY — another session, by its kind; both checks of the acquire ask it. A job ends by itself, so
-	// the request can be made again (JobRunning); anyone else refuses outright (NotSole), and outweighs a job. A job
-	// cannot START once the mode is held (ProcessAdd parks it), so only one running now is in question.
+	// WHO STANDS IN THE WAY — another session, by its kind; both checks of the acquire ask it. A server's own session
+	// does not: it holds the base for the clients it hosts, the asking one among them (#649), and so does another server's of
+	// the same base — whoever works in it has a row of their own, and it takes what is published before it lets anybody
+	// in (appData.cpp, hearPublication). Counted, a base served by two processes never had its structure changed
+	// (2026-12-27). A job ends by itself, so the request can be made again (JobRunning); anyone else refuses outright
+	// (NotSole), and outweighs a job. A job cannot START once the mode is held (ProcessAdd parks it), so only one
+	// running now is in question.
 	auto inTheWay = [](ibSessionKind kind, ibSession::ibSingleUserResult verdict) {
 		using R = ibSession::ibSingleUserResult;
+		if (kind == ibSessionKind::Service)
+			return verdict;
 		return IsJobSessionKind(kind) && verdict != R::NotSole ? R::JobRunning : R::NotSole;
 	};
 
@@ -1401,19 +1383,17 @@ void ibSessionRegistry::ProcessSetSingleUser(ibRegistryRequest& req)
 			return;
 		}
 
-		// In-process sole-live check — every other Added session stands in
-		// the way (inTheWay) but the host's own login: Service, an
-		// application server's, holding the base for the clients it hosts,
-		// the asking one among them (#649). Iterate m_own under shared lock;
-		// only the registry thread writes m_own so the snapshot is
-		// consistent for the duration of this call.
+		// In-process sole-live check — every other Added session is asked
+		// (inTheWay). Iterate m_own under shared lock; only the registry
+		// thread writes m_own so the snapshot is consistent for the
+		// duration of this call.
 		ibSession::ibSingleUserResult verdict = ibSession::ibSingleUserResult::Granted;
 		{
 			std::shared_lock<std::shared_mutex> lock(m_ownMutex);
 			for (const auto& kv : m_own) {
 				auto other = kv.second.Share();
 				if (!other || other.get() == &s) continue;
-				if (other->State() == ibSessionState::Added && other->GetKind() != ibSessionKind::Service)
+				if (other->State() == ibSessionState::Added)
 					verdict = inTheWay(other->GetKind(), verdict);
 			}
 		}
@@ -1451,9 +1431,7 @@ void ibSessionRegistry::ProcessSetSingleUser(ibRegistryRequest& req)
 
 		// Cluster sole-live check + cross-process single-user scan — peer
 		// processes' rows live in m_snapshot, beside this registry's own:
-		// those asked above (Added) are not asked again, so the host's own
-		// login passes here too, while another process's Service row is
-		// another application server and stands in the way (#649).
+		// those asked above (Added) are not asked again.
 		{
 			std::shared_lock<std::shared_mutex> lk(m_snapshotMtx);
 			if (m_snapshot) {
@@ -1960,8 +1938,7 @@ void ibSessionRegistry::JobCheckSignal()
 				// so the close runs against an idle worker, not a task still waiting on the database) and
 				// calls OnClose(force) — and WHAT that means is
 				// the session kind's own business: a desktop session closes its frame, a web client queues
-				// its tab's destroy, a job stops its run (ibJobSession). CloseAll already went through
-				// Close(force); only the kick did not.
+				// its tab's destroy, a job stops its run (ibJobSession).
 				//
 				// Teardown then follows by itself: the owner dies, its holder is released, and that
 				// release IS the Remove. Submitting one here as well would race that path — it stays only

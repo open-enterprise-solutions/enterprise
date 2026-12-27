@@ -37,7 +37,7 @@
 #include "backend/session/sessionHolder.h"
 #include "backend/session/sessionRegistry.h"
 #include "backend/userInfo.h"
-#include "backend/utils/passwordHash.hpp"
+#include "core/crypto/passwordHash.h"
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/mcp/mcpTool.h"
 

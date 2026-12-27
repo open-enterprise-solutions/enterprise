@@ -15,6 +15,7 @@
 #include <llhttp.h>
 
 #include "httpStream.h"
+#include "ioThreadsState.h"
 #include "tlsStream.h"
 
 namespace {
@@ -180,8 +181,7 @@ void ibWebSocketClientState::Connected(asio::ip::tcp::socket socket)
 {
 	if (m_gone)
 		return;
-	std::error_code ignored;
-	socket.set_option(asio::ip::tcp::no_delay(true), ignored);
+	ibPrepareSocket(socket);
 	if (m_tls)
 		m_stream = std::make_unique<ibTlsStream>(std::move(socket), m_tls, m_host);
 	else
@@ -457,9 +457,9 @@ void ibWebSocketClientState::Drop(const std::string& reason)
 		closed(reason);
 }
 
-ibWebSocketClient::ibWebSocketClient(asio::io_context& io, ibOpened opened, ibText text, ibBinary binary,
+ibWebSocketClient::ibWebSocketClient(ibIoThreads& io, ibOpened opened, ibText text, ibBinary binary,
 	ibClosed closed) :
-	m_state(std::make_shared<ibWebSocketClientState>(io, std::move(opened), std::move(text), std::move(binary),
+	m_state(std::make_shared<ibWebSocketClientState>(io.GetState().m_io, std::move(opened), std::move(text), std::move(binary),
 		std::move(closed)))
 {
 }
@@ -548,8 +548,7 @@ public:
 							}
 							if (!self->m_done)
 								return;
-							std::error_code ignored;
-							self->m_connecting->set_option(asio::ip::tcp::no_delay(true), ignored);
+							ibPrepareSocket(*self->m_connecting);
 							if (self->m_tls)
 								self->m_stream = std::make_unique<ibTlsStream>(std::move(*self->m_connecting), self->m_tls, host);
 							else
@@ -655,11 +654,11 @@ private:
 
 } // namespace
 
-void ibHttpPost(asio::io_context& io, const std::string& host, std::uint16_t port,
+void ibHttpPost(ibIoThreads& io, const std::string& host, std::uint16_t port,
 	std::shared_ptr<const ibTlsContext> tls, const std::string& target, std::string body, const std::string& type,
 	std::chrono::seconds wait, std::function<void(int status, std::string body, const std::string& error)> done)
 {
-	const auto exchange = std::make_shared<ibPostExchange>(io, std::move(tls), std::move(done));
+	const auto exchange = std::make_shared<ibPostExchange>(io.GetState().m_io, std::move(tls), std::move(done));
 	exchange->Start(host, port, target, std::move(body), type, wait);
 }
 
@@ -790,8 +789,7 @@ struct ibHttpClientState {
 						Finish(ibHttpClientError::Connection, Authority(m_host, m_port) + " is not reached: " + ibErrorText(connected));
 						return;
 					}
-					std::error_code ignored;
-					m_connecting->set_option(asio::ip::tcp::no_delay(true), ignored);
+					ibPrepareSocket(*m_connecting);
 					if (m_tls)
 						m_stream = std::make_unique<ibTlsStream>(std::move(*m_connecting), m_tls, m_host);
 					else

@@ -109,18 +109,6 @@ ibDocument *ibDocTemplate::CreateDocument(const ibString& path, long flags)
 bool
 ibDocTemplate::InitDocument(ibDocument* doc, const ibString& path, long flags)
 {
-	// The document may be already destroyed, this happens if its view
-	// creation fails as then the view being created is destroyed
-	// triggering the destruction of the document as this first view is
-	// also the last one. However if OnCreate() fails for any reason other
-	// than view creation failure, the document is still alive and we need
-	// to clean it up ourselves to avoid having a zombie document.
-	const auto dropIfAlive = [this, doc]() {
-		std::list<ibDocument*>& docs = GetDocumentManager()->GetDocuments();
-		if (std::ranges::find(docs, doc) != docs.end())
-			doc->DeleteAllViews();
-	};
-
 	try
 	{
 		doc->SetFilename(path);
@@ -133,11 +121,11 @@ ibDocTemplate::InitDocument(ibDocument* doc, const ibString& path, long flags)
 	}
 	catch (...)
 	{
-		dropIfAlive();
+		doc->DeleteAllViews();
 		throw;
 	}
 
-	dropIfAlive();
+	doc->DeleteAllViews();   // not created: it is ours yet (ibDocument::OnCreate)
 	return false;
 }
 
@@ -236,14 +224,7 @@ bool ibMetaDocTemplate::InitDocument(ibDocument* doc, const ibString& path, long
 			return true;
 		}
 
-		// OnCreate failed: the document may already have been destroyed by
-		// view-creation failure (its first view's death takes the document
-		// with it). If it survived, tear down its views explicitly so a
-		// zombie document doesn't linger in m_docs.
-		std::list<ibDocument*>& docs = GetDocumentManager()->GetDocuments();
-		if (std::ranges::find(docs, doc) != docs.end())
-			doc->DeleteAllViews();
-
+		doc->DeleteAllViews();   // not created: it is ours yet (ibDocument::OnCreate)
 		return false;
 	}
 	catch (...)

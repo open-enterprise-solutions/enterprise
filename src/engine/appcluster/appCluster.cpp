@@ -1,20 +1,23 @@
 #include "appCluster.h"
 
 #include <algorithm>
-#include <atomic>
-#include <csignal>
-#include <functional>
 #include <string>
 
 #include <wx/cmdline.h>
 
 #include "core/diagnostics/crashGuard.h"   // ibCrashGuard::Install — the process's journal and dumps
 #include "core/core_exception.h"                // ibCoreException — the listener refused, with the reason
+#include "core/crypto/passwordHash.h"
+#include "core/fileConfig.h"               // backend.conf's Locale
 #include "core/fileSystem.h"               // ibBackendConfPath — the certificate the port speaks TLS over
+#include "core/localization/locale.h"      // ibSetProcessLocale
+#include "core/serialize/dataBuilder.h"
 #include "core/server/clusterControl.h"
 #include "core/server/listener.h"
 #include "core/server/systemService.h"
+#include "core/system.h"                   // ibReadPassword
 
+#include "clusterControlSocket.h"
 #include "clusterRoute.h"
 #include "clusterWorker.h"
 
@@ -24,43 +27,8 @@ namespace {
 
 // How often the servers' pipes are read: what they say comes in lines, and a port said is a client let through.
 constexpr int kTimerMs = 200;
-
-// ASKED TO STOP — by Ctrl+C, SIGTERM, the service manager: from a signal or a thread of their own, so only a flag; the
-// timer takes it on the main thread, where the cluster stops (ibAppCluster::Stop).
-std::atomic<bool> s_stopAsked{ false };
-
-void OnStopSignal(int)
-{
-	s_stopAsked.store(true);
-}
-
-// ONE TRAY'S SOCKET (core/server/clusterControl.h) — what it sends handed on to `received`.
-class TraySocket : public ibWebSocketHandler {
-public:
-
-	TraySocket(std::shared_ptr<ibWebSocket> socket, std::function<void(const ibString& text)> received) :
-		m_socket(std::move(socket)), m_received(std::move(received))
-	{
-	}
-
-	virtual void OnMessage(const ibString& text) override
-	{
-		m_received(text);
-	}
-
-	virtual void OnBinary(std::string) override
-	{
-		m_socket->Close(ibWebSocketClose::Unsupported, "the control speaks text");
-	}
-
-	virtual void OnClose() override
-	{
-	}
-
-private:
-	std::shared_ptr<ibWebSocket>               m_socket;
-	std::function<void(const ibString& text)>  m_received;
-};
+// …and how often their load is taken for the list.
+constexpr std::chrono::seconds kLoadEvery(5);
 
 } // namespace
 
@@ -77,6 +45,8 @@ void ibAppCluster::OnInitCmdLine(wxCmdLineParser& parser)
 		wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 	parser.AddOption(wxT("lc"), wxT("locale"),    "The platform's locale every server is started with",
 		wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
+	parser.AddOption(wxT("sa"), wxT("set-administrator"), "Add an administrator of the cluster, or give one another password, typed at the keyboard: who steers it from another machine (appcluster-console)",
+		wxCMD_LINE_VAL_STRING, wxCMD_LINE_PARAM_OPTIONAL);
 	parser.AddSwitch(wxT("s"),  wxT("service"),   "Run under the system's service manager (Windows: installed by --install; elsewhere: a systemd unit's ExecStart)");
 	parser.AddSwitch(wxT("i"),  wxT("install"),   "Install the cluster of the server folder as a service, started with the system (an administrator's)");
 	parser.AddSwitch(wxT("u"),  wxT("uninstall"), "Remove the cluster's service, stopped first (an administrator's)");
@@ -87,15 +57,17 @@ void ibAppCluster::OnInitCmdLine(wxCmdLineParser& parser)
 bool ibAppCluster::OnCmdLineParsed(wxCmdLineParser& parser)
 {
 	// wxCmdLineParser's own: it writes what it found into wx strings.
-	wxString folder = ibServerConfig::DefaultFolder(), locale;
+	wxString folder = ibServerConfig::DefaultFolder(), locale, administrator;
 	parser.Found(wxT("dir"), &folder);
 	parser.Found(wxT("locale"), &locale);
 	m_folder = folder;
 	m_locale = locale;
-	m_mode = parser.Found(wxT("install")) ? ibMode::Install
+	m_mode = parser.Found(wxT("set-administrator"), &administrator) ? ibMode::SetAdministrator
+		: parser.Found(wxT("install")) ? ibMode::Install
 		: parser.Found(wxT("uninstall")) ? ibMode::Uninstall
 		: parser.Found(wxT("service")) ? ibMode::Service
 		: ibMode::Console;
+	m_administrator = administrator;
 
 	return wxAppConsole::OnCmdLineParsed(parser);
 }
@@ -114,7 +86,26 @@ bool ibAppCluster::OnInit()
 	if (m_mode != ibMode::Service)
 		ibTechJournal::EchoToStderr();
 
+	// What it answers whoever steers it speaks the language its servers do (--locale), else the platform's own here.
+	ibSetProcessLocale(m_locale.IsEmpty() ? ibFileConfig(ibBackendConfPath()).Read(ibT("Locale")) : m_locale);
+
 	ibString error;
+	if (m_mode == ibMode::SetAdministrator) {
+		std::fprintf(stderr, "Password for %s: ", m_administrator.ToUtf8().c_str());
+		const ibString password = ibReadPassword();
+		const ibServerConfig config(m_folder);
+		bool done = false;
+		if (password.IsEmpty())
+			error = ibT("an administrator comes in from another machine: an empty password is none");
+		else if (config.HasConf() || config.CreateConf(error))
+			done = config.WriteAdministrator({ m_administrator, ibPasswordHash::Hash(password) }, error);
+		if (done)
+			ibAppClusterSay(ibJournalMark::Info, ibT("administrator '%s' written, for %s"), m_administrator, config.GetFolder());
+		else
+			ibAppClusterSay(ibJournalMark::Error, ibT("%s"), error);
+		SetErrorExitCode(done ? 0 : 1);
+		return false;
+	}
 	if (m_mode == ibMode::Install || m_mode == ibMode::Uninstall) {
 		const bool done = m_mode == ibMode::Install
 			? ibSystemService::Install(ibClusterControl::ServiceName, ibClusterControl::ServiceTitle,
@@ -131,94 +122,65 @@ bool ibAppCluster::OnInit()
 		return false;
 	}
 
-	// Told to stop from here on — by the console, the system, or the service manager.
-	std::signal(SIGINT, OnStopSignal);
-	std::signal(SIGTERM, OnStopSignal);
-#ifdef SIGBREAK
-	std::signal(SIGBREAK, OnStopSignal);   // Windows: Ctrl+Break
-#endif
+	// Told to stop from here on — by the console, the system, or the service manager: each only asks, and the timer takes it
+	// on the main thread, where the cluster stops (Stop).
+	ibCrashGuard::InstallStopSignals();
 	if (m_mode == ibMode::Service
-		&& !ibSystemService::Connect(ibClusterControl::ServiceName, [] { OnStopSignal(0); }, error))
+		&& !ibSystemService::Connect(ibClusterControl::ServiceName, ibCrashGuard::MarkStopRequested, error))
 		return Refuse(error);
 
+	if (!Open(error))
+		return Refuse(error);
+
+	m_timer.Bind(wxEVT_TIMER, &ibAppCluster::OnTimer, this);
+	m_timer.Start(kTimerMs);
+	return true;
+}
+
+bool ibAppCluster::Open(ibString& error)
+{
 	m_config = std::make_unique<ibServerConfig>(m_folder);
-	if (!m_config->HasConf())
-		return Refuse(ibString::Format(ibT("no config at %s"), m_config->GetConfPath()));
+	// A first start: a config with no base, for the console to add them.
+	if (!m_config->HasConf() && !m_config->CreateConf(error))
+		return false;
 
 	// The installation's key made here at the first start, once — each server would otherwise make one of its own.
 	if (!m_config->LoadKey(error))
-		return Refuse(error);
+		return false;
 
 	// The Ids written before a server reads them: each base's folder is named by its Id. Here, once: the servers start
 	// side by side and only read.
 	std::vector<ibConfiguredInstance> instances = m_config->ReadInstances();
 	m_config->AssignIds(instances);
-	if (instances.empty())
-		return Refuse(ibString::Format(ibT("the config %s names no base"), m_config->GetConfPath()));
-
-	// EACH BASE'S SERVERS, as many as its Processes, and its clients — every socket carried on to one of them as they are
-	// when it opens (ibClusterRoute), on this machine, as it was asked for (the path and its query), in the clear: TLS
-	// ends here, at the port. A server not serving — starting, fallen — is not reached: the client is told so and comes
-	// again (the communicator logs in anew).
-	asio::io_context& io = m_http.GetContext();
+	// Each base's servers, as many as its Processes, and its path on the port (Listen).
 	for (const ibConfiguredInstance& instance : instances) {
 		for (unsigned route = 1; route <= instance.m_processes; ++route)
 			m_workers.push_back(std::make_unique<ibClusterWorker>(*this, ibClusterServer{ instance.m_name, route }));
-		const ibString base = instance.m_name;
-		m_http.WebSocket("/" + base.ToUtf8() + "/client", [this, &io, base](const std::shared_ptr<ibWebSocket>& socket) {
-			return std::make_shared<ibClusterRoute>(io, WorkersOf(base), socket);
-		});
 	}
-
-	// THE TRAYS — from this machine alone, with the token of this start (core/server/clusterControl.h): a tray is told the
-	// list as it comes, and again on every change; what it sends is taken on the main thread, where the servers are.
-	if (!m_config->WriteClusterToken(m_token, error))
-		return Refuse(error);
-	m_http.WebSocket(ibClusterControl::Path, [this](const std::shared_ptr<ibWebSocket>& socket)
-		-> std::shared_ptr<ibWebSocketHandler> {
-		const ibHttpRequest& request = socket->GetRequest();
-		const std::string token = request.GetParameter(ibClusterControl::Token);
-		if (!ibIsLoopback(request.m_address) || ibString::FromUTF8(token.data(), token.size()) != m_token) {
-			ibAppClusterSay(ibJournalMark::Warning, ibT("a control socket from %s refused: not this machine, or not its token"),
-				request.m_address);
-			return nullptr;
-		}
-		const std::weak_ptr<ibWebSocket> tray = socket;
-		CallAfter([this, tray] {
-			if (const std::shared_ptr<ibWebSocket> open = tray.lock()) {
-				m_trays.push_back(tray);
-				OnWorkerChanged();
-			}
-		});
-		return std::make_shared<TraySocket>(socket, [this](const ibString& text) {
-			CallAfter([this, text] { Receive(text); });
-		});
-	});
 
 	// THE PORT THE CLIENTS COME IN BY — the config's: the one written, or the coordinator's own (ibPort::Clients), written
 	// back at the first start. A port that is taken is refused, never moved off: the clients look for the cluster there.
-	// Its transport is the listener's (core/server/listener.h): TLS over the certificate backend.conf names, else plain
-	// on this machine's own address only.
 	unsigned short port = 0;
 	if (!m_config->ReadPort(port, error))
-		return Refuse(error);
+		return false;
 	const bool written = port != 0;
 	if (!written)
 		port = ibPort::Clients.m_first;
-	ibHttpServerOptions options;
-	try {
-		options = ibListenerOptions(m_config->ReadHost(), port, ibTlsFiles::FromConf(ibBackendConfPath()));
+	m_host = m_config->ReadHost();
+	m_http = Listen(m_host, port, error);
+	if (!m_http)
+		return false;
+	m_port = port;
+
+	// THE TOKEN OF THIS START, for who steers it from this machine — once the port is this cluster's: a second one started
+	// on the folder has been refused by now, and the first one's token stands.
+	ibString token;
+	if (!m_config->WriteClusterToken(token, error))
+		return false;
+	{
+		std::lock_guard<std::mutex> lock(m_workersMutex);
+		m_token = token;
 	}
-	catch (const ibCoreException& err) {
-		return Refuse(err.GetErrorDescription());
-	}
-	std::string refused;
-	if (!m_http.Start(options, 1, refused)) {
-		return Refuse(ibString::Format(ibT("port %u did not open - another cluster is probably holding it; write another "
-			"Port in %s (%s)"), static_cast<unsigned>(port), m_config->GetConfPath(),
-			ibString::FromUTF8(refused.data(), refused.size())));
-	}
-	m_port = options.m_httpsPort ? m_http.GetHttpsPort() : m_http.GetHttpPort();
 	if (!written)
 		m_config->WritePort(m_port);
 
@@ -231,33 +193,111 @@ bool ibAppCluster::OnInit()
 			m_held.push_back(worker.get());
 	}
 
-	m_timer.Bind(wxEVT_TIMER, &ibAppCluster::OnTimer, this);
-	m_timer.Start(kTimerMs);
+	AskKinds();
 
 	ibAppClusterSay(ibJournalMark::Info, ibT("serving %s on port %u (%s): %u base(s), %u server(s)"),
 		m_config->GetFolder(), static_cast<unsigned>(m_port),
-		options.m_httpsPort ? ibT("oess://, TLS") : ibT("oes://, this machine only"),
+		m_http->GetHttpsPort() != 0 ? ibT("oess://, TLS") : ibT("oes://, this machine only"),
 		static_cast<unsigned>(instances.size()), static_cast<unsigned>(m_workers.size()));
+	if (instances.empty())
+		ibAppClusterSay(ibJournalMark::Info, ibT("%s names no base yet - appcluster-console adds one"), m_config->GetConfPath());
 	return true;
+}
+
+std::unique_ptr<ibHttpServer> ibAppCluster::Listen(const ibString& host, unsigned short port, ibString& error)
+{
+	ibHttpServerOptions options;
+	try {
+		options = ibListenerOptions(host, port, ibTlsFiles::FromConf(ibBackendConfPath()));
+	}
+	catch (const ibCoreException& err) {
+		error = err.GetErrorDescription();
+		return nullptr;
+	}
+
+	std::unique_ptr<ibHttpServer> http = std::make_unique<ibHttpServer>();
+	for (const std::unique_ptr<ibClusterWorker>& worker : m_workers) {
+		if (worker->GetServer().m_route == 1)
+			AddPath(*http, worker->GetServer().m_base);
+	}
+
+	// WHO STEERS THE CLUSTER (core/server/clusterControl.h) — let in at once with the token of this start, from this machine
+	// alone; without one, by the login it sends first. One that says nothing is let go by the port itself, as any socket is.
+	// What it sends is taken on the main thread, where the servers are.
+	http->WebSocket(ibClusterControl::Path, [this](const std::shared_ptr<ibWebSocket>& socket)
+		-> std::shared_ptr<ibWebSocketHandler> {
+		const ibHttpRequest& request = socket->GetRequest();
+		const std::string token = request.GetParameter(ibClusterControl::Token);
+		const bool admitted = !token.empty();
+		bool known = false;
+		{
+			std::lock_guard<std::mutex> lock(m_workersMutex);
+			known = !m_token.IsEmpty() && ibString::FromUTF8(token.data(), token.size()) == m_token;
+		}
+		if (admitted && (!ibIsLoopback(request.m_address) || !known)) {
+			ibAppClusterSay(ibJournalMark::Warning, ibT("a control socket from %s refused: not this machine, or not its token"),
+				request.m_address);
+			return nullptr;
+		}
+		const ibSteering steering = std::make_shared<ibClusterControlSocket>(socket, admitted,
+			[this](const ibSteering& from, const ibString& text) {
+				CallAfter([this, from, text] { Receive(from, text); });
+			});
+		CallAfter([this, steering] { m_steering.push_back(steering); });
+		return steering;
+	});
+
+	std::string refused;
+	if (!http->Start(options, 1, refused)) {
+		error = ibString::Format(_("Port %u did not open - another program is probably holding it; another one is written as Port in %s (%s)."),
+			static_cast<unsigned>(port), m_config->GetConfPath(), ibString::FromUTF8(refused.data(), refused.size()));
+		return nullptr;
+	}
+	return http;
+}
+
+void ibAppCluster::AddPath(ibHttpServer& http, const ibString& base)
+{
+	// EVERY SOCKET CARRIED ON to a server of the base as they are when it opens (ibClusterRoute), on this machine, as it was
+	// asked for (the path and its query), in the clear: TLS ends here, at the port. A server not serving — starting, fallen —
+	// is not reached: the client is told so and comes again (the communicator logs in anew). A base deleted has no servers,
+	// and its path is no path.
+	ibIoThreads& io = http.GetIoThreads();
+	http.WebSocket("/" + base.ToUtf8() + "/client", [this, &io, base](const std::shared_ptr<ibWebSocket>& socket)
+		-> std::shared_ptr<ibWebSocketHandler> {
+		std::vector<ibClusterWorker*> workers = WorkersOf(base);
+		if (workers.empty())
+			return nullptr;
+		return std::make_shared<ibClusterRoute>(io, std::move(workers), socket);
+	});
+}
+
+void ibAppCluster::Close()
+{
+	// The port first — no client comes in any more, and those carried are let go, whoever steers among them; the servers
+	// then, a server still running stops itself as this process's pipes close.
+	for (const std::unique_ptr<ibHttpServer>* http : { &m_http, &m_formerHttp }) {
+		if (*http)
+			(*http)->Stop();
+	}
+	m_http.reset();
+	m_formerHttp.reset();
+	m_nextHost.reset();
+	m_steering.clear();
+	m_held.clear();
+	m_workers.clear();
+	m_retired.clear();
+	ibAppClusterSay(ibJournalMark::Info, ibT("stopped"));
 }
 
 int ibAppCluster::OnExit()
 {
 	m_timer.Stop();
-	// The port first — no client comes in any more, and those carried are let go, the trays among them; the servers
-	// then, a server still running stops itself as this process's pipes close.
-	m_http.Stop();
-	m_trays.clear();
-	m_workers.clear();
-	m_retired.clear();
-	// The token goes with the cluster: the next one writes its own, and a tray finds none in between.
-	ibString error;
-	if (!m_config->RemoveClusterToken(error))
-		ibAppClusterSay(ibJournalMark::Warning, ibT("%s"), error);
-	ibAppClusterSay(ibJournalMark::Info, ibT("stopped"));
+	Close();
 
 	const int code = wxAppConsole::OnExit();
 	ibSystemService::Disconnect(code);
+	ibCrashGuard::MarkStopped();
 	return code;
 }
 
@@ -267,26 +307,25 @@ void ibAppCluster::Stop()
 		return;
 	m_stopping = true;
 	ibAppClusterSay(ibJournalMark::Info, ibT("stopping"));
+	// The token goes first: nothing more is taken from whoever steers, the next start writes its own, and one cut off while
+	// its servers close leaves none behind to say it is running.
+	ibString error;
+	if (!m_config->RemoveClusterToken(error))
+		ibAppClusterSay(ibJournalMark::Warning, ibT("%s"), error);
 	for (const std::unique_ptr<ibClusterWorker>& worker : m_workers)
 		worker->Stop();
 	OnWorkerChanged();
 }
 
+void ibAppCluster::Restart()
+{
+	m_restarting = true;
+	Stop();
+}
+
 void ibAppCluster::OnWorkerChanged()
 {
-	std::erase_if(m_trays,
-		[](const std::weak_ptr<ibWebSocket>& tray) { return tray.expired(); });
-	if (!m_trays.empty()) {
-		std::vector<ibClusterServer> servers;
-		servers.reserve(m_workers.size());
-		for (const std::unique_ptr<ibClusterWorker>& worker : m_workers)
-			servers.push_back(worker->GetServer());
-		const ibString list = ibClusterControl::WriteServers(m_port, servers);
-		for (const std::weak_ptr<ibWebSocket>& tray : m_trays) {
-			if (const std::shared_ptr<ibWebSocket> open = tray.lock())
-				open->Send(list);
-		}
-	}
+	SendInfo();
 
 	if (!m_stopping) {
 		// The servers held till their base's first serves — taken out of the hold before they are started: a start tells
@@ -313,100 +352,88 @@ void ibAppCluster::OnWorkerChanged()
 				return;
 		}
 	}
-	ExitMainLoop();
-}
-
-void ibAppCluster::Receive(const ibString& message)
-{
-	ibString verb;
-	ibClusterServer named;
-	if (!ibClusterControl::ReadVerb(message, verb, named)) {
-		ibAppClusterSay(ibJournalMark::Warning, ibT("a tray's message is not a verb: %s"), message);
+	if (!m_restarting) {
+		ExitMainLoop();
 		return;
 	}
-	if (m_stopping)
-		return;   // the servers are going, whatever is asked
-	if (verb == ibClusterControl::StopCluster) {
-		ibAppClusterSay(ibJournalMark::Info, ibT("told to stop by a tray"));
-		Stop();
-		return;
-	}
-	if (verb != ibClusterControl::Start && verb != ibClusterControl::Stop && verb != ibClusterControl::Restart) {
-		ibAppClusterSay(ibJournalMark::Warning, ibT("a tray's verb is not one: %s"), verb);
-		return;
-	}
-	// Started or restarted, its base's servers are counted again first: server.conf may say another Processes now.
-	if (verb != ibClusterControl::Stop)
-		ApplyProcesses(named.m_base);
-
-	// The server named, by its base and route. Held, it is held no more: the tray decides it.
-	const auto found = std::find_if(m_workers.begin(), m_workers.end(),
-		[&named](const std::unique_ptr<ibClusterWorker>& worker) {
-			return worker->GetServer().m_base == named.m_base && worker->GetServer().m_route == named.m_route;
-		});
-	if (found == m_workers.end()) {
-		ibAppClusterSay(ibJournalMark::Warning, ibT("a tray named no server of the cluster: '%s' #%u"), named.m_base,
-			named.m_route);
-		return;
-	}
-	ibClusterWorker* const worker = found->get();
-	std::erase(m_held, worker);
-	if (verb == ibClusterControl::Start)
-		worker->Start();
-	else if (verb == ibClusterControl::Stop)
-		worker->Stop();
-	else
-		worker->Restart();
+	// Not here: a server is saying it has stopped, and it goes with the rest.
+	CallAfter([this] {
+		if (!m_restarting)
+			return;   // told to stop for good meanwhile, or started already
+		Close();
+		m_restarting = m_stopping = false;
+		ibString error;
+		if (!Open(error)) {
+			Refuse(error);
+			ExitMainLoop();
+		}
+	});
 }
 
 void ibAppCluster::ApplyProcesses(const ibString& base)
 {
+	if (m_stopping)
+		return;   // written meanwhile: its servers come with the cluster's next start
 	const std::vector<ibConfiguredInstance> instances = m_config->ReadInstances();
 	const auto instance = std::find_if(instances.begin(), instances.end(),
 		[&base](const ibConfiguredInstance& one) { return one.m_name == base; });
 	if (instance == instances.end())
-		return;   // gone from the config: its servers stay as they are until the cluster starts again
+		return;   // gone from the config by hand: its servers stay as they are until the cluster starts again
 	const unsigned processes = instance->m_processes;
 	const auto ofBase = [&base](const std::unique_ptr<ibClusterWorker>& worker) {
 		return worker->GetServer().m_base == base;
 	};
-	// A base the cluster did not start with has no path on the port: it comes with the cluster's next start.
 	const unsigned count = static_cast<unsigned>(std::count_if(m_workers.begin(), m_workers.end(), ofBase));
-	if (count == 0 || processes == count)
+	if (processes == count)
 		return;
 	ibAppClusterSay(ibJournalMark::Info, ibT("base '%s': %u server(s), %u before (Processes in %s)"), base, processes,
 		count, m_config->GetConfPath());
 
-	if (processes > count) {
-		// After the base's last one, the list kept in order; held, as at the start, till the base's first serves.
-		std::lock_guard<std::mutex> lock(m_workersMutex);
-		auto at = std::find_if(m_workers.rbegin(), m_workers.rend(), ofBase).base();
-		for (unsigned route = count + 1; route <= processes; ++route) {
-			at = m_workers.insert(at, std::make_unique<ibClusterWorker>(*this, ibClusterServer{ base, route }));
-			m_held.push_back(at->get());
-			++at;
-		}
-	}
+	if (processes < count)
+		RetireWorkers(base, processes);
 	else {
-		// The last ones out of the list, then stopped — their sessions go with them, as with a tray's stop.
-		std::vector<std::unique_ptr<ibClusterWorker>> taken;
+		ibClusterWorker* first = nullptr;
 		{
+			// After the base's last one, the list kept in order; held, as at the start, till the base's first serves.
 			std::lock_guard<std::mutex> lock(m_workersMutex);
-			for (auto worker = m_workers.begin(); worker != m_workers.end();) {
-				if (ofBase(*worker) && (*worker)->GetServer().m_route > processes) {
-					taken.push_back(std::move(*worker));
-					worker = m_workers.erase(worker);
-				}
+			auto at = count == 0 ? m_workers.end() : std::find_if(m_workers.rbegin(), m_workers.rend(), ofBase).base();
+			for (unsigned route = count + 1; route <= processes; ++route) {
+				at = m_workers.insert(at, std::make_unique<ibClusterWorker>(*this, ibClusterServer{ base, route }));
+				if (route == 1)
+					first = at->get();
 				else
-					++worker;
+					m_held.push_back(at->get());
+				++at;
 			}
 		}
-		for (std::unique_ptr<ibClusterWorker>& worker : taken) {
-			std::erase(m_held, worker.get());
-			m_retired.emplace_back(std::move(worker))->Stop();
+		// A base the cluster did not hold: its path on the port, and its first server.
+		if (first != nullptr) {
+			AddPath(*m_http, base);
+			first->Start();
 		}
 	}
 	OnWorkerChanged();
+}
+
+void ibAppCluster::RetireWorkers(const ibString& base, unsigned count)
+{
+	std::vector<std::unique_ptr<ibClusterWorker>> taken;
+	{
+		std::lock_guard<std::mutex> lock(m_workersMutex);
+		for (auto worker = m_workers.begin(); worker != m_workers.end();) {
+			const ibClusterServer& server = (*worker)->GetServer();
+			if (server.m_base == base && server.m_route > count) {
+				taken.push_back(std::move(*worker));
+				worker = m_workers.erase(worker);
+			}
+			else
+				++worker;
+		}
+	}
+	for (std::unique_ptr<ibClusterWorker>& worker : taken) {
+		std::erase(m_held, worker.get());
+		m_retired.emplace_back(std::move(worker))->Stop();
+	}
 }
 
 std::vector<ibClusterWorker*> ibAppCluster::WorkersOf(const ibString& base)
@@ -430,11 +457,33 @@ bool ibAppCluster::Refuse(const ibString& reason)
 
 void ibAppCluster::OnTimer(wxTimerEvent&)
 {
-	if (s_stopAsked.exchange(false))
+	if (ibCrashGuard::IsStopRequested()) {
+		if (m_restarting) {   // for good: its servers are going already
+			m_restarting = false;
+			OnWorkerChanged();
+		}
 		Stop();
+	}
 	// The retired ones too, while they go: a pipe nobody reads fills, and the server writing to it waits.
 	for (const std::vector<std::unique_ptr<ibClusterWorker>>* list : { &m_workers, &m_retired }) {
 		for (const std::unique_ptr<ibClusterWorker>& worker : *list)
 			worker->ReadPipes();
 	}
+
+	TakeKinds();
+	TakeLogin();
+	TakeBaseCheck();
+	TakeListener();
+	RefuseSessionsRequests();
+
+	// What the servers carry and hold, for the list — while anybody looks.
+	const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+	if (m_steering.empty() || now - m_loadTime < kLoadEvery)
+		return;
+	m_loadTime = now;
+	bool changed = false;
+	for (const std::unique_ptr<ibClusterWorker>& worker : m_workers)
+		changed = worker->UpdateLoad() || changed;
+	if (changed)
+		SendInfo();
 }

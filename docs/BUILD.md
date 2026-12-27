@@ -226,6 +226,7 @@ bin\
       appserver.exe
       appcluster.exe
       appcluster-tray.exe
+      appcluster-console.exe
       coderunner.exe
       webserver.exe
       plugins\simple-plugin.dll
@@ -361,6 +362,7 @@ The root `CMakeLists.txt` adds sixteen engine subdirectories, each with its own
 | appserver | executable (console) — the application server; `daemon` is kept as an alias target |
 | appcluster | executable (console, or a service) — one or more servers per base of the folder; links `core` alone |
 | appcluster-tray | executable (GUI) — the cluster's tray; links `core` alone |
+| appcluster-console | executable (GUI) — the clusters' console: their bases added and taken away; links `core`, `deskgui`, `protocol` and wx, no `backend` |
 | webserver | executable (console) — the web server |
 | appworkspace | executable (GUI) — the workspace |
 | appstudio | executable (GUI) — the studio |
@@ -461,7 +463,7 @@ A new file base is made by the studio: `appstudio --file=<empty folder>`, or a b
 
 ### PostgreSQL (Optional)
 
-To keep a base in PostgreSQL, start a PostgreSQL server, make the base with the studio (`appstudio --server=… --db=… --user=… --password=…`), and give it to the application cluster as a group of `server.conf` with `Kind=postgresql` ([application-cluster.md](public/application-cluster.md)). The `libpq` client library is loaded at run time: the Windows build carries it, Linux and macOS take the system's.
+To keep a base in PostgreSQL, start a PostgreSQL server and an application cluster (`appcluster`), and add the base in the cluster's console, `appcluster-console`: it makes the database when there is none ([application-cluster.md](public/application-cluster.md)). Studio and Workspace open it by its address, `oes://server/<base>`; no client connects to the DBMS. The `libpq` client library is loaded at run time: the Windows build carries it, Linux and macOS take the system's.
 
 ### SQLite, ODBC
 
@@ -610,8 +612,8 @@ with; `package-macos.sh` finds no `sys.fdb` in it and asks it nothing.
 
 It is a separate workflow from `ci.yml`: no tests (CI runs them on every push), Release built from
 scratch, only the programs' own targets (`appworkspace fileserver appstudio launcher coderunner appserver
-appcluster appcluster-tray webserver simple-plugin`; fileserver is named because the thin client loads it
-and nothing links it).
+appcluster appcluster-tray appcluster-console webserver simple-plugin`; fileserver is named because the thin client
+loads it and nothing links it).
 The release is published only when **all three** packed, so it never offers one platform from tonight
 beside another from last week. Each packing script under `.github/nightly/` **refuses** a tree that
 would not start — a missing piece, or a library that does not resolve from the unpacked folder — and

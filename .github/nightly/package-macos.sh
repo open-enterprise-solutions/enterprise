@@ -93,7 +93,7 @@ for app in "$stage"/*.app; do
 done
 
 required=(appworkspace.app appstudio.app launcher.app coderunner appserver
-          appcluster appcluster-tray webserver web/www.wpk
+          appcluster appcluster-tray appcluster-console.app webserver web/www.wpk
           libcore.dylib libbackend.dylib libprotocol.dylib libdeskgui.dylib libfrmclient.dylib libfrmserver.dylib libfileserver.dylib
           backend.conf help/en.hlk lang/ru/open_es.po fonts/LiberationSans-Regular.ttf
           _fb/lib/libfbclient.dylib _fb/lib/libtommath.dylib _fb/plugins/libEngine13.dylib _fb/intl/libfbintl.dylib _fb/firebird.msg _fb/firebird.conf)

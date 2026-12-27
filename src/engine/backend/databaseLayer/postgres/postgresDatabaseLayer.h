@@ -40,6 +40,10 @@ public:
 	virtual bool Open(const ibString& strServer, const ibString& strDatabase, const ibString& strUser, const ibString& strPassword);
 	virtual bool Open(const ibString& strServer, const ibString& strPort, const ibString& strDatabase, const ibString& strUser, const ibString& strPassword);
 
+	// …and one made on the server when it has none of that name — over a connection of its own, closed again. Opening makes
+	// none: a database misnamed is refused by the server.
+	bool CreateDatabase(const ibString& strServer, const ibString& strPort, const ibString& strDatabase, const ibString& strUser, const ibString& strPassword);
+
 	// close database
 	virtual bool Close();
 
@@ -135,7 +139,7 @@ private:
 	ibString m_strPassword;
 	ibString m_strPort;
 
-	void* m_pDatabase;
+	void* m_pDatabase = nullptr;
 	void* m_pCancel = nullptr;   // PGcancel*, made with the connection (Open) — what Cancel hands PQcancel
 	// ⭐ WHO MAY FREE WHAT THE CANCEL IS USING. Cancel runs on whatever thread asks, the owner may be closing or
 	// reopening at that moment, and PQcancel on a PGcancel that PQfreeCancel has just freed reads freed memory.

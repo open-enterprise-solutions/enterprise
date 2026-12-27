@@ -110,6 +110,11 @@ CORE_API bool IsStopRequested() noexcept;
 // stuck in its stop, can still be ended the way it always could. Installed BEFORE a base opens: the database client,
 // installing its handler at the first attachment, keeps this one and calls it too.
 CORE_API void InstallStopSignals(void (*wake)(int) = nullptr);
+// …and that the stop is done. A console window closing, a logoff or a shutdown on Windows ends the process the moment it is
+// answered, so InstallStopSignals answers it once this is said, or once the seconds the system grants are over: the bases
+// were cut off with their sessions in hand (2026-10-06), and a cluster left its token behind, as if it were running
+// (2026-12-27).
+CORE_API void MarkStopped() noexcept;
 
 // Headless WrapStartup — runs `body` inside a try/catch, logs any
 // escape to `<exeName>_startup.log` AND surfaces a PlatformNativeMessage.

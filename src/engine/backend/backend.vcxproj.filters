@@ -79,6 +79,9 @@
     <ClInclude Include="databaseLayer\databaseErrorCodes.h">
       <Filter>databaseLayer</Filter>
     </ClInclude>
+    <ClInclude Include="databaseLayer\databaseDriver.h">
+      <Filter>databaseLayer</Filter>
+    </ClInclude>
     <ClInclude Include="databaseLayer\databaseErrorReporter.h">
       <Filter>databaseLayer</Filter>
     </ClInclude>
@@ -993,9 +996,6 @@
     <ClInclude Include="sheetFormat\sheetFormatPdf.h">
       <Filter>sheetFormat</Filter>
     </ClInclude>
-    <ClInclude Include="utils\passwordHash.hpp">
-      <Filter>utils</Filter>
-    </ClInclude>
     <ClInclude Include="utils\dataVersion.hpp">
       <Filter>utils</Filter>
     </ClInclude>
@@ -1083,6 +1083,9 @@
       <Filter>databaseLayer</Filter>
     </ClCompile>
     <ClCompile Include="databaseLayer\connectionScope.cpp">
+      <Filter>databaseLayer</Filter>
+    </ClCompile>
+    <ClCompile Include="databaseLayer\databaseDriver.cpp">
       <Filter>databaseLayer</Filter>
     </ClCompile>
     <ClCompile Include="databaseLayer\databaseErrorReporter.cpp">
@@ -2368,9 +2371,6 @@
     </ClCompile>
     <ClCompile Include="sheetFormat\sheetFormatXlsxWrite.cpp">
       <Filter>sheetFormat</Filter>
-    </ClCompile>
-    <ClCompile Include="utils\passwordHash.cpp">
-      <Filter>utils</Filter>
     </ClCompile>
     <ClCompile Include="utils\dataVersion.cpp">
       <Filter>utils</Filter>

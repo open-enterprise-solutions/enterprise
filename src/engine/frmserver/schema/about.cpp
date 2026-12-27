@@ -23,7 +23,11 @@ void ibSchemaAbout::Build(const ibSession& session, const ibDataNode& /*args*/, 
 	if (applicationInstance == nullptr)
 		return;
 
-	result.SetValue(ibProtocol::ibSchema::ibAbout::Database, applicationInstance->GetDatabaseDescription());
+	// WHERE THE BASE LIES is a file base's folder, said by the program that opened it. Any other base is an application
+	// server's, and its person is given it by the address they came by, which their client knows and shows; what is behind
+	// the server is said to nobody: it is not safe (Max, 2026-12-27).
+	if (!applicationInstance->ServiceMode())
+		result.SetValue(ibProtocol::ibSchema::ibAbout::Database, applicationInstance->GetFile());
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Program, applicationInstance->GetRunModeDescr());
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Locale, applicationInstance->GetLocale());
 

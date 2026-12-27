@@ -18,12 +18,7 @@
 
 namespace {
 
-constexpr char kMagic[4] = { 'O', 'E', 'S', '1' };
-
-bool AnyPassword(const ibLaunchSecrets& secrets)
-{
-	return !secrets.m_dbPassword.IsEmpty() || !secrets.m_ibPassword.IsEmpty();
-}
+constexpr char kMagic[4] = { 'O', 'E', 'S', '2' };
 
 bool FieldFits(const ibString& value)
 {
@@ -65,16 +60,13 @@ bool TakeField(const unsigned char*& p, const unsigned char* end, ibString& valu
 std::vector<unsigned char> Encode(const ibLaunchSecrets& secrets)
 {
 	std::vector<unsigned char> bytes;
-	if (!AnyPassword(secrets))
+	if (secrets.m_ibUser.IsEmpty() && secrets.m_ibPassword.IsEmpty())
 		return bytes;
-	if (!FieldFits(secrets.m_dbUser) || !FieldFits(secrets.m_dbPassword)
-		|| !FieldFits(secrets.m_ibUser) || !FieldFits(secrets.m_ibPassword)) {
+	if (!FieldFits(secrets.m_ibUser) || !FieldFits(secrets.m_ibPassword)) {
 		ibJournalError(ibT("launch"), ibT("A launch password is too long to pass."));
 		return bytes;
 	}
 	bytes.insert(bytes.end(), kMagic, kMagic + 4);
-	PutField(bytes, secrets.m_dbUser);
-	PutField(bytes, secrets.m_dbPassword);
 	PutField(bytes, secrets.m_ibUser);
 	PutField(bytes, secrets.m_ibPassword);
 	return bytes;
@@ -85,21 +77,19 @@ bool Decode(const unsigned char* data, std::size_t n, ibLaunchSecrets& out)
 	out = ibLaunchSecrets();
 	if (data == nullptr || n < 4)
 		return false;
-	if (data[0] != 'O' || data[1] != 'E' || data[2] != 'S' || data[3] != '1')
+	if (!std::equal(kMagic, kMagic + 4, data))
 		return false;
 	const unsigned char* p = data + 4;
 	const unsigned char* end = data + n;
 	ibLaunchSecrets loaded;
-	if (!TakeField(p, end, loaded.m_dbUser) || !TakeField(p, end, loaded.m_dbPassword)
-		|| !TakeField(p, end, loaded.m_ibUser) || !TakeField(p, end, loaded.m_ibPassword)
-		|| p != end)
+	if (!TakeField(p, end, loaded.m_ibUser) || !TakeField(p, end, loaded.m_ibPassword) || p != end)
 		return false;
 	out = loaded;
 	return true;
 }
 
 constexpr std::size_t kMaxBlock =
-	4u + 4u * (4u + static_cast<std::size_t>(ibLaunchSecrets::kMaxFieldBytes));
+	4u + 2u * (4u + static_cast<std::size_t>(ibLaunchSecrets::kMaxFieldBytes));
 
 } // namespace
 
@@ -116,11 +106,9 @@ void ibNotePlaintextLaunchPassword(const ibString& flag)
 		flag.ToUtf8().c_str());
 }
 
-void ibApplyLaunchSecrets(ibLaunchSecrets& line, bool plaintextDb, bool plaintextIb)
+void ibApplyLaunchSecrets(ibLaunchSecrets& line, bool plaintext)
 {
-	if (plaintextDb)
-		ibNotePlaintextLaunchPassword(ibT("password"));
-	if (plaintextIb)
+	if (plaintext)
 		ibNotePlaintextLaunchPassword(ibT("ibpwd"));
 
 #if defined(__IBMSW__)
@@ -160,12 +148,8 @@ void ibApplyLaunchSecrets(ibLaunchSecrets& line, bool plaintextDb, bool plaintex
 	ibLaunchSecrets loaded;
 	if (!Decode(bytes.data(), bytes.size(), loaded))
 		return;
-	if (!loaded.m_dbUser.IsEmpty() && line.m_dbUser.IsEmpty())
-		line.m_dbUser = loaded.m_dbUser;
 	if (!loaded.m_ibUser.IsEmpty() && line.m_ibUser.IsEmpty())
 		line.m_ibUser = loaded.m_ibUser;
-	if (!loaded.m_dbPassword.IsEmpty())
-		line.m_dbPassword = loaded.m_dbPassword;
 	if (!loaded.m_ibPassword.IsEmpty())
 		line.m_ibPassword = loaded.m_ibPassword;
 }

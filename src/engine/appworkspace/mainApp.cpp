@@ -74,25 +74,16 @@ bool ibAppWorkspace::DoOnInit()
 		}
 		connection = std::move(server);
 	}
-	else if (!appData->m_strFile.IsEmpty() || (!appData->m_strServer.IsEmpty() && !appData->m_strDatabase.IsEmpty())) {
+	else if (!appData->m_strFile.IsEmpty()) {
 		// A file base — opened in this process, by the library that brings the server in.
 		ibProtocolNode request;
 		request.SetValue(ibProtocol::ibFileBase::Locale, appData->m_strLocale)
-			.SetValue(ibProtocol::ibFileBase::Debug, m_debugEnable);
-		if (!appData->m_strFile.IsEmpty()) {
-			request.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile);
-		}
-		else {
-			request.SetValue(ibProtocol::ibFileBase::Server, appData->m_strServer)
-				.SetValue(ibProtocol::ibFileBase::Port, appData->m_strPort)
-				.SetValue(ibProtocol::ibFileBase::User, appData->m_strUser)
-				.SetValue(ibProtocol::ibFileBase::Password, appData->m_strPassword)
-				.SetValue(ibProtocol::ibFileBase::Database, appData->m_strDatabase);
-		}
+			.SetValue(ibProtocol::ibFileBase::Debug, m_debugEnable)
+			.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile);
 		auto file = std::make_unique<ibProtocolConnectionFile>();
 		if (!file->Open(request.Write(), error)) {
 			splash.reset();
-			ibMessageBox(error + wxT("\n\n") + (appData->m_strFile.IsEmpty() ? appData->m_strServer + wxT(" / ") + appData->m_strDatabase : appData->m_strFile),
+			ibMessageBox(error + wxT("\n\n") + appData->m_strFile,
 				_("OES Application Workspace - startup error"), wxOK | wxICON_ERROR);
 			return false;
 		}
@@ -105,8 +96,7 @@ bool ibAppWorkspace::DoOnInit()
 			  "Provide one of:\n"
 			  "  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n"
 			  "  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n"
-			  "  --file=<path>          (Firebird embedded / SQLite file)\n"
-			  "  --server=<host> --db=<name> [--dbport=...] [--user=...]"),
+			  "  --file=<folder>        (a file base)"),
 			_("OES Application Workspace"),
 			wxOK | wxICON_ERROR
 		);

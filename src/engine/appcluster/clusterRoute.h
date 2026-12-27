@@ -19,7 +19,7 @@ class ibClusterRoute : public ibWebSocketHandler {
 public:
 
 	// `workers` — every server of the base: the cluster's, alive longer than its port.
-	ibClusterRoute(asio::io_context& io, std::vector<ibClusterWorker*> workers, std::shared_ptr<ibWebSocket> socket);
+	ibClusterRoute(ibIoThreads& io, std::vector<ibClusterWorker*> workers, std::shared_ptr<ibWebSocket> socket);
 
 	virtual void OnMessage(const ibString& text) override;
 	virtual void OnBinary(std::string data) override;
@@ -30,7 +30,7 @@ private:
 	// The server of `route`, serving — else the serving one carrying the fewest sockets; null: none serves.
 	ibClusterWorker* Choose(unsigned route) const;
 
-	asio::io_context&                 m_io;
+	ibIoThreads&                      m_io;
 	std::vector<ibClusterWorker*>     m_workers;
 	std::shared_ptr<ibWebSocket>      m_socket;
 	ibClusterWorker*                  m_worker = nullptr;   // the one it is carried to

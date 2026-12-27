@@ -84,11 +84,6 @@ ibFileBase* ibFileBaseOpen(const ibString& request, ibString& error)
 	opening.m_name      = where.GetValue<ibString>(ibProtocol::ibFileBase::Name);
 	opening.m_locale    = where.GetValue<ibString>(ibProtocol::ibFileBase::Locale);
 	opening.m_directory = where.GetValue<ibString>(ibProtocol::ibFileBase::Directory);
-	opening.m_server    = where.GetValue<ibString>(ibProtocol::ibFileBase::Server);
-	opening.m_port      = where.GetValue<ibString>(ibProtocol::ibFileBase::Port);
-	opening.m_user      = where.GetValue<ibString>(ibProtocol::ibFileBase::User);
-	opening.m_password  = where.GetValue<ibString>(ibProtocol::ibFileBase::Password);
-	opening.m_database  = where.GetValue<ibString>(ibProtocol::ibFileBase::Database);
 	opening.m_create    = where.GetValue<bool>(ibProtocol::ibFileBase::Create);
 	// THE DEBUG SERVER — as appworkspace.exe's `--debug`: it comes up with the base's application
 	// (ibMetaDataApplication::OnInitialize) and listens from the start. Without it the client turns it on

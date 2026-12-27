@@ -19,10 +19,6 @@
 #include <fstream>
 #include "core/zip/zip.h"      // ibZipReader - the site packed
 
-#ifdef __WXMSW__
-#include <windows.h>   // SetConsoleCtrlHandler — the console window closing
-#endif
-
 #include "protocol/connectionFile.h"
 #include "protocol/connectionServer.h"   // the oes:// address and the path of a base's clients — the protocol's
 #include "protocol/protocolNode.h"       // the request a file base is opened by
@@ -37,21 +33,6 @@
 #include "core/startProcess.h" // ibProcessExists
 
 namespace {
-
-// The stop done, which is what a console closing waits for (appserver/appServer.cpp says why).
-std::atomic<bool> s_stopped{ false };
-
-#ifdef __WXMSW__
-BOOL WINAPI OnConsoleClose(DWORD type)
-{
-	if (type != CTRL_CLOSE_EVENT && type != CTRL_LOGOFF_EVENT && type != CTRL_SHUTDOWN_EVENT)
-		return FALSE;
-	ibCrashGuard::MarkStopRequested();
-	for (int waited = 0; waited < 4500 && !s_stopped.load(); waited += 50)
-		::Sleep(50);
-	return TRUE;
-}
-#endif
 
 // How long a POST to an application server may wait for its answer — the call's work, until it settles.
 constexpr std::chrono::seconds kPostWait(300);
@@ -888,7 +869,7 @@ bool ibWebServer::Publish(const ibWebPublication& publication)
 	const std::string server = Utf8(host);
 	const std::uint16_t serverPort = static_cast<std::uint16_t>(port);
 	const std::string target = ibProtocolConnectionServer::ClientPath(base);
-	asio::io_context& io = m_http.GetContext();
+	ibIoThreads& io = m_http.GetIoThreads();
 	// A browser's socket to the base — a socket of the web server's own to the server for each (ibWebSocketRelay).
 	m_http.WebSocket(path, [&io, server, serverPort, tls, target, name](const std::shared_ptr<ibWebSocket>& socket) {
 		const std::string asked = WantsDeflate(socket->GetRequest()) ? target + "?compress=deflate" : target;
@@ -923,16 +904,13 @@ int ibWebServer::Run()
 {
 	// Told to stop from here on — while the bases are still being opened too.
 	ibCrashGuard::InstallStopSignals();
-#ifdef __WXMSW__
-	::SetConsoleCtrlHandler(OnConsoleClose, TRUE);   // after the signals: asked first, it passes on what is theirs
-#endif
 	// A SERVER A DEBUGGER STARTED LIVES WHILE IT IS ATTACHED: the debugger letting go or ending the session ends this
 	// process. One started by itself only loses the session, and serves on.
 	if (m_config.m_owner != 0)
 		ibOnStopProcess(ibCrashGuard::MarkStopRequested);
 
 	// However Run ends — served and stopped, or refused at any step — a console closing waits no longer.
-	struct ibStoppedMark { ~ibStoppedMark() { s_stopped.store(true); } } stoppedMark;
+	struct ibStoppedMark { ~ibStoppedMark() { ibCrashGuard::MarkStopped(); } } stoppedMark;
 
 	std::size_t published = 0;
 	for (const ibWebPublication& publication : m_config.m_publications) {

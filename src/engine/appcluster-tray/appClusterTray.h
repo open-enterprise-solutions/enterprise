@@ -16,11 +16,10 @@
 #include <wx/timer.h>
 
 #include "core/net/ioThreads.h"
-#include "core/server/clusterControl.h"
+#include "core/server/clusterConnection.h"
 #include "core/server/serverConfig.h"
 
 class ibClusterTray;
-class ibWebSocketClient;
 class wxProcess;
 class wxProcessEvent;
 
@@ -46,28 +45,22 @@ public:
 	virtual bool OnCmdLineParsed(wxCmdLineParser& parser) override;
 #endif
 
-	// WHAT THE CLUSTER SAID LAST — reached: its socket open and its list come; not reached, the list is empty, and why.
-	bool                                IsReached() const { return m_reached; }
-	const ibString&                     GetWhyNotReached() const { return m_whyNotReached; }
-	std::uint16_t                       GetPort() const { return m_port; }
-	const std::vector<ibClusterServer>& GetServers() const { return m_servers; }
-	const ibServerConfig&               GetConfig() const { return *m_config; }
+	// THE CLUSTER, as it said itself last — or why it is not reached.
+	const ibClusterConnection& GetConnection() const { return m_connection; }
+	const ibServerConfig&      GetConfig() const { return *m_config; }
 
 	// A verb for the cluster, or for one server of it (ibClusterControl).
-	void Send(const char* verb);
-	void Send(const char* verb, const ibClusterServer& server);
+	void Send(const char* verb, const ibClusterServer& server = ibClusterServer());
 
 	// THE CLUSTER STARTED — its service, if one is installed; the program beside the tray otherwise, a process of its own.
 	void StartCluster();
+	// ITS CONSOLE — where its bases are added, changed and taken away: the program beside the tray, on this folder's cluster.
+	void OpenConsole();
 
 private:
 
-	// The socket opened to the cluster — its port and its token read from the folder as they are now.
-	void Connect();
-	// What the cluster said: the list.
-	void Receive(const ibString& text);
-	// The socket gone — the cluster stopped, or not reached: opened again on the timer.
-	void OnClosed(const ibString& reason);
+	// What the cluster said, or that it is not reached any more: the icon as it is now.
+	void OnClusterChanged();
 
 	// Said to the person, and to the journal.
 	void Tell(const ibString& what);
@@ -78,17 +71,12 @@ private:
 
 	ibString                           m_folder;
 	std::unique_ptr<ibServerConfig>    m_config;
-	ibIoThreads                        m_io;            // before the socket: it carries it
-	std::unique_ptr<ibWebSocketClient> m_socket;
-	unsigned                           m_socketNumber = 0;   // what the socket's calls are told apart by from an old one's
-	bool                               m_reached = false;
-	std::uint16_t                      m_port = 0;
-	std::vector<ibClusterServer>       m_servers;
+	ibIoThreads                        m_io;            // before the connection: it carries it
+	ibClusterConnection                m_connection;
 	std::unique_ptr<ibClusterTray>     m_tray;
 	wxTimer                            m_timer;
 	wxProcess*                         m_cluster = nullptr;   // the cluster this tray started as a program, while it runs
-	bool                               m_serviceStarting = false;   // its service asked to start, the socket not open yet
-	ibString                           m_whyNotReached;
+	bool                               m_serviceStarting = false;   // its service asked to start, not reached yet
 };
 
 wxDECLARE_APP(ibAppClusterTray);
