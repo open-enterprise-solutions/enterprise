@@ -2460,7 +2460,7 @@ TEST(RuntimeTest, RaiseSendsOnWhatItsHandlerCaught) {
 
 // …and ErrorDescription() is the words of the failure being handled: a procedure the handler calls has a Try of its own and leaves
 // its failure behind with it; one that catches none reads its caller's.
-TEST(RuntimeTest, ErrorDescriptionIsWhatTheHandlerCaught) {
+TEST_F(BuiltInRuntime, ErrorDescriptionIsWhatTheHandlerCaught) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // ErrorDescription()
 	cc.AddContextVariable(wxT("System"), valueSystem, true);
