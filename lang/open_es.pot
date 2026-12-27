@@ -19260,6 +19260,11 @@ msgstr ""
 msgid "The cluster opens the base before it keeps the change. Its servers start again then, and the people in it come in anew."
 msgstr ""
 
+#: src/engine/appcluster-console/consoleDialog.cpp:275
+msgctxt "button"
+msgid "Check"
+msgstr ""
+
 #: src/engine/appcluster-console/consoleDialog.cpp:281
 msgid "The cluster opens the base before it keeps it."
 msgstr ""

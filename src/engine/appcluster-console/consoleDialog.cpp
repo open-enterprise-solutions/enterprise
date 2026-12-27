@@ -272,8 +272,8 @@ ibDialogBase::ibDialogBase(wxWindow* parent, ibClusterConnection& connection, co
 	AddNote(m_exists
 		? wxString(_("The cluster opens the base before it keeps the change. Its servers start again then, and the people in it come in anew."))
 		: wxString(_("The cluster opens the base before it keeps it.")));
-	m_check = new ibButton(this, wxID_ANY, _("Check"));
-	AddButtons(m_exists ? _("Change") : _("Add"), m_check);
+	m_check = new ibButton(this, wxID_ANY, ibGETTEXT_IN_CONTEXT("button", "Check"));
+	AddButtons(m_exists ? _("Save") : _("Add"), m_check);
 
 	m_check->Bind(wxEVT_BUTTON, &ibDialogBase::OnCheck, this);
 	m_kind->Bind(wxEVT_CHOICE, &ibDialogBase::OnKindChanged, this);

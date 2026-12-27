@@ -20181,6 +20181,11 @@ msgstr "без изменений"
 msgid "The cluster opens the base before it keeps the change. Its servers start again then, and the people in it come in anew."
 msgstr "Кластер открывает базу, прежде чем сохранить изменение. Затем её серверы запускаются снова, и люди в ней входят заново."
 
+#: src/engine/appcluster-console/consoleDialog.cpp:275
+msgctxt "button"
+msgid "Check"
+msgstr "Проверить"
+
 #: src/engine/appcluster-console/consoleDialog.cpp:281
 msgid "The cluster opens the base before it keeps it."
 msgstr "Кластер открывает базу, прежде чем сохранить её."
