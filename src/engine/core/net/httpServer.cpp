@@ -1974,8 +1974,9 @@ bool ibHttpServer::Start(const ibHttpServerOptions& options, std::string& error)
 	state.m_workers = std::make_unique<asio::thread_pool>(workers);
 	state.m_ioThreads.Start(threads);
 	for (const std::unique_ptr<ibHttpServerState::ibListener>& listener : state.m_listeners) {
+		// …on the port's strand, as every accept after it: a server stopped at once closes the port there (Stop)
 		ibHttpServerState::ibListener* const each = listener.get();
-		asio::post(state.m_io, [&state, each]() { state.Accept(*each); });
+		asio::post(each->m_acceptor->get_executor(), [&state, each]() { state.Accept(*each); });
 	}
 	return true;
 }
