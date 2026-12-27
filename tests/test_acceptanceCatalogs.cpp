@@ -776,9 +776,7 @@ TEST_F(AcceptanceCatalogs, TheFoldersOverARowStandPastTheFilter)
 	ibValueDynamicList list(goods->GetQueryable());
 	list.AddFilter(goods->GetDataIsFolder()->GetName(), ibValue(false));
 
-	auto* const bread = new ibValueModel::ibComposerNode(std::vector<ibValue>{ goodsRef.at(wxT("BREAD")) });
-	const ibDataViewItem row(bread);
-	bread->DecRef();   // the item holds it
+	const ibDataViewItem row = list.FindRowValue(goodsRef.at(wxT("BREAD")));
 	ibDataViewItemArray crumbs;
 	list.BuildAncestorBreadcrumb(row, crumbs);
 
