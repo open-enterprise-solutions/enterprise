@@ -19,6 +19,8 @@
 	const ancestors = 2;
 	// What a tab's view shows when it is no form (ibView::ibKind): the start page.
 	const homePageKind = 16;
+	// …and the registration journal.
+	const auditLogKind = 4;
 	// A message's buttons, wx's flags and codes alike.
 	const yes = 0x02;
 	const no = 0x08;
@@ -103,6 +105,7 @@
 				...(scenario.templates !== undefined ? { Templates: { NodeChildren: scenario.templates } } : {}),
 				Tabs: { NodeChildren: this.tabs.map((one) => ({ NodeId: one.id, Title: one.title, Locked: one.locked === true,
 					...(one.columns !== undefined ? { Kind: homePageKind } : {}),
+					...(one.journal !== undefined ? { Kind: auditLogKind } : {}),
 					// The commands its document takes now (ibTab::Commands): a scenario's tab names them.
 					...(one.commands !== undefined ? { Commands: one.commands } : {}) })) },
 				ActiveTab: this.active,
@@ -112,6 +115,9 @@
 		}
 
 		view(tab) {
+			// The registration journal: the page draws its strip and its table itself, and reads the entries by their number.
+			if (tab.journal !== undefined)
+				return {};
 			if (tab.columns === undefined)
 				return this.form(tab);
 			// The start page: a form of each cell by its own control ids and Key, as a tab's; a cell with none says why.
@@ -287,6 +293,8 @@
 					throw { code: 409, message: 'the active document does not take this command now' };
 				return this.answerFrame();
 			case 'fetch':
+				if (params.Request?.Offset !== undefined)
+					return { NodeChildren: this.tab().journal.slice(params.Request.Offset, params.Request.Offset + params.Request.Count) };
 				return this.fetch((this.forms.get(params.Form) ?? this.tab()).table, params.Request);
 			case 'event':
 				return this.event(params);

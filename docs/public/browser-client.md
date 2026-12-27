@@ -19,6 +19,10 @@ from its pack `web/www.wpk`.
 **`index.html` only includes.** The stylesheets, the modules, the splash's markup, `#client` — nothing of its own: no
 inline script, no inline style. What the page does is in `src/`, how it looks in `styles/`.
 
+**One table.** Whatever shows rows — a form's table, a report's structure, a list's settings, the active users — is
+`src/table/table.js`; a window with rows of its own gives them to it through `rowsTable.js`. What a table learns, it
+learns once, for all of them.
+
 ## Parts
 
 | Folder | Holds |
@@ -29,7 +33,7 @@ inline script, no inline style. What the page does is in `src/`, how it looks in
 | `src/localization.js` | the page's own words: the engine's catalogue for the person's language |
 | `src/docView/` | a tab's document, as the thin client's: each registered for its tab's Kind by the module that defines it (`defineDocument`, as a control is), made by that Kind (`createDocument`); it draws the tab's view and names it in its controls' calls — a form by its `Key`, a sheet by its tab; it takes the tab's commands — undo, redo, save as its `Commands` say — and puts its view on paper; the start page's is beside the page |
 | `src/controls/` | a form's controls, one file each, each its own element; the layout; the label column |
-| `src/table/` | the table: the grid fed with the server's pages |
+| `src/table/` | the table: the grid fed with the server's pages — and with the page's own rows (`rowsTable.js`), so the settings, the active users and the event log are the same table, a list, a hierarchy or a tree |
 | `src/spreadsheet/` | the spreadsheet, drawn as a table |
 | `styles/` | the palette, the splash, the window, the form — and the form folded for a narrow screen |
 | `tests/web/` (the repository's) | the page's tests: its own modules in a real browser, the server a fake in the page. Python and Playwright, no Node; `python -m unittest discover -s tests/web` |
@@ -83,6 +87,10 @@ by a patch is updated in place, so the focus and the caret stay where they were.
 - **A sheet's cells are taken as in a spreadsheet program**: a click, a drag, Shift and Ctrl with a click, the arrows,
   Ctrl+A. Ctrl+C copies them as cells — a figure as a number — and the figures taken are summed in the sheet's corner:
   average, count, sum. A row folded away is neither summed nor copied.
+- **A sheet scrolled faster than it is drawn keeps its last rows on the screen**, never blank paper, until the rows
+  scrolled to are drawn: where it is scrolled to and its rows are one picture, as on the desktop.
+- **A window over the page wears the desktop's frame**: its caption in the theme's colour, its × in it. The tabs look
+  the same wherever they stand, in a form and in a window, each with its picture.
 - **The table** keeps its place: a list read again is read around its top visible row, paged both ways, a stale page
   dropped. A cell keeps the server's text; its editor is a field's (`controls/textEditor.js`), with the column's buttons
   (… ▷ ×).

@@ -2,7 +2,8 @@
 // `CurrentRow`, the rows as its children — each row by its handle (NodeId) with `Container`, `Group`, `ReadOnly`,
 // `Picture`, its cells as children by the column's id: `Text`, `Checked` for a flag, `Number`, `Value` when the cell
 // takes an edit, `EditText` the text its mask is typed over, its look. Turned here into the grid's records, one field per
-// column and what a cell says of itself.
+// column and what a cell says of itself. Rows of the page's own (rowsTable.js) say more: a folder that comes up open
+// (`Open`), a cell that is grey (`Grey`), how this one cell is edited (`Edit`).
 
 import { onFill } from '../controls/control.js';
 
@@ -10,7 +11,8 @@ import { onFill } from '../controls/control.js';
 
 /**
  * A record of the grid: the row's handle and its own fields, and per column `c<id>` its text, with `n<id>` a number,
- * `k<id>` a flag's mark, `e<id>` editable, `t<id>` the text its mask is typed over where it is another, `s<id>` its look.
+ * `k<id>` a flag's mark, `e<id>` editable, `t<id>` the text its mask is typed over where it is another, `s<id>` its look,
+ * `d<id>` grey, `w<id>` how it is edited where that is not its column's.
  * @typedef {{[field: string]: any, handle: number}} Record
  */
 
@@ -23,6 +25,7 @@ export function recordOf(row) {
 	const record = {
 		handle: row.NodeId ?? 0,
 		container: row.Container === true,
+		unfolded: row.Open === true,
 		group: row.Group ?? '',
 		readOnly: row.ReadOnly === true,
 		picture: row.Picture ?? '',
@@ -38,6 +41,10 @@ export function recordOf(row) {
 			record[`e${id}`] = true;
 		if (cell.EditText !== undefined)
 			record[`t${id}`] = cell.EditText;
+		if (cell.Edit !== undefined)
+			record[`w${id}`] = cell.Edit;
+		if (cell.Grey === true)
+			record[`d${id}`] = true;
 		const look = lookOf(cell);
 		if (look !== null)
 			record[`s${id}`] = look;

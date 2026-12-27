@@ -222,7 +222,7 @@ export function editWindow(caption, className, content) {
  * set before (Web Awesome 3.14): the group takes its tab as it first comes into view, by the tabs' `panel` — and a
  * tab not loaded yet (the first window with tabs) has none, so the group came up on no tab at all; set after, its
  * watch on `active` takes it.
- * @param {[string, string, HTMLElement][]} pages each name, caption and content
+ * @param {[string, string, HTMLElement, string?][]} pages each name, caption and content, and its picture's URL
  * @param {string} [active]
  */
 export function tabGroup(pages, active = pages[0]?.[0]) {
@@ -232,11 +232,17 @@ export function tabGroup(pages, active = pages[0]?.[0]) {
 			.then(() => group.updateComplete)
 			.then(() => { group.active = active; });
 	}
-	for (const [name, caption, content] of pages) {
+	for (const [name, caption, content, picture = ''] of pages) {
 		const tab = document.createElement('wa-tab');
 		tab.slot = 'nav';
 		tab.setAttribute('panel', name);
-		tab.textContent = caption;
+		if (picture !== '') {
+			const image = document.createElement('img');
+			image.src = picture;
+			image.alt = '';
+			tab.append(image);
+		}
+		tab.append(caption);
 		const panel = document.createElement('wa-tab-panel');
 		panel.setAttribute('name', name);
 		panel.append(content);

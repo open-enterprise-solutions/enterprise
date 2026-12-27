@@ -7,6 +7,7 @@ import { _ } from '../localization.js';
 import { ConditionalAppearanceEditor } from '../settings/conditionalAppearanceEditor.js';
 import { FilterEditor } from '../settings/filterEditor.js';
 import { GroupEditor, SortEditor } from '../settings/lineEditor.js';
+import { Picture } from '../protocol/pictures.js';
 import { SettingsWindow, tabGroup, withoutEmpty } from '../settings/settingsWindow.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
@@ -32,11 +33,12 @@ export class ListSettings extends SettingsWindow {
 	}
 
 	content() {
+		const picture = (/** @type {string} */ id) => this.questions.pictures.url(id);
 		return tabGroup([
-			['filter', _('Filter'), this.filter.element],
-			['sort', _('Sort'), this.sort.element],
-			['group', _('Group'), this.group.element],
-			['appearance', _('Conditional appearance'), this.appearance.element],
+			['filter', _('Filter'), this.filter.element, picture(Picture.Filter)],
+			['sort', _('Sort'), this.sort.element, picture(Picture.Sort)],
+			['group', _('Group'), this.group.element, picture(Picture.Grouping)],
+			['appearance', _('Conditional appearance'), this.appearance.element, picture(Picture.FormatConstructor)],
 		]);
 	}
 

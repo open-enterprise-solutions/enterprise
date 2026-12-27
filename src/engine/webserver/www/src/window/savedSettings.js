@@ -8,6 +8,7 @@
 
 import { showWhenDrawn } from '../controls/control.js';
 import { _, format, labelText } from '../localization.js';
+import { RowsTable } from '../table/rowsTable.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -43,11 +44,10 @@ export class SavedSettings {
 		dialog.className = 'saved-settings';
 		dialog.label = this.saving ? _('Save settings') : _('Restore settings');
 		// One column, no header: the entries are names.
-		this.list = document.createElement('div');
-		this.list.className = 'saved-settings-list';
-		this.list.tabIndex = 0;
-		this.list.setAttribute('role', 'listbox');
-		this.list.addEventListener('keydown', (event) => this.key(event));
+		const names = document.createElement('div');
+		names.className = 'table-holder';
+		this.list = new RowsTable(names, this.questions.pictures, [['', 290]],
+			{ take: (row) => this.take(row.key), activate: () => this.actOnTaken() });
 		const buttons = document.createElement('div');
 		buttons.className = 'saved-settings-buttons';
 		// The act the window is for, first and named after it; when saving, somewhere new to put it.
@@ -60,7 +60,7 @@ export class SavedSettings {
 		buttons.append(...[this.main, this.create, this.mark, this.rename, this.remove].filter((one) => one !== null));
 		const body = document.createElement('div');
 		body.className = 'saved-settings-body';
-		body.append(this.list, buttons);
+		body.append(names, buttons);
 		const close = this.button(_('Close'), () => this.close());
 		close.slot = 'footer';
 		dialog.append(body, close);
@@ -99,22 +99,9 @@ export class SavedSettings {
 		const entries = this.entries();
 		if (!entries.some((entry) => entry.Id === this.taken))
 			this.taken = null;
-		this.list.replaceChildren(...entries.map((entry) => {
-			const line = document.createElement('div');
-			line.className = 'saved-settings-entry';
-			line.setAttribute('role', 'option');
-			line.textContent = entry.Caption ?? '';
-			// Bold is the whole mark: a word in the name would be read and renamed around.
-			line.classList.toggle('default', entry.Id === this.request.Default);
-			line.classList.toggle('taken', entry.Id === this.taken);
-			line.ariaSelected = String(entry.Id === this.taken);
-			line.addEventListener('click', () => this.take(entry.Id));
-			line.addEventListener('dblclick', () => {
-				this.take(entry.Id);
-				this.actOnTaken();
-			});
-			return line;
-		}));
+		// Bold is the whole mark: a word in the name would be read and renamed around.
+		this.list.show(entries.map((entry) => ({ key: entry.Id,
+			cells: [{ text: entry.Caption ?? '', bold: entry.Id === this.request.Default }] })), this.taken ?? undefined);
 		this.enable();
 	}
 
@@ -123,32 +110,10 @@ export class SavedSettings {
 		return this.request.NodeChildren ?? [];
 	}
 
-	/** @param {string | null} id */
+	/** @param {string} id */
 	take(id) {
 		this.taken = id;
-		const entries = this.entries();
-		[...this.list.children].forEach((line, at) => {
-			line.classList.toggle('taken', entries[at]?.Id === id);
-			line.ariaSelected = String(entries[at]?.Id === id);
-		});
-		this.list.children[entries.findIndex((entry) => entry.Id === id)]?.scrollIntoView({ block: 'nearest' });
 		this.enable();
-	}
-
-	/** The arrows go between the entries; Enter is the window's act. @param {KeyboardEvent} event */
-	key(event) {
-		const entries = this.entries();
-		const at = entries.findIndex((entry) => entry.Id === this.taken);
-		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-			event.preventDefault();
-			const next = entries[Math.max(0, Math.min(entries.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
-			if (next !== undefined)
-				this.take(next.Id);
-		}
-		else if (event.key === 'Enter' && at >= 0) {
-			event.preventDefault();
-			this.actOnTaken();
-		}
 	}
 
 	/** The entry taken, if any. */

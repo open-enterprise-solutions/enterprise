@@ -2,7 +2,12 @@
 // name, its presentation, its type, its picture; a field reads as its whole path (Counterparty.Code). A reference
 // field opens on the fields of what it points at — asked of the server the first time (the window's act, Expand
 // with its Targets), which asks again with them (Expanded, and their References). One tree a window holds, shown in
-// a pane beside every editor that takes a field from it; a field opened, every pane and every editor drawn again.
+// a pane beside every editor that takes a field from it — the form's table as a tree (rowsTable.js); a reference's fields
+// come, every pane and every editor drawn again.
+
+import { Picture } from '../protocol/pictures.js';
+import { RowsTable } from '../table/rowsTable.js';
+import { ViewMode } from '../table/table.js';
 
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -11,7 +16,7 @@
  * A field's `type` is its type whole, as the server described it — what a cell of several types puts back to the server
  * to be chosen by (the thin client's ChooseValue); `types` — the class ids in it.
  * @typedef {{name: string, path: string, presentation: string, title: string, id: number, picture: string,
- *   type: ProtocolNode | undefined, types: string[], children: Field[] | null, depth: number, open: boolean}} Field
+ *   type: ProtocolNode | undefined, types: string[], children: Field[] | null}} Field
  */
 
 // The primitive types a value is typed in for (their class ids, as the wire names them).
@@ -35,11 +40,13 @@ export class SettingsFieldTree {
 		this.takeReferences(request.References);
 		/** @type {Field[]} */
 		this.fields = this.fieldsOf(request.Fields, null);
+		/** @type {Set<string>} the paths a report sums, in small letters — a field of theirs wears the resource's picture */
+		this.resources = new Set();
 		/** @type {Field | null} the field taken in the panes */
 		this.taken = null;
 		/** @type {Field | null} the field being dragged out of a pane */
 		this.dragged = null;
-		/** @type {{pane: HTMLElement, pick: (field: Field) => void}[]} the panes, drawn again as a field opens */
+		/** @type {RowsTable[]} the panes' tables */
 		this.panes = [];
 		/** @type {(() => void)[]} what is drawn again with them — the editors' lines, which name the fields */
 		this.listeners = [];
@@ -72,8 +79,6 @@ export class SettingsFieldTree {
 				type: one.Type,
 				types: (one.Type?.Types ?? []).map((/** @type {any} */ type) => String(type.TypeId)),
 				children: null,
-				depth: parent !== null ? parent.depth + 1 : 0,
-				open: false,
 			};
 		});
 	}
@@ -130,19 +135,6 @@ export class SettingsFieldTree {
 	}
 
 	/**
-	 * A reference field opened on the fields of what it points at — asked of the server the first time — or closed.
-	 * @param {Field} field
-	 */
-	open(field) {
-		if (field.children !== null) {
-			field.open = !field.open;
-			this.draw();
-			return;
-		}
-		this.expand(field, [...new Set(field.types.flatMap((type) => this.references.get(type)?.Targets ?? []))]);
-	}
-
-	/**
 	 * The server's answer to Expand: the field's own fields, and what their references point at.
 	 * @param {Field} field
 	 * @param {ProtocolNode} request asked again with Expanded and References
@@ -150,20 +142,42 @@ export class SettingsFieldTree {
 	opened(field, request) {
 		this.takeReferences(request.References);
 		field.children = this.fieldsOf(request.Expanded, field);
-		field.open = true;
 		this.pictures.fetchFor(request).catch(() => {}).then(() => this.draw());
 	}
 
 	/**
-	 * A pane of the fields, drawn now and with every change; a double click takes a field in.
+	 * A pane of the fields: a double click takes a field in, and so does one dragged out onto a page's lines (the thin client's
+	 * same-process drag: what moved is what the tree remembers). A reference is opened on the fields of what it points at,
+	 * asked of the server the first time.
 	 * @param {(field: Field) => void} pick
 	 */
 	pane(pick) {
 		const pane = document.createElement('div');
-		pane.className = 'settings-field-list';
-		this.panes.push({ pane, pick });
-		this.drawPane(pane, pick);
+		pane.className = 'table-holder';
+		const table = new RowsTable(pane, this.pictures, [['', 100]], { view: ViewMode.Tree, lines: false,
+			take: (row) => { this.taken = row.key; },
+			activate: (row) => pick(row.key),
+			expand: (row) => {
+				if (row.key.children === null)
+					this.expand(row.key, [...new Set(row.key.types.flatMap((/** @type {string} */ type) => this.references.get(type)?.Targets ?? []))]);
+			},
+			drag: (row) => { this.dragged = row?.key ?? null; } });
+		this.panes.push(table);
+		table.show(this.rows());
 		return pane;
+	}
+
+	/**
+	 * The fields as a pane's table shows them, a reference a folder of those of what it points at.
+	 * @param {Field[]} [fields]
+	 * @returns {import('../table/rowsTable.js').TableRow[]}
+	 */
+	rows(fields = this.fields) {
+		return fields.map((field) => ({ key: field, cells: [field.presentation],
+			// …one named with no drawing behind it, a predefined field's, wears a plain field's
+			picture: this.resources.has(field.path.toLowerCase()) ? Picture.Resource
+				: this.pictures.url(field.picture) !== '' ? field.picture : Picture.Value,
+			rows: this.isReference(field) ? this.rows(field.children ?? []) : undefined }));
 	}
 
 	/** @param {() => void} listener drawn again with the panes */
@@ -173,74 +187,9 @@ export class SettingsFieldTree {
 
 	/** Every pane drawn again, and what listens. */
 	draw() {
-		for (const { pane, pick } of this.panes)
-			this.drawPane(pane, pick);
+		for (const pane of this.panes)
+			pane.show(this.rows());
 		for (const listener of this.listeners)
 			listener();
-	}
-
-	/**
-	 * @param {HTMLElement} pane
-	 * @param {(field: Field) => void} pick
-	 */
-	drawPane(pane, pick) {
-		/** @type {HTMLElement[]} */
-		const lines = [];
-		const walk = (/** @type {Field[]} */ fields) => {
-			for (const field of fields) {
-				lines.push(this.line(field, pick));
-				if (field.open && field.children !== null)
-					walk(field.children);
-			}
-		};
-		walk(this.fields);
-		pane.replaceChildren(...lines);
-	}
-
-	/**
-	 * @param {Field} field
-	 * @param {(field: Field) => void} pick
-	 */
-	line(field, pick) {
-		const line = document.createElement('div');
-		line.className = 'settings-field';
-		line.classList.toggle('taken', field === this.taken);
-		line.style.paddingInlineStart = `${0.25 + field.depth * 1.125}rem`;
-		const toggle = document.createElement('button');
-		toggle.type = 'button';
-		toggle.className = 'settings-field-toggle';
-		const opens = this.isReference(field);
-		toggle.textContent = opens ? (field.open ? '−' : '+') : '';
-		toggle.disabled = !opens;
-		toggle.addEventListener('click', (event) => {
-			event.stopPropagation();
-			this.open(field);
-		});
-		line.append(toggle);
-		const url = this.pictures.url(field.picture);
-		if (url) {
-			const image = document.createElement('img');
-			image.src = url;
-			image.alt = '';
-			line.append(image);
-		}
-		line.append(field.presentation);
-		line.title = field.title;
-		line.addEventListener('click', () => {
-			this.taken = field;
-			for (const { pane } of this.panes)
-				for (const one of pane.children)
-					one.classList.toggle('taken', /** @type {HTMLElement} */ (one).title === field.title);
-		});
-		line.addEventListener('dblclick', () => pick(field));
-		// Dragged out onto a page's lines, it joins them as a double click does (the thin client's same-process drag:
-		// what moved is what the tree remembers, the text carried is a stub).
-		line.draggable = true;
-		line.addEventListener('dragstart', (event) => {
-			this.dragged = field;
-			event.dataTransfer?.setData('text/plain', field.path);
-		});
-		line.addEventListener('dragend', () => { this.dragged = null; });
-		return line;
 	}
 }

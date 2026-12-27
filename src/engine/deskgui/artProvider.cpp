@@ -81,6 +81,11 @@ wxBitmapBundle ibStockArtProvider::CreateBitmapBundle(const wxArtID& id, const w
 		{ wxART_FILTER, g_picFilterCLSID },
 		{ wxART_GROUPING, g_picHierarchyCLSID },
 		{ wxART_ADVANCED, g_picComposerSettingsCLSID },
+		// …the settings windows' other tabs, which a browser's wear too
+		{ wxART_SORT, g_picSortCLSID },
+		{ wxART_PARAMETERS, g_picParametersCLSID },
+		{ wxART_SELECTED_FIELDS, g_picSelectedFieldsCLSID },
+		{ wxART_FORMAT_CONSTRUCTOR, g_picFormatConstructorCLSID },
 		{ wxART_COMMON_FOLDER, g_picRowFolderCLSID },
 		// …the code editor's translation constructor (a language's picture)
 		{ wxART_TRANSLATION_CONSTRUCTOR, g_picTranslationCLSID },

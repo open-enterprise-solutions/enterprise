@@ -15,6 +15,7 @@ it by hand**, and follow that; the questions to go through are in [development.m
 | Colour, align or restyle a cell by its value | The conditional appearance: `ibConditionalAppearanceDescription`, `core/description/compositionDescription.h`. A column keeps only what is one for all its cells |
 | Lay one font over another, or give a size to one that has none | `ibFont::Over`, `core/graphics/font.h` |
 | Tell a view that what it shows has changed | The notifier of the object shown: `ibSpreadsheetNotifier` (`core/spreadsheet/spreadsheetObject.h`), `ibDataViewModelNotifier` (`core/tabular/tabularModelView.h`). Not a counter beside it, and not a refresh by the caller |
+| Show rows in the browser — a list, a hierarchy, a tree, a window's own | `RowsTable` (`webserver/www/src/table/rowsTable.js`) gives them to the page's one table (`table.js`): the cursor, the keys, a cell's field with its buttons are there. Never a table or a tree of your own — `tests/web/test_one_table.py` refuses it |
 | Change the order of children | `ChangeChildPosition` on the server (`backend/metaCollection/metaObject.h`); `orderChildren` in the browser (`webserver/www/src/controls/control.js`) |
 | Read a text written in several languages | `ibBackendLocalization::GetTranslateGetRawLocText(raw)`, `backend/backend_localization.h`: the session's language, no language to pass |
 

@@ -684,6 +684,14 @@ asks for them by these.
 | Save as | 607107136740286132 | Paste | 620234044208301452 |
 | Print | 645234176492903564 | Delete | 600229403872771988 |
 | Quit | 633285250358207106 | Find | 623288159307697294 |
+| Folder | 608023497926863201 | List (ListView) | 647982456668080016 |
+| File | 621525642168053511 | Up a level (GoDirUp) | 624911103543382491 |
+| Move up | 580464331787922412 | Move down | 638193090289842971 |
+| Filter | 633899338782397502 | Sort | 640880749445706509 |
+| Grouping | 623175413002468635 | Parameters | 578107799852808535 |
+| Selected fields | 605978993548429283 | Conditional appearance (FormatConstructor) | 588334168269291107 |
+| Advanced | 642406480252963255 | A value, a field with no picture of its own (Value) | 641393234826830222 |
+| A resource, a field a report sums (Resource) | 619445805232706145 | | |
 | A field's Select (SelectButton) | 617745967297002885 | A field's Open (OpenButton) | 633805067821305535 |
 | A field's Clear (ClearButton) | 630791783177183604 | | |
 

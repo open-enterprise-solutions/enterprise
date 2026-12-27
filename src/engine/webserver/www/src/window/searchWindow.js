@@ -6,7 +6,7 @@
 
 import { _ } from '../localization.js';
 import { Type } from '../settings/fieldTree.js';
-import { SettingsEditor } from '../settings/settingsEditor.js';
+import { SettingsEditor, cellField } from '../settings/settingsEditor.js';
 import { SettingsWindow } from '../settings/settingsWindow.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
@@ -133,23 +133,17 @@ export class SearchWindow extends SettingsWindow {
 	/** The field for the way checked: the value's cell By value — one the server chooses with «…» and «×» — else the text. */
 	drawWhat() {
 		if (this.way() !== How.Value) {
-			const input = document.createElement('input');
-			input.type = 'text';
-			input.value = this.text;
-			input.addEventListener('input', () => { this.text = input.value; });
-			this.what.replaceChildren(input);
-			input.focus();
-			input.select();
+			const field = cellField({ text: this.text, write: () => {} }, this.fields.pictures);
+			field.addEventListener('input', () => { this.text = /** @type {any} */ (field).value; });
+			this.what.replaceChildren(field);
+			field.focus();
 			return;
 		}
-		const type = this.field()?.types[0] ?? Type.String;
-		const typed = [Type.Boolean, Type.Number, Type.Date, Type.String].includes(type);
-		this.what.replaceChildren(this.cells.valueCell(type, this.held, this.heldText, (value, text) => {
+		const type = this.field()?.type ?? { Types: [{ TypeId: Type.String }] };
+		this.what.replaceChildren(cellField(this.cells.valueCell(type, this.held, this.heldText, (value, text) => {
 			this.held = value;
 			this.heldText = text;
-			// A cell the server chooses for says what was chosen — drawn again with it; a typed value's shows it as typed.
-			if (!typed)
-				this.drawWhat();
-		}, this.choose.bind(this)));
+			this.drawWhat();
+		}, this.choose.bind(this)), this.fields.pictures));
 	}
 }

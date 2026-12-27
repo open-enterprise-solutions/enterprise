@@ -89,17 +89,10 @@ defineProperty('ibPropertyEnum', (row, change) => {
 // A colour — the system's picker, and none at all (the thin client's choice offers the default first): `r,g,b` or empty.
 defineProperty('ibPropertyColour', (row, change) => {
 	const held = String(row.Value ?? '');
-	const parts = held.split(',').map(Number);
-	const set = parts.length === 3 && parts.every((part) => Number.isInteger(part) && part >= 0 && part <= 255);
-	const picker = document.createElement('input');
-	picker.type = 'color';
-	picker.value = set ? `#${parts.map((part) => part.toString(16).padStart(2, '0')).join('')}` : '#000000';
+	const set = isColour(held);
 	const said = document.createElement('span');
 	said.textContent = set ? held : _('Default');
-	picker.addEventListener('change', () => {
-		const value = [1, 3, 5].map((at) => parseInt(picker.value.slice(at, at + 2), 16)).join(',');
-		change(value, value);
-	});
+	const picker = colourPicker(held, (value) => change(value, value));
 	const element = cell(picker, said, clearButton(set, () => change('', '')));
 	element.classList.toggle('unset', !set);
 	return element;
@@ -110,28 +103,16 @@ defineProperty('ibPropertyColour', (row, change) => {
 defineProperty('ibPropertyFont', (row, change) => {
 	const held = String(row.Value ?? '');
 	const font = readFont(held);
-	const family = font !== null ? held.split(',')[4] || String(fontFamilyDefault) : String(fontFamilyDefault);
 	const said = document.createElement('span');
 	said.textContent = font !== null ? fontText(held) : _('Default');
 	const choice = /** @type {any} */ (document.createElement('div'));
 	choice.className = 'font-choice';
 	choice.popover = 'auto';
-	const face = textField(font?.face ?? '', () => write());
-	face.placeholder = _('Default');
-	face.ariaLabel = _('Face Name');
-	const size = document.createElement('input');
-	size.type = 'number';
-	size.min = '1';
-	size.step = '1';
-	size.className = 'font-size';
-	size.ariaLabel = _('Size');
-	size.value = font !== null && font.size > 0 ? String(font.size) : '';
-	size.placeholder = String(textFontPoints);
-	size.addEventListener('change', () => write());
-	const bold = toggle('B', _('Bold'), 'bold', font !== null && font.weight >= fontWeightBold, () => write());
-	const italic = toggle('I', _('Italic'), 'italic', font?.italic === true, () => write());
-	const underlined = toggle('U', _('Underlined'), 'underlined', font?.underlined === true, () => write());
-	choice.append(face, size, bold, italic, underlined);
+	const fields = fontChoice(held, (value) => {
+		said.textContent = fontText(value);
+		change(value, value);
+	});
+	choice.append(...fields);
 	// Escape closes the choice, not the window it stands in.
 	choice.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
 		if (event.key !== 'Escape')
@@ -141,15 +122,6 @@ defineProperty('ibPropertyFont', (row, change) => {
 		choice.hidePopover();
 		open.focus();
 	});
-	// A font begun from none takes the style's text size; one whose size is cleared, the same.
-	const write = () => {
-		const points = Number.isFinite(size.valueAsNumber) && size.valueAsNumber > 0 ? Math.round(size.valueAsNumber) : textFontPoints;
-		const weight = bold.ariaPressed === 'true' ? fontWeightBold : font !== null && font.weight < fontWeightBold ? font.weight : fontWeightNormal;
-		const value = [face.value.replace(/,/g, ''), italic.ariaPressed === 'true' ? fontStyleItalic : fontStyleNormal, weight, points,
-			family, underlined.ariaPressed === 'true' ? 1 : 0].join(',');
-		said.textContent = fontText(value);
-		change(value, value);
-	};
 	const open = document.createElement('button');
 	open.type = 'button';
 	open.textContent = '…';
@@ -160,7 +132,7 @@ defineProperty('ibPropertyFont', (row, change) => {
 		const under = element.getBoundingClientRect();
 		choice.style.left = `${Math.max(0, under.right - choice.offsetWidth)}px`;
 		choice.style.top = `${under.bottom}px`;
-		face.focus();
+		fields[0].focus();
 	});
 	const element = cell(said, open, clearButton(font !== null, () => change('', '')), choice);
 	element.classList.toggle('unset', font === null);
@@ -186,6 +158,60 @@ for (const [className, first, second] of [['ibPropertySize', 'Width', 'Height'],
 		});
 		return cell(...inputs);
 	});
+}
+
+/** Whether a text names a colour, `r,g,b`. @param {string} text */
+function isColour(text) {
+	const parts = text.split(',').map(Number);
+	return parts.length === 3 && parts.every((part) => Number.isInteger(part) && part >= 0 && part <= 255);
+}
+
+/**
+ * The system's picker of a colour, begun from the one held.
+ * @param {string} held `r,g,b`; any other text, none
+ * @param {(value: string) => void} changed
+ */
+export function colourPicker(held, changed) {
+	const picker = document.createElement('input');
+	picker.type = 'color';
+	picker.value = isColour(held) ? `#${held.split(',').map((part) => Number(part).toString(16).padStart(2, '0')).join('')}` : '#000000';
+	picker.addEventListener('change', () => changed([1, 3, 5].map((at) => parseInt(picker.value.slice(at, at + 2), 16)).join(',')));
+	return picker;
+}
+
+/**
+ * What a font is chosen in, each change told at once: the face, the size, bold, italic, underlined. What it does not show of
+ * the font (the family) goes back as it came; one begun from none takes the style's text size, and so does one whose size
+ * is cleared.
+ * @param {string} held `face,style,weight,pointSize,family,underlined`; empty, none
+ * @param {(value: string) => void} changed
+ * @returns {HTMLElement[]}
+ */
+export function fontChoice(held, changed) {
+	const font = readFont(held);
+	const family = font !== null ? held.split(',')[4] || String(fontFamilyDefault) : String(fontFamilyDefault);
+	const face = textField(font?.face ?? '', () => write());
+	face.placeholder = _('Default');
+	face.ariaLabel = _('Face Name');
+	const size = document.createElement('input');
+	size.type = 'number';
+	size.min = '1';
+	size.step = '1';
+	size.className = 'font-size';
+	size.ariaLabel = _('Size');
+	size.value = font !== null && font.size > 0 ? String(font.size) : '';
+	size.placeholder = String(textFontPoints);
+	size.addEventListener('change', () => write());
+	const bold = toggle('B', _('Bold'), 'bold', font !== null && font.weight >= fontWeightBold, () => write());
+	const italic = toggle('I', _('Italic'), 'italic', font?.italic === true, () => write());
+	const underlined = toggle('U', _('Underlined'), 'underlined', font?.underlined === true, () => write());
+	const write = () => {
+		const points = Number.isFinite(size.valueAsNumber) && size.valueAsNumber > 0 ? Math.round(size.valueAsNumber) : textFontPoints;
+		const weight = bold.ariaPressed === 'true' ? fontWeightBold : font !== null && font.weight < fontWeightBold ? font.weight : fontWeightNormal;
+		changed([face.value.replace(/,/g, ''), italic.ariaPressed === 'true' ? fontStyleItalic : fontStyleNormal, weight, points,
+			family, underlined.ariaPressed === 'true' ? 1 : 0].join(','));
+	};
+	return [face, size, bold, italic, underlined];
 }
 
 /**

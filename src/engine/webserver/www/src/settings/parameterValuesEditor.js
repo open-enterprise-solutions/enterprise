@@ -1,21 +1,22 @@
 // A LIST OF THE PLATFORM'S PARAMETERS — a line each, ticked or not, what it is called, its value (the thin client's
 // ibParameterValuesDescription, which the appearance window and the other settings page both edit): none added, none
-// left out — which ones is the kind's. A value is set in the property cell of its kind, the form editor's (D1); chosen,
+// left out — which ones is the kind's. A value is set in the table's cell, as its kind is (parameterCell); chosen,
 // it is ticked (the kind may say otherwise of a value that means «as nobody said»); emptied, the parameter is
 // forgotten; the tick keeps the value as it is, and an unticked one reads grey — kept, not applied. The node edited:
 // {NodeChildren — <the kind's node>: Parameter, Use, Value (the value packed)}.
 
 import { _ } from '../localization.js';
-import { cellOf } from '../properties/index.js';
-import { SettingsEditor, checkbox } from './settingsEditor.js';
+import { SettingsEditor } from './settingsEditor.js';
 
-/** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
-/** A value as it is packed, and whether it is in force. @typedef {{value: object, use: boolean}} Packed */
+/** @typedef {import('../table/rowsTable.js').TableCell} TableCell */
 
 export class ParameterValuesEditor extends SettingsEditor {
-	/** @param {string} nodeType the node a parameter's line is written as */
-	constructor(nodeType) {
-		super(null, [['', '2.25rem'], [_('Parameter'), '42%'], [_('Value'), '']]);
+	/**
+	 * @param {import('./fieldTree.js').SettingsFieldTree} fields
+	 * @param {string} nodeType the node a parameter's line is written as
+	 */
+	constructor(fields, nodeType) {
+		super(fields, [['', 40, true], [_('Parameter'), 190], [_('Value'), 230]]);
 		this.nodeType = nodeType;
 		/** @type {any} the values edited — a storey's own node, or a copy */
 		this.values = { NodeChildren: [] };
@@ -32,8 +33,8 @@ export class ParameterValuesEditor extends SettingsEditor {
 		this.draw();
 	}
 
-	draw() {
-		this.drawRows(this.parameters().map(([parameter, caption]) => this.row(parameter, caption)));
+	rows() {
+		return this.parameters().map(([parameter, caption]) => ({ key: parameter, cells: this.cells(parameter, caption) }));
 	}
 
 	/**
@@ -45,51 +46,30 @@ export class ParameterValuesEditor extends SettingsEditor {
 	}
 
 	/**
-	 * The row a property cell reads a parameter's value from — its class, the value as that cell holds it.
+	 * A parameter's value in its cell.
 	 * @param {number} parameter
-	 * @param {any} value the value packed — none when nothing is kept
-	 * @returns {ProtocolNode}
+	 * @param {string} caption what a window the cell opens is called
+	 * @param {any} kept its value — undefined, none kept
+	 * @param {(value: object | null, use?: boolean) => void} write a value set, packed — in force unless said; null — emptied
+	 * @returns {TableCell}
 	 */
-	cellRow(parameter, value) {
-		return { Presentation: String(value?.v ?? '') };
+	parameterCell(parameter, caption, kept, write) {
+		return { text: String(kept ?? '') };
 	}
 
 	/**
-	 * A value set in its cell, packed; null — the parameter emptied.
-	 * @param {number} parameter
-	 * @param {any} changed as the cell holds it
-	 * @returns {Packed | null}
-	 */
-	packed(parameter, changed) {
-		return null;
-	}
-
-	/**
-	 * A parameter's line: its tick, what it is called, its value in the cell of its kind.
+	 * A parameter's line: its tick, what it is called, its value; grey while it is not ticked.
 	 * @param {number} parameter
 	 * @param {string} caption
+	 * @returns {TableCell[]}
 	 */
-	row(parameter, caption) {
+	cells(parameter, caption) {
 		const said = this.find(parameter);
-		const ticked = said?.Use === true;
-		const row = document.createElement('tr');
-		row.classList.toggle('unticked', !ticked);
-		const use = document.createElement('td');
-		use.className = 'use';
+		const use = said?.Use === true;
 		// The tick keeps the value as it is — a colour stays a colour; only the word «in force» changes.
-		use.append(checkbox(ticked, (checked) => this.say(parameter, checked, said?.Value ?? {})));
-		const name = document.createElement('td');
-		name.textContent = caption;
-		const value = document.createElement('td');
-		// Titled as the line is — what a window the cell opens is called.
-		const cell = cellOf({ Title: caption, ...this.cellRow(parameter, said?.Value) }, (changed) => {
-			const packed = this.packed(parameter, changed);
-			this.say(parameter, packed?.use ?? false, packed?.value ?? {});
-		});
-		cell.classList.add('property-cell');
-		value.append(cell);
-		row.append(use, name, value);
-		return row;
+		return [this.flagCell(use, (checked) => this.say(parameter, checked, said?.Value ?? {})), { text: caption, grey: !use },
+			{ ...this.parameterCell(parameter, caption, said?.Value?.v,
+				(value, inForce = value !== null) => this.say(parameter, inForce, value ?? {})), grey: !use }];
 	}
 
 	/**

@@ -145,6 +145,12 @@ static const ibString s_information_svg = "<svg xmlns='http://www.w3.org/2000/sv
 static const ibString s_question_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='#1c6fd1'/><path d='M5.7 5.9 Q5.7 3.4 8 3.4 Q10.3 3.4 10.3 5.5 Q10.3 6.9 8.9 7.6 Q8 8.1 8 9.3' fill='none' stroke='#ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/><circle cx='8' cy='12' r='1.2' fill='#ffffff'/></svg>";
 static const ibString s_tip_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M8 0.8 Q12.9 0.8 12.9 5.6 Q12.9 7.6 11.2 9.3 Q10.3 10.2 10.3 11.3 H5.7 Q5.7 10.2 4.8 9.3 Q3.1 7.6 3.1 5.6 Q3.1 0.8 8 0.8 Z' fill='#fcc419'/><path d='M5.6 5.4 Q5.9 3.4 7.8 3' fill='none' stroke='#ffffff' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/><rect x='5.7' y='12' width='4.6' height='1.4' rx='0.5' fill='#5a7b95'/><rect x='6.4' y='14' width='3.2' height='1.4' rx='0.6' fill='#5a7b95'/></svg>";
 
+// ---- the settings windows' tabs
+static const ibString s_sort_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><rect x='2' y='3' width='3' height='2' fill='#2f9e44'/><rect x='2' y='7' width='5' height='2' fill='#2f9e44'/><rect x='2' y='11' width='7' height='2' fill='#2f9e44'/><path d='M13 2 V12' stroke='#1c6fd1' stroke-width='2' stroke-linecap='butt' stroke-linejoin='miter' fill='none'/><path d='M10.6 10.4 L13 12.8 L15.4 10.4' stroke='#1c6fd1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>";
+static const ibString s_parameters_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M1.5 4.5 H14.5 M1.5 11.5 H14.5' fill='none' stroke='#5a7b95' stroke-width='1.3' stroke-linecap='butt' stroke-linejoin='round'/><rect x='8.5' y='2.3' width='3.2' height='4.4' rx='1' fill='#1c6fd1'/><rect x='4' y='9.3' width='3.2' height='4.4' rx='1' fill='#2f9e44'/></svg>";
+static const ibString s_selectedFields_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M1.6 3.6 L2.9 4.9 L5 2.3 M1.6 8.6 L2.9 9.9 L5 7.3' fill='none' stroke='#2f9e44' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M7 3.6 H14.5 M7 8.6 H14.5 M7 13.6 H14.5' fill='none' stroke='#5a7b95' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/><rect x='1.6' y='11.9' width='3.4' height='3.4' rx='0.6' fill='none' stroke='#5a7b95' stroke-width='1'/></svg>";
+static const ibString s_formatConstructor_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><circle cx='4.5' cy='4.5' r='2' fill='none' stroke='#1c6fd1' stroke-width='1.5'/><circle cx='11.5' cy='11.5' r='2' fill='none' stroke='#1c6fd1' stroke-width='1.5'/><path d='M12.8 3 L3.2 13' stroke='#1c6fd1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>";
+
 // ---- the field's buttons: the stock pictures' slate, no ground of their own - the field's shows through. One weight,
 // the text's: a stroke of 1.5, the dots as wide - drawn at 1.8 and 2.4 the cross and the glass stood out heavier than
 // the dots and the text beside them (2026-11-30, Max: "the new pictures look very sloppy")
@@ -266,6 +272,10 @@ void RegisterAllPicture()
 	::RegisterPicture(ibT("Information"), g_picInformationCLSID, s_information_svg);
 	::RegisterPicture(ibT("Question"), g_picQuestionCLSID, s_question_svg);
 	::RegisterPicture(ibT("Tip"), g_picTipCLSID, s_tip_svg);
+	::RegisterPicture(ibT("Sort"), g_picSortCLSID, s_sort_svg);
+	::RegisterPicture(ibT("Parameters"), g_picParametersCLSID, s_parameters_svg);
+	::RegisterPicture(ibT("SelectedFields"), g_picSelectedFieldsCLSID, s_selectedFields_svg);
+	::RegisterPicture(ibT("FormatConstructor"), g_picFormatConstructorCLSID, s_formatConstructor_svg);
 
 	::RegisterPicture(ibT("DropDownButton"), g_picDropDownButtonCLSID, s_dropDownButton_svg);
 	::RegisterPicture(ibT("SelectButton"), g_picSelectButtonCLSID, s_selectButton_svg);

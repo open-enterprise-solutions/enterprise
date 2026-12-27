@@ -64,6 +64,10 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
                       '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png'}
     # What is served late, as a slow line would: the end of a path → seconds.
     late = {}
+    # One connection carries all a page asks for: a new one for each file, a hundred and more a page, ran Windows out of ports
+    # before a whole run was over (ERR_ADDRESS_IN_USE, 2026-12-27).
+    protocol_version = 'HTTP/1.1'
+    disable_nagle_algorithm = True   # …and its answers are not held back for a fuller packet
 
     def do_GET(self):
         for ending, seconds in self.late.items():
@@ -152,11 +156,18 @@ class PageTest(unittest.TestCase):
     def reads(self):
         return self.page.evaluate('window.fake.reads()')
 
-    def rows_text(self):
-        """Each row of the grid as its cells read."""
+    def rows_text(self, within='oes-clientform:not([hidden]) .tabulator-tableholder'):
+        """Each row of a table - the form's, unless said - as its cells read, a folder's chevron first: ▾ open, ▸ not."""
         self.page.wait_for_timeout(50)
-        return self.page.evaluate("""[...document.querySelectorAll('oes-clientform:not([hidden]) .tabulator-tableholder .tabulator-row')]
-            .map((row) => [...row.querySelectorAll('.tabulator-cell')].map((cell) => cell.textContent.trim()).filter(Boolean).join('|'))""")
+        return self.page.evaluate("""(rows) => [...document.querySelectorAll(rows)].map((row) => {
+            const chevron = row.querySelector('.expander.chevron');
+            const mark = chevron === null ? '' : chevron.getAttribute('aria-expanded') === 'true' ? '▾' : '▸';
+            return mark + [...row.querySelectorAll('.tabulator-cell')].map((cell) => cell.textContent.trim()).filter(Boolean).join('|');
+        })""", f'{within} .tabulator-row')
+
+    def crumbs(self):
+        """The folders the Hierarchical view stands in, frozen over the rows."""
+        return self.rows_text('oes-clientform:not([hidden]) .tabulator-frozen-rows-holder')
 
     def menu_entry(self, menu, title):
         """An item of one menu, by its whole title: File and Window both have a Close, File a Save and a Save As."""

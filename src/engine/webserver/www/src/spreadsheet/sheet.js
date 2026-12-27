@@ -135,6 +135,11 @@ export function sheetGrid(table) {
  * frame. A row not drawn is as high as it was drawn last, else as its own height or the sheet's; the rows above and below
  * those drawn stand in a row each as high as they are (form.css, `spacer`), so the frame scrolls over the whole sheet.
  * What reads the sheet — the cells taken, summed, copied, found (selection.js) — reads it here, the rows not drawn too.
+ *
+ * ⭐ WHERE IT IS SCROLLED TO AND ITS ROWS ARE ONE PICTURE, as the desktop's grid paints them (ibGrid::ScrollWindow): the
+ * screen scrolls before the page hears of it, and past the rows drawn it showed blank paper till they were (Max,
+ * 2026-12-27). So the rows drawn are held in the frame (holdRows): scrolled past, the last of them stay on the screen
+ * until the rows there come.
  */
 export class SheetGrid {
 	/**
@@ -265,9 +270,13 @@ export class SheetGrid {
 		// Where the sheet ends among the columns it is filled out with (fillSheet): no text runs on past it (placeText).
 		table.dataset.cols = String(colCount);
 		const head = document.createElement('thead');
-		/** the rows past the head — those not frozen */
+		/** the rows drawn past the head — those not frozen */
 		this.body = document.createElement('tbody');
-		table.append(this.colgroup, head, this.body);
+		// The rows above and below those drawn, a row each as high as they are, each in a group of its own: the rows drawn
+		// are held in the frame without them (holdRows).
+		this.above = spacerOf();
+		this.below = spacerOf();
+		table.append(this.colgroup, head, groupOf(this.above), this.body, groupOf(this.below));
 		// A double click on a cell is the report's — a drill-down, a document opened.
 		table.addEventListener('dblclick', (event) => {
 			const cell = /** @type {HTMLElement} */ (event.target).closest('td[data-row]');
@@ -372,10 +381,6 @@ export class SheetGrid {
 			line.hidden = this.hidden[row] === 1;
 			head.append(line);
 		}
-		// The rows above and below those drawn, a row each as high as they are.
-		this.above = spacerOf();
-		this.below = spacerOf();
-		this.body.append(this.above, this.below);
 		/** the body's rows drawn, from the first to the last — none yet */
 		this.first = this.frozen;
 		this.last = this.frozen - 1;
@@ -397,6 +402,7 @@ export class SheetGrid {
 			if (shown)
 				this.measureRows(this.lines.keys());
 			this.placeDrawings();
+			this.holdRows();
 		}).observe(table);
 	}
 
@@ -451,9 +457,7 @@ export class SheetGrid {
 		const cell = this.cellAt(row, col);
 		if (frame !== undefined && cell !== undefined && cell.row >= this.frozen && this.isRowShown(cell.row)
 			&& this.drawnAt(row, col) === undefined) {
-			const body = this.body.getBoundingClientRect().top - frame.getBoundingClientRect().top - frame.clientTop
-				+ frame.scrollTop;
-			const top = body + this.topOf(cell.row) - this.topOf(this.frozen);
+			const top = frame.scrollTop - this.viewOf().top + this.topOf(cell.row) - this.topOf(this.frozen);
 			const bottom = top + this.heightOf(cell.row);
 			const covered = head?.offsetHeight ?? 0;
 			if (top - covered < frame.scrollTop)
@@ -489,6 +493,7 @@ export class SheetGrid {
 			return;
 		}
 		this.grow(ahead);
+		this.holdRows();
 		for (let pass = 0; pass < 3; pass++) {
 			const view = this.viewOf();
 			// ⭐ DRAWN AGAIN AS WHAT IS SEEN MOVES, `ahead` of it kept drawn both ways: the screen scrolls before the page
@@ -506,6 +511,7 @@ export class SheetGrid {
 			const anchor = this.lines.get(this.rowAt(view.top));
 			const before = anchor?.getBoundingClientRect().top ?? 0;
 			this.draw(first, last);
+			this.holdRows();
 			if (anchor?.isConnected)
 				this.frame.scrollTop += anchor.getBoundingClientRect().top - before;
 		}
@@ -572,15 +578,18 @@ export class SheetGrid {
 		}
 		/** @type {number[]} */
 		const come = [];
-		/** @type {HTMLTableRowElement} */
-		let at = this.above;
+		/** @type {HTMLTableRowElement | undefined} */
+		let at;
 		for (let row = first; row <= last; row++) {
 			if (this.hidden[row] === 1)
 				continue;
 			let line = this.lines.get(row);
 			if (line === undefined) {
 				line = this.drawRow(row);
-				at.after(line);
+				if (at === undefined)
+					this.body.prepend(line);
+				else
+					at.after(line);
 				come.push(row);
 			}
 			at = line;
@@ -734,6 +743,7 @@ export class SheetGrid {
 		}
 		const view = this.viewOf();
 		this.draw(...this.windowOf(view.top, view.bottom));
+		this.holdRows();
 	}
 
 	/** The rows the folds closed now keep away. */
@@ -930,6 +940,19 @@ export class SheetGrid {
 		}
 	}
 
+	/**
+	 * The rows drawn held in the frame: they scroll with the sheet as far as they cover what is seen, and past their last
+	 * one it stays at the frame's bottom, past their first one it stays under the head (form.css, `tbody`). Said again
+	 * whenever they, or the frame, change their height.
+	 */
+	holdRows() {
+		if (this.frame === undefined || this.table.getClientRects().length === 0)
+			return;
+		const over = this.frame.clientHeight - this.body.offsetHeight;
+		this.body.style.top = `${over}px`;
+		this.body.style.bottom = `${over - (this.table.tHead?.offsetHeight ?? 0)}px`;
+	}
+
 	/** A row's height: as it was drawn last, else its own, else the sheet's — none while a fold keeps it away. @param {number} row */
 	heightOf(row) {
 		return this.hidden[row] === 1 ? 0 : this.measured.get(row) ?? this.rowSizes.get(row) ?? defaultHeight;
@@ -988,7 +1011,9 @@ export class SheetGrid {
 	/** What the frame shows of the body, down from the body's top, and how high it is. */
 	viewOf() {
 		const frame = /** @type {HTMLElement} */ (this.frame);
-		const top = frame.getBoundingClientRect().top + frame.clientTop - this.body.getBoundingClientRect().top;
+		// …the body's top is under the table's head: the rows drawn may be held elsewhere (holdRows)
+		const top = frame.getBoundingClientRect().top + frame.clientTop - this.table.getBoundingClientRect().top
+			- (this.table.tHead?.offsetHeight ?? 0);
 		return { top, bottom: top + frame.clientHeight, height: frame.clientHeight };
 	}
 }
@@ -1016,6 +1041,13 @@ function spacerOf() {
 	line.className = 'spacer';
 	line.append(document.createElement('td'));
 	return line;
+}
+
+/** A group of the table's rows. @param {...HTMLTableRowElement} lines */
+function groupOf(...lines) {
+	const group = document.createElement('tbody');
+	group.append(...lines);
+	return group;
 }
 
 /**

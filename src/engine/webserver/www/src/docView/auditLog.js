@@ -11,6 +11,7 @@
 import { EventKind } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
 import { _ } from '../localization.js';
+import { RowsTable } from '../table/rowsTable.js';
 import { TabDocument, defineDocument } from './tabDocument.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -69,20 +70,10 @@ export class AuditLogDocument extends TabDocument {
 			context: { picture: (/** @type {string} */ id) => this.window.pictures.url(id) },
 		};
 		this.bar = new CommandBar(owner);
-		this.table = document.createElement('table');
-		this.holder = document.createElement('div');
-		/** @type {ProtocolNode[]} the rows read, in their order */
-		this.rows = [];
-		/** the row taken — none: -1 */
-		this.taken = -1;
+		/** @type {RowsTable} its rows, each with its entry of the journal */
+		this.list = /** @type {any} */ (null);
 		/** the filter the rows were read by */
 		this.filter = {};
-		/** a page is being read */
-		this.reading = false;
-		/** the last page read was short: there is no more */
-		this.ended = false;
-		/** each reading from the top — a page of an older one is let go */
-		this.generation = 0;
 		/** @type {ReturnType<typeof setInterval> | 0} */
 		this.timer = 0;
 	}
@@ -121,23 +112,10 @@ export class AuditLogDocument extends TabDocument {
 		});
 		toolbar.append(this.bar.element, live);
 
-		this.table.className = 'audit-log-table';
-		const head = this.table.createTHead().insertRow();
-		for (const [caption, width] of columns()) {
-			const cell = document.createElement('th');
-			cell.textContent = caption;
-			cell.style.width = `${width}px`;
-			head.append(cell);
-		}
-		this.table.createTBody();
-		this.holder.className = 'audit-log-rows';
-		this.holder.tabIndex = 0;
-		this.holder.append(this.table);
-		this.holder.addEventListener('scroll', () => this.readOn());
-		this.holder.addEventListener('keydown', (event) => this.key(event));
-
-		this.element.append(strip, toolbar, this.holder);
+		this.element.append(strip, toolbar);
 		this.window.views.append(this.element);
+		this.list = new RowsTable(this.element, this.window.pictures, columns(),
+			{ read: (offset) => this.loadPage(offset), activate: (row) => this.openObject(row.entry) });
 		const bar = tools();
 		this.window.pictures.fetchFor({ NodeChildren: bar.map((tool) => ({ Picture: tool.Picture })) })
 			.catch(() => {})
@@ -155,7 +133,7 @@ export class AuditLogDocument extends TabDocument {
 		else if (tool === Tool.Clear)
 			this.clear();
 		else if (tool === Tool.Open)
-			this.openObject();
+			this.openObject(this.list.currentRow()?.entry);
 	}
 
 	/** The filter as it was first — the last seven days, «Audit only», nothing else — and the rows read by it. */
@@ -191,102 +169,32 @@ export class AuditLogDocument extends TabDocument {
 
 	/** Read again from the top, by the filter as the strip says it now. */
 	reload() {
-		this.generation++;
 		this.filter = this.readFilter();
-		this.rows = [];
-		this.taken = -1;
-		this.reading = false;
-		this.ended = false;
-		this.table.tBodies[0].replaceChildren();
-		this.loadPage();
+		this.list.reset();
 	}
 
-	/** The next page, after the rows read. */
-	async loadPage() {
-		if (this.reading || this.ended)
-			return;
-		const generation = this.generation;
-		this.reading = true;
+	/**
+	 * The next page, after so many rows.
+	 * @param {number} offset
+	 */
+	async loadPage(offset) {
 		try {
 			const answer = await this.window.session.call('fetch',
-				{ Tab: this.tab, Request: { ...this.filter, Offset: this.rows.length, Count: pageSize } });
-			if (generation !== this.generation)
-				return;
-			/** @type {ProtocolNode[]} */
-			const page = answer?.NodeChildren ?? [];
-			this.ended = page.length < pageSize;
-			const from = this.rows.length;
-			this.rows.push(...page);
-			this.table.tBodies[0].append(...page.map((entry, at) => this.rowOf(entry, from + at)));
-			this.reading = false;
-			this.readOn();
+				{ Tab: this.tab, Request: { ...this.filter, Offset: offset, Count: pageSize } });
+			return (answer?.NodeChildren ?? []).map(rowOf);
 		}
 		catch (error) {
-			if (generation === this.generation)
-				this.reading = false;
 			this.window.refused(/** @type {Error} */ (error));
+			return [];
 		}
 	}
 
-	/** The next page read while the rows come near the end of the window — or do not fill it. */
-	readOn() {
-		const holder = this.holder;
-		const below = holder.scrollHeight - holder.scrollTop - holder.clientHeight;
-		if (holder.isConnected && below < holder.clientHeight / 2)
-			this.loadPage();
-	}
-
 	/**
-	 * @param {ProtocolNode} entry
-	 * @param {number} index its place among the rows read
+	 * The object an entry is about, opened by the server — an entry about none opens nothing.
+	 * @param {ProtocolNode | undefined} entry
 	 */
-	rowOf(entry, index) {
-		const row = document.createElement('tr');
-		const ref = String(entry.Ref ?? '');
-		const texts = [timeText(new Date(Number(entry.Time ?? 0))), levelTags[Number(entry.Level)] ?? '?', entry.User,
-			entry.Source, entry.Event, entry.Message, ref === '' ? '' : `${ref.slice(0, 8)}...`];
-		for (const text of texts)
-			row.insertCell().textContent = String(text ?? '');
-		row.addEventListener('click', () => this.take(index));
-		row.addEventListener('dblclick', () => {
-			this.take(index);
-			this.openObject();
-		});
-		return row;
-	}
-
-	/**
-	 * The row taken, shown in its place.
-	 * @param {number} index
-	 */
-	take(index) {
-		const rows = this.table.tBodies[0].rows;
-		rows[this.taken]?.classList.remove('current');
-		this.taken = index;
-		rows[index]?.classList.add('current');
-		rows[index]?.scrollIntoView({ block: 'nearest' });
-	}
-
-	/**
-	 * The keys of the rows: up and down, Enter opens the row's object.
-	 * @param {KeyboardEvent} event
-	 */
-	key(event) {
-		const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 20, PageUp: -20 }[event.key];
-		if (step !== undefined && this.rows.length > 0) {
-			event.preventDefault();
-			this.take(Math.max(0, Math.min(this.rows.length - 1, this.taken + step)));
-		}
-		else if (event.key === 'Enter') {
-			event.preventDefault();
-			this.openObject();
-		}
-	}
-
-	/** The object of the row taken, opened by the server — a row about none opens nothing. */
-	openObject() {
-		const entry = this.rows[this.taken];
-		if (entry === undefined || !entry.Ref)
+	openObject(entry) {
+		if (!entry?.Ref)
 			return;
 		this.window.session.send({ Event: EventKind.Open, Args: { Ref: entry.Ref, RefMeta: entry.RefMeta ?? 0 },
 			Tab: this.tab }).catch((error) => this.window.refused(error));
@@ -294,11 +202,20 @@ export class AuditLogDocument extends TabDocument {
 
 	close() {
 		clearInterval(this.timer);
-		this.generation++;
 		super.close();
 	}
 }
 defineDocument(auditLog, AuditLogDocument);
+
+/**
+ * An entry of the journal as a row of the table.
+ * @param {ProtocolNode} entry
+ */
+function rowOf(entry) {
+	const ref = String(entry.Ref ?? '');
+	return { entry, cells: [timeText(new Date(Number(entry.Time ?? 0))), levelTags[Number(entry.Level)] ?? '?', entry.User,
+		entry.Source, entry.Event, entry.Message, ref === '' ? '' : `${ref.slice(0, 8)}...`].map((text) => String(text ?? '')) };
+}
 
 /** A day picked (the thin client's date picker, its century shown). */
 function dateInput() {

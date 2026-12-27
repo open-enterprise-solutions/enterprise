@@ -16,6 +16,13 @@ export const Picture = Object.freeze({
 	Undo: '647948470173557467', Redo: '621101660022122845', Cut: '618972745364732263',
 	ClipboardCopy: '644734463845928663', Paste: '620234044208301452', Delete: '600229403872771988',
 	Find: '623288159307697294',
+	// …what the settings windows' tools and tabs wear, as the thin client's
+	Folder: '608023497926863201', ListView: '647982456668080016', File: '621525642168053511', GoDirUp: '624911103543382491',
+	MoveUp: '580464331787922412', MoveDown: '638193090289842971',
+	Filter: '633899338782397502', Sort: '640880749445706509', Grouping: '623175413002468635', Parameters: '578107799852808535',
+	SelectedFields: '605978993548429283', FormatConstructor: '588334168269291107', Advanced: '642406480252963255',
+	// …a field of theirs with no picture of its own, and one a report sums
+	Value: '641393234826830222', Resource: '619445805232706145',
 	// …and a field's buttons, as every client draws them (textEditor.js)
 	SelectButton: '617745967297002885', OpenButton: '633805067821305535', ClearButton: '630791783177183604',
 });

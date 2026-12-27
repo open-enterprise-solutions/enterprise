@@ -1003,6 +1003,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   across the whole line, a flag as a tick, the header and the footer in as many lines as the table says. A column is dragged by
   its header.
 - **A cell's editor is a field's**, in look and in buttons, and a column that takes no typing still opens for its buttons.
+- **Active users are there**: the users and the locks, each on its tab, read again every second, as in the desktop client.
+- **One table everywhere.** A list's and a report's settings, the active users and the event log are drawn and edited by
+  the form's table - a list, a hierarchy or a tree: the same rows, keys and widths, and a cell's field with its buttons
+  (choose, clear, open).
+- **Windows wear the desktop's frame**, their caption set off from what is under it, and tabs look the same in a form
+  and in a window, each with its picture.
+- **A spreadsheet scrolled fast no longer flashes white.** The rows on the screen stay until those scrolled to are
+  drawn.
 - **What is being typed on a notebook page outlives the server's answer (browser client).** Every answer took the
   notebook's tabs and pages out and put them back, so the focus inside a page was lost: a cell opened in a table on it
   closed its editor the moment the server answered, before a letter was typed. A page that stands in its place is left

@@ -1,7 +1,7 @@
 // A REPORT'S SETTINGS — what its reader sets (the server's question ComposerSettings, the thin client's
-// ibDialogComposerSettings on the reader's road): the STRUCTURE on the left — the report, its outputs (a table's two
+// ibDialogComposerSettings on the reader's road): the STRUCTURE as a tree — the report, its outputs (a table's two
 // axes, Rows and Columns), the groupings on them, each inside the one before — and the settings of
-// the node taken on the right: the parameters the author left for the reader (the report's own), what the grouping
+// the line taken under it: the parameters the author left for the reader (the report's own), what the grouping
 // groups by (a level's), the fields shown, the filter, the sort, the conditional appearance, the other settings. A
 // setting of the report reaches every output; a level's is its own. The setting goes back whole — the structure is
 // part of it — with the reader's parameter values as its own lines (Name, Value).
@@ -14,28 +14,35 @@
 
 import { _, language } from '../localization.js';
 import { readingOf } from '../properties/translate.js';
+import { Picture } from '../protocol/pictures.js';
 import { ConditionalAppearanceEditor } from '../settings/conditionalAppearanceEditor.js';
 import { Type } from '../settings/fieldTree.js';
 import { FilterEditor } from '../settings/filterEditor.js';
 import { GroupEditor, SelectedFieldsEditor, SortEditor } from '../settings/lineEditor.js';
 import { OutputParametersEditor } from '../settings/outputParametersEditor.js';
-import { SettingsEditor, checkbox, lineTools, moveIn, smallButton } from '../settings/settingsEditor.js';
+import { SettingsEditor, lineTools, moveIn, toolBar } from '../settings/settingsEditor.js';
 import { SettingsWindow, editWindow, tabGroup, withoutEmpty } from '../settings/settingsWindow.js';
+import { RowsTable } from '../table/rowsTable.js';
+import { ViewMode } from '../table/table.js';
+import { split } from './sash.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('../settings/settingsEditor.js').Choose} Choose */
 /** @typedef {import('../settings/fieldTree.js').SettingsFieldTree} SettingsFieldTree */
 /**
- * A line of the structure: what it is, the node it edits, the run it stands in (moved and deleted there), the output
- * it belongs to, how deep it stands.
- * @typedef {{kind: 'report' | 'output' | 'axis' | 'level', node: any, lines: any[] | null, output: any, depth: number,
- *   axis?: string}} StructureLine
+ * A line of the structure: what it is, what it is known by, the node it edits, the run it stands in (moved and deleted
+ * there), the output it belongs to, the lines under it.
+ * @typedef {{kind: 'report' | 'output' | 'axis' | 'level', key: any, node: any, lines: any[] | null, output: any,
+ *   axis?: string, under: StructureLine[]}} StructureLine
  */
 
 // What an output is (ibCompositionOutputKind), and what a level is (ibCompositionLevelKind).
 const OutputKind = Object.freeze({ Grouping: 0, Table: 1 });
 const LevelKind = Object.freeze({ Grouping: 0, Details: 1 });
+
+// The least the sash leaves the structure and the settings under it, the thin client's.
+const paneAtLeast = 90;
 
 export class ComposerSettings extends SettingsWindow {
 	/**
@@ -46,6 +53,8 @@ export class ComposerSettings extends SettingsWindow {
 		super(questions, request);
 		const composition = request.Composition ?? {};
 		titleFields(this.fields, composition);
+		this.fields.resources = new Set((composition.NodeChildren ?? []).filter((/** @type {any} */ one) => one.NodeType === 'CompositionResource')
+			.map((/** @type {any} */ one) => String(one.Path ?? '').toLowerCase()));
 		const choose = this.choose.bind(this);
 		/** @type {ProtocolNode[]} the parameters the author left for the reader */
 		this.declared = (composition.NodeChildren ?? [])
@@ -58,13 +67,17 @@ export class ComposerSettings extends SettingsWindow {
 		this.filter = new FilterEditor(this.fields, choose);
 		this.sort = new SortEditor(this.fields);
 		this.appearance = new ConditionalAppearanceEditor(this.fields, choose);
-		this.outputParameters = new OutputParametersEditor();
-		/** @type {StructureLine} the line taken — its settings on the right */
-		this.taken = { kind: 'report', node: this.settings, lines: null, output: null, depth: 0 };
-		/** the page on show — kept as another line is taken, where that line has it */
-		this.page = 'selected';
-		this.list = document.createElement('div');
-		this.list.className = 'settings-structure-list';
+		this.outputParameters = new OutputParametersEditor(this.fields);
+		/** @type {StructureLine} the line taken — its settings are under the structure */
+		this.taken = this.structure();
+		/** @type {string | undefined} the page on show — kept as another line is taken, where that line has it */
+		this.page = undefined;
+		/** @type {string[]} the pages the line taken has */
+		this.pageNames = [];
+		this.holder = document.createElement('div');
+		this.holder.className = 'table-holder';
+		this.list = new RowsTable(this.holder, this.fields.pictures, [[_('Use'), 130, true], [_('Structure'), 220], [_('Field'), 260]],
+			{ view: ViewMode.Tree, take: (row) => this.take(row.line) });
 		this.header = document.createElement('div');
 		this.header.className = 'settings-header';
 		this.pages = document.createElement('div');
@@ -76,20 +89,16 @@ export class ComposerSettings extends SettingsWindow {
 	content() {
 		const structure = document.createElement('div');
 		structure.className = 'settings-structure';
-		const bar = document.createElement('div');
-		bar.className = 'settings-tools';
-		const [, remove, up, down] = lineTools(() => {}, () => this.removeNode(), (step) => this.moveNode(step));
-		bar.append(...[{ caption: _('Add grouping'), help: _('Add grouping'), press: () => this.addGrouping() },
-			{ caption: _('Add table'), help: _('Add table (rows and columns)'), press: () => this.addTable() }, remove, up,
-			down]
-			.map((tool) => smallButton(tool.caption, tool.help, tool.press)));
-		structure.append(bar, this.list);
+		const [, remove, separator, up, down] = lineTools(() => {}, () => this.removeNode(), (step) => this.moveNode(step));
+		structure.append(toolBar([{ picture: Picture.New, help: _('Add grouping'), press: () => this.addGrouping() },
+			{ picture: Picture.ListView, help: _('Add table (rows and columns)'), press: () => this.addTable() }, remove, separator,
+			up, down], this.fields.pictures), this.holder);
 		const settings = document.createElement('div');
 		settings.className = 'settings-node-side';
 		settings.append(this.header, this.pages);
 		const main = document.createElement('div');
 		main.className = 'settings-composer';
-		main.append(structure, settings);
+		main.append(...split([structure, settings], 'vertical', paneAtLeast));
 		return main;
 	}
 
@@ -123,71 +132,93 @@ export class ComposerSettings extends SettingsWindow {
 	}
 
 	/**
-	 * Every line of the structure, in the order shown. An axis is a LADDER — a level contains the next one, so the run
-	 * reads on screen as the nesting it is (the thin client's tree).
+	 * The structure as its tree: the report, its outputs, a table's axes, the levels. An axis is a LADDER — a level contains
+	 * the next one, so the run reads on screen as the nesting it is (the thin client's tree).
+	 * @returns {StructureLine} the report's
 	 */
-	lines() {
-		/** @type {StructureLine[]} */
-		const lines = [{ kind: 'report', node: this.settings, lines: null, output: null, depth: 0 }];
-		const levels = (/** @type {any[]} */ run, /** @type {any} */ output, /** @type {number} */ depth) => {
-			run.forEach((level, at) => lines.push({ kind: 'level', node: level, lines: run, output, depth: depth + at }));
-		};
+	structure() {
+		/** @returns {StructureLine[]} */
+		const ladder = (/** @type {any[]} */ run, /** @type {any} */ output, at = 0) => at < run.length
+			? [{ kind: 'level', key: run[at], node: run[at], lines: run, output, under: ladder(run, output, at + 1) }] : [];
 		const outputs = this.outputs();
-		for (const output of outputs) {
-			lines.push({ kind: 'output', node: output, lines: outputs, output, depth: 1 });
-			if (Number(output.OutputKind) === OutputKind.Table) {
-				for (const axis of ['Rows', 'Columns']) {
-					lines.push({ kind: 'axis', node: output, lines: null, output, depth: 2, axis });
-					levels((output[axis] ??= {}).NodeChildren ??= [], output, 3);
-				}
-			}
-			else
-				levels((output.Rows ??= {}).NodeChildren ??= [], output, 2);
-		}
-		return lines;
+		return { kind: 'report', key: this.settings, node: this.settings, lines: null, output: null, under: outputs.map((output) => ({
+			kind: 'output', key: output, node: output, lines: outputs, output,
+			under: Number(output.OutputKind) === OutputKind.Table
+				? ['Rows', 'Columns'].map((axis) => ({ kind: 'axis', key: output[axis] ??= {}, node: output, lines: null, output, axis,
+					under: ladder(output[axis].NodeChildren ??= [], output) }))
+				: ladder((output.Rows ??= {}).NodeChildren ??= [], output) })) };
 	}
 
-	/** The structure drawn, the line taken in the highlight. */
+	/** Every line of the structure, in the order shown. */
+	lines() {
+		/** @returns {StructureLine[]} */
+		const run = (/** @type {StructureLine} */ line) => [line, ...line.under.flatMap(run)];
+		return run(this.structure());
+	}
+
+	/** The structure drawn, the cursor on the line taken. */
 	drawStructure() {
-		this.list.replaceChildren(...this.lines().map((line) => {
-			const row = document.createElement('div');
-			row.className = 'settings-field';
-			row.classList.toggle('taken', isSame(line, this.taken));
-			row.style.paddingInlineStart = `${0.375 + line.depth * 1.125}rem`;
-			// THE TICK an output and a level carry (Use — absent or 1 on, 0 off; the thin client's structure tree):
-			// unticked, it stays and is not output, a level with everything under it. A click on it is not a take.
-			if (line.kind === 'output' || line.kind === 'level') {
-				const use = checkbox(line.node.Use !== 0, (checked) => { line.node.Use = checked ? 1 : 0; });
-				use.addEventListener('click', (event) => event.stopPropagation());
-				row.append(use);
-			}
-			row.append(this.caption(line));
-			row.addEventListener('click', () => this.take(line));
-			return row;
-		}));
+		/** @returns {import('../table/rowsTable.js').TableRow} */
+		const row = (/** @type {StructureLine} */ line) => ({ key: line.key, line, open: true, cells: this.cells(line),
+			rows: line.under.length > 0 ? line.under.map(row) : undefined });
+		this.list.show([row(this.structure())], this.taken.key);
 	}
 
 	/**
-	 * How a line of the structure reads (the thin client's): the report; an output by what it is and its name; an axis;
-	 * a level by every field it groups by, or as the detail records.
+	 * A line's cells, the thin client's: THE TICK an output and a level carry (Use — absent or 1 on, 0 off): unticked, it
+	 * stays and is not output, a level with everything under it; what it is; the fields a level groups by, composed in the
+	 * window its … opens.
+	 * @param {StructureLine} line
+	 * @returns {(string | import('../table/rowsTable.js').TableCell)[]}
+	 */
+	cells(line) {
+		const level = line.kind === 'level';
+		const use = {
+			checked: line.node.Use !== 0,
+			write: (/** @type {boolean} */ checked) => {
+				line.node.Use = checked ? 1 : 0;
+				this.drawStructure();
+			},
+		};
+		return [level || line.kind === 'output' ? use : '', { text: this.nameOf(line), grey: !level },
+			level ? { text: this.fieldsOf(line.node), choose: () => this.editGrouping(line) } : ''];
+	}
+
+	/**
+	 * What a line of the structure is: the report; an output, by what it is and its name; an axis; a grouping, or the detail
+	 * records.
 	 * @param {StructureLine} line
 	 */
-	caption(line) {
-		if (line.kind === 'report')
+	nameOf(line) {
+		switch (line.kind) {
+		case 'report':
 			return _('Report');
-		if (line.kind === 'output') {
+		case 'output': {
 			const kind = Number(line.node.OutputKind) === OutputKind.Table ? _('Table') : _('Output');
 			return line.node.Name ? `${kind} - ${line.node.Name}` : kind;
 		}
-		if (line.kind === 'axis')
+		case 'axis':
 			return line.axis === 'Columns' ? _('Columns') : _('Rows');
-		const fields = (line.node.Group?.NodeChildren ?? [])
-			.map((/** @type {any} */ one) => this.fields.titleOf(String(one.Field ?? ''))).join(', ');
-		return fields === '' ? _('Detail records') : `${_('Grouping')}: ${fields}`;
+		default:
+			return (line.node.Group?.NodeChildren?.length ?? 0) > 0 ? _('Grouping') : _('Detail records');
+		}
+	}
+
+	/** Every field a level groups by. @param {any} level */
+	fieldsOf(level) {
+		return (level.Group?.NodeChildren ?? []).map((/** @type {any} */ one) => this.fields.titleOf(String(one.Field ?? ''))).join(', ');
+	}
+
+	/** What the settings under the structure are of, and what they reach. */
+	drawHeader() {
+		const line = this.taken;
+		const fields = line.kind === 'level' ? this.fieldsOf(line.node) : '';
+		this.header.textContent = `${_('Settings of')}: ${this.nameOf(line)}${fields !== '' ? `: ${fields}` : ''}  `
+			+ (line.kind === 'level' ? _('(this grouping only)') : line.kind === 'report' ? _('(applies to every output)') : '');
 	}
 
 	/**
-	 * A line taken: its settings on the right, under what they reach.
+	 * A line taken: its settings under the structure, over them what they reach.
 	 * @param {StructureLine} line
 	 */
 	take(line) {
@@ -195,17 +226,17 @@ export class ComposerSettings extends SettingsWindow {
 		this.drawStructure();
 		const node = line.node;
 		const onLevel = line.kind === 'level';
-		this.header.textContent = `${_('Settings of')}: ${this.caption(line)}  `
-			+ (onLevel ? _('(this grouping only)') : line.kind === 'report' ? _('(applies to every output)') : '');
-		/** @type {[string, string, HTMLElement][]} */
+		this.drawHeader();
+		const picture = (/** @type {string} */ id) => this.questions.pictures.url(id);
+		/** @type {[string, string, HTMLElement, string?][]} */
 		const pages = [];
 		if (line.kind === 'report' && this.declared.length > 0) {
 			this.parameters.show(this.declared, this.settings);
-			pages.push(['parameters', _('Parameters'), this.parameters.element]);
+			pages.push(['parameters', _('Parameters'), this.parameters.element, picture(Picture.Parameters)]);
 		}
 		if (onLevel) {
 			this.grouping.show((node.Group ??= {}).NodeChildren ??= []);
-			pages.push(['grouping', _('Grouping'), this.grouping.element]);
+			pages.push(['grouping', _('Grouping'), this.grouping.element, picture(Picture.Grouping)]);
 		}
 		// An axis holds levels and nothing else: it has no settings of its own.
 		if (line.kind !== 'axis') {
@@ -216,13 +247,23 @@ export class ComposerSettings extends SettingsWindow {
 			this.appearance.show(node.ConditionalAppearance ??= { NodeChildren: [] });
 			// The report's own lists its heading too; a storey under it, the theme alone.
 			this.outputParameters.show(node.OutputParameters ??= { NodeChildren: [] }, line.kind === 'report');
-			pages.push(['selected', _('Selected fields'), this.selected.element],
-				['filter', _('Filter'), this.filter.element], ['sort', _('Sort'), this.sort.element],
-				['appearance', _('Conditional appearance'), this.appearance.element],
-				['output', _('Other settings'), this.outputParameters.element]);
+			pages.push(['selected', _('Selected fields'), this.selected.element, picture(Picture.SelectedFields)],
+				['filter', _('Filter'), this.filter.element, picture(Picture.Filter)],
+				['sort', _('Sort'), this.sort.element, picture(Picture.Sort)],
+				['appearance', _('Conditional appearance'), this.appearance.element, picture(Picture.FormatConstructor)],
+				['output', _('Other settings'), this.outputParameters.element, picture(Picture.Advanced)]);
 		}
-		// The page on show stays where the line has it.
-		const group = tabGroup(pages, pages.some(([name]) => name === this.page) ? this.page : undefined);
+		// The page on show stays where the line has it; one a line alone has - the report's parameters, a grouping's fields -
+		// opens as it comes (the thin client's SyncParameterPage, SyncGroupingPage).
+		const names = pages.map(([name]) => name);
+		const come = names.find((name) => (name === 'parameters' || name === 'grouping') && !this.pageNames.includes(name));
+		this.page = come ?? (names.includes(this.page ?? '') ? this.page : names[0]);
+		this.pageNames = names;
+		if (names.length === 0) {
+			this.pages.replaceChildren();
+			return;
+		}
+		const group = tabGroup(pages, this.page);
 		group.addEventListener('wa-tab-show', (/** @type {any} */ event) => {
 			this.page = event.detail?.name ?? this.page;
 		});
@@ -233,26 +274,41 @@ export class ComposerSettings extends SettingsWindow {
 	groupingChanged() {
 		if (this.taken.kind !== 'level')
 			return;
-		const level = this.taken.node;
-		level.LevelKind = (level.Group?.NodeChildren?.length ?? 0) > 0 ? LevelKind.Grouping : LevelKind.Details;
+		setGrouping(this.taken.node, this.taken.node.Group?.NodeChildren ?? []);
 		this.drawStructure();
-		this.header.textContent = `${_('Settings of')}: ${this.caption(this.taken)}  ${_('(this grouping only)')}`;
+		this.drawHeader();
 	}
 
 	/**
-	 * A grouping composed in a window of its own first (the thin client's grouping form): the fields welded into its
-	 * one heading, each with its unfold — none is an answer too, the detail records, a node all the same. Then added
-	 * innermost on the run the line taken is on (the thin client's AxisForCommand): on the report, a new output unless
-	 * the last holds nothing yet.
+	 * What a grouping groups by, composed in a window of its own (the thin client's grouping form): the fields welded into its
+	 * one heading, each with its unfold — none is an answer too, the detail records, a node all the same. Cancelled — null.
+	 * @param {any[]} lines
+	 * @returns {Promise<any[] | null>}
+	 */
+	async composeGrouping(lines) {
+		const composed = structuredClone(lines);
+		this.groupingForm.show(composed);
+		return await editWindow(_('Grouping'), 'grouping-window', this.groupingForm.element) ? composed : null;
+	}
+
+	/** A level's fields composed anew; its settings stay its own. @param {StructureLine} line */
+	async editGrouping(line) {
+		const composed = await this.composeGrouping(line.node.Group?.NodeChildren ?? []);
+		if (composed === null)
+			return;
+		setGrouping(line.node, composed);
+		this.take(line);
+	}
+
+	/**
+	 * A grouping composed first, then added innermost on the run the line taken is on (the thin client's AxisForCommand): on
+	 * the report, a new output unless the last holds nothing yet.
 	 */
 	async addGrouping() {
-		/** @type {any[]} */
-		const lines = [];
-		this.groupingForm.show(lines);
-		if (!await editWindow(_('Grouping'), 'grouping-window', this.groupingForm.element))
+		const composed = await this.composeGrouping([]);
+		if (composed === null)
 			return;
-		const level = { NodeType: 'CompositionLevel', LevelKind: lines.length > 0 ? LevelKind.Grouping : LevelKind.Details,
-			Group: { NodeChildren: lines } };
+		const level = setGrouping({ NodeType: 'CompositionLevel' }, composed);
 		const line = this.taken;
 		/** @type {any[]} */
 		let run;
@@ -311,7 +367,7 @@ export class ComposerSettings extends SettingsWindow {
 			return;
 		}
 		// What stood above it is the line before — the level it unfolded from, or the axis or output it hung under.
-		const at = this.lines().findIndex((one) => isSame(one, line));
+		const at = this.lines().findIndex((one) => one.key === line.key);
 		line.lines.splice(line.lines.indexOf(line.node));
 		this.take(this.lines()[at - 1]);
 	}
@@ -320,17 +376,19 @@ export class ComposerSettings extends SettingsWindow {
 	moveNode(step) {
 		const line = this.taken;
 		if (line.lines !== null && moveIn(line.lines, line.node, step))
-			this.take(this.lines().find((one) => isSame(one, line)) ?? line);
+			this.take(this.lines().find((one) => one.key === line.key) ?? line);
 	}
 }
 
 /**
- * The same line of the structure — its node, and for an axis which of the two.
- * @param {StructureLine} a
- * @param {StructureLine} b
+ * A level grouping by these fields: by none, it is the detail records.
+ * @param {any} level
+ * @param {any[]} lines
  */
-function isSame(a, b) {
-	return a.node === b.node && a.kind === b.kind && a.axis === b.axis;
+function setGrouping(level, lines) {
+	(level.Group ??= {}).NodeChildren = lines;
+	level.LevelKind = lines.length > 0 ? LevelKind.Grouping : LevelKind.Details;
+	return level;
 }
 
 /**
@@ -376,7 +434,7 @@ class ParametersEditor extends SettingsEditor {
 	 * @param {Choose} choose
 	 */
 	constructor(fields, choose) {
-		super(fields, [[_('Parameter'), '40%'], [_('Value'), '']]);
+		super(fields, [[_('Parameter'), 190], [_('Value'), 260]]);
 		this.choose = choose;
 		/** @type {ProtocolNode[]} */
 		this.declared = [];
@@ -385,22 +443,17 @@ class ParametersEditor extends SettingsEditor {
 		this.build([], false);
 	}
 
-	draw() {
-		this.drawRows(this.declared.map((declared) => {
+	rows() {
+		return this.declared.map((declared) => {
 			const name = String(declared.Name ?? '');
-			const row = this.lineRow(false, () => {});
-			const title = document.createElement('td');
-			title.textContent = declared.Title ? readingOf(String(declared.Title), language()) : titleFromName(name);
-			const value = document.createElement('td');
 			// The reader's own where they set one, an empty one too; the author's otherwise. How it reads is said beside it
 			// (Presentation) by whoever wrote it: a reference, a member of an enumeration has no other word here.
 			const held = this.own(name)?.Value ?? declared.Value;
-			const type = String(declared.Type?.Types?.[0]?.TypeId ?? held?.t ?? Type.String);
-			value.append(this.valueCell(type, held, String(held?.Presentation ?? ''),
-				(chosen, text) => this.write(name, chosen, text), this.choose));
-			row.append(title, value);
-			return row;
-		}));
+			const [first = { TypeId: held?.t ?? Type.String }] = declared.Type?.Types ?? [];
+			return { key: declared, cells: [declared.Title ? readingOf(String(declared.Title), language()) : titleFromName(name),
+				this.valueCell({ ...declared.Type, Types: [first] }, held, String(held?.Presentation ?? ''),
+					(chosen, text) => this.write(name, chosen, text), this.choose)] };
+		});
 	}
 
 	/**

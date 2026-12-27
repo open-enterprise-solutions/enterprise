@@ -47,6 +47,17 @@
 	/* The section panel, as the thin client paints it: a light dusty column, the sections all but white on it, the open
 	   one white; its page's links in the forms' ink. Lifted toward white with the thin client's chrome (2026-11-12). */
 	--oes-sections-bg: #dde4e8;
+	/* A window over the page, as the thin client's theme frames one: its caption's band from the top down and the caption, the
+	   ground under what it holds. */
+	--oes-caption-top: #5a7b95;
+	--oes-caption-bottom: #3f5c77;
+	--oes-caption-text: #ffffff;
+	--oes-dialog-bg: #e7ecf0;
+	/* …its button that closes it, the Mac's red with a glyph of its deep shade (DrawFrameButton) - in both looks. */
+	--oes-caption-close: #ff5f57;
+	--oes-caption-close-glyph: #8a0600;
+	/* …and under the tabs of the open documents, the shelf the open one stands on. */
+	--oes-shelf: #e0d8cc;
 	--oes-section-bg: #f5f7f8;
 	--oes-section-border: #d3dbe1;
 	--oes-section-text: #343a40;
@@ -142,6 +153,11 @@
 		--oes-scroll-thumb-pressed: #6b7480;
 
 		--oes-sections-bg: #1f2a33;
+		--oes-shelf: #3a352e;
+		--oes-caption-top: #3e5568;
+		--oes-caption-bottom: #2c3f50;
+		--oes-caption-text: #e4e6ea;
+		--oes-dialog-bg: #24272c;
 		--oes-section-bg: #27333d;
 		--oes-section-border: #34444f;
 		--oes-section-text: #dfe6ec;

@@ -11,12 +11,14 @@
 	}
 }
 
-/* A form's field framed as the thin client's theme frames one: square, in the border tier, its value in the form's
-   text. */
-oes-clientform {
+/* A field framed as the thin client's theme frames one, a form's and a dialog's alike: square, in the border tier, its
+   value in the form's text. */
+:is(oes-clientform, wa-dialog) {
 	--wa-form-control-border-color: var(--oes-border);
 	--wa-form-control-border-radius: 0;
 	--wa-form-control-value-color: var(--oes-form-text);
+	/* A mark in its box is the accent's, as the theme's (DrawCheckBox). */
+	--wa-form-control-activated-color: var(--oes-default-button-bg);
 }
 
 /* The window a form just opened is drawn in, out of sight over the one on show, until it has settled (ClientWindow): it
@@ -375,8 +377,7 @@ oes-field wa-textarea {
 	min-width: var(--oes-min-width);
 }
 
-oes-field .side-button,
-oes-table .side-button {
+.side-button {
 	min-width: 1.5em;
 	height: auto;
 	padding: 0;
@@ -389,19 +390,22 @@ oes-table .side-button {
 	font: inherit;
 }
 
-oes-field .side-button:disabled {
+.side-button:disabled {
 	cursor: default;
 }
 
-oes-field .side-button:enabled:hover,
-oes-table .side-button:enabled:hover {
+.side-button:enabled:hover {
 	color: var(--oes-accent);
 	background: color-mix(in srgb, var(--oes-muted) 15%, transparent);
 }
 
+/* The last of them ends where the field does, as the desktop's: no room after it. */
+wa-input:has(> .side-button:not([hidden]))::part(base) {
+	padding-inline-end: 0;
+}
+
 /* Its picture as large as the line is tall, as the desktop's (ibTextCtrl::GetButtonBitmap): it grows with the font. */
-oes-field .side-button img,
-oes-table .side-button img {
+.side-button img {
 	display: block;
 	width: 1em;
 	height: 1em;
@@ -409,8 +413,7 @@ oes-table .side-button img {
 }
 
 @media (pointer: coarse) {
-	oes-field .side-button,
-	oes-table .side-button {
+	.side-button {
 		min-width: var(--oes-touch);
 	}
 }
@@ -602,12 +605,62 @@ oes-chart {
 	display: block;
 }
 
+/* A NOTEBOOK'S TABS — a form's pages and a window's alike, as the thin client's theme draws them (DrawTab): each a frame as
+   low as a line of text allows, the one open the page's own colour and one with its frame, the others the powder. */
+wa-tab-group {
+	--indicator-color: transparent;
+	--track-color: transparent;
+	--track-width: 0px;
+}
+
+wa-tab {
+	flex: none;
+	margin-inline-end: -1px;
+	border: 1px solid var(--oes-border);
+	background: var(--oes-button-hover-bg);
+	color: var(--oes-text);
+	font-weight: 400;
+}
+
+wa-tab::part(base) {
+	gap: 0.25rem;
+	padding: 0.25rem 0.625rem;
+}
+
+wa-tab[active]:not([disabled]) {
+	z-index: 1;
+	background: var(--oes-panel-bg);
+	color: var(--oes-text);
+}
+
+wa-tab-group::part(body) {
+	border: 1px solid var(--oes-border);
+}
+
+wa-tab-group:not([placement="bottom"]) wa-tab[active] {
+	margin-block-end: -1px;
+	border-block-end-color: var(--oes-panel-bg);
+}
+
+wa-tab-group[placement="bottom"] wa-tab[active] {
+	margin-block-start: -1px;
+	border-block-start-color: var(--oes-panel-bg);
+}
+
+wa-tab-panel {
+	--padding: 0.5rem;
+}
+
 oes-pages.no-tabs wa-tab-group::part(nav) {
 	display: none;
 }
 
 /* …and with no tabs the page sits flush: the panel's own padding was 26px above and below it, 52px of nothing under a
    block of one row (#786). */
+oes-pages.no-tabs wa-tab-group::part(body) {
+	border: none;
+}
+
 oes-pages.no-tabs wa-tab-panel {
 	--padding: 0;
 }
@@ -894,6 +947,11 @@ oes-table .grid:not(.select-cell) .tabulator .current-cell {
 	color: var(--oes-table-text);
 }
 
+/* A cell kept and not in force, or said and not edited (rows.js, `d<id>`): grey, but under the cursor. */
+oes-table .tabulator .tabulator-row:not(.current-row, .selected-row) .grey {
+	color: var(--oes-muted);
+}
+
 /* The folders the Hierarchical view stands in, frozen over the rows of the level. */
 oes-table .tabulator .tabulator-row.crumb {
 	background: var(--oes-table-crumb-bg);
@@ -911,12 +969,28 @@ oes-table .tabulator .tabulator-row.group-row .first-text {
 	overflow: visible;
 }
 
+/* What opens a line of a tree, a table's and a field list's: the thin client's chevron - to the right, down once open. */
+.chevron::before {
+	content: '';
+	display: inline-block;
+	width: 5px;
+	height: 5px;
+	border: solid var(--oes-muted);
+	border-width: 0 1px 1px 0;
+	transform: translate(-1px, -1px) rotate(-45deg);
+}
+
+.chevron[aria-expanded="true"]::before {
+	transform: translate(0, -2px) rotate(45deg);
+}
+
 /* The first column's cell: its step in, the place of the expander, the row's picture, what it shows. */
 oes-table .first-cell {
 	display: flex;
 	align-items: center;
 	gap: 0.2rem;
 	min-width: 0;
+	min-height: calc(1rem + 3px);   /* a line's, with nothing in it too: the expander stands in its middle */
 }
 
 oes-table .first-cell .first-text {
@@ -1112,7 +1186,7 @@ oes-table .cell-editor {
 oes-table input.cell-flag {
 	width: var(--wa-form-control-toggle-size);
 	margin: 0;
-	vertical-align: middle;
+	vertical-align: top;   /* as high as the line: set in its middle it made the line, and the row, two pixels higher */
 }
 
 oes-table input.cell-editor.cell-flag {
@@ -1407,6 +1481,11 @@ oes-spreadsheet .selection-summary {
 	position: sticky;
 	top: 0;
 	z-index: 2;
+}
+
+/* The rows drawn, held in the frame by the sheet (sheet.js, holdRows): it says how far past it they go. */
+.sheet tbody {
+	position: sticky;
 }
 
 /* …and covers what scrolls under it: a cell with no fill of its own — the title, the empty lines under it — would let

@@ -5,7 +5,7 @@ import unittest
 from harness import PageTest, tab
 
 # The questions (ibRequest::ibKind).
-CHOICE, FILE, GENERATION, COMPOSER_SETTINGS = 2, 5, 6, 13
+CHOICE, FILE, GENERATION, COMPOSER_SETTINGS, TYPE_SELECTOR = 2, 5, 6, 13, 21
 # A type of the server's the page does not know: TurnoverPeriodicity's.
 ENUMERATION = '391801250150537952'
 
@@ -24,16 +24,55 @@ class Questions(PageTest):
     def press(self, caption):
         self.page.locator('wa-dialog wa-button', has_text=caption).click()
 
+    def line(self, text):
+        return self.page.locator('.list-dialog .tabulator-row', has_text=text)
+
     def test_generation_is_answered_by_the_one_pressed(self):
-        page = self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})
-        page.locator('.choice-list button', has_text='Receipt').click()
+        self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})
+        self.line('Receipt').click()
         self.assertEqual(self.answered(), [{'Id': 12}])
 
-    def test_generation_ok_takes_the_one_the_keys_stand_on(self):
-        page = self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})
-        page.locator('.choice-list button', has_text='Invoice').focus()
+    def test_generation_ok_with_none_picked_names_none(self):
+        self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})
+        self.line('Invoice').wait_for()
         self.press('Ok')
-        self.assertEqual(self.answered(), [{'Id': 11}])
+        self.assertEqual(self.answered(), [{}])
+
+    def choice(self, **extra):
+        page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': CHOICE, 'Caption': 'Pick', 'NodeChildren': [
+            {'Id': 1, 'Caption': 'Day'}, {'Id': 2, 'Caption': 'Month', 'Selected': True}, {'Id': 3, 'Caption': 'Year'}], **extra}})
+        self.line('Year').wait_for()
+        return page
+
+    def test_one_of_a_list_begins_on_the_one_selected_and_ok_takes_it(self):
+        page = self.choice()
+        page.wait_for_function("document.querySelector('.list-dialog .current-row')?.textContent.includes('Month')")
+        self.press('OK')
+        self.assertEqual(self.answered(), [{'Id': 2}])
+
+    def test_one_of_a_list_is_taken_by_a_double_click(self):
+        self.choice()
+        self.line('Year').dblclick()
+        self.assertEqual(self.answered(), [{'Id': 3}])
+
+    def test_a_type_is_ticked_under_its_family_one_unless_several_are_allowed(self):
+        number, family, goods = '104754294576172486', str(0x11 << 56), str(0x11 << 56 | 5)
+        page = self.start({'tabs': [tab()], 'request': {
+            'Id': 50, 'Kind': TYPE_SELECTOR, 'Value': {'Types': [{'TypeId': number}]}, 'Classes': {'NodeChildren': [
+                {'Type': number, 'Name': 'Number'}, {'Type': family, 'Name': 'CatalogRef'}, {'Type': goods, 'Name': 'CatalogRef.Goods'}]}}})
+        line = lambda text: page.locator('.type-selector .tabulator-row').filter(has=page.get_by_text(text, exact=True))
+        line('CatalogRef.Goods').wait_for()
+        self.assertEqual(self.rows_text('.type-selector'), ['Number', '▾CatalogRef', 'CatalogRef.Goods'])
+        line('CatalogRef.Goods').locator('input').click()
+        page.wait_for_function("document.querySelectorAll('.type-selector .tabulator-row input:checked').length === 1")
+        self.press('OK')
+        self.assertEqual(self.answered()[0]['Value']['Types'], [{'TypeId': goods}])
+
+    def test_several_of_a_list_are_ticked(self):
+        self.choice(Multiple=True)
+        self.line('Year').locator('input').click()
+        self.press('OK')
+        self.assertEqual(self.answered(), [{'Ids': [2, 3]}])
 
     def test_generation_cancelled_names_none(self):
         self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'))})
@@ -53,13 +92,18 @@ class Questions(PageTest):
         page.locator('wa-tab', has_text='Parameters').click()
         return page
 
+    def choose_in(self, cell):
+        """A cell of a settings table opened, and its Select button pressed."""
+        cell.dblclick()
+        self.page.locator('.cell-editor button[aria-label="Select"]').click()
+
     def test_a_list_asked_from_a_settings_window_is_picked_by_the_mouse(self):
         page = self.periodicity()
-        cell = page.locator('.settings-reference').first
-        self.assertEqual(cell.locator('span').first.text_content(), 'Day', 'the author\'s own, as it reads')
-        cell.get_by_text('…').click()
+        cell = page.locator('wa-tab-panel[active] .tabulator-row [data-column="2"]').first
+        self.assertEqual(cell.text_content(), 'Day', 'the author\'s own, as it reads')
+        self.choose_in(cell)
         page.locator('.quick-choice button', has_text='Month').click()
-        cell.get_by_text('Month').wait_for()
+        page.locator('wa-tab-panel[active] .tabulator-row', has_text='Month').wait_for()
         self.press('OK')
         page.wait_for_function("window.fake.calls.some((call) => call.params?.Response?.Settings !== undefined)")
         kept = next(answer for answer in self.answered() if 'Settings' in answer)['Settings']['NodeChildren'][0]
@@ -67,7 +111,7 @@ class Questions(PageTest):
 
     def test_escape_dismisses_the_list_and_not_the_window_under_it(self):
         page = self.periodicity()
-        page.locator('.settings-reference').first.get_by_text('…').click()
+        self.choose_in(page.locator('wa-tab-panel[active] .tabulator-row [data-column="2"]').first)
         page.locator('.quick-choice').wait_for()
         page.keyboard.press('Escape')
         page.locator('.quick-choice').wait_for(state='detached')

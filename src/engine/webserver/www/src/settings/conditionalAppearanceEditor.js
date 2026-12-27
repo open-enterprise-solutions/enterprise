@@ -1,18 +1,18 @@
 // THE CONDITIONAL APPEARANCE PAGE — a list of rules, each read as a sentence: WHEN its condition holds, the FIELDS it
 // names wear its APPEARANCE (the thin client's ibConditionalAppearanceEditor) — one page for a list and for a report.
-// Only the tick is set in the line; each other part is read out and its «…» opens what edits it, and nothing here is a
-// second editor of anything: the condition is the filter editor in a window of its own, the fields a list of fields,
+// Only the tick is set in the line; each other part is read out, and opened in what edits it by a double click or Enter, and
+// nothing here is a second editor of anything: the condition is the filter editor in a window of its own, the fields a list of fields,
 // the appearance the appearance window. A later rule paints over an earlier one — the lines are moved. The rules are
 // the setting's ConditionalAppearance: {NodeChildren — CompositionAppearanceRule: Use, Filter {Kind, NodeChildren},
 // Fields {NodeChildren — CompositionField: Path}, Appearance (appearanceEditor.js)}; a new rule holds for every row,
 // dresses the whole row and wears nothing — a part left empty is not written.
 
 import { _ } from '../localization.js';
-import { appearanceText, editAppearance } from './appearanceEditor.js';
+import { AppearanceEditor, appearanceText } from './appearanceEditor.js';
 import { Type, emptyDate } from './fieldTree.js';
 import { FilterEditor, NodeKind, comparisons, takesValue } from './filterEditor.js';
 import { FieldListEditor } from './lineEditor.js';
-import { SettingsEditor, checkbox, lineTools, moveIn, smallButton } from './settingsEditor.js';
+import { SettingsEditor, lineTools, moveIn } from './settingsEditor.js';
 import { editWindow } from './settingsWindow.js';
 
 /** @typedef {import('./fieldTree.js').SettingsFieldTree} SettingsFieldTree */
@@ -28,15 +28,14 @@ export class ConditionalAppearanceEditor extends SettingsEditor {
 	 * @param {Choose} choose
 	 */
 	constructor(fields, choose) {
-		super(fields, [['', '2.25rem'], [_('Condition'), '36%'], [_('Fields'), '28%'], [_('Appearance'), '']]);
+		super(fields, [['', 40, true], [_('Condition'), 220], [_('Fields'), 170], [_('Appearance'), 180]]);
 		/** @type {any} the rules edited — the setting's own node */
 		this.rules = { NodeChildren: [] };
-		/** @type {any} the rule taken */
-		this.taken = null;
-		// The windows a condition and the fields are edited in — made once, shown for each rule: a field tree keeps
+		// The windows a condition, the fields and the appearance are edited in — made once, shown for each rule: a field tree keeps
 		// every pane it draws.
 		this.condition = new FilterEditor(fields, choose);
 		this.fieldList = new FieldListEditor(fields);
+		this.appearanceEditor = new AppearanceEditor(fields);
 		this.build(lineTools(() => this.addRule(), () => this.removeRule(), (step) => this.moveRule(step)), false);
 	}
 
@@ -51,42 +50,13 @@ export class ConditionalAppearanceEditor extends SettingsEditor {
 		this.draw();
 	}
 
-	draw() {
-		this.drawRows(this.rules.NodeChildren.map((/** @type {any} */ rule) => this.row(rule)));
-	}
-
-	/**
-	 * A rule's line: its tick, and its three parts read out.
-	 * @param {any} rule
-	 */
-	row(rule) {
-		const row = this.lineRow(rule === this.taken, () => { this.taken = rule; });
-		const use = document.createElement('td');
-		use.className = 'use';
-		use.append(checkbox(rule.Use !== false, (checked) => { rule.Use = checked; }));
-		row.append(use,
-			this.partCell(conditionText(rule.Filter, this.fields), _('Condition'), () => this.editCondition(rule)),
-			this.partCell(fieldsText(rule.Fields, this.fields), _('Fields'), () => this.editFields(rule)),
-			this.partCell(appearanceText(rule.Appearance), _('Appearance'), () => this.editAppearance(rule)));
-		return row;
-	}
-
-	/**
-	 * A part of a rule as it reads, and the «…» to the window it is edited in.
-	 * @param {string} text
-	 * @param {string} caption
-	 * @param {() => void} edit
-	 */
-	partCell(text, caption, edit) {
-		const cell = document.createElement('td');
-		const part = document.createElement('div');
-		part.className = 'settings-part';
-		const said = document.createElement('span');
-		said.textContent = text;
-		said.title = text;
-		part.append(said, smallButton('…', caption, edit));
-		cell.append(part);
-		return cell;
+	/** The rules, each its tick and its three parts read out. */
+	rows() {
+		return this.rules.NodeChildren.map((/** @type {any} */ rule) => ({ key: rule, cells: [
+			this.flagCell(rule.Use !== false, (checked) => { rule.Use = checked; }),
+			{ text: conditionText(rule.Filter, this.fields), open: () => this.editCondition(rule) },
+			{ text: fieldsText(rule.Fields, this.fields), open: () => this.editFields(rule) },
+			{ text: appearanceText(rule.Appearance), open: () => this.editAppearance(rule) }] }));
 	}
 
 	/** A rule added at the end — switched on, holding for every row, dressing the whole row — and taken. */
@@ -152,7 +122,7 @@ export class ConditionalAppearanceEditor extends SettingsEditor {
 	 */
 	async editAppearance(rule) {
 		const edited = structuredClone(rule.Appearance ?? { NodeChildren: [] });
-		if (!await editAppearance(edited))
+		if (!await this.appearanceEditor.edit(edited))
 			return;
 		if (edited.NodeChildren.length > 0)
 			rule.Appearance = edited;

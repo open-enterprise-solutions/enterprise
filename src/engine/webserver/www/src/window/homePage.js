@@ -5,6 +5,7 @@
 
 import { Control, reconcile } from '../controls/control.js';
 import { TabDocument, defineDocument } from '../docView/tabDocument.js';
+import { share, split } from './sash.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
@@ -60,11 +61,11 @@ export class HomePage extends Control {
 	 */
 	layOut(columns, gravity) {
 		const left = gravity !== undefined && gravity > 0 && gravity < 1 ? gravity : 0.5;
-		this.append(...between(columns.map((column, place) => {
+		this.append(...split(columns.map((column, place) => {
 			const element = document.createElement('div');
 			element.className = 'home-column';
 			share(element, columns.length > 1 ? (place === 0 ? left : 1 - left) : 1);
-			element.append(...between((column.NodeChildren ?? []).map((node) => this.layOutCell(node)), 'vertical', cellAtLeast));
+			element.append(...split((column.NodeChildren ?? []).map((node) => this.layOutCell(node)), 'vertical', cellAtLeast));
 			return element;
 		}), 'horizontal', columnAtLeast));
 	}
@@ -107,63 +108,3 @@ export class HomePageDocument extends TabDocument {
 	}
 }
 defineDocument(homePage, HomePageDocument);
-
-/**
- * A pane's share of what its parent has to give.
- * @param {HTMLElement} pane
- * @param {number} value
- */
-function share(pane, value) {
-	pane.style.setProperty('--share', String(value));
-}
-
-/**
- * The panes with a sash between each two.
- * @param {HTMLElement[]} panes
- * @param {'horizontal' | 'vertical'} direction the way the panes follow each other
- * @param {number} atLeast
- * @returns {HTMLElement[]}
- */
-function between(panes, direction, atLeast) {
-	return panes.flatMap((pane, place) => place === 0 ? [pane] : [sash(panes[place - 1], pane, direction, atLeast), pane]);
-}
-
-/**
- * The edge between two panes, dragged to give the one what the other loses. The shares become the panes' sizes as it is
- * taken: from then on they are what a resize of the window keeps in proportion, a person's drag with them.
- * @param {HTMLElement} before
- * @param {HTMLElement} after
- * @param {'horizontal' | 'vertical'} direction
- * @param {number} atLeast
- */
-function sash(before, after, direction, atLeast) {
-	const edge = document.createElement('div');
-	edge.className = `home-sash ${direction}`;
-	edge.setAttribute('role', 'separator');
-	edge.setAttribute('aria-orientation', direction === 'horizontal' ? 'vertical' : 'horizontal');
-	/** @param {Element} pane */
-	const size = (pane) => direction === 'horizontal' ? pane.getBoundingClientRect().width : pane.getBoundingClientRect().height;
-	/** @param {PointerEvent} event */
-	const place = (event) => direction === 'horizontal' ? event.clientX : event.clientY;
-	edge.addEventListener('pointerdown', (event) => {
-		event.preventDefault();
-		edge.setPointerCapture(event.pointerId);
-		const from = place(event);
-		const first = size(before);
-		const both = first + size(after);
-		// All measured before any is written: a share written moves the panes beside it.
-		const panes = /** @type {HTMLElement[]} */ (Array.from(/** @type {HTMLElement} */ (edge.parentElement).children))
-			.filter((pane) => !pane.classList.contains('home-sash'));
-		const sizes = panes.map(size);
-		panes.forEach((pane, at) => share(pane, sizes[at]));
-		/** @param {PointerEvent} moved */
-		const drag = (moved) => {
-			const given = Math.max(atLeast, Math.min(first + place(moved) - from, both - atLeast));
-			share(before, given);
-			share(after, both - given);
-		};
-		edge.addEventListener('pointermove', drag);
-		edge.addEventListener('lostpointercapture', () => edge.removeEventListener('pointermove', drag), { once: true });
-	});
-	return edge;
-}

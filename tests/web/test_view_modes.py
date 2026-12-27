@@ -21,10 +21,6 @@ def scenario(view_mode, **extra):
     return {'tabs': [tab(view_mode=view_mode, rows=ROWS, **extra)]}
 
 
-def crumbs(page):
-    return [text.replace('\n', '').strip() for text in page.locator('.crumb').all_inner_texts()]
-
-
 def marked(page, text):
     page.wait_for_function(f"document.querySelector('.current-row')?.textContent.includes('{text}')", timeout=5000)
 
@@ -95,7 +91,7 @@ class Hierarchy(PageTest):
         self.assertEqual(self.sent(OPEN), [])
         self.assertEqual(self.reads()[-1]['Parent'], 1)
         self.assertEqual(self.rows_text(), ['▸Bolts', 'Nut|7'])
-        self.assertEqual(crumbs(page), ['▾Fasteners'])
+        self.assertEqual(self.crumbs(), ['▾Fasteners'])
 
     def test_a_row_that_is_no_folder_goes_to_the_server(self):
         self.start(scenario(HIERARCHY))
@@ -111,7 +107,7 @@ class Hierarchy(PageTest):
         self.row('Nut').wait_for()
         self.enter('Bolts')
         self.row('Bolt M8').wait_for()
-        self.assertEqual(crumbs(page), ['▾Fasteners', '▾Bolts'])
+        self.assertEqual(self.crumbs(), ['▾Fasteners', '▾Bolts'])
         self.assertEqual(self.rows_text(), ['Bolt M8|9'])
         crumb = page.locator('.crumb').last.bounding_box()
         first = self.row('Bolt M8').bounding_box()
@@ -127,7 +123,7 @@ class Hierarchy(PageTest):
         page.locator('.crumb', has_text='Bolts').dblclick()
         self.row('Nut').wait_for()
         self.assertEqual(self.reads()[-1]['Parent'], 1)
-        self.assertEqual(crumbs(page), ['▾Fasteners'])
+        self.assertEqual(self.crumbs(), ['▾Fasteners'])
         page.locator('.crumb', has_text='Fasteners').dblclick()
         self.row('Tools').wait_for()
         self.assertEqual(self.reads()[-1]['Parent'], 0)
@@ -275,7 +271,7 @@ class TheRowStoodOn(PageTest):
         self.switch('Hierarchy')
         page.locator('.crumb').first.wait_for(timeout=5000)
         marked(page, 'Nut')
-        self.assertEqual(crumbs(page), ['▾Fasteners'])
+        self.assertEqual(self.crumbs(), ['▾Fasteners'])
 
 
 class ARowNamedWithTheRowsReadAnew(PageTest):
@@ -292,7 +288,7 @@ class ARowNamedWithTheRowsReadAnew(PageTest):
         self.add_a_washer_to_the_fasteners()
         page.locator('.crumb').first.wait_for(timeout=5000)
         marked(page, 'Washer')
-        self.assertEqual(crumbs(page), ['▾Fasteners'])
+        self.assertEqual(self.crumbs(), ['▾Fasteners'])
 
     def test_in_the_tree_its_folder_opens(self):
         page = self.start(scenario(TREE))

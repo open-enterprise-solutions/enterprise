@@ -1,17 +1,33 @@
 // A PAGE OF A SETTING — the fields beside its lines (the thin client's editors each have the field list on their
 // left, shared by them all): the tools over a table, pressed or by their keys in it (the thin client's); a double
-// click on a field takes it in, and so does the field dragged onto the lines. What the lines are and what a line holds is the editor's; the cells a line is made
-// of — a field, a choice of words, a flag, a value by its type, a reference chosen by the server — are here, one
-// spelling for every editor.
+// click on a field takes it in, and so does the field dragged onto the lines. The table is the form's (rowsTable.js), as
+// the thin client's cells of a setting are drawn and edited by its table's own renderer (ibFilterValueRenderer): what the
+// lines are and what a line holds is the editor's; the cells a line is made of — a field, a choice of words, a flag, a
+// value by its type, a reference chosen by the server — are here, one spelling for every editor.
 
-import { _ } from '../localization.js';
+import { _, language } from '../localization.js';
+import { CommandBar } from '../controls/commandBar.js';
+import { EventKind } from '../controls/control.js';
+import { InputMask } from '../controls/inputMask.js';
+import { TextEditor } from '../controls/textEditor.js';
+import { editTranslate, readingOf, translated } from '../properties/translate.js';
+import { Picture } from '../protocol/pictures.js';
+import { RowsTable } from '../table/rowsTable.js';
+import { ViewMode } from '../table/table.js';
+import { dropUnder, makePopup, quickChoice } from '../window/popup.js';
+import { split } from '../window/sash.js';
+import { calculator, calendar } from '../window/simpleChoice.js';
 import { emptyDate, Type } from './fieldTree.js';
+import { classOf, maskOf, numberText, textOf, valueOf } from './typedValue.js';
 
 /** @typedef {import('./fieldTree.js').SettingsFieldTree} SettingsFieldTree */
 /** @typedef {import('./fieldTree.js').Field} Field */
+/** @typedef {import('../table/rowsTable.js').TableRow} TableRow */
+/** @typedef {import('../table/rowsTable.js').TableCell} TableCell */
+/** @typedef {import('../table/rowsTable.js').TableColumn} TableColumn */
 /**
- * A tool over a page's lines: its caption, what it does with its key, the key, the press.
- * @typedef {{caption: string, help: string, key?: string, press: () => void}} Tool
+ * A tool over a page's lines: its picture (its id), what it does with its key, the key, the press; null — a separator.
+ * @typedef {{picture: string, help: string, key?: string, press: () => void} | null} Tool
  */
 /**
  * A value chosen by the server — the window's act: the type the cell stands on, written as a field's (one class as
@@ -21,31 +37,39 @@ import { emptyDate, Type } from './fieldTree.js';
  *   done: (value: object, presentation: string) => void) => boolean} Choose
  */
 
+// The least a sash leaves the fields and the lines, the thin client's.
+const paneAtLeast = 120;
+
 export class SettingsEditor {
 	/**
-	 * @param {SettingsFieldTree | null} fields the window's fields — none for a page that takes no field
-	 * @param {[string, string][]} columns each caption and width; the one said none takes what is left
+	 * @param {SettingsFieldTree} fields the window's fields
+	 * @param {TableColumn[]} columns
+	 * @param {number} [view] how its lines are shown (ViewMode)
 	 */
-	constructor(fields, columns) {
+	constructor(fields, columns, view = ViewMode.List) {
 		this.fields = fields;
-		this.table = document.createElement('table');
-		this.table.className = 'settings-table';
-		const head = this.table.createTHead().insertRow();
-		for (const [caption, width] of columns) {
-			const cell = document.createElement('th');
-			cell.textContent = caption;
-			cell.title = caption;
-			cell.style.width = width;
-			head.append(cell);
-		}
-		this.table.createTBody();
+		this.columns = columns;
+		this.view = view;
+		/** @type {RowsTable | null} its lines — made by `build` */
+		this.list = null;
+		/** @type {any} the line taken — the row's the cursor stands on */
+		this.taken = null;
 		/** @type {HTMLElement} the page — made by `build`, once the editor knows its tools */
 		this.element = document.createElement('div');
-		fields?.listen(() => this.draw());
+		fields.listen(() => this.draw());
 	}
 
-	/** The lines drawn again. */
+	/**
+	 * The lines as the table shows them, each known by the line itself.
+	 * @returns {TableRow[]}
+	 */
+	rows() {
+		return [];
+	}
+
+	/** The lines drawn again, the cursor on the one taken. */
 	draw() {
+		this.list?.show(this.rows(), this.taken ?? undefined);
 	}
 
 	/**
@@ -61,217 +85,206 @@ export class SettingsEditor {
 	 * @param {boolean} [withFields]
 	 */
 	build(tools, withFields = true) {
-		this.element.className = withFields && this.fields !== null ? 'settings-page' : 'settings-page settings-page-alone';
-		if (withFields && this.fields !== null) {
+		this.element.className = 'settings-page';
+		/** @type {HTMLElement[]} */
+		const panes = [];
+		if (withFields) {
 			const fields = document.createElement('div');
 			fields.className = 'settings-fields';
 			const title = document.createElement('div');
 			title.className = 'settings-pane-title';
 			title.textContent = _('Available fields');
 			fields.append(title, this.fields.pane((field) => this.pick(field)));
-			this.element.append(fields);
+			panes.push(fields);
 		}
 		const editor = document.createElement('div');
 		editor.className = 'settings-editor';
-		const bar = document.createElement('div');
-		bar.className = 'settings-tools';
-		bar.append(...tools.map((tool) => smallButton(tool.caption, tool.help, tool.press)));
 		const holder = document.createElement('div');
-		holder.className = 'settings-table-holder';
-		holder.tabIndex = 0;
-		holder.append(this.table);
+		holder.className = 'table-holder';
+		this.list = new RowsTable(holder, this.fields.pictures, this.columns,
+			{ view: this.view, take: (row) => { this.taken = row.key; } });
 		holder.addEventListener('keydown', (event) => {
 			// A field's own keys stay its own: Delete in a text deletes text.
-			const target = /** @type {HTMLElement} */ (event.target);
-			if ((target.localName === 'input' && /** @type {HTMLInputElement} */ (target).type !== 'checkbox')
-				|| target.localName === 'select')
+			if (/** @type {HTMLElement} */ (event.target).closest('.cell-editor') !== null)
 				return;
 			const key = `${event.ctrlKey ? 'Ctrl+' : ''}${event.shiftKey ? 'Shift+' : ''}${event.key}`;
-			const tool = tools.find((one) => one.key === key);
-			if (tool === undefined)
+			const tool = tools.find((one) => one?.key === key);
+			if (!tool)
 				return;
 			event.preventDefault();
 			tool.press();
 		});
 		if (tools.length > 0)
-			editor.append(bar);
+			editor.append(toolBar(tools, this.fields.pictures));
 		editor.append(holder);
 		// A field dragged from the tree and dropped on the lines joins them — the double click's verb, the thin
 		// client's drop target on the right-hand pane of every page that takes a field.
-		if (withFields && this.fields !== null) {
+		if (withFields) {
 			editor.addEventListener('dragover', (event) => {
-				if (this.fields?.dragged)
+				if (this.fields.dragged)
 					event.preventDefault();
 			});
 			editor.addEventListener('drop', (event) => {
-				const field = this.fields?.dragged;
+				const field = this.fields.dragged;
 				if (!field)
 					return;
 				event.preventDefault();
 				this.pick(field);
 			});
 		}
-		this.element.append(editor);
-	}
-
-	/** @param {HTMLTableRowElement[]} rows */
-	drawRows(rows) {
-		this.table.tBodies[0].replaceChildren(...rows);
+		this.element.append(...split([...panes, editor], 'horizontal', paneAtLeast));
 	}
 
 	/**
-	 * A line of the table, taken by a press.
-	 * @param {boolean} taken
-	 * @param {() => void} take
+	 * A flag in its cell.
+	 * @param {boolean} checked
+	 * @param {(checked: boolean) => void} changed
+	 * @returns {TableCell}
 	 */
-	lineRow(taken, take) {
-		const row = document.createElement('tr');
-		row.classList.toggle('taken', taken);
-		row.addEventListener('click', () => {
-			take();
-			for (const one of /** @type {HTMLCollectionOf<HTMLElement>} */ (row.parentElement?.children ?? []))
-				one.classList.toggle('taken', one === row);
-		});
-		return row;
+	flagCell(checked, changed) {
+		return { checked, write: (mark) => {
+			changed(mark);
+			this.draw();
+		} };
 	}
 
 	/**
-	 * The field of a line — every field known; one the setting names and the source no longer offers, kept as it reads.
+	 * One of a few words, chosen from their list.
+	 * @param {[number, string][]} words each its number and how it is said
+	 * @param {number} value
+	 * @param {(value: number) => void} changed
+	 * @param {string} [text] what the cell says where that is not the word alone
+	 * @returns {TableCell}
+	 */
+	wordCell(words, value, changed, text = words.find(([id]) => id === value)?.[1] ?? '') {
+		const items = words.map(([id, caption]) => ({ Id: id, Caption: caption, Selected: id === value }));
+		return { text, choose: (under) => {
+			quickChoice(items, under, (id) => {
+				if (id === null)
+					return;
+				changed(id);
+				this.draw();
+			});
+		} };
+	}
+
+	/**
+	 * A TEXT IN EVERY LANGUAGE (translate.js): typed for the language in force, the others kept; Select opens them all.
+	 * @param {string} title what their window is called
+	 * @param {string} raw
+	 * @param {(raw: string) => void} changed
+	 * @returns {TableCell}
+	 */
+	translatedCell(title, raw, changed) {
+		return { text: readingOf(raw, language()), write: (typed) => changed(translated(raw, typed)), choose: async () => {
+			const edited = await editTranslate(title, raw);
+			if (edited !== null && edited !== raw)
+				changed(edited);
+		} };
+	}
+
+	/**
+	 * The field of a line, chosen from every field known; one the setting names and the source no longer offers is said as
+	 * it read when it was set.
 	 * @param {string} path
-	 * @param {string} text how it read when it was set
+	 * @param {string} text
 	 * @param {(field: Field) => void} chosen
+	 * @returns {TableCell}
 	 */
-	fieldSelect(path, text, chosen) {
-		const fields = this.fields?.allFields() ?? [];
-		const select = document.createElement('select');
-		if (!fields.some((field) => field.path === path)) {
-			const kept = document.createElement('option');
-			kept.value = path;
-			kept.textContent = text || path;
-			select.append(kept);
-		}
-		for (const field of fields) {
-			const option = document.createElement('option');
-			option.value = field.path;
-			option.textContent = field.title;
-			select.append(option);
-		}
-		select.value = path;
-		select.addEventListener('change', () => {
-			const field = this.fields?.fieldAt(select.value);
-			if (field !== undefined)
-				chosen(field);
-		});
-		return select;
+	fieldCell(path, text, chosen) {
+		const fields = this.fields.allFields() ?? [];
+		return this.wordCell(fields.map((field, at) => [at, field.title]), fields.findIndex((field) => field.path === path),
+			(at) => chosen(fields[at]), this.fields.titleOf(path, text) ?? text);
 	}
 
 	/**
-	 * A value in its cell, typed by its type: a flag, a number, a date, a text; a reference — how it reads, «…» to choose
-	 * one (the server's choice), «×» for the empty one of its kind; any other type — a characteristic's, whose values are
-	 * of the types it lists — as a reference, chosen by the type of the value held (the thin client's), else its own; a
-	 * field's type whole (several types) — as a reference too, the type asked by the server when none is held.
-	 * @param {string | object} type
+	 * A value in its cell, typed by its type: a flag; a number and a date through the mask their type gives, a calculator
+	 * and a calendar under Select; a text; a reference — how it reads, chosen by the server; any other type — a
+	 * characteristic's, whose values are of the types it lists — as a reference, by the type of the value held (the thin
+	 * client's), else its own; a type of several — as a reference too, the type asked by the server when none is held.
+	 * @param {any} type a description as it is written ({Types, …})
 	 * @param {any} value the packed value
 	 * @param {string} text how a reference reads
 	 * @param {(value: object | undefined, text: string) => void} write
 	 * @param {Choose} choose
+	 * @returns {TableCell}
 	 */
 	valueCell(type, value, text, write, choose) {
-		if (typeof type !== 'string' || this.fields?.references.has(type))
-			return this.referenceCell(type, value, text, write, choose);
-		/** @param {any} v */
-		const put = (v) => write({ t: type, v }, '');
-		const input = document.createElement('input');
-		if (type === Type.Boolean) {
-			input.type = 'checkbox';
-			input.checked = value?.v === true;
-			input.addEventListener('change', () => put(input.checked));
-			return input;
+		const id = classOf(type);
+		const take = (/** @type {any} */ taken, said = '') => {
+			write(taken, said);
+			this.draw();
+		};
+		// The kind's empty value — what «none» is here, as a new line's; a cell of several types has none: cleared, it
+		// stands on no type again.
+		const empty = id !== undefined ? this.fields.emptyOf(id) ?? {} : undefined;
+		const clear = () => take(empty);
+		switch (id) {
+		case Type.Boolean:
+			return { checked: value?.v === true, write: (checked) => take({ t: id, v: checked }) };
+		case Type.String:
+			return { text: String(value?.v ?? ''), write: (typed) => take({ t: id, v: typed }), clear };
+		case Type.Number:
+		case Type.Date:
+			return { text: textOf(type, value), mask: maskOf(type), clear,
+				write: (typed) => {
+					const read = valueOf(type, typed);
+					if (read !== undefined)
+						take(read);
+				},
+				choose: (under) => {
+					const { popup, pick } = makePopup('simple-choice', (chosen) => {
+						if (chosen !== null)
+							take({ t: id, v: chosen });
+					});
+					popup.append(id === Type.Number ? calculator(numberText(Number(value?.v ?? 0)), (chosen) => pick(Number(chosen)))
+						: calendar(value?.v === emptyDate ? '' : String(value?.v ?? ''), (chosen) => pick(chosen || emptyDate)));
+					dropUnder(popup, under);
+				} };
+		default: {
+			const one = id !== undefined && !this.fields.references.has(id) ? value?.t ?? id : id;
+			return { text, clear, choose: () => {
+				choose(one !== undefined ? { Types: [{ TypeId: one }] } : type, value ?? empty, take);
+			} };
 		}
-		if (type === Type.Number) {
-			input.type = 'number';
-			input.step = 'any';
-			input.value = value?.v !== undefined ? String(value.v) : '';
-			input.addEventListener('change', () => {
-				if (Number.isFinite(input.valueAsNumber))
-					put(input.valueAsNumber);
-			});
-			return input;
 		}
-		if (type === Type.Date) {
-			input.type = 'datetime-local';
-			input.step = '1';
-			input.value = value?.v && value.v !== emptyDate ? String(value.v).slice(0, 19).replace(' ', 'T') : '';
-			// Seconds left out when they are naught ("2026-10-23T14:05").
-			input.addEventListener('change', () => {
-				const [date = '', time = ''] = input.value.split('T');
-				put(date === '' ? emptyDate : `${date} ${`${time}:00:00`.slice(0, 8)}`);
-			});
-			return input;
-		}
-		if (type !== Type.String)
-			return this.referenceCell(value?.t ?? type, value, text, write, choose);
-		input.type = 'text';
-		input.value = value?.v !== undefined ? String(value.v) : '';
-		input.addEventListener('change', () => put(input.value));
-		return input;
-	}
-
-	/**
-	 * @param {string | object} type
-	 * @param {any} value
-	 * @param {string} text
-	 * @param {(value: object | undefined, text: string) => void} write
-	 * @param {Choose} choose
-	 */
-	referenceCell(type, value, text, write, choose) {
-		const cell = document.createElement('div');
-		cell.className = 'settings-reference';
-		const said = document.createElement('span');
-		said.textContent = text;
-		// The kind's empty reference — what «none» is here, as a new line's; a cell of several types has none — cleared,
-		// it stands on no type again.
-		const empty = typeof type === 'string' ? this.fields?.emptyOf(type) ?? {} : undefined;
-		cell.append(said,
-			smallButton('…', _('Select'), () => {
-				// Drawn again with it: the lines may have been drawn anew while it was chosen. The type goes as a field's is
-				// written, one class too; the server takes the value's when the cell holds one (the thin client's ChooseValue).
-				choose(typeof type === 'string' ? { Types: [{ TypeId: type }] } : type, value ?? empty, (chosen, presentation) => {
-					write(chosen, presentation);
-					this.draw();
-				});
-			}),
-			smallButton('×', _('Clear'), () => {
-				write(empty, '');
-				said.textContent = '';
-			}));
-		return cell;
 	}
 }
 
 /**
- * @param {[number, string][]} options
- * @param {number} value
- * @param {(value: number) => void} chosen
+ * A cell standing alone, a field of a window: the editor every field and every cell of the page is typed into.
+ * @param {TableCell} cell
+ * @param {import('../protocol/pictures.js').Pictures} pictures
+ * @returns {HTMLElement}
  */
-export function select(options, value, chosen) {
-	const select = document.createElement('select');
-	for (const [id, caption] of options) {
-		const option = document.createElement('option');
-		option.value = String(id);
-		option.textContent = caption;
-		select.append(option);
-	}
-	select.value = String(value);
-	select.addEventListener('change', () => chosen(Number(select.value)));
-	return select;
+export function cellField(cell, pictures) {
+	if (cell.checked !== undefined)
+		return checkbox(cell.checked, (checked) => cell.write?.(checked));
+	const editor = new TextEditor({ picture: (id) => pictures.url(id) });
+	const mask = InputMask.parse(cell.mask ?? '');
+	const begun = mask.isEmpty() ? cell.text ?? '' : mask.apply(cell.text ?? '');
+	editor.setMask(mask);
+	editor.field.value = begun;
+	editor.field.readonly = cell.write === undefined;
+	editor.showButtons({ ButtonSelect: cell.choose !== undefined, ButtonClear: cell.clear !== undefined });
+	editor.onButton = (kind) => {
+		if (kind === EventKind.Select)
+			cell.choose?.(editor.field.getBoundingClientRect());
+		else
+			cell.clear?.();
+	};
+	editor.field.addEventListener('change', () => {
+		if (editor.field.value !== begun)
+			cell.write?.(editor.field.value);
+	});
+	return editor.field;
 }
 
 /**
  * @param {boolean} checked
  * @param {(checked: boolean) => void} changed
  */
-export function checkbox(checked, changed) {
+function checkbox(checked, changed) {
 	const box = document.createElement('input');
 	box.type = 'checkbox';
 	box.checked = checked;
@@ -280,63 +293,19 @@ export function checkbox(checked, changed) {
 }
 
 /**
- * A flat button of the thin client's 16×16 toolbars.
- * @param {string} caption
- * @param {string} label
- * @param {() => void} press
+ * The tools as the page's command bar, their pictures alone, what each does under the pointer (the thin client's toolbar).
+ * @param {Tool[]} tools
+ * @param {import('../protocol/pictures.js').Pictures} pictures
+ * @returns {HTMLElement}
  */
-export function smallButton(caption, label, press) {
-	const button = document.createElement('button');
-	button.type = 'button';
-	button.textContent = caption;
-	button.title = label;
-	button.addEventListener('click', press);
-	return button;
-}
-
-/**
- * A page's commands where the person pressed (the thin client's context menus on the settings pages): an entry's
- * caption, greyed when it may not be pressed now, the press. Put in the page, not in the document — a window's page
- * stands in a modal dialog, and what is outside it does not take the pointer.
- * @param {MouseEvent} event
- * @param {HTMLElement} page
- * @param {{caption: string, enabled?: boolean, checked?: boolean, press: () => void}[]} entries  checked — the one in
- * force of a choice, marked as a checked item of the server's menus is
- */
-export function popupMenu(event, page, entries) {
-	event.preventDefault();
-	const menu = /** @type {any} */ (document.createElement('div'));
-	menu.className = 'popup-menu';
-	menu.popover = 'auto';
-	menu.append(...entries.map((entry) => {
-		const item = document.createElement('button');
-		item.type = 'button';
-		item.textContent = entry.caption;
-		item.disabled = entry.enabled === false;
-		item.classList.toggle('checked', entry.checked === true);
-		item.addEventListener('click', () => {
-			menu.hidePopover();
-			entry.press();
-		});
-		return item;
+export function toolBar(tools, pictures) {
+	const bar = new CommandBar(/** @type {any} */ ({
+		send: (/** @type {number} */ _kind, /** @type {{Id: number}} */ args) => tools[args.Id]?.press(),
+		context: { picture: (/** @type {string} */ id) => pictures.url(id) },
 	}));
-	menu.addEventListener('toggle', (/** @type {any} */ toggled) => {
-		if (toggled.newState === 'closed')
-			menu.remove();
-	});
-	const show = () => {
-		page.append(menu);
-		menu.showPopover();
-		const size = menu.getBoundingClientRect();
-		menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - size.width))}px`;
-		menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - size.height))}px`;
-	};
-	// Linux and macOS ask for the menu as the button goes down, Windows as it comes up: it opens once the button is up,
-	// the release being what closes a menu opened under it (the table's context menu).
-	if (event.buttons === 0)
-		show();
-	else
-		document.addEventListener('pointerup', () => setTimeout(show), { once: true, capture: true });
+	bar.update({ NodeChildren: tools.map((tool, at) => tool === null ? { Separator: true }
+		: { Id: at, Picture: tool.picture, Tooltip: tool.help }) });
+	return bar.element;
 }
 
 /**
@@ -348,10 +317,11 @@ export function popupMenu(event, page, entries) {
  */
 export function lineTools(add, remove, move) {
 	return [
-		{ caption: _('New item'), help: _('New item (Ins)'), key: 'Insert', press: add },
-		{ caption: _('Delete'), help: _('Delete (Del)'), key: 'Delete', press: remove },
-		{ caption: '↑', help: _('Move up (Ctrl+Shift+Up)'), key: 'Ctrl+Shift+ArrowUp', press: () => move(-1) },
-		{ caption: '↓', help: _('Move down (Ctrl+Shift+Down)'), key: 'Ctrl+Shift+ArrowDown', press: () => move(1) },
+		{ picture: Picture.New, help: _('New item (Ins)'), key: 'Insert', press: add },
+		{ picture: Picture.Delete, help: _('Delete (Del)'), key: 'Delete', press: remove },
+		null,
+		{ picture: Picture.MoveUp, help: _('Move up (Ctrl+Shift+Up)'), key: 'Ctrl+Shift+ArrowUp', press: () => move(-1) },
+		{ picture: Picture.MoveDown, help: _('Move down (Ctrl+Shift+Down)'), key: 'Ctrl+Shift+ArrowDown', press: () => move(1) },
 	];
 }
 

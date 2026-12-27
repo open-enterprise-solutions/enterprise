@@ -1395,7 +1395,6 @@ protected:
 			{ wxART_VISUALHOST, wxART_NO_PICTURE, s_null_svg },
 
 			// ******* wxART_FRONTEND ******* - a list's add, edit, delete and arrows are the core's (ibStockArtProvider)
-			{ wxART_FRONTEND, wxART_SORT, s_sort_svg },
 			{ wxART_FRONTEND, wxART_DATABASE, s_db_svg },
 			{ wxART_FRONTEND, wxART_DATABASE_APPLY, s_dbApply_svg },
 			{ wxART_FRONTEND, wxART_DATABASE_ROOLBACK, s_dbRollback_svg },
@@ -1416,9 +1415,7 @@ protected:
 			{ wxART_FRONTEND, wxART_ADD_JOIN, s_addJoin_svg },
 			{ wxART_FRONTEND, wxART_COUNT_ROWS, s_countRows_svg },
 			{ wxART_FRONTEND, wxART_TOTALS, s_totals_svg },
-			{ wxART_FRONTEND, wxART_PARAMETERS, s_parameters_svg },
 			{ wxART_FRONTEND, wxART_OUTPUT, s_output_svg },
-			{ wxART_FRONTEND, wxART_SELECTED_FIELDS, s_selectedFields_svg },
 			{ wxART_FRONTEND, wxART_TABLE, s_table_svg },
 			{ wxART_FRONTEND, wxART_LINKS, s_links_svg },
 			{ wxART_FRONTEND, wxART_SELECTION_LINKS, s_selectionLinks_svg },
@@ -1426,7 +1423,6 @@ protected:
 			{ wxART_FRONTEND, wxART_INDEX, s_index_svg },
 			{ wxART_FRONTEND, wxART_QUERY_BATCH, s_queryBatch_svg },
 			{ wxART_FRONTEND, wxART_DATA_LOCK, s_dataLock_svg },
-			{ wxART_FRONTEND, wxART_FORMAT_CONSTRUCTOR, s_formatConstructor_svg },
 			{ wxART_FRONTEND, wxART_LINQ_CONSTRUCTOR, s_linqConstructor_svg },
 			{ wxART_DEBUG, wxART_BREAKPOINT_CONDITION, s_breakpointCondition_svg },
 			{ wxART_DOC_MODULE, wxART_SELECT_ALL, s_selectAll_svg },

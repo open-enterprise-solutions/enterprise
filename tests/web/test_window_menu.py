@@ -36,6 +36,17 @@ class WindowMenu(PageTest):
             {'Title': 'Operations', 'NodeChildren': [{'Title': 'Post', 'Command': 100}]}]}})
         self.assertEqual(self.tops(), ['File', 'Edit', 'Operations', 'Window'])
 
+    def test_tabs_that_do_not_fit_go_onto_the_next_line_whole(self):
+        # Squeezed onto one line over a scrollbar, a title was three dots (Max, 2026-12-27).
+        titles = [f'Report: settlements with customers {n}' for n in range(12)]
+        page = self.start({'tabs': [tab(title) for title in titles]})
+        shown = page.evaluate("""() => { const strip = document.querySelector('.tabs'), tabs = [...strip.querySelectorAll('.tab')];
+            return { lines: new Set(tabs.map((one) => Math.round(one.getBoundingClientRect().top))).size,
+                sideways: strip.scrollWidth > strip.clientWidth,
+                cut: tabs.filter((one) => { const text = one.querySelector('span'); return text.scrollWidth > text.clientWidth; }).length }; }""")
+        self.assertGreater(shown['lines'], 1)
+        self.assertEqual((shown['sideways'], shown['cut']), (False, 0))
+
     def test_next_and_previous_go_round_the_strip(self):
         page = self.start({'tabs': [tab('A'), tab('B'), tab('C')]})
         self.menu_item('Window', 'Previous').click()
@@ -76,7 +87,10 @@ class WindowMenu(PageTest):
         page = self.start({'tabs': [tab()], 'templates': [{'Title': 'Text', 'Extension': 'txt'},
                                                           {'Title': 'Spreadsheet', 'Extension': 'oxl'}]})
         self.menu_item('File', 'New').click()
-        page.locator('.choice-list button', has_text='Spreadsheet').click()
+        # …a list, the first of it picked: a line of words with no list round it read as broken (Max, 2026-12-27).
+        page.wait_for_function("document.querySelector('.list-dialog .current-row') !== null")
+        page.locator('.list-dialog .tabulator-row', has_text='Spreadsheet').click()
+        page.locator('.list-dialog wa-button', has_text='OK').click()
         self.assertEqual([call.get('Extension') for call in self.called('open')], ['oxl'])
 
     def test_new_and_open_are_off_with_no_templates(self):

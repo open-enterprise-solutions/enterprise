@@ -1254,8 +1254,8 @@ public:
 		row.SetValue(ibProtocol::ibForm::ibTable::Container, item.IsContainer());
 
 		ibString groupCaption;
-		if (item.GetGroupCaption(groupCaption))
-			row.SetValue(ibProtocol::ibForm::ibTable::Group, groupCaption);
+		if (item.GetGroupCaption(groupCaption))   // …one of an empty value says so: said blank, it was no group to a client
+			row.SetValue(ibProtocol::ibForm::ibTable::Group, !groupCaption.IsEmpty() ? groupCaption : ibString(_("<empty>")));
 
 		// The row's state picture, by its id — the picture itself the client loads apart.
 		const ibPictureId picture = m_model->GetRowPicture(item);

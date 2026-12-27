@@ -155,6 +155,13 @@ constexpr ibPictureId g_picInformationCLSID = picture_to_clsid("PC_INFO");
 constexpr ibPictureId g_picQuestionCLSID = picture_to_clsid("PC_QUESTION");
 constexpr ibPictureId g_picTipCLSID = picture_to_clsid("PC_TIP");
 
+// THE SETTINGS WINDOWS' TABS, a list's and a report's — the sort, the reader's parameters, the fields shown, the conditional
+// appearance (a format's constructor); the filter, the grouping and the other settings are pictures above.
+constexpr ibPictureId g_picSortCLSID = picture_to_clsid("PC_SORT");
+constexpr ibPictureId g_picParametersCLSID = picture_to_clsid("PC_PARAMS");
+constexpr ibPictureId g_picSelectedFieldsCLSID = picture_to_clsid("PC_SELFLD");
+constexpr ibPictureId g_picFormatConstructorCLSID = picture_to_clsid("PC_FMTCTR");
+
 // THE FIELD'S BUTTONS — inside its frame after the text: DropDown drops its list (a chevron), Select picks a value (three
 // dots), Open opens it (a magnifying glass), Clear empties it (a cross). Drawn as pictures, not as characters of a font,
 // fitted to the button wherever it stands: the desktop's field and its inspector's cells (ibTextCtrl::GetButtonBitmap),

@@ -13,7 +13,7 @@
 // numbered as the thin client keeps it on its machine (wxConfig SectionsView). None chosen: pictures and titles.
 
 import { _ } from '../localization.js';
-import { popupMenu } from '../settings/settingsEditor.js';
+import { popupMenu } from './popup.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
@@ -72,24 +72,23 @@ export class Sections {
 	 * @param {MouseEvent} event
 	 */
 	offerViews(event) {
+		/** @type {[number, string][]} */
 		const views = [
 			[SectionsView.PicturesAndCaptions, _('Pictures and captions')],
 			[SectionsView.Pictures, _('Pictures only')],
 			[SectionsView.Captions, _('Captions only')],
 		];
-		popupMenu(event, document.body, views.map(([view, caption]) => ({
-			caption: String(caption),
-			checked: view === this.view,
-			press: () => {
-				this.drawView(Number(view));
-				try {
-					localStorage.setItem(keptViewKey, String(view));
-				}
-				catch {
-					// Not kept in a browser that keeps nothing: drawn so for this page.
-				}
-			},
-		})));
+		popupMenu(event, views.map(([view, caption]) => ({ Id: view, Caption: caption, Checked: view === this.view })), (view) => {
+			if (view === null)
+				return;
+			this.drawView(view);
+			try {
+				localStorage.setItem(keptViewKey, String(view));
+			}
+			catch {
+				// Not kept in a browser that keeps nothing: drawn so for this page.
+			}
+		});
 	}
 
 	/**

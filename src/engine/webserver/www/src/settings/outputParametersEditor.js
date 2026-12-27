@@ -6,13 +6,9 @@
 // The node edited: a storey's OutputParameters {NodeChildren — CompositionOutputParameter: Parameter, Use, Value — a
 // theme's id, a title's text, a mode's number}.
 
-import { _, language } from '../localization.js';
-import { readingOf } from '../properties/translate.js';
+import { _ } from '../localization.js';
 import { Type } from './fieldTree.js';
 import { ParameterValuesEditor } from './parameterValuesEditor.js';
-
-/** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
-/** @typedef {import('./parameterValuesEditor.js').Packed} Packed */
 
 // The platform's parameters (ibOutputParameter), in the order its page lists them (ibOutputParameters), each with what
 // it is called there — said when drawn.
@@ -30,8 +26,9 @@ const modes = () => /** @type {[number, string][]} */ ([[0, _('Auto')], [1, _('S
 const auto = 0;
 
 export class OutputParametersEditor extends ParameterValuesEditor {
-	constructor() {
-		super('CompositionOutputParameter');
+	/** @param {import('./fieldTree.js').SettingsFieldTree} fields */
+	constructor(fields) {
+		super(fields, 'CompositionOutputParameter');
 		/** the report's own — the whole list; a storey under it lists the theme alone */
 		this.wholeReport = true;
 	}
@@ -50,38 +47,21 @@ export class OutputParametersEditor extends ParameterValuesEditor {
 	}
 
 	/**
-	 * A theme by its name — none kept, nothing (what stands is the storey above's); a mode by its word — none kept,
-	 * «Auto»; a title in the language in force.
+	 * A theme by its name — none kept, nothing (what stands is the storey above's); a title in every language; a mode by its
+	 * word — none kept, «Auto», which is not in force: it is what the report does when nobody said.
 	 * @param {number} parameter
-	 * @param {any} value
-	 * @returns {ProtocolNode}
+	 * @param {string} caption
+	 * @param {any} kept
+	 * @param {(value: object | null, use?: boolean) => void} write
 	 */
-	cellRow(parameter, value) {
-		const kept = value?.v;
+	parameterCell(parameter, caption, kept, write) {
+		const clear = () => write(null);
 		if (parameter === Parameter.Theme) {
-			const at = themes().findIndex(([id]) => id === kept);
-			return { Class: 'ibPropertyEnum', Value: at, NodeChildren: [
-				...(at < 0 ? [{ Id: -1, Title: '' }] : []),
-				...themes().map(([, title], id) => ({ Id: id, Title: title }))] };
+			return { ...this.wordCell(themes().map(([, title], at) => [at, title]), themes().findIndex(([id]) => id === kept),
+				(at) => write({ t: Type.String, v: themes()[at][0] })), clear };
 		}
-		if (parameter === Parameter.Title) {
-			const raw = String(kept ?? '');
-			return { Class: 'ibPropertyTString', Value: raw, Presentation: readingOf(raw, language()) };
-		}
-		return { Class: 'ibPropertyEnum', Value: kept ?? auto,
-			NodeChildren: modes().map(([id, title]) => ({ Id: id, Title: title })) };
-	}
-
-	/**
-	 * @param {number} parameter
-	 * @param {any} changed
-	 * @returns {Packed | null}
-	 */
-	packed(parameter, changed) {
-		if (parameter === Parameter.Theme)
-			return changed === -1 ? null : { value: { t: Type.String, v: themes()[changed][0] }, use: true };
 		if (parameter === Parameter.Title)
-			return changed === '' ? null : { value: { t: Type.String, v: changed }, use: true };
-		return { value: { t: Type.Number, v: changed }, use: changed !== auto };
+			return { ...this.translatedCell(caption, String(kept ?? ''), (title) => write(title !== '' ? { t: Type.String, v: title } : null)), clear };
+		return this.wordCell(modes(), Number(kept ?? auto), (mode) => write({ t: Type.Number, v: mode }, mode !== auto));
 	}
 }

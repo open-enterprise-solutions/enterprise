@@ -1,18 +1,17 @@
 // THE APPEARANCE WINDOW — how a value is shown, as the list of the PLATFORM's parameters (the thin client's
 // ibEditAppearance; parameterValuesEditor.js — the line, the tick, the rule): a colour `r,g,b`, a font, one of the sheet's
-// three alignments, a text in the language in force, each set in its property cell; chosen, a value is ticked. A
+// three alignments, a text in the language in force; chosen, a value is ticked. A
 // report's field and a rule of the conditional appearance both carry one. The node edited is the one the server wrote:
 // {NodeChildren — CompositionAppearance: Parameter, Use, Value (the value packed)}.
 
 import { _, language } from '../localization.js';
-import { fontText } from '../properties/runtime.js';
+import { colourPicker, fontChoice, fontText } from '../properties/runtime.js';
 import { readingOf } from '../properties/translate.js';
 import { Type } from './fieldTree.js';
 import { ParameterValuesEditor } from './parameterValuesEditor.js';
 import { editWindow } from './settingsWindow.js';
+import { dropUnder, makePopup } from '../window/popup.js';
 
-/** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
-/** @typedef {import('./parameterValuesEditor.js').Packed} Packed */
 
 // The platform's parameters (ibAppearanceParameter), in the order its window lists them (ibAppearanceParameters), each
 // with what it is called there — said when drawn.
@@ -34,24 +33,6 @@ const ValueType = Object.freeze({ Colour: '215820108143635031', Font: '155522846
 const alignments = () => /** @type {[number, string][]} */ ([[0, _('Left')], [0x0900, _('Center')], [0x0200, _('Right')]]);
 
 /**
- * The appearance edited in a window of its own, changed in place on OK; false — cancelled, or nothing changed.
- * @param {any} appearance {NodeChildren}
- * @returns {Promise<boolean>}
- */
-export async function editAppearance(appearance) {
-	const editor = new AppearanceEditor();
-	const before = JSON.stringify(appearance.NodeChildren ?? []);
-	editor.show(structuredClone(appearance));
-	if (!await editWindow(_('Appearance'), 'appearance-window', editor.element))
-		return false;
-	const edited = editor.values.NodeChildren;
-	if (JSON.stringify(edited) === before)
-		return false;
-	appearance.NodeChildren = edited;
-	return true;
-}
-
-/**
  * What a cell shows for an appearance (ibAppearanceSummary): its ticked parameters, `Font: Arial, 9pt`, joined by
  * commas — not `;`, a format is written with those. Empty when nothing is set.
  * @param {any} appearance {NodeChildren} — none at all, nothing set
@@ -65,9 +46,27 @@ export function appearanceText(appearance) {
 		.join(', ');
 }
 
-class AppearanceEditor extends ParameterValuesEditor {
-	constructor() {
-		super('CompositionAppearance');
+export class AppearanceEditor extends ParameterValuesEditor {
+	/** @param {import('./fieldTree.js').SettingsFieldTree} fields */
+	constructor(fields) {
+		super(fields, 'CompositionAppearance');
+	}
+
+	/**
+	 * An appearance edited in a window of its own, changed in place on OK; false — cancelled, or nothing changed.
+	 * @param {any} appearance {NodeChildren}
+	 * @returns {Promise<boolean>}
+	 */
+	async edit(appearance) {
+		const before = JSON.stringify(appearance.NodeChildren ?? []);
+		this.show(structuredClone(appearance));
+		if (!await editWindow(_('Appearance'), 'appearance-window', this.element))
+			return false;
+		const edited = this.values.NodeChildren;
+		if (JSON.stringify(edited) === before)
+			return false;
+		appearance.NodeChildren = edited;
+		return true;
 	}
 
 	parameters() {
@@ -75,46 +74,43 @@ class AppearanceEditor extends ParameterValuesEditor {
 	}
 
 	/**
+	 * A flag and an alignment by their words, a text in every language; a colour and a font chosen under the cell.
 	 * @param {number} parameter
-	 * @param {any} value
-	 * @returns {ProtocolNode}
+	 * @param {string} caption
+	 * @param {any} kept
+	 * @param {(value: object | null) => void} write
 	 */
-	cellRow(parameter, value) {
-		const kept = value?.v;
+	parameterCell(parameter, caption, kept, write) {
+		const clear = () => write(null);
+		const text = valueText(parameter, { v: kept });
 		if (isFlag(parameter))
-			return { Class: 'ibPropertyBoolean', Value: kept !== false };
+			return this.wordCell([[1, _('Yes')], [0, _('No')]], kept === false ? 0 : 1, (yes) => write({ t: Type.Boolean, v: yes === 1 }));
 		switch (parameter) {
 			case Parameter.BackgroundColour:
 			case Parameter.TextColour:
-				return { Class: 'ibPropertyColour', Value: kept ?? '' };
+				return { text, clear, choose: (under) => {
+					const picker = colourPicker(String(kept ?? ''), (value) => {
+						popup.hidePopover();
+						write({ t: ValueType.Colour, v: value });
+					});
+					const { popup } = makePopup('colour-choice', () => {});
+					popup.append(picker);
+					dropUnder(popup, under);
+					picker.showPicker();
+				} };
 			case Parameter.Font:
-				return { Class: 'ibPropertyFont', Value: kept ?? '' };
+				return { text, clear, choose: (under) => {
+					const { popup } = makePopup('font-choice', () => {});
+					const fields = fontChoice(String(kept ?? ''), (value) => write({ t: ValueType.Font, v: value }));
+					popup.append(...fields);
+					dropUnder(popup, under);
+					fields[0].focus();
+				} };
 			case Parameter.HorizontalAlignment:
-				// None kept — a line of its own, as the thin client's cell is empty until one is chosen.
-				return { Class: 'ibPropertyEnum', Value: kept ?? -1, NodeChildren: [
-					...(kept === undefined ? [{ Id: -1, Title: '' }] : []),
-					...alignments().map(([id, title]) => ({ Id: id, Title: title }))] };
-			default: {
-				const raw = String(kept ?? '');
-				return { Class: 'ibPropertyTString', Value: raw, Presentation: readingOf(raw, language()) };
-			}
+				return { ...this.wordCell(alignments(), Number(kept ?? -1), (value) => write({ t: ValueType.Alignment, v: value })), clear };
+			default:
+				return { ...this.translatedCell(caption, String(kept ?? ''), (raw) => write(raw !== '' ? { t: Type.String, v: raw } : null)), clear };
 		}
-	}
-
-	/**
-	 * @param {number} parameter
-	 * @param {any} changed
-	 * @returns {Packed | null}
-	 */
-	packed(parameter, changed) {
-		if (isFlag(parameter))
-			return { value: { t: Type.Boolean, v: changed === true }, use: true };
-		if (changed === '' || changed === -1)
-			return null;
-		const type = parameter === Parameter.BackgroundColour || parameter === Parameter.TextColour ? ValueType.Colour
-			: parameter === Parameter.Font ? ValueType.Font
-			: parameter === Parameter.HorizontalAlignment ? ValueType.Alignment : Type.String;
-		return { value: { t: type, v: changed }, use: true };
 	}
 }
 

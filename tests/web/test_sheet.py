@@ -235,6 +235,22 @@ SCROLLED = """async (sheet) => {""" + FRAMED + """
 		seen: scrolled.includes(Math.floor(30000 / 15)) };
 }"""
 
+# Scrolled far past the rows drawn, down and back up, and nothing drawn there yet: where those drawn stand in the frame.
+HELD = """async (sheet) => {""" + FRAMED + """
+	fillSheet(table, 0.5);
+	const stand = (scrollTop) => {
+		frame.scrollTop = scrollTop;
+		const lines = [...table.querySelectorAll('tbody tr:not(.spacer)')].map((line) => line.getBoundingClientRect());
+		const seen = frame.getBoundingClientRect();
+		return { above: Math.round(lines[0].top - seen.top - table.tHead.offsetHeight),
+			below: Math.round(seen.top + frame.clientHeight - lines[lines.length - 1].bottom) };
+	};
+	const down = stand(30000);
+	fillSheet(table, 0.5);
+	const drawnThere = stand(30000);
+	return { down, drawnThere, up: stand(0) };
+}"""
+
 MARKED = """async (sheet) => {""" + FRAMED + """
 	fillSheet(table, 0);
 	const summary = document.createElement('div');
@@ -299,6 +315,16 @@ class ASheetInAFrame(PageTest):
         self.assertGreater(scrolled['scrolled'][0], 1500)
         self.assertTrue(scrolled['seen'])
         self.assertGreater(scrolled['high'], 3000 * 15)
+
+    def test_scrolled_past_the_rows_drawn_it_shows_them_and_no_blank_paper(self):
+        # The screen scrolls before the page draws: a report scrolled fast flashed white (sheet.js, holdRows; 2026-12-27).
+        page = self.start({'tabs': [tab()]})
+        held = page.evaluate(HELD, LONG_REPORT)
+        for place in ('down', 'drawnThere', 'up'):
+            self.assertLessEqual(held[place]['above'], 0, place)
+            self.assertLessEqual(held[place]['below'], 0, place)
+        self.assertEqual(held['down']['below'], 0)
+        self.assertEqual(held['up']['above'], 0)
 
     def test_taken_whole_its_rows_not_drawn_are_summed_and_those_scrolled_to_marked(self):
         page = self.start({'tabs': [tab()]})

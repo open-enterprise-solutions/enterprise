@@ -7,6 +7,7 @@
 
 import { showWhenDrawn } from '../controls/control.js';
 import { drawSheet } from '../spreadsheet/sheet.js';
+import { RowsTable } from '../table/rowsTable.js';
 import { _, format, labelText } from '../localization.js';
 import { ComposerSettings } from './composerSettings.js';
 import { editFocused } from './editFocused.js';
@@ -14,10 +15,12 @@ import { acceptOf, choosePlace, downloadFile, saveFile, uploadFile, writeToPlace
 import { FormEditor } from './formEditor.js';
 import { isValid, scheduleEditor } from './jobSchedule.js';
 import { ListSettings } from './listSettings.js';
+import { dropAt, dropUnder, makePopup, menuItems, quickChoice } from './popup.js';
 import { SavedSettings } from './savedSettings.js';
 import { SearchWindow } from './searchWindow.js';
 import { calculator, calendar } from './simpleChoice.js';
 import { typeEditor } from './typeSelector.js';
+import { numberText } from '../settings/typedValue.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
@@ -211,9 +214,46 @@ export class Questions {
 	}
 
 	/**
-	 * One of a list, as the thin client asks it (ibDialogSelectDataType — each item with its picture, its pictures fetched
-	 * first): the one Selected chosen to begin with, else the first; OK — or a double click on an item — answers with it,
-	 * Cancel and closing with none. SEVERAL (Multiple, the thin client's ibMultiChoiceDialog): each ticked or not, those
+	 * A dialog over a table: what is asked is picked in its rows.
+	 * @param {string} caption
+	 * @param {import('../table/rowsTable.js').TableColumn[]} columns
+	 * @param {Parameters<Questions['dialog']>[2]} actions
+	 * @param {ProtocolNode | null} request
+	 * @param {ConstructorParameters<typeof RowsTable>[3]} [owner]
+	 */
+	listDialog(caption, columns, actions, request, owner) {
+		const dialog = this.dialog(caption, '', actions, request);
+		dialog.classList.add('list-dialog');
+		const holder = document.createElement('div');
+		holder.className = 'table-holder';
+		dialog.querySelector('.text')?.replaceWith(holder);
+		return { dialog, list: new RowsTable(holder, this.pictures, columns, owner) };
+	}
+
+	/**
+	 * One of a list (the thin client's ibDialogSelectDataType, its doc manager's choice of a template): the names, each with
+	 * its picture; the one Selected stands picked, else the first. OK takes the one picked, and so does a double click or
+	 * Enter on it; Cancel and closing take none.
+	 * @param {string} caption
+	 * @param {ProtocolNode[]} items each its Id, Caption, Picture
+	 * @param {ProtocolNode | null} request
+	 * @param {(id: any) => void} [taken] told the one taken, of a list the window itself asks
+	 */
+	oneOf(caption, items, request, taken) {
+		let picked = (items.find((item) => item.Selected === true) ?? items[0])?.Id;
+		const take = () => {
+			taken?.(picked);
+			return picked !== undefined ? { Id: picked } : {};
+		};
+		const { dialog, list } = this.listDialog(caption, [['', 260]], [
+			{ caption: labelText('&OK'), answer: async () => take(), preferred: true },
+			{ caption: _('Cancel'), answer: {} },
+		], request, { lines: false, take: (row) => { picked = row.key; }, activate: () => this.answer(dialog, request, take()) });
+		list.show(items.map((item) => ({ key: item.Id, picture: item.Picture, cells: [item.Caption ?? ''] })), picked);
+	}
+
+	/**
+	 * One of a list, as the thin client asks it, its pictures fetched first (oneOf). SEVERAL (Multiple, the thin client's ibMultiChoiceDialog): each ticked or not, those
 	 * Selected ticked to begin with; OK answers with the ticked ones' Ids in the order offered — none ticked, none.
 	 * @param {ProtocolNode} request
 	 */
@@ -227,46 +267,25 @@ export class Questions {
 		if (this.asked !== request.Id)
 			return;
 		const items = request.NodeChildren ?? [];
-		const several = request.Multiple === true;
-		const list = document.createElement('div');
-		list.className = 'choice-list';
-		const ticked = several ? items.filter((item) => item.Selected === true) : [];
-		const first = items.find((item) => item.Selected === true) ?? items[0];
-		/** @type {{Id?: number, Ids?: number[]}} */
-		const answer = several ? { Ids: ticked.map((item) => item.Id) } : first !== undefined ? { Id: first.Id } : {};
-		const dialog = this.dialog(request.Caption ?? '', '', [
-			{ caption: labelText('&OK'), answer, preferred: true },
-			{ caption: _('Cancel'), answer: {} },
-		], request);
-		/** @type {HTMLInputElement[]} */
-		const inputs = [];
-		for (const item of items) {
-			const label = document.createElement('label');
-			const input = document.createElement('input');
-			input.type = several ? 'checkbox' : 'radio';
-			input.name = 'choice';
-			input.checked = several ? ticked.includes(item) : item === first;
-			input.addEventListener('change', () => {
-				if (several)
-					answer.Ids = items.filter((_, at) => inputs[at].checked).map((one) => one.Id);
-				else
-					answer.Id = item.Id;
-			});
-			inputs.push(input);
-			label.append(input);
-			const url = this.pictures.url(item.Picture);
-			if (url) {
-				const image = document.createElement('img');
-				image.src = url;
-				image.alt = '';
-				label.append(image);
-			}
-			label.append(item.Caption ?? '');
-			if (!several)
-				label.addEventListener('dblclick', () => this.answer(dialog, request, { Id: item.Id }));
-			list.append(label);
+		if (request.Multiple !== true) {
+			this.oneOf(request.Caption ?? '', items, request);
+			return;
 		}
-		dialog.querySelector('.text')?.replaceWith(list);
+		const ticked = new Set(items.filter((item) => item.Selected === true).map((item) => item.Id));
+		const { list } = this.listDialog(request.Caption ?? '', [['', 40, true], ['', 240]], [
+			{ caption: labelText('&OK'), answer: async () => ({ Ids: items.map((item) => item.Id).filter((id) => ticked.has(id)) }), preferred: true },
+			{ caption: _('Cancel'), answer: {} },
+		], request, { lines: false, activate: (row) => tick(row.key, !ticked.has(row.key)) });
+		const show = () => list.show(items.map((item) => ({ key: item.Id, picture: item.Picture,
+			cells: [{ checked: ticked.has(item.Id), write: (checked) => tick(item.Id, checked) }, item.Caption ?? ''] })));
+		const tick = (/** @type {number} */ id, /** @type {boolean} */ checked) => {
+			if (checked)
+				ticked.add(id);
+			else
+				ticked.delete(id);
+			show();
+		};
+		show();
 	}
 
 	/**
@@ -396,8 +415,8 @@ export class Questions {
 
 	/**
 	 * What a new object is based on, as the thin client's window asks it (ibDialogGeneration): the objects this one
-	 * generates, each by its picture and caption — one pressed is the answer, as one selected there closes it; OK answers
-	 * with the one the keys stand on, none before they stand on one; Cancel and closing — none.
+	 * generates, each by its picture and caption — one picked is the answer, by a click or by the keys, as one selected
+	 * there closes it; OK with none picked, Cancel and closing — none.
 	 * @param {ProtocolNode} request
 	 */
 	async generation(request) {
@@ -405,33 +424,12 @@ export class Questions {
 		// Let go by the server while its pictures came.
 		if (this.asked !== request.Id)
 			return;
-		/** @type {{Id?: number}} */
-		const answer = {};
 		// Its own word, not the stock OK (generation.cpp writes `_("Ok")`).
-		const dialog = this.dialog(_('Select generation'), '', [
-			{ caption: _('Ok'), answer, preferred: true },
+		const { dialog, list } = this.listDialog(_('Select generation'), [['', 260]], [
+			{ caption: _('Ok'), answer: {}, preferred: true },
 			{ caption: _('Cancel'), answer: {} },
-		], request);
-		const list = document.createElement('div');
-		list.className = 'choice-list';
-		for (const item of request.NodeChildren ?? []) {
-			const button = document.createElement('button');
-			button.type = 'button';
-			const url = this.pictures.url(item.Picture);
-			if (url) {
-				const image = document.createElement('img');
-				image.src = url;
-				image.alt = '';
-				button.append(image);
-			}
-			button.append(item.Caption ?? '');
-			button.addEventListener('focus', () => {
-				answer.Id = item.Id;
-			});
-			button.addEventListener('click', () => this.answer(dialog, request, { Id: item.Id }));
-			list.append(button);
-		}
-		dialog.querySelector('.text')?.replaceWith(list);
+		], request, { lines: false, take: (row) => this.answer(dialog, request, { Id: row.key }) });
+		list.show((request.NodeChildren ?? []).map((item) => ({ key: item.Id, picture: item.Picture, cells: [item.Caption ?? ''] })));
 	}
 
 	/**
@@ -511,7 +509,7 @@ export class Questions {
 		await this.pictures.fetchFor(request).catch(() => {});
 		if (this.asked !== request.Id)
 			return;
-		const editor = typeEditor(request.Value ?? {}, request.Classes?.NodeChildren ?? [], (picture) => this.pictures.url(picture));
+		const editor = typeEditor(request.Value ?? {}, request.Classes?.NodeChildren ?? [], this.pictures);
 		const dialog = this.dialog(_('Select data type'), '', [
 			{ caption: labelText('&OK'), preferred: true, answer: async () => ({ Value: editor.edited() }) },
 			{ caption: _('Cancel'), answer: {} },
@@ -544,10 +542,7 @@ export class Questions {
 	menu(request) {
 		const { popup, pick } = this.popup(request, 'popup-menu');
 		popup.append(...menuItems(request.NodeChildren ?? [], (id) => pick({ Id: id })));
-		popup.showPopover();
-		const size = popup.getBoundingClientRect();
-		popup.style.left = `${Math.max(0, Math.min(this.pointer.x, innerWidth - size.width))}px`;
-		popup.style.top = `${Math.max(0, Math.min(this.pointer.y, innerHeight - size.height))}px`;
+		dropAt(popup, this.pointer);
 	}
 
 	/**
@@ -565,7 +560,7 @@ export class Questions {
 			// Sent as a number again: exact while it has no more than 15 digits, as a field's figures do.
 			? calculator(numberText(value.v), (chosen) => take(Number(chosen)))
 			: calendar(String(value.v ?? ''), take));
-		this.dropUnder(popup);
+		dropUnder(popup, this.place());
 	}
 
 	/**
@@ -575,76 +570,23 @@ export class Questions {
 	 * @param {ProtocolNode} request
 	 */
 	quickChoice(request) {
-		const items = request.NodeChildren ?? [];
-		const { popup, pick } = this.popup(request, 'popup-menu quick-choice');
-		const buttons = menuItems(items, (id) => pick({ Id: id }));
-		popup.append(...buttons);
-		popup.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
-			const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-			if (step === 0)
-				return;
-			event.preventDefault();
-			const at = buttons.indexOf(/** @type {HTMLElement} */ (document.activeElement));
-			buttons[Math.max(0, Math.min(buttons.length - 1, at + step))]?.focus();
-		});
-		if (this.pressed?.isConnected)
-			popup.style.minWidth = `${this.pressed.getBoundingClientRect().width}px`;
-		this.dropUnder(popup);
-		const selected = items.findIndex((item) => item.Selected === true);
-		buttons[selected]?.classList.add('selected');
-		(buttons[selected] ?? buttons[0])?.focus();
+		this.shown = quickChoice(request.NodeChildren ?? [], this.place(), (id) => this.respond(request, id !== null ? { Id: id } : {}));
+	}
+
+	/** Where a popup drops from: the field pressed — where the person pressed, when it is gone. */
+	place() {
+		return this.pressed?.isConnected ? this.pressed.getBoundingClientRect() : new DOMRect(this.pointer.x, this.pointer.y, 0, 0);
 	}
 
 	/**
-	 * A popup shown under the field pressed, its right edge on the field's (the thin client's); above it when there is
-	 * no room below, and where the person pressed when the field is gone.
-	 * @param {any} popup
-	 */
-	dropUnder(popup) {
-		popup.showPopover();
-		const under = this.pressed?.isConnected
-			? this.pressed.getBoundingClientRect() : new DOMRect(this.pointer.x, this.pointer.y, 0, 0);
-		const size = popup.getBoundingClientRect();
-		popup.style.left = `${Math.max(0, Math.min(under.right - size.width, innerWidth - size.width))}px`;
-		popup.style.top = `${under.bottom + size.height <= innerHeight ? under.bottom : Math.max(0, under.top - size.height)}px`;
-	}
-
-	/**
-	 * A popup over the window, as the thin client's transient ones: a press outside it or Escape dismisses it, and it
-	 * is answered then with nothing; `pick` answers it.
+	 * A popup over the window, answered with nothing when it is dismissed.
 	 * @param {ProtocolNode} request
 	 * @param {string} className
 	 */
 	popup(request, className) {
-		const popup = /** @type {any} */ (document.createElement('div'));
-		popup.className = className;
-		popup.popover = 'auto';
-		/** @param {object} response */
-		const pick = (response) => {
-			popup.answered = true;
-			popup.hidePopover();
-			this.respond(request, response);
-		};
-		popup.addEventListener('toggle', (event) => {
-			if (/** @type {ToggleEvent} */ (event).newState !== 'closed')
-				return;
-			if (!popup.answered)
-				this.respond(request, {});
-			popup.remove();
-		});
-		// Its own Escape: the dialog under it hears the key first and, waiting for this very answer, only swallows it.
-		popup.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
-			if (event.key !== 'Escape')
-				return;
-			event.preventDefault();
-			event.stopPropagation();
-			popup.hidePopover();
-		});
-		// Over a dialog it stands IN the dialog, the last opened: all that is outside a modal one is inert - the list a
-		// settings window asked for was drawn over it and took no click (2026-12-23).
-		([...document.querySelectorAll('wa-dialog[open]')].at(-1) ?? document.body).append(popup);
-		this.shown = popup;
-		return { popup, pick };
+		const made = makePopup(className, (response) => this.respond(request, response ?? {}));
+		this.shown = made.popup;
+		return made;
 	}
 
 	/**
@@ -858,40 +800,4 @@ export class Questions {
 		shown.open = false;
 		shown.addEventListener('wa-after-hide', () => shown.remove(), { once: true });
 	}
-}
-
-/**
- * A number as the calculator reads it — its digits, never the exponent a very small or large one is printed with.
- * @param {number} number
- */
-function numberText(number) {
-	const spelled = String(number);
-	return /e/i.test(spelled) ? number.toFixed(20).replace(/\.?0+$/, '') : spelled;
-}
-
-/**
- * A menu's items: one with items of its own is a submenu, opened in place.
- * @param {ProtocolNode[]} items
- * @param {(id: number) => void} pick
- * @returns {HTMLElement[]}
- */
-function menuItems(items, pick) {
-	return items.map((item) => {
-		const caption = item.Caption ?? '';
-		if ((item.NodeChildren?.length ?? 0) > 0) {
-			const submenu = document.createElement('details');
-			const summary = document.createElement('summary');
-			summary.textContent = caption;
-			submenu.append(summary, ...menuItems(item.NodeChildren ?? [], pick));
-			return submenu;
-		}
-		const button = document.createElement('button');
-		button.type = 'button';
-		button.textContent = caption;
-		button.disabled = item.Enabled === false;
-		if (item.Checked === true)
-			button.classList.add('checked');
-		button.addEventListener('click', () => pick(item.Id));
-		return button;
-	});
 }

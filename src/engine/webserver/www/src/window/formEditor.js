@@ -11,6 +11,8 @@
 import { showWhenDrawn } from '../controls/control.js';
 import { _, labelText } from '../localization.js';
 import { PropertyGrid } from '../properties/propertyGrid.js';
+import { RowsTable } from '../table/rowsTable.js';
+import { ViewMode } from '../table/table.js';
 
 /** @typedef {import('./questions.js').Questions} Questions */
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -47,11 +49,8 @@ export class FormEditor {
 		this.then = null;
 		/** @type {number} the control taken */
 		this.taken = this.arranged.id;
-		/** @type {Set<number>} the controls folded in the tree */
-		this.folded = new Set();
 		this.grid = new PropertyGrid((row, changed) => this.changed(row, changed));
 		this.dialog = this.build();
-		// In the page before its tree is drawn: the tree's lines are unfolded once they stand in it (drawTree).
 		document.body.append(this.dialog);
 		this.ask(request);
 		showWhenDrawn(this.dialog);
@@ -67,24 +66,21 @@ export class FormEditor {
 		this.up = this.button(`↑ ${_('Up control')}`, () => this.move(-1));
 		this.down = this.button(`↓ ${_('Down control')}`, () => this.move(1));
 		tools.append(this.up, this.down);
-		this.tree = /** @type {any} */ (document.createElement('wa-tree'));
-		this.tree.addEventListener('wa-selection-change', (/** @type {any} */ event) => {
-			const chosen = event.detail.selection[0];
-			if (chosen !== undefined)
-				this.show(Number(chosen.dataset.control));
-		});
-		this.tree.addEventListener('wa-expand', (/** @type {Event} */ event) => this.folded.delete(controlOf(event)));
-		this.tree.addEventListener('wa-collapse', (/** @type {Event} */ event) => this.folded.add(controlOf(event)));
-		// The thin client's menu over a control: Alt+Up, Alt+Down.
-		this.tree.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
+		const holder = document.createElement('div');
+		holder.className = 'table-holder';
+		this.tree = new RowsTable(holder, this.questions.pictures, [['', 240]],
+			{ view: ViewMode.Tree, lines: false, take: (row) => this.show(row.key) });
+		// The thin client's menu over a control: Alt+Up, Alt+Down — before the table takes the arrows for its cursor.
+		holder.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
 			if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown'))
 				return;
 			event.preventDefault();
+			event.stopPropagation();
 			this.move(event.key === 'ArrowUp' ? -1 : 1);
-		});
+		}, true);
 		const main = document.createElement('div');
 		main.className = 'form-editor-main';
-		main.append(this.tree, this.grid.element);
+		main.append(holder, this.grid.element);
 		// Save and Restore stand apart from OK, Apply, Cancel: they are not about this window's edit but whether the
 		// arrangement outlives it.
 		const setting = document.createElement('div');
@@ -257,35 +253,12 @@ export class FormEditor {
 		return { siblings: found.parent.children, at: found.parent.children.indexOf(found.item) };
 	}
 
-	/** The tree drawn anew from the form as it stands, the control taken taken in it, the lines folded before kept so. */
+	/** The tree drawn from the form as it stands, the cursor on the control taken. */
 	drawTree() {
-		this.tree.replaceChildren(this.item(this.arranged));
-		// Unfolded once they stand in the page: a line put in folds itself while the line it is in says it is folded, and
-		// one unfolded a moment before has not said so yet (Web Awesome 3.14, tree-item connectedCallback).
-		for (const item of /** @type {NodeListOf<any>} */ (this.tree.querySelectorAll('wa-tree-item')))
-			item.expanded = !this.folded.has(Number(item.dataset.control));
-	}
-
-	/**
-	 * A control's line in the tree, and its controls under it.
-	 * @param {Arranged} control
-	 * @returns {HTMLElement}
-	 */
-	item(control) {
-		const item = /** @type {any} */ (document.createElement('wa-tree-item'));
-		item.dataset.control = String(control.id);
-		const url = this.questions.pictures.url(this.pictures?.get(control.type));
-		if (url) {
-			const image = document.createElement('img');
-			image.src = url;
-			image.alt = '';
-			item.append(image);
-		}
-		item.append(control.title || '<empty caption>');
-		for (const child of control.children)
-			item.append(this.item(child));
-		item.selected = control.id === this.taken;
-		return item;
+		/** @returns {import('../table/rowsTable.js').TableRow} */
+		const row = (/** @type {Arranged} */ control) => ({ key: control.id, picture: this.pictures?.get(control.type), open: true,
+			cells: [control.title || '<empty caption>'], rows: control.children.length > 0 ? control.children.map(row) : undefined });
+		this.tree.show([row(this.arranged)], this.taken);
 	}
 
 	/** The buttons alive by what there is to do; none while an act is answered. */
@@ -400,9 +373,4 @@ function find(control, id, parent = null) {
  */
 function keyOf(control, name) {
 	return `${control}/${name}`;
-}
-
-/** The control of a tree line folded or unfolded. @param {Event} event */
-function controlOf(event) {
-	return Number(/** @type {HTMLElement} */ (event.target).dataset.control);
 }

@@ -15,6 +15,8 @@
 
 import { _ } from '../localization.js';
 import { Type } from '../settings/fieldTree.js';
+import { RowsTable } from '../table/rowsTable.js';
+import { ViewMode } from '../table/table.js';
 
 // The most a string's length and a number's digits may say (MAX_LENGTH_STRING, MAX_PRECISION_NUMBER — core/core.h), and
 // the length a string takes back when its no-limit check goes off (ibQualifierString's).
@@ -41,10 +43,10 @@ const isReference = (id) => codeOf(id) >= 0x10 && codeOf(id) < 0x20;
 /**
  * @param {Record<string, any>} stored the description now
  * @param {Record<string, any>[]} classes the types offered — Type, Name, Picture
- * @param {(picture: any) => string} pictureUrl
+ * @param {import('../protocol/pictures.js').Pictures} pictures
  * @returns {{element: HTMLElement, edited: () => Record<string, any>}}
  */
-export function typeEditor(stored, classes, pictureUrl) {
+export function typeEditor(stored, classes, pictures) {
 	const held = new Set((stored.Types ?? []).map((/** @type {any} */ one) => String(one.TypeId ?? '')));
 	const named = new Map(classes.map((one) => [String(one.Type), one]));
 
@@ -54,69 +56,64 @@ export function typeEditor(stored, classes, pictureUrl) {
 	const composite = labelled(checkBox(), _('Composite data type'));
 	composite.input.checked = held.size > 1;
 
-	const list = document.createElement('div');
-	list.className = 'choice-list';
+	const holder = document.createElement('div');
+	holder.className = 'table-holder';
+	const list = new RowsTable(holder, pictures, [['', 56, true], ['', 240]],
+		{ view: ViewMode.Tree, lines: false, take: (row) => show(row.key) });
 
-	/** @type {{id: string, input: HTMLInputElement}[]} */
-	const ticks = [];
-	/** @type {Map<string, HTMLElement>} a family's place: its members go in it */
-	const headings = new Map();
-
-	/**
-	 * A type's line — its tick, its picture and its name.
-	 * @param {string} id
-	 * @param {Record<string, any>} one
-	 */
-	const typeLine = (id, one) => {
-		const input = checkBox();
-		input.checked = held.has(id);
-		input.addEventListener('change', () => {
-			// One type, unless several are allowed: the one ticked now is the one held.
-			if (input.checked && !composite.input.checked)
-				ticks.forEach((other) => { other.input.checked = other.input === input; });
-		});
-		ticks.push({ id, input });
-		const label = document.createElement('label');
-		label.append(input, picture(pictureUrl(one.Picture)), one.Name ?? '');
-		label.addEventListener('click', () => show(id));
-		return label;
+	/** the types offered, in the server's order */
+	const offered = classes.map((one) => String(one.Type));
+	/** One type, unless several are allowed: the one ticked now is the one held. @param {string} id @param {boolean} checked */
+	const tick = (id, checked) => {
+		if (checked && !composite.input.checked)
+			held.clear();
+		if (checked)
+			held.add(id);
+		else
+			held.delete(id);
+		draw();
 	};
-
-	/**
-	 * A line and the place under it its members go in.
-	 * @param {HTMLElement} at
-	 * @param {HTMLElement} line
-	 */
-	const group = (at, line) => {
-		const members = document.createElement('div');
-		members.className = 'type-members';
-		at.append(line, members);
-		return members;
+	const draw = () => {
+		/** @type {import('../table/rowsTable.js').TableRow[]} */
+		const rows = [];
+		/** @type {Map<string, import('../table/rowsTable.js').TableRow>} a family's row: its members go under it */
+		const families = new Map();
+		for (const one of classes) {
+			const id = String(one.Type);
+			/** @type {import('../table/rowsTable.js').TableRow} */
+			const row = { key: id, picture: one.Picture, open: true,
+				cells: [{ checked: held.has(id), write: (checked) => tick(id, checked) }, one.Name ?? ''] };
+			if (!isMetaValue(id) || isAny(id)) {
+				families.set(id, row);
+				rows.push(row);
+				continue;
+			}
+			const family = familyOf(id);
+			const familyNamed = named.get(family);
+			if (!families.has(family) && isReference(id) && familyNamed !== undefined) {
+				const heading = { key: family, picture: one.Picture, open: true, cells: ['', familyNamed.Name ?? ''] };
+				families.set(family, heading);
+				rows.push(heading);
+			}
+			const over = families.get(family);
+			if (over !== undefined)
+				(over.rows ??= []).push(row);
+			else
+				rows.push(row);
+		}
+		list.show(rows);
 	};
-
-	for (const one of classes) {
-		const id = String(one.Type);
-		if (!isMetaValue(id) || isAny(id)) {
-			headings.set(id, group(list, typeLine(id, one)));
-			continue;
-		}
-		const family = familyOf(id);
-		const familyNamed = named.get(family);
-		if (!headings.has(family) && isReference(id) && familyNamed !== undefined) {
-			const heading = document.createElement('div');
-			heading.className = 'type-heading';
-			heading.append(picture(pictureUrl(one.Picture)), familyNamed.Name ?? '');
-			headings.set(family, group(list, heading));
-		}
-		(headings.get(family) ?? list).append(typeLine(id, one));
-	}
+	draw();
 
 	composite.input.addEventListener('change', () => {
 		// Several no longer allowed: the first ticked is the one kept, as the thin takes it.
 		if (composite.input.checked)
 			return;
-		const first = ticks.find((one) => one.input.checked);
-		ticks.forEach((one) => { one.input.checked = one === first; });
+		const first = offered.find((id) => held.has(id));
+		held.clear();
+		if (first !== undefined)
+			held.add(first);
+		draw();
 	});
 
 	const length = numberInput(0, maxLength, stored.Length ?? defaultLength);
@@ -173,15 +170,15 @@ export function typeEditor(stored, classes, pictureUrl) {
 		numberLine.hidden = id !== Type.Number;
 		dateLine.hidden = id !== Type.Date;
 	};
-	show(ticks.find((one) => one.input.checked)?.id);
+	show(offered.find((id) => held.has(id)));
 
-	element.append(composite.label, list, stringLine, numberLine, dateLine);
+	element.append(composite.label, holder, stringLine, numberLine, dateLine);
 	return {
 		element,
 		edited: () => {
 			const noLimit = unlimited.input.checked || whole(length, 0, maxLength) === 0;
 			return {
-				Types: ticks.filter((one) => one.input.checked).map((one) => ({ TypeId: one.id })),
+				Types: offered.filter((id) => held.has(id)).map((id) => ({ TypeId: id })),
 				Precision: whole(precision, 0, maxPrecision),
 				Scale: whole(scale, 0, maxPrecision),
 				NonNegative: nonNegative.input.checked,
@@ -201,15 +198,6 @@ export function typeEditor(stored, classes, pictureUrl) {
  */
 function whole(input, min, max) {
 	return Math.max(min, Math.min(max, Math.trunc(Number(input.value) || 0)));
-}
-
-/** @param {string} url */
-function picture(url) {
-	const image = document.createElement('img');
-	image.src = url;
-	image.alt = '';
-	image.hidden = url === '';
-	return image;
 }
 
 /** @param {...(Node | string)} content */

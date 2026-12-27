@@ -150,6 +150,10 @@ class Field(PageTest):
         self.assertEqual(shown.evaluate_all('(all) => all.map((one) => one.title)'), list(buttons))
         self.assertEqual(shown.evaluate_all('(all) => all.map((one) => one.textContent)'), ['', '', ''],
                          'a picture, not a character of a font')
+        # …the last at the field's very edge, as the desktop's
+        room = self.at(FIELD, 'wa-input').evaluate("""(field) => field.getBoundingClientRect().right
+            - field.querySelector('[title=Clear]').getBoundingClientRect().right""")
+        self.assertLessEqual(room, 2)
         size = """(field) => { const image = field.querySelector('.side-button img');
             return [image.getBoundingClientRect().height, parseFloat(getComputedStyle(image).fontSize)]; }"""
         drawn, line = self.at(FIELD, 'wa-input').evaluate(size)

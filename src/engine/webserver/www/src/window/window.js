@@ -17,6 +17,7 @@ import { Questions } from './questions.js';
 import { Sections } from './sections.js';
 import { showFunctions } from './functions.js';
 import { showAbout } from './about.js';
+import { showActiveUsers } from './activeUsers.js';
 import { assistantSchema, showAssistant } from './assistantAccess.js';
 import { showTheme, styleSchema } from './theme.js';
 
@@ -25,8 +26,9 @@ import { showTheme, styleSchema } from './theme.js';
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('../docView/tabDocument.js').TabDocument} TabDocument */
 
-// The schemas the window opens itself (ibSchema): All functions.
+// The schemas the window opens itself (ibSchema): All functions, Active users, About.
 const allFunctions = 1;
+const activeUsers = 2;
 const about = 4;
 // Tools → Options... (Debugging): the thin client's pages are the debugging and the assistant access; the browser's, the
 // second — refused to a person whose roles do not give it.
@@ -90,7 +92,8 @@ export class ClientWindow {
 		this.tabs = document.createElement('div');
 		this.tabs.className = 'tabs';
 		this.tabs.setAttribute('role', 'tablist');
-		// A wheel turned over the tabs scrolls them sideways: a mouse has no other way to the ones past the edge.
+		// A narrow window keeps them on one line: a wheel turned over them scrolls them sideways, a mouse having no other way
+		// to the ones past the edge.
 		this.tabs.addEventListener('wheel', (event) => {
 			if (event.deltaX !== 0 || event.deltaY === 0 || this.tabs.scrollWidth <= this.tabs.clientWidth)
 				return;
@@ -461,6 +464,8 @@ export class ClientWindow {
 				await this.session.call('schema', { Schema: item.Schema, Command: item.Command });
 			else if (item.Schema === allFunctions)
 				await showFunctions(this.session, this.pictures, (error) => this.refused(error));
+			else if (item.Schema === activeUsers)
+				await showActiveUsers(this.session, this.pictures, (error) => this.refused(error));
 			else if (item.Schema === about)
 				await showAbout(this.session);
 			else if (item.Schema === styleSchema)
@@ -492,27 +497,8 @@ export class ClientWindow {
 			make(templates[0]);
 			return;
 		}
-		const dialog = this.questions.dialog(_('New'), '', [{ caption: _('Cancel'), answer: {} }], null);
-		const list = document.createElement('div');
-		list.className = 'choice-list';
-		for (const template of templates) {
-			const button = document.createElement('button');
-			button.type = 'button';
-			const url = this.pictures.url(template.Picture);
-			if (url) {
-				const image = document.createElement('img');
-				image.src = url;
-				image.alt = '';
-				button.append(image);
-			}
-			button.append(template.Title ?? '');
-			button.addEventListener('click', () => {
-				this.questions.answer(dialog, null, {});
-				make(template);
-			});
-			list.append(button);
-		}
-		dialog.querySelector('.text')?.replaceWith(list);
+		this.questions.oneOf(_('Select document type'), templates.map((template, at) => ({ Id: at, Caption: template.Title, Picture: template.Picture })),
+			null, (at) => make(templates[at]));
 	}
 
 	/**

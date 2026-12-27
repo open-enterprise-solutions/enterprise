@@ -9,8 +9,10 @@
 // LPath / LText / LLeaf, RPath / RText / RLeaf, RValue (the value packed)}.
 
 import { _ } from '../localization.js';
+import { Picture } from '../protocol/pictures.js';
+import { ViewMode } from '../table/table.js';
 import { Type } from './fieldTree.js';
-import { SettingsEditor, checkbox, lineTools, moveIn, select } from './settingsEditor.js';
+import { SettingsEditor, lineTools, moveIn } from './settingsEditor.js';
 
 /** @typedef {import('./fieldTree.js').SettingsFieldTree} SettingsFieldTree */
 /** @typedef {import('./fieldTree.js').Field} Field */
@@ -42,39 +44,31 @@ export class FilterEditor extends SettingsEditor {
 	 * @param {Choose} choose
 	 */
 	constructor(fields, choose) {
-		super(fields, [[_('Use'), '2.25rem'], [_('Left value'), '34%'], [_('Comparison'), '24%'], [_('Right value'), '']]);
+		super(fields, [[_('Use'), 80, true], [_('Left value'), 130], [_('Comparison'), 110], [_('Right value'), 130]],
+			ViewMode.Tree);
 		this.choose = choose;
 		/** @type {any} the filter edited — its root */
 		this.root = { Kind: 0, NodeChildren: [] };
-		/** @type {any} the line taken — the root itself when none */
-		this.taken = null;
-		const tools = lineTools(() => this.addCondition(this.fields?.taken ?? null), () => this.removeLine(),
+		const tools = lineTools(() => this.addCondition(this.fields.taken ?? null), () => this.removeLine(),
 			(step) => this.moveLine(step));
 		// The thin client's order: New item, New group, Copy, Delete | ↑ ↓ | Group conditions, Ungroup.
 		tools.splice(1, 0,
-			{ caption: _('New group'), help: _('New group (Ctrl+F9)'), key: 'Ctrl+F9', press: () => this.addGroup() },
-			{ caption: _('Copy'), help: _('Copy (F9)'), key: 'F9', press: () => this.copyLine() });
-		tools.push(
-			{ caption: _('Group conditions'), help: _('Group conditions'), press: () => this.groupLine() },
-			{ caption: _('Ungroup'), help: _('Ungroup'), press: () => this.ungroupLine() });
+			{ picture: Picture.Folder, help: _('New group (Ctrl+F9)'), key: 'Ctrl+F9', press: () => this.addGroup() },
+			{ picture: Picture.ClipboardCopy, help: _('Copy (F9)'), key: 'F9', press: () => this.copyLine() });
+		tools.push(null,
+			{ picture: Picture.ListView, help: _('Group conditions'), press: () => this.groupLine() },
+			{ picture: Picture.File, help: _('Ungroup'), press: () => this.ungroupLine() });
 		this.build(tools);
 	}
 
-	/** The filter drawn: the root, its groups and conditions, the line taken kept. */
-	draw() {
-		const rows = [this.row(this.root, null, 0)];
-		const walk = (/** @type {any} */ group, /** @type {number} */ depth) => {
-			for (const node of group.NodeChildren ?? []) {
-				// Applied, never shown: the author's.
-				if (node.Display === inaccessible)
-					continue;
-				rows.push(this.row(node, group, depth));
-				if (node.Node === NodeKind.Group)
-					walk(node, depth + 1);
-			}
-		};
-		walk(this.root, 1);
-		this.drawRows(rows);
+	/** The root, open on its groups and conditions; a line the author made inaccessible is applied, and never shown. */
+	rows() {
+		/** @returns {import('../table/rowsTable.js').TableRow} */
+		const row = (/** @type {any} */ node, /** @type {any} */ parent) => ({ key: node, open: true, cells: this.cells(node, parent),
+			rows: parent === null || node.Node === NodeKind.Group
+				? (node.NodeChildren ?? []).filter((/** @type {any} */ one) => one.Display !== inaccessible).map((/** @type {any} */ one) => row(one, node))
+				: undefined });
+		return [row(this.root, null)];
 	}
 
 	/** @param {Field} field */
@@ -89,67 +83,46 @@ export class FilterEditor extends SettingsEditor {
 	show(root) {
 		this.root = root;
 		this.root.NodeChildren ??= [];
-		this.taken = null;
+		this.taken = root;
 		this.draw();
 	}
 
 	/**
-	 * A filter line: the root, a group, or a condition.
+	 * A filter line: the root and a group, how it joins; a condition, its three.
 	 * @param {any} node
 	 * @param {any} parent the group it stands in — none for the root
-	 * @param {number} depth
+	 * @returns {(string | import('../table/rowsTable.js').TableCell)[]}
 	 */
-	row(node, parent, depth) {
-		const row = this.lineRow(node === (this.taken ?? this.root), () => { this.taken = node; });
-		const use = document.createElement('td');
-		use.className = 'use';
+	cells(node, parent) {
+		const kind = Number(node.Kind ?? 0);
 		// The root has no Use: switched off, every line under it would read as set while nothing filters.
-		if (parent !== null)
-			use.append(checkbox(node.Use !== 0, (checked) => { node.Use = checked ? 1 : 0; }));
-		const left = document.createElement('td');
-		left.style.paddingInlineStart = `${0.25 + depth * 1.125}rem`;
-		const comparison = document.createElement('td');
-		const right = document.createElement('td');
+		const use = parent === null ? '' : this.flagCell(node.Use !== 0, (checked) => { node.Use = checked ? 1 : 0; });
 		if (parent === null || node.Node === NodeKind.Group) {
-			const join = document.createElement('div');
-			join.className = 'settings-join';
-			if (parent === null)
-				join.append(_('Filter'));
-			join.append(select(groupKinds().map((caption, kind) => [kind, caption]), Number(node.Kind ?? 0),
-				(kind) => { node.Kind = kind; }));
-			left.append(join);
+			const joins = /** @type {[number, string][]} */ (groupKinds().map((caption, at) => [at, caption]));
+			const joined = joins[kind]?.[1] ?? '';
+			return [use, this.wordCell(joins, kind, (chosen) => { node.Kind = chosen; },
+				parent === null ? `${_('Filter')} (${joined})` : joined), '', ''];
 		}
-		else {
-			left.append(this.fieldSelect(String(node.LPath ?? ''), String(node.LText ?? ''), (field) => {
-				const before = this.fields?.fieldAt(String(node.LPath ?? ''))?.types[0];
-				node.LPath = field.path;
-				node.LText = field.title;
-				node.LLeaf = field.id;
-				// Another type — the value it was compared with means nothing: its type's own empty instead. The same
-				// type keeps what was typed.
-				if (field.types[0] !== before)
-					this.takeEmpty(node, field);
-				this.draw();
-			}));
-			comparison.append(select(comparisons().map((caption, kind) => [kind, caption]), Number(node.Kind ?? 0),
-				(kind) => {
-					node.Kind = kind;
-					this.draw();
-				}));
-			if (takesValue(Number(node.Kind ?? 0))) {
-				// A field not offered now (one under a reference not opened) — the value's own type tells. A field of several
-				// types — its type whole: the cell stands on none until a value is chosen (the thin client's AdjustValue).
-				const field = this.fields?.fieldAt(String(node.LPath ?? ''));
-				const type = field !== undefined && field.types.length > 1 && field.type !== undefined ? field.type
-					: field?.types[0] ?? node.RValue?.t ?? Type.String;
-				right.append(this.valueCell(type, node.RValue, String(node.RText ?? ''), (value, text) => {
-					node.RValue = value;
-					node.RText = text;
-				}, this.choose));
-			}
-		}
-		row.append(use, left, comparison, right);
-		return row;
+		const left = this.fieldCell(String(node.LPath ?? ''), String(node.LText ?? ''), (field) => {
+			const before = this.fields.fieldAt(String(node.LPath ?? ''))?.types[0];
+			node.LPath = field.path;
+			node.LText = field.title;
+			node.LLeaf = field.id;
+			// Another type — the value it was compared with means nothing: its type's own empty instead. The same type keeps
+			// what was typed.
+			if (field.types[0] !== before)
+				this.takeEmpty(node, field);
+		});
+		const comparison = this.wordCell(comparisons().map((caption, at) => [at, caption]), kind, (chosen) => { node.Kind = chosen; });
+		if (!takesValue(kind))
+			return [use, left, comparison, ''];
+		// A field not offered now (one under a reference not opened) — the value's own type tells. A field of several types —
+		// its type whole: the cell stands on none until a value is chosen (the thin client's AdjustValue).
+		const type = this.fields.fieldAt(String(node.LPath ?? ''))?.type ?? { Types: [{ TypeId: node.RValue?.t ?? Type.String }] };
+		return [use, left, comparison, this.valueCell(type, node.RValue, String(node.RText ?? ''), (value, text) => {
+			node.RValue = value;
+			node.RText = text;
+		}, this.choose)];
 	}
 
 	/**
@@ -190,7 +163,7 @@ export class FilterEditor extends SettingsEditor {
 	 * @param {Field | null} field
 	 */
 	addCondition(field) {
-		const chosen = field ?? this.fields?.allFields()[0];
+		const chosen = field ?? this.fields.allFields()[0];
 		if (chosen === undefined)
 			return;
 		const { group, at } = this.placeForNew();
@@ -209,7 +182,7 @@ export class FilterEditor extends SettingsEditor {
 	 * @param {Field} field
 	 */
 	takeEmpty(node, field) {
-		const empty = field.types.length > 1 ? undefined : this.fields?.emptyOf(field.types[0] ?? Type.String);
+		const empty = field.types.length > 1 ? undefined : this.fields.emptyOf(field.types[0] ?? Type.String);
 		node.RText = '';
 		if (empty !== undefined)
 			node.RValue = empty;

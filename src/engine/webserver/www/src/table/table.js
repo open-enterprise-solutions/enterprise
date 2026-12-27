@@ -49,6 +49,7 @@ import { ColumnView, Control, EventKind, colour, defineControl, onFill, textWidt
 import { CommandBar, shortcutCommand } from '../controls/commandBar.js';
 import { InputMask } from '../controls/inputMask.js';
 import { TextEditor } from '../controls/textEditor.js';
+import { popupMenu } from '../window/popup.js';
 import { readPage } from './rows.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
@@ -58,10 +59,7 @@ import { readPage } from './rows.js';
 const slack = 5;
 
 // Which way a fetch reads from its Anchor (ibTable::ibDirection) — or the folders it lies in, from the top.
-const backward = -1;
-const reset = 0;
-const forward = 1;
-const ancestors = 2;
+export const Direction = Object.freeze({ Backward: -1, Reset: 0, Forward: 1, Ancestors: 2 });
 
 // A header's alignment (wx's flags).
 const centred = 0x100;
@@ -82,8 +80,7 @@ const startEditing = 0x1000;
 const group = 2;
 
 // How a table shows its rows (ibTable::ibViewMode).
-const treeView = 0;
-const hierarchicalView = 1;
+export const ViewMode = Object.freeze({ Tree: 0, Hierarchical: 1, List: 2 });
 
 // What the cursor stands on (ibDataViewSelectionMode): the cell; otherwise its row.
 const selectCell = 0;
@@ -206,11 +203,18 @@ class Table extends Control {
 		}, true);
 		// A press on a row leaves the focus on the table: on a cell it would go with the cell, which the grid draws anew.
 		this.host.addEventListener('mousedown', (event) => {
-			if (event.target instanceof Element && event.target.closest('.tabulator-row') !== null
-				&& event.target.closest('.cell-editor') === null) {
-				event.preventDefault();
-				this.host.focus({ preventScroll: true });
+			const row = event.target instanceof Element && event.target.closest('.cell-editor') === null
+				? /** @type {HTMLElement | null} */ (event.target.closest('.tabulator-row')) : null;
+			if (row === null)
+				return;
+			const focus = () => this.host.focus({ preventScroll: true });
+			// One that can be dragged (rowsTable.js) keeps its press, stopped it starts no drag: the focus comes after it.
+			if (row.draggable) {
+				setTimeout(focus);
+				return;
 			}
+			event.preventDefault();
+			focus();
 		});
 		this.listenPager();
 		// A window grown taller shows more rows than are held past it: read on, and the scrollbar placed again.
@@ -288,7 +292,7 @@ class Table extends Control {
 	 */
 	drawChildren(node) {
 		const state = this.state(node);
-		const mode = state.ViewMode ?? hierarchicalView;
+		const mode = state.ViewMode ?? ViewMode.Hierarchical;
 		const switched = this.viewMode !== undefined && this.viewMode !== mode;
 		this.viewMode = mode;
 		this.columnNodes = node.NodeChildren ?? [];
@@ -368,9 +372,9 @@ class Table extends Control {
 			const root = getComputedStyle(document.documentElement);
 			const rem = parseFloat(root.fontSize);
 			const touch = root.getPropertyValue('--oes-touch').trim();
-			const expander = this.viewMode === treeView && matchMedia('(pointer: coarse)').matches
+			const expander = this.viewMode === ViewMode.Tree && matchMedia('(pointer: coarse)').matches
 				? parseFloat(touch) * (touch.endsWith('rem') ? rem : 1)
-				: parseFloat(getComputedStyle(this.host).fontSize);
+				: parseFloat(this.fontStyle().fontSize);
 			const lead = Math.ceil(expander + 0.2 * rem + (this.rowPictures ? 16 + 0.2 * rem : 0));
 			// …a group drawn as one: on its first track, the first line's first column's (formatCell), as the desktop's
 			// expander is its first column's and the lead is on the slot that holds it.
@@ -393,6 +397,12 @@ class Table extends Control {
 			}
 			return table;
 		});
+	}
+
+	/** The font its columns are measured in: its own — the page's, which it takes, while it stands in nothing drawn yet. */
+	fontStyle() {
+		const own = getComputedStyle(this.host);
+		return own.fontSize !== '' ? own : getComputedStyle(document.body);
 	}
 
 	/**
@@ -526,7 +536,7 @@ class Table extends Control {
 			this.leave(record.handle);
 			return;
 		}
-		if (this.viewMode === hierarchicalView && record.container) {
+		if (this.viewMode === ViewMode.Hierarchical && record.container) {
 			this.enter(record);
 			return;
 		}
@@ -575,7 +585,7 @@ class Table extends Control {
 			return;
 		const generation = ++this.generation;
 		const parent = crumbs.at(-1)?.handle ?? 0;
-		const page = await this.fetch({ Direction: reset, Parent: parent, Count: this.perPage() + slack, Before: 0 });
+		const page = await this.fetch({ Direction: Direction.Reset, Parent: parent, Count: this.perPage() + slack, Before: 0 });
 		if (page === null || generation !== this.generation || this.table === null)
 			return;
 		this.crumbs = crumbs;
@@ -642,6 +652,7 @@ class Table extends Control {
 			return [];
 		record.open = true;
 		row.reformat();
+		this.dispatchEvent(new CustomEvent('folder', { detail: { handle: record.handle, open: true } }));
 		await this.table.addData(records.map((one) => ({ ...one })), false, row);
 		if (wasOpen !== undefined)
 			await this.reopen(records, wasOpen);
@@ -667,13 +678,13 @@ class Table extends Control {
 	 */
 	async readFolder(folder) {
 		const level = (record) => ({ ...record, level: folder.level + 1, path: `${folder.path}/${keyOf(record)}` });
-		const page = await this.fetch({ Direction: reset, Parent: folder.handle, Count: treeBatch, Before: 0 });
+		const page = await this.fetch({ Direction: Direction.Reset, Parent: folder.handle, Count: treeBatch, Before: 0 });
 		if (page === null)
 			return null;
 		const read = readPage(page);
 		let records = read.records;
 		for (let end = read.end; !end && records.length > 0;) {
-			const next = await this.fetch({ Direction: forward, Parent: folder.handle, Anchor: records.at(-1).handle, Count: treeBatch });
+			const next = await this.fetch({ Direction: Direction.Forward, Parent: folder.handle, Anchor: records.at(-1).handle, Count: treeBatch });
 			if (next === null)
 				return null;
 			const more = readPage(next);
@@ -681,7 +692,7 @@ class Table extends Control {
 			end = more.end || more.records.length < treeBatch;
 		}
 		for (let begin = read.begin; !begin && records.length > 0;) {
-			const next = await this.fetch({ Direction: backward, Parent: folder.handle, Anchor: records[0].handle, Count: treeBatch });
+			const next = await this.fetch({ Direction: Direction.Backward, Parent: folder.handle, Anchor: records[0].handle, Count: treeBatch });
 			if (next === null)
 				return null;
 			const more = readPage(next);
@@ -705,6 +716,7 @@ class Table extends Control {
 		await this.deleteRow(inside);
 		record.open = false;
 		row.reformat();
+		this.dispatchEvent(new CustomEvent('folder', { detail: { handle: record.handle, open: false } }));
 		if (cursorInside)
 			this.moveCursor(record.handle, this.currentColumn);
 		else
@@ -713,13 +725,13 @@ class Table extends Control {
 
 	/**
 	 * The folders open before a read anew, opened again — a row read again has a new handle, so they are known by the way
-	 * to them: what their rows read.
+	 * to them: what their rows read. And one that comes up open (Open).
 	 * @param {any[]} records
 	 * @param {Set<string>} wasOpen
 	 */
 	async reopen(records, wasOpen) {
 		for (const record of records) {
-			if (record.container && wasOpen.has(record.path)) {
+			if (record.container && (record.unfolded || wasOpen.has(record.path))) {
 				const row = this.rowOf(record.handle);
 				if (row !== null)
 					await this.expand(row, wasOpen);
@@ -769,7 +781,7 @@ class Table extends Control {
 		if (row === undefined)
 			return false;
 		const record = row.getData();
-		const folder = this.viewMode === treeView && record.container === true;
+		const folder = this.viewMode === ViewMode.Tree && record.container === true;
 		const columns = row.getCells().flatMap(columnsOf);
 		switch (key) {
 		case 'ArrowLeft':
@@ -1140,85 +1152,22 @@ class Table extends Control {
 
 	/**
 	 * The desktop's OnContextMenu: the table's standard commands, as the server offers them, in the browser's menu's
-	 * place; with none offered the browser's stays.
+	 * place; with none offered the browser's stays. A group's commands are a submenu, one with none left out; the command
+	 * about the cell says it after its caption. The one picked goes back as Action {Id}.
 	 * @param {MouseEvent} event
 	 * @param {string} [cell] the cell it was asked on — «column - its text» — for the command about it (CurrentCell)
 	 */
 	offerContextMenu(event, cell = '') {
-		const entries = this.contextMenu?.NodeChildren ?? [];
-		if (entries.length === 0)
+		/** @param {ProtocolNode[]} entries @returns {ProtocolNode[]} */
+		const itemsOf = (entries) => entries.filter((entry) => entry.Kind !== group || (entry.NodeChildren?.length ?? 0) > 0)
+			.map((entry) => ({ ...entry, NodeChildren: itemsOf(entry.NodeChildren ?? []),
+				Caption: entry.CurrentCell === true && cell !== '' ? `${entry.Caption ?? ''}: ${cell}` : entry.Caption }));
+		const items = itemsOf(this.contextMenu?.NodeChildren ?? []);
+		if (items.length === 0)
 			return;
-		event.preventDefault();
-		const show = () => this.showContextMenu(entries, event.clientX, event.clientY, cell);
-		// Linux and macOS ask for the menu as the button goes down, Windows as it comes up: it opens once the button is up,
-		// the release being what closes a menu opened under it.
-		if (event.buttons === 0)
-			show();
-		else
-			document.addEventListener('pointerup', () => setTimeout(show), { once: true, capture: true });
+		popupMenu(event, items, (id) => id !== null && this.send(EventKind.Action, { Id: id }), (id) => this.context.picture(id));
 	}
 
-	/**
-	 * The table's context menu where the person pressed, kept inside the window: an entry's picture and caption, its key
-	 * beside it, one greyed there greyed here, a group's commands a submenu opened in place (as a menu the server asks
-	 * opens one); the command about the cell says it after its caption. The one picked goes back as Action {Id}.
-	 * @param {ProtocolNode[]} entries
-	 * @param {number} x
-	 * @param {number} y
-	 * @param {string} cell
-	 */
-	showContextMenu(entries, x, y, cell) {
-		const menu = document.createElement('div');
-		menu.className = 'popup-menu';
-		menu.popover = 'auto';
-		/** @param {any} entry @param {HTMLElement} into */
-		const pictured = (entry, into) => {
-			const picture = this.context.picture(entry.Picture);
-			if (picture) {
-				const image = document.createElement('img');
-				image.src = picture;
-				image.alt = '';
-				into.append(image);
-			}
-		};
-		/** @param {ProtocolNode[]} items @returns {HTMLElement[]} */
-		const build = (items) => items.map((entry) => {
-			if (entry.Kind === group) {
-				const submenu = document.createElement('details');
-				const summary = document.createElement('summary');
-				pictured(entry, summary);
-				summary.append(entry.Caption ?? '');
-				submenu.append(summary, ...build(entry.NodeChildren ?? []));
-				return submenu;
-			}
-			const item = document.createElement('button');
-			item.type = 'button';
-			item.disabled = entry.Enabled === false;
-			pictured(entry, item);
-			item.append(entry.CurrentCell === true && cell !== '' ? `${entry.Caption ?? ''}: ${cell}` : entry.Caption ?? '');
-			if (entry.Shortcut) {
-				const key = document.createElement('span');
-				key.className = 'shortcut';
-				key.textContent = entry.Shortcut;
-				item.append(key);
-			}
-			item.addEventListener('click', () => {
-				menu.hidePopover();
-				this.send(EventKind.Action, { Id: entry.Id });
-			});
-			return item;
-		});
-		menu.append(...build(entries));
-		menu.addEventListener('toggle', (/** @type {any} */ event) => {
-			if (event.newState === 'closed')
-				menu.remove();
-		});
-		document.body.append(menu);
-		menu.showPopover();
-		const size = menu.getBoundingClientRect();
-		menu.style.left = `${Math.max(0, Math.min(x, innerWidth - size.width))}px`;
-		menu.style.top = `${Math.max(0, Math.min(y, innerHeight - size.height))}px`;
-	}
 
 	/**
 	 * A column's definition for the grid. A group lays its columns as its Grouping says: side by side — each a column
@@ -1251,7 +1200,7 @@ class Table extends Control {
 		// The width it asks for: its own, in pixels, or the characters its type needs (Chars) in the grid's font — a "0"
 		// each — with the cell's two 0.3rem paddings and its rule (form.css).
 		const asked = child.Width > 0 ? child.Width
-			: (state.Chars ?? 0) * textWidth('0', getComputedStyle(this.host))
+			: (state.Chars ?? 0) * textWidth('0', this.fontStyle())
 				+ Math.ceil(0.6 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 1;
 		/** @type {Part} */
 		const part = {
@@ -1280,7 +1229,8 @@ class Table extends Control {
 			headerSort: false,
 			headerHozAlign: alignOf(child.HeaderAlign ?? 0),
 			// The header's picture and sort are in the definition, so one changed draws the header again.
-			titleFormatter: (cell, header) => headerOf(this, cell.getValue(), header),
+			// …the caption as the column has it: the grid says a blank one as a space of its own.
+			titleFormatter: (_cell, header) => headerOf(this, part.title, header),
 			titleFormatterParams: { picture: state.HeaderPicture ?? '', sort: state.Sort ?? 0, sortable,
 				colour: child.HeaderColour ?? '' },
 			// The sort is the server's: asked of it, the arrow and the rows come back with its answer.
@@ -1365,12 +1315,14 @@ class Table extends Control {
 	async load(rows, current) {
 		try {
 			const generation = ++this.generation;
-			const page = rows ?? await this.fetch({ Direction: reset, Count: this.perPage() + slack, Before: 0 });
+			const page = rows ?? await this.fetch({ Direction: Direction.Reset, Count: this.perPage() + slack, Before: 0 });
 			if (page === null || generation !== this.generation || this.table === null)
 				return;
 			const read = readPage(page);
 			await this.setRows(read.records);
 			this.take(read);
+			if (this.viewMode === ViewMode.Tree)
+				await this.reopen(read.records, new Set());
 			const at = read.current || current;
 			if (at !== 0 && !this.select(at))
 				this.around(at);
@@ -1391,7 +1343,7 @@ class Table extends Control {
 		if (this.table === null)
 			return;
 		const generation = ++this.generation;
-		const page = await this.fetch({ Direction: reset, Count: this.perPage() + slack, Before: 0 });
+		const page = await this.fetch({ Direction: Direction.Reset, Count: this.perPage() + slack, Before: 0 });
 		if (page === null || generation !== this.generation || this.table === null)
 			return;
 		const read = readPage(page);
@@ -1426,8 +1378,8 @@ class Table extends Control {
 		const held = rows !== undefined && this.crumbs.length === 0
 			&& (top === 0 || (rows.NodeChildren ?? []).some((row) => row.NodeId === top));
 		const page = held ? rows : await this.fetch(top !== 0
-			? { Direction: reset, Anchor: top, Count: this.perPage() + slack, Before: slack }
-			: { Direction: reset, Count: this.perPage() + slack, Before: 0 });
+			? { Direction: Direction.Reset, Anchor: top, Count: this.perPage() + slack, Before: slack }
+			: { Direction: Direction.Reset, Count: this.perPage() + slack, Before: 0 });
 		if (page === null || generation !== this.generation || this.table === null)
 			return;
 		const read = readPage(page);
@@ -1443,7 +1395,7 @@ class Table extends Control {
 		this.rangeRow = 0;
 		await this.setRows(read.records, true);
 		this.take(read);
-		if (wasOpen.size > 0)
+		if (this.viewMode === ViewMode.Tree)
 			await this.reopen(read.records, wasOpen);
 		await this.putBack(top, place);
 		const at = read.current || named;
@@ -1465,16 +1417,16 @@ class Table extends Control {
 	 */
 	async around(handle) {
 		const generation = ++this.generation;
-		const hierarchical = this.viewMode === hierarchicalView;
-		const answer = hierarchical || this.viewMode === treeView
-			? await this.fetch({ Direction: ancestors, Anchor: handle, Parent: 0 }) : null;
+		const hierarchical = this.viewMode === ViewMode.Hierarchical;
+		const answer = hierarchical || this.viewMode === ViewMode.Tree
+			? await this.fetch({ Direction: Direction.Ancestors, Anchor: handle, Parent: 0 }) : null;
 		if (generation !== this.generation || this.table === null)
 			return;
 		const folders = answer !== null ? readPage(answer).records : [];
 		const crumbs = hierarchical ? folders.map((record) => ({ ...record, crumb: true })) : this.crumbs;
 		const tree = !hierarchical && folders.length > 0;
 		// …the tree's page is of the top, around the folder the way starts at.
-		const page = await this.fetch({ Direction: reset, Anchor: tree ? folders[0].handle : handle,
+		const page = await this.fetch({ Direction: Direction.Reset, Anchor: tree ? folders[0].handle : handle,
 			Parent: crumbs.at(-1)?.handle ?? 0, Count: this.perPage() + slack, Before: slack });
 		if (page === null || generation !== this.generation || this.table === null)
 			return;
@@ -1512,7 +1464,7 @@ class Table extends Control {
 		const count = this.perPage();
 		this.fetchingAhead = true;
 		try {
-			const page = await this.fetch({ Direction: forward, Anchor: this.lastHandle, Count: count });
+			const page = await this.fetch({ Direction: Direction.Forward, Anchor: this.lastHandle, Count: count });
 			if (page === null || generation !== this.generation || this.table === null)
 				return;
 			const read = readPage(page);
@@ -1540,7 +1492,7 @@ class Table extends Control {
 		this.fetchingBack = true;
 		try {
 			const first = this.firstHandle;
-			const page = await this.fetch({ Direction: backward, Anchor: first, Count: count });
+			const page = await this.fetch({ Direction: Direction.Backward, Anchor: first, Count: count });
 			if (page === null || generation !== this.generation || this.table === null)
 				return;
 			const read = readPage(page);
@@ -1571,7 +1523,7 @@ class Table extends Control {
 	 */
 	async trimFront() {
 		const shown = this.shown();
-		if (shown === null || this.viewMode === treeView)
+		if (shown === null || this.viewMode === ViewMode.Tree)
 			return;
 		const { rows, top, stood } = shown;
 		const cut = Math.min(rows.length - (this.perPage() + 2 * slack), top - slack);
@@ -1597,7 +1549,7 @@ class Table extends Control {
 	/** …and the rows under it, after a page read above (the thin client's trim of the tail). */
 	async trimTail() {
 		const shown = this.shown();
-		if (shown === null || this.viewMode === treeView)
+		if (shown === null || this.viewMode === ViewMode.Tree)
 			return;
 		const { rows, bottom } = shown;
 		const cut = Math.min(rows.length - (this.perPage() + 2 * slack), rows.length - 1 - bottom - slack);
@@ -2066,13 +2018,17 @@ function columnUnder(target) {
  */
 function cellEditor(owner) {
 	return (cell, onRendered, success, cancel) => {
-		const part = partOf(cell, owner.pressedColumn) ?? partsOf(cell).find((one) => mayEdit(cell, one.id));
-		if (part === undefined) {
+		const column = partOf(cell, owner.pressedColumn) ?? partsOf(cell).find((one) => mayEdit(cell, one.id));
+		if (column === undefined) {
 			cancel();
 			return document.createElement('span');
 		}
+		// The second click of the double one that opened it opens nothing more: heard later, its cell may be gone.
+		clearTimeout(owner.secondClick);
 		const record = cell.getRow().getData();
 		const row = record.handle;
+		// …as its column says, unless the cell says it itself
+		const part = { ...column, ...record[`w${column.id}`] };
 		// A boolean opens a box, not a text (Max, 2026-11-24).
 		if (record[`k${part.id}`] !== undefined)
 			return boxEditor(owner, row, part.id, record[`k${part.id}`] === true, onRendered, cancel);
@@ -2122,8 +2078,9 @@ function cellEditor(owner) {
 				finish(false);
 			else
 				return;
-			// The keys go on among the rows.
+			// The keys go on among the rows, and a window the table stands in stays: Escape was the cell's.
 			event.preventDefault();
+			event.stopPropagation();
 			owner.host.focus({ preventScroll: true });
 		});
 		field.addEventListener('blur', () => finish(true));
@@ -2170,6 +2127,7 @@ function boxEditor(owner, row, column, checked, onRendered, cancel) {
 		else
 			return;
 		event.preventDefault();
+		event.stopPropagation();
 		owner.host.focus({ preventScroll: true });
 	});
 	box.addEventListener('blur', () => finish(true));
@@ -2245,16 +2203,13 @@ function firstCell(owner, cell, record, content) {
 	holder.style.paddingInlineStart = `${(record.level ?? 0) * treeIndent}px`;
 	const folder = record.container === true || record.crumb === true;
 	const open = record.open === true || record.crumb === true;
-	const button = folder && owner.viewMode === treeView;
+	const button = folder && owner.viewMode === ViewMode.Tree;
 	const expander = document.createElement(button ? 'button' : 'span');
 	expander.className = 'expander';
-	if (folder)
-		expander.textContent = open ? '▾' : '▸';
-	else
-		expander.style.visibility = 'hidden';
+	expander.classList.toggle('chevron', folder);
+	expander.setAttribute('aria-expanded', String(open));
 	if (button) {
 		expander.setAttribute('type', 'button');
-		expander.setAttribute('aria-expanded', String(open));
 		expander.setAttribute('aria-label', open ? 'Close' : 'Open');
 		// Its own: neither a move of the cursor nor an activation of the row.
 		expander.addEventListener('click', (event) => {
@@ -2296,6 +2251,7 @@ function drawPart(owner, element, record, part) {
 	element.style.textDecoration = look.textDecoration ?? '';
 	element.style.fontFamily = look.fontFamily ?? '';
 	element.style.fontSize = look.fontSize ?? '';
+	element.classList.toggle('grey', record[`d${id}`] === true);
 	const checked = record[`k${id}`];
 	if (checked === undefined)
 		return cutInTheMiddle(record[`c${id}`] ?? '');
