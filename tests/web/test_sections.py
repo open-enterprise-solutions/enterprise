@@ -31,7 +31,8 @@ class SectionTest(PageTest):
         return self.blocks()
 
     def test_the_actions_that_do_not_fit_begin_a_column(self):
-        at = self.open(block('Create', 14), block('Reports', 14), block('Service', 4))
+        # …whatever the height of a line: four lines of the smaller font Linux draws found room under the two.
+        at = self.open(block('Create', 14), block('Reports', 14), block('Service', 14))
         self.assertEqual(at['Create'][1], at['Sales'][1])
         self.assertTrue(at['Service'][0] > at['Create'][0], at)
         self.assertEqual(self.page.evaluate("(() => { const page = document.querySelector('.section-page:popover-open'); return page.scrollHeight - page.clientHeight; })()"), 0)
