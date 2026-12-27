@@ -1733,7 +1733,9 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 			CopyValue(ret, *self);
 			return;
 		}
-		ibBackendQueryLinqException::Error(_("Value is not iterable"));
+		// Said by both names: "the value is not iterable" left whoever read it to guess which of a line's values, and of what
+		// (a folder's section that is an item's alone, `object.Lines.Count()`, 2026-12-27).
+		ibBackendQueryLinqException::Error(_("'%s' is asked of rows, and a value of type '%s' has none"), methodName, self->GetClassName());
 	}
 
 	// Order of cases matches ibValue::ibLinqMethod enum (value.h) +

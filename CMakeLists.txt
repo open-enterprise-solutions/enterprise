@@ -390,6 +390,25 @@ else()
     target_compile_options(plutovg PRIVATE -w)
 endif()
 
+# THE CORE'S BARCODES (core/graphics/barcode.cpp) — zint's encoding library, as it is released, through its OWN CMake:
+# the library alone, static - no program, no Qt, no libpng (a code is taken as its SVG), no GS1 engine of another tree.
+# core/graphics/zint/zint.vcxproj builds the same.
+oes_require_submodule(zint backend/zint.h)
+set(ZINT_SHARED OFF CACHE BOOL "zint: its shared library" FORCE)
+set(ZINT_STATIC ON CACHE BOOL "zint: its static library" FORCE)
+set(ZINT_FRONTEND OFF CACHE BOOL "zint: its program" FORCE)
+set(ZINT_USE_QT OFF CACHE BOOL "zint: its Qt library" FORCE)
+set(ZINT_USE_PNG OFF CACHE BOOL "zint: PNG through libpng" FORCE)
+set(ZINT_USE_GS1SE OFF CACHE BOOL "zint: the GS1 Syntax Engine" FORCE)
+set(ZINT_UNINSTALL OFF CACHE BOOL "zint: an uninstall target" FORCE)
+add_subdirectory(src/3rdparty/zint EXCLUDE_FROM_ALL)
+set_target_properties(zint-static PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+if(MSVC)
+    target_compile_options(zint-static PRIVATE /W0)
+else()
+    target_compile_options(zint-static PRIVATE -w)
+endif()
+
 # THE CORE'S LANGUAGE RULES — ICU, read in core/localization/ and core/regEx.cpp alone: a number in words, a number's
 # plural category, the capital a sentence starts with, the calendar's names, a date pattern, the week's first day, a
 # locale's language, a letter and its case, a number's separators, the order of words, the time zones' rules (the IANA

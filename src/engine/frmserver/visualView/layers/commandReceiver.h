@@ -24,6 +24,10 @@ public:
 	// a gone hop, or a leaf with no name, fails -> "<not found>". Defined once here; every control inherits it.
 	virtual bool WalkCommand(const ibCommandDescription& desc, ibString* outText = nullptr) const override;
 
+	// …and a path in words, among the commands the picker offers (GatherFormCommands): the first in its order wins, the
+	// form's own first.
+	virtual ibCommandDescription WalkCommand(const ibString& path) const override;
+
 	// ibBackendCommandReceiver — the commands of this door's form, as the form editor's command tree writes them
 	// (::WriteCommandTree over GetCommandGateForm): what the command-source picker offers. Nothing for no form.
 	virtual void WriteCommandTree(class ibDataNode& node) const override;

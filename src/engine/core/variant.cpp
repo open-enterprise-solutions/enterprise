@@ -512,7 +512,7 @@ ibNumber ibVariant::GetNumber() const
 		ibNumber number;
 		size_t length = 0;
 		if (!number.FromString(strVal, length) || length != strVal.length())
-			ibCoreException::Error(_("Cannot convert string to number!"));
+			ibCoreException::Error(_("'%s' is not a number"), m_sData);
 		return number;
 	}
 	case ibValueTypes::TYPE_DATE:

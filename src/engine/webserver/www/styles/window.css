@@ -201,6 +201,13 @@ html, body {
 	flex: 0 0 auto;
 }
 
+/* The actions stand one under another while they fit; a block that does not begins a column of its own, as on the thin client. */
+.section-page .column:last-child {
+	flex-wrap: wrap;
+	max-height: 100%;
+	column-gap: 50px;
+}
+
 .section-page h3 {
 	display: flex;
 	align-items: center;
@@ -282,6 +289,11 @@ html, body {
 	.section-page:popover-open {
 		flex-direction: column;
 		gap: 0.5rem;
+	}
+
+	/* The columns stand one under the other here, and the page scrolls. */
+	.section-page .column:last-child {
+		max-height: none;
 	}
 }
 

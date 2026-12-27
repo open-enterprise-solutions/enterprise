@@ -23,6 +23,8 @@
 //
 // See docs/private/query-language-arc.md §14 / §22 / §23.
 
+#include <optional>
+
 #include "backend/compiler/value.h"
 #include "backend/compiler/enumUnit.h"          // ibValueEnumeration — runtime enum reflecting ibSelectKind
 #include "core/query/queryAST.h"
@@ -160,11 +162,12 @@ class BACKEND_API ibValueQuerySelect;
 // QuerySelect (the walkable selection) — flat cursor for a plain query, a folded ibSelector for TOTALS.
 class BACKEND_API ibValueQueryResult : public ibValueDynamicMembers
 {
-	enum { enSelect = 0, enUnload = 1 };
+	enum { enSelect = 0, enUnload = 1, enIsEmpty = 2 };
 
 	std::unique_ptr<ibDataQueryResult>         m_result;   // move-only L3 result (cursor); consumed by Select()
 	std::vector<ibQueryLowering::ibQueryOutputColumn> m_schema;
 	bool                                       m_hasTotals = false;   // the query had a TOTALS clause
+	std::optional<bool>                        m_empty;               // what IsEmpty() answered, for when the rows are read
 
 	// ⭐ THE STATE THIS ANSWER WAS READ IN, held for as long as the answer is. A script runs a query
 	// and draws its rows whenever it likes; the cursor above is live until then, and every statement
@@ -195,7 +198,7 @@ public:
 	~ibValueQueryResult() override;
 
 	bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
-	                ibValue** paParams, const long lSizeArray) override;                              // Select / Unload
+	                ibValue** paParams, const long lSizeArray) override;                              // Select / Unload / IsEmpty
 };
 
 // The SELECTION cursor — flat list OR grouped/TOTALS tree, one uniform surface.

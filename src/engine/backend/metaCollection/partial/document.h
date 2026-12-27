@@ -59,7 +59,7 @@ public:
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	// The row's state picture: the document marked for deletion, posted, or neither (documentAction.cpp).
 	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
-	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override;
 
 	//support icons
 	virtual ibPicture GetIcon() const;

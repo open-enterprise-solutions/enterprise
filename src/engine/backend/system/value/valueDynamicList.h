@@ -164,13 +164,10 @@ public:
 	// This is the list itself, putting back what it declares.
 	void RefreshComposerSettings();
 
-	// Add a FILTER to the list — a predicate `path op value` fed to the composer underneath (the SINGLE
-	// settings store; it persists and feeds the fetch). The backend injects a FIXED predicate here when it
-	// GENERATES a select form (folder-select: IsFolder "=" true); the general / user filter path lands here too.
-	void AddFilter(const ibString& path, const ibString& op, const ibValue& value);
-
-	// Add a SORT — a sort line (path, ascending) onto the composer. The metaobject sets the DEFAULT sort here at
-	// LIST CREATION (an ordinary serialised sort a user can remove), NOT a runtime method re-applied every fetch.
+	// WHAT THE LIST IS OPENED WITH, said by the factory that makes it: a condition of the opening (a request's `field = value`, folders
+	// only) and the order its table is read in when its author said none. They stand UNDER the author's settings (RefreshComposerSettings),
+	// and a person sees and removes them as any other line.
+	void AddFilter(const ibString& path, const ibValue& value);
 	void AddSort(const ibString& path, bool ascending = true);
 
 	// Give a PARAMETER of the list's query a value — the form's, never saved; a name the query does not mention is
@@ -307,6 +304,7 @@ private:
 
 	// The dynamic list uses the ONE base composer (GetModelComposer()); its SETTINGS are the
 	// description in the "Settings" property above, and there is no live object over them.
+	ibSettingsDescription m_openingSettings;   // what it was opened with (AddFilter, AddSort) - never stored
 	ibValuePtr<ibValueDynamicListColumnCollection> m_columns;   // the list's own columns — its queryable's, or its query's outputs
 
 	// ITS FILTER, SORT AND GROUPING AS TABLES — offered among its fields, so a form shows them where a person wants

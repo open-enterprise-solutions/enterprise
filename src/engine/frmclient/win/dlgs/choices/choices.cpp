@@ -57,7 +57,7 @@ ibDialogChoices::ibDialogChoices(wxWindow* parent, ibBackendProperty* property, 
 	// a composite one's does); a type of finite classes alone is picked from what they offer.
 	bool typed = !m_type.IsOk();
 	for (const ibClassId& clsid : kTypedClasses)
-		typed = typed || std::find(m_type.GetClsidList().begin(), m_type.GetClsidList().end(), clsid) != m_type.GetClsidList().end();
+		typed = typed || m_type.ContainType(clsid);
 
 	wxBoxSizer* const outer = new wxBoxSizer(wxVERTICAL);
 	wxBoxSizer* const rowsAndButtons = new wxBoxSizer(wxHORIZONTAL);

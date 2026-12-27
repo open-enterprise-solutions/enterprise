@@ -993,19 +993,18 @@ int ibWebServer::Run()
 		// (backend/sheetFormat/sheetFormatPdf.cpp): its files under fonts/, and the faces they hold declared in
 		// fonts/fonts.css, read once here. The page links the declarations (index.html); a browser fetches a file only for
 		// a face a cell is drawn in, so a face the person's machine does not have is still the face on the screen, as on
-		// the paper.
+		// the paper. A program with no such folder declares none: the page asks for the sheet all the same.
 		const ibString fonts = ibProgramSubfolder(ibT("fonts"));
-		if (!fonts.IsEmpty()) {
-			const std::string rules = FontFaceRules(fonts);
-			for (const std::string& prefix : prefixes) {
+		const std::string rules = !fonts.IsEmpty() ? FontFaceRules(fonts) : std::string();
+		for (const std::string& prefix : prefixes) {
+			if (!fonts.IsEmpty())
 				m_http.Mount(prefix + "fonts/", Utf8(fonts));
-				m_http.Get(prefix + "fonts/fonts.css", [rules](const ibHttpRequest&, ibHttpResponder respond) {
-					ibHttpResponse response;
-					response.m_headers.emplace_back("Cache-Control", "no-cache");
-					response.SetContent(rules, "text/css; charset=utf-8");
-					respond(std::move(response));
-				});
-			}
+			m_http.Get(prefix + "fonts/fonts.css", [rules](const ibHttpRequest&, ibHttpResponder respond) {
+				ibHttpResponse response;
+				response.m_headers.emplace_back("Cache-Control", "no-cache");
+				response.SetContent(rules, "text/css; charset=utf-8");
+				respond(std::move(response));
+			});
 		}
 		// A publication's address without its slash, sent on to it: the page names its files beside it.
 		for (const auto& entry : m_bases) {

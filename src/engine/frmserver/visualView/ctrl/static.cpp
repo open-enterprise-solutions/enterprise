@@ -35,6 +35,7 @@ std::unique_ptr<ibStaticViewProvider> ibStaticViewProvider::Create(ibStaticView 
 	switch (view) {
 	case ibStaticView::ibStaticView_Text: return std::make_unique<ibStaticViewText>(control);
 	case ibStaticView::ibStaticView_Line: return std::make_unique<ibStaticViewLine>(control);
+	case ibStaticView::ibStaticView_Picture: return std::make_unique<ibStaticViewPicture>(control);
 	}
 	return nullptr;
 }

@@ -74,7 +74,7 @@ public:
 	void DrawText(const ibString& text, double x, double y);
 	void DrawRotatedText(const ibString& text, double x, double y, double angle);
 
-	// A picture — a PNG or an SVG, at twice the size it takes or at its own when that is larger (ibPicture::Scale) — into
+	// A picture — a PNG or an SVG, as fine as paper takes it (ibPicture::ScaleForPrint) — into
 	// the rectangle given, stretched to it, its transparency kept. One picture drawn again at that size (the same bytes)
 	// is the document's one image named again. Nothing for bytes that are neither.
 	void DrawPicture(const ibPicture& picture, double x, double y, double width, double height);

@@ -21,6 +21,8 @@
 // 39: OPER_LINQ_WINDOW joined the opcode list (an ordered query's skip / take cut after the order).
 // 40: OPER_LINQ_LOCK joined the opcode list (a block's `lock`, before its outermost loop).
 // 41: a dynamic class id's layout — metaclass 8 bits, package 24, metaId 32 (a class id is a constant of the blob).
-constexpr std::uint16_t kAOTFormatVersion = 41;
+// 42: OPER_SET_TYPE of an assignment stands before its LET and names the variable (m_param3); a bound object is typed;
+//     an item of `x in (…)` is OPER_IN.
+constexpr std::uint16_t kAOTFormatVersion = 42;
 
 #endif // __BYTE_CODE_FORMAT_H__

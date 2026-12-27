@@ -13,6 +13,7 @@
 #include "core/serialize/dataBuilder.h"                                // the request and its answer
 #include "protocol/protocol.h"                                            // ibProtocol::ibRequest::ibKind::SimpleChoice
 #include "backend/session/session.h"
+#include "backend/system/value/valueArray.h"         // ibValueArray — what a table of several rows answers a choice with
 #include "backend/system/value/valueList.h"          // ibValueValueList — the choices a handler answers with
 #include "frmserver/frmserver_exception.h"           // ibFrmServerException — an answer that is none
 #include "backend/system/value/valueType.h"          // ibValueTypeDescription / g_valueTypeDescriptionCLSID
@@ -236,15 +237,24 @@ void ibTypeControlFactory::DoQuickChoice(ibControlFrame* ownerValue, const std::
 
 namespace {
 
-// What a handler put into ChoiceData: the values of its list, each with the text it is shown by. None — nothing put, or an
-// empty list; anything but a list is refused.
+// What a handler put into ChoiceData, or a table of several rows was chosen from: the values of the list, each with the text it is
+// shown by, or of the array, each by its own. None — nothing put, or an empty one; anything else is refused.
 void ReadChoiceData(const ibValue& choiceData, std::vector<ibValue>& values, std::vector<ibChoiceItem>& items)
 {
 	if (choiceData.GetType() == ibValueTypes::TYPE_EMPTY)
 		return;
+	if (ibValueArray* array = nullptr; choiceData.ConvertToValue(array)) {
+		for (unsigned int at = 0; at < array->Count(); ++at) {
+			ibValue value;
+			array->GetAt(ibValue(at), value);
+			items.push_back(ibChoiceItem{ static_cast<std::int32_t>(at), value.GetString(), ibPictureDescription() });
+			values.push_back(value);
+		}
+		return;
+	}
 	ibValueValueList* list = nullptr;
 	if (!choiceData.ConvertToValue(list))
-		ibFrmServerException::Error(_("ChoiceData takes a value list: the values to pick from"));
+		ibFrmServerException::Error(_("ChoiceData takes a value list or an array: the values to pick from"));
 	for (long line = 0; line < list->GetRowCount(); ++line) {
 		const ibValue value = list->Storage().GetCell(line, ibValueValueList::eValue);
 		const ibString text = list->Storage().GetCell(line, ibValueValueList::ePresentation).GetString();
@@ -360,7 +370,7 @@ ibClassId ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const
 	// its bits admit (ibOpenBarriers): nothing is ever "a CatalogRef", and a barrier left with none offers nothing.
 	std::vector<ibClassId> offered;
 	for (const ibClassId& clsid : ibOpenBarriers(typeDescription, metaData).GetClsidList())
-		if (!::IsReference(clsid) || !clsid_is_any(clsid))
+		if (!clsid_is_any(clsid))
 			offered.push_back(clsid);
 	if (offered.size() < 2) return offered.empty() ? 0 : offered.front();
 

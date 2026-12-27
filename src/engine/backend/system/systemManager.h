@@ -108,6 +108,7 @@ public:
 	static ibString GetTempDir();
 	static ibString GetTempFileName(const ibString& extension);
 	static bool SaveFile(const ibValue& source, const ibString& name);
+	static ibValue LoadFile(const ibString& filter);
 
 	//--- Window operations:
 	static class ibBackendValueForm* ActiveWindow();

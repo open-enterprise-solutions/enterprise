@@ -35,6 +35,7 @@
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h" // MintUnlisted — a harness's session
 #include "backend/appData.h"                // the built-in dispatcher reads appData on entry
+#include "backend/system/value/valueArray.h"   // ibValueArray - what a table of several rows is chosen as
 #include "backend/system/value/valueMap.h"  // ibValueStructure, g_valueStructureCLSID
 #include "frmserver/visualView/ctrl/form.h"          // a real form, DataSource bound on it
 #include "frmserver/visualView/ctrl/formAttribute.h" // the attribute cell the bind points at
@@ -2415,6 +2416,108 @@ TEST(DeclaredTypesRuntime, WritingTwiceIsOrdinary) {
 	ibValue val;
 	ASSERT_TRUE(pu.GetPropVal(wxT("x"), val));
 	EXPECT_EQ(7, val.GetInteger());
+}
+
+// `x in (list)` is asked of the list's elements, beside values or alone - and NOT of it is not true of everything.
+TEST(RuntimeTest, InAListAsksItsElements) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc, wxT("Var own; Var a public; Var b public; Var c public; Var d public; Var e public;")
+		wxT("own = New Array; own.Add(3); own.Add(5);")
+		wxT("a = 5 in (own); b = 4 in (own); c = 4 in (own, 4); d = Not (5 in (own)); e = 3 in (1, 2, 3);")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
+
+	ibValue val;
+	const auto isTrue = [&](const wxChar* name) { return pu.GetPropVal(name, val) && val.GetBoolean(); };
+	EXPECT_TRUE(isTrue(wxT("a")));
+	EXPECT_FALSE(isTrue(wxT("b")));
+	EXPECT_TRUE(isTrue(wxT("c")));
+	EXPECT_FALSE(isTrue(wxT("d")));
+	EXPECT_TRUE(isTrue(wxT("e")));
+}
+
+// `Raise` with nothing after it sends on what THIS handler caught - not what failed last: a handler that undoes its work meets failures of its own,
+// and one of those went up instead, under the line of the `Raise` (2026-12-27).
+TEST(RuntimeTest, RaiseSendsOnWhatItsHandlerCaught) {
+	const auto failureOf = [](const wxString& text) {
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		if (const auto compiled = TryCompile(cc, text); !compiled)
+			return std::string("not compiled: ") + compiled.message();
+		const auto puHolder = std::make_shared<ibProcUnit>();
+		return std::string(TryExecute(*puHolder, cc.m_cByteCode).message());
+	};
+	const wxString fails = wxT("Procedure Fails() Raise(\"the first\"); EndProcedure\n");
+	EXPECT_NE(failureOf(fails + wxT("Try Fails(); Except Raise; EndTry;")).find("the first"), std::string::npos);
+	// A failure met and settled inside the handler is not the one it caught.
+	EXPECT_NE(failureOf(fails + wxT("Try Fails(); Except Try Raise(\"the second\"); Except EndTry; Raise; EndTry;")).find("the first"), std::string::npos);
+	// In the handler of the inner Try it is the inner failure, and past that handler the outer one again.
+	EXPECT_NE(failureOf(wxT("Try Raise(\"outer\"); Except Try Raise(\"inner\"); Except Raise; EndTry; EndTry;")).find("inner"), std::string::npos);
+	// Through a procedure between them.
+	EXPECT_NE(failureOf(fails + wxT("Procedure Passes() Try Fails(); Except Raise; EndTry; EndProcedure\nTry Passes(); Except Raise; EndTry;")).find("the first"), std::string::npos);
+}
+
+// …and ErrorDescription() is the words of the failure being handled: a procedure the handler calls has a Try of its own and leaves
+// its failure behind with it; one that catches none reads its caller's.
+TEST(RuntimeTest, ErrorDescriptionIsWhatTheHandlerCaught) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());   // ErrorDescription()
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Var kept public; Var read public; Var twice public;\n")
+		wxT("Procedure Settles() Try Raise(\"the second\"); Except EndTry; EndProcedure\n")
+		wxT("Function Words() Return ErrorDescription(); EndFunction\n")
+		wxT("Try Raise(\"the first\"); Except\n")
+		wxT("  Settles(); kept = ErrorDescription(); read = Words(); twice = ErrorDescription();\n")
+		wxT("EndTry;")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString error;
+	ASSERT_TRUE(RunBound(cc, pu, error)) << error.ToStdString();
+	for (const wxChar* const name : { wxT("kept"), wxT("read"), wxT("twice") }) {
+		ibValue said;
+		ASSERT_TRUE(pu.GetPropVal(name, said));
+		EXPECT_NE(said.GetString().find(ibString(wxT("the first"))), ibString::npos) << name << ": " << said.GetString().ToStdString();
+	}
+}
+
+// What the condition picks is read on, as a bracket is: a member of it, an element, a call.
+TEST(RuntimeTest, TheChosenValueIsReadOn) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc, wxT("Var first; Var second; Var counted public; Var taken public;")
+		wxT("first = New Array; first.Add(3); second = New Array; second.Add(5); second.Add(7);")
+		wxT("counted = ?(1 = 2, first, second).Count(); taken = ?(1 = 1, first, second)[0] + 1;")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
+
+	ibValue val;
+	ASSERT_TRUE(pu.GetPropVal(wxT("counted"), val));
+	EXPECT_EQ(val.GetInteger(), 2);
+	ASSERT_TRUE(pu.GetPropVal(wxT("taken"), val));
+	EXPECT_EQ(val.GetInteger(), 4);
+}
+
+// A value the variable's class does not take is refused before it is written: what stood there stands.
+TEST(DeclaredTypesRuntime, ARefusedValueIsNotWritten) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc, wxT("Array rows public; Var refused public; Var held public;")
+		wxT("rows = New Array; rows.Add(7); refused = False;")
+		wxT("Try rows = 5; Except refused = True; EndTry;")
+		wxT("held = rows.Count();")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ASSERT_TRUE(TryExecute(pu, cc.m_cByteCode));
+
+	ibValue val;
+	ASSERT_TRUE(pu.GetPropVal(wxT("refused"), val));
+	EXPECT_TRUE(val.GetBoolean());
+	ASSERT_TRUE(pu.GetPropVal(wxT("held"), val));
+	EXPECT_EQ(1, val.GetInteger());
 }
 
 TEST(DeclaredTypesRuntime, ADeclaredNumberComputesToANumber) {
@@ -5246,6 +5349,164 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 	table->GetStandardCommands(form->GetTypeForm());
 }
 
+// SEVERAL ROWS PICKED OUT ARE THE TABLE'S SelectedRows, in the order the client said them, and what deletes a row deletes each
+// of them. They hold while the rows are those the client was shown: once some are gone, the current row alone.
+TEST_F(FormRuntime, ATableDeletesTheRowsPickedOut) {
+	auto session = std::make_shared<FramedSession>(wxT("form-table-rows"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	ibMetaDataApplicationFile cfg;
+	ibValuePtr<TableForm> form(new TableForm());
+	form->m_metaData = &cfg;
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibCompileCode cc(wxT("caller"), wxT("memory"), false);
+	const ibValue formValue(static_cast<ibValue*>(static_cast<ReadableForm*>(form)));
+	cc.AddContextVariable(wxT("ThisForm"), formValue);
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());
+	cc.AddContextVariable(wxT("System"), valueSystem, true);
+	ASSERT_TRUE(TryCompile(cc,
+		wxT("Procedure Bind(Table)\n")
+		wxT("  ThisForm.Attributes.Add(\"Prices\", New TypeDescription(\"ValueTable\"));\n")
+		wxT("  ThisForm.Prices.Columns.AddColumn(\"Price\", New TypeDescription(\"Number\"));\n")
+		wxT("  For I = 1 To 5 Do\n")
+		wxT("    ThisForm.Prices.Add().Price = I;\n")
+		wxT("  EndDo;\n")
+		wxT("  Table.Source = \"Prices\";\n")
+		wxT("EndProcedure\n")
+		wxT("Function Picked(Table)\n")
+		wxT("  Text = \"\";\n")
+		wxT("  ForEach Row In Table.SelectedRows Do\n")
+		wxT("    Text = Text + Row.Price + \";\";\n")
+		wxT("  EndDo;\n")
+		wxT("  Return Text;\n")
+		wxT("EndFunction\n")
+		wxT("Function Named(Name)\n")
+		wxT("  Return ThisForm.Controls[Name];\n")
+		wxT("EndFunction\n")
+		wxT("Function Left()\n")
+		wxT("  Text = \"\";\n")
+		wxT("  ForEach Row In ThisForm.Prices Do\n")
+		wxT("    Text = Text + Row.Price + \";\";\n")
+		wxT("  EndDo;\n")
+		wxT("  Return Text;\n")
+		wxT("EndFunction\n")));
+
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString err;
+	ASSERT_TRUE(RunBound(cc, pu, err)) << err.ToStdString();
+
+	ibValueModelTableBox* table = dynamic_cast<ibValueModelTableBox*>(form->CreateControl(ibT("Table"), form));
+	ASSERT_NE(table, nullptr);
+	ibValue shown(static_cast<ibValue*>(table));
+	ASSERT_TRUE(pu.CallAsProc(wxT("Bind"), shown));
+
+	const auto picked = [&] {
+		ibValue text;
+		EXPECT_TRUE(pu.CallAsFunc(wxT("Picked"), text, shown));
+		return text.GetString().ToStdString();
+	};
+	const auto rows = [&] {
+		ibDataNode request, response;
+		request.SetValue(ibProtocol::ibForm::ibTable::Count, static_cast<std::int32_t>(100));
+		EXPECT_TRUE(table->Fetch(request, response));
+		std::vector<std::int32_t> handles;
+		for (const ibDataNode& row : response.Children())
+			handles.push_back(static_cast<std::int32_t>(row.GetMetaId()));
+		return handles;
+	};
+	const auto pick = [&](std::int32_t row, const std::vector<std::int32_t>& with) {
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibEvent::Row, row);
+		std::vector<ibDataValue> list;
+		for (const std::int32_t one : with)
+			list.push_back(ibDataValue::Int(one));
+		if (!list.empty())
+			args.AddField(ibProtocol::ibEvent::Rows, ibDataValue::Array(list));
+		EXPECT_TRUE(table->OnClientEvent(ibProtocol::ibEvent::ibKind::Row, args));
+	};
+
+	// The table by its name in a variable, as `Controls[Name]` - and one the form has not, named in the refusal.
+	ibValue named(table->GetControlName()), byName, absent(ibT("Weight"));
+	ASSERT_TRUE(pu.CallAsFunc(wxT("Named"), byName, named));
+	EXPECT_EQ(byName.GetRef(), static_cast<ibValue*>(table));
+	try {
+		pu.CallAsFunc(wxT("Named"), byName, absent);
+		ADD_FAILURE() << "there is no such control";
+	}
+	catch (const ibCoreException& err) {
+		EXPECT_NE(err.GetErrorDescription().Find(ibT("Weight")), ibNOT_FOUND) << err.GetErrorDescription().ToStdString();
+	}
+
+	const std::vector<std::int32_t> handles = rows();
+	ASSERT_EQ(handles.size(), 5u);
+	pick(handles[1], {});
+	EXPECT_EQ(picked(), "2;") << "none beside it: the current row alone";
+	pick(handles[3], { handles[1], handles[2], handles[3] });
+	EXPECT_EQ(picked(), "4;") << "a table of one row takes one, whatever its client names";
+	ibProperty* const mode = table->GetProperty(ibString(ibT("SelectionMode")));   // the table's own word, and nobody's else
+	ASSERT_TRUE(ibPropertyGate::SetValue(table, mode, ibDataValue::Int(ibTableSelectionMode_MultiRow)));
+	pick(handles[3], { handles[1], handles[2], handles[3] });
+	EXPECT_EQ(picked(), "2;3;4;");
+
+	const auto actions = table->GetStandardCommands(form->GetTypeForm());
+	ibActionId remove = ibNOT_FOUND;
+	for (unsigned int idx = 0; idx < actions.GetCount(); idx++)
+		if (actions.GetNameById(actions.GetId(idx)) == ibString(ibT("Delete")))
+			remove = actions.GetId(idx);
+	ASSERT_NE(remove, ibNOT_FOUND);
+
+	// CHOSEN, THEY COME BACK AS AN ARRAY, for a table that takes several rows — and as the one value for a table that takes one
+	// (Max, 2026-12-27).
+	struct ChoosingForm : TableForm {
+		void NotifyChoice(ibValue& selected) override { m_chosen = selected; }
+		ibValue m_chosen;
+	};
+	ibValuePtr<ChoosingForm> chooser(new ChoosingForm());
+	table->SetChoiceMode();
+	const auto choices = table->GetStandardCommands(form->GetTypeForm());
+	ibActionId choose = ibNOT_FOUND;
+	for (unsigned int idx = 0; idx < choices.GetCount(); idx++)
+		if (choices.GetNameById(choices.GetId(idx)) == ibString(ibT("Select")))
+			choose = choices.GetId(idx);
+	ASSERT_NE(choose, ibNOT_FOUND);
+	ibValueArray* chosen = nullptr;
+	table->CallAsAction(choose, chooser);
+	ASSERT_TRUE(chooser->m_chosen.ConvertToValue(chosen));
+	EXPECT_EQ(chosen->Count(), 3u);
+	ASSERT_TRUE(ibPropertyGate::SetValue(table, mode, ibDataValue::Int(ibTableSelectionMode_SingleRow)));
+	table->CallAsAction(choose, chooser);
+	EXPECT_FALSE(chooser->m_chosen.ConvertToValue(chosen));
+	table->SetChoiceMode(false);
+	ASSERT_TRUE(ibPropertyGate::SetValue(table, mode, ibDataValue::Int(ibTableSelectionMode_MultiRow)));
+	table->CallAsAction(remove, form);
+
+	ibValue left;
+	ASSERT_TRUE(pu.CallAsFunc(wxT("Left"), left));
+	EXPECT_EQ(left.GetString().ToStdString(), "1;5;");
+	EXPECT_EQ(picked().find("2;"), std::string::npos) << picked();
+
+	// …AND ONE ROW ALONE GOES THE SAME ROAD: with nothing picked out beside it, the current row is the one the command gets
+	// (Max, 2026-12-27: "a single choice has to land there too, as one value").
+	const std::vector<std::int32_t> stayed = rows();
+	ASSERT_EQ(stayed.size(), 2u);
+	pick(stayed.front(), {});
+	table->CallAsAction(remove, form);
+	ASSERT_TRUE(pu.CallAsFunc(wxT("Left"), left));
+	EXPECT_EQ(left.GetString().ToStdString(), "5;");
+}
+
 // A FORM'S ATTRIBUTE IS ITS MEMBER THROUGH THE DOT WHEN THE FORM HAS A MODULE - `ThisForm.Debt` in the form's own module
 // and `Form.Debt` where the form is handed over as a parameter, read and written, the same cell the module's bare `Debt`
 // is. The module binds each attribute as a local of its own, and that local is a row of the module's on the form's
@@ -5890,6 +6151,42 @@ struct ScriptedBar : TileForm {
 	}
 };
 
+// WHAT AN ENTRY RUNS IS BOUND BY THE PATH IT READS, as a field's source is (`BoundCommand`, a button's `Command`): the
+// form's command by its name, the form's own action by its path. An empty text unbinds; a name nobody carries raises, says
+// what there is and leaves the binding as it was.
+TEST_F(ScriptedBar, AnEntryIsBoundToACommandByItsPath) {
+	ibProperty* const binding = m_viewOnly->GetProperty(ibString(ibT("BoundCommand")));
+	ASSERT_NE(binding, nullptr);
+	const auto bind = [binding](const ibChar* path) {
+		return ibPropertyGate::SetDataValue(nullptr, binding, ibValue(ibString(path)));
+	};
+	const auto read = [binding] {
+		ibValue path;
+		EXPECT_TRUE(binding->GetDataValue(path));
+		return path.GetString();
+	};
+	const ibString viewOnly = read();
+	EXPECT_FALSE(viewOnly.IsEmpty());
+
+	ASSERT_TRUE(bind(ibT("analogues"))) << "the case aside, as the language compares names";
+	EXPECT_TRUE(m_viewOnly->GetCommandDesc() == m_analogues->GetCommandDesc());
+
+	try {
+		bind(ibT("Nowhere"));
+		ADD_FAILURE() << "a command nobody has was bound";
+	}
+	catch (const ibBackendException& refused) {
+		EXPECT_TRUE(refused.GetErrorDescription().Contains(ibT("Nowhere"))) << refused.GetErrorDescription().ToStdString();
+		EXPECT_TRUE(refused.GetErrorDescription().Contains(ibT("ViewOnly"))) << "…and what there is, is said";
+	}
+	EXPECT_TRUE(m_viewOnly->GetCommandDesc() == m_analogues->GetCommandDesc()) << "the binding stands as it was";
+
+	ASSERT_TRUE(bind(ibT("")));
+	EXPECT_TRUE(read().IsEmpty());
+	ASSERT_TRUE(ibPropertyGate::SetDataValue(nullptr, binding, ibValue(viewOnly))) << "what was read binds again";
+	EXPECT_EQ(read().ToStdString(), viewOnly.ToStdString());
+}
+
 TEST_F(ScriptedBar, TheModuleReachesEveryEntryByName) {
 	const short savedStyle = ibCompileCode::GetCodeStyle();
 	ibCompileCode::SetCodeStyle(CODE_VES);
@@ -6361,6 +6658,18 @@ TEST_F(TileForm, TheFormAnswersATypedText) {
 	EXPECT_EQ(type(ibT("no")), "Acme") << "refused";
 	EXPECT_EQ(type(ibT("plain")), "plain");
 	EXPECT_THROW(type(ibT("bad")), ibCoreException) << "ChoiceData takes a value list";
+}
+
+// A CHOICE FORM WHOSE TABLE TAKES SEVERAL ROWS ANSWERS WITH AN ARRAY, and a field holds one value: the array's one is taken as a value
+// chosen is. Written as it came, the array was brought to the field's type - and the field was emptied without a word.
+TEST_F(TileForm, AFieldTakesTheOneValueOfAnArrayChosen) {
+	ibValueFrame* const field = m_form->CreateControl(ibT("Field"), static_cast<ibValueForm*>(m_form));
+	ASSERT_NE(field, nullptr);
+	ibValue chosen(ibValuePtr<ibValueArray>(new ibValueArray(std::vector<ibValue>{ ibValue(ibString(ibT("Acme"))) })));
+	field->ChoiceProcessing(chosen);
+	ibValue value;
+	ASSERT_TRUE(field->GetPropVal(field->FindProp(ibT("Value")), value));
+	EXPECT_EQ(value.GetString().ToStdString(), "Acme");
 }
 
 // …AND WHILE IT IS TYPED THE FORM SAYS WHAT IT MAY BE (#758): the values offered for that very text are in the State, one picked is

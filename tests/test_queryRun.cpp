@@ -44,6 +44,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <string>
 #include <vector>
 
 #include <wx/filename.h>
@@ -110,6 +111,7 @@ struct QueryRunFix : ::testing::Test {
 		sale->SetName(wxT("Sale"));
 		// Numbered by a number, so a select can add the numbers up.
 		sale->GetDocumentNumber()->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_NUMBER);
+		FillApplication(root);
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 
 		db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + sale->GetQueryable()->GetQueryTableName()
@@ -118,6 +120,8 @@ struct QueryRunFix : ::testing::Test {
 		for (int number = 1; number <= 3; ++number)
 			Write(ibDateTime(2025, 7, number, 10, 0, 0), number);
 	}
+	// What a heir adds to the application before it runs.
+	virtual void FillApplication(ibValueMetaObjectApplication* root) {}
 	void TearDown() override {
 		if (cfg) cfg->CloseDatabase();
 		cfg.reset();
@@ -134,10 +138,11 @@ struct QueryRunFix : ::testing::Test {
 	}
 
 	// Every field a read of the document selects, declared by what it holds, as the platform's own DDL declares them.
-	static ibString FieldList(const ibValueMetaObjectDocument* doc) {
+	static ibString FieldList(const ibValueMetaObjectDocument* doc) { return FieldList(*doc->GetQueryable()); }
+	static ibString FieldList(const ibBackendQueryable& source) {
 		ibString list;
 		std::set<ibString> seen;
-		for (const std::shared_ptr<const ibBackendQueryColumn>& column : doc->GetQueryable()->GetQueryColumns())
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : source.GetQueryColumns())
 			for (const ibString& field : ColumnFieldNames(*column))
 				if (seen.insert(field).second)
 					list << (list.IsEmpty() ? wxT("") : wxT(", ")) << field << SqliteTypeOf(field);
@@ -868,6 +873,41 @@ TEST_F(QueryRunFix, WithoutTotalsAGroupedUnloadIsTheRecordsAtTheTop) {
 	}
 }
 
+// IsEmpty() LOOKS AT THE FIRST ROW AND LOSES NONE: what is read after it is every row, walked as it lies, by the levels of its
+// totals or unloaded. Of a query that found nothing it is true, and it is said the same once the rows are read.
+TEST_F(QueryRunFix, IsEmptyLosesNoRow) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto isEmpty = [](const ibValue& result) {
+		ibValueQueryResult* rows = nullptr;
+		ibValue empty;
+		EXPECT_TRUE(result.ConvertToValue(rows) && rows != nullptr && rows->CallAsFunc(rows->FindMethod(wxT("IsEmpty")), empty, nullptr, 0));
+		return empty.GetBoolean();
+	};
+	const ibString text = wxT("SELECT S.Ref AS R, S.Number AS Q FROM Document.Sale AS S");
+
+	const ibValue walked = Executed(text + wxT(" ORDER BY Q"));
+	EXPECT_FALSE(isEmpty(walked));
+	EXPECT_FALSE(isEmpty(walked)) << "asked twice";
+	const std::vector<std::map<ibString, ibValue>> rows = Walked(walked, { wxT("Q") });
+	ASSERT_EQ(rows.size(), 3u);
+	EXPECT_EQ(rows[0].at(wxT("Q")).GetInteger(), 1);
+	EXPECT_FALSE(isEmpty(walked)) << "the rows are read by now";
+
+	const ibValue unloaded = Executed(text);
+	EXPECT_FALSE(isEmpty(unloaded));
+	const ibValuePtr<ibValueModelTable> table = Unloaded(unloaded);
+	ASSERT_TRUE(table != nullptr);
+	EXPECT_EQ(table->GetRowCount(), 3);
+
+	const ibValue grouped = Executed(text + wxT(" TOTALS COUNT(R) BY Q"));
+	EXPECT_FALSE(isEmpty(grouped));
+	EXPECT_EQ(RowsUnder(UnloadedBy(grouped, ibSelectKind::ibSelectKind_ByGroups)).size(), 3u);
+
+	const ibValue none = Executed(text + wxT(" WHERE S.Number > 100"));
+	EXPECT_TRUE(isEmpty(none));
+	EXPECT_TRUE(Walked(none, { wxT("Q") }).empty());
+}
+
 // A table handed in as a parameter is held by the query that reads it, not by the thread: once the query and its result
 // are let go, so is the table. A worker kept the last table bound under each name until it ended, and a server stopping
 // let the table's references go after the application was gone, and fell (#882).
@@ -1129,6 +1169,106 @@ TEST_F(QueryRunFix, TheLeastAndGreatestOfAReferenceAreReferences) {
 	EXPECT_TRUE(nested[0].at(wxT("G")).CompareValueEQ(greatest));
 }
 
+// ⭐ A LINE'S `Ref` IS KEPT AS ITS KEY ALONE - one field, no tag and no class beside it - and is a reference wherever a query puts it
+// beside another: a branch of a union, an arm of a CASE. A union of two documents' lines gave every row an empty reference,
+// ISNULL of two gave a guid's text (2026-12-26, a trade's stand).
+struct QueryLinesFix : QueryRunFix {
+	ibValueMetaObjectDocument*    receipt = nullptr;
+	ibValueMetaObjectTableData*   lines[2] = { nullptr, nullptr };   // the sale's, the receipt's
+	ibValue                       owner[2];                          // the document the one line of each is in
+
+	void FillApplication(ibValueMetaObjectApplication* root) override {
+		receipt = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
+		ASSERT_NE(receipt, nullptr);
+		receipt->SetName(wxT("Receipt"));
+		for (int at = 0; at < 2; ++at) {
+			lines[at] = dynamic_cast<ibValueMetaObjectTableData*>(cfg->CreateMetaObject(g_metaTableCLSID, at == 0 ? sale : receipt, false));
+			ASSERT_NE(lines[at], nullptr);
+			lines[at]->SetName(wxT("Goods"));
+		}
+	}
+	void SetUp() override {
+		QueryRunFix::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		for (int at = 0; at < 2; ++at) {
+			const std::shared_ptr<const ibBackendQueryable> source = lines[at]->GetQueryable();
+			db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + source->GetQueryTableName() + wxT(" (") + FieldList(*source) + wxT(")"));
+			owner[at] = ibValue(ibValueReferenceDataObject::Create(cfg.get(), (at == 0 ? sale : receipt)->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
+			// One field, written by the column itself: the codec writes a reference's tag first, and there is no field for it.
+			const std::shared_ptr<const ibBackendQueryColumn> key = source->ResolveColumnByName(wxT("Ref"));
+			ASSERT_TRUE(key != nullptr && key->IsRawColumn() && ibIsTaggedColumn(*key));
+			ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), { key->GetPhysicalName() });
+			int position = 1;
+			key->BindValue(capture, cfg.get(), owner[at], position);
+			ASSERT_EQ(capture.CapturedValues().size(), 1u);
+			ibDatabaseQueryBuilder insert;
+			ASSERT_GE(insert.Execute(ibInsert(source->GetQueryTableName(), { ibDmlAssign{ key->GetPhysicalName(), capture.CapturedValues()[0] } })), 0);
+		}
+	}
+	// Each row's `D`, in the order they came.
+	std::vector<ibValue> Read(const wxChar* text) const {
+		std::vector<ibValue> out;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(text), { wxT("D") }))
+			out.push_back(row.at(wxT("D")));
+		return out;
+	}
+	static bool Holds(const std::vector<ibValue>& rows, const ibValue& value) {
+		return std::any_of(rows.begin(), rows.end(), [&value](const ibValue& row) {
+			return row.GetClassType() == value.GetClassType() && row.CompareValueEQ(value); });
+	}
+};
+
+TEST_F(QueryLinesFix, AUnionOfTwoDocumentsLinesKeepsEachOnesReference) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* text : { wxT("SELECT G.Ref AS D FROM Document.Sale.Goods AS G UNION ALL SELECT G.Ref AS D FROM Document.Receipt.Goods AS G"),
+	                            wxT("SELECT G.Ref AS D FROM Document.Sale.Goods AS G UNION SELECT G.Ref AS D FROM Document.Receipt.Goods AS G") }) {
+		const std::vector<ibValue> rows = Read(text);
+		ASSERT_EQ(rows.size(), 2u) << text;
+		EXPECT_TRUE(Holds(rows, owner[0])) << text;
+		EXPECT_TRUE(Holds(rows, owner[1])) << text;
+	}
+	// …and of one document's.
+	const std::vector<ibValue> one = Read(wxT("SELECT G.Ref AS D FROM Document.Sale.Goods AS G UNION ALL SELECT G.Ref AS D FROM Document.Sale.Goods AS G"));
+	ASSERT_EQ(one.size(), 2u);
+	EXPECT_TRUE(Holds({ one[0] }, owner[0]) && Holds({ one[1] }, owner[0]));
+}
+
+TEST_F(QueryLinesFix, AUnionWithTheDocumentsThemselvesKeepsBoth) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* text : { wxT("SELECT S.Ref AS D FROM Document.Sale AS S UNION ALL SELECT G.Ref AS D FROM Document.Receipt.Goods AS G"),
+	                            wxT("SELECT G.Ref AS D FROM Document.Receipt.Goods AS G UNION ALL SELECT S.Ref AS D FROM Document.Sale AS S") }) {
+		const std::vector<ibValue> rows = Read(text);
+		ASSERT_EQ(rows.size(), 4u) << text;
+		EXPECT_TRUE(Holds(rows, owner[1])) << text;
+		EXPECT_EQ(std::count_if(rows.begin(), rows.end(), [this](const ibValue& row) { return row.GetClassType() == owner[0].GetClassType(); }), 3) << text;
+	}
+}
+
+// …and a reader over the union - a nested source, grouped or not - has them too.
+TEST_F(QueryLinesFix, AReaderOverAUnionHasEveryBranchsReference) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* text : { wxT("SELECT T.D AS D FROM (SELECT G.Ref AS D FROM Document.Sale.Goods AS G UNION ALL SELECT G.Ref AS D FROM Document.Receipt.Goods AS G) AS T"),
+	                            wxT("SELECT T.D AS D FROM (SELECT G.Ref AS D FROM Document.Sale.Goods AS G UNION ALL SELECT G.Ref AS D FROM Document.Receipt.Goods AS G) AS T GROUP BY T.D"),
+	                            wxT("SELECT T.D AS D FROM (SELECT S.Ref AS D FROM Document.Sale AS S WHERE S.Number = 0 UNION ALL SELECT G.Ref AS D FROM Document.Sale.Goods AS G UNION ALL SELECT G.Ref AS D FROM Document.Receipt.Goods AS G) AS T") }) {
+		const std::vector<ibValue> rows = Read(text);
+		ASSERT_EQ(rows.size(), 2u) << text;
+		EXPECT_TRUE(Holds(rows, owner[0])) << text;
+		EXPECT_TRUE(Holds(rows, owner[1])) << text;
+	}
+}
+
+TEST_F(QueryLinesFix, AnArmOfACaseIsTheReference) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* text : { wxT("SELECT CASE WHEN G.Ref IS NULL THEN \"none\" ELSE G.Ref END AS D FROM Document.Sale.Goods AS G"),
+	                            wxT("SELECT CASE WHEN G.Ref IS NULL THEN UNDEFINED ELSE G.Ref END AS D FROM Document.Sale.Goods AS G"),
+	                            wxT("SELECT CASE WHEN G.Ref IS NULL THEN S.Ref ELSE G.Ref END AS D FROM Document.Sale.Goods AS G LEFT JOIN Document.Sale AS S ON S.Ref = G.Ref") }) {
+		const std::vector<ibValue> rows = Read(text);
+		ASSERT_EQ(rows.size(), 1u) << text;
+		EXPECT_TRUE(Holds(rows, owner[0])) << text << " gave " << rows[0].GetString();
+	}
+}
+
 // A text that runs is described: its outputs are what a dynamic list over it offers. The list offered none — and said
 // nothing — for a comparison in an output whose left side is no field or whose right side is one, a condition in ON
 // that names the joined table alone, a CASE standing as the WHERE; the same text ran (#731). On an OUTER join such a
@@ -1337,6 +1477,43 @@ TEST_F(QueryRunFix, AReadersConditionOnANestedQueryAnswersAsOverItsRows) {
 		wxT("LEFT JOIN Document.Sale AS B ON A.Number = B.Number + 1) AS T WHERE T.Earlier > 1")), 1);
 }
 
+// ⭐ A FOLD JOINED TO A TABLE IS PART OF ITS STATEMENT — the sum of a document's lines beside the document, a balance beside an item —
+// and reads as it did put together in memory: with a TOP no group reaches it still is. Its keys, the reference among them and one
+// under another name, its figures of every kind, the groups a HAVING keeps, the row no group meets (2026-12-27).
+TEST_F(QueryRunFix, AFoldBesideATableReadsAsItDoesInMemory) {
+	const wxChar* const texts[] = {
+		wxT("SELECT S.Number AS N, T.Doc AS A, T.Total AS B FROM Document.Sale AS S LEFT JOIN (SELECT %sG.Ref AS Doc, SUM(G.Number) AS Total FROM Document.Sale AS G WHERE G.Number > 1 GROUP BY G.Ref) AS T ON T.Doc = S.Ref"),
+		wxT("SELECT S.Number AS N, T.Last AS A, T.Rows AS B FROM Document.Sale AS S INNER JOIN (SELECT %sG.Ref AS Ref, G.Posted AS Posted, MAX(G.Date) AS Last, COUNT(*) AS Rows FROM Document.Sale AS G GROUP BY G.Ref, G.Posted) AS T ON T.Ref = S.Ref"),
+		wxT("SELECT S.Number AS N, T.Total AS A, U.Total AS B FROM Document.Sale AS S LEFT JOIN (SELECT %sG.Number AS Number, SUM(G.Number) AS Total FROM Document.Sale AS G GROUP BY G.Number HAVING SUM(G.Number) > 1) AS T ON T.Number = S.Number ")
+			wxT("LEFT JOIN (SELECT G.Ref AS Ref, MIN(G.Number) + 1 AS Total FROM Document.Sale AS G GROUP BY G.Ref) AS U ON U.Ref = S.Ref"),
+		wxT("SELECT T.Number AS N, T.Total AS A, T.Average AS B FROM (SELECT %sG.Number AS Number, SUM(G.Number * 2) AS Total, AVG(G.Number) AS Average FROM Document.Sale AS G GROUP BY G.Number) AS T WHERE T.Total > 2"),
+		// …a field of the grouping not handed on: a group is told by both, and the join gives a row for each, read or not
+		wxT("SELECT S.Number AS N, S.Number AS A, S.Posted AS B FROM Document.Sale AS S LEFT JOIN (SELECT %sG.Posted AS Posted, COUNT(*) AS Rows FROM Document.Sale AS G GROUP BY G.Posted, G.Number) AS T ON T.Posted = S.Posted"),
+		// …grouped by fields walked to, a number and a yes-or-no
+		wxT("SELECT S.Number AS N, T.Shipped AS A, T.Total AS B FROM Document.Sale AS S LEFT JOIN (SELECT %sG.Ref.Number AS Num, G.Ref.Posted AS Shipped, SUM(G.Number) AS Total FROM Document.Sale AS G GROUP BY G.Ref.Number, G.Ref.Posted) AS T ON T.Num = S.Number"),
+		wxT("SELECT T.Num AS N, T.Shipped AS A, COUNT(*) AS B FROM (SELECT %sG.Ref.Number AS Num, G.Ref.Posted AS Shipped, G.Ref.Ref AS Of, MAX(G.Date) AS Last FROM Document.Sale AS G GROUP BY G.Ref.Number, G.Ref.Posted, G.Ref.Ref) AS T GROUP BY T.Num, T.Shipped"),
+	};
+	const auto rows = [this](const ibString& text) {
+		std::multiset<std::string> out;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(text), { wxT("N"), wxT("A"), wxT("B") })) {
+			std::string said;
+			for (const auto& [name, value] : row)
+				said += name.ToStdString() + "=" + (value.IsNull() ? std::string("NULL") : value.GetClassName().ToStdString() + " " + value.GetString().ToStdString()) + "; ";
+			out.insert(said);
+		}
+		return out;
+	};
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* text : texts) {
+		ibString joined(text), inMemory(text);
+		joined.Replace(wxT("%s"), ibString());
+		inMemory.Replace(wxT("%s"), wxT("TOP 1000 "));
+		const std::multiset<std::string> read = rows(joined);
+		EXPECT_FALSE(read.empty()) << joined;
+		EXPECT_EQ(read, rows(inMemory)) << joined;
+	}
+}
+
 // …WHATEVER THE CONDITION AND WHEREVER ITS FIELD COMES FROM: the same nested query with a TOP no row reaches takes no
 // condition inside, so it answers what the rows answer — and the two must be one number.
 TEST_F(QueryRunFix, EveryConditionAnswersInsideANestedQueryAsOverItsRows) {
@@ -1348,6 +1525,10 @@ TEST_F(QueryRunFix, EveryConditionAnswersInsideANestedQueryAsOverItsRows) {
 		// a constant beside a figure: over groups, and in a total, whose one row stands however few are read (2026-12-23)
 		wxT("2 AS N, SUM(A.Number) AS M FROM Document.Sale AS A GROUP BY A.Number"),
 		wxT("2 AS N, SUM(A.Number) AS M FROM Document.Sale AS A"),
+		// …and folds of one table, which the statement declares beside the table they are joined to
+		wxT("A.Number AS N, SUM(A.Number) AS M FROM Document.Sale AS A GROUP BY A.Number"),
+		wxT("A.Number AS N, COUNT(*) AS M FROM Document.Sale AS A WHERE A.Number < 3 GROUP BY A.Number"),
+		wxT("A.Number AS N, MAX(A.Number) AS M FROM Document.Sale AS A GROUP BY A.Number HAVING SUM(A.Number) > 1"),
 	};
 	const wxChar* const tests[] = {
 		wxT("= 2"), wxT("<> 2"), wxT("> 1"), wxT("<= 2"), wxT("IN (1, 3)"), wxT("NOT IN (1, 3)"), wxT("BETWEEN 2 AND 3"), wxT("IS NULL"),

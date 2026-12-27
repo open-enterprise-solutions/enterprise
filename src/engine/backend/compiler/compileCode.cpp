@@ -80,9 +80,8 @@ static constexpr std::array<int, 256> MakeOperPriority()
 	listPriority['<'] = 3;
 	listPriority['='] = 3;
 
-	// ⭐⭐ `x in (a, b, c)` — a COMPARISON, and it binds like one. It is sugar and stays sugar: the
-	// compiler expands it into `(x = a) or (x = b) or (x = c)`, so nothing new reaches the runtime
-	// and every reader that already understands a comparison understands this.
+	// ⭐⭐ `x in (a, b, c)` — a COMPARISON, and it binds like one. The compiler writes one
+	// OPER_IN an item, joined by `or`: an item is a value or a list of them (see the reader below).
 	//
 	// 🛑 IT HAD TO BECOME PART OF THE LANGUAGE. `in` used to be understood only by the LINQ lambda
 	// recorder — a second grammar, wider than the language, that read the tokens of a predicate and
@@ -209,8 +208,15 @@ void ibCompileCode::PrepareModuleData()
 	// m_bContext stamp → kind=Local). The binder fills the slot at runtime (no
 	// required/type pre-flight); the module reads/writes it as a normal local
 	// (e.g. a constant's Value backed by &m_constValue).
+	//
+	// ⭐ ONE THAT HOLDS AN OBJECT, A TABLE OR A LIST KEEPS ONE OF ITS CLASS, as a variable declared with that class does. It
+	// is a form's attribute, and a name has no case: `object = Documents.Shift.CreateDocument()` in a till's module was
+	// the form's own Object, and the till went on as another document's form, its Post button and all (2026-12-26). A
+	// reference and a plain value stay untyped: whatever is put there, who holds it brings it to its type.
 	for (auto& localValue : m_binds.m_listLocalValue) {
-		m_rootContext->AddVariable(localValue.first, 0, false);
+		const ibClassId clsid = localValue.second != nullptr ? localValue.second->GetClassType() : ibClassId(0);
+		const bool isObject = IsValue(clsid) || (IsMetaValue(clsid) && !IsReference(clsid) && !IsCharacteristic(clsid));
+		m_rootContext->AddVariable(localValue.first, isObject ? clsid : ibClassId(0), false);
 	}
 
 	// Pass 2: context values — currently all self-referencing.
@@ -2440,10 +2446,15 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						StampSource(code);
 
 						CheckTypeDef(expression, variable.m_clsid);
-						// A declared type with no typed tier is checked where the value arrives — see HasTypedTier.
-						ibParamUnit gated;
-						if (variable.m_clsid != 0 && !HasTypedTier(variable.m_clsid))
-							gated = variable;
+						// A declared type with no typed tier is checked where the value arrives (HasTypedTier) - on the value as it
+						// comes, before it is written: refused after, it was in the variable already, and a form's attribute is
+						// the form's own. With the name, for the refusal to say what would not take it.
+						if (variable.m_clsid != 0 && !HasTypedTier(variable.m_clsid)) {
+							ibParamUnit arrived = expression;
+							arrived.m_clsid = variable.m_clsid;
+							AddTypeSet(arrived);
+							m_cByteCode->m_listCode.back().m_param3 = FindConst(ibValue(nextLexem.m_valData.GetString()));
+						}
 						variable.m_clsid = expression.m_clsid;
 
 						bool bShortLet = false; int n = 0;
@@ -2496,8 +2507,6 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 							code.m_param2 = expression;
 							m_cByteCode->m_listCode.emplace_back(std::move(code));
 						}
-						AddTypeSet(gated);   // nothing when the variable's type has a tier or none was declared
-
 					}
 				}
 			}
@@ -3819,6 +3828,10 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 		ExpectDelimiter(')');
 
 		m_cByteCode->m_listCode[gotoLine].m_param1.m_numIndex = m_cByteCode->m_listCode.size();
+
+		// …and read on as a bracket is: `?(isWork, works, materials).Add()`.
+		int numSet = 0;
+		variable = GetMemberChain(context, variable, 0, numSet);
 	}
 	else if (lex.m_lexType == IDENTIFIER) {
 		// postfix ++ / -- in expression on a BARE variable: `x++` / `x--` yields
@@ -3971,9 +3984,10 @@ delimOperation:
 				const ibLexem& next_lex = GetLexem();
 
 				// ⭐⭐ `x in (a, b, c)` — the one operator whose right side is a LIST, so it is read
-				// here rather than through the shared "one right operand" road below. It expands into
-				// comparisons joined by `or`: nothing new reaches the runtime, and every reader that
-				// understands `=` and `or` understands this without being taught a third thing.
+				// here rather than through the shared "one right operand" road below. It expands into one
+				// OPER_IN an item, joined by `or`: the item is a value, or a list any element of which will do, as
+				// a query's `IN (&List)`. Written as `=`, a list was compared whole and never equal - `x in (list)`
+				// was false of everything, and a role's rule by it gave no row, or by its NOT every one.
 				if (next_lex.m_lexType == KEYWORD && next_lex.m_numData == KEY_IN) {
 
 					ExpectDelimiter('(');
@@ -3990,7 +4004,7 @@ delimOperation:
 						same.m_clsid = g_valueBooleanCLSID;
 						{
 							ibByteUnit c; StampSource(c);
-							c.m_numOper = OPER_EQ;
+							c.m_numOper = OPER_IN;
 							c.m_param1  = same;
 							c.m_param2  = variable;
 							c.m_param3  = item;

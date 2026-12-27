@@ -387,6 +387,17 @@ class ACrowdedRow(PageTest):
         for control, drawn, end in fields:
             self.assertLessEqual(drawn, end + 1, (control, fields))
 
+    def test_a_column_is_never_narrower_than_what_it_holds(self):
+        columns = [laid(520 + n, VERTICAL, *[captioned(530 + 10 * n + line, f'A caption of the column {n}') for line in range(3)]) for n in range(4)]
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [laid(510, HORIZONTAL, *columns)], 'table': table()}]})
+        page.set_viewport_size({'width': 1500, 'height': 700})   # the four of them want more
+        page.wait_for_selector('oes-field[data-control="560"] wa-input')
+        page.wait_for_timeout(200)
+        boxes = page.locator('oes-layout[data-control="510"] > oes-layout').evaluate_all("""(columns) => columns.map((column) => [
+            column.getBoundingClientRect().left, Math.max(...[...column.querySelectorAll('oes-field > *')].map((part) => part.getBoundingClientRect().right))])""")
+        for (_, drawn), (left, _) in zip(boxes, boxes[1:]):
+            self.assertLessEqual(drawn, left + 1, boxes)
+
 
 if __name__ == '__main__':
     unittest.main()

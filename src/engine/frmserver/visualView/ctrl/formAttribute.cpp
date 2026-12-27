@@ -612,6 +612,16 @@ bool ibValueForm::IsWritableBinding(const ibSourceDescription& desc) const
 	if (path.empty())
 		return false;
 	if (ibFormAttributeValue* attr = FindAttributeById(desc.GetFirst())) {
+		// Only an OBJECT source is written: a catalog / document OBJECT is the record this form edits, so its own
+		// fields are writable. A REFERENCE is an identity, not a record — you RE-POINT it (the reference itself,
+		// path [attr], stays writable), but everything read THROUGH it belongs to a foreign object and is
+		// read-only. Decided from the attribute's declared TYPE, never from the value it happens to hold: an empty
+		// slot is still reference-typed, and a control builds its read-only look before any value lands there. Of
+		// several types, one reference is enough: a path goes past the head through that branch alone.
+		// Asked before the right below, which is to change that object: a cashier who may read the customers and not
+		// edit them could not pick one at the till (2026-12-27).
+		if (attr->GetTypeDesc().ContainKind(ibClassKind_Reference))
+			return path.size() == 1;
 		// PER-SOURCE (the INNER matryoshka): a form holds MANY sources — each attribute its own. A read-only
 		// role on THAT object denies its modify right, so ITS controls are read-only even when the form (its
 		// main source) is writable — a writable form can still carry a read-only object. Each control asks with
@@ -621,13 +631,6 @@ bool ibValueForm::IsWritableBinding(const ibSourceDescription& desc) const
 			if (metaObject != nullptr && !metaObject->AccessRight_Modify())
 				return false;
 		}
-		// Only an OBJECT source is written: a catalog / document OBJECT is the record this form edits, so its own
-		// fields are writable. A REFERENCE is an identity, not a record — you RE-POINT it (the reference itself,
-		// path [attr], stays writable), but everything read THROUGH it belongs to a foreign object and is
-		// read-only. Decided from the attribute's declared TYPE, never from the value it happens to hold: an empty
-		// slot is still reference-typed, and a control builds its read-only look before any value lands there.
-		if (path.size() > 1 && attr->IsReferenceType())
-			return false;
 		if (path.size() <= 2)
 			return true;     // [attr] or [attr, directField]
 		// Deeper, written while the path stays in the object's OWN explorer, stepping through a FIELD of it that holds
@@ -769,7 +772,12 @@ bool ibValueForm::ibValueFormCollectionAttribute::GetPropVal(const long lPropNum
 
 bool ibValueForm::ibValueFormCollectionAttribute::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
-	ibFormAttributeValue* const entry = m_formOwner->GetAttribute(varKeyValue.GetNumber().ToUInt());
+	// By its name too, as the form's controls are.
+	const bool named = varKeyValue.GetType() == ibValueTypes::TYPE_STRING;
+	ibFormAttributeValue* const entry = named ? m_formOwner->GetAttribute(varKeyValue.GetString())
+		: m_formOwner->GetAttribute(varKeyValue.GetNumber().ToUInt());
+	if (entry == nullptr && named)
+		ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
 	if (entry == nullptr)
 		return false;
 	pvarValue = entry;
@@ -830,6 +838,13 @@ bool ibValueForm::ibValueFormCollectionCommand::GetPropVal(const long lPropNum, 
 
 bool ibValueForm::ibValueFormCollectionCommand::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
+	if (varKeyValue.GetType() == ibValueTypes::TYPE_STRING) {
+		ibFormCommandValue* const entry = m_formOwner->GetFormCommand(varKeyValue.GetString());
+		if (entry == nullptr)
+			ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
+		pvarValue = entry;
+		return true;
+	}
 	const unsigned int idx = varKeyValue.GetNumber().ToUInt();
 	if (idx >= m_formOwner->m_formCommands.size())
 		return false;
@@ -959,20 +974,6 @@ void ibFormAttributeValue::SetSourceValue(ibSourceDataObject* source)
 	// converts it back. nullptr → empty.
 	ibValue* srcVal = source != nullptr ? dynamic_cast<ibValue*>(source) : nullptr;
 	SetHeldValue(srcVal != nullptr ? *srcVal : ibValue());
-}
-
-bool ibFormAttributeValue::IsReferenceType() const
-{
-	// Read from the DECLARED Type, not from the held value: whether a path may be written is a property of the
-	// SCHEMA, not of what the slot currently holds — an empty reference is still a reference, and a control
-	// decides its read-only look at build time, before any value is assigned.
-	// A COMPOSITE Type counts as a reference as soon as ONE branch is one: the walk past the head is only
-	// meaningful through that branch anyway. The kind is read straight from the clsid (clsid.h) — no metadata lookup.
-	for (const ibClassId& clsid : GetTypeDesc().GetClsidList()) {
-		if (::IsReference(clsid))
-			return true;
-	}
-	return false;
 }
 
 // Walk the tail through the VALUE's runtime members (FindProp / GetPropVal) — the same

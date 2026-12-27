@@ -18,6 +18,7 @@
 
 #include <atomic>                                                  // the synthetic-id counter below
 #include "core/clsid.h"                                         // IsReference — a reference target by its clsid KIND
+#include "backend/system/value/valueBinaryData.h"                  // g_valueBinaryDataCLSID — bytes, stored as a value's node
 #include "backend/system/value/valueJob.h"                         // g_valueScheduleCLSID — a value stored whole
 #include "backend/system/value/valueType.h"                        // g_valueTypeDescriptionCLSID — the other one; AdjustValue — a value of the type
 #include "backend/valueInfo.h"                                     // reference_size_t — the width of the stored key
@@ -197,17 +198,14 @@ std::vector<ibColumnSlot> ibBackendQueryColumn::DescribeLayout() const
 	// Reference pair — _RTRef (target clsid, BIGINT) + _RRRef (pure guid blob, fixed-width BINARY so
 	// it is indexable for the dot-walk = join). Present when ANY clsid in the type is a reference, or the column declares
 	// no type at all.
-	bool hasReference = any;
-	for (const auto& clsid : td.GetClsidList())
-		if (IsReference(clsid)) { hasReference = true; break; }
-	if (hasReference) {
+	if (any || td.ContainKind(ibClassKind_Reference)) {
 		slots.push_back(makeSlot(ibColumnRole::ReferenceType, ibTypeBigInt(),                 true));
 		slots.push_back(makeSlot(ibColumnRole::ReferenceId,   ibTypeBinary(reference_size_t), false));
 	}
 
-	// _V — what a column of no type holds and none of the fields above would, as its node's bytes (the codec writes
-	// them, WriteValue). Every declared attribute has a type, so no table of an application has one.
-	if (any)
+	// _V — a value kept as its node's bytes (the codec writes them, WriteValue): a file's bytes with their name, and, in a column of no
+	// type, whatever none of the fields above would hold.
+	if (any || td.ContainType(g_valueBinaryDataCLSID))
 		slots.push_back(makeSlot(ibColumnRole::Value, ibTypeBlob(), false));
 
 	return slots;

@@ -87,7 +87,7 @@ git submodule update --init --recursive
 
 The `--recursive` flag is required because wxWidgets itself contains submodules.
 
-**A CMake configure fetches what is missing.** wxWidgets, cpp-httplib, Mbed TLS, nlohmann/json, Asio, llhttp, LodePNG, lunasvg, libharu, Expat and ICU are
+**A CMake configure fetches what is missing.** wxWidgets, cpp-httplib, Mbed TLS, nlohmann/json, Asio, llhttp, LodePNG, lunasvg, zint, libharu, Expat and ICU are
 each checked before use, and one that is not there is fetched with `git submodule update --init --recursive` for
 that path (three attempts); only a tree with no git, or no network, stops with the command to run. A
 checkout that fetched less than the tree needs - an older workflow, a partial clone - still builds.
@@ -106,7 +106,9 @@ target, `core/graphics/lodepng/lodepng.vcxproj` in the solution, linked into cor
 lunasvg (`<lunasvg.h>`, with plutovg inside it, release `v3.5.0`, taken as released — nothing in it is changed, a
 newer release is a new gitlink; built by its own CMake as the static `lunasvg` and `plutovg` targets, and under MSBuild
 by `core/graphics/lunasvg/lunasvg.vcxproj`, which compiles every source file it has; read in
-`core/graphics/picture.cpp` alone — `ibPicture::FromSvg`). PDF is the core's the same way: libharu (`<hpdf.h>`,
+`core/graphics/picture.cpp` alone — `ibPicture::FromSvg`). Barcodes are zint's (`<zint.h>`, release `2.16.0`, taken as
+released; built by its own CMake as the static `zint-static` target, its library alone, and under MSBuild by
+`core/graphics/zint/zint.vcxproj`; read in `core/graphics/barcode.cpp` alone — `ibBarcode`). PDF is the core's the same way: libharu (`<hpdf.h>`,
 release `v2.4.6`, taken as released; built by its own CMake as the static `hpdf` target — after wx, its zlib the
 core's, no libpng — and under MSBuild by `core/pdf/libharu/libharu.vcxproj`, every `.c` it has plus the configuration
 header its CMake would write; read in `core/pdf/pdfDocument.cpp` alone — `ibPdfDocument`). A language's rules are

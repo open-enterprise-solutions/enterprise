@@ -190,10 +190,10 @@ void ibValueMetaObjectSequence::GetCommandCollection(const ibFormType& formType,
 
 // Restore from the list: every key, up to the end — `Sequences.<Name>.Restore()`. The person is told how
 // many documents went through, or where the run stopped and why.
-void ibValueMetaObjectSequence::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectSequence::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	if (id != eRestoreValue) {
-		ibValueMetaObjectRegisterData::CallAsCommand(id, anchor, key, srcForm);
+		ibValueMetaObjectRegisterData::CallAsCommand(id, anchor, key, selected, srcForm);
 		return;
 	}
 	try {

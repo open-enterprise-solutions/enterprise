@@ -68,6 +68,36 @@ const ibArg& ArgId()
 	return s_a;
 }
 
+// …OR THE SETTINGS OF A LIST ON A FORM, which are the same settings: the verbs that say a condition, an order or what stands out take
+// either. (Its Settings could be written with form_set alone - whole, in the numbers they are stored by.)
+const ibArg& ArgComposer()
+{
+	static const ibArg s_a(ibT("id"), ibArg::Kind::Whole,
+		ibMcpText("The composer's NodeId - a template of the composer kind; metadata_get on its owner lists it. For a DYNAMIC "
+			  "LIST or a data composition on a FORM, omit it and give `form` and `attribute`."));
+	return s_a;
+}
+
+const ibArg& ArgForm()
+{
+	static const ibArg s_a(ibT("form"), ibArg::Kind::Whole,
+		ibMcpText("Instead of `id`: the NodeId of the form whose `attribute` carries the settings."));
+	return s_a;
+}
+
+const ibArg& ArgAttribute()
+{
+	static const ibArg s_a(ibT("attribute"), ibArg::Kind::Text,
+		ibMcpText("With `form`: its attribute, by name - a dynamic list or a data composition; form_get lists them."));
+	return s_a;
+}
+
+// WHAT A CALL IS ABOUT, by name: a composer, or a form's attribute.
+ibString NameOfComposition(const ibDataNode& params)
+{
+	return ArgForm().Given(params) ? ibMcpNameOf(params, ArgForm().Name()) + ibT(".") + ArgAttribute().Text(params) : ibMcpNameOf(params);
+}
+
 const ibArg& ArgName()
 {
 	static const ibArg s_a(ibT("name"), ibArg::Kind::Text,
@@ -366,7 +396,7 @@ public:
 
 	ibString GetActivity(const ibDataNode& params) const override
 	{
-		return ibString::Format(ibMcpText("reading the composer '%s'"), ibMcpNameOf(params));
+		return ibString::Format(ibMcpText("reading the composer '%s'"), NameOfComposition(params));
 	}
 
 	ibString GetDescription() const override
@@ -392,19 +422,18 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgComposer(), ArgForm(), ArgAttribute() };
 		return s_arguments;
 	}
 
 	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
 	{
-		ibValueMetaObjectTemplate* composer = ibMcpComposerNamed(params, refusal);
-		if (composer == nullptr)
+		ibCompositionDescription composition;
+		const ibMetaData* metaData = nullptr;
+		if (!ibMcpCompositionNamed(params, composition, metaData, refusal))
 			return false;
 
-		const ibCompositionDescription& composition = composer->GetTemplateDesc().GetCompositionDesc();
-
-		result.SetValue(ibT("composer"), composer->GetName());
+		result.SetValue(ibT("composer"), NameOfComposition(params));
 
 		// ⭐⭐ THE COMPOSITION SAYS ITSELF, AND SERIALISATION LIVES IN ONE PLACE.
 		//
@@ -431,12 +460,13 @@ public:
 		if (!ibCompositionDescriptionMemory::WriteNode(result, composition)) {
 			refusal = ibString::Format(
 				ibMcpText("'%s' could not describe itself. The composition is there; reading it out failed."),
-				composer->GetName());
+				NameOfComposition(params));
 			return false;
 		}
 
-		if (composition.m_variants.empty()
-			|| composition.m_variants.front().m_settings.m_structure.empty())
+		// …which a list has none of: its table is its output.
+		if (!composition.HasMainTable() && (composition.m_variants.empty()
+			|| composition.m_variants.front().m_settings.m_structure.empty()))
 			result.SetValue(ibT("note"),
 				ibMcpText("The composer declares no output yet - nothing would be produced."));
 
@@ -461,7 +491,12 @@ namespace {
 std::vector<ibQueryConstructorField> FieldsOf(const ibCompositionDescription& composition,
 	ibString& fault)
 {
-	return ibQueryFieldsOfText(composition.m_query, activeMetaData, &fault);
+	// A LIST reads its main table, a query of its own put over it (ibQueryTextOfSource) - as the list itself does.
+	ibQueryableFactory* const factory = activeMetaData->GetSourceFactory();
+	const ibQueryableSourceDescriptor* const mainTable = factory != nullptr && composition.HasMainTable()
+		? factory->ResolveDescriptorById(composition.m_mainTable) : nullptr;
+	const ibString text = mainTable != nullptr && !composition.m_arbitraryQuery ? ibString() : composition.m_query;
+	return ibQueryFieldsOfText(ibQueryTextOfSource(mainTable, text), activeMetaData, &fault);
 }
 
 // ⭐⭐ THE REFUSAL THAT MATTERS. A grouping by a path the query never projected is
@@ -650,6 +685,10 @@ void ComposerComplaints(const ibCompositionDescription& composition,
 
 void ibMcpSayComposerComplaints(const ibCompositionDescription& composition, ibDataNode& result)
 {
+	// A list's settings lack nothing of a report's: its table shows its columns, and it has no output to declare.
+	if (composition.HasMainTable())
+		return;
+
 	std::vector<ibString> complaints;
 	ComposerComplaints(composition, complaints);
 
@@ -774,9 +813,7 @@ bool ValueForPath(const ibCompositionDescription& composition, const ibString& p
 		}
 
 		// …and a field that holds references and no string has nothing to keep a text as.
-		const std::vector<ibClassId>& types = field.m_type.GetClsidList();
-		if (!field.m_type.ContainType(g_valueStringCLSID)
-			&& std::any_of(types.begin(), types.end(), [](const ibClassId& clsid) { return IsReference(clsid); })) {
+		if (!field.m_type.ContainType(g_valueStringCLSID) && field.m_type.ContainKind(ibClassKind_Reference)) {
 			refusal = ibString::Format(ibMcpText("'%s' holds references, and none of them declares '%s'. "
 				"predefined_list shows a catalog's predefined items, metadata_tree an enumeration's members, and "
 				"'EmptyRef' is the empty reference."), path, text);
@@ -802,6 +839,12 @@ const ibArg& ArgNodeOutput()
 		ibMcpText("Set it on a NODE of this output - the level `groupBy` names, or the output's DETAIL level "
 			"without it. Omit to set the REPORT's own, which every node inherits."));
 	return s_a;
+}
+
+// …said back in the answer: a node's, a list's on a form, the report's.
+ibString HolderOfSettings(const ibDataNode& params)
+{
+	return ArgNodeOutput().Given(params) ? ibT("node") : ArgForm().Given(params) ? ibT("form") : ibT("report");
 }
 
 // ⭐ WHOSE SETTINGS A CALL SPEAKS OF — the settings window's own "Settings of:": the report's, or a NODE's (the level
@@ -1027,7 +1070,7 @@ public:
 	ibString GetActivity(const ibDataNode& params) const override
 	{
 		return ibString::Format(ibMcpText("looking at what the composer '%s' can group by"),
-			ibMcpNameOf(params));
+			NameOfComposition(params));
 	}
 
 	ibString GetDescription() const override
@@ -1039,19 +1082,20 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgComposer(), ArgForm(), ArgAttribute() };
 		return s_arguments;
 	}
 
 	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
 	{
-		ibValueMetaObjectTemplate* composer = ibMcpComposerNamed(params, refusal);
-		if (composer == nullptr)
+		ibCompositionDescription composition;
+		const ibMetaData* metaData = nullptr;
+		if (!ibMcpCompositionNamed(params, composition, metaData, refusal))
 			return false;
 
 		ibString fault;
 		const std::vector<ibQueryConstructorField> fields =
-			FieldsOf(composer->GetTemplateDesc().GetCompositionDesc(), fault);
+			FieldsOf(composition, fault);
 
 		std::vector<ibDataValue> out;
 		for (const ibQueryConstructorField& field : fields) {
@@ -1104,7 +1148,7 @@ public:
 
 	ibString GetActivity(const ibDataNode& params) const override
 	{
-		return ibString::Format(ibMcpText("filtering the composer '%s'"), ibMcpNameOf(params));
+		return ibString::Format(ibMcpText("filtering the composer '%s'"), NameOfComposition(params));
 	}
 
 	ibString GetDescription() const override
@@ -1118,23 +1162,22 @@ public:
 			"'MainWarehouse', or whole as this answers it, 'CatalogRef.Warehouses.MainWarehouse', or as a query "
 			"writes it, 'Catalog.Warehouses.MainWarehouse'; 'EmptyRef' for the empty one - and anything "
 			"else is taken as it arrives: a number, a date, a word. With nothing to say, the condition is read back, "
-			"as the tree `condition` takes."), ComparisonWordList());
+			"as the tree `condition` takes. A LIST ON A FORM is said the same way: `form` and `attribute` instead of `id`."), ComparisonWordList());
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgNodeOutput(), ArgGroupBy(),
+		static const std::vector<ibMcpArgument> s_arguments = { ArgComposer(), ArgForm(), ArgAttribute(), ArgNodeOutput(), ArgGroupBy(),
 			ArgLinePath(), ArgComparison(), ibMcpValueArgument(), ArgCondition(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
 
 	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
 	{
-		ibValueMetaObjectTemplate* composer = ibMcpComposerNamed(params, refusal);
-		if (composer == nullptr)
+		ibCompositionDescription composition;
+		const ibMetaData* metaData = nullptr;
+		if (!ibMcpCompositionNamed(params, composition, metaData, refusal))
 			return false;
-
-		ibCompositionDescription composition = composer->GetTemplateDesc().GetCompositionDesc();
 
 		ibVariantDescription* variant =
 			VariantOf(composition, ArgVariant().Text(params), refusal);
@@ -1211,14 +1254,14 @@ public:
 		}
 
 		if (tree || !path.IsEmpty()) {
-			composer->SetTemplateDesc(composition);
-			activeMetaData->Modify(true);
+			if (!ibMcpStoreComposition(params, composition, result, refusal))
+				return false;
 		}
 
 		// THE CONDITION AS IT STANDS NOW — the whole tree, in the shape `condition` takes (groups and switched-off
 		// lines included: a list of paths hid both).
-		result.SetValue(ibT("settingsOf"), ibString(ArgNodeOutput().Given(params) ? ibT("node") : ibT("report")));
-		result.AddField(ibT("condition"), TreeOfCondition(filter, composer->GetMetaData()));
+		result.SetValue(ibT("settingsOf"), HolderOfSettings(params));
+		result.AddField(ibT("condition"), TreeOfCondition(filter, metaData));
 		ibMcpSayComposerComplaints(composition, result);
 		return true;
 	}
@@ -1239,7 +1282,7 @@ public:
 
 	ibString GetActivity(const ibDataNode& params) const override
 	{
-		return ibString::Format(ibMcpText("ordering the composer '%s'"), ibMcpNameOf(params));
+		return ibString::Format(ibMcpText("ordering the composer '%s'"), NameOfComposition(params));
 	}
 
 	ibString GetDescription() const override
@@ -1249,23 +1292,22 @@ public:
 			"sort, the next breaks its ties. `descending` reverses one; remove:true takes one out; "
 			"use:false switches one off and keeps it. "
 			"Sorting a GROUPING by one of its own resources is the usual request - 'the biggest "
-			"warehouses first' - and it is this verb, not a level.");
+			"warehouses first' - and it is this verb, not a level. A LIST ON A FORM is said the same way: `form` and `attribute` instead of `id`.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgPath(), ArgDescending(), ArgUse(), ArgVariant(), ArgRemove() };
+			{ ArgComposer(), ArgForm(), ArgAttribute(), ArgPath(), ArgDescending(), ArgUse(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
 
 	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
 	{
-		ibValueMetaObjectTemplate* composer = ibMcpComposerNamed(params, refusal);
-		if (composer == nullptr)
+		ibCompositionDescription composition;
+		const ibMetaData* metaData = nullptr;
+		if (!ibMcpCompositionNamed(params, composition, metaData, refusal))
 			return false;
-
-		ibCompositionDescription composition = composer->GetTemplateDesc().GetCompositionDesc();
 
 		ibVariantDescription* variant =
 			VariantOf(composition, ArgVariant().Text(params), refusal);
@@ -1313,8 +1355,8 @@ public:
 			}
 		}
 
-		composer->SetTemplateDesc(composition);
-		activeMetaData->Modify(true);
+		if (!ibMcpStoreComposition(params, composition, result, refusal))
+			return false;
 
 		std::vector<ibDataValue> order;
 		for (const ibSortLineDescription& line : lines) {
@@ -1745,7 +1787,7 @@ public:
 
 	ibString GetActivity(const ibDataNode& params) const override
 	{
-		return ibString::Format(ibMcpText("saying what stands out in '%s'"), ibMcpNameOf(params));
+		return ibString::Format(ibMcpText("saying what stands out in '%s'"), NameOfComposition(params));
 	}
 
 	ibString GetDescription() const override
@@ -1759,13 +1801,13 @@ public:
 			"filter. On the report by default; name an `output` (and a `groupBy`) to set a node's, which paints that "
 			"node's rows only, over the report's. One rule per call: omit `at` to add one, give it to change that rule "
 			"(each argument omitted leaves its part as it is, an empty one takes it away), with remove:true to take it "
-			"out. With nothing to say, the rules of the settings named are read back. A list shown by the same settings is painted "
-			"the same way.");
+			"out. With nothing to say, the rules of the settings named are read back. A LIST ON A FORM is painted "
+			"the same way: `form` and `attribute` instead of `id`.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgNodeOutput(), ArgGroupBy(), ArgRuleAt(),
+		static const std::vector<ibMcpArgument> s_arguments = { ArgComposer(), ArgForm(), ArgAttribute(), ArgNodeOutput(), ArgGroupBy(), ArgRuleAt(),
 			ArgConditionPath(), ArgComparison(), ibMcpValueArgument(), ArgCondition(), ArgFields(), ArgBackgroundColour(),
 			ArgTextColour(), ArgFont(), ArgHorizontalAlignment(), ArgText(), ArgFormat(), ArgMarkNegative(), ArgVisible(),
 			ArgReadOnly(), ArgUse(), ArgVariant(), ArgRemove() };
@@ -1774,11 +1816,10 @@ public:
 
 	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
 	{
-		ibValueMetaObjectTemplate* composer = ibMcpComposerNamed(params, refusal);
-		if (composer == nullptr)
+		ibCompositionDescription composition;
+		const ibMetaData* metaData = nullptr;
+		if (!ibMcpCompositionNamed(params, composition, metaData, refusal))
 			return false;
-
-		ibCompositionDescription composition = composer->GetTemplateDesc().GetCompositionDesc();
 
 		ibVariantDescription* variant =
 			VariantOf(composition, ArgVariant().Text(params), refusal);
@@ -1893,12 +1934,12 @@ public:
 		}
 
 		if (changed) {
-			composer->SetTemplateDesc(composition);
-			activeMetaData->Modify(true);
+			if (!ibMcpStoreComposition(params, composition, result, refusal))
+				return false;
 		}
 
 		// THE RULES AS THEY STAND NOW, in their order — each read out in the words a call says it in.
-		result.SetValue(ibT("settingsOf"), ibString(ArgNodeOutput().Given(params) ? ibT("node") : ibT("report")));
+		result.SetValue(ibT("settingsOf"), HolderOfSettings(params));
 		std::vector<ibDataValue> shown;
 		for (size_t i = 0; i < rules.size(); ++i) {
 			const ibConditionalAppearanceRuleDescription& rule = rules[i];
@@ -1908,7 +1949,7 @@ public:
 				entry->AddField(ibT("use"), ibDataValue::Bool(false));
 			// THE WHOLE CONDITION, groups included, in the shape `condition` takes. (It read the lines of the top only,
 			// and a rule built in the window with a group came back as an EMPTY condition — one that holds everywhere.)
-			entry->AddField(ibT("condition"), TreeOfCondition(rule.m_condition, composer->GetMetaData()));
+			entry->AddField(ibT("condition"), TreeOfCondition(rule.m_condition, metaData));
 			std::vector<ibDataValue> fields;
 			for (const ibString& field : rule.m_fields)
 				fields.push_back(ibDataValue::String(field));
@@ -1916,7 +1957,7 @@ public:
 			for (const auto& word : Words())
 				if (rule.m_appearance.Says(word.first))
 					entry->SetValue(word.second->Name(),
-						WordOfValue(word.first, ibStoredValue(rule.m_appearance.ValueInForce(word.first), composer->GetMetaData())));
+						WordOfValue(word.first, ibStoredValue(rule.m_appearance.ValueInForce(word.first), metaData)));
 			shown.push_back(ibDataValue::Child(entry));
 		}
 		result.AddField(ibT("rules"), ibDataValue::Array(shown));

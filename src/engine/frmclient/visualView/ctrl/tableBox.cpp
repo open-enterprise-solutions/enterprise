@@ -256,7 +256,11 @@ void ibValueModelTableBox::Update(const ibProtocolNode& node)
 
 		// The lines between the cells (its HorizontalLines, VerticalLines): the data view draws a rule of a kind while
 		// its style has the flag, read on every paint. The header and the footer draw their own separators.
-		long style = m_dataView->GetWindowStyleFlag() & ~(wxDV_HORIZ_RULES | wxDV_VERT_RULES);
+		// …and it takes several rows at a time while its style says so (SelectionMode).
+		long style = m_dataView->GetWindowStyleFlag() & ~(wxDV_HORIZ_RULES | wxDV_VERT_RULES | wxDV_MULTIPLE);
+		if (static_cast<ibProtocol::ibForm::ibTable::ibSelectionMode>(node.GetInt(ibProtocol::ibForm::ibTable::SelectionMode))
+			== ibProtocol::ibForm::ibTable::ibSelectionMode::MultiRow)
+			style |= wxDV_MULTIPLE;
 		if (node.GetBool(ibProtocol::ibForm::ibTable::HorizontalLines, true))
 			style |= wxDV_HORIZ_RULES;
 		if (node.GetBool(ibProtocol::ibForm::ibTable::VerticalLines, true))
@@ -419,11 +423,11 @@ void ibValueModelTableBox::SelectRow(long long handle)
 	const bool waited = m_selectPending;
 	m_selectPending = m_dataView->IsFetchInFlight();
 	ibJournalInfo(wxT("table"), wxT("current row %lld%s, the cursor on %lld"), handle,
-		m_selectPending ? wxT(" once the read lands") : wxT(""), ibViewTableModel::HandleOf(m_dataView->GetSelection()));
+		m_selectPending ? wxT(" once the read lands") : wxT(""), ibViewTableModel::HandleOf(m_dataView->GetCurrentItem()));
 	if (m_selectPending)
 		return;
 
-	if (ibViewTableModel::HandleOf(m_dataView->GetSelection()) == handle)
+	if (ibViewTableModel::HandleOf(m_dataView->GetCurrentItem()) == handle)
 		return;
 
 	// The row itself — the one read. One not read yet (a choice form opened on a value) is the row the next read stands
@@ -431,6 +435,7 @@ void ibValueModelTableBox::SelectRow(long long handle)
 	const ibDataViewItem row = m_dataView->FindRow(handle);
 	m_selecting = true;
 	if (row.IsOk()) {
+		m_dataView->UnselectAll();   // the row the server put it on, and no other beside it
 		m_dataView->Select(row);
 		m_dataView->EnsureVisible(row);
 	}
@@ -494,7 +499,7 @@ void ibValueModelTableBox::CallAsAction(ibProtocol::ibEvent::ibKind event, const
 	// As the row's activation (OnItemActivated): the editor opens here when the row has a cell that may be edited — its
 	// Input tells the server the cell; otherwise the server decides — a list's row opens its object's form, and an
 	// editor it opens comes in the answer (State's Edit), awaited from before the command goes.
-	if ((args.GetInt(ibProtocol::ibEvent::Id) & eStartEditingFlag) != 0 && !EditCurrentRow(m_dataView->GetSelection()))
+	if ((args.GetInt(ibProtocol::ibEvent::Id) & eStartEditingFlag) != 0 && !EditCurrentRow(m_dataView->GetCurrentItem()))
 		m_awaitEdit = true;
 	Send(event, args);
 }
@@ -557,7 +562,22 @@ void ibValueModelTableBox::OnCellCursor(wxEvent& event)
 
 void ibValueModelTableBox::SendCursor()
 {
-	SendCursor(m_dataView->GetSelection(), m_dataView->GetCurrentColumn());
+	SendCursor(m_dataView->GetCurrentItem(), m_dataView->GetCurrentColumn());
+}
+
+std::vector<long long> ibValueModelTableBox::GetSelectedRows() const
+{
+	std::vector<long long> rows;
+	if (!m_dataView->HasFlag(wxDV_MULTIPLE))
+		return rows;
+	ibDataViewItemArray items;
+	m_dataView->GetSelections(items);
+	for (const ibDataViewItem& item : items)
+		if (const long long handle = ibViewTableModel::HandleOf(item); handle != 0)
+			rows.push_back(handle);
+	if (rows.size() == 1 && rows.front() == ibViewTableModel::HandleOf(m_dataView->GetCurrentItem()))
+		rows.clear();
+	return rows;
 }
 
 void ibValueModelTableBox::SendCursor(const ibDataViewItem& item, const ibDataViewColumn* column)
@@ -567,22 +587,26 @@ void ibValueModelTableBox::SendCursor(const ibDataViewItem& item, const ibDataVi
 
 	const long long handle = ibViewTableModel::HandleOf(item);
 	const long long columnId = column != nullptr ? column->GetModelColumn() : 0;
-	if (handle == 0 || (handle == m_currentRow && columnId == m_currentColumn))
+	std::vector<long long> selected = GetSelectedRows();
+	if (handle == 0 || (handle == m_currentRow && columnId == m_currentColumn && selected == m_selectedRows))
 		return;
-	ibJournalInfo(wxT("table"), wxT("the cursor moved to %lld, column %lld, the current row %lld"), handle,
-		columnId, m_currentRow);
+	ibJournalInfo(wxT("table"), wxT("the cursor moved to %lld, column %lld, the current row %lld, %u row(s) picked out"), handle,
+		columnId, m_currentRow, static_cast<unsigned>(selected.size()));
 
 	// The person went on: an activation's editor is not opened behind them.
 	if (handle != m_currentRow)
 		m_awaitEdit = false;
 	m_currentRow = handle;
 	m_currentColumn = columnId;
+	m_selectedRows = std::move(selected);
 
 	// The column too, where the cursor stands on a cell — a column's model column is its id.
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibEvent::Row, handle);
 	if (columnId != 0)
 		args.SetValue(ibProtocol::ibEvent::Column, columnId);
+	for (const long long row : m_selectedRows)
+		args.AddItem(ibProtocol::ibEvent::Rows, row);
 	Send(ibProtocol::ibEvent::ibKind::Row, args);
 }
 
@@ -762,7 +786,7 @@ void ibValueModelTableBox::OnContextMenu(ibDataViewEvent& event)
 	if (entries.empty())
 		return;
 
-	const ibDataViewItem item = event.GetItem().IsOk() ? event.GetItem() : m_dataView->GetSelection();
+	const ibDataViewItem item = event.GetItem().IsOk() ? event.GetItem() : m_dataView->GetCurrentItem();
 	const ibDataViewColumn* const column = event.GetDataViewColumn() != nullptr ? event.GetDataViewColumn()
 		: m_dataView->GetCurrentColumn();
 	wxString cell;

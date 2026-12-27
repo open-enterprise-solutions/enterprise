@@ -4,6 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "form.h"
+#include "backend/backend_exception.h"   // ibBackendRuntimeException — a name the form has no control of
 
 
 //////////////////////////////////////////////////////////////////////
@@ -90,6 +91,12 @@ std::shared_ptr<ibValueIteratorState> ibValueForm::ibValueFormCollectionControl:
 
 bool ibValueForm::ibValueFormCollectionControl::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
+	// By its name too, for one named in a variable - as Documents[Name] is.
+	if (varKeyValue.GetType() == ibValueTypes::TYPE_STRING) {
+		if (Property(varKeyValue, pvarValue))
+			return true;
+		ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
+	}
 	const std::vector<ibValueControl*> list = m_formOwner->GetControlList();
 	const ibNumber& number = varKeyValue.GetNumber();
 	if (number.ToUInt() >= list.size())

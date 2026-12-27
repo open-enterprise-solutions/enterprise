@@ -60,6 +60,29 @@ private:
 	long            m_row = -1;
 };
 
+// A backing whose FIRST ROW HAS BEEN READ AHEAD (IsEmpty): the first Next() stands on it, and the rest is the backing's own.
+class ibReadAheadResultSource : public ibDataResultSource {
+public:
+	ibReadAheadResultSource(std::shared_ptr<ibDataResultSource> source, bool hasRow)
+		: m_source(std::move(source)), m_hasRow(hasRow) {}
+
+	bool Next() override {
+		if (!m_readAhead)
+			return m_source->Next();
+		m_readAhead = false;
+		return m_hasRow;
+	}
+	ibValue Value(const std::shared_ptr<const ibBackendQueryColumn>& col) const override { return m_source->Value(col); }
+	ibValue Column(const ibString& name, const std::shared_ptr<const ibBackendQueryColumn>& col = nullptr) const override {
+		return m_source->Column(name, col);
+	}
+
+private:
+	std::shared_ptr<ibDataResultSource> m_source;
+	bool m_hasRow;
+	bool m_readAhead = true;
+};
+
 } // namespace
 
 // ==========================================================================
@@ -82,6 +105,14 @@ ibDataQueryResult::ibDataQueryResult(ibDataQueryResult&&) noexcept = default;
 ibDataQueryResult& ibDataQueryResult::operator=(ibDataQueryResult&&) noexcept = default;
 
 bool     ibDataQueryResult::Next()                                                     { return m_source->Next(); }
+bool     ibDataQueryResult::IsEmpty()
+{
+	if (m_readyTree)   // folded by the DBMS: the detail rows were never read, and a fold of none has no group
+		return m_readyTree->Root().m_children.empty();
+	const bool hasRow = m_source->Next();
+	m_source = std::make_shared<ibReadAheadResultSource>(m_source, hasRow);
+	return !hasRow;
+}
 ibValue  ibDataQueryResult::GetValue(const std::shared_ptr<const ibBackendQueryColumn>& col)            const { return m_source->Value(col); }
 ibValue  ibDataQueryResult::GetColumn(const ibString& alias)                     const {
 	// A column this result answers for ITSELF comes first: it is published under this name and the

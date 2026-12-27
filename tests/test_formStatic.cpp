@@ -112,6 +112,30 @@ TEST(FormStatic, SavedAndLoadedKeepsTheLineItsOrientAndItsStretch)
 	EXPECT_EQ(read.Enum(ibT("VerticalStretch")), (int)ibStretch_No);
 }
 
+// A picture is a view of its own properties: its Picture, saved with the form; none of a text's or a line's.
+TEST(FormStatic, APictureIsKeptWithItsStatic)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	StaticUnderTest written;
+	ASSERT_TRUE(written.IsOk());
+	EXPECT_EQ(written.m_frame->GetProperty(ibString(ibT("Picture"))), nullptr);
+	ASSERT_TRUE(written.Set(ibT("View"), ibStaticView_Picture));
+	ASSERT_NE(written.m_frame->GetProperty(ibString(ibT("Picture"))), nullptr);
+	EXPECT_EQ(written.m_frame->GetProperty(ibString(ibT("Title"))), nullptr);
+	EXPECT_EQ(written.m_frame->GetProperty(ibString(ibT("Orient"))), nullptr);
+	ibDataNode node;
+	ASSERT_TRUE(written.m_frame->WriteData(node));
+
+	StaticUnderTest read;
+	ASSERT_TRUE(read.IsOk());
+	ASSERT_TRUE(read.m_frame->ReadData(node));
+	EXPECT_EQ(read.Enum(ibT("View")), (int)ibStaticView_Picture);
+	EXPECT_EQ(read.m_frame->GetProperty(ibString(ibT("Picture")))->GetNodeValue(), written.m_frame->GetProperty(ibString(ibT("Picture")))->GetNodeValue());
+}
+
 TEST(FormStatic, AnUnknownViewLoadsAsText)
 {
 	wxInitializer wxInit;

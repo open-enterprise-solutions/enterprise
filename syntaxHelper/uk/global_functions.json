@@ -1254,7 +1254,26 @@
       "return_descr": "Булеве — Істина, якщо файл збережено, Хибність, якщо користувач відмовився.",
       "example": "Path = GetTempFileName(\"xlsx\");\nSheet.Write(Path);\nSaveFile(Path, \"Invoice.xlsx\");\nFileDelete(Path);",
       "availability": "Клієнт",
-      "see_also": ["cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "see_also": ["fn.LoadFile", "cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.LoadFile",
+      "name_local": "LoadFile",
+      "name_en": "LoadFile",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "LoadFile(filter : string = \"\") : BinaryData",
+      "description": "Питає в користувача один із його файлів і віддає його: клієнт показує свій діалог відкриття, передає файл на сервер, а відповідь — його байти, BinaryData, з іменем файлу в Name. Пара до SaveFile. Потрібне вікно: на сервері, у фоновому чи регламентному завданні викликає помилку («у сервера немає форм»).\n\nФільтр каже, що можна вибрати: маска, кілька масок через крапку з комою або заголовки зі своїми масками по черзі через риску — \"Малюнки|*.png;*.jpg|Усі файли|*.*\". Не заданий — будь-який файл.\n\nВІДПОВІДЬ МОЖНА ЗБЕРІГАТИ ЯК Є: реквізит типу BinaryData тримає байти та ім'я разом, тож фото чи вкладений файл — один реквізит, а SaveFile(Object.Scan) запропонує його під власним іменем.",
+      "syntax_block": "LoadFile(filter : string = \"\")",
+      "parameters": "filter — що можна вибрати; не заданий — будь-який файл.",
+      "return_descr": "BinaryData — файл; Невизначено, якщо користувач відмовився. Файл без байтів — це файл, а не відмова.",
+      "example": "Photo = LoadFile(\"Pictures|*.png;*.jpg\");\nif (Photo != Undefined) {\n    Object.Photo = Photo;\n    Message(Photo.Name + \": \" + Photo.Size());\n}",
+      "availability": "Клієнт",
+      "see_also": ["fn.SaveFile", "cls.BinaryData", "cls.BinaryData.Name"],
       "reviewed": false
     },
     {

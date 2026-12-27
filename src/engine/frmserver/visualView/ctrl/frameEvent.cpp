@@ -78,6 +78,8 @@ bool ibValueFrame::ibValueEventContainer::SetAt(const ibValue& varKeyValue, cons
 
 bool ibValueFrame::ibValueEventContainer::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 {
+	if (varKeyValue.GetType() == ibValueTypes::TYPE_STRING)   // by its name, as the form's controls are
+		return Property(varKeyValue, pvarValue);
 	ibNumber number = varKeyValue.GetNumber();
 	if (m_controlEvent->GetEventCount() < number.ToUInt())
 		return false;

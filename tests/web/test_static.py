@@ -1,11 +1,12 @@
 """A static, one control whose View says what it shows: a Text, its caption, its lines broken where the text breaks them;
-a Line, one pixel across the width it is given - or down, one pixel wide."""
+a Line, one pixel across the width it is given - or down, one pixel wide; a Picture, by its id, whole in the size it is given."""
 import unittest
 
 from harness import PageTest, table
+from test_button import png
 
 # What a static shows (ibProtocol::ibForm::ibProperty::ibStaticView).
-TEXT, LINE = 0, 1
+TEXT, LINE, PICTURE = 0, 1, 2
 # A line's orientation (wxHORIZONTAL, wxVERTICAL) - and, placed as its kind is (Auto), the axis the server says it takes
 # the room along (its State's Stretch): a text takes none.
 HORIZONTAL, VERTICAL = 4, 8
@@ -44,6 +45,18 @@ class AStatic(PageTest):
         self.assertEqual(line.get_attribute('orient'), 'vertical')
         width, _ = line.evaluate(BOX)
         self.assertEqual(width, 1)
+
+
+    def test_a_picture_fills_the_size_its_author_gave_it(self):
+        page = self.start({**scenario({'NodeType': 'Static', 'View': PICTURE, 'ControlId': 904, 'MinimumSize': '64,48',
+                                       'State': {'Visible': True, 'Picture': '7'}}), 'pictures': [{'id': 7, 'png': png()}]})
+        page.wait_for_function("() => document.querySelector('oes-static[view=\"picture\"] img')?.naturalWidth === 1")
+        width, height = page.locator('oes-static[view="picture"] img').evaluate(BOX)
+        self.assertGreaterEqual(width, 64)
+        self.assertGreaterEqual(height, 48)
+        # None any more: the place stays and shows nothing.
+        page.evaluate("() => { delete window.fake.tab().controls[0].State.Picture; window.fake.push(); }")
+        page.wait_for_function("() => !document.querySelector('oes-static[view=\"picture\"] img').hasAttribute('src')")
 
 
 if __name__ == '__main__':

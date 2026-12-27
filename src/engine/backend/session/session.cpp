@@ -30,6 +30,7 @@
 #include "backend/query/dataQueryBuilder.h"          // ibAccessPolicy / ibDataQueryBuilder
 #include "backend/query/rolePolicyFold.h"            // ibFoldRolePolicy - how the roles combine
 #include "backend/query/queryable.h"                 // ibBackendQueryable — GetMetaData / GetQueryName / GetPrimaryKeyColumns
+#include "backend/query/queryableFactory.h"          // ibQueryableSourceDescriptor — the table a tabular section lives in
 #include "backend/system/value/valueQueryable.h"     // ibValueQueryable — a role-module restriction returned as a set
 #include "backend/metaCollection/metaRoleObject.h"   // ibValueMetaObjectRole — GetRoleModule()
 #include "backend/metaCollection/metaLanguageObject.h"   // ibValueMetaObjectLanguage — the Locale of the session's language
@@ -128,12 +129,43 @@ private:
 	bool Check(ibDataQueryBuilder& query, RightPredicate right, const ibString& operation,
 	           const ibAccessStage& stage, long affected) const
 	{
-		return stage == ibAccessStage::Table
-			? Gate(query, right, operation)
-			: Verdict(query, affected);
+		if (stage == ibAccessStage::Table)
+			return Gate(query, right, operation);
+		Verdict(query, operation, affected);
+		return true;
 	}
 
+	// THE TABLE A SOURCE'S ROWS BELONG TO, as its descriptor says it (ibQueryableSourceDescriptor::GetOwnerQueryable) — a tabular
+	// section's, its object's. None — a source whose rows are of a type (GetClassType): an object's, a register's, a register's marks
+	// answer for themselves; and one no table is behind — a temp, computed, nested one.
+	static std::shared_ptr<const ibBackendQueryable> GetOwnerQueryable(const ibBackendQueryable& source)
+	{
+		const ibMetaData* const metaData = source.GetMetaData();
+		const ibQueryableFactory* const factory = metaData != nullptr && source.GetClassType() == 0 ? metaData->GetSourceFactory() : nullptr;
+		const ibQueryableSourceDescriptor* const descriptor = factory != nullptr ? factory->ResolveDescriptorById(source.GetQueryTableId()) : nullptr;
+		return descriptor != nullptr ? descriptor->GetOwnerQueryable() : nullptr;
+	}
 
+	// WHOSE RIGHTS A SOURCE IS READ BY — the metaobject behind it, and a tabular section's, its object's: the lines of a document
+	// were read by whoever asked for them, the document itself refused to them (2026-12-27). None — a temp, computed, nested one.
+	static const ibValueMetaObjectGenericData* GetAccessObject(const ibBackendQueryable& source)
+	{
+		if (const ibValueMetaObjectGenericData* const srcMeta = source.GetSourceMetaObject())
+			return srcMeta;
+		const std::shared_ptr<const ibBackendQueryable> owner = GetOwnerQueryable(source);
+		return owner != nullptr ? owner->GetSourceMetaObject() : nullptr;
+	}
+
+	// THE SUBJECT OF A REFUSAL (ibBackendAccessException) — what was being done, and to which table. Which one refused is known here and
+	// nowhere else: the door says what it was doing, and "deleting a record" left whoever sets the roles to guess whose (2026-12-26).
+	static ibString GetAccessSubject(const std::shared_ptr<const ibBackendQueryable>& source, const ibString& operation)
+	{
+		const ibValueMetaObjectGenericData* const srcMeta = GetAccessObject(*source);
+		const ibString name = srcMeta != nullptr ? srcMeta->GetSynonym() : source->GetQueryName();
+		return ibString::Format(operation == ibT("Read") ? _("reading '%s'")
+			: operation == ibT("Create") ? _("creating a record of '%s'")
+			: operation == ibT("Delete") ? _("deleting a record of '%s'") : _("changing a record of '%s'"), name);
+	}
 
 	// The tables of this query that may not be touched this way. The right itself answers — the
 	// metaobject predicate already folds in full access and the roles behind it.
@@ -181,8 +213,7 @@ private:
 			if (source == nullptr || std::find(seen.begin(), seen.end(), source) != seen.end())
 				continue;
 			seen.push_back(source);
-			// The metaobject behind it — the source holds it; a temp / computed / subquery one has none.
-			const ibValueMetaObjectGenericData* srcMeta = source->GetSourceMetaObject();
+			const ibValueMetaObjectGenericData* srcMeta = GetAccessObject(*source);
 			if (!visit(source, srcMeta))
 				return;
 		}
@@ -199,33 +230,31 @@ private:
 	//
 	// A non-zero count passed; a negative one is the write having thrown — a database failure, not
 	// an access decision, and the caller's own error path speaks for it.
-	bool Verdict(const ibDataQueryBuilder& query, long affected) const
+	void Verdict(const ibDataQueryBuilder& query, const ibString& operation, long affected) const
 	{
 		if (affected != 0)
-			return true;
+			return;
 		// Nothing was restricting this write in the first place, so nothing could have been kept
 		// from it: an empty result is an empty result. Without these two, un-posting a document
 		// that never had movements would report "not enough access rights" to a full-access user —
 		// which is exactly the confusion this whole second stage exists to end.
 		if (m_roleProcs.empty())
-			return true;                                  // no restricting role (or Studio)
+			return;                                       // no restricting role (or Studio)
 		if (m_metaData != nullptr && m_metaData->IsFullAccess())
-			return true;                                  // Tier 0 — full access
+			return;                                       // Tier 0 — full access
 
-		bool allowed = true;
-		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>&, const ibValueMetaObjectGenericData* srcMeta) {
-			if (srcMeta == nullptr || !srcMeta->IsAccessPerRecord())
-				return true;                              // nothing behind it, or a set — its count says nothing; keep looking
-			allowed = false;
-			return false;                                 // refused: stop here
+		Unwind(query, [&](const std::shared_ptr<const ibBackendQueryable>& source, const ibValueMetaObjectGenericData* srcMeta) {
+			if (srcMeta != nullptr && srcMeta->IsAccessPerRecord())
+				ibBackendAccessException::Error(ibString::Format(
+					_("%s - the restriction of the roles keeps this record out"), GetAccessSubject(source, operation)));
+			return true;                                  // nothing behind it, or a set — its count says nothing; keep looking
 		});
-		return allowed;
 	}
 
 	// The TABLE stage — the SAME unwind the row filter uses, run BEFORE it, on the query that is
 	// waiting to go: every table it touches is asked for the right that guards this very action.
-	// One table saying no is enough — the answer is FALSE, and nothing is folded, nothing runs. The
-	// door turns that into the exception; here it stays a verdict, as the row filter's is.
+	// One table saying no is enough: it is refused by name, nothing is folded and nothing runs. FALSE is
+	// left for a read AS ALLOWED, which the door answers with no row.
 	//
 	// It is asked even with no RLS module anywhere: a role can restrict nothing per-row and still
 	// have a flag cleared on a table.
@@ -235,8 +264,11 @@ private:
 		// row, and what it was joined to is read (LeaveEmpty).
 		const std::vector<std::shared_ptr<const ibBackendQueryable>> refused = RefusedTables(query, right);
 		for (const std::shared_ptr<const ibBackendQueryable>& source : refused)
-			if (!query.LeaveEmpty(source))
+			if (!query.LeaveEmpty(source)) {
+				if (!query.IsAllowed())
+					ibBackendAccessException::Error(GetAccessSubject(source, operation));
 				return false;                             // refused on a table — the filter never runs
+			}
 
 		// Whether anything restricts at all is a property of the RUN, not of a table (Studio / no
 		// restricting role / full access), so it is settled once, outside the walk.
@@ -295,10 +327,27 @@ private:
 	void ApplyToSource(ibDataQueryBuilder& query, const std::shared_ptr<const ibBackendQueryable>& source,
 	                   const ibString& operation) const
 	{
-		// The source's canonical FULL NAME ("Document.X" / "Catalog.X") — what a refusal says; the module branches on
-		// its type (Source.Type). The short name if the metaobject cannot be resolved.
-		const ibValueMetaObjectGenericData* srcMeta = source != nullptr ? source->GetSourceMetaObject() : nullptr;
-		const ibString sourceName = srcMeta != nullptr ? srcMeta->GetFullName() : source->GetQueryName();
+		// ⭐ OF A SECTION'S ROWS THOSE ARE READ WHOSE OBJECT THE ROLES LET THROUGH — a role restricts the object and never hears of the
+		// section: the object is asked for as if it were read, and what was laid on it is asked of each line's owner.
+		if (const std::shared_ptr<const ibBackendQueryable> owner = GetOwnerQueryable(*source)) {
+			ibDataQueryBuilder scratch;
+			scratch.From(owner).WithAccessPolicy(nullptr);
+			ApplyToSource(scratch, owner, operation);
+			if (const ibQueryPredicatePtr allowed = GetRestriction(scratch, owner, operation)) {
+				ibSemiJoinExists ofOwner;
+				ofOwner.m_inner    = owner;
+				ofOwner.m_where    = allowed;
+				ofOwner.m_innerKey = owner->GetPrimaryKeyColumns().front();
+				ofOwner.m_outerKey = source->ResolveColumnByName(ofOwner.m_innerKey->GetName());   // the owner's row, by the owner's word for it
+				ibQueryCondition exists;
+				exists.m_semiJoin = std::make_shared<ibSemiJoinExists>(ofOwner);
+				query.Restrict(source, ibQueryPredicate::Leaf(exists));
+			}
+			return;
+		}
+
+		// What a refusal says; the module branches on its type (Source.Type).
+		const ibString sourceName = GetSourceName(*source);
 		const ibString handler = (operation == ibT("Read")) ? ibT("OnAccessRead") : ibT("OnAccessWrite");
 
 		// The restricting roles' module procUnits were resolved ONCE in the ctor (post-compile, pre-run)
@@ -379,33 +428,7 @@ private:
 			if (outcome != RoleOutcome::Succeeded)
 				return nullptr;
 
-			std::vector<std::shared_ptr<const ibBackendQueryable>> scratchSources;
-			scratch.GetSources(scratchSources);
-			if (scratchSources.size() <= 1)
-				return scratch.GetWherePredicate();       // WHERE-only role (null = folded nothing)
-
-			// JOIN-based role — a join can't be OR-folded as SQL, so MATERIALISE the rows it admits:
-			// project the source key of the joined result and OR-fold `key = v` over those keys (mirrors
-			// the query language's `key IN (subquery)` lowering). No key to reduce onto -> fail closed.
-			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols = source->GetPrimaryKeyColumns();
-			if (keyCols.empty() || keyCols.front() == nullptr)
-				ibBackendAccessException::Error(ibString::Format(
-					_("%s on '%s': the role restricts it through a join, but the source has no key to reduce onto"),
-					operation, sourceName));
-			const std::shared_ptr<const ibBackendQueryColumn>& keyCol = keyCols.front();
-			scratch.Select(keyCol, ibT("v"));
-			ibDataQueryResult r = scratch.Execute(ibReadPageRequest{});
-			ibQueryPredicatePtr admitted;
-			while (r.Next()) {
-				ibQueryCondition c;
-				c.m_col = keyCol; c.m_value = r.GetColumn(ibT("v")); c.m_op = ibQueryFilterOp::Equal;
-				ibQueryPredicatePtr eq = ibQueryPredicate::Leaf(c);
-				admitted = admitted ? ibQueryPredicate::Compose(ibQueryPredicateKind::Or, admitted, eq) : eq;
-			}
-			if (!admitted)   // the role admits NO rows -> a contradiction, so its branch is FALSE
-				admitted = ibQueryPredicate::Compose(ibQueryPredicateKind::And,
-					ibQueryPredicate::Null(keyCol, false), ibQueryPredicate::Null(keyCol, true));
-			return admitted;
+			return GetRestriction(scratch, source, operation);
 		};
 
 		bool unionParticipated = false;                   // a UNION role RAN a handler (restrict / grant / fail)
@@ -479,6 +502,47 @@ private:
 		// whatever the ones before it left.
 		for (const ibQueryPredicatePtr& pred : verdict.m_intersection)
 			query.Restrict(source, pred);
+	}
+
+	// The source's canonical FULL NAME ("Document.X" / "Catalog.X") — what a refusal says; the short name if the metaobject cannot
+	// be resolved.
+	static ibString GetSourceName(const ibBackendQueryable& source)
+	{
+		const ibValueMetaObjectGenericData* const srcMeta = source.GetSourceMetaObject();
+		return srcMeta != nullptr ? srcMeta->GetFullName() : source.GetQueryName();
+	}
+
+	// WHAT WAS FOLDED INTO A SCRATCH over `source`, as one condition on it; null — nothing was, every row is allowed.
+	static ibQueryPredicatePtr GetRestriction(ibDataQueryBuilder& scratch, const std::shared_ptr<const ibBackendQueryable>& source,
+	                                          const ibString& operation)
+	{
+		std::vector<std::shared_ptr<const ibBackendQueryable>> scratchSources;
+		scratch.GetSources(scratchSources);
+		if (scratchSources.size() <= 1)
+			return scratch.GetWherePredicate();       // WHERE-only role (null = folded nothing)
+
+		// JOIN-based role — a join can't be OR-folded as SQL, so MATERIALISE the rows it admits:
+		// project the source key of the joined result and OR-fold `key = v` over those keys (mirrors
+		// the query language's `key IN (subquery)` lowering). No key to reduce onto -> fail closed.
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keyCols = source->GetPrimaryKeyColumns();
+		if (keyCols.empty() || keyCols.front() == nullptr)
+			ibBackendAccessException::Error(ibString::Format(
+				_("%s on '%s': the role restricts it through a join, but the source has no key to reduce onto"),
+				operation, GetSourceName(*source)));
+		const std::shared_ptr<const ibBackendQueryColumn>& keyCol = keyCols.front();
+		scratch.Select(keyCol, ibT("v"));
+		ibDataQueryResult r = scratch.Execute(ibReadPageRequest{});
+		ibQueryPredicatePtr admitted;
+		while (r.Next()) {
+			ibQueryCondition c;
+			c.m_col = keyCol; c.m_value = r.GetColumn(ibT("v")); c.m_op = ibQueryFilterOp::Equal;
+			ibQueryPredicatePtr eq = ibQueryPredicate::Leaf(c);
+			admitted = admitted ? ibQueryPredicate::Compose(ibQueryPredicateKind::Or, admitted, eq) : eq;
+		}
+		if (!admitted)   // the role admits NO rows -> a contradiction, so its branch is FALSE
+			admitted = ibQueryPredicate::Compose(ibQueryPredicateKind::And,
+				ibQueryPredicate::Null(keyCol, false), ibQueryPredicate::Null(keyCol, true));
+		return admitted;
 	}
 
 	ibSession*        m_session;

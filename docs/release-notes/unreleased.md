@@ -163,6 +163,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   (`AccumulationRegisterRecordKey.X`) — and is compared with a type: `if (Source.Type == Type("CatalogRef.Product"))`.
   `Source` compared with its name as a string (`Source == "Catalog.Product"`) now raises, and the query is denied:
   a name written wrong matched nothing and left the source unrestricted. Rewrite the comparison.
+- **The lines of an object are read under its rights.** `SELECT … FROM Document.Order.Goods` was answered to a person whose
+  roles refuse the document, and gave the lines of the documents a restricting role keeps from them. The table right and
+  the restriction of the object are now its tabular sections' too: refused by the object's name, empty under `ALLOWED`.
+  A report or a list over lines alone may show fewer rows than it did, or ask for a right on the object.
 - **A table's two row events trade places (#883).** `OnActivateRow (Control)` is heard when a row HAS BECOME the
   current one, so `CurrentRow` is already that row: a panel beside the table that shows the row's detail is filled
   there. `Selection (Control, RowSelected, Field, StandardProcessing)` is heard on a double click or Enter, before the
@@ -709,6 +713,21 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   not raise `OnPageChanged`, which is the person's. A page of other pages, a value that is no page and a page that is
   not shown are refused, named. Until now `ActivePage()` only read, and a panel's page could not be switched at all
   (#881).
+- **A form's control by its name in a variable.** `Controls[Name]` takes a name, as `Documents[Name]` does, and so do the
+  form's `Attributes` and `Commands` and a control's `Events`; a name there is none of is refused, named. A name was read
+  as a number, which is 0 for a word: the first control of the form answered for any.
+- **Several rows of a table at once.** A table's new `SelectionMode`, `TableSelectionMode.MultiRow`, lets a person pick out
+  several rows: Ctrl and a click add a row or let it go, Shift takes the rows between, the same on the desktop and in the
+  browser. `Controls.List.SelectedRows` gives them to the code as an array; the table's own commands that delete, mark,
+  post or unpost a row do it to all of them, marked alike by the current one; and Select of a choice form answers with an
+  array of the values picked out, of one when one is. A field takes the one, and of several asks which; the `ChoiceData` of
+  `TextEditEnd` and `AutoComplete` takes an array beside a value list. A command that marks or deletes a record asks before it does. A table takes one row
+  until its own `SelectionMode` says otherwise, on a form the platform draws itself too.
+- **A module binds a button to a command.** `Button.Command` and a bar command's `BoundCommand` read as the command's path,
+  `"Form.Close"`, and are written by it, as `Control.Source` is: a form command by its name, a standard action by its path,
+  a command of the application. An empty string unbinds, and a name nobody carries raises, saying what there is. MCP
+  `form_bind` writes through the same door; its answer names the binding alike for a field and for a command: `path`, and
+  `binding` as the form stores it (`source` and `wiring` before).
 - **A form says which form it is.** A form's new `FormName`, read only, is its full name in the metadata, the one its
   module shows in a call stack (`Catalog.Goods.Form.ItemForm`); a form made in code answers an empty string. A module
   that is handed a form - the one a value was chosen in, the one that owns this one - tells which it is by that name.
@@ -1083,6 +1102,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A form's idle handler no longer piles up.** A handler that ran longer than its interval was due again at once, and the
+  server handed the session one pass a second whether or not the last had ended: a till asking a service that was down
+  answered a click in two and a half minutes. A pass waits for the one before it, and the interval is counted from the
+  end of a run.
+- **A choice opens on the row chosen already, inside its folder.** With a choice parameter a folder does not satisfy - goods
+  of one type - the tree opened closed and stood on nothing.
+- **A field of a form holding a reference may be filled by whoever only reads that catalog.** It was closed to a role with no
+  right to change the catalog itself.
 - **MCP: an assistant sees the window a person has open, and works in one of its own by reading it.** `client_frame`
   answers the frame the running application last sent its person, over the debugger, stopped or going: the tabs, the
   open form with its fields, tables and buttons, a report's sheet, the question waiting. `client_call` answers the same
@@ -1096,6 +1123,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   or as a whole description, and a type the field may not hold is refused in a description too, a code's and a number's by
   the types they take. A length or a precision not
   said stays as it was: it became no limit.
+- **An object looked for by its name and kind is of that kind.** The search passed over a namesake of another kind and then
+  took it from inside: the rights an assistant granted to a role called `Accountant` were written to an attribute of that
+  name, the role was left with every right unset, that is granted, and `role_rights` read them back from the attribute.
+  `role_grant` refuses a right the object does not declare, and names the ones it has.
+- **What the application opens as it starts stays in front.** The start page was drawn after `OnStart` and came over the
+  window `OnStart` had opened - a cashier's till; it takes its place among the tabs now and leaves that window active.
+- **A total shown as a label is no link.** A field shown as `Label` was drawn as a link whatever it held; now only an object
+  that opens is, or a value whose `Opening` the form handles.
 - **A document's number is read whole in its list.** A column with no width of its own is as wide as its type's characters, and
   a character was a digit: a number with a letter prefix lost its last digits for a pixel.
 - **A line of a form is one height.** A flag, a text and a switch are as high as a field, so two columns side by side stand
@@ -2395,3 +2430,100 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   fields of the filter, as a document's does: an information, an accumulation, an accounting register, a sequence, and a
   calculation register by its registration period. A document journal's `Select` takes the filter too. Until now a register took
   no argument and gave every record. A bound given to a register that keeps no period is refused.
+- **Barcodes and QR codes are the platform's.** `New Barcode(BarcodeType.EAN13, "482000000001")` makes a code of a text -
+  EAN, UPC, ITF-14, GS1, Code 128, 93 and 39, Codabar, QR, Data Matrix, PDF417, Aztec, twenty types - and `GetPicture()` hands
+  it over as a picture for a sheet's drawing, a PDF, a form. A goods' number gets its check digit (`Text`); `ShowText`,
+  `ErrorCorrection` and `Rotation` say how it is drawn; a text the type does not carry is refused in words. The codes are laid
+  by zint 2.16.0 (BSD), taken as released.
+- **A picture stretched over its box on a sheet is stretched when it is an SVG too.** A PNG filled the box, a drawing was
+  fitted into its corner with its own sides kept - on the screen, on paper, in a PDF, a workbook and a browser. On paper and
+  in a PDF a drawing is now four times as fine as on the screen: a printed barcode was too blurred for a scanner.
+- **`ThisForm.CurrentItem` can be set**: the cursor goes into that element, its page shown. It could only be read, and a
+  window for a scanner could not put the cursor back into the field of the code.
+- **A field bound to a Boolean is a flag, whoever binds it** - a script, the inspector or an assistant; it was one only when
+  dropped by hand, and otherwise read `False`. A view chosen by the author stays.
+- **A text that is no number is named**: `'12x' is not a number`, not "Cannot convert string to number!".
+- **An option added in the studio and not applied yet is no error**: a report run there wrote one, with a memory dump, for
+  every such option.
+- **`x in (list)` asks the list's elements.** An array in the brackets was compared whole: `in` was false of everything, and
+  `Not (x in (list))` true of everything - in code, and in a role's rule, where the first hid every row and the second showed
+  every one. An array, a list of values, a query stand in the brackets beside plain values.
+- **A value that does not fit is refused before it is written, and by name**: `'object' holds '…', and a value of type '…'
+  does not fit it`. A form's module could put another document into the form's own object: names are read without case, and a
+  local `object` is the attribute `Object`.
+- **A tabular section's `Ref` keeps its document in a `UNION` and a `CASE`**, and a union inside a union keeps the references
+  of every branch; both came out empty.
+- **An option and a constant the platform asks for itself are read without the person's right to them**: a form opened as if
+  the option were off.
+- **A refusal in a background run names its module and line** when the platform refused, not only when the script did.
+- **A list form's own filter, order and conditional appearance are in force.** What the author set on the form's list was
+  covered whole by the order the list is opened with. The author's settings stand first now; the conditions of the opening
+  stand beside them, and the default order where the author said none.
+- **An assistant sets a list's filter, order and what stands out** with the report's verbs: `report_filter`, `report_order` and
+  `report_conditional_appearance` take a form and its attribute in place of a report.
+- **A refusal by right names the object**: "deleting a record of 'Lots order'", not "deleting a record"; a record that is kept
+  out by a role's restriction is told apart from a right that is not there.
+- **A person's file comes into the application.** `LoadFile("Pictures|*.png;*.jpg")` asks them for one with their own open dialog, on the
+  desktop and in a browser, and hands its bytes over: the pair of `SaveFile`. A photo, a price list to load and a bank's statement had
+  no way in but a path on the server.
+- **An attribute can hold a file.** `BinaryData` is offered among an attribute's types: the bytes and the file's name in one field
+  (`BinaryData.Name`), carried by an unload and a restructuring like any other.
+- **A field shows a file as the picture it is.** A field bound to `BinaryData` has a view of its own, `Picture`: the photo over its name,
+  with buttons to choose another, take it out and save it where the person keeps it - on the desktop and in a browser. A file that is no
+  picture is said by its name.
+- **A picture on a form with no data behind it**: a Static's view `Picture` - a logo, a sign, one of the engine's, the application's or its
+  own, whole in the size it is given.
+- **A picture may be a photo**: JPEG, GIF and BMP are read wherever a PNG and an SVG were - a sheet's drawing, paper, a PDF, a workbook, a
+  form - and a phone's photo stands the way it was held.
+- **The start page shows only the forms that open.** One that was deleted or refused to open leaves no box: the others take its
+  place.
+- **`Raise` with nothing after it sends on what its handler caught**, with the module and the line it happened at. It raised whatever the
+  thread had failed with last: a handler that rolled a transaction back first sent up another error, under its own line.
+  `ErrorDescription()` answers the same, and as often as it is asked.
+- **What a condition picks is read on**: `?(isWork, works, materials).Add()`. It took no dot and no bracket after it.
+- **A command for any reference stands only where there is one.** Its parameter `AnyRef`, it stood on a data tool's and a report's form
+  too, to run with nothing.
+- **`New Array("a", "b")` says what an array takes** instead of "Error initializing object 'Array'".
+- **A query's result says whether it is empty.** `Query.Execute().IsEmpty()` answers it without reading the rows away:
+  `Select()` and `Unload()` after it give every one.
+- **A new object nobody has touched is not a changed one.** A new document closed as it was opened asked whether to save it, the defaults its
+  form fills in included. A copy, and one entered on the basis of another, still ask.
+- **A session that cannot start names the module in full**: `Catalog.Banks.ManagerModule`, not `ManagerModule`.
+- **A refusal to walk what has no rows says so**: "'x' is asked of rows, and a value of type 'Number' has none", not "Value is not iterable".
+- **An assistant reads how a service of somebody's is called** (`web-services`) and how files are kept with things (`attached-files`).
+- **A Label shows its value through a format, as an input does**: its own `Format`, else the attribute's, else what the type gives. An empty
+  date stood as "01.01.0001 00:00:00", a day carried its hours and a sum lost its hundredths.
+- **A section's page uses its width**: what is created, reported and served stands one under another while it fits, and a block that does not
+  begins a column of its own - on the desktop and in a browser. A long section scrolled with half its page empty.
+- **Escape puts a section's page away.** On the desktop it closed the form under the page, and the page stayed.
+- **A restriction by a join stands beside a fold**: a list whose query joins a grouped nested query answered "Table unknown" to whoever a
+  role keeps to rows found through another table - their own warehouses, say.
+- **A deletion mark is taken off where it was put on**: *Mark as delete* pressed on a marked row of a list clears the mark. It could only be set.
+- **A column of a row is never narrower than what it holds, in a browser either**: too many side by side, their fields stood over the next
+  column's captions. The form scrolls, as on the desktop.
+- **A new register record nobody has touched is not a changed one**: it opened marked as changed and asked whether to save it.
+- **A constant is read by itself.** Each reading of one took every constant and option of the application, after asking the base whether their
+  table is there: fifty readings while a sale was posted, a third of its time.
+- **A list joined to a sum of lines, or to a balance by item, is read by the server**, a page at a time. A nested query that groups took the
+  whole table it is joined to into memory for every page; so did a document's list for its moment. On two thousand goods and four hundred
+  sales the goods open six times faster, the sales four.
+- **A `UNION` is one statement of the server's**, nested or not: a report of what is in stock and what is promised of it is worked out six
+  times faster. Its branches are still stacked in memory where they keep a column differently - a `0` beside an attribute, a `NULL` -
+  or one of them is computed there.
+- **A script speaks to a device**: `TCPConnection` to a payment terminal or a scale on the network, `SerialPort` to one on a port of the
+  computer. Lines end with what the device ends them with (`LineSeparator`), bytes go as they are, and silence within the time allowed raises
+  while the connection stands.
+- **A module that does not compile holds nobody else up**: while its refusal stood on one person's screen, every other session that opened
+  waited half a minute for that module.
+- **The help is read when it is first opened**: every program parsed all of it as it started, a server and an application too, where nobody
+  asks for it.
+- **A level of several fields is sorted by each of them**: grouped by the server, a report by item and variant gave an item's variants in no order
+  a person could see.
+- **A report sorted by names reads the names**: where its rows are held in memory, each catalog it is sorted by was copied beside them with
+  every attribute it has.
+- **`IN` over a long list of values is quick where rows are read in memory**: the values are found, not walked for every row. A thousand
+  conditions joined by `OR` are worked out there too: they ran out of the stack, and the program ended.
+- **The least and the greatest of dates come back from a nested query on SQLite**, where they were read as an empty date, and a whole number
+  computed there is shown without its `.0`.
+- **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
+  thousand goods with a rule by their type spent a third of its opening on it.

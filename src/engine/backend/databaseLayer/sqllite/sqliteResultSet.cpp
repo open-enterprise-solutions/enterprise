@@ -154,10 +154,14 @@ double ibDatabaseResultSetSQLite::GetResultDouble(int nField)
 // 0.43 came back 0.42999999999999999, every movement carried its tail into the sums made of it, and a register's
 // balance added up in memory missed the server's SUM in the last places (#646, 2026-11-05). An INTEGER is spelled
 // whole — all sixty-four bits, which a double does not carry. NULL is the empty text, and reads as zero.
+// …and a whole double without the `.0` it is spelled with: `SUM(Number * 2)` showed 4.0, a decimal nobody computed.
 ibNumber ibDatabaseResultSetSQLite::GetResultNumber(int nField)
 {
+	ibString text = GetResultString(nField);
+	if (text.EndsWith(ibT(".0")))
+		text.RemoveLast(2);
 	ibNumber value;
-	value.FromString(GetResultString(nField));
+	value.FromString(text);
 	return value;
 }
 

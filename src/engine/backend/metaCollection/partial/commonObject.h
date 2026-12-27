@@ -123,7 +123,7 @@ public:
 	//  a query question, and a source that is not a list has it too.)
 	// COMMAND INTERFACE
 	void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override { this->m_meta->GetCommandCollection(formType, commands); }
-	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override { this->m_meta->CallAsCommand(id, anchor, key, srcForm); }
+	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override { this->m_meta->CallAsCommand(id, anchor, key, selected, srcForm); }
 	// ENTRY
 	void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override { this->m_meta->ShowValueByKey(key, srcForm); }
 };
@@ -597,7 +597,7 @@ public:
 	virtual void FillSourceExplorer(ibSourceDataObject::ibSourceExplorer& explorer) const;         // enum: reference VISIBLE, rest hidden
 	// COMMAND INTERFACE — the command band (the writeable levels override to fill these):
 	virtual void GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& /*commands*/) const {}
-	virtual void CallAsCommand(ibActionId /*id*/, const ibUniqueKey& /*anchor*/, const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
+	virtual void CallAsCommand(ibActionId /*id*/, const ibUniqueKey& /*anchor*/, const ibUniqueKey& /*key*/, const std::vector<ibUniqueKey>& /*selected*/, ibBackendValueForm* /*srcForm*/) const {}
 	// ENTRY — open a row's value directly (writeable levels override):
 	virtual void ShowValueByKey(const ibUniqueKey& /*key*/, ibBackendValueForm* /*srcForm*/) const {}
 
@@ -934,6 +934,11 @@ public: \
 	bool AccessRight_Write()  const { return IsFullAccess() || AccessRight(m_roleWrite);  } \
 	bool AccessRight_Delete() const { return IsFullAccess() || AccessRight(m_roleDelete); }
 
+// WHAT A LIST'S COMMAND DOES TO EVERY ROW PICKED OUT, one after another (commonObjectAction.cpp): a row that refuses has said why
+// where it refused, and the rest go on; stopped by the person, the rest are left as they are. The form reads its rows anew once,
+// after them all.
+void ibForEachRow(const std::vector<ibUniqueKey>& selected, const std::function<void(const ibUniqueKey& key)>& act, ibBackendValueForm* srcForm);
+
 //meta object with reference and deletion mark
 class BACKEND_API ibValueMetaObjectRecordDataMutableRef : public ibValueMetaObjectRecordDataRef {
 public:
@@ -1027,12 +1032,12 @@ public:
 
 	// source COMMANDS (override of GenericData) — the writeable-ref base command set. GetCommandCollection lists
 	// Add/Copy/Edit/Delete/MarkAsDelete (+AddFolder when the source has a folder column); CallAsCommand runs one
-	// by id against `key` (create/copy/open/delete/mark) and refreshes `srcForm`; ShowValueByKey opens the row's form.
-	// Bodies in objectList.cpp (next to the list models they were lifted from). Document overrides to add Post.
+	// by id against `key` (copy/open) or every row of `selected` (delete/mark) and refreshes `srcForm`; ShowValueByKey opens
+	// the row's form. Bodies in commonObjectAction.cpp. Document overrides to add Post.
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
 	// The row's state picture: the record, or the record marked for deletion (commonObjectAction.cpp).
 	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
-	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override;
 	virtual void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 	//create single object
@@ -1446,7 +1451,7 @@ class BACKEND_API ibValueMetaObjectRecordDataHierarchyMutableRef :
 	// The row's state picture: a group is the folder, the rest the base's record — each marked for deletion or not.
 	// An arrangement without groups has no folder cell, and its rows are records (commonObjectAction.cpp).
 	virtual ibPictureId GetRowPicture(const ibRowMetaValues& rowValues) const override;
-	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override;
 
 	//process choice
 	virtual bool ProcessChoice(ibBackendControlFrame* ownerValue,
@@ -1896,7 +1901,7 @@ public:
 	// WITHOUT a recorder (an independent record-manager register); a recorder-based register (document movements)
 	// shows none. Execute / open run through the record manager (by the row's key). Bodies in objectList.cpp.
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const;
-	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const;
 	virtual void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const;
 	// SELECT value — a register has no single reference; its picker value IS the composite RECORD KEY built from
 	// the row's dimension cells (the whole value map). Body in objectList.cpp.

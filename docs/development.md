@@ -236,6 +236,14 @@ registered type with its own rule, not a pattern in unused bits of an id or a sp
 every consumer. A hand-maintained list of what the system already knows is a defect. Two flags
 that are always set together are one state: make it an `enum`.
 
+**What holds knows nothing of the kinds it holds.** A form asks its controls through the virtuals every control
+has and never which kind one is: no header of a control in the form, no cast to one, no "is it a page". Whoever
+is about to add one there is most likely doing something wrong: the need is a question every control can be
+asked, and the one it concerns answers it. Often it answers already. A form that had to bring a page up for
+the control on it walked its holders looking for pages; each page brings itself up when it is told it is
+picked out (`OnSelected`). The same holds for a table and its columns' kinds, a sheet and its drawings', a
+registry and its types.
+
 **Never reach for the active application.** Several applications are open in one process:
 the working base, one being compared, one opened from a file, external reports. Whoever reads a
 value passes the application it belongs to. Taking the active one gives a silently wrong

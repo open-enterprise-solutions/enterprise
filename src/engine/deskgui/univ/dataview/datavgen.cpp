@@ -2930,6 +2930,21 @@ void ibDataViewCtrl::SelectRows(unsigned int from, unsigned int to)
 	}
 }
 
+// WITH SHIFT THE ROWS ARE THOSE BETWEEN THE ONE THE PICKING BEGAN AT AND THIS ONE — the file manager's rule: gone back, a row
+// passed over is let go. The row it began at is the one that was current as Shift went down; it is held as its item, since
+// rows read before it or let go of move its number.
+void ibDataViewCtrl::ExtendSelection(unsigned int current, unsigned int row)
+{
+	int from = m_rangeItem.IsOk() ? GetRowByItem(m_rangeItem) : wxNOT_FOUND;
+	if (from == wxNOT_FOUND)
+	{
+		m_rangeItem = GetItemByRow(current);
+		from = static_cast<int>(current);
+	}
+	UnselectAllRows();
+	SelectRows(wxMin(static_cast<unsigned int>(from), row), wxMax(static_cast<unsigned int>(from), row));
+}
+
 void ibDataViewCtrl::Select(const wxArrayInt& aSelections)
 {
 	for (size_t i = 0; i < aSelections.GetCount(); i++)
@@ -4038,15 +4053,7 @@ ibDataViewCtrl::GoToRow(const wxKeyboardState& kbdState,
 		RefreshRow(oldCurrent);
 
 		ChangeCurrentRow(newCurrent);
-
-		// select all the items between the old and the new one
-		if (oldCurrent > newCurrent)
-		{
-			newCurrent = oldCurrent;
-			oldCurrent = m_currentRow;
-		}
-
-		SelectRows(oldCurrent, newCurrent);
+		ExtendSelection(oldCurrent, newCurrent);
 
 		wxSelectionStore::IterationState cookie;
 		const unsigned firstSel = m_selection.GetFirstSelectedItem(cookie);
@@ -4055,6 +4062,7 @@ ibDataViewCtrl::GoToRow(const wxKeyboardState& kbdState,
 	}
 	else // !shift
 	{
+		m_rangeItem = ibDataViewItem();
 		RefreshRow(oldCurrent);
 
 		// all previously selected items are unselected unless ctrl is held
@@ -6589,6 +6597,7 @@ void ibDataViewCtrl::SelectAll()
 
 void ibDataViewCtrl::UnselectAll()
 {
+	m_rangeItem = ibDataViewItem();   // the picking begins anew, Shift's too (ExtendSelection)
 	UnselectAllRows();
 }
 
@@ -8409,6 +8418,8 @@ void ibDataViewCtrl::ProcessTableMouseEvent(wxMouseEvent& event, ibDataViewMainW
 		bool oldWasSelected = IsRowSelected(m_currentRow);
 
 		bool cmdModifierDown = event.CmdDown();
+		if (!event.ShiftDown() || cmdModifierDown)
+			m_rangeItem = ibDataViewItem();
 		if (IsSingleSel() || !(cmdModifierDown || event.ShiftDown()))
 		{
 			if (IsSingleSel() || !IsRowSelected(current))
@@ -8438,23 +8449,9 @@ void ibDataViewCtrl::ProcessTableMouseEvent(wxMouseEvent& event, ibDataViewMainW
 			{
 				ChangeCurrentRow(current);
 
-				unsigned int lineFrom = oldCurrentRow,
-					lineTo = current;
-
-				if (lineFrom == static_cast<unsigned>(-1))
-				{
-					// If we hadn't had any current row before, treat this as a
-					// simple click and select the new row only.
-					lineFrom = current;
-				}
-
-				if (lineTo < lineFrom)
-				{
-					lineTo = lineFrom;
-					lineFrom = m_currentRow;
-				}
-
-				SelectRows(lineFrom, lineTo);
+				// If we hadn't had any current row before, treat this as a
+				// simple click and select the new row only.
+				ExtendSelection(oldCurrentRow == static_cast<unsigned>(-1) ? current : oldCurrentRow, current);
 
 				wxSelectionStore::IterationState cookie;
 				const unsigned firstSel = m_selection.GetFirstSelectedItem(cookie);

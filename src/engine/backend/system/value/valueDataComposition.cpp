@@ -930,7 +930,7 @@ void ibValueDataComposition::GetCommandCollection(const ibFormType& formType, st
 void ibValueDataComposition::CallAsModelCommand(const ibActionId& id, ibBackendValueForm* srcForm)
 {
 	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
-		holder->CallAsCommand(id, ibUniqueKey(), ibUniqueKey(), srcForm);
+		holder->CallAsCommand(id, ibUniqueKey(), ibUniqueKey(), {}, srcForm);
 }
 
 const ibSourceExplorer* ibValueDataComposition::GetSourceExplorer() const

@@ -31,8 +31,11 @@ show why.
   covers every query nested in the one that says it, `IN (SELECT …)` included. A closed table an outer join
   fills is empty too, and the rows it is joined to stay; joined any other way, it empties the answer. A journal of documents
   reads its documents this way and has a `Read` right of its own.
+- **An object's lines are the object's.** `Document.Order.Goods` is read under the `Read` right of the document and its row
+  restriction: a line of a document the reader may not see is not read, whether or not the query names the document. A
+  handler is asked about the document alone, never about its sections.
 - **A register's readings are the register's.** `Balance`, `Turnovers`, `BalanceAndTurnovers`, a slice, an
-  accounting register's totals, a calculation register's base: each is read under its register's `Read` right
+  accounting register's totals, a calculation register's base and its recalculation marks, a sequence's borders: each is read under its register's `Read` right
   and its register's row restriction. The restriction stands inside the reading, before anything is summed: a balance
   by item leaves out the warehouses the role keeps out, though the query names no warehouse. One that names a figure of
   the reading (`QuantityBalance > 0`) is laid over the finished rows, kept apart by every dimension. A calculation
@@ -66,7 +69,9 @@ query is denied.
 
 A join is written with `restrict`: `Source = restrict s in Source join a in <table> on s.Warehouse =
 a.Warehouse where …;`. What it compares against comes from **session parameters**, filled once by the
-session module and refused to every later write, so the restricted code cannot widen its own filter. Over
+session module and refused to every later write, so the restricted code cannot widen its own filter. A join
+takes one key; where either of two fields will do - a transfer's two warehouses - the allowed ones stand in a
+list: `where s.WarehouseFrom in (own) || s.WarehouseTo in (own)`, `own` an array. Over
 MCP, `role_restrict` composes a handler from its clauses and answers what the compiler made of it.
 
 ## What it guarantees

@@ -888,7 +888,7 @@ void MarkThreeValuedNull(ibByteCode& byteCode, const int from, const int to)
 	for (int ip = from; ip < to && ip < (int)byteCode.m_listCode.size(); ++ip) {
 		ibByteUnit& code = byteCode.m_listCode[(size_t)ip];
 		switch (code.m_numOper % TYPE_DELTA1) {
-		case OPER_EQ: case OPER_NE: case OPER_GT: case OPER_LS: case OPER_GE: case OPER_LE:
+		case OPER_EQ: case OPER_NE: case OPER_GT: case OPER_LS: case OPER_GE: case OPER_LE: case OPER_IN:
 		case OPER_NOT: case OPER_AND: case OPER_OR:
 			code.m_param4.m_numArray = DEF_VAR_SKIP;      // names no cell
 			code.m_param4.m_numIndex = LINQ_THREE_VALUED_NULL;

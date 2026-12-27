@@ -53,7 +53,7 @@ endif()
 target_include_directories(core PRIVATE ${OES_3RDPARTY_DIR}/asio/include)
 # MBED TLS IS THE CORE'S (core/tls declares it): a random byte, a cipher, TLS — whatever else needs one asks the core
 # (crypto/, net/). PRIVATE and hidden (the root CMakeLists.txt), so nothing reaches it past the core.
-target_link_libraries(core PRIVATE llhttp lodepng lunasvg hpdf expat mbedtls mbedx509 mbedcrypto)
+target_link_libraries(core PRIVATE llhttp lodepng lunasvg plutovg zint-static hpdf expat mbedtls mbedx509 mbedcrypto)
 # ICU IS THE CORE'S TOO, behind localization's doors (a letter and its case, a locale's language and name, a number in words,
 # a number's separators, the calendar's names, a date pattern, the week's first day, the order of words, a time zone's
 # rules) and a regular expression's (regEx.cpp): its headers and its static definition are theirs alone. Its data after

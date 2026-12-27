@@ -64,6 +64,8 @@ private:
 	void SendCursor();
 	// …and a cell named, the same way: the one a context menu was opened on — the cell the command reads goes before it.
 	void SendCursor(const ibDataViewItem& item, const ibDataViewColumn* column);
+	// The rows picked out in a table that takes several (SelectionMode), by their handles — none when it is the cursor's alone.
+	std::vector<long long> GetSelectedRows() const;
 
 	// The cell whose editor the server opened (State's Edit) — opened here, once the activation asked for it.
 	void OpenEditor(const ibProtocolNode& edit);
@@ -105,6 +107,7 @@ private:
 	bool      m_hasFirstDraw = false;    // m_firstDraw holds a page
 	long long m_currentRow = 0;          // the row the server has current
 	long long m_currentColumn = 0;       // the column the server was told the cursor stands on — 0: none
+	std::vector<long long> m_selectedRows;   // …and the rows it was told are picked out with it
 	bool      m_selecting = false;       // the cursor put by the server — no event of the person's
 	bool      m_selectPending = false;   // …put once the read out lands
 

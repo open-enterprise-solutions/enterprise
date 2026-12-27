@@ -43,6 +43,9 @@ const std::uint64_t schedule_chunk = 0x800061;
 // skips is not merely unwritten, it desynchronises every cell after it in the dump.
 const std::uint64_t type_desc_chunk = 0x800062;
 
+// The chunk of the _V field, next in the series: a value's node as it lies in the column - a file's bytes with their name.
+const std::uint64_t value_chunk = 0x800063;
+
 // --- structure -> mover parameters ---------------------------------------------------------------
 
 // The metadata context — off the table's queryable (every column of the table shares it).
@@ -405,9 +408,12 @@ void ibDataMover::BinaryToStatement(const ibBackendQueryColumn& col, const ibMet
 				statement->SetParamBlob(p++, typeDescBuffer.GetData(), typeDescBuffer.GetDataLen());
 				break;
 			}
-			// What a column of no declared type keeps as its node is never moved — no table of an application declares one —
-			// so its field is held in place, empty, and every field after it keeps its position.
-			case ibColumnRole::Value:  statement->SetParamNull(p++); break;
+			case ibColumnRole::Value: {
+				ibMemoryBuffer valueBuffer;
+				reader.r_chunk(value_chunk, valueBuffer);
+				statement->SetParamBlob(p++, valueBuffer.GetData(), valueBuffer.GetDataLen());
+				break;
+			}
 			default:                                                                  break;
 			}
 		},
@@ -487,6 +493,13 @@ void ibDataMover::BinaryFromResult(const ibBackendQueryColumn& col, const ibMeta
 		if (td.ContainType(g_valueTypeDescriptionCLSID))
 			result.GetResultBlob(f + ibFieldSuffix(ibColumnRole::TypeDescription), typeDescBuffer);
 		writer.w_chunk(type_desc_chunk, typeDescBuffer);
+		break;
+	}
+	case ibFieldTypes_Value: {
+		ibMemoryBuffer valueBuffer;
+		if (td.ContainType(g_valueBinaryDataCLSID))
+			result.GetResultBlob(f + ibFieldSuffix(ibColumnRole::Value), valueBuffer);
+		writer.w_chunk(value_chunk, valueBuffer);
 		break;
 	}
 	case ibFieldTypes_Reference:

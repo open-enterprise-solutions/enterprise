@@ -115,6 +115,9 @@ public:
 	// ONE BORDER PER KEY — the dimensions are the whole key, and the moment is what the row says
 	// about it. (A sequence with no dimensions has exactly one row.)
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override;
+	// A border is read as a registration of its sequence is: under the sequence's right and the roles' restriction of it.
+	virtual ibClassId GetClassType() const override;
+	virtual bool CanRead() const override;
 
 private:
 	const ibValueMetaObjectSequence* m_seq;
@@ -213,7 +216,7 @@ public:
 		eRestoreValue = 5,
 	};
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override;
 
 	// ⭐ WHO TAKES THE BORDER BACK. On (the default) the platform does it itself, by the rows the
 	// document already carries. Off, it does not — and the application says when the sequence is

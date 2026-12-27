@@ -23,7 +23,7 @@
 // cannot drift out of sync.
 //
 //   - clsid     -> O(1) hash index   (HOT: CreateObject / IsRegisterCtor / VT)
-//   - type_info -> O(1) hash index   (HOT: live-object self-id in GetClassType)
+//   - type_info -> O(1) hash index, by its address first (HOT: live-object self-id in GetClassType)
 //   - name      -> O(1) hash index, keyed on the UPPER-CASED name (OES lookup is
 //                  case-insensitive, so it cannot ride the case-sensitive clsid
 //                  hash — it gets an index of its own)
@@ -51,7 +51,12 @@ class ibCtorRegistry {
 	// deleter is captured at Register (complete T there), so the maps can hold
 	// shared_ptr<T> even where T is only forward-declared.
 	std::unordered_map<ibClassId, std::shared_ptr<T>>       m_byClsid;   // hot — primary store + index
-	std::unordered_map<std::type_index, std::shared_ptr<T>> m_byType;    // hot — live-object self-id index
+	std::unordered_map<std::type_index, std::shared_ptr<T>> m_byType;    // live-object self-id index
+	// …and the same by WHERE the type's information lies: an object made in the module its class was registered in carries the very one, and
+	// a pointer is found without reading the class's name. Hashing that name on every GetClassType was 18 % of writing a thousand cards - a
+	// walk over an application's objects asks each what it is (the sampler, 2026-12-27). A class another module keeps an information of its
+	// own for is found by the name, as before.
+	std::unordered_map<const std::type_info*, T*>           m_byTypeInfo;   // hot
 
 	// THE NAME INDEX IS A CACHE OF A COMPUTED VALUE, not a store. A dynamic metatype's ctor derives
 	// its name from the METAOBJECT, so a rename changes what every one of them answers while the
@@ -95,8 +100,10 @@ public:
 		m_byClsid.emplace(ctor->GetClassType(), owned);
 		m_byName.emplace(NameKey(ctor->GetClassName()), owned);
 		const std::type_info& typeInfo = ctor->GetTypeInfo();
-		if (typeInfo != typeid(void))   // meta/control ctors carry no concrete C++ type -> no self-id index
-			m_byType.emplace(std::type_index(typeInfo), owned);
+		if (typeInfo != typeid(void)) {   // meta/control ctors carry no concrete C++ type -> no self-id index
+			if (m_byType.emplace(std::type_index(typeInfo), owned).second)   // the class is its first ctor's, whichever way it is found
+				m_byTypeInfo.emplace(&typeInfo, ctor);
+		}
 	}
 	void Unregister(T* ctor) {
 		// Read the keys BEFORE erasing: the registry OWNS the ctor via shared_ptr, so
@@ -105,8 +112,10 @@ public:
 		// static std::type_info, so it stays valid after the ctor is gone.)
 		const ibClassId       clsid    = ctor->GetClassType();
 		const std::type_info& typeInfo = ctor->GetTypeInfo();
-		if (typeInfo != typeid(void))
+		if (typeInfo != typeid(void)) {
 			m_byType.erase(std::type_index(typeInfo));
+			m_byTypeInfo.erase(&typeInfo);
+		}
 
 		// ⚠ THE NAME INDEX IS DROPPED BY VALUE, NOT BY RECOMPUTED KEY. A dynamic metatype's ctor
 		// builds its name from the METAOBJECT ("ConstantObject." + GetName()), so after a rename
@@ -154,6 +163,8 @@ public:
 		return it != m_byClsid.end() ? it->second.get() : nullptr;
 	}
 	T* Find(const std::type_info& typeInfo) const {
+		if (const auto found = m_byTypeInfo.find(&typeInfo); found != m_byTypeInfo.end())
+			return found->second;
 		const auto it = m_byType.find(std::type_index(typeInfo));
 		return it != m_byType.end() ? it->second.get() : nullptr;
 	}

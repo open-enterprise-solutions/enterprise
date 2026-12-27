@@ -250,6 +250,7 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 		}
 		ibJournalInfo(wxT("view"), wxT("form %s drawn by its patch%s"), m_formKey, aligned ? wxT(", laid out, its titles lined up")
 			: layoutChanged ? wxT(", laid out") : wxT(""));
+		UpdateActiveControl(view);
 		return;
 	}
 
@@ -306,6 +307,7 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 		found->second->RestoreEdit(edit);
 
 	AlignLabels();
+	UpdateActiveControl(view);
 }
 
 void ibVisualHostClient::Send(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args)
@@ -381,6 +383,18 @@ void ibVisualHostClient::ReadControl(ibValueFrame* control, const ibProtocolNode
 	control->SetControlTitle(state.Has(ibProtocol::ibForm::ibState::Caption) ? state.GetString(ibProtocol::ibForm::ibState::Caption)
 		: state.GetString(ibProtocol::ibForm::ibState::Title));
 	control->SetSubscribedEvents(state.GetList(ibProtocol::ibForm::ibState::Subscribed));
+}
+
+void ibVisualHostClient::UpdateActiveControl(const ibProtocolNode& form)
+{
+	const ibProtocolNode state = form.FindChild(ibProtocol::ibForm::ibState::State);
+	const long long version = state.GetInt(ibProtocol::ibForm::ibState::ActiveVersion);
+	if (version == m_activeVersion)
+		return;
+	m_activeVersion = version;
+	const auto found = m_controls.find(state.GetInt(ibProtocol::ibForm::ibState::ActiveControl));
+	if (wxWindow* const window = found != m_controls.end() ? found->second->GetWindow() : nullptr)
+		window->SetFocus();
 }
 
 void ibVisualHostClient::UpdateForm(const ibProtocolNode& form)

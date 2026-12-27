@@ -266,15 +266,12 @@ ibString ibMetaDataApplicationFile::GetLangCode() const
 
 bool ibMetaDataApplicationFile::IsFullAccess() const
 {
-	// A loop that only asked whether the collection is EMPTY, and said so through a flag: the
-	// question spelled as itself. (It also read as unreachable code to MSVC.)
-	if (GetAnyArrayObject(g_metaRoleCLSID).empty())
-		return true;   // no roles declared at all — access is not governed by them
+	// THE ADMINISTRATOR FIRST. The session's few roles answer it, and whether the application declares any is a walk over every object it
+	// has - and this is asked before every read and every write (6 % of loading a thousand cards, 2026-12-27).
+	if (m_rootObject == nullptr || m_rootObject->AccessRight_Administration())
+		return true;
 
-	if (m_rootObject != nullptr)
-		return m_rootObject->AccessRight_Administration();
-
-	return true;
+	return GetAnyArrayObject(g_metaRoleCLSID).empty();   // no roles declared at all — access is not governed by them
 }
 
 ////////////////////////////////////////////////////////////////////

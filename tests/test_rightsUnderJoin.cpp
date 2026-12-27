@@ -8,6 +8,9 @@
 //
 // 🛑 …AND EVERY READING OF A TABLE HAS THEM. A table joined to itself was restricted once, in its first reading, and the
 // second showed every row the role keeps out.
+//
+// 🛑 …AND A TABULAR SECTION HAS ITS OBJECT'S. The goods of a store were read by whoever asked for them: of a store the role
+// keeps out, and with the stores closed whole (2026-12-27).
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -36,6 +39,8 @@
 #include "backend/metaCollection/metaRoleObject.h"
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/query/queryLowering.h"
+#include "backend/query/dataQueryBuilder.h"
+#include "backend/query/queryException.h"
 #include "backend/query/queryable.h"   // ibSourceMetaDataScope - the application a query's names resolve in
 #include "backend/query/provider/database/structure/schemaBuilder.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
@@ -110,7 +115,8 @@ struct RightsUnderJoin : ::testing::Test {
 		ASSERT_TRUE(tool->Call(params, result, why)) << name.ToStdString() << ": " << why.ToStdString();
 	}
 
-	void Predefine(const ibValueMetaObject* object, const ibString& name, const ibString& code, const ibString& firm = ibString())
+	void Predefine(const ibValueMetaObject* object, const ibString& name, const ibString& code, const ibString& firm = ibString(),
+	               const ibString& item = ibString())
 	{
 		ibDataNode params;
 		params.SetValue(ibT("id"), (std::int32_t)object->GetMetaId());
@@ -121,6 +127,13 @@ struct RightsUnderJoin : ::testing::Test {
 			auto values = std::make_shared<ibDataNode>();
 			values->SetValue(ibT("Firm"), firm);
 			params.AddField(ibT("values"), ibDataValue::Child(values));
+		}
+		if (!item.IsEmpty()) {
+			auto line = std::make_shared<ibDataNode>();
+			line->SetValue(ibT("Item"), item);
+			auto lines = std::make_shared<ibDataNode>();
+			lines->AddField(ibT("Goods"), ibDataValue::Array({ ibDataValue::Child(line) }));
+			params.AddField(ibT("lines"), ibDataValue::Child(lines));
 		}
 		Call(wxT("predefined_add"), params);
 	}
@@ -140,6 +153,14 @@ struct RightsUnderJoin : ::testing::Test {
 		firm->SetName(wxT("Firm"));
 		firm->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(firms->GetAppMetaId(), clsid_metaclass(firms->GetClassType())));
 
+		ibValueMetaObject* goods = cfg->CreateMetaObject(g_metaTableCLSID, stores, false);
+		ASSERT_NE(goods, nullptr);
+		goods->SetName(wxT("Goods"));
+		auto* item = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, goods, false));
+		ASSERT_NE(item, nullptr);
+		item->SetName(wxT("Item"));
+		item->GetTypeDesc().SetString(50);
+
 		role = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
 		ASSERT_NE(role, nullptr);
 		role->SetName(wxT("Clerk"));
@@ -148,8 +169,8 @@ struct RightsUnderJoin : ::testing::Test {
 
 		ASSERT_NO_FATAL_FAILURE(Predefine(firms, wxT("Ours"), wxT("1")));
 		ASSERT_NO_FATAL_FAILURE(Predefine(firms, wxT("Theirs"), wxT("2")));
-		ASSERT_NO_FATAL_FAILURE(Predefine(stores, wxT("Open"), wxT("1"), wxT("Ours")));
-		ASSERT_NO_FATAL_FAILURE(Predefine(stores, wxT("Hidden"), wxT("2"), wxT("Theirs")));
+		ASSERT_NO_FATAL_FAILURE(Predefine(stores, wxT("Open"), wxT("1"), wxT("Ours"), wxT("tea")));
+		ASSERT_NO_FATAL_FAILURE(Predefine(stores, wxT("Hidden"), wxT("2"), wxT("Theirs"), wxT("coffee")));
 	}
 
 	void Apply()
@@ -164,14 +185,14 @@ struct RightsUnderJoin : ::testing::Test {
 			db_query->Commit();
 	}
 
-	// A clerk the store Hidden is kept from.
-	bool SessionOfAClerk()
+	// A clerk the store Hidden is kept from, by its name unless said otherwise.
+	bool SessionOfAClerk(const ibString& restricted = wxT("Source.Where(Function(x) { Return x.Description != \"Hidden\"; })"))
 	{
 		const_cast<ibValueMetaObjectManagerModule*>(role->GetRoleModule())->SetModuleText(
 			wxT("Procedure OnAccessRead(Source, Operation, Allowed)\n")
 			wxT("{\n")
 			wxT("\tif (Source.Type == Type(\"CatalogRef.Stores\")) {\n")
-			wxT("\t\tSource = Source.Where(Function(x) { Return x.Description != \"Hidden\"; });\n")
+			+ ibString(wxT("\t\tSource = ")) + restricted + wxT(";\n")
 			wxT("\t}\n")
 			wxT("\tAllowed = True;\n")
 			wxT("}\n"));
@@ -217,6 +238,12 @@ struct RightsUnderJoin : ::testing::Test {
 
 using ibRows = std::multiset<std::string>;
 
+// …and by its firm, a table of its own the restriction joins.
+const ibString kByTheFirm =
+	wxT("restrict s in Source join f in Data.Catalogs.Firms.Where(Function(x) { return x.Description == \"Ours\"; }) on s.Firm == f.Ref");
+
+const ibString kGoods = wxT(" G.Item AS Who, G.LineNumber AS What FROM Catalog.Stores.Goods AS G");
+
 const ibString kFirmsAndStores =
 	wxT(" F.Description AS Who, ISNULL(S.Description, \"\") AS What FROM Catalog.Firms AS F LEFT JOIN Catalog.Stores AS S ON S.Firm = F.Ref");
 
@@ -258,4 +285,61 @@ TEST_F(RightsUnderJoin, UnderAllowedAClosedTableIsEmptyAndWhatItWasJoinedToStays
 	EXPECT_EQ(Ask(ibString(wxT("SELECT ALLOWED")) + kFirmsAndStores), (ibRows{ "Ours:", "Theirs:" }));
 	EXPECT_TRUE(Ask(wxT("SELECT ALLOWED F.Description AS Who, S.Description AS What FROM Catalog.Firms AS F ")
 	                wxT("INNER JOIN Catalog.Stores AS S ON S.Firm = F.Ref")).empty());
+}
+
+// The lines of a store are read as the store is: under either form of the restriction, alone, beside their store, and in the
+// question another table asks of them.
+TEST_F(RightsUnderJoin, TheLinesOfAStoreKeptOutAreNotRead)
+{
+	if (!ready) return;
+	EXPECT_EQ(Ask(ibString(wxT("SELECT")) + kGoods), (ibRows{ "tea:1", "coffee:1" })) << "nothing to keep out - the test tells nothing";
+	for (const ibString& restricted : { ibString(wxT("Source.Where(Function(x) { Return x.Description != \"Hidden\"; })")), kByTheFirm }) {
+		if (session != nullptr)
+			session->ClearRoot();
+		ASSERT_TRUE(SessionOfAClerk(restricted));
+		ibSessionScope bound(session.get());
+		EXPECT_EQ(Ask(ibString(wxT("SELECT")) + kGoods), (ibRows{ "tea:1" })) << restricted.ToStdString();
+		EXPECT_EQ(Ask(wxT("SELECT S.Description AS Who, G.Item AS What FROM Catalog.Stores AS S ")
+		              wxT("INNER JOIN Catalog.Stores.Goods AS G ON G.Ref = S.Ref")), (ibRows{ "Open:tea" })) << restricted.ToStdString();
+		EXPECT_EQ(Ask(wxT("SELECT F.Description AS Who, F.Description AS What FROM Catalog.Firms AS F ")
+		              wxT("WHERE F.Ref IN (SELECT G.Ref.Firm FROM Catalog.Stores.Goods AS G)")), (ibRows{ "Ours:Ours" })) << restricted.ToStdString();
+	}
+}
+
+// A restriction by another table that has lost the field it is compared by is refused: left out, it let every row through.
+TEST_F(RightsUnderJoin, ARestrictionWithNothingToCompareByIsRefused)
+{
+	if (!ready) return;
+	ASSERT_TRUE(SessionOfAClerk());
+	ibSessionScope bound(session.get());
+	const std::shared_ptr<const ibBackendQueryable> table = stores->GetQueryable();
+	ibQueryCondition keyless;
+	keyless.m_semiJoin = std::make_shared<ibSemiJoinExists>();
+	keyless.m_semiJoin->m_inner = table;
+	keyless.m_semiJoin->m_innerKey = table->GetPrimaryKeyColumns().front();
+	ibDataQueryBuilder query;
+	query.From(table).Select(table->GetPrimaryKeyColumns().front(), wxT("Ref")).Where(ibQueryPredicate::Leaf(keyless));
+	EXPECT_THROW((void)query.Execute(ibReadPageRequest()), ibBackendQueryException);
+}
+
+TEST_F(RightsUnderJoin, TheLinesOfAClosedTableAreRefusedWithIt)
+{
+	if (!ready) return;
+	ASSERT_TRUE(stores->SetRight(wxT("Read"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(SessionOfAClerk());
+	ibSessionScope bound(session.get());
+	EXPECT_THROW(Ask(ibString(wxT("SELECT")) + kGoods), ibBackendAccessException);
+	EXPECT_TRUE(Ask(ibString(wxT("SELECT ALLOWED")) + kGoods).empty());
+}
+
+// A query joined to a fold is put together in memory, where the table the restriction looks into is not: it is asked where the
+// rows are read. It answered "Table unknown", and the list of sales was closed to whoever a role keeps to their own warehouses.
+TEST_F(RightsUnderJoin, ARestrictionByAJoinStandsBesideAFold)
+{
+	if (!ready) return;
+	ASSERT_TRUE(SessionOfAClerk(kByTheFirm));
+	ibSessionScope bound(session.get());
+	EXPECT_EQ(Ask(wxT("SELECT S.Description AS Who, T.Lines AS What FROM Catalog.Stores AS S ")
+	              wxT("LEFT JOIN (SELECT G.Ref AS Ref, COUNT(*) AS Lines FROM Catalog.Stores.Goods AS G GROUP BY G.Ref) AS T ON T.Ref = S.Ref")),
+		(ibRows{ "Open:1" }));
 }

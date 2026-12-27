@@ -111,7 +111,7 @@ public:
 	};
 
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
-	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	virtual void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override;
 
 	// CALL THE HANDLER for one row — resolve the manager module and run JobProcessing(Ref). The one
 	// entry every initiator goes through; none of them brings a mechanism of its own.

@@ -11,6 +11,7 @@
 #include "backend/moduleManager/moduleManager.h"   // root module manager -> GetProcUnit
 #include "backend/metaData.h"                      // ibMetaData::FindAnyObjectByFilter — a shared module by its name
 #include "backend/compiler/procUnit.h"             // CallAsFunc by name
+#include "backend/backend_diagnostic.h"            // ibDiagnosticSink — where a refusal was met
 #include "backend/backend_exception.h"
 #include "backend/system/systemManager.h"          // WriteJournalEvent - the run's own record
 
@@ -72,6 +73,23 @@ struct ibCurrentRun {
 	ibBackgroundRun* const m_previous;
 	explicit ibCurrentRun(ibBackgroundRun* run) : m_previous(t_currentRun) { t_currentRun = run; }
 	~ibCurrentRun() { t_currentRun = m_previous; }
+};
+
+// WHERE THE RUN'S FAILURE WAS MET — the module and the line, heard as the interpreter says it (ibDiagnostics). A script's failure
+// carries them itself; a refusal of any other kind has no place of its own, and leaves the run without one.
+struct ibRunFailurePlace final : ibDiagnosticSink {
+	explicit ibRunFailurePlace(const ibBackgroundRun* run) : m_run(run) { ibDiagnostics::Subscribe(this); }
+	~ibRunFailurePlace() override { ibDiagnostics::Unsubscribe(this); }
+	void OnDiagnostic(const ibDiagnostic& diagnostic) override
+	{
+		if (t_currentRun != m_run)
+			return;   // another run's: every one hears every failure of the process
+		m_module = diagnostic.m_moduleName;
+		m_line   = diagnostic.m_line;
+	}
+	const ibBackgroundRun* const m_run;
+	ibString     m_module;
+	unsigned int m_line = 0;
 };
 
 // A run that talks in a loop keeps its last lines, not all of them.
@@ -578,6 +596,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 				m_run->m_done.store(true, std::memory_order_release);
 			}
 		} ended{ run, l.m_activity };
+		ibRunFailurePlace place(run.get());   // written into as the run fails (OnDiagnostic)
 		try {
 			// Let the run in — by the account it names, or as the session that started
 			// it works (its user, or nobody) — and bring the runtime up (Attach:
@@ -661,12 +680,16 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 			std::lock_guard<std::mutex> lk(run->m_mtx);
 			run->m_error = said;
 		}
+		// …and any other refusal is placed by what the run said of it as it left the code: "the value cannot be walked" of a text
+		// of sixty lines named none of them.
 		catch (const ibCoreException& err) {
-			Journal(ibString::Format(_("Background job FAILED: %s - %s"),
-				l.m_activity, err.GetErrorDescription()), ibStatusMessage_Error);
+			const ibString said = place.m_line != 0
+				? ibString::Format(_("%s (module %s, line %u)"), err.GetErrorDescription(), place.m_module, place.m_line)
+				: err.GetErrorDescription();
+			Journal(ibString::Format(_("Background job FAILED: %s - %s"), l.m_activity, said), ibStatusMessage_Error);
 
 			std::lock_guard<std::mutex> lk(run->m_mtx);
-			run->m_error = err.GetErrorDescription();
+			run->m_error = said;
 		}
 		// ⚠ WHAT THE LIBRARY THREW SAYS WHAT IT WAS — the process out of memory above all: a query folded in memory took
 		// the web server's whole 32-bit address space and the run's status read "unknown exception" (2026-11-16,

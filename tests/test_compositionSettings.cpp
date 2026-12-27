@@ -1218,20 +1218,20 @@ TEST(CompositionConditionalAppearance, TheEngineReadsWhatItCannotSeeAsTheCallerS
 
 	ibFilterDescription below;
 	ibFilterDescription::Append(below.m_nodes, wxT("Amount"), ibComparisonKind_Less, ibStoreValue(ibValue(0)));
-	EXPECT_TRUE(ibCompositionFilterHolds(below, nullptr, valueOf, nullptr, false));
+	EXPECT_TRUE(ibCompositionCondition(below, nullptr).Holds(valueOf, nullptr, false));
 
 	ibFilterDescription unseen;
 	ibFilterDescription::Append(unseen.m_nodes, wxT("Qty"), ibComparisonKind_Greater, ibStoreValue(ibValue(0)));
-	EXPECT_TRUE(ibCompositionFilterHolds(unseen, nullptr, valueOf, nullptr, /*whenUnknown*/ true));
-	EXPECT_FALSE(ibCompositionFilterHolds(unseen, nullptr, valueOf, nullptr, /*whenUnknown*/ false));
+	EXPECT_TRUE(ibCompositionCondition(unseen, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ true));
+	EXPECT_FALSE(ibCompositionCondition(unseen, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ false));
 
 	ibFilterDescription either;
 	either.m_rootKind = ibFilterGroupKind_Or;
 	ibFilterDescription::Append(either.m_nodes, wxT("Amount"), ibComparisonKind_Greater, ibStoreValue(ibValue(0)));
 	ibFilterDescription::Append(either.m_nodes, wxT("Amount"), ibComparisonKind_Less, ibStoreValue(ibValue(-100))).m_use = false;
-	EXPECT_FALSE(ibCompositionFilterHolds(either, nullptr, valueOf, nullptr, true));
+	EXPECT_FALSE(ibCompositionCondition(either, nullptr).Holds(valueOf, nullptr, true));
 
-	EXPECT_TRUE(ibCompositionFilterHolds(ibFilterDescription(), nullptr, valueOf, nullptr, false));   // no condition — always
+	EXPECT_TRUE(ibCompositionCondition(ibFilterDescription(), nullptr).Holds(valueOf, nullptr, false));   // no condition — always
 }
 
 // ⭐ A LIST IS READ HERE, AND A NULL IS NOT A VALUE — «in» holds on any value its operand lists (or on the operand
@@ -1250,16 +1250,16 @@ TEST(CompositionConditionalAppearance, AListIsReadHereAndANullIsNotAValue)
 	ibFilterDescription inList;
 	ibFilterDescription::Append(inList.m_nodes, wxT("Amount"), ibComparisonKind_In,
 		ibStoreValue(ibValue(new ibValueArray({ ibValue(1), ibValue(3) }))));
-	EXPECT_TRUE(ibCompositionFilterHolds(inList, nullptr, valueOf, nullptr, false));
+	EXPECT_TRUE(ibCompositionCondition(inList, nullptr).Holds(valueOf, nullptr, false));
 
 	ibFilterDescription inOne;
 	ibFilterDescription::Append(inOne.m_nodes, wxT("Amount"), ibComparisonKind_In, ibStoreValue(ibValue(4)));
-	EXPECT_FALSE(ibCompositionFilterHolds(inOne, nullptr, valueOf, nullptr, true));
+	EXPECT_FALSE(ibCompositionCondition(inOne, nullptr).Holds(valueOf, nullptr, true));
 
 	ibFilterDescription notX;
 	ibFilterDescription::Append(notX.m_nodes, wxT("Comment"), ibComparisonKind_NotEqual, ibStoreValue(ibValue(ibString(wxT("x")))));
-	EXPECT_FALSE(ibCompositionFilterHolds(notX, nullptr, valueOf, nullptr, /*whenUnknown*/ false));
-	EXPECT_TRUE(ibCompositionFilterHolds(notX, nullptr, valueOf, nullptr, /*whenUnknown*/ true));
+	EXPECT_FALSE(ibCompositionCondition(notX, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ false));
+	EXPECT_TRUE(ibCompositionCondition(notX, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ true));
 }
 
 // ⭐ «FILLED» ASKS WHETHER THERE IS A VALUE AT ALL — a NULL (a recorder of a kind without that attribute) and the empty
@@ -1285,16 +1285,16 @@ TEST(CompositionConditionalAppearance, NotFilledHoldsOnANullAndOnAnEmptyValue)
 
 	for (const ibValue* held : { &none, &blank }) {
 		supplier = held;
-		EXPECT_TRUE(ibCompositionFilterHolds(notFilled, nullptr, valueOf, nullptr, false));
-		EXPECT_FALSE(ibCompositionFilterHolds(filled, nullptr, valueOf, nullptr, true));
-		EXPECT_TRUE(ibCompositionFilterHolds(notXOrNone, nullptr, valueOf, nullptr, false));
+		EXPECT_TRUE(ibCompositionCondition(notFilled, nullptr).Holds(valueOf, nullptr, false));
+		EXPECT_FALSE(ibCompositionCondition(filled, nullptr).Holds(valueOf, nullptr, true));
+		EXPECT_TRUE(ibCompositionCondition(notXOrNone, nullptr).Holds(valueOf, nullptr, false));
 	}
 	supplier = &named;
-	EXPECT_FALSE(ibCompositionFilterHolds(notFilled, nullptr, valueOf, nullptr, true));
-	EXPECT_TRUE(ibCompositionFilterHolds(filled, nullptr, valueOf, nullptr, false));
+	EXPECT_FALSE(ibCompositionCondition(notFilled, nullptr).Holds(valueOf, nullptr, true));
+	EXPECT_TRUE(ibCompositionCondition(filled, nullptr).Holds(valueOf, nullptr, false));
 
-	EXPECT_FALSE(ibCompositionFilterHolds(elsewhere, nullptr, valueOf, nullptr, false));
-	EXPECT_TRUE(ibCompositionFilterHolds(elsewhere, nullptr, valueOf, nullptr, true));
+	EXPECT_FALSE(ibCompositionCondition(elsewhere, nullptr).Holds(valueOf, nullptr, false));
+	EXPECT_TRUE(ibCompositionCondition(elsewhere, nullptr).Holds(valueOf, nullptr, true));
 }
 
 // ⭐ A RULE'S FONT IS SAID PART BY PART — an italic rule and a bold one on one line make it bold AND italic, and what
@@ -1351,20 +1351,20 @@ TEST(CompositionConditionalAppearance, AFieldIsReadAgainstAFieldAndASubtreeAsThe
 
 	ibFilterDescription overLimit;
 	ibFilterDescription::Append(overLimit.m_nodes, wxT("Amount"), ibComparisonKind_Greater, ibDataNode()).m_right.m_path = wxT("Limit");
-	EXPECT_TRUE(ibCompositionFilterHolds(overLimit, nullptr, valueOf, nullptr, false));
+	EXPECT_TRUE(ibCompositionCondition(overLimit, nullptr).Holds(valueOf, nullptr, false));
 
 	ibFilterDescription under;
 	ibFilterDescription::Append(under.m_nodes, wxT("Account"), ibComparisonKind_InHierarchy, ibStoreValue(ibValue(ibString(wxT("60")))));
-	EXPECT_FALSE(ibCompositionFilterHolds(under, nullptr, valueOf, nullptr, /*whenUnknown*/ false));   // nobody read the tree
+	EXPECT_FALSE(ibCompositionCondition(under, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ false));   // nobody read the tree
 
 	const ibQueryHierarchyScope flat(nullptr, ibTypeDescription(), { ibValue(ibString(wxT("60"))) }, ibQueryDimUnfold::Hierarchy);
 	const ibCompositionSubtreeOf subtreeOf = [&flat](const ibString&, const ibValue&) { return &flat; };
-	EXPECT_TRUE(ibCompositionFilterHolds(under, nullptr, valueOf, subtreeOf, false));
+	EXPECT_TRUE(ibCompositionCondition(under, nullptr).Holds(valueOf, subtreeOf, false));
 
 	ibFilterDescription elsewhere;
 	ibFilterDescription::Append(elsewhere.m_nodes, wxT("Account"), ibComparisonKind_InHierarchy, ibStoreValue(ibValue(ibString(wxT("41")))));
 	const ibQueryHierarchyScope other(nullptr, ibTypeDescription(), { ibValue(ibString(wxT("41"))) }, ibQueryDimUnfold::Hierarchy);
-	EXPECT_FALSE(ibCompositionFilterHolds(elsewhere, nullptr, valueOf,
+	EXPECT_FALSE(ibCompositionCondition(elsewhere, nullptr).Holds(valueOf,
 		[&other](const ibString&, const ibValue&) { return &other; }, true));
 }
 

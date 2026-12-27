@@ -138,7 +138,7 @@ public:
 	// The commands of a document's list. A row's is run by the row's document; Add asks which document, when
 	// the journal lists more than one.
 	void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
-	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
+	void CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const override;
 	void ShowValueByKey(const ibUniqueKey& key, ibBackendValueForm* srcForm) const override;
 
 private:

@@ -48,7 +48,7 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibChoos
 		if (factory == nullptr || type.GetClsidCount() == 0)
 			return false;   // no cell to settle, or one that admits nothing
 		const ibClassId only = type.GetFirstClsid();
-		if (type.GetClsidCount() == 1 && !(::IsReference(only) && clsid_is_any(only))) {
+		if (type.GetClsidCount() == 1 && !clsid_is_any(only)) {
 			current = ibValueTypeDescription::AdjustValue(ibTypeDescription(only));
 			ownerValue->SetControlValue(current);   // the cell now stands on its settled type
 		}

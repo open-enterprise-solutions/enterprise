@@ -142,37 +142,7 @@ static bool OutputWrites(const ibDataComposer::Output& output, ibSelectorNodeKin
 	return false;
 }
 
-// ⭐ A LEVEL'S FILTER HIDES, IT DOES NOT DROP (Max, the outputs arc: "a filter on the output THROWS
-// AWAY, one on a level HIDES"). So it is answered here, on the walk, against the row already read —
-// and it is answered from the stored DESCRIPTION, which is a tree of conditions and groups.
-//
-// 🛑 IT USED TO READ A FLAT LIST NOBODY FILLED. The level carried a `std::vector<FilterItem>` beside
-// its filter description, and the composer's Filter() writes the COMPOSITION-wide one — so no line
-// ever landed there and this function could only ever answer yes. A level's filter was editable,
-// saved, and did nothing.
-//
-// ⭐ AND IT IS READ BY THE ONE ENGINE (ibCompositionFilterHolds, compositionCondition.cpp) — the conditional
-// appearance asks the same question of the same row, and a table in memory filters by it (2026-09-30). It had a
-// reading of its own here, which ANDed the root whatever its kind and let a switched-off line inside an OR group
-// answer "yes" for the whole group.
-bool ibDataDBComposer::LevelShows(const Output& output, int depth, ibSelectorNodeKind kind,
-	const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, const std::vector<ibValue>& row) const
-{
-	// Depth 0 is the grand total and belongs to no level; past the last level of either axis there
-	// is nothing left to hide by.
-	const GroupNode* found = LevelAt(output, depth, kind);
-	if (found == nullptr || !found->m_settings.m_filter.IsOk())
-		return true;   // …and a level that hides on nothing asks nothing of the row
-
-	// A condition this row cannot answer does not hide it: hiding for a reason nobody can see is worse.
-	return ibCompositionFilterHolds(found->m_settings.m_filter, m_metaData, ibComposerRowValueOf(schema, row),
-		SubtreeOf(), /*whenUnknown*/ true);
-}
-
-// (…and the row's conditional appearance — ConditionalAppearanceFor, made ready once per output — is the RAM
-//  composer's question too, so it is answered beside the evaluator, in compositionCondition.cpp.)
-
-// ⭐⭐ THE ORDER ONE LEVEL'S HEADINGS COME IN — and it is read the same way its filter is, off the
+// ⭐⭐ THE ORDER ONE LEVEL'S HEADINGS COME IN — and it is read the same way its filter is (levelShows, below), off the
 // level a person set it on.
 //
 // 🛑 IT WAS PROMISED AND NEVER WRITTEN. The settings window points its sort editor at the SELECTED
@@ -588,6 +558,25 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 	const ConditionalAppearance appearance = ConditionalAppearanceFor(output);
 	const bool hasConditionalAppearance = !appearance.IsEmpty();
 	ibCompositionLineAttr flatAttr;
+
+	// ⭐ A LEVEL'S FILTER HIDES, IT DOES NOT DROP (Max, the outputs arc: "a filter on the output THROWS AWAY, one on a level
+	// HIDES"): a heading nobody wants to look at (an empty recorder, an opening balance) is not written, while its rows stay in
+	// every total above it. So it never reaches the WHERE: it is answered on the walk, against the row already read, by the one
+	// engine (ibCompositionCondition). Only the row's own level is asked — the ones above have had their say, the grand total and
+	// what is past the last level have none — and a level that hides on nothing asks nothing. A RECORD's level is not found by
+	// counting, so its kind goes with the depth (LevelAt). A condition the row cannot answer does not hide it: hiding for a
+	// reason nobody can see is worse.
+	//
+	// Made ready as the first row of its level comes, like the appearance above: made for every row, it read what it compares
+	// with from the base each time.
+	std::unordered_map<const GroupNode*, ibCompositionCondition> levelConditions;
+	const ibCompositionSubtreeOf subtreeOf = SubtreeOf();
+	const ibCompositionValueOf rowValueOf = ibComposerRowValueOf(schema, row);
+	const auto levelShows = [&](ibSelector& level) {
+		const GroupNode* const node = LevelAt(output, level.Level(), level.Kind());
+		return node == nullptr || !node->m_settings.m_filter.IsOk()
+			|| levelConditions.try_emplace(node, node->m_settings.m_filter, m_metaData).first->second.Holds(rowValueOf, subtreeOf, /*whenUnknown*/ true);
+	};
 	// ⚠ …AND A FIELD A RULE NAMES THAT THIS READ DOES NOT CARRY, said by name once per output: its rule cannot hold,
 	// and on screen that reads exactly like a condition that is false.
 	if (hasConditionalAppearance) {
@@ -756,7 +745,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 					row[i] = oc.m_byAlias ? level.GetColumn(oc.m_alias) : level.GetValue(oc.m_col);
 				}
 
-				if (!LevelShows(output, level.Level(), level.Kind(), schema, row))
+				if (!levelShows(level))
 					continue;                   // hidden heading — and with it everything beneath
 
 				// ⭐⭐ THE RUNG AND THE PAGE ARE TWO NUMBERS. Everything the LADDER is asked — which

@@ -3,6 +3,7 @@
 
 #include "frmclient/visualView/ctrl/window.h"
 
+class ibPictureArea;
 class ibStaticLine;
 
 // THE VIEW A STATIC IS DRAWN WITH — the server's ibStaticViewProvider, this client's half: the widget of the view, made
@@ -23,7 +24,7 @@ public:
 	static std::unique_ptr<ibStaticViewProvider> Make(long long view);
 };
 
-// ⭐ THE STATIC — a decoration, drawn with the widget its View is: a text, a line. No value, no link (a value shown is a
+// ⭐ THE STATIC — a decoration, drawn with the widget its View is: a text, a line, a picture. No value, no link (a value shown is a
 // field's Label view, field.h). A new view, or a line turned, builds it anew (visualHostClient.cpp, BuiltWith).
 class ibValueStatic : public ibValueWindow {
 public:
@@ -63,6 +64,19 @@ public:
 private:
 
 	ibStaticLine* m_staticLine = nullptr;
+};
+
+// ⭐ PICTURE — the State's Picture, by its id: a logo, a sign.
+class ibStaticViewPicture : public ibStaticViewProvider {
+public:
+
+	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
+	virtual void Update(const ibProtocolNode& node) override;
+	virtual wxWindow* GetWindow() const override;
+
+private:
+
+	ibPictureArea* m_area = nullptr;
 };
 
 #endif

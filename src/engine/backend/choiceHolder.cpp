@@ -273,7 +273,7 @@ const ibBackendSourceColumn* TargetFields(const ibPropertyObject* owner, const i
 	if (self == nullptr)
 		return nullptr;
 	for (const ibClassId& clsid : self->GetClsidList()) {
-		if (target.IsOk() && (!IsReference(clsid) || clsid_appMetaId(clsid) != target))
+		if (target.IsOk() && clsid_appMetaId(clsid) != target)
 			continue;
 		const ibSourceDataObject::ibSourceExplorer* fields = FieldsOf(owner->GetMetaData(), clsid, held);
 		for (unsigned int idx = 0; fields != nullptr && idx < fields->GetHelperCount(); ++idx) {

@@ -131,7 +131,7 @@ ibTypeDescription& ibValueMetaObjectAttributeBase::GetTypeValueDesc() const
 ibTypeDescription& ibValueMetaObjectAttribute::GetTypeValueDesc() const
 {
 	const ibTypeDescription& declared = GetTypeDesc();
-	if (declared.GetClsidCount() == 1 && IsCharacteristic(declared.GetFirstClsid()))
+	if (declared.GetClsidCount() == 1 && declared.ContainKind(ibClassKind_Characteristic))
 		return ibValueMetaObjectAttributeBase::GetTypeValueDesc();
 	return m_propertyType->GetValueAsTypeValueDesc();
 }

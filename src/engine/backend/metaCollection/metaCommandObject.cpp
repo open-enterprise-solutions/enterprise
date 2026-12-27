@@ -174,10 +174,7 @@ bool ibValueMetaObjectSharedCommand::IsInterfaceRequired() const
 	const ibValueMetaObjectCommandGroup* group = GetCommandGroup();
 	if (group == nullptr || group->GetCategory() != ibCommandGroupCategory_FormCommandBar)
 		return true;
-	for (const ibClassId& clsid : GetParameterType().GetClsidList())
-		if (::IsReference(clsid))   // the free clsid classifier — ibValue has a same-named member that hides it
-			return false;
-	return true;
+	return !GetParameterType().ContainKind(ibClassKind_Reference);
 }
 
 // THE CHOICES OF «Group», in the order a section shows them: the platform's groups first, then the declared

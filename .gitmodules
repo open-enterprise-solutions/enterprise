@@ -41,3 +41,6 @@
 	path = src/3rdparty/icu
 	url = https://github.com/unicode-org/icu.git
 	shallow = true
+[submodule "src/3rdparty/zint"]
+	path = src/3rdparty/zint
+	url = https://github.com/zint/zint.git

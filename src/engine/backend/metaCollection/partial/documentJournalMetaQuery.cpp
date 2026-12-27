@@ -400,16 +400,30 @@ static const ibValueMetaObjectDocument* ChooseDocument(std::vector<const ibValue
 
 // ⭐ A ROW'S COMMAND IS RUN BY THE ROW'S DOCUMENT, as its own list runs it - opened, copied, posted, marked or
 // deleted there, by its key there. Add has no row yet: the document it adds is asked for first.
-void ibDocumentJournalSource::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibDocumentJournalSource::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	if (id == ibValueMetaObjectDocument::eAddValue) {
 		if (const ibValueMetaObjectDocument* const document = ChooseDocument(m_meta->GetDocuments()))
-			document->CallAsCommand(id, ibUniqueKey(), ibUniqueKey(), srcForm);
+			document->CallAsCommand(id, ibUniqueKey(), ibUniqueKey(), {}, srcForm);
 		return;
 	}
-	ibUniqueKey documentKey;
-	if (const ibValueMetaObjectDocument* const document = DocumentOf(key.GetKey(JournalColumnId(eJournalRef)), documentKey))
-		document->CallAsCommand(id, ibUniqueKey(), documentKey, srcForm);
+
+	// Of the rows picked out each document takes those of its kind, and the current row where it is one of them.
+	ibUniqueKey currentKey;
+	const ibValueMetaObjectDocument* const current = DocumentOf(key.GetKey(JournalColumnId(eJournalRef)), currentKey);
+	std::vector<std::pair<const ibValueMetaObjectDocument*, std::vector<ibUniqueKey>>> kinds;
+	for (const ibUniqueKey& row : selected) {
+		ibUniqueKey documentKey;
+		const ibValueMetaObjectDocument* const document = DocumentOf(row.GetKey(JournalColumnId(eJournalRef)), documentKey);
+		if (document == nullptr)
+			continue;
+		auto at = std::find_if(kinds.begin(), kinds.end(), [document](const auto& kind) { return kind.first == document; });
+		if (at == kinds.end())
+			at = kinds.insert(kinds.end(), { document, {} });
+		at->second.push_back(documentKey);
+	}
+	for (const auto& [document, keys] : kinds)
+		document->CallAsCommand(id, ibUniqueKey(), document == current ? currentKey : ibUniqueKey(), keys, srcForm);
 }
 
 // Opening a row opens the document, by the road that document's own list takes.

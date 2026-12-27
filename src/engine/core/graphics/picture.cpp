@@ -1,5 +1,8 @@
 #include "core/graphics/picture.h"
 
+#include "core/fileSystem.h"           // ibProgramSubfolder — the faces the program ships
+#include "core/graphics/fontFace.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -15,6 +18,8 @@
 // and drawn. What a release of it learns to read, the core draws with nothing changed here (Max, 2026-11-25: "whoever
 // keeps the SVG format up, we pull their updates").
 #include <lunasvg.h>
+// plutovg under it reads photos as well: JPEG, GIF and BMP. Nothing else of it is used here.
+#include <plutovg.h>
 
 namespace {
 
@@ -46,10 +51,138 @@ static ibString DrawingOf(const ibMemoryBuffer& data)
 	return ibString::FromUTF8(static_cast<const char*>(data.GetData()), data.GetDataLen());
 }
 
-static bool DecodePixels(const ibMemoryBuffer& png, ibPixels& pixels)
+// THE BYTES ARE A PNG — by its signature.
+static bool OpensWith(const ibMemoryBuffer& data, const void* mark, size_t size)
 {
-	return !png.IsEmpty() && !IsDrawing(png) && lodepng::decode(pixels.m_rgba, pixels.m_width, pixels.m_height,
-		static_cast<const unsigned char*>(png.GetData()), png.GetDataLen()) == 0;
+	return data.GetDataLen() > size && std::memcmp(data.GetData(), mark, size) == 0;
+}
+
+static bool IsPng(const ibMemoryBuffer& data)
+{
+	static const unsigned char signature[] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+	return OpensWith(data, signature, sizeof(signature));
+}
+
+// WHAT A JPEG SAYS OF ITSELF before its pixels: its size, and which way up it is held - a phone keeps what its sensor saw and says how
+// it was turned (the Orientation of its Exif: 1 - as it lies, 2 … 8 - mirrored, turned, both).
+struct ibJpegHead {
+	ibSize m_size;
+	int    m_orientation = 1;
+};
+
+static int ReadOrientation(const unsigned char* exif, size_t size)
+{
+	if (size < 14 || std::memcmp(exif, "Exif\0\0", 6) != 0)
+		return 1;
+	const unsigned char* const tiff = exif + 6;
+	size -= 6;
+	const bool little = tiff[0] == 'I';
+	const auto two = [tiff, little](size_t at) { return little ? tiff[at] | tiff[at + 1] << 8 : tiff[at] << 8 | tiff[at + 1]; };
+	const auto four = [&two, little](size_t at) { return little ? size_t(two(at)) | size_t(two(at + 2)) << 16 : size_t(two(at)) << 16 | size_t(two(at + 2)); };
+	const size_t list = four(4);
+	if (list > size - 2)
+		return 1;
+	for (size_t at = list + 2, left = size_t(two(list)); left > 0 && at + 12 <= size; at += 12, --left)
+		if (two(at) == 0x0112)
+			return two(at + 8) >= 1 && two(at + 8) <= 8 ? two(at + 8) : 1;
+	return 1;
+}
+
+static ibJpegHead ReadJpegHead(const ibMemoryBuffer& data)
+{
+	ibJpegHead head;
+	const unsigned char* const bytes = static_cast<const unsigned char*>(data.GetData());
+	const size_t length = data.GetDataLen();
+	if (length < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8)
+		return head;
+	for (size_t at = 2; at + 4 <= length && bytes[at] == 0xFF;) {
+		const unsigned char marker = bytes[at + 1];
+		if (marker == 0xFF) {   // filling before a marker
+			++at;
+			continue;
+		}
+		const size_t segment = size_t(bytes[at + 2]) << 8 | bytes[at + 3];   // its own two bytes in it
+		if (segment < 2 || at + 2 + segment > length)
+			break;
+		const unsigned char* const body = bytes + at + 4;
+		if (marker == 0xE1) {
+			head.m_orientation = ReadOrientation(body, segment - 2);
+		}
+		else if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {   // a frame's head
+			if (segment >= 7)
+				head.m_size = ibSize(body[3] << 8 | body[4], body[1] << 8 | body[2]);
+			break;
+		}
+		at += 2 + segment;
+	}
+	return head;
+}
+
+// The pixels turned the way the photo was held.
+static ibPixels TurnPixels(ibPixels source, int orientation)
+{
+	if (orientation <= 1)
+		return source;
+	const unsigned w = source.m_width, h = source.m_height;
+	ibPixels target;
+	target.m_width = orientation >= 5 ? h : w;
+	target.m_height = orientation >= 5 ? w : h;
+	target.m_rgba.resize(source.m_rgba.size());
+	for (unsigned y = 0; y < target.m_height; ++y) {
+		for (unsigned x = 0; x < target.m_width; ++x) {
+			unsigned sx = x, sy = y;
+			switch (orientation) {
+			case 2: sx = w - 1 - x; break;
+			case 3: sx = w - 1 - x; sy = h - 1 - y; break;
+			case 4: sy = h - 1 - y; break;
+			case 5: sx = y; sy = x; break;
+			case 6: sx = y; sy = h - 1 - x; break;
+			case 7: sx = w - 1 - y; sy = h - 1 - x; break;
+			case 8: sx = w - 1 - y; sy = x; break;
+			}
+			std::memcpy(&target.m_rgba[(size_t(y) * target.m_width + x) * 4], &source.m_rgba[(size_t(sy) * w + sx) * 4], 4);
+		}
+	}
+	return target;
+}
+
+// THE BYTES ARE A PHOTO'S — a JPEG's, a GIF's, a BMP's, by the mark each opens with. Asked before its reader is: that one tries every
+// format it knows, and takes nearly any bytes for a TGA, which has no mark.
+static bool IsPhoto(const ibMemoryBuffer& data)
+{
+	constexpr unsigned char jpeg[] = { 0xFF, 0xD8, 0xFF };
+	return OpensWith(data, jpeg, sizeof(jpeg)) || OpensWith(data, "GIF8", 4) || OpensWith(data, "BM", 2);
+}
+
+bool ibPicture::CanRead(const ibMemoryBuffer& data)
+{
+	return IsPng(data) || IsPhoto(data) || OpensWith(data, "<svg", 4) || OpensWith(data, "<?xml", 5);
+}
+
+// …its pixels: a GIF's first.
+static bool DecodePhoto(const ibMemoryBuffer& data, ibPixels& pixels)
+{
+	if (!IsPhoto(data))
+		return false;
+	const std::unique_ptr<plutovg_surface_t, decltype(&plutovg_surface_destroy)> surface(
+		plutovg_surface_load_from_image_data(data.GetData(), int(data.GetDataLen())), &plutovg_surface_destroy);
+	if (surface == nullptr)
+		return false;
+	pixels.m_width = unsigned(plutovg_surface_get_width(surface.get()));
+	pixels.m_height = unsigned(plutovg_surface_get_height(surface.get()));
+	pixels.m_rgba.resize(size_t(pixels.m_width) * pixels.m_height * 4);
+	plutovg_convert_argb_to_rgba(pixels.m_rgba.data(), plutovg_surface_get_data(surface.get()), int(pixels.m_width), int(pixels.m_height),
+		plutovg_surface_get_stride(surface.get()));
+	pixels = TurnPixels(std::move(pixels), ReadJpegHead(data).m_orientation);
+	return true;
+}
+
+static bool DecodePixels(const ibMemoryBuffer& data, ibPixels& pixels)
+{
+	if (data.IsEmpty() || IsDrawing(data))
+		return false;
+	return IsPng(data) ? lodepng::decode(pixels.m_rgba, pixels.m_width, pixels.m_height,
+		static_cast<const unsigned char*>(data.GetData()), data.GetDataLen()) == 0 : DecodePhoto(data, pixels);
 }
 
 static ibPicture EncodePixels(const ibPixels& pixels)
@@ -107,10 +240,28 @@ ibPicture ibPicture::FromSvg(const ibString& svg)
 	return IsDrawing(data) ? ibPicture(data) : ibPicture();
 }
 
-ibPicture ibPicture::FromSvg(const ibString& svg, const ibSize& size)
+// THE FACES THE PROGRAM SHIPS (fonts/), known to whoever draws an SVG's letters: a server may have none of its own, and a
+// drawing with letters lost them there without a word. The machine's own faces lunasvg finds itself.
+static void LoadShippedFaces()
+{
+	static const bool loaded = [] {
+		std::vector<ibFontFace> faces;
+		ibReadFontFaces(ibProgramSubfolder(ibT("fonts")), faces);
+		for (const ibFontFace& face : faces)
+			lunasvg_add_font_face_from_file(face.m_family.ToUtf8().c_str(), face.m_weight >= 600, face.m_italic, face.m_path.ToUtf8().c_str());
+		return true;
+	}();
+	(void)loaded;
+}
+
+// The drawing in pixels of the size asked: over the whole of it, or — `fitted` — whole from the top left corner, one scale
+// both ways, its sides kept.
+static ibPicture DrawSvg(const ibString& svg, const ibSize& size, bool fitted)
 {
 	if (size.m_width <= 0 || size.m_height <= 0)
 		return ibPicture();
+	if (svg.Find(ibT("<text")) != ibNOT_FOUND)
+		LoadShippedFaces();
 
 	const std::unique_ptr<lunasvg::Document> document = lunasvg::Document::loadFromData(svg.ToUtf8());
 
@@ -118,12 +269,12 @@ ibPicture ibPicture::FromSvg(const ibString& svg, const ibSize& size)
 	if (document == nullptr || document->width() <= 0 || document->height() <= 0)
 		return ibPicture();
 
-	// Fitted whole from the top left corner, one scale both ways: the size asked holds the drawing, never stretches it.
 	lunasvg::Bitmap bitmap(size.m_width, size.m_height);
 	if (bitmap.isNull())
 		return ibPicture();
-	const float scale = std::min(size.m_width / document->width(), size.m_height / document->height());
-	document->render(bitmap, lunasvg::Matrix(scale, 0, 0, scale, 0, 0));
+	const float across = size.m_width / document->width(), down = size.m_height / document->height();
+	const float scale = std::min(across, down);
+	document->render(bitmap, lunasvg::Matrix(fitted ? scale : across, 0, 0, fitted ? scale : down, 0, 0));
 	bitmap.convertToRGBA();   // its premultiplied ARGB words, as RGBA bytes
 
 	ibPixels pixels;
@@ -142,6 +293,11 @@ ibPicture ibPicture::FromSvg(const ibString& svg, const ibSize& size)
 	return visible ? EncodePixels(pixels) : ibPicture();
 }
 
+ibPicture ibPicture::FromSvg(const ibString& svg, const ibSize& size)
+{
+	return DrawSvg(svg, size, /*fitted*/ true);
+}
+
 ibSize ibPicture::GetSize() const
 {
 	if (IsDrawing(m_data)) {
@@ -150,11 +306,18 @@ ibSize ibPicture::GetSize() const
 		return document != nullptr ? ibSize(int(std::lround(document->width())), int(std::lround(document->height())))
 			: ibSize();
 	}
-	unsigned width = 0, height = 0;
-	lodepng::State state;
-	if (IsOk() && lodepng_inspect(&width, &height, &state, static_cast<const unsigned char*>(m_data.GetData()), m_data.GetDataLen()) == 0)
-		return ibSize(int(width), int(height));
-	return ibSize();
+	if (IsPng(m_data)) {
+		unsigned width = 0, height = 0;
+		lodepng::State state;
+		return lodepng_inspect(&width, &height, &state, static_cast<const unsigned char*>(m_data.GetData()), m_data.GetDataLen()) == 0
+			? ibSize(int(width), int(height)) : ibSize();
+	}
+	// A JPEG says it before its pixels - as it is held; a GIF and a BMP, small as they are, are read.
+	const ibJpegHead jpeg = ReadJpegHead(m_data);
+	if (jpeg.m_size.m_width > 0)
+		return jpeg.m_orientation >= 5 ? ibSize(jpeg.m_size.m_height, jpeg.m_size.m_width) : jpeg.m_size;
+	ibPixels pixels;
+	return DecodePixels(m_data, pixels) ? ibSize(int(pixels.m_width), int(pixels.m_height)) : ibSize();
 }
 
 ibPicture ibPicture::Scale(const ibSize& size) const
@@ -162,14 +325,25 @@ ibPicture ibPicture::Scale(const ibSize& size) const
 	if (size.m_width <= 0 || size.m_height <= 0)
 		return ibPicture();
 	if (IsDrawing(m_data))
-		return FromSvg(DrawingOf(m_data), size);
-	if (GetSize() == size)
+		return DrawSvg(DrawingOf(m_data), size, /*fitted*/ false);
+	if (IsPng(m_data) && GetSize() == size)
 		return *this;
 
 	ibPixels pixels;
 	if (!DecodePixels(m_data, pixels))
 		return ibPicture();
 	return EncodePixels(ResampleArea(pixels, unsigned(size.m_width), unsigned(size.m_height)));
+}
+
+ibPicture ibPicture::ScaleForPrint(const ibSize& size) const
+{
+	if (IsDrawing(m_data))
+		return Scale(ibSize(size.m_width * 4, size.m_height * 4));
+	const ibSize twice(size.m_width * 2, size.m_height * 2), own = GetSize();
+	// A photo as fine as paper shows it and no finer: whole, a PNG of it is many times its own bytes.
+	if (!IsPng(m_data))
+		return Scale(ibSize(std::min(own.m_width, size.m_width * 3), std::min(own.m_height, size.m_height * 3)));
+	return own.m_width >= twice.m_width && own.m_height >= twice.m_height ? *this : Scale(twice);
 }
 
 ibString ibPicture::ToSvg(size_t mostRects) const

@@ -30,14 +30,14 @@ export const EventKind = Object.freeze({
 });
 
 // What a field is for (ibProtocol::ibForm::ibProperty::ibFieldView) — a meaning; the widget is this page's.
-export const FieldView = Object.freeze({ Input: 0, Flag: 1, Label: 2, Switch: 3, Gauge: 4, Slider: 5 });
+export const FieldView = Object.freeze({ Input: 0, Flag: 1, Label: 2, Switch: 3, Gauge: 4, Slider: 5, Picture: 6 });
 // What a table column's cells are for (ibProtocol::ibForm::ibProperty::ibColumnView) — a field's first three, by its numbers.
 export const ColumnView = Object.freeze({ Input: 0, Flag: 1, Label: 2 });
 // How a layout lays out (ibProtocol::ibForm::ibProperty::ibLayoutGrouping) and stands out (ibLayoutAccent), what a static
 // shows (ibStaticView) — meanings; the drawing is this page's.
 export const LayoutGrouping = Object.freeze({ Vertical: 0, Horizontal: 1, HorizontalWrap: 2, Grid: 3 });
 export const LayoutAccent = Object.freeze({ None: 0, Weak: 1, Strong: 2, Fill: 3 });
-export const StaticView = Object.freeze({ Text: 0, Line: 1 });
+export const StaticView = Object.freeze({ Text: 0, Line: 1, Picture: 2 });
 
 /** @type {Map<string, string>} a node type → its element's tag */
 const tags = new Map();
@@ -147,6 +147,19 @@ export class Control extends HTMLElement {
 	 */
 	isSubscribed(kind) {
 		return (this.state(this.node).Subscribed ?? []).includes(kind);
+	}
+
+	/** The person taken into it by code: the focus on what of it takes one, the text there selected. */
+	async takeFocus() {
+		const input = /** @type {any} */ (this.querySelector('wa-input, wa-textarea, wa-select, wa-checkbox, wa-switch, input, textarea, button, [tabindex="0"]'));
+		if (input === null)
+			return;
+		if (input.localName.includes('-')) {
+			await customElements.whenDefined(input.localName);
+			await input.updateComplete;
+		}
+		input.focus();
+		input.select?.();
 	}
 
 	/**

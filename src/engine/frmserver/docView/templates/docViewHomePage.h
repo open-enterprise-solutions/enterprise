@@ -144,11 +144,10 @@ private:
 		ibValuePtr<ibValueForm>          m_valueForm;
 	};
 
-	// Open a column: its items one under another, each a cell.
+	// Open a column: its items one under another, each a cell - and none for a form that is gone or refused to open.
 	std::vector<ibHomePageCell> OpenColumn(const std::vector<ibHomePageItem>& items, ibHomePageDocument* homeDoc);
 
-	// Open one attached form as a cell of the page. A form that is gone or refused to open still makes a cell —
-	// the page says so instead of leaving a hole in the column.
+	// Open one attached form as a cell of the page; its m_valueForm null when the form refused to open.
 	ibHomePageCell OpenCell(const ibHomePageItem& item, ibHomePageDocument* homeDoc);
 
 	// The cell's header and its form, into the cell's node.
@@ -158,7 +157,7 @@ private:
 	const ibValueMetaObjectFormBase* FindItemForm(const ibHomePageItem& item, const ibHomePageDocument* homeDoc) const;
 
 	// Build the item's runtime form value, bound to the source its kind implies. Null for a form that is gone or
-	// refused to open — the cell then says so. Handed out HELD: the cell's document takes it only when it is shown.
+	// refused to open. Handed out HELD: the cell's document takes it only when it is shown.
 	ibValuePtr<ibValueForm> CreateFormValue(const ibValueMetaObjectFormBase* metaForm) const;
 
 	// The columns, left to right — two only when the template has two and both have something shown.

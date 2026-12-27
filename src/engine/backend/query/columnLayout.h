@@ -66,6 +66,11 @@ BACKEND_API ibString ibSqlAliasOf(const ibString& outputName);
 // projection and the read of one output cannot disagree about which kind it is.
 BACKEND_API bool ibIsPlainScalarType(const ibTypeDescription& type);
 
+// DOES ITS VALUE GO UNDER A TAG — kept in a field of its own (Discriminator), or, of a reference kept as its key alone (a tabular
+// line's `Ref`), the same in every row and said by the column's one type. Such columns stand beside each other in the branches of a
+// union and the arms of a CASE; what each gives a field of the spread is one answer too (FieldInRole, dbTableProvider.cpp).
+BACKEND_API bool ibIsTaggedColumn(const ibBackendQueryColumn& col);
+
 // ⭐ …AND DOES ITS ONE FIELD HAND IT BACK AS WHAT IT IS. A number, a string and a date come back from their field as
 // themselves. A boolean is kept in an integer field and comes back as 1 or 0: a walked leaf read by its name answered
 // `1` for `Ref.Posted` and `Account.OffBalance` on every road that reads a walk that way (measured 2026-09-17), so a

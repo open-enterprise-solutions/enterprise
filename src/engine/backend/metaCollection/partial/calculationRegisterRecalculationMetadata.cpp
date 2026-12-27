@@ -39,6 +39,8 @@ const ibUniqueKey& ibRecalculationQueryable::GetQueryTableGuid() const { return 
 ibString ibRecalculationQueryable::GetQueryName() const { return m_reg->GetRecalculationObject()->GetName(); }
 ibQueryId ibRecalculationQueryable::GetQueryTableId() const { return m_reg->GetRecalculationObject()->GetAppMetaId(); }
 const ibMetaData* ibRecalculationQueryable::GetMetaData() const { return m_reg->GetMetaData(); }
+ibClassId ibRecalculationQueryable::GetClassType() const { return m_reg->GetQueryable()->GetClassType(); }
+bool ibRecalculationQueryable::CanRead() const { return m_reg->GetQueryable()->CanRead(); }
 
 //***********************************************************************
 //*                 ibRecalculationSourceDescriptor                     *

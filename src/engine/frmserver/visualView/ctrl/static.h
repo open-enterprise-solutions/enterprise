@@ -7,7 +7,7 @@
 
 // ⭐ THE STATIC — A DECORATION, WHAT IT SHOWS A VIEW (docs/private/form-column-view.md), as the field is one control with its
 // view a child (field.h). No source, no value (Max, 2026-11-23): a value shown beside its title is a field's Label. What
-// it shows — a text, a line (Max, 2026-11-24: "merge them"; it was a control of its own), a picture next — is a CHILD the view
+// it shows — a text, a line (Max, 2026-11-24: "merge them"; it was a control of its own), a picture — is a CHILD the view
 // makes, attached: its properties show as the static's, and outside there is one control.
 //
 // The protocol names the meaning, not a widget: a node `Static` with its `View`, and each client draws it with what it
@@ -95,7 +95,7 @@ private:
 
 	ibPropertyCategory* m_categoryStatic = ibPropertyObject::CreatePropertyCategory(ibT("Static"), _("Static"));
 	ibPropertyEnum<ibValueEnumStaticView>* m_propertyView = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumStaticView>>(m_categoryStatic, ibT("View"), ibGETTEXT_IN_CONTEXT("static", "View"),
-		_("What the static shows: Text - its title, a heading or a note; Line - a line across or down, separating parts of the form. Each view has its own properties."),
+		_("What the static shows: Text - its title, a heading or a note; Line - a line across or down, separating parts of the form; Picture - a picture, a logo or a sign. Each view has its own properties."),
 		ibStaticView::ibStaticView_Text);
 };
 
@@ -140,6 +140,26 @@ private:
 	ibPropertyEnum<ibValueEnumOrient>* m_propertyOrient = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumOrient>>(m_categoryLine, ibT("Orient"), _("Orient"),
 		_("The line's direction: horizontal (the default), separating stacked parts of a form, or vertical, separating side-by-side ones. It runs the full width (or height) there is unless its stretch along it says No."),
 		ibOrientation_Horizontal);
+};
+
+// A picture — a logo, a sign: one of the engine's, one the application declares, or its own. Fitted into its place whole, its sides
+// kept: as large as it is, or as the size its author gives it. Not pressed: a picture that does something is a button of the
+// representation Picture.
+class ibStaticViewPicture : public ibStaticViewProvider {
+public:
+
+	explicit ibStaticViewPicture(ibValueStatic* control) : ibStaticViewProvider(control) {}
+
+	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
+
+	virtual bool ReadData(const ibDataNode& node) override;
+	virtual bool WriteData(ibDataNode& node) const override;
+
+private:
+
+	ibPropertyCategory* m_categoryPicture = ibPropertyObject::CreatePropertyCategory(ibT("PictureView"), ibGETTEXT_IN_CONTEXT("static view", "Picture"));
+	ibPropertyPicture* m_propertyPicture = ibPropertyObject::CreateProperty<ibPropertyPicture>(m_categoryPicture, ibT("Picture"), _("Picture"),
+		_("The picture shown: one of the engine's, one the application declares, or an image of its own. It keeps its proportions and is as large as it is, or as the minimum size set for the static."));
 };
 
 #endif

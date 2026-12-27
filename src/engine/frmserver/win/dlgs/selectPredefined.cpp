@@ -123,7 +123,7 @@ bool ibShowPredefinedSelector(ibControlFrame* ownerValue, const ibTypeDescriptio
 	// been declared by hand - the way every picker opens a barrier (ibOpenBarriers). A family left with none is in no
 	// application's image and offers nothing.
 	for (const ibClassId& clsid : ibOpenBarriers(declared, metaData).GetClsidList()) {
-		if (IsReference(clsid) && clsid_is_any(clsid))
+		if (clsid_is_any(clsid))
 			continue;
 		const ibCtorMetaValueType* so = metaData->GetTypeCtor(clsid);
 		const auto* recordRef = (so != nullptr && so->GetMetaTypeCtor() == ibCtorObjectMetaType_Reference)

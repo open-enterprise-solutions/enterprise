@@ -23,6 +23,22 @@ TEST(TypeDescription, DefaultIsNotOk) {
     EXPECT_EQ(td.GetClsidCount(), 0u);
 }
 
+// Whether a type holds a class of a kind is asked of the type: of none, of one, among others, of a family.
+TEST(TypeDescription, ContainKind) {
+    const ibClassId goods = reference_to_clsid(ibAppMetaId(0, 42), clsid_metaclass(metadata_to_clsid("MD_CAT")));
+    EXPECT_FALSE(ibTypeDescription().ContainKind(ibClassKind_Reference));
+    EXPECT_FALSE(ibTypeDescription(g_valueStringCLSID).ContainKind(ibClassKind_Reference));
+    EXPECT_FALSE(ibTypeDescription(object_to_clsid(ibAppMetaId(0, 42))).ContainKind(ibClassKind_Reference)) << "an object is no reference";
+    EXPECT_TRUE(ibTypeDescription(goods).ContainKind(ibClassKind_Reference));
+    EXPECT_TRUE(ibTypeDescription(clsid_any_of(goods)).ContainKind(ibClassKind_Reference)) << "a family of references is one";
+    ibTypeDescription several(g_valueStringCLSID);
+    several.AppendMetaType(goods);
+    EXPECT_TRUE(several.ContainKind(ibClassKind_Reference));
+    EXPECT_TRUE(several.ContainKind(ibClassKind_Primitive)) << "each kind of a composite type answers";
+    EXPECT_FALSE(several.ContainKind(ibClassKind_Object));
+    EXPECT_TRUE(ibTypeDescription(object_to_clsid(ibAppMetaId(0, 42))).ContainKind(ibClassKind_Object));
+}
+
 TEST(TypeDescription, SingleClsidIsOk) {
     ibTypeDescription td(g_valueNumberCLSID);
     EXPECT_TRUE(td.IsOk());

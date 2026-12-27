@@ -513,6 +513,8 @@ namespace ibProtocol {
 		                                                      // was let go
 		inline constexpr const char* Holder   = "Holder";     // Move: the group a column now stands in — 0, the table
 		inline constexpr const char* Row      = "Row";        // a table's row, by its handle; a spreadsheet's, from 1
+		inline constexpr const char* Rows     = "Rows";       // Row: the rows picked out with it, by their handles, in the
+		                                                      // order they stand; absent — that row alone
 		inline constexpr const char* Column   = "Column";     // a table's column, by its control id
 		inline constexpr const char* Col      = "Col";        // a spreadsheet's column, from 1
 		inline constexpr const char* Width    = "Width";      // Resize: the width it asks for
@@ -534,7 +536,8 @@ namespace ibProtocol {
 			Page    = 10,   // a notebook page picked (Page: its control id)
 			Move    = 11,   // dragged to another place: a notebook page's tab (Position); a table's column (Column, Holder:
 			                // the group or 0, Position)
-			Row     = 12,   // a table's cursor moved (Row: its handle; Column — across to that column)
+			Row     = 12,   // a table's cursor moved (Row: its handle; Column — across to that column), or the rows
+			                // picked out with it changed (Rows, where the table takes several: ibTable::SelectionMode)
 			Sort    = 13,   // a table's column header clicked (Column: its control id)
 			Cell    = 14,   // a spreadsheet cell clicked (Row, Col)
 			Resize  = 15,   // a table column's edge dragged (Column, Width: the width it asks for)
@@ -661,6 +664,7 @@ namespace ibProtocol {
 				inline constexpr int No              = 0x0008;
 				inline constexpr int Cancel          = 0x0010;
 				inline constexpr int YesNo           = Yes | No;
+				inline constexpr int NoDefault       = 0x0080;   // Enter answers No: what is asked cannot be undone
 				inline constexpr int IconWarning     = 0x0100;
 				inline constexpr int IconError       = 0x0200;
 				inline constexpr int IconQuestion    = 0x0400;
@@ -1367,7 +1371,8 @@ namespace ibProtocol {
 
 			// What a field is for (the server's ibFieldView) — a MEANING, never a widget: each client draws it with its own.
 			// Input: typed into; Flag: on or off; Label: shown, not edited; Switch: one of its Choices picked; Gauge: how
-			// far a number has come of its Range; Slider: a number moved between its MinValue and MaxValue.
+			// far a number has come of its Range; Slider: a number moved between its MinValue and MaxValue; Picture: a file
+			// it holds, shown as the picture it is - its State's Picture the file's own bytes - with its name under it.
 			enum class ibFieldView : int {
 				Input  = 0,
 				Flag   = 1,
@@ -1375,6 +1380,7 @@ namespace ibProtocol {
 				Switch = 3,
 				Gauge  = 4,
 				Slider = 5,
+				Picture = 6,
 			};
 
 			// What a table's column's cells are for (the server's ibColumnView) — a field's first three, by its numbers: a
@@ -1405,10 +1411,11 @@ namespace ibProtocol {
 			};
 
 			// What a static shows (the server's ibStaticView) — a MEANING, never a widget: Text, its caption (State's
-			// Caption), a heading or a note; Line, across or down (Orient).
+			// Caption), a heading or a note; Line, across or down (Orient); Picture, the State's Picture.
 			enum class ibStaticView : int {
-				Text = 0,
-				Line = 1,
+				Text    = 0,
+				Line    = 1,
+				Picture = 2,
 			};
 
 			// Whether a control takes the width (HorizontalStretch) or the height (VerticalStretch) there is (the server's
@@ -1476,6 +1483,10 @@ namespace ibProtocol {
 			                                                                  // Text does not lay into the mask
 			inline constexpr const char* Checked        = "Checked";
 			inline constexpr const char* Selected       = "Selected";
+			// A form's: the control code took the person into, by its id, and another number each time it does — so it is
+			// told even where the same one is said again. Absent: code took them nowhere.
+			inline constexpr const char* ActiveControl  = "ActiveControl";
+			inline constexpr const char* ActiveVersion  = "ActiveVersion";
 			inline constexpr const char* Choices        = "Choices";          // a switch's items as resolved: a child each,
 			                                                                  // its Caption, Selected on the chosen one
 			inline constexpr const char* Position       = "Position";         // a gauge's, a slider's: where the value
@@ -1588,6 +1599,7 @@ namespace ibProtocol {
 			inline constexpr const char* FreezeRow        = "FreezeRow";
 			inline constexpr const char* FreezeCol        = "FreezeCol";
 			inline constexpr const char* RowSelectionMode = "RowSelectionMode";
+			inline constexpr const char* SelectionMode    = "SelectionMode";     // ibSelectionMode; one row when absent
 			inline constexpr const char* HorizontalLines  = "HorizontalLines";   // a line between two rows; on when absent
 			inline constexpr const char* VerticalLines    = "VerticalLines";     // …between two columns
 			// …its State:
@@ -1660,6 +1672,13 @@ namespace ibProtocol {
 				Tree         = 0,   // the whole hierarchy, a folder opened in place
 				Hierarchical = 1,   // one level, a folder entered
 				List         = 2,   // every row, flat
+			};
+
+			// How many rows are picked out at a time. Several: Ctrl adds a row and lets it go, Shift takes the rows from the
+			// one the picking began at; they last until the rows are read anew (Version).
+			enum class ibSelectionMode : int {
+				SingleRow = 0,
+				MultiRow  = 1,
 			};
 
 			// Which way a fetch reads from its Anchor.

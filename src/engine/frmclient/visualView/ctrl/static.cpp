@@ -14,6 +14,8 @@ std::unique_ptr<ibStaticViewProvider> ibStaticViewProvider::Make(long long view)
 	switch (static_cast<ibProtocol::ibForm::ibProperty::ibStaticView>(view)) {
 	case ibProtocol::ibForm::ibProperty::ibStaticView::Line:
 		return std::make_unique<ibStaticViewLine>();
+	case ibProtocol::ibForm::ibProperty::ibStaticView::Picture:
+		return std::make_unique<ibStaticViewPicture>();
 	default:
 		// Text — and a view of a newer server this client does not know: its caption.
 		return std::make_unique<ibStaticViewText>();

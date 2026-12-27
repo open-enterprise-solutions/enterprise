@@ -25,7 +25,7 @@ enum ibButtonView {
 };
 
 // What a field is for: typed into, on or off, shown, one of its items picked, how far a number has come, a number moved
-// between two ends. The numbers are the ones a saved form holds and the client reads (ibProtocol::ibForm::ibProperty::
+// between two ends, a file shown as the picture it is. The numbers are the ones a saved form holds and the client reads (ibProtocol::ibForm::ibProperty::
 // ibFieldView).
 enum ibFieldView {
 	ibFieldView_Input,
@@ -33,7 +33,8 @@ enum ibFieldView {
 	ibFieldView_Label,
 	ibFieldView_Switch,
 	ibFieldView_Gauge,
-	ibFieldView_Slider
+	ibFieldView_Slider,
+	ibFieldView_Picture
 };
 
 // What a table's column's cells are for: typed into, on or off, shown — a field's first three, by the same numbers
@@ -63,11 +64,12 @@ enum ibLayoutAccent {
 	ibLayoutAccent_Fill
 };
 
-// What a static shows: its text, a heading or a note; a line, across or down. The numbers are the ones a saved form holds
+// What a static shows: its text, a heading or a note; a line, across or down; a picture. The numbers are the ones a saved form holds
 // and the client reads (ibProtocol::ibForm::ibProperty::ibStaticView).
 enum ibStaticView {
 	ibStaticView_Text,
-	ibStaticView_Line
+	ibStaticView_Line,
+	ibStaticView_Picture
 };
 
 enum ibRepresentation {
@@ -277,6 +279,7 @@ class FRMSERVER_API ibValueEnumFieldView :
 		AddEnumeration(ibFieldView::ibFieldView_Switch, ibT("Switch"), ibTRANSLATE_IN_CONTEXT("field view", "Switch"), ibT("field view"));
 		AddEnumeration(ibFieldView::ibFieldView_Gauge, ibT("Gauge"), ibTRANSLATE_IN_CONTEXT("field view", "Gauge"), ibT("field view"));
 		AddEnumeration(ibFieldView::ibFieldView_Slider, ibT("Slider"), ibTRANSLATE_IN_CONTEXT("field view", "Slider"), ibT("field view"));
+		AddEnumeration(ibFieldView::ibFieldView_Picture, ibT("Picture"), ibTRANSLATE_IN_CONTEXT("field view", "Picture"), ibT("field view"));
 	}
 private:
 };
@@ -326,6 +329,7 @@ class FRMSERVER_API ibValueEnumStaticView :
 	virtual void CreateEnumeration() {
 		AddEnumeration(ibStaticView::ibStaticView_Text, ibT("Text"), ibTRANSLATE_IN_CONTEXT("static view", "Text"), ibT("static view"));
 		AddEnumeration(ibStaticView::ibStaticView_Line, ibT("Line"), ibTRANSLATE_IN_CONTEXT("static view", "Line"), ibT("static view"));
+		AddEnumeration(ibStaticView::ibStaticView_Picture, ibT("Picture"), ibTRANSLATE_IN_CONTEXT("static view", "Picture"), ibT("static view"));
 	}
 private:
 };

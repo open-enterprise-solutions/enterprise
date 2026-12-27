@@ -120,35 +120,27 @@ ibPictureId ibValueMetaObjectDocument::GetRowPicture(const ibRowMetaValues& rowV
 	return flag(GetDocumentPosted()) ? g_picRowDocumentPostedCLSID : g_picRowDocumentCLSID;
 }
 
-void ibValueMetaObjectDocument::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectDocument::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	if (id == ePostValue || id == eClearPostingValue) {
-		if (!key.IsOk()) return;
-		try {
-			ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(key));
+		const ibDocumentWriteMode wm = (id == ePostValue)
+			? ibDocumentWriteMode::ibDocumentWriteMode_Posting
+			: ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting;
+		// A posting asks its mode, as the form's does; undoing one has none to ask, and several are posted by the dates they have.
+		const bool asksMode = id == ePostValue && selected.size() == 1;
+		ibForEachRow(selected, [this, wm, asksMode](const ibUniqueKey& one) {
+			const ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(one));
 			ibValueRecordDataObjectDocument* doc = nullptr;
-			if (obj != nullptr && obj->ConvertToValue(doc) && doc != nullptr) {
-				const ibDocumentWriteMode wm = (id == ePostValue)
-					? ibDocumentWriteMode::ibDocumentWriteMode_Posting
-					: ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting;
-				// A posting asks its mode, as the form's does; undoing one has none to ask.
-				const std::optional<ibDocumentPostingMode> mode = (id == ePostValue)
-					? TryPostingMode(*doc)
-					: ibDocumentPostingMode::ibDocumentPostingMode_Regular;
-				if (mode) {
-					doc->WriteObject(wm, *mode);
-					if (srcForm != nullptr) srcForm->UpdateForm();
-				}
-			}
-		}
-		// Catch the BASE, not ibBackendRuntimeException: a denied right and a lock conflict are
-		// ibBackendException too, and catching only Core dropped them into the catch(...) below —
-		// posting refused for lack of rights, and the user saw nothing but a line in the log.
-		catch (const ibBackendInterruptException&) {}   // the user stopped it — nothing to report
-		catch (const ibCoreException&) {}   // already reported where it happened - see ProcessExceptionError
-		catch (...) { ibJournalError(ibT("metadata.action"),ibT("ibValueMetaObjectDocument::CallAsCommand: unhandled non-ibBackend exception swallowed")); }
+			if (obj == nullptr || !obj->ConvertToValue(doc) || doc == nullptr)
+				return;
+			const std::optional<ibDocumentPostingMode> mode = asksMode
+				? TryPostingMode(*doc)
+				: ibDocumentPostingMode::ibDocumentPostingMode_Regular;
+			if (mode)
+				doc->WriteObject(wm, *mode);
+		}, srcForm);
 		return;
 	}
-	ibValueMetaObjectRecordDataMutableRef::CallAsCommand(id, anchor, key, srcForm);   // Add/Copy/Edit/Delete/MarkAsDelete
+	ibValueMetaObjectRecordDataMutableRef::CallAsCommand(id, anchor, key, selected, srcForm);   // Add/Copy/Edit/Delete/MarkAsDelete
 }
 

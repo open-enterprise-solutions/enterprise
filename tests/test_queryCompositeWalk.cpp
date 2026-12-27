@@ -627,6 +627,104 @@ TEST_F(QueryCompositeWalk, ANestedSourceIsDeclaredToTheServer)
 		<< "the nested query went to the server as WITH, inside the reader's statement\n" << sent;
 }
 
+// ⭐ A LIST OF DOCUMENTS JOINED TO THE SUM OF THEIR LINES IS ONE STATEMENT: the fold declared beside the table, and the
+// documents' moment with them, which a list's query names though nobody shows it. The whole table was read into memory
+// for a page (2026-12-27). The moment is read out of the join as it is out of the table, and sorts by its date.
+TEST_F(QueryCompositeWalk, DocumentsJoinedToAFoldLeaveInOneStatementWithTheirMoment)
+{
+	Fill();
+	const ibValue later = NewDocument(docA, ibDateTime(2026, 5, 2), wxT("A-7"));
+	const ibValue earlier = NewDocument(docA, ibDateTime(2026, 4, 2), wxT("A-8"));
+	const ibString text = wxT("SELECT Q.Number AS N, Q.PointInTime AS P, Q.Last AS L, Q.Total AS T FROM (SELECT D.Number AS Number, ")
+		wxT("D.PointInTime AS PointInTime, S.Last AS Last, S.Total AS Total FROM Document.Invoice AS D ")
+		wxT("LEFT JOIN (SELECT G.Ref AS Ref, MAX(G.Date) AS Last, COUNT(*) AS Total FROM Document.Invoice AS G GROUP BY G.Ref) AS S ")
+		wxT("ON S.Ref = D.Ref WHERE D.Number IN (\"A-7\", \"A-8\")) AS Q ORDER BY Q.PointInTime DESC");
+	std::vector<ibString> numbers;
+	const SentToDatabase sent = MeasureSent([&] { numbers = Column(text, wxT("N")); });
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-7"), wxT("A-8") }), numbers);
+	EXPECT_EQ(sent.m_statements, 1u) << sent;
+	EXPECT_EQ(sent.m_rows, 2u) << "the documents nobody asked for stayed at the server\n" << sent;
+	EXPECT_EQ((std::vector<ibString>{ wxT("1"), wxT("1") }), Column(text, wxT("T")));
+	const std::vector<ibString> moments = Column(text, wxT("P")), last = Column(text, wxT("L"));
+	ASSERT_EQ(moments.size(), 2u);
+	EXPECT_EQ(last, (std::vector<ibString>{ ibValue(ibDateTime(2026, 5, 2)).GetString(), ibValue(ibDateTime(2026, 4, 2)).GetString() }));
+	EXPECT_EQ(moments, Column(wxT("SELECT D.PointInTime AS P FROM Document.Invoice AS D WHERE D.Number IN (\"A-7\", \"A-8\") ORDER BY D.PointInTime DESC"), wxT("P")));
+}
+
+// ⭐ A UNION IS ONE STATEMENT TOO, its branches declared and stacked: a balance and what is taken from it, grouped by a field
+// walked to — the query of every report of stock — was copied into memory branch by branch, and its goods read whole.
+TEST_F(QueryCompositeWalk, AUnionOfBalancesIsOneStatementWhereverItIsRead)
+{
+	FillSettlements();
+	const ibString stacked = wxT("SELECT %sB.Doc AS Doc, B.AmountBalance AS Held, 0 AS Taken FROM AccumulationRegister.Settlements.Balance(, Doc REFS Document.Invoice) AS B ")
+		wxT("UNION ALL SELECT R.Doc, 0, 0 - R.AmountBalance FROM AccumulationRegister.Settlements.Balance(, Doc REFS Document.Invoice) AS R");
+	const ibString text = wxT("SELECT U.Doc.Number AS N, SUM(U.Held) AS H, SUM(U.Taken) AS T, SUM(U.Held + U.Taken) AS Z FROM (") + stacked
+		+ wxT(") AS U GROUP BY U.Doc.Number ORDER BY N");
+	ibString onServer(text), inMemory(text);
+	onServer.Replace(wxT("%s"), ibString());
+	inMemory.Replace(wxT("%s"), wxT("TOP 1000 "));
+	for (const wxChar* column : { wxT("N"), wxT("H"), wxT("T"), wxT("Z") }) {
+		const std::vector<ibString> read = Column(onServer, column);
+		EXPECT_FALSE(read.empty());
+		EXPECT_EQ(read, Column(inMemory, column)) << column;
+	}
+	const SentToDatabase sent = MeasureSent([&] { Column(onServer, wxT("N")); });
+	EXPECT_EQ(sent.m_statements, 1u) << sent;
+}
+
+// ⭐ A LEVEL OF SEVERAL FIELDS IS SORTED FIELD BY FIELD, each by its kind's order, wherever the groups are made: sorted by its
+// first one, the server took all of the level's keys for its order, and the second came by its identifiers (2026-12-27).
+TEST_F(QueryCompositeWalk, ALevelOfTwoFieldsIsSortedByBoth)
+{
+	Fill();
+	for (int day = 9; day > 1; --day)   // the later, the earlier made
+		NewDocument(docA, ibDateTime(2026, 6, day), ibString::Format(wxT("A-6%d"), day));
+	const std::vector<ibString> sorted = Column(wxT("SELECT D.Ref AS R FROM Document.Invoice AS D ORDER BY R"), wxT("R"));
+	const std::vector<ibString> levels = Column(wxT("SELECT D.Posted AS P, D.Ref AS R, COUNT(*) AS C FROM Document.Invoice AS D GROUP BY D.Posted, D.Ref ")
+		wxT("ORDER BY P, R TOTALS SUM(C) BY (P, R)"), wxT("R"), {}, ibSelectKind::ibSelectKind_ByGroups);
+	EXPECT_EQ(sorted.size(), 9u);
+	EXPECT_EQ(sorted, levels);
+	EXPECT_EQ(sorted, Column(wxT("SELECT U.P AS P, U.R AS R, SUM(U.C) AS C FROM (SELECT D.Posted AS P, D.Ref AS R, COUNT(*) AS C FROM Document.Invoice AS D ")
+		wxT("GROUP BY D.Posted, D.Ref) AS U GROUP BY U.P, U.R ORDER BY P, R TOTALS SUM(C) BY (P, R)"), wxT("R"), {}, ibSelectKind::ibSelectKind_ByGroups));
+}
+
+// …AND WHATEVER ITS BRANCHES GIVE, IT GIVES WHAT THE ROWS GIVE: the same union with a TOP no row reaches is stacked in memory.
+TEST_F(QueryCompositeWalk, AUnionAnswersOnTheServerAsItsRowsDo)
+{
+	Fill();
+	NewDocument(docA, ibDateTime(2026, 5, 2), wxT("A-7"));
+	const wxChar* const bodies[] = {
+		wxT("SELECT %sI.Ref AS K, I.Number AS V FROM Document.Invoice AS I UNION ALL SELECT R.Ref, R.Number FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Number AS K, I.Date AS V FROM Document.Invoice AS I UNION ALL SELECT R.Number, R.Date FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Number AS K, TRUE AS V FROM Document.Invoice AS I UNION ALL SELECT R.Number, FALSE FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Number AS K, BEGINOFPERIOD(I.Date, Month) AS V FROM Document.Invoice AS I UNION ALL SELECT R.Number, ENDOFPERIOD(R.Date, Month) FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Number AS K, 0 AS V FROM Document.Invoice AS I UNION ALL SELECT R.Number, 1.25 FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Number AS K, 0 AS V FROM Document.Invoice AS I UNION ALL SELECT P.Key, P.Doc FROM InformationRegister.Payments AS P"),
+		wxT("SELECT %sI.Number AS K, NULL AS V FROM Document.Invoice AS I UNION ALL SELECT R.Number, R.Ref FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Ref AS K, \"x\" AS V FROM Document.Invoice AS I UNION ALL SELECT R.Ref, R.Number FROM Document.Receipt AS R"),
+		wxT("SELECT %sI.Posted AS K, COUNT(*) AS V FROM Document.Invoice AS I GROUP BY I.Posted UNION ALL SELECT R.Posted, MAX(YEAR(R.Date)) FROM Document.Receipt AS R GROUP BY R.Posted"),
+		wxT("SELECT %sI.Posted AS K, 1 AS V FROM Document.Invoice AS I UNION SELECT R.Posted, 1 FROM Document.Receipt AS R"),
+		wxT("SELECT %sP.Doc AS K, P.Doc.Date AS V FROM InformationRegister.Payments AS P UNION ALL SELECT I.Ref, I.Date FROM Document.Invoice AS I"),
+	};
+	for (const wxChar* body : bodies)
+		for (const wxChar* read : { wxT("SELECT T.K AS K, T.V AS V FROM (%b) AS T"), wxT("SELECT T.K AS K, COUNT(*) AS V FROM (%b) AS T GROUP BY T.K"),
+		                            wxT("SELECT T.K AS K, T.V AS V FROM (%b) AS T WHERE NOT T.V IS NULL ORDER BY K, V"), wxT("%b") }) {
+			const auto rows = [&](const wxChar* top) {
+				ibString text(read);
+				text.Replace(wxT("%b"), body);
+				text.Replace(wxT("%s"), top);
+				const std::vector<ibString> keys = Column(text, wxT("K")), values = Column(text, wxT("V"));
+				std::multiset<std::pair<std::string, std::string>> out;
+				for (size_t i = 0; i < keys.size(); ++i)
+					out.emplace(keys[i].ToStdString(), values[i].ToStdString());
+				return out;
+			};
+			const auto onServer = rows(wxT(""));
+			EXPECT_FALSE(onServer.empty()) << read << wxT(" | ") << body;
+			EXPECT_EQ(onServer, rows(wxT("TOP 1000 "))) << read << wxT(" | ") << body;
+		}
+}
+
 // …and joined to a nested query over a register's slice, renamed: the two are read apart and
 // joined here, and the declared one is read with its declaration. Read alone it went as `SELECT * FROM q_sub0` with no
 // `WITH` before it, and the engine answered "Table unknown Q_SUB0" (#908).
@@ -922,7 +1020,7 @@ TEST_F(QueryCompositeWalk, TurnoversByRecordJoinedToTheirTableOnTheLine)
 			wxT("V"), Interval());
 	});
 	std::sort(amounts.begin(), amounts.end());
-	EXPECT_EQ((std::vector<ibString>{ wxT("10.0"), wxT("5.0"), wxT("7.0") }), amounts);
+	EXPECT_EQ((std::vector<ibString>{ wxT("10"), wxT("5"), wxT("7") }), amounts);
 	// a field given twice in a derived table is refused by a server (Firebird) — SQLite takes it, so it is read off the text
 	// (a field read off a table, `Qual.fld AS j0_fld`; the statement over it names it again as itself)
 	for (const ibString& text : sent.m_texts) {

@@ -81,7 +81,7 @@ engine into their process; the launcher links `deskgui` + `protocol` and holds n
 ### Core Layer (`core.dll`)
 
 `src/engine/core/` — what the engine and its clients mean by the same words. Under `backend` and `frmclient`; of wx
-only its bundled zlib (`wxzlib`, on Windows), and privately Asio, llhttp, expat, LodePNG, lunasvg, libharu, ICU and Mbed TLS; reads no base, runs no script, draws no window. No metadata, no
+only its bundled zlib (`wxzlib`, on Windows), and privately Asio, llhttp, expat, LodePNG, lunasvg, zint, libharu, ICU and Mbed TLS; reads no base, runs no script, draws no window. No metadata, no
 factories, no checks: a schema stores ids and structure.
 
 | Unit | Holds |

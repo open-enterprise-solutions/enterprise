@@ -674,6 +674,40 @@ TEST_F(FieldOnAForm, AnUnboundLabelIsShownAnUnboundFlagIsNot)
 	EXPECT_FALSE(StateOf(flag).GetValue<bool>(ibProtocol::ibForm::ibState::Visible));
 }
 
+// A label says its value as an input does, by its type: a day without its hours, a sum with its hundredths - and of an empty day nothing.
+TEST_F(FieldOnAForm, ALabelShowsItsValueByItsType)
+{
+	const auto shown = [this](const ibFormAttributeValue* attribute) {
+		const FieldUnderTest label = Field(ibFieldView_Label, attribute);
+		return StateOf(label).GetValue<ibString>(ibProtocol::ibForm::ibState::Text).ToStdString();
+	};
+	const ibTypeDescription day(g_valueDateCLSID, ibTypeDescription::ibTypeData(ibDateFractions_Date));
+	ibFormAttributeValue* const none = form->AddAttribute(ibT("None"), day);
+	ASSERT_NE(none, nullptr);
+	EXPECT_EQ(shown(none), std::string());
+
+	ibFormAttributeValue* const arrives = form->AddAttribute(ibT("Arrives"), day);
+	ASSERT_NE(arrives, nullptr);
+	arrives->SetValueByPath({}, ibValue(ibDateTime(2026, 12, 29)));
+	EXPECT_NE(shown(arrives).find("2026"), std::string::npos) << shown(arrives);
+	EXPECT_EQ(shown(arrives).find("00:00"), std::string::npos) << shown(arrives);
+
+	ibFormAttributeValue* const sum = form->AddAttribute(ibT("Sum"), ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(15, 2)));
+	ASSERT_NE(sum, nullptr);
+	EXPECT_NE(shown(sum).find("00"), std::string::npos) << shown(sum);
+
+	// …and a sum opens nothing, so it is no link - held by its attribute through a pointer too, as an object's attribute holds it.
+	const auto opens = [this](const ibFormAttributeValue* attribute) {
+		const FieldUnderTest label = Field(ibFieldView_Label, attribute);
+		return StateOf(label).GetValue<bool>(ibProtocol::ibForm::ibState::Link);
+	};
+	sum->SetValueByPath({}, ibValue(ibNumber(840)));
+	EXPECT_FALSE(opens(sum));
+	const ibValuePtr<ibValue> held(new ibValue(ibNumber(840)));
+	sum->SetValueByPath({}, ibValue(held));
+	EXPECT_FALSE(opens(sum));
+}
+
 TEST_F(FieldOnAForm, AFlagToggleWritesABoolean)
 {
 	FieldUnderTest flag = Field(ibFieldView_Flag, agreed);

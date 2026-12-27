@@ -719,7 +719,7 @@ bool ibValueModel::GetCompositionAttrByRow(const ibDataViewItem& row, ibModelId 
 	};
 	attr = ibCompositionAttr();
 	ibCompositionAttr own;
-	const bool held = ibCompositionSayRules(rules, composer.GetMetaData(), valueOf, composer.SubtreeOf(), attr,
+	const bool held = ibCompositionSayRules(rules, valueOf, composer.SubtreeOf(), attr,
 		[this, col, &own](const ibString& field, const ibCompositionAttr& said) {
 			if (GetColumnIdByName(field) == col)
 				own.Say(said);

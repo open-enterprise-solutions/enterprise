@@ -608,9 +608,11 @@ public:
 		}
 
 		// ⭐ THE DOOR, NAMED (#646). An apply that never reached its decision most often found the base held, and the
-		// holder is usually the application started from here, standing at a breakpoint.
+		// holder is usually the application started from here, standing at a breakpoint - or a window of the assistant's
+		// own, opened by client_call and left open: five of them held the base and nothing said so (2026-12-26).
 		if (!decisionReached)
-			refusal += ibMcpText(" If an application started from here holds the base, app_stop ends it.");
+			refusal += ibMcpText(" If an application started from here holds the base, app_stop ends it. A window you opened with "
+				"client_call holds it too: its logout {Client} closes one, session_list shows who is left.");
 
 		return false;   // a real failure — `refusal` already carries the engine's words
 	}

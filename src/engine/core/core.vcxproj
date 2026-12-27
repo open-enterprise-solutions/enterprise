@@ -103,7 +103,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>$(oesLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <!-- icu.lib and its data, the object that defines the entry point ICU's code names (localization\icu\icudt.vcxproj). -->
-      <AdditionalDependencies>ws2_32.lib;crypt32.lib;bcrypt.lib;mbedtls.lib;llhttp.lib;lodepng.lib;lunasvg.lib;libharu.lib;expat.lib;icu.lib;$(oesIntDir)icudt\icudata.obj;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ws2_32.lib;crypt32.lib;bcrypt.lib;mbedtls.lib;llhttp.lib;lodepng.lib;lunasvg.lib;zint.lib;libharu.lib;expat.lib;icu.lib;$(oesIntDir)icudt\icudata.obj;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -200,15 +200,19 @@
     <ClCompile Include="formatString.cpp" />
     <ClCompile Include="inputMask.cpp" />
     <ClCompile Include="fstring.cpp" />
+    <!-- The one file that reads zint's header (graphics\zint\zint.vcxproj). -->
+    <ClCompile Include="graphics\barcode.cpp">
+      <AdditionalIncludeDirectories>$(oes3rdParty)zint\backend;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="graphics\border.cpp" />
     <ClCompile Include="graphics\colour.cpp" />
     <ClCompile Include="graphics\font.cpp" />
     <ClCompile Include="graphics\fontFace.cpp" />
     <ClCompile Include="graphics\geometry.cpp" />
-    <!-- The one file that reads SVG: lunasvg's header, and its static build's (graphics\lunasvg\lunasvg.vcxproj). -->
+    <!-- The one file that reads SVG and photos: lunasvg's header and plutovg's, and their static build's (graphics\lunasvg\lunasvg.vcxproj). -->
     <ClCompile Include="graphics\picture.cpp">
-      <AdditionalIncludeDirectories>$(oes3rdParty)lunasvg\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>LUNASVG_BUILD_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(oes3rdParty)lunasvg\include;$(oes3rdParty)lunasvg\plutovg\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>LUNASVG_BUILD_STATIC;PLUTOVG_BUILD_STATIC;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="picturePredefined.cpp" />
     <ClCompile Include="guid.cpp" />
@@ -277,6 +281,9 @@
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="net\servedAddress.cpp">
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="net\byteConnection.cpp">
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="net\smtpClient.cpp">
@@ -384,6 +391,7 @@
     <ClInclude Include="formId.h" />
     <ClInclude Include="inputMask.h" />
     <ClInclude Include="fstring.h" />
+    <ClInclude Include="graphics\barcode.h" />
     <ClInclude Include="graphics\border.h" />
     <ClInclude Include="graphics\colour.h" />
     <ClInclude Include="graphics\font.h" />
@@ -415,6 +423,7 @@
     <ClInclude Include="net\ioThreads.h" />
     <ClInclude Include="net\ports.h" />
     <ClInclude Include="net\servedAddress.h" />
+    <ClInclude Include="net\byteConnection.h" />
     <ClInclude Include="net\smtpClient.h" />
     <ClInclude Include="net\tlsStream.h" />
     <ClInclude Include="net\webSocketFrame.h" />

@@ -211,13 +211,29 @@ std::uint32_t ibDataValue::ValueAt() const
 	return ValueOf(Base(), m_at);
 }
 
+// A KIND IN A WORD, for the refusal below: its number is the store's and says nothing to who reads it.
+static ibString GetKindName(ibDataKind kind)
+{
+	switch (kind) {
+	case ibDataKind::Bool:   return _("Boolean");
+	case ibDataKind::Number: return _("Number");
+	case ibDataKind::Date:   return _("Date");
+	case ibDataKind::String: return _("String");
+	case ibDataKind::Binary: return _("Binary data");
+	case ibDataKind::Child:  return _("Structure");
+	case ibDataKind::Array:  return _("List");
+	case ibDataKind::Guid:   return ibT("GUID");
+	default:                 return _("Empty");
+	}
+}
+
 void ibDataValue::Expect(ibDataKind expected) const
 {
 	// Empty (an absent field) is allowed — As* yields the default, so a missing tag
 	// loads as a default, never an error. Only a present, WRONG kind throws.
 	if (Kind() != ibDataKind::Empty && Kind() != expected)
-		ibCoreException::Error(_("ibDataValue: wrong value kind (expected %d, got %d)"),
-			(int)expected, (int)Kind());
+		ibCoreException::Error(_("ibDataValue: wrong value kind (expected %s, got %s)"),
+			GetKindName(expected), GetKindName(Kind()));
 }
 
 ibString ibDataValue::AsString() const

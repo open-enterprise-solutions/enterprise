@@ -294,6 +294,12 @@ top from it, not from how many rows came.
 its `Parent` below the top. Nothing is read and nothing moves: neither the cursor, nor the folder the client stands in,
 nor the rows it holds. It is how a window is looked at from beside, not how one is drawn.
 
+A table's node says how many rows are picked out at a time: `SelectionMode` 1 is several, absent or 0 one. In a table of
+several the client's `Row` carries `Rows` too: the handles of the rows picked out, in the order they stand, sent again
+whenever they change, the cursor's own row not moving included. Without `Rows` the row of the cursor is the only one.
+They hold while the rows are those of the `Version` they were said in: a client that reads the rows anew keeps none but
+the current row, and so does the server.
+
 From protocol 5 a table's `State` may carry `Rows` with a new `Version` — the first page, the same shape as `fetch`
 (rows as children, `Begin`, `End`, `Before`, `Pictures`) — so the client need not fetch to draw the tab; a server that
 does not put `Rows` in the state is answered with `fetch`, as before. The first page is read as a fetch from the start
@@ -332,7 +338,9 @@ table. The client moves the column in its own copy of the form at once; the serv
 
 A notebook's tabs stand where `OrientPage` says; its `State` names the page selected, `ActivePage` (a page's control
 id). A page picked is event `Page {Page}`, a page's tab dragged `Move {Position}`. A page shown in the notebook carries
-its `Title` and `Picture`; a hidden one is out of it. A static text's `State` has its `Caption` alone; an HTML box's
+its `Title` and `Picture`; a hidden one is out of it. A form's `State` may name a control its code took the person into:
+`ActiveControl` (a control's id) with `ActiveVersion`, another number each time - the client puts the focus there when the
+number is not the one it saw last. A static text's `State` has its `Caption` alone; an HTML box's
 the `Page` it shows. A chart box is
 drawn empty.
 
@@ -353,6 +361,7 @@ A field (`Field`) is one control; its `View` says what it is for, and the client
 | 3 Switch | `Choices` — an item each: `Caption`, `Selected` on the one the value stands on; `ReadOnly` | `Change {Member}` (the item's place, from 0) |
 | 4 Gauge | `Position` — the value, from 0 to the node's `Range` | — |
 | 5 Slider | `Position` — the value, between the node's `MinValue` and `MaxValue`; `ReadOnly` | `Change {Position}` (where it was let go) |
+| 6 Picture | `Text` — the file's name, none: it holds no file; `Picture` — the file's own bytes when they are a picture's (PNG, JPEG, GIF, BMP, SVG); `ReadOnly` | `Select` (another chosen — the server asks for it with a `File` request), `Clear`, `Open` (saved by the person) |
 
 `Caption` and `TitleLocation` (1 Left, 2 Right, 3 None — no caption: `Caption` empty, no label column) are the
 field's in every view; a view's own properties (`PasswordMode`, the buttons,

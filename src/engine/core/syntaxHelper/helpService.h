@@ -7,8 +7,13 @@
 // service is just the encapsulating object — appData holds a
 // unique_ptr<ibHelpService> like it holds the logger / pluginManager).
 //
+// ⭐ READ WHEN IT IS FIRST ASKED FOR. Every program has the service, and only the studio
+// and the assistant read the help: made with the service, a megabyte of it was
+// parsed and indexed at each start of an application, a server and a test
+// (2026-12-27, the start's sampler: 98 % of it).
+//
 // Hot path: GetCorpus() — atomic_load of an immutable shared_ptr. No
-// lock taken. Snapshot pointer stays valid for as long as the caller
+// lock taken once it is there. Snapshot pointer stays valid for as long as the caller
 // keeps it (§3.4 lifetime contract).
 //
 // Reload: Reload() — serialised by an internal mutex (latest waiter
@@ -43,17 +48,16 @@ public:
 	// `locale` is the canonical OES locale code ("ru-RU" / "uk-UA" /
 	// "en-US"); `className` — the side's registry of classes, an article's
 	// class_id checked by it (ibHelpClassName). The backend's appData owns
-	// one; a thin client owns its own. Ctor publishes an initial corpus
-	// snapshot synchronously.
+	// one; a thin client owns its own.
 	ibHelpService(const ibString& locale, const ibHelpClassName& className = ibHelpClassName());
 	~ibHelpService();
 
 	ibHelpService(const ibHelpService&)            = delete;
 	ibHelpService& operator=(const ibHelpService&) = delete;
 
-	// Hot path — atomic-load of the published snapshot. Never returns
-	// nullptr: on total load failure the snapshot is an empty corpus
-	// whose LoadErrors() carries the diagnostics.
+	// Hot path — atomic-load of the published snapshot, read by whoever asks
+	// first. Never returns nullptr: on total load failure the snapshot is an
+	// empty corpus whose LoadErrors() carries the diagnostics.
 	std::shared_ptr<const ibHelpCorpus> GetCorpus() const;
 
 	// Rebuild from disk; atomically swap on completion. Serialised by
@@ -66,7 +70,8 @@ public:
 	const ibString& GetLocale() const { return m_locale; }
 
 private:
-	void Rebuild();   // body of Reload() + ctor — assumes lock held.
+	// Reads the corpus and publishes it — the lock held.
+	std::shared_ptr<const ibHelpCorpus> LoadCorpus() const;
 
 	ibString m_locale;
 	ibHelpClassName m_className;

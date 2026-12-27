@@ -54,7 +54,7 @@ ibTypeDescription ibOpenBarriers(const ibTypeDescription& declared, const ibMeta
 	ibTypeDescription holds;
 	for (const ibClassId& clsid : declared.GetClsidList()) {
 		std::vector<ibClassId> members;
-		if (IsReference(clsid) && clsid_is_any(clsid))   // a family (`AnyRef`, `CatalogRef`) — read off the kind byte
+		if (clsid_is_any(clsid))   // a family (`AnyRef`, `CatalogRef`) — read off the id
 			for (const ibCtorMetaValueType* reference : metaData->GetListCtorsByType(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference))
 				if (clsid_admits(clsid, reference->GetClassType()))
 					members.push_back(reference->GetClassType());

@@ -44,6 +44,7 @@ These keep their own licenses. Nothing in LICENSE.md changes or overrides them.
 | lunasvg | `src/3rdparty/lunasvg` (submodule) | MIT |
 | plutovg | `src/3rdparty/lunasvg/plutovg` (inside lunasvg) | MIT; its rasterizer and stroker derive from FreeType (FreeType License, `plutovg/source/FTL.TXT` — credit below), its font and image readers are stb's (public domain / MIT) |
 | libharu 2.4.6 | `src/3rdparty/libharu` (submodule) | zlib/libpng (`src/3rdparty/libharu/LICENSE`) |
+| zint 2.16.0 | `src/3rdparty/zint` (submodule; its encoding library `backend/` alone is built) | BSD-3-Clause (`src/3rdparty/zint/LICENSE`) |
 | Expat | `src/3rdparty/expat` (submodule) | MIT |
 | Scintilla 5.6.9 | `src/3rdparty/scintilla` (a release copy) | Scintilla's (`src/3rdparty/scintilla/License.txt`) |
 | Lexilla 5.5.5 | `src/3rdparty/lexilla` (submodule) | Scintilla's (`src/3rdparty/lexilla/License.txt`) |

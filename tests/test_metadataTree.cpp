@@ -60,6 +60,29 @@ TEST(MetadataTree, SeveralTypesCoexist) {
     EXPECT_EQ(cfg.GetAnyArrayObject(g_metaDocumentCLSID).size(), 1u);
 }
 
+// A NAME IS UNIQUE WITHIN ITS KIND ONLY, so a search names the kind and passes over the namesakes of another. It passed over an
+// attribute called Accountant and then went INTO it, looking deeper - where the attribute, asked about itself, answered whatever
+// the kind: the rights of the role Accountant were granted to that attribute, and the role was left with everything (2026-12-27).
+TEST(MetadataTree, ANamesakeOfAnotherKindIsNotTakenForIt) {
+    ibMetaDataApplicationFile cfg;
+    ibValueMetaObject* const root = cfg.GetRootMetaObject();
+    ibValueMetaObject* const catalog = cfg.CreateMetaObject(g_metaCatalogCLSID, root, /*runObject*/ false);
+    ASSERT_NE(catalog, nullptr);
+    ibValueMetaObject* const attribute = cfg.CreateMetaObject(g_metaAttributeCLSID, catalog, /*runObject*/ false);
+    ASSERT_NE(attribute, nullptr);
+    ASSERT_TRUE(cfg.RenameMetaObject(attribute, wxT("Accountant")));
+
+    const ibString name = wxT("Accountant");
+    EXPECT_EQ(cfg.FindAnyObjectByFilter<ibValueMetaObject>(name, g_metaRoleCLSID, true), nullptr) << "there is no such role yet";
+    EXPECT_EQ(cfg.FindAnyObjectByFilter<ibValueMetaObject>(name, g_metaAttributeCLSID, true), attribute);
+
+    ibValueMetaObject* const role = cfg.CreateMetaObject(g_metaRoleCLSID, root, /*runObject*/ false);
+    ASSERT_NE(role, nullptr);
+    ASSERT_TRUE(cfg.RenameMetaObject(role, wxT("Accountant")));
+    EXPECT_EQ(cfg.FindAnyObjectByFilter<ibValueMetaObject>(name, g_metaRoleCLSID, true), role);
+    EXPECT_EQ(cfg.FindAnyObjectByFilter<ibValueMetaObject>(name, g_metaAttributeCLSID, true), attribute);
+}
+
 // =============================================================================
 // EVERY KIND THE ROOT HOSTS, CREATED — the door the Studio's "add" button goes
 // through, walked across the whole taxonomy instead of the two types that

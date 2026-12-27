@@ -95,13 +95,28 @@ bool ibCompositionCompare(const ibValue& cell, ibComparisonKind kind, const ibVa
 namespace {
 enum class ibConditionReading { False, True, Unknown };
 
-// WHAT THE CALLER KNOWS, carried down the tree as one: the row's values, the subtrees «in hierarchy» names, and the
-// application a literal is restored against.
+using ibConditionLiterals = std::unordered_map<const ibFilterNodeDescription*, ibValue>;
+
+// WHAT IS KNOWN, carried down the tree as one: the row's values, the subtrees «in hierarchy» names, and what each
+// comparison compares with, made ready.
 struct ibConditionRow {
 	const ibCompositionValueOf&   m_valueOf;
 	const ibCompositionSubtreeOf& m_subtreeOf;
-	const ibMetaData*             m_metaData;
+	const ibConditionLiterals&    m_literals;
 };
+
+// What the comparisons of the tree compare with, restored: of those that are asked, and of those a value is asked of.
+void ReadLiterals(const std::vector<ibFilterNodeDescription>& nodes, const ibMetaData* metaData, ibConditionLiterals& literals)
+{
+	for (const ibFilterNodeDescription& node : nodes) {
+		if (!node.m_use)
+			continue;
+		if (node.m_kind == ibFilterNodeKind_Group)
+			ReadLiterals(node.m_children, metaData, literals);
+		else if (ibComparisonTakesValue(node.m_comparison) && !node.m_right.IsField())
+			literals.emplace(&node, ibStoredValue(node.m_right.m_value, metaData));
+	}
+}
 
 ibConditionReading ReadCondition(const ibFilterNodeDescription& node, const ibConditionRow& row);
 
@@ -149,8 +164,7 @@ ibConditionReading ReadCondition(const ibFilterNodeDescription& node, const ibCo
 		return ibCompositionCompare(*cell, node.m_comparison, ibValue())
 			? ibConditionReading::True : ibConditionReading::False;
 	}
-	const ibValue  literal = node.m_right.IsField() ? ibValue() : ibStoredValue(node.m_right.m_value, row.m_metaData);
-	const ibValue* value   = node.m_right.IsField() ? valueOf(node.m_right.m_path) : &literal;
+	const ibValue* value = node.m_right.IsField() ? valueOf(node.m_right.m_path) : &row.m_literals.at(&node);
 	if (cell == nullptr || value == nullptr)
 		return ibConditionReading::Unknown;
 	// ⭐ …AND A NULL IS A VALUE THE ROW DOES NOT CARRY — a record's field on a heading (the fold hands a column its
@@ -171,22 +185,27 @@ ibConditionReading ReadCondition(const ibFilterNodeDescription& node, const ibCo
 }
 }   // namespace
 
-bool ibCompositionFilterHolds(const ibFilterDescription& filter, const ibMetaData* metaData,
-	const ibCompositionValueOf& valueOf, const ibCompositionSubtreeOf& subtreeOf, bool whenUnknown)
+ibCompositionCondition::ibCompositionCondition(const ibFilterDescription& filter, const ibMetaData* metaData) : m_filter(&filter)
 {
-	const ibConditionReading reading = ReadGroup(filter.m_rootKind, filter.m_nodes,
-		ibConditionRow{ valueOf, subtreeOf, metaData });
+	ReadLiterals(filter.m_nodes, metaData, m_literals);
+}
+
+bool ibCompositionCondition::Holds(const ibCompositionValueOf& valueOf, const ibCompositionSubtreeOf& subtreeOf, bool whenUnknown) const
+{
+	if (m_filter == nullptr)
+		return true;
+	const ibConditionReading reading = ReadGroup(m_filter->m_rootKind, m_filter->m_nodes,
+		ibConditionRow{ valueOf, subtreeOf, m_literals });
 	return reading == ibConditionReading::Unknown ? whenUnknown : reading == ibConditionReading::True;
 }
 
-bool ibCompositionSayRules(const std::vector<ibCompositionRule>& rules, const ibMetaData* metaData,
-	const ibCompositionValueOf& valueOf, const ibCompositionSubtreeOf& subtreeOf, ibCompositionAttr& line,
-	const ibCompositionSayField& sayField)
+bool ibCompositionSayRules(const std::vector<ibCompositionRule>& rules, const ibCompositionValueOf& valueOf,
+	const ibCompositionSubtreeOf& subtreeOf, ibCompositionAttr& line, const ibCompositionSayField& sayField)
 {
 	bool any = false;
 	for (const ibCompositionRule& rule : rules) {
 		// A condition this row cannot answer does not mark it: a highlight nobody can explain is noise.
-		if (!ibCompositionFilterHolds(rule.m_rule->m_condition, metaData, valueOf, subtreeOf, /*whenUnknown*/ false))
+		if (!rule.m_condition.Holds(valueOf, subtreeOf, /*whenUnknown*/ false))
 			continue;
 		any = true;
 		if (rule.m_rule->m_fields.empty())
@@ -324,6 +343,7 @@ std::vector<ibCompositionRule> ibCompositionRulesOf(const ibConditionalAppearanc
 			continue;
 		ibCompositionRule made;
 		made.m_rule = &rule;
+		made.m_condition = ibCompositionCondition(rule.m_condition, metaData);
 		made.m_attr = AttrOfAppearance(rule.m_appearance, metaData);
 		if (!made.m_attr.IsDefault())   // a rule that says nothing a cell shows is not read on any line
 			ready.push_back(std::move(made));
@@ -419,10 +439,10 @@ bool ibDataComposer::ConditionalAppearance::AttrFor(const GroupNode* node,
 			own->second.Say(said);
 		}
 	};
-	bool any = ibCompositionSayRules(m_rules, m_metaData, valueOf, m_subtreeOf, attr.m_line, sayField);
+	bool any = ibCompositionSayRules(m_rules, valueOf, m_subtreeOf, attr.m_line, sayField);
 	const auto nodeRules = node != nullptr ? m_nodes.find(node) : m_nodes.end();
 	if (nodeRules != m_nodes.end())
-		any = ibCompositionSayRules(nodeRules->second, m_metaData, valueOf, m_subtreeOf, attr.m_line, sayField) || any;
+		any = ibCompositionSayRules(nodeRules->second, valueOf, m_subtreeOf, attr.m_line, sayField) || any;
 	if (!any)
 		return false;
 

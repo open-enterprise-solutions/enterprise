@@ -102,6 +102,7 @@ add_executable(oes_tests
     test_pictureVersion.cpp
     test_pictureRegistry.cpp
     test_picture.cpp
+    test_barcode.cpp
     test_sharedAttribute.cpp
     test_documentJournal.cpp
     test_createWithGivenId.cpp
@@ -219,6 +220,7 @@ add_executable(oes_tests
     test_valueGeometry.cpp
     test_valueTextFile.cpp
     test_valueZip.cpp
+    test_deviceConnection.cpp
     test_mail.cpp
     test_pdf.cpp
     test_valueHttp.cpp

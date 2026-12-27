@@ -31,7 +31,7 @@
 // references per row (ibRamValueStorage::ResolveField). A path whose head is not a storage column is skipped: an
 // unevaluable filter passes (never hides a row), an unevaluable sort drops out.
 //
-// ⭐ THE FILTER TREE IS READ BY THE ONE ENGINE (ibCompositionFilterHolds) — the one a DB list's walk hides its
+// ⭐ THE FILTER TREE IS READ BY THE ONE ENGINE (ibCompositionCondition) — the one a DB list's walk hides its
 // headings by and a conditional appearance marks cells by. A DB source hands the condition to the server; RAM
 // has the rows right here, so the same description is read against them. Same tree, same meaning, same reader.
 //
@@ -108,6 +108,7 @@ std::vector<long> ibDataRamComposer::ComputeOrder(const std::vector<ibString>& h
 		return nullptr;   // no column of this storage — unknown, and the row is kept
 	};
 	const ibCompositionSubtreeOf subtreeOf = SubtreeOf();
+	const ibCompositionCondition condition(filter, m_metaData);
 
 	// One pass over the rows: evaluate the filters, and stash the sort keys (so the sort reads each row's key
 	// ONCE up front, not per comparison). Reads cells straight off the storage's nodes (dot-tail hops references).
@@ -125,7 +126,7 @@ std::vector<long> ibDataRamComposer::ComputeOrder(const std::vector<ibString>& h
 			for (size_t i = 0; i < filterFields.size(); ++i)
 				if (filterFields[i].m_resolved)
 					filterCells[i] = m_storage->ResolveField(r, filterFields[i].m_col, filterFields[i].m_tail);
-			if (!ibCompositionFilterHolds(filter, m_metaData, valueOf, subtreeOf, /*whenUnknown*/ true))
+			if (!condition.Holds(valueOf, subtreeOf, /*whenUnknown*/ true))
 				continue;
 		}
 
@@ -417,7 +418,7 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 	// resources, and its detail columns are empty — so blanking them here is not a special case for RAM,
 	// it is the same line the DB road already draws.
 	// ⚠ …WITH THE SAME WORD: NULL, a column the heading does not hold (ibSelector::GetValue). An empty value
-	// is a value the heading would HAVE, and a condition read on the heading compared it (ibCompositionFilterHolds).
+	// is a value the heading would HAVE, and a condition read on the heading compared it (ibCompositionCondition).
 	std::vector<bool> isGroupField(resolved.size(), false);
 	for (size_t i = 0; i < fields.size() && i < isGroupField.size(); ++i)
 		isGroupField[i] = std::find(groupPaths.begin(), groupPaths.end(), fields[i]) != groupPaths.end();

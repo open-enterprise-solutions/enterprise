@@ -46,14 +46,21 @@ bool ibPropertyCommandSource::IsEmptyProperty() const
 	return get_cell_variant<ibVariantCommandSource>()->IsEmptyCommand();
 }
 
-bool ibPropertyCommandSource::SetDataValue(const ibValue& /*varPropVal*/)
+// ⭐ A SCRIPT BINDS BY THE PATH IT READS, as it binds a field (ibPropertySource::SetDataValue): `Button.Command = "Form.Close"`,
+// walked by the part that runs it, the walk MCP form_bind takes too (it writes through this door). An empty text unbinds. A
+// path that names no command RAISES. (It did nothing until 2026-12-27, and form_bind looked the command up beside it.)
+bool ibPropertyCommandSource::SetDataValue(const ibValue& varPropVal)
 {
-	return false;   // a command source is bound + run by the button, never assigned as a script value
+	const ibString path = varPropVal.GetString();
+	SetValue(path.IsEmpty() ? ibCommandDescription() : GetReceiver()->WalkCommand(path));
+	return true;
 }
 
-bool ibPropertyCommandSource::GetDataValue(ibValue& /*pvarPropVal*/) const
+// …and an UNBOUND one reads as no path at all, the text that unbinds.
+bool ibPropertyCommandSource::GetDataValue(ibValue& pvarPropVal) const
 {
-	return false;
+	pvarPropVal = IsEmptyProperty() ? ibString() : GetValueAsString();
+	return true;
 }
 
 ////////////////////////////////////////////////////////////////////////

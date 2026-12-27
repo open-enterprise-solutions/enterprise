@@ -761,8 +761,8 @@ ibValue ibValueSystemFunction::Question(const ibString& strMessage, ibQuestionMo
 	return ibValue::CreateEnumObject<ibValueEnumQuestionReturnCode>(code);
 }
 
-#include "backend/fileRequest.h"                     // ibRequestSaveFile — the file put where the person keeps it
-#include "backend/system/value/valueBinaryData.h"     // SaveFile's source: bytes, or a file read whole
+#include "backend/fileRequest.h"                     // ibRequestSaveFile, ibRequestLoadFile — a file put where the person keeps it, and one of theirs
+#include "backend/system/value/valueBinaryData.h"     // SaveFile's source: bytes, or a file read whole; LoadFile's answer
 
 bool ibValueSystemFunction::SaveFile(const ibValue& source, const ibString& name)
 {
@@ -773,7 +773,7 @@ bool ibValueSystemFunction::SaveFile(const ibValue& source, const ibString& name
 	if (const ibValueBinaryData* const data = dynamic_cast<ibValueBinaryData*>(source.GetRef())) {
 		bytes = data->GetBuffer();
 		if (offered.IsEmpty())
-			offered = ibT("file");
+			offered = !data->GetName().IsEmpty() ? data->GetName() : ibString(ibT("file"));
 	}
 	else if (source.GetType() == ibValueTypes::TYPE_STRING) {
 		const ibString path = source.GetString();
@@ -794,6 +794,26 @@ bool ibValueSystemFunction::SaveFile(const ibValue& source, const ibString& name
 	}
 
 	return ibRequestSaveFile(bytes, offered);
+}
+
+ibValue ibValueSystemFunction::LoadFile(const ibString& filter)
+{
+	// Not asked where nobody can answer, as SaveFile is not offered: evaluated code gets what a cancel gives.
+	if (ibBackendException::IsEvalMode()) {
+
+		if (debugServer != nullptr && debugServer->IsDebugging())
+			debugServer->SendEvalMessage(ibT("(file, not asked for) ") + filter);
+
+		return ibValue();
+	}
+
+	ibMemoryBuffer bytes;
+	ibString name;
+	if (!ibRequestLoadFile(filter, bytes, name))
+		return ibValue();   // cancelled — Undefined: a file of no bytes is a file
+	const ibValuePtr<ibValueBinaryData> loaded(new ibValueBinaryData(bytes));
+	loaded->SetName(name);
+	return loaded;
 }
 
 void ibValueSystemFunction::SetStatus(const ibString& sStatus)
@@ -864,7 +884,10 @@ ibString ibValueSystemFunction::ErrorDescription()
 	if (ErrorsAreSilencedHere())
 		return ibEmptyString;
 
-	return ibBackendException::GetLastError();
+	// What the handler caught, not what the thread failed with last: undoing a transaction in a handler makes failures of its own
+	// and swallows them.
+	const ibProcUnitState* const state = ibSession::GetPUState();
+	return state != nullptr && !state->m_caughtError.IsEmpty() ? state->m_caughtError : ibBackendException::GetLastError();
 }
 
 bool ibValueSystemFunction::IsEmptyValue(const ibValue& cData)

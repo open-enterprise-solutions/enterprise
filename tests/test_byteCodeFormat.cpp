@@ -32,7 +32,8 @@ namespace {
 // by OpcodeFingerprint(), which reads codeDef.h: every OPER_ enumerator and
 // the TYPE_DELTA macros, comments stripped. 37: OPER_CALL_CLOSURE is gone. 38: the operands and the sources moved,
 // the opcode list did not. 39: OPER_LINQ_WINDOW. 40: OPER_LINQ_LOCK. 41: a class id's layout, the opcode list did not.
-constexpr std::uint16_t kVersionOfThisFingerprint = 41;
+// 42: a value is checked before it is assigned, and `in` is OPER_IN - in the list since the first; the list did not move.
+constexpr std::uint16_t kVersionOfThisFingerprint = 42;
 constexpr std::uint64_t kOpcodeFingerprintAtThatVersion = 429292683041193099ULL;
 
 ibString CodeDefPath()

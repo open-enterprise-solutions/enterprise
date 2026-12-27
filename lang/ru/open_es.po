@@ -2515,6 +2515,11 @@ msgstr "Слишком много аргументов для значения-�
 msgid "Lambda call: malformed argument tape (expected OPER_SET/SETCONST at param %ld)"
 msgstr "Вызов лямбды: повреждённая лента аргументов (ожидался OPER_SET/SETCONST на параметре %ld)"
 
+#: src/engine/backend/compiler/procUnit.cpp
+#, c-format
+msgid "'%s' holds '%s', and a value of type '%s' does not fit it"
+msgstr "«%s» держит «%s», значение типа «%s» туда не подходит"
+
 #: src/engine/backend/compiler/procUnit.cpp:2355
 #, c-format
 msgid "Type mismatch: a value of type '%s' does not fit the declared type '%s'"
@@ -2613,8 +2618,9 @@ msgid "Cannot dispatch on null value"
 msgstr "Невозможно выполнить вызов для значения null"
 
 #: src/engine/backend/compiler/procUnitLINQ.cpp:1621
-msgid "Value is not iterable"
-msgstr "Значение не поддерживает перебор"
+#, c-format
+msgid "'%s' is asked of rows, and a value of type '%s' has none"
+msgstr "'%s' спрашивают у строк, а у значения типа '%s' их нет"
 
 #: src/engine/backend/compiler/procUnitLINQ.cpp:1634
 msgid "Method requires a function argument"
@@ -3665,6 +3671,11 @@ msgstr "Категория"
 #: src/engine/backend/metaCollection/metaCommandGroupObject.h:99
 msgid "Where the group is shown: the navigation panel of a section, beside Important and Normal; its actions panel, beside Create, Reports and Service; or the command bar of a form, as one button that opens a submenu of the group's commands - the object's own, and the shared commands typed for that object."
 msgstr "Где показывается группа: на панели навигации раздела, рядом с Важным и Обычным; на его панели действий, рядом с Создать, Отчётами и Сервисом; или на командной панели формы - одной кнопкой, которая открывает подменю команд группы: собственных команд объекта и общих команд, типизированных под этот объект."
+
+#: src/engine/frmserver/visualView/layers/commandReceiver.cpp:268
+#, c-format
+msgid "There is no command called '%s' here. It offers: %s"
+msgstr "Здесь нет команды «%s». Есть такие: %s"
 
 #: src/engine/backend/metaCollection/metaCommandGroupObject.h:101
 #: src/engine/backend/metaCollection/metaCommandObject.h:156
@@ -7340,6 +7351,11 @@ msgstr "переходу по ссылке нужны сама ссылка и �
 #, c-format
 msgid "'%s' cannot be walked to: no table '%s' refers to has that field"
 msgstr "к '%s' нельзя перейти: ни в одной таблице, на которую ссылается '%s', нет такого поля"
+
+#: src/engine/backend/query/provider/database/dbTableProvider.cpp:2566
+#, c-format
+msgid "the rows of '%s' cannot be chosen by another table: the field they are compared by is not known"
+msgstr "строки '%s' нельзя отобрать по другой таблице: неизвестно поле, по которому их сравнивают"
 
 #: src/engine/backend/query/dbTableProvider.cpp:3039
 #: src/engine/backend/query/dbTableProvider.cpp:3136
@@ -11219,8 +11235,8 @@ msgstr "(вложенная таблица)"
 
 #: src/engine/core/serialize/dataBuilder.cpp:208
 #, c-format
-msgid "ibDataValue: wrong value kind (expected %d, got %d)"
-msgstr "ibDataValue: неверный вид значения (ожидался %d, получен %d)"
+msgid "ibDataValue: wrong value kind (expected %s, got %s)"
+msgstr "ibDataValue: неверный вид значения (ожидался: %s, получен: %s)"
 
 #: src/engine/core/serialize/dataBuilder.cpp:271
 #, c-format
@@ -11494,8 +11510,8 @@ msgid "Attempt to assign a value to a write-denied variable"
 msgstr "Попытка присвоить значение переменной, запись которой запрещена"
 
 #: src/engine/core/variant.cpp:509
-msgid "Cannot convert string to number!"
-msgstr "Невозможно преобразовать строку в число!"
+msgid "'%s' is not a number"
+msgstr "«%s» — не число"
 
 #: src/engine/core/variant.cpp:614
 msgid "Attempt to change the type of a read-only (const) object"
@@ -17248,6 +17264,22 @@ msgstr "Сколько первых колонок остаются на мес�
 msgid "The form attribute the table shows: a dynamic list, a value table or tree, or a tabular section of the form's object. The table's columns are bound to its fields, and its command bar gets the source's commands."
 msgstr "Реквизит формы, который показывает таблица: динамический список, таблица или дерево значений либо табличная часть объекта формы. Колонки таблицы привязываются к его полям, а её командная панель получает команды источника."
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "Single row"
+msgstr "Одна строка"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "Several rows"
+msgstr "Несколько строк"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "Selection mode"
+msgstr "Режим выделения"
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "How many rows can be picked out at a time. Single row (the default): the current one. Several rows: Ctrl and a click add a row, Shift takes the rows between; the table's SelectedRows holds them, deleting, marking and posting are done to all of them, and Select of a choice form answers with an array of them."
+msgstr "Сколько строк можно выделить сразу. Одна строка (по умолчанию): текущая. Несколько строк: Ctrl и щелчок добавляют строку, Shift берёт строки между двумя; они лежат в SelectedRows таблицы; удаление, пометка и проведение делаются со всеми, а «Выбрать» в форме выбора возвращает их массивом."
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:435
 msgid "Row selection mode"
 msgstr "Режим выбора строки"
@@ -19092,8 +19124,8 @@ msgid "View"
 msgstr "Вид"
 
 #: src/engine/frmserver/visualView/ctrl/static.h
-msgid "What the static shows: Text - its title, a heading or a note; Line - a line across or down, separating parts of the form. Each view has its own properties."
-msgstr "Что показывает оформление: Текст - свой заголовок, подпись или примечание; Разделитель - линию поперёк или вдоль, отделяющую части формы. У каждого вида свои свойства."
+msgid "What the static shows: Text - its title, a heading or a note; Line - a line across or down, separating parts of the form; Picture - a picture, a logo or a sign. Each view has its own properties."
+msgstr "Что показывает оформление: Текст - свой заголовок, подпись или примечание; Разделитель - линию поперёк или вдоль, отделяющую части формы; Картинка - картинку, логотип или знак. У каждого вида свои свойства."
 
 #: src/engine/frmserver/visualView/controlEnum.h
 #: src/engine/frmserver/visualView/ctrl/static.h
@@ -19106,6 +19138,15 @@ msgstr "Текст"
 msgctxt "static view"
 msgid "Line"
 msgstr "Разделитель"
+
+#: src/engine/frmserver/visualView/controlEnum.h
+msgctxt "static view"
+msgid "Picture"
+msgstr "Картинка"
+
+#: src/engine/frmserver/visualView/ctrl/static.h
+msgid "The picture shown: one of the engine's, one the application declares, or an image of its own. It keeps its proportions and is as large as it is, or as the minimum size set for the static."
+msgstr "Показываемая картинка: одна из картинок платформы, объявленная приложением или своя. Сохраняет пропорции; по размеру - какая есть или как минимальный размер, заданный оформлению."
 
 #: src/engine/frmserver/visualView/ctrl/static.cpp
 #, c-format
@@ -19790,8 +19831,8 @@ msgid "While a text is typed, after a pause: what to offer under it. A value lis
 msgstr "Во время набора текста, после паузы: что предложить под ним. Предлагается список значений, помещённый в ChoiceData; если его нет — значения ссылочного типа поля, найденные по тексту. При отказе от стандартной обработки ничего не предлагается; Wait — пауза перед следующим текстом, в секундах."
 
 #: src/engine/frmserver/visualView/ctrl/typeControl.cpp
-msgid "ChoiceData takes a value list: the values to pick from"
-msgstr "ChoiceData принимает список значений: из них делается выбор"
+msgid "ChoiceData takes a value list or an array: the values to pick from"
+msgstr "ChoiceData принимает список значений или массив: из них делается выбор"
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h
 msgid "Whether the button is the form's main one: drawn standing out, in the accent's colours, and pressed by Enter in a one-line field of the form. Of several, Enter presses the first."
@@ -19800,3 +19841,241 @@ msgstr "Является ли кнопка основной в форме: вы�
 #: src/engine/frmserver/visualView/ctrl/widgets.h
 msgid "Whether the button is drawn pressed: a command that turns a mode on and off shows that the mode is on. Pressing the button runs its command and does not change this; the form's code sets it when the mode changes. What is set here is how the form opens."
 msgstr "Рисуется ли кнопка нажатой: команда, которая включает и выключает режим, показывает, что режим включён. Нажатие кнопки выполняет её команду и не меняет этот признак; его устанавливает код формы при смене режима. Заданное здесь значение действует при открытии формы."
+
+#, c-format
+msgid "Unknown barcode type: %d"
+msgstr "Неизвестный вид штрих-кода: %d"
+
+msgid "A barcode carries a text, and none was given"
+msgstr "Штрих-код несёт текст, а его не дали"
+
+#, c-format
+msgid "%s does not carry '%s': %s"
+msgstr "%s не несёт «%s»: %s"
+
+#, c-format
+msgid "A barcode is turned by 0, 90, 180 or 270 degrees, not by %d"
+msgstr "Штрих-код поворачивают на 0, 90, 180 или 270 градусов, а не на %d"
+
+#, c-format
+msgid "The barcode '%s' could not be drawn: %s"
+msgstr "Штрих-код «%s» не удалось нарисовать: %s"
+
+msgid "Barcode: the type and the text are said when the object is built - New Barcode(BarcodeType.EAN13, \"4820000000017\")"
+msgstr "Barcode: вид и текст задают при создании — New Barcode(BarcodeType.EAN13, \"4820000000017\")"
+
+msgid "Low (7 %)"
+msgstr "Низкий (7 %)"
+
+msgid "Medium (15 %)"
+msgstr "Средний (15 %)"
+
+msgid "Quartile (25 %)"
+msgstr "Повышенный (25 %)"
+
+msgid "High (30 %)"
+msgstr "Высокий (30 %)"
+
+#, c-format
+msgid "'%s' is not an element of the form"
+msgstr "«%s» — не элемент этой формы"
+
+#, c-format
+msgid "'%s' cannot be made current: it, or what it stands in, is hidden or disabled"
+msgstr "В «%s» нельзя перейти: он сам или то, в чём он стоит, скрыто или недоступно"
+
+#, c-format
+msgid "Array: New Array(3) makes one of three elements, and '%s' is no number of them; the elements themselves are put in with Add"
+msgstr "Array: New Array(3) создаёт массив из трёх элементов, а «%s» — не их количество; сами элементы добавляют через Add"
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "creating a record of '%s'"
+msgstr "создание записи '%s'"
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "changing a record of '%s'"
+msgstr "изменение записи '%s'"
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "deleting a record of '%s'"
+msgstr "удаление записи '%s'"
+
+#: src/engine/backend/session/session.cpp
+#, c-format
+msgid "%s - the restriction of the roles keeps this record out"
+msgstr "%s - эту запись закрывает ограничение ролей"
+
+#: src/engine/core/serialize/dataBuilder.cpp
+msgid "Binary data"
+msgstr "Двоичные данные"
+
+#: src/engine/core/serialize/dataBuilder.cpp
+msgid "Empty"
+msgstr "Пусто"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "asking the person for a file"
+msgstr "запрос файла у пользователя"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Open file"
+msgstr "Открыть файл"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "Files"
+msgstr "Файлы"
+
+#: src/engine/backend/fileRequest.cpp
+msgid "LoadFile: the file chosen did not come into the session's temporary storage"
+msgstr "LoadFile: выбранный файл не попал во временное хранилище сеанса"
+
+#: src/engine/frmserver/visualView/ctrl/fieldViewPicture.cpp
+msgid "All files"
+msgstr "Все файлы"
+
+#: src/engine/frmserver/visualView/controlEnum.h
+msgctxt "field view"
+msgid "Picture"
+msgstr "Картинка"
+
+#: src/engine/backend/query/provider/queryComposer.cpp
+msgid "a condition over a nested query (IN, or a role's restriction) is asked of no one table the base itself reads"
+msgstr "условие с вложенным запросом (IN или ограничение роли) не относится ни к одной отдельной таблице, которую читает сама база"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: the time allowed is 1 to %d seconds, and %d was given"
+msgstr "%s: время ожидания должно быть от 1 до %d секунд, а передано %d"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s was not opened: %s"
+msgstr "%s: %s не открыто: %s"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s did not answer within the %d s allowed"
+msgstr "%s: %s не ответил за отведённые %d с"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s closed the connection"
+msgstr "%s: %s закрыл соединение"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: the connection with %s was lost: %s"
+msgstr "%s: связь с %s потеряна: %s"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: %s writes on and its answer does not end - is LineSeparator what it ends one with?"
+msgstr "%s: %s пишет дальше, а ответ не заканчивается. Этим ли LineSeparator он его заканчивает?"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: the connection with %s is closed"
+msgstr "%s: соединение с %s закрыто"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: a line ends with something - LineSeparator cannot be empty"
+msgstr "%s: строка чем-то заканчивается, LineSeparator не может быть пустым"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: WriteBinaryData takes a BinaryData - Write and WriteLine take a string"
+msgstr "%s: WriteBinaryData принимает BinaryData, а строку - Write и WriteLine"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: what %s answered is no text in the encoding given - ReadBinaryData takes it as it is"
+msgstr "%s: ответ %s не является текстом в заданной кодировке. ReadBinaryData прочитает его как есть"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "%s: a length is a number of bytes, and %s was given"
+msgstr "%s: длина - это количество байт, а передано %s"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+msgid "TCPConnection: a host is a name or an address - '192.168.0.50' - and none was given"
+msgstr "TCPConnection: хост - это имя или адрес, например '192.168.0.50', а он не указан"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "TCPConnection: the port is 1 to 65535, and %d was given"
+msgstr "TCPConnection: порт должен быть от 1 до 65535, а передано %d"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+msgid "SerialPort: a port has a name - 'COM3', '/dev/ttyUSB0' - and none was given"
+msgstr "SerialPort: у порта есть имя, например 'COM3' или '/dev/ttyUSB0', а оно не указано"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: the speed is a number of bits a second, and %d was given"
+msgstr "SerialPort: скорость - это количество бит в секунду, а передано %d"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: a byte is 5 to 8 bits, and %d was given"
+msgstr "SerialPort: в байте от 5 до 8 бит, а передано %d"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: there is one stop bit or two, and %d was given"
+msgstr "SerialPort: стоп-бит один или два, а передано %d"
+
+#: src/engine/backend/system/value/valueConnection.cpp
+#, c-format
+msgid "SerialPort: %s does not take it: %s"
+msgstr "SerialPort: %s этого не принимает: %s"
+
+#: src/engine/backend/system/value/valueConnection.h
+msgid "No parity"
+msgstr "Без контроля чётности"
+
+#: src/engine/backend/system/value/valueConnection.h
+msgid "Odd"
+msgstr "Нечётная"
+
+#: src/engine/backend/system/value/valueConnection.h
+msgid "Even"
+msgstr "Чётная"
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "Do you really want to delete %s? It cannot be brought back."
+msgstr "Вы действительно хотите удалить %s? Вернуть будет невозможно."
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "%s: do you really want to delete the rows picked out (%u)? They cannot be brought back."
+msgstr "%s: вы действительно хотите удалить выбранные строки (%u)? Вернуть их будет невозможно."
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+msgid "Do you really want to delete the record? It cannot be brought back."
+msgstr "Вы действительно хотите удалить запись? Вернуть будет невозможно."
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "Do you really want to mark %s for deletion?"
+msgstr "Вы действительно хотите пометить на удаление %s?"
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "%s: do you really want to mark the rows picked out for deletion (%u)?"
+msgstr "%s: вы действительно хотите пометить на удаление выбранные строки (%u)?"
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "Do you really want to take the deletion mark off %s?"
+msgstr "Вы действительно хотите снять пометку удаления: %s?"
+
+#: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
+#, c-format
+msgid "%s: do you really want to take the deletion mark off the rows picked out (%u)?"
+msgstr "%s: вы действительно хотите снять пометку удаления с выбранных строк (%u)?"
+

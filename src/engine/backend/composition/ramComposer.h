@@ -44,7 +44,7 @@ public:
 	// order (index i ↔ storage node i). The model (RunComposerPage) windows this by the browsed anchor and
 	// returns the LIVE nodes — the node IS the storage row. NO SQL on this road, so L5-2 stays
 	// self-contained; PRINTING the same composition goes through Run below. slice-1: filter + sort, flat.
-	// The filter in force is read by the one engine (ibCompositionFilterHolds), straight off the setting — nothing
+	// The filter in force is read by the one engine (ibCompositionCondition), straight off the setting — nothing
 	// is built and nothing registered, so it is const again (it built a query AST once, and that registered values).
 	// `headings` — the rungs the rows are shown under: they stand in their own order, each by its field, and the sort orders
 	// the rows inside them, as in a list read from a base (ibDataDBComposer::AppendSettingsClauses).

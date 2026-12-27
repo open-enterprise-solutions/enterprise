@@ -50,10 +50,12 @@ public:
 	static std::unique_ptr<ibTempTableManager> Materialise(ibDatabaseConnectionHolder* holder,
 	                                                       const ibQueryRamTable& rows,
 	                                                       const std::shared_ptr<const ibBackendQueryable>& source);
-	// …and a TABLE, under its own name and its own fields — the rows of `table` on `from` that `keys` name: a walk's target
-	// in a base in memory, joined by the walk exactly as on the base it was read from (query-one-road.md §7, decision 5).
+	// …and a TABLE, under its own name and its own fields — the rows of `table` on `from` that `keys` name, `columns` of
+	// them: a walk's target in a base in memory, joined by the walk exactly as on the base it was read from
+	// (query-one-road.md §7, decision 5).
 	static std::unique_ptr<ibTempTableManager> Materialise(ibDatabaseConnectionHolder* holder,
 	                                                       const std::shared_ptr<const ibBackendQueryable>& table,
+	                                                       const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns,
 	                                                       const std::vector<ibValue>& keys,
 	                                                       ibDatabaseConnectionHolder* from);
 

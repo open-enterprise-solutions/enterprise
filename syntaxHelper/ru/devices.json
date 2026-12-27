@@ -1,0 +1,714 @@
+{
+  "format": "OES-HELP-1.0",
+  "schema_version": 1,
+  "locale": "ru",
+  "entries": [
+    {
+      "id": "cls.TCPConnection",
+      "name_local": "TCPConnection",
+      "name_en": "TCPConnection",
+      "kind": "collection",
+      "class_id": 201558810180912204,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "New TCPConnection(host : string, port : number [, timeout : number = 30 [, encoding : TextEncoding | string = TextEncoding.UTF8]])",
+      "description": "Устройство в сети, открытое при создании: платёжный терминал, весы, кассовый регистратор - всё, что слушает порт и говорит байтами. Это не HTTP: написанное уходит как есть, а ответ читается до его отметки (ReadLine) или по длине (ReadBinaryData).\n\nУСТРОЙСТВО ЗАКАНЧИВАЕТ СООБЩЕНИЕ ЧЕМ-ТО СВОИМ - переводом строки, нулём, буквой своего протокола: чем, говорит LineSeparator. WriteLine ставит его после текста, ReadLine читает до него и не отдаёт.\n\nТИШИНА - ЭТО ОТКАЗ, А СОЕДИНЕНИЕ ОСТАЁТСЯ. Никто не ответил за отведённое время - исключение, которое перехватывает код, и устройство можно спросить ещё раз. Когда другая сторона закрылась, оставленное дочитывается, а дальше ReadLine и ReadBinaryData дают Undefined, как конец файла.",
+      "syntax_block": "Device = New TCPConnection(host : string, port : number [, timeout : number = 30 [, encoding : TextEncoding | string = TextEncoding.UTF8]]);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Terminal = New TCPConnection(\"192.168.0.50\", 2000, 120);\nTerminal.LineSeparator = Chr(0);\nTerminal.WriteLine(Request);        // its protocol's JSON\nAnswer = Terminal.ReadLine();\nTerminal.Close();",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort",
+        "cls.TCPConnection.LineSeparator",
+        "cls.TCPConnection.ReadLine",
+        "cls.TCPConnection.ReadBinaryData",
+        "cls.HTTPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.Host",
+      "name_local": "Host",
+      "name_en": "Host",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.Host : string",
+      "description": "Хост, с которым его создали.",
+      "syntax_block": "Terminal.Host",
+      "parameters": "",
+      "return_descr": "string.",
+      "example": "Message(Terminal.Host);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.Port",
+      "name_local": "Port",
+      "name_en": "Port",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.Port : number",
+      "description": "Порт, с которым его создали.",
+      "syntax_block": "Terminal.Port",
+      "parameters": "",
+      "return_descr": "number.",
+      "example": "Message(Terminal.Port);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.Timeout",
+      "name_local": "Timeout",
+      "name_en": "Timeout",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.Timeout : number",
+      "description": "Время на каждый шаг - открытие, запись, чтение - в секундах: 30, если не сказано, от 1 до 86400. Оплата на терминале ждёт карту и код, это минута-две; весы отвечают сразу.",
+      "syntax_block": "Terminal.Timeout",
+      "parameters": "",
+      "return_descr": "number.",
+      "example": "Terminal.Timeout = 120;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.LineSeparator",
+      "name_local": "LineSeparator",
+      "name_en": "LineSeparator",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.LineSeparator : string",
+      "description": "Чем заканчивается строка у этого устройства: перевод строки (CR LF), пока не задано другое. WriteLine его добавляет, ReadLine читает до него. Пустым быть не может.",
+      "syntax_block": "Terminal.LineSeparator",
+      "parameters": "",
+      "return_descr": "string.",
+      "example": "Terminal.LineSeparator = Chr(0);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.Write",
+      "name_local": "Write",
+      "name_en": "Write",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.Write(text : string)",
+      "description": "Отправляет текст в кодировке соединения как есть, ничего не добавляя.",
+      "syntax_block": "Terminal.Write(text);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Terminal.Write(\"W\");",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection",
+        "cls.TCPConnection.WriteLine"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.WriteLine",
+      "name_local": "WriteLine",
+      "name_en": "WriteLine",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.WriteLine(text : string)",
+      "description": "Отправляет текст и LineSeparator после него - одно сообщение устройству, которое читает строками.",
+      "syntax_block": "Terminal.WriteLine(text);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Terminal.WriteLine(Request);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection",
+        "cls.TCPConnection.LineSeparator"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.WriteBinaryData",
+      "name_local": "WriteBinaryData",
+      "name_en": "WriteBinaryData",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.WriteBinaryData(data : BinaryData)",
+      "description": "Отправляет байты как есть.",
+      "syntax_block": "Terminal.WriteBinaryData(data);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Terminal.WriteBinaryData(HexValue(\"05\"));",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection",
+        "cls.BinaryData"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.ReadLine",
+      "name_local": "ReadLine",
+      "name_en": "ReadLine",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.ReadLine() : string | Undefined",
+      "description": "То, что стоит до следующего LineSeparator, текстом. Undefined, когда другая сторона закрылась и ничего не осталось; незаконченное ею - последняя строка. Никто не ответил за Timeout - исключение.",
+      "syntax_block": "Terminal.ReadLine();",
+      "parameters": "",
+      "return_descr": "string | Undefined.",
+      "example": "Answer = Terminal.ReadLine();",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection",
+        "cls.TCPConnection.LineSeparator"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.ReadBinaryData",
+      "name_local": "ReadBinaryData",
+      "name_en": "ReadBinaryData",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.ReadBinaryData([length : number]) : BinaryData | Undefined",
+      "description": "Столько байт, а без длины - то, что пришло, не меньше одного. Undefined, когда другая сторона закрылась, а их меньше. Никто не ответил за Timeout - исключение, а то, что успело прийти, ждёт следующего чтения.",
+      "syntax_block": "Terminal.ReadBinaryData([length);",
+      "parameters": "",
+      "return_descr": "BinaryData | Undefined.",
+      "example": "Weight = Terminal.ReadBinaryData(8);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection",
+        "cls.BinaryData"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.IsOpen",
+      "name_local": "IsOpen",
+      "name_en": "IsOpen",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.IsOpen() : boolean",
+      "description": "Есть ли с кем говорить.",
+      "syntax_block": "Terminal.IsOpen();",
+      "parameters": "",
+      "return_descr": "boolean.",
+      "example": "if (Terminal.IsOpen()) { Terminal.Close(); }",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.TCPConnection.Close",
+      "name_local": "Close",
+      "name_en": "Close",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Terminal.Close()",
+      "description": "Закрывает его. Непрочитанное пропадает.",
+      "syntax_block": "Terminal.Close();",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Terminal.Close();",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort",
+      "name_local": "SerialPort",
+      "name_en": "SerialPort",
+      "kind": "collection",
+      "class_id": 183459713494654038,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "New SerialPort(name : string [, baudRate : number = 9600 [, timeout : number = 30 [, encoding : TextEncoding | string = TextEncoding.UTF8]]])",
+      "description": "Устройство на порту этого компьютера, открытое при создании: весы, чековый принтер, дисплей. Порт называется так, как его зовёт система - \"COM3\", \"/dev/ttyUSB0\". Методы те же, что у TCPConnection.\n\nСкорость - устройства, и DataBits, Parity, StopBits тоже: восемь, без контроля и один, пока не задано другое; менять можно и при открытом порте.\n\nПОРТ - ТОГО КОМПЬЮТЕРА, ГДЕ ВЫПОЛНЯЕТСЯ КОД: в клиент-серверном режиме это сервер.",
+      "syntax_block": "Device = New SerialPort(name : string [, baudRate : number = 9600 [, timeout : number = 30 [, encoding : TextEncoding | string = TextEncoding.UTF8]]]);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Scale = New SerialPort(\"COM3\", 9600, 3);\nScale.WriteBinaryData(HexValue(\"05\"));\nWeight = Scale.ReadBinaryData(8);\nScale.Close();",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TCPConnection",
+        "cls.SerialPort.Parity",
+        "enum.SerialParity"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.Name",
+      "name_local": "Name",
+      "name_en": "Name",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.Name : string",
+      "description": "Имя порта, с которым его создали.",
+      "syntax_block": "Scale.Name",
+      "parameters": "",
+      "return_descr": "string.",
+      "example": "Message(Scale.Name);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.BaudRate",
+      "name_local": "BaudRate",
+      "name_en": "BaudRate",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.BaudRate : number",
+      "description": "Скорость в битах в секунду.",
+      "syntax_block": "Scale.BaudRate",
+      "parameters": "",
+      "return_descr": "number.",
+      "example": "Message(Scale.BaudRate);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.DataBits",
+      "name_local": "DataBits",
+      "name_en": "DataBits",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.DataBits : number",
+      "description": "Сколько бит в байте: от 5 до 8, 8, пока не задано другое.",
+      "syntax_block": "Scale.DataBits",
+      "parameters": "",
+      "return_descr": "number.",
+      "example": "Scale.DataBits = 7;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.Parity",
+      "name_local": "Parity",
+      "name_en": "Parity",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.Parity : SerialParity",
+      "description": "Как проверяется байт - SerialParity; None, пока не задано другое.",
+      "syntax_block": "Scale.Parity",
+      "parameters": "",
+      "return_descr": "SerialParity.",
+      "example": "Scale.Parity = SerialParity.Even;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.StopBits",
+      "name_local": "StopBits",
+      "name_en": "StopBits",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.StopBits : number",
+      "description": "Один стоп-бит или два; один, пока не задано другое.",
+      "syntax_block": "Scale.StopBits",
+      "parameters": "",
+      "return_descr": "number.",
+      "example": "Scale.StopBits = 2;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.Timeout",
+      "name_local": "Timeout",
+      "name_en": "Timeout",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.Timeout : number",
+      "description": "Время на каждый шаг - открытие, запись, чтение - в секундах: 30, если не сказано, от 1 до 86400. Оплата на терминале ждёт карту и код, это минута-две; весы отвечают сразу.",
+      "syntax_block": "Scale.Timeout",
+      "parameters": "",
+      "return_descr": "number.",
+      "example": "Scale.Timeout = 3;",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.LineSeparator",
+      "name_local": "LineSeparator",
+      "name_en": "LineSeparator",
+      "kind": "property",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.LineSeparator : string",
+      "description": "Чем заканчивается строка у этого устройства: перевод строки (CR LF), пока не задано другое. WriteLine его добавляет, ReadLine читает до него. Пустым быть не может.",
+      "syntax_block": "Scale.LineSeparator",
+      "parameters": "",
+      "return_descr": "string.",
+      "example": "Scale.LineSeparator = Chr(0);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.Write",
+      "name_local": "Write",
+      "name_en": "Write",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.Write(text : string)",
+      "description": "Отправляет текст в кодировке соединения как есть, ничего не добавляя.",
+      "syntax_block": "Scale.Write(text);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Scale.Write(\"W\");",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort",
+        "cls.SerialPort.WriteLine"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.WriteLine",
+      "name_local": "WriteLine",
+      "name_en": "WriteLine",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.WriteLine(text : string)",
+      "description": "Отправляет текст и LineSeparator после него - одно сообщение устройству, которое читает строками.",
+      "syntax_block": "Scale.WriteLine(text);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Scale.WriteLine(Request);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort",
+        "cls.SerialPort.LineSeparator"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.WriteBinaryData",
+      "name_local": "WriteBinaryData",
+      "name_en": "WriteBinaryData",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.WriteBinaryData(data : BinaryData)",
+      "description": "Отправляет байты как есть.",
+      "syntax_block": "Scale.WriteBinaryData(data);",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Scale.WriteBinaryData(HexValue(\"05\"));",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort",
+        "cls.BinaryData"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.ReadLine",
+      "name_local": "ReadLine",
+      "name_en": "ReadLine",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.ReadLine() : string | Undefined",
+      "description": "То, что стоит до следующего LineSeparator, текстом. Undefined, когда другая сторона закрылась и ничего не осталось; незаконченное ею - последняя строка. Никто не ответил за Timeout - исключение.",
+      "syntax_block": "Scale.ReadLine();",
+      "parameters": "",
+      "return_descr": "string | Undefined.",
+      "example": "Answer = Scale.ReadLine();",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort",
+        "cls.SerialPort.LineSeparator"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.ReadBinaryData",
+      "name_local": "ReadBinaryData",
+      "name_en": "ReadBinaryData",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.ReadBinaryData([length : number]) : BinaryData | Undefined",
+      "description": "Столько байт, а без длины - то, что пришло, не меньше одного. Undefined, когда другая сторона закрылась, а их меньше. Никто не ответил за Timeout - исключение, а то, что успело прийти, ждёт следующего чтения.",
+      "syntax_block": "Scale.ReadBinaryData([length);",
+      "parameters": "",
+      "return_descr": "BinaryData | Undefined.",
+      "example": "Weight = Scale.ReadBinaryData(8);",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort",
+        "cls.BinaryData"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.IsOpen",
+      "name_local": "IsOpen",
+      "name_en": "IsOpen",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.IsOpen() : boolean",
+      "description": "Есть ли с кем говорить.",
+      "syntax_block": "Scale.IsOpen();",
+      "parameters": "",
+      "return_descr": "boolean.",
+      "example": "if (Scale.IsOpen()) { Scale.Close(); }",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "cls.SerialPort.Close",
+      "name_local": "Close",
+      "name_en": "Close",
+      "kind": "method",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "Scale.Close()",
+      "description": "Закрывает его. Непрочитанное пропадает.",
+      "syntax_block": "Scale.Close();",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Scale.Close();",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.SerialPort"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.SerialParity",
+      "name_local": "SerialParity",
+      "name_en": "SerialParity",
+      "kind": "enum_type",
+      "class_id": 401037170620997052,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "SerialParity.None, .Odd, .Even",
+      "description": "Как последовательный порт проверяет байты - значение для SerialPort.Parity.",
+      "syntax_block": "Scale.Parity = SerialParity.Even;",
+      "parameters": "",
+      "return_descr": "",
+      "example": "Scale.Parity = SerialParity.Even;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.SerialParity.None",
+        "enum.SerialParity.Odd",
+        "enum.SerialParity.Even",
+        "cls.SerialPort.Parity"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.SerialParity.None",
+      "name_local": "None",
+      "name_en": "None",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "SerialParity.None",
+      "description": "Без проверки - так говорит большинство устройств.",
+      "syntax_block": "Scale.Parity = SerialParity.None;",
+      "parameters": "",
+      "return_descr": "SerialParity.",
+      "example": "Scale.Parity = SerialParity.None;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.SerialParity",
+        "cls.SerialPort.Parity"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.SerialParity.Odd",
+      "name_local": "Odd",
+      "name_en": "Odd",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "SerialParity.Odd",
+      "description": "Нечётное число единиц.",
+      "syntax_block": "Scale.Parity = SerialParity.Odd;",
+      "parameters": "",
+      "return_descr": "SerialParity.",
+      "example": "Scale.Parity = SerialParity.Odd;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.SerialParity",
+        "cls.SerialPort.Parity"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.SerialParity.Even",
+      "name_local": "Even",
+      "name_en": "Even",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "devices"
+      ],
+      "signature": "SerialParity.Even",
+      "description": "Чётное число единиц.",
+      "syntax_block": "Scale.Parity = SerialParity.Even;",
+      "parameters": "",
+      "return_descr": "SerialParity.",
+      "example": "Scale.Parity = SerialParity.Even;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.SerialParity",
+        "cls.SerialPort.Parity"
+      ],
+      "reviewed": false
+    }
+  ]
+}

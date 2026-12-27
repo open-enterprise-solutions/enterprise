@@ -11,9 +11,15 @@
 
 #include "backend/backend.h"
 
-// True: the file is where the person chose. False: they cancelled. No window to ask through — a background job, an
+// SAVE: true - the file is where the person chose. False: they cancelled. No window to ask through — a background job, an
 // HTTP service, a server session — is ibBackendFormException, as printing a sheet there is; the file not put into the
 // storage is ibBackendRuntimeException. Both name the file.
 BACKEND_API bool ibRequestSaveFile(const ibMemoryBuffer& bytes, const ibString& name);
+
+// …AND LOAD, ITS PAIR: a file of the person's brought up. The client asks them which one (the desktop's open dialog, the browser's
+// own), puts it into the session's temporary storage and answers its id there; read, it is kept there no longer. `filter` says what
+// may be chosen - a mask (`*.png;*.jpg`), or titles with their masks by turns (`Pictures|*.png;*.jpg|All files|*.*`), or nothing.
+// True: `bytes` and `name` are the file's. False: they cancelled. No window - ibBackendFormException, as above.
+BACKEND_API bool ibRequestLoadFile(const ibString& filter, ibMemoryBuffer& bytes, ibString& name);
 
 #endif

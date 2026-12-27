@@ -1416,6 +1416,8 @@ public:
 
 	void SelectRow(unsigned int row, bool on);
 	void SelectRows(unsigned int from, unsigned int to);
+	// …as Shift picks them out: from the row the picking began at to this one, and no others.
+	void ExtendSelection(unsigned int current, unsigned int row);
 	void ReverseRowSelection(unsigned int row);
 	bool IsRowSelected(unsigned int row) const;
 	void SendSelectionChangedEvent(const ibDataViewItem& item);
@@ -1630,6 +1632,9 @@ private:
 	unsigned int m_lineLastClicked,
 		m_lineBeforeLastClicked,
 		m_lineSelectSingleOnUp;
+
+	// the row Shift picks from (ExtendSelection); none till it is pressed
+	ibDataViewItem m_rangeItem;
 
 	// the pen used to draw horiz/vertical rules
 	wxPen m_penRule;

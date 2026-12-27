@@ -150,41 +150,42 @@ bool ibHomePageView::OnCreate(ibDocument* doc, long /*flags*/)
 	// ⭐ A PERSON IS SHOWN WHAT THEIR ROLES LET THEM OPEN — the question the navigation panel asks of every object it
 	// lists (AccessRight_Show), asked of a cell's form before the columns are laid out. The page is ONE for the
 	// application, so a page of desks, one per job, was every desk to every person: the ones their roles deny stood
-	// as «Form is not available», each with an access error in the messages (2026-12-17). A form that is not found
-	// still stands, saying so — that is the author's to see.
+	// as «Form is not available», each with an access error in the messages (2026-12-17).
 	const auto shownTo = [this, homeDoc](const std::vector<ibHomePageItem>& items) {
 		std::vector<ibHomePageItem> shown;
 		for (const ibHomePageItem& item : items) {
 			const ibValueMetaObjectFormBase* const metaForm = FindItemForm(item, homeDoc);
-			if (metaForm == nullptr || metaForm->AccessRight_Show())
+			if (metaForm == nullptr)
+				ibJournalWarning(ibT("ui.form"), ibT("start page: the form %lld is not in the application any more"),
+					static_cast<long long>(item.m_formId.GetValue()));
+			else if (metaForm->AccessRight_Show())
 				shown.push_back(item);
 		}
 		return shown;
 	};
 
-	const std::vector<ibHomePageItem> leftItems = shownTo(description.GetShownItems(eHomePageColumn_Left));
-	const std::vector<ibHomePageItem> rightItems = shownTo(description.GetShownItems(eHomePageColumn_Right));
-
-	if (description.IsTwoColumns() && !leftItems.empty() && !rightItems.empty()) {
-		m_columns.push_back(OpenColumn(leftItems, homeDoc));
-		m_columns.push_back(OpenColumn(rightItems, homeDoc));
+	// A form that is gone or refused to open leaves no cell: the others take its place, and a column left with none is no column
+	// (Max, 2026-12-26: "nothing should be drawn there, as if it were not there at all").
+	std::vector<ibHomePageCell> left = OpenColumn(shownTo(description.GetShownItems(eHomePageColumn_Left)), homeDoc);
+	std::vector<ibHomePageCell> right = OpenColumn(shownTo(description.GetShownItems(eHomePageColumn_Right)), homeDoc);
+	if (!left.empty() && !right.empty())
 		m_columnGravity = description.GetColumnGravity();
-	}
-	else {
-		// One column — either by template, or because the other column has nothing shown.
-		const std::vector<ibHomePageItem>& single = leftItems.empty() ? rightItems : leftItems;
-		m_columns.push_back(OpenColumn(single, homeDoc));
-	}
+	for (std::vector<ibHomePageCell>* const column : { &left, &right })
+		if (!column->empty())
+			m_columns.push_back(std::move(*column));
 
-	return !m_columns.front().empty();
+	return !m_columns.empty();
 }
 
 std::vector<ibHomePageView::ibHomePageCell> ibHomePageView::OpenColumn(const std::vector<ibHomePageItem>& items,
 	ibHomePageDocument* homeDoc)
 {
 	std::vector<ibHomePageCell> cells;
-	for (const ibHomePageItem& item : items)
-		cells.push_back(OpenCell(item, homeDoc));
+	for (const ibHomePageItem& item : items) {
+		const ibHomePageCell cell = OpenCell(item, homeDoc);
+		if (cell.m_valueForm)
+			cells.push_back(cell);
+	}
 	return cells;
 }
 

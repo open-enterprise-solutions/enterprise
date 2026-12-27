@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
+#include <algorithm>
 #include <memory>
 #include <set>
 #include <vector>
@@ -35,6 +36,7 @@
 #include "backend/metaCollection/metaRoleObject.h"
 #include "backend/metaCollection/partial/document.h"
 #include "backend/metaCollection/partial/documentEnum.h"
+#include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/objCtor.h"
 #include "backend/propertyManager/property/propertyType.h"
 #include "backend/query/columnLayout.h"
@@ -46,8 +48,12 @@
 
 namespace {
 
+// Nothing hung on it - an order the list's command opens for itself - and the mode stays.
 const ibString kModule =
 	wxT("Procedure BeforeWrite(Cancel, WriteMode, PostingMode) {\n")
+	wxT("\tif (!AdditionalProperties.Property(\"Leaves\")) {\n")
+	wxT("\t\treturn;\n")
+	wxT("\t}\n")
 	wxT("\tif (AdditionalProperties.Leaves != Undefined) {\n")
 	wxT("\t\tWriteMode = AdditionalProperties.Leaves;\n")
 	wxT("\t}\n")
@@ -59,6 +65,9 @@ const ibString kModule =
 // An event handler of the documents' BeforeWrite: the same arguments, Source before them.
 const ibString kSubscription =
 	wxT("Procedure BeforeWrite(Source, Cancel, WriteMode, PostingMode) {\n")
+	wxT("\tif (!Source.AdditionalProperties.Property(\"SubscriberLeaves\")) {\n")
+	wxT("\t\treturn;\n")
+	wxT("\t}\n")
 	wxT("\tif (Source.AdditionalProperties.SubscriberLeaves != Undefined) {\n")
 	wxT("\t\tWriteMode = Source.AdditionalProperties.SubscriberLeaves;\n")
 	wxT("\t}\n")
@@ -362,4 +371,28 @@ TEST_F(WriteModeFix, ALoad_IsWrittenAsItIsGiven)
 	Set(Get(order, wxT("DataExchange")), wxT("Load"), ibValue(true));
 	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
 	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean()) << "the mark it came with";
+}
+
+// THE LIST'S OWN MARK, by its command as a person presses it: what is marked is unposted, and pressed again the mark goes -
+// it was only ever put on, and a document marked by mistake stayed marked (2026-12-27).
+TEST_F(WriteModeFix, TheListsMarkIsTakenOffByTheSameCommand)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order();
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
+	const ibValue ref = Get(order, wxT("Ref"));
+	ibValueReferenceDataObject* named = nullptr;
+	ASSERT_TRUE(ref.ConvertToValue(named));
+
+	std::vector<ibCommandItem> commands;
+	orders->GetCommandCollection(ibFormType(), commands);
+	const auto mark = std::find_if(commands.begin(), commands.end(), [](const ibCommandItem& one) { return one.m_name == wxT("MarkAsDelete"); });
+	ASSERT_NE(mark, commands.end());
+	for (const bool marked : { true, false }) {
+		const ibUniqueKey key(named->GetGuid());
+		orders->CallAsCommand(mark->m_actionId, ibUniqueKey(), key, { key }, nullptr);
+		const ibValue now = Call(ref, wxT("GetObject"));
+		EXPECT_EQ(Get(now, wxT("DeletionMark")).GetBoolean(), marked);
+		EXPECT_FALSE(Get(now, wxT("Posted")).GetBoolean());
+	}
 }

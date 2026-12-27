@@ -15,6 +15,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <wx/init.h>
 
@@ -56,16 +57,28 @@ struct ClientFrame : ibBackendDocFrame {
 	void RefreshFrame() override {}
 	void RaiseFrame() override {}
 
-	bool m_save = true;          // the person saves; false — cancels
+	bool m_save = true;          // the person saves, or chooses; false — cancels
 	int m_asked = 0;
 	ibDataNode m_request;
 	ibString m_name;             // the file taken down: its name and its bytes, read by the id the request names
 	std::string m_bytes;
+	std::string m_chosen;        // …and the bytes of the file the person chooses, when one of theirs is asked for
 
 protected:
 	bool DoRequest(const ibDataNode& request, ibDataNode& response) override {
 		++m_asked;
 		m_request = request;
+		if (request.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File).IsEmpty()) {
+			if (!m_save)
+				return true;
+			ibTempStorage* const storage = ibApplicationInstance::GetTempStorage(GetSession()->GetApplicationInstance());
+			const ibString id = storage->Create(GetSession()->Identity().m_guid, ibT("Coffee.png"));
+			ibTempFile chosen;
+			if (id.IsEmpty() || !chosen.Create(id) || !chosen.Write(m_chosen.data(), m_chosen.size()))
+				return false;
+			response.SetValue(ibProtocol::ibRequest::ibFile::File, id);
+			return true;
+		}
 		const ibTempFile file(request.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File));
 		m_name = file.GetName();
 		ibMemoryBuffer part;
@@ -127,6 +140,15 @@ struct FileRequestFix : ::testing::Test {
 	}
 };
 
+// What a request offers to choose, one after another.
+std::vector<ibDataNode> Offered(const ClientFrame& frame)
+{
+	std::vector<ibDataNode> offered;
+	for (const ibDataNode& one : frame.m_request.Children())
+		offered.push_back(one);
+	return offered;
+}
+
 } // namespace
 
 // THE FILE GOES DOWN AS IT WAS GIVEN: one request, kind File, naming a file of the session's that holds the bytes under
@@ -174,4 +196,38 @@ TEST_F(FileRequestFix, NoWindowIsRefusedNamingTheFile)
 		EXPECT_NE(ibString::npos, e.GetErrorDescription().find(ibT("Invoice.pdf")));
 	}
 	EXPECT_EQ(0, frame->m_asked);
+}
+
+// ONE OF THE PERSON'S FILES IS BROUGHT UP WHOLE, UNDER ITS NAME — one request that names no file and says what may be chosen; read, it is
+// not left in the storage.
+TEST_F(FileRequestFix, AFileOfThePersonsIsBroughtUpWhole)
+{
+	frame->m_chosen = std::string(ibTempStorage::kPartSize + 5, 'p');
+	ibMemoryBuffer bytes;
+	ibString name;
+	ASSERT_TRUE(ibRequestLoadFile(ibT("Pictures|*.png;*.jpg|All files|*.*"), bytes, name));
+	EXPECT_EQ(ibString(ibT("Coffee.png")), name);
+	EXPECT_EQ(frame->m_chosen, std::string(static_cast<const char*>(bytes.GetData()), bytes.GetDataLen()));
+
+	const std::vector<ibDataNode> offered = Offered(*frame);
+	ASSERT_EQ(2u, offered.size());
+	EXPECT_EQ(ibString(ibT("Pictures")), offered[0].GetValue<ibString>(ibProtocol::ibRequest::ibFile::Title));
+	EXPECT_EQ(ibString(ibT("*.png;*.jpg")), offered[0].GetValue<ibString>(ibProtocol::ibRequest::ibFile::Mask));
+	EXPECT_EQ(ibString(ibT("*.*")), offered[1].GetValue<ibString>(ibProtocol::ibRequest::ibFile::Mask));
+}
+
+// …a mask alone is offered under a title of ours; cancelled is false, and no window is a refusal.
+TEST_F(FileRequestFix, AMaskAloneACancelAndNoWindow)
+{
+	frame->m_save = false;
+	ibMemoryBuffer bytes;
+	ibString name;
+	EXPECT_FALSE(ibRequestLoadFile(ibT("*.csv"), bytes, name));
+	const std::vector<ibDataNode> offered = Offered(*frame);
+	ASSERT_EQ(1u, offered.size());
+	EXPECT_EQ(ibString(ibT("*.csv")), offered[0].GetValue<ibString>(ibProtocol::ibRequest::ibFile::Mask));
+	EXPECT_FALSE(offered[0].GetValue<ibString>(ibProtocol::ibRequest::ibFile::Title).IsEmpty());
+
+	session->m_frame = nullptr;
+	EXPECT_THROW(ibRequestLoadFile(ibString(), bytes, name), ibBackendFormException);
 }

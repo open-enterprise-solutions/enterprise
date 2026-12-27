@@ -94,27 +94,16 @@ public:
 	// — the row's key, its folder flag and the commands read it by that id; every other output is numbered
 	// from its name.
 	//
-	// …A FIELD OF THE MAIN TABLE KEEPS ITS OWN AS WELL, attribute or not: the table is asked whether the output is one
-	// (ibDeclaredColumn). A document journal's fields are nobody's attributes, and numbered from their names they were
-	// none of its own: a double click on a row opened nothing, the captions were gone (2026-12-26).
+	// …A FIELD OF THE MAIN TABLE KEEPS ITS OWN AS WELL, attribute or not (GetFieldId). A document journal's fields are nobody's
+	// attributes, and numbered from their names they were none of its own: a double click on a row opened nothing, the
+	// captions were gone (2026-12-26).
 	ibValueDynamicListColumnCollection(const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema,
 		const std::shared_ptr<const ibBackendQueryable>& mainTable) {
 		std::vector<ibModelId> taken;
 		for (const ibQueryLowering::ibQueryOutputColumn& oc : schema) {
-			ibModelId id = ibNOT_FOUND;
-			if (oc.m_col != nullptr && oc.m_col->GetName().IsSameAs(oc.m_name, false)
-			    && (ibDeclaredColumn(mainTable, oc.m_col) != nullptr || !ibBackendQueryColumn::IsSyntheticId(oc.m_col->GetColumnId())))
-				id = oc.m_col->GetColumnId();
-			else {
-				// (Body 0 would be -1, which every reader takes for "none" — so the bodies start at 1. Two names
-				//  of one hash — about one list in a hundred thousand — take the next body, not one cell.)
-				ibModelId body = static_cast<ibModelId>(ib_clsid_hash(oc.m_name.Lower()) % (s_nameBodies - 1)) + 1;
-				id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
-				while (std::find(taken.begin(), taken.end(), id) != taken.end()) {
-					body = body % static_cast<ibModelId>(s_nameBodies - 1) + 1;
-					id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
-				}
-			}
+			ibModelId id = GetFieldId(oc, mainTable);
+			if (id == ibNOT_FOUND)
+				id = GetNameId(oc.m_name, taken);
 			taken.push_back(id);
 			m_cols.push_back(new ibValueDynamicListColumnInfo(oc.m_name, oc.m_col, id, oc.m_type, oc.m_available));
 		}
@@ -127,6 +116,32 @@ public:
 	virtual unsigned int GetColumnCount() const override { return static_cast<unsigned int>(m_cols.size()); }
 
 private:
+	// THE ID OF THE FIELD an output is, under its own name: the main table's — read straight, or carried by a nested query,
+	// which numbers it anew and says what it stands for — or one the application declared. ibNOT_FOUND: renamed, or computed.
+	static ibModelId GetFieldId(const ibQueryLowering::ibQueryOutputColumn& output, const std::shared_ptr<const ibBackendQueryable>& mainTable) {
+		if (output.m_col == nullptr)
+			return ibNOT_FOUND;
+		const auto isMainTables = [&mainTable](const std::shared_ptr<const ibBackendQueryColumn>& column) {
+			return mainTable != nullptr && mainTable->ContainColumn(column); };
+		const std::shared_ptr<const ibBackendQueryColumn> carried = output.m_col->GetDeclaredColumn();
+		const std::shared_ptr<const ibBackendQueryColumn>& field = isMainTables(carried) ? carried : output.m_col;
+		if (!field->GetName().IsSameAs(output.m_name, false))
+			return ibNOT_FOUND;
+		return isMainTables(field) || !ibBackendQueryColumn::IsSyntheticId(field->GetColumnId()) ? field->GetColumnId() : ibModelId(ibNOT_FOUND);
+	}
+
+	// …AND ONE FROM ITS NAME, none of those `taken`. (Body 0 would be -1, which every reader takes for "none" — so the bodies start
+	// at 1. Two names of one hash — about one list in a hundred thousand — take the next body, not one cell.)
+	static ibModelId GetNameId(const ibString& name, const std::vector<ibModelId>& taken) {
+		ibModelId body = static_cast<ibModelId>(ib_clsid_hash(name.Lower()) % (s_nameBodies - 1)) + 1;
+		ibModelId id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
+		while (std::find(taken.begin(), taken.end(), id) != taken.end()) {
+			body = body % static_cast<ibModelId>(s_nameBodies - 1) + 1;
+			id = ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Output, body);
+		}
+		return id;
+	}
+
 	// The bodies a name is numbered within.
 	static constexpr ibClassId s_nameBodies = ibClassId(1) << 25;
 
@@ -383,32 +398,31 @@ void ibValueDynamicList::RefreshComposerSettings()
 	// What a reader saved is a setting of its own and survives this untouched; writing the author's
 	// into that slot instead would wipe their filter every time the source was re-bound
 	// (Max, 2026-08-24).
-	GetModelComposer().LoadVariants(GetCompositionDesc().m_variants);
+	//
+	// ⭐ …WITH WHAT THE LIST WAS OPENED WITH UNDER THEM: its conditions beside the author's, its order where the author said none. Said to
+	// the composer as it was made, they were the READER's setting, which answers for every part - and a list form's filter, order and
+	// conditional appearance, all of them its author's, never came into force (2026-12-26).
+	std::vector<ibVariantDescription> variants = GetCompositionDesc().m_variants;
+	if (variants.empty())
+		variants.emplace_back();
+	ibSettingsDescription& settings = variants.front().m_settings;
+	if (!settings.m_sort.IsOk())
+		settings.m_sort = m_openingSettings.m_sort;
+	settings.m_filter.Append(m_openingSettings.m_filter.m_nodes);
+	GetModelComposer().LoadVariants(variants);
 	RefetchAll();   // another set of rows — the settings stated again
 }
 
-// ⭐ ADD A FILTER — a line in the READER's setting, like every other filter there is. It used to go
-// into a flat store of the composer's own, invisible to the settings window and outranked by
-// anything saved there; a filter a script states and a filter a person types are the same fact and
-// now live in the same place (Max, 2026-08-24: "if you set a filter somewhere, it is saved into the
-// user setting").
-void ibValueDynamicList::AddFilter(const ibString& path, const ibString& op, const ibValue& value)
+void ibValueDynamicList::AddFilter(const ibString& path, const ibValue& value)
 {
-	m_composer.Filter(path, op, value);
-	RefetchAll();   // another set of rows
+	m_openingSettings.m_filter.Append(path, ibComparisonKind_Equal, ibStoreValue(value));
+	RefreshComposerSettings();
 }
 
-// Add a sort — a line in the READER's setting, the same place a filter goes and the same place the
-// settings window writes. The metaobject sets the list's default order at CREATION through here, so
-// it arrives as an ordinary sort line the person can see and remove rather than a hidden default.
-//
-// 🛑 IT WENT TO A STORE THE RENDER PREFERRED THE SETTING OVER, so once a list had a sort setting the
-// order stated here was dropped — and with it the column-heading click, which goes through the same
-// door (2026-08-24).
 void ibValueDynamicList::AddSort(const ibString& path, bool ascending)
 {
-	m_composer.Sort(path, ascending);
-	RefetchAll();   // another order — read from the top
+	m_openingSettings.m_sort.Append(path, ascending);
+	RefreshComposerSettings();
 }
 
 // ⭐⭐ A SORT IS ONLY A SORT IF THE SOURCE HAS THAT COLUMN.
@@ -446,7 +460,7 @@ static ibValueDynamicList* ibNewList(const ibCreateRequest& request, const std::
 {
 	ibValueDynamicList* list = new ibValueDynamicList(queryable, view);
 	for (const std::pair<const ibString, ibValue>& parameter : request.m_condition.m_parameters)
-		list->AddFilter(parameter.first, ibT("="), parameter.second);
+		list->AddFilter(parameter.first, parameter.second);
 	return list;
 }
 
@@ -491,7 +505,7 @@ ibValueDynamicList* ibCreateFolderList(const ibCreateRequest& request, const std
 	if (ibSourceHasColumn(queryable, presentationCol))
 		list->AddSort(presentationCol->GetName());
 	if (ibSourceHasColumn(queryable, folderCol))
-		list->AddFilter(folderCol->GetName(), ibT("="), ibValue(true));   // only folders
+		list->AddFilter(folderCol->GetName(), ibValue(true));   // only folders
 	return list;
 }
 
@@ -669,8 +683,14 @@ void ibValueDynamicList::GetCommandCollection(const ibFormType& formType, std::v
 // create fallback when nothing is selected so a new element lands in the browsed folder.
 void ibValueDynamicList::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* srcForm)
 {
-	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
-		holder->CallAsCommand(lNumAction, GetItemKey(ctx.m_anchor), GetItemKey(ctx.m_selection), srcForm);
+	const ibQueryableSourceDescriptor* const holder = GetSourceDescriptor();
+	if (holder == nullptr)
+		return;
+	std::vector<ibUniqueKey> selected;   // of the rows that have one: a heading of a grouping has none
+	for (const ibDataViewItem& item : ctx.m_selectedItemArray)
+		if (const ibUniqueKey key = GetItemKey(item); key.IsOk())
+			selected.push_back(key);
+	holder->CallAsCommand(lNumAction, GetItemKey(ctx.m_anchor), GetItemKey(ctx.m_selection), selected, srcForm);
 }
 
 // Picker Choose — hand the row's value map (its default columns) to the source descriptor, which reads the

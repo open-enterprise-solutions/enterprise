@@ -155,12 +155,12 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 
 std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseConnectionHolder* holder,
                                                                     const std::shared_ptr<const ibBackendQueryable>& table,
+                                                                    const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns,
                                                                     const std::vector<ibValue>& keys,
                                                                     ibDatabaseConnectionHolder* from)
 {
 	if (table == nullptr)
 		return nullptr;
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns = table->GetQueryColumns();
 	ibQueryRamTable rows;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns)
 		rows.AddColumn(col->GetColumnId(), col->GetName(), col->GetTypeDesc());

@@ -38,6 +38,10 @@
 // WHAT THE CURSOR STANDS ON is the table's RowSelectionMode: the row, or the cell, its row tinted (the thin client's). A
 // second click on the cell it stands on opens the cell's editor, and the keys are the data view's (pressKey).
 //
+// HOW MANY ROWS ARE PICKED OUT is its SelectionMode: the cursor's alone, or several beside it - Ctrl adds a row and lets it
+// go, Shift takes the rows from the one the picking began at. They go with the cursor's Row (Rows, by their handles, in the
+// order they stand) and last while the rows are not read anew: a row read again has a new handle.
+//
 // THE FIRST COLUMN'S CELL is the row's as much as its own, as the thin client draws it: the step in, the expander, the
 // row's picture, what the cell shows (firstCell). A row with a Group is that caption alone, across the whole line.
 
@@ -83,6 +87,9 @@ const hierarchicalView = 1;
 
 // What the cursor stands on (ibDataViewSelectionMode): the cell; otherwise its row.
 const selectCell = 0;
+
+// How many rows are picked out (ibTable::ibSelectionMode): several; otherwise the cursor's alone.
+const multiRow = 1;
 
 // The window a table folds its columns in, the stylesheets' narrow one.
 const narrowWindow = '(max-width: 40rem)';
@@ -158,6 +165,10 @@ class Table extends Control {
 		/** the row and the column the cursor stands on */
 		this.currentRow = 0;
 		this.currentColumn = 0;
+		/** @type {Set<number>} the rows picked out, by their handles, when they are not the cursor's alone (SelectionMode) */
+		this.selectedRows = new Set();
+		/** the row Shift picks from: the last one gone to without it */
+		this.rangeRow = 0;
 		/** the column under the last press — one of a group's drawn in one grid column */
 		this.pressedColumn = 0;
 		/** the last press was inside a cell's editor: the editor's, no move of the cursor */
@@ -243,6 +254,7 @@ class Table extends Control {
 		this.host.style.setProperty('--oes-footer-lines', String(node.FooterHeight ?? 1));
 		this.cellMode = node.RowSelectionMode === selectCell;
 		this.host.classList.toggle('select-cell', this.cellMode);
+		this.severalRows = node.SelectionMode === multiRow;
 		return true;
 	}
 
@@ -444,8 +456,8 @@ class Table extends Control {
 			if (this.pressedEditor || cell.getRow().getData().crumb === true)
 				return;
 			const column = this.pressedColumn || idOf(cell.getField());
-			const second = this.pressedFocused && cell.getRow().getData().handle === this.currentRow && column === this.currentColumn;
-			this.sendCursor(cell);
+			const second = this.pressedFocused && !event.shiftKey && !event.ctrlKey && !event.metaKey && cell.getRow().getData().handle === this.currentRow && column === this.currentColumn;
+			this.sendCursor(cell, this.pickRows(cell.getRow().getData().handle, event));
 			// The file manager's rule, the data view's: a click on the cell the cursor stands on opens its editor.
 			if (second && mayEdit(cell, column))
 				this.secondClick = setTimeout(() => this.editIn(cell, column), secondClickDelay);
@@ -459,7 +471,8 @@ class Table extends Control {
 		table.on('rowContext', (event, row) => {
 			const cell = row.getCells().find((one) => one.getElement().contains(/** @type {Node} */ (event.target)));
 			if (cell !== undefined && row.getData().crumb !== true) {
-				this.sendCursor(cell);
+				// …on one of the rows picked out, about all of them.
+				this.sendCursor(cell, this.selectedRows.has(row.getData().handle) ? this.selectedRows : new Set());
 				// The part pressed, of a group's cell: its own caption and text, not the group's whole.
 				const part = partOf(cell, this.pressedColumn);
 				const drawn = part === undefined ? cell.getElement()
@@ -745,12 +758,12 @@ class Table extends Control {
 		const rows = this.heldRows();
 		const at = rows.findIndex((row) => row.getData().handle === this.currentRow);
 		switch (key) {
-		case 'ArrowUp': return this.goToRow(rows, at - 1);
-		case 'ArrowDown': return this.goToRow(rows, at + 1);
-		case 'PageUp': return this.goToRow(rows, at - (this.perPage() - 1));
-		case 'PageDown': return this.goToRow(rows, at + (this.perPage() - 1));
-		case 'Home': return this.goToRow(rows, 0);
-		case 'End': return this.goToRow(rows, rows.length - 1);
+		case 'ArrowUp': return this.goToRow(rows, at - 1, shift);
+		case 'ArrowDown': return this.goToRow(rows, at + 1, shift);
+		case 'PageUp': return this.goToRow(rows, at - (this.perPage() - 1), shift);
+		case 'PageDown': return this.goToRow(rows, at + (this.perPage() - 1), shift);
+		case 'Home': return this.goToRow(rows, 0, shift);
+		case 'End': return this.goToRow(rows, rows.length - 1, shift);
 		}
 		const row = rows[at];
 		if (row === undefined)
@@ -807,12 +820,14 @@ class Table extends Control {
 	 * The cursor on a row of those held, the place kept inside them, and the row brought into view.
 	 * @param {any[]} rows
 	 * @param {number} at
+	 * @param {boolean} [shift] the rows on the way picked out
 	 */
-	goToRow(rows, at) {
+	goToRow(rows, at, shift = false) {
 		const row = rows[Math.max(0, Math.min(rows.length - 1, at))];
 		if (row === undefined)
 			return false;
-		this.moveCursor(row.getData().handle, this.currentColumn);
+		const handle = row.getData().handle;
+		this.moveCursor(handle, this.currentColumn, this.pickRows(handle, { shiftKey: shift }));
 		row.scrollTo('nearest', false).catch(() => {});
 		return true;
 	}
@@ -836,7 +851,7 @@ class Table extends Control {
 		if (next < 0 || next >= columns.length)
 			return false;
 		this.columnByKeys = true;
-		this.moveCursor(this.currentRow, columns[next]);
+		this.moveCursor(this.currentRow, columns[next], this.selectedRows);
 		this.markCursor();
 		this.markedCell?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		return true;
@@ -990,27 +1005,70 @@ class Table extends Control {
 	 * The cursor moved to a cell — its row, and its column, one of a group's the one pressed — told when it moved (the
 	 * thin client's SendCursor); the person going on lets an activation's editor go.
 	 * @param {any} cell
+	 * @param {Set<number>} [picked] the rows picked out with it
 	 */
-	sendCursor(cell) {
+	sendCursor(cell, picked) {
 		this.columnByKeys = false;
-		this.moveCursor(cell.getRow().getData().handle, this.pressedColumn || idOf(cell.getField()));
+		this.moveCursor(cell.getRow().getData().handle, this.pressedColumn || idOf(cell.getField()), picked);
 		this.markCursor();
 	}
 
 	/**
-	 * The cursor moved here, marked and told.
+	 * The cursor moved here, marked and told - and the rows picked out with it, when they are not the row alone.
 	 * @param {number} handle
 	 * @param {number} column
+	 * @param {Set<number>} [picked]
 	 */
-	moveCursor(handle, column) {
-		if (handle === this.currentRow && column === this.currentColumn)
+	moveCursor(handle, column, picked = new Set()) {
+		const alike = picked.size === this.selectedRows.size && [...picked].every((one) => this.selectedRows.has(one));
+		if (handle === this.currentRow && column === this.currentColumn && alike)
 			return;
 		if (handle !== this.currentRow)
 			this.awaitEdit = false;
 		this.currentRow = handle;
 		this.currentColumn = column;
+		this.selectedRows = picked;
 		this.markCursor();
-		this.send(EventKind.Row, column !== 0 ? { Row: handle, Column: column } : { Row: handle });
+		/** @type {any} */
+		const args = column !== 0 ? { Row: handle, Column: column } : { Row: handle };
+		if (picked.size > 0)
+			args.Rows = [...picked];
+		this.send(EventKind.Row, args);
+	}
+
+	/**
+	 * What is picked out as the cursor goes to a row: with Shift the rows from the one the picking began at, with Ctrl those
+	 * picked already and this one, or without it when it was among them; with neither, or in a table of one row at a time -
+	 * nothing beside the row.
+	 * @param {number} handle
+	 * @param {{shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean}} keys
+	 * @returns {Set<number>} in the order the rows stand
+	 */
+	pickRows(handle, { shiftKey, ctrlKey, metaKey }) {
+		const picked = new Set();
+		if (this.severalRows && shiftKey) {
+			const rows = this.heldRows().map((row) => row.getData().handle);
+			// …the row the cursor stood on as Shift went down, when none was gone to without it: kept, for the next step.
+			if (!rows.includes(this.rangeRow))
+				this.rangeRow = this.currentRow;
+			const from = rows.indexOf(this.rangeRow);
+			const to = rows.indexOf(handle);
+			if (from >= 0 && from !== to)
+				return new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1));
+			return picked;
+		}
+		this.rangeRow = handle;
+		if (!this.severalRows || !(ctrlKey || metaKey))
+			return picked;
+		const held = this.selectedRows.size > 0 ? this.selectedRows : new Set([this.currentRow]);
+		const added = !held.has(handle);
+		const shown = this.heldRows().map((row) => row.getData().handle);
+		// …one the window has let go of is picked out still
+		for (const one of [...held].filter((row) => !shown.includes(row)).concat(shown)) {
+			if (one === handle ? added : held.has(one))
+				picked.add(one);
+		}
+		return picked.size === 1 && picked.has(handle) ? new Set() : picked;
 	}
 
 	/**
@@ -1019,6 +1077,10 @@ class Table extends Control {
 	 * drawn as one, that column's part.
 	 */
 	markCursor() {
+		if (this.severalRows) {
+			for (const one of this.heldRows())
+				one.getElement().classList.toggle('selected-row', this.selectedRows.has(one.getData().handle));
+		}
 		const row = this.rowOf(this.currentRow);
 		const element = row?.getElement() ?? null;
 		if (this.markedRow !== element) {
@@ -1376,6 +1438,9 @@ class Table extends Control {
 			this.awaitReload = () => this.reload(undefined, read.current || named);
 			return;
 		}
+		// …the rows picked out were others, by other handles
+		this.selectedRows = new Set();
+		this.rangeRow = 0;
 		await this.setRows(read.records, true);
 		this.take(read);
 		if (wasOpen.size > 0)
@@ -1670,6 +1735,10 @@ class Table extends Control {
 	 * @param {boolean} [show]
 	 */
 	select(handle, show = true) {
+		if (handle !== this.currentRow) {
+			this.selectedRows = new Set();
+			this.rangeRow = 0;
+		}
 		this.currentRow = handle;
 		const row = this.rowOf(handle);
 		this.markCursor();

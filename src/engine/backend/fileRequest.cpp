@@ -36,3 +36,45 @@ bool ibRequestSaveFile(const ibMemoryBuffer& bytes, const ibString& name)
 	ibDataNode response;
 	return frame->Request(request, response) && response.GetValue<bool>(ibProtocol::ibRequest::ibFile::Done);
 }
+
+bool ibRequestLoadFile(const ibString& filter, ibMemoryBuffer& bytes, ibString& name)
+{
+	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+	if (frame == nullptr)
+		ibBackendFormException::Error(_("asking the person for a file"));
+
+	// A File request that names no file asks for one of the person's.
+	ibDataNode request;
+	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::File));
+	request.SetValue(ibProtocol::ibRequest::ibFile::Caption, ibString(_("Open file")));
+	for (ibString rest = filter; !rest.IsEmpty();) {
+		const ibString first = rest.BeforeFirst(ibT('|'));
+		rest = rest.AfterFirst(ibT('|'));
+		// A mask alone, with no title before it, goes under one of ours.
+		const ibString mask = rest.IsEmpty() ? first : rest.BeforeFirst(ibT('|'));
+		ibDataNode& offered = request.AddChild(0, 0);
+		offered.SetValue(ibProtocol::ibRequest::ibFile::Title, rest.IsEmpty() ? ibString(_("Files")) : first);
+		offered.SetValue(ibProtocol::ibRequest::ibFile::Mask, mask);
+		rest = rest.AfterFirst(ibT('|'));
+	}
+
+	// Cancelled, or not brought up — answered with no File.
+	ibDataNode response;
+	const ibString id = frame->Request(request, response) ? response.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File) : ibString();
+	if (id.IsEmpty())
+		return false;
+
+	const ibTempFile file(id);
+	if (!file.IsOpened())
+		ibBackendRuntimeException::Error(_("LoadFile: the file chosen did not come into the session's temporary storage"));
+	name = file.GetName();
+	bytes = ibMemoryBuffer();
+	ibMemoryBuffer part;
+	for (int index = 0; file.ReadPart(index, part); ++index)
+		bytes.AppendData(part.GetData(), part.GetDataLen());
+
+	const ibSession* const session = frame->GetSession();
+	if (ibTempStorage* const storage = session != nullptr ? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr)
+		storage->Clear(session->Identity().m_guid, id);
+	return true;
+}

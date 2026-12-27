@@ -3,6 +3,7 @@
 
 #include "backend/propertyManager/propertyManager.h"
 
+#include <algorithm>  // std::find - whether a found object is of a kind asked for
 #include <concepts>   // std::derived_from — what the finders hand back, what is made a child
 #include <vector>   // ibMetaMenuItem arrives as a vector of these — see CollectContextMenu
 
@@ -944,8 +945,10 @@ protected:
 			}
 		}
 
-		//self
-		if (stringUtils::IsSameAs(name, GetName()))
+		//self - of a kind that was asked for, as a child is. The walk comes in here for every namesake it has just passed over, and
+		// that one gave itself back: a role called Accountant was looked for, and a catalog's attribute of that name was found.
+		if (stringUtils::IsSameAs(name, GetName())
+			&& (filter.size() == 0 || std::find(filter.begin(), filter.end(), GetClassType()) != filter.end()))
 			return dynamic_cast<_T1*>(const_cast<ibValueMetaObject*>(this));
 
 		return nullptr;
@@ -997,8 +1000,9 @@ protected:
 			}
 		}
 
-		//self
-		if (CompareId(id))
+		//self - of a kind that was asked for (see the by-name overload)
+		if (CompareId(id)
+			&& (filter.size() == 0 || std::find(filter.begin(), filter.end(), GetClassType()) != filter.end()))
 			return dynamic_cast<_T1*>(const_cast<ibValueMetaObject*>(this));
 
 		return nullptr;
@@ -1047,8 +1051,9 @@ protected:
 			}
 		}
 
-		//self
-		if (CompareGuid(id))
+		//self - of a kind that was asked for (see the by-name overload)
+		if (CompareGuid(id)
+			&& (filter.size() == 0 || std::find(filter.begin(), filter.end(), GetClassType()) != filter.end()))
 			return dynamic_cast<_T1*>(const_cast<ibValueMetaObject*>(this));
 
 		return nullptr;

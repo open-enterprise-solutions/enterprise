@@ -63,8 +63,9 @@ const ibArg& ArgRoles()
 const ibArg& ArgObject()
 {
 	static const ibArg s_a(ibT("object"), ibArg::Kind::Text,
-		ibMcpText("One object by name - a catalog, a document, a section, or 'Application' for the "
-			  "root, where the administration rights live. Omit for all of them."));
+		ibMcpText("One object by name - a catalog, a document, a section, or the application by its own "
+			  "name: the administration rights live on it. Objects of different kinds under one name "
+			  "are all meant. Omit for all of them."));
 	return s_a;
 }
 
@@ -618,6 +619,7 @@ public:
 		int touchedObjects = 0;
 		int touchedRights = 0;
 		bool foundNamed = false;
+		ibString declared;   // the rights of the object named, for the refusal of others
 
 		std::function<void(ibValueMetaObject*, const ibString&)> apply =
 			[&](ibValueMetaObject* object, const ibString& path) {
@@ -643,6 +645,8 @@ public:
 					const ibRole* right = object->GetRole(index);
 					if (right == nullptr)
 						continue;
+					if (!only.IsEmpty())
+						declared << (declared.IsEmpty() ? ibT("") : ibT(", ")) << right->GetName();
 
 					if (!wantedRights.empty()) {
 
@@ -694,6 +698,12 @@ public:
 				ibMcpText("This application has no object named '%s'."), only);
 			return false;
 		}
+		if (!only.IsEmpty() && touchedRights == 0) {
+			refusal = declared.IsEmpty()
+				? ibString::Format(ibMcpText("'%s' declares no rights. Nothing was changed."), only)
+				: ibString::Format(ibMcpText("'%s' declares no right of those names; its rights: %s. Nothing was changed."), only, declared);
+			return false;
+		}
 
 		if (touchedRights > 0)
 			activeMetaData->Modify(true);
@@ -704,10 +714,8 @@ public:
 		result.AddField(ibT("rights"), ibDataValue::Int((std::int64_t)touchedRights));
 
 		if (touchedRights == 0)
-			result.SetValue(ibT("note"), only.IsEmpty()
-				? ibMcpText("Nothing declares rights under those names - check them against "
-					"metadata_rights.")
-				: ibMcpText("That object declares no rights under those names."));
+			result.SetValue(ibT("note"),
+				ibMcpText("Nothing declares rights under those names - check them against metadata_rights."));
 
 		return true;
 	}

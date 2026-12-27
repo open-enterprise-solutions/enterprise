@@ -281,6 +281,7 @@
     <ClCompile Include="visualView\ctrl\fieldViewGauge.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewInput.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewLabel.cpp" />
+    <ClCompile Include="visualView\ctrl\fieldViewPicture.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewSlider.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewSwitch.cpp" />
     <ClCompile Include="visualView\ctrl\field_res.cpp" />
@@ -318,6 +319,7 @@
     <ClCompile Include="visualView\ctrl\sizerItem.cpp" />
     <ClCompile Include="visualView\ctrl\static.cpp" />
     <ClCompile Include="visualView\ctrl\staticViewLine.cpp" />
+    <ClCompile Include="visualView\ctrl\staticViewPicture.cpp" />
     <ClCompile Include="visualView\ctrl\staticViewText.cpp" />
     <ClCompile Include="visualView\ctrl\static_res.cpp" />
     <ClCompile Include="visualView\ctrl\tableBox.cpp" />

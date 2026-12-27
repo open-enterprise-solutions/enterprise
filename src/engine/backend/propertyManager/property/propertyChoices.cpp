@@ -39,7 +39,7 @@ bool ibPropertyChoices::WriteNodeValue(ibDataValue& value) const
 #include "backend/backend_type.h"              // ibBackendTypeFactory — the field the switch stands in; its type's words
 #include "backend/metaData.h"                  // CreateObject — a value of the type, asked for its values
 #include "backend/metadataSerialization.h"     // ibSerializeValue — a value as a row stores it
-#include "backend/metaCollection/metaObject.h" // g_metaEnumerationCLSID — an enumeration's reference, by its metaclass
+#include "backend/choiceHolder.h"              // ibIsChoiceType — a type a switch's items can be of
 #include "backend/backend_exception.h"         // ibCoreException — a value of a type the application lacks
 #include "backend/backend_localization.h"      // ibTranslateString — a presentation, in the language in force
 #include "backend/system/value/valueList.h"    // ibValueValueList — the items as a script reads and writes them
@@ -58,8 +58,7 @@ namespace {
 // to a catalog: its values are the base's, and a switch is not a list form (a reference is a later phase).
 bool IsFinite(const ibClassId& clsid)
 {
-	return clsid == g_valueBooleanCLSID || ::IsEnum(clsid)
-		|| (::IsReference(clsid) && clsid_metaclass(clsid) == clsid_metaclass(g_metaEnumerationCLSID));
+	return clsid == g_valueBooleanCLSID || (ibIsChoiceType(clsid) && !::IsPrimitive(clsid));
 }
 
 // The values a finite type lists — the short list a value of it is picked from (ibValue::FindValue with no text), what

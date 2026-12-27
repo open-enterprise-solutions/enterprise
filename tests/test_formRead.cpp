@@ -295,6 +295,25 @@ TEST_F(FormRead, EveryObjectTheFormHolds_IsReadAgain_AndItsSectionStaysTheSame)
 	EXPECT_FALSE(other.ConvertToType<ibValueRecordDataObjectRef>()->IsModified());
 }
 
+// A new object is changed by what is put in it, not by being made: its form closed untouched has nothing to ask. What is put in it before the
+// form is shown - its opening's own defaults - is the object's change and not the person's.
+TEST_F(FormRead, ANewObjectNobodyFilled_IsNotChanged)
+{
+	ibSessionScope bound(session.get());
+	const ibValue item = Call(Manager(goods), wxT("CreateItem"));
+	ibValueRecordDataObjectRef* const object = item.ConvertToType<ibValueRecordDataObjectRef>();
+	ASSERT_NE(object, nullptr);
+	EXPECT_FALSE(object->IsModified());
+
+	const ibValuePtr<ibValueForm> form = FormOf(item);
+	Set(item, wxT("Note"), ibValue(ibString(wxT("by default"))));
+	EXPECT_TRUE(object->IsModified());
+	EXPECT_FALSE(form->IsModified());
+	Set(item, wxT("Description"), ibValue(ibString(wxT("Bolt"))));
+	EXPECT_EQ(Write(item), std::string());
+	EXPECT_FALSE(object->IsModified());
+}
+
 TEST_F(FormRead, AnObjectNotWrittenYet_HasNothingToRead)
 {
 	ibSessionScope bound(session.get());

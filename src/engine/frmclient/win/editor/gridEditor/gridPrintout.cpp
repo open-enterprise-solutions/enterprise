@@ -374,13 +374,14 @@ bool ibGridEditorPrintout::DrawPage(wxDC* dc, int page)
 		if (drawing.m_type == ibDrawingType_Picture
 			&& drawing.m_picture.GetDrawRect(ibSize(place.width, place.height), drawn) && drawn.m_width > 0 && drawn.m_height > 0) {
 			wxDCClipper clip(*dc, place.Intersect(band));
-			// …at twice its size, for paper (ibPicture::Scale), and drawn so at half the page's scale: its pixels kept.
-			const wxImage image = ibProtocolImage(drawing.m_picture.m_picture.Scale(ibSize(drawn.m_width * 2, drawn.m_height * 2)).GetData());
+			// …as fine as paper takes it (ibPicture::ScaleForPrint), and drawn at the page's scale the finer: its pixels kept.
+			const wxImage image = ibProtocolImage(drawing.m_picture.m_picture.ScaleForPrint(ibSize(drawn.m_width, drawn.m_height)).GetData());
 			if (image.IsOk()) {
 				double scaleX = 1.0, scaleY = 1.0;
 				dc->GetUserScale(&scaleX, &scaleY);
-				dc->SetUserScale(scaleX / 2, scaleY / 2);
-				dc->DrawBitmap(wxBitmap(image), (x + drawn.m_x) * 2, (y + drawn.m_y) * 2, true);
+				const double finerX = double(image.GetWidth()) / drawn.m_width, finerY = double(image.GetHeight()) / drawn.m_height;
+				dc->SetUserScale(scaleX / finerX, scaleY / finerY);
+				dc->DrawBitmap(wxBitmap(image), wxRound((x + drawn.m_x) * finerX), wxRound((y + drawn.m_y) * finerY), true);
 				dc->SetUserScale(scaleX, scaleY);
 			}
 		}

@@ -8,6 +8,7 @@
 #include "session/session.h"   // ibSession::Current / PUStateOf — the run's state, resolved once per frame
 #include "similarNames.h"      // ibSimilarNames - the members spelled similar to one a value does not have
 #include "core/fiber/fiber.h"          // StackLow — the depth count is not the only way the stack runs out
+#include "core/scopeGuard.h"           // ibON_BLOCK_EXIT_SET — what a handler caught is let go with its frame
 
 #include "debugger/debugServer.h"
 #include "debugger/runtimeProfiler.h"   // a measurement is told each frame entered and left
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <exception>   // std::exception_ptr — a refusal is rethrown after the catch, not inside it
+#include <optional>
 #include <utility>   // std::forward — the variadic Raise below
 
 // Operand resolution for the bytecode interpreter. Three slot kinds:
@@ -960,6 +962,30 @@ inline void CompareValueNE(ibValue& cValue1, const ibValue& cValue2, const ibVal
 	MakeBooleanValue(cValue1, bResult);
 }
 
+// `x in (item)` — equal to the item, or to an element of it when it is a list. Unknown when none is equal and one was NULL, as a
+// query's IN answers.
+inline void CompareValueIN(ibValue& cValue1, const ibValue& cValue2, const ibValue& cValue3, const bool threeValued)
+{
+	CompareValueEQ(cValue1, cValue2, cValue3, threeValued);
+	if (IsHasValue(cValue1))
+		return;
+	ibValue list = cValue3;
+	const std::shared_ptr<ibValueIteratorState> elements = list.CreateIterator();
+	if (elements == nullptr)
+		return;
+	bool unknown = false;
+	for (ibValue element; elements->MoveNext(element); ) {
+		CompareValueEQ(cValue1, cValue2, element, threeValued);
+		if (IsHasValue(cValue1))
+			return;
+		unknown = unknown || IsNullOperand(cValue1);
+	}
+	if (unknown)
+		cValue1.m_typeClass = ibValueTypes::TYPE_NULL;
+	else
+		MakeBooleanValue(cValue1, false);
+}
+
 // CopyValue / MoveValue / IsEmptyValue / IsHasValue / SetTypeBoolean /
 // SetTypeNumber moved to procUnitLambda.h — procUnitLINQ.cpp uses
 // them as well. Math + compare helpers stay below (only Execute uses
@@ -1192,16 +1218,43 @@ IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarR
 	// said. The same exception is rethrown after the catch has returned: a throw inside the handler is another frame on
 	// MSVC, and a chain of them overflows the slack.
 	std::exception_ptr propagate;
+	// WHAT EACH HANDLER OF THIS FRAME CAUGHT, for the `Raise` with nothing after it: the failure itself - its kind goes with it - and
+	// where it happened. The last error the thread made is not it: an undone transaction makes and swallows its own on the way, and
+	// that one went up under the line of the `Raise` (2026-12-27). Kept by the handler's own lines, as a Try inside it has a handler too.
+	// Made with the first one caught: a call that catches nothing pays for no list.
+	struct ibCaughtError {
+		long               m_from = 0;   // the handler's first instruction…
+		long               m_to = 0;     // …and the one after its last
+		std::exception_ptr m_error;
+		ibErrorPlace       m_place;
+	};
+	std::optional<std::vector<ibCaughtError>> caughtList;
+	// …and its words, ErrorDescription()'s answer, are the caller's again as this frame ends: a procedure called in a handler, with a Try
+	// of its own, left its failure in place of the one being handled.
+	ibON_BLOCK_EXIT_SET(state->m_caughtError, state->m_caughtError);
 	// Any failure, of any kind: the innermost Try of this module takes it.
-	const auto tryTakes = [&]() -> bool {
+	const auto tryTakes = [&](const ibCoreException& err) -> bool {
 
 		const long trySize = tryList.size() - 1;
 		if (trySize < 0)
 			return false;
 
-		state->m_errorPlace.Reset(); //Error is handled in this module - erase the error location
-
 		const long tryCodeLine = tryList[trySize].m_lEndLine;
+		ibCaughtError caught;
+		caught.m_from = tryCodeLine;
+		caught.m_to = cByteCode.m_listCode[tryCodeLine - 1].m_param1.m_numIndex;   // where the Try's own end leaps over the handler
+		caught.m_error = std::current_exception();
+		caught.m_place = state->m_errorPlace;
+		if (caught.m_place.IsEmpty())
+			caught.m_place.Set(m_pByteCode, lCodeLine);
+		if (!caughtList)
+			caughtList.emplace();
+		std::erase_if(*caughtList, [&caught](const ibCaughtError& held) { return held.m_from >= caught.m_from && held.m_to <= caught.m_to; });
+		caughtList->push_back(std::move(caught));
+
+		state->m_errorPlace.Reset(); //Error is handled in this module - erase the error location
+		state->m_caughtError = err.GetErrorDescription();
+
 		tryList.resize(trySize);
 		lCodeLine = tryCodeLine;
 		return true;
@@ -1380,6 +1433,7 @@ start_label:
 				else if (IsHasValue(cvariable2) || IsHasValue(cvariable3)) SetTypeBoolean(variable1, true);
 				else SetTypeBoolean(variable1, false);
 				break;
+			case OPER_IN: CompareValueIN(variable1, cvariable2, cvariable3, IS_THREE_VALUED_NULL(curCode)); break;
 			case OPER_EQ:
 			case OPER_EQ + TYPE_DELTA2: CompareValueEQ(variable1, cvariable2, cvariable3, IS_THREE_VALUED_NULL(curCode)); break;
 			case OPER_NE:
@@ -2046,7 +2100,19 @@ start_label:
 			case OPER_TRY:
 				tryList.emplace_back(lCodeLine, index1);
 				break; //transition on error
-			case OPER_RAISE: ibBackendRuntimeException::Error(ibBackendException::GetLastError()); break;
+			case OPER_RAISE:
+			{
+				// The innermost handler this line stands in: the failure it caught goes on, from where it happened.
+				const ibCaughtError* caught = nullptr;
+				if (caughtList)
+					for (const ibCaughtError& held : *caughtList)
+						if (held.m_from <= lCodeLine && lCodeLine < held.m_to && (caught == nullptr || held.m_from > caught->m_from))
+							caught = &held;
+				if (caught == nullptr)   // outside of any handler: what the thread failed with last
+					ibBackendRuntimeException::Error(ibBackendException::GetLastError());
+				state->m_errorPlace = caught->m_place;
+				std::rethrow_exception(caught->m_error);
+			}
 			// 🛑 THE OPERAND IS A SLOT, NOT A CONST-POOL INDEX. `Raise(<expr>)` compiles its argument
 			// with GetExpression — which yields the SLOT the computed value landed in — and this read
 			// `m_listConst[index1]`, i.e. it took that slot NUMBER as a position in the constant pool.
@@ -2400,9 +2466,14 @@ start_label:
 				// interpreter. This used to be a chain of special cases; it is one call.
 				const ibClassId typeId = ClassIdOf(cByteCode.m_listConst[index2]);
 				const ibCtorAbstractType* typeCtor = ibValue::GetAvailableCtor(typeId);
-				if (typeCtor == nullptr || !typeCtor->AllowValue(variable1.GetClassType()))
+				const ibValue& arrived = cvariable1;   // an assignment's value may be a constant
+				if (typeCtor == nullptr || !typeCtor->AllowValue(arrived.GetClassType())) {
+					if (array3 == DEF_VAR_CONST)   // …and names what it is put into
+						RuntimeError("'%s' holds '%s', and a value of type '%s' does not fit it",
+							cvariable3.GetString(), ibValue::GetNameObjectFromId(typeId), arrived.GetClassName());
 					RuntimeError("Type mismatch: a value of type '%s' does not fit the declared type '%s'",
-						variable1.GetClassName(), ibValue::GetNameObjectFromId(typeId));
+						arrived.GetClassName(), ibValue::GetNameObjectFromId(typeId));
+				}
 				break;
 			}
 				//Operators for working with typed data
@@ -2561,24 +2632,28 @@ start_label:
 	}
 	// A FAILURE OF THE SCRIPT no Try here took: the module and the line go with it.
 	catch (const ibBackendScriptException& err) {
-		if (tryTakes())
+		// The frame it happened in is the first to meet it unplaced: where goes with the failure, whether a Try takes it or not - a
+		// handler may raise it again.
+		const long errorLine = lCodeLine;
+		const bool placed = err.IsErrorPlaced();
+		if (!placed) {
+			const ibByteUnit& unit = cByteCode.m_listCode[errorLine];
+			err.SetErrorPlace(unit.m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
+		}
+		if (tryTakes(err))
 			goto start_label;
 
 		//there is no handler in this module - save the error location for the following modules
 		//But we don't throw an error right away, because we don't know if there are any handlers further
-		// The frame it happened in is the first to meet it unplaced: where goes with the failure, the unit stays here.
-		if (!err.IsErrorPlaced()) {
-			const ibByteUnit& unit = cByteCode.m_listCode[lCodeLine];
-			err.SetErrorPlace(unit.m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
-			state->m_errorPlace.Set(m_pByteCode, lCodeLine);
-		}
+		if (!placed)
+			state->m_errorPlace.Set(m_pByteCode, errorLine);
 		report(err);
 		propagate = std::current_exception();
 	}
 	// Every other refusal — the engine's, the core's below, an access, a lock, a query: it has no line of its own, the
 	// run's place is its place. The frame it happened in is the first to meet it, the place still empty.
 	catch (const ibCoreException& err) {
-		if (tryTakes())
+		if (tryTakes(err))
 			goto start_label;
 
 		if (state->m_errorPlace.IsEmpty())
@@ -2749,7 +2824,8 @@ void ibProcUnit::Execute(const ibByteCodeConstPtr& byteCode, ibByteBinder& br, i
 		}
 		if (byte.m_numOper == OPER_LFUNC) { ++lambdaDepth; continue; }
 		if (byte.m_numOper == OPER_ENDLFUNC) { if (lambdaDepth > 0) --lambdaDepth; continue; }
-		if (lambdaDepth == 0 && byte.m_numOper == OPER_SET_TYPE) {
+		// A DECLARATION'S gate, which has no name with it: an assignment's only checks the value that comes, a constant perhaps.
+		if (lambdaDepth == 0 && byte.m_numOper == OPER_SET_TYPE && byte.m_param3.m_numArray != DEF_VAR_CONST) {
 			ResolveWrite(byte.m_param1.m_numArray, byte.m_param1.m_numIndex, pRefLocVars, m_ppArrayContext, bDelta)
 				.SetType(ibValue::GetVTById(ClassIdOf(m_pByteCode->m_listConst[byte.m_param2.m_numIndex])));
 		}

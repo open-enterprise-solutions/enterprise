@@ -311,8 +311,7 @@ bool ibFilterTreeModel::SetValue(const ibVariant& variant, const ibDataViewItem&
 		//
 		// A reference is CHOSEN, and the choice writes the value itself (ChoiceProcessing → the
 		// operand). So the text is taken for the types that are typed in, and ignored for the rest.
-		const ibClassId declared = line->m_left.m_type.GetFirstClsid();
-		if (line->m_left.m_type.GetClsidCount() == 1 && !IsPrimitive(declared))
+		if (line->m_left.m_type.GetClsidCount() == 1 && !line->m_left.m_type.ContainKind(ibClassKind_Primitive))
 			return false;
 
 		line->m_right.m_path.clear();   // typing a value is choosing a value, not a field

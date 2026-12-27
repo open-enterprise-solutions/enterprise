@@ -32,6 +32,8 @@ class ClientForm extends Control {
 		this.append(this.bar.element, this.content);
 		/** @type {Control | null} */
 		this.activeControl = null;
+		/** how many times the server took the person into a control, as the last frame said */
+		this.activeVersion = 0;
 		this.content.addEventListener('focusin', (event) => {
 			let element = /** @type {Element | null} */ (event.target);
 			while (element !== null && element !== this.content && !(element instanceof Control))
@@ -86,7 +88,23 @@ class ClientForm extends Control {
 	update(node) {
 		this.setAttribute('orient', node.Orient === horizontal ? 'horizontal' : 'vertical');
 		this.bar.update(this.state(node).CommandBar);
+		// …after its controls are drawn: the one named may be new.
+		queueMicrotask(() => this.updateActiveControl(node));
 		return true;
+	}
+
+	/**
+	 * The control code took the person into, when the server says it anew (ibValueForm::SetActiveControl).
+	 * @param {ProtocolNode} node
+	 */
+	updateActiveControl(node) {
+		const { ActiveControl = 0, ActiveVersion = 0 } = this.state(node);
+		if (ActiveVersion === this.activeVersion)
+			return;
+		this.activeVersion = ActiveVersion;
+		const control = this.content.querySelector(`[data-control="${ActiveControl}"]`);
+		if (control instanceof Control)
+			control.takeFocus();
 	}
 
 	/**

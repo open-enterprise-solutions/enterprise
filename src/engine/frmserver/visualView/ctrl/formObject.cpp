@@ -773,6 +773,11 @@ void ibValueForm::RunIdleHandlers()
 		if (it->second.single)
 			m_idleHandlerArray.erase(it);
 		CallAsEvent(procedureName);
+
+		// ITS INTERVAL IS THE REST BETWEEN TWO RUNS, counted from the end of one: counted from its beginning, a handler that
+		// runs longer than that was due again at once, and the person's own work waited behind it every time (2026-12-27).
+		if (it = m_idleHandlerArray.find(procedureName); it != m_idleHandlerArray.end())
+			it->second.due = std::chrono::steady_clock::now() + it->second.interval;
 	}
 
 	// A handler ran — what it changed nobody asked for: the client is told its frame changed (RefreshFrame).

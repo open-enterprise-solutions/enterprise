@@ -2,6 +2,7 @@
 #include "backend/composition/drivers/spreadsheetComposeDriver.h"   // the SAME driver a report's sheet is drawn by
 #include "core/spreadsheet/spreadsheetObject.h"  // ibSpreadsheetObject — the document the list is printed into
 #include "backend/session/session.h"            // ibSession::CurrentFrame — the door a finished document is shown through
+#include "backend/system/value/valueArray.h"    // ibValueArray — a choice of several rows
 #include "backend/system/systemManager.h"       // ibValueSystemFunction::Message — the platform's own way to speak
 #include "backend/backend_mainFrame.h"          // ibBackendDocFrame — ShowSpreadsheetDocument lives on it
 #include "backend/backend_exception.h"          // ibBackendException — a list that could not be output, or was stopped
@@ -158,10 +159,12 @@ void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendV
 		return;
 
 	// The TABLE owns the rows a command runs against — read them once here. m_selection = the current row
-	// (delete / edit / copy target). m_anchor = WHERE a new element is created — CREATE always anchors here,
-	// NEVER on the selection — resolved PER VIEW MODE (GetCreateAnchor).
+	// (edit / copy target), m_selectedItemArray = every row picked out (deleted, marked, posted by whoever gets them).
+	// m_anchor = WHERE a new element is created — CREATE always anchors here, NEVER on the selection — resolved PER
+	// VIEW MODE (GetCreateAnchor).
 	ibDataViewCommandContext ctx;
 	ctx.m_selection = m_tableCurrentLine != nullptr ? m_tableCurrentLine->GetLineItem() : ibDataViewItem();
+	ctx.m_selectedItemArray = GetSelectedItems();
 	ctx.m_anchor = GetCreateAnchor();
 
 	// …and the COLUMN the cursor stands on, the one the model's commands read.
@@ -186,7 +189,7 @@ void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendV
 	case enTableSettingsSave:    Command_ShowSavedSettings(/*restore*/false); break;
 	case enTableFilter:         Command_ShowListSettings();          break;   // direct → the settings window
 	default:
-		// The model runs its command against the current ROW as-is (its Edit id has the eStartEditingFlag bit baked
+		// The model runs its command against the rows as-is (its Edit id has the eStartEditingFlag bit baked
 		// in, so its own `case eEditValue` matches — a list opens the object form, a value-table does nothing there).
 		m_tableModel->CallAsCommand(lNumAction, ctx, srcForm);
 
@@ -230,15 +233,25 @@ ibDataViewItem ibValueModelTableBox::GetCreateAnchor() const
 
 void ibValueModelTableBox::Command_Choose(ibBackendValueForm* srcForm)
 {
-	// Choice returns the CURRENT ROW as a value — the ReturnLine, which itself pins the model alive for as long
-	// as the caller (the opener) holds it. NotifyChoice hands it over; no reference re-resolution on the model.
-	ibValueModel::ibValueModelReturnLine* line = GetCurrentLine();
-	if (line == nullptr || srcForm == nullptr)
+	if (srcForm == nullptr)
 		return;
 
-	// The picker returns the row's SELECT value — a reference / key, defined PER LINE TYPE (GetSelectValue),
-	// not the generic row value.
-	ibValue selectValue = line->GetSelectValue();
+	// The picker returns the row's SELECT value — a reference / key, defined PER LINE TYPE (GetSelectValue), not the
+	// generic row value; or, where there is none, the ReturnLine itself, which pins the model alive for as long as the
+	// caller (the opener) holds it. NotifyChoice hands it over; no reference re-resolution on the model.
+	std::vector<ibValue> values;
+	for (const ibDataViewItem& item : GetSelectedItems()) {
+		const ibValuePtr<ibValueModel::ibValueModelReturnLine> line(m_tableModel->GetRowAt(item));
+		values.push_back(line->GetSelectValue());
+	}
+	if (values.empty())
+		return;   // no row, or a heading of a grouping: the form stays, nothing is chosen
+
+	// ⭐ A TABLE THAT TAKES SEVERAL ROWS ANSWERS WITH AN ARRAY OF THEM (Max, 2026-12-27) — of one, when one is picked out: whoever
+	// opened it knows by the table's SelectionMode what comes back, and not by how many a person happened to pick.
+	ibValue selectValue = values.front();
+	if (m_propertySelectionMode->GetValueAsEnum() == ibTableSelectionMode_MultiRow)
+		selectValue = new ibValueArray(values);
 	srcForm->NotifyChoice(selectValue);
 }
 

@@ -1,6 +1,7 @@
 #include "backend/query/columnLayout.h"
 
 // What a field may never be compared on — computed or composite values, no column of their own:
+#include "backend/system/value/valueBinaryData.h"                  // g_valueBinaryDataCLSID
 #include "backend/system/value/valueType.h"                        // g_valueTypeDescriptionCLSID
 #include "backend/system/value/valueJob.h"                         // g_valueScheduleCLSID
 #include "backend/system/value/valuePointInTime.h"                 // g_valuePointInTimeCLSID
@@ -122,7 +123,7 @@ int ibPersistedTypeTag(ibColumnRole role)
 // Kept here because this is where the layout decides what a column BECOMES physically — so the
 // storage fact and the "can it be compared" fact cannot drift apart.
 //
-//   STORED WHOLE — a schedule, a type description: one BLOB field, and SQL compares no blobs.
+//   STORED WHOLE — a schedule, a type description, a file's bytes: one BLOB field, and SQL compares no blobs.
 //   NOT STORED AT ALL — the MOMENT (PointInTime): computed from the date and the reference, with no
 //   field of its own, so there is nothing to compare either. It is in the field tree so a QUERY can
 //   address it, and a query that WRITES its fields asks the column instead (Kind::Synthetic).
@@ -130,7 +131,17 @@ bool ibIsComparableType(const ibTypeDescription& typeDesc)
 {
 	return !typeDesc.ContainType(g_valueScheduleCLSID)
 	    && !typeDesc.ContainType(g_valueTypeDescriptionCLSID)
+	    && !typeDesc.ContainType(g_valueBinaryDataCLSID)
 	    && !typeDesc.ContainType(g_valuePointInTimeCLSID);
+}
+
+bool ibIsTaggedColumn(const ibBackendQueryColumn& col)
+{
+	if (const ibBackendColumnRawDB* const raw = col.AsRawColumn())
+		return raw->GetRawType() == ibBackendColumnRawDB::RawType::Reference
+			&& col.GetTypeDesc().GetClsidCount() == 1 && col.GetTypeDesc().ContainKind(ibClassKind_Reference);
+	const std::vector<ibColumnSlot> slots = DescribeColumnLayout(col);
+	return std::any_of(slots.begin(), slots.end(), [](const ibColumnSlot& s) { return s.m_role == ibColumnRole::Discriminator; });
 }
 
 // THE AUTHORITY, and it now asks the COLUMN — which answers with the derivation below unless it has

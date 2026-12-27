@@ -216,7 +216,7 @@ ibTypeDescription& ibBackendTypeApplicationFactory::GetTypeValueDesc() const
 {
 	ibTypeDescription& declared = GetTypeDesc();
 	const ibMetaData* metaData = GetMetaData();
-	if (metaData == nullptr || declared.GetClsidCount() != 1 || !IsCharacteristic(declared.GetFirstClsid()))
+	if (metaData == nullptr || declared.GetClsidCount() != 1 || !declared.ContainKind(ibClassKind_Characteristic))
 		return declared;
 
 	const ibClassId clsid = declared.GetFirstClsid();
@@ -265,6 +265,7 @@ ibClassId ibBackendTypeApplicationFactory::GetDefaultTypeByFilter(ibSelectorData
 #include "backend/system/value/valueList.h"            // g_valueListCLSID
 #include "backend/system/value/valueDataComposition.h" // g_valueDataCompositionCLSID
 #include "backend/system/value/valueSpreadsheet.h"     // g_valueSpreadsheetCLSID
+#include "backend/system/value/valueBinaryData.h"      // g_valueBinaryDataCLSID
 
 #include <algorithm>                                    // std::find — a family offered once, whatever its members
 
@@ -328,6 +329,7 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
 		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_DATE));
 		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
+		out.push_back(g_valueBinaryDataCLSID);   // a photo, a scan, a file attached
 	}
 	else if (filterDataType == ibSelectorDataType::ibSelectorDataType_boolean) {
 		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_BOOLEAN));

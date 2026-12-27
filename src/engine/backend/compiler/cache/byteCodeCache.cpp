@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "backend/appData.h"
+#include "backend/backend_diagnostic.h"   // ibDiagnosticSink — a refusal is heard before it is shown
 #include "backend/compiler/byteCode.h"
 #include "backend/databaseLayer/connectionHolder.h"   // ibSingleConnectionHolder — the save's own channel
 #include "backend/databaseLayer/databaseLayer.h"
@@ -163,6 +164,21 @@ ibLockHandle HoldModule(const ibGuid& descId)
 	catch (...) { return ibLockHandle(); }
 }
 
+// ⭐ …AND A MODULE REFUSED IS LET GO AT ONCE. A refusal is published first and shown after
+// (ibBackendException::ProcessExceptionError), and the window it is shown in waits for a person: the key was held as long,
+// and every other session that opened meanwhile stood its half a minute before a module nobody would save (2026-12-27).
+struct ibModuleHold final : ibDiagnosticSink {
+	explicit ibModuleHold(const ibGuid& descId) : m_session(ibSession::Current()), m_held(HoldModule(descId)) { ibDiagnostics::Subscribe(this); }
+	~ibModuleHold() override { ibDiagnostics::Unsubscribe(this); }
+	void OnDiagnostic(const ibDiagnostic& diagnostic) override
+	{
+		if (diagnostic.m_kind == ibDiagnosticKind::Compile && ibSession::Current() == m_session)   // every one hears every failure of the process
+			m_held.Release();
+	}
+	const ibSession* const m_session;
+	ibLockHandle           m_held;
+};
+
 // The row of `descId` under `configMd5`; empty when there is none, or when the base could not be asked — the cache is
 // disposable, and a miss compiles.
 ibMemoryBuffer ReadRow(const ibGuid& descId, const ibString& configMd5)
@@ -313,7 +329,7 @@ bool ibByteCodeCache::Load(ibByteCode& outBc, const ibGuid& descId, const ibStri
 
 	// A miss holds the module's key: whoever misses with it waits until this compile has saved it, and reads it then.
 	// Let go on the way out, saved or not.
-	const ibLockHandle held = HoldModule(descId);
+	ibModuleHold held(descId);   // it lets go by itself when the module is refused (OnDiagnostic)
 	if (Load(outBc, descId, configDigest))
 		return true;
 	if (!compile(outBc))

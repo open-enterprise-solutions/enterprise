@@ -323,6 +323,7 @@
     <ClCompile Include="visualView\ctrl\fieldViewGauge.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewInput.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewLabel.cpp" />
+    <ClCompile Include="visualView\ctrl\fieldViewPicture.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewSlider.cpp" />
     <ClCompile Include="visualView\ctrl\fieldViewSwitch.cpp" />
     <ClCompile Include="visualView\ctrl\gridBox.cpp" />
@@ -333,6 +334,8 @@
     <ClCompile Include="visualView\pageWindow.cpp" />
     <ClCompile Include="visualView\ctrl\static.cpp" />
     <ClCompile Include="visualView\ctrl\staticViewLine.cpp" />
+    <ClCompile Include="visualView\ctrl\pictureArea.cpp" />
+    <ClCompile Include="visualView\ctrl\staticViewPicture.cpp" />
     <ClCompile Include="visualView\ctrl\staticViewText.cpp" />
     <ClCompile Include="visualView\ctrl\tableBox.cpp" />
     <ClCompile Include="visualView\ctrl\tableBoxColumnViewFlag.cpp" />
@@ -531,6 +534,7 @@
     <ClInclude Include="visualView\ctrl\gridBox.h" />
     <ClInclude Include="visualView\ctrl\layout.h" />
     <ClInclude Include="visualView\ctrl\notebook.h" />
+    <ClInclude Include="visualView\ctrl\pictureArea.h" />
     <ClInclude Include="visualView\ctrl\static.h" />
     <ClInclude Include="visualView\pageWindow.h" />
     <ClInclude Include="visualView\ctrl\tableBox.h" />

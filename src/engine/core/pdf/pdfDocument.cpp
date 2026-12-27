@@ -315,15 +315,12 @@ void ibPdfDocument::DrawPicture(const ibPicture& picture, double x, double y, do
 	ibPdfDocumentState& state = *m_state;
 	if (state.m_page == nullptr || width <= 0 || height <= 0 || !picture.IsOk())
 		return;
-	// The picture at twice the size it takes on the page, or at its own when that is larger (ibPicture::Scale): a drawing
-	// drawn at it, a PNG scaled to it — one with more pixels than that is itself, none of them lost.
-	const ibSize own = picture.GetSize();
-	const ibSize twice(std::max(1, (int)std::lround(width * 2)), std::max(1, (int)std::lround(height * 2)));
-	const ibSize size = own.m_width >= twice.m_width && own.m_height >= twice.m_height ? own : twice;
+	// The picture as paper takes it (ibPicture::ScaleForPrint), a point for a pixel.
+	const ibSize size(std::max(1, (int)std::lround(width)), std::max(1, (int)std::lround(height)));
 	const auto key = std::make_tuple(picture.GetData().GetData(), size.m_width, size.m_height);
 	auto known = state.m_images.find(key);
 	if (known == state.m_images.end()) {
-		const ibPicture png = picture.Scale(size);
+		const ibPicture png = picture.ScaleForPrint(size);
 		std::vector<unsigned char> rgba;
 		unsigned int w = 0, h = 0;
 		HPDF_Image image = nullptr;

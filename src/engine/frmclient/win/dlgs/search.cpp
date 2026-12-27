@@ -26,13 +26,7 @@ const ibSearch::ibHow s_hows[] = { ibSearch::ibHow::Value, ibSearch::ibHow::Begi
 // A type a text is looked for in — a text, one nobody declared, a reference (by the fields of it that hold text).
 bool HoldsText(const ibTypeDescription& type)
 {
-	if (type.GetClsidCount() == 0 || type.ContainType(ibValueTypes::TYPE_STRING))
-		return true;
-	for (const ibClassId& clsid : type.GetClsidList()) {
-		if (::IsReference(clsid))
-			return true;
-	}
-	return false;
+	return type.GetClsidCount() == 0 || type.ContainType(ibValueTypes::TYPE_STRING) || type.ContainKind(ibClassKind_Reference);
 }
 
 } // namespace

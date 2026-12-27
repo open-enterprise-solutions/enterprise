@@ -34,10 +34,7 @@
 #include "backend/metaCollection/metaIntrospect.h"
 #include "backend/metadataApplication.h"
 #include "backend/objCtor.h"   // ibCtorMetaValueType — what a reference type points at, by its id
-#include "backend/backend_command.h"                            // WalkCommand — the receiver judges a binding
 #include "core/description/commandDescription.h"
-#include "backend/propertyManager/property/propertyCommandSource.h"
-#include "backend/propertyManager/property/propertySource.h"
 #include "backend/backend_exception.h"   // a path the binding refuses — said back as the refusal
 #include "core/description/sourceDescription.h"
 #include "backend/backend_localization.h"   // a caption is an array by language
@@ -50,7 +47,7 @@
 #include "frmserver/visualView/ctrl/form.h"
 #include "frmserver/visualView/ctrl/formAttribute.h"   // the main attribute — the head of every binding
 #include "frmserver/visualView/ctrl/formCommand.h"     // …and what the form can DO
-#include "frmserver/visualView/layers/commandBar.h"    // GatherFormCommands — the commands a button may run, as offered
+#include "frmserver/visualView/layers/commandBar.h"    // ibValueCommandBar — a form's or a table's bar and its entries
 
 #include <functional>   // std::function — a bar's names gathered to any depth, for a refusal (EntryNamed)
 #include <set>          // the columns a form_set's entries took, each once
@@ -164,11 +161,11 @@ const ibArg& ArgProperty()
 }
 
 // The BINDING verb's property — the same name, one thing fewer it must be: what a control is bound by is its Source
-// unless another binding property is named (a Button's Command).
+// or the command of a Button (Command): a control has one of the two.
 const ibArg& ArgPropertyToBind()
 {
 	static const ibArg s_a(ibT("property"), ibArg::Kind::Text,
-		ibMcpText("Which binding property. Omitted: Source - what a field or a table shows. A Button's is Command, and "
+		ibMcpText("Which binding property. Omitted: the control's own - Source, what a field or a table shows. A Button's is Command, and "
 			  "`path` names the command as the studio's picker offers it: a standard action 'Form.Close', a table's "
 			  "'Form.<table>.Add', a form command or an application's command by its name."));
 	return s_a;
@@ -486,42 +483,6 @@ ibFormCommandValue* CommandNamed(const ibValueForm* form, const ibString& name, 
 	refusal = ibString::Format(ibMcpText("This form has no command '%s'. It has: %s."),
 		name, known.IsEmpty() ? ibString(ibT("none")) : known);
 	return nullptr;
-}
-
-// …and a command to RUN, as a button's Command (form_bind) and a command bar's item (form_add) are wired to one: among
-// THE COMMANDS THE INSPECTOR OFFERS — the form's one gather (GatherFormCommands), the picker's and the navigator's: the
-// form's own, the standard actions of the form and of its tables, the application's. Named by its path, as the button's
-// cell shows it ('Form.Close', 'Form.<table>.Add'), or by its name in the tree; the first in the gather's order wins, the
-// form's own first. A list of its own here offered the form's commands and the object's alone (2026-11-02: "Update" -
-// "Available: none").
-//
-// ⭐ THE PLATFORM IS THE JUDGE. A stored path is just hops; walking them is what tells a live binding from a broken one,
-// and the receiver — the part that will run it, `who` — is what walks. Refusing on its answer rather than on my own is
-// the difference between a binding that works and one that merely looks right. `leaf` is the path as its cell shows it.
-bool OfferedCommandNamed(ibValueForm* form, const ibBackendCommandReceiver* receiver, const ibString& who,
-	const ibString& wanted, ibCommandDescription& command, ibString& leaf, ibString& refusal)
-{
-	ibString available;
-	for (const ibCommandSourceEntry& entry : GatherFormCommands(form)) {
-		const ibString& path = entry.fullName.IsEmpty() ? entry.label : entry.fullName;
-		available << (available.IsEmpty() ? ibT("") : ibT(", ")) << path;
-		if (!command.IsOk() && (path.IsSameAs(wanted, false) || entry.label.IsSameAs(wanted, false)))
-			command = entry.desc;
-	}
-
-	if (!command.IsOk()) {
-		refusal = ibString::Format(
-			ibMcpText("There is no command called '%s' here. Available: %s."),
-			wanted, available.IsEmpty() ? ibString(ibT("none")) : available);
-		return false;
-	}
-
-	if (receiver != nullptr && !receiver->WalkCommand(command, &leaf)) {
-		refusal = ibString::Format(
-			ibMcpText("'%s' cannot run '%s' - the path does not resolve from this control."), who, wanted);
-		return false;
-	}
-	return true;
 }
 
 // What an entry of a bar answers as its class — CommandBarItem, CommandBarSubmenu: asked of it as the value it is (the
@@ -999,47 +960,34 @@ bool SetControl(ibValueFrame* control, const ibString& name, const ibDataNode& p
 	return true;
 }
 
-// A CONTROL BOUND by a path — `name` the property that holds the binding, and which of the two kinds it is, handed back.
-//
-// ⭐⭐ A COMMAND IS BOUND BY A PATH TOO, and by the same kind of path — hops that walk, each step naming the next. What
-// differs is only where the candidates live: a source's are the fields of what the form holds, a command's are the form's
-// own commands and the ones its object declares. So it is the same step: asking a caller to remember a second one for the
-// same idea is how two mechanisms drift into three.
-bool BindControl(ibValueForm* form, ibValueFrame* control, const ibString& name, const ibString& path,
-	ibPropertyCommandSource*& command, ibPropertySource*& source, ibString& refusal)
+// THE BINDING OF A CONTROL — to a field (Source) or to a command (Command): it has one of the two, and no name given means it.
+ibProperty* BindingNamed(const ibValueFrame* control, const ibString& name, ibString& refusal)
 {
-	ibProperty* const property = control->GetProperty(name);
-	command = dynamic_cast<ibPropertyCommandSource*>(property);
-	source = dynamic_cast<ibPropertySource*>(property);
+	ibProperty* const source = control->GetProperty(ibT("Source"));
+	ibProperty* const binding = source != nullptr ? source : control->GetProperty(ibT("Command"));
+	if (binding != nullptr && (name.IsEmpty() || binding->GetName().IsSameAs(name, false)))
+		return binding;
+	refusal = ibString::Format(
+		ibMcpText("'%s' has no binding called '%s'. form_control lists its properties."),
+		control->GetControlName(), name.IsEmpty() ? ibString(ibT("Source")) : name);
+	return nullptr;
+}
 
-	if (command != nullptr) {
-		ibCommandDescription offered;
-		ibString leaf;
-		if (!OfferedCommandNamed(form, command->GetReceiver(), control->GetControlName(), path, offered, leaf, refusal))
-			return false;
-		command->SetValue(offered, leaf);
-		return true;
-	}
-
-	if (source == nullptr) {
-		refusal = ibString::Format(
-			ibMcpText("'%s' has no binding called '%s'. form_control lists its properties."),
-			control->GetControlName(), name);
-		return false;
-	}
-
-	// ⭐⭐ WRITTEN AS A SCRIPT WRITES IT (ibPropertyGate::SetDataValue, as ibValueFrame::SetPropVal does): the control asked,
-	// set, told — and the path read by the binding's own door, ibPropertySource::SetDataValue, which reads
-	// the path with the control's WalkSource: its head is one of the attributes THIS control can show (the main one
-	// unless the path opens with another's name — a table to a list, a grid box to a composition, by the name alone),
-	// then every segment through the source's own explorers, across references, as deep as the path goes. A segment
-	// that does not resolve raises with what that level offers — said back as the refusal, because the caller's next
-	// move is to pick one. An empty path unbinds, as it does for a script.
-	//
-	// 🛑 IT WAS WALKED HERE, a road of its own beside the engine's, and a script had none at all: its Source write
-	// was dropped (ibPropertySource::SetDataValue answered false and did nothing).
+// ⭐⭐ …WRITTEN BY A PATH IN WORDS, AS A SCRIPT WRITES IT (ibPropertyGate::SetDataValue, as ibValueFrame::SetPropVal does): the
+// holder asked, set, told — and the path read by the binding's own door. A field's is walked through what the form holds
+// (ibPropertySource::SetDataValue, WalkSource): its head is one of the attributes THIS control can show (the main one unless the
+// path opens with another's name — a table to a list, a grid box to a composition, by the name alone), then every segment
+// through the source's own explorers, across references, as deep as the path goes. A command's — a button's Command, a bar
+// command's BoundCommand — is found among the commands the form offers (ibPropertyCommandSource::SetDataValue, WalkCommand). A
+// path that does not resolve raises with what is offered there — said back as the refusal, because the caller's next move is
+// to pick one. An empty path unbinds, as it does for a script.
+//
+// 🛑 BOTH WERE WALKED HERE, a road of its own beside the engine's, and a script had none at all: a write of either was dropped
+// (SetDataValue answered false and did nothing — a field's until 2026-11, a command's until 2026-12-27).
+bool SetBinding(ibProperty* binding, const ibString& path, ibString& refusal)
+{
 	try {
-		return ibPropertyGate::SetDataValue(nullptr, property, ibValue(path), &refusal);
+		return ibPropertyGate::SetDataValue(nullptr, binding, ibValue(path), &refusal);
 	}
 	catch (const ibBackendInterruptException&) {
 		throw;
@@ -1050,7 +998,68 @@ bool BindControl(ibValueForm* form, ibValueFrame* control, const ibString& name,
 	}
 }
 
+// THE SETTINGS AN ATTRIBUTE CARRIES — a dynamic list's or a data composition's; none, said in `refusal`.
+ibProperty* SettingsNamed(const ibValueForm* form, const ibDataNode& params, ibString& refusal)
+{
+	const ibFormAttributeValue* const attribute = AttributeNamed(form, ArgAttribute().Text(params), refusal);
+	if (attribute == nullptr)
+		return nullptr;
+	ibProperty* const settings = attribute->GetProperty(ibT("Settings"));
+	if (settings == nullptr)
+		refusal = ibString::Format(ibMcpText("'%s' carries no settings - a dynamic list and a data composition do."), attribute->GetName());
+	return settings;
+}
+
 } // namespace
+
+bool ibMcpCompositionNamed(const ibDataNode& params, ibCompositionDescription& composition, const ibMetaData*& metaData, ibString& refusal)
+{
+	if (!ArgForm().Given(params)) {
+		const ibValueMetaObjectTemplate* const composer = ibMcpComposerNamed(params, refusal);
+		if (composer == nullptr)
+			return false;
+		composition = composer->GetTemplateDesc().GetCompositionDesc();
+		metaData = composer->GetMetaData();
+		return true;
+	}
+
+	const ibValuePtr<ibValueForm> form = OpenForm(params, refusal);
+	const ibProperty* const settings = form != nullptr ? SettingsNamed(form, params, refusal) : nullptr;
+	if (settings == nullptr)
+		return false;
+	metaData = form->GetMetaData();
+	return ibBackendCompositionDescriptionMemory::ReadNode(settings->GetNodeValue(), composition, metaData);
+}
+
+bool ibMcpStoreComposition(const ibDataNode& params, const ibCompositionDescription& composition, ibDataNode& result, ibString& refusal)
+{
+	if (!ArgForm().Given(params)) {
+		ibValueMetaObjectTemplate* const composer = ibMcpComposerNamed(params, refusal);
+		if (composer == nullptr)
+			return false;
+		composer->SetTemplateDesc(composition);
+		composer->GetMetaData()->Modify(true);
+		return true;
+	}
+
+	ibValueMetaObjectFormBase* creator = nullptr;
+	const ibValuePtr<ibValueForm> form = OpenForm(params, refusal, nullptr, &creator);
+	ibProperty* const settings = form != nullptr ? SettingsNamed(form, params, refusal) : nullptr;
+	if (settings == nullptr)
+		return false;
+
+	// SET AS form_set SETS IT: the property refuses and tells its owner by itself.
+	ibDataValue said;
+	if (!ibBackendCompositionDescriptionMemory::WriteNode(said, composition))
+		return false;
+	ibDataNode set, answer;
+	set.AddField(ArgValue().Name(), said);
+	if (!ibMcpSetProperty(settings, set, answer, refusal, ArgAttribute().Text(params))
+		|| !StoreForm(creator, form, result, refusal, ibMcpText("The settings were set")))
+		return false;
+	creator->GetMetaData()->Modify(true);
+	return true;
+}
 
 //---------------------------------------------------------------------------
 // form_get
@@ -1523,6 +1532,11 @@ private:
 	static bool AddBarItem(ibValueForm* form, ibValueFrame* owner, const ibDataNode& params, ibDataNode& result,
 		ibString& refusal)
 	{
+		const ibString wanted = ArgPath().Text(params);
+		if (wanted.IsEmpty()) {
+			refusal = ibMcpText("Which command? Name it as `path`, as the studio's picker offers it - 'Form.Close'.");
+			return false;
+		}
 		const ibString submenu = ArgSubmenu().Text(params);
 		ibValueCommandBarItem* item = submenu.IsEmpty() ? owner->GetCommandBar()->AddCommandItem()
 			: owner->GetCommandBar()->AddCommandItem(submenu);   // fresh unique name + SetBar
@@ -1531,22 +1545,16 @@ private:
 			return false;
 		}
 
-		const ibString wanted = ArgPath().Text(params);
-		ibCommandDescription command;
-		ibString leaf;
-		if (!OfferedCommandNamed(form, item, owner->GetControlName(), wanted, command, leaf, refusal)) {
-			TakeOffBarEntry(item);
-			return false;
-		}
-		item->SetCommandDesc(command, leaf);
-
-		if (!NameBarEntry(item, params, refusal)) {
+		ibProperty* const binding = item->GetProperty(ibT("BoundCommand"));
+		if (!SetBinding(binding, wanted, refusal) || !NameBarEntry(item, params, refusal)) {
 			TakeOffBarEntry(item);
 			return false;
 		}
 
 		SayBarEntry(owner, item, submenu, result);
-		result.SetValue(ibT("command"), leaf.IsEmpty() ? wanted : leaf);
+		ibValue bound;
+		binding->GetDataValue(bound);
+		result.SetValue(ibT("command"), bound.GetString());
 		return true;
 	}
 
@@ -2201,10 +2209,8 @@ private:
 		}
 
 		if (ArgPath().Given(item)) {
-			ibPropertyCommandSource* command = nullptr;
-			ibPropertySource* source = nullptr;
-			const ibString binding = control->GetProperty(ibT("Source")) != nullptr ? ibT("Source") : ibT("Command");
-			if (!BindControl(form, control, binding, ArgPath().Text(item), command, source, refusal))
+			ibProperty* const binding = BindingNamed(control, ibEmptyString, refusal);
+			if (binding == nullptr || !SetBinding(binding, ArgPath().Text(item), refusal))
 				return false;
 		}
 
@@ -2507,7 +2513,7 @@ private:
 			// by hand.
 			const bool unfolds = field->IsTableSection()
 				|| field->GetHelperCount() > 0
-				|| IsReference(field->GetTypeDesc().GetFirstClsid());
+				|| field->GetTypeDesc().ContainKind(ibClassKind_Reference);
 
 			if (unfolds)
 				node->AddField(ibT("unfolds"), ibDataValue::Bool(true));
@@ -2613,81 +2619,37 @@ public:
 			return false;
 		}
 
-		ibString name = ArgPropertyToBind().Text(params);
-		if (name.IsEmpty())
-			name = ibT("Source");
-
-		ibPropertyCommandSource* wiring = nullptr;
-		ibPropertySource* binding = nullptr;
-		if (!BindControl(form, control, name, ArgPath().Text(params), wiring, binding, refusal))
+		ibProperty* const binding = BindingNamed(control, ArgPropertyToBind().Text(params), refusal);
+		if (binding == nullptr || !SetBinding(binding, ArgPath().Text(params), refusal)
+			|| !StoreBinding(creator, form, binding, result, refusal))
 			return false;
 
-		if (wiring != nullptr) {
-			if (!StoreBoundCommand(creator, form, ArgPath().Text(params), wiring->GetValueAsCommandDesc(),
-					wiring->GetValueAsString(), result, refusal))
-				return false;
-
-			SayControl(control, result);
-			result.SetValue(ibT("property"), name);
-			return true;
-		}
-
-		if (!StoreForm(creator, form, result, refusal, ibMcpText("The binding was set")))
-			return false;
-
-		creator->GetMetaData()->Modify(true);
-
-		result.AddField(ibT("bound"), ibDataValue::Bool(!binding->IsEmptyProperty()));
 		SayControl(control, result);
-		result.SetValue(ibT("property"), name);
-
-		// The path as a PERSON reads it — what the binding reads back as, the text a script gets — beside the binding
-		// as it is STORED, said by ibSourceDescriptionMemory, which is what a form loads and therefore what stays in
-		// step — hop count and all, without this file counting anything.
-		ibValue walked;
-		binding->GetDataValue(walked);
-		result.SetValue(ibT("path"), walked.GetString());
-		const ibSourceDescription& description = binding->GetValueAsSourceDesc();
-
-		ibDataValue described;
-		if (!ibSourceDescriptionMemory::WriteNode(described, description)) {
-			refusal = ibMcpText("The binding was placed, but could not be read back to confirm it.");
-			return false;
-		}
-		result.AddField(ibT("source"), described);
-
 		return true;
 	}
 
 private:
 
-	// The command placed — by the part that runs it — and the form stored, said back as the file holds it. One end for a
-	// button's Command and a bar's command.
-	static bool StoreBoundCommand(ibValueMetaObjectFormBase* creator, ibValueForm* form, const ibString& wanted,
-		const ibCommandDescription& command, const ibString& leaf, ibDataNode& result, ibString& refusal)
+	// The binding placed and the form stored — said back twice, for a field's and a command's alike: the path as a PERSON
+	// reads it, the text a script gets, and beside it the binding as the file holds it, hop count and all.
+	static bool StoreBinding(ibValueMetaObjectFormBase* creator, ibValueForm* form, const ibProperty* binding,
+		ibDataNode& result, ibString& refusal)
 	{
-		if (!StoreForm(creator, form, result, refusal, ibMcpText("The command was bound")))
+		if (!StoreForm(creator, form, result, refusal, ibMcpText("The binding was set")))
 			return false;
 
 		creator->GetMetaData()->Modify(true);
 
-		result.AddField(ibT("bound"), ibDataValue::Bool(true));
-		result.SetValue(ibT("command"), leaf.IsEmpty() ? wanted : leaf);
-
-		// …and the wiring as it is STORED, said by ibCommandDescriptionMemory — the same
-		// reading a form loads, so what a caller reads here is what the file holds.
-		ibDataValue described;
-		if (!ibCommandDescriptionMemory::WriteNode(described, command)) {
-			refusal = ibMcpText("The command was wired, but could not be read back to confirm it.");
-			return false;
-		}
-		result.AddField(ibT("wiring"), described);
-
+		ibValue path;
+		binding->GetDataValue(path);
+		result.AddField(ibT("bound"), ibDataValue::Bool(!binding->IsEmptyProperty()));
+		result.SetValue(ibT("property"), binding->GetName());
+		result.SetValue(ibT("path"), path.GetString());
+		result.AddField(ibT("binding"), binding->GetNodeValue());
 		return true;
 	}
 
-	// …a command of a command bar, bound as form_add binds one: the item is the part that runs it and holds its one
-	// binding (SetCommandDesc) — a submenu runs nothing.
+	// …a command of a command bar, bound as form_add binds one — a submenu runs nothing.
 	static bool BindEntry(ibValueMetaObjectFormBase* creator, ibValueForm* form, const ibDataNode& params,
 		ibDataNode& result, ibString& refusal)
 	{
@@ -2707,21 +2669,12 @@ private:
 				entry->GetName());
 			return false;
 		}
-		// A leaf of the bar is a command, asked as one only now.
-		ibValueCommandBarItem* const item = entry->ConvertToType<ibValueCommandBarItem>();
-
-		const ibString wanted = ArgPath().Text(params);
-		ibCommandDescription command;
-		ibString leaf;
-		if (!OfferedCommandNamed(form, item, item->GetName(), wanted, command, leaf, refusal))
-			return false;
-		item->SetCommandDesc(command, leaf);
-
-		if (!StoreBoundCommand(creator, form, wanted, command, leaf, result, refusal))
+		ibProperty* const binding = entry->GetProperty(ibT("BoundCommand"));
+		if (!SetBinding(binding, ArgPath().Text(params), refusal) || !StoreBinding(creator, form, binding, result, refusal))
 			return false;
 
 		result.SetValue(ibT("bar"), bar->GetOwnerFrame()->GetControlName());
-		result.SetValue(ibT("entry"), item->GetName());
+		result.SetValue(ibT("entry"), entry->GetName());
 		return true;
 	}
 };

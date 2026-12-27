@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // THE CONDITION, READ AGAINST A ROW IN HAND — the composer's evaluator, in a file of its own and called the same way
 // by the RAM composer and by the database one (Max, 2026-09-30). Every reader of rows in memory asks it and none
-// keeps a reading of its own: the walk hiding a node's headings (ibDataDBComposer::LevelShows), a table filtering its
+// keeps a reading of its own: the walk hiding a node's headings (levelShows, dataComposerRun.cpp), a table filtering its
 // rows (ibDataRamComposer::ComputeOrder), a rule of the conditional appearance marking a line
 // (ibDataComposer::ConditionalAppearance — on the walk, on a printed list — and ibValueModel::GetAttrByRow on a
 // list's grid). A read from the database hands its own filter to the server; what is read here stays in memory.
@@ -19,6 +19,7 @@
 #include "backend/composition/drivers/compositionDriver.h"   // ibCompositionAttr — what a rule draws a cell with
 
 #include <functional>   // what the caller knows of the row
+#include <unordered_map>
 #include <vector>
 
 class ibQueryHierarchyScope;   // queryHierarchy.h — what «in hierarchy» admits, handed by pointer
@@ -45,16 +46,30 @@ BACKEND_API bool ibCompositionCompare(const ibValue& cell, ibComparisonKind kind
 // NOT combine "unknown" honestly — and only the whole condition's unknown becomes the caller's answer.
 using ibCompositionValueOf = std::function<const ibValue*(const ibString& path)>;
 using ibCompositionSubtreeOf = std::function<const ibQueryHierarchyScope*(const ibString& path, const ibValue& named)>;
-BACKEND_API bool ibCompositionFilterHolds(const ibFilterDescription& filter, const class ibMetaData* metaData,
-	const ibCompositionValueOf& valueOf, const ibCompositionSubtreeOf& subtreeOf, bool whenUnknown);
+
+// ⭐ …MADE READY ONCE FOR ALL THE ROWS IT IS ASKED OF: what it compares with is restored as it is made, a reference among it
+// read from the base. Restored for every row, "the type is Goods" took a third of the time a list of two thousand goods was
+// opened in (2026-12-27). The filter is the setting's own and outlives it.
+class BACKEND_API ibCompositionCondition {
+public:
+	ibCompositionCondition() = default;
+	ibCompositionCondition(const ibFilterDescription& filter, const class ibMetaData* metaData);
+
+	bool Holds(const ibCompositionValueOf& valueOf, const ibCompositionSubtreeOf& subtreeOf, bool whenUnknown) const;
+
+private:
+	const ibFilterDescription* m_filter = nullptr;   // none — it always holds
+	std::unordered_map<const ibFilterNodeDescription*, ibValue> m_literals;   // what each comparison compares with
+};
 
 // ⭐⭐ A RULE MADE READY — its appearance turned ONCE into what a cell is drawn with (ibCompositionAttr: its colours,
 // its font, its alignment, its Text in the language in force, its Format parsed): the ONE conversion from what a
 // setting stores to what every driver takes. A report reads a million lines and a rule does not change between
-// them, so nothing of it is unpacked, translated or parsed per line — only its condition is left to each one.
+// them, so nothing of it is unpacked, translated or parsed per line — its condition is asked of each one, ready too.
 // The description it points at is the setting's own and outlives the run (the storeys are not written during one).
 struct ibCompositionRule {
-	const ibConditionalAppearanceRuleDescription* m_rule = nullptr;   // its condition and its fields
+	const ibConditionalAppearanceRuleDescription* m_rule = nullptr;   // its fields
+	ibCompositionCondition                        m_condition;
 	ibCompositionAttr                             m_attr;             // what it draws a cell with
 };
 // …a storey's rules made ready — the ticked ones that say anything a cell shows, in their order. `metaData` is the
@@ -65,8 +80,7 @@ BACKEND_API std::vector<ibCompositionRule> ibCompositionRulesOf(const ibConditio
 // said over the LINE where it names no field, else handed to `sayField` once per field it names: the caller knows
 // its own columns — the walk its schema, a list its model. True when any rule held.
 using ibCompositionSayField = std::function<void(const ibString& field, const ibCompositionAttr& attr)>;
-BACKEND_API bool ibCompositionSayRules(const std::vector<ibCompositionRule>& rules, const class ibMetaData* metaData,
-	const ibCompositionValueOf& valueOf, const ibCompositionSubtreeOf& subtreeOf,
-	ibCompositionAttr& line, const ibCompositionSayField& sayField);
+BACKEND_API bool ibCompositionSayRules(const std::vector<ibCompositionRule>& rules, const ibCompositionValueOf& valueOf,
+	const ibCompositionSubtreeOf& subtreeOf, ibCompositionAttr& line, const ibCompositionSayField& sayField);
 
 #endif // __COMPOSITION_CONDITION_H__

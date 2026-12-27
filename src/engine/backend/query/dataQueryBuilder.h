@@ -331,6 +331,8 @@ public:
 	ibDataQueryResult& operator=(const ibDataQueryResult&) = delete;
 
 	bool Next();                                   // advance the selection
+	// Whether there is no row at all — asked before the walk: the first row is read, and the walk begins on it.
+	bool IsEmpty();
 
 	// Typed value of a COLUMN in the current row, as a ready ibValue. The backing
 	// (DB cursor / computed RAM table) recovers the attribute behind the column on its
@@ -1265,6 +1267,7 @@ public:
 	// …and one its reader has no right to, in a read AS ALLOWED: no row of it, and the rows it was joined to stay. False —
 	// the refusal is the whole read's: it is not read so, or no outer join fills the source.
 	bool LeaveEmpty(const std::shared_ptr<const ibBackendQueryable>& source);
+	bool IsAllowed() const { return m_allowed; }   // …and whether it is read AS ALLOWED at all
 
 	// The accumulated WHERE as ONE predicate tree — the .Where(col,op,val) conditions AND-folded with
 	// the .Where(tree) predicate (null = no WHERE). Lets a policy OR several roles' restrictions.

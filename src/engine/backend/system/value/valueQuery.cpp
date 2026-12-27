@@ -312,6 +312,7 @@ void ibValueQueryResult::FillMembers(ibMemberTable& helper) const
 	// than walk them once — and, walked by groups, as a value tree: `Tree = …Unload(QueryResultIteration.ByGroups)`.
 	// The order of the two lines is the order of the enum above.
 	helper.AppendFunc(ibT("Unload"), 1, ibT("Unload(method?)"));            // -> a value table / tree (consumes the result)
+	helper.AppendFunc(ibT("IsEmpty"), ibT("IsEmpty()"));                    // whether the query found nothing; reads nothing of it
 }
 
 std::unique_ptr<ibValueQuerySelect> ibValueQueryResult::MakeSelection(ibSelectKind kind, const ibString& branch)
@@ -335,16 +336,26 @@ std::unique_ptr<ibValueQuerySelect> ibValueQueryResult::MakeSelection(ibSelectKi
 bool ibValueQueryResult::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue,
                                     ibValue** paParams, const long lSizeArray)
 {
-	if (lMethodNum != enSelect && lMethodNum != enUnload)
+	if (lMethodNum != enSelect && lMethodNum != enUnload && lMethodNum != enIsEmpty)
 		return false;
 
+	// Asked of the rows once: they are read once, and it is said the same after that.
+	if (lMethodNum == enIsEmpty && !m_empty.has_value() && m_result != nullptr)
+		m_empty = m_result->IsEmpty();
+	if (lMethodNum == enIsEmpty && m_empty.has_value()) {
+		pvarRetValue = *m_empty;
+		return true;
+	}
+
 	if (m_result == nullptr) {        // already read (the cursor was consumed)
-		if (lMethodNum == enUnload) {
+		if (lMethodNum != enSelect) {
 			// ⚠ NOT AN EMPTY TABLE. A cursor is read once; a result asked for its rows a second time has none
 			// to give, and handing back an empty table would look exactly like "the query found nothing" - the
 			// two are told apart only by saying so. (Select() has always answered an empty selection here; a
 			// walk that ends at once is at least a walk.)
-			ibBackendRuntimeException::Error(_("The query result has already been read: run the query again to unload it"));
+			ibBackendRuntimeException::Error(lMethodNum == enUnload
+				? _("The query result has already been read: run the query again to unload it")
+				: _("The query result has already been read: ask whether it is empty before reading it"));
 		}
 		pvarRetValue = new ibValueQuerySelect();
 		return true;

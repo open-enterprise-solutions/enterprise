@@ -363,6 +363,40 @@ class FieldViewSlider extends FieldViewProvider {
 	}
 }
 
+// ⭐ PICTURE — a file: the State's Picture, the file's own bytes, fitted over a line of its name (Text) with the field's own buttons -
+// another chosen (event Select), taken out (Clear), saved by the person (Open).
+class FieldViewPicture extends FieldViewProvider {
+	/** @param {ProtocolNode} node */
+	build(node) {
+		this.box = document.createElement('div');
+		this.box.className = 'picture';
+		this.image = document.createElement('img');
+		this.image.alt = '';
+		this.image.addEventListener('dblclick', () => this.send(EventKind.Open));
+		this.editor = new TextEditor({ multiline: false, password: false, picture: (id) => this.control.context.picture(id) });
+		this.editor.onButton = (kind) => this.send(kind);
+		this.editor.field.toggleAttribute('readonly', true);
+		this.box.append(this.image, this.editor.field);
+		this.control.lookTarget = this.editor.field;
+		this.control.append(this.box);
+	}
+
+	/** @param {ProtocolNode} node */
+	update(node) {
+		const state = this.control.state(node);
+		const url = state.Picture !== undefined ? this.control.context.picture(state.Picture) : '';
+		if (url && this.image.getAttribute('src') !== url)
+			this.image.src = url;
+		else if (!url)
+			this.image.removeAttribute('src');
+		this.editor.field.value = state.Text ?? '';
+		// Read-only, it is still saved.
+		this.editor.showButtons({ ButtonSelect: state.ReadOnly !== true, ButtonOpen: state.Text !== undefined,
+			ButtonClear: state.ReadOnly !== true && state.Text !== undefined });
+		this.editor.enableButtons(true);
+	}
+}
+
 /**
  * The child of a view; an Input for one this page does not know.
  * @param {number} view
@@ -376,6 +410,7 @@ function makeProvider(view, control) {
 	case FieldView.Switch: return new FieldViewSwitch(control);
 	case FieldView.Gauge: return new FieldViewGauge(control);
 	case FieldView.Slider: return new FieldViewSlider(control);
+	case FieldView.Picture: return new FieldViewPicture(control);
 	default: return new FieldViewInput(control);
 	}
 }

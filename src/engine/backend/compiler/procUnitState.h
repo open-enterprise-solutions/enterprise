@@ -157,6 +157,9 @@ struct ibProcUnitState {
 	// Site of the last raised exception; used by ProcessError to
 	// format the rethrow.
 	ibErrorPlace                m_errorPlace;
+	// What the last Try of the running procedure took, in its words, or the caller's while it took none - ErrorDescription()'s
+	// answer, asked as often as one likes. Each frame puts back what it found (ibProcUnit::ExecuteFrame).
+	ibString                    m_caughtError;
 
 	// Recursion-depth counter — gates against runaway scripts via
 	// MAX_REC_COUNT in procUnit.cpp.

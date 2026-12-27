@@ -1254,7 +1254,26 @@
       "return_descr": "Boolean — True when the file was saved, False when the person cancelled.",
       "example": "Path = GetTempFileName(\"xlsx\");\nSheet.Write(Path);\nSaveFile(Path, \"Invoice.xlsx\");\nFileDelete(Path);",
       "availability": "Client",
-      "see_also": ["cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "see_also": ["fn.LoadFile", "cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.LoadFile",
+      "name_local": "LoadFile",
+      "name_en": "LoadFile",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "LoadFile(filter : string = \"\") : BinaryData",
+      "description": "Asks the person for one of their files and hands it over: the client shows its own open dialog, brings the file up to the server, and the answer is its bytes, BinaryData, with the file's name in Name. The pair of SaveFile. A window is needed: on the server, in a background or a scheduled job, it raises an error (\"the server has no forms\").\n\nThe filter says what may be chosen: a mask, several masks through a semicolon, or titles with their masks by turns through a bar - \"Pictures|*.png;*.jpg|All files|*.*\". Left out - any file.\n\nTHE ANSWER CAN BE KEPT AS IT IS: an attribute of the type BinaryData holds the bytes and the name together, so a photo or an attached file is one attribute, and SaveFile(Object.Scan) offers it back under its own name.",
+      "syntax_block": "LoadFile(filter : string = \"\")",
+      "parameters": "filter — what may be chosen; left out, any file.",
+      "return_descr": "BinaryData — the file; Undefined when the person cancelled. A file of no bytes is a file, not a cancel.",
+      "example": "Photo = LoadFile(\"Pictures|*.png;*.jpg\");\nif (Photo != Undefined) {\n    Object.Photo = Photo;\n    Message(Photo.Name + \": \" + Photo.Size());\n}",
+      "availability": "Client",
+      "see_also": ["fn.SaveFile", "cls.BinaryData", "cls.BinaryData.Name"],
       "reviewed": false
     },
     {

@@ -82,6 +82,8 @@ const ibUniqueKey& ibSequenceBordersQueryable::GetQueryTableGuid() const { retur
 ibString ibSequenceBordersQueryable::GetQueryName() const { return m_seq->GetBordersObject()->GetName(); }
 ibQueryId ibSequenceBordersQueryable::GetQueryTableId() const { return m_seq->GetBordersObject()->GetAppMetaId(); }
 const ibMetaData* ibSequenceBordersQueryable::GetMetaData() const { return m_seq->GetMetaData(); }
+ibClassId ibSequenceBordersQueryable::GetClassType() const { return m_seq->GetQueryable()->GetClassType(); }
+bool ibSequenceBordersQueryable::CanRead() const { return m_seq->GetQueryable()->CanRead(); }
 
 //***********************************************************************
 //*                 ibSequenceBordersSourceDescriptor                   *

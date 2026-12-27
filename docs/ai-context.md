@@ -180,7 +180,10 @@ identifier and the script breaks at the parser, not at runtime. Use the
 canonical spelling shown below.
 
 Every other name folds case the same way: `s` and `S` are ONE variable, so a
-selection and a structure named so in one function overwrite each other. A
+selection and a structure named so in one function overwrite each other. In a
+form's module the names of its attributes are taken the same way: `object`,
+`found`, `total` ARE the form's `Object`, `Found`, `Total` - a value of another
+class is refused, one of the same class writes the attribute over. A
 keyword is never a name - `from`, `in`, `to`, `select` cannot name a variable or
 a parameter. A `for` counts with `To` - `for (i = 1 To n)`; there is no
 `for (start; condition; step)`. A tabular section's line and a register's record

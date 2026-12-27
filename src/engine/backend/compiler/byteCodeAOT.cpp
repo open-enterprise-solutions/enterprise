@@ -268,6 +268,10 @@ constexpr uint32_t kAOTMagic         = 0x31434250u; // 'PBC1' little-endian
 // 🛑 40 -> 41 (2026-12-09): a dynamic class id is laid out anew — one byte the code of its kind and its metaclass
 //    (core/clsid.h's blocks), the package 24 bits, the metaId 32. A class id is a constant of the blob (38), and a
 //    v40 one keeps its kind alone in the high byte and names its metaclass by 24 bits of its name's hash.
+// 🛑 41 -> 42 (2026-12-26): an assignment's OPER_SET_TYPE checks the value before the LET writes it, and names the variable
+//    in m_param3; and a bound local that holds an object, a table or a list is typed by it (compileCode.cpp, Pass 1b). A
+//    v41 blob checks after the write, and lets a form's own object be written over by another. An item of `x in (…)` is
+//    OPER_IN, where a v41 blob holds an OPER_EQ that a list never answers.
 // The constant itself is kAOTFormatVersion in byteCodeFormat.h. It moved out of this
 // file so the cache key can name the same number the blob header writes.
 [[maybe_unused]] constexpr uint16_t kAOTFlagPortable = 0x0001;   // reserved — host-endian today, no reader yet

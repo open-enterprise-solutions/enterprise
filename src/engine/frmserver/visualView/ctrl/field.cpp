@@ -27,6 +27,12 @@ const ibMetaData* ibFieldViewProvider::GetMetaData() const
 	return m_field->GetMetaData();
 }
 
+// Asked of the source that holds the field the binding names, by the binding's leaf.
+const ibTranslateString& ibFieldViewProvider::GetSourceFormat() const
+{
+	return m_field->GetChoiceHolder().GetFormat(m_field->GetSourceDesc().GetLeaf());
+}
+
 // A view that is not typed into answers the choice with what the field's type and its attribute say — the base answers
 // the field's own doors would give, were the view not asked first.
 bool ibFieldViewProvider::HasQuickChoice() const
@@ -68,6 +74,7 @@ std::unique_ptr<ibFieldViewProvider> ibFieldViewProvider::Create(ibFieldView vie
 	case ibFieldView::ibFieldView_Switch: return std::make_unique<ibFieldViewSwitch>(field);
 	case ibFieldView::ibFieldView_Gauge:  return std::make_unique<ibFieldViewGauge>(field);
 	case ibFieldView::ibFieldView_Slider: return std::make_unique<ibFieldViewSlider>(field);
+	case ibFieldView::ibFieldView_Picture: return std::make_unique<ibFieldViewPicture>(field);
 	}
 	return nullptr;
 }

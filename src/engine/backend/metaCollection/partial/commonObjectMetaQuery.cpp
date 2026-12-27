@@ -358,7 +358,7 @@ void ibRecorderQueryable::ibBackendColumnPointInTime::BindValue(ibQueryStatement
 	ibClassId   refClsid = 0;
 	const void* refBlob  = nullptr;
 	ibValueReferenceDataObject* refData = nullptr;
-	if (IsReference(reference.GetClassType()) && reference.ConvertToValue(refData) && refData != nullptr) {
+	if (reference.ConvertToValue(refData) && refData != nullptr) {
 		refClsid = reference.GetClassType();
 		refBlob  = refData->GetReferenceData();
 	}

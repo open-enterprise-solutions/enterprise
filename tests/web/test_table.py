@@ -385,6 +385,80 @@ class RowSelection(PageTest):
         self.assertFalse(page.evaluate("document.querySelector('.tabulator-col').hasAttribute('draggable')"))
 
 
+class SeveralRows(PageTest):
+    """Several rows picked out (SelectionMode, MultiRow): with Ctrl one by one, with Shift from where the picking began."""
+
+    def several(self, mode=1):
+        page = self.start({'tabs': [tab(node={'SelectionMode': mode})]})
+        self.row('Item 5').wait_for()
+        return page
+
+    def marked(self):
+        return [text.strip() for text in self.page.locator('.tabulator-row.selected-row .tabulator-cell:first-child').all_text_contents()]
+
+    def told(self):
+        """What the last Row said: held until the page's next call, and gone with it."""
+        self.page.locator('.command-bar wa-button', has_text='View mode').click()
+        self.page.wait_for_function("window.fake.calls.some((call) => (call.params?.Pending ?? []).some((held) => held.Event === 12))")
+        return self.page.evaluate("window.fake.calls.flatMap((call) => call.params?.Pending ?? []).filter((one) => one.Event === 12).at(-1)")['Args']
+
+    def test_ctrl_adds_a_row_and_shift_takes_the_rows_between(self):
+        self.several()
+        self.row('Item 1').click()
+        self.row('Item 3').click(modifiers=['Control'])
+        self.assertEqual(self.marked(), ['Item 1', 'Item 3'])
+        self.row('Item 5').click(modifiers=['Shift'])
+        self.assertEqual(self.marked(), ['Item 3', 'Item 4', 'Item 5'])
+        self.assertEqual(self.told()['Rows'], [3, 4, 5])
+
+    def test_ctrl_lets_a_row_go_and_a_plain_click_all_of_them(self):
+        self.several()
+        self.row('Item 1').click()
+        self.row('Item 2').click(modifiers=['Control'])
+        self.row('Item 3').click(modifiers=['Control'])
+        self.row('Item 2').click(modifiers=['Control'])
+        self.assertEqual(self.marked(), ['Item 1', 'Item 3'])
+        self.row('Item 4').click()
+        self.assertEqual(self.marked(), [])
+        self.assertNotIn('Rows', self.told())
+
+    def test_the_arrows_with_shift_pick_the_rows_on_the_way(self):
+        page = self.several()
+        self.row('Item 2').click()
+        page.keyboard.press('Shift+ArrowDown')
+        page.keyboard.press('Shift+ArrowDown')
+        self.assertEqual(self.marked(), ['Item 2', 'Item 3', 'Item 4'])
+        page.keyboard.press('Shift+ArrowUp')
+        self.assertEqual(self.marked(), ['Item 2', 'Item 3'])
+        page.keyboard.press('ArrowDown')
+        self.assertEqual(self.marked(), [])
+
+    def test_shift_picks_from_the_row_the_server_put_the_cursor_on(self):
+        # No row was gone to by the person: the first one stays picked out at the second step (2026-12-27).
+        page = self.several()
+        page.locator('oes-table .grid').evaluate("(grid) => { const table = grid.closest('oes-table'); table.select(2); (grid.querySelector('[tabindex]') ?? grid).focus(); }")
+        for _ in range(3):
+            page.keyboard.press('Shift+ArrowDown')
+        self.assertEqual(self.marked(), ['Item 2', 'Item 3', 'Item 4', 'Item 5'])
+
+    def test_the_menu_on_one_of_them_is_about_them_all(self):
+        self.several()
+        self.row('Item 1').click()
+        self.row('Item 3').click(modifiers=['Shift'])
+        self.row('Item 2').click(button='right')
+        self.assertEqual(self.marked(), ['Item 1', 'Item 2', 'Item 3'])
+        self.row('Item 5').click(button='right')
+        self.assertEqual(self.marked(), [])
+
+    def test_a_table_of_one_row_picks_none_beside_it(self):
+        self.several(mode=0)
+        self.row('Item 1').click()
+        self.row('Item 3').click(modifiers=['Control'])
+        self.row('Item 5').click(modifiers=['Shift'])
+        self.assertEqual(self.marked(), [])
+        self.assertNotIn('Rows', self.told())
+
+
 class ContextMenu(PageTest):
     MENU = [{'Id': 11, 'Caption': 'Add'}, {'Id': 12, 'Caption': 'Delete', 'Enabled': False}]
 

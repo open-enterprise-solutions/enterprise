@@ -180,7 +180,7 @@ public:
 			if (named)
 				made = ibMaterializePredefinedValue(declared, activeMetaData);
 			else if (stated.GetType() == ibValueTypes::TYPE_STRING && !stated.IsEmpty() && !type.ContainType(g_valueStringCLSID)
-				&& std::any_of(type.GetClsidList().begin(), type.GetClsidList().end(), [](const ibClassId& clsid) { return IsReference(clsid); })) {
+				&& type.ContainKind(ibClassKind_Reference)) {
 				refusal = ibString::Format(ibMcpText("%s declares nothing called '%s'. metadata_tree shows an enumeration's "
 					"members, predefined_list a catalog's predefined items, and 'EmptyRef' is the empty reference."),
 					ArgType().Text(params), stated.GetString());

@@ -685,6 +685,48 @@ TEST_F(AcceptanceCatalogs, HierarchyOnlyByItsReferenceIsTheFoldersAlone)
 	}
 }
 
+// WHAT THE AUTHOR SET ON A LIST STANDS OVER WHAT IT WAS OPENED WITH. A list form's list is made by its catalog, with an order to read in and
+// the conditions of the opening, and then takes the settings its form keeps. Told to the composer as the list was made, the first were the
+// reader's setting and covered the second whole: the author's filter, order and conditional appearance were never in force (2026-12-26).
+TEST_F(AcceptanceCatalogs, TheAuthorsSettingsOfAListStandOverWhatItWasOpenedWith)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString name = goods->GetDataPresentationAttribute()->GetName(), folder = goods->GetDataIsFolder()->GetName();
+	ibCreateRequest request;
+	request.m_condition.m_parameters[folder] = ibValue(true);
+	const ibValuePtr<ibValueDynamicList> list(ibCreateList(request, goods->GetQueryable(), goods->GetDataPresentationAttribute()->GetQueryColumn()));
+	const ibDataComposer& composer = list->GetModelComposer();
+
+	// Nothing said by the author: read in the order it was opened with, by the condition it was opened by.
+	ASSERT_EQ(1u, composer.GetCurrentSortDesc().m_lines.size());
+	EXPECT_EQ(name, composer.GetCurrentSortDesc().m_lines[0].m_path);
+	ASSERT_EQ(1u, composer.GetCurrentFilterDesc().m_nodes.size());
+	EXPECT_EQ(folder, composer.GetCurrentFilterDesc().m_nodes[0].m_left.m_path);
+
+	ibCompositionDescription description = list->GetCompositionDesc();
+	description.m_variants.resize(1);
+	ibSettingsDescription& settings = description.m_variants.front().m_settings;
+	settings.m_sort.Append(folder, false);
+	settings.m_filter.m_rootKind = ibFilterGroupKind_Or;
+	settings.m_filter.Append(name, ibComparisonKind_Equal, ibStoreValue(ibValue(ibString(wxT("a")))));
+	settings.m_filter.Append(name, ibComparisonKind_Equal, ibStoreValue(ibValue(ibString(wxT("b")))));
+	settings.m_conditionalAppearance.m_rules.emplace_back();
+	list->SetCompositionDesc(description);
+	list->OnChildChanged();
+
+	EXPECT_FALSE(composer.ReaderHasSetting()) << "nobody has touched it yet";
+	ASSERT_EQ(1u, composer.GetCurrentSortDesc().m_lines.size());
+	EXPECT_EQ(folder, composer.GetCurrentSortDesc().m_lines[0].m_path) << "the author's order, not the default";
+	EXPECT_EQ(1u, composer.GetCurrentConditionalAppearanceDesc().m_rules.size());
+	const ibFilterDescription& filter = composer.GetCurrentFilterDesc();
+	EXPECT_EQ(ibFilterGroupKind_And, filter.m_rootKind);
+	ASSERT_EQ(2u, filter.m_nodes.size()) << "the author's alternatives as one group, and the opening's condition beside them";
+	EXPECT_EQ(2u, filter.m_nodes[0].m_children.size());
+	EXPECT_EQ(folder, filter.m_nodes[1].m_left.m_path);
+	EXPECT_EQ(0u, list->GetCompositionDesc().m_variants.front().m_settings.m_filter.m_nodes.size() - 2u) << "the author's own are as they were";
+}
+
 // A FOLDER OF A RUNG THAT UNFOLDS A TREE LIES UNDER THE RUNGS ABOVE IT. A list is opened along the line it stands on
 // (BuildAncestorBreadcrumb); a folder heading of the second rung was counted by its path alone and lost the heading of the
 // first (Max, 2026-12-04). The catalog grouped by IsFolder, then by `Parent HIERARCHY`: the folder GOODS lies in the
@@ -722,6 +764,32 @@ TEST_F(AcceptanceCatalogs, AFolderOfATreeRungLiesUnderTheRungAbove)
 	list.BuildAncestorBreadcrumb(folder, crumbs);
 	ASSERT_EQ(1u, crumbs.size()) << "the heading of the first rung";
 	EXPECT_TRUE(crumbs[0] == rung);
+}
+
+// THE FOLDERS OVER A ROW STAND WHATEVER THE FILTER SAYS OF THEM. A choice of goods is filtered by what a folder has not (its type), and
+// opens on the goods chosen already: its folders were read under the filter, none was found, and the tree stood closed with no row
+// current (Max, 2026-12-27). Here the list shows elements alone, and BREAD lies in FOOD, which lies in GOODS.
+TEST_F(AcceptanceCatalogs, TheFoldersOverARowStandPastTheFilter)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	ibValueDynamicList list(goods->GetQueryable());
+	list.AddFilter(goods->GetDataIsFolder()->GetName(), ibValue(false));
+
+	auto* const bread = new ibValueModel::ibComposerNode(std::vector<ibValue>{ goodsRef.at(wxT("BREAD")) });
+	const ibDataViewItem row(bread);
+	bread->DecRef();   // the item holds it
+	ibDataViewItemArray crumbs;
+	list.BuildAncestorBreadcrumb(row, crumbs);
+
+	ASSERT_EQ(2u, crumbs.size());
+	const wxString over[] = { wxT("FOOD"), wxT("GOODS") };   // the nearest first
+	for (size_t i = 0; i < 2; ++i) {
+		const ibValueModel::ibComposerNode* const folder = list.GetViewData<ibValueModel::ibComposerNode>(crumbs[i]);
+		ASSERT_NE(folder, nullptr);
+		ASSERT_EQ(1u, folder->GetRowKey().size());
+		EXPECT_TRUE(folder->GetRowKey().front().CompareValueEQ(goodsRef.at(over[i])));
+	}
 }
 
 // A HEADING OF A TREE OVER ANOTHER REFERENCE OPENS ONTO WHAT THE FOLD HUNG UNDER IT. Under HIERARCHYONLY a folder holds the

@@ -1,6 +1,22 @@
 #ifndef __FORM_VALUE_H__
 #define __FORM_VALUE_H__
 
+////////////////////////////////////////////////////////////////////////////
+// ibValueForm — ⭐ THE FORM KNOWS NO KIND OF CONTROL.
+////////////////////////////////////////////////////////////////////////////
+//
+// It holds controls (ibValueFrame) and asks each of them the same way, through the virtuals they all have: OnUpdate,
+// OnSelected, IsVisible, IsMainSourceBound. That one of them is a page, a table or a button is known to the page, the table
+// and the button alone.
+//
+// 🛑 IF YOU ARE ABOUT TO ADD A CONTROL HERE — to include its header, to cast to it, to ask whether one is a page — you are
+// most likely doing something wrong. Say what you need as a question every control can be asked, and let that one answer it;
+// often it answers already (2026-12-26: the form looked for pages to bring up, and a page's OnSelected had done it all along).
+//
+// The one place that names them makes them: the form the platform draws by itself (BuildForm, formObject.cpp).
+//
+////////////////////////////////////////////////////////////////////////////
+
 #include "frmserver/visualView/ctrl/control.h"
 #include "frmserver/docView/docView.h"   // ibDocument / ibMetaDocument — the doc-parent a form opens under
 #include "core/description/sourceDescription.h"   // ibSourceDescription — the binding-path wrapper (Get/SetValueByAttributePath)
@@ -417,7 +433,9 @@ public:
 	// view is a facade over. Put by that view as the focus moves; a focus outside the form (a menu, a toolbar,
 	// the print preview) leaves it where it was, and one that has left the form since is no longer answered.
 	ibValueFrame* GetActiveControl() const;
-	void SetActiveControl(ibValueFrame* control) { m_activeControl = control; }
+	// …and set by code: the client puts the focus there with the next frame, and what it stands in is told it is picked out.
+	// One the person could not go into themselves is refused.
+	void SetActiveControl(ibValueFrame* control);
 
 public:
 
@@ -647,6 +665,10 @@ private:
 
 	// Kept, never followed, until it is found among the form's own controls (GetActiveControl).
 	ibValueFrame*			m_activeControl = nullptr;
+	// The one code took the person into last. Not m_activeControl: the Enter that ran the code moves the focus on by itself,
+	// and that event may come in before the frame goes out - the client would be told the neighbour.
+	ibFormId				m_shownControl;
+	std::int64_t			m_activeVersion = 0;   // another each time it was told one (the State's ActiveVersion)
 
 	bool					m_closeOnChoice;
 	bool					m_closeOnOwnerClose;

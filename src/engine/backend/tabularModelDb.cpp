@@ -14,7 +14,7 @@
 #include "core/tabular/tabularModelView.h"         // s_constIgnoreParent / ibDataViewItem
 #include "backend/composition/dataComposer.h"      // ibDataDBComposer — render → SQL
 #include "backend/composition/drivers/listFetchDriver.h"   // ibListFetchDriver — the universal composer-fetch sink
-#include "backend/query/dataQueryBuilder.h"        // ibReadPageRequest — the page envelope
+#include "backend/query/dataQueryBuilder.h"        // ibReadPageRequest — the page envelope; ibDataQueryBuilder — a folder by its key
 #include "backend/query/queryProvider.h"           // ibBackendQueryProvider — GetProvider().ResolveReferenceTarget (dot-walk hop)
 #include "backend/system/value/valueType.h"        // ibValueTypeDescription::AdjustValue — typed empty parent ref (hierarchy roots)
 #include "backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject — drilled folder guid
@@ -368,12 +368,8 @@ unsigned int ibValueModelCursor::RunComposerPage(const ibDataViewItem& parent, c
 			if (!m_composer.GetSortAt(i, f, a)) continue;
 			const ibModelId id = GetColumnIdByName(f);
 			const std::shared_ptr<const ibBackendQueryColumn> own = q->ResolveColumnByName(f);
-			const auto holdsReference = [&] {
-				const auto classes = GetColumnTypeById(id).GetClsidList();
-				return std::any_of(classes.begin(), classes.end(), [](const ibClassId& clsid) { return ::IsReference(clsid); });
-			};
 			if (id == ibNOT_FOUND
-			 || (own != nullptr ? q->GetProvider().ResolveReferenceSortColumn(q, own) != nullptr : holdsReference())) {
+			 || (own != nullptr ? q->GetProvider().ResolveReferenceSortColumn(q, own) != nullptr : GetColumnTypeById(id).ContainKind(ibClassKind_Reference))) {
 				dotWalkSort = true;
 				break;
 			}
@@ -1281,9 +1277,27 @@ void ibValueModelCursor::BuildAncestorBreadcrumb(const ibDataViewItem& fromRow, 
 		if (it != vals.end()) parentRef = it->second;
 	}
 
+	// ⭐ A FOLDER IS READ FROM THE TABLE ITSELF, PAST THE LIST'S FILTER — as the page shows it: a tree has the folders over the
+	// rows the filter let through, whatever the filter would say of them. Read under it, a folder of goods was not found by
+	// "the type is Goods", having no type of its own, and a goods chosen in a document's line opened its choice at the
+	// top of a closed tree, no row current (2026-12-27). The reader's rights stand: the door asks them.
+	const auto readFolder = [&q](const ibValue& folder) {
+		ibRowMetaValues vals;
+		ibDataQueryBuilder read;
+		read.From(q).WhereKeyIn(std::vector<ibValue>{ folder });
+		ibReadPageRequest page;
+		page.m_count = 1;
+		ibDataQueryResult row = read.Execute(page);
+		if (row.Next())
+			for (const std::shared_ptr<const ibBackendQueryColumn>& column : q->GetQueryColumns())
+				if (column != nullptr)
+					vals[column->GetColumnId()] = row.GetValue(column);
+		return vals;
+	};
+
 	int guard = 0;
 	while (!parentRef.IsEmpty() && guard++ < 256) {
-		ibRowMetaValues vals = ResolveAnchorByKey(std::vector<ibValue>{ parentRef });
+		ibRowMetaValues vals = readFolder(parentRef);
 		if (vals.empty())
 			break;   // the ref points nowhere (root passed / broken) — stop
 		ibComposerNode* crumb = new ibComposerNode(vals, /*container*/true, std::vector<ibValue>{ parentRef });

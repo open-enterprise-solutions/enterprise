@@ -2019,15 +2019,15 @@ void ibMcpSayProperties(const ibPropertyObject* object, ibDataNode& node,
 			// ⭐ SAID THE WAY THE CELL IS: GetValueAsString() walks the binding through the control
 			// that owns it (WalkCommand, the same call form_bind judges a new one by) and answers
 			// "<not selected>" with nothing bound, "<not found>" for a path that no longer resolves,
-			// or the command's live name - never blank regardless of which is true. The raw wiring
-			// rides beside it in the shape form_bind's own answer already uses, so a caller comparing
+			// or the command's live name - never blank regardless of which is true. The binding as it is stored
+			// rides beside it, `binding` as in form_bind's own answer, so a caller comparing
 			// the two needs no second lookup.
 			entry->SetValue(ibT("kind"), ibString(ibT("structure")));
 			entry->SetValue(ibT("value"), wiring->GetValueAsString());
 
 			ibDataValue described;
 			if (ibCommandDescriptionMemory::WriteNode(described, wiring->GetValueAsCommandDesc()))
-				entry->AddField(ibT("wiring"), described);
+				entry->AddField(ibT("binding"), described);
 
 			entry->SetValue(ibT("shape"), ibMcpText(
 				"Bound through form_bind {form, control, property, path}, not through this verb - a command is "

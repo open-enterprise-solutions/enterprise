@@ -2434,9 +2434,12 @@ void ibValueRecordDataObjectRef::Modify(bool mod)
 	//
 	// The object is modified either way — that is DATA, and it does not depend on anybody being
 	// there to watch it happen.
+	//
+	// ⭐ THE FORM IS TOLD ONCE IT IS SHOWN. What its opening fills in - a company, today's date - is not a change of the person's, and a new
+	// document closed untouched asked whether to save it. A form opened on a changed object is told as it is shown (ShowFormValue).
 	ibBackendValueForm* const foundedForm =
 		ibFormToNotify([this] { return ibBackendValueForm::FindFormBySourceUniqueKey(m_objGuid); });
-	if (foundedForm != nullptr)
+	if (foundedForm != nullptr && foundedForm->IsShown())
 		foundedForm->Modify(mod);
 
 	m_objModified = mod;
@@ -2508,7 +2511,7 @@ void ibValueRecordDataObjectRef::PrepareEmptyObject()
 			continue;
 		SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 	}
-	m_objModified = true;
+	m_objModified = false;   // nobody has put anything in it: a new one closed untouched has nothing to save
 }
 
 void ibValueRecordDataObjectRef::PrepareEmptyObject(const ibValueRecordDataObjectRef* source)
@@ -2690,7 +2693,7 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject()
 			}
 		}
 	}
-	m_objModified = true;
+	m_objModified = false;   // as the base's: nobody has put anything in it
 }
 
 void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject(const ibValueRecordDataObjectRef* source)
@@ -3695,7 +3698,7 @@ void ibValueRecordManagerObject::Modify(bool mod)
 	// tell" is not a failure of the modification.
 	ibBackendValueForm* const foundedForm =
 		ibFormToNotify([this] { return ibBackendValueForm::FindFormBySourceUniqueKey(m_objGuid); });
-	if (foundedForm != nullptr)
+	if (foundedForm != nullptr && foundedForm->IsShown())
 		foundedForm->Modify(mod);
 
 	m_recordSet->Modify(mod);
@@ -3816,7 +3819,7 @@ void ibValueRecordManagerObject::PrepareEmptyObject(const ibValueRecordManagerOb
 		);
 	}
 
-	m_recordSet->Modify(true);
+	m_recordSet->Modify(source != nullptr);   // as a new object's: nobody has put anything in an empty one, and a copy is something already
 }
 
 //////////////////////////////////////////////////////////////////////

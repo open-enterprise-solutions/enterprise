@@ -79,6 +79,11 @@ public:
 	// "<not found>"). `outText` (optional) receives the resolved leaf's name when the whole path is valid.
 	virtual bool WalkCommand(const ibCommandDescription& desc, ibString* outText = nullptr) const = 0;
 
+	// ⭐ …AND THE PATH IN WORDS, into the hops a binding stores — the twin of ibBackendTypeSourceFactory::WalkSource(path): the
+	// one walk a script (`Button.Command = "Form.Close"`) and an assistant (MCP form_bind) both go through. A command the form
+	// offers, by its path as the inspector's cell shows it or by its name. RAISES, saying what there is, when none is called so.
+	virtual ibCommandDescription WalkCommand(const ibString& path) const = 0;
+
 	// The commands a binding may name, as rows — the form editor's command tree (the frontend's WriteCommandTree over
 	// this receiver's form), which the command-source row carries for its picker.
 	virtual void WriteCommandTree(class ibDataNode& node) const = 0;

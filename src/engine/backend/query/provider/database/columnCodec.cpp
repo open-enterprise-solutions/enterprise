@@ -61,10 +61,7 @@ bool ibColumnCodec::HasReference(const ibBackendQueryColumn& col)
 	const ibTypeDescription& td = col.GetTypeValueDesc();
 	if (td.GetClsidCount() == 0)
 		return !col.IsRawColumn() && col.GetColumnKind() != ibBackendQueryColumn::Kind::Computed;
-	for (const auto& clsid : td.GetClsidList())
-		if (IsReference(clsid))
-			return true;
-	return false;
+	return td.ContainKind(ibClassKind_Reference);
 }
 
 void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData* /*metaData*/,
@@ -116,13 +113,10 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 	// (or an unconvertible reffer) leaves it empty, so the pair binds 0 / NULL.
 	ibClassId   refClsid = 0;
 	const void* refBlob  = nullptr;
-	if (tag == ibFieldTypes_Reference) {
-		const ibClassId& clsid = cValue.GetClassType();
-		ibASSERT(clsid > 0);
-		// Kind read straight from the clsid — no metadata lookup on this per-value hot path.
+	if (tag == ibFieldTypes_Reference) {   // the tag said it by the class's kind (TagForValue)
 		ibValueReferenceDataObject* refData = nullptr;
-		if (IsReference(clsid) && cValue.ConvertToValue(refData)) {
-			refClsid = clsid;
+		if (cValue.ConvertToValue(refData)) {
+			refClsid = cValue.GetClassType();
 			refBlob  = refData->GetReferenceData();
 		}
 	}
@@ -141,7 +135,7 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 			case ibColumnRole::TypeDescription:
 				statement->SetParamBlob(p++, typeDescBlob->GetData(), typeDescBlob->GetDataLen());
 				break;
-			case ibColumnRole::Value: {   // a column of no type: what has no field of its own, as its node's bytes (ReadFieldOf reads them)
+			case ibColumnRole::Value: {   // a file's bytes, or what a column of no type has no field for: as its node's bytes (ReadFieldOf reads them)
 				ibDataNode node;
 				ibSerializeValue(cValue, node);
 				ibMemoryBuffer bytes;
@@ -271,7 +265,7 @@ bool ReadFieldOf(ibCellFields& cell, ibColumnRole valueRole, int fieldType,
 		return true;
 	}
 	case ibFieldTypes_Value: {
-		// What a column of no type holds with no field of its own: the bytes of the node it was written as
+		// A file's bytes, or what a column of no type holds with no field of its own: the bytes of the node it was written as
 		// (WriteValue binds them, SetParamBlob), read here, where the application a reference inside it belongs to is
 		// known — the base kept only the bytes.
 		ibMemoryBuffer bytes;
@@ -403,7 +397,7 @@ static bool TagFitsColumn(const ibBackendQueryColumn& col, ibFieldTypes tag)
 	case ibFieldTypes_Schedule:        return td.ContainType(g_valueScheduleCLSID);
 	case ibFieldTypes_TypeDescription: return td.ContainType(g_valueTypeDescriptionCLSID);
 	case ibFieldTypes_Reference:       return ibColumnCodec::HasReference(col);
-	case ibFieldTypes_Value:           return any;
+	case ibFieldTypes_Value:           return any || td.ContainType(g_valueBinaryDataCLSID);
 	default:                           return true;   // Empty / Null read no sub-field at all
 	}
 }

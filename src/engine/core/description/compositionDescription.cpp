@@ -1409,7 +1409,7 @@ ibTypeDescription ibParameterTypeOf(const ibParameterDescription& parameter, con
 {
 	for (const auto& [name, type] : places)
 		if (type.IsOk() && parameter.m_name.IsSameAs(name, false)
-		    && (!parameter.m_type.IsOk() || (type.GetClsidCount() == 1 && IsEnum(type.GetByIdx(0)))))
+		    && (!parameter.m_type.IsOk() || (type.GetClsidCount() == 1 && type.ContainKind(ibClassKind_Enum))))
 			return type;
 	return parameter.m_type;
 }

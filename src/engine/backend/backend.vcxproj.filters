@@ -605,6 +605,9 @@
     <ClInclude Include="system\value\valueBinaryData.h">
       <Filter>system\value</Filter>
     </ClInclude>
+    <ClInclude Include="system\value\valueBarcode.h">
+      <Filter>system\value</Filter>
+    </ClInclude>
     <ClInclude Include="system\value\valueDataHashing.h">
       <Filter>system\value</Filter>
     </ClInclude>
@@ -615,6 +618,9 @@
       <Filter>system\value</Filter>
     </ClInclude>
     <ClInclude Include="system\value\valueSecureConnection.h">
+      <Filter>system\value</Filter>
+    </ClInclude>
+    <ClInclude Include="system\value\valueConnection.h">
       <Filter>system\value</Filter>
     </ClInclude>
     <ClInclude Include="system\value\valueMail.h">
@@ -1911,6 +1917,9 @@
     <ClCompile Include="system\value\valueBinaryData.cpp">
       <Filter>system\value</Filter>
     </ClCompile>
+    <ClCompile Include="system\value\valueBarcode.cpp">
+      <Filter>system\value</Filter>
+    </ClCompile>
     <ClCompile Include="system\value\valueDataHashing.cpp">
       <Filter>system\value</Filter>
     </ClCompile>
@@ -1921,6 +1930,9 @@
       <Filter>system\value</Filter>
     </ClCompile>
     <ClCompile Include="system\value\valueSecureConnection.cpp">
+      <Filter>system\value</Filter>
+    </ClCompile>
+    <ClCompile Include="system\value\valueConnection.cpp">
       <Filter>system\value</Filter>
     </ClCompile>
     <ClCompile Include="system\value\valueMail.cpp">
@@ -2840,6 +2852,9 @@
     </ClInclude>
     <ClInclude Include="query\provider\composedQueryable.h">
       <Filter>query\provider</Filter>
+    </ClInclude>
+    <ClInclude Include="query\composedQueryColumn.h">
+      <Filter>query</Filter>
     </ClInclude>
     <ClInclude Include="query\tempColumn.h">
       <Filter>query</Filter>

@@ -51,6 +51,16 @@ std::vector<ibString> GetCommandSections()
 	return { _("Form commands"), _("Standard commands"), _("Global commands") };
 }
 
+// THE REFERENCE TYPE OF AN OBJECT, when it has one — the metadata's registry says so. The id alone is made for any object:
+// a data tool and a register are referred to by nothing, and a command for `AnyRef` stood on a data tool's form, to run with
+// no parameter (2026-12-27).
+static void InsertReferenceType(const ibValueMetaObject* obj, std::set<ibClassId>& types)
+{
+	const ibClassId reference = reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType()));
+	if (obj->GetMetaData()->IsRegisterCtor(reference))
+		types.insert(reference);
+}
+
 // …each view under `frame` that is a source of its own (GetSourceView: a table) — the reference its row is of.
 static void CollectSourceViewTypes(const ibValueForm* form, const ibValueFrame* frame, std::set<ibClassId>& out)
 {
@@ -58,7 +68,7 @@ static void CollectSourceViewTypes(const ibValueForm* form, const ibValueFrame* 
 	const ibValueMetaObjectCompositeData* const obj =
 		source != nullptr && source != form ? source->GetSourceMetaObject() : nullptr;
 	if (obj != nullptr)
-		out.insert(reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())));
+		InsertReferenceType(obj, out);
 	for (unsigned int i = 0; i < frame->GetChildCount(); i++)
 		CollectSourceViewTypes(form, frame->GetChild(i), out);
 }
@@ -74,7 +84,7 @@ static std::set<ibClassId> CollectFormDataTypes(ibValueForm* form)
 	// The form's PRIMARY object type from metadata — always available, incl. the studio (where the runtime
 	// source object below may not be populated yet).
 	if (const ibValueMetaObjectGenericData* obj = form->GetMetaObject())
-		types.insert(reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())));
+		InsertReferenceType(obj, types);
 	if (ibSourceDataObject* src = form->GetSourceObject())
 		if (IsReference(src->GetSourceClassType()))
 			types.insert(src->GetSourceClassType());
@@ -92,29 +102,22 @@ static bool AdmitsFormType(const ibClassId& parameterType, const std::set<ibClas
 	return first != formTypes.end() && *first <= clsid_admitted_max(parameterType);
 }
 
-// A "parameterizable" command (its Parameter type names >= 1 REFERENCE type) is available ONLY where the form
-// carries data of a matching type — a TYPED command. A command with no reference parameter type is available
-// everywhere (returns false = not excluded).
-static bool CommandExcludedByType(const ibValueMetaObjectCommand* cmd, const std::set<ibClassId>& formTypes)
-{
-	bool parameterized = false;
-	for (const ibClassId& t : cmd->GetParameterType().GetClsidList())
-		if (IsReference(t)) {
-			parameterized = true;
-			if (AdmitsFormType(t, formTypes))
-				return false;   // matches a form data type -> keep
-		}
-	return parameterized;   // typed but no form type matches -> exclude; untyped -> keep
-}
-
-// …the stricter question a form's OWN bar asks: is the command typed FOR this form's data? An untyped command
-// is available everywhere (above), but it does not stand on every form's bar.
+// Is the command typed FOR this form's data — the question a form's OWN bar asks: an untyped command is available
+// everywhere (below), but it does not stand on every form's bar. The form's types are references all, so a parameter
+// of any other type admits none of them.
 static bool CommandIsTypedFor(const ibValueMetaObjectCommand* cmd, const std::set<ibClassId>& formTypes)
 {
 	for (const ibClassId& t : cmd->GetParameterType().GetClsidList())
-		if (IsReference(t) && AdmitsFormType(t, formTypes))
+		if (AdmitsFormType(t, formTypes))
 			return true;
 	return false;
+}
+
+// …and a "parameterizable" command (its Parameter type names a REFERENCE) is available ONLY where the form carries
+// data of a matching type. One with no reference among its parameter's types is available everywhere.
+static bool CommandExcludedByType(const ibValueMetaObjectCommand* cmd, const std::set<ibClassId>& formTypes)
+{
+	return cmd->GetParameterType().ContainKind(ibClassKind_Reference) && !CommandIsTypedFor(cmd, formTypes);
 }
 
 // The shared three-section gather — the command-door twin of walking a form's source explorers. Feeds
@@ -466,7 +469,8 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			// group of every invoice with a goods column — to run on the invoice with a parameter of the wrong kind
 			// (found by the audit, 2026-09-22). The picker's (CollectFormDataTypes) is still wider: each table's row.
 			if (const ibMetaData* metaData = obj->GetMetaData()) {
-				const std::set<ibClassId> formTypes = { reference_to_clsid(obj->GetAppMetaId(), clsid_metaclass(obj->GetClassType())) };
+				std::set<ibClassId> formTypes;
+				InsertReferenceType(obj, formTypes);
 				for (ibValueMetaObjectCommand* cmd : metaData->GetAnyArrayObject<ibValueMetaObjectCommand>({ g_metaSharedCommandCLSID }, /*use_child_filter*/ true)) {
 					if (cmd == nullptr || cmd->IsDeleted() || !CommandIsTypedFor(cmd, formTypes) || !ibFeatureOptionGate::IsAvailable(cmd)
 						|| isPlaced(cmd->GetAppMetaId()))

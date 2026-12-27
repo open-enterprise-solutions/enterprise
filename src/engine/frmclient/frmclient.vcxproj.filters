@@ -263,6 +263,9 @@
     <ClCompile Include="visualView\ctrl\fieldViewLabel.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
+    <ClCompile Include="visualView\ctrl\fieldViewPicture.cpp">
+      <Filter>visualView\ctrl</Filter>
+    </ClCompile>
     <ClCompile Include="visualView\ctrl\fieldViewGauge.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
@@ -294,6 +297,12 @@
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
     <ClCompile Include="visualView\ctrl\staticViewLine.cpp">
+      <Filter>visualView\ctrl</Filter>
+    </ClCompile>
+    <ClCompile Include="visualView\ctrl\pictureArea.cpp">
+      <Filter>visualView\ctrl</Filter>
+    </ClCompile>
+    <ClCompile Include="visualView\ctrl\staticViewPicture.cpp">
       <Filter>visualView\ctrl</Filter>
     </ClCompile>
     <ClCompile Include="visualView\ctrl\staticViewText.cpp">
@@ -510,6 +519,9 @@
       <Filter>visualView\ctrl</Filter>
     </ClInclude>
     <ClInclude Include="visualView\ctrl\layout.h">
+      <Filter>visualView\ctrl</Filter>
+    </ClInclude>
+    <ClInclude Include="visualView\ctrl\pictureArea.h">
       <Filter>visualView\ctrl</Filter>
     </ClInclude>
     <ClInclude Include="visualView\ctrl\static.h">

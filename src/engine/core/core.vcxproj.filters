@@ -190,6 +190,9 @@
     <ClCompile Include="formatString.cpp" />
     <ClCompile Include="inputMask.cpp" />
     <ClCompile Include="fstring.cpp" />
+    <ClCompile Include="graphics\barcode.cpp">
+      <Filter>graphics</Filter>
+    </ClCompile>
     <ClCompile Include="graphics\border.cpp">
       <Filter>graphics</Filter>
     </ClCompile>
@@ -279,6 +282,9 @@
       <Filter>net</Filter>
     </ClCompile>
     <ClCompile Include="net\servedAddress.cpp">
+      <Filter>net</Filter>
+    </ClCompile>
+    <ClCompile Include="net\byteConnection.cpp">
       <Filter>net</Filter>
     </ClCompile>
     <ClCompile Include="net\smtpClient.cpp">
@@ -501,6 +507,9 @@
     <ClInclude Include="formId.h" />
     <ClInclude Include="inputMask.h" />
     <ClInclude Include="fstring.h" />
+    <ClInclude Include="graphics\barcode.h">
+      <Filter>graphics</Filter>
+    </ClInclude>
     <ClInclude Include="graphics\border.h">
       <Filter>graphics</Filter>
     </ClInclude>
@@ -590,6 +599,9 @@
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="net\servedAddress.h">
+      <Filter>net</Filter>
+    </ClInclude>
+    <ClInclude Include="net\byteConnection.h">
       <Filter>net</Filter>
     </ClInclude>
     <ClInclude Include="net\smtpClient.h">

@@ -146,6 +146,8 @@ private:
 		// The work that has not settled yet — waiting for the person's response to a request. The next call
 		// that settles the client waits for it too: a response lets it go on.
 		std::shared_future<void>          unsettled;
+		// The last pass over its forms' idle handlers: the next one goes when it has ended (RoundBody, the round's thread alone).
+		std::future<void>                 idleHandlers;
 		// Set while a call is being answered and its frame is not drawn yet: the answer carries what changed, so the
 		// work's own changes are not told (NotifyChanged) as well — the client would ask for an empty frame. Cleared
 		// on the worker right before the frame is drawn, so a change made after the draw is still told.

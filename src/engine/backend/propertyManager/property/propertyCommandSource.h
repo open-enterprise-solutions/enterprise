@@ -12,6 +12,8 @@ class BACKEND_API ibPropertyCommandSource : public ibProperty {
 	// The owning property object (a button / a bar item) becomes the variant's factory — cast to ibBackendCommandReceiver,
 	// its WalkCommand validates the binding. Mirrors ibPropertySource::CreateVariantData taking the property.
 	static ibVariant CreateVariantData(const ibPropertyObject* property, const ibCommandDescription& desc, const ibString& display = ibEmptyString);
+	// The part that runs the command — the button, the bar's item: it walks a binding and says whether it resolves.
+	const class ibBackendCommandReceiver* GetReceiver() const;
 public:
 
 #pragma region _value_
@@ -24,9 +26,6 @@ public:
 
 #pragma endregion
 
-	// The part that runs the command — the button, the bar's item: it walks a binding and says whether it resolves.
-	const class ibBackendCommandReceiver* GetReceiver() const;
-
 	ibPropertyCommandSource(ibPropertyCategory* cat, const ibString& name)
 		: ibProperty(cat, name, CreateVariantData(cat->GetPropertyObject(), ibCommandDescription())) {}
 	ibPropertyCommandSource(ibPropertyCategory* cat, const ibString& name, const ibString& label)
@@ -36,7 +35,7 @@ public:
 
 	virtual bool IsEmptyProperty() const;
 
-	// set/get property data — a command source is not a script value (bound + run by the button, not read).
+	// set/get property data — the path in words, as ibPropertySource's.
 	virtual bool SetDataValue(const ibValue& varPropVal);
 	virtual bool GetDataValue(ibValue& pvarPropVal) const;
 

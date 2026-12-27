@@ -176,8 +176,9 @@ void ibValueValueList::CallAsCommand(const ibActionId& lNumAction, const ibDataV
 		break;
 	}
 	case eDeleteValue:
-		if (ibComposerNode* node = StorageRowOf(ctx.m_selection))
-			ibValueModelStorage::Remove(node);
+		for (const ibDataViewItem& item : ctx.m_selectedItemArray)
+			if (ibComposerNode* node = StorageRowOf(item))
+				ibValueModelStorage::Remove(node);
 		break;
 	case eMoveUpValue: MoveRow(ctx.m_selection, -1); break;
 	case eMoveDownValue: MoveRow(ctx.m_selection, +1); break;

@@ -1113,6 +1113,25 @@ ibDataViewItem ibValueModelTableBox::FindRow(std::int32_t handle) const
 	return found != m_fetchedRows.end() ? found->second.m_item : ibDataViewItem();
 }
 
+std::vector<ibDataViewItem> ibValueModelTableBox::GetSelectedItems() const
+{
+	std::vector<ibDataViewItem> items;
+	const ibDataViewItem current = m_tableCurrentLine != nullptr ? m_tableCurrentLine->GetLineItem() : ibDataViewItem();
+	// How many it takes is the table's to say, whatever its client named: told of several, a table of one row marked them all.
+	const bool isMultiRow = m_propertySelectionMode->GetValueAsEnum() == ibTableSelectionMode_MultiRow;
+	if (isMultiRow && m_selectedRows.m_version == m_rowsVersion && current.IsOk() && FindRow(m_selectedRows.m_currentRow) == current)
+		for (const std::int32_t handle : m_selectedRows.m_rows)
+			items.push_back(FindRow(handle));
+	if (items.empty())
+		items.push_back(current);
+	// A heading of a grouping is picked out on the way with Shift, and is no row: there is nothing of it to choose or to delete.
+	std::erase_if(items, [](const ibDataViewItem& item) {
+		ibString caption;
+		return !item.IsOk() || item.GetGroupCaption(caption);
+	});
+	return items;
+}
+
 std::int32_t ibValueModelTableBox::FindRowHandle(const ibDataViewItem& item) const
 {
 	if (!item.IsOk())
@@ -1762,7 +1781,7 @@ std::vector<ibString> ibValueModelTableBox::GetTextFields(const ibValueModelTabl
 	if (metaData == nullptr)
 		return fields;
 	for (const ibClassId clsid : type.GetClsidList()) {
-		if (!::IsReference(clsid) || clsid_is_any(clsid))
+		if (!::IsReference(clsid))
 			continue;
 		const ibValueMetaObjectRecordDataRef* const kind =
 			metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataRef>(clsid_appMetaId(clsid));
@@ -1916,6 +1935,11 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 		// committed (Change) is dropped.
 		if (rowHandle != m_editRow || columnId != m_editColumn)
 			m_editRow = 0;
+		// …the rows picked out with it first: the handler of the move reads them.
+		m_selectedRows = { {}, rowHandle, m_rowsVersion };
+		if (const auto rows = args.FindField(ibProtocol::ibEvent::Rows))
+			for (const ibDataValue& row : rows->AsArray())
+				m_selectedRows.m_rows.push_back(static_cast<std::int32_t>(row.AsInt()));
 		OnCurrentRowChanged(rowHandle);
 		if (onCell)
 			OnCurrentColumnChanged(columnId);
@@ -2266,6 +2290,7 @@ bool ibValueModelTableBox::ReadData(const ibDataNode& node)
 	m_propertyHorizontalLines->SetNodeValue(node.GetProperty(m_propertyHorizontalLines->GetName()));
 	m_propertyVerticalLines->SetNodeValue(node.GetProperty(m_propertyVerticalLines->GetName()));
 
+	m_propertySelectionMode->SetNodeValue(node.GetProperty(m_propertySelectionMode->GetName()));
 	m_propertyRowSelectionMode->SetNodeValue(node.GetProperty(m_propertyRowSelectionMode->GetName()));
 	m_propertyChoiceMode->SetNodeValue(node.GetProperty(m_propertyChoiceMode->GetName()));
 	// 🛑 THE VIEW MODE WAS MISSING FROM BOTH LISTS. It is read at build time and written back when the
@@ -2301,6 +2326,7 @@ bool ibValueModelTableBox::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyHorizontalLines->GetName(), m_propertyHorizontalLines->GetNodeValue());
 	node.SetProperty(m_propertyVerticalLines->GetName(), m_propertyVerticalLines->GetNodeValue());
 
+	node.SetProperty(m_propertySelectionMode->GetName(), m_propertySelectionMode->GetNodeValue());
 	node.SetProperty(m_propertyRowSelectionMode->GetName(), m_propertyRowSelectionMode->GetNodeValue());
 	node.SetProperty(m_propertyChoiceMode->GetName(), m_propertyChoiceMode->GetNodeValue());
 	node.SetProperty(m_propertyViewMode->GetName(), m_propertyViewMode->GetNodeValue());   // see ReadData
@@ -2323,6 +2349,7 @@ bool ibValueModelTableBox::WriteData(ibDataNode& node) const
 enum prop {
 	eTableValue,
 	eCurrentRow,
+	eSelectedRows,
 };
 
 const ibMetaData* ibValueModelTableBox::GetMetaData() const
@@ -2335,6 +2362,7 @@ void ibValueModelTableBox::FillControlMembers(ibMemberTable& helper) const
 {
 	helper.AppendProp(ibT("Value"), eTableValue);
 	helper.AppendProp(ibT("CurrentRow"), eCurrentRow);
+	helper.AppendProp(ibT("SelectedRows"), true, false, eSelectedRows);
 }
 
 bool ibValueModelTableBox::SetPropVal(const long lPropNum, const ibValue& varPropVal)
@@ -2384,6 +2412,14 @@ bool ibValueModelTableBox::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	case eCurrentRow:
 		pvarPropVal = m_tableCurrentLine;
 		return true;
+	case eSelectedRows: {
+		// Each as CurrentRow gives one.
+		std::vector<ibValue> rows;
+		for (const ibDataViewItem& item : GetSelectedItems())
+			rows.push_back(ibValue(m_tableModel->GetRowAt(item)));
+		pvarPropVal = new ibValueArray(rows);
+		return true;
+	}
 	}
 	return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
 }
@@ -2392,6 +2428,7 @@ bool ibValueModelTableBox::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 //*                       Register in runtime                           *
 //***********************************************************************
 
-ENUM_TYPE_REGISTER(ibValueEnumTableBoxSelectionMode, "TableRowSelectionMode", enum_to_clsid("EN_TBXSL"));
+ENUM_TYPE_REGISTER(ibValueEnumTableBoxSelectionMode, "TableSelectionMode", enum_to_clsid("EN_TBXSM"));
+ENUM_TYPE_REGISTER(ibValueEnumTableBoxRowSelectionMode, "TableRowSelectionMode", enum_to_clsid("EN_TBXSL"));
 ENUM_TYPE_REGISTER(ibValueEnumTableBoxViewMode, "TableViewMode", enum_to_clsid("EN_TBXVM"));
 CONTROL_TYPE_REGISTER(ibValueModelTableBox, "Table", "Container", g_controlTableBoxCLSID);

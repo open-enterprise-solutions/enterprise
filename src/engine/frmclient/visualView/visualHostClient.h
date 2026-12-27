@@ -100,6 +100,8 @@ private:
 
 	// The form's own: its colours, its controls' orientation, its command bar.
 	void UpdateForm(const ibProtocolNode& form);
+	// …and the control its code took the person into, when its State says it anew: the focus goes there.
+	void UpdateActiveControl(const ibProtocolNode& form);
 
 	void Build(const ibProtocolNode& form);
 	// A node built — a control in the window and the sizer it sits in, at the place its node says — and what is in it,
@@ -138,6 +140,7 @@ private:
 
 	wxString    m_formKey;             // the form drawn, as an event names it; empty — a view that is no form
 	std::string m_shape;               // the view as last built
+	long long   m_activeVersion = 0;   // the ActiveVersion the form's State last said
 	ibScrolled<ibPanel>* m_contentWindow = nullptr;   // the controls' window, scrolling under the command bar
 	wxBoxSizer*          m_content = nullptr;         // the form's controls', laid out as the form says
 

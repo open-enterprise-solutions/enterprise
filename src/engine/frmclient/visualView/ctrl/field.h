@@ -204,4 +204,22 @@ private:
 	ibSlider* m_slider = nullptr;
 };
 
+// ⭐ PICTURE — a file: the State's Picture fitted into the place over a line of its name (Text) with the field's own buttons - another
+// chosen (Select), taken out (Clear), saved by the person (Open).
+class ibFieldViewPicture : public ibFieldViewProvider {
+public:
+
+	explicit ibFieldViewPicture(ibValueField& field) : ibFieldViewProvider(field) {}
+
+	virtual void Create(wxWindow* parent, const ibProtocolNode& node) override;
+	virtual void Update(const ibProtocolNode& node) override;
+	virtual ibControl* GetControl() const override;
+
+private:
+
+	ibControl*            m_box = nullptr;       // the widget: the title column beside, the two in it
+	class ibPictureArea*  m_area = nullptr;
+	ibTextCtrl*           m_textCtrl = nullptr;
+};
+
 #endif

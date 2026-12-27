@@ -14,6 +14,10 @@
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include "backend/query/columnLayout.h"   // ibFieldSuffix / ibPersistedTypeTag / DescribeColumnLayout / ColumnFieldNames / ibColumnRole / ibColumnSlot
+#include "backend/databaseLayer/databaseQueryBuilder.h"   // ibQueryStatement - what a value binds
+#include "backend/query/tempColumn.h"  // ibTempColumn
+#include "backend/system/value/valueBinaryData.h"
+#include "core/serialize/dataBuilder.h"
 #include "backend/query/queryColumn.h"    // ibBackendColumnRawDB + the ibFieldTypes_* wire tags
 
 // Every output's label is `out_` and the hash of the author's whole name, Latin or not: ASCII,
@@ -93,4 +97,47 @@ TEST(ColumnLayout, RawColumn_SingleSlot)
 	const std::vector<ibString> fields = ColumnFieldNames(*col);
 	ASSERT_EQ(fields.size(), 1u);
 	EXPECT_EQ(fields[0], wxT("uuid"));
+}
+
+// A FILE'S BYTES ARE WHAT AN ATTRIBUTE MAY HOLD: kept in the field a value's node goes into, after every other, and written slot for slot as
+// the column is laid out - a slot one of them has and the other does not shifts every parameter after it.
+TEST(ColumnLayout, BytesAreKeptInTheFieldOfAValue)
+{
+	ibTypeDescription type(g_valueBinaryDataCLSID);
+	const ibTempColumn photo(wxT("Photo"), type, 0, nullptr);
+	const std::vector<ibColumnSlot> slots = DescribeColumnLayout(photo);
+	ASSERT_EQ(2u, slots.size());
+	EXPECT_EQ(ibColumnRole::Discriminator, slots[0].m_role);
+	EXPECT_EQ(ibColumnRole::Value, slots[1].m_role);
+	EXPECT_FALSE(ibIsComparableType(type)) << "SQL compares no blobs: no filter and no order by it";
+
+	ibValueBinaryData* const made = new ibValueBinaryData("png", 3);
+	made->SetName(wxT("Coffee.png"));
+	const ibValue bytes(made);
+	ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), ColumnFieldNames(photo));
+	int position = 1;
+	photo.BindValue(capture, nullptr, bytes, position);
+	EXPECT_EQ(slots.size(), capture.CapturedValues().size());
+
+	// …beside a text, after it.
+	type.AppendMetaType(std::vector<ibClassId>{ g_valueStringCLSID }, ibQualifierNumber(0, 0), ibQualifierDate(ibDateFractions::ibDateFractions_DateTime), ibQualifierString(10));
+	const std::vector<ibColumnSlot> both = DescribeColumnLayout(ibTempColumn(wxT("Paper"), type, 0, nullptr));
+	ASSERT_EQ(3u, both.size());
+	EXPECT_EQ(ibColumnRole::String, both[1].m_role);
+	EXPECT_EQ(ibColumnRole::Value, both[2].m_role);
+}
+
+// …and their name is kept with them, and no part of what they are.
+TEST(BinaryData, TheNameIsKeptWithTheBytesAndIsNoPartOfThem)
+{
+	ibValueBinaryData photo("png", 3), other("png", 3);
+	photo.SetName(wxT("Coffee.png"));
+	EXPECT_TRUE(photo.CompareValueEQ(other));
+
+	ibDataNode node;
+	ASSERT_TRUE(photo.DoSerialize(node));
+	ibValueBinaryData read;
+	ASSERT_TRUE(read.DoDeserialize(node));
+	EXPECT_EQ(ibString(wxT("Coffee.png")), read.GetName());
+	EXPECT_TRUE(read.CompareValueEQ(photo));
 }

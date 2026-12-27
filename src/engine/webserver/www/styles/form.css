@@ -79,6 +79,13 @@ oes-page {
 	min-width: 0;
 }
 
+/* A COLUMN OF A ROW is never narrower than what it holds: squeezed, its fields stood over the next one's captions. The form
+   scrolls instead, as the thin client's does. One with a table gives way as the table does, and a row in a row as its
+   inputs do. */
+[orient="horizontal"] > oes-layout:not([orient="horizontal"], :has(oes-table, oes-spreadsheet)) {
+	min-width: min-content;
+}
+
 oes-layout[grouping="horizontal-wrap"] {
 	flex-wrap: wrap;
 }
@@ -149,7 +156,8 @@ oes-layout[accent="fill"] > .legend {
 
 /* A CONTROL IN A LAYOUT, placed by the form's axes (placeChildren, src/controls/control.js — its stretch and its holder's
    spacing): a share of the room along a box, the whole of it across, the gap round it. In a box it may go narrower and
-   shorter than it would be; a grid's cell is never narrower than what it holds, over its neighbour. Of no weight: a
+   shorter than it would be, and is never wider than the box; a grid's cell is never narrower than what it holds, over its
+   neighbour. Of no weight: a
    control's own rule holds where it says more (a table's least height). The place is its own — not handed down to what
    is in it. */
 @property --oes-place-grow { syntax: '*'; inherits: false; }
@@ -167,6 +175,7 @@ oes-layout[accent="fill"] > .legend {
 
 :where(:is(oes-layout:not([grouping="grid"]), oes-page, oes-clientform > .content) > [data-control]) {
 	min-width: 0;
+	max-width: calc(100% - 2 * var(--oes-place-margin, 0px));
 	min-height: 0;
 }
 
@@ -454,6 +463,30 @@ oes-field wa-slider.vertical {
 	height: 6rem;
 }
 
+/* A field of the view Picture — the file fitted into its place whole, never larger than it is, over the line of its name; none there,
+   the place stays. */
+oes-field .picture {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.25rem;
+	width: var(--oes-field-width);
+	min-width: 10rem;
+	align-self: stretch;
+}
+
+oes-field .picture img {
+	flex: 1 1 0;
+	width: 100%;
+	min-height: 7.5rem;
+	object-fit: scale-down;
+}
+
+oes-field .picture wa-input {
+	flex: 0 0 auto;
+	width: 100%;
+}
+
 /* A caption breaks its lines where its text does, as the desktop's does — a label field's text too. */
 oes-static[view="text"],
 oes-field .text {
@@ -471,6 +504,18 @@ oes-field .text.link {
 	color: var(--oes-accent);
 	text-decoration: underline;
 	cursor: pointer;
+}
+
+/* A picture of a static — as large as it is, or fitted whole into the size its author gave it. */
+oes-static[view="picture"] {
+	display: flex;
+}
+
+oes-static[view="picture"] img {
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 0;
+	object-fit: contain;
 }
 
 oes-static[view="line"] {
@@ -809,13 +854,15 @@ oes-table .tabulator .tabulator-row.tabulator-row-even {
 }
 
 /* The cursor (Table.markCursor): on a row, the row in the highlight; on a cell, the row tinted and the cell in the
-   highlight — the thin client's two modes; the highlight lighter while the keys go elsewhere. No row lights up under the
-   mouse: the thin client's do not. */
+   highlight — the thin client's two modes; the highlight lighter while the keys go elsewhere. The rows picked out with it
+   (Table.pickRows) stand in its colour. No row lights up under the mouse: the thin client's do not. */
+oes-table .tabulator .tabulator-row.selected-row,
 oes-table .tabulator .tabulator-row.current-row {
 	background: var(--oes-table-row-current-bg);
 	color: var(--oes-table-current-text);
 }
 
+oes-table .grid.select-cell .tabulator-row.selected-row,
 oes-table .grid.select-cell .tabulator-row.current-row {
 	background: var(--oes-table-row-selected-bg);
 	color: var(--oes-table-text);
@@ -827,14 +874,15 @@ oes-table .tabulator .current-cell {
 }
 
 /* …and the grid's own lights a row under the mouse grey. */
-oes-table .tabulator .tabulator-row.tabulator-selectable:hover:not(.current-row) {
+oes-table .tabulator .tabulator-row.tabulator-selectable:hover:not(.current-row, .selected-row) {
 	background: var(--oes-table-bg);
 }
 
-oes-table .tabulator .tabulator-row.tabulator-row-even.tabulator-selectable:hover:not(.current-row) {
+oes-table .tabulator .tabulator-row.tabulator-row-even.tabulator-selectable:hover:not(.current-row, .selected-row) {
 	background: var(--oes-table-row-alt-bg);
 }
 
+oes-table .grid:not(:focus-within):not(.select-cell) .tabulator .tabulator-row.selected-row,
 oes-table .grid:not(:focus-within):not(.select-cell) .tabulator .tabulator-row.current-row,
 oes-table .grid:not(:focus-within) .tabulator .current-cell {
 	background: var(--oes-table-current-idle-bg);
@@ -1559,6 +1607,10 @@ oes-spreadsheet .selection-summary {
 	oes-layout[orient="horizontal"],
 	oes-page[orient="horizontal"] {
 		flex-direction: column;
+	}
+
+	[orient="horizontal"] > oes-layout:not([orient="horizontal"], :has(oes-table, oes-spreadsheet)) {
+		min-width: 0;
 	}
 
 	:is(oes-layout, oes-page, oes-clientform > .content) > [data-control] {

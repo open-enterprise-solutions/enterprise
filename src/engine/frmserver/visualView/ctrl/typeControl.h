@@ -77,8 +77,9 @@ public:
 	// A number and a date are picked by the client itself (a calculator, a calendar):
 	// what comes back is typed into the field like anything else.
 	static bool ChooseValue(ibControlFrame* ownerValue, const class ibValueMetaObject* choiceForm = nullptr);
-	// …and the value list a handler answered a text with (ChoiceData): its one value, else the one the person picks. False —
-	// no list, or nothing in it; true — answered, whatever the person did. Anything but a list is refused.
+	// …and SEVERAL VALUES FOR A CONTROL OF ONE: the value list or the array a handler answered a text with (ChoiceData), the
+	// array a table that takes several rows answers a choice with (its SelectionMode). Its one value, else the one the person
+	// picks. False — none, or nothing in it; true — answered, whatever the person did. Anything else is refused.
 	static bool ListChoice(ibControlFrame* ownerValue, const ibValue& choiceData);
 	// …and what a text being typed may be: the value list a handler answered it with, else — standard processing on — the
 	// values of `current`'s type a committed text would be looked for among, a reference's: the first of them.

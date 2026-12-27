@@ -64,7 +64,6 @@ ibString ResolvePlatformDir(const ibString& locale)
 ibHelpService::ibHelpService(const ibString& locale, const ibHelpClassName& className)
 	: m_locale(CanonicaliseLocale(locale)), m_className(className)
 {
-	Rebuild();
 }
 
 ibHelpService::~ibHelpService() = default;
@@ -73,23 +72,21 @@ std::shared_ptr<const ibHelpCorpus> ibHelpService::GetCorpus() const
 {
 	// Atomic-load. No lock on the hot path — readers never race with
 	// the publisher because the handle is an atomically-loaded
-	// shared_ptr and the pointed-at corpus is immutable. The empty-
-	// fallback corpus is published in the ctor (via Rebuild), so this
-	// load returns non-null in the normal lifecycle.
+	// shared_ptr and the pointed-at corpus is immutable. Whoever finds
+	// none reads it, the others waiting: an empty fallback corpus is
+	// published where it could not be read, so this never answers null.
 	//
 	// When Apple Clang's libc++ has std::atomic<std::shared_ptr>
 	// (portability.md § 1.11), switch m_corpus to it — the public
 	// ABI of GetCorpus / Reload does not change.
-	return std::atomic_load_explicit(&m_corpus,
-	                                  std::memory_order_acquire);
+	if (std::shared_ptr<const ibHelpCorpus> corpus = std::atomic_load_explicit(&m_corpus, std::memory_order_acquire))
+		return corpus;
+	std::lock_guard<std::mutex> lk(m_mutex);
+	const std::shared_ptr<const ibHelpCorpus> read = std::atomic_load_explicit(&m_corpus, std::memory_order_acquire);
+	return read != nullptr ? read : LoadCorpus();
 }
 
 void ibHelpService::Reload()
-{
-	Rebuild();
-}
-
-void ibHelpService::Rebuild()
 {
 	// Serialise concurrent rebuild requests so two builders don't
 	// publish in arbitrary order (Phase 5 may fire reload from a
@@ -97,7 +94,11 @@ void ibHelpService::Rebuild()
 	// The mutex covers BOTH the build AND the atomic_store —
 	// latest waiter wins.
 	std::lock_guard<std::mutex> lk(m_mutex);
+	LoadCorpus();
+}
 
+std::shared_ptr<const ibHelpCorpus> ibHelpService::LoadCorpus() const
+{
 	const ibString platformDir = ResolvePlatformDir(m_locale);
 	ibHelpLoadResult result =
 	    LoadHelpCorpus(m_locale, platformDir, ibEmptyString, m_className);
@@ -115,4 +116,5 @@ void ibHelpService::Rebuild()
 	std::atomic_store_explicit(&m_corpus,
 	                            result.corpus,
 	                            std::memory_order_release);
+	return result.corpus;
 }

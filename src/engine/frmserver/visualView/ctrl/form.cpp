@@ -71,6 +71,17 @@ void ibValueForm::DoInvalidateNames() const
 		m_formCollectionCommand->InvalidateNames();
 }
 
+// What the client was offered: the control's own State, and every control it stands inside — a disabled group or a hidden
+// page takes what it holds with it.
+static bool IsFocusable(const ibValueFrame* control)
+{
+	for (const ibValueFrame* node = control; node != nullptr; node = node->GetParent()) {
+		if (!node->IsVisible() || !node->IsEnabled())
+			return false;
+	}
+	return true;
+}
+
 bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	ibValueFrame* const control = controlId == GetControlId() ? this : FindControlById(controlId);
@@ -83,16 +94,12 @@ bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::
 	if (host == nullptr)
 		return false;
 
-	// What the client was offered: the control's own State, and every control it stands inside — a disabled
-	// group or a hidden page takes what it holds with it.
-	for (const ibValueFrame* node = control; node != nullptr; node = node->GetParent()) {
-		if (!node->IsVisible() || !node->IsEnabled())
-			return false;
-	}
+	if (!IsFocusable(control))
+		return false;
 
 	// Picked out — the client's click on it, as the window host's was.
 	if (event == ibProtocol::ibEvent::ibKind::Focus) {
-		SetActiveControl(control);
+		m_activeControl = control;
 		host->SelectControl(control);
 		// …and a composite the form lies in (the start page) learns which of its children has the focus.
 		if (ibDocument* const parent = document->GetDocParent())
@@ -102,6 +109,25 @@ bool ibValueForm::DispatchEvent(const ibFormId& controlId, ibProtocol::ibEvent::
 	// What happened to it is what it shows now — the cursor it carries, the editor it opened.
 	host->UpdateControl(control);
 	return control->OnClientEvent(event, args);
+}
+
+void ibValueForm::SetActiveControl(ibValueFrame* control)
+{
+	if (!IsFocusable(control))
+		ibBackendRuntimeException::Error(_("'%s' cannot be made current: it, or what it stands in, is hidden or disabled"), control->GetControlName());
+
+	// None while the form is on its way to be shown: its opening code says where it begins.
+	ibFormVisualDocument* const document = GetVisualDocument();
+	ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr;
+	// Everything it stands in is picked out with it: what has to come up for that - a page - brings itself up.
+	for (ibValueFrame* node = control; node != nullptr; node = node->GetParent())
+		node->OnSelected(host);
+
+	m_activeControl = control;
+	m_shownControl = control->GetControlId();
+	++m_activeVersion;
+	if (host != nullptr)
+		host->UpdateControl(this);   // its State says it
 }
 
 void ibValueForm::OnUpdate(ibDataNode& state, ibVisualHost* host)
@@ -116,6 +142,10 @@ void ibValueForm::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	state.SetValue(ibProtocol::ibForm::ibState::Modified, IsModified());
 	if (!m_lockBadgeHolder.IsEmpty())
 		state.SetValue(ibProtocol::ibForm::ibState::LockedBy, m_lockBadgeHolder);
+	if (m_activeVersion != 0) {
+		state.SetValue(ibProtocol::ibForm::ibState::ActiveControl, m_shownControl);
+		state.SetValue(ibProtocol::ibForm::ibState::ActiveVersion, m_activeVersion);
+	}
 	if (HasCommandBar())
 		GetCommandBar()->Update(state.Child(ibProtocol::ibForm::ibCommandBar::CommandBar), host);
 }
@@ -334,7 +364,7 @@ void ibValueForm::FillFormMembers(ibMemberTable& helper) const
 	helper.AppendProp(ibT("CloseOnChoice"), eCloseOnChoice);
 	helper.AppendProp(ibT("CloseOnOwnerClose"), eCloseOnOwnerClose);
 	helper.AppendProp(ibT("ReadOnly"), eReadOnly);   // runtime read/write — open a form read-only (or read the mode)
-	helper.AppendProp(ibT("CurrentItem"), eCurrentItem);   // the control in focus (read only)
+	helper.AppendProp(ibT("CurrentItem"), eCurrentItem);   // the control the person is in; set, it takes them there
 	helper.AppendProp(ibT("FormName"), true, false, eFormName);   // the form's full metadata name; refused as a target
 
 	helper.AppendProc(ibT("Show"), ibT("Show()"));
@@ -403,6 +433,13 @@ bool ibValueForm::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 		RefreshForm();   // re-render live — controls re-Update (re-read writability) and command bars rebuild,
 		                 // so a runtime ThisForm.ReadOnly = True takes effect WITHOUT reopening the form
 		return true;
+	case eCurrentItem: {
+		ibValueFrame* control = nullptr;
+		if (!varPropVal.ConvertToValue(control) || !HoldsControl(this, control))
+			ibBackendRuntimeException::Error(_("'%s' is not an element of the form"), varPropVal.GetString());
+		SetActiveControl(control);
+		return true;
+	}
 	}
 	return ibValueModuleDataObject::SetPropVal(lPropNum, varPropVal);
 }

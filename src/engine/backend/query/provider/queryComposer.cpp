@@ -665,13 +665,16 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 		// name. The outer's pushed-down conditions reference POST-aggregation output (HAVING
 		// semantics), so they apply as a RAM post-filter here.
 		//
-		// ⭐ …AND ONE ON A KEY OF THE GROUPING GOES INTO THE INNER WHERE AS WELL: it drops whole groups or none, so the
-		// folds left are the same, and the groups nobody asked for are not made — the accruals of 40 000 people for the
-		// 800 a join asks about.
+		// ⭐ …BUT ONE ON A KEY OF THE GROUPING GOES INTO THE INNER WHERE: it drops whole groups or none, so the folds left are
+		// the same, and the groups nobody asked for are not made — the accruals of 40 000 people for the 800 a join asks
+		// about. Asked there, it is not asked again: a list of keys compared with every group is their number squared.
 		ibDataQueryBuilder q(*m_inner);
+		std::vector<ibQueryCondition> afterFold;
 		for (const ibQueryCondition& c : extra)
 			if (c.m_col != nullptr && m_inner->IsGroupedBy(c.m_col))
 				q.Where(c);
+			else
+				afterFold.push_back(c);
 		ibDataQueryResult sel = q.SelectAggregate();
 		if (!m_computedOverRow.empty())
 			sel.SetComputedOverRow(m_computedOverRow);   // an output answered over the row is answered when read
@@ -682,7 +685,7 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 				rowVals[i] = m_columns[i] != nullptr ? readCell(sel, i) : ibValue();
 
 			bool keep = true;
-			for (const ibQueryCondition& c : extra) {
+			for (const ibQueryCondition& c : afterFold) {
 				if (c.m_col == nullptr) continue;
 				for (size_t i = 0; i < m_columns.size(); ++i)
 					if (m_columns[i] == c.m_col) { keep = MatchRamCondition(rowVals[i], c, c.m_value) == RamTri::True; break; }
@@ -1400,14 +1403,45 @@ std::shared_ptr<const ibBackendQueryColumn> SelfReferenceColumn(const std::share
 	return keys.empty() ? nullptr : keys.front();
 }
 
+// A TABLE WALKS GO INTO — the rows it is read for, and the columns the walks read there.
+struct ibWalkTarget
+{
+	std::shared_ptr<const ibBackendQueryable>                m_table;
+	std::vector<ibValue>                                     m_keys;
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_named;
+
+	// …as the table lists them. Its key among them always: the walk joins by it; and what one made of others' fields (a point
+	// in time, an order) lies in.
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetColumns() const
+	{
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> needed = m_table->GetPrimaryKeyColumns();
+		needed.insert(needed.end(), m_named.begin(), m_named.end());
+		std::vector<ibString> fields;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& col : m_named)
+			if (col->IsSyntheticColumn())
+				for (const ibString& field : ColumnFieldNames(*col))
+					fields.push_back(field);
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns = m_table->GetQueryColumns();
+		std::erase_if(columns, [&](const std::shared_ptr<const ibBackendQueryColumn>& col) {
+			if (col == nullptr || std::find(needed.begin(), needed.end(), col) != needed.end())
+				return col == nullptr;
+			const std::vector<ibString> own = col->IsSyntheticColumn() ? std::vector<ibString>() : ColumnFieldNames(*col);
+			return std::find_first_of(own.begin(), own.end(), fields.begin(), fields.end()) == own.end();
+		});
+		return columns;
+	}
+};
+
 // ⭐ THE ROWS EACH WALK'S TARGET IS READ FOR, gathered hop by hop: `rows` of `owner` hold `path[seg]`, a reference into
 // the next table; that table is wanted for the references the rows hold (ReferencesIn) of its own kind (ReferencesOf),
 // and a walk that goes on is followed through those of its rows, read narrowly — their key and the next hop.
+// …AND FOR THE COLUMNS THE WALK READS: a report sorted by its goods' names copied every good with all it has, forty columns of
+// two thousand rows and a second of a report, for the one it sorted by (2026-12-27).
 void GatherWalkKeys(const std::shared_ptr<const ibBackendQueryable>& owner, const ibQueryRamTable& rows,
                     const std::shared_ptr<const ibBackendQueryColumn>& refCol,
                     const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path, size_t seg,
                     ibDatabaseConnectionHolder* from,
-                    std::vector<std::pair<std::shared_ptr<const ibBackendQueryable>, std::vector<ibValue>>>& wanted)
+                    std::vector<ibWalkTarget>& wanted)
 {
 	if (owner == nullptr || refCol == nullptr || seg + 1 >= path.size())
 		return;
@@ -1425,16 +1459,18 @@ void GatherWalkKeys(const std::shared_ptr<const ibBackendQueryable>& owner, cons
 			continue;   // not a reference target — nothing to walk into
 		const std::vector<ibValue> own = ReferencesOf(held, targetKey);
 		auto at = std::find_if(wanted.begin(), wanted.end(),
-			[&target](const std::pair<std::shared_ptr<const ibBackendQueryable>, std::vector<ibValue>>& w) { return w.first == target; });
+			[&target](const ibWalkTarget& w) { return w.m_table == target; });
 		if (at == wanted.end())
-			at = wanted.insert(wanted.end(), { target, {} });
-		std::unordered_set<ibValue, ibValueHash, ibValueEqual> known(at->second.begin(), at->second.end());
+			at = wanted.insert(wanted.end(), ibWalkTarget{ target });
+		std::unordered_set<ibValue, ibValueHash, ibValueEqual> known(at->m_keys.begin(), at->m_keys.end());
 		for (const ibValue& key : own)
 			if (known.insert(key).second)
-				at->second.push_back(key);
+				at->m_keys.push_back(key);
+		const std::shared_ptr<const ibBackendQueryColumn> next = target->ResolveColumnByName(path[seg + 1]->GetName());
+		if (next != nullptr)
+			at->m_named.push_back(next);
 		if (seg + 2 >= path.size())
 			continue;   // the next segment is the field the walk reads
-		const std::shared_ptr<const ibBackendQueryColumn> next = target->ResolveColumnByName(path[seg + 1]->GetName());
 		if (next == nullptr || own.empty())
 			continue;
 		GatherWalkKeys(target, MaterialiseLeafToRam(target, from, {}, { targetKey, next }, &own), next, path, seg + 1, from, wanted);
@@ -1568,12 +1604,14 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 	// rides what an index can and returns the rest (ibCalcNarrowingOf), so they stay in the spec and the WHERE over the
 	// copy enforces them — as the road in memory enforced them after ComputeRows. A walk said as EXISTS stays there too:
 	// its target is copied beside it. A semi-join reads tables of the source's base, which no copy has.
+	const auto headOf = [](const ibQueryCondition& c) {
+		return c.m_semiJoin != nullptr ? c.m_semiJoin->m_outerKey : !c.m_path.empty() ? c.m_path.front() : c.m_col;
+	};
 	std::vector<std::vector<ibQueryCondition>> own(sources.size());
 	std::vector<ibQueryCondition> kept;
 	for (const ibQueryCondition& c : spec.m_conditions) {
 		const bool restricts = c.m_semiJoin != nullptr || (c.m_asExists && !c.m_path.empty());
-		const std::shared_ptr<const ibBackendQueryColumn> head = c.m_semiJoin != nullptr ? c.m_semiJoin->m_outerKey
-			: !c.m_path.empty() ? c.m_path.front() : c.m_col;
+		const std::shared_ptr<const ibBackendQueryColumn> head = headOf(c);
 		const bool plain = c.m_path.empty() && c.m_expr == nullptr && c.m_valueExpr == nullptr && c.m_semiJoin == nullptr;
 		bool taken = false, overComputed = false;
 		for (size_t s = 0; s < sources.size(); ++s) {
@@ -1602,6 +1640,58 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 			kept.push_back(c);
 	}
 	spec.m_conditions = std::move(kept);
+
+	// ⭐ …AND A TERM OF THE WHERE'S TREE THAT LOOKS INTO ANOTHER TABLE — a role's restriction by a join (AddSemiJoin), an author's
+	// IN (SELECT …) — is read with the source it asks about, where the base holds that table: the copies have none. A list whose
+	// query joins a fold answered "Table unknown" to whoever a role keeps to their own (2026-12-27).
+	std::vector<ibQueryPredicatePtr> asked(sources.size());
+	const auto both = [](const ibQueryPredicatePtr& held, const ibQueryPredicatePtr& term) {   // …beside what holds already, if anything does
+		return held != nullptr ? ibQueryPredicate::Compose(ibQueryPredicateKind::And, held, term) : term;
+	};
+	// The columns a term begins with, and whether it looks elsewhere.
+	std::function<bool(const ibQueryPredicatePtr&, std::vector<std::shared_ptr<const ibBackendQueryColumn>>&)> looksElsewhere =
+		[&](const ibQueryPredicatePtr& term, std::vector<std::shared_ptr<const ibBackendQueryColumn>>& heads) {
+		const auto add = [&heads](const std::shared_ptr<const ibBackendQueryColumn>& col) { if (col != nullptr) heads.push_back(col); };
+		const ibQueryCondition& c = term->m_leaf;
+		bool elsewhere = c.m_semiJoin != nullptr;
+		if (term->m_kind != ibQueryPredicateKind::Leaf) {
+			add(!term->m_path.empty() ? term->m_path.front() : term->m_col);
+			GatherColumnExprColumns(term->m_expr, add);
+		}
+		else if (elsewhere || !c.m_path.empty())
+			add(headOf(c));
+		else
+			GatherConditionColumns(c, add);
+		if (elsewhere)
+			for (const ibSemiJoinExists::ibSemiJoinKeyPart& part : c.m_semiJoin->m_alsoKeys)
+				add(part.m_outerKey);
+		for (const ibQueryPredicatePtr& child : term->m_children)
+			elsewhere = looksElsewhere(child, heads) || elsewhere;
+		return elsewhere;
+	};
+	// Each term to where it is asked: the copies' own WHERE, or its source's read.
+	std::function<void(const ibQueryPredicatePtr&)> place = [&](const ibQueryPredicatePtr& term) {
+		if (term->m_kind == ibQueryPredicateKind::And) {
+			for (const ibQueryPredicatePtr& child : term->m_children)
+				place(child);
+			return;
+		}
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> heads;
+		if (!looksElsewhere(term, heads)) {
+			spec.m_predicate = both(spec.m_predicate, term);
+			return;
+		}
+		size_t of = 0;
+		while (of < sources.size() && !std::all_of(heads.begin(), heads.end(), [&](const std::shared_ptr<const ibBackendQueryColumn>& head) { return lists(sources[of], head); }))
+			++of;
+		if (of == sources.size() || sources[of]->GetProvider().IsComputedInRam()
+		    || std::find(nullable.begin(), nullable.end(), sources[of]) != nullable.end())
+			ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+				_("a condition over a nested query (IN, or a role's restriction) is asked of no one table the base itself reads"));
+		asked[of] = both(asked[of], term);
+	};
+	if (const ibQueryPredicatePtr terms = std::exchange(spec.m_predicate, nullptr))
+		place(terms);
 
 	// ⭐ A SIDE OF A JOIN IS READ ONLY FOR THE KEYS THE SIDE READ BEFORE IT HOLDS (sideways information passing): a row no
 	// key of the other side meets cannot reach the result, so it is not read — the keys ride into its read as an IN (a
@@ -1686,7 +1776,8 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		const std::shared_ptr<const ibBackendQueryable>& source = sources[s];
 		const auto leaf = std::find_if(nodes.begin(), nodes.end(),
 			[&source](const std::shared_ptr<ibQueryNode>& node) { return node->m_queryable == source; });
-		const ibQueryPredicatePtr restriction = leaf != nodes.end() ? (*leaf)->m_restriction : nullptr;
+		const ibQueryPredicatePtr laid = leaf != nodes.end() ? (*leaf)->m_restriction : nullptr;
+		const ibQueryPredicatePtr restriction = asked[s] != nullptr ? both(laid, asked[s]) : laid;
 		size_t room = kMaxKeys;
 		for (const ibJoinKeys& join : joins) {
 			const bool byLeft  = join.m_right == s && read[join.m_left];
@@ -1825,7 +1916,7 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 
 	// The tables the walks go into, each for the rows they reach.
 	// A union's walk starts from every branch: from the column of the walk's name each branch has.
-	std::vector<std::pair<std::shared_ptr<const ibBackendQueryable>, std::vector<ibValue>>> wanted;
+	std::vector<ibWalkTarget> wanted;
 	for (const std::vector<std::shared_ptr<const ibBackendQueryColumn>>* path : DotWalkPaths(spec))
 		for (size_t s = 0; s < sources.size(); ++s) {
 			std::shared_ptr<const ibBackendQueryColumn> head = lists(sources[s], path->front()) ? path->front() : nullptr;
@@ -1845,8 +1936,8 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		copies.push_back(std::move(copy));
 		return copies.back()->Queryable();
 	};
-	for (const std::pair<std::shared_ptr<const ibBackendQueryable>, std::vector<ibValue>>& target : wanted)
-		keep(ibTempTableManager::Materialise(memory, target.first, target.second, from), target.first->GetQueryName());
+	for (const ibWalkTarget& target : wanted)
+		keep(ibTempTableManager::Materialise(memory, target.m_table, target.GetColumns(), target.m_keys, from), target.m_table->GetQueryName());
 	std::vector<std::shared_ptr<const ibBackendQueryable>> copyOf(sources.size());
 	for (size_t s = 0; s < sources.size(); ++s) {
 		copyOf[s] = keep(ibTempTableManager::Materialise(memory, rows[s], sources[s]), sources[s]->GetQueryName());

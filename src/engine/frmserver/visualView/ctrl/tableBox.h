@@ -23,6 +23,11 @@ enum ibDataViewSelectionMode {
 	ibDataViewSelectCell = 0,
 	ibDataViewSelectRow  = 1,
 };
+// How many rows are picked out at a time (ibProtocol::ibForm::ibTable::ibSelectionMode).
+enum ibTableSelectionMode {
+	ibTableSelectionMode_SingleRow = 0,
+	ibTableSelectionMode_MultiRow  = 1,
+};
 enum ibDataViewViewMode {
 	ibDataViewTree,
 	ibDataViewHierarchical,
@@ -53,13 +58,24 @@ constexpr ibSourceId g_tableBoxCurrentRowId = -32;
 //*                                 Value TableBox                                           *
 //********************************************************************************************
 
-class ibValueEnumTableBoxSelectionMode :
+class ibValueEnumTableBoxRowSelectionMode :
 	public ibValueEnumeration<ibDataViewSelectionMode> {
 	public:
-	ibValueEnumTableBoxSelectionMode() : ibValueEnumeration() {}
+	ibValueEnumTableBoxRowSelectionMode() : ibValueEnumeration() {}
 	virtual void CreateEnumeration() {
 		AddEnumeration(ibDataViewSelectionMode::ibDataViewSelectCell, ibT("SelectCell"), ibTRANSLATE("Select cell"));
 		AddEnumeration(ibDataViewSelectionMode::ibDataViewSelectRow, ibT("SelectRow"), ibTRANSLATE("Select row"));
+	}
+private:
+};
+
+class ibValueEnumTableBoxSelectionMode :
+	public ibValueEnumeration<ibTableSelectionMode> {
+	public:
+	ibValueEnumTableBoxSelectionMode() : ibValueEnumeration() {}
+	virtual void CreateEnumeration() override {
+		AddEnumeration(ibTableSelectionMode::ibTableSelectionMode_SingleRow, ibT("SingleRow"), ibTRANSLATE("Single row"));
+		AddEnumeration(ibTableSelectionMode::ibTableSelectionMode_MultiRow, ibT("MultiRow"), ibTRANSLATE("Several rows"));
 	}
 private:
 };
@@ -156,6 +172,10 @@ class ibValueModelTableBox : public ibValueWindowCompositeSearch,
 
 	// get current line if exist
 	ibValueModel::ibValueModelReturnLine* GetCurrentLine() const { return m_tableCurrentLine; }
+	// …and the rows picked out, in the order they stand: those the client said with the current one, while they are the rows
+	// it was shown (m_selectedRows); otherwise the current row alone. A heading of a grouping is no row, picked out or current;
+	// none in a table with no other.
+	std::vector<ibDataViewItem> GetSelectedItems() const;
 
 	// Single source of truth for programmatic current-line mutation. Every path that puts the
 	// table on a row — the client moving its cursor (OnCurrentRowChanged), a created value found among the
@@ -522,7 +542,10 @@ private:
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 	ibPropertySource* m_propertySource = ibPropertyObject::CreateProperty<ibPropertySource>(m_categoryData, ibT("Source"), _("Source"),
 		_("The form attribute the table shows: a dynamic list, a value table or tree, or a tabular section of the form's object. The table's columns are bound to its fields, and its command bar gets the source's commands."));
-	ibPropertyEnum<ibValueEnumTableBoxSelectionMode>* m_propertyRowSelectionMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumTableBoxSelectionMode>>(m_categoryData, ibT("RowSelectionMode"), _("Row selection mode"),
+	ibPropertyEnum<ibValueEnumTableBoxSelectionMode>* m_propertySelectionMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumTableBoxSelectionMode>>(m_categoryData, ibT("SelectionMode"), _("Selection mode"),
+		_("How many rows can be picked out at a time. Single row (the default): the current one. Several rows: Ctrl and a click add a row, Shift takes the rows between; the table's SelectedRows holds them, deleting, marking and posting are done to all of them, and Select of a choice form answers with an array of them."),
+		ibTableSelectionMode::ibTableSelectionMode_SingleRow);
+	ibPropertyEnum<ibValueEnumTableBoxRowSelectionMode>* m_propertyRowSelectionMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumTableBoxRowSelectionMode>>(m_categoryData, ibT("RowSelectionMode"), _("Row selection mode"),
 		_("What the cursor highlights. Select cell (the default): one cell, moved cell by cell - suits a table edited in place. Select row: the whole row - suits a list rows are picked or opened from."),
 		ibDataViewSelectionMode::ibDataViewSelectCell);
 	ibPropertyEnum<ibValueEnumTableBoxViewMode>* m_propertyViewMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumTableBoxViewMode>>(m_categoryData, ibT("ViewMode"), _("View mode"),
@@ -574,6 +597,13 @@ private:
 	std::int32_t m_clientRow;
 	// …and the column, the same way: told (OnCurrentColumnChanged) or told it (CurrentColumn — one Find moved to).
 	ibFormId m_clientColumn;
+	// THE ROWS THE CLIENT SAID ARE PICKED OUT with m_clientRow, by their handles, and the Version it was shown them in: asked
+	// (GetSelectedItems), they hold while both are what they were, so nobody has to remember to let them go.
+	struct ibSelectedRows {
+		std::vector<std::int32_t> m_rows;
+		std::int32_t m_currentRow = 0;
+		std::int32_t m_version = 0;
+	} m_selectedRows;
 	// ⭐ THE CELL WHOSE EDITOR IS OPEN — what the window's editor was: opened by a row activated, the Edit
 	// command or the client's own Input the table took; over with the text committed (Change) or the cursor
 	// moved off it (Row). 0 = none.

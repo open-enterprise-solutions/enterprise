@@ -77,7 +77,7 @@ void ibValueMetaObjectParameterizedJob::GetCommandCollection(const ibFormType& f
 	commands.emplace_back(eExecuteValue, ibT("Execute"), _("Execute"), g_picPostCLSID, true);
 }
 
-void ibValueMetaObjectParameterizedJob::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectParameterizedJob::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	if (id == eExecuteValue) {
 		if (!key.IsOk()) return;
@@ -98,5 +98,5 @@ void ibValueMetaObjectParameterizedJob::CallAsCommand(ibActionId id, const ibUni
 		return;
 	}
 
-	ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(id, anchor, key, srcForm);
+	ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(id, anchor, key, selected, srcForm);
 }

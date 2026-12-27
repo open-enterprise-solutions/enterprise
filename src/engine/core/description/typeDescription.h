@@ -420,10 +420,7 @@ struct ibTypeDescription {
 			// each class of the type, a reference's included, on every value a column writes (the largest share
 			// of a register line's write, stack samples 2026-09-14, Debug). The kind byte alone: only the registry
 			// makes a clsid of that kind, and the registry is the side's, not the core's.
-			for (size_t i = 0; i < m_listTypeClass.size(); ++i)
-				if (IsEnum(m_listTypeClass[i]))
-					return true;
-			return false;
+			return ContainKind(ibClassKind_Enum);
 		}
 		return ContainType(GetIdByVT(valType));
 	}
@@ -433,6 +430,16 @@ struct ibTypeDescription {
 	bool ContainType(const ibClassId& clsid) const {
 		for (size_t i = 0; i < m_listTypeClass.size(); ++i)
 			if (m_listTypeClass[i] == clsid)
+				return true;
+		return false;
+	}
+
+	// ⭐ …OR A CLASS OF A KIND AMONG THEM — a reference (a family's, `CatalogRef` and `AnyRef`, too), an object, a manager, a
+	// primitive. Whether a TYPE holds one is asked here and never by a loop of one's own; of a single class its id
+	// answers (IsReference(clsid) and its neighbours, clsid.h).
+	bool ContainKind(ibClassKind kind) const {
+		for (size_t i = 0; i < m_listTypeClass.size(); ++i)
+			if (clsid_kind(m_listTypeClass[i]) == kind)
 				return true;
 		return false;
 	}

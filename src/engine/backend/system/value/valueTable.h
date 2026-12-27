@@ -359,7 +359,10 @@ public:
 		case eAddValue:    AddValue(ctx.m_selection, ctx.m_anchor);   break;   // where it goes · what it inherits
 		case eCopyValue:   CopyValue(ctx.m_selection);   break;
 		case eEditValue:   EditValue(ctx.m_selection);   break;   // no-op on the backend; Edit's id carries eStartEditingFlag → the FRONT opens the real inline editor
-		case eDeleteValue: DeleteValue(ctx.m_selection); break;
+		case eDeleteValue:
+			for (const ibDataViewItem& item : ctx.m_selectedItemArray)
+				DeleteValue(item);
+			break;
 		case eMoveUpValue:   MoveValue(ctx.m_selection, -1); break;
 		case eMoveDownValue: MoveValue(ctx.m_selection, +1); break;
 		case eSortAscValue:  SortValue(ctx.m_column, true);  break;

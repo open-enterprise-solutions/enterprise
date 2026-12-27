@@ -1182,7 +1182,7 @@ public:
 	// did not fetch cannot be answered on.
 	//
 	// 🛑 AND THE ANSWER IS NOT AN ERROR — IT IS A SILENT YES. That is why nothing showed: a level
-	// filter that cannot find its column hides nothing (see LevelShows), a sort key missing
+	// filter that cannot find its column hides nothing (the walk's levelShows), a sort key missing
 	// from the schema orders nothing (LevelOrder), and a field a node selected simply never arrives.
 	// The setting stays on screen, saves, travels through variants, and means nothing.
 	//
@@ -1520,21 +1520,9 @@ private:
 	// the declared ones, which a resource nobody selected put out of step (#732).
 	std::vector<const ibResourceDescription*> ResourcesFor(const std::vector<const Output*>& outputs) const;
 
-	// DOES THE LEVEL AT `depth` SHOW THIS HEADING? `depth` is the walk's own (1 = the first
-	// grouping), and only THAT level's filter is asked — the ones above have already had their say.
-	//
-	// This is the display half of a filter, and the reason a level's filter never reaches the WHERE:
-	// a heading nobody wants to look at (an empty recorder, an opening balance) is hidden, while its
-	// rows stay in every total above it. A depth with no level of its own shows everything.
-	//
-	// ⚠ AND THE NODE'S KIND TRAVELS WITH THE DEPTH: a RECORD's level is not found by counting, since
-	// it writes no key and has no depth of its own (see LevelAt).
-	bool LevelShows(const Output& output, int depth, ibSelectorNodeKind kind,
-		const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, const std::vector<ibValue>& row) const;
-
-	// …AND IN WHAT ORDER DOES IT HAND THEM OVER? The twin of LevelShows, and the half a level's
-	// settings carried without anybody reading it: the window writes a sort onto the node a person
-	// selected, and the walk went on visiting headings in fold order.
+	// IN WHAT ORDER DOES THE LEVEL AT `depth` HAND ITS HEADINGS OVER? The twin of its filter, which the walk asks of each
+	// (levelShows, dataComposerRun.cpp), and the half a level's settings carried without anybody reading it: the window
+	// writes a sort onto the node a person selected, and the walk went on visiting headings in fold order.
 	//
 	// The two are twins for a reason — both are the DISPLAY half of a setting. A level's filter does
 	// not reach the WHERE and a level's sort does not reach the ORDER BY, because both are about how

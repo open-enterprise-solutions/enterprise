@@ -142,6 +142,9 @@ public:
 	// What a mark is found by, and a clear deletes by: the recorder, the type, the dimensions, the month. All of them
 	// — every column is the key.
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return GetQueryColumns(); }
+	// A mark is read as a record of its register is: under the register's right and the roles' restriction of its records.
+	virtual ibClassId GetClassType() const override;
+	virtual bool CanRead() const override;
 
 private:
 	const ibValueMetaObjectCalculationRegister* m_reg;

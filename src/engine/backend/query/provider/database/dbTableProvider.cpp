@@ -326,6 +326,28 @@ ibQueryExprPtr TypeTagTest(const std::shared_ptr<const ibBackendQueryColumn>& co
 		ibConst(ibValue(ibNumber(static_cast<int>(tag)))));
 }
 
+// WHAT `col` GIVES THE FIELD OF THIS ROLE — its own field of the role. A reference kept as its key alone gives the key, and says
+// the tag and the class as constants: they are the same in every row, but one that is not there (a left join's), which has none.
+// Null when it has nothing for the role.
+ibQueryExprPtr FieldInRole(const ibBackendQueryColumn& col, const ibString& qual, const ibColumnSlot& slot)
+{
+	for (const ibColumnSlot& own : DescribeColumnLayout(col))
+		if (own.m_role == slot.m_role)
+			return ibColQ(qual, own.m_name);
+	if (!col.IsRawColumn() || !ibIsTaggedColumn(col))
+		return nullptr;
+	const ibQueryExprPtr key = ibColQ(qual, col.GetPhysicalName());
+	const auto ofEveryRow = [&](const ibNumber& said) {
+		return ibCase({ { ibIsNull(key), ibCast(ibConst(ibValue()), slot.m_type) } }, ibCast(ibConst(ibValue(said)), slot.m_type));
+	};
+	switch (slot.m_role) {
+	case ibColumnRole::Discriminator: return ofEveryRow(ibNumber(static_cast<int>(ibFieldTypes_Reference)));
+	case ibColumnRole::ReferenceType: return ofEveryRow(ibNumber(static_cast<unsigned long long>(col.GetTypeDesc().GetFirstClsid())));
+	case ibColumnRole::ReferenceId:   return key;
+	default:                          return nullptr;
+	}
+}
+
 // ⭐⭐ THE ROW KEY, AS THE INDEX HOLDS IT. A reference object's key is its Ref column — stored as `_TYPE` (the
 // variant tag), `_RTRef` (the reference's class) and `_RRRef` (the guid), and indexed in that order (`_REF_UQ`,
 // commonObjectSchema.cpp). A lookup by the row's own key compared `_RRRef` alone — the LAST field of the index —
@@ -340,10 +362,9 @@ ibQueryExprPtr RowKeyIndexPrefix(const std::shared_ptr<const ibBackendQueryColum
 {
 	if (key == nullptr || key->IsRawColumn())
 		return nullptr;
-	const auto& clsids = key->GetTypeDesc().GetClsidList();
-	if (clsids.size() != 1 || !IsReference(*clsids.begin()))
+	if (key->GetTypeDesc().GetClsidCount() != 1 || !key->GetTypeDesc().ContainKind(ibClassKind_Reference))
 		return nullptr;
-	const ibClassId own = *clsids.begin();
+	const ibClassId own = key->GetTypeDesc().GetFirstClsid();
 	ibString tagField, classField;
 	for (const ibColumnSlot& slot : DescribeColumnLayout(*key)) {
 		if (slot.m_role == ibColumnRole::Discriminator)      tagField   = slot.m_name;
@@ -1094,11 +1115,8 @@ ibString AggregateFnName(ibDataQueryBuilder::AggregateFn fn)
 // has no one order its fields could each be folded by — BuildAggregateQuery refuses it.
 bool FoldsAReference(const ibDataQueryBuilder::AggregateItem& a)
 {
-	if ((a.m_fn != ibDataQueryBuilder::AggregateFn::Min && a.m_fn != ibDataQueryBuilder::AggregateFn::Max)
-	    || a.m_expr != nullptr || a.m_col == nullptr)
-		return false;
-	const std::vector<ibClassId>& kinds = a.m_col->GetTypeValueDesc().GetClsidList();
-	return std::any_of(kinds.begin(), kinds.end(), [](const ibClassId& clsid) { return IsReference(clsid); });
+	return (a.m_fn == ibDataQueryBuilder::AggregateFn::Min || a.m_fn == ibDataQueryBuilder::AggregateFn::Max)
+		&& a.m_expr == nullptr && a.m_col != nullptr && a.m_col->GetTypeValueDesc().ContainKind(ibClassKind_Reference);
 }
 
 // ⭐⭐ WHAT THE FOLD OF THE STATEMENT BEING WRITTEN PUBLISHES, BY NAME — the provider's half of the lowering's aggregate
@@ -1631,11 +1649,12 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 		}
 		if (a->m_kind != ibQueryColumnExprKind::Column || a->m_col == nullptr || !a->m_field.IsEmpty())
 			return false;
-		if (a->m_col->IsRawColumn() || a->m_col->GetColumnKind() == ibBackendQueryColumn::Kind::Computed)
+		if ((a->m_col->IsRawColumn() || a->m_col->GetColumnKind() == ibBackendQueryColumn::Kind::Computed) && !ibIsTaggedColumn(*a->m_col))
 			return false;   // one scalar field — the ordinary projection is already right for it
 		// Two arms of different spreads are two shapes, and a column is one.
 		if (!columns.empty())
-			agree = agree && columns.front()->GetTypeValueDesc().GetClsidList() == a->m_col->GetTypeValueDesc().GetClsidList();
+			agree = agree && columns.front()->IsRawColumn() == a->m_col->IsRawColumn()
+				&& columns.front()->GetTypeValueDesc().GetClsidList() == a->m_col->GetTypeValueDesc().GetClsidList();
 		columns.push_back(a->m_col);
 		return true;
 	};
@@ -1654,8 +1673,7 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 	// for every value of them.
 	ibTypeDescription type;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns) {
-		const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
-		if (layout.empty() || layout.front().m_role != ibColumnRole::Discriminator)
+		if (!ibIsTaggedColumn(*col))
 			return nullptr;   // no tag of its own — a moment, a field of another column's
 		const ibTypeDescription& td = col->GetTypeValueDesc();
 		if (td.GetClsidCount() == 0)
@@ -1692,7 +1710,7 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 	}
 	type.AppendMetaType(brought, ibQualifierNumber(0, scale), ibQualifierDate(ibDateFractions::ibDateFractions_DateTime),
 		ibQualifierString(length));
-	if (type.GetClsidCount() < 2)
+	if (type.GetClsidCount() < 2 && !type.ContainKind(ibClassKind_Reference))
 		return nullptr;   // one type after all — a string beside a string is the field it is
 	return std::make_shared<ibTempColumn>(ibT("Case"), type, 0, columns.front()->GetMetaData());
 }
@@ -1742,12 +1760,8 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 		const std::vector<ibQueryExprPtr> written = value ? bound(a->m_const) : std::vector<ibQueryExprPtr>();
 		const std::vector<ibQueryExprPtr>& given  = value ? written : absent;
 		for (size_t fi = 0; fi < slots.size(); ++fi) {
-			if (column)
-				for (const ibColumnSlot& s : DescribeColumnLayout(*a->m_col))
-					if (s.m_role == slots[fi].m_role) {
-						armField[fi] = ibColQ(qual, s.m_name);
-						fromColumn[fi] = true;
-					}
+			if (column && (armField[fi] = FieldInRole(*a->m_col, qual, slots[fi])) != nullptr)
+				fromColumn[fi] = true;
 			if (armField[fi] == nullptr)
 				armField[fi] = (fi < given.size() && given[fi]) ? given[fi] : ibConst(ibValue());
 		}
@@ -1844,9 +1858,14 @@ void ReadComputedOutputs(ibDataQueryResult& result, const ibDataQuerySpec& spec,
 	// several fields (a string with its tag, an object, a union's output of several types, a column of no type) it is its
 	// fields under that name as a prefix; read by the name alone it was one field the statement never had, and came back
 	// empty (2026-11-19).
+	// …and one computed below as a date or a Boolean: its one field may not say what it is (below).
+	const auto isDateOrBoolean = [](const ibTypeDescription& type) {
+		return type.GetClsidCount() == 1 && (type.ContainType(ibValueTypes::TYPE_DATE) || type.ContainType(ibValueTypes::TYPE_BOOLEAN));
+	};
 	for (const std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibString>& sc : spec.m_selectCols)
 		if (sc.first != nullptr && !sc.second.IsEmpty() && sc.first->GetPhysicalName() == ibSqlAliasOf(sc.second)
-		    && ColumnFieldNames(*sc.first).size() > 1)
+		    && (ColumnFieldNames(*sc.first).size() > 1
+		        || (sc.first->GetColumnKind() == ibBackendQueryColumn::Kind::Computed && isDateOrBoolean(sc.first->GetTypeDesc()))))
 			reads.push_back({ sc.second, sc.second, sc.first });
 	// …and a computed GROUP KEY, which an aggregate query publishes under its alias the same way — a composite one as
 	// its spread, whatever the road (BuildAggregateQuery spreads it always).
@@ -1859,10 +1878,16 @@ void ReadComputedOutputs(ibDataQueryResult& result, const ibDataQuerySpec& spec,
 		else if (ExprAnswersBoolean(spec.m_groupExprs[i]))
 			reads.push_back({ alias, alias, BooleanOutputReader() });
 	}
-	// …and the least or greatest of a reference, folded field by field under its name (FoldsAReference).
+	// …and the least or greatest of a reference, folded field by field under its name (FoldsAReference); of a date or a
+	// Boolean, one field the base may not say the type of: SQLite gives a date computed as the text it is kept in, and the
+	// last date of a nested query came back empty where its rows are read here (2026-12-27).
 	for (const ibDataQueryBuilder::AggregateItem& a : spec.m_aggregates)
 		if (FoldsAReference(a))
 			reads.push_back({ a.m_alias, a.m_alias, a.m_col });
+		else if ((a.m_fn == ibDataQueryBuilder::AggregateFn::Min || a.m_fn == ibDataQueryBuilder::AggregateFn::Max)
+		         && a.m_expr == nullptr && a.m_col != nullptr && isDateOrBoolean(a.m_col->GetTypeDesc()))
+			reads.push_back({ a.m_alias, a.m_alias, std::make_shared<ibTempColumn>(a.m_alias, a.m_alias, a.m_col->GetTypeDesc(),
+				a.m_col->GetColumnId(), a.m_col->GetMetaData(), ibEmptyString, ibBackendQueryColumn::Kind::Computed) });
 	if (!reads.empty())
 		result.SetComputedSpreads(std::move(reads));
 }
@@ -1929,14 +1954,12 @@ ibQueryRelPtr ibComposedQueryable::GetSourceRelation(const ibString& alias) cons
 		for (const std::shared_ptr<ibComposedQueryColumn>& twin : Twins()) {
 			const std::shared_ptr<const ibBackendQueryColumn>& origin = twin->Origin();
 			const std::shared_ptr<const ibBackendQueryColumn>  own    = b == 0 ? origin : branch->ResolveColumnByName(origin->GetName());
-			const std::vector<ibColumnSlot> mine = own != nullptr ? own->DescribeLayout() : std::vector<ibColumnSlot>();
 			// The branch's field for each of the twin's: the one of the same ROLE — a twin keeps its origin's slots and their
 			// roles. Paired by the tail past each one's name, a column whose fields are another's (a moment, an order, a
 			// journal's document type) had no tail to pair and went by place.
 			for (const ibColumnSlot& slot : twin->DescribeLayout()) {
-				const auto field = std::find_if(mine.begin(), mine.end(), [&slot](const ibColumnSlot& m) { return m.m_role == slot.m_role; });
-				const ibQueryExprPtr value = field != mine.end() ? ibCol(qual, field->m_name) : ibCast(ibConst(ibValue()), slot.m_type);
-				projection.push_back(ibQueryProjItem{ value, slot.m_name });
+				const ibQueryExprPtr field = own != nullptr ? FieldInRole(*own, qual, slot) : nullptr;
+				projection.push_back(ibQueryProjItem{ field != nullptr ? field : ibCast(ibConst(ibValue()), slot.m_type), slot.m_name });
 			}
 		}
 
@@ -2538,10 +2561,16 @@ ibQueryExprPtr ibMetaIRBuilder::BuildPathExists(const std::shared_ptr<const ibBa
 ibQueryExprPtr ibMetaIRBuilder::BuildSemiJoinExists(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibSemiJoinExists& sj,
                                                     const ibString& outerQual)
 {
-	if (sj.m_inner == nullptr || sj.m_outerKey == nullptr || sj.m_innerKey == nullptr)
-		return nullptr;
+	// 🛑 WITH NOTHING TO COMPARE BY IT IS REFUSED, NOT LEFT OUT: this is how a role's restriction by another table is asked, and a
+	// condition answered with none lets every row through (found in the review of 2026-12-27; nobody had met it).
+	const auto lacksAKey = [](const auto& part) { return part.m_outerKey == nullptr || part.m_innerKey == nullptr; };
+	if (sj.m_inner == nullptr || lacksAKey(sj) || std::any_of(sj.m_alsoKeys.begin(), sj.m_alsoKeys.end(), lacksAKey))
+		ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
+			ibString::Format(_("the rows of '%s' cannot be chosen by another table: the field they are compared by is not known"),
+				queryable != nullptr ? queryable->GetQueryName() : ibString()));
 
-	const ibString sjAlias = ibT("sj");
+	// One inside another — a line's document that a permission lets through — has a name of its own, or it would read itself.
+	const ibString sjAlias = outerQual.StartsWith(ibT("sj")) ? outerQual + ibT("i") : ibString(ibT("sj"));
 
 	// The inner's OWN conditions over the subquery alias — an inner dot-walk lowers to a NESTED EXISTS
 	// (pathAsExists = true), so the inner's full richness (Where + dot-walk + captured runtime Params) rides
@@ -2556,8 +2585,6 @@ ibQueryExprPtr ibMetaIRBuilder::BuildSemiJoinExists(const std::shared_ptr<const 
 	ibQueryExprPtr correlation = DecomposeColumnCompare(FilterOpToBinOp(sj.m_op), sj.m_innerKey, sjAlias, sj.m_outerKey, outerQual);
 	// …and the rest of a row, `(a, b) IN (SELECT x, y …)`: each pair one more equality, ANDed in.
 	for (const ibSemiJoinExists::ibSemiJoinKeyPart& part : sj.m_alsoKeys) {
-		if (part.m_outerKey == nullptr || part.m_innerKey == nullptr)
-			return nullptr;
 		correlation = AndFold(correlation, DecomposeColumnCompare(ibQueryBinOp::Eq, part.m_innerKey, sjAlias, part.m_outerKey, outerQual));
 	}
 
@@ -4350,16 +4377,17 @@ static ibTotalLevel PhantomLevel(const ibDataQuerySpec& spec)
 	do { ibJournalInfo(ibT("query.road"), ibT("server fold declined: ") fmt, ##__VA_ARGS__); \
 	     return false; } while (false)
 
-// Does a sort name this level's own key — the field itself, or the same walk to it?
-static bool SortsByLevelKey(const ibTotalLevel& level, const ibQuerySortItem& s)
+// Which of this level's fields a sort names — the field itself, or the same walk to it — or -1.
+static int LevelKeySortedBy(const ibTotalLevel& level, const ibQuerySortItem& s)
 {
 	if (s.m_expr != nullptr)
-		return false;
-	for (const ibTotalField& f : level.m_fields) {
+		return -1;
+	for (size_t i = 0; i < level.m_fields.size(); ++i) {
+		const ibTotalField& f = level.m_fields[i];
 		if (!s.m_path.empty() ? (s.m_path == f.m_path) : (f.m_path.empty() && s.m_col != nullptr && s.m_col == f.m_col))
-			return true;
+			return static_cast<int>(i);
 	}
-	return false;
+	return -1;
 }
 
 // …or a walk ON FROM the key — `Recorder.Warehouse` sorted by its kind's order is `[Recorder, Warehouse, SortOrder]`
@@ -4550,7 +4578,7 @@ static bool TotalsShapeFoldable(const ibDataQuerySpec& spec, bool rollup)
 			// is the order the RAM fold shows. A row-key sort has no group to speak of and is left to the keys.
 			// Anything else cannot be said over groups.
 			if (!rollup) {
-				if (std::any_of(levels.begin(), levels.end(), [&](const ibTotalLevel& l) { return SortsByLevelKey(l, s); })
+				if (std::any_of(levels.begin(), levels.end(), [&](const ibTotalLevel& l) { return LevelKeySortedBy(l, s) >= 0; })
 					|| (std::any_of(levels.begin(), levels.end(), [&](const ibTotalLevel& l) { return LevelKeyWalkedOnFrom(l, s) >= 0; })
 					    && WalkReaches(q, s.m_path))
 					|| (s.m_expr == nullptr && s.m_path.empty() && s.m_col == nullptr))
@@ -4857,16 +4885,16 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 	}
 
 	// `refAlias` — a reference field's id under the name the statement wrote it (one level looks its target up by it).
-	struct FieldPlan { std::shared_ptr<const ibBackendQueryColumn> col; bool scalar; ibString tag; const ibMetaData* meta; ibString refAlias; };
+	// `keys` — what it groups by: itself, or its spread; a plain GROUP BY orders its groups by them.
+	struct FieldPlan { std::shared_ptr<const ibBackendQueryColumn> col; bool scalar; ibString tag; const ibMetaData* meta; ibString refAlias;
+	                   std::vector<ibQueryExprPtr> keys; };
 	// ⭐ …AND THE ALIAS OF THE LEVEL'S FIRST PROJECTED FIELD. It is what says whether this row is AT
 	// this level, on an engine with no GROUPING(): a level that the rollup folded away comes back
 	// SQL NULL in its own keys. Exact here — OES attributes hold typed empties and never SQL NULL, so
 	// a NULL in a result can only have come from the fold (see ibSqlFeatures::m_grouping).
 	// The EXPRESSION for that same field rides along, because the ORDER BY below says the same thing
 	// to the server and an ORDER BY cannot lean on a projection alias inside an expression.
-	// `keys` are every field the level groups by, in order — what a plain GROUP BY orders its groups by.
-	struct LevelPlan { std::vector<FieldPlan> fields; ibString firstAlias; ibQueryExprPtr firstExpr;
-	                   std::vector<ibQueryExprPtr> keys; };
+	struct LevelPlan { std::vector<FieldPlan> fields; ibString firstAlias; ibQueryExprPtr firstExpr; };
 	std::vector<ibTotalLevel> levels = RollupLevelsOf(spec);
 
 	// A DETAIL level (no fields) is lowered to the phantom level — the row's own identity as a group
@@ -4923,16 +4951,18 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 				element.push_back(gexpr);
 				projection.push_back(ibQueryProjItem{ gexpr, galias });
 				if (plan.firstAlias.IsEmpty()) plan.firstAlias = galias;
-				plan.fields.push_back({ g, true, galias, ki.meta });
+				plan.fields.push_back({ g, true, galias, ki.meta, ibString(), { gexpr } });
 			}
 			else {
 				// REFERENCE / variant field: its FULL SPREAD joins this level's element, projected under a
 				// prefix and reassembled on read (ibColumnCodec::ReadValue) — merged across the kinds when the
 				// walk went through a reference of several (the projection's own merge, ki.spread).
 				const ibString prefix = ibString::Format(ibT("gcol%d_%d"), li, fi);
+				std::vector<ibQueryExprPtr> keys;
 				const auto add = [&](const ibQueryExprPtr& fexpr, const ibString& suffix) {
 					if (!firstField) firstField = fexpr;
 					element.push_back(fexpr);
+					keys.push_back(fexpr);
 					const ibString falias = prefix + suffix;
 					projection.push_back(ibQueryProjItem{ fexpr, falias });
 					if (plan.firstAlias.IsEmpty()) plan.firstAlias = falias;
@@ -4951,7 +4981,7 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 				for (const ibColumnSlot& slot : DescribeColumnLayout(*g))
 					if (slot.m_role == ibColumnRole::ReferenceId)
 						refAlias = prefix + ibFieldSuffix(slot.m_role);
-				plan.fields.push_back({ g, false, prefix, ki.meta, refAlias });
+				plan.fields.push_back({ g, false, prefix, ki.meta, refAlias, std::move(keys) });
 			}
 			++fi;
 		}
@@ -4959,7 +4989,6 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 		// One field, scalar: the bare expression (the shape that was always rendered). Anything else is
 		// a composite element — an empty-name Func renders as "(f0, f1, …)". A plain GROUP BY takes the
 		// fields one by one: it has no elements to keep together, and not every engine reads that spelling.
-		plan.keys = element;
 		if (!rollup)                  groupKeys.insert(groupKeys.end(), element.begin(), element.end());
 		else if (element.size() == 1) groupKeys.push_back(element.front());
 		else                          groupKeys.push_back(ibFunc(ibT(""), std::move(element)));
@@ -5058,19 +5087,21 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 		// MIN is that value — looked up over the groups by the key of the level it goes on from), by an ordinary
 		// field's first (MIN) or last (MAX) value — the order the groups are met in when the rows are read sorted by
 		// it, which is what the RAM fold shows — and by the keys last, level by level, for the groups that tie and for
-		// a read that named no order at all, unless a sort has named that level's key already.
-		std::vector<bool> keyNamed(levels.size(), false);
+		// a read that named no order at all, unless a sort has named that key already. A level of several fields is sorted
+		// field by field: named by its first one, all of them were its order, and a report by (Item, Variant) gave an item's
+		// variants in the order of their identifiers (2026-12-27).
+		std::vector<const FieldPlan*> named;
 		for (size_t k = 0; k < spec.m_sorts.size(); ++k) {
 			const ibQuerySortItem& s   = spec.m_sorts[k];
 			const ibQuerySortDir   dir = s.m_ascending ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
 			const ibString         fn  = s.m_ascending ? ibT("MIN") : ibT("MAX");
-			const auto named = std::find_if(levels.begin(), levels.end(),
-				[&](const ibTotalLevel& level) { return SortsByLevelKey(level, s); });
-			if (named != levels.end()) {
-				const size_t which = static_cast<size_t>(named - levels.begin());
-				for (const ibQueryExprPtr& key : levelPlans[which].keys)
+			const auto level = std::find_if(levels.begin(), levels.end(),
+				[&](const ibTotalLevel& l) { return LevelKeySortedBy(l, s) >= 0; });
+			if (level != levels.end()) {
+				const FieldPlan& field = levelPlans[static_cast<size_t>(level - levels.begin())].fields[static_cast<size_t>(LevelKeySortedBy(*level, s))];
+				for (const ibQueryExprPtr& key : field.keys)
 					parentsFirst.push_back(ibQuerySortKey{ overFolded(key), dir });
-				keyNamed[which] = true;
+				named.push_back(&field);
 				continue;
 			}
 			const GroupOrderWalk* walk = k < sortWalks.size() ? &sortWalks[k] : nullptr;
@@ -5100,10 +5131,11 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 			if (s.m_expr == nullptr && s.m_path.empty() && s.m_col != nullptr)
 				parentsFirst.push_back(ibQuerySortKey{ overFolded(ibFunc(fn, { colExpr(s.m_col, ibValueTypes::TYPE_EMPTY) })), dir });
 		}
-		for (size_t i = 0; i < levelPlans.size(); ++i)
-			if (!keyNamed[i])
-				for (const ibQueryExprPtr& k : levelPlans[i].keys)
-					parentsFirst.push_back(ibQuerySortKey{ overFolded(k), ibQuerySortDir::Asc });
+		for (const LevelPlan& plan : levelPlans)
+			for (const FieldPlan& field : plan.fields)
+				if (std::find(named.begin(), named.end(), &field) == named.end())
+					for (const ibQueryExprPtr& key : field.keys)
+						parentsFirst.push_back(ibQuerySortKey{ overFolded(key), ibQuerySortDir::Asc });
 		projection.insert(projection.end(), orderedInside.begin(), orderedInside.end());
 	}
 
@@ -5410,7 +5442,7 @@ static std::shared_ptr<const ibBackendQueryColumn> HopToFoldFirst(const ibDataQu
 	if (!spec.m_sorts.empty()) {
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> sorted;
 		for (const ibQuerySortItem& s : spec.m_sorts) {
-			if (s.m_expr != nullptr || !s.m_path.empty() || s.m_col == nullptr || SortsByLevelKey(levels.front(), s))
+			if (s.m_expr != nullptr || !s.m_path.empty() || s.m_col == nullptr || LevelKeySortedBy(levels.front(), s) >= 0)
 				continue;
 			if (std::find(sorted.begin(), sorted.end(), s.m_col) != sorted.end())
 				return nullptr;
@@ -5482,7 +5514,7 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup,
 				const std::vector<ibTotalLevel> levels = RollupLevelsOf(spec);
 				for (size_t k = 0; k < spec.m_sorts.size(); ++k) {
 					const ibQuerySortItem& s = spec.m_sorts[k];
-					if (s.m_expr != nullptr || !s.m_path.empty() || s.m_col == nullptr || SortsByLevelKey(levels.front(), s))
+					if (s.m_expr != nullptr || !s.m_path.empty() || s.m_col == nullptr || LevelKeySortedBy(levels.front(), s) >= 0)
 						continue;
 					const ibString part = ibString::Format(ibT("q_spart%u"), static_cast<unsigned>(k));
 					inner.push_back(ibQueryProjItem{ ibFunc(s.m_ascending ? ibT("MIN") : ibT("MAX"),
@@ -5633,7 +5665,7 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup,
 					const ibQuerySortItem& asked = spec.m_sorts[k];
 					ibQuerySortItem by;
 					by.m_ascending = asked.m_ascending;
-					toKey = SortsByLevelKey(levels.front(), asked);
+					toKey = LevelKeySortedBy(levels.front(), asked) >= 0;
 					by.m_col = toKey ? self : k < sortWalks.size() && sortWalks[k].target == target ? sortWalks[k].column : nullptr;
 					byTarget = by.m_col != nullptr;
 					of.order.push_back(by);
@@ -6664,6 +6696,32 @@ bool ibDbTableProvider::CanDeclareNamedQuery(ibDatabaseConnectionHolder* holder)
 	return ibCanUseCte(scope.shared());
 }
 
+// Whether a spec folds its rows into groups, or into one.
+static bool IsFold(const ibDataQuerySpec& spec)
+{
+	return !spec.m_groupBy.empty() || !spec.m_aggregates.empty() || spec.m_having != nullptr;
+}
+
+// ⭐ A FOLD A DECLARATION CAN PUBLISH — grouped by fields of its one source, each under its own name, or walked to through
+// references of one kind, under the name the walk is grouped by; with figures beside them, each one field under its alias. A key
+// computed or walked to through several kinds, a reference folded, a constant or a window beside the groups are written under
+// spellings a declaration does not publish: that fold is read by its own statement and joined in memory.
+static bool CanDeclareFold(const ibDataQuerySpec& spec)
+{
+	const auto isOfOneKind = [](const std::shared_ptr<const ibBackendQueryColumn>& hop) {
+		return hop != nullptr && hop->GetTypeDesc().GetClsidCount() == 1 && hop->GetTypeDesc().ContainKind(ibClassKind_Reference); };
+	for (size_t i = 0; i < spec.m_groupPaths.size(); ++i)
+		if (const auto& path = spec.m_groupPaths[i]; !path.empty()
+		    && (i >= spec.m_groupAliases.size() || spec.m_groupAliases[i].IsEmpty() || !std::all_of(path.begin(), path.end() - 1, isOfOneKind)))
+			return false;
+	return !spec.m_distinct && spec.m_topCount == 0 && spec.m_totals.empty() && spec.m_selectExprs.empty() && spec.m_dotWalks.empty()
+		&& std::none_of(spec.m_groupExprs.begin(), spec.m_groupExprs.end(), [](const ibQueryColumnExprPtr& e) { return e != nullptr; })
+		&& std::all_of(spec.m_groupBy.begin(), spec.m_groupBy.end(), [](const std::shared_ptr<const ibBackendQueryColumn>& key) {
+			return key != nullptr && !key->IsSyntheticColumn(); })
+		&& std::all_of(spec.m_aggregates.begin(), spec.m_aggregates.end(), [](const ibDataQueryBuilder::AggregateItem& a) {
+			return !FoldsAReference(a) && a.m_balance == ibBalanceRole::None && a.m_scopeDepth == 0 && a.m_scopeBranch == nullptr; });
+}
+
 // ⭐⭐ WOULD THIS DECLARATION RENDER — the question AttachNamedQueries below meets, asked one step earlier. The
 // lowering has to know BEFORE it declares a query whether the declaration will render — because after it has
 // declared one there is no road back, and the statement would name a table its own text never wrote (`-206`).
@@ -6676,9 +6734,10 @@ bool ibDbTableProvider::CanDeclareAsNamedQuery(const ibDataQueryBuilder& inner) 
 		const ibDataQuerySpec& spec = inner.m_spec;
 		if (spec.m_queryable == nullptr)
 			return false;
-		if (spec.m_root == nullptr || spec.m_root->m_kind == ibQueryNode::Kind::Source)
-			return true;   // one source — the ordinary declared read
-		return ibCanJoinOn(spec.m_root, spec.m_holder);
+		const bool single = spec.m_root == nullptr || spec.m_root->m_kind == ibQueryNode::Kind::Source;
+		if (IsFold(spec))
+			return single && CanDeclareFold(spec);
+		return single || ibCanJoinOn(spec.m_root, spec.m_holder);   // one source — the ordinary declared read
 	}
 
 // ⭐ THE NAMED QUERIES THIS STATEMENT DECLARED, into the SAME IR — `WITH a AS (…) SELECT …`.
@@ -6704,6 +6763,18 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 			// its outputs are twins named as the statement spells them (`out_<alias>`), which is the spelling the
 			// declaration publishes for an output read by its alias (CanDeclareAsNamedQuery asked first).
 			const ibDataQuerySpec innerSpec = ibQueryComposer::OverComposite(named.m_inner->m_spec);
+			// ⭐ …AND A FOLD IS THE STATEMENT AN AGGREGATE IS READ BY, its keys under their own fields and its figures under
+			// their aliases: the names the declaration publishes (CanDeclareFold let through no other). Its order is nobody's.
+			if (IsFold(innerSpec)) {
+				ibDataQuerySpec fold = innerSpec;
+				fold.m_sorts.clear();
+				ibQueryIR foldIR;
+				foldIR.m_root = fold.m_queryable->GetProvider().BuildAggregateRelation(fold);
+				AttachNamedQueries(fold, foldIR);
+				ir.m_with.insert(ir.m_with.end(), foldIR.m_with.begin(), foldIR.m_with.end());
+				ir.m_with.push_back({ named.m_name, foldIR.m_root });
+				continue;
+			}
 			// ⭐ A DECLARED QUERY IS A SET THE READER ORDERS — on both branches below. An order inside it decides
 			// something only together with its limit (WHICH ten rows); without one it decided nothing and still cost a
 			// sort of every row before the reader's own: 900 000 register rows in identity order under a list grouped
@@ -6805,6 +6876,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					// `unknown attribute 'PointInTime' on source 'q_sub0'`. DeclareNamedResultAsCte
 					// publishes the COLUMN ITSELF once its parts are in this select list — so the outer
 					// query may name it, and reading it lands on these very fields.
+					// (A joined one is a composite's twin and lies in fields of its own: ibComposedQueryColumn::GetColumnKind.)
 					if (col->IsSyntheticColumn())
 						continue;
 
@@ -7047,15 +7119,12 @@ std::shared_ptr<const ibBackendQueryable> ibDbTableProvider::ResolveReferenceTar
 		return nullptr;
 	// What the column HOLDS, not what it declares (GetTypeValueDesc): see ResolveReferenceTargets.
 	const ibTypeDescription& td = refColumn->GetTypeValueDesc();
-	if (td.GetClsidList().size() != 1)
+	if (td.GetClsidCount() != 1 || !td.ContainKind(ibClassKind_Reference))
 		return nullptr;                                  // polymorphic / non-typed -> use ResolveReferenceTargets
-	const ibClassId clsid = td.GetFirstClsid();
-	if (!IsReference(clsid))
-		return nullptr;                                  // KIND straight off the clsid bits — skip non-refs, no metadata lookup
 	const ibMetaData* metaData = queryable->GetMetaData();
 	if (metaData == nullptr)
 		return nullptr;                                  // a temp / metadata-free source has no reference reconstruction
-	const ibCtorMetaValueType* ctor = metaData->GetTypeCtor(clsid);
+	const ibCtorMetaValueType* ctor = metaData->GetTypeCtor(td.GetFirstClsid());
 	return ctor != nullptr ? ctor->GetQueryable() : nullptr;   // reference ctor -> target queryable (virtual dispatch, no cast)
 }
 

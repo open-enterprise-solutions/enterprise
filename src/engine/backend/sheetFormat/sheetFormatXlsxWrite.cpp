@@ -380,8 +380,7 @@ ibString DrawingPicture(const ibSpreadsheetDescription& sheet, const ibSpreadshe
 	ibRect drawn;
 	if (!picture.GetDrawRect(place, drawn) || drawn.m_width <= 0 || drawn.m_height <= 0)
 		return ibString();
-	const ibSize own = picture.m_picture.GetSize(), twice(drawn.m_width * 2, drawn.m_height * 2);
-	const ibPicture png = picture.m_picture.Scale(own.m_width >= twice.m_width && own.m_height >= twice.m_height ? own : twice);
+	const ibPicture png = picture.m_picture.ScaleForPrint(ibSize(drawn.m_width, drawn.m_height));
 	// …and the part of it inside its place: one at its own size larger than the place is cut at the place's right and
 	// bottom edges, as the screen and the PDF cut it — a workbook crops a picture by the share of it left out
 	// (a:srcRect, in thousandths of a percent) and stretches the rest over its anchors.

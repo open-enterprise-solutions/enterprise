@@ -334,7 +334,7 @@ export class SheetGrid {
 			const fromRow = from.row ?? 0, fromCol = from.col ?? 0;
 			const spanning = this.cover.get(`${fromRow}:${fromCol}`);
 			const row = spanning?.row ?? fromRow, col = spanning?.col ?? fromCol;
-			const url = bytes !== undefined ? options.picture(bytes) : '';
+			const url = bytes !== undefined ? options.picture((picture.size ?? 0) === 0 ? stretched(bytes) : bytes) : '';
 			const line = lineOf(drawing.border);
 			if (url === '' && line === undefined && ground === '')
 				return;
@@ -1400,6 +1400,29 @@ function railOf(x) {
 // How a picture fills its box (ibSpreadsheetPictureSize): over the whole of it, as large as it lets with its own sides
 // kept, at its own size from its top left corner and cut at its edges.
 const pictureFits = { 0: 'fill', 1: 'contain', 2: 'none' };
+
+/** @type {WeakMap<Uint8Array, Uint8Array>} a drawing's bytes → the same, its sides given up; made once, as its URL is */
+const stretchedDrawings = new WeakMap();
+
+/**
+ * A picture that fills the whole of its box. An SVG keeps its own sides whatever box it is given, unless it says it does
+ * not: it is made to say so, and then fills the box as a PNG does and as the server's paper has it.
+ * @param {Uint8Array} bytes
+ */
+function stretched(bytes) {
+	const known = stretchedDrawings.get(bytes);
+	if (known !== undefined)
+		return known;
+	let made = bytes;
+	if (bytes[0] === 0x3c) {
+		const text = new TextDecoder().decode(bytes);
+		const tag = /<svg\b[^>]*>/.exec(text)?.[0] ?? '';
+		if (tag !== '' && !/\spreserveAspectRatio\s*=/.test(tag))
+			made = new TextEncoder().encode(text.replace('<svg', '<svg preserveAspectRatio="none"'));
+	}
+	stretchedDrawings.set(bytes, made);
+	return made;
+}
 
 /**
  * A picture's bytes as the sheet's node brings them: bytes over the wire, the text of their base64 through a JSON door.

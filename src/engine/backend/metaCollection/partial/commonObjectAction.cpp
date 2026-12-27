@@ -170,7 +170,8 @@ ibPictureId ibValueMetaObjectRecordDataHierarchyMutableRef::GetRowPicture(const 
 void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// ⭐ THE KEYS, the same in every list (Max, 2026-11-30): Insert adds, F9 copies, F2 changes, Delete takes the row away
-	// — here by MARKING it, which can be taken back; the record goes for good only with Shift+Delete.
+	// — here by MARKING it, which can be taken back: pressed on a marked one, it takes the mark off. The record goes for good
+	// only with Shift+Delete.
 	commands.emplace_back(eAddValue,     ibT("Add"),          _("Add"),           g_picAddCLSID,          ibT("Insert"), true);
 	commands.emplace_back(eCopyValue,    ibT("Copy"),         _("Copy"),          g_picCopyCLSID,         ibT("F9"));
 	commands.emplace_back(eEditValue,    ibT("Edit"),         _("Edit"),          g_picEditCLSID,         ibT("F2"));
@@ -191,7 +192,30 @@ static void ibFillFromTheList(ibSourceDataObject* obj, const ibBackendValueForm*
 	ibChoiceLinkResolver::Fill(holder, srcForm->GetFormRequest().m_create);
 }
 
-void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+// ASKED BEFORE A COMMAND DOES IT, as a posting's mode is (TryPostingMode). No window to ask in — it is done at once.
+static bool ibConfirm(const ibString& question, int style = 0)
+{
+	namespace flags = ibProtocol::ibRequest::ibMessage::ibStyle;
+	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+	return frame == nullptr
+		|| frame->ShowModalMessage(question, ibString(), flags::YesNo | flags::IconQuestion | flags::Centre | style) == flags::Yes;
+}
+
+void ibForEachRow(const std::vector<ibUniqueKey>& selected, const std::function<void(const ibUniqueKey&)>& act, ibBackendValueForm* srcForm)
+{
+	for (const ibUniqueKey& key : selected) {
+		try {
+			act(key);
+		}
+		catch (const ibBackendInterruptException&) { break; }
+		catch (const ibCoreException&) {}   // already reported where it happened - see ProcessExceptionError
+		catch (...) { ibJournalError(ibT("metadata.action"), ibT("a list's command on a row: unhandled non-ibBackend exception swallowed")); }
+	}
+	if (!selected.empty() && srcForm != nullptr)
+		srcForm->UpdateForm();
+}
+
+void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	try {
 		switch (id)
@@ -214,17 +238,39 @@ void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionId id, const i
 			ShowValueByKey(key, srcForm);
 			break;
 		case eDeleteValue: {
-			if (!key.IsOk()) return;
-			ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(key));
-			if (obj != nullptr) obj->DeleteObject();
-			if (srcForm != nullptr) srcForm->UpdateForm();
+			if (selected.empty()) return;
+			const ibValuePtr<ibValueRecordDataObjectRef> first(CreateObjectValue(selected.front()));
+			if (first == nullptr || !ibConfirm(selected.size() == 1
+				? ibString::Format(_("Do you really want to delete %s? It cannot be brought back."), first->GetSourceCaption())
+				: ibString::Format(_("%s: do you really want to delete the rows picked out (%u)? They cannot be brought back."),
+					GetSynonym(), static_cast<unsigned int>(selected.size())),
+				ibProtocol::ibRequest::ibMessage::ibStyle::NoDefault))
+				return;
+			ibForEachRow(selected, [this](const ibUniqueKey& one) {
+				const ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(one));
+				if (obj != nullptr) obj->DeleteObject();
+			}, srcForm);
 			break;
 		}
 		case eMarkAsDeleteValue: {
-			if (!key.IsOk()) return;
-			ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(key));
-			if (obj != nullptr) obj->SetDeletionMark(true);
-			if (srcForm != nullptr) srcForm->UpdateForm();
+			if (selected.empty()) return;
+			// ALL ALIKE, by the current row: not marked yet, they are all marked; marked, the mark comes off them all. A journal's
+			// rows of another kind than the current one go by the first of them.
+			const ibAppMetaId deletionMark = GetDataDeletionMark()->GetAppMetaId();
+			const ibValuePtr<ibValueRecordDataObjectRef> current(CreateObjectValue(key.IsOk() ? key : selected.front()));
+			if (current == nullptr) return;
+			const bool mark = !current->GetValueByMetaId(deletionMark).GetBoolean();
+			if (!ibConfirm(selected.size() == 1
+				? ibString::Format(mark ? _("Do you really want to mark %s for deletion?") : _("Do you really want to take the deletion mark off %s?"),
+					current->GetSourceCaption())
+				: ibString::Format(mark ? _("%s: do you really want to mark the rows picked out for deletion (%u)?")
+						: _("%s: do you really want to take the deletion mark off the rows picked out (%u)?"),
+					GetSynonym(), static_cast<unsigned int>(selected.size()))))
+				return;
+			ibForEachRow(selected, [this, &deletionMark, mark](const ibUniqueKey& one) {
+				const ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(one));
+				if (obj != nullptr && obj->GetValueByMetaId(deletionMark).GetBoolean() != mark) obj->SetDeletionMark(mark);
+			}, srcForm);
 			break;
 		}
 		}
@@ -279,7 +325,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const 
 	ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(formType, commands);   // Add/Copy/Edit/Delete/MarkAsDelete
 }
 
-void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& anchor, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	if (id == eAddFolder || id == eAddValue) {
 		// CREATE always anchors on the ANCHOR (never the selected row): the front computed it per view mode — a
@@ -323,7 +369,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand(ibActionId id
 		catch (...) { ibJournalError(ibT("metadata.action"),ibT("ibValueMetaObjectRecordDataHierarchyMutableRef::CallAsCommand: unhandled non-ibBackend exception swallowed")); }
 		return;
 	}
-	ibValueMetaObjectRecordDataMutableRef::CallAsCommand(id, anchor, key, srcForm);   // Copy/Edit/Delete/MarkAsDelete
+	ibValueMetaObjectRecordDataMutableRef::CallAsCommand(id, anchor, key, selected, srcForm);   // Copy/Edit/Delete/MarkAsDelete
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -341,7 +387,7 @@ void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormType& /*for
 	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));   // no mark: its only delete
 }
 
-void ibValueMetaObjectRegisterData::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, ibBackendValueForm* srcForm) const
+void ibValueMetaObjectRegisterData::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	if (!HasRecordManager())
 		return;
@@ -368,13 +414,18 @@ void ibValueMetaObjectRegisterData::CallAsCommand(ibActionId id, const ibUniqueK
 			if (obj != nullptr) obj->ShowFormValue(ibFormRequest(), dynamic_cast<ibBackendControlFrame*>(srcForm));
 			break;
 		}
-		case eDeleteValue: {
-			if (!key.IsOk()) return;
-			ibValuePtr<ibValueRecordManagerObject> obj(CreateRecordManagerObjectValue(ibUniqueKeyPair(key.GetKeyValues())));
-			if (obj != nullptr) obj->DeleteRegister();
-			if (srcForm != nullptr) srcForm->UpdateForm();
+		case eDeleteValue:
+			if (selected.empty() || !ibConfirm(selected.size() == 1
+				? ibString(_("Do you really want to delete the record? It cannot be brought back."))
+				: ibString::Format(_("%s: do you really want to delete the rows picked out (%u)? They cannot be brought back."),
+					GetSynonym(), static_cast<unsigned int>(selected.size())),
+				ibProtocol::ibRequest::ibMessage::ibStyle::NoDefault))
+				return;
+			ibForEachRow(selected, [this](const ibUniqueKey& one) {
+				const ibValuePtr<ibValueRecordManagerObject> obj(CreateRecordManagerObjectValue(ibUniqueKeyPair(one.GetKeyValues())));
+				if (obj != nullptr) obj->DeleteRegister();
+			}, srcForm);
 			break;
-		}
 		}
 	}
 	catch (const ibBackendInterruptException&) {}

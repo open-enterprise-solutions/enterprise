@@ -11,6 +11,7 @@
 #include "backend/metadataSerialization.h"  // ibDeserializeValue — a value the client sent with its type
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/system/systemManager.h"   // ibValueSystemFunction::Message — a value typed in part is said
+#include "backend/system/value/valueArray.h"   // ibValueArray — what a table of several rows answers a choice with
 
 //****************************************************************************
 //*                                 Input                                    *
@@ -18,12 +19,6 @@
 
 // The text field standing in the field's slot: it asks the field where the field answers — the value, the source, the
 // type, the title.
-
-// The format of the field the binding names — asked of the source that holds it, by the binding's leaf.
-const ibTranslateString& ibFieldViewInput::GetSourceFormat() const
-{
-	return GetField()->GetChoiceHolder().GetFormat(GetField()->GetSourceDesc().GetLeaf());
-}
 
 ibString ibFieldViewInput::GetSourceMask() const
 {
@@ -142,10 +137,15 @@ void ibFieldViewInput::ChoiceProcessing(ibValue& selected)
 	ibValueField* const field = GetField();
 	ibValue standardProcessing = true;
 	field->CallAsEvent(m_eventChoiceProcessing, field->GetValue(), selected, standardProcessing);
-	if (standardProcessing.GetBoolean()) {
-		field->SetControlValue(selected);
-		field->CallAsEvent(m_eventOnChange, field->GetValue());
+	if (!standardProcessing.GetBoolean())
+		return;
+	// An array, of a table that takes several rows: the one value of it is chosen as any other is (ListChoice).
+	if (ibValueArray* several = nullptr; selected.ConvertToValue(several)) {
+		ibTypeControlFactory::ListChoice(field, selected);
+		return;
 	}
+	field->SetControlValue(selected);
+	field->CallAsEvent(m_eventOnChange, field->GetValue());
 }
 
 //*******************************************************************
@@ -365,9 +365,7 @@ void ibFieldViewInput::OnPropertyRefresh()
 	HideProperty(m_propertyChoiceForm, targets.GetCount() != 1);
 
 	// How a reference is picked — only where the field holds a reference.
-	bool hasReference = false;
-	for (const ibClassId& clsid : field->GetTypeDesc().GetClsidList())
-		hasReference = hasReference || ::IsReference(clsid);
+	const bool hasReference = field->GetTypeDesc().ContainKind(ibClassKind_Reference);
 	HideProperty(m_propertyQuickChoice, !hasReference);
 	HideProperty(m_propertyChoiceFoldersAndItems, !hasReference);
 	// …and what narrows its list (#616). The link by type stays, as an attribute's does.

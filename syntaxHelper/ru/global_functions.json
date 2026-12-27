@@ -1254,7 +1254,26 @@
       "return_descr": "Булево — Истина, если файл сохранён, Ложь, если пользователь отказался.",
       "example": "Path = GetTempFileName(\"xlsx\");\nSheet.Write(Path);\nSaveFile(Path, \"Invoice.xlsx\");\nFileDelete(Path);",
       "availability": "Клиент",
-      "see_also": ["cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "see_also": ["fn.LoadFile", "cls.SpreadsheetDocument.Write", "fn.GetTempFileName"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.LoadFile",
+      "name_local": "LoadFile",
+      "name_en": "LoadFile",
+      "kind": "system_function",
+      "category_keys": [
+        "global_context",
+        "global_functions"
+      ],
+      "signature": "LoadFile(filter : string = \"\") : BinaryData",
+      "description": "Спрашивает у пользователя один из его файлов и отдаёт его: клиент показывает свой диалог открытия, передаёт файл на сервер, а ответ — его байты, BinaryData, с именем файла в Name. Пара к SaveFile. Нужно окно: на сервере, в фоновом или регламентном задании вызывает ошибку («у сервера нет форм»).\n\nФильтр говорит, что можно выбрать: маска, несколько масок через точку с запятой или заголовки со своими масками по очереди через черту — \"Картинки|*.png;*.jpg|Все файлы|*.*\". Не задан — любой файл.\n\nОТВЕТ МОЖНО ХРАНИТЬ КАК ЕСТЬ: реквизит типа BinaryData держит байты и имя вместе, поэтому фото или вложенный файл — один реквизит, а SaveFile(Object.Scan) предложит его под своим именем.",
+      "syntax_block": "LoadFile(filter : string = \"\")",
+      "parameters": "filter — что можно выбрать; не задан — любой файл.",
+      "return_descr": "BinaryData — файл; Неопределено, если пользователь отказался. Файл без байтов — это файл, а не отказ.",
+      "example": "Photo = LoadFile(\"Pictures|*.png;*.jpg\");\nif (Photo != Undefined) {\n    Object.Photo = Photo;\n    Message(Photo.Name + \": \" + Photo.Size());\n}",
+      "availability": "Клиент",
+      "see_also": ["fn.SaveFile", "cls.BinaryData", "cls.BinaryData.Name"],
       "reviewed": false
     },
     {

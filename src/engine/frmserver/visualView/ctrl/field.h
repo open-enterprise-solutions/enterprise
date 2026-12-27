@@ -74,6 +74,9 @@ protected:
 
 	explicit ibFieldViewProvider(ibValueField* field) : m_field(field) {}
 
+	// The format written on the attribute the field is bound to: what a view with none of its own shows the value through.
+	const ibTranslateString& GetSourceFormat() const;
+
 	// The field's source changed — a view that holds something of its type checks it.
 	virtual void OnViewChanged() = 0;
 
@@ -163,8 +166,8 @@ private:
 	ibFieldView GetView() const { return m_propertyView->GetValueAsEnum(); }
 	// The child of `view` takes the place of the one there: what the two have by the same name crosses over.
 	void SetView(ibFieldView view);
-	// The view the source's type gives — one Boolean a Flag, one schedule a Label, any other an Input — set through the
-	// door.
+	// The view the source's type gives — one Boolean a Flag, one schedule a Label, a file's bytes a Picture, any other an
+	// Input — set through the door.
 	void SetDefaultView();
 	// Whether the source's type allows `view` (Max, 2026-11-23).
 	bool IsViewAllowed(ibFieldView view) const;
@@ -178,7 +181,7 @@ private:
 	ibPropertyCategory* m_categoryField = ibPropertyObject::CreatePropertyCategory(ibT("Field"), _("Field"));
 	// The views offered are those the source's type allows (IsViewAllowed, the property's filter).
 	ibPropertyEnum<ibValueEnumFieldView, &ibValueField::IsViewAllowed>* m_propertyView = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumFieldView, &ibValueField::IsViewAllowed>>(m_categoryField, ibT("View"), ibGETTEXT_IN_CONTEXT("field", "View"),
-		_("What the field is for: Input - typed into; Flag - on or off; Label - shown, not edited; Switch - one of the values set in its Choices picked; Gauge - how far a number has come of its range; Slider - a number moved between two ends. Allowed by the source's type: Input and Label for any, Flag for a Boolean, Gauge and Slider for a Number, Switch for one type of a number, a string, a date, a Boolean or an enumeration; a source of another type turns the field into an Input. Each view has its own properties and events; the source, the title and the value are the field's in every view."),
+		_("What the field is for: Input - typed into; Flag - on or off; Label - shown, not edited; Switch - one of the values set in its Choices picked; Gauge - how far a number has come of its range; Slider - a number moved between two ends; Picture - a file shown as the picture it is, chosen and saved. Allowed by the source's type: Input and Label for any, Flag for a Boolean, Gauge and Slider for a Number, Picture for BinaryData, Switch for one type of a number, a string, a date, a Boolean or an enumeration; a source of another type turns the field into an Input. Each view has its own properties and events; the source, the title and the value are the field's in every view."),
 		ibFieldView::ibFieldView_Input);
 	ibPropertyTString* m_propertyTitle = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryField, ibT("Title"), _("Title"),
 		_("The field's caption. Empty: the bound field's synonym. Can be written per language and changed from code while the form is open."), ibT(""));
@@ -250,9 +253,8 @@ private:
 	// What is offered for the text being typed; none — nothing told, or it is committed.
 	std::optional<ibTextCompletion> m_completion;
 
-	// The format and the mask written on the attribute the field is bound to, and THE MASK IN EFFECT — the field's own,
+	// The mask written on the attribute the field is bound to, and THE MASK IN EFFECT — the field's own,
 	// else the bound attribute's, else the one its type gives (docs/private/input-mask.md); none in multi-line mode.
-	const ibTranslateString& GetSourceFormat() const;
 	ibString GetSourceMask() const;
 	class ibInputMask GetMask() const;
 
@@ -335,7 +337,7 @@ public:
 
 	explicit ibFieldViewLabel(ibValueField* field) : ibFieldViewProvider(field) {}
 
-	// Text — the value's presentation, bound only; Link — whether it leads somewhere.
+	// Text — the value through the field's format, bound only; Link — whether it leads somewhere.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 	// Open — the link clicked.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
@@ -351,6 +353,11 @@ protected:
 	virtual void OnViewChanged() override {}
 
 private:
+
+	ibPropertyCategory* m_categoryLabel = ibPropertyObject::CreatePropertyCategory(ibT("Label"), ibGETTEXT_IN_CONTEXT("field view", "Label"));
+	// The text field's, under the same name and of the same say.
+	ibPropertyFormat* m_propertyFormat = ibPropertyObject::CreateProperty<ibPropertyFormat>(m_categoryLabel, ibT("Format"), _("Format"),
+		_("How the field shows its value, written per language: digits after the point, separators, a date pattern. Empty: the bound attribute's format, and without one a number shows as many digits after the point as its type keeps."), ibT(""));
 
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	// The text field's event, under the same name and with the same standard processing.
@@ -452,6 +459,32 @@ private:
 		_("The slider's largest value, at its end. Default 100."), 100);
 	ibPropertyEnum<ibValueEnumOrient>* m_propertyOrient = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumOrient>>(m_categorySlider, ibT("Orient"), _("Orient"),
 		_("The slider's direction: horizontal (the default) or vertical."), ibOrientation_Horizontal);
+
+	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
+	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });
+};
+
+// ⭐ PICTURE — a file the source holds (BinaryData): shown as the picture it is, or by its name when it is none, one chosen from the
+// person's own, saved where they keep theirs, taken out.
+class ibFieldViewPicture : public ibFieldViewProvider {
+public:
+
+	explicit ibFieldViewPicture(ibValueField* field) : ibFieldViewProvider(field) {}
+
+	// Picture — the file's bytes, when they are a picture's; Text — its name. None in the studio.
+	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
+	// Select — another file chosen; Clear — taken out; Open — saved by the person. A read-only field is only opened.
+	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
+
+	virtual bool ReadData(const ibDataNode& node) override;
+	virtual bool WriteData(ibDataNode& node) const override;
+
+protected:
+
+	// Nothing it holds is of the source's type.
+	virtual void OnViewChanged() override {}
+
+private:
 
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });

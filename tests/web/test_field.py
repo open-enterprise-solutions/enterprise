@@ -7,8 +7,9 @@ from harness import PageTest, tab
 from test_button import png
 
 # What a field is for (ibProtocol::ibForm::ibProperty::ibFieldView) and the events it sends (ibEvent::ibKind).
-INPUT, FLAG, LABEL, SWITCH, GAUGE, SLIDER = 0, 1, 2, 3, 4, 5
+INPUT, FLAG, LABEL, SWITCH, GAUGE, SLIDER, PICTURE = 0, 1, 2, 3, 4, 5, 6
 CHANGE, TOGGLE = 5, 9
+SELECT, OPEN, CLEAR = 6, 7, 8
 FIELD = 80
 
 
@@ -55,6 +56,21 @@ class Field(PageTest):
         self.at(FIELD, 'wa-checkbox').wait_for()
         self.assertEqual(self.at(FIELD, 'wa-input').count(), 0, 'the input went with its view')
 
+    def taken_to(self, control, version):
+        """The form's State as code that takes the person into a control leaves it (ThisForm.CurrentItem)."""
+        self.page.evaluate("""([control, version]) => { window.fake.tab().state = {ActiveControl: control, ActiveVersion: version};
+            window.fake.push(); }""", [control, version])
+        self.page.wait_for_timeout(200)
+        return self.page.evaluate("document.activeElement?.closest('oes-field')?.dataset.control")
+
+    def test_code_takes_the_person_into_a_field_once(self):
+        self.start({'tabs': [field_tab(field(INPUT, 81, Text='4820000000017'), field(INPUT, 82, Text='2'))]})
+        self.at(82, 'wa-input').wait_for()
+        self.assertEqual(self.taken_to(81, 1), '81')
+        self.at(82, 'wa-input').click()
+        self.assertEqual(self.taken_to(81, 1), '82', 'said once: the person has gone on')
+        self.assertEqual(self.taken_to(81, 2), '81', 'said anew, though the control is the same')
+
     def test_a_switch_sends_change_with_the_items_place(self):
         page = self.start({'tabs': [field_tab(field(SWITCH, Choices=items('Cash', 'Card', 'Credit')))]})
         self.at(FIELD, 'wa-radio').nth(2).click()
@@ -84,6 +100,26 @@ class Field(PageTest):
         page.keyboard.press('End')
         page.wait_for_function('(kind) => window.fake.events(kind).length === 1', arg=CHANGE)
         self.assertEqual(self.sent(CHANGE)[0]['Args'], {'Position': 40})
+
+    def test_a_picture_is_its_file_over_its_name(self):
+        # The file's own bytes in the State, as a sheet's drawing comes: no id of a picture, nothing asked for.
+        page = self.start({'tabs': [field_tab(field(PICTURE))]})
+        shown = '(all) => all.map((one) => one.title)'
+        buttons = self.at(FIELD, '.side-button:not([hidden])')
+        buttons.first.wait_for()
+        self.assertEqual(buttons.evaluate_all(shown), ['Select'], 'none there: one is chosen, nothing to save or take out')
+        self.assertIsNone(self.at(FIELD, 'img').first.get_attribute('src'))
+        page.evaluate("""(bytes) => { window.fake.tab().controls[0].State = {Caption: 'Photo', Text: 'cup.png',
+            Picture: Uint8Array.from(bytes)}; window.fake.push(); }""", png())
+        page.wait_for_function("() => document.querySelector('oes-field .picture img').naturalWidth === 1")
+        self.assertEqual(self.at(FIELD, 'wa-input input').input_value(), 'cup.png')
+        self.assertEqual(buttons.evaluate_all(shown), ['Select', 'Open', 'Clear'])
+        for place, kind in enumerate((SELECT, OPEN, CLEAR)):
+            buttons.nth(place).click()
+            page.wait_for_function('(kind) => window.fake.events(kind).length === 1', arg=kind)
+        page.evaluate("() => { window.fake.tab().controls[0].State.ReadOnly = true; window.fake.push(); }")
+        page.wait_for_function("() => document.querySelectorAll('oes-field .side-button:not([hidden])').length === 1")
+        self.assertEqual(buttons.evaluate_all(shown), ['Open'], 'not to be written, it is still saved')
 
     def test_an_input_keeps_its_mask(self):
         page = self.start({'tabs': [field_tab(field(INPUT, Text='', Mask='999'))]})

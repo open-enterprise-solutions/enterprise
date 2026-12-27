@@ -8,14 +8,6 @@
 
 namespace {
 
-// A column whose fields carry its value under a tag — the spread of a declared type. The other kind is one field: a raw
-// column, or an output the statement computed.
-bool IsTagged(const ibBackendQueryColumn& col)
-{
-	const std::vector<ibColumnSlot> slots = col.DescribeLayout();
-	return std::any_of(slots.begin(), slots.end(), [](const ibColumnSlot& s) { return s.m_role == ibColumnRole::Discriminator; });
-}
-
 // `own` with the classes `branches` add to it — null when they add none.
 std::shared_ptr<ibTypeDescription> Widened(const ibTypeDescription& own,
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& branches, ibTypeDescription& (ibBackendQueryColumn::*typeOf)() const)
@@ -41,6 +33,9 @@ std::shared_ptr<ibTypeDescription> Widened(const ibTypeDescription& own,
 // its value under a tag, or none does (each one field the statement computed), the twin takes on the types the others
 // add, and is laid out and read as a column of them all. A column that declares no type is the widest of them already
 // (DescribeLayout), and is left as it is.
+//
+// A reference kept as its key alone goes under a tag as a spread does (ibIsTaggedColumn), and takes the field of it here: a union of two
+// documents' lines was laid out as the first one's key, and the `Ref` of every row came back empty (2026-12-26).
 ibComposedQueryColumn::ibComposedQueryColumn(const std::shared_ptr<const ibBackendQueryColumn>& origin,
                                              const std::shared_ptr<const ibBackendQueryable>& leaf, const ibString& name, ibQueryId id,
                                              const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& branches)
@@ -48,17 +43,17 @@ ibComposedQueryColumn::ibComposedQueryColumn(const std::shared_ptr<const ibBacke
 {
 	if (branches.empty() || origin->GetTypeValueDesc().GetClsidCount() == 0)
 		return;
-	const bool tagged = IsTagged(*origin);
+	const bool tagged = ibIsTaggedColumn(*origin);
 	if (!tagged && origin->GetColumnKind() != Kind::Computed)
 		return;
 	for (const std::shared_ptr<const ibBackendQueryColumn>& branch : branches)
-		if (branch->GetTypeValueDesc().GetClsidCount() == 0 || IsTagged(*branch) != tagged
+		if (branch->GetTypeValueDesc().GetClsidCount() == 0 || ibIsTaggedColumn(*branch) != tagged
 			|| (!tagged && branch->GetColumnKind() != Kind::Computed))
 			return;
 
 	std::shared_ptr<ibTypeDescription> type  = Widened(origin->GetTypeDesc(), branches, &ibBackendQueryColumn::GetTypeDesc);
 	std::shared_ptr<ibTypeDescription> value = Widened(origin->GetTypeValueDesc(), branches, &ibBackendQueryColumn::GetTypeValueDesc);
-	if (type == nullptr && value == nullptr)
+	if (type == nullptr && value == nullptr && !origin->IsRawColumn())
 		return;
 	m_type      = type  != nullptr ? type  : std::make_shared<ibTypeDescription>(origin->GetTypeDesc());
 	m_valueType = value != nullptr ? value : std::make_shared<ibTypeDescription>(origin->GetTypeValueDesc());

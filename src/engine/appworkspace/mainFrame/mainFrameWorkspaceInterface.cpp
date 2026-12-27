@@ -1,6 +1,7 @@
 #include "mainFrameWorkspace.h"
 
 #include <functional>
+#include <vector>
 
 #include <variant>   // std::get — a style's value
 #include <wx/artprov.h>
@@ -666,7 +667,7 @@ class ibSubSystemWindow : public ibWindow {
 			{
 				wxBoxSizer* sizerMain = new wxBoxSizer(wxHORIZONTAL);
 				wxBoxSizer* sizerLeft = new wxBoxSizer(wxVERTICAL);
-				wxBoxSizer* sizerRight = new wxBoxSizer(wxVERTICAL);
+				std::vector<wxBoxSizer*> actions;
 
 				// THE PAGE — the schema's blocks, in the panel's order (frmserver/schema/workspace/sections.cpp, PageOf). The
 				// left column: the section's own items at the top under no heading (Important first), the navigation
@@ -675,8 +676,8 @@ class ibSubSystemWindow : public ibWindow {
 				for (const ibProtocolNode& block : m_popupWindow->GetSection().FindChild(ibProtocol::ibSchema::ibSections::Blocks).Children()) {
 					const wxString title = block.GetString(ibProtocol::ibSchema::ibSections::Title);
 					if (block.GetInt(ibProtocol::ibSchema::ibSections::Column) == static_cast<int>(ibProtocol::ibSchema::ibSections::ibColumn::Right)) {
-						sizerRight->Add(CreateCaptionedBlock(title, block, ibProtocolPicture(block, ibProtocol::ibSchema::ibSections::Picture),
-							block.GetString(ibProtocol::ibSchema::ibSections::Tooltip)), 0, wxEXPAND, FromDIP(5));
+						actions.push_back(CreateCaptionedBlock(title, block, ibProtocolPicture(block, ibProtocol::ibSchema::ibSections::Picture),
+							block.GetString(ibProtocol::ibSchema::ibSections::Tooltip)));
 						continue;
 					}
 					// The section's own items stand under its name, as the actions stand under theirs: the page has its head,
@@ -688,8 +689,26 @@ class ibSubSystemWindow : public ibWindow {
 				}
 
 				sizerMain->Add(sizerLeft, 0, 0, 0);
-				sizerMain->Add(50, 0, 0, wxEXPAND, FromDIP(5));
-				sizerMain->Add(sizerRight, 0, 0, FromDIP(5));
+
+				// The actions one under another while they fit; a block that does not begins a column of its own, as long as there is room
+				// across - a long section scrolled with half its page empty (2026-12-27).
+				const wxSize room = m_popupWindow->GetClientSize() - FromDIP(wxSize(40, 20));
+				const int gap = 50;
+				wxBoxSizer* column = nullptr;
+				int left = sizerLeft->CalcMin().x, width = 0, height = 0;   // what stands before the column, and the column
+				for (wxBoxSizer* const block : actions) {
+					const wxSize size = block->CalcMin();
+					if (column == nullptr || (height + size.y > room.y && left + width + gap + size.x <= room.x)) {
+						left += width + gap;
+						width = height = 0;
+						column = new wxBoxSizer(wxVERTICAL);
+						sizerMain->Add(gap, 0, 0, wxEXPAND, FromDIP(5));
+						sizerMain->Add(column, 0, 0, FromDIP(5));
+					}
+					column->Add(block, 0, wxEXPAND, FromDIP(5));
+					width = wxMax(width, size.x);
+					height += size.y;
+				}
 
 				// …and a margin round the page: the first heading stood 5 px off its corner
 				wxBoxSizer* sizerPage = new wxBoxSizer(wxVERTICAL);
@@ -827,6 +846,15 @@ class ibSubSystemWindow : public ibWindow {
 			m_fadeTimer.SetOwner(this, m_fadeTimerId);
 			SetTransparent(0);
 			Bind(wxEVT_TIMER, &ibPopupSubWindow::OnFadeTick, this, m_fadeTimerId);
+
+			// ESCAPE PUTS THE PAGE AWAY. The keys come to it, and one it leaves alone is the application's: the form under the page was
+			// closed (ibAppWorkspace::OnKeyEvent) and the page stayed.
+			Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent& event) {
+				if (event.GetKeyCode() == WXK_ESCAPE)
+					Dismiss();
+				else
+					event.Skip();
+			});
 		}
 
 		// Implement base class pure virtuals.

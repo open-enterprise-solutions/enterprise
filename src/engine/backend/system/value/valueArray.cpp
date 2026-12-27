@@ -31,7 +31,7 @@ bool ibValueArray::Init(ibValue** paParams, const long lSizeArray)
 			return true;
 		}
 	}
-	return false;
+	ibBackendRuntimeException::Error(_("Array: New Array(3) makes one of three elements, and '%s' is no number of them; the elements themselves are put in with Add"), paParams[0]->GetString());
 }
 
 // Insert BEFORE `index`; index == size appends. The valid range is [0, size],

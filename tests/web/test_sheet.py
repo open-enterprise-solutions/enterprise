@@ -3,6 +3,7 @@ Auto runs on over the empty cells beside it - after it aligned left, before it a
 it has no room to - the cell there taken, or the sheet's end reached with the text still wider - breaks onto further lines in a row whose height follows its
 text, the row growing to them; in a row of its own height it is cut. Wrap breaks always, Clip never runs on, Mask shows a
 text too wide as `#`."""
+import base64
 import unittest
 
 from harness import PageTest, tab
@@ -456,6 +457,21 @@ class ASheetDrawing(PageTest):
         placed = self.drawn({'from': {'row': 6, 'col': 0}, 'to': {'row': 9, 'col': 1}, 'content': {'picture': DIAGRAM}})
         self.assertEqual(placed['rows'], 9)         # five rows of cells, and on to the box's last
         self.assertEqual((placed['row'], placed['height']), ('6', 45))
+
+    def test_a_drawing_with_a_box_of_its_own_fills_the_place_whole(self):
+        # An SVG that says its box (viewBox) keeps its sides wherever it is put, a PNG does not, nor the server's paper.
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2" viewBox="0 0 4 2"><rect width="4" height="2" fill="red"/></svg>'
+        self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 5, 'col': 1},
+                    'content': {'picture': base64.b64encode(svg.encode()).decode()}})
+        self.page.wait_for_timeout(100)
+        shot = base64.b64encode(self.page.locator('.drawing').screenshot()).decode()
+        # 70 wide and 75 high: with its sides kept, the drawing would stand 35 high in the middle.
+        self.assertEqual(self.page.evaluate("""async (png) => {
+            const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+            const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+            canvas.drawImage(image, 0, 0);
+            return [4, 37, 70].map((down) => [...canvas.getImageData(35, down, 1, 1).data].slice(0, 3).join());
+        }""", shot), ['255,0,0'] * 3)
 
     def test_a_box_with_no_bytes_and_no_line_is_not_drawn(self):
         self.assertIsNone(self.drawn({'from': {'row': 0, 'col': 0}, 'to': {'row': 1, 'col': 1}}))

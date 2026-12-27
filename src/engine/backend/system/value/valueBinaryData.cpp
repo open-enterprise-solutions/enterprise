@@ -42,13 +42,18 @@ int HexDigit(ibChar c)
 
 } // namespace
 
-// Order MUST match ibValueBinaryData::Func - the method number is the index into this table.
+// The name's own field of the packed form, beside the bytes (kValueFieldData).
+static const ibChar* const kNameField = ibT("Name");
+
+// Order MUST match ibValueBinaryData::Prop and ::Func - the number is the index into each table.
 void ibValueBinaryData_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
 {
 	helper.AppendConstructor(0, ibT("BinaryData()"));
 	helper.AppendConstructor(1, ibT("BinaryData(base64 : string)"));
 	helper.AppendConstructor(2, ibT("BinaryData(text : string, encoding : TextEncoding | string)"));
 	helper.AppendConstructor(3, ibT("BinaryData(text : string, encoding : TextEncoding | string, byteOrderMark : boolean)"));
+
+	helper.AppendProp(ibT("Name"));
 
 	helper.AppendFunc(ibT("Size"), ibT("Size()"));
 	helper.AppendFunc(ibT("Read"), 1, ibT("Read(path : string)"));
@@ -107,7 +112,9 @@ bool ibValueBinaryData::Init(ibValue** paParams, const long lSizeArray)
 	}
 
 	// From another BINARY value — a copy, by the same door a caller would expect assignment to take.
-	m_data = paParams[0]->ConvertToType<ibValueBinaryData>()->GetBuffer();
+	const ibValueBinaryData* const other = paParams[0]->ConvertToType<ibValueBinaryData>();
+	m_data = other->GetBuffer();
+	m_name = other->GetName();
 	return true;
 }
 
@@ -152,6 +159,7 @@ void ibValueBinaryData::ReadFile(const ibString& fileName)
 	ibMemoryBuffer bytes;
 	ReadWholeFile(fileName, ibT("BinaryData"), bytes);
 	m_data = bytes;
+	m_name = ibTextOf(ibPathOf(fileName).filename());
 }
 
 void ibValueBinaryData::WriteFile(const ibString& fileName) const
@@ -168,6 +176,22 @@ void ibValueBinaryData::WriteFile(const ibString& fileName) const
 	file.close();
 	if (!file)
 		ibBackendRuntimeException::Error(_("BinaryData: writing to the file '%s' failed"), fileName);
+}
+
+bool ibValueBinaryData::SetPropVal(const long lPropNum, const ibValue& varPropVal)
+{
+	if (lPropNum != enName)
+		return false;
+	m_name = varPropVal.GetString();
+	return true;
+}
+
+bool ibValueBinaryData::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (lPropNum != enName)
+		return false;
+	pvarPropVal = m_name;
+	return true;
 }
 
 bool ibValueBinaryData::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
@@ -282,6 +306,8 @@ bool ibValueBinaryData::CompareValueNE(const ibVariant& cParam) const
 bool ibValueBinaryData::DoSerialize(ibDataNode& node) const
 {
 	node.SetValue(kValueFieldData, m_data);
+	if (!m_name.IsEmpty())
+		node.SetValue(kNameField, m_name);
 	return true;
 }
 
@@ -294,6 +320,7 @@ bool ibValueBinaryData::DoDeserialize(const ibDataNode& node)
 		m_data = stored->AsBinary();
 	else
 		return false;
+	m_name = node.GetValue<ibString>(kNameField);
 	return true;
 }
 
@@ -301,4 +328,4 @@ bool ibValueBinaryData::DoDeserialize(const ibDataNode& node)
 //*                       Runtime register                             *
 //**********************************************************************
 
-VALUE_TYPE_REGISTER(ibValueBinaryData, "BinaryData", value_to_clsid("VL_BDAT"));
+VALUE_TYPE_REGISTER(ibValueBinaryData, "BinaryData", g_valueBinaryDataCLSID);

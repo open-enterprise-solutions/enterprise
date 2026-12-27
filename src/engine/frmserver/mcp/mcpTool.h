@@ -583,7 +583,14 @@ FRMSERVER_API class ibValueMetaObject* ibMcpObjectNamed(const ibDataNode& params
 FRMSERVER_API class ibValueMetaObjectTemplate* ibMcpComposerNamed(const ibDataNode& params,
 	ibString& refusal, const ibString& field = ibT("id"));
 
-// …and the metadata the call works on, which the two above look in: the external data tool or report its
+// …and the COMPOSITION a call is about, wherever it is kept: a composer's, by `id`, or the settings a form's attribute carries - a
+// dynamic list's, a data composition's - by `form` and `attribute`. A verb changes the copy and stores it by the same call.
+FRMSERVER_API bool ibMcpCompositionNamed(const ibDataNode& params, struct ibCompositionDescription& composition,
+	const class ibMetaData*& metaData, ibString& refusal);
+FRMSERVER_API bool ibMcpStoreComposition(const ibDataNode& params, const struct ibCompositionDescription& composition,
+	ibDataNode& result, ibString& refusal);
+
+// …and the metadata the call works on, which the ones above look in: the external data tool or report its
 // `metadata` names, open in this studio — or the application, when it names none. nullptr, said in `refusal`,
 // when what it names is not open.
 FRMSERVER_API class ibMetaData* ibMcpMetaDataNamed(const ibDataNode& params, ibString& refusal);

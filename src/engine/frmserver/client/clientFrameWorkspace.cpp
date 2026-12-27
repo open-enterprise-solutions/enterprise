@@ -68,7 +68,15 @@ bool ibClientFrameWorkspace::AllowRun()
 
 void ibClientFrameWorkspace::CreateStartupPage()
 {
+	// WHAT OnStart OPENED STAYS IN FRONT: the page takes its place ahead of it among the tabs, and the person stands where the
+	// application brought them - a cashier at the till.
+	const ibDocManager* const documentManager = ibDocManager::GetDocumentManager();
+	ibDocument* const opened = documentManager != nullptr ? documentManager->GetCurrentDocument() : nullptr;
+
 	// The page is the application's: its metaobject is handed in from the application this client works in.
 	if (const ibMetaDataApplicationBase* const metaData = GetSession()->GetMetaData())
 		ibHomePageDocument::ShowHomePage(metaData->GetRootMetaObject());
+
+	if (opened != nullptr)
+		opened->Activate();
 }

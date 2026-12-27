@@ -17,6 +17,7 @@
 #include "backend/query/queryTempStore.h"                         // ibQueryTempDataStore — WHO keeps the temp tables alive
 #include "backend/query/tempTableQueryable.h"                     // ibTempTableQueryable — a table handed in as a PARAMETER is a source
 #include "backend/query/queryable.h"                              // ibBackendQueryColumn / ibQueryFilterOp
+#include "backend/query/composedQueryColumn.h"                    // ibComposedQueryColumn — a join's output read under its alias
 #include "backend/query/columnLayout.h"                           // ColumnFieldNames — a declared query publishes only what it can write
 #include "core/query/queryPeriodUnits.h"                       // ibPeriodUnits — the grains Auto offers
 #include "backend/query/registerEnum.h"          // ibTurnoverWord — a periodicity given as a value
@@ -2104,18 +2105,6 @@ ibQueryCondition ComputedComparison(const std::vector<ibSourceBinding>& sources,
 	return c;
 }
 
-static bool MentionsSemiJoin(const ibQueryPredicatePtr& p)
-{
-	if (!p)
-		return false;
-	if (p->m_kind == ibQueryPredicateKind::Leaf && p->m_leaf.m_semiJoin)
-		return true;
-	for (const ibQueryPredicatePtr& child : p->m_children)
-		if (MentionsSemiJoin(child))
-			return true;
-	return false;
-}
-
 // ⭐⭐ `x [NOT] IN (SELECT k FROM T WHERE …)` SAID TO THE SERVER AS THE SEMI-JOIN IT MEANS.
 //
 // The set used to be read here: the inner select run on its own, every value it returned brought over and sent
@@ -2226,8 +2215,6 @@ static ibQueryPredicatePtr InSubqueryAsSemiJoin(const std::vector<ibSourceBindin
 		semi.m_negated  = negated;   // NOT IN is said by the leaf: the provider picks the anti-join's form for its server
 		for (size_t i = 1; i < cols.size(); ++i)
 			semi.m_alsoKeys.push_back({ cols[i], keys[i] });
-		if (MentionsSemiJoin(semi.m_where))
-			return nullptr;   // a nested EXISTS would read its own alias (`sj`) for this one's
 
 		ibQueryCondition exists;
 		exists.m_semiJoin = std::make_shared<ibSemiJoinExists>(semi);
@@ -4587,9 +4574,16 @@ ibQueryAstExprPtr QualifyToSource(const ibQueryAstExprPtr& expr, const ibString&
 // Returns null when this select cannot travel that way, and the caller then takes the old road (a
 // nested source, materialised in RAM). Nothing here refuses a query: it either has a server-side
 // form or it does not.
+//
+// `reader` — by name, or by place: a union's branch hands on what it wrote and nothing beside it (ibSubqueryReader).
 std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBuilder& outer,
 	const ibString& name, const ibQuerySelect& sel,
-	const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner);
+	const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner, ibSubqueryReader reader);
+// …a union's, its branches declared and stacked, and the end of both.
+static std::shared_ptr<const ibBackendQueryable> DeclareUnionAsCte(ibDataQueryBuilder& outer, const ibString& given,
+	const ibQuerySelect& sel, const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner);
+static std::shared_ptr<const ibBackendQueryable> PublishAsCte(ibDataQueryBuilder& outer, const ibString& name,
+	const ibDataQueryBuilder& inner, const std::vector<ibCteQueryable::Field>& fields, ibSubqueryOwner& owner);
 
 // FROM + every JOIN into one door and one set of bindings — defined below, beside the read that
 // first needed it. A DECLARED query opens its sources exactly the same way (see
@@ -4602,22 +4596,17 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
                                       const std::map<ibString, ibValue>& params,
                                       ibSubqueryOwner& owner,
-                                      std::vector<ibQueryAstExprPtr>* conditionsOut = nullptr,
-                                      ibDataQueryBuilder* declareOn = nullptr,
-                                      const ibQuerySelect* readBy = nullptr)
+                                      std::vector<ibQueryAstExprPtr>* conditionsOut,
+                                      ibDataQueryBuilder& outer, const ibQuerySelect& readBy)
 {
 	// ⭐ A BARE NAME MAY BE A RESULT AN EARLIER STATEMENT NAMED — a query result link. Two roads lead
 	// from here and the choice is made ONCE, here: declare it to the server (`WITH`) when the engine
-	// can read a named query and the reader has a door to declare it on, otherwise take its rows as
-	// a nested source, which is what this has always done.
+	// can read a named query, otherwise take its rows as a nested source.
 	if (!src.m_subquery && !src.m_parameter && src.m_name.size() == 1) {
 		if (const ibQuerySelectPtr named = ibNamedResultScope::Find(src.m_name.front())) {
-			if (declareOn != nullptr) {
-				std::shared_ptr<const ibBackendQueryable> cte =
-					DeclareNamedResultAsCte(*declareOn, src.m_name.front(), *named, params, owner);
-				if (cte)
-					return cte;
-			}
+			if (std::shared_ptr<const ibBackendQueryable> cte =
+			        DeclareNamedResultAsCte(outer, src.m_name.front(), *named, params, owner, ibSubqueryReader::ByName))
+				return cte;
 			return WrapSelectAsQueryable(*named, params, owner, ibSubqueryReader::ByName);   // its ROWS, read here — the old road
 		}
 	}
@@ -4628,7 +4617,7 @@ std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
 		// from where the ordinary machinery pushes plain conditions INTO ComputeRows, so a balance
 		// filters before folding rather than after.
 		std::vector<ibQueryAstExprPtr> own;
-		std::shared_ptr<const ibBackendQueryable> q = ResolveSource(src, params, &own, readBy);
+		std::shared_ptr<const ibBackendQueryable> q = ResolveSource(src, params, &own, &readBy);
 		if (conditionsOut != nullptr)
 			for (const ibQueryAstExprPtr& condition : own)
 				if (ibQueryAstExprPtr qualified = QualifyToSource(condition, ibQuerySourceName(src)))
@@ -4655,14 +4644,11 @@ std::shared_ptr<const ibBackendQueryable> ResolveFrom(const ibQuerySource& src,
 	// this one is declared first and counted, so the two cannot be handed the same name.
 	// …WITHOUT THE OUTPUTS ITS READER DOES NOT NAME, on either road (WithUnreadLeftOut). A result an earlier statement
 	// named may have several readers in one statement, so it is read whole above: a later rung (query-builder.md § 4.1).
-	const ibQuerySelectPtr narrowed =
-		readBy != nullptr ? WithUnreadLeftOut(*src.m_subquery, ReadColumnsOf(readBy, ibQuerySourceName(src))) : nullptr;
+	const ibQuerySelectPtr narrowed = WithUnreadLeftOut(*src.m_subquery, ReadColumnsOf(&readBy, ibQuerySourceName(src)));
 	const ibQuerySelect& inner = narrowed ? *narrowed : *src.m_subquery;
-	if (declareOn != nullptr) {
-		if (std::shared_ptr<const ibBackendQueryable> cte =
-		        DeclareNamedResultAsCte(*declareOn, ibString(), inner, params, owner))
-			return cte;
-	}
+	if (std::shared_ptr<const ibBackendQueryable> cte =
+	        DeclareNamedResultAsCte(outer, ibString(), inner, params, owner, ibSubqueryReader::ByName))
+		return cte;
 	return WrapSelectAsQueryable(inner, params, owner, ibSubqueryReader::ByName);   // FROM (SELECT …) AS alias
 }
 
@@ -5580,10 +5566,11 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 // showed half its rows: the payroll demo's statement lost its whole income-tax branch and summed to the
 // accruals alone (2026-09-10). A `Query` over the same text was right, which is what made it look like
 // the report's fault.
-std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, const std::map<ibString, ibValue>& params,
-                                                     ibDataQueryBuilder& b, std::vector<ibQueryOutputColumn>& outSchema,
-                                                     ibSubqueryOwner& owner,
-                                                     std::vector<ibTypeDescription>* everyBranch = nullptr)
+//
+// `branchOf` — a branch as the source the stack reads (BuildUnionStack, below): null, and there is no stack.
+static std::shared_ptr<const ibBackendQueryable> StackUnion(const ibQuerySelect& ast, ibDataQueryBuilder& b,
+	std::vector<ibQueryOutputColumn>& outSchema, std::vector<ibTypeDescription>* everyBranch,
+	const std::function<std::shared_ptr<const ibBackendQueryable>(const ibQuerySelect&)>& branchOf)
 {
 	// First branch = ast's CORE (strip the whole-union ORDER / TOTALS / the union list itself).
 	// Its TOP is stripped too: on the first core it means the WHOLE-union limit (like the trailing
@@ -5597,7 +5584,9 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 	core0.m_hasTotals = false;
 	core0.m_top = 0;
 
-	const std::shared_ptr<ibSubqueryQueryable> b0 = WrapSelectAsQueryable(core0, params, owner, ibSubqueryReader::ByPlace);
+	const std::shared_ptr<const ibBackendQueryable> b0 = branchOf(core0);
+	if (b0 == nullptr)
+		return nullptr;
 
 	b.From(b0);   // the branch is owned by the builder too, and travels on to the result it stamps
 	b.Allowed(ast.m_allowed);   // the flag reaches every read of this statement, the stack included
@@ -5609,6 +5598,10 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 	// ⚠ NULL IS A TYPE OF ITS OWN: `NULL AS X` is typed Null and laid out as its tag alone, so "no type" missed it.
 	const auto holdsNoValue = [](const ibTypeDescription& type) {
 		return type.GetClsidCount() == 0 || (type.GetClsidCount() == 1 && type.ContainType(g_valueNullCLSID));
+	};
+	const auto holdsReferences = [](const ibTypeDescription& type) {
+		const auto& classes = type.GetClsidList();
+		return !classes.empty() && std::all_of(classes.begin(), classes.end(), [](const ibClassId& clsid) { return IsReference(clsid); });
 	};
 	for (const std::shared_ptr<const ibBackendQueryColumn>& c : b0->GetQueryColumns()) {
 		if (c == nullptr) continue;
@@ -5649,7 +5642,9 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 			for (size_t i = 0; i < branch.m_projections.size(); ++i)
 				branch.m_projections[i].m_alias = outSchema[i].m_name;
 
-		const std::shared_ptr<ibSubqueryQueryable> bn = WrapSelectAsQueryable(branch, params, owner, ibSubqueryReader::ByPlace);
+		const std::shared_ptr<const ibBackendQueryable> bn = branchOf(branch);
+		if (bn == nullptr)
+			return nullptr;
 		branchNumber++;
 
 		size_t width = 0;
@@ -5664,7 +5659,8 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 
 		// ⭐ A COLUMN HOLDS THE VALUES OF EVERY BRANCH — one type, folded branch by branch as a CASE folds its arms
 		// (TypeOfExpr): a branch that gives no value adds nothing, the first that gives one types a column left untyped,
-		// and one of the same classes widens it (WiderOf); a branch of other classes leaves it as it is.
+		// one of the same classes widens it (WiderOf), and a reference beside references adds its class; a branch of any
+		// other classes leaves it as it is.
 		// `NULL AS CorrAccount` is how a branch says it has no such field, and the next one gives the accounts: read as
 		// the first branch's, a reader over the union — a report's nested source — met a column of no type, and grouped
 		// by it, put every row under one empty key while the values themselves came through (#738). `SUM(0)` in the
@@ -5672,14 +5668,23 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 		// them to the first branch's scale: 3654.769 came back as 3655 (#831). Each was a road of its own, and a third
 		// branch after a NULL one was widened by neither. A column the first branch's type holds is published as the
 		// first branch types it (WrapUnionStack).
+		//
+		// 🛑 A REFERENCE OF ANOTHER CLASS WAS LEFT OUT, and the reader over the union took it for a value that is not the
+		// column's: `FROM (SELECT S.Ref … UNION ALL SELECT R.Ref …) AS T` gave every receipt of the second branch as an empty
+		// reference, with no word (2026-12-26). The rows had it all along: the output is laid out for every class its branches
+		// give (ibComposedQueryColumn). A value of another kind may be a field the statement computed, which has no tag.
 		size_t at = 0;
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : bn->GetQueryColumns()) {
 			if (c == nullptr) continue;
 			if (at < outSchema.size() && !holdsNoValue(c->GetTypeDesc())) {
 				const ibTypeDescription& type = c->GetTypeDesc();
 				later[at].insert(later[at].end(), type.GetClsidList().begin(), type.GetClsidList().end());
-				const ibTypeDescription holds = holdsNoValue(held[at]) ? type
+				ibTypeDescription holds = holdsNoValue(held[at]) ? type
 					: held[at].GetClsidList() == type.GetClsidList() ? WiderOf(held[at], type) : held[at];
+				if (holdsReferences(holds) && holdsReferences(type))
+					for (const ibClassId& clsid : type.GetClsidList())
+						if (!holds.ContainType(clsid))
+							holds.AppendMetaType(clsid);
 				if (!(holds == held[at])) {   // every qualifier of its classes: a date's time, a number's sign
 					held[at] = holds;
 					outSchema[at].m_type = holds;
@@ -5690,21 +5695,71 @@ std::shared_ptr<ibSubqueryQueryable> BuildUnionStack(const ibQuerySelect& ast, c
 
 		b.Union(bn, ibEmptyString, /*keepDuplicates*/ u->m_unionAll);
 	}
-	if (everyBranch != nullptr)
+	if (everyBranch != nullptr) {
+		everyBranch->clear();
 		for (size_t at = 0; at < held.size(); ++at) {
 			ibTypeDescription& all = everyBranch->emplace_back(holdsNoValue(held[at]) ? ibTypeDescription() : held[at]);
 			for (const ibClassId& clsid : later[at])
 				if (!all.ContainType(clsid))
 					all.AppendMetaType(clsid);
 		}
+	}
 	return b0;
+}
+
+// WHETHER A SERVER STACKS THESE BRANCHES AS THEY ARE KEPT — each column in all of them a spread under a tag, or in all of them the
+// one field a statement computed, of one type. A `0` beside an attribute is one field beside several, and a NULL has none:
+// those are lined up as values, in memory.
+static bool AreUnionColumnsAlike(const std::vector<std::shared_ptr<const ibBackendQueryable>>& branches)
+{
+	if (branches.empty())
+		return false;
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> first = branches.front()->GetQueryColumns();
+	return std::all_of(branches.begin(), branches.end(), [&first](const std::shared_ptr<const ibBackendQueryable>& branch) {
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns = branch->GetQueryColumns();
+		return columns.size() == first.size() && std::equal(columns.begin(), columns.end(), first.begin(),
+			[](const std::shared_ptr<const ibBackendQueryColumn>& column, const std::shared_ptr<const ibBackendQueryColumn>& of) {
+				if (column->GetTypeDesc().ContainType(g_valueNullCLSID) || ibIsTaggedColumn(*column) != ibIsTaggedColumn(*of))
+					return false;
+				return ibIsTaggedColumn(*column) || (column->GetColumnKind() == ibBackendQueryColumn::Kind::Computed
+					&& column->GetTypeDesc().GetClsidCount() == 1 && column->GetTypeDesc().GetClsidList() == of->GetTypeDesc().GetClsidList());
+			});
+	});
+}
+
+// ⭐ THE SERVER STACKS WHAT IT READS: each branch is declared to it on `b` (DeclareNamedResultAsCte), and the union is one
+// statement over the declarations - the first of them. Null - one of them is computed in memory, or keeps a column otherwise
+// than another does, and what `b` was given is no statement.
+static std::shared_ptr<const ibBackendQueryable> DeclareUnionBranches(const ibQuerySelect& ast, const std::map<ibString, ibValue>& params,
+	ibDataQueryBuilder& b, std::vector<ibQueryOutputColumn>& outSchema, ibSubqueryOwner& owner, std::vector<ibTypeDescription>* everyBranch = nullptr)
+{
+	const std::shared_ptr<const ibBackendQueryable> first = StackUnion(ast, b, outSchema, everyBranch, [&](const ibQuerySelect& branch) {
+		return DeclareNamedResultAsCte(b, ibString(), branch, params, owner, ibSubqueryReader::ByPlace); });
+	std::vector<std::shared_ptr<const ibBackendQueryable>> branches;
+	return first != nullptr && b.GetSources(branches) && AreUnionColumnsAlike(branches) ? first : nullptr;
+}
+
+// THE BRANCHES OF A UNION AND THEIR STACK — declared where they can be (DeclareUnionBranches); otherwise every branch is its rows
+// and the stack is made of those.
+std::shared_ptr<const ibBackendQueryable> BuildUnionStack(const ibQuerySelect& ast, const std::map<ibString, ibValue>& params,
+                                                          ibDataQueryBuilder& b, std::vector<ibQueryOutputColumn>& outSchema,
+                                                          ibSubqueryOwner& owner,
+                                                          std::vector<ibTypeDescription>* everyBranch = nullptr)
+{
+	ibDataQueryBuilder declared;
+	if (const std::shared_ptr<const ibBackendQueryable> first = DeclareUnionBranches(ast, params, declared, outSchema, owner, everyBranch)) {
+		b = declared;
+		return first;
+	}
+	return StackUnion(ast, b, outSchema, everyBranch, [&](const ibQuerySelect& branch) -> std::shared_ptr<const ibBackendQueryable> {
+		return WrapSelectAsQueryable(branch, params, owner, ibSubqueryReader::ByPlace); });
 }
 
 // ⭐ …AND THE STACK READ AS ONE SOURCE — the other half of reading a union, for whoever reads it as a table: a nested
 // query over it (`FROM (… UNION ALL …) AS x`), its own TOTALS and ORDER BY (WithSelectOneLevelDown). The first
 // branch's columns are published by name, as the stack selects them; `top` limits the whole union. A column whose type
 // does not hold every branch's values takes the one the stack's schema folded for it (BuildUnionStack).
-std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& stack, const ibSubqueryQueryable& first,
+std::shared_ptr<ibSubqueryQueryable> WrapUnionStack(const ibDataQueryBuilder& stack, const ibBackendQueryable& first,
                                                     const std::vector<ibQueryOutputColumn>& schema, long top,
                                                     ibSubqueryOwner& owner)
 {
@@ -5808,7 +5863,7 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 	if (!sel.m_unions.empty()) {
 		ibDataQueryBuilder stack;
 		std::vector<ibQueryOutputColumn> stackSchema;
-		const std::shared_ptr<ibSubqueryQueryable> first = BuildUnionStack(sel, params, stack, stackSchema, owner);
+		const std::shared_ptr<const ibBackendQueryable> first = BuildUnionStack(sel, params, stack, stackSchema, owner);
 		return WrapUnionStack(stack, *first, stackSchema, sel.m_top, owner);   // TOP = the whole union's limit
 	}
 
@@ -6180,8 +6235,11 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 // A NAMED RESULT, DECLARED ON THE READER'S DOOR (the decision is in ResolveFrom — see there).
 std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBuilder& outer,
 	const ibString& given, const ibQuerySelect& sel,
-	const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner)
+	const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner, ibSubqueryReader reader)
 {
+	if (!sel.m_unions.empty())
+		return DeclareUnionAsCte(outer, given, sel, params, owner);
+
 	// ⚠ AN ANONYMOUS SOURCE IS NUMBERED ONCE WHAT IT READS IS BUILT (below). Numbered before, a nested source
 	// INSIDE it was numbered from the same count and took the same name — `WITH q_sub0 AS (…), q_sub0 AS (…
 	// FROM q_sub0)`, refused by the engine ("alias Q_SUB0 conflicts"): every composition, once its totals read
@@ -6195,29 +6253,14 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	// ⚠ ASKED FIRST, BEFORE ANY WORK. A refusal costs nothing when it is the first thing said, and
 	// the rows road resolves the same sources over again after one.
 	if (sel.m_hasTotals)          CteDecline(ibT("it has TOTALS, which is a tree and not a table"));
-	if (!sel.m_unions.empty())    CteDecline(ibT("it has a UNION (the inner door is built as one relation)"));
 
-	// 🛑⭐⭐ AND A FOLD, BECAUSE THIS ROAD DOES NOT WRITE ONE. The body of a declaration is rendered by
-	// BuildPageIR — an ordinary paged READ, `SELECT * FROM <table> ORDER BY <key>` — and an aggregate
-	// lives on the other builder entirely (BuildAggregateQuery). Nothing here noticed the difference,
-	// so a folded select was declared as a flat one: the GROUP BY and the SUM simply were not written.
-	//
-	// ⚠ AND THE READER STILL NAMED WHAT THE FOLD WOULD HAVE PRODUCED, which is how it surfaced —
-	// `FROM (SELECT Goods, SUM(Qty) AS Total … GROUP BY Goods) AS t WHERE t.Total > 3` reached the
-	// person as the DRIVER's own words, `Column unknown OUT_TOTAL`, about a column this road decided
-	// not to write (measured 2026-09-03). A raw SQL error is the worst possible form for it: the
-	// query is ordinary, and nothing in that sentence points at the query.
-	//
-	// So it takes the ROWS road, which folds it — the same fallback every other line here uses, and
-	// the answer is correct on it. What is LOST is only where the folding happens: in RAM rather than
-	// on the server. Teaching this road to render a fold (BuildAggregateQuery + its own projection,
-	// instead of BuildPageIR) is the work that would win it back — worth doing, and not to be done
-	// blind: composition renders EVERY report's source as a nested query, so this road carries them.
-	if (!sel.m_groupBy.empty())   CteDecline(ibT("it has a GROUP BY, and a declaration's body is written as a plain read"));
-	if (sel.m_having)             CteDecline(ibT("it has a HAVING, which only a folded body could apply"));
-	for (const ibQueryProjection& p : sel.m_projections)
-		if (ibQueryMentionsAggregate(p.m_expr))
-			CteDecline(ibT("it projects an aggregate, and a declaration's body is written as a plain read"));
+	// ⭐ A FOLD IS DECLARED AS THE FOLD IT IS (AttachNamedQueries writes it by the statement of an aggregate), where the provider
+	// can say it so (CanDeclareAsNamedQuery): a list whose query joins the sum of its lines, or a balance by item, was read whole
+	// into memory at every page - two thousand goods opened in ten seconds (2026-12-27). Declared as a flat read it published
+	// names nobody wrote (`Column unknown OUT_TOTAL`, 2026-09-03).
+	const bool folds = !sel.m_groupBy.empty() || sel.m_having != nullptr
+		|| std::any_of(sel.m_projections.begin(), sel.m_projections.end(), [](const ibQueryProjection& p) { return ibQueryMentionsAggregate(p.m_expr); });
+	if (folds && sel.m_top > 0)   CteDecline(ibT("it folds and has TOP - the limit is of the groups, in an order of its own"));
 
 	// ⭐ A JOIN IS NO LONGER REFUSED HERE, because the refusal was about the door and not about the
 	// query: this road built its inner door single-source, so a joined select had nowhere to put the
@@ -6264,7 +6307,7 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		BuildSourceTree(sel, params, owner, innerSources, inner, &innerSourceConditions);
 		const ibQuerySelectPtr spelled = WithStarsSpelled(sel, innerSources);
 		const ibQuerySelect& listed = spelled ? *spelled : sel;
-		const ibQuerySelectPtr carried = WithSeniorMomentsCarried(listed, innerSources);
+		const ibQuerySelectPtr carried = reader == ibSubqueryReader::ByName ? WithSeniorMomentsCarried(listed, innerSources) : nullptr;
 		const ibQuerySelect& read = carried ? *carried : listed;
 		PopulateBuilder(read, params, innerSources, inner, innerSchema, /*asSubquery*/true, innerSourceConditions, &overRow);
 		StampDeclaredRoles(read, innerSchema);   // what the select says its fields are, declared with them
@@ -6337,15 +6380,22 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	// carry an identity across: a join publishes rows that are no one table's.
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> innerKeys;
 	std::shared_ptr<const ibBackendQueryColumn> innerSort;   // …and what its rows are ordered by, for the same reason
-	if (innerSources.size() == 1 && innerSources[0].m_q != nullptr) {
+	if (folds) {   // a row of a fold is a group, told by all it is grouped by or, one of them not handed on, by none; no row of the table
+		innerKeys = inner.GetGroupBy();
+		if (!std::all_of(innerKeys.begin(), innerKeys.end(), [&innerSchema](const std::shared_ptr<const ibBackendQueryColumn>& key) {
+				return std::any_of(innerSchema.begin(), innerSchema.end(), [&key](const ibQueryOutputColumn& oc) { return oc.m_col == key; }); }))
+			innerKeys.clear();
+	}
+	else if (innerSources.size() == 1 && innerSources[0].m_q != nullptr) {
 		innerKeys = innerSources[0].m_q->GetPrimaryKeyColumns();
 		innerSort = innerSources[0].m_q->GetSortColumn();
 	}
-	// …AND THE TABLE THAT ROW IS OF, whose fields the outputs stand for (ibTempColumn::StandsFor). Over a join it is the one
-	// whose key the reader named (ibQuerySelect::m_rowKey). A walk is no field of that row, though it may end at a column
-	// the table has too — `Parent.Code` beside `Code` — so the door is asked, which records it.
+	// …AND THE TABLE THAT ROW IS OF, whose fields the outputs stand for (ibTempColumn::StandsFor): the one the query reads
+	// from, as its rows read in memory say (ibSubqueryQueryable), or over a join the one whose key the reader named
+	// (ibQuerySelect::m_rowKey). A walk is no field of that row, though it may end at a column the table has too —
+	// `Parent.Code` beside `Code` — so the door is asked, which records it.
 	std::shared_ptr<const ibBackendQueryable> rowTable;
-	if (sel.m_rowKey.empty() && innerSources.size() == 1)
+	if (sel.m_rowKey.empty() && !folds)
 		rowTable = innerSources[0].m_q;
 	for (const ibQueryOutputColumn& oc : innerSchema)
 		if (oc.m_col != nullptr && !inner.HasDotWalk(oc.m_alias)
@@ -6361,6 +6411,10 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	// asked the only question that decides them: are the fields you are made of in here?
 	std::vector<ibString> writtenFields;
 	std::vector<const ibQueryOutputColumn*> synthetic;
+	// A join writes every output under its alias: read there, a column that says itself where it lies is its twin.
+	const auto twinUnderAlias = [&inner](const ibQueryOutputColumn& oc) {
+		return std::make_shared<ibComposedQueryColumn>(oc.m_col, inner.GetPrimarySource(), ibSqlAliasOf(oc.m_alias), oc.m_col->GetColumnId());
+	};
 	for (const ibQueryOutputColumn& oc : innerSchema) {
 		// Nothing to write into a SELECT means nothing to publish.
 		if (oc.m_col != nullptr && !oc.m_col->IsSyntheticColumn() && ColumnFieldNames(*oc.m_col).empty())
@@ -6393,6 +6447,8 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		const bool repeated = oc.m_col != nullptr &&
 			std::any_of(fields.begin(), fields.end(), [&](const ibCteQueryable::Field& f) {
 				return f.m_physical.IsSameAs(oc.m_col->GetPhysicalName(), false); });
+		if (repeated && folds)
+			CteDecline(ibT("it folds and publishes '%s' beside the same key under another name"), oc.m_name);
 		// …and the PHYSICAL name comes from the source column: `fld<metaId>`, unique per metatype, so
 		// the fields two sources publish cannot collide even when both are called `Ref` or
 		// `PointInTime`. Falls back to the output name where there is no column behind it (an
@@ -6495,6 +6551,14 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 					oc.m_name);
 			field.m_borrowed = column;
 		}
+		// …AND SO IS A MOMENT READ OUT OF A JOIN BELOW: a date and a reference under one name, with no tag a read by its type
+		// would ask for.
+		else if (!computed && !ibIsTaggedColumn(*column)) {
+			if (repeated || !oc.m_name.IsSameAs(column->GetName(), false))
+				CteDecline(ibT("it renames '%s', a column read out of others — a declaration publishes such a column under its own name or not at all"),
+					oc.m_name);
+			field.m_borrowed = spelledByAlias ? twinUnderAlias(oc) : column;
+		}
 		fields.push_back(field);
 		// What this output really puts in the statement — the spread of the column behind it. A
 		// repeated alias writes the SAME fields under its own name, so it adds nothing here.
@@ -6528,6 +6592,16 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		if (oc->m_col == nullptr || !oc->m_name.IsSameAs(oc->m_col->GetName(), false))
 			CteDecline(ibT("it renames '%s', a column read out of others — a declaration publishes such a column under its own name or not at all"),
 				oc->m_name);
+		// ⭐ IN A JOIN IT IS WRITTEN ITSELF, under its alias as every output there is, and published as the twin that reads it
+		// there. A list of documents joined to the sum of their lines was read whole into memory for its moment, which the
+		// list's own query names and nobody shows (2026-12-27). One walked to is no column of a source here.
+		if (innerSources.size() > 1 && oc->m_byAlias && !oc->m_alias.IsEmpty() && !inner.HasDotWalk(oc->m_alias)) {
+			ibCteQueryable::Field written;
+			written.m_name     = oc->m_name;
+			written.m_borrowed = twinUnderAlias(*oc);
+			fields.push_back(written);
+			continue;
+		}
 		const std::vector<ibString> parts = ColumnFieldNames(*oc->m_col);
 		if (parts.empty())
 			CteDecline(ibT("'%s' is read out of other columns and names none of them"), oc->m_name);
@@ -6565,9 +6639,16 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 			if (fields[i].m_name.IsSameAs(fields[j].m_name, false))
 				CteDecline(ibT("two outputs publish the same name '%s'"), fields[i].m_name);
 
+	return PublishAsCte(outer, name, inner, fields, owner);
+}
+
+// THE DECLARATION MADE, ON THE READER'S STATEMENT — and the source it is read by.
+static std::shared_ptr<const ibBackendQueryable> PublishAsCte(ibDataQueryBuilder& outer, const ibString& name,
+	const ibDataQueryBuilder& inner, const std::vector<ibCteQueryable::Field>& fields, ibSubqueryOwner& owner)
+{
 	ibJournalInfo(ibT("query.road"), ibT("SERVER: nested source declared as WITH %s (%u fields)"),
 	              name, static_cast<unsigned>(fields.size()));
-	outer.With(name, inner);   // …and the declaration lands on the READER's statement
+	outer.With(name, inner);
 
 	// ⚠ THE IDS ARE NUMBERED FROM THE RUN, not from a counter that keeps growing. `ibQueryId` is a
 	// 32-bit signed int, so a thread_local that only ever climbs eventually overflows and, long
@@ -6588,7 +6669,61 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 	return source;
 }
 
-#undef CteDecline   // one function's word — it ends with the function
+// ⭐ A UNION DECLARED WHOLE — its branches declarations of their own, stacked by the one builder of a union (StackUnion)
+// and written as the composite they are (AttachNamedQueries). What a warehouse holds and what is promised of it
+// (`… Balance UNION ALL SELECT …, 0, … Balance`), read as a nested query by every report of stock, was copied into memory
+// five times over and its goods read twice whole (2026-12-27).
+static std::shared_ptr<const ibBackendQueryable> DeclareUnionAsCte(ibDataQueryBuilder& outer, const ibString& given,
+	const ibQuerySelect& sel, const std::map<ibString, ibValue>& params, ibSubqueryOwner& owner)
+{
+	ibString name = given.IsEmpty() ? ibString(ibT("a nested union")) : given;
+	if (sel.m_hasTotals)           CteDecline(ibT("it has TOTALS, which is a tree and not a table"));
+	if (sel.m_top > 0)             CteDecline(ibT("it is a UNION with TOP - the limit is of the stack, in an order of its own"));
+	if (!sel.m_intoTemp.IsEmpty()) CteDecline(ibT("it has INTO, which materialises rather than declares"));
+
+	ibDataQueryBuilder inner;
+	std::vector<ibQueryOutputColumn> schema;
+	std::vector<std::shared_ptr<const ibBackendQueryable>> branches;
+	try {
+		if (DeclareUnionBranches(sel, params, inner, schema, owner) == nullptr)
+			CteDecline(ibT("one of its branches is computed in memory, or keeps a column otherwise than another does"));
+	}
+	catch (const ibCoreException& err) {
+		CteDecline(ibT("%s"), err.GetErrorDescription());   // the rows road says it, where it is one
+	}
+	inner.GetSources(branches);
+	for (const std::shared_ptr<const ibBackendQueryable>& branch : branches)
+		if (!branch->GetProvider().CanJoinOn(outer.GetHolder()))
+			CteDecline(ibT("one of its branches is computed in memory"));
+	ibBackendQueryProvider& provider = branches.front()->GetProvider();
+	if (!provider.CanDeclareNamedQuery(outer.GetHolder()) || !provider.CanDeclareAsNamedQuery(inner))
+		CteDecline(ibT("the provider of its first branch declares no WITH of it"));
+
+	std::vector<ibCteQueryable::Field> fields;
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns = branches.front()->GetQueryColumns();
+	for (size_t i = 0; i < columns.size() && i < schema.size(); ++i) {
+		// The type that holds every branch's values, set where the first branch's does not (BuildUnionStack).
+		const ibTypeDescription& type = schema[i].m_type.GetClsidCount() > 0 ? schema[i].m_type : columns[i]->GetTypeDesc();
+		for (const std::shared_ptr<const ibBackendQueryable>& branch : branches) {
+			const std::shared_ptr<const ibBackendQueryColumn> column = branch->GetQueryColumns()[i];
+			for (const ibClassId& clsid : column->GetTypeDesc().GetClsidList())
+				if (!type.ContainType(clsid))
+					CteDecline(ibT("its branches give '%s' values of kinds the first one does not"), schema[i].m_name);
+		}
+		if (std::any_of(fields.begin(), fields.end(), [&](const ibCteQueryable::Field& f) { return f.m_name.IsSameAs(schema[i].m_name, false); }))
+			CteDecline(ibT("two outputs publish the same name '%s'"), schema[i].m_name);
+		ibCteQueryable::Field field{ schema[i].m_name, ibSqlAliasOf(schema[i].m_alias), type,
+			ibIsTaggedColumn(*columns[i]) ? ibBackendQueryColumn::Kind::Composite : ibBackendQueryColumn::Kind::Computed };
+		field.m_balanceRole = columns[i]->GetBalanceRole();
+		field.m_periodRank  = columns[i]->GetPeriodRank();
+		fields.push_back(field);
+	}
+	if (given.IsEmpty())   // numbered now, after its branches took their numbers
+		name = ibString::Format(ibT("q_sub%d"), static_cast<int>(owner.size()));
+	return PublishAsCte(outer, name, inner, fields, owner);
+}
+
+#undef CteDecline   // the declarations' word — it ends with them
 
 // UNION — every branch (the first SELECT's core + each m_unions branch) is wrapped as a queryable and
 // stacked vertically; one with a trailing ORDER BY is read as a source by it (WithSelectOneLevelDown). The composer reads the stack as one
@@ -6601,7 +6736,7 @@ ibDataQueryResult LowerUnion(const ibQuerySelect& ast, const std::map<ibString, 
 	// ORDER BY) and applies at the final Execute; a later branch's TOP limits that branch only.
 	ibDataQueryBuilder b;
 	std::vector<ibTypeDescription> everyBranch;
-	const std::shared_ptr<ibSubqueryQueryable> b0 = BuildUnionStack(ast, params, b, outSchema, owner, &everyBranch);
+	BuildUnionStack(ast, params, b, outSchema, owner, &everyBranch);
 	// ⭐ THE RESULT SAYS WHAT ITS COLUMNS HOLD — the classes of every branch. Left unsaid, a temporary table made by a
 	// union had columns of no type: `T.Item.Code` and `T.Item IN HIERARCHY` over it were refused, over the same select
 	// without the union they were not (2026-12-22). A column read as a nested source is typed by its own rule
@@ -6700,59 +6835,14 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
                      ibSubqueryOwner& owner, std::vector<ibSourceBinding>& sources, ibDataQueryBuilder& b,
                      std::vector<ibQueryAstExprPtr>* sourceConditions)
 {
-	// ⭐⭐ A DECLARATION IS ONLY WORTH MAKING IF THE WHOLE QUERY GOES TO THE SERVER AS ONE STATEMENT.
-	//
-	// `WITH q_sub0 AS (…)` is written into the statement that READS it. When some other source of the
-	// same query cannot be rendered — a register's virtual table computes its rows in memory — the
-	// composer stops writing one statement and reads each source on its own instead. The declaration
-	// then belongs to a statement nobody runs, and the read of the declared name goes out bare.
-	//
-	// 🛑 Which is exactly what the person saw: `FROM (SELECT … FROM …Balance(&Early)) AS a LEFT JOIN
-	// …Balance(&P) AS b2` came back as the DRIVER's words — `-204 Table unknown Q_SUB0`, about
-	// `SELECT * FROM q_sub0`. The journal shows both halves of the split one line apart: "SERVER:
-	// nested source declared as WITH q_sub0", then a statement with no WITH in it (2026-09-04).
-	//
-	// A virtual table is named in THREE segments (`Register.Stock.Balance`) — that is what makes it
-	// one, and it is knowable here, before any source is resolved. With one of those present the
-	// nested source takes the rows road (ibSubqueryQueryable) as it always did: slower, correct, and
-	// the road every other computed source in this query is on anyway.
-	const bool anySourceComputesInRam = [&ast]() {
-		// A select that FOLDS or UNIONS cannot be a declaration's body — this road writes the body as a
-		// plain read (see DeclareNamedResultAsCte). Asked of the AST, so it holds for a subquery written
-		// here AND for a named result the package declared with ONTO, which is the same select seen by
-		// name. Without the second case a LINK over one folded selection and one plain one declared the
-		// PLAIN one, sent the join to RAM, and the declaration was left for nobody to write:
-		// `-204 Table unknown ITEMS` about `SELECT * FROM Items` (2026-09-04).
-		auto foldsOrUnions = [](const ibQuerySelect& s) {
-			if (!s.m_groupBy.empty() || s.m_having || s.m_hasTotals || !s.m_unions.empty())
-				return true;
-			for (const ibQueryProjection& p : s.m_projections)
-				if (ibQueryMentionsAggregate(p.m_expr))
-					return true;
-			return false;
-		};
-		auto readsInRam = [&foldsOrUnions](const ibQuerySource& src) {
-			if (src.m_name.size() >= 3)
-				return true;                       // a register's virtual table — computed in memory
-			if (src.m_subquery)
-				return foldsOrUnions(*src.m_subquery);
-			if (src.m_name.size() == 1)
-				if (const ibQuerySelectPtr named = ibNamedResultScope::Find(src.m_name.front()))
-					return foldsOrUnions(*named);   // a selection this package named (ONTO)
-			return false;
-		};
-		if (readsInRam(ast.m_from))
-			return true;
-		for (const ibQueryAstJoin& j : ast.m_joins)
-			if (readsInRam(j.m_source))
-				return true;
-		return false;
-	}();
-	ibDataQueryBuilder* const declareOn = anySourceComputesInRam ? nullptr : &b;
+	// ⭐ EVERY NESTED SOURCE IS OFFERED TO THE SERVER, whatever stands beside it: a source declared here and read apart, because
+	// another of the query is computed in memory, is read with its declaration (MaterialiseLeafToRam, #908). It was guessed here
+	// from the text which queries would be read apart, and a joined sum of a document's lines was one of them: the whole table of
+	// documents came into memory for a page of forty, which the server reads by its index in two milliseconds (2026-12-27).
 
 	// The door goes in as well: a source that turns out to be a NAMED RESULT is declared ON it
 	// (`WITH …`) instead of being read into RAM — see ResolveFrom.
-	const std::shared_ptr<const ibBackendQueryable> q0 = ResolveFrom(ast.m_from, params, owner, sourceConditions, declareOn, &ast);
+	const std::shared_ptr<const ibBackendQueryable> q0 = ResolveFrom(ast.m_from, params, owner, sourceConditions, b, ast);
 	// ⭐⭐ ONE NAME FOR A SOURCE, HERE TOO. `ibQuerySourceName` — the alias if written, the last
 	// segment of the name if not — is what the renderer writes and what the constructor matches on,
 	// so it is the name the AUTHOR sees. Binding by `m_alias` alone made `BalanceAndTurnovers.Period`
@@ -6780,7 +6870,7 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 			continue;
 		}
 
-		const std::shared_ptr<const ibBackendQueryable> resolved = ResolveFrom(j.m_source, params, owner, sourceConditions, declareOn, &ast);
+		const std::shared_ptr<const ibBackendQueryable> resolved = ResolveFrom(j.m_source, params, owner, sourceConditions, b, ast);
 		const ibString alias = ibQuerySourceName(j.m_source);   // same one name — see the FROM above
 		// ⚠ ASKED OF THE WRITTEN ALIAS, not of the name it falls back to. This rule is about an author
 		// writing one `AS` twice; two unaliased reads of the same table are a different (and older)

@@ -149,8 +149,8 @@
 				};
 			return {
 				NodeType: 'ClientForm', ControlId: tab.id * 100, Key: `form${tab.id}`,
-				// A tab's `bar` is the form's own command bar: its entries as the server writes them.
-				State: tab.bar !== undefined ? { CommandBar: { NodeChildren: tab.bar } } : {},
+				// A tab's `bar` is the form's own command bar: its entries as the server writes them; its `state` - the rest of it.
+				State: { ...tab.state, ...(tab.bar !== undefined ? { CommandBar: { NodeChildren: tab.bar } } : {}) },
 				// Laid as a saved form lays them: each control placed as its kind is (Auto), the table taking what is left.
 				// A tab's `controls` are nodes as the server writes them, put first as they are.
 				NodeChildren: [...(tab.controls ?? []), ...(tab.fields ?? []).map((field) => ({

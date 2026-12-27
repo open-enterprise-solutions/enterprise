@@ -225,6 +225,20 @@ struct ibFilterDescription {
 		return Append(m_nodes, path, comparison, value, use);
 	}
 
+	// …AND ANOTHER FILTER'S LINES, all of them to hold beside these: a root that joins by anything but And goes in as one group, so the
+	// lines narrow the whole of it rather than becoming one more alternative.
+	void Append(const std::vector<ibFilterNodeDescription>& nodes) {
+		if (nodes.empty())
+			return;
+		if (IsOk() && m_rootKind != ibFilterGroupKind_And) {
+			const std::vector<ibFilterNodeDescription> held = std::move(m_nodes);
+			m_nodes.clear();
+			AppendGroup(m_nodes, m_rootKind).m_children = held;
+		}
+		m_rootKind = ibFilterGroupKind_And;
+		m_nodes.insert(m_nodes.end(), nodes.begin(), nodes.end());
+	}
+
 	// …AND A GROUP, which is the same act with children instead of sides.
 	static ibFilterNodeDescription& AppendGroup(std::vector<ibFilterNodeDescription>& into,
 		ibFilterGroupKind kind = ibFilterGroupKind_And) {
@@ -448,7 +462,7 @@ using ibAppearanceDescription      = ibParameterValuesDescription<ibAppearancePa
 //
 // The CONDITION is a filter — the same description, edited by the same editor ("you press the three dots and
 // the filter opens"), evaluated by the same engine the walk hides a node's headings with
-// (ibCompositionFilterHolds). It is PRESENTATION: it never reaches the query — though the fields it names are
+// (ibCompositionCondition). It is PRESENTATION: it never reaches the query — though the fields it names are
 // read, as a node filter's are.
 struct ibConditionalAppearanceRuleDescription {
 	bool                    m_use = true;

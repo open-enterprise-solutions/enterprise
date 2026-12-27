@@ -543,6 +543,33 @@ struct RowEqual {
 	bool operator()(const Cells& a, const Cells& b) const { return OrderRows(a, b) == 0; }
 };
 
+struct CellHash  { size_t operator()(const ibMemoryCell& cell) const { return HashOf(cell); } };
+struct CellEqual { bool operator()(const ibMemoryCell& a, const ibMemoryCell& b) const { return Order(a, b) == 0; } };
+
+// ⭐ WHAT AN `x IN (…)` IS ASKED OF: its values found by their hash, NULL told apart — not equal to anything, it makes an
+// answer that is not TRUE unknown. A list was made and walked anew for every row: two thousand goods asked of a list of two
+// thousand keys were four million values and as many comparisons, three seconds of a till's picking (2026-12-27).
+class CellSet
+{
+public:
+	void Insert(const ibMemoryCell& cell)
+	{
+		if (cell.IsNull())
+			m_hasNull = true;
+		else
+			m_cells.insert(cell);
+	}
+	bool IsEmpty() const { return m_cells.empty() && !m_hasNull; }
+	Tri Contains(const ibMemoryCell& cell) const
+	{
+		return cell.IsNull() ? Tri::Unknown : m_cells.count(cell) > 0 ? Tri::True : m_hasNull ? Tri::Unknown : Tri::False;
+	}
+
+private:
+	std::unordered_set<ibMemoryCell, CellHash, CellEqual> m_cells;
+	bool m_hasNull = false;
+};
+
 // A comparison as the database answers it: UNKNOWN with a NULL on either side; values compared as a condition over
 // rows in memory compares them (MatchRamCondition) — two of different kinds are never equal — bytes byte by byte.
 Tri CompareTri(ibQueryBinOp op, const ibMemoryCell& a, const ibMemoryCell& b)
@@ -1028,12 +1055,13 @@ public:
 private:
 	Relation Source(const ibQueryRelPtr& rel, const Scope* outer);
 	Relation Join(const ibQueryRelPtr& rel, const Scope* outer);
+	Tri Chain(const ibQueryExpr& e, const Scope& s);
 	ibMemoryCell Column(const ibQueryExpr& e, const Scope& s);
 	ibMemoryCell Aggregate(const ibQueryExpr& e, const Scope& s);
 	int KeyOf(const ibQueryExpr& e, const Scope& s) const;
 	ibMemoryCell Call(const ibQueryExpr& e, const Scope& s);
 	ibMemoryCell In(const ibQueryExpr& e, const Scope& s);
-	const std::vector<ibMemoryCell>& SetOf(const ibQueryRelPtr& rel, const Scope& s, std::vector<ibMemoryCell>& correlated);
+	const CellSet& SetOf(const ibQueryExpr& in, const Scope& s, CellSet& correlated);
 	void Windows(const std::vector<ibQueryExprPtr>& windows, const std::vector<Scope>& contexts, WindowValues& out);
 	void Tick() const
 	{
@@ -1047,9 +1075,9 @@ private:
 	// A constant of the IR as a cell, made the first time it is read — not once a row.
 	std::unordered_map<const ibQueryExpr*, ibMemoryCell> m_consts;
 	std::unordered_map<ibString, Relation, ibFieldNameHash, ibFieldNameEqual> m_named;
-	// The rows of an `x IN (SELECT …)` — read once; a subquery that reads the row around it is read per row instead.
-	std::unordered_map<const ibQueryRel*, std::vector<ibMemoryCell>> m_sets;
-	std::unordered_set<const ibQueryRel*>                            m_correlated;
+	// The values of an `x IN (…)` — made once; a list or a subquery that reads the row around it is made per row instead.
+	std::unordered_map<const ibQueryExpr*, CellSet> m_sets;
+	std::unordered_set<const ibQueryExpr*>          m_correlated;
 	// Where a column was found last: a column node is read against one relation row after row, so its name is
 	// compared once and its position kept (checked against the name each time, a relation at the same address being
 	// possibly another one).
@@ -1679,28 +1707,71 @@ ibMemoryCell Statement::Call(const ibQueryExpr& e, const Scope& s)
 	Refuse(ibString::Format(_("A base in memory has no function %s"), e.m_name.IsEmpty() ? ibString(ibT("( , )")) : e.m_name));
 }
 
-const std::vector<ibMemoryCell>& Statement::SetOf(const ibQueryRelPtr& rel, const Scope& s, std::vector<ibMemoryCell>& correlated)
+const CellSet& Statement::SetOf(const ibQueryExpr& in, const Scope& s, CellSet& correlated)
 {
-	auto firstColumn = [](Relation r) {
-		std::vector<ibMemoryCell> values;
-		for (const ibRow& row : r.m_rows)
-			values.push_back(row[0]);   // NULL for a row of no fields
-		return values;
-	};
-	const auto known = m_sets.find(rel.get());
+	const auto known = m_sets.find(&in);
 	if (known != m_sets.end())
 		return known->second;
-	if (m_correlated.count(rel.get()) == 0) {
+	if (!in.m_subquery) {
+		const bool isConstant = std::all_of(in.m_args.begin(), in.m_args.end(), [](const ibQueryExprPtr& arg) {
+			return !arg || arg->m_kind == ibQueryExprKind::Const || arg->m_kind == ibQueryExprKind::Param; });
+		CellSet& listed = isConstant ? m_sets[&in] : correlated;
+		for (const ibQueryExprPtr& arg : in.m_args)
+			listed.Insert(Eval(arg, s));
+		return listed;
+	}
+	auto firstColumn = [](Relation r) {
+		CellSet values;
+		for (const ibRow& row : r.m_rows)
+			values.Insert(row[0]);   // NULL for a row of no fields
+		return values;
+	};
+	if (m_correlated.count(&in) == 0) {
 		// Read once with no row around it; a subquery that needs the row around it says so by not finding a column.
 		try {
-			return m_sets.emplace(rel.get(), firstColumn(Select(rel, nullptr))).first->second;
+			return m_sets.emplace(&in, firstColumn(Select(in.m_subquery, nullptr))).first->second;
 		}
 		catch (const ibDatabaseLayerException&) {
-			m_correlated.insert(rel.get());
+			m_correlated.insert(&in);
 		}
 	}
-	correlated = firstColumn(Select(rel, &s));
+	correlated = firstColumn(Select(in.m_subquery, &s));
 	return correlated;
+}
+
+// ⭐ ONE CONDITION AFTER ANOTHER — `a OR b OR c …`, or AND, however the tree of them leans: asked left to right and in a loop. A level of
+// calls to a condition, a list of a thousand values that folds pair by pair (a NULL among them) ran out of the stack, and
+// the process with it (2026-12-27).
+Tri Statement::Chain(const ibQueryExpr& e, const Scope& s)
+{
+	const bool isAnd = e.m_binOp == ibQueryBinOp::And;
+	const auto goesOn = [&](const ibQueryExprPtr& operand) {   // …the same action again, and no key of a group as it stands
+		return operand && operand->m_kind == ibQueryExprKind::BinOp && operand->m_binOp == e.m_binOp && !operand->m_with
+			&& (s.m_group == nullptr || KeyOf(*operand, s) < 0);
+	};
+	// An operand is not read where the ones before it decide — a refusal it would raise is not raised.
+	const Tri deciding = isAnd ? Tri::False : Tri::True;
+	if (!goesOn(e.m_lhs) && !goesOn(e.m_rhs)) {
+		const Tri a = Test(e.m_lhs, s);
+		if (a == deciding)
+			return deciding;
+		const Tri b = Test(e.m_rhs, s);
+		return isAnd ? TriAnd(a, b) : TriOr(a, b);
+	}
+	Tri res = isAnd ? Tri::True : Tri::False;
+	std::vector<const ibQueryExprPtr*> rest{ &e.m_rhs, &e.m_lhs };
+	while (!rest.empty() && res != deciding) {
+		const ibQueryExprPtr& operand = *rest.back();
+		rest.pop_back();
+		if (goesOn(operand)) {
+			rest.push_back(&operand->m_rhs);
+			rest.push_back(&operand->m_lhs);
+			continue;
+		}
+		const Tri one = Test(operand, s);
+		res = isAnd ? TriAnd(res, one) : TriOr(res, one);
+	}
+	return res;
 }
 
 ibMemoryCell Statement::In(const ibQueryExpr& e, const Scope& s)
@@ -1709,27 +1780,11 @@ ibMemoryCell Statement::In(const ibQueryExpr& e, const Scope& s)
 	if (!e.m_subquery && e.m_args.empty())
 		return TriCell(e.m_negated ? Tri::True : Tri::False);
 	const ibMemoryCell probe = Eval(e.m_lhs, s);
-	std::vector<ibMemoryCell> listed, correlated;
-	const std::vector<ibMemoryCell>* values = &listed;
-	if (e.m_subquery)
-		values = &SetOf(e.m_subquery, s, correlated);
-	else
-		for (const ibQueryExprPtr& arg : e.m_args)
-			listed.push_back(Eval(arg, s));
-	if (values->empty())
+	CellSet correlated;
+	const CellSet& values = SetOf(e, s, correlated);
+	if (values.IsEmpty())
 		return TriCell(e.m_negated ? Tri::True : Tri::False);
-	if (probe.IsNull())
-		return NullCell();
-	Tri res = Tri::False;
-	for (const ibMemoryCell& v : *values) {
-		const Tri t = CompareTri(ibQueryBinOp::Eq, probe, v);
-		if (t == Tri::True) {
-			res = Tri::True;
-			break;
-		}
-		if (t == Tri::Unknown)
-			res = Tri::Unknown;
-	}
+	const Tri res = values.Contains(probe);
 	return TriCell(e.m_negated ? TriNot(res) : res);
 }
 
@@ -1777,14 +1832,8 @@ ibMemoryCell Statement::Eval(const ibQueryExprPtr& ptr, const Scope& s)
 			? m_params[static_cast<size_t>(e.m_paramIndex)] : NullCell();
 
 	case ibQueryExprKind::BinOp: {
-		if (e.m_binOp == ibQueryBinOp::And || e.m_binOp == ibQueryBinOp::Or) {
-			const Tri a = Test(e.m_lhs, s);
-			// The second operand is not read where the first decides — a refusal it would raise is not raised.
-			if (e.m_binOp == ibQueryBinOp::And && a == Tri::False) return TriCell(Tri::False);
-			if (e.m_binOp == ibQueryBinOp::Or  && a == Tri::True)  return TriCell(Tri::True);
-			const Tri b = Test(e.m_rhs, s);
-			return TriCell(e.m_binOp == ibQueryBinOp::And ? TriAnd(a, b) : TriOr(a, b));
-		}
+		if (e.m_binOp == ibQueryBinOp::And || e.m_binOp == ibQueryBinOp::Or)
+			return TriCell(Chain(e, s));
 		const ibMemoryCell a = Eval(e.m_lhs, s);
 		const ibMemoryCell b = Eval(e.m_rhs, s);
 		switch (e.m_binOp) {

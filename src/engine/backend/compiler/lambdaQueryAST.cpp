@@ -136,7 +136,7 @@ bool ClaimsItsSlot(short oper)
 {
 	switch (oper) {
 	case OPER_EQ: case OPER_NE: case OPER_LS:
-	case OPER_GT: case OPER_LE: case OPER_GE:
+	case OPER_GT: case OPER_LE: case OPER_GE: case OPER_IN:
 	case OPER_AND: case OPER_OR: case OPER_NOT:
 	case OPER_ADD: case OPER_SUB: case OPER_MULT: case OPER_DIV: case OPER_MOD:
 	case OPER_GET_A: case OPER_GET_SCOPE: case OPER_LET: case OPER_CONST:
@@ -185,6 +185,15 @@ ibQueryAstExprPtr NodeOf(const CodeCur& c, const ibByteUnit& code, int depth)
 			: oper == OPER_LE ? ibQueryCompareOp::Le
 			: oper == OPER_GT ? ibQueryCompareOp::Gt
 			: ibQueryCompareOp::Ge;
+		return e;
+	}
+
+	// One item of `x in (…)`, a list among them: the query's own IN, which reads a list by its elements.
+	case OPER_IN: {
+		ibQueryAstExprPtr e = binary(ibQueryAstExprKind::In);
+		if (!e) return nullptr;
+		e->m_list.push_back(std::move(e->m_rhs));
+		e->m_rhs = nullptr;
 		return e;
 	}
 

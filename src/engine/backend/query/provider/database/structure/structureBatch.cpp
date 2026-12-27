@@ -8,7 +8,6 @@
 #include "backend/restructureInfo.h"                                 // RequireSingleUserForDDL — demanded here, by the code that writes DDL
 #include "backend/databaseLayer/databaseLayerException.h"            // ibBackendDatabaseException — a refused write stops the apply
 
-#include <set>
 #include <algorithm>   // std::find — an index's value fields first, then the rest (CreateIndex)
 
 ibStructureBatch::ibStructureBatch(const std::shared_ptr<const ibBackendQueryable>& queryable)
@@ -320,13 +319,6 @@ const ibColumnSlot* SlotByName(const std::vector<ibColumnSlot>& layout, const ib
 //  derived-table rebuild decision asks the identical question of a key column and must get the
 //  identical answer. An alter still fires here only when the physical type actually changes.)
 
-bool DescContainsClsid(const ibTypeDescription& td, const ibClassId& clsid)
-{
-	for (const auto& c : td.GetClsidList())
-		if (c == clsid) return true;
-	return false;
-}
-
 // The rows whose stored value a removed type empties: <fld>_TYPE = <tag>. A removed reference TARGET
 // adds <fld>_RTRef = <clsid> — and keeps the tag term, because _RTRef outlives the value it named: a
 // row that holds a number now may still carry the clsid of the reference it held before, and matched
@@ -492,21 +484,8 @@ long long DiffColumnInto(ibStructureBatch& batch, const std::shared_ptr<const ib
 	// shared pair when a reference field merely RETARGETED, e.g. ref-A -> ref-B: createdRef={B}, removedRef
 	// ={A} hit the "all targets gone" DROP and skipped the "newly needed" ADD, so the next write hit
 	// "FLDxxxx_RTRef unknown".) Per-clsid still matters for CLEARING stale rows of a dropped target.
-	std::set<ibClassId> createdRef, currentRef, removedRef;
-	for (auto clsid : srcTypeDesc.GetClsidList())
-		if (!DescContainsClsid(dstTypeDesc, clsid) && IsReference(clsid))
-			createdRef.insert(clsid);
-	for (auto clsid : dstTypeDesc.GetClsidList()) {
-		if (!IsReference(clsid))
-			continue;
-		if (DescContainsClsid(srcTypeDesc, clsid))
-			currentRef.insert(clsid);
-		else
-			removedRef.insert(clsid);
-	}
-
-	const bool newHasRef = !createdRef.empty() || !currentRef.empty();   // the NEW type admits a reference
-	const bool oldHasRef = !removedRef.empty() || !currentRef.empty();   // the OLD type admitted a reference
+	const bool newHasRef = srcTypeDesc.ContainKind(ibClassKind_Reference);   // the NEW type admits a reference
+	const bool oldHasRef = dstTypeDesc.ContainKind(ibClassKind_Reference);   // the OLD type admitted a reference
 
 	if (newHasRef && !oldHasRef) {
 		// Field GAINED references (had none) -> ADD the shared pair.
@@ -525,11 +504,12 @@ long long DiffColumnInto(ibStructureBatch& batch, const std::shared_ptr<const ib
 		if (const ibColumnSlot* rr = SlotOfRole(dstLayout, ibColumnRole::ReferenceId))
 			batch.DropField(dstCol, *rr);
 	}
-	else if (!removedRef.empty()) {
-		// Still a reference, but SOME targets were dropped (incl. a full retarget) -> KEEP the shared pair;
+	else {
+		// Still a reference, but SOME targets may be dropped (incl. a full retarget) -> KEEP the shared pair;
 		// the rows whose stored target (_RTRef) is gone hold the column's empty value, not a dead reference.
-		for (auto clsid : removedRef)
-			cleared += ClearRows(batch, *srcCol, OfTarget(fieldName, clsid));
+		for (const ibClassId& clsid : dstTypeDesc.GetClsidList())
+			if (IsReference(clsid) && !srcTypeDesc.ContainType(clsid))
+				cleared += ClearRows(batch, *srcCol, OfTarget(fieldName, clsid));
 	}
 	return cleared;   // a real DB error THREW
 }

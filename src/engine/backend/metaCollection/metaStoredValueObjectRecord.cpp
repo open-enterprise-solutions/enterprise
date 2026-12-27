@@ -230,6 +230,7 @@ bool ibValueRecordDataObjectConstant::GetValueByMetaId(const ibAppMetaId& id, ib
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "backend/databaseLayer/databaseQueryBuilder.h"     // L2 door — the table-exists gate + the RECORD_KEY row-lock (ir.m_lockForUpdate); value read is L3 (ibDataQueryBuilder)
+#include "backend/databaseLayer/databaseErrorCodes.h"
 #include "backend/query/dataQueryBuilder.h"                 // SetConstValue: L3 write core (UPSERT the singleton row)
 
 ibValue ibValueRecordDataObjectConstant::GetConstValue() const
@@ -267,11 +268,28 @@ ibValue ibValueMetaObjectStoredValue::ReadStoredValue() const
 	// value). The FB FIRST / others LIMIT fork and the raw field concat are gone; the value comes from the L3 selection.
 	ibDataQueryBuilder q;
 	q.From(GetQueryable());
+	// No right is asked here (metaStoredValueObject.h): whoever may be refused asked it before. Left to the session's policy, an
+	// option its reader had no right to answered with its initial value, and what it turns on was gone for that person.
+	q.WithAccessPolicy(nullptr);
+
+	// ⭐ ITS OWN COLUMN AND NO OTHER - a read by the row's key projects what it names - and the catalogue is not asked for the
+	// table: the one row holds every constant and option of the application, and each read of one took all of it, 50 times a sale
+	// posted, a third of the posting (2026-12-27). The studio alone reads ahead of its base, where the table may not be yet, nor
+	// the column: the whole row is what it can ask for.
+	const std::shared_ptr<const ibBackendQueryColumn> value = GetValueColumn()->GetQueryColumn();
+	const bool ahead = appData->StudioMode();
+	if (!ahead)
+		q.WhereKeyIn(std::vector<ibValue>{ ibValue(ibString(ibT("6"))) }).Select(value, ibEmptyString);
 
 	// ⚠ ONE CONNECTION: the table is asked on the read's own (the session's) - a bare ibDatabaseQueryBuilder asked the
 	// thread's and held it while the read waited for another (GetConstValue).
 	ibDatabaseQueryBuilder dbq(q.GetHolder());
-	if (dbq.TableExists(GetPhysicalTableName())) {
+	if (!ahead || dbq.TableExists(GetPhysicalTableName())) {
+		// Said, not swallowed: a read that failed answered as a constant nobody wrote, and the pool's refusal
+		// (GetConstValue) read as an empty value for a day.
+		const auto reportFailure = [this](const ibCoreException& err) {
+			ibJournalError(ibT("constant"), ibT("reading %s failed: %s"), GetName(), err.GetErrorDescription());
+		};
 		try {
 			ibReadPageRequest page;
 			page.m_count = 1;
@@ -281,20 +299,22 @@ ibValue ibValueMetaObjectStoredValue::ReadStoredValue() const
 			// its DEFAULT (structureBatch.cpp), a feature option's initial value among them — so an option that was
 			// never switched reads as its author said, the row there or added later.
 			if (selection.Next())
-				return AdjustValue(selection.GetValue(GetValueColumn()->GetQueryColumn()));
+				return AdjustValue(selection.GetValue(value));
+		}
+		catch (const ibDatabaseLayerException& err) {
+			// THE STUDIO IS AHEAD OF ITS BASE: one added there and not applied yet has no column in the table the others
+			// lie in. Nobody's fault, and it holds what it will be created holding.
+			if (!ahead || err.GetDriverErrorCode() != DATABASE_LAYER_FIELD_NOT_IN_RESULTSET)
+				reportFailure(err);
 		}
 		catch (const ibCoreException& err) {
-			// Said, not swallowed: a read that failed answered as a constant nobody wrote, and the pool's refusal
-			// above read as an empty value for a day.
-			ibJournalError(ibT("constant"), ibT("reading %s failed: %s"), GetName(), err.GetErrorDescription());
+			reportFailure(err);
 		}
 	}
 
-	// No table, no row: a fresh value of this kind (a constant's type's empty, an option's initial value).
+	// No table, no column, no row: a fresh value of this kind (a constant's type's empty, an option's initial value).
 	return CreateValue();
 }
-
-#include "backend/databaseLayer/databaseErrorCodes.h"
 
 bool ibValueRecordDataObjectConstant::TryLock(ibLockMode mode)
 {

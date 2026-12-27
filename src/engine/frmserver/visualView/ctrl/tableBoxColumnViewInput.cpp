@@ -10,6 +10,7 @@
 #include "backend/metadataSerialization.h"  // ibDeserializeValue — a value the client sent with its type
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/system/systemManager.h"   // ibValueSystemFunction::Message — a value typed in part is said
+#include "backend/system/value/valueArray.h"   // ibValueArray — what a table of several rows answers a choice with
 
 //****************************************************************************
 //*                                 Input                                    *
@@ -112,10 +113,15 @@ void ibColumnViewInput::ChoiceProcessing(ibValue& selected)
 	ibValueModelTableBoxColumn* const column = GetColumn();
 	ibValue standardProcessing = true;
 	column->CallAsEvent(m_eventChoiceProcessing, column->GetValue(), selected, standardProcessing);
-	if (standardProcessing.GetBoolean()) {
-		column->SetControlValue(selected);
-		column->CallAsEvent(m_eventOnChange, column->GetValue());
+	if (!standardProcessing.GetBoolean())
+		return;
+	// An array, of a table that takes several rows: the one value of it is chosen as any other is (ListChoice).
+	if (ibValueArray* several = nullptr; selected.ConvertToValue(several)) {
+		ibTypeControlFactory::ListChoice(column, selected);
+		return;
 	}
+	column->SetControlValue(selected);
+	column->CallAsEvent(m_eventOnChange, column->GetValue());
 }
 
 //*******************************************************************
@@ -276,9 +282,7 @@ void ibColumnViewInput::OnPropertyRefresh()
 	HideProperty(m_propertyChoiceForm, targets.GetCount() != 1);
 
 	// How a reference is picked — only where the column holds a reference.
-	bool hasReference = false;
-	for (const ibClassId& clsid : column->GetTypeDesc().GetClsidList())
-		hasReference = hasReference || ::IsReference(clsid);
+	const bool hasReference = column->GetTypeDesc().ContainKind(ibClassKind_Reference);
 	HideProperty(m_propertyQuickChoice, !hasReference);
 	HideProperty(m_propertyChoiceFoldersAndItems, !hasReference);
 	// …and what narrows its list (#616). The link by type stays, as an attribute's does.

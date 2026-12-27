@@ -124,7 +124,7 @@ public:
 			if (!text.IsEmpty())
 				return ibVariant(text);
 		}
-		if (declared.GetClsidCount() == 1 && IsPrimitive(declared.GetByIdx(0)))
+		if (declared.GetClsidCount() == 1 && declared.ContainKind(ibClassKind_Primitive))
 			return value;
 		ibString caption;
 		for (const ibClassId& clsid : declared.GetClsidList()) {
@@ -293,7 +293,7 @@ private:
 		if (!m_typeOf || !m_row.IsOk() || !m_set)
 			return;
 		const ibTypeDescription declared = m_typeOf(m_row);
-		if (declared.GetClsidCount() != 1 || !IsPrimitive(declared.GetByIdx(0)))
+		if (declared.GetClsidCount() != 1 || !declared.ContainKind(ibClassKind_Primitive))
 			return;
 		// A masked text is read back as the value's first (`0.5` out of `.5`, a date with its time left out); one typed
 		// only in part is no value yet, and what is held stands until it is whole.

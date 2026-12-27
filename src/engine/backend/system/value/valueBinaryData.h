@@ -28,7 +28,13 @@
 // because `String(data)` stays base64: the one text that gives the same bytes back whatever they are.
 void ibValueBinaryData_BindNames(ibValue::ibMemberTable& helper, const ibValue* ctx);
 
+// THE CLASS ID, named here so a tier that keeps bytes in a column does not spell the string (g_valueScheduleCLSID in valueJob.h).
+constexpr ibClassId g_valueBinaryDataCLSID = value_to_clsid("VL_BDAT");
+
 class BACKEND_API ibValueBinaryData : public ibValueStaticMembers<&ibValueBinaryData_BindNames> {
+	enum Prop {
+		enName,
+	};
 	enum Func {
 		enSize,
 		enRead,
@@ -49,8 +55,16 @@ public:
 	const ibMemoryBuffer& GetBuffer() const { return m_data; }
 	size_t GetLength() const { return m_data.GetDataLen(); }
 
+	// THE NAME OF THE FILE THEY CAME FROM, kept with them: read from a file, brought up by a person (LoadFile), and kept in a base so. It
+	// is what they are saved under, and no part of what they are: equal bytes are equal under any name.
+	const ibString& GetName() const { return m_name; }
+	void SetName(const ibString& name) { m_name = name; }
+
 	virtual bool Init();
 	virtual bool Init(ibValue** paParams, const long lSizeArray);
+
+	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray);
 
@@ -88,6 +102,7 @@ public:
 
 private:
 	ibMemoryBuffer m_data;
+	ibString       m_name;
 };
 
 #endif // !_VALUE_BINARY_DATA_H__

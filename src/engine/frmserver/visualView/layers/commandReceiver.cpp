@@ -25,10 +25,7 @@
 static bool ResolveCommandParameter(const ibSourceDataObject* source, const ibValueMetaObjectCommand* cmd, ibValue& out)
 {
 	const ibTypeDescription& paramType = cmd->GetParameterType();
-	bool wantsRef = false;
-	for (const ibClassId& c : paramType.GetClsidList())
-		if (IsReference(c)) { wantsRef = true; break; }
-	if (!wantsRef)
+	if (!paramType.ContainKind(ibClassKind_Reference))
 		return true;    // untyped / primitive-typed command — runs with no parameter
 	if (source == nullptr)
 		return false;
@@ -253,6 +250,19 @@ bool ibFrontendCommandReceiver::WalkCommand(const ibCommandDescription& desc, ib
 	if (outText != nullptr)
 		*outText = path;
 	return true;
+}
+
+ibCommandDescription ibFrontendCommandReceiver::WalkCommand(const ibString& path) const
+{
+	ibString offered;
+	if (ibValueForm* const form = GetCommandGateForm())
+		for (const ibCommandSourceEntry& entry : GatherFormCommands(form)) {
+			const ibString& name = entry.fullName.IsEmpty() ? entry.label : entry.fullName;
+			if (name.IsSameAs(path, false) || entry.label.IsSameAs(path, false))
+				return entry.desc;
+			offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << name;
+		}
+	ibBackendRuntimeException::Error(_("There is no command called '%s' here. It offers: %s"), path, offered);
 }
 
 void ibFrontendCommandReceiver::WriteCommandTree(ibDataNode& node) const

@@ -355,7 +355,7 @@ bool ibValueModuleManagerRuntimeApplication::CreateMainModule()
 			continue;
 		if (!moduleValue->CreateSharedModule())
 			ibBackendCompileException::Error(_("Shared module '%s' did not compile - the session cannot start"),
-				moduleValue->GetObjectModule()->GetName());
+				moduleValue->GetObjectModule()->GetFullName());   // every manager's module is called ManagerModule: whose it is
 	}
 
 	m_initialized = true;

@@ -52,6 +52,8 @@ std::unique_ptr<ibFieldViewProvider> ibFieldViewProvider::Make(long long view, i
 		return std::make_unique<ibFieldViewGauge>(field);
 	case ibProtocol::ibForm::ibProperty::ibFieldView::Slider:
 		return std::make_unique<ibFieldViewSlider>(field);
+	case ibProtocol::ibForm::ibProperty::ibFieldView::Picture:
+		return std::make_unique<ibFieldViewPicture>(field);
 	default:
 		// Input — and a view of a newer server this client does not know: a field is typed into.
 		return std::make_unique<ibFieldViewInput>(field);

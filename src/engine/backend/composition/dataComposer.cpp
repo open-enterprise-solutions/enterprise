@@ -294,20 +294,8 @@ ibDataComposer& ibDataComposer::ScopeTo(const ibFilterNodeDescription& node)
 
 ibFilterDescription ibDataComposer::GetScopedFilterDesc() const
 {
-	const ibFilterDescription& current = GetCurrentFilterDesc();
-	if (m_scopeNodes.empty())
-		return current;
-
-	// ANDed, whatever the filter's own root joins by: a filter whose root is OR goes in as one group of that kind, so
-	// the scope narrows the whole of it rather than becoming one more alternative.
-	ibFilterDescription scoped;
-	if (current.IsOk()) {
-		if (current.m_rootKind == ibFilterGroupKind_And)
-			scoped.m_nodes = current.m_nodes;
-		else
-			ibFilterDescription::AppendGroup(scoped.m_nodes, current.m_rootKind).m_children = current.m_nodes;
-	}
-	scoped.m_nodes.insert(scoped.m_nodes.end(), m_scopeNodes.begin(), m_scopeNodes.end());
+	ibFilterDescription scoped = GetCurrentFilterDesc();
+	scoped.Append(m_scopeNodes);
 	return scoped;
 }
 

@@ -2938,9 +2938,15 @@ void ibClientHost::RoundBody()
 			}
 			// The forms' due idle handlers, handed to the session — they run where the forms' scripts run, in order
 			// with everything else the session does, and not waited for here: so what they throw is said in the task,
-			// nobody holding its future (the pool hands an exception to the future only).
-			if (session != nullptr && instance->GetFrame() != nullptr) {
-				(void)session->Submit([]() {
+			// nobody reading its future (the pool hands an exception to the future only).
+			//
+			// ⭐ ONE PASS AT A TIME. One was handed over every second whether or not the last had ended: two tills, each asking
+			// a service that did not answer for two seconds, made a pass of four, thirty of them stood in the queue, and a
+			// click behind them was answered in two and a half minutes (2026-12-27).
+			std::future<void>& last = entry.second->idleHandlers;
+			const bool ended = !last.valid() || last.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+			if (ended && session != nullptr && instance->GetFrame() != nullptr) {
+				last = session->Submit([]() {
 					try {
 						ibFormVisualDocument::RunIdleHandlers();
 					}

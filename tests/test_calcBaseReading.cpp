@@ -169,6 +169,7 @@ struct CalcBaseReading : ::testing::Test {
 		ASSERT_TRUE(reg->GetProperty(ibT("ChartOfCalculationTypes"))->SetNodeValue(bound));
 		for (const ibString& period : { ibString(wxT("UseActionPeriod")), ibString(wxT("UseBasePeriod")) })
 			ASSERT_TRUE(reg->GetProperty(period)->SetNodeValue(ibDataValue::Bool(false)));   // the base is the month's
+		ASSERT_TRUE(reg->GetProperty(ibT("UseRecalculation"))->SetNodeValue(ibDataValue::Bool(true)));
 		employee = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, reg, false));
 		ASSERT_NE(employee, nullptr);
 		employee->SetName(wxT("Employee"));
@@ -370,6 +371,31 @@ TEST_F(CalcBaseReading, ABaseIsSummedOfTheRecordsItsReaderMayRead)
 	ASSERT_EQ(whole.size(), 1u);
 	ExpectFigure(whole, whole.begin()->first, 100);
 	EXPECT_EQ(Ask(kBySection).size(), 1u) << "the other firm's employee is named by nobody";
+}
+
+// A mark names whose record is to be calculated anew: it is read as the record is, and was read by anybody (2026-12-27).
+TEST_F(CalcBaseReading, AMarkOfRecalculationIsReadUnderTheRightsOfItsRegister)
+{
+	if (!ready) return;
+	for (const ibString& who : { ibString(wxT("Anna")), ibString(wxT("Boris")) }) {
+		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+		q.From(reg->GetRecalculationQueryable());
+		q.SetValue(reg->GetCalculationType()->GetQueryColumn(), Reference(types, types->FindPredefinedValue(wxT("Bonus"))->m_guid));
+		q.SetValue(employee->GetQueryColumn(), Reference(employees, employees->FindPredefinedValue(who)->m_guid));
+		ASSERT_TRUE(q.Insert());
+	}
+	const ibString marks = wxT("SELECT R.Employee.Code AS Who, 1 AS Figure FROM CalculationRegister.Accrual.Recalculation AS R");
+	ASSERT_EQ(Ask(marks).size(), 2u);
+	{
+		ASSERT_TRUE(SessionOfAClerk());
+		ibSessionScope bound(session.get());
+		EXPECT_EQ(Ask(marks).size(), 1u) << "the mark of the other firm's employee is seen";
+		session->ClearRoot();
+	}
+	ASSERT_TRUE(reg->SetRight(wxT("Read"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(SessionOfAClerk());
+	ibSessionScope bound(session.get());
+	EXPECT_THROW(Ask(marks), ibBackendAccessException);
 }
 
 // Each type a bonus is taken of is an entrance of its own into the records: all of them are summed, another type is not.

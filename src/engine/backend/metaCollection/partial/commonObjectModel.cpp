@@ -89,7 +89,8 @@ void ibValueRecordSetObject::CallAsCommand(const ibActionId& lNumAction, const i
 		break;
 	}
 	case eDeleteValue:
-		DeleteValue(ctx.m_selection);   // the set marks itself
+		for (const ibDataViewItem& item : ctx.m_selectedItemArray)
+			DeleteValue(item);   // the set marks itself
 		return;
 	default:
 		return;   // Edit: the front opens the cell's editor, nothing is changed yet

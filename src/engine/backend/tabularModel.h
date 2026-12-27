@@ -52,10 +52,14 @@ struct ibDataViewColumnItem {
 // new element lands in the browsed folder. A flat model (value table / tabular) reads m_selection ONLY; the
 // hierarchy model uses m_selection ?: m_anchor for the parent. Destructive commands never touch m_anchor.
 // m_column is where the cursor stands ACROSS — what the by-column verbs (filter, sort) are written against.
+// m_selectedItemArray = every row picked out in a table that takes several, the current one among them, in the order they
+// stand (one row at a time — that one). WHAT IS DONE TO ALL OF THEM, AND HOW, IS THE RECEIVER'S TO KNOW (Max, 2026-12-27):
+// the table hands them over and loops over nothing.
 struct ibDataViewCommandContext {
-	ibDataViewItem       m_selection;
-	ibDataViewItem       m_anchor;
-	ibDataViewColumnItem m_column;
+	ibDataViewItem              m_selection;
+	std::vector<ibDataViewItem> m_selectedItemArray;
+	ibDataViewItem              m_anchor;
+	ibDataViewColumnItem        m_column;
 };
 
 ///////////////////////////////////////////////////////////////////////////////////
