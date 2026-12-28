@@ -244,6 +244,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SizerItem.Share",
+      "name_local": "Share",
+      "name_en": "Share",
+      "kind": "property",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Control.Share : Number",
+      "description": "Частка місця, яку елемент займає поруч з іншими, — так, як залишили смугу між ними. Вона є в елемента, що займає місце і по ширині, і по висоті, — таблиці, табличного документа, сторінок, групи з ними; між двома такими в рядку або в колонці стоїть смуга, яку користувач пересуває, і в кожного користувача вона своя, разом із формою. 0, за замовчуванням: місце ділиться порівну. 1000 — рівна частка: 2000 поруч з 1000 — удвічі більше місця.",
+      "syntax_block": "Control.Share = 2000;",
+      "parameters": "",
+      "return_descr": "Число.",
+      "example": "Controls.Goods.Share = 2000;   // удвічі більше місця, ніж у таблиці під нею",
+      "availability": "Client, Server",
+      "see_also": ["cls.SizerItem.VerticalStretch", "cls.SizerItem.HorizontalStretch", "cls.Layout"],
+      "reviewed": false
+    },
+    {
       "id": "cls.Button",
       "name_local": "Button",
       "name_en": "Button",

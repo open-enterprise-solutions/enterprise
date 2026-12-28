@@ -7,7 +7,7 @@
 #include "backend/metadataSerialization.h"          // ibDeserializeValue — a stored value through the application
 #include "backend/system/valuePredefined.h"   // the declared value this tier vends
 
-#include <algorithm>                               // std::none_of — is this value one the field admits?
+#include <algorithm>                               // std::any_of — is this value one the field admits?
 
 // THE TWO DOORS — see the header. A stored node becomes a value only when somebody asks, with the
 // application to ask against; a value becomes a node by packing itself.
@@ -186,8 +186,13 @@ void ibValidateFilterNodes(const std::vector<ibFilterNodeDescription>& nodes)
 			// takes its members, and a single type is a range of one. Looked up as it stood, a value the
 			// family admits was refused.
 			const std::vector<ibClassId>& allowed = expected.GetClsidList();
-			const ibClassId held = ibReadNodeType(right);
-			if (std::none_of(allowed.begin(), allowed.end(), [held](const ibClassId& type) { return clsid_admits(type, held); }))
+			const auto fits = [&allowed](const ibDataNode& value) {
+				const ibClassId held = ibReadNodeType(value);
+				return std::any_of(allowed.begin(), allowed.end(), [held](const ibClassId& type) { return clsid_admits(type, held); });
+			};
+			// …a list, each of what is in it
+			const bool list = ibComparisonTakesList(item.m_comparison) && ibReadNodeType(right) == g_valueListCLSID;
+			if (list ? !std::all_of(right.Children().begin(), right.Children().end(), fits) : !fits(right))
 				ibBackendException::Error(
 					_("The value of condition '%s' does not fit the field's type"), item.m_left.m_path);
 		}

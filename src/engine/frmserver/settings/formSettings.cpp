@@ -59,7 +59,10 @@ ibGuid FormTypeKey(const ibFormType& formType)
 
 bool SettingsKey(const ibValueForm* form, ibSettingsKey& key)
 {
-	if (form == nullptr)
+	// 🛑 THE STUDIO HAS THE AUTHOR'S FORM — nobody's arrangement is laid on it, nor kept from it. Whoever opened a form there
+	// had their own column widths over the author's, and a form saved after that - by an assistant's edit - took them in
+	// for everybody (2026-12-28).
+	if (form == nullptr || appData->StudioMode())
 		return false;
 
 	// A DECLARED form: it survives a rename, which a name does not, and it is the same address

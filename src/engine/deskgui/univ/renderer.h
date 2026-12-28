@@ -364,6 +364,12 @@ public:
                           const wxRect& rect,
                           wxOrientation orient) = 0;
 
+    // the grip of a bar between two parts the person moves - a dock's, a splitter's, a form's (ibSash): along its
+    // middle, on the ground it is drawn on
+    virtual void DrawSashGrip(wxDC& dc,
+                              const wxRect& rect,
+                              wxOrientation orient) = 0;
+
     // the free part of a row of tool bars in the docking - round its bars and past the last one: rect is the whole row,
     // the docking clips it to the piece it paints, so a gradient runs on across the pieces
     virtual void DrawToolBarDockBackground(wxDC& dc,
@@ -832,6 +838,10 @@ public:
                           const wxRect& rect,
                           wxOrientation orient) override
         { m_renderer->DrawSash(dc, rect, orient); }
+    virtual void DrawSashGrip(wxDC& dc,
+                              const wxRect& rect,
+                              wxOrientation orient) override
+        { m_renderer->DrawSashGrip(dc, rect, orient); }
     virtual void DrawToolBarDockBackground(wxDC& dc,
                                            const wxRect& rect) override
         { m_renderer->DrawToolBarDockBackground(dc, rect); }

@@ -85,6 +85,12 @@ enum ibComparisonKind {
 	// as ibValue::IsEmpty; the query as `IS NULL OR IN (the empty values of its types)`.
 	ibComparisonKind_Filled,
 	ibComparisonKind_NotFilled,
+	// ⭐ WITH A LIST, AND DENIED (2026-12-28). In compares with a list; a hierarchy is walked down from one value
+	// (InHierarchy) or from each of a list (InListHierarchy); a Not… holds where the other does not.
+	ibComparisonKind_NotIn,
+	ibComparisonKind_NotInHierarchy,
+	ibComparisonKind_InListHierarchy,
+	ibComparisonKind_NotInListHierarchy,
 };
 
 // …AND WHETHER A COMPARISON HAS A RIGHT-HAND SIDE AT ALL — «filled» asks the field alone. Asked by whoever reads
@@ -92,6 +98,25 @@ enum ibComparisonKind {
 inline bool ibComparisonTakesValue(ibComparisonKind kind)
 {
 	return kind != ibComparisonKind_Filled && kind != ibComparisonKind_NotFilled;
+}
+
+// …WHETHER THAT SIDE IS A LIST: a value list, edited in a window of its own. One value stands for a list of one.
+inline bool ibComparisonTakesList(ibComparisonKind kind)
+{
+	return kind == ibComparisonKind_In || kind == ibComparisonKind_NotIn
+		|| kind == ibComparisonKind_InListHierarchy || kind == ibComparisonKind_NotInListHierarchy;
+}
+
+// …AND THE COMPARISON A Not… DENIES; one that denies none is itself. Whoever reads a condition reads that one and turns
+// the answer over, so «not in» cannot come to mean something else than «in».
+inline ibComparisonKind ibComparisonDenied(ibComparisonKind kind)
+{
+	switch (kind) {
+	case ibComparisonKind_NotIn:              return ibComparisonKind_In;
+	case ibComparisonKind_NotInHierarchy:     return ibComparisonKind_InHierarchy;
+	case ibComparisonKind_NotInListHierarchy: return ibComparisonKind_InListHierarchy;
+	default:                                  return kind;
+	}
 }
 
 // The sort direction.

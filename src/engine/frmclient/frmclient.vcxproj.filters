@@ -194,9 +194,6 @@
     <ClCompile Include="win\dlgs\kindSelector\kindSelector.cpp">
       <Filter>win\dlgs\kindSelector</Filter>
     </ClCompile>
-    <ClCompile Include="win\dlgs\generation.cpp">
-      <Filter>win\dlgs</Filter>
-    </ClCompile>
     <ClCompile Include="win\dlgs\jobSchedule\jobScheduleSettings.cpp">
       <Filter>win\dlgs\jobSchedule</Filter>
     </ClCompile>
@@ -466,9 +463,6 @@
     </ClInclude>
     <ClInclude Include="win\dlgs\kindSelector\kindSelector.h">
       <Filter>win\dlgs\kindSelector</Filter>
-    </ClInclude>
-    <ClInclude Include="win\dlgs\generation.h">
-      <Filter>win\dlgs</Filter>
     </ClInclude>
     <ClInclude Include="win\dlgs\jobSchedule\jobScheduleSettings.h">
       <Filter>win\dlgs\jobSchedule</Filter>
@@ -894,7 +888,13 @@
     <ClCompile Include="backend\system\value\valueFont.cpp">
       <Filter>backend\system\value</Filter>
     </ClCompile>
+    <ClCompile Include="backend\system\value\valueValueList.cpp">
+      <Filter>backend\system\value</Filter>
+    </ClCompile>
     <ClInclude Include="backend\system\value\valueFont.h">
+      <Filter>backend\system\value</Filter>
+    </ClInclude>
+    <ClInclude Include="backend\system\value\valueValueList.h">
       <Filter>backend\system\value</Filter>
     </ClInclude>
     <ClInclude Include="backend\system\value\valueSize.h">
@@ -1224,7 +1224,13 @@
     <ClCompile Include="win\dlgs\settings\settingsSortEditor.cpp">
       <Filter>win\dlgs\settings</Filter>
     </ClCompile>
+    <ClCompile Include="win\dlgs\settings\valueList.cpp">
+      <Filter>win\dlgs\settings</Filter>
+    </ClCompile>
     <ClInclude Include="win\dlgs\settings\settingsSortEditor.h">
+      <Filter>win\dlgs\settings</Filter>
+    </ClInclude>
+    <ClInclude Include="win\dlgs\settings\valueList.h">
       <Filter>win\dlgs\settings</Filter>
     </ClInclude>
     <ClInclude Include="win\dlgs\settings\settingsStyle.h">

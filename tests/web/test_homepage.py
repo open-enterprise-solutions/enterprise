@@ -89,8 +89,8 @@ class HomePage(PageTest):
         page = self.start({'tabs': [page_tab([[cell('Goods', 'Bolt')], [cell('Receipts', 'First')]], gravity=0.2)]})
         self.row('Bolt').wait_for()
         min_height = page.evaluate("getComputedStyle(document.querySelector('oes-homepage oes-table')).minHeight")
-        self.assertNotIn('dvh', min_height)
-        self.assertLess(float(min_height.removesuffix('px')), page.viewport_size['height'] * 0.5)
+        # Folded, a table is most of the screen high (60dvh); in a wide window its least is its frame's own.
+        self.assertEqual(min_height, 'auto')
         self.assertEqual(page.locator('.tabulator-responsive-collapse').count(), 0)
 
     def test_the_splash_stays_until_its_forms_have_their_rows(self):

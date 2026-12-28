@@ -43,6 +43,9 @@ namespace {
 const ibString kFillsTheGoverningField =
 	wxT("Procedure Filling(Source, StandardProcessing) {\n")
 	wxT("\tCounterparty = Catalogs.Counterparties.EmptyRef();\n")
+	wxT("\tThisObject.Describe();\n")
+	wxT("}\n")
+	wxT("Procedure Describe() Public {\n")
 	wxT("\tDescription = \"filled\";\n")
 	wxT("}\n");
 
@@ -219,4 +222,25 @@ TEST_F(ChoiceLinkFilling, ANewObjectIsFilledOnceAndKeepsItsLinks)
 	order.GetPropVal(description, filled);
 	EXPECT_EQ(filled.GetString(), ibString(wxT("filled")));
 	EXPECT_EQ(contract->GetChoiceParameterLinks().m_rows.size(), 1u);
+}
+
+// …AND ENTERED FROM ANOTHER ONE it is whole as Filling runs: a method of its module is called through the object, as another module
+// it is handed to calls one. Its names were the module's only after the handler: "'Describe' is not in CatalogObject" (2026-12-28).
+TEST_F(ChoiceLinkFilling, AnObjectEnteredOnABasisHasItsModulesMethodsAsItIsFilled)
+{
+	ibSessionScope bound(session.get());
+	try {
+		ibValue basis = Call(Manager(orders), wxT("CreateItem"));
+		ibValueRecordDataObjectRef* source = nullptr;
+		ASSERT_TRUE(basis.ConvertToValue(source));
+		const ibValueMetaObjectRecordDataMutableRef* const kind = orders;   // as Generate enters it
+		const ibValuePtr<ibValueRecordDataObjectRef> entered = kind->CreateObjectValue(source, true);
+		ASSERT_NE(entered, nullptr);
+		ibValue filled;
+		entered->GetPropVal(entered->FindProp(wxT("Description")), filled);
+		EXPECT_EQ(filled.GetString(), ibString(wxT("filled")));
+	}
+	catch (const ibBackendException& err) {
+		FAIL() << err.GetErrorDescription().ToStdString();
+	}
 }

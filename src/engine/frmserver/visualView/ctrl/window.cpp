@@ -29,8 +29,7 @@ void ibValueWindow::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	state.SetValue(ibProtocol::ibForm::ibState::Enabled, IsEnabled());
 	state.SetValue(ibProtocol::ibForm::ibState::Visible, IsVisible());
 	// …and the room it takes in the holder it stands in, decided here for every client
-	const ibValueFrame* const holder = GetParent();
-	state.SetValue(ibProtocol::ibForm::ibState::Stretch, GetStretch(holder != nullptr ? holder->GetOrient() : 0));
+	m_sizerItem->OnUpdate(state);
 	state.SetValue(ibProtocol::ibForm::ibState::Tooltip, m_propertyTooltip->GetValueAsTranslateString());
 }
 

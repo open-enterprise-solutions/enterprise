@@ -10,6 +10,7 @@ from test_button import png
 SAVED_SETTINGS, LIST_SETTINGS, COMPOSER_SETTINGS, FIELD_CHOICE = 8, 11, 13, 22
 BOOLEAN, NUMBER, DATE, STRING, CUSTOMER = ('134625395325936544', '104754294576172486', '95855587264049108',
                                            '125750747597698322', '900000000000000001')
+VALUE_LIST = '194587978813636349'   # a list of values, packed as the engine's value list packs itself
 USE, LEFT, COMPARISON, RIGHT = 1, 2, 3, 4
 # The pictures of a field's Select and Clear (core/picturePredefined.h, Picture in pictures.js).
 PICTURES = [{'id': '617745967297002885', 'png': png()}, {'id': '630791783177183604', 'png': png()},
@@ -103,6 +104,55 @@ class Lines(ListSettings):
         self.pick_in(1, COMPARISON, 'Filled')
         expect(self.cell(1, RIGHT)).to_have_text('')
         self.assertEqual(self.kept()['Filter']['NodeChildren'][0]['Kind'], 9)
+
+    def open_list(self, row):
+        """The window of a condition's list, as the cell's Select opens it."""
+        self.cell(row, RIGHT).dblclick()
+        self.page.locator('.cell-editor button[aria-label="Select"]').click()
+        window = self.page.locator('.value-list-window[open]')
+        expect(window.locator('.settings-page')).to_be_visible()
+        return window
+
+    def test_a_comparison_with_a_list_is_edited_in_a_window_of_its_own(self):
+        page = self.show(condition(1, 'Number', STRING, 'A-1'))
+        # What one value was is the first of the list, each edited in the field every other value is.
+        self.pick_in(1, COMPARISON, 'In list')
+        expect(self.cell(1, RIGHT)).to_have_text('A-1')
+        window = self.open_list(1)
+        rows = window.locator('.tabulator-row')
+        expect(rows).to_have_text(['A-1'])
+        window.locator('wa-button[aria-label^="New item"]').click()
+        expect(rows).to_have_count(2)
+        rows.nth(1).locator('[data-column]').last.dblclick()
+        page.locator('.cell-editor:focus-within, .cell-editor:focus').wait_for()
+        page.keyboard.type('B-2')
+        page.keyboard.press('Enter')
+        expect(rows).to_have_text(['A-1', 'B-2'])
+        window.locator('wa-button[aria-label^="Move up"]').click()
+        expect(rows).to_have_text(['B-2', 'A-1'])
+        window.locator('wa-button', has_text='OK').click()
+        expect(self.cell(1, RIGHT)).to_have_text('B-2; A-1')
+        line = self.kept()['Filter']['NodeChildren'][0]
+        self.assertEqual((line['Kind'], line['RValue']['t'], line['RValue']['Presentation']), (7, VALUE_LIST, 'B-2; A-1'))
+        self.assertEqual(line['RValue']['NodeChildren'], [{'t': STRING, 'v': 'B-2', 'Presentation': 'B-2'}, {'t': STRING, 'v': 'A-1', 'Presentation': 'A-1'}])
+
+    def test_a_list_left_for_one_value_leaves_the_first(self):
+        self.show(condition(1, 'Number', STRING, None, 11) | {'RValue': {'t': VALUE_LIST, 'Presentation': 'A-1; B-2', 'NodeChildren': [
+            {'t': STRING, 'v': 'A-1', 'Presentation': 'A-1'}, {'t': STRING, 'v': 'B-2', 'Presentation': 'B-2'}]}})
+        expect(self.cell(1, COMPARISON)).to_have_text('Not in list')
+        expect(self.cell(1, RIGHT)).to_have_text('A-1; B-2')
+        self.pick_in(1, COMPARISON, 'Not equal')
+        expect(self.cell(1, RIGHT)).to_have_text('A-1')
+        self.assertEqual(self.kept()['Filter']['NodeChildren'][0]['RValue'], {'t': STRING, 'v': 'A-1'})
+
+    def test_a_list_closed_without_ok_stays_as_it_was(self):
+        page = self.show(condition(1, 'Number', STRING, 'A-1', 7))   # one value under it - a list of one
+        window = self.open_list(1)
+        window.locator('wa-button[aria-label^="Delete"]').click()
+        expect(window.locator('.tabulator-row')).to_have_count(0)
+        page.keyboard.press('Escape')
+        window.wait_for(state='detached')
+        expect(self.cell(1, RIGHT)).to_have_text('A-1')
 
     def test_another_field_takes_its_types_own_empty(self):
         self.show(condition(1, 'Number', STRING, 'A-1'))

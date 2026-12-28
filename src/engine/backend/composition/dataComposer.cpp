@@ -22,6 +22,7 @@
 #include "backend/featureOption/featureOptionGate.h"   // AnyUnavailable, AsApplication — a run shows what the base uses
 #include "backend/system/value/valueType.h"   // ibValueTypeDescription::AdjustValue — the empty value of a type, for «filled»
 #include "backend/backend_localization.h"     // a group's title written in several languages, read in the reader's
+#include "backend/system/value/valueList.h"   // ibValueListOf — several values of a condition, as the list it keeps
 
 //////////////////////////////////////////////////////////////////////
 // sources
@@ -259,7 +260,9 @@ static ibComparisonKind ibComparisonFromOpText(const ibString& op)
 	if (t == ibT("<="))                   return ibComparisonKind_LessEqual;
 	if (t == ibT("LIKE"))                 return ibComparisonKind_Contains;
 	if (t == ibT("IN"))                   return ibComparisonKind_In;
+	if (t == ibT("NOT IN"))               return ibComparisonKind_NotIn;
 	if (t == ibT("IN HIERARCHY"))         return ibComparisonKind_InHierarchy;
+	if (t == ibT("NOT IN HIERARCHY"))     return ibComparisonKind_NotInHierarchy;
 	return ibComparisonKind_Equal;
 }
 
@@ -271,7 +274,7 @@ ibDataComposer& ibDataComposer::Filter(const ibString& path, const ibString& op,
 {
 	if (path.IsEmpty())
 		return *this;
-	UserSettings().m_filter.Append(path, ibComparisonFromOpText(op), ibStoreValue(value));
+	UserSettings().m_filter.Append(path, ibComparisonFromOpText(op), ibStoreValue(ibValueListOf(value)));
 	return *this;
 }
 
@@ -382,6 +385,16 @@ ibQueryAstExprPtr ibBuildFilterCondition(ibDataComposer& composer, const ibFilte
 	if (!ibComparisonTakesValue(item.m_comparison))
 		return ibBuildFilledCondition(composer, item);
 
+	// …and a Not… is the comparison it denies, turned over.
+	const ibComparisonKind comparison = ibComparisonDenied(item.m_comparison);
+	if (comparison != item.m_comparison) {
+		ibFilterNodeDescription denied = item;
+		denied.m_comparison = comparison;
+		ibQueryAstExprPtr negated = ibQueryAstExpr::Make(ibQueryAstExprKind::Not);
+		negated->m_lhs = ibBuildFilterCondition(composer, denied);
+		return negated;
+	}
+
 	// ⭐⭐ EVERYTHING THAT WAS PASSED IS SUBSTITUTED, AND THE ONLY SWITCH IS THE LINE'S OWN (Max,
 	// 2026-08-29: *"whatever value we pass must be substituted — the one exception is the `use` flag
 	// standing at false. Empty or not empty makes no difference: we can filter BY an empty value"*, and
@@ -406,13 +419,14 @@ ibQueryAstExprPtr ibBuildFilterCondition(ibDataComposer& composer, const ibFilte
 	// the subtree into the values it stands for before anything below sees it — so both comparisons
 	// reuse the whole mechanism by choosing that node, and «in hierarchy» differs from «in» by the
 	// word alone. An operator of its own would have been a second way to ask what the language asks.
-	const bool isIn = (item.m_comparison == ibComparisonKind_In
-	                || item.m_comparison == ibComparisonKind_InHierarchy);
+	const bool isHierarchy = (item.m_comparison == ibComparisonKind_InHierarchy
+	                       || item.m_comparison == ibComparisonKind_InListHierarchy);
+	const bool isIn = (item.m_comparison == ibComparisonKind_In || isHierarchy);
 
 	ibQueryAstExprPtr e = ibQueryAstExpr::Make(isLike ? ibQueryAstExprKind::Like
 	                                            : isIn ? ibQueryAstExprKind::In
 	                                                   : ibQueryAstExprKind::Compare);
-	if (item.m_comparison == ibComparisonKind_InHierarchy)
+	if (isHierarchy)
 		e->m_unfold = ibQueryDimUnfold::Hierarchy;
 
 	if (!isLike && !isIn) {

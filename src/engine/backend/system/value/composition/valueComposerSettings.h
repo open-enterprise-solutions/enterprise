@@ -107,8 +107,12 @@ public:
 		AddEnumeration(ibComparisonKind_Contains,     ibT("Contains"),     ibTRANSLATE("Contains"));
 		// Naming a comparison here is what makes it offerable — the language could say both of
 		// these long before a filter could.
-		AddEnumeration(ibComparisonKind_In,           ibT("In"),           ibTRANSLATE("In"));
-		AddEnumeration(ibComparisonKind_InHierarchy,  ibT("InHierarchy"),  ibTRANSLATE("In hierarchy"));
+		AddEnumeration(ibComparisonKind_In,                 ibT("In"),                 ibTRANSLATE("In list"));
+		AddEnumeration(ibComparisonKind_NotIn,              ibT("NotIn"),              ibTRANSLATE("Not in list"));
+		AddEnumeration(ibComparisonKind_InHierarchy,        ibT("InHierarchy"),        ibTRANSLATE("In group"));
+		AddEnumeration(ibComparisonKind_NotInHierarchy,     ibT("NotInHierarchy"),     ibTRANSLATE("Not in group"));
+		AddEnumeration(ibComparisonKind_InListHierarchy,    ibT("InListHierarchy"),    ibTRANSLATE("In group from list"));
+		AddEnumeration(ibComparisonKind_NotInListHierarchy, ibT("NotInListHierarchy"), ibTRANSLATE("Not in group from list"));
 		AddEnumeration(ibComparisonKind_Filled,       ibT("Filled"),       ibTRANSLATE("Filled"));
 		AddEnumeration(ibComparisonKind_NotFilled,    ibT("NotFilled"),    ibTRANSLATE("Not filled"));
 	}

@@ -244,6 +244,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SizerItem.Share",
+      "name_local": "Share",
+      "name_en": "Share",
+      "kind": "property",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Control.Share : Number",
+      "description": "The control's share of the room it takes with the others beside it, as the bar between them was left. A control that takes the room both ways has one - a table, a sheet, pages, a layout with one of them in it; between two of them in a row or a column stands a bar the user moves, and each user's own is kept with the form. 0, the default: the room is shared evenly. 1000 is an even share: 2000 beside 1000 is twice the room.",
+      "syntax_block": "Control.Share = 2000;",
+      "parameters": "",
+      "return_descr": "Number.",
+      "example": "Controls.Goods.Share = 2000;   // twice the room of the table under it",
+      "availability": "Client, Server",
+      "see_also": ["cls.SizerItem.VerticalStretch", "cls.SizerItem.HorizontalStretch", "cls.Layout"],
+      "reviewed": false
+    },
+    {
       "id": "cls.Button",
       "name_local": "Button",
       "name_en": "Button",

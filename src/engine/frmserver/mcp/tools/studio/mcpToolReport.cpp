@@ -33,6 +33,8 @@
 
 #include "backend/backend_composition.h"
 #include "core/composition/compositionTheme.h"      // ibCompositionThemes — the palettes report_other_settings offers
+#include "backend/query/queryHierarchy.h"             // ibQueryInValues — what is in a condition's list
+#include "backend/system/value/valueList.h"          // ibValueValueList — …and the list itself
 #include "backend/system/value/valueColour.h"        // report_conditional_appearance — a colour, kept as the value it is
 #include "backend/system/value/valueFont.h"          // …a font
 #include "core/description/spreadsheetDescription.h"             // …said against the report's own (ibDefaultSpreadsheetFont())
@@ -149,7 +151,11 @@ const std::vector<ibComparisonWord>& ComparisonWords()
 		{ ibT("lessEqual"),    ibComparisonKind_LessEqual },
 		{ ibT("contains"),     ibComparisonKind_Contains },
 		{ ibT("in"),           ibComparisonKind_In },
+		{ ibT("notIn"),        ibComparisonKind_NotIn },
 		{ ibT("inHierarchy"),  ibComparisonKind_InHierarchy },
+		{ ibT("notInHierarchy"),     ibComparisonKind_NotInHierarchy },
+		{ ibT("inListHierarchy"),    ibComparisonKind_InListHierarchy },
+		{ ibT("notInListHierarchy"), ibComparisonKind_NotInListHierarchy },
 		{ ibT("filled"),       ibComparisonKind_Filled },
 		{ ibT("notFilled"),    ibComparisonKind_NotFilled },
 	};
@@ -169,7 +175,9 @@ const ibArg& ArgComparison()
 {
 	static const ibArg s_a(ibT("comparison"), ibArg::Kind::Text,
 		ibString::Format(ibMcpText("How to compare - %s; equal is the default. filled and notFilled ask whether "
-			"the field has a value at all (none = NULL or the empty value of its type) and take no value."),
+			"the field has a value at all (none = NULL or the empty value of its type) and take no value. in and notIn "
+			"compare with a LIST, an array in `value`; inHierarchy takes one folder or item with all under it, "
+			"inListHierarchy an array of them; each not... holds where the other does not."),
 			ComparisonWordList()),
 		/*required*/ false,
 		[] {
@@ -782,17 +790,10 @@ ibString WordOfComparison(ibComparisonKind kind)
 // scrap account" - and it is the one a caller can actually name in a call, because a predefined
 // item has a name in the application where an ordinary row has only a guid. So: a reference
 // field takes the predefined item of that name; anything else takes the scalar as it stands.
-bool ValueForPath(const ibCompositionDescription& composition, const ibString& path,
-	const ibDataNode& params, ibValue& value, ibString& refusal)
+bool ReadValueForPath(const ibCompositionDescription& composition, const ibString& path,
+	const ibDataValue& given, ibValue& value, ibString& refusal)
 {
-	auto given = params.FindField(ibMcpValueArgument().Name());
-
-	if (!given) {
-		refusal = ibMcpText("A filter needs a value to compare against.");
-		return false;
-	}
-
-	const ibString text = given->Kind() == ibDataKind::String ? given->AsString() : ibString();
+	const ibString text = given.Kind() == ibDataKind::String ? given.AsString() : ibString();
 
 	// ⭐ A NAME IS READ IN THE TYPE THE FIELD HOLDS — the field walked as the composer walks it (PathIsOffered), the
 	// name by the one reader of a declared value every tool here asks (ibMcpReadDeclared): `MainWarehouse`, or written
@@ -822,13 +823,50 @@ bool ValueForPath(const ibCompositionDescription& composition, const ibString& p
 	}
 
 	// EVERYTHING ELSE AS IT ARRIVED - a number stays a number, a date a date, a word a word.
-	switch (given->Kind()) {
-		case ibDataKind::Number: value = ibValue(given->AsNumber()); break;
-		case ibDataKind::Bool:   value = ibValue(given->AsBool()); break;
-		case ibDataKind::Date:   value = ibValue(given->AsDate()); break;   // the wall-clock reading; the empty date is "no date"
+	switch (given.Kind()) {
+		case ibDataKind::Number: value = ibValue(given.AsNumber()); break;
+		case ibDataKind::Bool:   value = ibValue(given.AsBool()); break;
+		case ibDataKind::Date:   value = ibValue(given.AsDate()); break;   // the wall-clock reading; the empty date is "no date"
 		default: value = ibValue(text); break;
 	}
 
+	return true;
+}
+
+// …AND WHAT ITS COMPARISON TAKES: one value, or a list, each of it read the same way — one said where a list is taken is a
+// list of one.
+bool ValueForPath(const ibCompositionDescription& composition, const ibString& path, ibComparisonKind comparison,
+	const ibDataNode& params, ibValue& value, ibString& refusal)
+{
+	const auto given = params.FindField(ibMcpValueArgument().Name());
+	if (!given) {
+		refusal = ibMcpText("A filter needs a value to compare against.");
+		return false;
+	}
+	const bool several = given->Kind() == ibDataKind::Array;
+	if (!ibComparisonTakesList(comparison)) {
+		if (several) {
+			refusal = ibString::Format(ibMcpText("'%s' compares with one value. A list goes with in, notIn, inListHierarchy or "
+				"notInListHierarchy."), WordOfComparison(comparison));
+			return false;
+		}
+		return ReadValueForPath(composition, path, *given, value, refusal);
+	}
+	ibValuePtr<ibValueValueList> values(new ibValueValueList());
+	const auto append = [&](const ibDataValue& one) {
+		ibValue each;
+		if (!ReadValueForPath(composition, path, one, each, refusal))
+			return false;
+		values->Add(each, ibString(), false, ibValue());
+		return true;
+	};
+	if (!several && !append(*given))
+		return false;
+	if (several)
+		for (const ibDataValue& one : given->AsArray())
+			if (!append(one))
+				return false;
+	value = values;
 	return true;
 }
 
@@ -993,7 +1031,7 @@ bool ConditionFromTree(const ibCompositionDescription& composition, const ibData
 		}
 		else {
 			ibValue value;
-			if (!ValueForPath(composition, path, line, value, refusal))
+			if (!ValueForPath(composition, path, comparison, line, value, refusal))
 				return false;
 			ibStoreValue(added.m_right.m_value, value);
 		}
@@ -1021,8 +1059,17 @@ std::vector<ibDataValue> TreeOfCondition(const std::vector<ibFilterNodeDescripti
 				;   // «filled» has none to read out
 			else if (node.m_right.IsField())
 				entry->SetValue(ibT("valuePath"), node.m_right.m_path);
-			else
-				entry->SetValue(ibT("value"), ibString(ibStoredValue(node.m_right.m_value, metaData).GetString()));
+			else {
+				const ibValue value = ibStoredValue(node.m_right.m_value, metaData);
+				if (ibComparisonTakesList(node.m_comparison)) {
+					std::vector<ibDataValue> values;
+					for (const ibValue& each : ibQueryInValues(value))
+						values.push_back(ibDataValue::String(ibString(each.GetString())));
+					entry->AddField(ibT("value"), ibDataValue::Array(values));
+				}
+				else
+					entry->SetValue(ibT("value"), ibString(value.GetString()));
+			}
 		}
 		if (!node.m_use)
 			entry->AddField(ibT("use"), ibDataValue::Bool(false));
@@ -1240,7 +1287,7 @@ public:
 				return false;
 
 			ibValue value;   // …none for «filled»: it asks the field alone
-			if (ibComparisonTakesValue(comparison) && !ValueForPath(composition, path, params, value, refusal))
+			if (ibComparisonTakesValue(comparison) && !ValueForPath(composition, path, comparison, params, value, refusal))
 				return false;
 
 			if (found != nodes.end()) {
@@ -1885,7 +1932,7 @@ public:
 					if (!ComparisonFromWord(ArgComparison().Text(params), comparison, refusal))
 						return false;
 					ibValue value;   // …none for «filled»: it asks the field alone
-					if (ibComparisonTakesValue(comparison) && !ValueForPath(composition, path, params, value, refusal))
+					if (ibComparisonTakesValue(comparison) && !ValueForPath(composition, path, comparison, params, value, refusal))
 						return false;
 					ibFilterDescription::Append(rule.m_condition.m_nodes, path, comparison, ibStoreValue(value));
 				}

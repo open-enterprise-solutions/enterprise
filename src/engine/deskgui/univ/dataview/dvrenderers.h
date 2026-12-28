@@ -223,6 +223,8 @@ public:
 	virtual bool FinishEditing();
 
 	wxWindow* GetEditorCtrl() const { return m_editorCtrl; }
+	// …and the row it edits.
+	const ibDataViewItem& GetEditorItem() const { return m_item; }
 
 	virtual bool IsCustomRenderer() const { return false; }
 

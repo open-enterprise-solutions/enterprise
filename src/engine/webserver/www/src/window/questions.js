@@ -38,7 +38,7 @@ let lastPlace = 0;
 // (appstudio, ibFrontendMainFrameStudio::ShowRequest): a studio's page would answer them in its own Questions over
 // these, and the application is never asked them.
 const Kind = Object.freeze({
-	Message: 1, Choice: 2, Edit: 4, File: 5, Generation: 6, ViewMode: 7, SavedSettings: 8, Menu: 9, FormEditor: 10,
+	Message: 1, Choice: 2, Edit: 4, File: 5, ViewMode: 7, SavedSettings: 8, Menu: 9, FormEditor: 10,
 	ListSettings: 11, SimpleChoice: 12, ComposerSettings: 13, Error: 14, Print: 15, Schedule: 16, Search: 20,
 	TypeSelector: 21, FieldChoice: 22,
 });
@@ -160,9 +160,6 @@ export class Questions {
 			break;
 		case Kind.File:
 			this.file(request);
-			break;
-		case Kind.Generation:
-			this.generation(request);
 			break;
 		case Kind.ViewMode:
 			this.viewMode(request);
@@ -435,25 +432,6 @@ export class Questions {
 		kinds.textContent = offered.map((item) => `${item.Title ?? ''} (${item.Mask ?? ''})`).join(', ');
 		body.append(input, kinds);
 		dialog.querySelector('.text')?.replaceWith(body);
-	}
-
-	/**
-	 * What a new object is based on, as the thin client's window asks it (ibDialogGeneration): the objects this one
-	 * generates, each by its picture and caption — one picked is the answer, by a click or by the keys, as one selected
-	 * there closes it; OK with none picked, Cancel and closing — none.
-	 * @param {ProtocolNode} request
-	 */
-	async generation(request) {
-		await this.pictures.fetchFor(request).catch(() => {});
-		// Let go by the server while its pictures came.
-		if (this.asked !== request.Id)
-			return;
-		// Its own word, not the stock OK (generation.cpp writes `_("Ok")`).
-		const { dialog, list } = this.listDialog(_('Select generation'), [['', 260]], [
-			{ caption: _('Ok'), answer: {}, preferred: true },
-			{ caption: _('Cancel'), answer: {} },
-		], request, { lines: false, take: (row) => this.answer(dialog, request, { Id: row.key }) });
-		list.show((request.NodeChildren ?? []).map((item) => ({ key: item.Id, picture: item.Picture, cells: [item.Caption ?? ''] })));
 	}
 
 	/**

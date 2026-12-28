@@ -22,6 +22,7 @@ import { ViewMode } from '../table/table.js';
 // The primitive types a value is typed in for (their class ids, as the wire names them).
 export const Type = Object.freeze({
 	Boolean: '134625395325936544', Number: '104754294576172486', Date: '95855587264049108', String: '125750747597698322',
+	ValueList: '194587978813636349',
 });
 // A date no one set, as the wire reads it (packet.js, dateText) — and takes it back, as the calendar sends one.
 export const emptyDate = '0001-01-01 00:00:00';

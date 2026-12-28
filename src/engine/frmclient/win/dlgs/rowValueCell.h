@@ -215,6 +215,9 @@ public:
 		if (m_typeOf)
 			editor->Bind(wxEVT_TEXT, &ibRowValueCellRenderer::OnTyped, this);
 		editor->Show(true);
+		// Taken whole, as a table's own text cell: what is typed replaces what was there — «92» typed before a new number's
+		// «0.00» was 920.
+		editor->SelectAll();
 		return editor;
 	}
 

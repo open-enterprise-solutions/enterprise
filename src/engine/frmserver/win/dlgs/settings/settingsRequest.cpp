@@ -12,6 +12,7 @@
 #include "backend/srcDataObject.h"                                    // ibSourceDataObject::ibSourceExplorer — a target's fields
 #include "backend/metaCollection/partial/reference/reference.h"     // ibValueReferenceDataObject — reference-as-source
 #include "backend/query/queryConstructorModel.h"                      // ibQueryParameterTypesOfText — a parameter's type by its place
+#include "backend/system/value/valueList.h"                           // ibValueListOf — several rows chosen
 #include "backend/query/columnLayout.h"                              // ibIsComparableType — a whole-value blob has nothing to compare
 #include "backend/tabularModel.h"                                    // ibValueModel — its columns, the flat field source
 #include "backend/system/value/valueDynamicList.h"                   // ibValueDynamicList — its fields are its source explorer
@@ -241,7 +242,7 @@ bool ibListSettingsChoice::HasQuickChoice() const
 
 void ibListSettingsChoice::ChoiceProcessing(ibValue& selected)
 {
-	m_value = selected;
+	m_value = ibValueListOf(selected);   // several rows of a table — the list of them
 	m_chosen = true;
 	// …said to the window waiting: its question, the newest, said anew with the value in it.
 	ibClientFrame* const frame = ibClientFrame::GetFrame();

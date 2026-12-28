@@ -9,6 +9,8 @@
 // deleted once the dynamic list fully replaces them; this stays. Document adds Post in documentAction.cpp.
 
 #include "commonObject.h"
+#include "backend/featureOption/featureOptionGate.h"   // ibFeatureOptionGate::IsAvailable — what the base does not use is entered on no basis
+#include "backend/metaData.h"                 // ibMetaData::FindAnyObjectByFilter — an object listed by its id
 #include "backend/backend_form.h"             // ibBackendControlFrame COMPLETE — the dynamic_cast target in ShowFormValue
 #include "backend/backend_mainFrame.h"        // ibBackendDocFrame::ShowModalMessage
 #include "backend/session/session.h"          // ibSession::CurrentFrame — whom the question is asked of
@@ -19,6 +21,38 @@
 #include "core/picturePredefined.h"        // g_picAdd/Copy/Edit/Delete/MarkAsDelete/AddFolderCLSID — the command band
 #include "backend/rowValues.h"                // ibRowMetaValues::find — reading the reference cell for GetSelectValue
 #include "backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject::GetGuid — GetItemKey's row guid
+
+
+// ---------------------------------------------------------------------------------------------------------
+// The object of a reference — what is entered on its basis. What it does besides, each kind lists in a file of its own.
+// ---------------------------------------------------------------------------------------------------------
+
+bool ibGetGenerationCommands(const ibValueMetaObjectRecordDataMutableRef* metaObject, std::vector<ibCommandItem>& commands)
+{
+	const ibMetaDescription& generation = metaObject->GetGenerationDescription();
+	for (unsigned int idx = 0; idx < generation.GetTypeCount(); idx++) {
+		const auto* const generated = metaObject->GetMetaData()->FindAnyObjectByFilter<ibValueMetaObjectRecordDataMutableRef>(generation.GetByIdx(idx));
+		if (generated != nullptr && !generated->IsDeleted() && ibFeatureOptionGate::IsAvailable(generated) && generated->AccessRight_Write())
+			commands.emplace_back(idx, generated->GetName(), generated->GetSynonym(), ibPictureDescription(generated->GetClassType()), true).SetModify(false);
+	}
+	return !commands.empty();
+}
+
+bool ibValueRecordDataObjectRef::Generate(const ibActionId& lNumAction)
+{
+	const ibMetaDescription& generation = m_metaObject->GetGenerationDescription();
+	const int idx = GetIdxById(lNumAction);
+	if (m_newObject || idx < 0 || static_cast<unsigned int>(idx) >= generation.GetTypeCount())
+		return false;
+	const auto* const generated = m_metaObject->GetMetaData()->FindAnyObjectByFilter<ibValueMetaObjectRecordDataMutableRef>(generation.GetByIdx(idx));
+	if (generated == nullptr)
+		return false;
+	const ibValuePtr<ibValueRecordDataObjectRef> object = generated->CreateObjectValue(this, true);
+	if (object == nullptr)
+		return false;
+	object->ShowFormValue();
+	return true;
+}
 
 // READ AGAIN (#946) — asked first, as a posting's mode is before it posts: what was changed and not saved is lost. Nothing
 // changed, or no window to ask in — read at once.
@@ -177,6 +211,15 @@ void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormTyp
 	commands.emplace_back(eEditValue,    ibT("Edit"),         _("Edit"),          g_picEditCLSID,         ibT("F2"));
 	commands.emplace_back(eDeleteValue,  ibT("Delete"),       _("Delete"),        g_picDeleteCLSID,       ibT("Shift+Delete"));
 	commands.emplace_back(eMarkAsDeleteValue, ibT("MarkAsDelete"), _("Mark as delete"), g_picMarkAsDeleteCLSID, ibT("Delete"));
+
+	// …and what is entered on the basis of the current row — the menu its object's own form has.
+	if (std::vector<ibCommandItem> entries; ibGetGenerationCommands(this, entries)) {
+		commands.emplace_back(eGenerateValue, ibT("Generate"), _("Generate"), g_picGenerateCLSID).SetModify(false);
+		for (ibCommandItem& entry : entries) {
+			entry.m_actionId = ibStandardCommandSource::GetIdByKind(eGenerateValue, entry.m_actionId);
+			commands.push_back(entry.SetKind(eGenerateValue));
+		}
+	}
 }
 
 // ⭐⭐ BORN MATCHING THE LIST IT WAS ADDED TO — see ibChoiceLinkResolver::Fill. ONE place, because a record is
@@ -218,7 +261,7 @@ void ibForEachRow(const std::vector<ibUniqueKey>& selected, const std::function<
 void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const
 {
 	try {
-		switch (id)
+		switch (ibStandardCommandSource::GetKindById(id))
 		{
 		case eAddValue: {
 			ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue());
@@ -232,6 +275,12 @@ void ibValueMetaObjectRecordDataMutableRef::CallAsCommand(ibActionId id, const i
 			if (!key.IsOk()) return;
 			ibValuePtr<ibValueRecordDataObjectRef> obj(CopyObjectValue(key));
 			if (obj != nullptr) obj->ShowFormValue(ibFormRequest(), dynamic_cast<ibBackendControlFrame*>(srcForm));
+			break;
+		}
+		case eGenerateValue: {
+			if (!key.IsOk()) return;
+			const ibValuePtr<ibValueRecordDataObjectRef> obj(CreateObjectValue(key));
+			if (obj != nullptr) obj->Generate(id);
 			break;
 		}
 		case eEditValue:

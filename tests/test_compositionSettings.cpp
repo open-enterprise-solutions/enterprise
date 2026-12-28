@@ -48,6 +48,8 @@
 #include "core/composition/compositionTheme.h"    // ibCompositionThemes — the palettes a setting names
 #include "backend/system/value/valueColour.h"     // a conditional appearance's colour, packed and read back
 #include "backend/system/value/valueArray.h"      // …and the list an «in» condition reads
+#include "backend/system/value/valueList.h"       // …as it is kept
+#include "backend/query/queryHierarchy.h"         // ibQueryInValues — what is in it
 #include "backend/system/value/valueSpreadsheet.h" // …and an alignment, an enumeration's member
 #include "backend/query/queryHierarchy.h"         // …and the subtree an «in hierarchy» one is handed
 #include "backend/backend_composition.h"         // the description + its Memory (read/write) pair, its values packed
@@ -1266,17 +1268,85 @@ TEST(CompositionConditionalAppearance, AListIsReadHereAndANullIsNotAValue)
 
 	ibFilterDescription inList;
 	ibFilterDescription::Append(inList.m_nodes, wxT("Amount"), ibComparisonKind_In,
-		ibStoreValue(ibValue(new ibValueArray({ ibValue(1), ibValue(3) }))));
+		ibStoreValue(ibValueListOf(ibValue(new ibValueArray({ ibValue(1), ibValue(3) })))));
 	EXPECT_TRUE(ibCompositionCondition(inList, nullptr).Holds(valueOf, nullptr, false));
 
 	ibFilterDescription inOne;
 	ibFilterDescription::Append(inOne.m_nodes, wxT("Amount"), ibComparisonKind_In, ibStoreValue(ibValue(4)));
 	EXPECT_FALSE(ibCompositionCondition(inOne, nullptr).Holds(valueOf, nullptr, true));
 
+	// …«not in» is the other half of it, and a NULL is in neither.
+	ibFilterDescription notInList;
+	ibFilterDescription::Append(notInList.m_nodes, wxT("Amount"), ibComparisonKind_NotIn,
+		ibStoreValue(ibValueListOf(ibValue(new ibValueArray({ ibValue(1), ibValue(3) })))));
+	EXPECT_FALSE(ibCompositionCondition(notInList, nullptr).Holds(valueOf, nullptr, true));
+	ibFilterDescription notInNull;
+	ibFilterDescription::Append(notInNull.m_nodes, wxT("Comment"), ibComparisonKind_NotIn,
+		ibStoreValue(ibValueListOf(ibValue(new ibValueArray({ ibValue(ibString(wxT("x"))) })))));
+	EXPECT_FALSE(ibCompositionCondition(notInNull, nullptr).Holds(valueOf, nullptr, false));
+
 	ibFilterDescription notX;
 	ibFilterDescription::Append(notX.m_nodes, wxT("Comment"), ibComparisonKind_NotEqual, ibStoreValue(ibValue(ibString(wxT("x")))));
 	EXPECT_FALSE(ibCompositionCondition(notX, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ false));
 	EXPECT_TRUE(ibCompositionCondition(notX, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ true));
+}
+
+// ⭐ A LIST MEANS WHAT THE QUERY'S «IN» MEANS BY IT (ibQueryInValues): an empty value in it is a value to find, and a list
+// of none holds for no row — the empties were dropped here, and a list of them alone found nothing the server found.
+TEST(CompositionConditionalAppearance, AListIsOpenedAsTheQueryOpensIt)
+{
+	const ibValue blank{ ibString() };
+	const ibCompositionValueOf valueOf = [&blank](const ibString& path) -> const ibValue* {
+		return path.IsSameAs(wxT("Supplier"), false) ? &blank : nullptr;
+	};
+	const auto holds = [&valueOf](ibComparisonKind kind, const std::vector<ibValue>& values) {
+		ibFilterDescription filter;
+		ibFilterDescription::Append(filter.m_nodes, wxT("Supplier"), kind, ibStoreValue(ibValueListOf(ibValue(new ibValueArray(values)))));
+		return ibCompositionCondition(filter, nullptr).Holds(valueOf, nullptr, false);
+	};
+	const std::vector<ibValue> withBlank = { ibValue(ibString()), ibValue(ibString(wxT("Grain"))) };
+	EXPECT_TRUE(holds(ibComparisonKind_In, withBlank));
+	EXPECT_FALSE(holds(ibComparisonKind_NotIn, withBlank));
+	EXPECT_FALSE(holds(ibComparisonKind_In, {}));
+	EXPECT_TRUE(holds(ibComparisonKind_NotIn, {}));
+}
+
+// ⭐ SEVERAL VALUES A SCRIPT GIVES AS AN ARRAY are kept as a value list, each with how it reads — a settings window opens a list, and showed
+// an array by its type's name; one value is itself.
+TEST(ComposerSettings, SeveralValuesOfAScriptAreAValueList)
+{
+	const ibValue kept = ibValueListOf(ibValue(new ibValueArray({ ibValue(ibString(wxT("Grain"))), ibValue(3) })));
+	ibValueValueList* list = nullptr;
+	ASSERT_TRUE(kept.ConvertToValue(list));
+	EXPECT_EQ(list->GetString(), ibString(wxT("Grain; 3")));
+	EXPECT_EQ(ibQueryInValues(kept).size(), 2u);
+	EXPECT_TRUE(ibValueListOf(ibValue(3)) == ibValue(3));
+}
+
+// ⭐ EACH OF A LIST IS WHAT THE FIELD HOLDS — a setting with a value of another type among them is refused, as one value is;
+// a list where one value is compared with is no value of the field.
+TEST(ComposerSettings, EachOfAListIsOfTheFieldsType)
+{
+	const auto refused = [](ibComparisonKind kind, const std::vector<ibValue>& values) {
+		ibSettingsDescription settings;
+		ibFilterDescription::Append(settings.m_filter.m_nodes, wxT("Name"), kind,
+			ibStoreValue(ibValueListOf(ibValue(new ibValueArray(values))))).m_left.m_type = ibTypeDescription(g_valueStringCLSID);
+		try {
+			ibValidateSettings(settings);
+		}
+		catch (const ibBackendException&) {
+			return true;
+		}
+		return false;
+	};
+	const ibValue name(ibString(wxT("Grain"))), number(3);
+	EXPECT_FALSE(refused(ibComparisonKind_In, { name, name }));
+	EXPECT_FALSE(refused(ibComparisonKind_NotIn, {}));
+	EXPECT_TRUE(refused(ibComparisonKind_In, { name, number }));
+	EXPECT_TRUE(refused(ibComparisonKind_Equal, { name }));
+	ibSettingsDescription array;   // …and an array is no list: what is given as one is made a list first (ibValueListOf)
+	ibFilterDescription::Append(array.m_filter.m_nodes, wxT("Name"), ibComparisonKind_In, ibStoreValue(ibValue(new ibValueArray({ name })))).m_left.m_type = ibTypeDescription(g_valueStringCLSID);
+	EXPECT_THROW(ibValidateSettings(array), ibBackendException);
 }
 
 // ⭐ «FILLED» ASKS WHETHER THERE IS A VALUE AT ALL — a NULL (a recorder of a kind without that attribute) and the empty
@@ -1377,6 +1447,13 @@ TEST(CompositionConditionalAppearance, AFieldIsReadAgainstAFieldAndASubtreeAsThe
 	const ibQueryHierarchyScope flat(nullptr, ibTypeDescription(), { ibValue(ibString(wxT("60"))) }, ibQueryDimUnfold::Hierarchy);
 	const ibCompositionSubtreeOf subtreeOf = [&flat](const ibString&, const ibValue&) { return &flat; };
 	EXPECT_TRUE(ibCompositionCondition(under, nullptr).Holds(valueOf, subtreeOf, false));
+
+	// …and its denial is read against the same subtree: with none read it is unknown as well, not true.
+	ibFilterDescription notUnder;
+	ibFilterDescription::Append(notUnder.m_nodes, wxT("Account"), ibComparisonKind_NotInListHierarchy,
+		ibStoreValue(ibValueListOf(ibValue(new ibValueArray({ ibValue(ibString(wxT("60"))) })))));
+	EXPECT_FALSE(ibCompositionCondition(notUnder, nullptr).Holds(valueOf, subtreeOf, true));
+	EXPECT_FALSE(ibCompositionCondition(notUnder, nullptr).Holds(valueOf, nullptr, /*whenUnknown*/ false));
 
 	ibFilterDescription elsewhere;
 	ibFilterDescription::Append(elsewhere.m_nodes, wxT("Account"), ibComparisonKind_InHierarchy, ibStoreValue(ibValue(ibString(wxT("41")))));

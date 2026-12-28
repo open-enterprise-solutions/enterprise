@@ -144,7 +144,6 @@ public:
 	virtual bool CloseForm(bool force = false) = 0;
 	virtual void HelpForm() = 0;
 
-	virtual bool GenerateForm(class ibValueRecordDataObjectRef* obj) const = 0;
 	// Opening stays what it always was: everything was said when the form was made.
 	virtual void ShowForm(ibBackendMetaDocument* doc = nullptr, bool createContext = true) = 0;
 

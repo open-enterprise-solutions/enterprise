@@ -138,8 +138,9 @@
 		form(tab) {
 			this.forms.set(`form${tab.id}`, tab);
 			const table = tab.table;
-			// The axes it takes as the server decides them (Stretch, wx's numbers): a table, Auto, both.
-			const state = { ViewMode: table.viewMode, Version: table.version ?? 1, Stretch: 12 };
+			// The axes it takes as the server decides them (Stretch, wx's numbers): a table, Auto, both - and its share of the
+			// room, even until a person sets it.
+			const state = { ViewMode: table.viewMode, Version: table.version ?? 1, Stretch: 12, Share: table.share ?? 1000 };
 			if (table.currentRow !== undefined)
 				state.CurrentRow = table.currentRow;
 			if (table.currentColumn !== undefined)
@@ -162,6 +163,8 @@
 				NodeType: 'ClientForm', ControlId: tab.id * 100, Key: `form${tab.id}`,
 				// A tab's `bar` is the form's own command bar: its entries as the server writes them; its `state` - the rest of it.
 				State: { ...tab.state, ...(tab.bar !== undefined ? { CommandBar: { NodeChildren: tab.bar } } : {}) },
+				// …and its `node` the form's own saved properties, its Orient say.
+				...(tab.node ?? {}),
 				// Laid as a saved form lays them: each control placed as its kind is (Auto), the table taking what is left.
 				// A tab's `controls` are nodes as the server writes them, put first as they are.
 				NodeChildren: [...(tab.controls ?? []), ...(tab.fields ?? []).map((field) => ({

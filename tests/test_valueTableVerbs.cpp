@@ -127,8 +127,11 @@ TEST_F(ValueTableVerbs, Delete_IsSaidOnceTheRowIsOut)
         long m_left = -1, m_place = 0;
         ibString m_row;
     };
+    Column(wxT("Name"));
+    AddRow({ Text(wxT("x")) });
+    AddRow({ Text(wxT("y")) });
     const long rows = m_table->GetRowCount();
-    ASSERT_GT(rows, 1);
+    ASSERT_EQ(rows, 2);
     const ibString first = ColumnInOrder(wxT("Name")).front();
     Heard* const heard = new Heard(m_table);   // the model's from here
     m_table->GetDataViewModel()->AddNotifier(heard);

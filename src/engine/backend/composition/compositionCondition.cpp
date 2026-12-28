@@ -76,17 +76,13 @@ bool ibCompositionCompare(const ibValue& cell, ibComparisonKind kind, const ibVa
 	case ibComparisonKind_Filled:       return !cell.IsEmpty();
 	case ibComparisonKind_NotFilled:    return cell.IsEmpty();
 	case ibComparisonKind_In: {
-		// A LIST, OR ONE VALUE STANDING FOR ITSELF — flattened the way the operator flattens it (an array, a
-		// table, a set). A value with nothing to list is matched as it is: an empty one is a value to filter by.
-		const std::vector<ibValue> named = ibQueryHierarchyNamedValues(value);
-		if (named.empty())
-			return cell == value;
-		for (const ibValue& one : named)
-			if (cell == one)
-				return true;
-		return false;
+		// A LIST, OR ONE VALUE STANDING FOR ITSELF — opened as the query opens it: an empty value is a value to filter
+		// by, and a list of none holds for no cell.
+		const std::vector<ibValue> values = ibQueryInValues(value);
+		return std::any_of(values.begin(), values.end(), [&cell](const ibValue& each) { return cell == each; });
 	}
-	default:                            return true;   // InHierarchy — read against the subtree (ReadCondition)
+	case ibComparisonKind_NotIn:        return !ibCompositionCompare(cell, ibComparisonKind_In, value);
+	default:                            return true;   // …in a hierarchy — read against the subtree (ReadCondition)
 	}
 }
 
@@ -174,11 +170,12 @@ ibConditionReading ReadCondition(const ibFilterNodeDescription& node, const ibCo
 	if (cell->IsNull() || value->IsNull())
 		return ibConditionReading::Unknown;
 	// «IN HIERARCHY» — what the named value's subtree admits, as the caller read it (it knows the field's catalog).
-	if (node.m_comparison == ibComparisonKind_InHierarchy) {
+	const ibComparisonKind comparison = ibComparisonDenied(node.m_comparison);
+	if (comparison == ibComparisonKind_InHierarchy || comparison == ibComparisonKind_InListHierarchy) {
 		const ibQueryHierarchyScope* subtree = row.m_subtreeOf ? row.m_subtreeOf(node.m_left.m_path, *value) : nullptr;
 		if (subtree == nullptr)
 			return ibConditionReading::Unknown;
-		return subtree->Admits(*cell) ? ibConditionReading::True : ibConditionReading::False;
+		return subtree->Admits(*cell) == (comparison == node.m_comparison) ? ibConditionReading::True : ibConditionReading::False;
 	}
 	return ibCompositionCompare(*cell, node.m_comparison, *value)
 		? ibConditionReading::True : ibConditionReading::False;

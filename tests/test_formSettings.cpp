@@ -117,6 +117,36 @@ TEST_F(FormSettings, AColumnsWidthIsSavedAloneAndComesBack) {
 	EXPECT_TRUE(visible.GetBoolean());
 }
 
+// 🛑 THE STUDIO HAS THE AUTHOR'S FORM (2026-12-28): opened there it had the column widths of whoever opened it over the
+// author's, and saved after an assistant's edit it kept them for everybody.
+TEST_F(FormSettings, TheStudioLaysNobodysArrangementOnAForm) {
+	{
+		const ibValuePtr<ibValueForm> form = Open();
+		ibValueModelTableBoxColumn* const column = TableOn(form);
+		ASSERT_NE(column, nullptr);
+		column->SetWidthColumn(240);
+		ASSERT_EQ(ibSaveFormSettings(form, column, column->GetProperty(ibT("Width"))), ibFormSettingsResult::Ok);
+	}
+	const std::shared_ptr<FramedSession> studio = std::make_shared<FramedSession>(wxT("form-settings-studio"), ibSessionKind::Studio);
+	KeyFrame frame(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(studio));
+	studio->Attach(&frame);
+	{
+		ibSessionScope inStudio(studio.get());
+		const ibValuePtr<ibValueForm> form = Open();
+		ibValueModelTableBoxColumn* const column = TableOn(form);
+		ASSERT_NE(column, nullptr);
+		const int own = column->GetWidthColumn();
+		ibRestoreFormSettings(form);
+		EXPECT_EQ(column->GetWidthColumn(), own);
+		EXPECT_EQ(ibSaveFormSettings(form, column, column->GetProperty(ibT("Width"))), ibFormSettingsResult::NoAddress) << "nor kept from there";
+	}
+	const ibValuePtr<ibValueForm> form = Open();
+	ibValueModelTableBoxColumn* const column = TableOn(form);
+	ASSERT_NE(column, nullptr);
+	ibRestoreFormSettings(form);
+	EXPECT_EQ(column->GetWidthColumn(), 240) << "their own where they work";
+}
+
 // 🛑 A NAME NO CONTROL HAS IS A PROPERTY NOBODY CAN ARRANGE, and nothing says so: the sizes, the colours and the stretch
 // stayed in the list under names the properties had once.
 TEST_F(FormSettings, EveryPropertyAPersonMayArrangeIsSomeControls) {

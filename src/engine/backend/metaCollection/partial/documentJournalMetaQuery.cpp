@@ -379,6 +379,8 @@ void ibDocumentJournalSource::GetCommandCollection(const ibFormType& formType, s
 	const std::vector<const ibValueMetaObjectDocument*> documents = m_meta->GetDocuments();
 	if (!documents.empty())
 		documents.front()->GetCommandCollection(formType, commands);
+	// …all but what is entered on a row's basis: that is each document's own, and the rows here are of several.
+	std::erase_if(commands, [](const ibCommandItem& command) { return command.m_kind == ibValueMetaObjectDocument::eGenerateValue; });
 }
 
 // The document a new row is: the one listed, or the one the person picks among them. Null - cancelled. One this base does

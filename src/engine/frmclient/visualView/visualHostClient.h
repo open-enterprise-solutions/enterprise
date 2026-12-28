@@ -130,7 +130,9 @@ private:
 	bool PlaceChildren(const ibProtocolNode& holder);
 	// …and the window what is in it stands in laid out again; the form's is, with the labels.
 	void LayoutChildren(const ibProtocolNode& holder);
-	
+	// The bar between two of them left where the person moved it (ibSash): the shares of those that have one said to the server.
+	void OnSashDragged(class ibSashEvent& event);
+
 	// The label columns lined up (the desktop's CalculateLabelSize), the form laid out with them.
 	void AlignLabels();
 

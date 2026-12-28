@@ -6,6 +6,9 @@
 
 struct ibCommandItem {
 	ibActionId           m_actionId = ibNOT_FOUND;   // the action's id (ibNOT_FOUND = a separator)
+	// ITS KIND — the button it is pressed on: its own id, a button by itself; another action's, an entry of that one's menu
+	// (GetSubMenuById), on a bar and in a context menu.
+	ibActionId           m_kind = ibNOT_FOUND;
 	ibString             m_name;
 	ibString             m_caption;
 	ibPictureDescription m_pictureDescription;
@@ -21,16 +24,13 @@ struct ibCommandItem {
 	bool                 m_default        = false;
 	// Whether it may be run now — off: drawn greyed (a table's «Cancel search» while nothing is searched).
 	bool                 m_enabled        = true;
-	// The submenu it is drawn in, by that submenu's caption — the commands of one group gather under one entry of a bar
-	// and of a context menu, where the first of them stands. Empty: it stands by itself.
-	ibString             m_group;
 	// The key it is run by on its control, as a menu writes it ("Ctrl+Alt+F"); empty — none.
 	ibString             m_shortcut;
 
 	ibCommandItem() {}
 	ibCommandItem(const ibActionId& actionId, const ibString& name, const ibString& caption,
 		const ibPictureDescription& pictureDescription, bool pictureAndText = false, bool createInForm = false, ibValue* srcData = nullptr)
-		: m_actionId(actionId), m_name(name), m_caption(caption), m_pictureDescription(pictureDescription),
+		: m_actionId(actionId), m_kind(actionId), m_name(name), m_caption(caption), m_pictureDescription(pictureDescription),
 		  m_pictureAndText(pictureAndText), m_createInForm(createInForm), m_srcData(srcData) {}
 	// …with its key, before the flags: `emplace_back(eEditValue, ibT("Edit"), _("Edit"), g_picEditCLSID, ibT("F2"))`.
 	ibCommandItem(const ibActionId& actionId, const ibString& name, const ibString& caption,
@@ -50,7 +50,7 @@ struct ibCommandItem {
 	ibCommandItem& SetCreateInForm(bool value)   { m_createInForm   = value;    return *this; }
 	ibCommandItem& SetDefault(bool value)        { m_default        = value;    return *this; }
 	ibCommandItem& SetEnabled(bool value)        { m_enabled        = value;    return *this; }
-	ibCommandItem& SetGroup(const ibString& value)    { m_group    = value; return *this; }
+	ibCommandItem& SetKind(const ibActionId& value)   { m_kind     = value; return *this; }
 	ibCommandItem& SetShortcut(const ibString& value) { m_shortcut = value; return *this; }
 };
 
@@ -110,6 +110,19 @@ protected:
 		}
 
 		void AddSeparator() { m_vecAction.emplace_back(); }
+
+		// A button with a menu — an action like any other, and `commands` under it: each under an id made of the button's and of its
+		// own, its place in their list (GetIdByKind).
+		ibCommandItem& AddSubMenu(const ibString& name, const ibString& caption, const ibPictureDescription& pictureDescription, bool pictureAndText, const ibActionId& lNumAction,
+			const std::vector<ibCommandItem>& commands) {
+			const size_t button = m_vecAction.size();
+			AddAction(name, caption, pictureDescription, pictureAndText, lNumAction);
+			for (ibCommandItem command : commands) {
+				command.m_actionId = GetIdByKind(lNumAction, command.m_actionId);
+				m_vecAction.push_back(command.SetKind(lNumAction));
+			}
+			return m_vecAction[button];
+		}
 
 		// ---- insert at index (also returns the item BY REF) -------------------
 
@@ -188,9 +201,17 @@ protected:
 			return act == nullptr || act->m_enabled;
 		}
 
-		ibString GetGroupById(const ibActionId& lNumAction) const {
+		ibActionId GetKindById(const ibActionId& lNumAction) const {
 			const ibCommandItem* act = FindById(lNumAction);
-			return act != nullptr ? act->m_group : ibString();
+			return act != nullptr ? act->m_kind : lNumAction;
+		}
+
+		// …and the menu it opens: the entries of its kind, itself aside, in their order. None — it runs.
+		std::vector<ibCommandItem> GetSubMenuById(const ibActionId& lNumAction) const {
+			std::vector<ibCommandItem> menu;
+			std::copy_if(m_vecAction.begin(), m_vecAction.end(), std::back_inserter(menu), [lNumAction](const ibCommandItem& act) {
+				return act.m_kind == lNumAction && act.m_actionId != lNumAction; });
+			return menu;
 		}
 
 		ibString GetShortcutById(const ibActionId& lNumAction) const {
@@ -231,7 +252,30 @@ public:
 
 	// execute action
 	virtual void CallAsAction(const ibActionId& lNumAction, class ibBackendValueForm* srcForm) = 0;
+
+	// ⭐ THE KIND OF AN ACTION, READ OFF ITS ID — the button's it is pressed on: an entry of a menu has an id made of its
+	// button's (GetIdByKind), so each looks the kind up among his own ids. A button's kind is its own id.
+	static constexpr ibActionId GetKindById(const ibActionId& lNumAction) { return lNumAction & ((1 << kKindBits) - 1); }
+	// …and the entry's place in the list its menu shows; of a button itself, ibNOT_FOUND.
+	static constexpr int GetIdxById(const ibActionId& lNumAction) { return (lNumAction >> kKindBits) - 1; }
+	static constexpr ibActionId GetIdByKind(const ibActionId& kind, unsigned int idx) { return static_cast<ibActionId>(kind | (idx + 1) << kKindBits); }
+
+private:
+
+	// The low 20 bits are the button, the place above them (its own number and one): past every button's id and past a
+	// metaobject's, short of a form's commands (kFormCommandIdBase, bit 30) — a command's path names any of them.
+	static constexpr int kKindBits = 20;
 };
+
+static_assert(ibStandardCommandSource::GetKindById(4) == 4 && ibStandardCommandSource::GetIdxById(4) == ibNOT_FOUND, "a button's kind is its own id");
+static_assert(ibStandardCommandSource::GetKindById(20000) == 20000 && ibStandardCommandSource::GetKindById(3 | eStartEditingFlag) == (3 | eStartEditingFlag),
+	"…a table's and one that opens the row's editor too");
+static_assert(ibStandardCommandSource::GetKindById(ibStandardCommandSource::GetIdByKind(4, 0)) == 4
+	&& ibStandardCommandSource::GetIdxById(ibStandardCommandSource::GetIdByKind(4, 0)) == 0, "an entry gives back its button and its place, the first");
+static_assert(ibStandardCommandSource::GetKindById(ibStandardCommandSource::GetIdByKind(21000, 1000)) == 21000
+	&& ibStandardCommandSource::GetIdxById(ibStandardCommandSource::GetIdByKind(21000, 1000)) == 1000
+	&& ibStandardCommandSource::GetIdByKind(21000, 1000) < 0x40000000, "…and far down the list, under a form's commands");
+static_assert(ibStandardCommandSource::GetIdByKind(4, 1) != ibStandardCommandSource::GetIdByKind(5, 1), "one place in two menus is two entries");
 
 // A simplified, STANDALONE action-analog that lives ON THE MODEL — the model has NO ibStandardCommandSource of its
 // own; it is just a command STORE. Two jobs: (1) hand out its command set (the SAME ibCommandItem the action

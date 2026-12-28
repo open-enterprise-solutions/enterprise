@@ -2349,6 +2349,13 @@ bool ibValueRecordDataObjectRef::InitializeObject(ibValueRecordDataObjectRef* so
 		// existent procUnit and wires its parent too.
 		ibRuntimeModuleDataObject::SetParent(moduleManager);
 		Execute();
+	}
+
+	// …its module's methods among its names before a handler runs: Filling hands the object to another module, which calls one
+	// of them — entered on a basis, a tax invoice had no `FillDefaults` of its own (2026-12-28).
+	InvalidateNames();
+
+	if (!appData->StudioMode()) {
 		// OnCopy / Filling run user script with side effects. Skip them under a
 		// debugger watch/eval, the same way BeginWriteScope/BeginDeleteScope skip
 		// eval — evaluating a watch must not fire user handlers. (StudioMode is
@@ -2368,8 +2375,6 @@ bool ibValueRecordDataObjectRef::InitializeObject(ibValueRecordDataObjectRef* so
 			}
 		}
 	}
-
-	InvalidateNames();
 
 	//is Ok
 	return succes;
@@ -2443,18 +2448,6 @@ void ibValueRecordDataObjectRef::Modify(bool mod)
 		foundedForm->Modify(mod);
 
 	m_objModified = mod;
-}
-
-bool ibValueRecordDataObjectRef::Generate()
-{
-	if (m_newObject)
-		return false;
-
-	ibBackendValueForm* const foundedForm = ibBackendValueForm::FindFormBySourceUniqueKey(m_objGuid);
-	if (foundedForm != nullptr)
-		return foundedForm->GenerateForm(this);
-
-	return false;
 }
 
 bool ibValueRecordDataObjectRef::Filling(ibValue cValue) const

@@ -1028,10 +1028,11 @@ public:
 		eEditValue = 3 | eStartEditingFlag,
 		eDeleteValue = 4,
 		eMarkAsDeleteValue = 26,
+		eGenerateValue = 29,   // 27 and 28 are taken below: AddFolder, a job's Execute
 	};
 
 	// source COMMANDS (override of GenericData) — the writeable-ref base command set. GetCommandCollection lists
-	// Add/Copy/Edit/Delete/MarkAsDelete (+AddFolder when the source has a folder column); CallAsCommand runs one
+	// Add/Copy/Edit/Delete/MarkAsDelete/Generate (+AddFolder when the source has a folder column); CallAsCommand runs one
 	// by id against `key` (copy/open) or every row of `selected` (delete/mark) and refreshes `srcForm`; ShowValueByKey opens
 	// the row's form. Bodies in commonObjectAction.cpp. Document overrides to add Post.
 	virtual void GetCommandCollection(const ibFormType& formType, std::vector<ibCommandItem>& commands) const override;
@@ -2361,7 +2362,7 @@ public:
 	virtual bool ModifiesData() { return true; }
 
 	//default methods
-	virtual bool Generate();
+	virtual bool Generate(const ibActionId& lNumAction);
 
 	//filling object
 	virtual bool Filling(ibValue cValue = ibValue()) const;
@@ -2842,6 +2843,10 @@ private:
 	std::set<ibAppMetaId> m_postedRecords;    // the registers whose lines are the last posting's: the next gives them empty again
 	std::set<ibAppMetaId> m_writtenRecords;   // …and whose sets the write in progress has written
 };
+
+// WHAT MAY BE ENTERED ON THE BASIS OF AN OBJECT of this metaobject (commonObjectAction.cpp) — a command for each it lists that the
+// base uses and the person may write, its id the place in the list. False — nothing.
+bool ibGetGenerationCommands(const ibValueMetaObjectRecordDataMutableRef* metaObject, std::vector<ibCommandItem>& commands);
 
 #pragma endregion
 

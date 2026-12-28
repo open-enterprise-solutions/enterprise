@@ -263,7 +263,157 @@ class AStretch(PageTest):
         self.assertEqual(self.row_of_columns(WIDTH, OWN), '0')
 
     def test_a_row_takes_the_height_there_is_where_a_field_in_it_does(self):
-        self.assertEqual(self.row_of_columns(ROOM, HEIGHT), '1')
+        self.assertEqual(self.row_of_columns(ROOM, HEIGHT), '1000')
+
+
+HEIGHTS = "(controls) => controls.map((control) => control.getBoundingClientRect().height)"
+PLACES = """(controls) => controls.map((control) => {
+    const box = control.getBoundingClientRect(); return [box.left, box.top, box.right, box.bottom]; })"""
+
+
+class ASash(PageTest):
+    """Between two controls that have a share of the room (State's Share) stands a sash, in the gap between them: dragged, the
+    one gains what the other loses, and the server is told both shares - with the next call, as a column's width is."""
+
+    def shared(self, share=1000, table_share=1000, least=None, between=(), orient=COLUMN):
+        # A group that takes the room both ways, and the form's table after it.
+        node = laid(510, VERTICAL, captioned(511, 'Organization'), stretch=ROOM, accent=STRONG)
+        node['State']['Share'] = share
+        if least is not None:
+            node['NodeChildren'].append(placed(button(512, 'A', f'0,{least}')))
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [node, *between],
+                                     'node': {'Orient': orient}, 'table': table(share=table_share)}]})
+        page.wait_for_selector('oes-table .tabulator-row')
+        page.wait_for_timeout(100)
+        self.pair = page.locator('oes-layout[data-control="510"], oes-table')
+        self.sash = page.locator('oes-clientform .content > .sash')
+        return page
+
+    def drag(self, dx, dy):
+        box = self.sash.bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        self.page.mouse.move(x, y)
+        self.page.mouse.down()
+        self.page.mouse.move(x + dx, y + dy, steps=5)
+        self.page.mouse.up()
+
+    def test_the_room_is_shared_evenly_whatever_each_holds(self):
+        self.shared()
+        group, rows = self.pair.evaluate_all(HEIGHTS)
+        self.assertLess(abs(group - rows), 2, (group, rows))
+
+    def test_it_stands_in_the_gap_and_moves_nothing(self):
+        self.shared()
+        group, rows = self.pair.evaluate_all(PLACES)
+        self.assertLess(abs(rows[1] - group[3] - 2 * GAP), 1, (group, rows))
+        sash = self.sash.bounding_box()
+        self.assertLess(abs(sash['y'] - group[3]), 1, (group, sash))
+        self.assertLess(abs(sash['height'] - 2 * GAP), 1, sash)
+
+    def test_dragged_the_one_gains_what_the_other_loses(self):
+        self.shared()
+        before = self.pair.evaluate_all(HEIGHTS)
+        self.drag(0, 80)
+        after = self.pair.evaluate_all(HEIGHTS)
+        self.assertLess(abs(after[0] - before[0] - 80), 2, (before, after))
+        self.assertLess(abs(after[1] - before[1] + 80), 2, (before, after))
+
+    def test_the_server_is_told_both_shares_their_sum_kept(self):
+        page = self.shared()
+        self.drag(0, 80)
+        self.assertEqual(self.sent(15), [], 'it waits for the next call')
+        page.locator('oes-table .tabulator-row').nth(1).dblclick()
+        page.wait_for_timeout(200)
+        said = page.evaluate('window.fake.calls.flatMap((call) => call.params.Pending ?? []).filter((one) => one.Event === 15)')
+        self.assertEqual([one['Control'] for one in said], [510, 1], said)
+        shares = [one['Args']['Share'] for one in said]
+        self.assertEqual(sum(shares), 2000, shares)
+        self.assertGreater(shares[0], 1100, shares)
+
+    def test_the_shares_the_server_says_are_how_it_opens(self):
+        self.shared(share=1500, table_share=500)
+        group, rows = self.pair.evaluate_all(HEIGHTS)
+        self.assertGreater(group, 1.5 * rows, (group, rows))
+
+    def test_neither_is_made_smaller_than_what_it_holds(self):
+        self.shared(least=200)
+        self.drag(0, -400)
+        group, rows = self.pair.evaluate_all(HEIGHTS)
+        self.assertGreaterEqual(group, 200)
+        self.assertLess(abs(self.sash.bounding_box()['y'] - self.pair.evaluate_all(PLACES)[0][3]), 1)
+        # ...and the table keeps its rows' room at the other end.
+        self.drag(0, 600)
+        self.assertGreater(self.pair.evaluate_all(HEIGHTS)[1], 88)   # 5.5rem, its frame's least
+
+    def three(self, *shares, least=0):
+        # Three groups that take the room both ways, the second with something tall in it; the form's table has none.
+        panes = [laid(530 + place, VERTICAL, captioned(540 + place, 'A'),
+                      *([placed(button(550, 'B', f'0,{least}'))] if place == 1 and least else []), stretch=ROOM, accent=STRONG)
+                 for place in range(3)]
+        for pane, share in zip(panes, shares):
+            pane['State']['Share'] = share
+        page = self.start({'tabs': [{'title': 'Form', 'controls': [laid(520, HORIZONTAL if least == 0 else VERTICAL, *panes, stretch=ROOM)],
+                                     'table': table(share=0, node={'MaximumSize': '-1,90'})}]})
+        page.wait_for_selector('oes-table .tabulator-row')
+        page.wait_for_timeout(100)
+        self.pair = page.locator('oes-layout[data-control="520"] > oes-layout')
+        self.sash = page.locator('oes-layout[data-control="520"] > .sash').last
+        return page
+
+    def test_what_is_not_beside_it_stays_as_it_is(self):
+        # The second stands at its least, with more room than its share: the shares are what the rooms are as the sash is
+        # taken, and the first is not moved (2026-12-28).
+        self.three(1000, 100, 1000, least=160)
+        first, second, third = self.pair.evaluate_all(HEIGHTS)
+        self.drag(0, 40)
+        after = self.pair.evaluate_all(HEIGHTS)
+        self.assertLess(abs(after[0] - first), 2, (first, after))
+        self.assertLess(abs(after[1] - second - 40), 2, (second, after))
+        self.assertLess(abs(after[2] - third + 40), 2, (third, after))
+
+    def test_dragged_against_one_at_its_least_nothing_moves(self):
+        self.three(1000, 100, 1000, least=160)
+        before = self.pair.evaluate_all(HEIGHTS)
+        self.drag(0, -60)
+        after = self.pair.evaluate_all(HEIGHTS)
+        self.assertLess(max(abs(one - other) for one, other in zip(before, after)), 2, (before, after))
+
+    def test_the_share_of_each_there_is_told(self):
+        page = self.three(1000, 1000, 1000)
+        self.drag(50, 0)
+        page.locator('oes-table .tabulator-row').nth(1).dblclick()
+        page.wait_for_timeout(200)
+        said = page.evaluate('window.fake.calls.flatMap((call) => call.params.Pending ?? []).filter((one) => one.Event === 15)')
+        self.assertEqual([one['Control'] for one in said], [530, 531, 532], said)
+        self.assertEqual(sum(one['Args']['Share'] for one in said), 3000, said)
+
+    def test_what_stands_between_the_two_stays_with_the_second(self):
+        page = self.shared(between=[placed(button(520, 'Fill'))])
+        self.drag(0, 60)
+        self.assertEqual(self.sash.count(), 1)
+        between = page.locator('oes-button[data-control="520"]').bounding_box()
+        group, rows = self.pair.evaluate_all(PLACES)
+        self.assertGreaterEqual(between['y'], group[3])
+        self.assertLessEqual(between['y'] + between['height'], rows[1])
+
+    def test_side_by_side_it_is_dragged_across(self):
+        self.shared(orient=4)
+        before = self.pair.evaluate_all(PLACES)
+        self.drag(120, 0)
+        after = self.pair.evaluate_all(PLACES)
+        self.assertLess(abs(after[0][2] - before[0][2] - 120), 2, (before, after))
+        self.assertLess(abs(after[1][2] - before[1][2]), 1, (before, after))
+
+    def test_one_alone_has_none(self):
+        self.start({'tabs': [{'title': 'Form', 'controls': [captioned(601, 'No.')], 'table': table()}]})
+        self.page.wait_for_selector('oes-table .tabulator-row')
+        self.assertEqual(self.page.locator('oes-clientform .content > .sash').count(), 0)
+
+    def test_on_a_narrow_screen_there_is_nothing_to_share_out(self):
+        page = self.shared()
+        page.set_viewport_size({'width': 500, 'height': 800})
+        page.wait_for_timeout(200)
+        self.assertFalse(self.sash.is_visible())
 
 
 class ARow(PageTest):

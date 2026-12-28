@@ -427,9 +427,6 @@
     <ClCompile Include="win\dlgs\kindSelector.cpp">
       <Filter>win\dlgs</Filter>
     </ClCompile>
-    <ClCompile Include="win\dlgs\generation.cpp">
-      <Filter>win\dlgs</Filter>
-    </ClCompile>
     <ClCompile Include="win\dlgs\selectPredefined.cpp">
       <Filter>win\dlgs</Filter>
     </ClCompile>
@@ -912,9 +909,6 @@
       <Filter>win\dlgs</Filter>
     </ClInclude>
     <ClInclude Include="win\dlgs\kindSelector.h">
-      <Filter>win\dlgs</Filter>
-    </ClInclude>
-    <ClInclude Include="win\dlgs\generation.h">
       <Filter>win\dlgs</Filter>
     </ClInclude>
     <ClInclude Include="win\dlgs\selectPredefined.h">

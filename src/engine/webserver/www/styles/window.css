@@ -1617,6 +1617,15 @@ wa-dropdown-item > span[slot='icon'] {
 	--width: 32rem;
 }
 
+/* The values a condition compares with (src/settings/valueList.js), 380×400 as the thin client's. */
+.value-list-window {
+	--width: 26rem;
+}
+
+.value-list-window .settings-page {
+	height: calc(20rem + var(--oes-dialog-grown, 0px));
+}
+
 .appearance-window {
 	--width: 40rem;
 }

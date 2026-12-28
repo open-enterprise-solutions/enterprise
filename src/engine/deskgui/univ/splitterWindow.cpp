@@ -14,6 +14,7 @@
 
 #include "deskgui/univ/splitterWindow.h"
 #include "deskgui/univ/colourScheme.h"
+#include "deskgui/univ/renderer.h"
 #include "deskgui/univ/theme.h"
 
 #include <wx/dcclient.h>
@@ -541,20 +542,8 @@ void ibSplitterWindow::DrawSash(wxDC& dc)
                             : wxRect(0, m_sashPosition, size.x, GetSashSize());
     EraseBackground(dc, sash);
 
-    // the grip: a row of dots along the sash's middle, the theme's shadow - the background alone hid the sash
-    // between two panes of one colour
-    const int dot = FromDIP(2), step = FromDIP(4), dots = 5;
-    const wxPoint centre(sash.x + sash.width / 2, sash.y + sash.height / 2);
-    dc.SetPen(*wxTRANSPARENT_PEN);
-    dc.SetBrush(wxTHEME_COLOUR(SHADOW_DARK));
-    for ( int i = 0; i < dots; ++i )
-    {
-        const int along = (i - dots / 2) * step - dot / 2;
-        if ( m_splitMode == wxSPLIT_VERTICAL )
-            dc.DrawRectangle(centre.x - dot / 2, centre.y + along, dot, dot);
-        else
-            dc.DrawRectangle(centre.x + along, centre.y - dot / 2, dot, dot);
-    }
+    // the background alone hid the sash between two panes of one colour
+    GetRenderer()->DrawSashGrip(dc, sash, m_splitMode == wxSPLIT_VERTICAL ? wxVERTICAL : wxHORIZONTAL);
 }
 
 // Draw the sash tracker (for whilst moving the sash)

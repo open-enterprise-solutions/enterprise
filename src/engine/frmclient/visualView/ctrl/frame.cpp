@@ -144,6 +144,13 @@ void ibValueFrame::SetSubscribedEvents(const std::vector<ibProtocolNode>& events
 	}
 }
 
+void ibValueFrame::OnResized(int share)
+{
+	ibProtocolNode args;
+	args.SetValue(ibProtocol::ibEvent::Share, share);
+	Send(ibProtocol::ibEvent::ibKind::Resize, args);
+}
+
 void ibValueFrame::Send(ibProtocol::ibEvent::ibKind event) const
 {
 	Send(event, ibProtocolNode());

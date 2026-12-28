@@ -80,7 +80,7 @@ ibValueGridBox::ibStandardCommandSet ibValueGridBox::GetStandardCommands(const i
 			actionData.AddSeparator();
 		else
 			actionData.AddAction(c.m_name, c.m_caption, c.m_pictureDescription, c.m_pictureAndText, c.m_actionId)
-				.SetModify(c.m_modifiesData).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
+				.SetKind(c.m_kind).SetModify(c.m_modifiesData).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
 	}
 
 	return actionData;

@@ -451,16 +451,10 @@ ibKeySet SetOf(const std::vector<ibHeldTable>& tables, const ibKeyTerm& term, co
 	}
 	else
 		for (const ibQueryAstExprPtr& written : term.m_values) {
-			ibValue value = EvalValue(*written, params);
+			const ibValue value = EvalValue(*written, params);
 			// …and under IN a collection stands for its elements, as it does in a WHERE.
-			std::shared_ptr<ibValueIteratorState> elements = term.m_in ? value.CreateIterator() : nullptr;
-			if (elements == nullptr) {
-				tuples.push_back({ value });
-				continue;
-			}
-			ibValue element;
-			while (elements->MoveNext(element))
-				tuples.push_back({ element });
+			for (const ibValue& each : term.m_in ? ibQueryInValues(value) : std::vector<ibValue>{ value })
+				tuples.push_back({ each });
 		}
 	return MakeSet(std::move(fields), std::move(tuples));
 }

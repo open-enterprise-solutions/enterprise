@@ -1196,7 +1196,6 @@ msgstr "Виводити"
 #: src/engine/deskgui/univ/stockItem.cpp:57
 #: src/engine/frmclient/win/dlgs/applyChange.cpp:55
 #: src/engine/frmclient/win/dlgs/functionSearcher/functionSearcher.cpp:25
-#: src/engine/frmclient/win/dlgs/generation.cpp:56
 #: src/engine/frmclient/win/dlgs/kindSelector/kindSelector.cpp:86
 #: src/engine/frmclient/win/dlgs/lineInput/lineInput.cpp:30
 #: src/engine/frmclient/win/dlgs/selectData.cpp:56
@@ -8360,7 +8359,6 @@ msgstr "Так, ні чи скасувати"
 
 #: src/engine/backend/system/systemManagerEnum.h:28
 #: src/engine/backend/system/systemManagerEnum.h:41
-#: src/engine/frmclient/win/dlgs/generation.cpp:54
 #: src/engine/frmclient/win/dlgs/selectData.cpp:54
 msgid "Ok"
 msgstr "Ок"
@@ -8712,23 +8710,43 @@ msgstr "Менше або дорівнює"
 msgid "Contains"
 msgstr "Містить"
 
-#: src/engine/backend/system/value/composition/valueComposerSettings.h:99
-#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:104
-msgid "In"
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:110
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
+msgid "In list"
 msgstr "У списку"
 
-#: src/engine/backend/system/value/composition/valueComposerSettings.h:100
-#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:105
-msgid "In hierarchy"
-msgstr "В ієрархії"
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:111
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
+msgid "Not in list"
+msgstr "Не у списку"
 
-#: src/engine/backend/system/value/composition/valueComposerSettings.h:101
-#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:106
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:112
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
+msgid "In group"
+msgstr "У групі"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:113
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
+msgid "Not in group"
+msgstr "Не у групі"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:114
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
+msgid "In group from list"
+msgstr "У групі зі списку"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:115
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
+msgid "Not in group from list"
+msgstr "Не у групі зі списку"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:116
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
 msgid "Filled"
 msgstr "Заповнено"
 
-#: src/engine/backend/system/value/composition/valueComposerSettings.h:102
-#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:107
+#: src/engine/backend/system/value/composition/valueComposerSettings.h:117
+#: src/engine/frmclient/backend/system/value/composition/valueComposerSettings.h:0
 msgid "Not filled"
 msgstr "Не заповнено"
 
@@ -14175,10 +14193,6 @@ msgstr "'%s' не може містити ';' або '=': у форматном�
 msgid "Format string constructor"
 msgstr "Конструктор форматного рядка"
 
-#: src/engine/frmclient/win/dlgs/generation.cpp:24
-msgid "Select generation"
-msgstr "Виберіть, що створити на підставі"
-
 #: src/engine/frmclient/win/dlgs/jobSchedule/jobScheduleSettings.cpp:49
 msgid "Weekly"
 msgstr "Щотижня"
@@ -17066,6 +17080,14 @@ msgstr "Розтягувати по вертикалі"
 #: src/engine/frmserver/visualView/ctrl/sizerItem.h:46
 msgid "Whether the control takes the height there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid down does, a layout does in a row and in a column where something in it does; a field, a button and a static keep their own height. No: its own height. Yes: the height there is, shared evenly with the others under it that stretch."
 msgstr "Чи займає елемент усю висоту, яка є. Авто (за замовчуванням): як заведено для його виду - таблиця, табличний документ, текстове поле, HTML, діаграма і сторінки займають, вертикальна лінія займає, компонування займає в рядку, а в колонці - якщо займає щось у ньому; поле, кнопка й оформлення зберігають свою висоту. Ні: своя висота. Так: уся висота, яка є, порівну з тими під ним, що теж розтягуються."
+
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:64
+msgid "Share"
+msgstr "Частка місця"
+
+#: src/engine/frmserver/visualView/ctrl/sizerItem.h:65
+msgid "The control's share of the room it takes with the others beside it, as the bar between them was left. 0 (the default): the room is shared evenly."
+msgstr "Частка місця, яку елемент займає поруч з іншими, — так, як залишили смугу між ними. 0 (за замовчуванням): місце ділиться порівну."
 
 #: src/engine/frmserver/visualView/ctrl/layout.h:103
 msgid "Horizontal spacing"
@@ -20568,3 +20590,12 @@ msgstr "Лише аудит"
 #, c-format
 msgid "Reading the rows: %d of %d"
 msgstr "Читання рядків: %d з %d"
+
+#: src/engine/frmclient/win/dlgs/settings/valueList.cpp:26
+#: src/engine/webserver/www/src/settings/valueList.js
+msgid "Edit value list"
+msgstr "Зміна списку значень"
+
+#: src/engine/frmclient/win/dlgs/settings/valueList.cpp:70
+msgid "Values:"
+msgstr "Значення:"

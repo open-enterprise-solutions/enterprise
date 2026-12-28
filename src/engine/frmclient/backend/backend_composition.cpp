@@ -2,6 +2,7 @@
 
 #include "frmclient/backend/backend_exception.h"     // ibBackendRuntimeException — a setting that cannot apply is refused
 #include "frmclient/backend/backend_localization.h"  // a variant's caption is read in the application's language
+#include "frmclient/backend/system/value/valueValueList.h"   // a condition's list
 
 #include <algorithm>                                  // std::none_of — is this value one the field admits?
 
@@ -66,8 +67,15 @@ void ibValidateFilterNodes(const std::vector<ibFilterNodeDescription>& nodes)
 			// Each type of the field as a range (clsid_admits): a family - an account dimension of "any reference" -
 			// takes its members, and a single type is a range of one.
 			const std::vector<ibClassId>& allowed = expected.GetClsidList();
-			const ibClassId held = ibValue::FromNode(right).GetClassType();
-			if (std::none_of(allowed.begin(), allowed.end(), [held](const ibClassId& type) { return clsid_admits(type, held); }))
+			const auto fits = [&allowed](const ibValue& value) {
+				return std::any_of(allowed.begin(), allowed.end(),
+					[held = value.GetClassType()](const ibClassId& type) { return clsid_admits(type, held); });
+			};
+			// …a list, each of what is in it
+			const ibValue value = ibValue::FromNode(right);
+			ibValueValueList* list = nullptr;
+			if (ibComparisonTakesList(item.m_comparison) && value.ConvertToValue(list) && list != nullptr
+				? !std::all_of(list->m_listValue.begin(), list->m_listValue.end(), fits) : !fits(value))
 				ibBackendRuntimeException::Error(
 					_("The value of condition '%s' does not fit the field's type"), item.m_left.m_path);
 		}

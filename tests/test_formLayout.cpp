@@ -20,7 +20,9 @@
 //   * a layout fills its holder across, and along only where something shown in it takes the room along too — asked
 //     along the holder's axis all the way down: a row of columns of texts takes no height of the form; what is hidden,
 //     or bound to nothing, gives it nothing;
-//   * a grid's cell is a layout's both ways.
+//   * a grid's cell is a layout's both ways;
+//   * its SHARE of the room is the person's to set where it takes the room both ways, a table's or a layout's with one in
+//     it: even until the bar beside it is moved, that one after, saved with the form.
 //
 // DB-FREE AND UI-FREE: a layout made by its own ctor, outside any form, what it holds put in it as a form puts it.
 // =============================================================================
@@ -374,6 +376,46 @@ TEST(FormLayout, WhatIsHiddenOrBoundToNothingGivesALayoutNothing)
 	EXPECT_EQ(Stretch(hidden), kWidth);
 	EXPECT_EQ(Stretch(unbound), kWidth);
 	EXPECT_EQ(Stretch(outer), kWidth);
+}
+
+// What stands beside another that takes the room both ways has a bar between the two (2026-12-28): a table, a layout with
+// one in it - not a column of fields, which fills its row across and is no pane.
+TEST(FormLayout, AShareIsWhatTakesTheRoomBothWaysHas)
+{
+	wxInitializer wxInit;
+	if (!wxInit.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+
+	LayoutUnderTest row;
+	ASSERT_TRUE(row.IsOk());
+	ASSERT_TRUE(row.SetEnum(ibT("Grouping"), ibLayoutGrouping_Horizontal));
+	ibValueFrame* const fields = PutLayout(row.m_frame, ibLayoutGrouping_Vertical);
+	ibValueFrame* const pane = PutLayout(row.m_frame, ibLayoutGrouping_Vertical);
+	ASSERT_TRUE(fields != nullptr && pane != nullptr);
+	ibValueFrame* const field = Put(fields, g_controlFieldCLSID);
+	ibValueFrame* const text = Put(pane, g_controlTextBoxCLSID);
+	ASSERT_TRUE(field != nullptr && text != nullptr);
+	ASSERT_TRUE(Set(field, ibT("HorizontalStretch"), ibVariant(static_cast<int>(ibStretch_Yes))));
+
+	EXPECT_EQ(field->GetSizerItem()->GetShare(), 0);
+	EXPECT_EQ(fields->GetSizerItem()->GetShare(), 0);
+	EXPECT_EQ(text->GetSizerItem()->GetShare(), ibProtocol::ibForm::ibState::kShareEven);   // even until the bar is moved
+	EXPECT_EQ(pane->GetSizerItem()->GetShare(), ibProtocol::ibForm::ibState::kShareEven);
+
+	// …moved, its own, which is written to every client and saved with the form
+	ASSERT_TRUE(Set(pane, ibT("Share"), ibVariant(1500)));
+	ibDataNode state;
+	pane->OnUpdate(state, nullptr);
+	EXPECT_EQ(state.GetValue<std::int32_t>(ibProtocol::ibForm::ibState::Share), 1500);
+	ibDataNode saved;
+	ASSERT_TRUE(pane->WriteData(saved));
+	LayoutUnderTest loaded;
+	ASSERT_TRUE(loaded.IsOk());
+	ASSERT_TRUE(loaded.m_frame->ReadData(saved));
+	EXPECT_EQ(loaded.m_frame->GetProperty(ibString(ibT("Share")))->GetValue().GetUInteger(), 1500u);
+	ibDataNode none;
+	fields->OnUpdate(none, nullptr);
+	EXPECT_FALSE(none.Has(ibProtocol::ibForm::ibState::Share));
 }
 
 TEST(FormLayout, AGridsCellIsALayoutsBothWays)

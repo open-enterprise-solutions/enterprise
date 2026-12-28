@@ -7259,9 +7259,9 @@ TEST_F(BuiltInRuntime, AValueListReadsAsItsItems)
 	ASSERT_TRUE(pu.GetPropVal(wxT("empty"), v));
 	EXPECT_EQ(wxT(""), v.GetString());
 	ASSERT_TRUE(pu.GetPropVal(wxT("items"), v));
-	EXPECT_EQ(wxT("A-01, Shelf B, 3"), v.GetString());
+	EXPECT_EQ(wxT("A-01; Shelf B; 3"), v.GetString());
 	ASSERT_TRUE(pu.GetPropVal(wxT("joined"), v));
-	EXPECT_EQ(wxT("A-01, Shelf B, 3"), v.GetString());
+	EXPECT_EQ(wxT("A-01; Shelf B; 3"), v.GetString());
 }
 
 // Delete(item) used to read the item as an index, and that read is 0, so the first

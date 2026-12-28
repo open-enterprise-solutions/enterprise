@@ -590,7 +590,6 @@ bool ibValueForm::CloseForm(bool force)
 }
 
 #include "frmserver/win/dlgs/formEditor.h"        // ibDialogFormEditor — the person's own arrangement of the form
-#include "frmserver/win/dlgs/generation.h"        // ibDialogGeneration — the object to base a new one on
 #include "frmserver/docView/docManager.h"            // ibDocManager::CreateDocument<T> — the help's tab
 #include "frmserver/docView/templates/docViewHelp.h"  // ibHelpFileDocument
 #include "protocol/protocol.h"                        // ibStyle - a message's buttons and picture
@@ -666,29 +665,6 @@ void ibValueForm::ChangeForm()
 {
 	ibDialogFormEditor dlg(this);
 	dlg.ShowModal();
-}
-
-bool ibValueForm::GenerateForm(ibValueRecordDataObjectRef* obj) const
-{
-	const ibValueMetaObjectRecordDataMutableRef* metaObject = obj->GetMetaObject();
-	ibASSERT(metaObject);
-	const ibMetaData* metaData = metaObject->GetMetaData();
-	ibASSERT(metaData);
-
-	ibDialogGeneration selectDataType(metaData, metaObject->GetGenerationDescription());
-
-	ibAppMetaId sel_id;
-	if (selectDataType.ShowModal(sel_id)) {
-		const ibValueMetaObjectRecordDataMutableRef* meta = metaData->FindAnyObjectByFilter<ibValueMetaObjectRecordDataMutableRef>(sel_id);
-		if (meta != nullptr) {
-			const ibValuePtr<ibValueRecordDataObjectRef> genObj = meta->CreateObjectValue(obj, true);
-			if (genObj != nullptr) {
-				genObj->ShowFormValue();
-				return true;
-			}
-		}
-	}
-	return false;
 }
 
 //**********************************************************************************

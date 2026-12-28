@@ -7,6 +7,7 @@
 #include "backend/composition/dataComposerInternal.h"         // ibComposerColumnTreeOf — how the printed columns hang
 #include "backend/composition/drivers/compositionDriver.h"    // ibCompositionDriver — what the table's lines are printed into
 #include "backend/query/queryColumn.h"      // kSyntheticKinds — the radix the tables' ids stand clear of
+#include "backend/system/value/valueList.h"   // ibValueListOf — several values of a condition, as the list it keeps
 #include "core/query/queryRender.h"         // ibQueryColumnFromPath — a field's path laid out as hops, once
 #include "core/query/queryConstructorField.h"   // ibQueryConstructorField — what a walk ends in: the field's type
 #include "core/picturePredefined.h"         // g_pic*CLSID — the tables' command icons
@@ -156,7 +157,7 @@ void SetOperand(const ibDataComposer& composer, ibFilterOperandDescription& side
 	side = ibFilterOperandDescription();
 	ibValueCompositionField* field = nullptr;
 	if (!value.ConvertToValue(field) || field == nullptr) {
-		ibStoreValue(side.m_value, value);
+		ibStoreValue(side.m_value, ibValueListOf(value));
 		return;
 	}
 	side.m_path         = field->GetPath();

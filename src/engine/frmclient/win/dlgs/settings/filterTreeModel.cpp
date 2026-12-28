@@ -1,6 +1,7 @@
 #include "filterTreeModel.h"
 #include "frmclient/win/dlgs/settings/settingsFieldTree.h"   // IsAvailable — which lines are listed; ibSettingsFieldText — what a field reads as
 
+#include "frmclient/backend/system/value/valueValueList.h"   // a list reads as itself
 #include "frmclient/backend/system/value/valueType.h"   // ibValueTypeDescription::AdjustValue — typed text lands as its type
 #include "frmclient/backend/system/value/composition/valueComposerSettings.h"   // the pickers a cell offers
 #include "core/formatString.h"   // ibFormatString::FromTypeDesc — a value written as its field's type writes it
@@ -200,20 +201,22 @@ static wxString ibFieldText(const ibFilterOperandDescription& side)
 	return ibSettingsFieldText(side.m_path, side.m_presentation);
 }
 
-wxString ibFilterValueText(const ibValue& value, const ibFilterOperandDescription& field)
+wxString ibFilterValueText(const ibValue& value, const ibTypeDescription& type)
 {
 	// A date nobody set reads as nothing, as a form's field does: it stood there as the first of January of the year one.
 	if (value.GetType() == ibValueTypes::TYPE_DATE && value.IsEmpty())
 		return wxString();
+	// …and a list as its own presentation, no value of the field's
+	ibValueValueList* list = nullptr;
 	ibFormatString format;
-	if (field.IsField() && ibFormatString::FromTypeDesc(field.m_type, format))
+	if (!value.ConvertToValue(list) && ibFormatString::FromTypeDesc(type, format))
 		return format.Apply(value);
 	return value.GetString();
 }
 
 wxString ibFilterSideText(const ibFilterOperandDescription& side, const ibFilterOperandDescription& other)
 {
-	return side.IsField() ? ibFieldText(side) : ibFilterValueText(ibStoredValue(side.m_value, nullptr), other);
+	return side.IsField() ? ibFieldText(side) : ibFilterValueText(ibStoredValue(side.m_value, nullptr), other.m_type);
 }
 
 void ibFilterTreeModel::GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const

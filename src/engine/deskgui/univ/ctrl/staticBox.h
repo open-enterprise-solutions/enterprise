@@ -169,15 +169,16 @@ public:
         // do this so that our Detach() is called if the static box is destroyed
         // before we are
         m_staticBox->SetContainingSizer(this);
+
+        // what it holds stands on the box, a bar between two of them too
+        if constexpr ( std::derived_from<S, ibBoxSizer> )
+            this->SetSashParent(box);
     }
 
     ibStaticBoxSizer(int orient, wxWindow *win, const wxString& label = wxEmptyString)
         requires std::derived_from<S, wxBoxSizer>
-        : S(orient),
-          m_staticBox(new ibStaticBox(win, wxID_ANY, label))
+        : ibStaticBoxSizer(new ibStaticBox(win, wxID_ANY, label), orient)
     {
-        // same as above
-        m_staticBox->SetContainingSizer(this);
     }
 
     virtual ~ibStaticBoxSizer();

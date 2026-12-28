@@ -354,6 +354,10 @@ drawn empty.
 
 From protocol 10 the server decides a control's place in its layout: its `State` carries `Stretch`, the axes it takes
 the room along — 4 across, 8 down, 12 both, 0 its own size. The client lays it out by that and works out nothing.
+One that takes it both ways carries its `Share` as well — of the room along its row or column, 1000 an even one, which is
+also what a control that stretches with no `Share` has. Between two that have one, in a row or a column that does not wrap,
+the client puts a bar the person moves: the two get their shares anew, their sum kept, and the server is told the share of
+each that shares the room there — `Resize {Share}`, held as any state event.
 
 A command bar's entry (a form's, a table's) says in `Checked` whether it is drawn pressed — the mode its command turns
 on and off is on. A press still only sends the command: the form's code sets the entry's `Checked`, and the next frame
@@ -481,7 +485,6 @@ while the number stays: clicking an object again, or walking back to it, before 
 | 2 Choice | `Caption` and items: `Id`, `Caption`, `Picture`, `Selected`; `Quick` — dropped under the field pressed, not a window | `Id` — one of those offered |
 | 4 Edit | `Command` (7–11): done to the field under the client's focus | nothing |
 | 5 File | `Caption` and items: `Title`, `Mask` — a file of the person's chosen and uploaded; with `File` — that file of the session's, taken down (`download`) where the person chooses, offered under `Name`; with `Name` alone — the place a file still to be made goes to, asked before it is made (a database dump); with `File` and `Place` — that file taken down there, no dialog | `File` — its id; with `File` asked, `Done`; with `Name` alone, `Place` — the client's own id for the place, good once (one it did not hand out takes nothing down); none — cancelled |
-| 6 Generation | `Picture` and items: `Id`, `Caption`, `Picture` — the objects this one generates | `Id` — the one to base a new one on; none — cancelled |
 | 7 ViewMode | `Picture`, `Mode` (0 tree, 1 hierarchical, 2 list) — the one in force | `Mode` — the one chosen; none — cancelled |
 | 9 Menu | items: `Id`, `Caption`, `Checked`, `Enabled` (false — greyed) and their own items — a submenu; a popup menu where the mouse is | `Id` — the item picked; none — dismissed |
 | 8 SavedSettings | `Mode` (0 save, 1 restore), `Key`, `Default` and items: `Id`, `Caption` — the person's saved settings | `Act` (1 save, 2 restore, 3 default, 4 rename, 5 remove), `Id`, `Name`; none — closed |

@@ -2095,10 +2095,11 @@ ibDataViewCtrl::StartEditing(const ibDataViewItem& item,
 	// click opens the editor, the second arrives as an activation whose handler asks for the cell again. The second
 	// editor took the renderer's place and the first stayed on the screen with nobody left to close it, over a box
 	// read again from the model (Max, 2026-09-29, the composer's Fields page: "the editor either resets all the time,
-	// or it cannot be closed"). An editor still shown for this column is the cell already being edited — a click
-	// elsewhere would have closed it first; one of another column is finished before this one opens.
+	// or it cannot be closed"). An editor still shown on this cell stays; one of another is finished before this one
+	// opens — of another ROW too: a toolbar's button takes no focus, and the line it added was typed into the one still
+	// open above (2026-12-28, the values of a condition's list).
 	if (m_editorCtrl && m_editorCtrl->IsShown()) {
-		if (m_editorRenderer == renderer)
+		if (m_editorRenderer == renderer && renderer->GetEditorItem() == item)
 			return;
 		m_editorRenderer->FinishEditing();
 	}

@@ -5,10 +5,12 @@
 #include "frmclient/win/dlgs/settings/settingsFilterEditor.h"
 #include "frmclient/win/dlgs/settings/settingsFieldTree.h"
 #include "frmclient/win/dlgs/settings/settingsStyle.h"
+#include "frmclient/win/dlgs/settings/valueList.h"         // ibDialogValueList — what a comparison with a list compares with
 #include "frmclient/win/dlgs/settings/filterTreeModel.h"   // the filter is a TREE — model + column ids
 #include "frmclient/win/dlgs/callbackDropTarget.h"         // the same-process drag: the source knows what moved
 
 #include "frmclient/backend/appData.h"
+#include "frmclient/backend/system/value/valueValueList.h"             // ibValueValueList — a list on the right side
 #include "frmclient/backend/system/value/valueType.h"                  // ibValueTypeDescription::AdjustValue
 
 #include "deskgui/univ/ctrl/textCtrl.h"
@@ -120,8 +122,10 @@ public:
 		// WHAT CAN BE TYPED — the mask the side's TYPE gives, as a form's field of that type has it (Max, 2026-11-23: an
 		// Amount's right value took `0.0155`). The text the cell shows is the type's own format (ibFilterValueText) —
 		// the text a field's editor starts from — laid into it: an unset date's is empty, and starts from the skeleton.
+		// A list is a text of several, laid into no mask.
 		ibInputMask mask;
-		ibInputMask::FromTypeDesc(GetTypeDesc(), mask);
+		if (!HoldsList())
+			ibInputMask::FromTypeDesc(GetTypeDesc(), mask);
 
 		bool result = textEditor->Create(dv, wxID_ANY, mask.Apply(value.GetString()).ToWxString(),
 			labelRect.GetPosition(),
@@ -159,7 +163,7 @@ public:
 
 		textEditor->Show(true);
 
-		textEditor->SetInsertionPointEnd();
+		textEditor->SelectAll();   // …as a table's own text cell (ibDataViewTextRenderer): what is typed replaces what was there
 
 		// 🛑 AND NOTHING IS OPENED FROM HERE. A gate called OpensOnActivation stood below this, meant to
 		// let a cell with nothing typeable open its chooser on the same click. The grid makes an editor
@@ -171,8 +175,8 @@ public:
 
 	virtual bool GetValueFromEditorCtrl(wxWindow* ctrl, ibVariant& value) override {
 		ibTextCtrl* textEditor = wxDynamicCast(ctrl, ibTextCtrl);
-		if (textEditor == nullptr)
-			return false;
+		if (textEditor == nullptr || HoldsList())
+			return false;   // …a list is edited in its window, its text read back as nothing
 		const ibInputMask& mask = textEditor->GetMask();
 		const wxString text = textEditor->GetValue();
 
@@ -190,8 +194,8 @@ public:
 			const ibValue held = SideValue(item);
 			// …compared with the text the CELL shows, which is the text the editor opened on (ibFilterValueText) — laid
 			// into the mask, when there is one.
-			const wxString shown = m_side == kFilterColRight ? ibFilterValueText(held, item->m_left)
-				: m_side == kFilterColLeft ? ibFilterValueText(held, item->m_right) : held.GetString().ToWxString();
+			const wxString shown = m_side == kFilterColRight ? ibFilterValueText(held, item->m_left.m_type)
+				: m_side == kFilterColLeft ? ibFilterValueText(held, item->m_right.m_type) : held.GetString().ToWxString();
 			if (!held.IsEmpty() && mask.Apply(ibString(shown)).ToWxString() == text)
 				return false;   // the model has nothing to take — what is held stands
 		}
@@ -326,6 +330,12 @@ private:
 		return (m_side == kFilterColRight ? item->m_right : item->m_left).IsField();
 	}
 
+	// …or is it the list its comparison takes?
+	bool HoldsList() const {
+		const ibFilterNodeDescription* item = GetSelectedItem();
+		return m_side == kFilterColRight && item != nullptr && ibComparisonTakesList(item->m_comparison) && !HoldsField();
+	}
+
 	// The selected GROUP — the other kind of row this column serves. The ROOT is one
 	// too: its operator is the description's own, which is why the row exists.
 	ibFilterNodeDescription* GetSelectedGroup() const {
@@ -402,6 +412,38 @@ private:
 		ibStoreValue(side.m_value, value);
 	}
 
+	// WHAT A COMPARISON WITH A LIST COMPARES WITH — what is in the list; one value is a list of one, and the empty value of the
+	// field's type, which a line is born with, is none.
+	std::vector<ibValue> GetListValues(const ibFilterNodeDescription* item, const ibValue& value) const {
+		ibValueValueList* list = nullptr;
+		if (value.ConvertToValue(list) && list != nullptr)
+			return list->m_listValue;
+		if (value.IsEmpty() || value == ibValueTypeDescription::AdjustValue(item->m_left.m_type, m_editor->GetMetaData()))
+			return {};
+		return { value };
+	}
+
+	// WHAT THE RIGHT SIDE IS GIVEN, AS ITS LINE TAKES IT — in the field's type, and as many as the comparison compares with:
+	// a list of one where a value was given and a list is taken, the first of a list where one value is. A field stays one.
+	ibValue RightValue(const ibFilterNodeDescription* item, const ibValue& value) const {
+		ibValueCompositionField* asField = nullptr;
+		if (value.ConvertToValue(asField))
+			return value;
+		const ibTypeDescription& type = item->m_left.m_type;
+		const ibMetaData* const metaData = m_editor->GetMetaData();
+		if (ibComparisonTakesList(item->m_comparison)) {
+			std::vector<ibValue> values = GetListValues(item, value);
+			for (ibValue& each : values)
+				each = ibValueTypeDescription::AdjustValue(type, each, metaData);
+			return ibValue(new ibValueValueList(values));
+		}
+		ibValueValueList* list = nullptr;
+		if (!value.ConvertToValue(list) || list == nullptr)
+			return ibValueTypeDescription::AdjustValue(type, value, metaData);
+		return list->m_listValue.empty() ? ibValueTypeDescription::AdjustValue(type, metaData)
+			: ibValueTypeDescription::AdjustValue(type, list->m_listValue.front(), metaData);
+	}
+
 	ibValue SideValue(const ibFilterNodeDescription* item) const {
 		switch (m_side) {
 		case kFilterColComparison:
@@ -430,8 +472,7 @@ private:
 			// empty — False for a Boolean, an empty reference of the right kind, 0
 			// for a number — so the row is complete the moment the field is picked.
 			if (before.GetFirstClsid() != after.GetFirstClsid()) {
-				item->m_right = ibFilterOperandDescription();
-				ibStoreValue(item->m_right.m_value, ibValueTypeDescription::AdjustValue(after, m_editor->GetMetaData()));
+				SetOperand(item->m_right, RightValue(item, ibValueTypeDescription::AdjustValue(after, m_editor->GetMetaData())));
 			}
 			NotifyRowChanged();
 			return;
@@ -442,6 +483,7 @@ private:
 		// kind, so nothing here maps a label or an index to a meaning.
 		case kFilterColComparison:
 			item->m_comparison = value.ConvertToEnumValue<ibComparisonKind>();
+			SetOperand(item->m_right, RightValue(item, OperandValue(item->m_right)));   // …one value and a list, each into the other
 			break;
 		case kFilterColDisplayMode:
 			item->m_display = value.ConvertToEnumValue<ibFilterDisplayMode>();
@@ -464,12 +506,7 @@ private:
 			//
 			// A FIELD chosen here stays a field: `Price > Cost` is the shape the two-sided condition
 			// exists for, so the operand takes whatever it was given and decides for itself.
-			{
-				ibValueCompositionField* asField = nullptr;
-				SetOperand(item->m_right, value.ConvertToValue(asField)
-					? value
-					: ibValueTypeDescription::AdjustValue(item->m_left.m_type, value, m_editor->GetMetaData()));
-			}
+			SetOperand(item->m_right, RightValue(item, value));
 			break;
 		default: SetOperand(item->m_left, value); break;
 		}
@@ -533,6 +570,21 @@ private:
 			// it again, because the cell's own copy did not survive the picker.
 			if (ibValueCompositionField* chosen = m_editor->ChooseField(parent, held))
 				SetControlValue(ibValue(chosen));
+			return;
+		}
+
+		// A LIST HAS A WINDOW OF ITS OWN — opened once the editor is closed, as the field's picker is.
+		if (HoldsList()) {
+			ibFilterEditor* const editor = m_editor;
+			// Asked of the cell, not read off the line: a setting opened again names its field and not the field's type, and
+			// with none the window took nothing that was typed.
+			const ibTypeDescription type = GetTypeDesc();
+			std::vector<ibValue> values = GetListValues(item, current);
+			FinishSelecting();
+			if (ibDialogValueList::ShowValueListDialog(editor, type, editor->GetMetaData(), values)) {
+				item->m_use = true;
+				SetControlValue(ibValue(new ibValueValueList(values)));
+			}
 			return;
 		}
 

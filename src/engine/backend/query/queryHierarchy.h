@@ -110,9 +110,14 @@ private:
 	std::unordered_map<ibValue, ibValue, ibValueHash, ibValueEqual> m_reportedUnder;   // admitted value -> the one it rolls up into
 };
 
+// WHAT AN `IN` COMPARES WITH — a collection given (an array, a value list — its values, a value table, a computed set) opened
+// into its elements, each one as it is, an empty one too; anything else is its own only value. Read by the query, by a lock and by a condition over
+// rows in memory, so a list means the same wherever it is answered.
+BACKEND_API std::vector<ibValue> ibQueryInValues(const ibValue& given);
+
 // ONE VALUE OR A LIST OF THEM, READ THE SAME WAY. A parameter may hold a single reference or a
 // collection of them, and «in hierarchy» takes either - so the flattening is written once, beside
-// the operator, rather than at each place that accepts the operand.
+// the operator, rather than at each place that accepts the operand. An empty value names nothing to walk down from.
 BACKEND_API std::vector<ibValue> ibQueryHierarchyNamedValues(const ibValue& given);
 
 #endif

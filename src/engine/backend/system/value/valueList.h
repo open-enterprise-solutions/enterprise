@@ -104,7 +104,7 @@ public:
 	// list[index] is the item there, as Get answers.
 	virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
 	virtual bool IsEmpty() const override { return GetRowCount() == 0; }
-	// Its items' presentations, in its order, by ", " — what a sheet's cell, Message and a string joined with it show.
+	// Its items' presentations, in its order, by "; " — what a sheet's cell, Message and a string joined with it show.
 	virtual ibString GetString() const override;
 
 	// WHAT ITS VALUES ARE MEANT TO BE — the type of the Value column, primitives and references, a String until it is set: a
@@ -144,6 +144,12 @@ public:
 	virtual const ibUniqueKey& GetSourceGuid() const override { return m_guid; }
 #pragma endregion
 
+protected:
+
+	// A child an item: the value, packed as itself, and what the list adds to it in fields beside — Presentation, Check, Picture.
+	virtual bool DoSerialize(class ibDataNode& node) const override;
+	virtual bool DoDeserialize(const class ibDataNode& node) override;
+
 private:
 	void FillMembers(ibMemberTable& helper) const;
 	// Where an item of this list sits, or the index a number names. Anything else is refused.
@@ -157,5 +163,9 @@ private:
 	ibValuePtr<ibValueValueListColumnCollection> m_columns;
 	ibUniqueKey m_guid = ibNewUniqueGuid;
 };
+
+// SEVERAL VALUES GIVEN AS ONE — an array, of a script or of several rows chosen: a new list of them, each with how it reads, as what a
+// condition compares with is kept and shown. Anything else is itself.
+BACKEND_API ibValue ibValueListOf(const ibValue& given);
 
 #endif

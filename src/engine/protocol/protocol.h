@@ -520,6 +520,7 @@ namespace ibProtocol {
 		inline constexpr const char* Column   = "Column";     // a table's column, by its control id
 		inline constexpr const char* Col      = "Col";        // a spreadsheet's column, from 1
 		inline constexpr const char* Width    = "Width";      // Resize: the width it asks for
+		inline constexpr const char* Share    = "Share";      // Resize: its share of the room, as the bar was left
 		inline constexpr const char* PrintParameters = "PrintParameters"; // PageSetup: how it goes on paper
 		                                                      // (ibPrintParametersMemory::WriteNode)
 
@@ -542,7 +543,8 @@ namespace ibProtocol {
 			                // picked out with it changed (Rows, where the table takes several: ibTable::SelectionMode)
 			Sort    = 13,   // a table's column header clicked (Column: its control id)
 			Cell    = 14,   // a spreadsheet cell clicked (Row, Col)
-			Resize  = 15,   // a table column's edge dragged (Column, Width: the width it asks for)
+			Resize  = 15,   // a table column's edge dragged (Column, Width: the width it asks for); no Column — the bar between
+			                // two controls, said on each that shares the room there (Share)
 			Action  = 16,   // one of the control's own commands, picked in its context menu (Id: the command's — a table's
 			                // standard commands, its State's ContextMenu)
 			Search  = 17,   // the search field of its command bar typed into (Text: what it holds now — empty, nothing is
@@ -628,7 +630,7 @@ namespace ibProtocol {
 			Choice           = 2,    // ibChoice
 			Edit             = 4,    // ibEdit
 			File             = 5,    // ibFile
-			Generation       = 6,    // ibGeneration
+			// 6 was the window of what to enter on an object's basis: a submenu of its form's bar now.
 			ViewMode         = 7,    // ibViewMode
 			SavedSettings    = 8,    // ibSavedSettings
 			Menu             = 9,    // ibMenu
@@ -714,16 +716,6 @@ namespace ibProtocol {
 			inline constexpr const char* Name    = "Name";      // with File: the name it is offered under; alone: the place asked
 			inline constexpr const char* Place   = "Place";
 			inline constexpr const char* Done    = "Done";
-
-		}
-
-		// The desktop's ibDialogGeneration: Picture (the window's) and children Id, Caption, Picture — the objects this one
-		// generates → Id — the one to base a new one on; none — cancelled.
-		namespace ibGeneration {
-
-			inline constexpr const char* Picture = "Picture";
-			inline constexpr const char* Id      = "Id";
-			inline constexpr const char* Caption = "Caption";
 
 		}
 
@@ -1465,6 +1457,15 @@ namespace ibProtocol {
 			inline constexpr const char* Stretch        = "Stretch";          // the axes it takes the room along in its
 			                                                                  // holder, as the server decided them (wx's
 			                                                                  // numbers: 4 across, 8 down, 12 both)
+			inline constexpr const char* Share          = "Share";            // …and its share of it along its row or column —
+			                                                                  // of one that takes it both ways; what
+			                                                                  // stretches without one has kShareEven. Between
+			                                                                  // two that have one in a row or a column that
+			                                                                  // does not wrap the client puts a bar the person
+			                                                                  // moves: it gives the two their shares anew,
+			                                                                  // their sum kept, and says all of them
+			                                                                  // (Resize)
+			inline constexpr int         kShareEven     = 1000;
 			inline constexpr const char* Enabled        = "Enabled";
 			inline constexpr const char* ReadOnly       = "ReadOnly";
 			inline constexpr const char* Tooltip        = "Tooltip";

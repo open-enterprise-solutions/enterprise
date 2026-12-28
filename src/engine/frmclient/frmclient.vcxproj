@@ -197,7 +197,6 @@
     <ClCompile Include="win\dlgs\errorDialog.cpp" />
     <ClCompile Include="win\dlgs\formEditor.cpp" />
     <ClCompile Include="win\dlgs\kindSelector\kindSelector.cpp" />
-    <ClCompile Include="win\dlgs\generation.cpp" />
     <ClCompile Include="win\dlgs\jobSchedule\jobScheduleSettings.cpp" />
     <ClCompile Include="win\dlgs\choiceLink\choiceLink.cpp" />
     <ClCompile Include="win\dlgs\choiceParameters\choiceParameterLinks.cpp" />
@@ -211,6 +210,7 @@
     <ClCompile Include="win\dlgs\settings\settingsFilterEditor.cpp" />
     <ClCompile Include="win\dlgs\settings\filterTreeModel.cpp" />
     <ClCompile Include="win\dlgs\settings\settingsSortEditor.cpp" />
+    <ClCompile Include="win\dlgs\settings\valueList.cpp" />
     <ClCompile Include="win\dlgs\settings\settingsConditionalAppearanceEditor.cpp" />
     <ClCompile Include="win\dlgs\settings\settingsAppearanceEditor.cpp" />
     <ClCompile Include="visualView\ctrl\typeControl.cpp" />
@@ -307,6 +307,7 @@
     <ClCompile Include="backend\system\valuePredefined.cpp" />
     <ClCompile Include="backend\system\value\valueColour.cpp" />
     <ClCompile Include="backend\system\value\valueFont.cpp" />
+    <ClCompile Include="backend\system\value\valueValueList.cpp" />
     <ClCompile Include="backend\system\value\valueType.cpp" />
     <ClCompile Include="backend\serialize\dataProtocol.cpp" />
     <ClCompile Include="backend\settings\settingsComposer.cpp" />
@@ -394,7 +395,6 @@
     <ClInclude Include="win\dlgs\errorDialog.h" />
     <ClInclude Include="win\dlgs\formEditor.h" />
     <ClInclude Include="win\dlgs\kindSelector\kindSelector.h" />
-    <ClInclude Include="win\dlgs\generation.h" />
     <ClInclude Include="win\dlgs\jobSchedule\jobScheduleSettings.h" />
     <ClInclude Include="win\dlgs\choiceLink\choiceLink.h" />
     <ClInclude Include="win\dlgs\choiceParameters\choiceParameterLinks.h" />
@@ -408,6 +408,7 @@
     <ClInclude Include="win\dlgs\settings\settingsFilterEditor.h" />
     <ClInclude Include="win\dlgs\settings\filterTreeModel.h" />
     <ClInclude Include="win\dlgs\settings\settingsSortEditor.h" />
+    <ClInclude Include="win\dlgs\settings\valueList.h" />
     <ClInclude Include="win\dlgs\settings\settingsConditionalAppearanceEditor.h" />
     <ClInclude Include="win\dlgs\settings\settingsAppearanceEditor.h" />
     <ClInclude Include="win\dlgs\settings\settingsStyle.h" />
@@ -473,6 +474,7 @@
     <ClInclude Include="backend\session\session.h" />
     <ClInclude Include="backend\compiler\enumUnit.h" />
     <ClInclude Include="backend\system\value\valueFont.h" />
+    <ClInclude Include="backend\system\value\valueValueList.h" />
     <ClInclude Include="backend\system\value\valueSize.h" />
     <ClInclude Include="backend\propertyManager\property\propertySize.h" />
     <ClInclude Include="propertyManager\property\advprop\advpropSize.h" />

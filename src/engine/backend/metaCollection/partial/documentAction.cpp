@@ -34,7 +34,8 @@ ibValueRecordDataObjectDocument::ibStandardCommandSet ibValueRecordDataObjectDoc
 	documentActions.AddAction(ibT("Post"), _("Post"), g_picPostCLSID, true, ePost);
 	documentActions.AddAction(ibT("ClearPosting"), _("Clear posting"), g_picSaveCLSID, true, eClearPosting);
 	documentActions.AddSeparator();
-	documentActions.AddAction(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate).SetModify(false);   // creates a NEW object — doesn't modify THIS one
+	if (std::vector<ibCommandItem> commands; ibGetGenerationCommands(m_metaObject, commands))
+		documentActions.AddSubMenu(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate, commands).SetModify(false).SetEnabled(!IsNewObject());   // creates a NEW object — doesn't modify THIS one
 	documentActions.AddSeparator();
 	documentActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
 	documentActions.AddSeparator();
@@ -74,7 +75,7 @@ std::optional<ibDocumentPostingMode> TryPostingMode(const ibValueRecordDataObjec
 
 void ibValueRecordDataObjectDocument::CallAsAction(const ibActionId &action, ibBackendValueForm* srcForm)
 {
-	switch (action)
+	switch (GetKindById(action))
 	{
 	case eDefActionAndClose:
 		if (const std::optional<ibDocumentPostingMode> mode = TryPostingMode(*this)) {
@@ -88,9 +89,9 @@ void ibValueRecordDataObjectDocument::CallAsAction(const ibActionId &action, ibB
 		break;
 	case eSave: WriteObject(); break;
 	case eClearPosting: WriteObject(ibDocumentWriteMode::ibDocumentWriteMode_UndoPosting, ibDocumentPostingMode::ibDocumentPostingMode_Regular); break;
-	case eGenerate: Generate(); break;
 	case eCopy: CopyObject(true); break;
 	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
+	case eGenerate: Generate(action); break;
 	}
 }
 

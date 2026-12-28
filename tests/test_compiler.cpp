@@ -876,6 +876,8 @@ TEST(DeclaredTypes, TypeNamesAreCaseInsensitive) {
 // ===========================================================================
 
 #include "backend/system/value/valueArray.h"   // a concrete registered type to hold up to a gate
+#include "backend/system/value/valueList.h"    // …and a list of values, each with how it reads
+#include "backend/query/queryHierarchy.h"      // ibQueryInValues — what an «in» compares with
 
 TEST(TypeGate, DefaultIsThePlainComparison) {
 	const ibCtorAbstractType* array = ibValue::GetAvailableCtor(wxT("Array"));
@@ -1132,6 +1134,28 @@ TEST(ValueSerialize, ArraysNestAndSurvive) {
 	ASSERT_TRUE(nested.ConvertToValue(innerRestored));
 	ASSERT_NE(nullptr, innerRestored);
 	EXPECT_EQ(2u, innerRestored->Count());
+}
+
+// A LIST KEEPS WHAT IT ADDS TO ITS VALUES — how each reads and its check — and is opened by an «in» into the values alone: its
+// items were compared, and found nothing.
+TEST(ValueSerialize, AValueListKeepsItsPresentationsAndOpensIntoItsValues) {
+	ibValuePtr<ibValueValueList> list(new ibValueValueList());
+	list->Add(ibValue(1), ibT("One"), true, ibValue());
+	list->Add(ibValue(ibT("two")), ibString(), false, ibValue());
+
+	const ibValue restored = RoundTrip(ibValue(list));
+	ibValueValueList* back = nullptr;
+	ASSERT_TRUE(const_cast<ibValue&>(restored).ConvertToValue(back));
+	ASSERT_NE(nullptr, back);
+	ASSERT_EQ(2, back->GetRowCount());
+	EXPECT_EQ(ibString(ibT("One; two")), back->GetString());
+	EXPECT_TRUE(back->Storage().GetCell(0, ibValueValueList::eCheck).GetBoolean());
+	EXPECT_FALSE(back->Storage().GetCell(1, ibValueValueList::eCheck).GetBoolean());
+
+	const std::vector<ibValue> values = ibQueryInValues(restored);
+	ASSERT_EQ(2u, values.size());
+	EXPECT_TRUE(values[0] == ibValue(1));
+	EXPECT_TRUE(values[1] == ibValue(ibT("two")));
 }
 
 TEST(ValueSerialize, StructuresComeBackAsStructures) {
@@ -1798,6 +1822,31 @@ TEST(FilterAst, InAndInHierarchyAreOneNodeAndAWord) {
 	ASSERT_TRUE(tree != nullptr);
 	EXPECT_EQ(ibQueryAstExprKind::In, tree->m_kind) << "a second node kind for one question";
 	EXPECT_EQ(ibQueryDimUnfold::Hierarchy, tree->m_unfold);
+}
+
+// ⭐ A «NOT…» IS THE ONE IT DENIES, TURNED OVER, and a hierarchy walked down from a list is the same one walked down from
+// one value — so neither has a reading of its own to go apart in.
+TEST(FilterAst, ANotIsTheComparisonItDeniesTurnedOver) {
+	const struct { ibComparisonKind kind; ibQueryDimUnfold unfold; bool denied; } said[] = {
+		{ ibComparisonKind_NotIn,              ibQueryDimUnfold::Elements,  true  },
+		{ ibComparisonKind_NotInHierarchy,     ibQueryDimUnfold::Hierarchy, true  },
+		{ ibComparisonKind_InListHierarchy,    ibQueryDimUnfold::Hierarchy, false },
+		{ ibComparisonKind_NotInListHierarchy, ibQueryDimUnfold::Hierarchy, true  },
+	};
+	for (const auto& each : said) {
+		SCOPED_TRACE(static_cast<int>(each.kind));
+		ibDataDBComposer composer;
+		ibFilterDescription filter;
+		filter.Append(wxT("Item"), each.kind, ibStoreValue(ibValue(new ibValueArray({ ibValue(ibT("x")), ibValue(ibT("y")) }))));
+		ibQueryAstExprPtr ast = composer.BuildFilterAst(filter);
+		ASSERT_TRUE(ast != nullptr);
+		EXPECT_EQ(each.denied, ast->m_kind == ibQueryAstExprKind::Not);
+		if (each.denied)
+			ast = ast->m_lhs;
+		ASSERT_TRUE(ast != nullptr);
+		EXPECT_EQ(ibQueryAstExprKind::In, ast->m_kind);
+		EXPECT_EQ(each.unfold, ast->m_unfold);
+	}
 }
 
 TEST(FilterAst, ASwitchedOffLineSaysNothing) {

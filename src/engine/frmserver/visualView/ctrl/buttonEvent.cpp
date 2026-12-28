@@ -13,7 +13,7 @@ void ibValueButton::OnButtonPressed()
 	// HUB — a GROUP command is not run by the press: its sub-commands (groups nest) are the user's to pick, and
 	// the picked leaf comes back through OnButtonPressed(id). A plain LEAF command just runs: the press walks
 	// the hop path from the button's own form gate.
-	std::vector<ibFrontendCommandReceiver::ibCommandSubItem> subs;
+	std::vector<ibCommandDescription> subs;
 	if (!ResolveSubCommands(desc, subs))
 		ExecuteValueByPath(desc);
 
@@ -36,7 +36,7 @@ void ibValueButton::OnButtonPressed(size_t id)
 {
 	// Walked again rather than remembered: the group is resolved as it stands now, and an id past its leaves —
 	// a command gone since the frame was written — runs nothing.
-	std::vector<ibFrontendCommandReceiver::ibCommandSubItem> subs;
+	std::vector<ibCommandDescription> subs;
 	if (!ResolveSubCommands(GetCommandDesc(), subs))
 		return;
 	std::vector<ibCommandDescription> leaves;

@@ -1,7 +1,8 @@
 // PANES WITH A SASH BETWEEN EACH TWO, dragged to give the one what the other loses — the thin client's splitter: the start
 // page's columns and cells, a settings window's structure over its pages and the fields beside a page's lines. Each pane
 // has its share of what its parent has (styles/window.css, `.pane`); the one at the window's bottom has its own height,
-// and what is over it takes the rest.
+// and what is over it takes the rest. Between two controls of a form the sash is their layout's (placeSashes,
+// src/controls/control.js).
 
 /**
  * The panes with a sash between each two.
@@ -68,11 +69,13 @@ function sashBetween(before, after, direction, atLeast) {
 }
 
 /**
- * The sash itself. Taken, it answers what is told how far it is dragged, in pixels right or down.
+ * The sash itself. Taken, it answers what is told how far it is dragged, in pixels right or down; let go of where it was
+ * dragged to, it says so.
  * @param {'horizontal' | 'vertical'} direction the way the panes follow each other
  * @param {() => (moved: number) => void} taken
+ * @param {() => void} [left]
  */
-function sash(direction, taken) {
+export function sash(direction, taken, left) {
 	const edge = document.createElement('div');
 	edge.className = `sash ${direction}`;
 	edge.setAttribute('role', 'separator');
@@ -84,10 +87,18 @@ function sash(direction, taken) {
 		edge.setPointerCapture(event.pointerId);
 		const from = place(event);
 		const give = taken();
+		let dragged = false;
 		/** @param {PointerEvent} moved */
-		const drag = (moved) => give(place(moved) - from);
+		const drag = (moved) => {
+			dragged = true;
+			give(place(moved) - from);
+		};
 		edge.addEventListener('pointermove', drag);
-		edge.addEventListener('lostpointercapture', () => edge.removeEventListener('pointermove', drag), { once: true });
+		edge.addEventListener('lostpointercapture', () => {
+			edge.removeEventListener('pointermove', drag);
+			if (dragged)
+				left?.();
+		}, { once: true });
 	});
 	return edge;
 }

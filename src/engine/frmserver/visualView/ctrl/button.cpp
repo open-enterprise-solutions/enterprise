@@ -52,16 +52,12 @@ bool ibValueButton::IsEnabled() const
 {
 	if (!ibValueWindow::IsEnabled())
 		return false;
-	// A command button OBEYS the command's "modifies data" flag: a view-only form greys a data-changing command
-	// (controls aren't disabled in view-only, but command projections are — the same rule as the command bar).
-	const ibValueForm* const ownerForm = GetOwnerForm();
+	// A command button OBEYS its command: greyed where that may not be run now — the same rule as the command bar.
 	const ibCommandDescription& cmdDesc = GetCommandDesc();
-	if (ownerForm == nullptr || !ownerForm->IsViewOnly() || !cmdDesc.IsOk())
-		return true;
 	ibString caption;
 	ibPictureDescription picture;
-	bool modifies = false;
-	return !ResolveCommand(cmdDesc, caption, picture, &modifies) || !modifies;
+	bool enabled = true;
+	return !cmdDesc.IsOk() || !ResolveCommand(cmdDesc, caption, picture, &enabled) || enabled;
 }
 
 void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
@@ -81,7 +77,7 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	if (cmdDesc.IsOk() && ownerForm != nullptr) {
 		ibString cmdCaption; ibPictureDescription cmdPicture;
 		// THE one resolve (ResolveCommand on the door): walk + reliable gather fallback -> existence + caption + picture
-		// + modifies + default display + key, decided in ONE place so the button, the command bar and the inspector cell
+		// + enabled + default display + key, decided in ONE place so the button, the command bar and the inspector cell
 		// can't drift.
 		cmdResolved = ResolveCommand(cmdDesc, cmdCaption, cmdPicture, nullptr, nullptr, &cmdPicAndText, &cmdShortcut);
 		// The button's OWN Title / Picture win only when actually SET — test the PROPERTY (IsEmptyProperty), not the
@@ -115,25 +111,31 @@ void ibValueButton::OnUpdate(ibDataNode& state, ibVisualHost* host)
 
 	// A GROUP command opens its sub-commands (groups nest) — the client draws the submenu from these, entries as a command
 	// bar's group has (ibCommandBar), and one picked comes back as a bar's does: Command {Id}.
-	std::vector<ibFrontendCommandReceiver::ibCommandSubItem> subs;
+	std::vector<ibCommandDescription> subs;
 	if (cmdResolved && ResolveSubCommands(cmdDesc, subs)) {
 		std::vector<ibCommandDescription> leaves;
 		WalkGroup(subs, leaves, &state.Child(ibProtocol::ibForm::ibButton::Members));
 	}
 }
 
-void ibValueButton::WalkGroup(const std::vector<ibFrontendCommandReceiver::ibCommandSubItem>& subs,
+void ibValueButton::WalkGroup(const std::vector<ibCommandDescription>& subs,
 	std::vector<ibCommandDescription>& leaves, ibDataNode* node) const
 {
-	for (const ibFrontendCommandReceiver::ibCommandSubItem& sub : subs) {
+	for (const ibCommandDescription& sub : subs) {
 		ibDataNode* member = node != nullptr ? &node->AddChild(0, 0) : nullptr;
 		if (member != nullptr) {
-			member->SetValue(ibProtocol::ibForm::ibCommandBar::Caption, sub.caption);
-			if (!sub.picture.IsEmptyPicture())
-				member->SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(sub.picture, GetMetaData()));
+			ibString caption;
+			ibPictureDescription picture;
+			bool enabled = true;
+			ResolveCommand(sub, caption, picture, &enabled);
+			member->SetValue(ibProtocol::ibForm::ibCommandBar::Caption, caption);
+			if (!picture.IsEmptyPicture())
+				member->SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(picture, GetMetaData()));
+			if (!enabled)
+				member->SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, false);
 		}
-		std::vector<ibFrontendCommandReceiver::ibCommandSubItem> nested;
-		if (ResolveSubCommands(sub.desc, nested)) {   // a GROUP -> its own submenu
+		std::vector<ibCommandDescription> nested;
+		if (ResolveSubCommands(sub, nested)) {   // a GROUP -> its own submenu
 			if (member != nullptr)
 				member->SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(ibProtocol::ibForm::ibCommandBar::ibKind::Group));
 			WalkGroup(nested, leaves, member);
@@ -141,7 +143,7 @@ void ibValueButton::WalkGroup(const std::vector<ibFrontendCommandReceiver::ibCom
 		}
 		if (member != nullptr)                        // a LEAF -> the id the press names: its place among the leaves
 			member->SetValue(ibProtocol::ibForm::ibCommandBar::Id, static_cast<std::int32_t>(leaves.size()));
-		leaves.push_back(sub.desc);
+		leaves.push_back(sub);
 	}
 }
 

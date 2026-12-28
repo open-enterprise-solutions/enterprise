@@ -21,6 +21,10 @@
 #include "backend/tabularModel.h"               // ibValueModel::GetModelComposer — the setting a quick filter edits
 #include "backend/composition/dataComposer.h"   // the two settings sections + GetCurrentFilterDesc
 #include "backend/featureOption/featureOptionGate.h"   // ibFeatureOptionGate — commands of a part this base does not use
+#include "backend/query/queryHierarchy.h"        // ibQueryInValues — what is in a condition's list
+#include "backend/system/value/valueArray.h"     // ibValueArray — several rows chosen
+#include "backend/system/value/valueList.h"      // ibValueListOf — …as the list a condition compares with
+#include "backend/system/value/valueType.h"      // ibValueTypeDescription::AdjustValue — a field's empty value
 #include "backend/backend_composition.h"        // ibFilterNodeDescription / ibFilterDisplayMode_QuickAccess + ibStoredValue
 #include <set>                                  // std::set — the form's reference-type set
 #include <map>
@@ -167,6 +171,8 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 			if (id != ibNOT_FOUND) {
 				const ibString caption = actions.GetCaptionById(id);   // tree label — the readable action text
 				const ibString name    = actions.GetNameById(id);
+				if (ibStandardCommandSource::GetKindById(id) != id)
+					continue;   // …an entry of a button's list goes by its place there: the author binds the button
 				// cell PATH = "Form.<action>" — by NAME (the configurator addresses by name), but a standard action
 				// with no name falls back to the caption so the path never ends up crooked ("Form." with an empty leaf).
 				out.push_back({ sStd, caption, ibCommandDescription(id), actions.GetPictureById(id), _("Form"),
@@ -192,7 +198,7 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 		const ibString tableName = table->GetControlName();
 		for (unsigned int i = 0; i < actions.GetCount(); i++) {
 			const ibActionId id = actions.GetId(i);
-			if (id == ibNOT_FOUND)
+			if (id == ibNOT_FOUND || ibStandardCommandSource::GetKindById(id) != id)   // …as the form's above
 				continue;
 			ibCommandDescription desc;
 			desc.AppendCommand(srcPath.front().m_id);   // hop 1: the table's source
@@ -274,13 +280,20 @@ std::vector<ibCommandSourceEntry> GatherFormCommands(ibValueForm* form)
 	return out;
 }
 
-// ⚠ THE TOOL-ID RANGE FOR QUICK FILTERS — below the object-command range (31000+) and the manual
-// synthetic ids (32000+), under the 32767 ceiling wxMenuItemBase asserts on. A range of its own so
-// the click can tell what it is looking at without a lookup.
-static const ibActionId g_quickFilterIdFirst = 30000;
-static const ibActionId g_quickFilterIdLast  = 30499;
-// …and the groups of standard actions (ibCommandItem::m_group), above them.
-static const ibActionId g_actionGroupIdFirst = 30500;
+// THE NUMBERS A BAR GIVES ITS ENTRIES ITSELF — above every action's own id, under the 32767 a wxMenuItem's id must stay
+// below, a range for each kind of entry: the click tells what it is looking at without a lookup. All of them in one block
+// that leaves eStartEditingFlag clear: a client opens the current row's editor by that bit, and from 30000 on every
+// number had it — «Fill» on a table's bar opened a cell (Max, 2026-12-28).
+static const ibActionId g_quickFilterIdFirst   = 0x6000;
+static const ibActionId g_quickFilterIdLast    = 0x61FF;
+static const ibActionId g_subMenuIdFirst       = 0x6200;   // the entries of a button's list: an id made of the button's is past 32767
+static const ibActionId g_objectCommandIdFirst = 0x6400;   // the object's own commands and their groups
+static const ibActionId g_manualCommandIdFirst = 0x6800;   // what the author put on the bar himself
+static const ibActionId g_commandIdLast        = 0x6FFF;
+static_assert((g_quickFilterIdFirst & eStartEditingFlag) == 0
+	&& g_quickFilterIdFirst / eStartEditingFlag == g_commandIdLast / eStartEditingFlag, "a bar's number must not say \"edit\"");
+static_assert(g_quickFilterIdLast < g_subMenuIdFirst && g_subMenuIdFirst < g_objectCommandIdFirst
+	&& g_objectCommandIdFirst < g_manualCommandIdFirst && g_manualCommandIdFirst < g_commandIdLast, "the ranges must not cross");
 
 // THE MODEL BEHIND THIS BAR — a tablebox has one; a form's own bar and a report's do not.
 ibValueModel* ibValueCommandBar::QuickFilterModel() const
@@ -419,9 +432,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	if (ibValueForm* ownerForm = (IsAutoFill() ? dynamic_cast<ibValueForm*>(m_owner) : nullptr)) {
 		const ibValueMetaObjectGenericData* obj = ownerForm->GetMetaObject();
 		if (obj != nullptr) {
-			// object-command range: above any real action id, below the manual synthetic ids (32000+),
-			// under the 32767 tool-id ceiling wxMenuItemBase asserts on.
-			ibActionId cmdId = 31000;
+			ibActionId cmdId = g_objectCommandIdFirst;
 			// Each command an entry of its own id, standing on the bar or filed under a group alike: its caption, its
 			// picture (the command determines it), greyed where a view-only form forbids a command that changes data,
 			// and the command it runs, by its metaId.
@@ -529,18 +540,38 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			groupEntries.clear();
 		};
 
-		// ⭐ A GROUP OF STANDARD ACTIONS IS ONE BUTTON TOO (a table's Search: Find, Advanced search, Cancel search),
-		// standing where the first of them would: each action an entry under it, its id the action's own — pressed, it
-		// runs as it would standing by itself (CallAsAction).
-		std::map<ibString, size_t> actionGroups;   // a group's caption → its entry
-
 		// …and what a binding names an action of the owner by (GatherFormCommands): a table's its source, then the action;
 		// the form's the action alone.
 		ibCommandDescription source;
 		ibTypeControlFactory* bound = nullptr;
 		if (ownerForm == nullptr && m_owner->ConvertToValue(bound) && !bound->GetSourceDesc().GetPath().empty())
 			source.AppendCommand(bound->GetSourceDesc().GetPath().front().m_id);
-		ibActionId groupId = g_actionGroupIdFirst;
+
+		ibActionId subMenuId = g_subMenuIdFirst;
+		// One action's entry, on the bar or in a menu; false — the author has placed it himself.
+		const auto fillEntry = [&](ibCommandEntry& entry, const ibActionId& id) {
+			ibCommandDescription command(source);
+			command.AppendCommand(id);
+			if (isPlaced(command))
+				return false;
+			entry.id = id;
+			if (ibStandardCommandSource::GetKindById(id) != id) {
+				ibASSERT(subMenuId < g_objectCommandIdFirst);
+				entry.id = subMenuId++;
+				entry.command = command;
+			}
+			entry.caption = actions.GetCaptionById(id);
+			entry.picture = actions.GetPictureById(id);
+			// Each command takes its default display mode from the action: no picture -> show
+			// text; otherwise honour the action's pictureAndText flag.
+			entry.representation = entry.picture.IsEmptyPicture() || actions.IsCreatePictureAndText(id)
+				? ibRepresentation_PictureAndText : ibRepresentation_Picture;
+			entry.enabled = actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataById(id));   // greyed if it changes data
+			entry.isDefault = actions.IsDefault(id);
+			if (ownerForm != nullptr)
+				entry.shortcut = actions.GetShortcutById(id);
+			return true;
+		};
 
 		for (unsigned int i = 0; i < actions.GetCount(); i++) {
 			if (i == dataVerbs)
@@ -550,34 +581,25 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 				addSeparator();
 				continue;
 			}
-			ibCommandDescription command(source);
-			command.AppendCommand(id);
-			if (isPlaced(command))
+			if (actions.GetKindById(id) != id)
+				continue;   // it stands in another's menu
+			ibCommandEntry entry;
+			if (!fillEntry(entry, id))
 				continue;
-			const ibPictureDescription pic = actions.GetPictureById(id);
-			// Each command takes its default display mode from the action: no picture -> show
-			// text; otherwise honour the action's pictureAndText flag.
-			const ibRepresentation rep = pic.IsEmptyPicture()
-				? ibRepresentation_PictureAndText
-				: (actions.IsCreatePictureAndText(id) ? ibRepresentation_PictureAndText : ibRepresentation_Picture);
-			const bool enabled = actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataById(id));   // greyed if it changes data
-			const ibString shortcut = ownerForm != nullptr ? actions.GetShortcutById(id) : ibString();
-			const ibString group = actions.GetGroupById(id);
-			if (!group.IsEmpty()) {
-				auto found = actionGroups.find(group);
-				if (found == actionGroups.end()) {
-					ibCommandEntry& entry = m_commands.emplace_back(groupId++, group, pic, rep);
-					entry.kind = ibCommandEntryKind_Group;
-					found = actionGroups.emplace(group, m_commands.size() - 1).first;
+			// ⭐ AN ACTION WITH A MENU IS ONE BUTTON (a table's Search, an object's Generate): each of its kind an entry under it,
+			// pressed as it would be standing by itself. One whose every action the author has placed himself has nothing to open.
+			const std::vector<ibCommandItem> menu = actions.GetSubMenuById(id);
+			if (!menu.empty()) {
+				entry.kind = ibCommandEntryKind_Group;
+				for (const ibCommandItem& act : menu) {
+					ibCommandEntry member;
+					if (fillEntry(member, act.m_actionId))
+						entry.members.push_back(std::move(member));
 				}
-				ibCommandEntry& member = m_commands[found->second].members.emplace_back(id, actions.GetCaptionById(id), pic, rep, enabled);
-				member.isDefault = actions.IsDefault(id);
-				member.shortcut = shortcut;
-				continue;
+				if (entry.members.empty())
+					continue;
 			}
-			ibCommandEntry& entry = m_commands.emplace_back(id, actions.GetCaptionById(id), pic, rep, enabled);
-			entry.isDefault = actions.IsDefault(id);
-			entry.shortcut = shortcut;
+			m_commands.push_back(std::move(entry));
 		}
 		while (!placed.empty() && m_commands.size() > filled && m_commands.back().id == ibNOT_FOUND)
 			m_commands.pop_back();   // the last of them are the author's: no rule after what is left
@@ -586,15 +608,15 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	m_commands.insert(m_commands.end(), groupEntries.begin(), groupEntries.end());
 	// …and the object's plain commands after them, where they always stood.
 	m_commands.insert(m_commands.end(), ownCommands.begin(), ownCommands.end());
-	// Manual commands and submenus, synthetic ids from here. Synthetic id stays < 32767 — the overflow dropdown builds
-	// a wxMenuItem from it and wxMenuItemBase asserts outside [0, 32767); sit under the ceiling, above any real id.
+	// Manual commands and submenus.
 	const size_t manualFrom = m_commands.size();
-	ibActionId synthId = 32000;
+	ibActionId synthId = g_manualCommandIdFirst;
 	for (unsigned int idx = 0; idx < GetChildCount(); idx++) {
 		ibCommandEntry entry;
 		if (GetChild(idx)->GetCommandEntry(entry))
 			NumberEntry(m_commands.emplace_back(std::move(entry)), synthId);
 	}
+	ibASSERT(synthId <= g_commandIdLast + 1);
 	// …AND FIRST, WHERE THE BAR HAS WHAT IT FILLED ITSELF WITH ON THE RIGHT: a rule between the two (Max, 2026-12-28: a settings
 	// window's Save stood as a button under a bar that held Close and Help).
 	if (GetAutoFillLocation() == ibAutoFillLocation_Right && filledFrom < manualFrom && manualFrom < m_commands.size()) {
@@ -622,12 +644,17 @@ public:
 	ibQuickFilterValueFrame(ibFilterNodeDescription& node, ibValueForm* form, const ibMetaData* metaData)
 		: m_node(node), m_form(form), m_metaData(metaData) {}
 
-	virtual bool GetControlValue(ibValue& value) const override { value = ibStoredValue(m_node.m_right.m_value, m_metaData); return true; }
+	// …of a list, the first of it: a value is chosen in the type of the field.
+	virtual bool GetControlValue(ibValue& value) const override {
+		const std::vector<ibValue> values = ibQueryInValues(ibStoredValue(m_node.m_right.m_value, m_metaData));
+		value = !values.empty() ? values.front() : ibValueTypeDescription::AdjustValue(m_node.m_left.m_type, m_metaData);
+		return true;
+	}
 	virtual bool SetControlValue(const ibValue& value = ibValue()) override {
 		ibStoreValue(m_node.m_right.m_value, value); m_node.m_right.m_path.Clear(); return true;
 	}
 	virtual ibValueForm* GetOwnerForm() const override { return m_form; }
-	virtual ibClassId GetClassType() const override { return ibStoredValue(m_node.m_right.m_value, m_metaData).GetClassType(); }
+	virtual ibClassId GetClassType() const override { ibValue value; GetControlValue(value); return value.GetClassType(); }
 	// ⚠ THE METADATA IS HANDED IN, AND THERE IS NO FALLBACK. Several applications are open at once
 	// (the base, a compared one, one from a file), so reaching for the "active" one would quietly
 	// answer out of somebody else's — the filter cell still does exactly that. No metadata means no
@@ -637,7 +664,15 @@ public:
 			? m_metaData->GetAvailableCtor(GetClassType()) : nullptr;
 		return ::HasQuickChoice(ctor);
 	}
-	virtual void ChoiceProcessing(ibValue& selected) override { SetControlValue(selected); }
+	// …several rows of a table are the list a line compares with; of one that compares with a value, one of them is picked,
+	// as in a field (ListChoice).
+	virtual void ChoiceProcessing(ibValue& selected) override {
+		ibValueArray* several = nullptr;
+		if (ibComparisonTakesList(m_node.m_comparison) || !selected.ConvertToValue(several))
+			SetControlValue(ibValueListOf(selected));
+		else
+			ibTypeControlFactory::ListChoice(this, selected);
+	}
 	// ⚠ REF-COUNTING IS A NO-OP BY CONSTRUCTION. `ibBackendControlFrame` demands the pair because a
 	// real control is a ref-counted runtime value; this one is a STACK object that lives for exactly
 	// one modal pick and is stored by nobody, so there is no count to keep. Saying so here is what
@@ -921,6 +956,26 @@ void ibValueCommandBarItem::OnPropertyChanged(ibProperty* property, const ibVari
 	ibValueLayerObject::OnPropertyChanged(property, oldValue, newValue);
 }
 
+namespace {
+// The menu of the group a command is (ResolveSubCommands), groups in it as well: each a command of its own path. False —
+// the command is no group.
+bool FillGroup(const ibFrontendCommandReceiver& door, const ibCommandDescription& command, ibCommandEntry& entry)
+{
+	std::vector<ibCommandDescription> subs;
+	if (!door.ResolveSubCommands(command, subs))
+		return false;
+	entry.kind = ibCommandEntryKind_Group;
+	for (const ibCommandDescription& sub : subs) {
+		ibCommandEntry& member = entry.members.emplace_back();
+		member.representation = ibRepresentation_PictureAndText;
+		door.ResolveCommand(sub, member.caption, member.picture, &member.enabled);
+		if (!FillGroup(door, sub, member))
+			member.command = sub;
+	}
+	return true;
+}
+}   // namespace
+
 bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 {
 	// Hidden (Visible off, or by the feature options it names) — none; disabled (Enabled off) — kept, greyed.
@@ -929,14 +984,14 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 	entry.item = this;
 	// Pressed or not is the item's own — bound or not: the studio draws an unbound one as it will stand.
 	entry.checked = IsChecked();
-	// The COMMAND owns the item's look AND its "modifies data" flag; the item merely obeys. THE one resolve
-	// (ResolveCommand on the door): walk + reliable gather fallback -> existence + caption + picture + modifies, the
+	// The COMMAND owns the item's look AND whether it may be run now; the item merely obeys. THE one resolve
+	// (ResolveCommand on the door): walk + reliable gather fallback -> existence + caption + picture + enabled, the
 	// SAME decision the button and the inspector cell use. The item's own caption / picture only OVERRIDE the look where
 	// set.
 	const ibCommandDescription bindDesc = GetBindingDesc();
-	ibString cmdCaption; ibPictureDescription cmdPicture; bool cmdModifies = true; bool cmdPicAndText = true;
+	ibString cmdCaption; ibPictureDescription cmdPicture; bool cmdEnabled = true; bool cmdPicAndText = true;
 	ibString cmdShortcut;
-	if (!bindDesc.IsOk() || !ResolveCommand(bindDesc, cmdCaption, cmdPicture, &cmdModifies, nullptr, &cmdPicAndText, &cmdShortcut)) {
+	if (!bindDesc.IsOk() || !ResolveCommand(bindDesc, cmdCaption, cmdPicture, &cmdEnabled, nullptr, &cmdPicAndText, &cmdShortcut)) {
 		// Bound to nothing (actionEvent is retired — the command is the sole binding), or to a command since gone: nothing
 		// to run (IsUnbound). Greyed under its own caption or else its name, with its own picture if it has one — the
 		// studio draws it so, to be bound again; where the form runs it is not drawn (ibValueCommandBar::Update).
@@ -954,12 +1009,13 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 	entry.representation = GetRepresentation();
 	if (entry.representation == ibRepresentation::ibRepresentation_Auto)
 		entry.representation = cmdPicAndText ? ibRepresentation::ibRepresentation_PictureAndText : ibRepresentation::ibRepresentation_Picture;
-	// A view-only form greys a command that changes data — its own form asked, the door's gate.
-	const ibValueForm* const form = GetCommandGateForm();
-	entry.enabled = IsEnabled() && !(cmdModifies && form != nullptr && form->IsViewOnly());
+	entry.enabled = IsEnabled() && cmdEnabled;
 	entry.isDefault = IsDefault();
-	entry.command = bindDesc;
 	entry.shortcut = cmdShortcut;   // the command's: the item has none of its own
+	// …and a group is its menu: what is under it runs, not it.
+	if (FillGroup(*this, bindDesc, entry))
+		return true;
+	entry.command = bindDesc;
 	return true;
 }
 

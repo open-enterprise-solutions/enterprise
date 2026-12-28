@@ -67,6 +67,7 @@ enum
 	enTableOutputList,
 	enTableFindAdvanced,
 	enTableFindCancel,
+	enTableSearch,   // the button of the three's menu
 };
 
 ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardCommands(const ibFormType& formType)
@@ -102,7 +103,7 @@ ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardComm
 			actionData.AddSeparator();
 		else
 			actionData.AddAction(c.m_name, c.m_caption, c.m_pictureDescription, c.m_pictureAndText, c.m_actionId)
-				.SetModify(c.m_modifiesData).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
+				.SetKind(c.m_kind).SetModify(c.m_modifiesData).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
 	}
 
 	// 3) The standard view-state band — the search, the shelf, Output list, ViewMode, Configure list — never changes
@@ -114,13 +115,13 @@ ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardComm
 	// bar's end being the fourth way in. What it narrows to is the search's, not the reader's setting: nothing is saved,
 	// and Cancel search gives back what was there. Cancel is greyed while there is nothing to cancel.
 	actionData.AddSeparator();
-	const ibString search = _("Search");
+	actionData.AddAction(ibT("Search"), _("Search"), g_picFindCLSID, false, enTableSearch).SetModify(false);
 	actionData.AddAction(ibT("Find"), _("Find"), g_picFindCLSID, false, enTableFind).SetModify(false)
-		.SetGroup(search).SetShortcut(ibT("Ctrl+Alt+F"));
+		.SetKind(enTableSearch).SetShortcut(ibT("Ctrl+Alt+F"));
 	actionData.AddAction(ibT("FindAdvanced"), _("Advanced search"), g_picFindCLSID, false, enTableFindAdvanced).SetModify(false)
-		.SetGroup(search).SetShortcut(ibT("Alt+F"));
+		.SetKind(enTableSearch).SetShortcut(ibT("Alt+F"));
 	actionData.AddAction(ibT("FindCancel"), _("Cancel search"), g_picFindCancelCLSID, false, enTableFindCancel).SetModify(false)
-		.SetGroup(search).SetShortcut(ibT("Ctrl+Q")).SetEnabled(IsSearched());
+		.SetKind(enTableSearch).SetShortcut(ibT("Ctrl+Q")).SetEnabled(IsSearched());
 
 	// …and the shelf: what this person kept, and where to put what they have now. Two verbs, because
 	// they are opposite acts and a person reaches for one of them knowing which. View-state, like
@@ -464,25 +465,8 @@ void ibValueModelTableBox::UpdateContextMenu(ibDataNode& state)
 	const ibStandardCommandSet actions = GetStandardCommands(m_formOwner->GetTypeForm());
 	const bool viewOnly = m_formOwner->IsViewOnly();
 	ibDataNode& menu = state.Child(ibProtocol::ibForm::ibTable::ContextMenu);
-	std::map<ibString, ibDataNode*> groups;
-	for (unsigned int idx = 0; idx < actions.GetCount(); idx++) {
-		const ibActionId id = actions.GetId(idx);
-		if (id == ibNOT_FOUND)
-			continue;
-		ibDataNode* under = &menu;
-		const ibString group = actions.GetGroupById(id);
-		if (!group.IsEmpty()) {
-			auto found = groups.find(group);
-			if (found == groups.end()) {
-				ibDataNode& entry = menu.AddChild(0, 0);
-				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Caption, group);
-				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureById(id), GetMetaData()));
-				entry.SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(ibProtocol::ibForm::ibCommandBar::ibKind::Group));
-				found = groups.emplace(group, &entry).first;
-			}
-			under = found->second;
-		}
-		ibDataNode& entry = under->AddChild(0, 0);
+	const auto append = [&](ibDataNode& parent, const ibActionId& id) -> ibDataNode& {
+		ibDataNode& entry = parent.AddChild(0, 0);
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Id, static_cast<std::int32_t>(id));
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Caption, actions.GetCaptionById(id));
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureById(id), GetMetaData()));
@@ -491,6 +475,18 @@ void ibValueModelTableBox::UpdateContextMenu(ibDataNode& state)
 			entry.SetValue(ibProtocol::ibForm::ibCommandBar::Shortcut, shortcut);
 		if (id == enTableFind)
 			entry.SetValue(ibProtocol::ibForm::ibCommandBar::CurrentCell, true);
+		return entry;
+	};
+	for (unsigned int idx = 0; idx < actions.GetCount(); idx++) {
+		const ibActionId id = actions.GetId(idx);
+		if (id == ibNOT_FOUND || actions.GetKindById(id) != id)
+			continue;   // …one of another's menu stands there
+		ibDataNode& entry = append(menu, id);
+		const std::vector<ibCommandItem> under = actions.GetSubMenuById(id);
+		if (!under.empty())
+			entry.SetValue(ibProtocol::ibForm::ibCommandBar::Kind, static_cast<std::int32_t>(ibProtocol::ibForm::ibCommandBar::ibKind::Group));
+		for (const ibCommandItem& member : under)
+			append(entry, member.m_actionId);
 	}
 }
 

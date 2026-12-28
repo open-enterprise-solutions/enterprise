@@ -5,6 +5,8 @@
 //
 //   * a row or a column (ibBoxSizer) asks its items' least added up, whatever their proportions, and the room past it
 //     goes to the ones short of their share;
+//   * between two items the person sizes (ibRESIZABLE) it puts a bar (ibSash), in the gap and in no place of its own; moved,
+//     the one gains what the other loses, neither under its least;
 //   * a layout (ibStaticBoxSizer<ibBoxSizer>) keeps the room its accent draws — none when it draws nothing — and
 //     what it holds stands inside it, in the box's own coordinates;
 //   * a table's best is its frame and a few rows' room, whatever it shows and whatever room it was given last;
@@ -71,6 +73,118 @@ TEST(DeskguiSizer, TheRoomPastTheLeastGoesToTheOnesShortOfTheirShare)
 	// 250 a share: the notebook keeps its least, the table has what is left
 	EXPECT_EQ(notebook->GetRect().height, 300);
 	EXPECT_EQ(table->GetRect().height, 200);
+}
+
+namespace {
+
+// The bars among a window's children, in their order.
+std::vector<wxWindow*> Sashes(const wxWindow* parent)
+{
+	std::vector<wxWindow*> found;
+	for (wxWindow* const child : parent->GetChildren()) {
+		if (child->GetName() == wxT("sash") && !child->IsBeingDeleted())
+			found.push_back(child);
+	}
+	return found;
+}
+
+// The bar taken by its first point and left so far along, as the mouse would.
+void Drag(wxWindow* sash, const wxPoint& distance)
+{
+	const auto send = [sash](wxEventType type, const wxPoint& at) {
+		wxMouseEvent event(type);
+		event.SetEventObject(sash);
+		event.SetPosition(at);
+		sash->GetEventHandler()->ProcessEvent(event);
+	};
+	send(wxEVT_LEFT_DOWN, wxPoint(0, 0));
+	send(wxEVT_MOTION, distance);
+	send(wxEVT_LEFT_UP, wxPoint(0, 0));
+}
+
+} // namespace
+
+// Two tables one under the other, a button between them and a field over them: a bar in the gap after the first table, the
+// row's items as many as were put in.
+TEST_F(DeskguiLayout, ABarStandsBetweenTwoItemsThePersonSizes)
+{
+	ibBoxSizer* const column = new ibBoxSizer(wxVERTICAL);
+	m_frame->SetSizer(column);
+	const auto put = [this, column](int least, int proportion, int flag) {
+		wxWindow* const window = new wxWindow(m_frame, wxID_ANY);
+		window->SetMinSize(wxSize(40, least));
+		column->Add(window, proportion, wxEXPAND | wxTOP | wxBOTTOM, 5)->SetFlag(wxEXPAND | wxTOP | wxBOTTOM | flag);
+	};
+	put(20, 0, 0);
+	put(50, 1000, ibRESIZABLE);
+	put(20, 0, 0);
+	put(50, 1000, ibRESIZABLE);
+
+	column->SetDimension(wxPoint(0, 0), wxSize(200, 460));
+
+	ASSERT_EQ(Sashes(m_frame).size(), 1u);
+	EXPECT_EQ(column->GetItemCount(), 4u);
+	const wxRect first = column->GetItem(size_t(1))->GetRect(), button = column->GetItem(size_t(2))->GetRect();
+	EXPECT_EQ(Sashes(m_frame).front()->GetRect(), wxRect(0, first.GetBottom() + 1, 200, button.y - first.GetBottom() - 1));
+
+	// …none when there is one alone to size
+	column->Hide(size_t(3));
+	column->SetDimension(wxPoint(0, 0), wxSize(200, 460));
+	EXPECT_TRUE(Sashes(m_frame).empty());
+}
+
+TEST_F(DeskguiLayout, ABarMovedGivesTheOneWhatTheOtherLoses)
+{
+	ibBoxSizer* const row = new ibBoxSizer(wxHORIZONTAL);
+	m_frame->SetSizer(row);
+	std::vector<wxSizerItem*> items;
+	for (int n = 0; n < 3; n++) {
+		wxWindow* const window = new wxWindow(m_frame, wxID_ANY);
+		window->SetMinSize(wxSize(50, 20));
+		items.push_back(row->Add(window, 1000, wxEXPAND));
+		items.back()->SetFlag(wxEXPAND | ibRESIZABLE);
+	}
+	row->SetDimension(wxPoint(0, 0), wxSize(600, 100));
+	ASSERT_EQ(Sashes(m_frame).size(), 2u);
+
+	const wxSizer* said = nullptr;
+	m_frame->Bind(ibEVT_SASH_DRAGGED, [&said](ibSashEvent& event) { said = event.GetSizer(); });
+	Drag(Sashes(m_frame).front(), wxPoint(60, 0));
+
+	EXPECT_EQ(items[0]->GetRect().width, 260);
+	EXPECT_EQ(items[1]->GetRect().width, 140);
+	EXPECT_EQ(items[2]->GetRect().width, 200) << "what is not beside the bar stays as it is";
+	EXPECT_EQ(items[0]->GetProportion() + items[1]->GetProportion(), 2000);
+	EXPECT_EQ(said, row);
+
+	// …and no further than the other's least
+	Drag(Sashes(m_frame).front(), wxPoint(500, 0));
+	EXPECT_EQ(items[1]->GetRect().width, 50);
+	EXPECT_EQ(items[0]->GetRect().width, 350);
+}
+
+// One of three stands at its least, with more room than its share: the bar beside it moves it and its neighbour alone, the
+// shares being the rooms they have from the moment it is taken (2026-12-28: a bar moved by 60 went 33, the third with it).
+TEST_F(DeskguiLayout, ABarMovesNothingButTheTwoBesideIt)
+{
+	ibBoxSizer* const column = new ibBoxSizer(wxVERTICAL);
+	m_frame->SetSizer(column);
+	std::vector<wxSizerItem*> items;
+	for (const int share : { 1000, 100, 1000 }) {
+		wxWindow* const window = new wxWindow(m_frame, wxID_ANY);
+		window->SetMinSize(wxSize(20, share == 100 ? 150 : 20));
+		items.push_back(column->Add(window, share, wxEXPAND));
+		items.back()->SetFlag(wxEXPAND | ibRESIZABLE);
+	}
+	column->SetDimension(wxPoint(0, 0), wxSize(100, 600));
+	ASSERT_EQ(items[1]->GetRect().height, 150);
+	const int first = items[0]->GetRect().height, third = items[2]->GetRect().height;
+
+	Drag(Sashes(m_frame).back(), wxPoint(0, 60));
+
+	EXPECT_NEAR(items[0]->GetRect().height, first, 1);
+	EXPECT_NEAR(items[1]->GetRect().height, 210, 1);
+	EXPECT_NEAR(items[2]->GetRect().height, third - 60, 1);
 }
 
 // A row that wraps breaks where the next does not fit, its gaps between its items and its lines and none at an edge, as a

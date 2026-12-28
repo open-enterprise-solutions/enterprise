@@ -854,18 +854,22 @@ public:
 		dc.DrawRoundedRectangle(rect, 3);
 	}
 
-	// the bar between docks or panes: the docking's ground round the panes, their frames standing apart, and the grip
-	// along its middle - a splitter's (ibSplitterWindow::DrawSash), a row of dots in the shadow. A bar of the border's
-	// colour stood here, beside the panes' frames and their controls' of the same colour: one band of five to eight
+	// the bar between docks or panes: the docking's ground round the panes, their frames standing apart, and the grip. A
+	// bar of the border's colour stood here, beside the panes' frames and their controls' of the same colour: one band of five to eight
 	// pixels (2026-11-12, Max: "these lines look most wretched", variant B). On GTK3/Cocoa the same - the docking is the
 	// engine's there too
 	virtual void DrawSash(wxDC& dc, const wxRect& rect, wxOrientation orient) override {
 		dc.SetPen(*wxTRANSPARENT_PEN);
 		dc.SetBrush(wxBrush(m_scheme->Get(ibColourScheme::DESKTOP)));
 		dc.DrawRectangle(rect);
+		DrawSashGrip(dc, rect, orient);
+	}
 
+	// a row of dots in the shadow
+	virtual void DrawSashGrip(wxDC& dc, const wxRect& rect, wxOrientation orient) override {
 		const int dot = dc.FromDIP(2), step = dc.FromDIP(4), dots = 5;
 		const wxPoint centre(rect.x + rect.width / 2, rect.y + rect.height / 2);
+		dc.SetPen(*wxTRANSPARENT_PEN);
 		dc.SetBrush(wxBrush(m_scheme->Get(ibColourScheme::SHADOW_DARK)));
 		for (int i = 0; i < dots; ++i) {
 			const int along = (i - dots / 2) * step - dot / 2;

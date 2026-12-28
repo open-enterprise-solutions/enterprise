@@ -105,10 +105,10 @@ bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& d
 	return false;
 }
 
-// The READ twin — start the SAME walk, then read the resolved leaf's own default look (caption + picture + modifies
-// flag). outModifiesData is optional.
+// The READ twin — start the SAME walk, then read the resolved leaf's own default look (caption + picture) and whether it may
+// be run now. outEnabled is optional.
 bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& desc, ibString& outCaption, ibPictureDescription& outPicture,
-	bool* outModifiesData, bool* outPictureAndText, ibString* outShortcut) const
+	bool* outEnabled, bool* outPictureAndText, ibString* outShortcut) const
 {
 	ibValueForm* const gate = GetCommandGateForm();
 	if (gate == nullptr || !desc.IsOk())
@@ -118,6 +118,9 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 	ibValue leaf;
 	if (!ibBackendCommandSender::ResolveCommandPath(start, desc.GetPath(), 0, leaf))
 		return false;
+
+	// A view-only form greys every command that changes data.
+	const bool viewOnly = gate->IsViewOnly();
 
 	// Default DISPLAY: text + picture. Only a standard action carries its own "picture-only" default (Close / Update),
 	// read below; form / metaobject / object commands always show their text.
@@ -129,8 +132,8 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 	if (leaf.ConvertToValue(fc) && fc != nullptr) {
 		outCaption = fc->GetCaption();
 		outPicture = fc->IsEmptyPicture() ? ibPictureDescription() : fc->GetPictureDesc();
-		if (outModifiesData != nullptr)
-			*outModifiesData = fc->GetModifiesData();
+		if (outEnabled != nullptr)
+			*outEnabled = !(viewOnly && fc->GetModifiesData());
 		if (outShortcut != nullptr)
 			*outShortcut = fc->GetShortcut();
 		return true;
@@ -140,8 +143,8 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 	if (leaf.ConvertToValue(cmd) && cmd != nullptr) {
 		outCaption = cmd->GetSynonym().IsEmpty() ? cmd->GetName() : cmd->GetSynonym();
 		outPicture = cmd->IsEmptyPicture() ? ibPictureDescription() : cmd->GetPictureDesc();
-		if (outModifiesData != nullptr)
-			*outModifiesData = cmd->GetModifiesData();
+		if (outEnabled != nullptr)
+			*outEnabled = !(viewOnly && cmd->GetModifiesData());
 		if (outShortcut != nullptr)
 			*outShortcut = cmd->GetShortcut();
 		return true;
@@ -155,14 +158,14 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 		outPicture = ibPictureDescription(obj->GetClassType());
 		return true;
 	}
-	// (4) standard action — its caption + picture + modifies flag off the resolved frame's bus.
+	// (4) standard action — its caption + picture + whether it may be run off the resolved frame's bus.
 	ibValueFrame* frame = nullptr;
 	if (leaf.ConvertToValue(frame) && frame != nullptr) {
 		auto actions = frame->GetStandardCommands(frame->GetTypeForm());
 		outCaption = actions.GetCaptionById((ibActionId)desc.GetLeaf());
 		outPicture = actions.GetPictureById((ibActionId)desc.GetLeaf());
-		if (outModifiesData != nullptr)
-			*outModifiesData = actions.GetModifiesDataById((ibActionId)desc.GetLeaf());
+		if (outEnabled != nullptr)
+			*outEnabled = actions.IsEnabled((ibActionId)desc.GetLeaf()) && !(viewOnly && actions.GetModifiesDataById((ibActionId)desc.GetLeaf()));
 		// A standard action's OWN default display — Close / Update are picture-only, Add / Post picture+text.
 		if (outPictureAndText != nullptr)
 			*outPictureAndText = actions.IsCreatePictureAndText((ibActionId)desc.GetLeaf());
@@ -175,9 +178,9 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 	return false;
 }
 
-// HUB — the resolved leaf is a GROUP command when it holds sub-commands. The SAME walk resolves it; each sub-command
-// comes back as a DIRECT 1-hop path (itself terminal). False (empty `out`) for a plain leaf.
-bool ibFrontendCommandReceiver::ResolveSubCommands(const ibCommandDescription& desc, std::vector<ibCommandSubItem>& out) const
+// HUB — the resolved leaf is a GROUP when it holds sub-commands or opens a menu. The SAME walk resolves it; each comes back
+// as the path of a command. False (empty `out`) for a plain leaf.
+bool ibFrontendCommandReceiver::ResolveSubCommands(const ibCommandDescription& desc, std::vector<ibCommandDescription>& out) const
 {
 	ibValueForm* const gate = GetCommandGateForm();
 	if (gate == nullptr || !desc.IsOk())
@@ -187,38 +190,41 @@ bool ibFrontendCommandReceiver::ResolveSubCommands(const ibCommandDescription& d
 	ibValue leaf;
 	if (!ibBackendCommandSender::ResolveCommandPath(start, desc.GetPath(), 0, leaf))
 		return false;
+	// (1) a STANDARD ACTION — the actions of its menu, each reached as it is: by its own id on the same frame.
+	ibValueFrame* frame = nullptr;
+	if (leaf.ConvertToValue(frame) && frame != nullptr) {
+		for (const ibCommandItem& entry : frame->GetStandardCommands(frame->GetTypeForm()).GetSubMenuById((ibActionId)desc.GetLeaf()))
+			out.emplace_back(desc).m_listCommand.back().m_id = entry.m_actionId;
+		return !out.empty();
+	}
+	// (2) a COMMAND holding others — each a DIRECT 1-hop path.
 	ibValueMetaObjectCommand* group = nullptr;
 	if (!leaf.ConvertToValue(group) || group == nullptr || !group->HasSubCommands())
 		return false;
-	for (ibValueMetaObject* sub : group->GetSubCommands()) {
-		ibCommandSubItem item;
-		item.desc    = ibCommandDescription(sub->GetAppMetaId());   // the sub-command is terminal on its own
-		item.caption = sub->GetSynonym().IsEmpty() ? sub->GetName() : sub->GetSynonym();   // rendered menu text = SYNONYM
-		item.picture = ibPictureDescription(sub->GetClassType());
-		out.push_back(item);
-	}
+	for (const ibValueMetaObject* sub : group->GetSubCommands())
+		out.emplace_back(sub->GetAppMetaId());
 	return !out.empty();
 }
 
 // THE one command resolve — see the header. EVERY projection (button Update / bar BuildCommands / the inspector
 // cell via WalkCommand) routes through here, so existence + look are decided in ONE place, not guessed per-surface.
 bool ibFrontendCommandReceiver::ResolveCommand(const ibCommandDescription& desc, ibString& outCaption,
-	ibPictureDescription& outPicture, bool* outModifies, ibString* outPath, bool* outPictureAndText, ibString* outShortcut) const
+	ibPictureDescription& outPicture, bool* outEnabled, ibString* outPath, bool* outPictureAndText, ibString* outShortcut) const
 {
-	// (1) The walk on THIS door — the authoritative caption / picture / modifies / default display / key for a FORM or
+	// (1) The walk on THIS door — the authoritative caption / picture / enabled / default display / key for a FORM or
 	// GLOBAL command. picAndText defaults true (a command shows its text); a standard action overrides (Close = picture
 	// only).
-	bool modifies = false;
+	bool enabled = true;
 	bool picAndText = true;
-	const bool walked = ResolveValueByPath(desc, outCaption, outPicture, &modifies, &picAndText, outShortcut);
+	const bool walked = ResolveValueByPath(desc, outCaption, outPicture, &enabled, &picAndText, outShortcut);
 	bool exists = walked && !outCaption.IsEmpty();
 	// The gather below is a FULL recursive application walk. Skip it on the hot path — the button's Update, the bar's
 	// BuildCommands, the inspector cell's OnSetValue all pass outPath == nullptr, and when the walk already resolved a
-	// real caption its icon / modifies / default-display are authoritative (the gather would only re-confirm existence).
+	// real caption its icon / enabled / default-display are authoritative (the gather would only re-confirm existence).
 	// Only the fragile tablebox case (walk resolves the hop but vends an EMPTY caption) and WalkCommand (needs the full
 	// PATH name for the <not found> cell) fall through to the gather.
 	if (exists && outPath == nullptr) {
-		if (outModifies != nullptr) *outModifies = modifies;
+		if (outEnabled != nullptr) *outEnabled = enabled;
 		if (outPictureAndText != nullptr) *outPictureAndText = picAndText;
 		return true;
 	}
@@ -234,7 +240,7 @@ bool ibFrontendCommandReceiver::ResolveCommand(const ibCommandDescription& desc,
 				if (outPath != nullptr)                 *outPath   = e.fullName.IsEmpty() ? e.label : e.fullName;
 				break;
 			}
-	if (outModifies != nullptr) *outModifies = modifies;
+	if (outEnabled != nullptr) *outEnabled = enabled;
 	if (outPictureAndText != nullptr) *outPictureAndText = picAndText;      // the command's OWN default display
 	if (outPath != nullptr && outPath->IsEmpty()) *outPath = outCaption;   // form/global: no gather path -> the name
 	return exists;

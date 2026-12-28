@@ -8,6 +8,7 @@
 #include "queryProvider.h"            // ibBackendQueryProvider - ResolveReferenceTarget, the metadata owner
 #include "queryableFactory.h"         // ReferenceTargetsOf - the same owner, asked by a type
 #include "queryException.h"           // ibBackendQueryException - a column that names no catalog, refused in words
+#include "backend/system/value/valueList.h"   // ibValueValueList - a list of values, each with how it reads
 
 namespace {
 
@@ -163,25 +164,26 @@ ibValue ibQueryHierarchyScope::ReportedUnder(const ibValue& value) const
 	return found != m_reportedUnder.end() ? found->second : value;
 }
 
+std::vector<ibValue> ibQueryInValues(const ibValue& given)
+{
+	ibValue value = given;   // CreateIterator is not const - the query holds its own copy either way
+	// A value list walks its items; what is compared is the value of each.
+	if (ibValueValueList* list = nullptr; given.ConvertToValue(list))
+		value = list->UnloadValues();
+	// A reference is a scalar here: it vends no iterator, so an account never expands into its own members.
+	const std::shared_ptr<ibValueIteratorState> iterator = value.CreateIterator();
+	if (iterator == nullptr)
+		return { given };
+	std::vector<ibValue> values;
+	ibValue element;
+	while (iterator->MoveNext(element))
+		values.push_back(element);
+	return values;
+}
+
 std::vector<ibValue> ibQueryHierarchyNamedValues(const ibValue& given)
 {
-	std::vector<ibValue> named;
-	if (given.IsEmpty())
-		return named;
-
-	// A COLLECTION expands into its elements - an array, a value table, a computed set; the same
-	// reading an ordinary IN gives a captured collection. A scalar has no iterator and goes in as it
-	// is. (A reference is a scalar here: it vends no iterator, so an account never expands into its
-	// own members.)
-	ibValue value = given;   // CreateIterator is not const - the query holds its own copy either way
-	if (std::shared_ptr<ibValueIteratorState> iterator = value.CreateIterator()) {
-		ibValue element;
-		while (iterator->MoveNext(element))
-			if (!element.IsEmpty())
-				named.push_back(element);
-		return named;
-	}
-
-	named.push_back(given);
+	std::vector<ibValue> named = ibQueryInValues(given);
+	std::erase_if(named, [](const ibValue& value) { return value.IsEmpty(); });
 	return named;
 }

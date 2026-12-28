@@ -5,6 +5,7 @@
 
 #include "backend/system/value/valueTable.h"
 #include "backend/system/value/valueArray.h"   // the references a search's text finds, as one list
+#include "backend/system/value/valueList.h"    // ibValueListOf — …as the list a condition keeps
 #include "backend/metaCollection/partial/commonObject.h"
 #include "backend/metaData.h"                 // FindAnyObjectByFilter (dot-path metaId -> name)
 #include "backend/featureOption/featureOptionGate.h"   // ibFeatureOptionGate::IsAvailable — a tabular section this base does not use
@@ -1770,8 +1771,7 @@ void ibValueModelTableBox::Search(const ibString& text)
 					found.insert(found.end(), ofKind.begin(), ofKind.end());
 			}
 			if (!found.empty()) {
-				const ibValuePtr<ibValueArray> list(new ibValueArray(found));
-				ibFilterDescription::Append(any, field, ibComparisonKind_In, ibStoreValue(ibValue(list)));
+				ibFilterDescription::Append(any, field, ibComparisonKind_In, ibStoreValue(ibValueListOf(ibValue(new ibValueArray(found)))));
 			}
 		}
 	}
@@ -2021,6 +2021,8 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 		return OnColumnMoved(args.GetValue<ibFormId>(ibProtocol::ibEvent::Column), args.GetValue<ibFormId>(ibProtocol::ibEvent::Holder),
 			static_cast<unsigned int>(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Position)));
 	case ibProtocol::ibEvent::ibKind::Resize:
+		if (!onCell)
+			return ibValueWindowCompositeSearch::OnClientEvent(event, args);   // the table itself
 		OnColumnResized(args.GetValue<ibFormId>(ibProtocol::ibEvent::Column), args.GetValue<std::int32_t>(ibProtocol::ibEvent::Width));
 		return true;
 	case ibProtocol::ibEvent::ibKind::Find:

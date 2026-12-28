@@ -4,15 +4,17 @@
 // after the line taken (inside a group taken), its right side the TYPE'S OWN EMPTY — the line is whole once its field
 // is picked, and a flag has no third state to show; a field of another type resets it, the same type keeps it. A line is
 // copied, wrapped in a group of its own in its place, and a group lifted out into its lines (Copy, Group conditions,
-// Ungroup — the thin client's tools). A line the author made inaccessible is applied and never shown to the reader.
+// Ungroup — the thin client's tools). A comparison with a list has its values edited in a window of their own
+// (valueList.js). A line the author made inaccessible is applied and never shown to the reader.
 // The node edited is the setting's Filter: {Kind, NodeChildren — CompositionFilterNode: Node, Use, Display, Text, Kind,
 // LPath / LText / LLeaf, RPath / RText / RLeaf, RValue (the value packed)}.
 
 import { _ } from '../localization.js';
 import { Picture } from '../protocol/pictures.js';
 import { ViewMode } from '../table/table.js';
-import { Type } from './fieldTree.js';
+import { Type, emptyDate } from './fieldTree.js';
 import { SettingsEditor, lineTools, moveIn } from './settingsEditor.js';
+import { editValueList, listOf, valuesOf } from './valueList.js';
 
 /** @typedef {import('./fieldTree.js').SettingsFieldTree} SettingsFieldTree */
 /** @typedef {import('./fieldTree.js').Field} Field */
@@ -24,9 +26,12 @@ export const NodeKind = Object.freeze({ Condition: 0, Group: 1 });
 const groupKinds = () => [_('And'), _('Or'), _('Not')];
 const inaccessible = 2;
 export const comparisons = () => [_('Equal'), _('Not equal'), _('Greater'), _('Less'), _('Greater or equal'),
-	_('Less or equal'), _('Contains'), _('In'), _('In hierarchy'), _('Filled'), _('Not filled')];
+	_('Less or equal'), _('Contains'), _('In list'), _('In group'), _('Filled'), _('Not filled'), _('Not in list'),
+	_('Not in group'), _('In group from list'), _('Not in group from list')];
 const filled = 9;
 const notFilled = 10;
+// …each denied one offered beside what it denies, as the thin client's list has them: the numbers are the order they came in.
+const offeredComparisons = [0, 1, 2, 3, 4, 5, 6, 7, 11, 8, 12, 13, 14, filled, notFilled];
 
 /**
  * Whether a comparison has a right side — «filled» asks the field alone (ibComparisonTakesValue).
@@ -34,6 +39,14 @@ const notFilled = 10;
  */
 export function takesValue(kind) {
 	return kind !== filled && kind !== notFilled;
+}
+
+/**
+ * …and whether that side is a list (ibComparisonTakesList).
+ * @param {number} kind
+ */
+export function takesList(kind) {
+	return [7, 11, 13, 14].includes(kind);
 }
 // The node a line is written as — named, for the server to look up.
 const filterNode = 'CompositionFilterNode';
@@ -113,14 +126,32 @@ export class FilterEditor extends SettingsEditor {
 			if (field.types[0] !== before)
 				this.takeEmpty(node, field);
 		});
-		const comparison = this.wordCell(comparisons().map((caption, at) => [at, caption]), kind, (chosen) => { node.Kind = chosen; });
+		const words = comparisons();
+		const comparison = this.wordCell(offeredComparisons.map((at) => [at, words[at]]), kind, (chosen) => {
+			node.Kind = chosen;
+			this.fitValue(node);
+		});
 		if (!takesValue(kind))
 			return [use, left, comparison, ''];
-		// A field not offered now (one under a reference not opened) — the value's own type tells. A field of several types —
-		// its type whole: the cell stands on none until a value is chosen (the thin client's AdjustValue).
-		const type = this.fields.fieldAt(String(node.LPath ?? ''))?.type ?? { Types: [{ TypeId: node.RValue?.t ?? Type.String }] };
-		return [use, left, comparison, this.valueCell(type, node.RValue, String(node.RText ?? ''), (value, text) => {
-			node.RValue = value;
+		const type = this.typeOf(node);
+		// A list has a window of its own; what it holds is said, not typed.
+		if (takesList(kind) && !node.RPath)
+			return [use, left, comparison, { text: listOf(type, valuesOf(node.RValue)).Presentation,
+				choose: async () => {
+					const values = await editValueList(this.fields, type, valuesOf(node.RValue), this.choose);
+					if (values === null)
+						return;
+					node.RValue = listOf(type, values);
+					node.Use = 1;
+					this.draw();
+				},
+				clear: () => {
+					node.RValue = listOf(type, []);
+					this.draw();
+				} }];
+		return [use, left, comparison, this.valueCell(type, node.RValue, String(node.RText || (node.RValue?.Presentation ?? '')), (value, text) => {
+			// …how it reads said beside it as well: the thin client reads it there
+			node.RValue = value !== undefined && text !== '' ? { ...value, Presentation: text } : value;
 			node.RText = text;
 		}, this.choose)];
 	}
@@ -176,6 +207,15 @@ export class FilterEditor extends SettingsEditor {
 	}
 
 	/**
+	 * The type a condition's value is of: its field's, whole — a cell of one of several types stands on none until a value is
+	 * chosen (the thin client's AdjustValue); a field not offered now (one under a reference not opened) — the value's own.
+	 * @param {any} node
+	 */
+	typeOf(node) {
+		return this.fields.fieldAt(String(node.LPath ?? ''))?.type ?? { Types: [{ TypeId: valuesOf(node.RValue)[0]?.t ?? Type.String }] };
+	}
+
+	/**
 	 * A condition's right-hand side set to its field's type's own empty (the thin client's AdjustValue) — none for a field
 	 * of several types, which has no one type to be the empty of.
 	 * @param {any} node
@@ -184,10 +224,41 @@ export class FilterEditor extends SettingsEditor {
 	takeEmpty(node, field) {
 		const empty = field.types.length > 1 ? undefined : this.fields.emptyOf(field.types[0] ?? Type.String);
 		node.RText = '';
-		if (empty !== undefined)
+		if (takesList(node.Kind))
+			node.RValue = listOf(field.type, []);
+		else if (empty !== undefined)
 			node.RValue = empty;
 		else
 			delete node.RValue;
+	}
+
+	/**
+	 * A condition's right-hand side made what its comparison takes: a value and a list, each into the other — the thin
+	 * client's RightValue.
+	 * @param {any} node
+	 */
+	fitValue(node) {
+		const list = node.RValue?.t === Type.ValueList;
+		if (node.RPath || takesList(node.Kind) === list)
+			return;
+		if (!list) {
+			const { RText: text } = node;
+			const empty = node.RValue === undefined || (text === '' && [undefined, '', 0, false, emptyDate].includes(node.RValue.v));
+			node.RValue = listOf(this.typeOf(node), empty ? [] : [text !== '' ? { ...node.RValue, Presentation: text } : node.RValue]);
+			node.RText = '';
+			return;
+		}
+		const [first] = valuesOf(node.RValue);
+		const field = this.fields.fieldAt(String(node.LPath ?? ''));
+		if (first === undefined) {
+			delete node.RValue;
+			if (field !== undefined && field !== null)
+				this.takeEmpty(node, field);
+			return;
+		}
+		const { Presentation: text = '', ...value } = first;
+		node.RValue = value;
+		node.RText = text;
 	}
 
 	/** A group (And), added where the line taken is, taken itself. */

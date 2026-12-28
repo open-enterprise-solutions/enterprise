@@ -2,11 +2,202 @@
 
 #include "deskgui/univ/sizer.h"
 
+#include <algorithm>   // std::none_of
 #include <climits>
+#include <cstdlib>     // std::abs
+
+#include <wx/dcclient.h>
+
+#include "deskgui/univ/renderer.h"
+
+// ----------------------------------------------------------------------------
+// ibSash
+// ----------------------------------------------------------------------------
+
+wxDEFINE_EVENT(ibEVT_SASH_DRAGGED, ibSashEvent);
+
+wxBEGIN_EVENT_TABLE(ibSash, ibWindow)
+    EVT_PAINT(ibSash::OnPaint)
+    EVT_LEFT_DOWN(ibSash::OnLeftDown)
+    EVT_MOTION(ibSash::OnMotion)
+    EVT_LEFT_UP(ibSash::OnLeftUp)
+    EVT_MOUSE_CAPTURE_LOST(ibSash::OnMouseCaptureLost)
+wxEND_EVENT_TABLE()
+
+ibSash::ibSash(wxWindow* parent, wxSizer& sizer, wxOrientation orient)
+    : ibWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE, wxT("sash"))
+    , m_sizer(sizer)
+    , m_orient(orient)
+{
+    SetCursor(wxCursor(orient == wxVERTICAL ? wxCURSOR_SIZEWE : wxCURSOR_SIZENS));
+}
+
+ibSash::~ibSash()
+{
+    // its gap gone while the person was moving it
+    if ( HasCapture() )
+        ReleaseMouse();
+}
+
+void ibSash::SetItems(wxSizerItem* item1, wxSizerItem* item2)
+{
+    m_item1 = item1;
+    m_item2 = item2;
+}
+
+void ibSash::OnPaint(wxPaintEvent& WXUNUSED(event))
+{
+    ibThemePaintDC dc(this);
+    GetRenderer()->DrawSashGrip(dc, wxRect(GetSize()), m_orient);
+}
+
+void ibSash::OnLeftDown(wxMouseEvent& event)
+{
+    m_grabbed = GetAlong(event.GetPosition());
+    m_moved = false;
+    SettleShares();
+    CaptureMouse();
+}
+
+void ibSash::OnMotion(wxMouseEvent& event)
+{
+    if ( HasCapture() )
+        MoveBy(GetAlong(event.GetPosition()) - m_grabbed);
+}
+
+void ibSash::SettleShares()
+{
+    std::vector<wxSizerItem*> resizable;
+    int shares = 0, room = 0;
+    for ( wxSizerItem* const item : m_sizer.GetChildren() )
+    {
+        if ( !item->IsShown() || (item->GetFlag() & ibRESIZABLE) == 0 )
+            continue;
+        resizable.push_back(item);
+        shares += item->GetProportion();
+        room += GetAlong(item->GetSize());
+    }
+
+    // by a pixel or two they are what they were shared out as
+    const auto shareOf = [&](const wxSizerItem* item) { return wxMulDivInt32(shares, GetAlong(item->GetSize()), room); };
+    if ( room == 0 || std::none_of(resizable.begin(), resizable.end(), [&](const wxSizerItem* item) {
+            return std::abs(shareOf(item) - item->GetProportion()) > 2 * shares / room; }) )
+        return;
+    for ( wxSizerItem* const item : resizable )
+        item->SetProportion(wxMax(shareOf(item), 1));
+}
+
+void ibSash::MoveBy(int distance)
+{
+    // as they are now: another layout may have come since the mouse took it
+    const int size = GetAlong(m_item1->GetSize()), room = size + GetAlong(m_item2->GetSize());
+    const int least = GetAlong(m_item1->GetMinSizeWithBorder()), most = room - GetAlong(m_item2->GetMinSizeWithBorder());
+    if ( least > most )
+        return;
+
+    const int shares = m_item1->GetProportion() + m_item2->GetProportion();
+    const int share = wxClip(wxMulDivInt32(shares, wxClip(size + distance, least, most), room), 1, shares - 1);
+    if ( share == m_item1->GetProportion() )
+        return;
+
+    m_item1->SetProportion(share);
+    m_item2->SetProportion(shares - share);
+    m_moved = true;
+    m_sizer.Layout();
+}
+
+void ibSash::OnLeftUp(wxMouseEvent& WXUNUSED(event))
+{
+    if ( HasCapture() )
+    {
+        ReleaseMouse();
+        EndDrag();
+    }
+}
+
+void ibSash::OnMouseCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event))
+{
+    EndDrag();
+}
+
+void ibSash::EndDrag()
+{
+    if ( !m_moved )
+        return;
+    m_moved = false;
+
+    ibSashEvent event(ibEVT_SASH_DRAGGED, GetId(), &m_sizer);
+    event.SetEventObject(this);
+    ProcessWindowEvent(event);
+}
 
 // ----------------------------------------------------------------------------
 // ibBoxSizer
 // ----------------------------------------------------------------------------
+
+ibBoxSizer::~ibBoxSizer()
+{
+    DestroySashes(0);
+}
+
+void ibBoxSizer::RepositionChildren(const wxSize& minSize)
+{
+    wxBoxSizer::RepositionChildren(minSize);
+
+    size_t count = 0;
+    wxSizerItem* resizable = nullptr;   // the last one met
+    const wxSizerItem* next = nullptr;  // …and the one that stands after it
+    for ( wxSizerItem* const item : m_children )
+    {
+        if ( !item->IsShown() )
+            continue;
+        if ( next == nullptr )
+            next = item;
+        if ( (item->GetFlag() & ibRESIZABLE) == 0 )
+            continue;
+        if ( resizable != nullptr )
+            PlaceSash(count++, *resizable, *next, *item);
+        resizable = item;
+        next = nullptr;
+    }
+
+    // an item gone, hidden, or of its own size again
+    DestroySashes(count);
+}
+
+void ibBoxSizer::PlaceSash(size_t idx, wxSizerItem& item1, const wxSizerItem& next, wxSizerItem& item2)
+{
+    if ( idx == m_sashArray.size() )
+        m_sashArray.emplace_back();
+    wxWeakRef<ibSash>& sash = m_sashArray[idx];
+    if ( !sash )
+    {
+        sash = new ibSash(m_sashParent != nullptr ? m_sashParent : GetContainingWindow(), *this,
+                            IsVertical() ? wxHORIZONTAL : wxVERTICAL);
+    }
+    sash->SetItems(&item1, &item2);
+
+    wxRect rect = item1.GetRect();
+    wxPoint at = rect.GetPosition(), after = next.GetRect().GetPosition();
+    wxSize size = rect.GetSize();
+    PosInMajorDir(at) += GetSizeInMajorDir(size);
+
+    // where there is no gap to take hold of, over the edges of the two
+    const int gap = PosInMajorDir(after) - PosInMajorDir(at);
+    SizeInMajorDir(size) = wxMax(gap, sash->FromDIP(4));
+    PosInMajorDir(at) += (gap - GetSizeInMajorDir(size)) / 2;
+    sash->SetSize(wxRect(at, size));
+}
+
+void ibBoxSizer::DestroySashes(size_t idx)
+{
+    for ( size_t n = idx; n < m_sashArray.size(); n++ )
+    {
+        if ( m_sashArray[n] )
+            m_sashArray[n]->Destroy();
+    }
+    m_sashArray.resize(idx);
+}
 
 wxSize ibBoxSizer::CalcMin()
 {

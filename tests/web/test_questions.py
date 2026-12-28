@@ -1,17 +1,13 @@
-"""The questions the application asks, drawn as the thin client asks them — what a new object is based on, a file to save
-or to send — and one the page cannot ask yet, answered as cancelled."""
+"""The questions the application asks, drawn as the thin client asks them — a message, one of a list or several, a file to
+save or to send — and one the page cannot ask yet, answered as cancelled."""
 import unittest
 
 from harness import PageTest, tab
 
 # The questions (ibRequest::ibKind).
-MESSAGE, CHOICE, FILE, GENERATION, COMPOSER_SETTINGS, ERROR, TYPE_SELECTOR = 1, 2, 5, 6, 13, 14, 21
+MESSAGE, CHOICE, FILE, COMPOSER_SETTINGS, ERROR, TYPE_SELECTOR = 1, 2, 5, 13, 14, 21
 # A type of the server's the page does not know: TurnoverPeriodicity's.
 ENUMERATION = '391801250150537952'
-
-
-def generation(*items):
-    return {'Id': 50, 'Kind': GENERATION, 'NodeChildren': [{'Id': id, 'Caption': caption} for id, caption in items]}
 
 
 class Questions(PageTest):
@@ -42,17 +38,6 @@ class Questions(PageTest):
         self.assertEqual(text.evaluate("(one) => getComputedStyle(one).whiteSpace"), 'pre-line')
         self.assertEqual(text.evaluate("(one) => getComputedStyle(one, '::before').content"), '"?"')
         self.assertEqual(page.locator('wa-dialog').evaluate('(one) => one.label'), page.locator('.client-window header h1').text_content())
-
-    def test_generation_is_answered_by_the_one_pressed(self):
-        self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})
-        self.line('Receipt').click()
-        self.assertEqual(self.answered(), [{'Id': 12}])
-
-    def test_generation_ok_with_none_picked_names_none(self):
-        self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})
-        self.line('Invoice').wait_for()
-        self.press('Ok')
-        self.assertEqual(self.answered(), [{}])
 
     def choice(self, **extra):
         page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': CHOICE, 'Caption': 'Pick', 'NodeChildren': [
@@ -89,11 +74,6 @@ class Questions(PageTest):
         self.line('Year').locator('input').click()
         self.press('OK')
         self.assertEqual(self.answered(), [{'Ids': [2, 3]}])
-
-    def test_generation_cancelled_names_none(self):
-        self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'))})
-        self.press('Cancel')
-        self.assertEqual(self.answered(), [{}])
 
     def periodicity(self):
         """A report's settings, its reader's one parameter on the page: the author's Day, and a list to pick another."""

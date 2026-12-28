@@ -8,6 +8,9 @@
 // posting turned into a write is only written, marked or not, its date kept. An event handler of the event leaves the
 // mode as the module does. A load is written as it is given.
 //
+// WHAT IS ENTERED ON A DOCUMENT'S BASIS is the group Generate, an action of it for each: none named - no group; greyed till
+// the document is written.
+//
 // One document in an application in memory, on SQLite, laid out as test_dataExchange.cpp lays its catalogs. The caller
 // hangs the mode the module is to leave on AdditionalProperties, and the one the event handler is to leave beside it.
 // =============================================================================
@@ -81,6 +84,7 @@ struct WriteModeFix : ::testing::Test {
 
 	std::shared_ptr<ibMetaDataApplicationFile> cfg;
 	ibValueMetaObjectDocument*     orders       = nullptr;   // its BeforeWrite leaves the mode the caller hung on it
+	ibValueMetaObjectDocument*     receipts     = nullptr;   // entered on the basis of an order, where the order names it
 	ibValueMetaObjectEventHandler* subscription = nullptr;   // …and so does the event handler of its BeforeWrite
 	ibValueMetaObjectRole*         role         = nullptr;
 	std::shared_ptr<ibSession> session;
@@ -105,10 +109,13 @@ struct WriteModeFix : ::testing::Test {
 		orders       = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
 		subscription = dynamic_cast<ibValueMetaObjectEventHandler*>(cfg->CreateMetaObject(g_metaEventHandlerCLSID, root, false));
 		role         = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
+		receipts     = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
 		ASSERT_NE(orders, nullptr);
+		ASSERT_NE(receipts, nullptr);
 		ASSERT_NE(subscription, nullptr);
 		ASSERT_NE(role, nullptr);
 		orders->SetName(wxT("Orders"));
+		receipts->SetName(wxT("Receipts"));
 		subscription->SetName(wxT("OrdersBeforeWrite"));
 		role->SetName(wxT("Clerk"));
 		// A role with administration grants everything and filters nothing.
@@ -371,6 +378,70 @@ TEST_F(WriteModeFix, ALoad_IsWrittenAsItIsGiven)
 	Set(Get(order, wxT("DataExchange")), wxT("Load"), ibValue(true));
 	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
 	EXPECT_TRUE(Get(order, wxT("Posted")).GetBoolean()) << "the mark it came with";
+}
+
+// WHAT IS ENTERED ON THE BASIS OF AN OBJECT is a menu of one button: an action for each object it names, of the button's
+// kind (2026-12-28). It was a window of its own, asked at every press.
+TEST_F(WriteModeFix, WhatIsEnteredOnItsBasisIsAGroupOfActions)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order();
+	ibValueRecordDataObjectDocument* object = nullptr;
+	ASSERT_TRUE(order.ConvertToValue(object));
+	// The button's id, and the entries of its menu.
+	const auto generate = [object]() {
+		std::pair<ibActionId, std::vector<ibCommandItem>> found{ ibActionId(ibNOT_FOUND), {} };
+		const auto actions = object->GetStandardCommands(ibFormType());
+		for (unsigned int idx = 0; idx < actions.GetCount(); idx++) {
+			const ibActionId id = actions.GetId(idx);
+			if (const std::vector<ibCommandItem> menu = actions.GetSubMenuById(id); id != ibNOT_FOUND && !menu.empty())
+				found = { id, menu };
+		}
+		return found;
+	};
+	EXPECT_EQ(generate().first, ibNOT_FOUND) << "nothing is entered on the basis of an order that names nothing";
+
+	orders->GetGenerationDescription().AppendMetaType(receipts->GetAppMetaId());
+	const auto [group, entered] = generate();
+	ASSERT_NE(group, ibNOT_FOUND);
+	ASSERT_EQ(entered.size(), 1u);
+	EXPECT_EQ(object->GetStandardCommands(ibFormType()).GetNameById(group), ibString(wxT("Generate")));
+	const ibActionId entry = entered.front().m_actionId;
+	EXPECT_EQ(object->GetKindById(entry), group) << "whose menu it stands in";
+	EXPECT_EQ(object->GetKindById(group), group);
+	EXPECT_TRUE(orders->GetGenerationDescription().GetByIdx(object->GetIdxById(entry)) == receipts->GetAppMetaId()) << "what it enters";
+	EXPECT_FALSE(object->GetStandardCommands(ibFormType()).IsEnabled(group)) << "an order not written yet";
+	ASSERT_EQ(Refusal([&] { Call(order, wxT("Write"), { Mode(ibDocumentWriteMode_Posting) }); }), std::string());
+	EXPECT_TRUE(object->GetStandardCommands(ibFormType()).IsEnabled(group));
+
+	// …and the list of orders offers the same, on its current row.
+	std::vector<ibCommandItem> commands;
+	orders->GetCommandCollection(ibFormType(), commands);
+	const auto button = std::find_if(commands.begin(), commands.end(), [](const ibCommandItem& command) { return command.m_name == ibT("Generate"); });
+	ASSERT_NE(button, commands.end());
+	EXPECT_EQ(std::count_if(commands.begin(), commands.end(), [&button](const ibCommandItem& command) {
+		return command.m_kind == button->m_actionId && command.m_actionId != button->m_actionId; }), 1);
+
+	EXPECT_FALSE(object->Generate(group)) << "the button itself: nothing is picked";
+	EXPECT_FALSE(object->Generate(object->GetIdByKind(group, 1))) << "past those it lists";
+}
+
+// WHAT A DOCUMENT DOES, each action under the number a form's button keeps; Generate goes with a menu of nothing.
+TEST_F(WriteModeFix, ADocumentsActionsKeepTheirNumbers)
+{
+	ibSessionScope bound(session.get());
+	ibValue order = Order();
+	ibValueRecordDataObjectDocument* object = nullptr;
+	ASSERT_TRUE(order.ConvertToValue(object));
+	const auto actions = object->GetStandardCommands(ibFormType());
+	ibString said;
+	for (unsigned int idx = 0; idx < actions.GetCount(); idx++) {
+		if (const ibActionId id = actions.GetId(idx); id != ibNOT_FOUND)
+			said += ibString::Format(wxT("%s %d, "), actions.GetNameById(id), id);
+	}
+	EXPECT_EQ(said, ibString(wxT("PostAndClose 1, Save 7, Post 2, ClearPosting 3, Clone 5, Read 8, ")));
+	EXPECT_TRUE(actions.IsDefault(1));
+	EXPECT_FALSE(actions.IsEnabled(8)) << "nothing written to read again";
 }
 
 // THE LIST'S OWN MARK, by its command as a person presses it: what is marked is unposted, and pressed again the mark goes -

@@ -60,7 +60,7 @@ using ibFilterPath = std::vector<size_t>;
 // A SIDE'S VALUE AS ITS CELL SHOWS IT — written as the FIELD it is compared with writes it: `Cost = 37335`
 // is a cost, so it reads `37335.00` (the field's type's format). One answer for the cell and for the editor
 // that asks whether its text is still the cell's own (ibFilterValueRenderer::GetValueFromEditorCtrl).
-wxString ibFilterValueText(const ibValue& value, const ibFilterOperandDescription& field);
+wxString ibFilterValueText(const ibValue& value, const ibTypeDescription& type);
 
 // …AND A SIDE AS ITS CELL SHOWS IT — a field as its whole path, a value as the field across the comparison writes
 // it. One reading for the filter's own cells and for a condition read out in one line elsewhere (the conditional

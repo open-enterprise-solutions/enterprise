@@ -185,6 +185,8 @@ oes-layout[accent="fill"] > .legend {
    control's own rule holds where it says more (a table's least height). The place is its own — not handed down to what
    is in it. */
 @property --oes-place-grow { syntax: '*'; inherits: false; }
+@property --oes-place-basis { syntax: '*'; inherits: false; }
+@property --oes-place-least { syntax: '*'; inherits: false; }
 @property --oes-place-align { syntax: '*'; inherits: false; }
 @property --oes-place-justify { syntax: '*'; inherits: false; }
 @property --oes-place-margin { syntax: '*'; inherits: false; }
@@ -192,6 +194,7 @@ oes-layout[accent="fill"] > .legend {
 
 :where(:is(oes-layout, oes-page, oes-clientform > .content) > [data-control]) {
 	flex-grow: var(--oes-place-grow, 0);
+	flex-basis: var(--oes-place-basis, auto);
 	align-self: var(--oes-place-align, flex-start);
 	justify-self: var(--oes-place-justify, start);
 	margin: var(--oes-place-margin, 0);
@@ -200,7 +203,13 @@ oes-layout[accent="fill"] > .legend {
 :where(:is(oes-layout:not([grouping="grid"]), oes-page, oes-clientform > .content) > [data-control]) {
 	min-width: 0;
 	max-width: calc(100% - 2 * var(--oes-place-margin, 0px));
-	min-height: 0;
+	min-height: var(--oes-place-least, 0);
+}
+
+/* The sash between two controls (placeSashes): over the edges of the two where there is no gap for it. */
+:is(oes-layout, oes-page, oes-clientform > .content) > .sash {
+	position: relative;
+	z-index: 1;
 }
 
 [hidden] {
@@ -1793,7 +1802,7 @@ oes-spreadsheet .selection-summary {
    (ibDataViewCtrl: its least is its frame, its best the frame and the rows). A window that comes up by its form - a
    dialog - keeps the rows' room. */
 :where(.views) :is(oes-table, oes-spreadsheet) {
-	min-height: 0;
+	min-height: var(--oes-place-least, 0);
 }
 
 :where(.views) oes-table .grid-frame,
@@ -1818,6 +1827,12 @@ oes-spreadsheet .selection-summary {
 		justify-self: stretch !important;
 		margin-left: 0 !important;
 		margin-right: 0 !important;
+		flex-basis: auto !important;
+	}
+
+	/* …one under the other, each as tall as it is: nothing to share out */
+	:is(oes-layout, oes-page, oes-clientform > .content) > .sash {
+		display: none;
 	}
 
 	oes-field {

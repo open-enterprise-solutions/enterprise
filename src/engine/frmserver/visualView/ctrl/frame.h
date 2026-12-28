@@ -258,8 +258,8 @@ public:
 
 	// ⭐ AN EVENT FROM THE CLIENT, on this control: `event` is what happened to it (ibProtocol::ibEvent::ibKind), `args` the rest
 	// of it. Each control answers the events it has and maps them onto its own model methods; the base answers its
-	// command bar's — Command, an entry pressed, and Search, its search field typed into. False — not an event this
-	// control has. Reached
+	// command bar's — Command, an entry pressed, and Search, its search field typed into — and its place's: Resize with a
+	// Share, the bar beside it moved. False — not an event this control has. Reached
 	// only through the form's door (ibValueForm::DispatchEvent), which has already refused a control that is not
 	// enabled or not shown.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
@@ -461,7 +461,7 @@ public:
 	static inline std::vector<ibString> GetAllowedUserProperty() {
 		return {
 			ibT("Title"), ibT("Tooltip"), ibT("Visible"), ibT("Orient"),
-			ibT("MinimumSize"), ibT("MaximumSize"), ibT("Width"), ibT("HorizontalStretch"), ibT("VerticalStretch"),
+			ibT("MinimumSize"), ibT("MaximumSize"), ibT("Width"), ibT("HorizontalStretch"), ibT("VerticalStretch"), ibT("Share"),
 			ibT("Font"), ibT("ForegroundColour"), ibT("BackgroundColour"),
 		};
 	}

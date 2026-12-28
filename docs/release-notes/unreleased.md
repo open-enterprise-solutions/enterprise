@@ -1211,6 +1211,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A button on a table's command bar no longer opens a cell for editing.** The numbers a bar gives its own entries carried the
+  mark of *Edit*, so any command the author put on the bar opened the current row's editor before it ran.
 - **A form's idle handler no longer piles up.** A handler that ran longer than its interval was due again at once, and the
   server handed the session one pass a second whether or not the last had ended: a till asking a service that was down
   answered a click in two and a half minutes. A pass waits for the one before it, and the interval is counted from the
@@ -1414,7 +1416,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   object of its own is refused now, with the verb that sets it: `metadata_set_type` on that id for its type,
   `metadata_set` on that id for the rest.
 - **A value list reads as its items.** `String(list)`, `Message(list)` and a string joined with a list gave the word
-  `ValueList` — a label's shelf cell printed it. It is the items' presentations now, in the list's order, by ", "; an
+  `ValueList` — a label's shelf cell printed it. It is the items' presentations now, in the list's order, by "; "; an
   item with none reads as its value, and an empty list is an empty text (#826).
 - **A register's record set is always filled.** `ValueIsFilled` said False of a set holding rows added in code and
   never read, and True once it was cleared: a helper taking "the value or a default" got the default in place of a
@@ -2604,13 +2606,31 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   date stood as "01.01.0001 00:00:00", a day carried its hours and a sum lost its hundredths.
 - **A section's page uses its width**: what is created, reported and served stands one under another while it fits, and a block that does not
   begins a column of its own - on the desktop and in a browser. A long section scrolled with half its page empty.
-- **The desktop's choice of a type, and of what to generate, is one list going down.** Its names went on in a second
+- **The desktop's choice of a type is one list going down.** Its names went on in a second
   column to the right, past the window's edge.
 - **`ISNULL` of a computed value answers right** (#1007): a condition over `ISNULL` of an account's dimension asked by its kind
   dropped every row, by `=` and by `<>`, with nothing said; a `CASE` inside a `CASE` lost its reference. `ISNULL(ISNULL(a, b), c)` and
   `ISNULL(CASE … END, x)` were refused as "not a field", and are computed where they stand.
 - **A `CASE` with no `ELSE` is NULL where it says nothing**, whatever it is of. Of a reference, a text, a date it was that type's
   empty value, so `IS NULL` and `ISNULL` over it missed those rows (#1007).
+- **What may be entered on an object's basis is the button's own menu**, in both clients: *Generate* drops the documents its
+  metaobject names, those the person may write, and a window asked for one before. The object's list has the same menu, for the row the cursor is on
+  (a journal of documents has not). Nothing to enter - no button; an object
+  not written yet - a greyed one.
+- **A button of yours greys with its command**: one bound to a standard action - *Read again* of an object not written yet,
+  *Cancel search* - is greyed when the action is, as the platform's own button always was.
+- **A bar between two tables**: a table, a spreadsheet, pages and a group that holds one of them, standing one beside or under
+  another, have a bar between them, in both clients: drag it to give the one what the other loses. It is placed by itself,
+  nothing to switch on in the form. Each user's own is kept with how they arranged the form; in the Studio it is the
+  control's `Share`.
+- **A filter compares with a list, and says no**: *In list*, *In group from list* and their denials *Not in list*, *Not in group*,
+  *Not in group from list*, in a list's and a report's settings, in both clients. The values of a list are edited in a window of
+  their own, a line a value, each chosen or typed as the field is; a choice that gives several gives a line to each. A list is kept as a
+  value list, each value with how it reads; an array a script gives becomes one. Over MCP a list is an array in `value`. *In* and *In hierarchy* read *In list* and *In group*; settings kept with them stand as they were.
+- **An object entered on another's basis has its own module's methods while it is filled.** *Filling* that hands `ThisObject` to a shared
+  module, which calls a public method of it, was refused — "'FillDefaults' is not in DocumentObject"; *OnCopy* the same.
+- **An object found in the Studio's tree stays selected** when the search is cleared, the way to it open; the cursor went to the root.
+- **An empty value in a condition's list is found by a report as by the server**: read over rows in memory, a list lost its empty ones.
 - **Escape in the code editor's *Go to line* leaves the text where it is**, and Enter goes to the line. Closed by Escape or by its
   cross, the window sent the text to its last line.
 - **Escape puts a section's page away.** On the desktop it closed the form under the page, and the page stayed.

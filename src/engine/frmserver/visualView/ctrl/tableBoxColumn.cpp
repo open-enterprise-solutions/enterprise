@@ -212,8 +212,7 @@ bool ibValueModelTableBoxColumn::IsColumnShown() const
 void ibValueModelTableBoxColumn::OnResized(int width)
 {
 	SetWidthColumn(width);
-	if (!appData->StudioMode())
-		ibSaveFormSettings(GetOwnerForm(), this, m_propertyWidth);
+	ibSaveFormSettings(GetOwnerForm(), this, m_propertyWidth);
 }
 
 bool ibValueModelTableBoxColumn::IsReadOnly() const

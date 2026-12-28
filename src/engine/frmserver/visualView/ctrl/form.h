@@ -553,7 +553,6 @@ public:
 	virtual void HelpForm();
 	virtual void ChangeForm();
 
-	virtual bool GenerateForm(ibValueRecordDataObjectRef* obj) const;
 	// The backend contract, and nothing beyond a type step: backend cannot name the doc/view
 	// types, and the two hierarchies meet in ibMetaDocument alone. It has no body of its own.
 	virtual void ShowForm(ibBackendMetaDocument* docParent = nullptr, bool createContext = true) override {

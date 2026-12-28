@@ -1,6 +1,7 @@
 #include "valueList.h"
 
 #include "backend/backend_exception.h"
+#include "backend/metadataSerialization.h"   // ibDeserializeValue — an item's value, a reference among them
 #include "backend/system/value/valueArray.h"
 #include "backend/system/value/valuePicture.h"   // g_valuePictureCLSID — the picture column's type
 #include "backend/system/value/valueType.h"      // ibValueTypeDescription — ValueType, as a script writes it
@@ -279,7 +280,7 @@ ibString ibValueValueList::GetString() const
 	for (long row = 0; row < GetRowCount(); ++row) {
 		const ibString presentation = Storage().GetCell(row, ePresentation).GetString();
 		if (row > 0)
-			text += ibT(", ");
+			text += ibT("; ");
 		text += presentation.IsEmpty() ? Storage().GetCell(row, eValue).GetString() : presentation;
 	}
 	return text;
@@ -302,6 +303,16 @@ void ibValueValueList::LoadValues(const ibValue& source)
 	ibValueModelStorage::Clear(!ibBackendException::IsEvalMode());
 	for (const ibValue& value : values->Values())
 		Add(value, ibString(), false, ibValue());
+}
+
+ibValue ibValueListOf(const ibValue& given)
+{
+	ibValueArray* several = nullptr;
+	if (!given.ConvertToValue(several))
+		return given;
+	ibValuePtr<ibValueValueList> list(new ibValueValueList());
+	list->LoadValues(given);
+	return list;
 }
 
 ibValue ibValueValueList::Copy() const
@@ -327,6 +338,33 @@ void ibValueValueList::OnPropertyChanged(ibProperty* property, const ibVariant& 
 {
 	NotifyReset();   // a table over it shows and picks by the type
 	ibPropertyObject::OnPropertyChanged(property, oldValue, newValue);
+}
+
+bool ibValueValueList::DoSerialize(ibDataNode& node) const
+{
+	for (long row = 0; row < GetRowCount(); ++row) {
+		const ibValue value = Storage().GetCell(row, eValue), picture = Storage().GetCell(row, ePicture);
+		ibDataNode& item = node.AddChild(value.GetClassType(), 0);
+		if (!value.Serialize(item))
+			return false;   // one that cannot travel voids the list, as it does an array
+		item.SetValue(ibT("Presentation"), Storage().GetCell(row, ePresentation).GetString());
+		if (Storage().GetCell(row, eCheck).GetBoolean())
+			item.SetValue(ibT("Check"), true);
+		if (!picture.IsEmpty() && !picture.Serialize(item.Child(ibT("Picture"))))
+			return false;
+	}
+	return WriteProperty(node);
+}
+
+bool ibValueValueList::DoDeserialize(const ibDataNode& node)
+{
+	ibValueModelStorage::Clear(false);
+	for (const ibDataNode& item : node.Children()) {
+		const auto picture = item.FindChild(ibT("Picture"));
+		Add(ibDeserializeValue(item), item.GetValue<ibString>(ibT("Presentation")), item.GetValue<bool>(ibT("Check")),
+			picture ? ibDeserializeValue(*picture) : ibValue());
+	}
+	return !node.Has(m_propertyValueType->GetName()) || ReadProperty(node);   // …a client's says no type
 }
 
 bool ibValueValueList::WriteProperty(ibDataNode& node) const

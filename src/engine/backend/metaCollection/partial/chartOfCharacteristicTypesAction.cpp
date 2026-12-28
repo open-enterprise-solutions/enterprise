@@ -21,7 +21,8 @@ ibValueRecordDataObjectChartOfCharacteristicTypes::ibStandardCommandSet ibValueR
 	actions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);
 	actions.AddAction(ibT("Save"), _("Save"), g_picSaveCLSID, true, eSave);
 	actions.AddSeparator();
-	actions.AddAction(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate).SetModify(false);   // creates a NEW object — doesn't modify THIS one
+	if (std::vector<ibCommandItem> commands; ibGetGenerationCommands(m_metaObject, commands))
+		actions.AddSubMenu(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate, commands).SetModify(false).SetEnabled(!IsNewObject());   // creates a NEW object — doesn't modify THIS one
 	actions.AddSeparator();
 	actions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
 	actions.AddSeparator();
@@ -31,15 +32,15 @@ ibValueRecordDataObjectChartOfCharacteristicTypes::ibStandardCommandSet ibValueR
 
 void ibValueRecordDataObjectChartOfCharacteristicTypes::CallAsAction(const ibActionId& action, ibBackendValueForm* srcForm)
 {
-	switch (action)
+	switch (GetKindById(action))
 	{
 	case eDefActionAndClose:
 		if (WriteObject())
 			srcForm->CloseForm();
 		break;
 	case eSave: WriteObject(); break;
-	case eGenerate: Generate(); break;
 	case eCopy: CopyObject(true); break;
 	case eRead: if (TryReadSource()) srcForm->UpdateForm(); break;
+	case eGenerate: Generate(action); break;
 	}
 }

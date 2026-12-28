@@ -244,6 +244,22 @@
       "reviewed": false
     },
     {
+      "id": "cls.SizerItem.Share",
+      "name_local": "Share",
+      "name_en": "Share",
+      "kind": "property",
+      "category_keys": ["value_types", "runtime", "forms", "form_controls"],
+      "signature": "Control.Share : Number",
+      "description": "Доля места, которую элемент занимает рядом с другими, — так, как оставили полосу между ними. Она есть у элемента, занимающего место и по ширине, и по высоте, — таблицы, табличного документа, страниц, группы с ними; между двумя такими в строке или в колонке стоит полоса, которую пользователь двигает, и у каждого пользователя она своя, вместе с формой. 0, по умолчанию: место делится поровну. 1000 — равная доля: 2000 рядом с 1000 — вдвое больше места.",
+      "syntax_block": "Control.Share = 2000;",
+      "parameters": "",
+      "return_descr": "Число.",
+      "example": "Controls.Goods.Share = 2000;   // вдвое больше места, чем у таблицы под ней",
+      "availability": "Client, Server",
+      "see_also": ["cls.SizerItem.VerticalStretch", "cls.SizerItem.HorizontalStretch", "cls.Layout"],
+      "reviewed": false
+    },
+    {
       "id": "cls.Button",
       "name_local": "Button",
       "name_en": "Button",

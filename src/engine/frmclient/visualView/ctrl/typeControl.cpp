@@ -550,7 +550,7 @@ bool ibTypeControlFactory::QuickChoice(ibControlFrame* ownerValue, const ibChoos
 			m_selListBox->Connect(wxEVT_KEY_DOWN, wxKeyEventHandler(wxPopupQuickSelectWindow::OnKeyDown), nullptr, this);
 			m_selListBox->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(wxPopupQuickSelectWindow::OnMouseDown), nullptr, this);
 
-			mainSizer->Add(m_selListBox, wxSizerFlags().Expand());
+			mainSizer->Add(m_selListBox, wxSizerFlags(1).Expand());
 			wxPopupTransientWindow::SetSizerAndFit(mainSizer);
 		}
 
@@ -581,13 +581,18 @@ bool ibTypeControlFactory::QuickChoice(ibControlFrame* ownerValue, const ibChoos
 			const ibControl* const control = dynamic_cast<const ibControl*>(m_parent);
 			const wxSize controlSize(m_parent->GetSize().x - (control != nullptr ? control->GetTitleWidth() : 0),
 				m_parent->GetSize().y);
-			// Five rows at most, each as high as the list draws it (GetLineHeight, as the combo's popup measures them): a
-			// character's height is less, and the fifth row was cut.
-			const int rows = wxMax(1, wxMin((int)m_selListBox->GetCount(), 5));
-			wxPopupTransientWindow::SetSize(wxSize(controlSize.x, m_selListBox->GetLineHeight() * rows + 4));
+			// Ten rows at most, each as high as the list draws it (GetLineHeight, as the combo's popup measures them): a
+			// character's height is less, and the last row was cut. And as wide as its longest word, wherever it is dropped from:
+			// a cell's width cut the comparisons of a filter short (2026-12-28).
+			const int rows = wxMax(1, wxMin((int)m_selListBox->GetCount(), 10));
+			m_selListBox->InvalidateBestSize();   // …of the words it has now: it was fitted with none
+			const int scroll = rows < (int)m_selListBox->GetCount() ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, m_parent) : 0;
+			wxPopupTransientWindow::SetSize(wxSize(wxMax(controlSize.x, m_selListBox->GetBestSize().x + scroll),
+				m_selListBox->GetLineHeight() * rows + 4));
 
+			// Under the field, from its left edge - past the title a control draws before it.
 			wxPoint pos = m_parent->GetScreenPosition();
-			pos.x += (m_parent->GetSize().x - GetSize().x);
+			pos.x += (m_parent->GetSize().x - controlSize.x);
 			pos.y += (m_parent->GetSize().y - 1);
 			wxPopupTransientWindow::Layout();
 			wxPopupTransientWindow::SetPosition(pos);

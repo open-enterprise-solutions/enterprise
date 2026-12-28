@@ -115,6 +115,8 @@ public:
 	// before the client acts on it (a table's Open).
 	void SetSubscribedEvents(const std::vector<ibProtocolNode>& events);
 	bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const { return (m_subscribedEvents & (1u << static_cast<int>(event))) != 0; }
+	// Resize — the bar beside it left where the person moved it (ibVisualHostClient::OnSashDragged): its share of the room.
+	void OnResized(int share);
 
 	// Open in the object tree; offered at all (the base's feature options are the server's: what it draws is offered).
 	void SetExpanded(bool expanded) { m_expanded = expanded; }
@@ -123,6 +125,8 @@ public:
 
 	// A child moved among the others — the helper's mechanism, opened by the owner (ibPropertyObjectHelper).
 	bool ChangeChildPosition(ibValueFrame* obj, unsigned int pos);
+	// Its place in the sizer above (the server's ibSizerItem — its node says it): none, laid out by none.
+	wxSizerItem* GetSizerItem() const;
 
 	// Built in the window, from the node; Update then draws what it shows — and draws it again for each frame of the
 	// same shape.
@@ -143,8 +147,6 @@ public:
 	// What it is in the layout — a window or a sizer.
 	virtual wxWindow* GetWindow() const { return nullptr; }
 	virtual wxSizer*  GetSizer() const { return nullptr; }
-	// …and its place in the sizer above (the server's ibSizerItem — its node says it): none, laid out by none.
-	wxSizerItem* GetSizerItem() const;
 	// The window what is in it is built in: its own, a framed group's box; none — the one it was built in.
 	virtual wxWindow* GetChildParent() const { return GetWindow(); }
 	// Its titles in the form's label grid, in the column it stands in — in a holder laid out along `orient`. None of

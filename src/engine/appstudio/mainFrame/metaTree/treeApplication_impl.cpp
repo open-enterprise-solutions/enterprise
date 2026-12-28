@@ -959,14 +959,18 @@ void ibMetaTreeBase::Search(const wxString& search)
 	if (search == m_search)
 		return;
 
-	// The rows drawn again through the text — what it keeps, opened; none, as the person left them.
+	// The rows drawn again through the text — what it keeps, opened; none, as the person left them, the way to the row
+	// selected open too: what was found is not lost as the text is taken away.
 	m_search = search;
+	if (m_search.IsEmpty())
+		for (wxTreeItemId item = m_metaTreeCtrl->GetSelection(); item.IsOk(); item = m_metaTreeCtrl->GetItemParent(item))
+			if (item != m_metaTreeCtrl->GetSelection())
+				m_expanded.insert(GetRow(item)->m_path);
 	Draw(m_root);
 
-	// …and the root selected, as the desktop's fill after a search did.
-	const wxTreeItemId root = m_metaTreeCtrl->GetRootItem();
-	if (root.IsOk())
-		m_metaTreeCtrl->SelectItem(root);
+	const wxTreeItemId selection = m_metaTreeCtrl->GetSelection();
+	if (selection.IsOk())
+		m_metaTreeCtrl->EnsureVisible(selection);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

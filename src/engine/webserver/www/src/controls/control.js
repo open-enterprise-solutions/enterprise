@@ -6,6 +6,8 @@
 // A node carries what its control was saved with beside its State, what the server reads it as now; where both name
 // a thing (Visible, Enabled, Tooltip) the State is what holds.
 
+import { sash } from '../window/sash.js';
+
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
 /**
@@ -349,17 +351,22 @@ export function reconcileChildren(parent, children, context) {
 
 /**
  * The elements in the order given, after the `lead` the holder put in front: only one that does not stand in its place
- * is moved — an element taken out and put back drops the focus inside it, and a cell's editor closes with it.
+ * is moved — an element taken out and put back drops the focus inside it, and a cell's editor closes with it. A sash
+ * between two of them is no place in the order: whoever puts it there keeps it (placeSashes).
  * @param {HTMLElement} parent
  * @param {HTMLElement[]} elements
  * @param {number} [lead]
  */
 export function orderChildren(parent, elements, lead = 0) {
-	elements.forEach((element, index) => {
-		const at = parent.children[lead + index] ?? null;
-		if (at !== element)
+	let at = parent.children[lead] ?? null;
+	for (const element of elements) {
+		while (at !== null && at.classList.contains('sash'))
+			at = at.nextElementSibling;
+		if (at === element)
+			at = at.nextElementSibling;
+		else
 			parent.insertBefore(element, at);
-	});
+	}
 }
 
 // wxHORIZONTAL, wxVERTICAL — the way a holder lays out, and an axis a control stretches along.
@@ -369,6 +376,9 @@ const both = horizontal | vertical;
 
 // The form's ordinary gap — Single: half of it a side, in pixels, as the thin client's (kGapSingle).
 const single = 5;
+
+// The share of the room of what stretches and has none of its own (ibProtocol::ibForm::ibState::kShareEven).
+const shareEven = 1000;
 
 // A gap a layout says (ibProtocol::ibForm::ibProperty::ibSpacing).
 const Spacing = Object.freeze({ Auto: 0, None: 1, Half: 2, Single: 3, Double: 4 });
@@ -387,9 +397,14 @@ export function placeChildren(parent, holder) {
 	const along = orientOf(holder);
 	if (along === null)
 		return;
-	const gap = isLayoutPlain(holder) ? 0 : gapRound(holder);
+	const plain = isLayoutPlain(holder);
+	const gap = plain ? 0 : gapRound(holder);
 	const children = holder.NodeChildren ?? [];
 	const controls = controlsIn(parent);
+	// …and the share of it, the person's to set where the server says one, but in a row that wraps — its lines share theirs
+	// apart
+	const resizable = along !== 0 && !(holder.NodeType === 'Layout' && holder.Grouping === LayoutGrouping.HorizontalWrap);
+	const shareOf = (/** @type {number} */ index) => resizable ? controls[index]?.state(children[index]).Share ?? 0 : 0;
 	// the axes each takes, as the server decided them (ibValueFrame::GetStretch) — not worked out here
 	const stretchOf = (/** @type {number} */ index) => controls[index]?.state(children[index]).Stretch ?? 0;
 	// A ROW OF SINGLE LINES IS LINED UP BY ITS MIDDLE: a flag and a text are lower than a field. Beside what is taller than
@@ -401,12 +416,126 @@ export function placeChildren(parent, holder) {
 		// A row or a column gives a share of its room along it and the whole of it across, a grid the whole cell.
 		const stretch = stretchOf(index);
 		const expand = along !== 0 ? (stretch & ~along & both) !== 0 : stretch !== 0;
-		control.style.setProperty('--oes-place-grow', along !== 0 && (stretch & along) !== 0 ? '1' : '0');
+		const share = shareOf(index);
+		control.style.setProperty('--oes-place-grow', along !== 0 && (stretch & along) !== 0 ? String(share || shareEven) : '0');
+		// …one with a share has that much of the room, whatever it holds — its own frame counted in it, so begun with a part of
+		// its share over what the frame takes — and down a column no less than what it holds
+		control.style.boxSizing = share !== 0 ? 'border-box' : '';
+		control.style.setProperty('--oes-place-basis', share !== 0 ? basisOf(share) : 'auto');
+		control.style.setProperty('--oes-place-least', share !== 0 && along === vertical ? 'auto' : '0');
 		control.style.setProperty('--oes-place-align', expand ? 'stretch' : lined ? 'center' : 'flex-start');
 		control.style.setProperty('--oes-place-justify', expand ? 'stretch' : 'start');
 		control.style.setProperty('--oes-place-margin', `${gap}px`);
 		control.style.setProperty('--oes-place-line', (stretch & vertical) !== 0 ? 'flex-start' : 'center');
 	});
+	placeSashes(parent, controls.filter((control, index) => shareOf(index) !== 0 && !control.hidden), along, 2 * gapRound(holder), plain);
+}
+
+// The least a sash leaves a control, and the thinnest one is — where there is no gap to take hold of, it lies over the edges
+// of the two.
+const leftAtLeast = 48;
+const sashAtLeast = 4;
+
+/** @type {WeakMap<Element, {shared: Control[], place: number}>} what shares the room where a sash stands, as placed last, and
+ * which of them is after it */
+const placedSashes = new WeakMap();
+
+/**
+ * ⭐ A SASH BETWEEN EACH TWO THAT HAVE A SHARE of the room along their holder, in the gap after the first: dragged, the one
+ * gains what the other loses, their shares' sum kept — so what else stands there stays as it is — and the shares are told
+ * the server (Resize), which keeps them with how the person arranged the form. The thin client's is ibSash (ibBoxSizer).
+ * @param {HTMLElement} parent
+ * @param {Control[]} shared in their order
+ * @param {number} along
+ * @param {number} distance the gap between two of what the holder holds, in pixels: the sash fills it, moving nothing
+ * @param {boolean} plain the holder puts its gap at each side of the sash as well (isLayoutPlain)
+ */
+function placeSashes(parent, shared, along, distance, plain) {
+	const direction = along === horizontal ? 'horizontal' : 'vertical';
+	const sashes = Array.from(parent.children).filter((child) => child.classList.contains('sash'));
+	const spare = sashes.filter((edge) => edge.classList.contains(direction));
+	const thickness = Math.max(distance, sashAtLeast);
+	const placed = new Set();
+	for (let place = 1; place < shared.length; place++) {
+		const edge = spare.shift() ?? sash(direction, () => dragShares(edge, direction), () => sendShares(edge));
+		placedSashes.set(edge, { shared, place });
+		edge.style.flexBasis = `${thickness}px`;
+		edge.style.margin = along === horizontal ? `0 ${-((plain ? distance : 0) + thickness) / 2}px`
+			: `${-((plain ? distance : 0) + thickness) / 2}px 0`;
+		if (shared[place - 1].nextElementSibling !== edge)
+			shared[place - 1].after(edge);
+		placed.add(edge);
+	}
+	for (const edge of sashes) {
+		if (!placed.has(edge))
+			edge.remove();
+	}
+}
+
+/** @param {number} share */
+const basisOf = (share) => `${share / 10}px`;
+
+/** @param {Control} control @param {number} share */
+function giveShare(control, share) {
+	control.style.setProperty('--oes-place-grow', String(share));
+	control.style.setProperty('--oes-place-basis', basisOf(share));
+}
+
+/** @param {Control} control */
+const shareNow = (control) => Number(control.style.getPropertyValue('--oes-place-grow'));
+
+/**
+ * A sash taken: what gives its two their shares as it is dragged.
+ * @param {Element} edge
+ * @param {'horizontal' | 'vertical'} direction
+ * @returns {(moved: number) => void}
+ */
+function dragShares(edge, direction) {
+	const { shared, place } = /** @type {{shared: Control[], place: number}} */ (placedSashes.get(edge));
+	/** @param {Element} control */
+	const size = (control) => direction === 'horizontal' ? control.getBoundingClientRect().width : control.getBoundingClientRect().height;
+	settleShares(shared, shared.map(size));
+	const [first, second] = [shared[place - 1], shared[place]];
+	const taken = size(first);
+	const both = taken + size(second);
+	const shares = shareNow(first) + shareNow(second);
+	/** @param {number} room */
+	const give = (room) => {
+		const share = Math.max(1, Math.min(Math.round(shares * room / both), shares - 1));
+		giveShare(first, share);
+		giveShare(second, shares - share);
+	};
+	return (moved) => {
+		const room = Math.max(leftAtLeast, Math.min(taken + moved, both - leftAtLeast));
+		give(room);
+		// …held to what is in one of the two (styles/form.css), which is known once they are laid out: that one keeps it, the
+		// other has the rest — or what stands beside them would give the difference
+		if (size(second) > both - room + 1)
+			give(both - size(second));
+		else if (size(first) > room + 1)
+			give(size(first));
+	};
+}
+
+/**
+ * The shares made the room each has: one that stands at its least has more than its share, the others less, and a sash
+ * moved among them would move what is not beside it. By a pixel or two they are what they were shared out as.
+ * @param {Control[]} shared
+ * @param {number[]} sizes
+ */
+function settleShares(shared, sizes) {
+	const sum = (/** @type {number[]} */ numbers) => numbers.reduce((all, one) => all + one, 0);
+	const room = sum(sizes);
+	const shares = sum(shared.map(shareNow));
+	const now = sizes.map((size) => shares * size / room);
+	if (now.some((share, index) => Math.abs(share - shareNow(shared[index])) > 2 * shares / room))
+		shared.forEach((control, index) => giveShare(control, Math.max(1, Math.round(now[index]))));
+}
+
+/** @param {Element} edge a sash let go of */
+function sendShares(edge) {
+	for (const control of placedSashes.get(edge)?.shared ?? [])
+		control.send(EventKind.Resize, { Share: shareNow(control) });
 }
 
 /**

@@ -63,7 +63,7 @@ private:
 	// entries, captions and pictures by their ids, a nested group a Group entry, a leaf carrying its Id — its place)
 	// and the press (`node` null — only the leaves, in the same order). Two walks would be two orders, and a press
 	// would run a neighbour.
-	void WalkGroup(const std::vector<ibFrontendCommandReceiver::ibCommandSubItem>& subs,
+	void WalkGroup(const std::vector<ibCommandDescription>& subs,
 		std::vector<ibCommandDescription>& leaves, ibDataNode* node) const;
 
 	ibPropertyCategory* m_categoryButton = ibPropertyObject::CreatePropertyCategory(ibT("Button"), _("Button"));

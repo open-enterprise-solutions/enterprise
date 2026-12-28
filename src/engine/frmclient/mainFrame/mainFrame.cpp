@@ -44,7 +44,6 @@
 #include "frmclient/win/dlgs/authorization.h"
 #include "frmclient/win/dlgs/errorDialog.h"
 #include "frmclient/win/dlgs/formEditor.h"
-#include "frmclient/win/dlgs/generation.h"
 #include "frmclient/win/dlgs/search.h"
 #include "frmclient/win/dlgs/selectData.h"   // ibDialogSelectDataType — the server's choice of one, with pictures
 #include "frmclient/win/dlgs/typeSelector.h"
@@ -1846,14 +1845,6 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 		wxString file;
 		if (dialog.ShowModal() == wxID_OK && UploadFile(dialog.GetPath(), file))
 			response.SetValue(ibProtocol::ibRequest::ibFile::File, file);
-		break;
-	}
-	case ibProtocol::ibRequest::ibKind::Generation: {
-		// Cancelled — answered with no Id.
-		ibDialogGeneration dialog(request);
-		ibAppMetaId id;
-		if (dialog.ShowModal(id))
-			response.SetValue(ibProtocol::ibRequest::ibGeneration::Id, static_cast<long long>(id));
 		break;
 	}
 	case ibProtocol::ibRequest::ibKind::ViewMode: {
