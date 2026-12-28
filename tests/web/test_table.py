@@ -354,6 +354,194 @@ class DrawnOnce(PageTest):
         self.assertLess(width(), before)
 
 
+class ChangedInPlace(PageTest):
+    """A value that changes and moves no row comes as its row alone (State's Changed): that row is drawn, and nothing is read or
+    drawn beside it - a cell typed into an invoice of a hundred lines had all of them read and drawn again (2026-12-28)."""
+    ROWS = [row(n, f'Item {n}', str(n * 10), read_only=False) for n in range(1, 61)]
+
+    def setUp(self):
+        super().setUp()
+        self.page = self.start({'tabs': [tab(rows=self.ROWS)]})
+        self.row('Item 1').wait_for()
+        self.page.wait_for_timeout(200)
+        self.page.evaluate("""() => { window.asked = window.fake.reads().length;
+            for (const one of document.querySelectorAll('.tabulator-tableholder .tabulator-row')) one.wasHere = true; }""")
+
+    def change(self, *rows):
+        self.page.evaluate("""(rows) => { const { table } = window.fake.tabs[0]; table.changed = rows;
+            for (const row of rows) table.rows[table.rows.findIndex((one) => one.id === row.id)] = row; window.fake.push(); }""", list(rows))
+
+    def test_it_is_drawn_and_no_other_is_read_or_drawn(self):
+        page = self.page
+        page.evaluate("document.querySelector('.tabulator-tableholder').scrollTop = 40")
+        self.change(row(3, 'Item 3', '999', read_only=False))
+        page.wait_for_function("document.querySelector('.tabulator-tableholder').textContent.includes('999')")
+        self.assertEqual(page.evaluate('window.fake.reads().length - window.asked'), 0)
+        self.assertTrue(page.evaluate("[...document.querySelectorAll('.tabulator-tableholder .tabulator-row')].every((one) => one.wasHere)"))
+        self.assertEqual(page.evaluate("document.querySelector('.tabulator-tableholder').scrollTop"), 40)
+
+    def test_the_cell_being_typed_in_is_left_to_its_editor(self):
+        page = self.page
+        self.row('Item 1').locator('.tabulator-cell').first.dblclick()
+        page.wait_for_function("document.activeElement?.classList.contains('cell-editor')")
+        page.keyboard.type('Bolt')
+        self.change(row(1, 'Item one', '11', read_only=False))
+        page.wait_for_function("document.querySelector('.tabulator-tableholder .tabulator-row').textContent.includes('11')")
+        self.assertEqual(page.evaluate("document.activeElement.value"), 'Bolt')
+        page.keyboard.press('Escape')
+        page.wait_for_function("document.querySelector('.tabulator-tableholder .tabulator-row').textContent.includes('Item one')")
+
+    def test_changed_back_it_is_drawn_back(self):
+        """What a row read before is compared with is forgotten with the rows: read anew and changed to the very same, it is drawn."""
+        page = self.page
+        text = "document.querySelector('.tabulator-tableholder .tabulator-row').textContent"
+        for stock in ('77', '88', '77'):
+            self.change(row(1, 'Item 1', stock, read_only=False))
+            page.wait_for_function(f"{text}.includes('{stock}')", timeout=3000)
+        page.evaluate("() => { const { table } = window.fake.tabs[0]; delete table.changed; table.version = 2; table.rows[0].cells[3] = '5'; window.fake.push(); }")
+        page.wait_for_function(f"!{text}.includes('77')", timeout=3000)
+        self.change(row(1, 'Item 1', '77', read_only=False))
+        page.wait_for_function(f"{text}.includes('77')", timeout=3000)
+
+
+class Widths(PageTest):
+    """The columns share the table's width, and a border dragged moves them, as the desktop's do (docs/private/column-groups.md):
+    in proportion to what they ask for, whatever room there is over; a border goes with the pointer, what is before it stands
+    still, what is after it gives or takes in proportion (Max, 2026-12-28)."""
+    RESIZE = 15
+
+    def show(self, *widths):
+        columns = [{**column(n, f'C{n}'), 'Width': width} for n, width in enumerate(widths, NAME)]
+        page = self.start({'tabs': [tab(columns=columns)]})
+        page.wait_for_function("document.querySelectorAll('.tabulator-row .tabulator-cell').length > 0")
+        page.wait_for_timeout(200)
+        return page
+
+    def widths(self):
+        return self.page.evaluate("""[...document.querySelectorAll('.tabulator-header .tabulator-col')].map((one) => Math.round(one.getBoundingClientRect().width))""")
+
+    def room(self):
+        return self.page.evaluate("document.querySelector('.tabulator-tableholder').clientWidth")
+
+    def drag(self, at, by, drop=True):
+        """The border after a column taken and dragged, several moves on the way."""
+        box = self.page.locator('.tabulator-header .tabulator-col').nth(at).bounding_box()
+        edge, middle = box['x'] + box['width'], box['y'] + box['height'] / 2
+        self.page.mouse.move(edge - 1, middle)
+        self.page.mouse.down()
+        self.page.mouse.move(edge - 1 + by, middle, steps=6)
+        if drop:
+            self.page.mouse.up()
+        self.page.wait_for_timeout(200)
+
+    def told(self):
+        """The widths the server was told: they wait for the next call, here the frame it is asked to be read for."""
+        self.page.evaluate('window.fake.push()')
+        held = f"window.fake.calls.flatMap((call) => call.params?.Pending ?? []).filter((one) => one.Event === {self.RESIZE})"
+        self.page.wait_for_function(f'{held}.length > 0')
+        return self.page.evaluate(held)
+
+    def test_the_room_over_is_shared_in_proportion(self):
+        self.show(200, 100, 300)
+        widths, room = self.widths(), self.room()
+        self.assertEqual(sum(widths), room)
+        # The first one's expander is over what it asks for, and is not stretched.
+        self.assertAlmostEqual(widths[2] / widths[1], 3, delta=0.05)
+        self.assertGreater(widths[0], 2 * widths[1])
+        self.assertLess(widths[0], 2 * widths[1] + 40)
+
+    def test_a_table_too_narrow_scrolls_and_squeezes_none(self):
+        self.show(700, 800, 900)
+        widths = self.widths()
+        self.assertEqual(widths[1:], [800, 900])
+        self.assertGreater(self.page.evaluate("document.querySelector('.tabulator-tableholder').scrollWidth"), self.room())
+
+    def test_a_border_goes_with_the_pointer_and_those_after_it_give(self):
+        self.show(200, 200, 200, 400)
+        before, room = self.widths(), self.room()
+        self.drag(1, 90)
+        after = self.widths()
+        self.assertEqual(after[0], before[0])
+        self.assertEqual(after[1], before[1] + 90)
+        self.assertEqual(sum(after), room)
+        self.assertAlmostEqual(after[3] / after[2], 2, delta=0.05)
+
+    def test_a_column_is_dragged_narrower_than_it_asked(self):
+        self.show(200, 200, 200)
+        before = self.widths()
+        self.drag(1, -before[1])
+        after = self.widths()
+        self.assertEqual(after[0], before[0])
+        self.assertEqual(after[1], 24)
+        self.assertEqual(sum(after), self.room())
+
+    def test_dragged_back_they_are_what_they_were(self):
+        self.show(200, 200, 200, 400)
+        before = self.widths()
+        self.drag(0, 300, drop=False)
+        self.assertNotEqual(self.widths(), before)
+        box = self.page.locator('.tabulator-header .tabulator-col').nth(0).bounding_box()
+        self.page.mouse.move(box['x'] + before[0] - 1, box['y'] + 5, steps=5)
+        self.page.mouse.up()
+        self.assertEqual(self.widths(), before)
+
+    def test_let_go_of_they_stay_and_the_server_is_told_the_one(self):
+        page = self.show(200, 200, 200, 400)
+        first = self.widths()[1]
+        self.drag(1, 90)
+        after = self.widths()
+        # The server's answer says its new width: nothing moves for it.
+        page.evaluate(f"""() => {{ const {{ table }} = window.fake.tabs[0]; table.columns[1].Width = {first + 90}; table.version = 2; }}""")
+        self.assertEqual([(one['Args']['Column'], one['Args']['Width']) for one in self.told()], [(NAME + 1, first + 90)])
+        page.wait_for_timeout(400)
+        self.assertEqual(self.widths(), after)
+
+    def test_the_border_of_a_stack_is_each_of_its_columns(self):
+        self.page = self.start({'tabs': [tab(columns=[group(9, 'Goods', [column(NAME, 'Name'), column(STOCK, 'Stock')], ONE_UNDER_ANOTHER),
+                                                      column(20, 'Other')])]})
+        self.row('Item 1').wait_for()
+        before = self.widths()
+        self.drag(0, 60)
+        self.assertEqual(self.widths()[0], before[0] + 60)
+        told = self.told()
+        self.assertEqual([one['Args']['Column'] for one in told], [NAME, STOCK])
+        self.assertEqual(len({one['Args']['Width'] for one in told}), 1)
+
+
+class ReadingOn(PageTest):
+    """A page comes later than the person got to the end of the rows held: the rows on view stay where they stand, whatever
+    comes after them or before them and however many of the others are let go of (Max, 2026-12-28: the table was empty)."""
+    # The rows on view: how much of the window they cover, and the first of them - its name and where it stands.
+    SEEN = """(() => { const holder = document.querySelector('.tabulator-tableholder'), box = holder.getBoundingClientRect();
+        const rows = [...holder.querySelectorAll('.tabulator-row')].map((one) => ({ box: one.getBoundingClientRect(), name: one.querySelector('.tabulator-cell').innerText.trim() }))
+            .filter((one) => one.box.bottom > box.top + 1 && one.box.top < box.bottom - 1);
+        const covered = rows.reduce((sum, one) => sum + Math.min(one.box.bottom, box.bottom) - Math.max(one.box.top, box.top), 0);
+        return { covered: Math.round(100 * covered / holder.clientHeight), first: rows[0]?.name, stands: Math.round((rows[0]?.box.top ?? 0) - box.top) }; })()"""
+
+    def setUp(self):
+        super().setUp()
+        self.page = self.start({'tabs': [tab(rows=[row(n, f'Item {n}') for n in range(1, 401)])], 'fetchLatency': 250})
+        self.row('Item 1').wait_for()
+
+    def goes(self, top):
+        """The window put there at once, what it shows then, and what it shows once the page came."""
+        self.page.evaluate(f"""() => {{ const holder = document.querySelector('.tabulator-tableholder'); window.asked = window.fake.reads().length;
+            holder.scrollTop = {top}; }}""")
+        self.page.wait_for_timeout(120)
+        before = self.page.evaluate(self.SEEN)
+        self.page.wait_for_function('window.fake.reads().length > window.asked')
+        self.page.wait_for_timeout(700)
+        return before, self.page.evaluate(self.SEEN)
+
+    def test_a_late_page_leaves_the_rows_on_view_where_they_stand(self):
+        for way in ['holder.scrollHeight'] * 4 + ['0'] * 3:
+            before, after = self.goes(way)
+            self.assertEqual(before['covered'], 100, way)
+            self.assertEqual(after['covered'], 100, way)
+            self.assertEqual(after['first'], before['first'], way)
+            self.assertAlmostEqual(after['stands'], before['stands'], delta=1, msg=way)
+
+
 class RowSelection(PageTest):
     def test_the_row_is_marked_and_no_cell(self):
         page = self.start({'tabs': [tab(selection=1)]})
@@ -836,6 +1024,51 @@ class CellEditor(PageTest):
         page.wait_for_selector('.tabulator-cell wa-input.cell-editor')
         page.wait_for_function('window.fake.events(7).length === 1')
         self.assertEqual(self.sent(OPEN)[0]['Args'], {'Row': 1})
+
+    def edited(self):
+        """The cell whose editor is open and takes the keys: its row's first cell and its column."""
+        return self.page.wait_for_function("""() => { const field = document.activeElement; const cell = field?.classList.contains('cell-editor') ? field.closest('.tabulator-cell') : null;
+            return cell === null ? null : cell.closest('.tabulator-row').querySelector('.tabulator-cell').querySelector('wa-input') === field ? 'first' : 'second'; }""",
+                                          timeout=3000).json_value()
+
+    def test_tab_goes_on_to_the_next_cell_and_the_next_row_and_back(self):
+        """An invoice is filled by the keys: Tab takes what was typed and opens the next cell (Max, 2026-12-28)."""
+        page = self.open()
+        page.keyboard.type('X')
+        page.keyboard.press('Tab')
+        self.assertEqual(self.edited(), 'second')
+        self.assertEqual(self.sent(CHANGE)[0]['Args'], {'Row': 1, 'Column': NAME, 'Text': 'X'})
+        page.keyboard.press('Tab')
+        page.wait_for_function("document.querySelector('.current-row wa-input.cell-editor') !== null && document.querySelector('.current-row').textContent.includes('7')")
+        self.assertEqual(self.edited(), 'first')
+        page.keyboard.press('Shift+Tab')
+        page.wait_for_function("document.querySelector('.current-row wa-input.cell-editor') !== null && document.querySelector('.current-row').textContent.includes('Bolt')")
+        self.assertEqual(self.edited(), 'second')
+
+    def test_tab_past_the_last_cell_closes_the_editor_and_leaves_the_keys_to_the_table(self):
+        page = self.open()
+        for _ in range(4):
+            page.keyboard.press('Tab')
+            page.wait_for_timeout(120)
+        self.assertEqual(page.locator('wa-input.cell-editor').count(), 0)
+        page.keyboard.press('ArrowUp')
+        page.wait_for_function("document.querySelector('.current-row')?.textContent.includes('Bolt')")
+
+    def test_a_line_made_by_a_command_is_typed_into_at_once(self):
+        """Insert makes a line and its first cell's editor is open in it: the name is typed with no other key (2026-12-28)."""
+        page = self.start({'adds': {'id': 1, 'row': row(3, 'Screw', '9', read_only=False), 'column': NAME},
+                           'tabs': [tab(selection=1, rows=self.ROWS, contextMenu=[{'Id': 1, 'Caption': 'Add', 'Enabled': True, 'Shortcut': 'Insert'},
+                                                                                  {'Id': 4, 'Caption': 'Delete', 'Enabled': True, 'Shortcut': 'Delete'}])]})
+        self.row('Bolt').click()
+        page.keyboard.press('Insert')
+        page.wait_for_function("document.querySelector('.current-row wa-input.cell-editor')?.value === 'Screw'")
+        self.assertEqual(self.edited(), 'first')
+        # A command after it that opens none opens none: the server's word of the last one is still there.
+        page.keyboard.press('Escape')
+        page.keyboard.press('Delete')
+        page.wait_for_function('window.fake.events(16).length === 2')
+        page.wait_for_timeout(300)
+        self.assertEqual(page.locator('wa-input.cell-editor').count(), 0)
 
     def test_a_button_saved_off_is_not_shown(self):
         page = self.open(ButtonClear=False, ButtonSelect=False)

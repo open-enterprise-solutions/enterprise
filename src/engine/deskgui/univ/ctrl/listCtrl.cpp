@@ -5098,6 +5098,14 @@ void ibListMainWindow::RecalculatePositions()
 
         ResetVisibleLinesRange();
 
+        // SEAM vs wx: ONE COLUMN WITH NO HEADER IS AS WIDE AS THE LIST. Nobody can drag it, so its width is nobody's
+        // setting; in wx each window that has such a list reckons it by hand at every resize.
+        if ( m_columns.size() == 1 && !HasHeader() )
+        {
+            m_columns[0].SetWidth( clientWidth );
+            m_headerWidth = 0;
+        }
+
         GetListCtrl()->SetScrollbars( SCROLL_UNIT_X, lineHeight,
                        GetHeaderWidth() / SCROLL_UNIT_X,
                        (entireHeight + lineHeight - 1) / lineHeight,

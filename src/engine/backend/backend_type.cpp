@@ -608,7 +608,7 @@ ibSourceDescription ibBackendTypeSourceFactory::WalkSource(const ibString& path)
 ibBackendSourceHolder* ibBackendTypeSourceFactory::FindSourceHolder(const ibSourceId& id) const
 {
 	std::vector<ibBackendSourceHolder*> holders;
-	GetSourceList(holders);
+	GetSourceList(holders, id);
 	for (ibBackendSourceHolder* holder : holders)
 		if (holder != nullptr && id == holder->GetId())
 			return holder;

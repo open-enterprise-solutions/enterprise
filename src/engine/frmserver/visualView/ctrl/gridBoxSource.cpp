@@ -25,15 +25,15 @@ const ibMetaData* ibValueGridBox::GetMetaData() const
 //
 // So both kinds are collected and the answer is filtered by the types this control declared it takes
 // (see the constructor). One statement of what a gridbox shows, in one place.
-bool ibValueGridBox::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
+bool ibValueGridBox::GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const
 {
 	const ibValueForm* form = GetOwnerForm();
 	if (form == nullptr)
 		return false;
 
 	std::vector<ibBackendSourceHolder*> candidates;
-	form->GetSourceList(ibSourceDataType::ibSourceDataType_attribute, candidates);
-	form->GetSourceList(ibSourceDataType::ibSourceDataType_table, candidates);
+	form->GetSourceList(ibSourceDataType::ibSourceDataType_attribute, candidates, id);
+	form->GetSourceList(ibSourceDataType::ibSourceDataType_table, candidates, id);
 
 	for (ibBackendSourceHolder* holder : candidates) {
 		if (holder == nullptr)

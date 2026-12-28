@@ -56,6 +56,7 @@ void ibViewTableRow::Read(const ibProtocolNode& row)
 	m_group = row.GetString(ibProtocol::ibForm::ibTable::Group);
 	m_picture = PictureIdOf(row.GetString(ibProtocol::ibForm::ibTable::Picture));
 
+	m_cells.clear();   // …a row read again (ReadRow): what a cell does not say now it said before
 	for (const ibProtocolNode& node : row.Children()) {
 		ibViewCell& cell = m_cells[node.GetId()];
 		cell.text = node.GetString(ibProtocol::ibForm::ibTable::Text);
@@ -97,6 +98,11 @@ ibViewTableModel::ibViewTableModel(ibViewFetcher fetcher, ibAnswered answered)
 const ibViewTableRow* ibViewTableModel::RowOf(const ibDataViewItem& item)
 {
 	return item.IsOk() ? static_cast<const ibViewTableRow*>(item.GetId()) : nullptr;
+}
+
+void ibViewTableModel::ReadRow(const ibDataViewItem& item, const ibProtocolNode& row)
+{
+	static_cast<ibViewTableRow*>(item.GetId())->Read(row);
 }
 
 long long ibViewTableModel::HandleOf(const ibDataViewItem& item)

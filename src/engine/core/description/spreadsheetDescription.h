@@ -1763,7 +1763,11 @@ public:
 	// and the freeze whole. Read back, the part takes the place of what stood in those rows and of the columns' bands: a
 	// sheet read a part at a time, and a part edited handed back (the thin client's sheet, 2026-12-03).
 	static bool ReadNode(const class ibDataValue& value, ibSpreadsheetDescription& spreadsheetDesc, int first, int count);
-	static bool WriteNode(class ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc, int first, int count);
+	// …and, for a client, with each cell's text as its document shows it - a caption in its language, a parameter by its value,
+	// a template filled in - where `shown` says it is shown otherwise than it is stored: the cell then holds it as plain text.
+	using ibShownText = std::function<bool(const ibSpreadsheetCellDescription& cell, ibString& text)>;
+	static bool WriteNode(class ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc, int first, int count,
+		const ibShownText& shown = {});
 };
 
 #endif  

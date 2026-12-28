@@ -141,6 +141,26 @@ class Field(PageTest):
         page.wait_for_function("() => document.querySelectorAll('oes-field .side-button:not([hidden])').length === 1")
         self.assertEqual(buttons.evaluate_all(shown), ['Open'], 'not to be written, it is still saved')
 
+    def test_a_picture_with_none_in_it_shows_its_place(self):
+        self.start({'tabs': [field_tab(field(PICTURE))]})
+        place = self.at(FIELD, '.place')
+        place.wait_for()
+        self.assertGreater(place.bounding_box()['height'], 90)
+        self.assertEqual(place.evaluate('(place) => getComputedStyle(place).borderTopWidth'), '1px')
+        button = self.at(FIELD, '.side-button:not([hidden])').first.bounding_box()
+        name = self.at(FIELD, 'wa-input').first.bounding_box()
+        self.assertTrue(name['x'] < button['x'] and button['x'] + button['width'] <= name['x'] + name['width']
+                        and name['y'] <= button['y'] and button['y'] + button['height'] <= name['y'] + name['height'], (name, button))
+
+    def test_a_text_of_several_lines_has_its_buttons_in_its_frame(self):
+        page = self.start({'tabs': [field_tab({**field(INPUT, Text='one\ntwo'), 'MultilineMode': True, 'ButtonClear': True})]})
+        button = self.at(FIELD, '.side-button:not([hidden])')
+        button.wait_for()
+        frame, stands = self.at(FIELD, 'wa-textarea').bounding_box(), button.bounding_box()
+        self.assertTrue(frame['x'] < stands['x'] and stands['x'] + stands['width'] <= frame['x'] + frame['width'], (frame, stands))
+        button.click()
+        page.wait_for_function('(kind) => window.fake.events(kind).length === 1', arg=CLEAR)
+
     def test_an_input_keeps_its_mask(self):
         page = self.start({'tabs': [field_tab(field(INPUT, Text='', Mask='999'))]})
         typed = self.at(FIELD, 'wa-input input')

@@ -73,7 +73,8 @@ public:
 
 private:
 	wxHtmlWindow* m_htmlBox = nullptr;
-	wxString      m_page;   // shown — set again only when the server's is another
+	wxString      m_page;    // shown — set again only when the server's is another
+	wxColour      m_ground;  // what it stands on: its own when it says one, else white, as a browser's
 };
 
 // A chart box — its place in the layout, empty: the desktop's chart was a sample, drawn from no data of the form's.

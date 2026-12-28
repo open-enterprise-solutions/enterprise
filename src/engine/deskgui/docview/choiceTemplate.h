@@ -62,11 +62,10 @@ public:
 		mainSizer->Add(m_staticTextTemplate, 0, wxALL, 5);
 
 		m_listChoice = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_NO_HEADER | wxLC_REPORT | wxLC_SINGLE_SEL);
-		m_listChoice->AppendColumn(wxT("template"), wxLIST_FORMAT_LEFT, 250);
+		m_listChoice->AppendColumn(wxT("template"));
 		m_listChoice->SetImageList(m_imageList, wxIMAGE_LIST_SMALL);
 
 		m_listChoice->Bind(wxEVT_COMMAND_LIST_ITEM_ACTIVATED, &ibDialogChoiceTemplate::OnitemActivated, this);
-		m_listChoice->Bind(wxEVT_SIZE, &ibDialogChoiceTemplate::OnSize, this);
 
 		for (const auto& choice : choices)
 			AppendTemplate(choice.m_template, choice.m_description, choice.m_icon);
@@ -98,11 +97,6 @@ private:
 
 	void OnitemActivated(wxListEvent& event) {
 		ibDialog::EndModal(wxID_OK);
-		event.Skip();
-	}
-
-	void OnSize(wxSizeEvent& event) {
-		m_listChoice->SetColumnWidth(0, event.m_size.x - 4);
 		event.Skip();
 	}
 

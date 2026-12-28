@@ -517,11 +517,10 @@ void ibCodeEditor::FindText(const wxString& findString, int wxflags)
 void ibCodeEditor::ShowGotoLine()
 {
 	ibDialogLineInput dlg(this);
-	const int ret = dlg.ShowModal();
-
-	if (ret != wxNOT_FOUND) {
+	int line = 0;
+	if (dlg.ShowModal(line)) {
 		ibCodeEditor::SetFocus();
-		ibCodeEditor::GotoLine(ret - 1);
+		ibCodeEditor::GotoLine(line - 1);
 	}
 }
 

@@ -205,8 +205,9 @@ void ibViewCommandBar::UpdateSearch(const wxString& text)
 		m_search = new ibSearchCtrl(m_bar, wxID_ANY, wxEmptyString, wxDefaultPosition, m_bar->FromDIP(wxSize(220, -1)));
 		m_search->ShowCancelButton(true);
 		m_search->SetDescriptiveText(_("Search"));
-		// as the studio's tree looks for what is typed (ibMetaTreeBase::OnStartSearch): at every change, the "×" too
 		m_search->Bind(wxEVT_TEXT, &ibViewCommandBar::OnSearch, this);
+		m_search->Bind(wxEVT_SEARCH, [this](wxCommandEvent&) { SendSearch(); });   // Enter, the lens
+		m_searchTimer.Bind(wxEVT_TIMER, [this](wxTimerEvent&) { SendSearch(); });
 	}
 	// the bar's font, as its tools are written in — the owner gives it to the bar (ApplyLook), and a window's font is not
 	// its children's
@@ -333,8 +334,19 @@ void ibViewCommandBar::OnToolDropDown(ibAuiToolBarEvent& event)
 		event.Skip();
 }
 
+// ⭐ A WORD IS LOOKED FOR ONCE, not a letter at a time: each text is a read of the list, and the one meant waited for those of
+// every letter before it - two seconds and a half on forty thousand rows (2026-12-28).
 void ibViewCommandBar::OnSearch(wxCommandEvent& WXUNUSED(event))
 {
+	if (m_search->IsEmpty())
+		SendSearch();
+	else
+		m_searchTimer.StartOnce(300);
+}
+
+void ibViewCommandBar::SendSearch()
+{
+	m_searchTimer.Stop();
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibEvent::Text, ibString(m_search->GetValue()));
 	m_sendEvent(ibProtocol::ibEvent::ibKind::Search, args);

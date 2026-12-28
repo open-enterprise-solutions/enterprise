@@ -94,7 +94,7 @@ public:
 	ibValueField();
 
 	// Available sources = the owning form's attributes.
-	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const override;
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const override;
 	virtual ibSourceDataObject* GetSourceObject() const;
 	virtual ibSourceDescription& GetSourceDesc() const override { return m_propertySource->GetValueAsSourceDesc(); }
 	// Unbound — not shown, where its view edits the source; an unbound Label is a decoration and is shown.

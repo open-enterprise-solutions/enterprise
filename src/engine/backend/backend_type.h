@@ -246,8 +246,9 @@ public:
 
 	// Available source HOLDERS of the owning context (default: none — filled via the out-param): its attributes and
 	// its elements that are sources, so the picker reads columns through GetSourceValue()->GetSourceExplorer()
-	// without the concrete type.
-	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const { return false; }
+	// without the concrete type. By an `id` - the one of them that has it alone, no other asked anything: a control asks for
+	// its own several times a frame, and a form's controls together asked all of them the square of times.
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id = ibNOT_FOUND) const { return false; }
 
 	// The "dot": feed a source DESCRIPTION (the binding path wrapper), get back the leaf COLUMN. Its head
 	// (path[0]) gates to one of THIS context's source holders (GetSourceList); deeper hops resolve as its

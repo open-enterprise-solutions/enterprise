@@ -14,26 +14,45 @@ const contextSeparator = '\x04';
 const words = new Map();
 /** the locale the dictionary was read for */
 let spoken = '';
+/** @type {Map<string, Promise<string | null>>} the catalogues asked for, by their language, each asked once: the browser's
+ *  language is mostly the base's too, and a catalogue is a megabyte (2026-12-28: read three times a start) */
+const catalogues = new Map();
+/** the language of the words held */
+let held = '';
 /** the language a translated text is read in — the session's, as the server tells it */
 let reading = '';
 
 /**
  * The dictionary of a language — the browser's until the base is reached, the base's after: `uk_UA` read as
- * `uk_UA`, else as `uk`. None to be had — the words are said as written; no language named — they stay as they are.
+ * `uk_UA`, else as `uk`. None to be had — the words are said as written; no language named — they stay as they are. Of two
+ * asked for one after the other the later is the page's, whichever comes first.
  * @param {string} locale
  */
 export async function readDictionary(locale) {
 	if (locale === '')
 		return;
 	spoken = locale;
-	words.clear();
-	for (const language of new Set([locale, locale.split(/[_-]/)[0]])) {
-		const answer = await fetch(`lang/${encodeURIComponent(language)}/open_es${catalogExtension}`).catch(() => null);
-		if (answer?.ok) {
-			readCatalogue(await answer.text());
+	// Both names asked for at once: the wrong one is a round trip the right one would wait for.
+	const names = [...new Set([locale.replace('-', '_'), locale.split(/[_-]/)[0]])];
+	for (const language of names)
+		if (!catalogues.has(language))
+			catalogues.set(language, fetch(`lang/${encodeURIComponent(language)}/open_es${catalogExtension}`)
+				.then((answer) => answer.ok ? answer.text() : null, () => null));
+	for (const language of names) {
+		const text = await catalogues.get(language);
+		if (spoken !== locale)
 			return;
+		if (typeof text !== 'string')
+			continue;
+		if (held !== language) {
+			words.clear();
+			held = language;
+			readCatalogue(text);
 		}
+		return;
 	}
+	words.clear();
+	held = '';
 }
 
 /**

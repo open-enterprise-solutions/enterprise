@@ -19,7 +19,7 @@ class ibSearchCtrl;
 // not the commands it resolves. A press goes back as Command {Id} — the entry's, on the bar or in a submenu at any
 // depth — to whoever the bar is — its owner's
 // `sendEvent` sends it; and where the server wrote the bar a search field (Search), the field stands at its end, one of
-// its items and the last the bar gives up to its ▾ — and what it holds goes back as Search {Text} at every change of it.
+// its items and the last the bar gives up to its ▾ — and what it holds goes back as Search {Text} as it is typed.
 //
 // The tools take ids of the bar's own, by the entries' places: the server's ids are its numbers, not wx's.
 class FRMCLIENT_API ibViewCommandBar {
@@ -67,11 +67,13 @@ private:
 
 	void OnTool(wxCommandEvent& event);
 	void OnToolDropDown(ibAuiToolBarEvent& event);
-	// What the search field holds changed (the × too): it is sent.
+	// What the search field holds changed: it is sent a moment after the last key — emptied (its ×) or Enter pressed, at once.
 	void OnSearch(wxCommandEvent& event);
+	void SendSearch();
 
 	ibAuiToolBar*       m_bar = nullptr;     // the parent's window
 	ibSearchCtrl*       m_search = nullptr;  // the bar's window, its last item; null until a bar has a search field
+	wxTimer             m_searchTimer;       // …since the last key
 	const ibSendEvent   m_sendEvent;
 	ibString            m_shape;             // the entries as last built, less what is enabled
 	ibProtocolNode      m_entries;           // a copy — a group's commands are read from it when it is pressed

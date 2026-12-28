@@ -26,51 +26,6 @@
 
 const char ibEditableListBoxNameStr[] = "editableListBox";
 
-// list control with auto-resizable column:
-class CleverListCtrl : public ibListCtrl
-{
-public:
-   CleverListCtrl(wxWindow *parent,
-                  wxWindowID id = wxID_ANY,
-                  const wxPoint &pos = wxDefaultPosition,
-                  const wxSize &size = wxDefaultSize,
-                  long style = wxLC_ICON,
-                  const wxValidator& validator = wxDefaultValidator,
-                  const wxString &name = wxListCtrlNameStr)
-         : ibListCtrl(parent, id, pos, size, style, validator, name)
-    {
-        CreateColumns();
-    }
-
-    void CreateColumns()
-    {
-        InsertColumn(0, wxT("item"));
-        SizeColumns();
-    }
-
-    void SizeColumns()
-    {
-         // SEAM vs wx: MSW's, on every port - the list is the library's
-         int w = GetSize().x;
-         w -= GetScrollbarSize(wxVERTICAL) + 6;
-         if (w < 0) w = 0;
-         SetColumnWidth(0, w);
-    }
-
-private:
-    wxDECLARE_EVENT_TABLE();
-    void OnSize(wxSizeEvent& event)
-    {
-        SizeColumns();
-        event.Skip();
-    }
-};
-
-wxBEGIN_EVENT_TABLE(CleverListCtrl, ibListCtrl)
-   EVT_SIZE(CleverListCtrl::OnSize)
-wxEND_EVENT_TABLE()
-
-
 // ----------------------------------------------------------------------------
 // ibEditableListBox
 // ----------------------------------------------------------------------------
@@ -167,8 +122,9 @@ bool ibEditableListBox::Create(wxWindow *parent, wxWindowID id,
     long st = wxLC_REPORT | wxLC_NO_HEADER | wxLC_SINGLE_SEL | wxSUNKEN_BORDER;
     if ( m_style & ibEL_ALLOW_EDIT )
          st |= wxLC_EDIT_LABELS;
-    m_listCtrl = new CleverListCtrl(this, ibID_ELB_LISTCTRL,
-                                    wxDefaultPosition, wxDefaultSize, st);
+    m_listCtrl = new ibListCtrl(this, ibID_ELB_LISTCTRL,
+                                wxDefaultPosition, wxDefaultSize, st);
+    m_listCtrl->AppendColumn(wxT("item"));
     wxArrayString empty_ar;
     SetStrings(empty_ar);
 

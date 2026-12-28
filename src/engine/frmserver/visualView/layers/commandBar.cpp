@@ -392,6 +392,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	// ⚠ NOT DESIGNABLE, and not stored here: they are read from the SETTING in force every rebuild,
 	// so marking a line quick-access is the only act, and unmarking it takes the tool away again.
 	BuildQuickFilters();
+	const size_t filledFrom = m_commands.size();
 	// A view-only form greys every DATA-MODIFYING command (Save / Post / Create / Mark-for-delete / …);
 	// read-only commands (Refresh / Filter / Sort / open) stay live. The modify flag is ALWAYS the command's own:
 	// AutoFill reads it off the action collection / the object command, a manual item off its bound command (door).
@@ -587,11 +588,19 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	m_commands.insert(m_commands.end(), ownCommands.begin(), ownCommands.end());
 	// Manual commands and submenus, synthetic ids from here. Synthetic id stays < 32767 — the overflow dropdown builds
 	// a wxMenuItem from it and wxMenuItemBase asserts outside [0, 32767); sit under the ceiling, above any real id.
+	const size_t manualFrom = m_commands.size();
 	ibActionId synthId = 32000;
 	for (unsigned int idx = 0; idx < GetChildCount(); idx++) {
 		ibCommandEntry entry;
 		if (GetChild(idx)->GetCommandEntry(entry))
 			NumberEntry(m_commands.emplace_back(std::move(entry)), synthId);
+	}
+	// …AND FIRST, WHERE THE BAR HAS WHAT IT FILLED ITSELF WITH ON THE RIGHT: a rule between the two (Max, 2026-12-28: a settings
+	// window's Save stood as a button under a bar that held Close and Help).
+	if (GetAutoFillLocation() == ibAutoFillLocation_Right && filledFrom < manualFrom && manualFrom < m_commands.size()) {
+		const size_t manual = m_commands.size() - manualFrom;
+		std::rotate(m_commands.begin() + filledFrom, m_commands.begin() + manualFrom, m_commands.end());
+		m_commands.emplace(m_commands.begin() + filledFrom + manual);
 	}
 	return m_commands;
 }
@@ -1154,6 +1163,7 @@ bool ibValueCommandBarSubmenu::ReadData(const ibDataNode& node)
 bool ibValueCommandBar::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyAutoFill->GetName(), m_propertyAutoFill->GetNodeValue());
+	node.SetProperty(m_propertyAutoFillLocation->GetName(), m_propertyAutoFillLocation->GetNodeValue());
 	node.SetProperty(m_propertyShowSearch->GetName(), m_propertyShowSearch->GetNodeValue());
 	// One child sub-node per command or submenu, in order, each of its type — a submenu holding its own.
 	WriteChildren(this, node);
@@ -1163,7 +1173,8 @@ bool ibValueCommandBar::WriteData(ibDataNode& node) const
 bool ibValueCommandBar::ReadData(const ibDataNode& node)
 {
 	m_propertyAutoFill->SetNodeValue(node.GetProperty(m_propertyAutoFill->GetName()));
-	// A bar written before the flag was has none, and keeps the default — on.
+	// A bar written before these two were has none, and keeps the defaults — on the left, on.
+	m_propertyAutoFillLocation->SetNodeValue(node.GetProperty(m_propertyAutoFillLocation->GetName()));
 	m_propertyShowSearch->SetNodeValue(node.GetProperty(m_propertyShowSearch->GetName()));
 	ReadChildren(this, node);
 	// …its members the entries read, by the names they came back with.

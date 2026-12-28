@@ -1,6 +1,7 @@
 // THE PAGE — a publication's client in the browser. The base is the address's first segment; its socket stands beside
 // the page. The page logs in, then draws the window the server answers with, and keeps drawing it as the answers come.
 
+import { setBasePath } from '../vendor/webawesome/3.14.0/webawesome.loader.js';
 import './controls/index.js';
 import './docView/index.js';
 // The application's property cells — a studio's page would import the studio's beside them (properties/index.js).
@@ -17,6 +18,10 @@ import { ClientWindow } from './window/window.js';
 import { moveDialogs } from './window/dialogMove.js';
 import { applyKeptTheme } from './window/theme.js';
 
+// Where the standard controls load from: named here, for the library would take it from the page's address, and the files
+// need not be beside it (index.html).
+setBasePath(new URL('../vendor/webawesome/3.14.0', import.meta.url).pathname);
+
 const root = /** @type {HTMLElement} */ (document.getElementById('client'));
 // The base's name as a person reads it: the address carries it escaped (%D0%B1…), which is what the browser shows
 // nowhere else — the title, the login and every box are said with the name.
@@ -28,8 +33,11 @@ async function start() {
 	// splash says no word until the base names its language, as the thin client's has none: an English base's opening
 	// said Russian in a Russian browser (2026-12-08). The page is painted in the theme chosen in this browser, the splash
 	// too, as the thin client builds its window in the one chosen on its machine.
-	await readDictionary(navigator.language);
+	//
+	// Asked for as the base is reached, not before: it is the base's language too, mostly, and nothing is said meanwhile.
+	const words = readDictionary(navigator.language);
 	if (publication === '') {
+		await words;
 		root.textContent = _('No publication in the address: open /<publication>/.');
 		hideSplash();
 		return;
@@ -58,6 +66,7 @@ async function start() {
 		await readDictionary(session.locale);
 	}
 	catch (error) {
+		await words;
 		root.textContent = `${publication}: ${format(_('Could not log in: %s'), /** @type {Error} */ (error).message)}`;
 		hideSplash();
 		return;

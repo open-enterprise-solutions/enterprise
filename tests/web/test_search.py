@@ -26,8 +26,17 @@ class Search(PageTest):
         self.wait_bar_drawn()
         self.page.keyboard.type('F-03')
         self.assertEqual(field.input_value(), 'NF-03')
-        self.page.wait_for_function("window.fake.events(17).length === 5")
-        self.assertEqual([one['Args']['Text'] for one in self.sent(SEARCH)], ['N', 'NF', 'NF-', 'NF-0', 'NF-03'])
+        self.page.wait_for_function("window.fake.events(17).length === 2")
+        self.assertEqual([one['Args']['Text'] for one in self.sent(SEARCH)], ['N', 'NF-03'], 'a word is looked for once, typed')
+
+    def test_enter_looks_for_what_is_typed_at_once_and_once(self):
+        field = self.start_list()
+        field.click()
+        self.page.keyboard.type('NF-03')
+        self.page.keyboard.press('Enter')
+        self.page.wait_for_function("window.fake.events(17).length === 1", timeout=250)
+        self.page.wait_for_timeout(400)
+        self.assertEqual([one['Args']['Text'] for one in self.sent(SEARCH)], ['NF-03'])
 
     def test_the_caret_stays_where_it_stood(self):
         field = self.start_list()

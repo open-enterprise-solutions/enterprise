@@ -10,7 +10,7 @@
 void ibFieldViewGauge::Create(wxWindow* parent, const ibProtocolNode& node)
 {
 	m_gauge = new ibGauge(parent, wxID_ANY, static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Range, 100)),
-		wxDefaultPosition, wxDefaultSize, static_cast<long>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
+		wxDefaultPosition, wxDefaultSize, wxGA_SMOOTH | static_cast<long>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
 }
 
 void ibFieldViewGauge::Update(const ibProtocolNode& node)

@@ -14,7 +14,9 @@ Tabulator (the grid). The controls are plain custom elements, `<oes-…>`; no fr
 server's tree.
 
 **Where.** `src/engine/webserver/www/`. The web server serves it from `Root` (a folder: edit and reload), a release
-from its pack `web/www.wpk`.
+from its pack `web/www.wpk` — under a folder named by what is in it, which the browser keeps and never asks for again; the
+page alone is asked for at each start and names that folder (`<base>` in `index.html`). So a module names a file of the page by
+`import.meta.url`, and only the base's own — the socket — by `location`.
 
 **`index.html` only includes.** The stylesheets, the modules, the splash's markup, `#client` — nothing of its own: no
 inline script, no inline style. What the page does is in `src/`, how it looks in `styles/`.
@@ -28,7 +30,7 @@ learns once, for all of them.
 | Folder | Holds |
 |---|---|
 | `src/protocol/` | the socket (OES-RPC packets — `packet.js` reads and writes them — deflated answers), the session — login, one call at a time, the frame and its patches, coming back after a drop — and the pictures |
-| `src/window/` | the window: login, the section panel, the tabs, the menus, the messages, the questions, All functions |
+| `src/window/` | the window: login, the section panel, the tabs, the menus, the messages, the questions, All operations |
 | `src/settings/`, `src/properties/` | a list's and a report's settings — filter, sort, grouping, conditional appearance, output parameters, variants — and the property cells they and the form editor are edited in |
 | `src/localization.js` | the page's own words: the engine's catalogue for the person's language |
 | `src/docView/` | a tab's document, as the thin client's: each registered for its tab's Kind by the module that defines it (`defineDocument`, as a control is), made by that Kind (`createDocument`); it draws the tab's view and names it in its controls' calls — a form by its `Key`, a sheet by its tab; it takes the tab's commands — undo, redo, save as its `Commands` say — and puts its view on paper; the start page's is beside the page |

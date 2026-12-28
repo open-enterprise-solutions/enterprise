@@ -67,8 +67,9 @@ private:
 	// The rows picked out in a table that takes several (SelectionMode), by their handles — none when it is the cursor's alone.
 	std::vector<long long> GetSelectedRows() const;
 
-	// The cell whose editor the server opened (State's Edit) — opened here, once the activation asked for it.
-	void OpenEditor(const ibProtocolNode& edit);
+	// The cell whose editor the server opened (State's Edit: m_openRow, m_openColumn) — opened here, once what the person did
+	// asked for it and its row is read.
+	void OpenEditor();
 	// The desktop's EditCurrentRow: the row's editable cell opened at once — the current column's, else the first that
 	// may be edited; false when none may.
 	bool EditCurrentRow(const ibDataViewItem& item);
@@ -113,7 +114,9 @@ private:
 
 	long long m_editRow = 0;             // the cell being edited — 0: none
 	long long m_editColumn = 0;
-	bool      m_awaitEdit = false;       // a row activated: the server may open a cell's editor in the answer
+	bool      m_awaitEdit = false;       // a row activated, a command run: the server may open a cell's editor in the answer
+	long long m_openRow = 0;             // …the row it opened one in, till it is opened here — 0: none
+	long long m_openColumn = 0;
 	std::shared_ptr<bool> m_alive;   // what an answer handed to the UI asks before it touches this
 };
 

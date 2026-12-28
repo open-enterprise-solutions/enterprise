@@ -18,6 +18,8 @@ public:
 
 	// Whether a picture smaller than its place grows to it: a photo stays as large as it is, a sign fills what it is given.
 	void EnableEnlarge(bool enable = true) { m_canEnlarge = enable; }
+	// Whether the place is told by a frame while there is no picture in it: where one is to be put, as the browser's.
+	void EnableFrame(bool enable = true) { m_hasFrame = enable; }
 
 protected:
 
@@ -32,6 +34,7 @@ private:
 	wxSize    m_size;                // the picture's own
 	wxBitmap  m_fitted;
 	bool      m_canEnlarge = false;
+	bool      m_hasFrame = false;
 };
 
 #endif

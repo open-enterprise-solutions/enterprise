@@ -4165,7 +4165,7 @@ bool ibDataViewCtrl::TryAdvanceCurrentColumn(ibDataViewTreeNode* node, wxKeyEven
 				return false;
 			}
 		}
-		if (!node || GetModel()->HasValue(node->GetItem(), i))
+		if (!GetColumn(idx)->IsHidden() && (!node || GetModel()->HasValue(node->GetItem(), i)))
 			break;
 	}
 
@@ -8003,7 +8003,26 @@ void ibDataViewCtrl::ProcessTableCharHookEvent(wxKeyEvent& event, ibDataViewMain
 			if (event.HasModifiers())
 				break;
 
+			ibDataViewColumn* const column = m_editorRenderer->GetOwner();
 			m_editorRenderer->FinishEditing();
+			if (event.GetKeyCode() == WXK_TAB)
+			{
+				// …AND TAB GOES ON TO THE NEXT CELL THAT TAKES AN EDITOR, the way it goes along the cells. Asked by opening
+				// it: whoever owns the table keeps shut the one not to be edited (ibEVT_DATAVIEW_ITEM_START_EDITING). Two rows
+				// with none are a table there is nothing to type in.
+				m_currentCol = column;
+				m_currentColSetByKeyboard = true;
+				for (unsigned int left = 2 * GetColumnCount(); left > 0; left--)
+				{
+					if (!TryAdvanceCurrentColumn(IsList() ? NULL : GetTreeNodeByRow(m_currentRow), event, !event.ShiftDown()))
+						break;
+					if (m_currentCol == NULL)
+						SetCurrentColumn(GetColumn(0));   // the row whole: its first
+					StartEditing(GetItemByRow(m_currentRow), m_currentCol);
+					if (m_editorCtrl && m_editorCtrl->IsShown())
+						break;
+				}
+			}
 			return;
 		}
 	}

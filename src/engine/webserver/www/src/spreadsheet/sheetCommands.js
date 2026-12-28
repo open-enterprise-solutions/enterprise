@@ -38,10 +38,10 @@ function commandsOf(box) {
 		freezeRow: edit(_('Freeze row'), (draft, block) => draft.freeze(block.top, 0)),
 		freezeColumn: edit(_('Freeze column'), (draft, block) => draft.freeze(0, block.left)),
 		freeze: edit(_('Freeze row/col table'), (draft, block) => draft.freeze(block.bottom, block.right), Picture.Freeze),
-		addRowBreak: edit(_('Add brake row'), (draft, block) => draft.addBreak('rows', block.top, box.lastLine('rows'))),
-		addColumnBreak: edit(_('Add brake column'), (draft, block) => draft.addBreak('cols', block.left, box.lastLine('cols'))),
-		deleteRowBreak: edit(_('Delete brake row'), (draft, block) => draft.deleteBreak('rows', block.top)),
-		deleteColumnBreak: edit(_('Delete brake column'), (draft, block) => draft.deleteBreak('cols', block.left)),
+		addRowBreak: edit(_('Add row break'), (draft, block) => draft.addBreak('rows', block.top, box.lastLine('rows'))),
+		addColumnBreak: edit(_('Add column break'), (draft, block) => draft.addBreak('cols', block.left, box.lastLine('cols'))),
+		deleteRowBreak: edit(_('Delete row break'), (draft, block) => draft.deleteBreak('rows', block.top)),
+		deleteColumnBreak: edit(_('Delete column break'), (draft, block) => draft.deleteBreak('cols', block.left)),
 		borderLeft: edit(_('Left border'), (draft, block) => draft.border(block, ['left'])),
 		borderTop: edit(_('Top border'), (draft, block) => draft.border(block, ['top'])),
 		borderRight: edit(_('Right border'), (draft, block) => draft.border(block, ['right'])),
@@ -70,7 +70,7 @@ export function sheetMenu(box) {
 	const separator = { Separator: true };
 	return { Title: _('Spreadsheet'), NodeChildren: [
 		{ Title: _('Freeze'), NodeChildren: [of.freezeRow, of.freezeColumn] },
-		{ Title: _('Print brake'), NodeChildren: [of.addRowBreak, of.addColumnBreak, of.deleteRowBreak, of.deleteColumnBreak] },
+		{ Title: _('Page break'), NodeChildren: [of.addRowBreak, of.addColumnBreak, of.deleteRowBreak, of.deleteColumnBreak] },
 		{ Title: _('Border'), NodeChildren: [of.borderLeft, of.borderTop, of.borderRight, of.borderBottom, separator, of.borderAll,
 			of.borderAround, of.borderNone] },
 		{ Title: _('Drawings'), NodeChildren: [of.picture, of.line, of.rectangle] },

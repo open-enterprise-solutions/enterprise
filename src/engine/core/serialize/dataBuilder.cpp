@@ -11,6 +11,7 @@
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words
 
+#include <algorithm>                     // std::sort / unique — the classes of a tree, once each
 #include <bit>                           // std::endian — what the packet's bytes are taken to be
 #include <climits>                       // LLONG_MAX — an unsigned number past it is no whole one
 #include <cstring>                       // std::memcpy / memmove / memcmp — the bytes, read and moved
@@ -108,6 +109,40 @@ inline std::uint32_t FieldsOf(const unsigned char* b, std::uint32_t node) noexce
 inline std::uint32_t ChildrenOf(const unsigned char* b, std::uint32_t node) noexcept
 {
 	return FieldsOf(b, node) + Rd<std::uint32_t>(b, node + kFieldsLength);
+}
+
+// The classes of a node and of every node it holds, each time one is met.
+void ClsidsOf(const unsigned char* b, std::uint32_t node, std::vector<ibClassId>& clsids);
+
+void ClsidsOf(const unsigned char* b, unsigned char kind, std::uint32_t value, std::vector<ibClassId>& clsids)
+{
+	if (kind == static_cast<unsigned char>(ibDataKind::Child))
+		ClsidsOf(b, value, clsids);
+	else if (kind == static_cast<unsigned char>(ibDataKind::Array)) {
+		std::uint32_t item = value + 8;   // past its length and its count
+		for (std::uint32_t i = Rd<std::uint32_t>(b, value + 4); i != 0; --i) {
+			ClsidsOf(b, b[item], ValueOf(b, item), clsids);
+			item = NextField(b, item);
+		}
+	}
+}
+
+void ClsidsOf(const unsigned char* b, std::uint32_t node, std::vector<ibClassId>& clsids)
+{
+	// One like the one before it is not kept again: the rows of a list and a sheet's cells are thousands of one class.
+	const ibClassId clsid = static_cast<ibClassId>(Rd<std::uint64_t>(b, node + kClsid));
+	if (clsid != 0 && (clsids.empty() || clsids.back() != clsid))
+		clsids.push_back(clsid);
+	std::uint32_t field = FieldsOf(b, node);
+	for (std::uint32_t i = Rd<std::uint32_t>(b, node + kFieldCount); i != 0; --i) {
+		ClsidsOf(b, b[field], ValueOf(b, field), clsids);
+		field = NextField(b, field);
+	}
+	std::uint32_t child = ChildrenOf(b, node);
+	for (std::uint32_t i = Rd<std::uint32_t>(b, node + kChildCount); i != 0; --i) {
+		ClsidsOf(b, child, clsids);
+		child = NextNode(b, child);
+	}
 }
 
 // --- characters: the engine's are the bytes' (UTF-16LE) -------------------------------------------------------------
@@ -797,6 +832,16 @@ std::size_t ibDataNode::Weight() const noexcept
 
 // The bytes taken first: a new node gets them, and its place, from Root() — its place read in the same call was 0
 // (the order a call's arguments are worked out in is the compiler's), and a builder's root wrote its clsid over its counts.
+std::vector<ibClassId> ibClsidsOf(const ibDataNode& node)
+{
+	std::vector<ibClassId> clsids;
+	if (node.m_at != 0)
+		ClsidsOf(node.Base(), node.m_at, clsids);
+	std::sort(clsids.begin(), clsids.end());
+	clsids.erase(std::unique(clsids.begin(), clsids.end()), clsids.end());
+	return clsids;
+}
+
 void ibDataNode::SetClsid(ibClassId clsid)
 {
 	unsigned char* const base = Writable(Root().m_bytes);

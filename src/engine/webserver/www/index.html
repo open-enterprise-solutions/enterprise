@@ -21,6 +21,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- WHERE THE PAGE'S FILES ARE: beside it. A packed site's are served under a folder named by what is in them, and the
+     server writes that folder here (webserver/webServer.cpp): the browser keeps them till a release changes them, and
+     asks for this page alone. -->
+<base href="./">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OES</title>
 <link rel="icon" href="data:,">
@@ -29,9 +33,7 @@
 <script type="importmap">
 { "imports": { "tabulator": "./vendor/tabulator/6.6.1/tabulator_esm.min.mjs" } }
 </script>
-<!-- data-webawesome: where its components load from, resolved against the page's address - named from the script's
-     own src it would be taken relative to its chunks, and every component would miss. -->
-<script type="module" src="vendor/webawesome/3.14.0/webawesome.loader.js" data-webawesome="vendor/webawesome/3.14.0"></script>
+<script type="module" src="vendor/webawesome/3.14.0/webawesome.loader.js"></script>
 <script type="module" src="src/main.js"></script>
 </head>
 <body>

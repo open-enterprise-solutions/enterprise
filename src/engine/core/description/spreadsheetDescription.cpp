@@ -507,14 +507,16 @@ void ReadBorder(const ibDataValue& value, ibSpreadsheetBorderDescription& border
 // What a cell HOLDS and how far it reaches, written into the node it is handed — the cell's own node, or a sheet's entry
 // made once with the place added after it (WritePlacedCell). The entry was the cell's node copied out and copied back
 // again, every cell of a sheet written (2026-11-16, load-million-rows.md § 12). What it LOOKS like is WriteStyle's.
-void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
+//
+// `shown` - its text as its document shows it, in place of the one it stores: a text and nothing to fill in.
+void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell, const ibString* shown = nullptr)
 {
 	// ONLY WHAT DIFFERS FROM THE DEFAULT. A cell is mostly ordinary, and writing
 	// every field of every one would bury the two that were actually set.
 	//
 	// The text a person sees and the parameter a report substitutes.
-	if (!cell.m_value.IsEmpty())
-		node.SetValue(ibT("value"), cell.m_value);
+	if (shown != nullptr || !cell.m_value.IsEmpty())
+		node.SetValue(ibT("value"), shown != nullptr ? *shown : cell.m_value);
 	if (!cell.m_detailsParameter.IsEmpty())
 		node.SetValue(ibT("parameter"), cell.m_detailsParameter);
 
@@ -525,7 +527,7 @@ void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 
 	if (cell.m_isReadOnly)
 		node.AddField(ibT("readOnly"), ibDataValue::Bool(true));
-	if (cell.m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)
+	if (shown == nullptr && cell.m_fillSetType != ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)
 		node.AddField(ibT("fill"), ibDataValue::Int((std::int64_t)cell.m_fillSetType));
 }
 
@@ -566,15 +568,15 @@ void WriteStyle(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 
 // A sheet's entry: the cell says what it holds and which of the sheet's styles it looks like — none: the default look;
 // the sheet only says WHERE.
-ibDataValue WritePlacedCell(const ibSpreadsheetCellDescription& cell, int style)
+ibDataNode WritePlacedCell(const ibSpreadsheetCellDescription& cell, int style, const ibString* shown = nullptr)
 {
-	std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
-	WriteCell(*node, cell);
+	ibDataNode node;
+	WriteCell(node, cell, shown);
 	if (style >= 0)
-		node->AddField(ibT("style"), ibDataValue::Int((std::int64_t)style));
-	node->AddField(ibT("row"), ibDataValue::Int((std::int64_t)cell.m_row));
-	node->AddField(ibT("col"), ibDataValue::Int((std::int64_t)cell.m_col));
-	return ibDataValue::Child(node);
+		node.AddField(ibT("style"), ibDataValue::Int((std::int64_t)style));
+	node.AddField(ibT("row"), ibDataValue::Int((std::int64_t)cell.m_row));
+	node.AddField(ibT("col"), ibDataValue::Int((std::int64_t)cell.m_col));
+	return node;
 }
 
 // …and read back: the place, for the cell to be made at — the cell then fills itself in (ReadNode). False for an entry
@@ -1053,7 +1055,7 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 }
 
 bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSpreadsheetDescription& spreadsheetDesc,
-	int first, int count)
+	int first, int count, const ibShownText& shown)
 {
 	// The rows of the part — the cells in them, and of the rows' bands what starts in them. The columns' bands and the
 	// freeze are the sheet's across every row, and go whole.
@@ -1084,7 +1086,13 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 				styled.push_back(cell);
 			}
 		}
-		cells.push_back(WritePlacedCell(*cell, style));
+		ibString text;
+		ibDataNode entry = WritePlacedCell(*cell, style, shown && shown(*cell, text) ? &text : nullptr);
+		// …and a cell across selection the columns of its run (GetCellAcrossCols): the browser lays its text across them as
+		// the desktop's grid does, and counts them by no rule of its own
+		if (const int acrossCols = shown ? spreadsheetDesc.GetCellAcrossCols(cell->m_row, cell->m_col, spreadsheetDesc.GetNumberCols()) : 0; acrossCols > 0)
+			entry.AddField(ibT("acrossCols"), ibDataValue::Int(acrossCols));
+		cells.push_back(ibDataValue::Child(std::make_shared<ibDataNode>(std::move(entry))));
 	}
 
 	sheet->AddField(kSheetStyles, ibDataValue::Array(styles));

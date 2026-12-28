@@ -7,13 +7,13 @@ FUNCTIONS, FORM_EDITOR = 1, 10
 
 
 class AllFunctions(PageTest):
-    def show(self):
+    def show(self, **how):
         page = self.start({'tabs': [tab()], 'menu': {'NodeChildren': [
             {'Title': 'Operations', 'NodeChildren': [{'Title': 'All functions', 'Schema': FUNCTIONS}]}]},
             'schemas': {str(FUNCTIONS): {'Groups': {'NodeChildren': [
                 {'Title': 'Catalogs', 'NodeChildren': [{'Title': 'Goods', 'Item': 7}, {'Title': 'Warehouses', 'Item': 8}]},
                 {'Title': 'Documents', 'NodeChildren': [{'Title': 'Sale', 'Item': 9}]},
-                {'Title': 'Reports', 'NodeChildren': []}]}}}})
+                {'Title': 'Reports', 'NodeChildren': []}]}}}}, **how)
         page.locator('.menu wa-button', has_text='Operations').click()
         page.locator('wa-dropdown-item', has_text='All functions').click()
         self.line('Sale').wait_for()
@@ -28,6 +28,13 @@ class AllFunctions(PageTest):
     def test_every_kind_is_open_on_its_objects_and_an_empty_one_left_out(self):
         self.show()
         self.assertEqual(self.rows_text('.functions'), ['▾Catalogs', 'Goods', 'Warehouses', '▾Documents', 'Sale'])
+
+    def test_a_narrow_window_shows_them_too(self):
+        # Its one column asks for more than there is: folded, there was no row to see.
+        page = self.show(before=lambda page: page.set_viewport_size({'width': 390, 'height': 780}))
+        self.assertTrue(self.line('Sale').is_visible())
+        holder = page.locator('.functions .tabulator-tableholder').first
+        self.assertEqual(holder.evaluate('(one) => one.scrollWidth - one.clientWidth'), 0)
 
     def test_the_search_narrows_it(self):
         page = self.show()

@@ -16,6 +16,7 @@ ENUM_TYPE_REGISTER(ibValueEnumHorizontalAlignment, "WindowHorizontalAlignment", 
 ENUM_TYPE_REGISTER(ibValueEnumVerticalAlignment, "WindowVerticalAlignment", enum_to_clsid("EN_WAGT"));
 ENUM_TYPE_REGISTER(ibValueEnumTitleLocation, "TitleLocation", enum_to_clsid("EN_TILC"));
 ENUM_TYPE_REGISTER(ibValueEnumPictureLocation, "PictureLocation", enum_to_clsid("EN_PCLC"));
+ENUM_TYPE_REGISTER(ibValueEnumAutoFillLocation, "AutoFillLocation", enum_to_clsid("EN_AFLC"));
 ENUM_TYPE_REGISTER(ibValueEnumButtonView, "ButtonView", enum_to_clsid("EN_BTVW"));
 ENUM_TYPE_REGISTER(ibValueEnumFieldView, "FieldView", enum_to_clsid("EN_FDVW"));
 ENUM_TYPE_REGISTER(ibValueEnumColumnView, "ColumnView", enum_to_clsid("EN_CLVW"));

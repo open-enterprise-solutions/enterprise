@@ -17,6 +17,13 @@ enum ibPictureLocation {
 	ibPictureLocation_Tile
 };
 
+// Where a command bar has the commands it fills itself with: on the left, before the ones put on it by hand, or on the right of
+// them - a form's own Save first, its Close and Help after it.
+enum ibAutoFillLocation {
+	ibAutoFillLocation_Left,
+	ibAutoFillLocation_Right
+};
+
 // How a button is drawn: a button, or a hyperlink - the same button with no face and no frame, its caption underlined.
 // The numbers are the ones a saved form holds and the client reads (ibProtocol::ibForm::ibProperty::ibButtonView).
 enum ibButtonView {
@@ -253,6 +260,17 @@ class FRMSERVER_API ibValueEnumPictureLocation :
 		AddEnumeration(ibPictureLocation::ibPictureLocation_Left, ibT("Left"), ibTRANSLATE("Left"));
 		AddEnumeration(ibPictureLocation::ibPictureLocation_Right, ibT("Right"), ibTRANSLATE("Right"));
 		AddEnumeration(ibPictureLocation::ibPictureLocation_Tile, ibT("Tile"), ibTRANSLATE("Tile"));
+	}
+private:
+};
+
+class FRMSERVER_API ibValueEnumAutoFillLocation :
+	public ibValueEnumeration<ibAutoFillLocation> {
+	public:
+	ibValueEnumAutoFillLocation() : ibValueEnumeration() {}
+	virtual void CreateEnumeration() {
+		AddEnumeration(ibAutoFillLocation::ibAutoFillLocation_Left, ibT("Left"), ibTRANSLATE("Left"));
+		AddEnumeration(ibAutoFillLocation::ibAutoFillLocation_Right, ibT("Right"), ibTRANSLATE("Right"));
 	}
 private:
 };

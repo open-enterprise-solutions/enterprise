@@ -24,10 +24,11 @@ ibDialogLineInput::ibDialogLineInput(wxWindow* parent, wxWindowID id, const wxSt
 	wxBoxSizer* bSizerRight;
 	bSizerRight = new wxBoxSizer(wxVERTICAL);
 
-	m_buttonGoTo = new ibButton(this, wxID_ANY, _("Go to"), wxDefaultPosition, wxDefaultSize, 0);
+	m_buttonGoTo = new ibButton(this, wxID_OK, _("Go to"), wxDefaultPosition, wxDefaultSize, 0);
+	m_buttonGoTo->SetDefault();
 	bSizerRight->Add(m_buttonGoTo, 0, wxTOP | wxRIGHT | wxLEFT, FromDIP(5));
 
-	m_buttonCancel = new ibButton(this, wxID_ANY, _("Cancel"), wxDefaultPosition, wxDefaultSize, 0);
+	m_buttonCancel = new ibButton(this, wxID_CANCEL, _("Cancel"), wxDefaultPosition, wxDefaultSize, 0);
 	bSizerRight->Add(m_buttonCancel, 0, wxBOTTOM | wxRIGHT | wxLEFT, FromDIP(5));
 
 	bSizerTotal->Add(bSizerRight, 0, 0, FromDIP(5));
@@ -37,25 +38,13 @@ ibDialogLineInput::ibDialogLineInput(wxWindow* parent, wxWindowID id, const wxSt
 
 	bSizerTotal->Fit(this);
 	this->Centre(wxBOTH);
-
-	// Connect Events
-	m_buttonGoTo->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(ibDialogLineInput::OnButtonGoToClick), nullptr, this);
-	m_buttonCancel->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(ibDialogLineInput::OnButtonCancelClick), nullptr, this);
 }
 
-ibDialogLineInput::~ibDialogLineInput()
+bool ibDialogLineInput::ShowModal(int& line)
 {
-	// Disconnect Events
-	m_buttonGoTo->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(ibDialogLineInput::OnButtonGoToClick), nullptr, this);
-	m_buttonCancel->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(ibDialogLineInput::OnButtonCancelClick), nullptr, this);
-}
+	if (ibDialog::ShowModal() != wxID_OK)
+		return false;
 
-void ibDialogLineInput::OnButtonGoToClick(wxCommandEvent& event) 
-{
-	EndModal(wxAtoi(m_lineNumber->GetValue()));
-}
-
-void ibDialogLineInput::OnButtonCancelClick(wxCommandEvent& event) 
-{
-	EndModal(wxNOT_FOUND);
+	line = wxAtoi(m_lineNumber->GetValue());
+	return true;
 }

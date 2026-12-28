@@ -12,9 +12,10 @@
 
 namespace {
 
-// zlib's two forms, told by its windowBits: RFC 1950's (a header, the deflated bytes, a checksum), and the bare deflate
-// of RFC 1951.
+// zlib's three forms, told by its windowBits: RFC 1950's (a header, the deflated bytes, a checksum), gzip's (RFC 1952), and
+// the bare deflate of RFC 1951.
 constexpr int kZlibForm = 15;
+constexpr int kGzipForm = 15 + 16;
 constexpr int kRawForm = -15;
 
 // The input handed to a stream in pieces zlib can count (a uInt), the next one when the last is used up.
@@ -90,6 +91,13 @@ bool ibZlibDeflate(const void* data, std::size_t size, ibMemoryBuffer& packed)
 bool ibZlibInflate(const void* data, std::size_t size, ibMemoryBuffer& bytes)
 {
 	return Inflate(data, size, kZlibForm, [&bytes](const char* chunk, std::size_t got) { bytes.AppendData(chunk, got); });
+}
+
+bool ibGzipDeflate(const std::string& bytes, std::string& packed)
+{
+	packed.clear();
+	return Deflate(bytes.data(), bytes.size(), kGzipForm,
+		[&packed](const char* chunk, std::size_t got) { packed.append(chunk, got); });
 }
 
 bool ibDeflate(const std::string& bytes, std::string& packed)

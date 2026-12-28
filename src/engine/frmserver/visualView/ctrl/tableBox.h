@@ -7,6 +7,7 @@
 
 #include "frmserver/visualView/ctrl/window.h"
 #include "frmserver/visualView/ctrl/typeControl.h"
+#include "core/serialize/dataBuilder.h"   // ibDataNode — a row as it was written last (m_changedRows)
 #include "core/description/sourceDescription.h"   // ibSourceDescription (full [head, field] binding path)
 
 #include <deque>
@@ -189,7 +190,7 @@ public:
 	virtual ~ibValueModelTableBox();
 
 	// Available sources = the owning form's attributes of THIS control's kind (table).
-	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const override;
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const override;
 
 	// Unbound (no source picked) -> the table is not shown (ibValueWindow::Update writes Visible off).
 	// Ask the PROPERTY (IsEmptyProperty), NOT GetSourceDesc — the latter walks the source and can be
@@ -440,6 +441,8 @@ private:
 	void OnRowDeleted(const ibDataViewItem& item);
 	// …and whatever it said, the rows are others than the client read: their version goes up (see m_rowsVersion).
 	void OnRowsChanged();
+	// …but a value of one of them, which moves none: that row alone is written again (m_changedRows).
+	void OnRowChanged(const ibDataViewItem& item, ibModelId col);
 
 	// The commands of the view-state band the TableBox composes — run DIRECTLY against the table and its
 	// model (no model → notifier shim).
@@ -463,6 +466,8 @@ private:
 	// THE CONTEXT MENU AS IT STANDS NOW — the desktop's OnContextMenu: the table's standard commands into `state`'s
 	// ContextMenu, a group's under one entry, each with its key; a view-only form greys the ones that modify data.
 	void UpdateContextMenu(ibDataNode& state);
+	// The rows written again in place, into the State (Changed).
+	void UpdateChangedRows(ibDataNode& state);
 
 	// ⭐ WHERE THIS LIST'S SAVED SETTINGS LIVE — the guid of the METAOBJECT behind the attribute this
 	// box is bound to, asked of the attribute's own source (Max, 2026-08-26: *"the unique identifier
@@ -492,6 +497,8 @@ private:
 	// THE ROWS HANDED OUT — a handle per row, from a counter, never another row's: a row handed out already keeps its
 	// handle, and hangs under `parentHandle` from here (`added` — it did not).
 	std::int32_t HandRow(const ibDataViewItem& item, std::int32_t parentHandle, bool& added);
+	// …and the current line's, handed out when it was not yet; 0 - it stands on none.
+	std::int32_t HandCurrentRow();
 	ibDataViewItem FindRow(std::int32_t handle) const;
 	// The handle of a row the client was given — by its object, else by its identity (a row re-read as a
 	// new object, a restore stub). 0 when it was not handed out.
@@ -628,6 +635,13 @@ private:
 	std::int32_t m_rowsVersion = 1;
 	// The Version whose Rows were last written into State — so the first page rides one frame, not every later one.
 	std::int32_t m_rowsSentVersion = -1;
+	// THE ROWS WRITTEN AGAIN IN PLACE since the client was told that Version (State's Changed) — each as it was written last,
+	// said with every frame: one the client did not get is made up for by the next, and the patch carries those that differ
+	// alone. None yet: changed since, the next frame writes it. They hold while the Version is theirs.
+	struct ibChangedRows {
+		std::map<std::int32_t, std::optional<ibDataNode>> m_rows;
+		std::int32_t m_version = 0;
+	} m_changedRows;
 	bool m_fetching = false;
 	unsigned int m_formUpdates = 0;   // the form's updates this table has had its rows read again for
 
@@ -938,7 +952,7 @@ public:
 	virtual ibSourceDataType GetFilterSourceDataType() const { return ibSourceDataType::ibSourceDataType_tableColumn; }
 
 	// Available sources = the owning form's attributes of THIS control's kind (table).
-	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out) const override;
+	virtual bool GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const override;
 
 	//get form owner
 	virtual ibValueForm* GetOwnerForm() const { return m_formOwner; }

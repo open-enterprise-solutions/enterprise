@@ -74,6 +74,9 @@ public:
 	// The text the cell's editor starts from under a mask — its EditText where the server wrote one, else its text.
 	static wxString GetCellEditText(const ibDataViewItem& item, long long column);
 
+	// A row the server wrote again where it stands (the State's Changed), read into the one held.
+	static void ReadRow(const ibDataViewItem& item, const ibProtocolNode& row);
+
 	// A cell — the model's column is the column's id (ibValueModelTableBoxColumn builds it so): a boolean as itself, anything else
 	// as the text the server wrote it in; a number stands right by its look. It has a value where the server wrote one: a
 	// folder's only in the first column.

@@ -104,6 +104,42 @@ ibString Joined(const std::vector<ibString>& items)
 
 } // namespace
 
+// ------------------------------------- Delete ---------------------------------------
+
+// ⭐ A ROW IS OUT OF THE TABLE WHEN IT IS SAID TO BE (2026-12-28): whoever hears of it counts the rows left - a form's caption
+// "Goods (2)" stood over the one line there was. The row itself is whole meanwhile, its fields read.
+TEST_F(ValueTableVerbs, Delete_IsSaidOnceTheRowIsOut)
+{
+    struct Heard : public ibDataViewModelNotifier {
+        explicit Heard(ibValueModelTable* table) : m_table(table) {}
+        bool ItemInserted(const ibDataViewItem&, const ibDataViewItem&) override { return true; }
+        bool ItemDeleted(const ibDataViewItem&, const ibDataViewItem& item) override {
+            m_left = m_table->GetRowCount();
+            m_place = m_table->GetRow(item);
+            m_row = Cell(ibValue(m_table->GetRowAt(item)), wxT("Name"));
+            return true;
+        }
+        bool ItemChanged(const ibDataViewItem&) override { return true; }
+        bool ValueChanged(const ibDataViewItem&, ibModelId) override { return true; }
+        bool Cleared() override { return true; }
+        void Resort() override {}
+        ibValueModelTable* m_table;
+        long m_left = -1, m_place = 0;
+        ibString m_row;
+    };
+    const long rows = m_table->GetRowCount();
+    ASSERT_GT(rows, 1);
+    const ibString first = ColumnInOrder(wxT("Name")).front();
+    Heard* const heard = new Heard(m_table);   // the model's from here
+    m_table->GetDataViewModel()->AddNotifier(heard);
+    m_table->DeleteValue(m_table->GetItem(0));
+    EXPECT_EQ(heard->m_left, rows - 1);
+    EXPECT_EQ(heard->m_place, ibNOT_FOUND) << "a row taken out has no place";
+    EXPECT_EQ(heard->m_row, first);
+    EXPECT_EQ(m_table->GetRowCount(), rows - 1);
+    m_table->GetDataViewModel()->RemoveNotifier(heard);
+}
+
 // ------------------------------------- Sort -----------------------------------------
 
 TEST_F(ValueTableVerbs, SortWithOneArgument_DoesNotReadASecond)

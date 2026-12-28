@@ -29,7 +29,7 @@ ibFunctionList::ibFunctionList(ibCodeEditor* parent)
 	wxBoxSizer* boxsizerList = new wxBoxSizer(wxHORIZONTAL);
 
 	m_listProcedures = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_NO_HEADER);
-	m_listProcedures->AppendColumn(_("Procedures and functions"), wxLIST_FORMAT_LEFT, GetSize().x - 10);
+	m_listProcedures->AppendColumn(_("Procedures and functions"));
 
 	m_listProcedures->Connect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(ibFunctionList::OnItemSelected), nullptr, this);
 

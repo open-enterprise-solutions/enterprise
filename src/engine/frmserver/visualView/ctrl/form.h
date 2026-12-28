@@ -346,8 +346,8 @@ public:
 	// Available sources (backend wrappers) for a control of the given kind: the
 	// MAIN attribute is always reachable; auxiliary attributes match by kind;
 	// tableColumn enumerates nothing (a column sources from its parent table).
-	// Filled into out; returns false (empty) when nothing is available.
-	bool GetSourceList(ibSourceDataType kind, std::vector<ibBackendSourceHolder*>& out) const;
+	// Filled into out; returns false (empty) when nothing is available. By an `id` - the one that has it alone.
+	bool GetSourceList(ibSourceDataType kind, std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id = ibNOT_FOUND) const;
 
 	// Resolve a binding DESCRIPTION whose HEAD (path[0]) selects an attribute from the table;
 	// the remainder dot-walks that attribute's value/source. A head that matches no

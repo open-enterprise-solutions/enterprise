@@ -217,50 +217,8 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& respons
 	return ibFetchSpreadsheet(document, ibDataNode(), response);
 }
 
-bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& request, ibDataNode& response)
-{
-	// The rows asked, as they are stored…
-	const ibSpreadsheetDescription& desc = document.GetSpreadsheetDesc();
-	if (!ibFetchSpreadsheet(desc, request, response))
-		return false;
-
-	// …each cell's text AS SHOWN — a caption in the document's language, a parameter by its value, a template filled in:
-	// the document's to say, and the client's sheet holds no parameters.
-	// A value is its bytes, read: the cells are written anew, each as it is or with its text as shown.
-	ibDataNode written = *response.GetProperty(ibProtocol::ibForm::ibSpreadsheet::Sheet).AsChild();
-	if (const auto cells = written.FindField(ibT("cells"))) {
-		std::vector<ibDataValue> shown;
-		for (const ibDataValue& entry : cells->AsArray()) {
-			ibDataNode node = *entry.AsChild();
-			const int row = node.GetValue<std::int32_t>(ibT("row")), col = node.GetValue<std::int32_t>(ibT("col"));
-			const ibSpreadsheetCellDescription* const cell = desc.GetCell(row, col);
-			ibString text;
-			const bool isShown = cell != nullptr && document.GetShownValue(*cell, text);
-
-			// …and a cell across selection the columns of its run (GetCellAcrossCols): the browser lays its text across
-			// them as the desktop's grid does, and counts them by no rule of its own
-			const int acrossCols = desc.GetCellAcrossCols(row, col, desc.GetNumberCols());
-
-			if (!isShown && acrossCols == 0) {
-				shown.push_back(entry);   // shown as it is stored: its entry as written, not a node made again and copied
-				continue;
-			}
-			if (isShown) {
-				node.SetField(ibT("value"), ibDataValue::String(text));
-				node.SetField(ibT("fill"), ibDataValue::Int(static_cast<std::int64_t>(ibSpreadsheetFillType::ibSpreadsheetFillType_StrText)));
-			}
-			if (acrossCols > 0)
-				node.SetField(ibT("acrossCols"), ibDataValue::Int(acrossCols));
-			shown.push_back(ibDataValue::Child(std::make_shared<ibDataNode>(std::move(node))));
-		}
-		written.SetField(ibT("cells"), ibDataValue::Array(std::move(shown)));
-	}
-
-	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, ibDataValue::Child(std::make_shared<ibDataNode>(std::move(written))));
-	return true;
-}
-
-bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const ibDataNode& request, ibDataNode& response)
+static bool FetchSheet(const ibSpreadsheetDescription& spreadsheetDesc, const ibDataNode& request, ibDataNode& response,
+	const ibSpreadsheetDescriptionMemory::ibShownText& shown)
 {
 	// THE SHEET IN THE FORM A TEMPLATE IS STORED IN (ibSpreadsheetDescriptionMemory::WriteNode): a client reads it back
 	// the same way into a sheet of its own, and its editor shows that sheet as the desktop's shows its own. Whole, or the
@@ -269,7 +227,7 @@ bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const i
 	const int count = request.FindField(ibProtocol::ibForm::ibSpreadsheet::Count)
 		? request.GetValue<std::int32_t>(ibProtocol::ibForm::ibSpreadsheet::Count) : std::numeric_limits<int>::max();
 	ibDataValue sheet;
-	if (!ibSpreadsheetDescriptionMemory::WriteNode(sheet, spreadsheetDesc, first, count))
+	if (!ibSpreadsheetDescriptionMemory::WriteNode(sheet, spreadsheetDesc, first, count, shown))
 		return false;
 
 	response.SetField(ibProtocol::ibForm::ibSpreadsheet::Sheet, sheet);
@@ -277,6 +235,19 @@ bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const i
 	// carries the pictures that start in it, and a picture below the last cell starts in a part the client reads too.
 	response.SetValue(ibProtocol::ibForm::ibSpreadsheet::Rows, static_cast<std::int32_t>(spreadsheetDesc.GetShownRows()));
 	return true;
+}
+
+bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& request, ibDataNode& response)
+{
+	// Each cell's text AS SHOWN — a caption in the document's language, a parameter by its value, a template filled in: the
+	// document's to say, and the client's sheet holds no parameters.
+	return FetchSheet(document.GetSpreadsheetDesc(), request, response,
+		[&document](const ibSpreadsheetCellDescription& cell, ibString& text) { return document.GetShownValue(cell, text); });
+}
+
+bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const ibDataNode& request, ibDataNode& response)
+{
+	return FetchSheet(spreadsheetDesc, request, response, {});
 }
 
 bool ibChangeSpreadsheet(const ibDataNode& args, ibSpreadsheetDescription& spreadsheetDesc)

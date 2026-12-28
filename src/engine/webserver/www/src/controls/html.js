@@ -21,10 +21,16 @@ class Html extends Control {
 		const page = this.state(node).Page ?? '';
 		// Setting it reloads the frame: only a page that changed is set.
 		if (page !== this.shown) {
-			this.frame.srcdoc = page;
+			this.frame.srcdoc = page + this.defaultStyle();
 			this.shown = page;
 		}
 		return true;
+	}
+
+	/** What the page looks like where it says nothing: on white, in the window's font - of no weight, whatever it says is over it. */
+	defaultStyle() {
+		const { fontFamily, fontSize } = getComputedStyle(document.body);   // the control stands in nothing drawn yet
+		return `<style>:where(html) { background: #fff; color: #000; font: ${fontSize} ${fontFamily.replaceAll('<', '')}; }</style>`;
 	}
 }
 

@@ -200,7 +200,7 @@ TEST(ServedMount, MountsChangeWhileTheServerServes)
 TEST(ServedMount, AFileMountAnswersGetAlone)
 {
 	Served served;
-	served.m_server.Mount("/site/", std::map<std::string, std::string>{ { "index.html", "<p>page</p>" } });
+	served.m_server.Mount({ "/site/" }, std::map<std::string, std::string>{ { "index.html", "<p>page</p>" } });
 	served.Start();
 	ASSERT_NE(served.m_port, 0) << served.m_error;
 	httplib::Client client("127.0.0.1", served.m_port);
@@ -212,6 +212,51 @@ TEST(ServedMount, AFileMountAnswersGetAlone)
 	const auto put = client.Put("/site/index.html", "", "text/plain");
 	ASSERT_TRUE(put);
 	EXPECT_EQ(put->status, 405);
+}
+
+// A FILE GOES IN GZIP to a peer that takes it, from the size that is worth it, and is told an unchanged one either way: the
+// two answers have a tag each. The same files under two prefixes; kept by the browser where the mount says so.
+TEST(ServedMount, AFileGoesInGzipAndIsKeptWhereTheMountSaysSo)
+{
+	const std::string text(20000, 'x');
+	Served served;
+	served.m_server.Mount({ "/a/", "/b/" }, std::map<std::string, std::string>{ { "app.js", text }, { "small.js", "x" } }, ibFileCache::Keep);
+	served.m_server.Mount({ "/asked/" }, std::map<std::string, std::string>{ { "app.js", text } });
+	served.Start();
+	ASSERT_NE(served.m_port, 0) << served.m_error;
+	httplib::Client client("127.0.0.1", served.m_port);
+	client.set_decompress(false);
+
+	const auto plain = client.Get("/a/app.js", httplib::Headers{ { "Accept-Encoding", "identity" } });
+	ASSERT_TRUE(plain);
+	EXPECT_EQ(plain->body, text);
+	EXPECT_FALSE(plain->has_header("Content-Encoding"));
+	EXPECT_NE(plain->get_header_value("Cache-Control").find("immutable"), std::string::npos);
+
+	for (const char* path : { "/a/app.js", "/b/app.js" }) {
+		const auto packed = client.Get(path, httplib::Headers{ { "Accept-Encoding", "gzip, deflate, br" } });
+		ASSERT_TRUE(packed);
+		EXPECT_EQ(packed->get_header_value("Content-Encoding"), "gzip");
+		EXPECT_EQ(packed->get_header_value("Vary"), "Accept-Encoding");
+		EXPECT_LT(packed->body.size(), text.size() / 10);
+		ASSERT_GT(packed->body.size(), 2u);   // gzip's own two bytes (RFC 1952)
+		EXPECT_EQ(static_cast<unsigned char>(packed->body[0]), 0x1F);
+		EXPECT_EQ(static_cast<unsigned char>(packed->body[1]), 0x8B);
+		EXPECT_NE(packed->get_header_value("ETag"), plain->get_header_value("ETag"));
+
+		const auto again = client.Get(path, httplib::Headers{ { "Accept-Encoding", "gzip" }, { "If-None-Match", packed->get_header_value("ETag") } });
+		ASSERT_TRUE(again);
+		EXPECT_EQ(again->status, 304);
+	}
+
+	const auto tiny = client.Get("/a/small.js", httplib::Headers{ { "Accept-Encoding", "gzip" } });
+	ASSERT_TRUE(tiny);
+	EXPECT_EQ(tiny->body, "x");
+	EXPECT_FALSE(tiny->has_header("Content-Encoding"));
+
+	const auto asked = client.Get("/asked/app.js", httplib::Headers{ { "Accept-Encoding", "gzip" } });
+	ASSERT_TRUE(asked);
+	EXPECT_EQ(asked->get_header_value("Cache-Control"), "no-cache");
 }
 
 //*******************************************************************************************

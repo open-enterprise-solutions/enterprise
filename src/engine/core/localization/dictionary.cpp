@@ -16,8 +16,10 @@
 #include <atomic>
 #include <cctype>
 #include <climits>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -1311,6 +1313,14 @@ const ibDictionary* ibDictionary::ForThisThread()
 		t_processGeneration = generation;
 	}
 	return t_processSet;
+}
+
+ibLiteralTranslation& ibLiteralTranslation::ForLiteral(const void* literal)
+{
+	// Trivially destroyed, as the thread's set above: _() is said from static destructors too.
+	thread_local ibLiteralTranslation t_kept[2048];
+	const std::uintptr_t place = reinterpret_cast<std::uintptr_t>(literal);
+	return t_kept[(place >> 2 ^ place >> 13) % std::size(t_kept)];
 }
 
 ibString ibGetTranslation(const ibString& text, const ibString& context)

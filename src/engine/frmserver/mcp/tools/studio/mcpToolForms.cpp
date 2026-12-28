@@ -202,7 +202,7 @@ const ibArg& ArgBar()
 	static const ibArg s_a(ibT("bar"), ibArg::Kind::Whole,
 		ibMcpText("A COMMAND BAR: the id of the control whose bar it is, from form_get (a control with one shows its "
 			  "`commandBar`), or 0 for the form's own. Given instead of `control`, the verb acts on that bar - on "
-			  "its `entry` when one is named, else on the bar itself: its AutoFill and ShowSearch."));
+			  "its `entry` when one is named, else on the bar itself: its AutoFill, AutoFillLocation and ShowSearch."));
 	return s_a;
 }
 
@@ -1087,7 +1087,7 @@ public:
 			"Submenu added there the same way: one entry, its `submenu` the entries under it, to any "
 			"depth. An entry added by hand says its `name`, what `entry` addresses it by; a control with a command bar "
 			"of its own - a table's - says its `commandBar` the same way, and its id is a `bar`. form_control with "
-			"`bar` reads a bar whole: its AutoFill and ShowSearch, and every entry put on it, hidden ones and ones "
+			"`bar` reads a bar whole: its AutoFill, AutoFillLocation and ShowSearch, and every entry put on it, hidden ones and ones "
 			"bound to nothing among them.");
 	}
 
@@ -1240,7 +1240,7 @@ public:
 			"from its appearance. `attribute` or `command` instead of `control` reads that part the same "
 			"way - an attribute's `Settings` is its list's or composition's whole schema, its `Columns` the "
 			"columns of the value table, tree or list it holds, each with the `id` a control bound to it names. "
-			"`bar` reads a command bar - its AutoFill and ShowSearch, and its `entries` as the studio's tree shows "
+			"`bar` reads a command bar - its AutoFill, AutoFillLocation and ShowSearch, and its `entries` as the studio's tree shows "
 			"them: each one's `name` and `class` (CommandBarItem, CommandBarSubmenu), a submenu's `entries` under it; "
 			"with `entry`, that command or submenu - its Caption, Picture, Representation, BoundCommand and the rest.");
 	}
@@ -1647,7 +1647,8 @@ public:
 			"event `Action`.\n"
 			"`bar` instead sets a COMMAND BAR's: AutoFill (off - the bar holds only what was put on it; on - a command "
 			"put on it by hand is not filled in beside it, so a standard command is left out by adding it and setting its "
-			"Visible off) and ShowSearch; with `entry`, that command's or submenu's - Name (free on the whole bar), Caption, Picture, "
+			"Visible off), AutoFillLocation (Right - the commands put on it by hand stand first, the filled in ones to the right of "
+			"them) and ShowSearch; with `entry`, that command's or submenu's - Name (free on the whole bar), Caption, Picture, "
 			"Representation, Tooltip, Enabled, Visible, Default, Checked (drawn pressed), FeatureOptions. A command's "
 			"BoundCommand is bound by form_bind.");
 	}

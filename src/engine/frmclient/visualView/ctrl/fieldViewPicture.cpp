@@ -12,6 +12,7 @@ void ibFieldViewPicture::Create(wxWindow* parent, const ibProtocolNode& WXUNUSED
 {
 	m_box = new ibControl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
 	m_area = new ibPictureArea(m_box);
+	m_area->EnableFrame();
 	m_area->SetMinSize(m_box->FromDIP(wxSize(160, 120)));   // a photo of thousands of pixels asks for no more
 	m_textCtrl = new ibTextCtrl(m_box, wxID_ANY, wxEmptyString);
 	m_textCtrl->SetEditable(false);

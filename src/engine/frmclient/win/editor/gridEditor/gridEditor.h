@@ -790,7 +790,8 @@ public:
 	// was built, and a report is re-formed when the person says Compose (Max, 2026-10-12).
 	//
 	// Idempotent: showing it twice is one plate, hiding a hidden one does nothing.
-	void ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state);
+	// `progress` - said in place of "Composing...": how far the rest of a long sheet has come, over its first rows.
+	void ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state, const wxString& progress = wxEmptyString);
 
 	// ⭐ THE SHEET FILLS THE WINDOW. A document holds as many columns and rows as somebody put into
 	// it — a composed report may hold two — and the space to the right of them is not "outside the

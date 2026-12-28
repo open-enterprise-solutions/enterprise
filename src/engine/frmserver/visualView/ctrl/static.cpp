@@ -104,13 +104,16 @@ bool ibValueStatic::ReadData(const ibDataNode& node)
 {
 	// A view this version does not know (a later one, or a damaged form) is refused by the property, which keeps the one
 	// it holds: the static is kept, a text, and the number is said.
+	const ibStaticView stood = GetView();
 	const auto saved = node.FindProperty(m_propertyView->GetName());
 	if (saved && !m_propertyView->SetNodeValue(*saved)) {
 		ibJournalWarning(ibT("ui.form"), _("Static '%s' has a view this version does not know (%d); it is shown as Text."),
 			GetControlName(), (int)saved->AsInt());
 		m_propertyView->SetValue(ibStaticView::ibStaticView_Text);
 	}
-	SetView(GetView());
+	// The view it stands with reads the node itself: a static is born a text, and most are.
+	if (GetView() != stood)
+		SetView(GetView());
 
 	if (!m_provider->ReadData(node))
 		return false;

@@ -1011,6 +1011,16 @@ ibSortDescription ibDataComposer::GetAvailableSortDesc() const
 	return sort;
 }
 
+bool ibDataComposer::IsArranged(const ibString& field) const
+{
+	if (GroupCount() != 0 || GetCurrentFilterDesc().IsOk())
+		return true;
+	const ibSortDescription sort = GetAvailableSortDesc();
+	return std::any_of(sort.m_lines.begin(), sort.m_lines.end(), [&field](const ibSortLineDescription& line) {
+		return field.IsEmpty() || line.m_path.BeforeFirst(ibT('.')).IsSameAs(field, false);
+	});
+}
+
 // A selected-fields table less its rows switched off and its rows on a field this base does not use (`Auto` names no
 // field and stays), inside its groups too — and a group that held only such rows goes with them: a heading over no
 // column heads nothing.

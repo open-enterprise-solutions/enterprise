@@ -106,7 +106,7 @@ oes-layout[grouping="grid"] {
 /* A LAYOUT'S ACCENT AND TITLE (src/controls/layout.js) — the title stands above what the layout holds, out of the way it
    lays them out (a row, a grid): in the room the layout keeps for it, as the thin client's box keeps it (ibStaticBox::
    GetBordersForSizer). None — the title plain, if it has one; Weak — the title over a line; Strong — a frame with the
-   title in it; Fill — the title on a ground of its own. */
+   title on its line; Fill — the title on a ground of its own. */
 oes-layout {
 	--oes-legend: 0px;
 }
@@ -143,16 +143,32 @@ oes-layout[accent="weak"] > .legend {
 }
 
 oes-layout[accent="strong"] {
-	border: 1px solid var(--oes-border);
-	border-radius: 6px;
 	padding: calc(var(--oes-legend) + 0.25rem) 0.5rem 0.5rem;
 }
 
+/* The frame's top line runs through the middle of the title, broken by it: the title stands on the ground there is under it. */
+oes-layout[accent="strong"]::before {
+	content: '';
+	position: absolute;
+	inset: calc(var(--oes-legend) / 2) 0 0;
+	border: 1px solid var(--oes-border);
+	border-radius: 3px;
+	pointer-events: none;
+}
+
 oes-layout[accent="strong"] > .legend {
-	inset: 0.25rem 0.5rem auto;
+	inset: 0 auto auto 0.4rem;
+	max-width: calc(100% - 0.8rem);
+	padding-inline: 0.2rem;
+	background: var(--oes-ground, var(--oes-form-bg));
+}
+
+oes-layout[accent="strong"]:not([titled]) > .legend {
+	display: none;
 }
 
 oes-layout[accent="fill"] {
+	--oes-ground: var(--oes-panel-bg);
 	background: var(--oes-panel-bg);
 	border-radius: 6px;
 	padding: calc(var(--oes-legend) + 0.5rem) 0.5rem 0.5rem;
@@ -272,7 +288,7 @@ oes-button.tile .tile-note {
 /* A HYPERLINK - the same button with no face and no frame (appearance plain), its caption underlined in a link's colour.
    Plain still fills on hover and sinks while pressed; a link does neither (the page's rule outranks the button's own). */
 oes-button.hyperlink wa-button::part(base) {
-	color: var(--wa-color-text-link);
+	color: var(--oes-accent);
 	text-decoration: underline;
 	background-color: transparent;
 	transform: none;
@@ -427,6 +443,22 @@ wa-input:has(> .side-button:not([hidden]))::part(base) {
 	padding-inline-end: 0;
 }
 
+/* A text of several lines has its buttons in its frame too, over its right side (textEditor.js) - the corner it is sized by
+   left free. */
+wa-textarea {
+	position: relative;
+}
+
+.side-buttons {
+	position: absolute;
+	inset: 1px 1px 1rem auto;
+	display: flex;
+}
+
+wa-textarea:has(.side-button:not([hidden]))::part(textarea) {
+	padding-inline-end: calc(var(--oes-side-buttons, 1) * 1.5em + 0.25rem);
+}
+
 /* Its picture as large as the line is tall, as the desktop's (ibTextCtrl::GetButtonBitmap): it grows with the font. */
 .side-button img {
 	display: block;
@@ -501,11 +533,21 @@ oes-field .picture {
 	align-self: stretch;
 }
 
-oes-field .picture img {
+oes-field .picture > .place {
+	display: flex;
 	flex: 1 1 0;
-	width: 100%;
 	min-height: 7.5rem;
+	box-sizing: border-box;
+}
+
+oes-field .picture > .place > img:not([hidden]) {
+	width: 100%;
 	object-fit: scale-down;
+}
+
+/* …its place told by a frame: where one is to be put. */
+oes-field .picture > .place:has(> [hidden]) {
+	border: 1px solid var(--oes-border);
 }
 
 oes-field .picture wa-input {
@@ -963,6 +1005,11 @@ oes-table .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
 oes-table .tabulator .tabulator-header .tabulator-col-title {
 	min-height: calc(var(--oes-header-lines, 1) * (1rem + 3px));
 	line-height: calc(1rem + 3px);
+}
+
+/* What is on view is kept in its place by the table itself when rows come above it (rowDrawing.js), as a sheet keeps its own. */
+oes-table .tabulator .tabulator-tableholder {
+	overflow-anchor: none;
 }
 
 oes-table .grid:focus,
@@ -1788,9 +1835,13 @@ oes-spreadsheet .selection-summary {
 		min-width: 0;
 	}
 
-	oes-field wa-input,
-	oes-field wa-textarea {
+	oes-field :is(wa-input, wa-textarea, wa-slider:not(.vertical), .gauge:not(.vertical), .picture) {
 		width: auto;
+	}
+
+	/* A picture is as large as it is: a sign across the whole window is no sign. */
+	:is(oes-layout, oes-page, oes-clientform > .content) > oes-static[view="picture"] {
+		align-self: flex-start !important;
 	}
 
 	oes-table,

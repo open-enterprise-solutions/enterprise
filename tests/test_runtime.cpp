@@ -6435,6 +6435,32 @@ TEST_F(ScriptedBar, ACommandTheAuthorPutIsNotFilledInBesideHis) {
 		EXPECT_FALSE(left[i].id == ibNOT_FOUND && (i == 0 || left[i - 1].id == ibNOT_FOUND)) << "a rule with nothing before it, at " << i;
 }
 
+// WHAT IT FILLS ITSELF WITH ON THE RIGHT, the author's command stands first on the bar, a rule between - and on the left, where
+// it stood before the bar could say so, last. The same commands either way.
+TEST_F(ScriptedBar, TheBarFillsItselfOnTheRightOfTheAuthorsCommands) {
+	ibValueCommandBar* const bar = m_form->GetCommandBar();
+	const auto authors = [](const ibCommandEntry& entry) { return entry.item != nullptr; };
+	const std::vector<ibCommandEntry> left = bar->BuildCommands();
+	const size_t own = std::count_if(left.begin(), left.end(), authors);
+	ASSERT_GT(own, 0u);
+	ASSERT_FALSE(authors(left.front()));
+	EXPECT_TRUE(authors(left.back()));
+
+	ibProperty* const location = bar->GetProperty(ibString(ibT("AutoFillLocation")));
+	ASSERT_TRUE(ibPropertyGate::SetValue(bar, location, ibDataValue::Int(ibAutoFillLocation_Right)));
+	const std::vector<ibCommandEntry> right = bar->BuildCommands();
+	ASSERT_EQ(right.size(), left.size() + 1) << "and the rule between them";
+	EXPECT_TRUE(std::all_of(right.begin(), right.begin() + own, authors));
+	EXPECT_EQ(right[own].id, ibNOT_FOUND);
+	EXPECT_FALSE(authors(right[own + 1]));
+
+	// …kept with the form, and a bar written before there was such a word fills itself on the left.
+	ibDataNode saved;
+	ASSERT_TRUE(bar->WriteData(saved));
+	ASSERT_TRUE(bar->ReadData(saved));
+	EXPECT_EQ(bar->GetAutoFillLocation(), ibAutoFillLocation_Right);
+}
+
 // A FORM COMMAND SAYS WHETHER IT CHANGES DATA (#919), as an application's does: on by default, it is greyed where the form
 // is only viewed; off, it stays live there. One saved before the property was is on.
 TEST_F(ScriptedBar, AFormCommandThatChangesNothingStaysLiveInAFormOnlyViewed) {

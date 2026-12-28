@@ -165,8 +165,10 @@ void ibGauge::OnPaint(wxPaintEvent& WXUNUSED(event))
     wxRect rect = rectClient;
     rect.Deflate(1); // FIXME this depends on the border width
 
-    wxColour col = UseFgCol() ? GetForegroundColour() : wxTHEME_COLOUR(GAUGE);
-    dc.SetBrush(col);
+    // SEAM vs univ: the theme's colour, whatever the window's text is written in —
+    // a form gives each control the colour of its text, and the canon filled the
+    // bar with it
+    dc.SetBrush(wxTHEME_COLOUR(GAUGE));
 
     if ( IsSmooth() )
     {

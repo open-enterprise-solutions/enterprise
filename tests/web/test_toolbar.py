@@ -1,4 +1,4 @@
-"""The toolbar under the menu, as the thin client's: New, Open, Save, Save as | Find | Redo, Undo — the engine's stock
+"""The toolbar under the menu, as the thin client's: New, Open, Save, Save as | Find | Undo, Redo — the engine's stock
 pictures by their ids, each button done and enabled as its File or Edit item; the items carry the same pictures."""
 import unittest
 
@@ -24,7 +24,7 @@ class Toolbar(PageTest):
     def test_the_buttons_stand_as_the_thin_clients(self):
         self.start({'tabs': [form()]})
         titles = self.buttons().evaluate_all("(all) => all.map((one) => one.title)")
-        self.assertEqual(titles, ['New', 'Open', 'Save', 'Save as', 'Find', 'Redo', 'Undo'])
+        self.assertEqual(titles, ['New', 'Open', 'Save', 'Save as', 'Find', 'Undo', 'Redo'])
         shape = self.page.evaluate(
             "[...document.querySelector('.toolbar').children].map((one) => one.classList.contains('separator') ? '|' : 'b')")
         self.assertEqual(shape, ['b', 'b', 'b', 'b', '|', 'b', '|', 'b', 'b'])

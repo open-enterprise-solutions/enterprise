@@ -370,13 +370,17 @@ class FieldViewPicture extends FieldViewProvider {
 	build(node) {
 		this.box = document.createElement('div');
 		this.box.className = 'picture';
+		/** the picture's place: a frame while there is none in it, where one is to be put (form.css) */
+		this.place = document.createElement('div');
+		this.place.className = 'place';
 		this.image = document.createElement('img');
 		this.image.alt = '';
+		this.place.append(this.image);
 		this.image.addEventListener('dblclick', () => this.send(EventKind.Open));
 		this.editor = new TextEditor({ multiline: false, password: false, picture: (id) => this.control.context.picture(id) });
 		this.editor.onButton = (kind) => this.send(kind);
 		this.editor.field.toggleAttribute('readonly', true);
-		this.box.append(this.image, this.editor.field);
+		this.box.append(this.place, this.editor.field);
 		this.control.lookTarget = this.editor.field;
 		this.control.append(this.box);
 	}
@@ -389,6 +393,7 @@ class FieldViewPicture extends FieldViewProvider {
 			this.image.src = url;
 		else if (!url)
 			this.image.removeAttribute('src');
+		this.image.hidden = !url;
 		this.editor.field.value = state.Text ?? '';
 		// Read-only, it is still saved.
 		this.editor.showButtons({ ButtonSelect: state.ReadOnly !== true, ButtonOpen: state.Text !== undefined,

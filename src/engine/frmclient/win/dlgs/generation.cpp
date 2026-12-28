@@ -30,8 +30,8 @@ ibDialogGeneration::ibDialogGeneration(const ibProtocolNode& request) :
 
 	wxBoxSizer* mainSizer = new wxBoxSizer(wxHORIZONTAL);
 
-	m_listData = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_NO_HEADER | wxLC_SINGLE_SEL | wxLC_LIST);
-	m_listData->AppendColumn(wxT("type"), wxLIST_FORMAT_LEFT, 300);
+	m_listData = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL | wxLC_NO_HEADER);
+	m_listData->AppendColumn(wxT("type"));
 	mainSizer->Add(m_listData, 1, wxALL | wxEXPAND, FromDIP(5));
 
 	// Make an state image list containing small icons

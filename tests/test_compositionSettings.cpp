@@ -160,6 +160,23 @@ TEST(ComposerSettings, InForce_StatingOneThingKeepsTheRest)
 		<< "stating a filter must not throw away the order the report was composing on";
 }
 
+// ⭐ WHETHER ANYTHING ARRANGES THE ROWS — nothing: a walk takes them where they stand, and a value changed moves none.
+TEST(ComposerSettings, Arranged_BySortFilterOrGrouping)
+{
+	ibDataDBComposer composer;
+	EXPECT_FALSE(composer.IsArranged());
+
+	// …by a field: a sort by it, through a reference too, and by no other
+	composer.SetUserSettingsDesc(MakeSortOn(wxT("Item.Code")));
+	EXPECT_TRUE(composer.IsArranged());
+	EXPECT_TRUE(composer.IsArranged(wxT("item")));
+	EXPECT_FALSE(composer.IsArranged(wxT("Amount")));
+
+	composer.SetUserSettingsDesc(MakeFilterOn(wxT("Partner")));
+	EXPECT_TRUE(composer.IsArranged());
+	EXPECT_TRUE(composer.IsArranged(wxT("Amount"))) << "a filter may read the field through another";
+}
+
 TEST(ComposerSettings, InForce_UserPartReplacesAuthorPartWhole)
 {
 	ibDataDBComposer composer;

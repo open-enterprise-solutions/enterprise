@@ -58,7 +58,7 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	virtual ibTypeDescription& GetTypeDesc() const override { return m_propertySource->GetValueAsTypeDesc(); }
 	virtual const ibMetaData* GetMetaData() const override;
 	// The attributes this box may be pointed at — by TYPE, because its two types are of different KINDS.
-	virtual bool GetSourceList(std::vector<class ibBackendSourceHolder*>& out) const override;
+	virtual bool GetSourceList(std::vector<class ibBackendSourceHolder*>& out, const ibSourceId& id) const override;
 
 	// ⭐ THE SAME TWO ANSWERS A TABLE GIVES. A gridbox whose WHOLE binding is the main attribute IS
 	// the form's main view, so the form's command provider resolves to it and its verbs (Compose,

@@ -20,7 +20,7 @@ import { applyFont, colour } from '../controls/control.js';
 // The thin client's sheet (core/description/spreadsheetDescription.h): a column with no width of its own and a row with
 // no height of its own (form.css draws it), the row labels' width.
 const defaultWidth = 70;
-const defaultHeight = 15;
+export const defaultHeight = 15;
 const labelWidth = 40;
 // …and what a cell keeps of its width for its sides (form.css, `.sheet td` padding): a run's box is as much narrower
 const acrossPadding = 4;

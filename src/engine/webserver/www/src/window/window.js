@@ -57,10 +57,10 @@ const startsWithin = 15000;
 const commandKeys = new Map([[Command.Save, 'Ctrl+S'], [Command.Undo, 'Ctrl+Z'], [Command.Redo, 'Ctrl+Y']]);
 const findKey = 'Ctrl+F';
 
-// THE TOOLBAR — the thin client's under its menu (CreateGUI): New, Open, Save, Save as | Find | Redo, Undo, each with
+// THE TOOLBAR — the thin client's under its menu (CreateGUI): New, Open, Save, Save as | Find | Undo, Redo, each with
 // its tooltip; a button is the File or Edit item of the same picture, done and enabled as that item. null: a separator.
 const toolbarItems = [[Picture.New, 'New'], [Picture.Open, 'Open'], [Picture.Save, 'Save'], [Picture.SaveAs, 'Save as'],
-	null, [Picture.Find, 'Find'], null, [Picture.Redo, 'Redo'], [Picture.Undo, 'Undo']];
+	null, [Picture.Find, 'Find'], null, [Picture.Undo, 'Undo'], [Picture.Redo, 'Redo']];
 
 export class ClientWindow {
 	/**

@@ -7,6 +7,7 @@ import base64
 import unittest
 
 from harness import PageTest, tab
+from test_printing import sheet_tab
 
 LONG = 'Cable, copper, three cores of two and a half square millimetres, a drum of one hundred metres'
 
@@ -378,6 +379,52 @@ class ASheetReadAPartAtATime(PageTest):
         self.assertEqual(joined['cells'], [{'row': 0, 'col': 0, 'value': 'a', 'fit': CLIP},
                                            {'row': 1, 'col': 0, 'value': 'b', 'fit': WRAP},
                                            {'row': 2, 'col': 0, 'value': 'c', 'fit': MASK}])
+
+
+class ALongSheetOnItsWay(PageTest):
+    """A report of thousands of rows is read a part after another: its first rows are there as soon as they come, to look at and
+    to scroll, and all of it in their place once it is here (Max, 2026-12-28: how the page takes a large report)."""
+    ROWS = 2500
+    # What it is like as its first rows come: how much was asked of the server by then, how long the frame is, what is said.
+    WATCHED = """new MutationObserver(() => { const frame = document.querySelector('oes-spreadsheet > .sheet-host[hidden] + .sheet-host');
+        const said = document.querySelector('oes-spreadsheet .compose-state')?.textContent;
+        if (frame === null || window.came !== undefined || !said?.includes('200'))
+            return;
+        window.came = { asked: window.fake.reads().map((one) => [one.Anchor, one.Count]), long: frame.scrollHeight, said,
+            shown: frame.textContent.slice(0, 60) };
+        if (window.scrollsTo)
+            frame.scrollTop = window.scrollsTo; }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true });"""
+
+    def show(self, scrolls_to=0):
+        sheet = {'cells': [{'row': row, 'col': 0, 'value': f'Row {row + 1}'} for row in range(self.ROWS)]}
+        page = self.start({'tabs': [sheet_tab(sheet)], 'fetchLatency': 300},
+                          before=lambda page: page.add_init_script(f'window.scrollsTo = {scrolls_to}; {self.WATCHED}'))
+        page.wait_for_function("window.came !== undefined && document.querySelector('oes-spreadsheet > .sheet-host[hidden]') === null", timeout=9000)
+        page.wait_for_timeout(150)
+        self.frame = page.locator('oes-spreadsheet .sheet-host')
+
+    def test_its_first_rows_are_there_before_the_last(self):
+        self.show()
+        came = self.page.evaluate('window.came')
+        self.assertEqual(came['asked'][0], [0, 200])
+        self.assertLess(len(came['asked']), len(self.page.evaluate('window.fake.reads()')))
+        self.assertIn('Row 1', came['shown'])
+        self.assertIn(str(self.ROWS), came['said'])
+        # As long as the whole sheet from the start: the scrollbar does not jump as the rest lands.
+        self.assertAlmostEqual(self.frame.evaluate('(one) => one.scrollHeight'), came['long'], delta=came['long'] * 0.1)
+        self.assertEqual(self.frame.count(), 1)
+
+    def test_where_it_was_scrolled_to_it_stays_and_the_last_row_is_there(self):
+        self.show(scrolls_to=900)
+        self.assertAlmostEqual(self.frame.evaluate('(one) => one.scrollTop'), 900, delta=20)
+        self.frame.evaluate('(one) => { one.scrollTop = one.scrollHeight; }')
+        self.page.get_by_text(f'Row {self.ROWS}', exact=True).wait_for()
+
+    def test_what_is_done_with_a_sheet_is_done_with_the_whole_one(self):
+        self.show()
+        self.frame.focus()
+        self.page.keyboard.press('Control+A')
+        self.assertIn(str(self.ROWS), self.page.locator('.selection-summary').inner_text())
 
 
 # A report of more cells than a call takes arguments — Chrome's, about 124 000.

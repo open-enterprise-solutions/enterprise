@@ -4,6 +4,7 @@
 #include "core/core.h"
 
 #include <cstddef>
+#include <string>
 
 class ibMemoryBuffer;
 
@@ -15,5 +16,8 @@ class ibMemoryBuffer;
 // a whole zlib stream — corrupt, cut short — and then what it appended is not a value.
 CORE_API bool ibZlibDeflate(const void* data, std::size_t size, ibMemoryBuffer& packed);
 CORE_API bool ibZlibInflate(const void* data, std::size_t size, ibMemoryBuffer& bytes);
+
+// …and in gzip's form (RFC 1952): what a browser takes a file in (httpServer.cpp). `packed` holds nothing else.
+CORE_API bool ibGzipDeflate(const std::string& bytes, std::string& packed);
 
 #endif // _CORE_MEMORY_COMPRESSION_H__

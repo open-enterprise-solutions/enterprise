@@ -10,7 +10,8 @@
 //   * a table's best is its frame and a few rows' room, whatever it shows and whatever room it was given last;
 //   * a grid's best width is its columns', not its rows';
 //   * a notebook given its size places its pages in it, frozen or not;
-//   * a modal outlives the window it stands over.
+//   * a modal outlives the window it stands over;
+//   * a list of one column and no header has it as wide as itself, at any size.
 //
 // A GUI PROGRAM OF ITS OWN (main below): the windows are made under a frame, the theme set as wx starts
 // (ibThemeModule). On Linux it needs a display — CI runs it under Xvfb.
@@ -26,6 +27,7 @@
 #include "core/fstring.h"
 #include "core/variant.h"   // ibVariant — a table's cell
 #include "deskgui/univ/aui/auibook.h"   // ibAuiNotebook
+#include "deskgui/univ/ctrl/listCtrl.h"
 #include "deskgui/univ/ctrl/staticBox.h"
 #include "deskgui/univ/dataview/dataview.h"   // ibDataViewListCtrl
 #include "deskgui/univ/dialog.h"
@@ -234,6 +236,27 @@ TEST_F(DeskguiLayout, AColumnsBestHasItsTablesRows)
 
 // The fork counted every row in a grid's width too (gridext.cpp, until 2026-12-04): a sheet of a few hundred rows asked
 // a width of tens of thousands of pixels, and the studio stood still selecting it.
+// The one column of a list with no header is nobody's to drag. Each window reckoned it by hand, and the type picker, which
+// did not, stood in wx's columns-to-the-right mode and went off to the side (2026-12-28).
+TEST_F(DeskguiLayout, TheOneColumnWithNoHeaderIsTheListsWidth)
+{
+	ibListCtrl* const names = new ibListCtrl(m_frame, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_NO_HEADER);
+	names->AppendColumn(wxT("name"));
+	names->InsertItem(0, wxT("Warehouses"));
+	for (const int width : { 300, 180 }) {
+		names->SetSize(width, 200);
+		names->SendSizeEvent();
+		EXPECT_EQ(names->GetColumnWidth(0), names->GetClientSize().x);
+	}
+
+	// One a person can drag keeps the width it was given.
+	ibListCtrl* const table = new ibListCtrl(m_frame, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT);
+	table->AppendColumn(wxT("name"), wxLIST_FORMAT_LEFT, 80);
+	table->SetSize(300, 200);
+	table->SendSizeEvent();
+	EXPECT_EQ(table->GetColumnWidth(0), 80);
+}
+
 // A message box is an object on the stack: the form under it closed by its code while it was asked, it was deleted as the
 // form's child and broke the heap (2026-12-26). It goes on over the next window that stays - of a form over a form too.
 TEST_F(DeskguiLayout, AModalOutlivesTheWindowItStandsOver)

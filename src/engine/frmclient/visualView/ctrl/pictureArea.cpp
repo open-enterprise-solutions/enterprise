@@ -9,6 +9,8 @@
 
 #include <wx/image.h>
 
+#include "deskgui/univ/theme.h"             // ibThemeEngine — a border's colour is the theme's
+#include "deskgui/univ/colourScheme.h"      // wxTHEME_COLOUR
 #include "frmclient/win/picture.h"          // ibProtocolImage
 
 ibPictureArea::ibPictureArea(wxWindow* parent)
@@ -36,8 +38,16 @@ void ibPictureArea::OnPaint(wxPaintEvent& WXUNUSED(event))
 {
 	ibThemePaintDC dc(this);
 	const wxSize place = GetClientSize();
-	if (m_size.x <= 0 || m_size.y <= 0 || place.x <= 0 || place.y <= 0)
+	if (place.x <= 0 || place.y <= 0)
 		return;
+	if (m_size.x <= 0 || m_size.y <= 0) {
+		if (m_hasFrame) {
+			dc.SetPen(wxPen(wxTHEME_COLOUR(SHADOW_IN)));
+			dc.SetBrush(*wxTRANSPARENT_BRUSH);
+			dc.DrawRectangle(wxRect(place));
+		}
+		return;
+	}
 	double scale = wxMin(static_cast<double>(place.x) / m_size.x, static_cast<double>(place.y) / m_size.y);
 	if (!m_canEnlarge)
 		scale = wxMin(scale, 1.0);

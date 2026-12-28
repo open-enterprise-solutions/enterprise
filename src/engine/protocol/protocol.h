@@ -56,7 +56,9 @@ namespace ibProtocol {
 	//      that logs in without it is refused in words, and so is a server that does not take it. Two builds meet there
 	//      too: each names its Platform, and another is refused. A person's login has three answers: let in, 401, and
 	//      Failed with its words (403 — a start that refused — has said itself).
-	inline constexpr int Version = 11;
+	//  12  …and a value changed that moves no row is said by its row alone (a table's State, Changed): the rows' Version stays,
+	//      and a client that reads them by it alone does not see the change.
+	inline constexpr int Version = 12;
 
 	// WHAT A CLIENT ASKS THE SERVER. On the wire a method is a name, as JSON-RPC has it; in code it is a type: the server
 	// reads the name once (MethodFromName) and nothing past it compares strings. A name is never changed; a new method
@@ -1609,6 +1611,10 @@ namespace ibProtocol {
 			inline constexpr const char* Version          = "Version";
 			inline constexpr const char* Rows             = "Rows";          // (protocol 5) the first page — same shape as
 			                                                                 // fetch (rows as children, End, Before, Pictures)
+			inline constexpr const char* Changed          = "Changed";       // (protocol 12) the rows written again in place since
+			                                                                 // the client was told their Version, by their
+			                                                                 // handles, each as a read hands it out; the rest are
+			                                                                 // as they were read
 			inline constexpr const char* CurrentRow       = "CurrentRow";
 			inline constexpr const char* CurrentColumn    = "CurrentColumn";
 			inline constexpr const char* Edit             = "Edit";          // the cell whose editor is open: Row, Column

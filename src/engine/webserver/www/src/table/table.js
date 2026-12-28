@@ -50,7 +50,9 @@ import { CommandBar, shortcutCommand } from '../controls/commandBar.js';
 import { InputMask } from '../controls/inputMask.js';
 import { TextEditor } from '../controls/textEditor.js';
 import { popupMenu } from '../window/popup.js';
-import { readPage } from './rows.js';
+import { ColumnSizer, fitColumns, sliver } from './columnSizer.js';
+import { RowDrawing } from './rowDrawing.js';
+import { readPage, recordOf } from './rows.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('tabulator').TabulatorFull} TabulatorFull */
@@ -108,7 +110,10 @@ function loadGrid() {
 		sheet.rel = 'stylesheet';
 		sheet.href = new URL('../../vendor/tabulator/6.6.1/tabulator.min.css', import.meta.url).href;
 		document.head.append(sheet);
-		loading = import('tabulator').then((module) => module.TabulatorFull);
+		loading = import('tabulator').then(({ TabulatorFull }) => {
+			TabulatorFull.extendModule('layout', 'modes', { fitColumns });
+			return TabulatorFull;
+		});
 	}
 	return loading;
 }
@@ -137,8 +142,12 @@ class Table extends Control {
 		this.table = null;
 		/** @type {Promise<TabulatorFull> | null} */
 		this.built = null;
+		/** @type {RowDrawing | null} the rows drawn anew, once the grid is built */
+		this.rowDrawing = null;
 		this.disposed = false;
 		this.drawnColumns = '';
+		/** @type {Map<string, {said: number, width: number}>} what each column asks for, and what the server had said by then */
+		this.askedWidths = new Map();
 		/** the rows read carry pictures: the first column's lead counts one (drawColumns) */
 		this.rowPictures = false;
 		/** @type {ProtocolNode[]} what stands directly under the table, as the server has it, the hidden columns too — the
@@ -188,8 +197,11 @@ class Table extends Control {
 		/** the first rows are in the grid: {@link Control#drawing} */
 		this.drawn = () => {};
 		this.drawing = new Promise((resolve) => { this.drawn = resolve; });
-		/** a row activated with no cell the client may edit: the editor the server opens is opened here */
-		this.awaitEdit = false;
+		/** @type {Map<number | undefined, string>} the rows written again in place, each as it was said last (drawChanged) */
+		this.changed = new Map();
+		/** @type {string | null} a row activated, a command run: the server may open a cell's editor in the answer, and it is
+		 *  opened here - unless it is the Edit its State had by then (as JSON) */
+		this.awaitEdit = null;
 		/** @type {{editor: TextEditor, column: number} | null} the cell's editor while it is open */
 		this.openEditor = null;
 		/** @type {(() => void) | null} rows read anew while a cell's editor stood open: the read, done as it closes */
@@ -279,14 +291,15 @@ class Table extends Control {
 
 	/**
 	 * What the person did, sent — and a command of the table's (its bar's, its context menu's) that edits opens the
-	 * current row's editor before it goes, or awaits the one the server opens: the thin client's CallAsAction.
+	 * current row's editor before it goes, or awaits the one the server opens, as it does on a line it made (Add, Copy): the
+	 * thin client's CallAsAction.
 	 * @param {number} kind
 	 * @param {any} [args]
 	 */
 	send(kind, args) {
-		if ((kind === EventKind.Command || kind === EventKind.Action) && ((args?.Id ?? 0) & startEditing) !== 0
-			&& !this.editCurrentRow())
-			this.awaitEdit = true;
+		if ((kind === EventKind.Command || kind === EventKind.Action)
+			&& (((args?.Id ?? 0) & startEditing) === 0 || !this.editCurrentRow()))
+			this.awaitEdit = JSON.stringify(this.state(this.node).Edit ?? null);
 		return super.send(kind, args);
 	}
 
@@ -319,9 +332,13 @@ class Table extends Control {
 				return;
 			if (state.CurrentColumn)
 				this.currentColumn = state.CurrentColumn;
+			if (state.Version !== this.version)
+				this.changed.clear();   // the rows are read anew
 			// …and the level the server left: the top, said once (Parent) — a list's setting replaced, its groups the old
 			// arrangement's. Unheard, the old group was read again and its crumb stood over the flat rows.
 			const left = state.Parent !== undefined && this.crumbs.length > 0;
+			/** @type {Promise<any> | undefined} the rows on their way */
+			let read;
 			if (switched || left) {
 				// Another way of showing them: read from nothing, no folder stood in. The State's page is of the mode just
 				// left unless its Version moved with the switch.
@@ -331,28 +348,57 @@ class Table extends Control {
 				this.crumbs = [];
 				const moved = state.Version !== this.version;
 				this.version = state.Version;
-				this.load(moved ? state.Rows : undefined, state.CurrentRow ?? this.currentRow);
+				read = this.load(moved ? state.Rows : undefined, state.CurrentRow ?? this.currentRow);
 			}
 			else if (state.Version !== this.version) {
 				const first = this.version === undefined;
 				this.version = state.Version;
-				if (first)
-					this.load(state.Rows, state.CurrentRow ?? 0);
-				else
-					this.reload(state.Rows, state.CurrentRow ?? 0);
+				read = first ? this.load(state.Rows, state.CurrentRow ?? 0) : this.reload(state.Rows, state.CurrentRow ?? 0);
 			}
-			else if (state.CurrentRow)
-				this.select(state.CurrentRow);
-			else
-				this.markCursor();
-			if (this.awaitEdit && state.Edit !== undefined) {
-				this.awaitEdit = false;
-				const column = state.Edit.Column;
-				const cell = this.rowOf(state.Edit.Row)?.getCells().find((one) => columnsOf(one).includes(column));
-				if (cell !== undefined)
-					this.editIn(cell, column);
+			else {
+				this.drawChanged(state.Changed);
+				if (state.CurrentRow)
+					this.select(state.CurrentRow);
+				else
+					this.markCursor();
+			}
+			if (this.awaitEdit !== null && state.Edit !== undefined && JSON.stringify(state.Edit) !== this.awaitEdit) {
+				this.awaitEdit = null;
+				const { Row: handle, Column: column } = state.Edit;
+				// …once its row is here: a line just made comes with the rows read anew.
+				Promise.resolve(read).then(() => {
+					const cell = this.rowOf(handle)?.getCells().find((one) => columnsOf(one).includes(column));
+					if (cell !== undefined && this.openEditor === null)
+						this.editIn(cell, column);
+				});
 			}
 		});
+	}
+
+	/**
+	 * The rows the server wrote again in place (the State's Changed): a value typed into a cell, what followed from it in its
+	 * row. Their cells are drawn anew — the one being typed in as its editor closes — and nothing else: no row is read, the
+	 * scroll and the cursor are where they were. Said with every frame, so those said already are left as they are: a page
+	 * read since may hold them newer.
+	 * @param {ProtocolNode | undefined} changed
+	 */
+	drawChanged(changed) {
+		for (const node of changed?.NodeChildren ?? []) {
+			const said = JSON.stringify(node);
+			const row = this.changed.get(node.NodeId) !== said ? this.rowOf(node.NodeId) : null;
+			this.changed.set(node.NodeId, said);
+			if (row === null)
+				continue;
+			const record = row.getData();
+			for (const field of Object.keys(record).filter((one) => /^[a-z]\d+$/.test(one)))
+				delete record[field];
+			Object.assign(record, recordOf(node));
+			for (const cell of row.getCells()) {
+				cell._cell.value = record[cell.getField()];   // …what the grid puts back as an editor closes
+				if (cell.getElement().querySelector('.cell-editor') === null)
+					cell._cell.layoutElement();
+			}
+		}
 	}
 
 	/**
@@ -373,16 +419,15 @@ class Table extends Control {
 	}
 
 	/**
-	 * The columns, laid again only when they differ from the ones drawn — the first shown with what firstCell puts before
-	 * its value (form.css .first-cell): the expander's place, a button's touch-sized on a coarse pointer in a tree, and
-	 * the row's picture when the rows read carry one (rowPictures), each with the gap after it. The grid's own, added to
-	 * what the column asks for, as the desktop's lead is (ibWidthRange::lead).
+	 * The columns as the grid takes them — the first shown with what firstCell puts before its value (form.css .first-cell):
+	 * the expander's place, a button's touch-sized on a coarse pointer in a tree, and the row's picture when the rows read
+	 * carry one (rowPictures), each with the gap after it. The table's own, added to what the column asks for, as the
+	 * desktop's lead is (ibWidthRange::lead).
 	 * @param {ProtocolNode} node the table's own — its footer and its frozen columns; the columns are columnNodes
-	 * @returns {Promise<TabulatorFull>}
 	 */
-	drawColumns(node) {
+	definitions(node) {
 		const definitions = this.columnNodes.flatMap((child) => this.definitionsOf(child, node));
-		const first = firstShown(definitions);
+		const first = columnsIn(definitions).find((definition) => definition.visible !== false);
 		if (first !== undefined) {
 			const root = getComputedStyle(document.documentElement);
 			const rem = parseFloat(root.fontSize);
@@ -394,15 +439,27 @@ class Table extends Control {
 			const laid = first.formatterParams.placed;
 			const placed = laid === undefined ? undefined
 				: { ...laid, tracks: laid.tracks.map((track, n) => n === 0 ? track + lead : track) };
-			first.formatterParams = { ...first.formatterParams, first: true, ...(placed !== undefined ? { placed } : {}) };
+			first.formatterParams = { ...first.formatterParams, first: true, lead, ...(placed !== undefined ? { placed } : {}) };
 			first.minWidth += lead;
-			first.widthGrow += lead;
+			first.width += lead;
+			// Never folded under the row in a narrow window: with every column folded there is no row to see.
+			first.responsive = 0;
 		}
 		// The columns frozen at the left (its FreezeCol).
 		const frozen = node.FreezeCol ?? 0;
 		if (frozen > 0)
 			definitions.slice(0, frozen).forEach((definition) => { definition.frozen = true; });
-		const drawn = JSON.stringify(definitions, (name, value) => typeof value === 'function' ? undefined : value);
+		return definitions;
+	}
+
+	/**
+	 * The columns, laid again only when they differ from the ones drawn.
+	 * @param {ProtocolNode} node
+	 * @returns {Promise<TabulatorFull>}
+	 */
+	drawColumns(node) {
+		const definitions = this.definitions(node);
+		const drawn = signatureOf(definitions);
 		return this.grid(definitions, node).then((table) => {
 			if (!this.disposed && drawn !== this.drawnColumns) {
 				this.drawnColumns = drawn;
@@ -434,7 +491,7 @@ class Table extends Control {
 	grid(definitions, node) {
 		if (this.built !== null)
 			return this.built;
-		this.drawnColumns = JSON.stringify(definitions, (name, value) => typeof value === 'function' ? undefined : value);
+		this.drawnColumns = signatureOf(definitions);
 		this.built = loadGrid().then((Grid) => new Promise((resolve) => {
 			const table = new Grid(this.host, {
 				index: 'handle',
@@ -473,6 +530,7 @@ class Table extends Control {
 					return;
 				}
 				this.table = table;
+				this.rowDrawing = new RowDrawing(table, (top) => this.scrollTo(top));
 				this.listen(table);
 				resolve(table);
 			});
@@ -531,17 +589,30 @@ class Table extends Control {
 			if (event.target instanceof Element && event.target.closest('.tabulator-row, .tabulator-header, .cell-editor') === null)
 				this.offerContextMenu(event);
 		});
-		table.on('columnResized', (column) => {
-			const id = idOf(column.getField());
-			if (id !== 0)
-				this.send(EventKind.Resize, { Column: id, Width: Math.round(column.getWidth()) });
-		});
+		new ColumnSizer(table, (sized, dragged) => this.sendWidth(sized, dragged));
 		table.on('scrollVertical', (top) => {
 			const direction = Math.sign(top - this.scrolled);
 			this.scrolled = top;
 			this.edge(direction);
 			this.updatePager();
 		});
+	}
+
+	/**
+	 * A border dragged: the columns ask for what it left them with from now on — by what the server says of the others they
+	 * would all be shared anew — and the server is told the one it was of; of a group drawn as one, each of its columns.
+	 * @param {{field: string, width: number}[]} sized
+	 * @param {string} dragged
+	 */
+	sendWidth(sized, dragged) {
+		const { placed: laid, lead = 0 } = columnsIn(this.definitions(this.node)).find((one) => one.field === dragged).formatterParams;
+		const width = sized.find((one) => one.field === dragged)?.width ?? 0;
+		const told = laid === undefined ? [{ field: dragged, width }] : widthsIn(laid, lead, width);
+		for (const one of [...sized, ...told])
+			Object.assign(this.askedWidths.get(one.field) ?? {}, { width: one.width });
+		this.drawnColumns = signatureOf(this.definitions(this.node));   // they stand so already
+		for (const one of told)
+			this.send(EventKind.Resize, { Column: idOf(one.field), Width: one.width });
 	}
 
 	/**
@@ -588,7 +659,7 @@ class Table extends Control {
 	 */
 	activateRow(handle) {
 		if (this.isSubscribed(EventKind.Open) || !this.editCurrentRow())
-			this.awaitEdit = true;
+			this.awaitEdit = '';
 		this.send(EventKind.Open, { Row: handle });
 	}
 
@@ -648,7 +719,10 @@ class Table extends Control {
 			this.rowPictures = pictures;
 			await this.drawColumns(this.node);
 		}
-		await (inPlace ? this.table.replaceData(records) : this.table.setData(records));
+		if (inPlace)
+			await this.rowDrawing?.once(async () => { await this.table?.replaceData(records); });
+		else
+			await this.table.setData(records);
 		this.fitted = this.drawnSize();
 		if (this.crumbs.length > 0) {
 			// A copy: the grid turns the rows it adds at the top round in place.
@@ -747,7 +821,8 @@ class Table extends Control {
 		for (let at = rows.indexOf(row) + 1; at < rows.length && rows[at].getData().level > record.level; at++)
 			inside.push(rows[at]);
 		const cursorInside = inside.some((one) => one.getData().handle === this.currentRow);
-		await this.deleteRow(inside);
+		// Once for all of them: the grid lets go of the rows of an array one by one, and draws itself after each.
+		await this.rowDrawing?.once(async () => { await this.table?.deleteRow(inside); });
 		record.open = false;
 		row.reformat();
 		this.dispatchEvent(new CustomEvent('folder', { detail: { handle: record.handle, open: false } }));
@@ -1077,7 +1152,7 @@ class Table extends Control {
 		if (handle === this.currentRow && column === this.currentColumn && alike)
 			return;
 		if (handle !== this.currentRow)
-			this.awaitEdit = false;
+			this.awaitEdit = null;
 		this.currentRow = handle;
 		this.currentColumn = column;
 		this.selectedRows = picked;
@@ -1182,6 +1257,29 @@ class Table extends Control {
 	}
 
 	/**
+	 * Tab in a cell's editor, once it is closed: the next cell that may be edited, its editor opened — along the row, past its
+	 * last the next row's first; Shift+Tab the other way. At the table's end none is.
+	 * @param {number} handle the row's it stood in
+	 * @param {number} column
+	 * @param {number} step 1 on, -1 back
+	 */
+	editNext(handle, column, step) {
+		const rows = this.heldRows();
+		const at = rows.findIndex((row) => row.getData().handle === handle);
+		if (at < 0)
+			return;
+		const taking = (/** @type {any} */ row) => (row?.getCells() ?? []).flatMap((/** @type {any} */ cell) => columnsOf(cell)
+			.filter((one) => mayEdit(cell, one)).map((one) => ({ cell, column: one })));
+		const here = taking(rows[at]);
+		const next = here[here.findIndex((one) => one.column === column) + step] ?? taking(rows[at + step]).at(step > 0 ? 0 : -1);
+		if (next === undefined)
+			return;
+		this.moveCursor(next.cell.getRow().getData().handle, next.column);
+		next.cell.getRow().scrollTo('nearest', false).catch(() => {});
+		this.editIn(next.cell, next.column);
+	}
+
+	/**
 	 * A cell's editor opened on one of the columns it draws.
 	 * @param {any} cell
 	 * @param {number} column
@@ -1209,6 +1307,19 @@ class Table extends Control {
 		popupMenu(event, items, (id) => id !== null && this.send(EventKind.Action, { Id: id }), (id) => this.context.picture(id));
 	}
 
+
+	/**
+	 * The width a column asks for: what the server says, unless a border dragged here since had it another (sendWidth).
+	 * @param {string} field
+	 * @param {number} said
+	 */
+	askedWidth(field, said) {
+		const asked = this.askedWidths.get(field);
+		if (asked?.said === said)
+			return asked.width;
+		this.askedWidths.set(field, { said, width: said });
+		return said;
+	}
 
 	/**
 	 * A column's definition for the grid. A group lays its columns as its Grouping says: side by side — each a column
@@ -1240,9 +1351,9 @@ class Table extends Control {
 		const sortable = state.Sortable === true;
 		// The width it asks for: its own, in pixels, or the characters its type needs (Chars) in the grid's font — a "0"
 		// each — with the cell's two 0.3rem paddings and its rule (form.css).
-		const asked = child.Width > 0 ? child.Width
-			: (state.Chars ?? 0) * textWidth('0', this.fontStyle())
-				+ Math.ceil(0.6 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 1;
+		const asked = this.askedWidth(`c${id}`, Math.max(sliver, child.Width > 0 ? child.Width
+			: Math.ceil((state.Chars ?? 0) * textWidth('0', this.fontStyle())
+				+ 0.6 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 1));
 		/** @type {Part} */
 		const part = {
 			id,
@@ -1256,17 +1367,16 @@ class Table extends Control {
 			password: child.PasswordMode === true,
 			multiline: child.MultilineMode === true,
 			mask: InputMask.parse(state.Mask ?? ''),
-			width: Math.max(asked, 40),
+			width: asked,
 		};
 		/** @type {any} */
 		const definition = {
 			title: part.title,
 			field: `c${id}`,
 			visible: state.Visible !== false && child.Visible !== false,
-			// The width asked for is the column's floor, not its width, and its share: the columns share the table's width
-			// in proportion to what they ask for, as the desktop's do.
-			minWidth: part.width,
-			widthGrow: asked,
+			// What it asks for: the columns share the table's width in proportion to it (columnSizer.js).
+			width: asked,
+			minWidth: sliver,
 			headerSort: false,
 			headerHozAlign: alignOf(child.HeaderAlign ?? 0),
 			// The header's picture and sort are in the definition, so one changed draws the header again.
@@ -1329,8 +1439,8 @@ class Table extends Control {
 			} : {}),
 			title,
 			field: `g${group.ControlId}`,
-			minWidth: width,
-			widthGrow: width,
+			width: this.askedWidth(`g${group.ControlId}`, width),
+			minWidth: sliver,
 			headerSort: false,
 			headerHozAlign: alignOf(group.HeaderAlign ?? 0),
 			titleFormatter: () => drawTitles(definition.formatterParams.placed, kind),
@@ -1512,11 +1622,14 @@ class Table extends Control {
 			if (page === null || generation !== this.generation || this.table === null)
 				return;
 			const read = readPage(page);
-			await this.table.addData(read.records);
+			const top = this.shown()?.top ?? 0;
+			await this.rowDrawing?.once(async () => {
+				await this.table?.addData(read.records);
+				await this.trimFront(top);
+			});
 			this.end = read.end || read.records.length < count;
 			this.lastHandle = read.records.at(-1)?.handle ?? this.lastHandle;
 			this.restore(read);
-			await this.trimFront();
 		}
 		finally {
 			this.fetchingAhead = false;
@@ -1540,15 +1653,15 @@ class Table extends Control {
 			if (page === null || generation !== this.generation || this.table === null)
 				return;
 			const read = readPage(page);
-			const holder = this.holder();
-			const stood = holder?.scrollTop ?? 0;
-			// A copy: the grid turns the rows it adds at the top round in place, and the page's first would be its last.
-			await this.table.addData([...read.records], true);
+			const bottom = (this.shown()?.bottom ?? 0) + read.records.length;
+			await this.rowDrawing?.once(async () => {
+				// A copy: the grid turns the rows it adds at the top round in place, and the page's first would be its last.
+				await this.table?.addData([...read.records], true);
+				await this.trimTail(bottom);
+			});
 			this.begin = read.records.length < count;
 			this.firstHandle = read.records[0]?.handle ?? first;
 			this.restore(read);
-			this.scrollTo(stood + read.records.length * this.rowHeight());
-			await this.trimTail();
 		}
 		finally {
 			this.fetchingBack = false;
@@ -1564,19 +1677,16 @@ class Table extends Control {
 	 * 🛑 THE CURRENT ROW IS LET GO OF TOO, unlike the thin client's, which pins it: the cursor stands on the first row of
 	 * a list just opened, so a pinned one kept every row read past it — the whole list, scrolled to its end. The server
 	 * keeps the current row; a page that brings it back selects it again (restore).
+	 * @param {number} top the first row the window shows, by its number among them
 	 */
-	async trimFront() {
-		const shown = this.shown();
-		if (shown === null || this.viewMode === ViewMode.Tree)
-			return;
-		const { rows, top, stood } = shown;
+	async trimFront(top) {
+		const rows = this.heldRows();
 		const cut = Math.min(rows.length - (this.perPage() + 2 * slack), top - slack);
-		if (cut <= 0)
+		if (this.viewMode === ViewMode.Tree || cut <= 0)
 			return;
-		await this.deleteRow(rows.slice(0, cut));
+		await this.table?.deleteRow(rows.slice(0, cut));
 		this.begin = false;
 		this.firstHandle = rows[cut].getData().handle;
-		this.scrollTo(stood - cut * this.rowHeight());
 	}
 
 	/**
@@ -1590,61 +1700,39 @@ class Table extends Control {
 			this.select(current, false);
 	}
 
-	/** …and the rows under it, after a page read above (the thin client's trim of the tail). */
-	async trimTail() {
-		const shown = this.shown();
-		if (shown === null || this.viewMode === ViewMode.Tree)
-			return;
-		const { rows, bottom } = shown;
+	/**
+	 * …and the rows under it, after a page read above (the thin client's trim of the tail).
+	 * @param {number} bottom the last row the window shows, by its number among them
+	 */
+	async trimTail(bottom) {
+		const rows = this.heldRows();
 		const cut = Math.min(rows.length - (this.perPage() + 2 * slack), rows.length - 1 - bottom - slack);
-		if (cut <= 0)
+		if (this.viewMode === ViewMode.Tree || cut <= 0)
 			return;
-		await this.deleteRow(rows.slice(rows.length - cut));
+		await this.table?.deleteRow(rows.slice(rows.length - cut));
 		this.end = false;
 		this.lastHandle = rows[rows.length - cut - 1].getData().handle;
 	}
 
 	/**
-	 * Rows let go of, the grid drawn once after them. The grid deletes the rows of an array one by one and draws itself
-	 * anew after each, every row on view measured again — a page let go of under a scroll froze the page for a second.
-	 * @param {any[]} rows
-	 */
-	async deleteRow(rows) {
-		if (this.table === null || rows.length === 0)
-			return;
-		this.table.blockRedraw();
-		try {
-			await this.table.deleteRow(rows);
-		}
-		finally {
-			this.table.restoreRedraw();
-		}
-	}
-
-	/**
-	 * The rows held, and the first and the last of them the window shows — by where it stands and the rows' height (the
-	 * thin client's line height), not by what the grid drew last: it draws a scroll a frame later, and a trim that read
-	 * its drawing let go of rows coming into view. Null before the grid is built.
+	 * The first and the last of the rows held the window shows, by their numbers — by where the window stands and the rows'
+	 * height (the thin client's line height), not by what the grid drew last: it draws a scroll a frame later, and a trim
+	 * that read its drawing let go of rows coming into view. Null before the grid is built.
 	 */
 	shown() {
 		const holder = this.holder();
 		if (this.table === null || holder === null)
 			return null;
-		const rows = this.heldRows();
 		const height = this.rowHeight();
-		const stood = holder.scrollTop;
-		const last = rows.length - 1;
+		const last = this.heldRows().length - 1;
 		return {
-			rows,
-			stood,
-			top: Math.min(last, Math.floor(stood / height)),
-			bottom: Math.min(last, Math.ceil((stood + holder.clientHeight) / height) - 1),
+			top: Math.min(last, Math.floor(holder.scrollTop / height)),
+			bottom: Math.min(last, Math.ceil((holder.scrollTop + holder.clientHeight) / height) - 1),
 		};
 	}
 
 	/**
-	 * The window put where it stood over its rows after rows went or came above it — set, not scrolled by the person:
-	 * no way taken, nothing read for it.
+	 * The window put somewhere over its rows — set, not scrolled by the person: no way taken, nothing read for it.
 	 * @param {number} top
 	 */
 	scrollTo(top) {
@@ -1709,20 +1797,18 @@ class Table extends Control {
 	}
 
 	/**
-	 * A row put back where it stood in the window.
+	 * A row put back where it stood in the window, the rows read anew - drawn around it, unless it stands there already: a
+	 * tree's folder opened again above it moves it.
 	 * @param {number} handle
 	 * @param {number | null} place
 	 */
 	async putBack(handle, place) {
-		if (place === null || this.table === null || this.rowOf(handle) === null)
+		if (place === null || this.table === null || this.rowOf(handle) === null || Math.abs((this.placeOf(handle) ?? Infinity) - place) < 1)
 			return;
-		await this.table.scrollToRow(handle, 'top', false).catch(() => {});
-		const holder = this.holder();
-		if (holder === null)
-			return;
-		holder.scrollTop -= place;
-		// Put back, not scrolled by the person: no way taken, nothing read for it.
-		this.scrolled = holder.scrollTop;
+		await this.table.scrollToRow(handle, 'top', true).catch(() => {});
+		const stands = this.placeOf(handle);
+		if (stands !== null)
+			this.scrollTo((this.holder()?.scrollTop ?? 0) + stands - place);
 	}
 
 	/**
@@ -1966,6 +2052,26 @@ function placed(group) {
 	return laid;
 }
 
+/**
+ * What each column of a group drawn as one asks for when the group is made that wide: its track's share.
+ * @param {Placed} laid
+ * @param {number} lead of its first track, no column's own
+ * @param {number} width the lead aside
+ * @returns {{field: string, width: number}[]}
+ */
+function widthsIn(laid, lead, width) {
+	const asked = laid.tracks.map((track, n) => n === 0 ? track - lead : track);
+	const sum = asked.reduce((all, track) => all + track, 0);
+	let left = width;
+	const tracks = asked.map((track, n) => {
+		const share = n === asked.length - 1 ? left : Math.round(width * track / sum);
+		left -= share;
+		return share;
+	});
+	return laid.cells.flatMap(({ part, inner, track, last }) => inner === undefined ? [{ field: `c${/** @type {Part} */ (part).id}`, width: tracks[track] }]
+		: widthsIn(inner, 0, tracks.slice(track, last ? undefined : track + 1).reduce((all, one) => all + one, 0)));
+}
+
 /** A group's class by its Grouping. @param {number} grouping */
 function kindOf(grouping) {
 	return grouping === oneUnderAnother ? 'one-under-another' : grouping === inCell ? 'in-cell' : 'side-by-side';
@@ -2119,7 +2225,7 @@ function cellEditor(owner) {
 			owner.awaitReload = null;
 			reload?.();
 		};
-		owner.awaitEdit = false;
+		owner.awaitEdit = null;
 		owner.send(EventKind.Input, { Row: row, Column: part.id });
 		owner.openEditor = { editor, column: part.id };
 		if (part.autoComplete)
@@ -2143,6 +2249,8 @@ function cellEditor(owner) {
 			event.preventDefault();
 			event.stopPropagation();
 			owner.host.focus({ preventScroll: true });
+			if (event.key === 'Tab')
+				owner.editNext(row, part.id, event.shiftKey ? -1 : 1);
 		});
 		field.addEventListener('blur', () => finish(true));
 		onRendered(() => editor.focus());
@@ -2178,7 +2286,7 @@ function boxEditor(owner, row, column, checked, onRendered, cancel) {
 		owner.awaitReload = null;
 		reload?.();
 	};
-	owner.awaitEdit = false;
+	owner.awaitEdit = null;
 	owner.send(EventKind.Input, { Row: row, Column: column });
 	box.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
 		if (event.key === 'Enter' || event.key === 'Tab')
@@ -2190,6 +2298,8 @@ function boxEditor(owner, row, column, checked, onRendered, cancel) {
 		event.preventDefault();
 		event.stopPropagation();
 		owner.host.focus({ preventScroll: true });
+		if (event.key === 'Tab')
+			owner.editNext(row, column, event.shiftKey ? -1 : 1);
 	});
 	box.addEventListener('blur', () => finish(true));
 	onRendered(() => box.focus());
@@ -2419,18 +2529,17 @@ function alignOf(flags) {
 }
 
 /**
- * The first column of the grid that is shown — one of a group's standing under its title too.
+ * The columns of the grid, a group's standing under its title too.
  * @param {any[]} definitions
- * @returns {any}
+ * @returns {any[]}
  */
-function firstShown(definitions) {
-	for (const definition of definitions) {
-		const found = definition.columns !== undefined ? firstShown(definition.columns)
-			: definition.visible !== false ? definition : undefined;
-		if (found !== undefined)
-			return found;
-	}
-	return undefined;
+function columnsIn(definitions) {
+	return definitions.flatMap((definition) => definition.columns !== undefined ? columnsIn(definition.columns) : [definition]);
+}
+
+/** What the columns are told apart by: all their definitions say but how a cell is drawn. @param {any[]} definitions */
+function signatureOf(definitions) {
+	return JSON.stringify(definitions, (_name, value) => typeof value === 'function' ? undefined : value);
 }
 
 /**

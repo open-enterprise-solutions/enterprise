@@ -24,7 +24,7 @@ export async function showFunctions(session, pictures, refused) {
 	const answer = await session.call('schema', { Schema: schema });
 	await pictures.fetchFor(answer).catch(() => {});
 	const dialog = /** @type {any} */ (document.createElement('wa-dialog'));
-	dialog.label = _('All functions');
+	dialog.label = _('All operations');
 	dialog.className = 'functions';
 	/** @type {import('../table/rowsTable.js').TableRow[]} the kinds, each open on its objects; one with none the person may open is left out */
 	const kinds = (answer.Groups?.NodeChildren ?? []).map((group) => ({ key: `kind ${group.Title}`, picture: group.Icon, open: true,

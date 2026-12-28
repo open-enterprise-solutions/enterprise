@@ -7,6 +7,8 @@
 
 #include <algorithm>
 
+#include <wx/wupdlock.h>
+
 #include "core/core_exception.h"                                    // ibCoreException — the engine's refusal of a sheet
 
 #include "frmclient/visualView/commandBar.h"
@@ -35,8 +37,11 @@ ibSheetRows ibFetchSheetRows(const ibViewFetcher& fetcher, long long version, in
 		request.SetValue(ibProtocol::ibForm::ibSpreadsheet::Anchor, first)
 			.SetValue(ibProtocol::ibForm::ibSpreadsheet::Count, count);
 		if (fetcher(request, answer)) {
-			fetched.sheet = std::make_shared<ibDataNode>();
-			ibReadProtocolNode(answer.FindChild(ibProtocol::ibForm::ibSpreadsheet::Sheet), *fetched.sheet);
+			// As it lies: a sheet has no types to be looked up by their words, and looked for in each of its cells they took a
+			// third of reading it (2026-12-28).
+			const ibProtocolNode sheet = answer.FindChild(ibProtocol::ibForm::ibSpreadsheet::Sheet);
+			const ibDataNode* const body = sheet.GetBody();
+			fetched.sheet = std::make_shared<ibDataNode>(body != nullptr ? *body : ibDataNode());
 			fetched.rows = static_cast<int>(answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Rows));
 			fetched.read = answer.GetInt(ibProtocol::ibForm::ibSpreadsheet::Version);
 			for (const char* const name : { ibProtocol::ibSchema::ibProperties::Pictures, ibProtocol::ibSchema::ibProperties::ClassPictures }) {
@@ -187,8 +192,8 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 			std::vector<ibDataValue> parts;
 			ibDataNode pictures;
 			try {
-				for (int first = 0; !alive.expired(); first += s_partRows) {
-					const ibSheetRows fetched = ibFetchSheetRows(fetcher, version, first, s_partRows);
+				for (int first = 0, count = s_partRows; !alive.expired(); first += count, count = s_readRows) {
+					const ibSheetRows fetched = ibFetchSheetRows(fetcher, version, first, count);
 					if (fetched.sheet == nullptr || (first != 0 && fetched.read != read))
 						break;
 					if (first == 0) {
@@ -197,12 +202,22 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 						ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(fetched.sheet), spreadsheetDesc);
 					}
 					else
-						ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(fetched.sheet), spreadsheetDesc, first, s_partRows);
+						ibSpreadsheetDescriptionMemory::ReadNode(ibDataValue::Child(fetched.sheet), spreadsheetDesc, first, count);
 					spreadsheetDesc.SetNumberRows(fetched.rows);
-					if (first + s_partRows >= fetched.rows) {
+					if (first + count >= fetched.rows) {
 						whole = true;
 						break;
 					}
+					wxTheApp->CallAfter([this, alive, shown = first == 0 ? std::make_shared<ibSpreadsheetObject>(spreadsheetDesc) : nullptr,
+						read = first + count, rows = fetched.rows]() {
+						if (!alive.lock())
+							return;
+						if (shown != nullptr)
+							OnFirstRowsFetched(shown);
+						if (m_preview != nullptr)
+							m_preview->ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing,
+								ibString::Format(_("Reading the rows: %d of %d"), read, rows));
+					});
 				}
 				// …and a sheet that takes edits — as the State said when the read began — keeps its parts as they came, so an
 				// edit hands back only the ones it changed.
@@ -278,7 +293,53 @@ void ibValueGridBox::OnSheetFetched(long long version, long long read, const std
 	}
 	else
 		m_version = version;
+	EndPreview();   // …once the sheet is in: the one before would be seen between
 	gridWindow->ShowComposeState(m_composeState);
+}
+
+void ibValueGridBox::OnFirstRowsFetched(const std::shared_ptr<ibSpreadsheetObject>& document)
+{
+	ibGridEditor* const gridWindow = m_gridView->GetGridCtrl();
+	EndPreview();
+	if (gridWindow == nullptr)
+		return;
+	const wxWindowUpdateLocker locker(m_panel);
+	document->EnableEditing(false);
+	m_preview = new ibGridEditor(m_gridDocument, m_panel, wxID_ANY);
+	m_preview->EnableEditing(false);
+	m_preview->EnableProperty(false);
+	m_preview->EnableGridArea(false);
+	m_preview->EnableGridLines(gridWindow->GridLinesEnabled());
+	if (gridWindow->GetRowLabelSize() == 0)
+		m_preview->HideRowLabels();
+	if (gridWindow->GetColLabelSize() == 0)
+		m_preview->HideColLabels();
+	m_preview->LoadDocument(document);
+	const bool focused = gridWindow->HasFocus();
+	m_panel->GetSizer()->Replace(gridWindow, m_preview);
+	gridWindow->Hide();
+	m_panel->Layout();
+	if (focused)
+		m_preview->SetFocus();
+}
+
+void ibValueGridBox::EndPreview()
+{
+	ibGridEditor* const gridWindow = m_gridView->GetGridCtrl();
+	if (m_preview == nullptr || gridWindow == nullptr)
+		return;
+	const wxWindowUpdateLocker locker(m_panel);
+	const bool focused = m_preview->HasFocus();
+	int col = 0, row = 0;
+	m_preview->GetViewStart(&col, &row);
+	m_panel->GetSizer()->Replace(m_preview, gridWindow);
+	gridWindow->Show();
+	m_panel->Layout();
+	gridWindow->Scroll(col, row);   // …where the person had scrolled to
+	if (focused)
+		gridWindow->SetFocus();
+	m_preview->Destroy();
+	m_preview = nullptr;
 }
 
 // THE SHEET ON SHOW EDITED OR ONLY READ — the document told, its editor with it (ibSpreadsheetNotifier::EnableEditing).

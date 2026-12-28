@@ -16,6 +16,7 @@ it by hand**, and follow that; the questions to go through are in [development.m
 | Lay one font over another, or give a size to one that has none | `ibFont::Over`, `core/graphics/font.h` |
 | Tell a view that what it shows has changed | The notifier of the object shown: `ibSpreadsheetNotifier` (`core/spreadsheet/spreadsheetObject.h`), `ibDataViewModelNotifier` (`core/tabular/tabularModelView.h`). Not a counter beside it, and not a refresh by the caller |
 | Show rows in the browser — a list, a hierarchy, a tree, a window's own | `RowsTable` (`webserver/www/src/table/rowsTable.js`) gives them to the page's one table (`table.js`): the cursor, the keys, a cell's field with its buttons are there. Never a table or a tree of your own — `tests/web/test_one_table.py` refuses it |
+| Change several rows of the browser's table - read on, let go of, read anew | `RowDrawing.once` (`webserver/www/src/table/rowDrawing.js`): the rows drawn stay as they are when others come and go around them, else drawn once after all of it, the window on the row it stood on; which rows stand drawn under a scroll is its `cover` |
 | Change the order of children | `ChangeChildPosition` on the server (`backend/metaCollection/metaObject.h`); `orderChildren` in the browser (`webserver/www/src/controls/control.js`) |
 | Read a text written in several languages | `ibBackendLocalization::GetTranslateGetRawLocText(raw)`, `backend/backend_localization.h`: the session's language, no language to pass |
 

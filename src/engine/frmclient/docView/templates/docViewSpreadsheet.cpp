@@ -126,15 +126,15 @@ wxMenuBar* ibSpreadsheetEditView::CreateMenuBar() const
 		menu->AppendSubMenu(menuFreeze, _("Freeze"));
 
 		wxMenu* menuPrintBrake = new ibMenu;
-		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_ROW_ADD, _("Add brake row"));
+		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_ROW_ADD, _("Add row break"));
 		menuItem->Enable(m_gridEditor->IsEditable());
-		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_COL_ADD, _("Add brake column"));
+		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_COL_ADD, _("Add column break"));
 		menuItem->Enable(m_gridEditor->IsEditable());
-		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_ROW_DELETE, _("Delete brake row"));
+		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_ROW_DELETE, _("Delete row break"));
 		menuItem->Enable(m_gridEditor->IsEditable());
-		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_COL_DELETE, _("Delete brake column"));
+		menuItem = menuPrintBrake->Append(wxID_PRINT_BRAKE_COL_DELETE, _("Delete column break"));
 		menuItem->Enable(m_gridEditor->IsEditable());
-		menu->AppendSubMenu(menuPrintBrake, _("Print brake"));
+		menu->AppendSubMenu(menuPrintBrake, _("Page break"));
 
 		wxMenu* menuBorder = new ibMenu;
 		menuItem = menuBorder->Append(wxID_BORDER_LEFT, _("Left border"));

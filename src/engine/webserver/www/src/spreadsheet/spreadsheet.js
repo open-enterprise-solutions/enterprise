@@ -18,8 +18,8 @@
 import { Control, EventKind, commandsEvent, defineControl } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
 import { Command } from '../docView/tabDocument.js';
-import { _ } from '../localization.js';
-import { drawSheet, fillSheet, joinSheet, setCellText } from './sheet.js';
+import { _, format } from '../localization.js';
+import { defaultHeight, drawSheet, fillSheet, joinSheet, setCellText } from './sheet.js';
 import { SheetPrintout } from './sheetPrintout.js';
 import { CellSelection } from './selection.js';
 import { CellEditor } from './cellEditor.js';
@@ -34,8 +34,10 @@ import { popupMenu } from '../window/popup.js';
 // What a sheet is to its report (ibSpreadsheet::ibComposeState).
 const ComposeState = Object.freeze({ Composed: 0, Composing: 1, Outdated: 2 });
 
-// The rows a part — as many as the thin client's (ibValueGridBox::s_partRows).
-const partRows = 200;
+// The rows of the first part, and of each after it. The first is what a person waits for: a frame of them, soon. The rest
+// come in larger parts - each is a round trip, and two hundred of them for a report of forty thousand rows took more time
+// on their way than in the server (2026-12-28) - yet none so large that the server's queue stands on it.
+const firstRows = 200, partRows = 1000;
 
 // How far past what is seen the sheet is drawn as it is scrolled, in frames each way: a quick scroll ran past half a
 // frame before the page heard of it, and the rows came in under the reader's eyes (sheet.js, fill).
@@ -93,11 +95,13 @@ export class Spreadsheet extends Control {
 		// Filled out to the frame as it — or the sheet — is sized, and past what is seen as it is scrolled on.
 		this.resized = new ResizeObserver(() => this.fill(0));
 		this.resized.observe(this.host);
-		this.host.addEventListener('scroll', () => this.fill(scrollAhead), { passive: true });
+		whenScrolled(this.host, (ahead) => this.fill(ahead));
 		/** @type {number | undefined} the Version of the sheet on show — a form's gridbox and a document's tab both say it */
 		this.version = undefined;
 		/** whether the sheet asked for is on its way — the word over it says composing till it lands */
 		this.loading = false;
+		/** @type {HTMLElement | null} the first rows of a long sheet, shown while the rest is on its way (preview) */
+		this.previewFrame = null;
 		/** what the sheet is to its report, as the server said it last */
 		this.reportState = ComposeState.Composed;
 		this.composeState = ComposeState.Composed;
@@ -130,7 +134,8 @@ export class Spreadsheet extends Control {
 	}
 
 	/**
-	 * The sheet read a part after another, and drawn whole — unless another came while it was on its way.
+	 * The sheet read a part after another, and drawn whole — unless another came while it was on its way. A long one's first
+	 * rows are shown as they come (preview).
 	 * @param {number | undefined} version
 	 * @param {boolean} gridLines
 	 * @param {boolean} headers
@@ -145,8 +150,8 @@ export class Spreadsheet extends Control {
 		let sheet;
 		let read;
 		try {
-			for (let anchor = 0; version === this.version; anchor += partRows) {
-				const part = await this.context.fetch(this.node.ControlId, { Anchor: anchor, Count: partRows });
+			for (let anchor = 0, count = firstRows; version === this.version; anchor += count, count = partRows) {
+				const part = await this.context.fetch(this.node.ControlId, { Anchor: anchor, Count: count });
 				if (part?.Sheet === undefined || (anchor !== 0 && part.Version !== read)) {
 					sheet = undefined;
 					break;
@@ -157,8 +162,14 @@ export class Spreadsheet extends Control {
 				}
 				else
 					sheet = joinSheet(sheet, part.Sheet);
-				if (anchor + partRows >= (part.Rows ?? 0))
+				const rows = part.Rows ?? 0;
+				if (anchor + count >= rows)
 					break;
+				if (version !== this.version)
+					break;
+				if (anchor === 0)
+					this.preview(sheet, rows, gridLines, headers);
+				this.composing.textContent = format(_('Reading the rows: %d of %d'), anchor + count, rows);
 			}
 		}
 		catch {
@@ -168,9 +179,60 @@ export class Spreadsheet extends Control {
 		if (version !== this.version)
 			return;
 		this.loading = false;
+		const stood = this.endPreview();
 		if (sheet !== undefined)
 			this.draw(sheet, gridLines, headers);
+		if (stood !== null)
+			this.host.scrollTo(stood);
 		this.showComposeState(this.reportState);
+	}
+
+	/**
+	 * The first rows of a long sheet, shown as soon as they come: a frame of their own in the sheet's place, to look at and to
+	 * scroll - as long as the whole sheet is, the rows not come yet blank. The sheet and all that is done with it - copying,
+	 * summing, finding, printing - are the one before until all of this one is here.
+	 * @param {any} sheet
+	 * @param {number} rows how many it has in all
+	 * @param {boolean} gridLines
+	 * @param {boolean} headers
+	 */
+	preview(sheet, rows, gridLines, headers) {
+		this.endPreview();
+		const frame = document.createElement('div');
+		frame.className = 'sheet-host';
+		frame.tabIndex = -1;
+		frame.style.zoom = this.host.style.zoom;
+		const table = drawSheet({ ...sheet, rows: { ...sheet.rows, sizes: [...(sheet.rows?.sizes ?? []), { at: rows - 1, size: defaultHeight }] } }, {
+			gridLines: this.chosen.gridLines ?? gridLines,
+			labels: this.chosen.headers ?? headers,
+			onCell: () => {},
+			picture: (bytes) => this.context.picture(bytes),
+			frame,
+		});
+		frame.append(table);
+		whenScrolled(frame, (ahead) => fillSheet(table, ahead));
+		const focused = this.host === document.activeElement;
+		this.host.hidden = true;
+		this.host.after(frame);
+		this.previewFrame = frame;
+		fillSheet(table, 0);
+		if (focused)
+			frame.focus({ preventScroll: true });
+	}
+
+	/** …and taken away, the sheet's frame in its place again. @returns {{left: number, top: number} | null} where it was scrolled to */
+	endPreview() {
+		const frame = this.previewFrame;
+		if (frame === null)
+			return null;
+		const stood = { left: frame.scrollLeft, top: frame.scrollTop };
+		const focused = frame === document.activeElement;
+		this.previewFrame = null;
+		this.host.hidden = false;
+		frame.remove();
+		if (focused)
+			this.host.focus({ preventScroll: true });
+		return stood;
 	}
 
 	/**
@@ -518,6 +580,27 @@ export class Spreadsheet extends Control {
 		this.composing.append(state === ComposeState.Composing ? _('Composing...')
 			: _('The settings have changed. Press Compose to build the report.'));
 	}
+}
+
+/**
+ * A sheet's frame scrolled: what it shows is drawn at once, and what lies ahead of it when the page has a moment - drawn
+ * together they are four frames of rows, and a far scroll stood still for all of them (2026-12-28).
+ * @param {HTMLElement} frame
+ * @param {(ahead: number) => void} fill
+ */
+function whenScrolled(frame, fill) {
+	let waits = false;
+	const later = window.requestIdleCallback ?? ((/** @type {() => void} */ then) => setTimeout(then, 1));
+	frame.addEventListener('scroll', () => {
+		fill(0);
+		if (waits)
+			return;
+		waits = true;
+		later(() => {
+			waits = false;
+			fill(scrollAhead);
+		});
+	}, { passive: true });
 }
 
 defineControl('Spreadsheet', Spreadsheet);

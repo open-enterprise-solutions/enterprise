@@ -23,6 +23,8 @@
 #include "deskgui/univ/theme.h"          // ibThemeEngine — the table's ground is the theme's
 #include "deskgui/univ/colourScheme.h"   // wxTHEME_COLOUR
 
+#include <set>
+
 #include <wx/fdrepdlg.h>   // wxFindDialogEvent — Find, as the doc manager's dialog asks it
 
 namespace {
@@ -344,6 +346,22 @@ void ibValueModelTableBox::UpdateState(const ibProtocolNode& state, const ibProt
 		m_version = version;
 	}
 
+	// THE ROWS WRITTEN AGAIN IN PLACE (Changed): each read into the one held and drawn — none of the others read, the scroll,
+	// the cursor and an open editor where they are. The patch names those that differ; what they are is the State's.
+	if (whole || changed->Has(ibProtocol::ibForm::ibTable::Changed)) {
+		const ibProtocolNode written = state.FindChild(ibProtocol::ibForm::ibTable::Changed);
+		std::set<long long> differ;
+		for (const ibProtocolNode& row : (whole ? written : changed->FindChild(ibProtocol::ibForm::ibTable::Changed)).Children())
+			differ.insert(row.GetId());
+		for (const ibProtocolNode& row : written.Children()) {
+			const ibDataViewItem item = differ.contains(row.GetId()) ? m_dataView->FindRow(row.GetId()) : ibDataViewItem();
+			if (!item.IsOk())
+				continue;   // as it was, or not held here: read as it is come to
+			ibViewTableModel::ReadRow(item, row);
+			m_dataView->GetModel()->ItemChanged(item);
+		}
+	}
+
 	// The row the server moved the cursor to — it says none back that the client told it.
 	//
 	// ⭐ ONE NAMED WITH THE ROWS READ ANEW IS THE ONE THAT READ STANDS ON — never the row shown, which is the old rows'
@@ -382,7 +400,9 @@ void ibValueModelTableBox::UpdateState(const ibProtocolNode& state, const ibProt
 		const ibProtocolNode edit = state.FindChild(ibProtocol::ibForm::ibTable::Edit);
 		if (m_awaitEdit && edit.IsNode()) {
 			m_awaitEdit = false;
-			OpenEditor(edit);
+			m_openRow = edit.GetInt(ibProtocol::ibForm::ibTable::Row);
+			m_openColumn = edit.GetInt(ibProtocol::ibForm::ibTable::Column);
+			OpenEditor();
 		}
 	}
 }
@@ -442,18 +462,19 @@ void ibValueModelTableBox::SelectRow(long long handle)
 	m_selecting = false;
 }
 
-void ibValueModelTableBox::OpenEditor(const ibProtocolNode& edit)
+void ibValueModelTableBox::OpenEditor()
 {
+	// Not before its row is here: a line just made (Add) comes with the rows read anew - opened once they land (OnIdle).
+	const ibDataViewItem row = m_dataView->FindRow(m_openRow);
+	if (m_openRow == 0 || !row.IsOk() || m_dataView->IsFetchInFlight())
+		return;
+	m_openRow = 0;
 	if (m_editRow != 0)
 		return;   // a cell is being edited already
-
-	const ibDataViewItem row = m_dataView->FindRow(edit.GetInt(ibProtocol::ibForm::ibTable::Row));
-	if (!row.IsOk())
-		return;
-	const long long columnId = edit.GetInt(ibProtocol::ibForm::ibTable::Column);
 	for (unsigned int idx = 0; idx < m_dataView->GetColumnCount(); ++idx) {
-		const ibDataViewColumn* const column = m_dataView->GetColumn(idx);
-		if (column->GetModelColumn() == columnId) {
+		ibDataViewColumn* const column = m_dataView->GetColumn(idx);
+		if (column->GetModelColumn() == m_openColumn) {
+			m_dataView->SetCurrentColumn(column);
 			m_dataView->EditItem(row, column);
 			return;
 		}
@@ -486,9 +507,10 @@ bool ibValueModelTableBox::EditCurrentRow(const ibDataViewItem& item)
 void ibValueModelTableBox::CallAsAction(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args)
 {
 	// As the row's activation (OnItemActivated): the editor opens here when the row has a cell that may be edited — its
-	// Input tells the server the cell; otherwise the server decides — a list's row opens its object's form, and an
-	// editor it opens comes in the answer (State's Edit), awaited from before the command goes.
-	if ((args.GetInt(ibProtocol::ibEvent::Id) & eStartEditingFlag) != 0 && !EditCurrentRow(m_dataView->GetCurrentItem()))
+	// Input tells the server the cell; otherwise the server decides — a list's row opens its object's form, a line it made
+	// (Add, Copy) is to be typed into, and an editor it opens comes in the answer (State's Edit), awaited from before the
+	// command goes.
+	if ((args.GetInt(ibProtocol::ibEvent::Id) & eStartEditingFlag) == 0 || !EditCurrentRow(m_dataView->GetCurrentItem()))
 		m_awaitEdit = true;
 	Send(event, args);
 }
@@ -521,6 +543,8 @@ void ibValueModelTableBox::OnIdle(wxIdleEvent& event)
 	event.Skip();
 	if (m_selectPending && !m_dataView->IsFetchInFlight())
 		SelectRow(m_currentRow);
+	if (m_openRow != 0)
+		OpenEditor();
 }
 
 void ibValueModelTableBox::OnSelectionChanged(ibDataViewEvent& event)
@@ -583,8 +607,10 @@ void ibValueModelTableBox::SendCursor(const ibDataViewItem& item, const ibDataVi
 		columnId, m_currentRow, static_cast<unsigned>(selected.size()));
 
 	// The person went on: an activation's editor is not opened behind them.
-	if (handle != m_currentRow)
+	if (handle != m_currentRow) {
 		m_awaitEdit = false;
+		m_openRow = 0;
+	}
 	m_currentRow = handle;
 	m_currentColumn = columnId;
 	m_selectedRows = std::move(selected);
@@ -826,21 +852,25 @@ void ibValueModelTableBox::OnHeaderEndResize(ibHeaderGenericCtrlEvent& event)
 	if (column == nullptr)
 		return;
 	m_dataView->CallAfter([this, column]() {
-		// The studio's: the width the column's property in the form, and the column selected (the desktop's
-		// SetWidthColumn and SelectControl).
-		if (GetVisualHost().IsStudioHost()) {
-			ibValueFrame* const control = GetVisualHost().GetValueForm()->FindControlById(column->GetModelColumn());
-			if (control == nullptr)
+		// ⭐ EACH COLUMN OF A STACK IS TOLD: they stand in one width, the widest any of them asks for - told the one dragged
+		// alone, a stack made narrower was as wide as before when its form was opened again (2026-12-28).
+		m_dataView->ForEachWidthPeer(column, [this](ibDataViewColumn* peer) {
+			// The studio's: the width the column's property in the form (the desktop's SetWidthColumn).
+			if (GetVisualHost().IsStudioHost()) {
+				if (ibValueFrame* const control = GetVisualHost().GetValueForm()->FindControlById(peer->GetModelColumn()))
+					ibPropertyGate::SetValue(control, control->GetProperty(ibProtocol::ibForm::ibTable::Width),
+						ibDataValue::UInt(static_cast<std::uint64_t>(peer->WXGetSpecifiedWidth())));
 				return;
-			ibPropertyGate::SetValue(control, control->GetProperty(ibProtocol::ibForm::ibTable::Width),
-				ibDataValue::UInt(static_cast<std::uint64_t>(column->WXGetSpecifiedWidth())));
-			GetVisualHost().SelectControl(control);
-			return;
-		}
-		ibProtocolNode args;
-		args.SetValue(ibProtocol::ibEvent::Column, static_cast<long long>(column->GetModelColumn()))
-			.SetValue(ibProtocol::ibEvent::Width, column->WXGetSpecifiedWidth());
-		Send(ibProtocol::ibEvent::ibKind::Resize, args);
+			}
+			ibProtocolNode args;
+			args.SetValue(ibProtocol::ibEvent::Column, static_cast<long long>(peer->GetModelColumn()))
+				.SetValue(ibProtocol::ibEvent::Width, peer->WXGetSpecifiedWidth());
+			Send(ibProtocol::ibEvent::ibKind::Resize, args);
+		});
+		// …and there the column dragged is selected (SelectControl).
+		if (GetVisualHost().IsStudioHost())
+			if (ibValueFrame* const control = GetVisualHost().GetValueForm()->FindControlById(column->GetModelColumn()))
+				GetVisualHost().SelectControl(control);
 	});
 }
 

@@ -389,9 +389,10 @@ wxSize ibSlider::CalcLabelSize() const
 
 wxSize ibSlider::DoGetBestClientSize() const
 {
-    // SEAM vs univ: the canon's arbitrary 40 px, unscaled, was a stub beside the
-    // native slider's — its length is taken (wxMSW's wxSlider::DoGetBestSize)
-    const wxCoord SLIDER_WIDTH = FromDIP(100);
+    // SEAM vs univ: the canon's arbitrary 40 px, unscaled, was a stub. As long as
+    // the gauge (ibGauge::DoGetBestClientSize): in a column of fields the two and
+    // a text stand in one width
+    const wxCoord SLIDER_WIDTH = ConvertDialogToPixels(wxSize(107, 0)).x;
 
     long style = GetWindowStyle();
 

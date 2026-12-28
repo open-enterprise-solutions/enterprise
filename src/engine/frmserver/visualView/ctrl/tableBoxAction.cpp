@@ -188,20 +188,26 @@ void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendV
 	case enTableSettingsRestore: Command_ShowSavedSettings(/*restore*/true);  break;
 	case enTableSettingsSave:    Command_ShowSavedSettings(/*restore*/false); break;
 	case enTableFilter:         Command_ShowListSettings();          break;   // direct → the settings window
-	default:
+	default: {
 		// The model runs its command against the rows as-is (its Edit id has the eStartEditingFlag bit baked
 		// in, so its own `case eEditValue` matches — a list opens the object form, a value-table does nothing there).
 		m_tableModel->CallAsCommand(lNumAction, ctx, srcForm);
 
 		// …and when that bit is set, the row's editor opens — on the cell FindEditableColumn answers; on a row
-		// with none (a list's) there is nothing to open.
-		if ((lNumAction & eStartEditingFlag) != 0) {
-			if (const ibValueModelTableBoxColumn* const column = FindEditableColumn(ctx.m_selection)) {
-				m_editRow = FindRowHandle(ctx.m_selection);
-				m_editColumn = column->GetControlId();
-			}
+		// with none (a list's) there is nothing to open. So it does on a row the command made in a table held in memory (Add,
+		// Copy): the current one by now (OnRowAdded) and given to no client yet - after a deletion the table stands on one the
+		// client has. It is begun from its first column, wherever the cursor stood.
+		const ibDataViewItem row = m_tableCurrentLine != nullptr ? m_tableCurrentLine->GetLineItem() : ibDataViewItem();
+		if (row.IsOk() && !(row == ctx.m_selection) && FindRowHandle(row) == 0 && !m_tableModel->HasKeyedRows())
+			m_currentColumn = ibFormId();
+		else if ((lNumAction & eStartEditingFlag) == 0)
+			break;
+		if (const ibValueModelTableBoxColumn* const column = FindEditableColumn(row)) {
+			m_editRow = HandCurrentRow();
+			m_editColumn = m_currentColumn = column->GetControlId();
 		}
 		break;
+	}
 	}
 }
 

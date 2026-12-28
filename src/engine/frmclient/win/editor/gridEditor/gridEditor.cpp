@@ -250,7 +250,7 @@ void ibGridEditor::DockTable()
 
 // See the header. Built on first use and kept: a spinner that is created and destroyed per compose
 // flickers, and the second compose is the common case.
-void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state)
+void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state, const wxString& progress)
 {
 	if (m_composeState == nullptr) {
 		if (state == ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed)
@@ -283,7 +283,7 @@ void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibCompose
 	else
 		m_composeSpinner->Stop();
 	m_composeSpinner->Show(composing);
-	m_composeText->SetLabel(composing
+	m_composeText->SetLabel(!progress.IsEmpty() ? progress : composing
 		? _("Composing...")
 		: _("The settings have changed. Press Compose to build the report."));
 	m_composeState->GetSizer()->Fit(m_composeState);
@@ -1169,6 +1169,13 @@ void ibGridEditor::FillVisibleArea(int width, int height)
 
 	int x0 = ibGrid::XToCol(sx);
 	int y0 = ibGrid::YToRow(sy);
+
+	// ⭐ THE ROWS THE VIEW MAY HOLD ARE SIZED FIRST, as before a scroll to a cell (ibGrid::MakeCellVisible). Sized only as they
+	// were drawn, they outgrew the window in the midst of its paint: the scrollbars were made there, too late for that picture,
+	// and their places stood black in it till a paint of their own (2026-12-28, filmed: a quarter of a second at every
+	// printed form; Max: "the scrollbars at the sides are black at some moment").
+	if (y0 != wxNOT_FOUND)
+		FitAutoRowHeights(y0, y0 + h / wxMax(1, ibCalcGridScale(m_defaultRowHeight, GetGridZoom())) + 1);
 	int x1 = ibGrid::XToCol(sx + w);
 	int y1 = ibGrid::YToRow(sy + h);
 

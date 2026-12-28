@@ -8,7 +8,7 @@
 	const packet = import('/pub/src/protocol/packet.js');
 
 	// The events (ibEvent::ibKind) and the questions (ibRequest::ibKind) this server knows of.
-	const Event = { Command: 2, Press: 3, Change: 5, Open: 7, Page: 10, Search: 17, AutoComplete: 20 };
+	const Event = { Command: 2, Press: 3, Change: 5, Open: 7, Page: 10, Action: 16, Search: 17, AutoComplete: 20 };
 	// The frame's own commands (ibFrame::ibCommand), done whatever the active tab takes: Quit and Close All.
 	const exitCommand = 6;
 	const closeAllCommand = 13;
@@ -144,6 +144,11 @@
 				state.CurrentRow = table.currentRow;
 			if (table.currentColumn !== undefined)
 				state.CurrentColumn = table.currentColumn;
+			if (table.edit !== undefined)
+				state.Edit = table.edit;
+			// The rows written again in place since the table's version was told.
+			if (table.changed !== undefined)
+				state.Changed = { NodeChildren: table.changed.map((row) => this.rowNode(table, row)) };
 			if (table.contextMenu !== undefined)
 				state.ContextMenu = { NodeChildren: table.contextMenu };
 			if (table.bar !== false)
@@ -294,9 +299,14 @@
 				// …with what it says to the person (Messages, Clear), when the scenario has it say something.
 				return { ...this.answerFrame(), ...scenario.said?.[params.Command] };
 			case 'fetch':
-				// A spreadsheet's sheet, whole: the tab's own, by the control that shows it.
-				if (this.tab()?.sheets?.[params.Control] !== undefined)
-					return { Sheet: this.tab().sheets[params.Control], Rows: 1, Version: 1 };
+				// A spreadsheet's sheet: the tab's own, by the control that shows it - whole, or the part of a longer one asked.
+				if (this.tab()?.sheets?.[params.Control] !== undefined) {
+					const sheet = this.tab().sheets[params.Control];
+					const { Anchor = 0, Count = Infinity } = params.Request ?? {};
+					const rows = (sheet.cells ?? []).reduce((last, cell) => Math.max(last, cell.row + 1), 1);
+					return { Sheet: rows <= Count ? sheet : { ...sheet, cells: sheet.cells.filter((cell) => cell.row >= Anchor && cell.row < Anchor + Count) },
+						Rows: rows, Version: 1 };
+				}
 				if (params.Request?.Offset !== undefined)
 					return { NodeChildren: this.tab().journal.slice(params.Request.Offset, params.Request.Offset + params.Request.Count) };
 				return this.fetch((this.forms.get(params.Form) ?? this.tab()).table, params.Request);
@@ -375,6 +385,14 @@
 			else if (params.Event === Event.Search) {
 				table.search = params.Args?.Text ?? '';
 				table.barEntries = (table.barEntries ?? []).map((entry) => ({ ...entry, ...scenario.onSearch?.[entry.Id] }));
+			}
+			// A line made by a command (the scenario's `adds`: the command's Id and the line), current and begun from the column it
+			// says, as the server's table answers Add.
+			else if (scenario.adds !== undefined && params.Event === Event.Action && params.Args?.Id === scenario.adds.id) {
+				table.rows = [...table.rows, scenario.adds.row];
+				table.version = (table.version ?? 1) + 1;
+				table.currentRow = scenario.adds.row.id;
+				table.edit = { Row: scenario.adds.row.id, Column: scenario.adds.column };
 			}
 			else if (table !== undefined && scenario.opens !== undefined && params.Event === Event.Open && params.Args?.Column === undefined)
 				this.tabs.push({ id: this.tabs.length + 1, ...scenario.opens }), this.active = this.tabs.length;

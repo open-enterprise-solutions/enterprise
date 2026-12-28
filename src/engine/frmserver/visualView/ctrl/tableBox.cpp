@@ -441,9 +441,9 @@ bool ibValueModelTableBox::HasCommandBar() const
 	return ibValueFrame::HasCommandBar();
 }
 
-bool ibValueModelTableBox::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
+bool ibValueModelTableBox::GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const
 {
-	return m_formOwner != nullptr ? m_formOwner->GetSourceList(GetFilterSourceDataType(), out) : false;
+	return m_formOwner != nullptr ? m_formOwner->GetSourceList(GetFilterSourceDataType(), out, id) : false;
 }
 
 // The binding answers for a field, but a tabular section is no column — its node in the source carries none —
@@ -690,8 +690,8 @@ public:
 		m_table->OnRowsChanged();
 		return true;
 	}
-	virtual bool ValueChanged(const ibDataViewItem& /*item*/, ibModelId /*col*/) override {
-		m_table->OnRowsChanged();
+	virtual bool ValueChanged(const ibDataViewItem& item, ibModelId col) override {
+		m_table->OnRowChanged(item, col);
 		return true;
 	}
 	virtual bool Cleared() override {
@@ -779,6 +779,30 @@ void ibValueModelTableBox::OnRowsChanged()
 		return;
 	m_rowsVersion++;
 	// Its Version says so: the next frame draws the table anew, and its client reads the rows again.
+	ibFormVisualDocument* const document = GetVisualDocument();
+	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
+		host->UpdateControl(this);
+}
+
+// ⭐ ONE VALUE, ONE ROW: a cell typed into an invoice of a hundred lines had all of them read again, written and drawn - a
+// hundred kilobytes for a number (2026-12-28).
+void ibValueModelTableBox::OnRowChanged(const ibDataViewItem& item, ibModelId col)
+{
+	if (m_fetching)
+		return;
+	// WHERE THE VALUE ARRANGES THE ROWS it may put its own elsewhere or take it out: they are read again. The search is this
+	// table's own scope, the rest the composer's.
+	if (IsSearched() || m_tableModel->GetModelComposer().IsArranged(m_tableModel->GetColumnNameById(col))) {
+		OnRowsChanged();
+		return;
+	}
+	// A row the client was not given is none it shows: it reads it as it comes to it.
+	if (const std::int32_t handle = FindRowHandle(item)) {
+		if (m_changedRows.m_version != m_rowsVersion)
+			m_changedRows = { {}, m_rowsVersion };
+		m_changedRows.m_rows[handle].reset();
+	}
+	// …and the next frame draws the table: the row, a column's total under it.
 	ibFormVisualDocument* const document = GetVisualDocument();
 	if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
 		host->UpdateControl(this);
@@ -977,6 +1001,7 @@ void ibValueModelTableBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	if (m_rowsSentVersion != m_rowsVersion && m_drillItem.IsOk())
 		m_rowsSentVersion = m_rowsVersion;
 	if (m_rowsSentVersion != m_rowsVersion) {
+		m_changedRows = {};   // read anew, they are read as they are now
 		std::int32_t anchor = 0;
 		if (m_rowsSentVersion != -1 && m_tableCurrentLine != nullptr)
 			anchor = FindRowHandle(m_tableCurrentLine->GetLineItem());
@@ -1021,20 +1046,13 @@ void ibValueModelTableBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		m_clientRow = clientRow;
 	}
 
+	// …and the rows written again in place since that Version was told (OnRowChanged).
+	UpdateChangedRows(state);
+
 	// The current row as the handle the client was given — HANDED OUT HERE when it was not yet (a choice form opened on
 	// a value, a created row not read yet): the client reads around the row it names, the rows above it too. A client
 	// that knew no row read "around the current one" as the top of the table, and never read above it.
-	std::int32_t currentRow = 0;
-	if (m_tableCurrentLine != nullptr) {
-		const ibDataViewItem item = m_tableCurrentLine->GetLineItem();
-		currentRow = FindRowHandle(item);
-		if (currentRow == 0 && item.IsOk()) {
-			bool added = false;
-			currentRow = HandRow(item, 0, added);
-			if (added)
-				m_topRows.push_back(currentRow);
-		}
-	}
+	const std::int32_t currentRow = HandCurrentRow();
 	// ⭐ ONLY A ROW THE SERVER MOVED TO — never the client's own said back: an answer drawn before the client told its
 	// newer move put the cursor back where the person had left it, and the row "jumped".
 	if (currentRow != 0 && currentRow != m_clientRow) {
@@ -1104,6 +1122,21 @@ std::int32_t ibValueModelTableBox::HandRow(const ibDataViewItem& item, std::int3
 	}
 	m_fetchedHandles[item.GetId()] = handle;
 	added = true;
+	return handle;
+}
+
+std::int32_t ibValueModelTableBox::HandCurrentRow()
+{
+	if (m_tableCurrentLine == nullptr)
+		return 0;
+	const ibDataViewItem item = m_tableCurrentLine->GetLineItem();
+	std::int32_t handle = FindRowHandle(item);
+	if (handle == 0 && item.IsOk()) {
+		bool added = false;
+		handle = HandRow(item, 0, added);
+		if (added)
+			m_topRows.push_back(handle);
+	}
 	return handle;
 }
 
@@ -1288,6 +1321,30 @@ private:
 	std::vector<ibInputMask>                   m_masks;
 	std::vector<bool>                          m_editable;
 };
+
+void ibValueModelTableBox::UpdateChangedRows(ibDataNode& state)
+{
+	if (m_changedRows.m_version != m_rowsVersion || m_changedRows.m_rows.empty())
+		return;
+
+	// What the model says while they are written is no change of theirs.
+	m_fetching = true;
+	ibON_BLOCK_EXIT_SET(m_fetching, false);
+
+	std::optional<ibRowWriter> writer;
+	ibDataNode& changed = state.Child(ibProtocol::ibForm::ibTable::Changed);
+	for (auto& [handle, written] : m_changedRows.m_rows) {
+		const ibDataViewItem item = FindRow(handle);
+		if (!item.IsOk())
+			continue;   // let go of since: read as the client comes to it
+		if (!written) {
+			if (!writer)
+				writer.emplace(this);
+			writer->WriteRow(item, written.emplace(0, handle));
+		}
+		changed.AddChild(*written);
+	}
+}
 
 bool ibValueModelTableBox::Fetch(const ibDataNode& request, ibDataNode& response)
 {

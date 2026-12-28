@@ -27,6 +27,14 @@ export class TextEditor {
 		this.multiline = multiline;
 		/** @type {(kind: number) => void} a button pressed: the event its owner sends */
 		this.onButton = () => {};
+		/** what the buttons stand in: the field's end, or over the right side of one of several lines, which has no such place */
+		this.side = this.field;
+		if (multiline) {
+			this.side = document.createElement('div');
+			this.side.slot = 'hint';
+			this.side.className = 'side-buttons';
+			this.field.append(this.side);
+		}
 		/** @type {{[kind: string]: HTMLButtonElement}} */
 		this.buttons = {
 			ButtonSelect: this.sideButton(Picture.SelectButton, _('Select'), EventKind.Select),
@@ -113,8 +121,10 @@ export class TextEditor {
 	 * @param {{[saved: string]: any}} node
 	 */
 	showButtons(node) {
-		for (const [saved, button] of Object.entries(this.buttons))
+		const buttons = Object.entries(this.buttons);
+		for (const [saved, button] of buttons)
 			button.hidden = node[saved] !== true;
+		this.field.style.setProperty('--oes-side-buttons', String(buttons.filter(([, button]) => !button.hidden).length));
 	}
 
 	/**
@@ -301,7 +311,7 @@ export class TextEditor {
 	 */
 	sideButton(picture, title, kind) {
 		const button = sideButton(this.picture(picture), title, () => this.onButton(kind));
-		this.field.append(button);
+		this.side.append(button);
 		return button;
 	}
 }

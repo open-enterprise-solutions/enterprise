@@ -1667,10 +1667,13 @@ public:
 		std::vector<Row*>& kids = m_root.m_children;
 		auto it = std::find(kids.begin(), kids.end(), node);
 		if (it == kids.end()) return false;
-		// Notify BEFORE erase + DecRef — the view's ItemDeleted handler needs the item live to locate + drop
-		// its tree node (the node is still in the storage here, refcount held by kids).
+		// ⭐ OUT OF THE TABLE, AND THEN SAID: whoever hears of it counts the rows that are left, and may add one — told before,
+		// a form's handler counted the row still there (2026-12-28: "Goods (2)" over the one line left). The row itself is
+		// alive meanwhile, and its fields are read: it is a row of no table once it is said.
+		const ibDataViewItem removed(node);
+		kids.erase(it); node->DecRef();
 		model->NotifyRowDeleted(node, notify);
-		kids.erase(it); node->m_valueTable = nullptr; node->DecRef(); return true;
+		node->m_valueTable = nullptr; return true;
 	}
 	void Clear(const ibValueModel* model, bool notify = true) {
 		std::vector<Row*>& kids = m_root.m_children;

@@ -155,6 +155,10 @@ public:
 using ibEventStreamOpening = std::function<std::shared_ptr<ibEventStreamHandler>(const std::shared_ptr<ibEventStream>& stream,
 	ibHttpResponse& refusal)>;
 
+// HOW LONG A BROWSER KEEPS A FILE it was given: asked again each time, its tag telling an unchanged one (304) - or kept and
+// not asked of again, for files under an address that changes with them.
+enum class ibFileCache : std::uint8_t { Ask = 0, Keep };
+
 struct ibHttpServerOptions {
 	std::string   m_host;              // empty — every interface (HTTP there only sends on to HTTPS, see above)
 
@@ -198,9 +202,10 @@ public:
 	// The files of `directory` under the path `prefix` — GET and HEAD, a folder answered by its index.html, nothing
 	// outside the directory, no hidden file, no listing.
 	void Mount(const std::string& prefix, const std::string& directory);
-	// …and files held in memory, by their path under `prefix` (index.html, js/app.js) — a pack read whole: served as a
-	// directory's are.
-	void Mount(const std::string& prefix, std::map<std::string, std::string> files);
+	// …and files held in memory, by their path under a prefix (index.html, js/app.js) — a pack read whole: served as a
+	// directory's are, one copy under every prefix named.
+	void Mount(const std::vector<std::string>& prefixes, std::map<std::string, std::string> files,
+		ibFileCache cache = ibFileCache::Ask);
 	// …and a handler, for every method and every path under `prefix`: what it answers there — 404 and 405 included —
 	// is its own.
 	void Mount(const std::string& prefix, ibHttpHandler handler);

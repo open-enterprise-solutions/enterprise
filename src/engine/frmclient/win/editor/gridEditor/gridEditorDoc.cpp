@@ -715,10 +715,11 @@ bool ibGridEditor::LoadDocument(const std::shared_ptr<ibSpreadsheetObject>& doc)
 	// is empty SHEET rather than "outside the document" — without this the report ends in a gridless
 	// void that reads as a rendering failure. Loading IS the moment that changes, so the trigger
 	// belongs inside it: a caller cannot forget what it never has to remember (Max, 2026-08-19).
-	FillVisibleArea();
+	//
 	// The rows without a height of their own are sized to their text as they are first shown — those in view
-	// before the first paint (FitAutoRowHeights); none of this sheet's has been yet.
+	// there, before the first paint (FitAutoRowHeights); none of this sheet's has been yet.
 	m_rowsFitted.clear();
+	FillVisibleArea();
 	return associated;
 }
 

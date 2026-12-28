@@ -209,6 +209,7 @@ export class Control extends HTMLElement {
 		const [text, background] = themedPair(node.ForegroundColour, node.BackgroundColour, this.platformBackground);
 		this.lookTarget.style.color = text;
 		this.lookTarget.style.backgroundColor = background;
+		this.lookTarget.style.setProperty('--oes-ground', background);   // …what a title on a frame's line stands on
 		applyFont(this, node.Font);
 
 		// A stored minimum raises a floor; it does not lower one — max() keeps the stylesheet's own floor too. A width is

@@ -10,7 +10,7 @@
 // frame, and a press only sends the command — the state is the server's to change.
 //
 // …AND A SEARCH FIELD AT ITS END when the State's CommandBar says Search (its text): what it holds goes back as the
-// owner's event Search {Text} at every change of it. The entries end where the field begins.
+// owner's event Search {Text} as it is typed. The entries end where the field begins.
 
 import { EventKind, orderChildren } from './control.js';
 import { sideButton } from './sideButton.js';
@@ -40,6 +40,9 @@ const signCodes = {
 
 // On a Mac a key's Ctrl is Command and its RawCtrl the Control key, as wx reads them there (wxACCEL_CTRL, wxACCEL_RAW_CTRL).
 const commandIsCtrl = /Mac|iPhone|iPad/.test(navigator.platform);
+
+// How long after the last key a search typed is sent, in milliseconds (the thin client's).
+const searchWait = 300;
 
 /**
  * Whether a press is the key `shortcut` names, as a menu writes it ("Ctrl+Alt+F", "Shift+Delete", "F5"). A letter, a
@@ -171,9 +174,24 @@ export class CommandBar {
 			input.setAttribute('type', 'search');
 			input.setAttribute('placeholder', _('Search'));
 			input.setAttribute('aria-label', _('Search'));
-			// Every change of what it holds, its × too; the same text twice is nothing new to the server.
-			const send = () => this.owner.send(EventKind.Search, { Text: /** @type {any} */ (input).value ?? '' });
-			input.addEventListener('input', send);
+			// What it holds, a moment after the last key: every text is a read of the list, and a word typed was one for each of
+			// its letters, the last waiting for them all. At once by Enter, its × and its lens; the same text twice is nothing
+			// new to the server.
+			/** @type {ReturnType<typeof setTimeout> | undefined} */
+			let pause;
+			const send = () => {
+				clearTimeout(pause);
+				if (input.isConnected)
+					this.owner.send(EventKind.Search, { Text: /** @type {any} */ (input).value ?? '' });
+			};
+			input.addEventListener('input', () => {
+				clearTimeout(pause);
+				pause = setTimeout(send, searchWait);
+			});
+			input.addEventListener('keydown', (event) => {
+				if (event.key === 'Enter')
+					send();
+			});
 			const picture = (/** @type {string} */ id) => this.owner.context.picture(id);
 			input.append(sideButton(picture(Picture.ClearButton), _('Clear'), () => {
 				/** @type {any} */ (input).value = '';

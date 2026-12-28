@@ -42,9 +42,13 @@ export class Connection {
 		this.onClose = () => {};
 	}
 
-	/** The socket of the page's own publication: beside the page, ws:// for http://, wss:// for https://. */
+	/**
+	 * The socket of the page's own publication: beside the page, ws:// for http://, wss:// for https://. The answers are
+	 * asked for deflated, as the thin client asks (connectionServer.cpp): a packet's text is two bytes a letter, and a
+	 * window's first frame is 230 KB as it is, 20 deflated.
+	 */
 	static beside(location) {
-		const address = new URL('client', location.href);
+		const address = new URL('client?compress=deflate', location.href);
 		address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		return new Connection(address.href);
 	}

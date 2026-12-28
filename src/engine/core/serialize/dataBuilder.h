@@ -398,6 +398,7 @@ public:
 private:
 	friend class ibDataValue;
 	friend class ibBinaryProvider;
+	friend CORE_API std::vector<ibClassId> ibClsidsOf(const ibDataNode& node);
 
 	// A node read out: the bytes held, and its place in them.
 	ibDataNode(const ibMemoryBuffer& bytes, std::uint32_t at) : m_bytes(bytes), m_at(at) {}
@@ -428,6 +429,10 @@ private:
 	std::uint32_t  m_list = 0;                   // …a list's item: the list's place, whose length grows with it
 	std::unique_ptr<std::deque<ibDataNode>> m_handles;   // a root's: the handles it gave out
 };
+
+// THE CLASSES A TREE IS OF — the node's own, its values' nodes', its children's, once each: read along the marks, no node made
+// of any of them (an answer names its types by it, rpcMessage.cpp).
+CORE_API std::vector<ibClassId> ibClsidsOf(const ibDataNode& node);
 
 ////////////////////////////////////////////////////////////////////////////
 // ibFormatProvider — the pluggable, BIDIRECTIONAL format adapter. Write

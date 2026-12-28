@@ -38,12 +38,6 @@ ibFunctionList::ibFunctionList(ibTabDocument* moduleDoc, ibCodeEditor* parent)
 
 	m_listProcedures = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_NO_HEADER);
 	m_listProcedures->AppendColumn(_("Procedures and functions"));
-	// The one column fills the list at any size of the window — no horizontal scrollbar under a name that fits.
-	m_listProcedures->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
-		m_listProcedures->SetColumnWidth(0,
-			std::max(0, event.GetSize().x - m_listProcedures->GetScrollbarSize(wxVERTICAL) - FromDIP(6)));
-		event.Skip();
-	});
 
 	m_listProcedures->Connect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(ibFunctionList::OnItemSelected), nullptr, this);
 

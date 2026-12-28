@@ -88,9 +88,9 @@ ibSourceDataObject* ibValueField::GetSourceObject() const
 	return m_formOwner != nullptr ? m_formOwner->GetSourceObject() : nullptr;
 }
 
-bool ibValueField::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
+bool ibValueField::GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const
 {
-	return m_formOwner != nullptr ? m_formOwner->GetSourceList(GetFilterSourceDataType(), out) : false;
+	return m_formOwner != nullptr ? m_formOwner->GetSourceList(GetFilterSourceDataType(), out, id) : false;
 }
 
 //****************************************************************************
@@ -356,13 +356,16 @@ bool ibValueField::ReadData(const ibDataNode& node)
 
 	// A view this version does not know (a later one, or a damaged form) is refused by the property, which keeps the
 	// one it holds: the field is kept, typed into, and the number is said.
+	const ibFieldView stood = GetView();
 	const auto saved = node.FindProperty(m_propertyView->GetName());
 	if (saved && !m_propertyView->SetNodeValue(*saved)) {
 		ibJournalWarning(ibT("ui.form"), _("Field '%s' has a view this version does not know (%d); it is shown as Input."),
 			GetControlName(), (int)saved->AsInt());
 		m_propertyView->SetValue(ibFieldView::ibFieldView_Input);
 	}
-	SetView(GetView());
+	// The view it stands with reads the node itself: a field is born with an Input's, and most are.
+	if (GetView() != stood)
+		SetView(GetView());
 
 	if (!m_provider->ReadData(node))
 		return false;

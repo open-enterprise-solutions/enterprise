@@ -44,6 +44,12 @@ private:
 	// composed again on its way — put on show on the window's thread.
 	void OnSheetFetched(long long version, long long read, const std::shared_ptr<ibSpreadsheetObject>& document,
 		std::vector<ibDataValue> parts, const ibDataNode& pictures);
+	// ⭐ THE FIRST ROWS OF A LONG SHEET, shown as they come: a grid of their own in the sheet's place, to look at and to scroll —
+	// as long as the whole sheet is, the rows not come yet blank — with how far the rest has come in its corner. The sheet on
+	// show, and with it all that is done with one (copying, finding, printing, saving), is the one before until all of this
+	// one is here (OnSheetFetched takes the grid away).
+	void OnFirstRowsFetched(const std::shared_ptr<ibSpreadsheetObject>& document);
+	void EndPreview();
 	// The document changed — each part of it that changed, as the editor left it, handed over.
 	void OnSheetModified(const struct ibSpreadsheetDescription& spreadsheetDesc);
 	// How the sheet goes on paper, set in the print window's Page Setup — handed over: the server's document takes it,
@@ -68,6 +74,8 @@ private:
 	// stood behind) — s_partRows rows a part. A sheet that takes edits keeps each as the server has it, so an edit hands
 	// back only the parts it changed.
 	static constexpr int s_partRows = 200;
+	// …and read so: the first part is what a person waits for, the rest come in larger ones — each is a round trip.
+	static constexpr int s_readRows = 1000;
 	std::vector<ibDataValue> m_parts;   // by part, as the server has it
 	// What the sheet is to its report, as the server said it last (its State's ComposeState).
 	ibProtocol::ibForm::ibSpreadsheet::ibComposeState m_composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed;
@@ -83,6 +91,7 @@ private:
 	// nothing is cast to find them. The box's Create creates the view, its going closes it.
 	class ibSpreadsheetGridBoxDocument* m_gridDocument = nullptr;
 	class ibSpreadsheetGridBoxView*     m_gridView = nullptr;
+	class ibGridEditor*                 m_preview = nullptr;   // the first rows' grid (OnFirstRowsFetched), while there is one
 };
 
 #endif

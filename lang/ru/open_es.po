@@ -13151,23 +13151,23 @@ msgid "Freeze"
 msgstr "Фиксация"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:122
-msgid "Add brake row"
+msgid "Add row break"
 msgstr "Добавить разрыв строки"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:124
-msgid "Add brake column"
+msgid "Add column break"
 msgstr "Добавить разрыв колонки"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:126
-msgid "Delete brake row"
+msgid "Delete row break"
 msgstr "Удалить разрыв строки"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:128
-msgid "Delete brake column"
+msgid "Delete column break"
 msgstr "Удалить разрыв колонки"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:130
-msgid "Print brake"
+msgid "Page break"
 msgstr "Разрыв страницы"
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:133
@@ -17910,6 +17910,14 @@ msgid "Whether the bar fills itself with its owner's standard commands (the form
 msgstr "Заполняется ли панель сама стандартными командами своего владельца (формы или таблицы: Добавить, Копировать, Удалить, Записать и т. д.) и командами объекта владельца. Команду, добавленную вручную, панель не добавляет второй раз: скройте её там, и на панели её не будет. По умолчанию включено. Выключено: на панели только элементы, добавленные вручную."
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:315
+msgid "Auto fill location"
+msgstr "Где стоит автозаполнение"
+
+#: src/engine/frmserver/visualView/layers/commandBar.h:315
+msgid "Where the commands the bar fills itself with stand. Left (the default) - first, and the ones added by hand after them. Right - the ones added by hand first, the form's own Save the first of all, and the filled in ones to the right of them."
+msgstr "Где стоят команды, которыми панель заполняется сама. Слева (по умолчанию) - первыми, а добавленные вручную после них. Справа - сначала добавленные вручную, самая первая из них собственная команда формы, например «Сохранить», а команды автозаполнения справа от них."
+
+#: src/engine/frmserver/visualView/layers/commandBar.h:315
 msgid "Show search"
 msgstr "Показывать поиск"
 
@@ -20563,3 +20571,8 @@ msgstr "У кластера нет администратора '%s'."
 #: src/engine/frmclient/docView/templates/docViewAuditLog.cpp:49
 msgid "Audit only"
 msgstr "Только аудит"
+
+#: src/engine/webserver/www/src/spreadsheet/spreadsheet.js
+#, c-format
+msgid "Reading the rows: %d of %d"
+msgstr "Чтение строк: %d из %d"

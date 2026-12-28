@@ -28,12 +28,9 @@ class ibDialogLineInput : public ibDialog
 public:
 
 	ibDialogLineInput(wxWindow* parent, wxWindowID id = wxID_ANY, const wxString& title = _("Go to line"), const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxDefaultSize, long style = wxDEFAULT_DIALOG_STYLE);
-	~ibDialogLineInput();
 
-protected:
-
-	virtual void OnButtonGoToClick(wxCommandEvent& event);
-	virtual void OnButtonCancelClick(wxCommandEvent& event);
+	// The line asked for; false — cancelled, by the button, Escape or the window's own cross.
+	bool ShowModal(int& line);
 };
 
 #endif 

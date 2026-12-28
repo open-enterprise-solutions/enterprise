@@ -34,6 +34,7 @@
 #include "ioThreadsState.h"
 #include "tlsStream.h"
 #include "webSocketFrame.h"
+#include "core/memory/compression.h"   // ibGzipDeflate - a file as a browser takes it over a network
 
 namespace {
 
@@ -60,6 +61,8 @@ constexpr std::chrono::seconds kStopWithin(30);      // the connections' teardow
 constexpr std::uintmax_t kShelfFileMax = 8 * 1024 * 1024;
 constexpr std::uintmax_t kShelfMax     = 128 * 1024 * 1024;
 constexpr std::uintmax_t kFileMax      = 256 * 1024 * 1024;
+// …and sent in gzip from this size on: a smaller one takes the same packet of the network either way.
+constexpr std::size_t    kGzipFrom     = 1024;
 
 std::string Lower(std::string text)
 {
@@ -419,10 +422,35 @@ std::string EventOf(const std::string& data)
 	return event + "\n";
 }
 
-// A FILE HELD IN MEMORY — a pack's: its bytes, and its tag made once as it was mounted.
-struct ibHeldFile {
-	std::shared_ptr<const std::string> m_data;
-	std::string                        m_tag;
+// A FILE HELD IN MEMORY — its bytes and its tag, and the same bytes in gzip: packed once, for the first peer that takes them
+// so, and sent to every other as that one copy.
+class ibHeldFile {
+public:
+
+	ibHeldFile(std::string data, std::string tag)
+		: m_data(std::make_shared<const std::string>(std::move(data))), m_tag(std::move(tag)) {}
+
+	const std::shared_ptr<const std::string>& GetData() const { return m_data; }
+	const std::string& GetTag() const { return m_tag; }
+
+	// …null for a file gzip makes hardly smaller (a picture is packed already), and for one read for a single request.
+	std::shared_ptr<const std::string> GetGzip() const
+	{
+		std::call_once(m_gzipOnce, [this]() {
+			const std::size_t size = m_data->size();
+			std::string packed;
+			if (size >= kGzipFrom && size <= kShelfFileMax && ibGzipDeflate(*m_data, packed) && packed.size() < size - size / 10)
+				m_gzip = std::make_shared<const std::string>(std::move(packed));
+		});
+		return m_gzip;
+	}
+
+private:
+
+	const std::shared_ptr<const std::string>   m_data;
+	const std::string                          m_tag;
+	mutable std::once_flag                     m_gzipOnce;
+	mutable std::shared_ptr<const std::string> m_gzip;
 };
 
 // A held file's tag: its size and a hash of its bytes (FNV-1a) — a file changed in a new pack has a new one.
@@ -462,20 +490,23 @@ public:
 		if (error || size > kFileMax)
 			return Plain(404, "Not Found");
 
-		std::shared_ptr<const std::string> data;
+		std::shared_ptr<const ibHeldFile> held;
 		const std::string key = Utf8(file.u8string());
 		{
 			std::lock_guard<std::mutex> lock(m_mutex);
 			const auto found = m_files.find(key);
-			if (found != m_files.end() && found->second.m_time == time && found->second.m_size == size)
-				data = found->second.m_data;
+			if (found != m_files.end() && found->second.m_time == time && found->second.m_file->GetData()->size() == size)
+				held = found->second.m_file;
 		}
-		if (!data) {
+		if (!held) {
 			std::ifstream in(file, std::ios::binary);
 			std::string bytes(static_cast<std::size_t>(size), '\0');
 			if (!in || !in.read(&bytes[0], static_cast<std::streamsize>(size)))
 				return Plain(404, "Not Found");
-			data = std::make_shared<const std::string>(std::move(bytes));
+			char tag[64];
+			std::snprintf(tag, sizeof(tag), "\"%llx-%llx\"", static_cast<unsigned long long>(size),
+				static_cast<unsigned long long>(time.time_since_epoch().count()));
+			held = std::make_shared<const ibHeldFile>(std::move(bytes), tag);
 			if (size <= kShelfFileMax) {
 				std::lock_guard<std::mutex> lock(m_mutex);
 				if (m_held + size > kShelfMax) {
@@ -483,21 +514,17 @@ public:
 					m_held = 0;
 				}
 				auto& shelved = m_files[key];
-				m_held -= shelved.m_data ? shelved.m_data->size() : 0;
-				shelved = ibShelved{ time, size, data };
+				m_held -= shelved.m_file ? shelved.m_file->GetData()->size() : 0;
+				shelved = ibShelved{ time, held };
 				m_held += size;
 			}
 		}
-
-		char tag[64];
-		std::snprintf(tag, sizeof(tag), "\"%llx-%llx\"", static_cast<unsigned long long>(size),
-			static_cast<unsigned long long>(time.time_since_epoch().count()));
-		return Reply(std::move(data), tag, file, request);
+		return Reply(*held, file, request, ibFileCache::Ask);
 	}
 
 	// …and of `relative` among files held in memory, refused as a directory's would be.
 	ibReply Serve(const std::map<std::string, ibHeldFile>& files, const std::string& relative,
-		const ibHttpRequest& request) const
+		const ibHttpRequest& request, ibFileCache cache) const
 	{
 		std::filesystem::path path;
 		if (!Resolve(std::filesystem::path(), relative, path))
@@ -510,32 +537,43 @@ public:
 			found = files.find(name.empty() ? std::string("index.html") : name + "/index.html");
 		if (found == files.end())
 			return Plain(404, "Not Found");
-		return Reply(found->second.m_data, found->second.m_tag, std::filesystem::path(Utf8(found->first)), request);
+		return Reply(found->second, std::filesystem::path(Utf8(found->first)), request, cache);
 	}
 
 private:
 
-	// A file's answer, by its tag: asked again each time, and 304 for the copy the browser holds.
-	static ibReply Reply(std::shared_ptr<const std::string> data, const std::string& tag,
-		const std::filesystem::path& file, const ibHttpRequest& request)
+	// A file's answer, by its tag: 304 for the copy the browser holds. In gzip for a peer that takes it - another answer to
+	// the same address, so with a tag of its own and Vary said (RFC 9110 § 8.8.3, § 12.5.5).
+	static ibReply Reply(const ibHeldFile& held, const std::filesystem::path& file, const ibHttpRequest& request,
+		ibFileCache cache)
 	{
+		std::shared_ptr<const std::string> gzip;
+		if (HasToken(request.GetHeader("accept-encoding"), "gzip"))
+			gzip = held.GetGzip();
+		std::string tag = held.GetTag();
+		if (gzip)
+			tag.insert(tag.size() - 1, "-gzip");
+
 		ibReply reply;
 		reply.m_headers.emplace_back("ETag", tag);
-		// Asked again each time: the files are the application's, and a page must not outlive a new release.
-		reply.m_headers.emplace_back("Cache-Control", "no-cache");
+		// Asked again each time, unless the address changes with the file: a page must not outlive a new release.
+		reply.m_headers.emplace_back("Cache-Control",
+			cache == ibFileCache::Keep ? "public, max-age=31536000, immutable" : "no-cache");
+		reply.m_headers.emplace_back("Vary", "Accept-Encoding");
 		if (request.GetHeader("if-none-match") == tag) {
 			reply.m_status = 304;
 			return reply;
 		}
 		reply.m_headers.emplace_back("Content-Type", ibContentTypeOf(ibTextOf(file.filename())));
-		reply.m_body = std::move(data);
+		if (gzip)
+			reply.m_headers.emplace_back("Content-Encoding", "gzip");
+		reply.m_body = gzip ? gzip : held.GetData();
 		return reply;
 	}
 
 	struct ibShelved {
-		std::filesystem::file_time_type    m_time;
-		std::uintmax_t                     m_size = 0;
-		std::shared_ptr<const std::string> m_data;
+		std::filesystem::file_time_type   m_time;
+		std::shared_ptr<const ibHeldFile> m_file;
 	};
 
 	std::mutex                                 m_mutex;
@@ -587,6 +625,7 @@ struct ibHttpServerState {
 		std::string           m_prefix;
 		std::filesystem::path m_root;   // canonical
 		std::shared_ptr<const std::map<std::string, ibHeldFile>> m_files;   // …or files held in memory, by their path
+		ibFileCache           m_cache = ibFileCache::Ask;                    // …and how long a browser keeps them
 		ibHttpHandler         m_handler;                                     // …or a handler, for every method
 	};
 	using ibMounts = std::vector<ibMount>;   // the longest prefix first
@@ -1030,10 +1069,11 @@ private:
 				continue;
 			const std::filesystem::path root = mount.m_root;
 			const auto files = mount.m_files;
+			const ibFileCache cache = mount.m_cache;
 			// The file is found on a worker — the disk is not the I/O threads' to wait for.
-			asio::post(*m_server.m_workers, [self, request, root, files, prefix, head]() {
+			asio::post(*m_server.m_workers, [self, request, root, files, cache, prefix, head]() {
 				const std::string relative = request->m_path.substr(prefix.size());
-				ibReply reply = files ? self->m_server.m_files.Serve(*files, relative, *request)
+				ibReply reply = files ? self->m_server.m_files.Serve(*files, relative, *request, cache)
 					: self->m_server.m_files.Serve(root, relative, *request);
 				reply.m_bodyless = head;
 				asio::post(self->m_executor, [self, reply = std::move(reply)]() mutable { self->Answer(std::move(reply)); });
@@ -1862,22 +1902,23 @@ void ibHttpServer::Mount(const std::string& prefix, const std::string& directory
 	std::error_code error;
 	const std::filesystem::path given(Utf8(directory));
 	const std::filesystem::path root = std::filesystem::weakly_canonical(given, error);
-	AddMount(*m_state, ibHttpServerState::ibMount{ prefix, error ? given : root, nullptr, nullptr });
+	AddMount(*m_state, ibHttpServerState::ibMount{ prefix, error ? given : root, nullptr, ibFileCache::Ask, nullptr });
 }
 
-void ibHttpServer::Mount(const std::string& prefix, std::map<std::string, std::string> files)
+void ibHttpServer::Mount(const std::vector<std::string>& prefixes, std::map<std::string, std::string> files, ibFileCache cache)
 {
-	auto held = std::make_shared<std::map<std::string, ibHeldFile>>();
+	const auto held = std::make_shared<std::map<std::string, ibHeldFile>>();
 	for (auto& file : files) {
 		std::string tag = TagOf(file.second);
-		(*held)[file.first] = ibHeldFile{ std::make_shared<const std::string>(std::move(file.second)), std::move(tag) };
+		held->try_emplace(file.first, std::move(file.second), std::move(tag));
 	}
-	AddMount(*m_state, ibHttpServerState::ibMount{ prefix, std::filesystem::path(), std::move(held), nullptr });
+	for (const std::string& prefix : prefixes)
+		AddMount(*m_state, ibHttpServerState::ibMount{ prefix, std::filesystem::path(), held, cache, nullptr });
 }
 
 void ibHttpServer::Mount(const std::string& prefix, ibHttpHandler handler)
 {
-	AddMount(*m_state, ibHttpServerState::ibMount{ prefix, std::filesystem::path(), nullptr, std::move(handler) });
+	AddMount(*m_state, ibHttpServerState::ibMount{ prefix, std::filesystem::path(), nullptr, ibFileCache::Ask, std::move(handler) });
 }
 
 void ibHttpServer::Unmount(const std::string& prefix)

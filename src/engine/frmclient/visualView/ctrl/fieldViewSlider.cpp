@@ -33,8 +33,10 @@ void ibFieldViewSlider::Update(const ibProtocolNode& node)
 		m_slider->InvalidateBestSize();
 	}
 
-	m_slider->SetRange(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::MinValue, 0)),
-		static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::MaxValue, 100)));
+	const int min = static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::MinValue, 0));
+	const int max = static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::MaxValue, 100));
+	m_slider->SetRange(min, max);
+	m_slider->SetPageSize(wxMax(1, (max - min) / 10));   // a press on the track, PageUp and PageDown
 	m_slider->SetEditable(!state.GetBool(ibProtocol::ibForm::ibState::ReadOnly));
 	// The value — none in the studio.
 	if (state.Has(ibProtocol::ibForm::ibState::Position))

@@ -13078,23 +13078,23 @@ msgid "Freeze"
 msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:122
-msgid "Add brake row"
+msgid "Add row break"
 msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:124
-msgid "Add brake column"
+msgid "Add column break"
 msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:126
-msgid "Delete brake row"
+msgid "Delete row break"
 msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:128
-msgid "Delete brake column"
+msgid "Delete column break"
 msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:130
-msgid "Print brake"
+msgid "Page break"
 msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewSpreadsheet.cpp:133
@@ -17803,6 +17803,14 @@ msgid "Whether the bar fills itself with its owner's standard commands (the form
 msgstr ""
 
 #: src/engine/frmserver/visualView/layers/commandBar.h:315
+msgid "Auto fill location"
+msgstr ""
+
+#: src/engine/frmserver/visualView/layers/commandBar.h:315
+msgid "Where the commands the bar fills itself with stand. Left (the default) - first, and the ones added by hand after them. Right - the ones added by hand first, the form's own Save the first of all, and the filled in ones to the right of them."
+msgstr ""
+
+#: src/engine/frmserver/visualView/layers/commandBar.h:315
 msgid "Show search"
 msgstr ""
 
@@ -19649,4 +19657,9 @@ msgstr ""
 
 #: src/engine/frmclient/docView/templates/docViewAuditLog.cpp:49
 msgid "Audit only"
+msgstr ""
+
+#: src/engine/webserver/www/src/spreadsheet/spreadsheet.js
+#, c-format
+msgid "Reading the rows: %d of %d"
 msgstr ""

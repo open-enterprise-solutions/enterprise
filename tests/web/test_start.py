@@ -26,6 +26,11 @@ class Splash(PageTest):
         page.wait_for_function("document.getElementById('splash').hidden", timeout=5000)
         self.assertGreater(page.locator('.tabulator-row').count(), 0, 'the splash went before the rows came')
 
+    def test_the_answers_are_asked_for_deflated(self):
+        page = self.start({'tabs': [tab()]})
+        self.assertEqual(page.evaluate("""async () => (await import(new URL('./src/protocol/connection.js', document.baseURI).href))
+            .Connection.beside(new URL('https://server/base/?a=1')).address"""), 'wss://server/base/client?compress=deflate')
+
     def test_has_the_desktop_picture(self):
         page = self.start({}, wait=False)
         page.wait_for_function("document.querySelector('#splash img').naturalWidth > 0")

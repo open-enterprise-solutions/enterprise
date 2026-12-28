@@ -74,6 +74,75 @@
       "reviewed": false
     },
     {
+      "id": "enum.AutoFillLocation",
+      "name_local": "AutoFillLocation",
+      "name_en": "AutoFillLocation",
+      "kind": "enum_type",
+      "class_id": 393072918472440449,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "AutoFillLocation.Left, .Right",
+      "description": "Where a command bar has the commands it fills itself with: on the left, before the ones put on it by hand, or on the right of them. A bar's AutoFillLocation property holds a member, written AutoFillLocation.<Name>. On the right, a form's own command - its Save - stands first on the bar, and Close, Update and Help after it.\n\nA script reads and sets it on the bar of a form or of a table: `CommandBar.AutoFillLocation = AutoFillLocation.Right;`.",
+      "syntax_block": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "syntax_block_ves": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "parameters": "",
+      "return_descr": "AutoFillLocation.",
+      "example": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.AutoFillLocation.Left",
+        "enum.AutoFillLocation.Right"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.AutoFillLocation.Left",
+      "name_local": "Left",
+      "name_en": "Left",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "AutoFillLocation.Left",
+      "description": "The filled in commands first, the ones put by hand after them. The default.",
+      "syntax_block": "CommandBar.AutoFillLocation = AutoFillLocation.Left;",
+      "parameters": "",
+      "return_descr": "AutoFillLocation.",
+      "example": "CommandBar.AutoFillLocation = AutoFillLocation.Left;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.AutoFillLocation"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.AutoFillLocation.Right",
+      "name_local": "Right",
+      "name_en": "Right",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "AutoFillLocation.Right",
+      "description": "The commands put by hand first, the filled in ones to the right of them.",
+      "syntax_block": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "parameters": "",
+      "return_descr": "AutoFillLocation.",
+      "example": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "availability": "Client, Server",
+      "see_also": [
+        "enum.AutoFillLocation"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "enum.PictureLocation",
       "name_local": "PictureLocation",
       "name_en": "PictureLocation",

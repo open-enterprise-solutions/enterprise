@@ -46,7 +46,7 @@ ibDialogSavedSettings::ibDialogSavedSettings(wxWindow* parent, ibDataComposer& c
 	// nothing the window's own title has not said already.
 	m_list = new ibListCtrl(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
 		wxLC_REPORT | wxLC_SINGLE_SEL | wxLC_NO_HEADER);
-	m_list->InsertColumn(0, wxEmptyString, wxLIST_FORMAT_LEFT, FromDIP(290));
+	m_list->AppendColumn(wxEmptyString);
 
 	wxBoxSizer* body = new wxBoxSizer(wxHORIZONTAL);
 	body->Add(m_list, 1, wxEXPAND | wxALL, FromDIP(6));

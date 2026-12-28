@@ -478,6 +478,10 @@ public:
 		const ibGroupDescription group = GetAvailableGroupDesc();   // the render's answer — see there
 		return group.IsOk() ? group.m_lines.size() : LevelChain().size();
 	}
+	// …AND WHETHER ANYTHING ARRANGES THE ROWS: a filter, a sort, a grouping. Nothing - they stand as their table holds them.
+	// By a `field` - whether its value does: a sort then by that field alone, the others whatever they name, for each may read
+	// it through another.
+	bool   IsArranged(const ibString& field = ibString()) const;
 	bool   GetGroupAt(size_t i, ibString& path, ibQueryDimUnfold& kind) const {
 		// A READER'S GROUPING IS A FLAT LIST — one field per level, which is exactly what a LIST
 		// means by grouping. (A report's level may weld several fields into one heading; that is the

@@ -318,6 +318,14 @@ When the server leaves that level itself — the list's settings replaced, its g
 table's `State` carries `Parent` 0, once, in the frame whose `Rows` are the top's: the client leaves its crumbs and
 stands at the top. A client that does not look at it asks for its old level and is refused, as for any `Parent` the
 table no longer holds.
+
+From protocol 12 a value that changes and moves no row — a cell's `Change`, what a script made of it in that row — is told
+by the row alone: `Version` stays, and the table's `State` carries `Changed`, the rows written again since the client was
+told that `Version`, each a child by its handle, shaped as a `fetch` hands one out. The client draws those rows and reads
+none. They are said with every frame until `Version` moves, so a client that missed one has it from the next; a patch
+carries those that differ alone. Where the rows are sorted, filtered, grouped or searched, a value changed moves `Version`
+as before. A client below 12 does not see such a change until it reads the row again.
+
 A studio's module tab (its `View` `State`: `Syntax`, `Module`, `Modified`, `ReadOnly`) carries the module's `Text`
 in the frame that opens the tab, once; the client draws it without a `fetch`. A server that puts no `Text` there is
 asked with `fetch`, as before. A form's tab reads its module's text as it did.

@@ -12,8 +12,6 @@
 #include "backend/metadataApplication.h"    // activeMetaData — the registered types, for the lookup
 #include "protocol/protocol.h"                 // ibProtocol::ibRpc::Types — where an answer names its types
 
-#include <set>
-
 // ⭐⭐ THE MIRROR OF THE RESOLVER BELOW, and the pair is what makes a schema READ, EDITED AND SENT
 // BACK possible. An answer renders a node's type as a WORD; a request carrying that word back was
 // read as clsid 0, because the parsing side had no lookup at all. So a caller could take report_get's
@@ -95,31 +93,6 @@ ibString TypeName(ibClassId clsid, const std::function<ibString(ibClassId)>& typ
 	return ctor != nullptr ? ctor->GetClassName() : ibString();
 }
 
-// The types a node's tree is of — its own, its values' nodes, its children's — once each.
-void TypesOf(const ibDataNode& node, std::set<ibClassId>& types);
-
-void TypesOf(const ibDataValue& value, std::set<ibClassId>& types)
-{
-	if (value.Kind() == ibDataKind::Child) {
-		if (const auto child = value.AsChild())
-			TypesOf(*child, types);
-	}
-	else if (value.Kind() == ibDataKind::Array) {
-		for (const ibDataValue& item : value.AsArray())
-			TypesOf(item, types);
-	}
-}
-
-void TypesOf(const ibDataNode& node, std::set<ibClassId>& types)
-{
-	if (node.GetClsid() != ibClassId(0))
-		types.insert(node.GetClsid());
-	for (const auto& field : node.Fields())
-		TypesOf(field.second, types);
-	for (const ibDataNode& child : node.Children())
-		TypesOf(child, types);
-}
-
 } // namespace
 
 ibString ibRpcRenderNode(const ibDataNode& node, const std::function<ibString(ibClassId)>& typeResolver)
@@ -137,8 +110,7 @@ ibString ibRpcRenderNode(const ibDataNode& node, const std::function<ibString(ib
 
 void ibRpcNameTypes(ibDataNode& answer)
 {
-	std::set<ibClassId> types;
-	TypesOf(answer, types);
+	const std::vector<ibClassId> types = ibClsidsOf(answer);
 	if (types.empty())
 		return;
 	ibDataNode& named = answer.Child(ibProtocol::ibRpc::Types);

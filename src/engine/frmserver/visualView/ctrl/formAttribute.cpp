@@ -519,7 +519,7 @@ ibFormAttributeValue* ibValueForm::FindAttributeById(const ibFormId& id) const
 	return nullptr;
 }
 
-bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSourceHolder*>& out) const
+bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const
 {
 	// tableColumn sources from its parent table, not the form's attributes.
 	if (kind == ibSourceDataType::ibSourceDataType_tableColumn)
@@ -532,6 +532,8 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSour
 	// kind is scalar). Auxiliary attributes always match by kind. The binding resolve
 	// walks from the attribute (path[0] = its id, the gate) — see WalkPath.
 	for (const auto& av : m_attributes) {
+		if (id != ibNOT_FOUND && id != av->GetId())
+			continue;
 		auto& a = *av->m_attribute;   // friend access to the private description
 		bool include = (a.GetSourceDataType() == kind);
 		if (kind == ibSourceDataType::ibSourceDataType_table && !include) {
@@ -546,6 +548,8 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSour
 		}
 		if (include)
 			out.push_back(av);   // the HOLDER (IS-A ibBackendSourceHolder)
+		if (id != ibNOT_FOUND)
+			return !out.empty();   // found, and no element has the id: one count
 	}
 	// …and its ELEMENTS that are sources themselves — the second kind of holder (Max, 2026-12-01). Their ids and the
 	// attributes' are one count (GenerateNewId). ⭐ A TABLE BOX IS A TABLE (its kind), and a FIELD walks through it to
@@ -554,6 +558,8 @@ bool ibValueForm::GetSourceList(ibSourceDataType kind, std::vector<ibBackendSour
 	// box had to call itself a field, and a field took a table whole (Max, 2026-12-02: «в поле ввода таблицу указать»).
 	if (kind == ibSourceDataType::ibSourceDataType_attribute) {
 		for (ibValueControl* control : GetControlList()) {
+			if (id != ibNOT_FOUND && id != control->GetControlId())
+				continue;
 			// Its source view is this form, unless it is a source of its own: only such a one is probed for its holder.
 			ibBackendSourceHolder* holder = nullptr;
 			if (control->GetSourceView() != this && control->ConvertToValue(holder))

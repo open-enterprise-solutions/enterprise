@@ -133,7 +133,7 @@ ibValueModelTableBox* ibValueModelTableBoxColumn::GetOwner() const
 	return nullptr;
 }
 
-bool ibValueModelTableBoxColumn::GetSourceList(std::vector<ibBackendSourceHolder*>& out) const
+bool ibValueModelTableBoxColumn::GetSourceList(std::vector<ibBackendSourceHolder*>& out, const ibSourceId& id) const
 {
 	// #3 — the table-COLUMN source list = the current table (what the parent tablebox offers: the
 	// tabular sections; the picker roots the bound one and lists its columns) PLUS the form's object
@@ -144,9 +144,9 @@ bool ibValueModelTableBoxColumn::GetSourceList(std::vector<ibBackendSourceHolder
 	// header object still contributes.
 	bool ok = false;
 	if (auto* owner = GetOwner())
-		ok = owner->GetSourceList(out);                            // current table
+		ok = owner->GetSourceList(out, id);                        // current table
 	if (m_formOwner != nullptr)
-		ok = m_formOwner->GetSourceList(ibSourceDataType::ibSourceDataType_attribute, out) || ok;   // + header object
+		ok = m_formOwner->GetSourceList(ibSourceDataType::ibSourceDataType_attribute, out, id) || ok;   // + header object
 	return ok;
 }
 
@@ -607,13 +607,16 @@ bool ibValueModelTableBoxColumn::ReadData(const ibDataNode& node)
 
 	// A view this version does not know (a later one, or a damaged form) is refused by the property, which keeps the one
 	// it holds: the column is kept, typed into, and the number is said.
+	const ibColumnView stood = GetView();
 	const auto saved = node.FindProperty(m_propertyView->GetName());
 	if (saved && !m_propertyView->SetNodeValue(*saved)) {
 		ibJournalWarning(ibT("ui.form"), _("Column '%s' has a view this version does not know (%d); it is shown as Input."),
 			GetControlName(), (int)saved->AsInt());
 		m_propertyView->SetValue(ibColumnView::ibColumnView_Input);
 	}
-	SetView(GetView());
+	// The view it stands with reads the node itself: a column is born with an Input's, and most are.
+	if (GetView() != stood)
+		SetView(GetView());
 
 	if (!m_provider->ReadData(node))
 		return false;

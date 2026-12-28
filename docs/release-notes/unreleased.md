@@ -1035,6 +1035,35 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **The browser's look follows the desktop's further**: the login is a window of the theme, a sheet is in the desktop's font, the
   field typed into is told by its frame, a table's cursor is lighter while the keys go elsewhere, a message keeps its lines
   and wears the program's name.
+- **A list scrolled in the browser is never empty**: read on by a slow line, it let go of the rows above and stood over the room they
+  had left - blank, until it was scrolled back.
+- **Columns are as wide in the browser as on the desktop**: the room over is shared among them all in proportion, where the last took it,
+  and a border goes with the pointer - the columns after it give or take the room, one can be made narrower than it asked, and they
+  stay so when it is let go of. A stack of columns made narrower stays narrower when its form is opened again, on the desktop too.
+- **A long report shows its first rows at once**, in the browser and on the desktop, how far the rest has come beside them: forty
+  thousand rows were read to the last one before any was seen. Turned far, a sheet draws what is seen first and the rest after it - three times sooner.
+- **A cell typed into sends its row and nothing else**: in a document of hundreds of lines every value typed had a page of
+  them read, sent and drawn again - a hundred kilobytes a number.
+- **The browser client opens three times sooner over a network**: a release's files are kept by the browser and asked for no
+  more - two hundred and fifty questions a start - and go in gzip, the server's answers deflated, as the desktop client asks for
+  them; the dictionary is read once. The first visit takes a megabyte where it took four.
+- **A long list scrolls smoothly in the browser**: rows on view stay as they are when a page of others is read, where the table drew
+  itself three times over, and the rows a scroll comes to are made and measured together, not one by one.
+- **A control looks and does the same in the browser and on the desktop**: a framed group's title stands on its frame, a gauge is
+  filled in the theme's colour, an empty picture shows its place, a slider is as wide as the other fields and a press on its track moves
+  it by a tenth, a text of several lines has its buttons in the browser too, an Html page stands on white in the window's font.
+- **A word typed into a list's search is looked for once**, a moment after its last letter - Enter at once; every letter was a search of
+  its own, and the word waited for them all.
+- **On a narrow screen a list of one column is shown** - the window of all operations was empty there - and a picture keeps its size.
+- **All operations can be searched on the desktop** as in the browser, and a kind with nothing in it is not listed.
+- **A form's own command can stand first on its bar**: with the bar's *Auto fill location* on the right, the commands added by hand come
+  first - a settings window's *Save* - and the standard ones after them.
+- **A form that counts a table's lines counts them right after one is deleted**: a deleted line was told of before it was gone, and the
+  count was one too many.
+- **A printed form comes up whole on the desktop**: the places of its scrollbars were black for a quarter of a second.
+- **Insert begins a line at once**: the first cell of the line *Add* or *Copy* makes that takes typing is open in it.
+- **Tab in a table's cell takes what was typed and opens the next one**, past the row's last the next row's first; Shift+Tab goes back.
+- **A form opens faster**: each control's view was made twice, and the names of properties nobody sees at work were translated each time.
 - **On a phone a list folds the right columns**: a sort pressed left the first ones under the row and the last past the edge. What
   is folded under a row is pressed as the row.
 - **Change form shows what is arranged as it opens**, on the desktop: the properties stood empty until a control was picked, and
@@ -2575,6 +2604,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   date stood as "01.01.0001 00:00:00", a day carried its hours and a sum lost its hundredths.
 - **A section's page uses its width**: what is created, reported and served stands one under another while it fits, and a block that does not
   begins a column of its own - on the desktop and in a browser. A long section scrolled with half its page empty.
+- **The desktop's choice of a type, and of what to generate, is one list going down.** Its names went on in a second
+  column to the right, past the window's edge.
+- **Escape in the code editor's *Go to line* leaves the text where it is**, and Enter goes to the line. Closed by Escape or by its
+  cross, the window sent the text to its last line.
 - **Escape puts a section's page away.** On the desktop it closed the form under the page, and the page stayed.
 - **A restriction by a join stands beside a fold**: a list whose query joins a grouped nested query answered "Table unknown" to whoever a
   role keeps to rows found through another table - their own warehouses, say.

@@ -74,6 +74,75 @@
       "reviewed": false
     },
     {
+      "id": "enum.AutoFillLocation",
+      "name_local": "AutoFillLocation",
+      "name_en": "AutoFillLocation",
+      "kind": "enum_type",
+      "class_id": 393072918472440449,
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "AutoFillLocation.Left, .Right",
+      "description": "Де на командній панелі стоять команди, якими вона заповнюється сама: ліворуч, перед доданими вручну, чи праворуч від них. Властивість панелі AutoFillLocation зберігає значення, записується AutoFillLocation.<Ім'я>. Праворуч - власна команда форми, як-от «Зберегти», стоїть на панелі першою, а «Закрити», «Оновити» й «Довідка» після неї.\n\nСкрипт читає й задає його в панелі форми чи таблиці: `CommandBar.AutoFillLocation = AutoFillLocation.Right;`.",
+      "syntax_block": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "syntax_block_ves": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "parameters": "",
+      "return_descr": "AutoFillLocation.",
+      "example": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "availability": "Клієнт, Сервер",
+      "see_also": [
+        "enum.AutoFillLocation.Left",
+        "enum.AutoFillLocation.Right"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.AutoFillLocation.Left",
+      "name_local": "Left",
+      "name_en": "Left",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "AutoFillLocation.Left",
+      "description": "Спершу команди автозаповнення, додані вручну після них. Значення за замовчуванням.",
+      "syntax_block": "CommandBar.AutoFillLocation = AutoFillLocation.Left;",
+      "parameters": "",
+      "return_descr": "AutoFillLocation.",
+      "example": "CommandBar.AutoFillLocation = AutoFillLocation.Left;",
+      "availability": "Клієнт, Сервер",
+      "see_also": [
+        "enum.AutoFillLocation"
+      ],
+      "reviewed": false
+    },
+    {
+      "id": "enum.AutoFillLocation.Right",
+      "name_local": "Right",
+      "name_en": "Right",
+      "kind": "system_enum",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "forms"
+      ],
+      "signature": "AutoFillLocation.Right",
+      "description": "Спершу команди, додані вручну, а команди автозаповнення праворуч від них.",
+      "syntax_block": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "parameters": "",
+      "return_descr": "AutoFillLocation.",
+      "example": "CommandBar.AutoFillLocation = AutoFillLocation.Right;",
+      "availability": "Клієнт, Сервер",
+      "see_also": [
+        "enum.AutoFillLocation"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "enum.PictureLocation",
       "name_local": "PictureLocation",
       "name_en": "PictureLocation",

@@ -24,6 +24,8 @@
 #include "protocol/protocolNode.h"       // the request a file base is opened by
 
 #include "core/build.h"           // GetPlatformVersion — the platform the page is of, named to it
+#include "core/crypto/dataHash.h"       // ibDataHash - what a packed site's folder is named by
+#include "core/crypto/sessionToken.h"   // …its digest in hex
 #include "core/net/httpClient.h"
 #include "core/net/webSocketFrame.h"
 #include "core/net/webSocketRelay.h"
@@ -100,6 +102,18 @@ bool ReadPack(const ibString& path, std::map<std::string, std::string>& files, i
 		return false;
 	}
 	return true;
+}
+
+// THE FOLDER A PACKED SITE'S FILES STAND UNDER — named by what is in them: a pack with one of them changed has another.
+std::string CalcSiteFolder(const std::map<std::string, std::string>& files)
+{
+	ibDataHash hash(ibDataHash::Function::SHA256);
+	for (const auto& file : files) {
+		hash.Append(file.first.c_str(), file.first.size() + 1);   // with the zero that ends it: a name is not its neighbour's text
+		hash.Append(file.second.data(), file.second.size());
+	}
+	const ibMemoryBuffer sum = hash.GetSum();
+	return "~" + Utf8(ibSessionToken::Hex(static_cast<const unsigned char*>(sum.GetData()), 8)) + "/";
 }
 
 // THE FONTS DECLARED TO THE PAGE — an @font-face for each face the font files of `folder` hold, by the family a cell
@@ -940,11 +954,41 @@ int ibWebServer::Run()
 		std::vector<std::string> prefixes = { "/" };
 		for (const auto& entry : m_bases)
 			prefixes.push_back("/" + Utf8(entry.first) + "/");
-		for (const std::string& prefix : prefixes) {
-			if (packed.empty())
+		// ⭐ A PACKED SITE IS KEPT BY THE BROWSER — its files stand under a folder named by what is in them, so none of them is
+		// asked for twice; the page alone is asked for at every start, and names the folder (index.html's <base>). A start
+		// was 250 questions whether a file had changed, each a round trip of the network (2026-12-28). A site served from its
+		// folder is asked for as before: an edit there is seen at the next request.
+		std::vector<std::string> folders = prefixes;
+		// ⭐ THE PLATFORM THE PAGE IS OF — this server's build: the page is its, and names it at connect, so the base's
+		// server, here or an application server a publication reaches, refuses a page of another build in words. In the place
+		// of the site's own file there (src/platform.js), which is what a page no web server serves reads.
+		const std::string platformModule = "export const platform = '" + Utf8(GetPlatformVersion()) + "';\n";
+		if (!packed.empty())
+			packed["src/platform.js"] = platformModule;
+		static const std::string s_base = "<base href=\"./\">";
+		std::string page = !packed.empty() ? packed["index.html"] : std::string();
+		const std::size_t base = page.find(s_base);
+		if (packed.empty()) {
+			for (const std::string& prefix : prefixes) {
 				m_http.Mount(prefix, Utf8(site));
-			else
-				m_http.Mount(prefix, packed);
+				m_http.Get(prefix + "src/platform.js", [platformModule](const ibHttpRequest&, ibHttpResponder respond) {
+					ibHttpResponse response;
+					response.m_headers.emplace_back("Cache-Control", "no-cache");
+					response.SetContent(platformModule, "text/javascript; charset=utf-8");
+					respond(std::move(response));
+				});
+			}
+		}
+		else if (base == std::string::npos) {
+			m_http.Mount(prefixes, std::move(packed));
+		}
+		else {
+			const std::string folder = CalcSiteFolder(packed);
+			for (std::string& prefix : folders)
+				prefix += folder;
+			page.replace(base, s_base.size(), "<base href=\"" + folder + "\">");
+			m_http.Mount(prefixes, { { "index.html", std::move(page) } });
+			m_http.Mount(folders, std::move(packed), ibFileCache::Keep);
 		}
 		// THE PAGE'S OWN WORDS — the catalogues the thin client says its own by (lang/<language>/open_es.po), found as the
 		// engine's dictionary finds them (ibProgramSubfolder: beside the program, else up from a build tree's), read by
@@ -952,20 +996,8 @@ int ibWebServer::Run()
 		// longer prefix is matched first, so lang/ is not looked for among the site's files.
 		const ibString catalogues = ibProgramSubfolder(ibT("lang"));
 		if (!catalogues.IsEmpty()) {
-			for (const std::string& prefix : prefixes)
-				m_http.Mount(prefix + "lang/", Utf8(catalogues));
-		}
-		// ⭐ THE PLATFORM THE PAGE IS OF — this server's build: the page is its, and names it at connect, so the base's
-		// server, here or an application server a publication reaches, refuses a page of another build in words. Its path
-		// answered before the site's file there (src/platform.js), which is what a page no web server serves reads.
-		const std::string platformModule = "export const platform = '" + Utf8(GetPlatformVersion()) + "';\n";
-		for (const std::string& prefix : prefixes) {
-			m_http.Get(prefix + "src/platform.js", [platformModule](const ibHttpRequest&, ibHttpResponder respond) {
-				ibHttpResponse response;
-				response.m_headers.emplace_back("Cache-Control", "no-cache");
-				response.SetContent(platformModule, "text/javascript; charset=utf-8");
-				respond(std::move(response));
-			});
+			for (const std::string& folder : folders)
+				m_http.Mount(folder + "lang/", Utf8(catalogues));
 		}
 		// THE FONTS A SHEET NAMES — the program's folder `fonts/`, found as lang/ is, where the PDF writer looks first too
 		// (backend/sheetFormat/sheetFormatPdf.cpp): its files under fonts/, and the faces they hold declared in
@@ -974,10 +1006,10 @@ int ibWebServer::Run()
 		// the paper. A program with no such folder declares none: the page asks for the sheet all the same.
 		const ibString fonts = ibProgramSubfolder(ibT("fonts"));
 		const std::string rules = !fonts.IsEmpty() ? FontFaceRules(fonts) : std::string();
-		for (const std::string& prefix : prefixes) {
+		for (const std::string& folder : folders) {
 			if (!fonts.IsEmpty())
-				m_http.Mount(prefix + "fonts/", Utf8(fonts));
-			m_http.Get(prefix + "fonts/fonts.css", [rules](const ibHttpRequest&, ibHttpResponder respond) {
+				m_http.Mount(folder + "fonts/", Utf8(fonts));
+			m_http.Get(folder + "fonts/fonts.css", [rules](const ibHttpRequest&, ibHttpResponder respond) {
 				ibHttpResponse response;
 				response.m_headers.emplace_back("Cache-Control", "no-cache");
 				response.SetContent(rules, "text/css; charset=utf-8");
