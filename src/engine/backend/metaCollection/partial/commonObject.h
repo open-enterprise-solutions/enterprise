@@ -303,14 +303,8 @@ protected:
 	}
 
 	//get default form 
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const {
-
-		if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_Create) {
-			return GetObjectForm();
-		}
-
-		return GetObjectForm();
-	}
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const;
 };
 
 enum ibObjectMode {
@@ -373,6 +367,17 @@ protected:
 
 	//create empty object
 	virtual ibValuePtr<ibValueRecordDataObjectExt> CreateObjectExtValue() const = 0;  //create object — born owned, as its creators are
+
+	//leading array — it is opened FOR an object, the one such an attribute holds
+	virtual bool FillArrayObjectByLeading(std::vector<ibValueMetaObjectAttributeBase*>& array) const override {
+		std::vector<ibValueMetaObjectAttribute*> attributes;
+		FillArrayObjectByFilter<ibValueMetaObjectAttribute>(attributes, { g_metaAttributeCLSID });
+		for (ibValueMetaObjectAttribute* const attribute : attributes) {
+			if (attribute->IsLeading())
+				array.push_back(attribute);
+		}
+		return true;
+	}
 
 private:
 #pragma region role
@@ -738,16 +743,17 @@ protected:
 
 
 	//get default form
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const {
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const {
 
 		if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_Create)
-			return GetObjectForm();
+			return GetObjectForm(request);
 		else if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_List)
-			return GetListForm();
+			return GetListForm(request);
 		else if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_Select)
-			return GetSelectForm();
+			return GetSelectForm(request);
 
-		return GetListForm();
+		return GetListForm(request);
 	}
 
 	//searched array 
@@ -1601,6 +1607,15 @@ protected:
 		return true;
 	}
 
+	//leading array — what has an owner is about it: a page beside the owner's form, no word needed. Its items are objects of their own
+	//and are not deleted with it
+	virtual bool FillArrayObjectByLeading(std::vector<ibValueMetaObjectAttributeBase*>& array) const override {
+		ibValueMetaObjectAttributePredefined* const owner = GetDataOwner();
+		if (owner != nullptr && owner->GetClsidCount() > 0)
+			array.push_back(owner);
+		return true;
+	}
+
 	// THE SHAPE OF THE HIERARCHY — what a parent is allowed to be.
 	//
 	// A catalog nests items inside FOLDERS; a chart of accounts subordinates an account to another
@@ -1947,14 +1962,15 @@ public:
 protected:
 
 	//get default form
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const {
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const {
 
 		//if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_Create)
 		//	return GetObjectRecord();
 		//else if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_List)
 		//	return GetListForm();
 
-		return GetListForm();
+		return GetListForm(request);
 	}
 
 	///////////////////////////////////////////////////////////////////
@@ -2706,6 +2722,9 @@ class BACKEND_API ibValueRecordDataObjectRecorderRef : public ibValueRecordDataO
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);
 
 		virtual bool IsEmpty() const { return false; }
+
+		//Working with iterators — walks its sets
+		virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;
 
 		virtual const ibSourceExplorer* GetSourceExplorer() const override;
 		virtual bool GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const override;

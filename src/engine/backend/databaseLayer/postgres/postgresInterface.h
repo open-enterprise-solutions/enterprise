@@ -16,6 +16,7 @@ typedef const char* (*PQencodingToCharType)(int);
 typedef void(*PQfinishType)(const PGconn*);
 typedef PGresult* (*PQexecType)(const PGconn*, const char*);
 typedef ExecStatusType(*PQresultStatusType)(const PGresult*);
+typedef PGTransactionStatusType(*PQtransactionStatusType)(const PGconn*);
 typedef void(*PQclearType)(PGresult*);
 typedef char* (*PQcmdTuplesType)(const PGresult*);
 typedef PGresult* (*PQexecParamsType)(PGconn*, const char*, int, const Oid*, const char* const*,
@@ -53,6 +54,7 @@ public:
 	bool Init();
 
 	PQstatusType GetPQstatus() { return m_pPQstatus; }
+	PQtransactionStatusType GetPQtransactionStatus() { return m_pPQtransactionStatus; }
 	PQsetdbLoginType GetPQsetdbLogin() { return m_pPQsetdbLogin; }
 	PQerrorMessageType GetPQerrorMessage() { return m_pPQerrorMessage; }
 	PQclientEncodingType GetPQclientEncoding() { return m_pPQclientEncoding; }
@@ -89,6 +91,7 @@ private:
 	ibDynamicLibrary m_PostgresDLL;
 
 	PQstatusType m_pPQstatus;
+	PQtransactionStatusType m_pPQtransactionStatus;
 	PQsetdbLoginType m_pPQsetdbLogin;
 	PQerrorMessageType m_pPQerrorMessage;
 	PQclientEncodingType m_pPQclientEncoding;

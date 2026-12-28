@@ -741,6 +741,16 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Forms
 
+- **A document's sets of records are walked**: `For Each Records In Object.RegisterRecords`. They were reached by the register's name
+  alone, so what shows any document's movements had to name every register.
+- **Leading: what is kept about an object stands beside it and goes with it.** A dimension of an information register, or an attribute of
+  a data tool or a report, that refers to an object may be *Leading*. The register, the tool or the report is then a page beside
+  that object's form, in its own tab, in both clients, with nothing drawn and nothing written: an item's prices show that item's
+  rows alone and a row added there has the item; a tool opens with the object in the attribute. A subordinate catalog is a page beside
+  its owner with nothing to set. A field of any reference puts its page beside every object. A page is opened when it is first
+  picked, stays open beside the form and closes with it; an object not written yet has its pages greyed, and what a person may not
+  read is no page for them. A register's records are deleted together with the object they are about - they used to stay, pointing
+  at nothing - and a leading dimension is indexed. Over MCP `form_get` says the pages.
 - **A form reads its data again.** When a write met a newer version ("data was changed by another user. Please reload")
   or something else wrote the object, the form kept what it had read when it opened, and only closing it and opening the
   object again showed the database. A document, a catalog item and a chart's item have the command *Read again*: the
@@ -2462,6 +2472,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   over such a query offers its fields too.
 - **A performance measurement shows what the platform did with a query.** Under the query stands the *Platform plan*: the filter that
   went into a table, the join not made, the fields not read, what came into memory. Before, a Debug build's journal alone said it.
+- **A measurement on PostgreSQL shows the plan of each statement**, as one on Firebird does: which index was read, which table
+  was read whole.
 - **A filter by a field of a reference is as fast over a join as over one table**: `WHERE E.Department.Code = "7"` beside three
   joined registers read them whole.
 - **A nested query joined to another table reads only the rows the other table asks for**, and one that came back empty for

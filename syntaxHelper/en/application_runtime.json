@@ -1136,7 +1136,7 @@
       "class_id": 355029660052542660,
       "category_keys": ["global_context", "application_runtime"],
       "signature": "RegisterRecords.<Register> | Sequences.<Sequence>",
-      "description": "A document's register records: its RegisterRecords — and, where the document is registered in sequences, its Sequences. One property per register the document records into, named after the register: a record set already set to this document as its recorder, empty until the posting handler fills it.\n\nPosting writes the sets the handler changed after the handler returns, each replacing this document's movements in its register; a set left untouched is not written. Write() writes them earlier, when a later step must read the movements back.",
+      "description": "A document's register records: its RegisterRecords — and, where the document is registered in sequences, its Sequences. One property per register the document records into, named after the register: a record set already set to this document as its recorder, empty until the posting handler fills it.\n\nPosting writes the sets the handler changed after the handler returns, each replacing this document's movements in its register; a set left untouched is not written. Write() writes them earlier, when a later step must read the movements back.\n\n`For Each Records In RegisterRecords` walks the sets, and each names its register by GetMetadata(): what shows a document's movements need not know which registers it has.",
       "syntax_block": "Row = RegisterRecords.<Register>.Add();\nRow.<Field> = <value>;",
       "parameters": "",
       "return_descr": "",

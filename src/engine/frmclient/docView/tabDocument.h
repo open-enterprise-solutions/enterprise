@@ -22,6 +22,11 @@ public:
 	virtual ~ibTabDocument();
 
 	long long GetTabId() const { return m_tabId; }
+	// WHICH PAGE OF ITS PARENT'S FORM IT IS (the tab's Page) — shown in the parent's window, not as a tab; none (0) — it is no page.
+	long long GetPage() const;
+	// …its window's one on show: a form and its pages stand in one window, and one of them is seen.
+	virtual bool IsShownInTab() const { return true; }
+	virtual void ShowInTab() {}
 	// …and the application it shows, as a door to hand on: what the server answers asked with this tab (a tree's
 	// file, a form's or a module's application).
 	ibMetaData GetMetaData() const { return ibMetaData(m_tabId); }

@@ -5,6 +5,7 @@
 #include <wx/fdrepdlg.h>   // wxEVT_FIND — Find, handed on to the active control
 
 #include "frmclient/mainFrame/mainFrame.h"
+#include "frmclient/visualView/visualHostClientPages.h"   // ibVisualHostPagesBar — the strip over an object's form
 
 // ----------------------------------------------------------------------------
 // ibFormVisualCommandProcessor
@@ -227,13 +228,61 @@ bool ibFormVisualEditView::OnCreate(ibFrontendDocument* doc, long flags)
 {
 	// What the person does in the form goes to the server through the main window — a view that is no form, named by
 	// its tab.
-	m_visualHost = new ibVisualHostClient(*ibFrontendMainFrame::GetFrame(), m_viewFrame, static_cast<ibFormVisualDocument*>(doc)->GetTabId());
+	const ibFormVisualDocument* const document = static_cast<ibFormVisualDocument*>(doc);
+	m_visualHost = new ibVisualHostClient(*ibFrontendMainFrame::GetFrame(), m_viewFrame, document->GetTabId());
 
+	if (document->IsEmbedded()) {
+		// …beside its form's, out of sight until it is the tab shown (ShowInTab).
+		m_visualHost->Hide();
+		m_viewFrame->GetSizer()->Add(m_visualHost, 1, wxEXPAND);
+		return ibVisualHostView::OnCreate(doc, flags);
+	}
+
+	m_pagesBar = new ibVisualHostPagesBar(m_viewFrame, [document](long long page) {
+		ibProtocolNode args;
+		if (page != 0)
+			args.SetValue(ibProtocol::ibEvent::Page, page);
+		document->Post(ibProtocol::ibEvent::ibKind::Page, args);
+	});
 	wxBoxSizer* const sizer = new wxBoxSizer(wxVERTICAL);
+	sizer->Add(m_pagesBar, 0, wxEXPAND);
 	sizer->Add(m_visualHost, 1, wxEXPAND);
 	m_viewFrame->SetSizer(sizer);
 
 	return ibVisualHostView::OnCreate(doc, flags);
+}
+
+bool ibFormVisualEditView::OnClose(bool deleteWindow)
+{
+	if (!ibVisualHostView::OnClose(deleteWindow))
+		return false;
+
+	// A page's window is its form's: the host goes, the window stays.
+	if (m_pagesBar == nullptr && m_visualHost != nullptr) {
+		m_visualHost->Destroy();
+		m_visualHost = nullptr;
+	}
+	return true;
+}
+
+void ibFormVisualEditView::ShowHost(ibVisualHostClient* host, long long page)
+{
+	std::vector<ibVisualHostPagesBar::ibPage> pages;
+	const ibProtocolNode tab = ibFrontendMainFrame::GetFrame()->FindTab(static_cast<ibFormVisualDocument*>(GetDocument())->GetTabId());
+	for (const ibProtocolNode& shown : tab.FindChild(ibProtocol::ibFrame::ibTab::Pages).Children())
+		pages.push_back({ shown.GetInt(ibProtocol::ibFrame::ibTab::Page), shown.GetString(ibProtocol::ibFrame::ibTab::Title),
+			shown.GetBool(ibProtocol::ibFrame::ibTab::Enabled) });
+	const bool strip = !pages.empty();
+	const bool relaid = m_pagesBar->IsShown() != strip || !host->IsShown();
+	m_pagesBar->SetPages(pages, page);
+	if (!relaid)
+		return;
+
+	for (wxSizerItem* const item : m_viewFrame->GetSizer()->GetChildren()) {
+		if (item->GetWindow() != m_pagesBar)
+			item->Show(item->GetWindow() == host);
+	}
+	m_viewFrame->Layout();
 }
 
 void ibFormVisualEditView::Draw(const ibProtocolNode& view, const ibProtocolNode& patch)
@@ -255,6 +304,27 @@ void ibFormVisualDocument::DrawView(const ibProtocolNode& view, const ibProtocol
 {
 	if (ibFormVisualEditView* const formView = GetFirstView())
 		formView->Draw(view, patch);
+}
+
+wxWindow* ibFormVisualDocument::GetChildDocumentWindow(const ibFrontendDocument* child) const
+{
+	// Whatever is opened under a form is a tab the server raised (ibFrontendMainFrame::DrawTabs).
+	const ibFormVisualEditView* const formView = GetFirstView();
+	return formView != nullptr && static_cast<const ibTabDocument*>(child)->GetPage() != 0 ? formView->GetFrame() : nullptr;
+}
+
+bool ibFormVisualDocument::IsShownInTab() const
+{
+	const ibFormVisualEditView* const formView = GetFirstView();
+	const ibVisualHostClient* const host = formView != nullptr ? formView->GetVisualHost() : nullptr;
+	return host != nullptr && host->IsShown();
+}
+
+void ibFormVisualDocument::ShowInTab()
+{
+	const ibFormVisualDocument* const form = IsEmbedded() ? static_cast<const ibFormVisualDocument*>(m_documentParent) : this;
+	if (ibFormVisualEditView* const formView = form->GetFirstView())
+		formView->ShowHost(GetFirstView()->GetVisualHost(), GetPage());
 }
 
 ibFormVisualEditView* ibFormVisualDocument::GetFirstView() const

@@ -347,6 +347,8 @@ public:
     // Drawing a document means writing what its view shows into the frame node a
     // client draws from.
     virtual void OnDraw(ibDataNode& frame) = 0;
+    // …and into its tab's node what the tab shows of it beside its title, active or not — a form's pages. Nothing by default.
+    virtual void OnDrawTab(ibDataNode& /*tab*/) const {}
 
     // What it shows — the view of its own a client draws it with (the tab's Kind; a form — the default, absent from
     // the wire).

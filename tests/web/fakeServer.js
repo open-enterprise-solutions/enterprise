@@ -106,6 +106,10 @@
 				Tabs: { NodeChildren: this.tabs.map((one) => ({ NodeId: one.id, Title: one.title, Locked: one.locked === true,
 					...(one.columns !== undefined ? { Kind: homePageKind } : {}),
 					...(one.journal !== undefined ? { Kind: auditLogKind } : {}),
+					// What stands beside its form (ibTab::Pages): a scenario's, the form's first; one open is a tab with the Page it is.
+					...(one.pages !== undefined ? { Pages: { NodeChildren: one.pages.map((page) => ({ Page: page.page, Title: page.title,
+						Enabled: page.enabled !== false })) } } : {}),
+					...(one.page !== undefined ? { Page: one.page, Parent: one.parent } : {}),
 					// The commands its document takes now (ibTab::Commands): a scenario's tab names them.
 					...(one.commands !== undefined ? { Commands: one.commands } : {}) })) },
 				ActiveTab: this.active,
@@ -364,7 +368,20 @@
 
 		event(params) {
 			const table = this.tab()?.table;
-			if (params.Event === Event.Command && params.Args?.Id === viewModeCommand)
+			// A page of the tab's form: brought up when it is open, else opened under it - none named, the form itself.
+			if (params.Event === Event.Page && params.Tab !== undefined) {
+				const page = params.Args?.Page;
+				const shown = page === undefined ? params.Tab
+					: this.tabs.find((tab) => tab.page === page && tab.parent === params.Tab)?.id;
+				if (shown !== undefined)
+					this.active = shown;
+				else {
+					this.active = Math.max(...this.tabs.map((tab) => tab.id)) + 1;
+					this.tabs.push({ id: this.active, page, parent: params.Tab,
+						...this.tabs.find((tab) => tab.id === params.Tab).pages.find((one) => one.page === page).opens });
+				}
+			}
+			else if (params.Event === Event.Command && params.Args?.Id === viewModeCommand)
 				this.request = { Id: this.nextRequest++, Kind: viewModeRequest, Mode: table.viewMode };
 			// A press the scenario answers with a change of that control's State (`onPress`: by the control's id), as a
 			// server whose handler changed what the button says would: the next frame carries it.

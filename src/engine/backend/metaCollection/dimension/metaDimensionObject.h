@@ -35,6 +35,10 @@ class BACKEND_API ibValueMetaObjectDimension : public ibValueMetaObjectAttribute
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
 
+protected:
+
+	virtual bool CanLead() const override;
+
 private:
 
 	// ⚠ DECLARED FOR EVERY DIMENSION, SHOWN WHERE IT MEANS SOMETHING. A dimension belongs to every

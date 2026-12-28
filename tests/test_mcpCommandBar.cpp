@@ -179,6 +179,11 @@ TEST_F(McpCommandBar, TheFormVerbsBuildAFormsAndATablesBar_AndTheBarReadsBackAsB
 		ASSERT_TRUE(add.Text(wxT("class"), wxT("Table")).Text(wxT("name"), wxT("Rows")).Run(wxT("form_add")))
 			<< add.refusal.ToStdString();
 		tableId = add.result.GetValue<std::int32_t>(ibT("controlId"));
+		// …bound to nothing yet, it is not shown: said where it is added, and not of a control that needs no source
+		EXPECT_FALSE(add.result.GetValue<ibString>(ibT("note")).IsEmpty());
+		Call group(formId);
+		ASSERT_TRUE(group.Text(wxT("class"), wxT("Layout")).Run(wxT("form_add"))) << group.refusal.ToStdString();
+		EXPECT_TRUE(group.result.GetValue<ibString>(ibT("note")).IsEmpty());
 	}
 	ASSERT_GT(tableId, 0);
 	{

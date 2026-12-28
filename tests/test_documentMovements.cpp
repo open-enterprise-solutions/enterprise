@@ -274,6 +274,20 @@ TEST_F(DocumentMovements, PostedAgainByTheSameObject_WritesTheSameMovements)
 	EXPECT_EQ(Stored(), 2);
 }
 
+// The sets are walked as well as named: what shows a document's movements knows none of its registers (2026-12-28).
+TEST_F(DocumentMovements, TheSetsOfADocumentAreWalked)
+{
+	ibSessionScope bound(session.get());
+	const ibValue document = Call(Manager(delivery), wxT("CreateDocument"));
+	const std::shared_ptr<ibValueIteratorState> walk = Get(document, wxT("RegisterRecords")).CreateIterator();
+	ASSERT_NE(walk, nullptr);
+	EXPECT_EQ(walk->Remaining(), 1);
+	ibValue set;
+	ASSERT_TRUE(walk->MoveNext(set));
+	EXPECT_EQ(set.GetRef(), StockOf(document).GetRef()) << "the very set the document writes";
+	EXPECT_FALSE(walk->MoveNext(set));
+}
+
 TEST_F(DocumentMovements, ARefusedPosting_LeavesNothingForTheNext)
 {
 	ibSessionScope bound(session.get());

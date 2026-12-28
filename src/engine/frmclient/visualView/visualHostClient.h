@@ -223,15 +223,24 @@ private:
 	const ibFrontendView* m_shownControlView = nullptr;   // whose chrome is shown now — compared, never followed
 };
 
-// The form's view in its tab — one host, filling it.
+// The form's view in its tab — one host, filling it. The pages of the form stand in the same window, each with a host of its own
+// beside this one, under the strip of them: one is shown.
 class FRMCLIENT_API ibFormVisualEditView : public ibVisualHostView {
 public:
 
 	virtual bool OnCreate(ibFrontendDocument* doc, long flags) override;
+	virtual bool OnClose(bool deleteWindow = true) override;
 	virtual void OnDraw(wxDC* WXUNUSED(dc)) override {}
+
+	// `host` shown in the form's window and no other — this one, or a page's — with the strip as the form's tab has it.
+	void ShowHost(ibVisualHostClient* host, long long page);
 
 	// The tab's View — the frame's while the tab is the active one — drawn into it, by what the patch changed (none: whole).
 	void Draw(const ibProtocolNode& view, const ibProtocolNode& patch);
+
+private:
+
+	class ibVisualHostPagesBar* m_pagesBar = nullptr;   // a page has none: it stands under its form's
 };
 
 // The tab of a form — the form's view in it, and the form's undo.
@@ -242,6 +251,11 @@ public:
 
 	// The form drawn — the frame's View, as the patch changed it.
 	virtual void DrawView(const ibProtocolNode& view, const ibProtocolNode& patch) override;
+
+	// A page stands in the window of the form it is of.
+	virtual wxWindow* GetChildDocumentWindow(const ibFrontendDocument* child) const override;
+	virtual bool IsShownInTab() const override;
+	virtual void ShowInTab() override;
 
 	// While the form's active control is a document of its own, the undo is that document's.
 	virtual wxCommandProcessor* GetCommandProcessor() const override;

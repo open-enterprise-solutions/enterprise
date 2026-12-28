@@ -82,6 +82,16 @@ bool ibInterfacePostgres::Init()
 		return false;
 	}
 
+	symbol = ibT("PQtransactionStatus");
+	if (m_PostgresDLL.HasSymbol(symbol))
+	{
+		m_pPQtransactionStatus = (PQtransactionStatusType)m_PostgresDLL.GetSymbol(symbol);
+	}
+	else
+	{
+		return false;
+	}
+
 	symbol = ibT("PQexec");
 	if (m_PostgresDLL.HasSymbol(symbol))
 	{

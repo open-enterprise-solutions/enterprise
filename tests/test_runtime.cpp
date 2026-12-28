@@ -5956,6 +5956,35 @@ TEST_F(ClosingForms, AFormThatRefusesStays) {
 	EXPECT_EQ(Count(form, wxT("closed")), 0);
 }
 
+// WHAT STANDS BESIDE A FORM — a page is a child of its form: brought up again when it is picked, gone back from as it closes, gone
+// with the form (2026-12-28).
+TEST_F(ClosingForms, APageOfAFormIsBroughtUpAndGoesWithIt) {
+	const ibValuePtr<ibValueForm> form = Open();
+	const ibValuePtr<ibValueForm> page = Open(form);
+	ibFormVisualDocument* const document = form->GetVisualDocument();
+	const ibAppMetaId files(0, 1500);
+	const auto active = [this]() { return m_frame->Tab(m_frame->ActiveTab())->GetDocument(); };
+	EXPECT_EQ(page->GetVisualDocument()->GetDocParent(), document);
+	EXPECT_FALSE(page->GetVisualDocument()->GetPage().IsOk()) << "opened from the form, and not as a page of it";
+	EXPECT_FALSE(document->ShowPage(files)) << "a form of no object has no pages to open";
+	page->GetVisualDocument()->SetPage(files);
+
+	EXPECT_TRUE(document->ShowPage(ibAppMetaId()));
+	EXPECT_EQ(active(), document) << "no page is the form itself";
+	EXPECT_TRUE(document->ShowPage(files));
+	EXPECT_EQ(active(), page->GetVisualDocument());
+	EXPECT_EQ(m_frame->TabCount(), 2u) << "brought up, not opened again";
+
+	EXPECT_TRUE(page->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(active(), document) << "a page closed goes back to its form";
+
+	Open(form)->GetVisualDocument()->SetPage(files);
+	EXPECT_TRUE(form->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u) << "the page goes with its form";
+}
+
 TEST_F(ClosingForms, AFormClosingWithItsOwnerIsAskedWithIt) {
 	const ibValuePtr<ibValueForm> owner = Open();
 	const ibValuePtr<ibValueForm> child = Open(owner);

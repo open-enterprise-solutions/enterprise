@@ -95,6 +95,10 @@ public:
 	// moment (ibVisualHost::UpdateVisualHost). Drawn anew only where it changed (UpdateControl) — the rest as drawn
 	// last; what reaches a client is the difference.
 	virtual void OnDraw(ibDataNode& frame) override;
+	// …and its pages into its tab: the strip of them, or which one it is.
+	virtual void OnDrawTab(ibDataNode& tab) const override;
+	// A page picked on that strip.
+	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 
 	// THE DOCUMENT'S TITLE FROM THE FORM'S CAPTION, the desktop host's own (ibVisualHostClient::SetCaption): a
 	// caption the form has is the title; without one, what its source object says of itself (a new object's form
@@ -161,6 +165,25 @@ public:
 	const ibUniqueKey& GetFormKey() const;
 	bool CompareFormKey(const ibUniqueKey& formKey) const;
 
+	// ⭐ THE PAGES OF AN OBJECT'S FORM — what stands beside it in its tab: which it is — the id of the attribute the object leads it by —
+	// and its title.
+	struct ibPage {
+		ibAppMetaId m_page;
+		ibString    m_title;
+	};
+	// Brings a page up: a form made with the object in it, this document's child, opened the first time it is asked for — the form itself,
+	// for no page. False: there is no such page now, or its form refused to open.
+	bool ShowPage(const ibAppMetaId& page);
+	// …and all it has, as they were when it opened: which they are the application says, and a walk over the whole of it for each answer
+	// was half of that answer's time. False — it has none.
+	bool GetPages(std::vector<ibPage>& pages) const;
+	// Which page of its parent it is; none — it is no page.
+	const ibAppMetaId& GetPage() const { return m_page; }
+	void SetPage(const ibAppMetaId& page) { m_page = page; }
+
+	// The pages an object's form has, of what the person may open. False — it has none, as a list or a data tool: there is no one object.
+	static bool GetPages(const ibSourceDataObject* sourceObject, std::vector<ibPage>& pages);
+
 	// THE FORM REGISTRY — which open form a key names. Asked of the CURRENT CLIENT's documents (its document
 	// manager's, and their children): two clients opening the same object hold two forms, and neither finds
 	// the other's.
@@ -189,7 +212,11 @@ public:
 protected:
 	virtual ibView* DoCreateView() override;
 private:
+	ibFormVisualDocument* FindPage(const ibAppMetaId& page) const;
+
 	ibValuePtr<ibValueForm> m_valueForm;
+	ibAppMetaId             m_page;
+	std::vector<ibPage>     m_pageArray;
 };
 
 class FRMSERVER_API ibFormVisualDocumentDemo : public ibFormVisualDocument {

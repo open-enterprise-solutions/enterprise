@@ -32,10 +32,9 @@ public:
 	virtual bool Execute(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
 	                     ibBackendValueForm* srcForm = nullptr, ibValue* commandParameter = nullptr) const;
 
-protected:
-
-	//get default form (the default Execute opens it; a command overrides Execute and returns nullptr here)
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const = 0;
+	//get default form (the default Execute opens it; a command overrides Execute and returns nullptr here), opened with `request`
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+	                     const ibFormRequest& request = ibFormRequest()) const = 0;
 };
 
 // -----------------------------------------------------------------------
@@ -325,12 +324,13 @@ protected:
 	virtual bool WriteData(ibDataNode& node) const override;
 
 	//get default form
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const {
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const {
 
 		if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_Default)
-			return GetObjectForm();
+			return GetObjectForm(request);
 
-		return GetObjectForm();
+		return GetObjectForm(request);
 	}
 
 private:

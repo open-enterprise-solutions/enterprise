@@ -59,9 +59,24 @@ void ibValueMetaObjectAttribute::OnPropertyCreated(ibProperty* property)
 	//}
 }
 
+bool ibValueMetaObjectAttribute::CanLead() const
+{
+	const ibValueMetaObjectRecordDataExt* owner = nullptr;
+	return m_parent != nullptr && m_parent->ConvertToValue(owner);
+}
+
+// A leading one is searched by - its object's page is read by it, the records go by it - so it is indexed, whatever is said of that.
+ibIndexingMode ibValueMetaObjectAttribute::GetIndexingMode() const
+{
+	const ibIndexingMode mode = m_propertyIndexingMode->GetValueAsEnum();
+	return mode == ibIndexingMode::ibIndexingMode_DontIndex && IsLeading() ? ibIndexingMode::ibIndexingMode_Index : mode;
+}
+
 void ibValueMetaObjectAttribute::OnPropertyRefresh()
 {
 	ibValueMetaObjectAttributeBase::OnPropertyRefresh();
+
+	HideProperty(m_propertyLeading, !CanLead() || !GetTypeDesc().ContainKind(ibClassKind_Reference));
 
 	// SelectMode only means something for an attribute that points at ONE hierarchical
 	// reference type: a multi-type attribute has no single hierarchy to choose in.

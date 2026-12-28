@@ -1,7 +1,12 @@
 #include "visualHost.h"
 
+#include "backend/featureOption/featureOptionGate.h"   // is what a page is of used by this base
 #include "backend/metaCollection/partial/commonObject.h"
+#include "backend/metaData.h"                         // GetAnyArrayObject — the objects that may stand beside a form
 #include "backend/system/systemManager.h"
+#include "backend/system/value/valueType.h"           // AllowValue — may a leading attribute hold the form's object
+
+#include <algorithm>   // std::none_of
 
 //********************************************************************************************
 //*                                       The registry                                       *
@@ -106,6 +111,10 @@ bool ibFormVisualDocument::OnCreate(const ibString& path, long flags)
 	}
 	ibFormVisualDocument::SetTitle(m_valueForm->GetCaption());
 
+	// A page has none of its own: it stands beside its form's.
+	if (!m_page.IsOk())
+		GetPages(sourceObject, m_pageArray);
+
 	if (!ibDocument::OnCreate(path, flags))
 		return false;
 
@@ -143,8 +152,75 @@ bool ibFormVisualDocument::OnCloseDocument()
 	return ibDocument::OnCloseDocument();
 }
 
+bool ibFormVisualDocument::GetPages(std::vector<ibPage>& pages) const
+{
+	pages = m_pageArray;
+	return !pages.empty();
+}
+
+// What the object leads: each attribute that says so (GetLeadingAttributeArrayObject) and takes a reference to it.
+bool ibFormVisualDocument::GetPages(const ibSourceDataObject* sourceObject, std::vector<ibPage>& pages)
+{
+	pages.clear();
+	const ibValuePtr<ibValue> reference(sourceObject != nullptr ? sourceObject->GetSourceReference() : nullptr);
+	if (reference == nullptr)
+		return false;
+	for (const ibValueMetaObjectGenericData* const object : sourceObject->GetSourceMetaData()->GetAnyArrayObject<ibValueMetaObjectGenericData>()) {
+		if (!object->AccessRight_Show() || !ibFeatureOptionGate::IsAvailable(object))
+			continue;
+		for (const ibValueMetaObjectAttributeBase* const attribute : object->GetLeadingAttributeArrayObject()) {
+			if (ibValueTypeDescription::AllowValue(attribute->GetTypeDesc(), reference->GetClassType(), object->GetMetaData()))
+				pages.push_back({ attribute->GetAppMetaId(), object->GetSynonym() });
+		}
+	}
+	return !pages.empty();
+}
+
+ibFormVisualDocument* ibFormVisualDocument::FindPage(const ibAppMetaId& page) const
+{
+	return FindFormDocument([this, &page](const ibFormVisualDocument* document) {
+		return document->GetDocParent() == this && document->GetPage() == page && !document->IsClosing();
+	});
+}
+
+bool ibFormVisualDocument::ShowPage(const ibAppMetaId& page)
+{
+	if (ibFormVisualDocument* const document = page.IsOk() ? FindPage(page) : this) {
+		document->Activate();
+		return true;
+	}
+
+	// For the object, once it is written — before that nothing can be kept of it.
+	const ibSourceDataObject* const source = m_valueForm->GetSourceObject();
+	if (source == nullptr || source->IsNewObject())
+		return false;
+	// A page this form has: which one is asked for is the client's word.
+	if (std::none_of(m_pageArray.begin(), m_pageArray.end(), [&page](const ibPage& one) { return one.m_page == page; }))
+		return false;
+	const ibValueMetaObjectAttributeBase* const attribute = source->GetSourceMetaData()->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(page, true);
+	const ibValueMetaObjectGenericData* object = nullptr;
+	if (attribute == nullptr || !attribute->GetParent()->ConvertToValue(object))
+		return false;
+	// The object goes as what narrows a choice does: a list is made with it (ibNewList) and a row added there is filled from it, a data
+	// tool or a report has it written in (ibValueMetaObjectRecordData::GetFormByCommandType).
+	ibFormRequest request;
+	request.m_create.m_condition.m_parameters[attribute->GetName()] = source->GetSourceReference();
+	const ibFormPtr<ibBackendValueForm> opened = object->GetFormByCommandType(ibInterfaceCommandType::ibInterfaceCommandType_Default, request);
+	ibValueForm* form = nullptr;
+	if (!opened || !opened->GetImplValueRef()->ConvertToValue(form))
+		return false;
+	form->ShowForm(this);
+	ibFormVisualDocument* const document = form->GetVisualDocument();
+	if (document == nullptr)
+		return false;   // its beforeOpen refused
+	document->SetPage(page);
+	return true;
+}
+
 bool ibFormVisualDocument::IsCloseOnOwnerClose() const
 {
+	if (m_page.IsOk())
+		return true;   // it stands in its owner's tab
 	if (m_valueForm != nullptr)
 		return m_valueForm->IsCloseOnOwnerClose();
 	return true;
@@ -337,6 +413,38 @@ void ibFormVisualEditView::OnDraw(ibDataNode& frame)
 	// The key a client names this form by when it is not its tab's own — a cell of the start page.
 	frame.SetValue(ibProtocol::ibForm::Key, GetValueForm()->GetFormKey().GetGuid().str());
 	UpdateVisualHost(frame);
+}
+
+void ibFormVisualEditView::OnDrawTab(ibDataNode& tab) const
+{
+	if (m_document->GetPage().IsOk()) {
+		tab.SetValue(ibProtocol::ibFrame::ibTab::Page, m_document->GetPage());
+		return;
+	}
+	std::vector<ibFormVisualDocument::ibPage> pages;
+	if (!m_document->GetPages(pages))
+		return;
+	ibDataNode& strip = tab.Child(ibProtocol::ibFrame::ibTab::Pages);
+	ibMetaId place = 1;
+	ibDataNode& form = strip.AddChild(0, place);
+	form.SetValue(ibProtocol::ibFrame::ibTab::Title, ibGETTEXT_IN_CONTEXT("form page", "Main"));
+	form.SetValue(ibProtocol::ibFrame::ibTab::Enabled, true);
+	// …beside it nothing, until the object is written: there is nothing they could be of.
+	const bool written = !GetValueForm()->GetSourceObject()->IsNewObject();
+	for (const ibFormVisualDocument::ibPage& page : pages) {
+		ibDataNode& node = strip.AddChild(0, ++place);
+		node.SetValue(ibProtocol::ibFrame::ibTab::Page, page.m_page);
+		node.SetValue(ibProtocol::ibFrame::ibTab::Title, page.m_title);
+		node.SetValue(ibProtocol::ibFrame::ibTab::Enabled, written);
+	}
+}
+
+bool ibFormVisualEditView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
+{
+	if (event != ibProtocol::ibEvent::ibKind::Page)
+		return false;
+	m_document->ShowPage(args.GetValue<ibAppMetaId>(ibProtocol::ibEvent::Page));
+	return true;
 }
 
 void ibFormVisualEditView::SetCaption(const ibString& strCaption)

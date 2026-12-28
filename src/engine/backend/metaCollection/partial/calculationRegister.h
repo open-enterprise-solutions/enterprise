@@ -405,8 +405,9 @@ protected:
 protected:
 
 	//get default form — the list, whatever is asked: there is no record to create on its own
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const {
-		return GetListForm();
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const {
+		return GetListForm(request);
 	}
 
 private:

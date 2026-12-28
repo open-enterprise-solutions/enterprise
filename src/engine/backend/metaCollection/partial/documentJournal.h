@@ -241,8 +241,9 @@ public:
 
 protected:
 
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType /*cmdType*/ = ibInterfaceCommandType::ibInterfaceCommandType_Default) const override {
-		return GetListForm();
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType /*cmdType*/ = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const override {
+		return GetListForm(request);
 	}
 
 	virtual ibValuePtr<ibValueManagerDataObject> CreateManagerDataObjectValue() const override;

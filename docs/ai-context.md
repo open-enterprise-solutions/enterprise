@@ -265,7 +265,7 @@ The metaobject types that hold data or show it, and their script-side namespace:
 | `Sequence` | `Sequences.<Name>` | Up to which moment documents were posted in order (lots, average cost); a late posting moves the border back |
 | `Enumeration` | `Enumerations.<Name>` | Fixed-value lists (status, type discriminator) |
 | `Constant` | `Constants.<Name>` | Singleton values (company name, tax ID) |
-| `InformationRegister` | `InformationRegisters.<Name>` | Periodic / dimensioned facts (price lists, exchange rates) |
+| `InformationRegister` | `InformationRegisters.<Name>` | Periodic / dimensioned facts (price lists, exchange rates). A dimension that refers to the object the records are about is `Leading`: they are a page beside that object's form, and go with it when it is deleted. An attribute of a `DataTool` or a `Report` may lead too - for the page alone |
 | `AccumulationRegister` | `AccumulationRegisters.<Name>` | Quantitative balances (inventory, AR / AP) |
 | `AccountingRegister` | `AccountingRegisters.<Name>` | Double-entry bookkeeping (see `docs/private/register-totals-strategy.md`) |
 | `ChartOfAccounts` | `ChartsOfAccounts.<Name>` | Account hierarchy for AccountingRegister |
@@ -322,7 +322,7 @@ which records are added decides nothing.
   empty one.
 - **Always subordinate to a recorder**: keyed by (recorder, line), written only as a record set. No
   record manager, no record form — list form only. The posting document lists the register among the
-  registers it writes into, and its module fills `RegisterRecords.<Register>`.
+  registers it writes into, and its module fills `RegisterRecords.<Register>`; `RegisterRecords` itself is walked - a set per register.
 - **`Periodicity`** — `Day` / `Month` (default) / `Quarter` / `Year`: the grain of the registration
   period. The write moves `RegistrationPeriod` and `ActionPeriod` to the start of the period their
   date falls in.

@@ -183,6 +183,15 @@ protected:
 		return true;
 	}
 
+	//leading array — its records are ABOUT the object such a dimension holds, whoever writes them
+	virtual bool FillArrayObjectByLeading(std::vector<ibValueMetaObjectAttributeBase*>& array) const override {
+		for (ibValueMetaObjectDimension* const dimension : GetDimensionArrayObject()) {
+			if (dimension->IsLeading())
+				array.push_back(dimension);
+		}
+		return true;
+	}
+
 	//get dimension keys 
 	virtual bool FillArrayObjectByDimension(
 		std::vector<ibValueMetaObjectAttributeBase*>& array) const {
@@ -222,14 +231,15 @@ protected:
 protected:
 
 	//get default form
-	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default) const {
+	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
+		const ibFormRequest& request = ibFormRequest()) const {
 
 		if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_Create)
-			return GetRecordForm();
+			return GetRecordForm(request);
 		else if (cmdType == ibInterfaceCommandType::ibInterfaceCommandType_List)
-			return GetListForm();
+			return GetListForm(request);
 
-		return GetListForm();
+		return GetListForm(request);
 	}
 
 private:

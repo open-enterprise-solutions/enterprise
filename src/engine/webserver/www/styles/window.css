@@ -17,11 +17,12 @@ html, body {
 .client-window {
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr);
-	grid-template-rows: auto auto auto 1fr auto auto;
+	grid-template-rows: auto auto auto auto 1fr auto auto;
 	grid-template-areas:
 		"header   header"
 		"toolbar  toolbar"
 		"sections tabs"
+		"sections pages"
 		"sections views"
 		"output   output"
 		"status   status";
@@ -33,6 +34,7 @@ html, body {
 .client-window > .toolbar { grid-area: toolbar; }
 .client-window > .sections { grid-area: sections; }
 .client-window > .tabs { grid-area: tabs; }
+.client-window > .form-pages { grid-area: pages; }
 .client-window > .views { grid-area: views; }
 .client-window > .output { grid-area: output; }
 .client-window > .status { grid-area: status; }
@@ -288,8 +290,8 @@ html, body {
 @media (max-width: 40rem) {
 	.client-window {
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto auto auto auto 1fr auto auto;
-		grid-template-areas: "header" "toolbar" "sections" "tabs" "views" "output" "status";
+		grid-template-rows: auto auto auto auto auto 1fr auto auto;
+		grid-template-areas: "header" "toolbar" "sections" "tabs" "pages" "views" "output" "status";
 	}
 
 	/* The menu needs the width: who is logged in is the picture alone, its name on hover, and the versions are About's. */
@@ -367,6 +369,47 @@ html, body {
 	border-color: var(--oes-shelf);
 	background: var(--oes-panel-bg);
 	font-weight: 600;
+}
+
+/* The pages of a form (src/window/formPages.js): words over it, the one on show underlined. */
+.form-pages {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.25rem;
+	padding: 0.25rem 0.75rem 0;
+	border-bottom: 1px solid var(--oes-border);
+	background: var(--oes-panel-bg);
+}
+
+.form-pages[hidden] {
+	display: none;
+}
+
+.form-pages button {
+	min-width: 0;
+	min-height: var(--oes-touch);
+	padding: 0;
+	border: none;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	background: none;
+	color: var(--oes-text);
+	cursor: pointer;
+}
+
+.form-pages button:hover:enabled {
+	color: var(--oes-accent);
+}
+
+.form-pages button[aria-selected="true"] {
+	border-bottom-color: var(--oes-accent);
+	color: var(--oes-accent);
+	font-weight: 600;
+}
+
+.form-pages button:disabled {
+	color: var(--oes-muted);
+	cursor: default;
 }
 
 .tab img {

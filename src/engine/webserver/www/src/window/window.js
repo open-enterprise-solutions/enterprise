@@ -15,6 +15,7 @@ import { zooms } from '../spreadsheet/sheetCommands.js';
 import { editFocused, textFields } from './editFocused.js';
 import { acceptOf, chooseFile, uploadFile } from './files.js';
 import { isFindShown, showFind } from './find.js';
+import { FormPages, tabOver } from './formPages.js';
 import { choice } from './inputs.js';
 import { OutputPane } from './outputPane.js';
 import { showPageSetup } from './pageSetup.js';
@@ -108,6 +109,8 @@ export class ClientWindow {
 			this.tabs.scrollLeft += event.deltaY;
 		}, { passive: false });
 
+		this.pages = new FormPages((call) => this.session.call('event', call).catch((error) => this.refused(error)));
+
 		this.views = document.createElement('main');
 		this.views.className = 'views';
 
@@ -139,13 +142,15 @@ export class ClientWindow {
 		/** @type {number | undefined} */
 		this.offlineTimer = undefined;
 
-		root.append(this.header, this.toolbar, this.sections.element, this.tabs, this.views, this.output.element, this.status,
+		root.append(this.header, this.toolbar, this.sections.element, this.tabs, this.pages.element, this.views, this.output.element, this.status,
 			this.busy, this.offline);
 
 		/** @type {Map<number, TabDocument>} each tab's document, by the tab's id (createDocument) */
 		this.documents = new Map();
 		/** @type {Map<number, HTMLElement>} each tab's button in the strip, kept while the tab is open */
 		this.tabButtons = new Map();
+		/** @type {Map<number, number>} the tab on show last under each of the strip's: itself, or a page of its form */
+		this.lastShown = new Map();
 		/** @type {{id: number} | null} the tab whose form is being drawn, the one on show still up */
 		this.arrival = null;
 		/** what the menu and the toolbar show, and the control some of it is of @type {{text: string, own: any}} */
@@ -474,11 +479,11 @@ export class ClientWindow {
 	 * @returns {ProtocolNode}
 	 */
 	windowMenu() {
-		const tabs = this.session.frame?.Tabs?.NodeChildren ?? [];
-		const tab = tabs.find((one) => one.NodeId === this.session.frame?.ActiveTab);
+		const tabs = this.stripTabs();
+		const tab = tabs.find((one) => one.NodeId === this.activeInStrip());
 		return { Title: labelText('&Window'), NodeChildren: [
 			{ Title: labelText('Cl&ose'), Enabled: tab !== undefined && !tab.Locked,
-				done: () => this.closeTab(this.session.frame?.ActiveTab ?? 0) },
+				done: () => this.closeTab(tab?.NodeId ?? 0) },
 			{ Title: labelText('Close All'), Enabled: tabs.some((one) => !one.Locked),
 				done: () => this.session.call('command', { Command: Command.CloseAll }) },
 			{ Separator: true },
@@ -487,18 +492,38 @@ export class ClientWindow {
 		] };
 	}
 
+	/** The tabs of the strip: a page of a form is under its form's (FormPages). */
+	stripTabs() {
+		return (this.session.frame?.Tabs?.NodeChildren ?? []).filter((tab) => tab.Page === undefined);
+	}
+
+	/** …and the one of them the active tab is, or is under. */
+	activeInStrip() {
+		const frame = this.session.frame;
+		return tabOver(frame?.Tabs?.NodeChildren?.find((tab) => tab.NodeId === frame.ActiveTab));
+	}
+
+	/**
+	 * A tab of the strip made active, on the page it was left on.
+	 * @param {number} id
+	 */
+	activateTab(id) {
+		const last = this.lastShown.get(id) ?? id;
+		const open = this.session.frame?.Tabs?.NodeChildren?.some((tab) => tab.NodeId === last);
+		return this.session.call('activate', { Tab: open ? last : id });
+	}
+
 	/**
 	 * The tab beside the active one made active — the next or the previous, round the strip (the thin's ActivateNext /
 	 * ActivatePrevious: its notebook's AdvanceSelection).
 	 * @param {number} step 1 the next, -1 the previous
 	 */
 	advanceTab(step) {
-		const frame = this.session.frame;
-		const tabs = frame?.Tabs?.NodeChildren ?? [];
+		const tabs = this.stripTabs();
 		if (tabs.length < 2)
 			return Promise.resolve();
-		const at = tabs.findIndex((one) => one.NodeId === frame?.ActiveTab);
-		return this.session.call('activate', { Tab: tabs[(at + step + tabs.length) % tabs.length].NodeId });
+		const at = tabs.findIndex((one) => one.NodeId === this.activeInStrip());
+		return this.activateTab(tabs[(at + step + tabs.length) % tabs.length].NodeId);
 	}
 
 	/**
@@ -597,20 +622,24 @@ export class ClientWindow {
 	 * @param {ProtocolNode} frame
 	 */
 	drawTabs(frame) {
-		const tabs = frame.Tabs?.NodeChildren ?? [];
-		const drawn = JSON.stringify([tabs, frame.ActiveTab]);
+		this.pages.draw(frame);
+		const drawn = JSON.stringify([frame.Tabs?.NodeChildren, frame.ActiveTab]);
 		if (drawn === this.drawnTabs)
 			return;
 		this.drawnTabs = drawn;
-		const open = new Set(tabs.map((tab) => tab.NodeId));
+		const open = new Set((frame.Tabs?.NodeChildren ?? []).map((tab) => tab.NodeId));
 		for (const [id, button] of this.tabButtons) {
 			if (!open.has(id)) {
 				button.remove();
 				this.tabButtons.delete(id);
+				this.lastShown.delete(id);
 			}
 		}
-		tabs.forEach((tab, place) => {
-			const button = this.tabButton(tab, frame.ActiveTab);
+		const active = this.activeInStrip();
+		if (active !== undefined)
+			this.lastShown.set(active, frame.ActiveTab ?? active);
+		this.stripTabs().forEach((tab, place) => {
+			const button = this.tabButton(tab, active);
 			if (this.tabs.children[place] !== button)
 				this.tabs.insertBefore(button, this.tabs.children[place] ?? null);
 		});
@@ -638,8 +667,8 @@ export class ClientWindow {
 			button.tabIndex = 0;
 			button.append(document.createElement('span'));
 			button.addEventListener('click', () => {
-				if (tab.NodeId !== this.session.frame?.ActiveTab)
-					this.session.call('activate', { Tab: tab.NodeId }).catch((error) => this.refused(error));
+				if (tab.NodeId !== this.activeInStrip())
+					this.activateTab(tab.NodeId).catch((error) => this.refused(error));
 			});
 			if (!tab.Locked) {
 				const close = document.createElement('button');

@@ -190,6 +190,39 @@ PGresult* ibPreparedStatementPostgresWrapper::Execute()
 	return nullptr;
 }
 
+// ⚠ IN A TRANSACTION, UNDER A SAVEPOINT OF ITS OWN: a statement PostgreSQL refuses there aborts the whole of it, and a plan
+// not given is not the statement's error.
+ibString ibPreparedStatementPostgresWrapper::GetPlan()
+{
+	const auto run = [this](const char* sql) {
+		PGresult* const pResult = m_pInterface->GetPQexec()(m_pDatabase, sql);
+		const bool done = m_pInterface->GetPQresultStatus()(pResult) == PGRES_COMMAND_OK;
+		m_pInterface->GetPQclear()(pResult);
+		return done;
+	};
+	const bool inTransaction = m_pInterface->GetPQtransactionStatus()(m_pDatabase) == PQTRANS_INTRANS;
+	if (inTransaction && !run("SAVEPOINT oes_plan"))
+		return ibString();
+
+	const std::unique_ptr<char*[]> paramValues(m_Parameters.GetParamValues());
+	const std::unique_ptr<int[]> paramLengths(m_Parameters.GetParamLengths());
+	const std::unique_ptr<int[]> paramFormats(m_Parameters.GetParamFormats());
+	PGresult* const pResult = m_pInterface->GetPQexecParams()(m_pDatabase, ("EXPLAIN " + m_sql).c_str(), m_Parameters.GetSize(), nullptr,
+		paramValues.get(), paramLengths.get(), paramFormats.get(), 0);
+	std::string plan;   // a line of it a row
+	if (m_pInterface->GetPQresultStatus()(pResult) == PGRES_TUPLES_OK) {
+		for (int row = 0; row < m_pInterface->GetPQntuples()(pResult); row++)
+			plan.append(row > 0 ? "\n" : "").append(m_pInterface->GetPQgetvalue()(pResult, row, 0));
+	}
+	m_pInterface->GetPQclear()(pResult);
+
+	if (inTransaction) {
+		run("ROLLBACK TO SAVEPOINT oes_plan");
+		run("RELEASE SAVEPOINT oes_plan");
+	}
+	return ConvertFromUnicodeStream(plan.c_str());
+}
+
 int ibPreparedStatementPostgresWrapper::DoRunQuery()
 {
 	PGresult* const pResult = Execute();

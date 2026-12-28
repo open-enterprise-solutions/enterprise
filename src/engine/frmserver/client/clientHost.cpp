@@ -2790,6 +2790,7 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 		if (const ibView* const view = tab->GetView()) {
 			if (view->GetViewKind() != ibProtocol::ibView::ibKind::Form)
 				node.SetValue(ibProtocol::ibFrame::ibTab::Kind, static_cast<std::int32_t>(view->GetViewKind()));
+			view->OnDrawTab(node);
 		}
 		// What its document saves as — the named lines of a file dialog, Title and Mask each, as Templates are — and its
 		// file, once it has one: a file of the session's temporary storage the client takes down to where the person keeps

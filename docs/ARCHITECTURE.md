@@ -579,7 +579,8 @@ declaring the rule that guards it are the same statement, so they cannot drift a
 | `visualHost.h/cpp` | `ibVisualHost` — who holds the form; no window, the frame it draws |
 | `ctrl/` | Individual control implementations (see Form System) |
 
-The client's side is `frmclient/visualView/` (`visualHostClient.h/cpp` — the tab's view drawn from that frame).
+The client's side is `frmclient/visualView/` (`visualHostClient.h/cpp` — the tab's view drawn from that frame;
+`visualHostClientPages.h/cpp` — the strip of the pages beside an object's form).
 
 ---
 

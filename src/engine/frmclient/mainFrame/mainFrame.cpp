@@ -1504,6 +1504,8 @@ void ibFrontendMainFrame::DrawView(long long active, const ibProtocolNode& view,
 	if (ibAuiMDIChildFrame* const child = dynamic_cast<ibAuiMDIChildFrame*>(shown->GetFrame()))
 		child->Activate();
 
+	chosen->ShowInTab();
+
 	// …and its view the doc manager's current one when the active tab is another — the patch names ActiveTab: a tab
 	// closed picks the page after it with the notebook's events off (ibAuiDocChildFrame::Destroy), so that page's view is
 	// never told it became active. Not on any other answer, nor on a frame drawn whole: the person may be in a view that is
@@ -2092,9 +2094,10 @@ ibTabDocument* ibFrontendMainFrame::DocumentAt(int page) const
 	if (client == nullptr || page == wxNOT_FOUND)
 		return nullptr;
 
-	// The form whose window is that page — of the frame's own, an owned one among them.
+	// The form whose window is that page — of the frame's own, an owned one among them; of a form and its pages, the one
+	// the window shows.
 	for (const auto& kept : m_documents) {
-		if (client->GetPageIndex(kept.second->GetDocumentWindow()) == page)
+		if (kept.second->IsShownInTab() && client->GetPageIndex(kept.second->GetDocumentWindow()) == page)
 			return kept.second;
 	}
 	return nullptr;
@@ -2494,7 +2497,7 @@ void ibFrontendMainFrame::OnSysColourChanged(wxSysColourChangedEvent& event)
 		for (const auto& [tabId, document] : m_documents) {
 			const ibFrontendView* const view = document->GetFirstView();
 			const wxWindow* const frame = view != nullptr ? view->GetFrame() : nullptr;
-			if (frame != nullptr && frame->IsShownOnScreen())
+			if (frame != nullptr && frame->IsShownOnScreen() && document->IsShownInTab())
 				document->DrawView(document->GetDrawnView(), whole);
 		}
 		m_drawing = false;

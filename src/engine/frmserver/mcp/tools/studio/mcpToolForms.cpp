@@ -48,6 +48,7 @@
 #include "frmserver/visualView/ctrl/formAttribute.h"   // the main attribute — the head of every binding
 #include "frmserver/visualView/ctrl/formCommand.h"     // …and what the form can DO
 #include "frmserver/visualView/layers/commandBar.h"    // ibValueCommandBar — a form's or a table's bar and its entries
+#include "frmserver/visualView/visualHost.h"           // ibFormVisualDocument — the pages beside an object's form
 
 #include <functional>   // std::function — a bar's names gathered to any depth, for a refusal (EntryNamed)
 #include <set>          // the columns a form_set's entries took, each once
@@ -1205,6 +1206,20 @@ public:
 		if (ibValueCommandBar* bar = form->GetCommandBar())
 			result.AddField(ibT("commandBar"), ibDataValue::Array(BarEntries(bar->BuildCommands())));
 
+		// …AND THE PAGES BESIDE IT, on the form of an object: what the attributes it leads by are of.
+		std::vector<ibFormVisualDocument::ibPage> pages;
+		if (ibFormVisualDocument::GetPages(form->GetSourceObject(), pages)) {
+			std::vector<ibDataValue> said;
+			for (const ibFormVisualDocument::ibPage& page : pages) {
+				auto node = std::make_shared<ibDataNode>();
+				if (const auto* const attribute = form->GetSourceObject()->GetSourceMetaData()->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(page.m_page, true))
+					node->SetValue(ibT("name"), attribute->GetFullName());
+				node->SetValue(ibT("caption"), page.m_title);
+				said.push_back(ibDataValue::Child(node));
+			}
+			result.AddField(ibT("pages"), ibDataValue::Array(said));
+		}
+
 		// WHICH OF THE TWO THIS IS, asked of the metaobject rather than guessed
 		// from the shape. A generated layout is what the platform makes from the
 		// object; a stored one is what somebody arranged. They read alike and they
@@ -1466,6 +1481,12 @@ public:
 
 		result.AddField(ibT("added"), ibDataValue::Bool(true));
 		SayControl(created, result);
+
+		// Added, saved and shown to nobody — a sheet without a source stood on an open form as an empty page (2026-12-28).
+		if (!created->IsVisible())
+			result.SetValue(ibT("note"), ibMcpText("It is not shown as it stands: a control that needs a source is not shown "
+				"without one. form_bind gives it one - an attribute of the form (form_add with `attribute` makes it) or a "
+				"field of its object."));
 
 		return true;
 	}

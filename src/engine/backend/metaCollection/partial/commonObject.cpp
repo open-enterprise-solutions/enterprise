@@ -11,6 +11,7 @@
 #include "backend/session/session.h"
 #include "core/serialize/dataBuilder.h"   // node serialization (WriteData / ReadData)
 #include "backend/choiceLinkResolver.h"      // what narrows a choice, put on the list before it is shown
+#include "backend/system/value/valueArray.h" // a recorder's sets, walked
 #include "backend/system/value/valueMap.h"   // AdditionalProperties is a Structure
 
 #include "backend/metaCollection/partial/reference/reference.h"
@@ -45,6 +46,18 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::GetGenericForm(const
 	return CreateAndBuildForm(request, defaultFormType, ownerControl, nullptr);
 }
 #pragma endregion
+
+// A tool's, a report's — an object that is opened: what narrows a list as it is opened is written into the fields of the object.
+ibFormPtr<ibBackendValueForm> ibValueMetaObjectRecordData::GetFormByCommandType(ibInterfaceCommandType /*cmdType*/, const ibFormRequest& request) const
+{
+	const ibFormPtr<ibBackendValueForm> form = GetObjectForm(request);
+	if (form && !request.m_create.m_condition.m_parameters.empty()) {
+		ibChoiceHolder holder(form->GetSourceObject());
+		ibChoiceLinkResolver::Fill(holder, request.m_create);
+	}
+	return form;
+}
+
 #pragma region _form_creator_h_
 ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateObjectForm(const ibValueMetaObjectFormBase* metaForm, const ibFormRequest& request) const
 {
@@ -3050,6 +3063,14 @@ bool ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetPropVal(const lo
 		return true;
 	}
 	return false;
+}
+
+std::shared_ptr<ibValueIteratorState> ibValueRecordDataObjectRecorderRef::ibRecorderRegister::CreateIterator()
+{
+	const ibValuePtr<ibValueArray> sets(new ibValueArray());
+	for (const auto& [id, set] : m_records)
+		sets->Add(set);
+	return sets->CreateIterator();   // which holds the array as long as it is walked
 }
 
 // A table per set, named and captioned as its register and keyed by its id — the hop GetValueBySourceHop answers. Its

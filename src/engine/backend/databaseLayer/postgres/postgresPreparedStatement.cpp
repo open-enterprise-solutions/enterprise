@@ -138,6 +138,10 @@ int ibPreparedStatementPostgres::GetParameterCount()
 	return nParameters;
 }
 
+ibString ibPreparedStatementPostgres::GetPlan()
+{
+	return m_Statements.empty() ? ibString() : m_Statements.back().GetPlan();
+}
 
 int ibPreparedStatementPostgres::RunQuery()
 {

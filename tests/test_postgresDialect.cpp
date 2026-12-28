@@ -301,6 +301,52 @@ TEST_F(PostgresDialect, TheLeastAndGreatestOfAReferenceKeyAreFolded)
 	EXPECT_EQ(wxT("00000000-0000-0000-0000-000000000002"), guids->GetResultString(2));
 }
 
+// What a measurement shows of a statement (databaseProfiler.h) - asked once it ran, of the server, with the values it ran with.
+TEST_F(PostgresDialect, APreparedStatementTellsItsPlan)
+{
+	s_db->RunQuery(wxT("DROP TABLE IF EXISTS oes_dialect_plan"));
+	s_db->RunQuery(wxT("CREATE TABLE oes_dialect_plan (k INTEGER PRIMARY KEY, v TEXT)"));
+	{
+		ibStatementGuard stmt(s_db, s_db->PrepareStatement(wxT("SELECT v FROM oes_dialect_plan WHERE k = ?")));
+		ASSERT_TRUE(static_cast<bool>(stmt));
+		stmt->SetParamInt(1, 7);
+		ibResultSetGuard rs(s_db, stmt->RunQueryWithResults());
+		const ibString plan = stmt->GetPlan();
+		EXPECT_TRUE(plan.Contains(wxT("oes_dialect_plan"))) << plan;
+		EXPECT_TRUE(plan.Contains(wxT("cost="))) << plan;
+	}
+	{
+		// …and asked of a write, it does not write again
+		ibStatementGuard stmt(s_db, s_db->PrepareStatement(wxT("INSERT INTO oes_dialect_plan (k, v) VALUES (?, 'a')")));
+		stmt->SetParamInt(1, 1);
+		stmt->RunQuery();
+		EXPECT_TRUE(stmt->GetPlan().Contains(wxT("Insert"))) << stmt->GetPlan();
+	}
+	ibResultSetGuard rs(s_db, s_db->RunQueryWithResults(wxT("SELECT COUNT(*) FROM oes_dialect_plan")));
+	ASSERT_TRUE(rs->Next());
+	EXPECT_EQ(rs->GetResultInt(1), 1);
+}
+
+// A plan the server refuses leaves the transaction it was asked in as it was: what was written before it is committed.
+TEST_F(PostgresDialect, APlanRefusedDoesNotAbortTheTransaction)
+{
+	s_db->RunQuery(wxT("DROP TABLE IF EXISTS oes_dialect_plan"));
+	s_db->RunQuery(wxT("CREATE TABLE oes_dialect_plan (k INTEGER PRIMARY KEY)"));
+	s_db->BeginTransaction();
+	s_db->RunQuery(wxT("INSERT INTO oes_dialect_plan (k) VALUES (1)"));
+	{
+		ibStatementGuard stmt(s_db, s_db->PrepareStatement(wxT("LOCK TABLE oes_dialect_plan IN SHARE MODE")));   // EXPLAIN takes no LOCK
+		stmt->RunQuery();
+		EXPECT_TRUE(stmt->GetPlan().IsEmpty()) << stmt->GetPlan();
+	}
+	s_db->RunQuery(wxT("INSERT INTO oes_dialect_plan (k) VALUES (2)"));
+	s_db->Commit();
+
+	ibResultSetGuard rs(s_db, s_db->RunQueryWithResults(wxT("SELECT COUNT(*) FROM oes_dialect_plan")));
+	ASSERT_TRUE(rs->Next());
+	EXPECT_EQ(rs->GetResultInt(1), 2);
+}
+
 TEST_F(PostgresDialect, UpsertUpdatesInsteadOfDuplicating)
 {
 	// The register (sys_job) and the shared clock both depend on this: the
@@ -483,4 +529,6 @@ TEST_F(PostgresRoads, AnAverageUnderHeadingsIsFoldedByRollup)
 	EXPECT_TRUE(std::any_of(sent.m_texts.begin(), sent.m_texts.end(),
 		[](const ibString& text) { return text.Contains(wxT("ROLLUP")); })) << sent;
 	EXPECT_EQ(sent.m_rows, 6u) << "the headings came back, not the eight rows\n" << sent;
+	EXPECT_TRUE(std::any_of(sent.m_databasePlans.begin(), sent.m_databasePlans.end(),
+		[](const ibString& plan) { return plan.Contains(wxT("Aggregate")); })) << "the measurement shows how the server folded them\n" << sent;
 }

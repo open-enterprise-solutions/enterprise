@@ -31,6 +31,10 @@ public:
 	void SetParam(int nPosition, bool bValue);
 	int GetParameterCount() const { return m_nParameterCount; }
 
+	// The plan PostgreSQL chooses for it with the parameters it was last sent with (EXPLAIN — it is not run again); empty when
+	// it does not say.
+	ibString GetPlan();
+
 	int DoRunQuery();
 	ibDatabaseResultSet* DoRunQueryWithResults();
 

@@ -300,7 +300,12 @@ class BACKEND_API ibValueMetaObjectAttribute : public ibValueMetaObjectAttribute
 	virtual ibItemMode GetItemMode() const;
 	virtual ibSelectMode GetSelectMode() const;
 	virtual ibAppMetaId GetChoiceForm() const override { return m_propertyChoiceForm->GetValueAsMetaId(); }
-	virtual ibIndexingMode GetIndexingMode() const { return m_propertyIndexingMode->GetValueAsEnum(); }
+	virtual ibIndexingMode GetIndexingMode() const;
+
+	// ⭐ DOES THE OBJECT IT REFERS TO LEAD what the attribute is of — a register's records, a data tool, a report (Max, 2026-12-28)? They are
+	// ABOUT that object: they stand as a page beside its form, and a register's records are deleted with it. Which attributes are
+	// asked, their owner says (GetLeadingAttributeArrayObject).
+	bool IsLeading() const { return m_propertyLeading->GetValueAsBoolean(); }
 
 	//get type description
 	virtual ibTypeDescription& GetTypeDesc() const { return m_propertyType->GetValueAsTypeDesc(); }
@@ -316,6 +321,9 @@ class BACKEND_API ibValueMetaObjectAttribute : public ibValueMetaObjectAttribute
 
 protected:
 
+
+	// May it lead — an attribute of a data tool or a report, a dimension of an information register: where the property is shown.
+	virtual bool CanLead() const;
 
 	// per-type values: FillCheck/ItemMode/Select readable, Type (composite) binary
 	// for now → becomes a Child sub-node later. Separate save/load (const on read).
@@ -347,6 +355,7 @@ private:
 	ibPropertyCategory* m_categoryAttribute = ibPropertyObject::CreatePropertyCategory(ibT("Attribute"), _("Attribute"));
 	ibPropertyBoolean* m_propertyFillCheck = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryAttribute, ibT("FillCheck"), _("Fill check"), _("The field must be filled: a write that leaves it empty is refused with a message naming the field (and the line, in a tabular section or a record set), and the form shows it as required."));
 	ibPropertyEnum<ibValueEnumIndexingMode>* m_propertyIndexingMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumIndexingMode>>(m_categoryAttribute, ibT("Indexing"), _("Indexing"), _("Whether the database keeps an index on the field. Index: searches and filters by it stop scanning the table. Index with additional ordering: the index also carries the object's main order, so a list filtered by the field pages without sorting. Don't index (the default): no index - cheaper writes."), ibIndexingMode::ibIndexingMode_DontIndex);
+	ibPropertyBoolean* m_propertyLeading = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryAttribute, ibT("Leading"), _("Leading"), _("The object the field refers to leads what the field is of. The register's records, the data tool or the report open as a page beside that object's form, in the same tab, with the object in this field; and a register's records are deleted together with the object. For a dimension of an information register and an attribute of a data tool or a report, of a reference type."), false);
 	ibPropertyCategory* m_categoryPresentation = ibPropertyObject::CreatePropertyCategory(ibT("Presentation"), _("Presentation"));
 	ibPropertyEnum<ibValueEnumSelectMode>* m_propertySelectMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumSelectMode>>(m_categoryPresentation, ibT("Select"), _("Select group and items"), _("For a field referring to a hierarchical catalog: what may be chosen into it - items only (the default), folders only, or both."), ibSelectMode::ibSelectMode_Items);
 	ibPropertyFormat* m_propertyFormat = ibPropertyObject::CreateProperty<ibPropertyFormat>(m_categoryPresentation, ibT("Format"), _("Format"), _("How the field's value is shown, written per language: digits after the point, separators, a date pattern, the words for True and False. Every input field and table column bound to the field shows it this way unless it has a format of its own. Empty: a number is shown with as many digits after the point as its type keeps, a date as its type has it."), ibT(""));

@@ -18,6 +18,7 @@ it by hand**, and follow that; the questions to go through are in [development.m
 | Show rows in the browser — a list, a hierarchy, a tree, a window's own | `RowsTable` (`webserver/www/src/table/rowsTable.js`) gives them to the page's one table (`table.js`): the cursor, the keys, a cell's field with its buttons are there. Never a table or a tree of your own — `tests/web/test_one_table.py` refuses it |
 | Change several rows of the browser's table - read on, let go of, read anew | `RowDrawing.once` (`webserver/www/src/table/rowDrawing.js`): the rows drawn stay as they are when others come and go around them, else drawn once after all of it, the window on the row it stood on; which rows stand drawn under a scroll is its `cover` |
 | Change the order of children | `ChangeChildPosition` on the server (`backend/metaCollection/metaObject.h`); `orderChildren` in the browser (`webserver/www/src/controls/control.js`) |
+| Stand something beside an object's form - its files, prices, a report on it | `Leading` on the attribute that refers to the object; each object says its own: `GetLeadingAttributeArrayObject`, `backend/metaCollection/metaObjectComposite.h`. The page is opened by `ibFormVisualDocument::ShowPage` |
 | Read a text written in several languages | `ibBackendLocalization::GetTranslateGetRawLocText(raw)`, `backend/backend_localization.h`: the session's language, no language to pass |
 
 ## Properties and metadata

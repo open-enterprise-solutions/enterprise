@@ -12,6 +12,8 @@
 #include "commonObject.h"
 
 #include "backend/appData.h"
+#include "backend/metaData.h"   // GetAnyArrayObject — the registers whose records go with an object
+#include "backend/system/value/valueType.h"   // AllowValue — may a dimension hold it
 #include "backend/session/session.h"
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/connectionHolder.h"   // the numbering counter's own connection
@@ -504,6 +506,18 @@ bool ibValueRecordDataObjectRef::DeleteData()
 				.Where(parent->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(m_metaObject, m_objGuid, ibReferenceLoad::OnDemand)))
 				.SetValue(parent->GetQueryColumn(), parent->CreateValue())
 				.Update();
+		}
+	}
+
+	// ⭐ THE RECORDS IT LEADS GO WITH IT (Max, 2026-12-28): they are about this object, and without it they would point at nothing. In this
+	// transaction, by one DELETE as a record set clears its rows; the register's own tables follow by its trigger.
+	const ibValue reference = ibValueReferenceDataObject::Create(m_metaObject, m_objGuid, ibReferenceLoad::OnDemand);
+	for (const ibValueMetaObjectRegisterData* const object : m_metaObject->GetMetaData()->GetAnyArrayObject<ibValueMetaObjectRegisterData>()) {
+		for (const ibValueMetaObjectAttributeBase* const attribute : object->GetLeadingAttributeArrayObject()) {
+			if (!ibValueTypeDescription::AllowValue(attribute->GetTypeDesc(), reference.GetClassType(), object->GetMetaData()))
+				continue;
+			if (!ibDataQueryBuilder().From(object->GetQueryable()).WithLock(ibLockMode::Exclusive).Where(attribute->GetQueryColumn(), reference).Delete())
+				ibBackendException::Error(_("Register '%s': failed to clear the stored records"), object->GetSynonym());
 		}
 	}
 

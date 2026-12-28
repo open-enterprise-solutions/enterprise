@@ -310,6 +310,13 @@ namespace ibProtocol {
 			inline constexpr const char* ReadOnly = "ReadOnly";   // what it shows takes no edit (its document's IsEditable)
 			inline constexpr const char* Formats  = "Formats";    // what its document saves as — Title, Mask each
 			inline constexpr const char* Mask     = "Mask";
+			// THE PAGES OF A FORM, on its tab: the form itself first — Title — and what stands beside it — Page, Title,
+			// Enabled each; none, no strip. One open is a tab as well, with the Page it is and its Parent: the client shows it
+			// in the parent's place and not among the tabs. One picked — event {Tab: the form's, Event: Page, Args {Page}}, no
+			// Page for the form itself.
+			inline constexpr const char* Pages    = "Pages";
+			inline constexpr const char* Page     = "Page";
+			inline constexpr const char* Enabled  = "Enabled";
 
 		}
 

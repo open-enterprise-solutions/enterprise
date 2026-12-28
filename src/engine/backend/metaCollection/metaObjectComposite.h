@@ -191,6 +191,18 @@ class BACKEND_API ibValueMetaObjectCompositeData
 		return array;
 	}
 
+	//leading (ibValueMetaObjectAttribute::IsLeading)
+	std::vector<ibValueMetaObjectAttributeBase*> GetLeadingAttributeArrayObject() const {
+		std::vector<ibValueMetaObjectAttributeBase*> array;
+		FillArrayObjectByLeading(array);
+		return array;
+	}
+	std::vector<ibValueMetaObjectAttributeBase*> GetLeadingAttributeArrayObject(
+		std::vector<ibValueMetaObjectAttributeBase*>& array) const {
+		FillArrayObjectByLeading(array);
+		return array;
+	}
+
 #pragma endregion 
 #pragma region __filter_h__
 
@@ -300,6 +312,11 @@ protected:
 	}
 
 	virtual bool FillArrayObjectByPredefinedAttribute(
+		std::vector<ibValueMetaObjectAttributeBase*>& array) const {
+		return false;
+	}
+
+	virtual bool FillArrayObjectByLeading(
 		std::vector<ibValueMetaObjectAttributeBase*>& array) const {
 		return false;
 	}

@@ -31,6 +31,12 @@ ibTabDocument::~ibTabDocument()
 		frame->RemoveDocument(this);
 }
 
+long long ibTabDocument::GetPage() const
+{
+	const ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
+	return frame != nullptr ? frame->FindTab(m_tabId).GetInt(ibProtocol::ibFrame::ibTab::Page) : 0;
+}
+
 wxString ibTabDocument::GetUniqueIdentifier() const
 {
 	return wxString::Format(wxT("%lld"), m_tabId);

@@ -13580,6 +13580,19 @@ msgstr "Зміна зв'язків параметрів вибору в Applicat
 msgid "Choice parameter links"
 msgstr "Зв'язки параметрів вибору"
 
+#: src/engine/backend/metaCollection/attribute/metaAttributeObject.h:358
+msgid "Leading"
+msgstr "Ведучий"
+
+#: src/engine/backend/metaCollection/attribute/metaAttributeObject.h:358
+msgid "The object the field refers to leads what the field is of. The register's records, the data tool or the report open as a page beside that object's form, in the same tab, with the object in this field; and a register's records are deleted together with the object. For a dimension of an information register and an attribute of a data tool or a report, of a reference type."
+msgstr "Об'єкт, на який посилається поле, веде те, чому поле належить. Записи регістру, обробка або звіт відкриваються сторінкою поруч із формою цього об'єкта, у тій самій вкладці, з ним у цьому полі; а записи регістру видаляються разом з об'єктом. Для виміру регістру відомостей і реквізиту обробки або звіту, посилального типу."
+
+#: src/engine/frmserver/visualView/visualHostDocView.cpp:400
+msgctxt "form page"
+msgid "Main"
+msgstr "Основне"
+
 #: src/engine/backend/metaCollection/attribute/metaAttributeObject.h:356
 msgid "What is shown in the list, by a fixed value: a row per parameter - which field of the chosen object it filters and the value it must hold (only warehouses of one kind, only what is not marked for deletion). A link of the same parameter wins where its field is filled."
 msgstr "Що показується в списку, за фіксованим значенням: по рядку на параметр - яке поле вибраного об'єкта він фільтрує і яке значення воно має містити (лише склади одного виду, лише не позначені на вилучення). Зв'язок того самого параметра переважає там, де його поле заповнене."
