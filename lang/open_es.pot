@@ -1827,11 +1827,6 @@ msgstr ""
 msgid "This process already holds %u base(s) - as many as its configuration allows (backend.conf, Bases)."
 msgstr ""
 
-#: src/engine/backend/appHost.cpp:464
-#, c-format
-msgid "The locale %s cannot be set on this machine; the base was not opened."
-msgstr ""
-
 #: src/engine/backend/backend_composition.cpp:177
 #: src/engine/frmclient/backend/backend_composition.cpp:59
 msgid "A filter condition has no field chosen"

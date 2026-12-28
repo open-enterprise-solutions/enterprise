@@ -10,9 +10,11 @@
 
 #include <chrono>
 #include <clocale>
+#include <cstdlib>   // getenv, setenv
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -477,6 +479,21 @@ TEST(Translations, TheLanguageNamedIsSpokenWhereTheCLibraryHasNone)
 	EXPECT_EQ(ibString(ibT("fo_FO")), ibDictionary::GetProcessLanguage());
 	EXPECT_EQ(ibString(ibT("fo_FO")), ibSetProcessLocale(ibT("fo"))) << "a language alone, with the region CLDR finds for it";
 	EXPECT_EQ(ibString(ibT("fo_FO")), ibDictionary::GetProcessLanguage());
+
+	// …and there is always one to speak: of no language ICU knows, the machine's own, else US English
+	EXPECT_FALSE(ibSetProcessLocale(ibT("xx_YY")).IsEmpty());
+	EXPECT_FALSE(ibSetProcessLocale(ibString()).IsEmpty());
+#ifndef __IBMSW__
+	// The machine's own is what it names, generated or not: a container with LANG set and no locale opened no base (2026-12-28).
+	const char* const all = std::getenv("LC_ALL");
+	const std::optional<std::string> had = all != nullptr ? std::optional<std::string>(all) : std::nullopt;
+	::setenv("LC_ALL", "fo_FO.UTF-8", 1);
+	EXPECT_EQ(ibString(ibT("fo_FO")), ibSetProcessLocale(ibString()));
+	if (had)
+		::setenv("LC_ALL", had->c_str(), 1);
+	else
+		::unsetenv("LC_ALL");
+#endif
 
 	std::setlocale(LC_ALL, cLocale.c_str());
 	ibDictionary::SetProcessLanguage(processLanguage);

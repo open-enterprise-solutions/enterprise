@@ -1813,11 +1813,6 @@ msgstr "Процесс не сказал, как он держит базу: р�
 msgid "This process already holds %u base(s) - as many as its configuration allows (backend.conf, Bases)."
 msgstr "Этот процесс уже держит баз: %u - столько, сколько разрешают его настройки (backend.conf, Bases)."
 
-#: src/engine/backend/appHost.cpp:464
-#, c-format
-msgid "The locale %s cannot be set on this machine; the base was not opened."
-msgstr "Локаль %s не может быть установлена на этом компьютере; база не открыта."
-
 #: src/engine/backend/backend_composition.cpp:177
 #: src/engine/frmclient/backend/backend_composition.cpp:59
 msgid "A filter condition has no field chosen"

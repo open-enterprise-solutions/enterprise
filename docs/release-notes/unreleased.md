@@ -1226,7 +1226,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A server speaks the language its `backend.conf` names, though the machine has no locale of it.** A Linux server
   with only `C.utf8` and `en_US` generated, told `Locale = uk_UA`, spoke English to every user: a form's stock
   commands, the menus, the page's own words. The platform's words are its catalogs and ICU's, and never asked the C
-  library; now the process speaks the language named whenever ICU knows it, and the C library alone falls back. The
+  library; now the process speaks the language named whenever ICU knows it, and the C library alone falls back. Nor is
+  a base refused any more on a machine that has none of the locales tried, as a small container has not. The
   catalogs also have the 67 messages the engine gained since they were last filled, in Ukrainian and Russian.
 - **A button on a table's command bar no longer opens a cell for editing.** The numbers a bar gives its own entries carried the
   mark of *Edit*, so any command the author put on the bar opened the current row's editor before it ran.

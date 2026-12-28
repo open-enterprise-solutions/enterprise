@@ -373,34 +373,28 @@ ibString ibSetLocale(const ibString& language)
 
 ibString ibSetProcessLocale(const ibString& wanted)
 {
-	// NOTHING NAMED, OR A WISH THIS MACHINE CANNOT GRANT, IS THE MACHINE'S OWN - the system's default, named as ICU names
-	// it (ibSystemLanguage) - and English only where even that cannot be set (Max, 2026-11-13; from 2026-10-28 it was
-	// English, never the machine's: a test that reads an English sentence names English in the backend.conf it writes).
-	// A wish not granted is not a refusal (a base names its locale on one machine and is opened on every other); the
-	// journal says which. US English: the one a machine nearly always has.
+	// THE C LIBRARY'S LOCALE is the separator printf writes, which ibNumber reads either way, and nothing else: the one
+	// wanted, else the machine's own, else US English - the one a machine nearly always has. A machine with none of them
+	// stays at "C", and that refuses nobody: a container with LANG named and no locale generated opened no base.
 	const ibString granted = !wanted.IsEmpty() ? ibSetLocale(wanted) : ibString();
-	ibString set = granted;
-	if (set.IsEmpty())
-		set = ibSetLocale(ibString());   // the machine's own
-	if (set.IsEmpty())
-		set = ibSetLocale(ibT("en_US"));
-	if (set.IsEmpty())
-		return set;
+	if (granted.IsEmpty() && ibSetLocale(ibString()).IsEmpty())
+		ibSetLocale(ibT("en_US"));
 
-	// …BUT THE LANGUAGE SPOKEN IS THE WISH, WHEN ICU KNOWS IT, whatever the C library has. The engine's words are its
-	// catalogs and the calendar's names ICU's data inside core: neither asks the C library, whose locale is the separator
-	// printf writes and nothing else. A Linux server with only C.utf8 and en_US generated, named uk_UA in backend.conf,
-	// spoke English to every Ukrainian user - the stock commands, the menus, the page's own words (2026-12-25).
-	const std::string id = !wanted.IsEmpty() && granted.IsEmpty() ? IdOf(wanted.ToUtf8()) : std::string();
-	const ibString spoken = !id.empty() ? ibString::FromUTF8(WithRegion(id)) : set;
-	if (!wanted.IsEmpty() && granted.IsEmpty()) {
-		if (spoken != set)
-			ibJournalWarning(ibT("session.locale"), ibT("the C library of this machine has no locale %s; it writes numbers as %s does, and the process speaks %s"),
-				wanted, set, spoken);
-		else
-			ibJournalWarning(ibT("session.locale"), ibT("the locale %s is not supported on this machine; the process speaks %s"),
-				wanted, set);
-	}
+	// THE LANGUAGE SPOKEN IS ICU'S TO KNOW, whatever the C library has. The engine's words are its catalogs and the
+	// calendar's names ICU's data inside core: neither asks the C library. The one wanted, else the machine's own as ICU
+	// names it (ibSystemLanguage), else US English (Max, 2026-11-13; from 2026-10-28 it was English, never the machine's:
+	// a test that reads an English sentence names English in the backend.conf it writes). A Linux server with only C.utf8
+	// and en_US generated, named uk_UA in backend.conf, spoke English to every Ukrainian user - the stock commands, the
+	// menus, the page's own words (2026-12-25).
+	const std::string id = IdOf(wanted.ToUtf8());
+	ibString spoken = !id.empty() ? ibString::FromUTF8(WithRegion(id)) : ibSystemLanguage();
+	if (spoken.IsEmpty())
+		spoken = ibT("en_US");
+
+	// A wish not granted is not a refusal: a base names its locale on one machine and is opened on every other.
+	if (!wanted.IsEmpty() && granted.IsEmpty())
+		ibJournalWarning(ibT("session.locale"), ibT("the C library of this machine has no locale %s and writes numbers as %s does; the process speaks %s"),
+			wanted, ibString::FromUTF8(std::setlocale(LC_NUMERIC, nullptr)), spoken);
 
 	// THE ENGINE'S OWN WORDS come through its own catalogs (dictionary.h - they find `lang/` beside the program, or
 	// walking up from it in a build tree): one set per language, chosen per thread by the base it works for; the

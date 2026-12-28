@@ -31,13 +31,12 @@ CORE_API ibString ibSystemLanguage();
 CORE_API ibString ibSetLocale(const ibString& language);
 
 // THE PROCESS'S LANGUAGE SETTLED - the C library's locale (ibSetLocale) and the language the engine's own words speak
-// where a thread's source answers nothing (ibDictionary::SetProcessLanguage). The C library's: the one wanted, when this
-// machine can set it; nothing wanted, or a wish the machine cannot grant, the machine's own; US English where even that
-// cannot be set. The language: the one wanted whenever ICU has data for it - the catalogs and the calendar's names do
-// not ask the C library - else the C library's. A wish not granted is no refusal - the journal says which was set
-// instead. Answers the language, as ibSetLocale names one; empty when not even US English can be set, and then nothing
-// is changed. A base's process settles it as its
-// first base opens (ibApplicationHost::InitLocale), the launcher as it starts.
+// where a thread's source answers nothing (ibDictionary::SetProcessLanguage), each by itself. The C library's: the one
+// wanted, else the machine's own, else US English, else as it was - it decides the separator printf writes and nothing
+// more. The language: the one wanted, else the machine's own (ibSystemLanguage), as ICU has data for them - the
+// catalogs and the calendar's names do not ask the C library - else US English. A wish not granted is no refusal: the
+// journal says what was set instead. Answers the language, as ibSetLocale names one - never empty. A base's process
+// settles it as its first base opens (ibApplicationHost::InitLocale), the launcher as it starts.
 CORE_API ibString ibSetProcessLocale(const ibString& wanted);
 
 #endif // __CORE_LOCALE_H__

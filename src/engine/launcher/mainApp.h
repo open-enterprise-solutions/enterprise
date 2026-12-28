@@ -12,8 +12,7 @@ public:
 
 	bool DoOnInit() override;
 
-	// The process's language, as it was settled (ibSetProcessLocale): what the programs it starts are handed. Empty
-	// when the machine could set none.
+	// The process's language, as it was settled (ibSetProcessLocale): what the programs it starts are handed.
 	const ibString& GetLocale() const { return m_locale; }
 
 private:

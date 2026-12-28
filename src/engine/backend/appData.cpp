@@ -1035,7 +1035,10 @@ bool ibApplicationInstance::SetLocaleAppDataEnv(const ibString& strLocale)
 {
 	// The locale is the PROCESS's — settled by the first base, answered as settled to the rest.
 	ibApplicationHost* const host = ibApplicationHost::Get();
-	return host != nullptr && host->InitLocale(strLocale);
+	if (host == nullptr)
+		return false;
+	host->InitLocale(strLocale);
+	return true;
 }
 
 bool ibApplicationInstance::DestroyAppDataEnv()

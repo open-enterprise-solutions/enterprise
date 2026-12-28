@@ -448,23 +448,14 @@ void ibApplicationHost::SetMemoryLimit(std::size_t megabytes)
 #endif
 }
 
-bool ibApplicationHost::InitLocale(const ibString& locale)
+void ibApplicationHost::InitLocale(const ibString& locale)
 {
-	// SETTLED ALREADY — by the first base. That is success, not a refusal: a later base asks for the locale
-	// the process speaks, and it has one. (This used to answer false on a second call, which on a base of its
-	// own never came; on a process of several it would fail every base after the first.)
+	// SETTLED ALREADY — by the first base: a later one asks for the locale the process speaks, and it has one.
 	if (!m_locale.IsEmpty())
-		return true;
+		return;
 
-	// The base's word, else backend.conf's (it names one as shipped) — the machine's own where nothing is named or this
-	// machine cannot grant it, as every process settles its language (ibSetProcessLocale). Only a machine that cannot
-	// set even US English refuses the base.
-	const ibString& wanted = !locale.IsEmpty() ? locale : m_configLocale;
-	m_locale = ibSetProcessLocale(wanted);
-	if (m_locale.IsEmpty()) {
-		ibBackendException::Error(_("The locale %s cannot be set on this machine; the base was not opened."),
-			!wanted.IsEmpty() ? wanted : ibString(ibT("(default)")));
-	}
+	// The base's word, else backend.conf's (it names one as shipped), as every process settles its language.
+	m_locale = ibSetProcessLocale(!locale.IsEmpty() ? locale : m_configLocale);
 
 	// Initialize localization engine
 	ibBackendLocalization::SetUserLanguage(m_locale);
@@ -474,8 +465,6 @@ bool ibApplicationHost::InitLocale(const ibString& locale)
 	m_helpService.reset(new ibHelpService(m_locale, [](ibClassId id) {
 		return ibValue::IsRegisterCtor(id) ? ibValue::GetNameObjectFromId(id) : ibString();
 	}));
-
-	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

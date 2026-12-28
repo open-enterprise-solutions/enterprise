@@ -96,8 +96,8 @@ public:
 	ibString         GetLocale() const        { return m_locale; }
 
 	// The platform locale, set once for the process: the first base to ask settles it, and a later base's
-	// wish is not a second locale — the C library's locale is process state. A refusal when none could be set.
-	bool InitLocale(const ibString& locale);
+	// wish is not a second locale — the C library's locale is process state.
+	void InitLocale(const ibString& locale);
 
 	// A count from a settings file — backend.conf, a base's infobase.conf: left out or 0 means the default, and
 	// one below `least` is said in the journal and the default is used. `most` of 0 is no ceiling; a number
