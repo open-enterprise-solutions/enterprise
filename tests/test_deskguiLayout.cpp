@@ -88,7 +88,8 @@ std::vector<wxWindow*> Sashes(const wxWindow* parent)
 	return found;
 }
 
-// The bar taken by its first point and left so far along, as the mouse would.
+// The bar taken by its first point and left so far along, as the mouse would. It holds the mouse meanwhile, and on GTK a window that
+// is not on the screen takes none (wxWindowGTK::DoCaptureMouse asserts): the test shows its frame first.
 void Drag(wxWindow* sash, const wxPoint& distance)
 {
 	const auto send = [sash](wxEventType type, const wxPoint& at) {
@@ -135,6 +136,7 @@ TEST_F(DeskguiLayout, ABarStandsBetweenTwoItemsThePersonSizes)
 
 TEST_F(DeskguiLayout, ABarMovedGivesTheOneWhatTheOtherLoses)
 {
+	m_frame->Show();
 	ibBoxSizer* const row = new ibBoxSizer(wxHORIZONTAL);
 	m_frame->SetSizer(row);
 	std::vector<wxSizerItem*> items;
@@ -167,6 +169,7 @@ TEST_F(DeskguiLayout, ABarMovedGivesTheOneWhatTheOtherLoses)
 // shares being the rooms they have from the moment it is taken (2026-12-28: a bar moved by 60 went 33, the third with it).
 TEST_F(DeskguiLayout, ABarMovesNothingButTheTwoBesideIt)
 {
+	m_frame->Show();
 	ibBoxSizer* const column = new ibBoxSizer(wxVERTICAL);
 	m_frame->SetSizer(column);
 	std::vector<wxSizerItem*> items;
