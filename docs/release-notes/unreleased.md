@@ -1221,6 +1221,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A heading over a sheet's fixed columns is read whole in the browser.** A text going on over the empty cells beside it was
+  covered by those of them that stay in view: a report's heading showed its first letters and its end.
 - **A button on a table's command bar no longer opens a cell for editing.** The numbers a bar gives its own entries carried the
   mark of *Edit*, so any command the author put on the bar opened the current row's editor before it ran.
 - **A form's idle handler no longer piles up.** A handler that ran longer than its interval was due again at once, and the

@@ -1637,6 +1637,17 @@ oes-spreadsheet .selection-summary {
 	background-color: var(--oes-sheet-bg);
 }
 
+/* …and a frozen cell whose text goes on over the cells beside it lies over the other frozen ones: each covers what is
+   under it, and an empty one - free to run on as well, with nothing to show - hid the middle of a report's heading. The
+   one typed in lies over that text in its turn. */
+.sheet td.frozen:is(.across, .spills, .runs):not(:empty) {
+	z-index: 2;
+}
+
+.sheet td.frozen.editing {
+	z-index: 3;
+}
+
 /* THE OUTLINE PANE — the folds' chevrons and rails at the sheet's far left, the thin client's (ibGrid::DrawRowOutline):
    chrome in the labels' colours, ruled off from them, running on beside the column labels; drawn in the theme's dark
    shadow, as its tree buttons are. sheet.js places what is in it. */
