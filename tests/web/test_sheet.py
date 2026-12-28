@@ -52,6 +52,29 @@ STANDS = """async ([sheet, col]) => {
 }"""
 
 
+# The column of the cell seen at the middle of each column of the first row, on the line its text stands on.
+SEEN = """async (sheet) => {
+	const { drawSheet } = await import('/pub/src/spreadsheet/sheet.js');
+	const table = drawSheet(sheet, { gridLines: true, labels: false, onCell: () => {} });
+	// over the page's window: what is asked is what is seen
+	const frame = document.createElement('div');
+	frame.style.cssText = 'position: fixed; inset: 0; z-index: 1000';
+	frame.append(table);
+	document.body.append(frame);
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	const { left } = table.querySelector('td[data-row="0"][data-col="0"]').getBoundingClientRect();
+	const range = document.createRange();
+	range.selectNodeContents(table.querySelector(`td[data-row="0"][data-col="${sheet.cells[0].col}"]`));
+	const line = range.getBoundingClientRect();
+	const { cols } = sheet;
+	const seen = cols.sizes.map(({ at, size }) =>
+		Number(document.elementFromPoint(left + (at + 0.5) * size, (line.top + line.bottom) / 2).closest('td').dataset.col));
+	frame.remove();
+	return seen;
+}"""
+
+
 def aligned(align, col=2, cols=5, text='Head of the department', **others):
     """A text at `col` of the first row aligned so, in a sheet of `cols` columns; `others` - c0='Left' - texts beside it."""
     cells = [{'row': 0, 'col': col, 'value': text, 'alignHorz': align}]
@@ -164,6 +187,17 @@ class ASheetCell(PageTest):
 }""", aligned(RIGHT))
         self.assertEqual(states, [[True, False, 'Head of the department'], [False, True, 'Head of the department'],
                                   [True, False, 'Head of the department'], [True, False, 'Manager of the warehouse']])
+
+    def test_a_text_going_on_over_frozen_cells_is_not_covered_by_them(self):
+        """A frozen cell has a ground of its own, to cover what scrolls under it: an empty one hid the middle of a heading
+        that began before it."""
+        page = self.start({'tabs': [tab()]})
+        columns = {'cols': {'sizes': [{'at': at, 'size': 70} for at in range(5)]}, 'freeze': {'col': 3}}
+        text = {'row': 0, 'col': 0, 'value': LONG[:60]}
+        self.assertEqual(page.evaluate(SEEN, {'cells': [{**text, 'acrossCols': 4}], **columns}), [0] * 5, 'across')
+        self.assertEqual(page.evaluate(SEEN, {'cells': [text], **columns})[:4], [0] * 4, 'run on')
+        back = {'row': 0, 'col': 2, 'value': LONG[:28], 'alignHorz': RIGHT}
+        self.assertEqual(page.evaluate(SEEN, {'cells': [back], **columns})[1:3], [2, 2], 'run back')
 
     def test_auto_in_a_row_of_its_own_height_is_cut(self):
         placed = self.placed(sheet({}, after='100', rows={'sizes': [{'at': 0, 'size': 15}]}))
