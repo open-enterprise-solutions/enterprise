@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <clocale>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -19,6 +20,7 @@
 #include "core/fileSystem.h"   // ibPathOf
 #include "core/formatString.h"   // Format's L - the names said in the language it names
 #include "core/localization/dictionary.h"
+#include "core/localization/locale.h"   // ibSetProcessLocale - the process's language, the C library's locale beside it
 #include "core/variant.h"        // ibVariant - the date Format is handed
 
 namespace {
@@ -459,4 +461,23 @@ TEST(Translations, ANameIsCanonicalByAnyOfItsSpellings)
 	EXPECT_EQ(ibString(ibT("xx_YY")), ibDictionary::CanonicalLanguage(ibT("xx_yy"))) << "the shape is checked, not a table";
 	for (const ibChar* nothing : { ibT(""), ibT("u"), ibT("Ukrainian"), ibT("uk_U"), ibT("uk_UAA"), ibT("u1") })
 		EXPECT_TRUE(ibDictionary::CanonicalLanguage(nothing).IsEmpty()) << ibString(nothing);
+}
+
+// THE LANGUAGE NAMED IS SPOKEN WHERE THE C LIBRARY HAS NO LOCALE OF IT. A Linux server with only C.utf8 and en_US
+// generated, told uk_UA in backend.conf, spoke English to its Ukrainian users: the process's language was whatever the
+// C library could be set to. Faroese, which ICU knows and few machines generate: whether this one sets the C library to
+// it or not, the process speaks it (2026-12-25).
+TEST(Translations, TheLanguageNamedIsSpokenWhereTheCLibraryHasNone)
+{
+	const char* const was = std::setlocale(LC_ALL, nullptr);
+	const std::string cLocale = was != nullptr ? was : "C";
+	const ibString processLanguage = ibDictionary::GetProcessLanguage();
+
+	EXPECT_EQ(ibString(ibT("fo_FO")), ibSetProcessLocale(ibT("fo_FO")));
+	EXPECT_EQ(ibString(ibT("fo_FO")), ibDictionary::GetProcessLanguage());
+	EXPECT_EQ(ibString(ibT("fo_FO")), ibSetProcessLocale(ibT("fo"))) << "a language alone, with the region CLDR finds for it";
+	EXPECT_EQ(ibString(ibT("fo_FO")), ibDictionary::GetProcessLanguage());
+
+	std::setlocale(LC_ALL, cLocale.c_str());
+	ibDictionary::SetProcessLanguage(processLanguage);
 }
