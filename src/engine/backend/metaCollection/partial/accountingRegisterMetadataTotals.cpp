@@ -895,8 +895,11 @@ ibQueryPredicatePtr ConditionOnPass(const ibValueMetaObjectAccountingRegister* r
 
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType: {
-		if (condition->m_expr)
-			ibBackendQuerySyntaxException::Error(_("a reading's condition tests a field, not a computed value"));
+		if (condition->m_expr) {
+			auto here = std::make_shared<ibQueryPredicate>(*condition);
+			here->m_expr = ConditionExprOnPass(reg, source, shape, creditSide, kindsDr, kindsCr, here->m_expr);
+			return here;
+		}
 		const bool walks = condition->m_path.size() > 1;
 		const bool isNull = condition->m_kind == ibQueryPredicateKind::IsNull && !condition->m_negated;
 		return over(walks ? condition->m_path.front() : condition->m_col, isNull,

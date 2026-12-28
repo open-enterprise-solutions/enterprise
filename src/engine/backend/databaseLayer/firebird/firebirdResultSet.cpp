@@ -676,8 +676,11 @@ void ibDatabaseResultSetFirebird::AllocateFieldSpace()
 		default:
 			break;
 		}
-		if (pVar->sqltype & 1)
-			pVar->sqlind = new short(-1);	// 0 indicator
+		// ⭐ EVERY FIELD IS ASKED FOR ITS NULL, whatever it is described as - the twin of a parameter's (SetNull). A CASE of a
+		// NOT NULL column beside a parameter is described as never NULL, the parameter taking the column's type whole: its
+		// NULL came back as 0 and as "", a CASE with no ELSE read as a value (#1007).
+		pVar->sqltype |= 1;
+		pVar->sqlind = new short(-1);
 	}
 }
 

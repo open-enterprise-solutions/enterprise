@@ -1,6 +1,7 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Description : A number through the Firebird driver - a NUMERIC is its digits and its scale; a floating
 //	value the server computed is the decimal it stands for, at its type's own digits; a remainder is a number in memory's.
+//	A NULL is read whatever Firebird describes the field as.
 //	Runs where the Firebird kit is laid out beside the binary (CI's Firebird job); skips elsewhere.
 ////////////////////////////////////////////////////////////////////////////
 
@@ -63,6 +64,33 @@ TEST_F(FirebirdNumbers, AFloatingValueReadsAsTheDecimalItStandsFor)
 	EXPECT_EQ(0, rs->GetResultNumber(3).Compare(ibNumber(ibString(wxT("12.345"))))) << rs->GetResultNumber(3).ToString();
 	EXPECT_EQ(0, rs->GetResultNumber(4).Compare(ibNumber())) << rs->GetResultNumber(4).ToString();
 	layer->CloseResultSet(rs);
+}
+
+// ⭐ A NULL BESIDE A NOT NULL COLUMN IS NULL. The parameter takes the column's type whole, and the CASE is described as never
+// NULL: read by that, its NULL was 0 and "", and a CASE with no ELSE read as a value (#1007, 2026-12-28).
+TEST_F(FirebirdNumbers, ANullBesideANotNullColumnIsRead)
+{
+	layer->RunQuery(wxT("CREATE TABLE oes_nothing (id INTEGER NOT NULL, name VARCHAR(10) NOT NULL)"));
+	layer->Commit();
+	layer->RunQuery(wxT("INSERT INTO oes_nothing (id, name) VALUES (1, 'one')"));
+	layer->RunQuery(wxT("INSERT INTO oes_nothing (id, name) VALUES (2, 'two')"));
+	layer->Commit();
+
+	ibPreparedStatement* statement = layer->PrepareStatement(wxT("SELECT id, CASE WHEN id = 1 THEN id ELSE ? END, "
+		"CASE WHEN id = 1 THEN name ELSE ? END FROM oes_nothing ORDER BY id"));
+	ASSERT_NE(statement, nullptr);
+	statement->SetParamNull(1);
+	statement->SetParamNull(2);
+	ibDatabaseResultSet* rs = statement->RunQueryWithResults();
+	ASSERT_NE(rs, nullptr);
+	for (int id = 1; id <= 2; ++id) {
+		ASSERT_TRUE(rs->Next());
+		EXPECT_FALSE(rs->IsFieldNull(1));
+		EXPECT_EQ(rs->IsFieldNull(2), id == 2);
+		EXPECT_EQ(rs->IsFieldNull(3), id == 2);
+	}
+	statement->CloseResultSet(rs);
+	layer->CloseStatement(statement);
 }
 
 // ⭐ A REMAINDER IS THE ONE A NUMBER IN MEMORY GIVES (ibDialectDictionary::m_modulo): its dividend's sign, its fraction

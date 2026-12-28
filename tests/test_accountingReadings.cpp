@@ -21,6 +21,10 @@
 // `DrCrTurnovers(, , Recorder)` is one row per document and pair, with the document and its date; `Record` one per line,
 // with its number; `Month` one per month. The periodicity was read and dropped: the table published neither `Recorder`
 // nor `Period`, and folded the interval whole.
+//
+// ⭐ A CONDITION ON A READING ASKED BY KIND TAKES A COMPUTED VALUE (#1007). The dimension of a kind is another slot per
+// account, a CASE; ISNULL of it, and an ISNULL of that, choose the rows as the dimension itself does.
+//
 // ⭐ A CHART'S `Select(Parent)` GIVES THE ACCOUNTS UNDER THE PARENT (#992). The manager took no argument, and the parent
 // given was dropped: every account of the chart came back.
 //
@@ -643,6 +647,24 @@ TEST_F(AccountingReadings, BalanceAndTurnovers_ByRecorderWithBoundaries_OpensAnd
 			{ wxT("At"), wxT("CloseDr") }, interval);
 		ASSERT_EQ(months.size(), 1u) << fill.ToStdString();
 		EXPECT_EQ(0, months.front().at(wxT("CloseDr")).GetNumber().Compare(ibNumber(130))) << fill.ToStdString();
+	}
+}
+
+TEST_F(AccountingReadings, ByKind_AConditionOverIsNullOfTheDimension_KeepsItsRows)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT(""), 10));   // nobody named
+
+	const std::map<ibString, ibValue> kind = { { wxT("Kind"),
+		Reference(analytics, analytics->FindPredefinedValue(ibString(wxT("Counterparty")))->m_guid) } };
+	for (const ibString& dimension : { ibString(wxT("ISNULL(L.AccountDimension1, \"\")")),
+	                                   ibString(wxT("ISNULL(ISNULL(L.AccountDimension1, L.AccountDimension1), \"\")")) }) {
+		SCOPED_TRACE(dimension.ToStdString());
+		const ibString text = wxT("SELECT L.AccountDimension1 AS Who FROM AccountingRegister.Ledger.Balance(, , &Kind, ) AS L WHERE ") + dimension;
+		EXPECT_EQ(Rows(text + wxT(" = \"\""), { wxT("Who") }, kind).size(), 1u);
+		EXPECT_EQ(Rows(text + wxT(" <> \"\""), { wxT("Who") }, kind).size(), 2u);
 	}
 }
 

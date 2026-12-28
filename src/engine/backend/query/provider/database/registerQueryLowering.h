@@ -1210,7 +1210,7 @@ inline bool ibRegConditionOnlyNames(const ibQueryPredicatePtr& condition,
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType:
 		if (condition->m_expr)
-			return false;
+			return ibRegConditionExprOnlyNames(condition->m_expr, names);
 		return names(condition->m_path.size() > 1 ? condition->m_path.front() : condition->m_col);
 	default:
 		for (const ibQueryPredicatePtr& child : condition->m_children)
@@ -1341,8 +1341,8 @@ inline ibQueryPredicatePtr ibRegConditionOn(const std::shared_ptr<const ibBacken
 	case ibQueryPredicateKind::IsNull:
 	case ibQueryPredicateKind::RefType:
 		if (here->m_expr)
-			ibBackendQuerySyntaxException::Error(_("a reading's condition tests a field, not a computed value"));
-		if (here->m_path.size() > 1)
+			here->m_expr = ibRegConditionExprOn(source, here->m_expr, selects);
+		else if (here->m_path.size() > 1)
 			here->m_path.front() = find(here->m_path.front());
 		else
 			here->m_col = find(here->m_col);

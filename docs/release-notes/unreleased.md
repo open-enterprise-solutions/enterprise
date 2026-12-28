@@ -2606,6 +2606,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   begins a column of its own - on the desktop and in a browser. A long section scrolled with half its page empty.
 - **The desktop's choice of a type, and of what to generate, is one list going down.** Its names went on in a second
   column to the right, past the window's edge.
+- **`ISNULL` of a computed value answers right** (#1007): a condition over `ISNULL` of an account's dimension asked by its kind
+  dropped every row, by `=` and by `<>`, with nothing said; a `CASE` inside a `CASE` lost its reference. `ISNULL(ISNULL(a, b), c)` and
+  `ISNULL(CASE … END, x)` were refused as "not a field", and are computed where they stand.
+- **A `CASE` with no `ELSE` is NULL where it says nothing**, whatever it is of. Of a reference, a text, a date it was that type's
+  empty value, so `IS NULL` and `ISNULL` over it missed those rows (#1007).
 - **Escape in the code editor's *Go to line* leaves the text where it is**, and Enter goes to the line. Closed by Escape or by its
   cross, the window sent the text to its last line.
 - **Escape puts a section's page away.** On the desktop it closed the form under the page, and the page stayed.

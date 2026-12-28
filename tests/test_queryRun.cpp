@@ -18,6 +18,7 @@
 //   * a field after CAST(… AS T) is T's, whatever the other sources hold (#734);
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
 //   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
+//   * a CASE among a CASE's arms answers with its own, and ISNULL asks a computed value: ISNULL(ISNULL(a, b), c) (#1007);
 //   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
 //   * a union's column that its first branch leaves NULL is typed by the branch that fills it (#738);
 //   * a result of TOTALS unloads by groups as a value tree: a level per key, the records under the last (#697);
@@ -605,6 +606,65 @@ TEST_F(QueryRunFix, ACaseOfAStringAndAReferenceReadsEach) {
 	EXPECT_EQ(strings, 1);
 	EXPECT_EQ(references, 2);
 	EXPECT_EQ(referenced, 4);   // the sales numbered 1 and 3, a group each
+}
+
+// ⭐ A CASE AMONG A CASE'S ARMS ANSWERS WITH ITS OWN - ISNULL of a CASE, of an ISNULL. Taken for one scalar, the outer one
+// compared a reference's key with a number: `=` and `<>` both dropped every row with nothing said, and selected, the
+// reference came back as nothing. ISNULL of a computed value was refused as "not a field", in a selection too (#1007: a
+// balance by a kind of analytics, whose dimension is a CASE over the slots).
+TEST_F(QueryRunFix, ACaseInsideACaseAnswersWithTheReference) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString from  = wxT(" FROM Document.Sale AS S");
+	const ibString empty = wxT("VALUE(Document.Sale.EmptyRef)");
+	const ibString some  = wxT("CASE WHEN S.Number <> 2 THEN S.Ref END");   // nothing for the sale numbered 2
+	for (const ibString& computed : {
+		wxT("CASE WHEN S.Number = 2 THEN ") + empty + wxT(" ELSE (") + some + wxT(") END"),
+		wxT("ISNULL(") + some + wxT(", ") + empty + wxT(")"),
+		wxT("ISNULL(ISNULL(") + some + wxT(", CASE WHEN S.Number = 5 THEN S.Ref END), ") + empty + wxT(")") }) {
+		SCOPED_TRACE(computed.ToStdString());
+		EXPECT_EQ(RowsOf(wxT("SELECT S.Number AS N") + from + wxT(" WHERE ") + computed + wxT(" = ") + empty), 1);
+		EXPECT_EQ(RowsOf(wxT("SELECT S.Number AS N") + from + wxT(" WHERE ") + computed + wxT(" <> ") + empty), 2);
+		EXPECT_EQ(RowsOf(wxT("SELECT V.N AS N FROM (SELECT S.Number AS N, ") + computed + wxT(" AS C") + from
+			+ wxT(") AS V WHERE V.C = ") + empty), 1);
+		EXPECT_EQ(RowsOf(wxT("SELECT ") + computed + wxT(" AS C, SUM(S.Number) AS Q") + from + wxT(" GROUP BY ") + computed), 3);
+
+		const std::vector<std::map<ibString, ibValue>> read = Walked(Executed(
+			wxT("SELECT S.Number AS N, S.Ref AS R, ") + computed + wxT(" AS C") + from), { wxT("N"), wxT("R"), wxT("C") });
+		ASSERT_EQ(read.size(), 3u);
+		for (const std::map<ibString, ibValue>& row : read) {
+			if (row.at(wxT("N")).GetInteger() == 2)
+				EXPECT_TRUE(row.at(wxT("C")).IsEmpty());
+			else
+				EXPECT_TRUE(row.at(wxT("C")).CompareValueEQ(row.at(wxT("R"))));
+		}
+	}
+
+	// A CASE with no ELSE is NULL where it says nothing, whatever it is of - not that type's empty.
+	for (const ibString& of : { ibString(wxT("S.Ref")), ibString(wxT("S.Number")), ibString(wxT("S.Date")), ibString(wxT("7")) }) {
+		SCOPED_TRACE(of.ToStdString());
+		const ibString rows = wxT("(SELECT S.Number AS N, CASE WHEN S.Number <> 2 THEN ") + of + wxT(" END AS X") + from + wxT(") AS V");
+		EXPECT_EQ(RowsOf(wxT("SELECT V.N AS N FROM ") + rows + wxT(" WHERE V.X IS NULL")), 1);
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT("SELECT V.N AS N, V.X AS X FROM ") + rows), { wxT("N"), wxT("X") }))
+			EXPECT_EQ(row.at(wxT("X")).IsNull(), row.at(wxT("N")).GetInteger() == 2);
+	}
+
+	// Asked whether it is there, where the query names no field to be read one level down.
+	EXPECT_EQ(RowsOf(wxT("SELECT *") + from + wxT(" WHERE (") + some + wxT(") IS NULL")), 1);
+	EXPECT_EQ(RowsOf(wxT("SELECT *") + from + wxT(" WHERE (") + some + wxT(") IS NOT NULL")), 2);
+
+	// …and of numbers, over one source and over a join.
+	for (const ibString& text : {
+		ibString(wxT("SELECT S.Number AS N, ISNULL(ISNULL(CASE WHEN S.Number = 1 THEN S.Number END, "
+			"CASE WHEN S.Number = 2 THEN 20 END), 0) AS X FROM Document.Sale AS S")),
+		ibString(wxT("SELECT A.Number AS N, ISNULL(ISNULL(B.Number, CASE WHEN A.Number = 2 THEN 20 END), 0) AS X "
+			"FROM Document.Sale AS A LEFT JOIN (SELECT S.Ref AS Ref, S.Number AS Number FROM Document.Sale AS S "
+			"WHERE S.Number = 1) AS B ON A.Ref = B.Ref")) }) {
+		SCOPED_TRACE(text.ToStdString());
+		std::map<int, int> said;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(text), { wxT("N"), wxT("X") }))
+			said[row.at(wxT("N")).GetInteger()] = row.at(wxT("X")).GetInteger();
+		EXPECT_EQ(said, (std::map<int, int>{ { 1, 1 }, { 2, 20 }, { 3, 0 } }));
+	}
 }
 
 // …AND ONE LEVEL DOWN: a nested query publishes an ISNULL or a CASE of references as the reference it answers with - read,

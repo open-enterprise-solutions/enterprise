@@ -1625,6 +1625,11 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 // of the types too, written into the spread as a write of that column writes it (ExprSpreadFields); every column arm
 // carries its own tag, or there is nothing to say which type a row holds.
 //
+// ⭐ …AND AN ARM THAT IS A CASE ANSWERS WITH ITS OWN ARMS, so they are this one's: `ISNULL(ISNULL(a, b), c)`, an ISNULL of
+// an account's dimension asked by kind (the CASE over the slots, ConditionExprOnPass). Taken for one scalar, the outer
+// CASE compared a reference's key with a number: every row of the balance was dropped, by `=` and by `<>`, with nothing
+// said; selected, the reference came back as nothing (#1007).
+//
 // Null for anything else, and then the single-field road stands exactly as before: arms of one primitive type, an
 // arithmetic, a window. Nothing this walk does not fully understand is half-served.
 //
@@ -1638,9 +1643,12 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns;
 	std::vector<ibValue> values;
 	bool agree = true;
-	const auto arm = [&](const ibQueryColumnExprPtr& a) -> bool {
+	const std::function<bool(const ibQueryColumnExprPtr&)> arm = [&](const ibQueryColumnExprPtr& a) -> bool {
 		if (!a)
 			return true;   // no ELSE at all — nothing to disagree with
+		if (a->m_kind == ibQueryColumnExprKind::Case)
+			return std::all_of(a->m_cases.begin(), a->m_cases.end(), [&arm](const auto& wt) { return arm(wt.second); })
+				&& arm(a->m_else);
 		if (a->m_kind == ibQueryColumnExprKind::Const) {
 			const ibValueTypes vt = a->m_const.GetType();
 			if (vt != ibValueTypes::TYPE_NULL && vt != ibValueTypes::TYPE_EMPTY)
@@ -1659,12 +1667,7 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 		return true;
 	};
 
-	for (const std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>& wt : e->m_cases)
-		if (!arm(wt.second))
-			return nullptr;
-	if (!arm(e->m_else))
-		return nullptr;
-	if (columns.empty())
+	if (!arm(e) || columns.empty())
 		return nullptr;
 	if (agree && values.empty())
 		return columns.front();
@@ -1718,17 +1721,21 @@ namespace {
 
 // …AND ITS FIELDS: the expression once per field of the spread, by ROLE, in the spread's order — what a projection
 // writes under the output's label and the role's suffix, and what a GROUP BY groups by. Each arm gives its field of
-// that role; an arm that says nothing gives the field's absent value.
+// that role; a role its column has not, as a write of a value of another type leaves it.
 //
-// 🛑 THE ARM THAT SAYS NOTHING IS BOUND, NOT INVENTED. Written by hand it puts a VALUE where SQL needs a bare NULL, the
-// CASE mixes a blob arm with a numeric one, and the driver refuses WHOLE reads — "Error retrieving Next record" in a
-// live application, not one wrong cell. Its fields come from the same bind door every write of this column goes
-// through. (Spelled as the arm's name and the tail past the spread's, an arm whose fields are another column's named
-// one the row does not have.) …AND AN ARM THAT IS A VALUE, through the same door with that value.
+// ⭐ THE ARM THAT SAYS NOTHING — no ELSE, a NULL — IS NULL IN EVERY FIELD, the tag among them: the row an outer join did not
+// find, which the codec reads as NULL. Bound as an unset value of the column it was that type's empty: a CASE of a text
+// with no ELSE read as "", and IS NULL one level up found none of them, while a CASE of a constant read as NULL (#1007).
+//
+// 🛑 AN ARM THAT IS A VALUE IS BOUND, NOT INVENTED (UNDEFINED is one). Written by hand it puts a VALUE where SQL needs a
+// bare NULL, the CASE mixes a blob arm with a numeric one, and the driver refuses WHOLE reads — "Error retrieving Next
+// record" in a live application, not one wrong cell. Its fields come from the same bind door every write of this column
+// goes through. (Spelled as the arm's name and the tail past the spread's, an arm whose fields are another column's named
+// one the row does not have.)
 //
 // ⚠ A FIELD NO COLUMN ARM HAS IS PARAMETERS ON EVERY ARM — the string of `THEN "no folder" ELSE G.Parent` — and a server
 // types a CASE by its arms: Firebird could type none of them. Each is said as the field's type, which the spread's layout
-// gives (a CAST). A field a column arm has is typed by that column, as it always was.
+// gives (a CAST). A field a column arm has is typed by that column, as it always was; an arm that is a CASE has typed its own.
 std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQueryColumnExprPtr& e,
 	const std::shared_ptr<const ibBackendQueryColumn>& spread, const std::shared_ptr<const ibBackendQueryable>& queryable,
 	const ibString& qual)
@@ -1745,15 +1752,24 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 	};
 	const std::vector<ibQueryExprPtr> absent = bound(ibValue());
 
-	// Each arm as the spread's fields, in its order: a column's own by role, a value's as written, nothing's absent.
+	// Each arm as the spread's fields, in its order: a column's own by role, a value's as written, nothing's NULL.
 	std::vector<ibQueryColumnExprPtr> arms;
 	for (const std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>& wt : e->m_cases)
 		arms.push_back(wt.second);
 	arms.push_back(e->m_else);
 	std::vector<std::vector<ibQueryExprPtr>> armFields;
-	std::vector<bool> fromColumn(slots.size(), false);
+	std::vector<bool> typed(slots.size(), false);   // some arm gives the field its type: a column, a CASE of its own
 	for (const ibQueryColumnExprPtr& a : arms) {
 		std::vector<ibQueryExprPtr> armField(slots.size());
+		if (a && a->m_kind == ibQueryColumnExprKind::Case) {
+			std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> own = ExprSpreadFields(a, spread, queryable, qual);
+			for (size_t fi = 0; fi < slots.size(); ++fi)
+				armField[fi] = std::move(own[fi].second);
+			typed.assign(slots.size(), true);
+			armFields.push_back(std::move(armField));
+			continue;
+		}
+		const bool nothing = !a || (a->m_kind == ibQueryColumnExprKind::Const && a->m_const.GetType() == ibValueTypes::TYPE_NULL);
 		const bool column = a && a->m_kind == ibQueryColumnExprKind::Column && a->m_col != nullptr;
 		const bool value  = a && a->m_kind == ibQueryColumnExprKind::Const && a->m_const.GetType() != ibValueTypes::TYPE_NULL
 		                    && a->m_const.GetType() != ibValueTypes::TYPE_EMPTY;
@@ -1761,9 +1777,9 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 		const std::vector<ibQueryExprPtr>& given  = value ? written : absent;
 		for (size_t fi = 0; fi < slots.size(); ++fi) {
 			if (column && (armField[fi] = FieldInRole(*a->m_col, qual, slots[fi])) != nullptr)
-				fromColumn[fi] = true;
+				typed[fi] = true;
 			if (armField[fi] == nullptr)
-				armField[fi] = (fi < given.size() && given[fi]) ? given[fi] : ibConst(ibValue());
+				armField[fi] = (!nothing && fi < given.size() && given[fi]) ? given[fi] : ibConst(ibValue());
 		}
 		armFields.push_back(std::move(armField));
 	}
@@ -1771,7 +1787,7 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 	std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> out;
 	for (size_t fi = 0; fi < slots.size(); ++fi) {
 		const auto armOf = [&](size_t at) {
-			return fromColumn[fi] ? armFields[at][fi] : ibCast(armFields[at][fi], slots[fi].m_type);
+			return typed[fi] ? armFields[at][fi] : ibCast(armFields[at][fi], slots[fi].m_type);
 		};
 		std::vector<std::pair<ibQueryExprPtr, ibQueryExprPtr>> cases;
 		for (size_t at = 0; at < e->m_cases.size(); ++at)
@@ -2288,8 +2304,21 @@ ibQueryExprPtr ibMetaIRBuilder::BuildPredicateExpr(const std::shared_ptr<const i
 			return predicate->m_negated ? held : ibNot(held);
 		}
 		// ⭐ …AND OF AN EXPRESSION (NullExpr) — a fold the groups publish, in a HAVING: `SUM(x) IS NULL`. Not asked, the
-		// test had no column and fell to "no constraint" below, which keeps every group.
+		// test had no column and fell to "no constraint" below, which keeps every group. One that answers with a composite
+		// (ExprSpreadColumn) is asked as a column of it is, of its value fields, all of them — or of its tag, which a row an
+		// outer join did not find has not, where an arm of one type leaves the other types' fields as written.
 		if (predicate->m_expr) {
+			if (const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(predicate->m_expr)) {
+				ibQueryExprPtr allNull, noTag;
+				for (const auto& [role, field] : ExprSpreadFields(predicate->m_expr, spread, queryable, mainQual)) {
+					if (ibIsValueRole(role))
+						allNull = AndFold(allNull, ibIsNull(field, false));
+					else if (role == ibColumnRole::Discriminator)
+						noTag = ibIsNull(field, false);
+				}
+				const ibQueryExprPtr isNull = OrFold(noTag, allNull);
+				return predicate->m_negated ? ibNot(isNull) : isNull;
+			}
 			const ibQueryExprPtr tested = BuildColumnExpr(queryable, predicate->m_expr, mainQual);
 			if (tested == nullptr)
 				ibBackendQueryException::Throw(ibBackendQueryException::Kind::TranslationFailure,
@@ -3683,6 +3712,8 @@ public:
 			return in ? ibNot(in) : nullptr;
 		}
 		case ibQueryPredicateKind::IsNull: {
+			if (p->m_expr)
+				return ibMetaIRBuilder::BuildPredicateExpr(m_root, p, mainQual);   // computed over the root's own row
 			// ⭐⭐ A COMPOSITE LEAF IS AN EXPRESSION, NOT AN ALIAS — the same first step the WHERE conditions
 			// and the ORDER BY keys already take. A dot-walk through a composite reference has no ONE join to
 			// qualify by: it is a COALESCE over the branches, and asking THAT whether it is null is the whole

@@ -4825,11 +4825,6 @@ msgstr "условие на счёт принимает сравнения по 
 msgid "the account condition may only name the account - put anything else in Condition"
 msgstr "в условии на счёт можно указывать только счёт - всё остальное укажите в Condition"
 
-#: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:859
-#: src/engine/backend/query/provider/database/registerQueryLowering.h:1305
-msgid "a reading's condition tests a field, not a computed value"
-msgstr "условие чтения проверяет поле, а не вычисляемое значение"
-
 #: src/engine/backend/metaCollection/partial/accountingRegisterMetadataTotals.cpp:1951
 msgid "Corresponding account"
 msgstr "Корреспондирующий счёт"

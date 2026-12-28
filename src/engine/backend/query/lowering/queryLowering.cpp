@@ -2591,7 +2591,9 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		// whose WHEN is `MIN(x) IS NULL`, and a fold has no column to point at — it is read back by the
 		// name it was registered under. Only where a sink is armed, which is exactly the projection
 		// that will attach the finished expression to the result.
-		if (t_aggregateSink != nullptr && e.m_lhs && ibQueryMentionsAggregate(e.m_lhs))
+		// ⭐ …OR A VALUE COMPUTED WHERE IT STANDS: `ISNULL(ISNULL(a, b), c)` asks the inner one. Refused as "not a field",
+		// it was refused in a selection too, in a query that names its fields (#1007).
+		if (e.m_lhs && (IsComputedExprAst(*e.m_lhs) || (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs))))
 			return ibQueryPredicate::NullExpr(BuildColumnExprFromAst(sources, *e.m_lhs, params), e.m_negated);
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
 		return ibQueryPredicate::Null(cols.back(), e.m_negated, cols);   // m_negated = IS NOT NULL; path = dot-walk
