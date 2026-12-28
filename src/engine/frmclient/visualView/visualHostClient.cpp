@@ -14,6 +14,7 @@
                              // round them (PlaceChildren)
 #include <span>              // what a control is built with (BuiltWith)
 #include <variant>           // std::get — a style's value (UpdateForm)
+#include <wx/containr.h>     // wxSetFocusToChild — where a form begins (UpdateActiveControl)
 #include <wx/settings.h>     // wxSystemSettings::GetAppearance — the look in force (UpdateForm)
 #include <wx/wupdlock.h>   // wxWindowUpdateLocker — RAII Freeze/Thaw
 
@@ -109,9 +110,10 @@ bool IsShapeChanged(const ibProtocolNode& view, const ibProtocolNode& patch)
 }
 
 // A patch that may move what is laid out — a control's properties set, or what of its State takes room: whether it is
-// shown, its caption or title, how it is represented. The rest of a State — a cursor, a value, whether a command may
-// be pressed — is drawn where it stands.
-bool IsLayoutChanged(const ibProtocolNode& patch)
+// shown, its caption or title, how it is represented, and the value of a field that shows it as a text, as wide as what it
+// says (a total grown by a digit was cut at its old width). The rest of a State — a cursor, a value typed, whether a command
+// may be pressed — is drawn where it stands.
+bool IsLayoutChanged(const ibProtocolNode& view, const ibProtocolNode& patch)
 {
 	if (patch.GetChangeCount() > (patch.Has(ibProtocol::ibForm::ibState::State) ? 1u : 0u))
 		return true;
@@ -128,9 +130,17 @@ bool IsLayoutChanged(const ibProtocolNode& patch)
 				return true;
 		}
 	}
-	for (const ibProtocolNode& child : patch.Children()) {
-		if (IsLayoutChanged(child))
-			return true;
+	if (state.Has(ibProtocol::ibForm::ibState::Text) && view.GetType() == ibProtocol::ibForm::ibType::Field
+		&& view.GetInt(ibProtocol::ibForm::ibProperty::View) == static_cast<long long>(ibProtocol::ibForm::ibProperty::ibFieldView::Label))
+		return true;
+	for (const ibProtocolNode& changed : patch.Children()) {
+		for (const ibProtocolNode& child : view.Children()) {
+			if (child.GetId() == changed.GetId()) {
+				if (IsLayoutChanged(child, changed))
+					return true;
+				break;
+			}
+		}
 	}
 	return false;
 }
@@ -230,7 +240,7 @@ void ibVisualHostClient::Draw(const ibProtocolNode& view, const ibProtocolNode& 
 	// not looked at, nor compared, and laid out again only when what changed takes room. The view is built anew when the
 	// patch changes its shape, when it was not built yet, and when there is no patch: a frame sent whole.
 	if (patch.IsNode() && !m_shape.empty() && !IsShapeChanged(view, patch)) {
-		const bool layoutChanged = IsLayoutChanged(patch);
+		const bool layoutChanged = IsLayoutChanged(view, patch);
 		UpdateNode(view, patch);
 		// ⭐ LAID OUT AS IT STANDS FIRST, AND ONCE — a window whose place came out the same is neither moved nor painted. The
 		// titles are lined up anew only when that left them out of line: lined up at every caption changed, each field was
@@ -389,12 +399,29 @@ void ibVisualHostClient::UpdateActiveControl(const ibProtocolNode& form)
 {
 	const ibProtocolNode state = form.FindChild(ibProtocol::ibForm::ibState::State);
 	const long long version = state.GetInt(ibProtocol::ibForm::ibState::ActiveVersion);
-	if (version == m_activeVersion)
+	if (version != m_activeVersion) {
+		m_activeVersion = version;
+		const auto found = m_controls.find(state.GetInt(ibProtocol::ibForm::ibState::ActiveControl));
+		if (wxWindow* const window = found != m_controls.end() ? found->second->GetWindow() : nullptr) {
+			window->SetFocus();
+			return;
+		}
+	}
+
+	// THE FOCUS DOES NOT STAY ON THE FORM'S OWN GROUND — or on what the form stands in: its tab was picked before there was a
+	// control to take it, or the one that had it is gone, a cell's editor closed by the choice it opened. It goes into the
+	// control the person was in, else into the first that takes it, as a window hands it to its children.
+	const wxWindow* const focus = FindFocus();
+	if (IsStudioHost() || focus == nullptr || !focus->IsDescendant(GetBackgroundWindow()))
 		return;
-	m_activeVersion = version;
-	const auto found = m_controls.find(state.GetInt(ibProtocol::ibForm::ibState::ActiveControl));
-	if (wxWindow* const window = found != m_controls.end() ? found->second->GetWindow() : nullptr)
+	const ibValueFrame* const active = m_valueForm->GetActiveControl();
+	wxWindow* const window = active != nullptr ? active->GetWindow() : nullptr;
+	if (window != nullptr && window->IsShownOnScreen()) {
 		window->SetFocus();
+		return;
+	}
+	wxWindow* first = nullptr;
+	wxSetFocusToChild(GetBackgroundWindow(), &first);
 }
 
 void ibVisualHostClient::UpdateForm(const ibProtocolNode& form)
@@ -548,7 +575,7 @@ void ibVisualHostClient::UpdateNode(const ibProtocolNode& node, const ibProtocol
 
 	// …and back up it, the places of what is in it, where what changed takes room: shown or hidden, made to stretch, a
 	// gap — a layout above stretches by what is in it.
-	if (IsLayoutChanged(patch) && PlaceChildren(node))
+	if (IsLayoutChanged(node, patch) && PlaceChildren(node))
 		LayoutChildren(node);
 }
 

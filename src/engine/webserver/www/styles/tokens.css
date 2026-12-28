@@ -5,6 +5,8 @@
 	/* What stands behind a control's stored face: a form names a Windows one — Segoe UI — and a machine without it
 	   would fall back to a serif. */
 	--oes-font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	/* a sheet's, where a cell names no face: what the desktop draws it in and a PDF is measured by (sheetFormatPdf.h) */
+	--oes-font-sheet: Arial, "Liberation Sans", sans-serif;
 
 	--oes-window-bg: #f4f5f7;
 	--oes-panel-bg: #ffffff;
@@ -12,7 +14,8 @@
 	--oes-border: #a8bac8;
 	--oes-text: #222222;
 	--oes-muted: #6b7280;
-	--oes-accent: #3b50a0;
+	/* what the eye is led to: a tool pressed, a gauge's fill, a tick */
+	--oes-accent: #d97757;
 
 	/* A table as the thin client's theme paints one (docs/private/ui-palette.md, the tier table): its values, header and
 	   footer in the theme's alternate text; its header and its rules the powder (the rule round it and under its header
@@ -57,13 +60,18 @@
 	--oes-caption-close: #ff5f57;
 	--oes-caption-close-glyph: #8a0600;
 	/* …and under the tabs of the open documents, the shelf the open one stands on. */
+	/* a button's caption as any text's: bold is the default command's alone */
+	--wa-font-weight-action: 400;
 	--oes-shelf: #e0d8cc;
+	/* the foot of a strip of tabs: the shelf the open one stands on, a line above it and one below */
+	--oes-strip-shelf: inset 0 -1px var(--oes-border), inset 0 -3px var(--oes-shelf), inset 0 -4px var(--oes-border);
 	--oes-section-bg: #f5f7f8;
 	--oes-section-border: #d3dbe1;
 	--oes-section-text: #343a40;
 	--oes-section-ink: #3f5c77;
 
 	/* A message's level, the mark beside it. */
+	--oes-lamp: #4f8a53;
 	--oes-message-information: #3b82c4;
 	--oes-message-warning: #d99a00;
 	--oes-message-error: #c0392b;
@@ -136,7 +144,7 @@
 		--oes-border: #3a3f46;
 		--oes-text: #e4e6ea;
 		--oes-muted: #9aa3ae;
-		--oes-accent: #8197e8;
+		--oes-accent: #e58a6c;
 
 		--oes-table-bg: #24272c;
 		--oes-table-text: #e4e6ea;
@@ -163,6 +171,7 @@
 		--oes-section-text: #dfe6ec;
 		--oes-section-ink: #9cc3e6;
 
+		--oes-lamp: #6fb074;
 		--oes-message-information: #5aa3e6;
 		--oes-message-warning: #e8b33a;
 		--oes-message-error: #e5675a;

@@ -162,6 +162,14 @@ constexpr ibPictureId g_picParametersCLSID = picture_to_clsid("PC_PARAMS");
 constexpr ibPictureId g_picSelectedFieldsCLSID = picture_to_clsid("PC_SELFLD");
 constexpr ibPictureId g_picFormatConstructorCLSID = picture_to_clsid("PC_FMTCTR");
 
+// THE WINDOW'S OWN: its output's tab; a sheet's tools — the cells made one, the grid's lines, the labels round it, the rows and
+// the columns kept in view.
+constexpr ibPictureId g_picMessageCLSID = picture_to_clsid("PC_MESSAGE");
+constexpr ibPictureId g_picMergeCellsCLSID = picture_to_clsid("PC_MERGE");
+constexpr ibPictureId g_picShowCellsCLSID = picture_to_clsid("PC_SHCELL");
+constexpr ibPictureId g_picShowHeadersCLSID = picture_to_clsid("PC_SHHEAD");
+constexpr ibPictureId g_picFreezeCLSID = picture_to_clsid("PC_FREEZE");
+
 // THE FIELD'S BUTTONS — inside its frame after the text: DropDown drops its list (a chevron), Select picks a value (three
 // dots), Open opens it (a magnifying glass), Clear empties it (a cross). Drawn as pictures, not as characters of a font,
 // fitted to the button wherever it stands: the desktop's field and its inspector's cells (ibTextCtrl::GetButtonBitmap),

@@ -218,8 +218,10 @@ class Table extends Control {
 		});
 		this.listenPager();
 		// A window grown taller shows more rows than are held past it: read on, and the scrollbar placed again.
+		/** the size the rows and the columns were drawn to; none — to be drawn anew once the table is on show (fit) */
+		this.fitted = { width: 0, height: 0 };
 		this.resized = new ResizeObserver(() => {
-			this.drawHeldRows();
+			this.fit();
 			this.updatePager();
 			this.fill();
 		});
@@ -229,14 +231,22 @@ class Table extends Control {
 	}
 
 	/**
-	 * The rows the grid took while it had no height, on a page not on show yet, drawn now that it has one. The grid draws
-	 * itself as it comes into sight, but by its first look at the page: shown before that look, it stayed without rows.
+	 * The grid drawn to its size once it is wider or narrower, or higher than its rows were drawn for — and once what it took
+	 * out of sight has a size to be drawn to. Not as it is merely shown again, a tab gone back to, nor as it gets lower: the
+	 * grid's own watch (its autoResize) draws every row anew then — half of what going between two tabs took (2026-12-28).
 	 */
-	drawHeldRows() {
-		const holder = this.holder();
-		if (this.table !== null && holder !== null && holder.clientHeight > 0
-			&& holder.querySelector('.tabulator-row') === null && this.table.getDataCount() > 0)
-			this.table.redraw(true);
+	fit() {
+		const { width, height } = this.drawnSize();
+		if (this.table === null || height === 0 || (width === this.fitted.width && height <= this.fitted.height))
+			return;
+		const whole = this.fitted.height === 0;
+		this.fitted = { width, height };
+		this.table.redraw(whole);
+	}
+
+	/** The size there is to draw the rows and the columns to; none while the table is out of sight. */
+	drawnSize() {
+		return { width: this.frame.clientWidth, height: this.frame.clientHeight };
 	}
 
 	/**
@@ -245,6 +255,11 @@ class Table extends Control {
 	 */
 	focus(options) {
 		this.host.focus(options);
+	}
+
+	/** …and not its bar's search. */
+	async takeFocus() {
+		this.focus({ preventScroll: true });
 	}
 
 	/** @param {ProtocolNode} node */
@@ -371,9 +386,7 @@ class Table extends Control {
 		if (first !== undefined) {
 			const root = getComputedStyle(document.documentElement);
 			const rem = parseFloat(root.fontSize);
-			const touch = root.getPropertyValue('--oes-touch').trim();
-			const expander = this.viewMode === ViewMode.Tree && matchMedia('(pointer: coarse)').matches
-				? parseFloat(touch) * (touch.endsWith('rem') ? rem : 1)
+			const expander = this.viewMode === ViewMode.Tree && matchMedia('(pointer: coarse)').matches ? touchSize()
 				: parseFloat(this.fontStyle().fontSize);
 			const lead = Math.ceil(expander + 0.2 * rem + (this.rowPictures ? 16 + 0.2 * rem : 0));
 			// …a group drawn as one: on its first track, the first line's first column's (formatCell), as the desktop's
@@ -393,7 +406,13 @@ class Table extends Control {
 		return this.grid(definitions, node).then((table) => {
 			if (!this.disposed && drawn !== this.drawnColumns) {
 				this.drawnColumns = drawn;
+				// In a narrow window the grid folds its columns away from the last, and goes on from the one it came to among the
+				// columns before these: begun anew, or it folds the first of them and leaves the others past the edge.
+				const folding = /** @type {any} */ (table).modules.responsiveLayout;
+				if (folding !== undefined)
+					Object.assign(folding, { index: 0, hiddenColumns: [] });
 				table.setColumns(definitions);
+				this.fitted = this.drawnSize();
 			}
 			return table;
 		});
@@ -421,6 +440,7 @@ class Table extends Control {
 				index: 'handle',
 				height: '100%',
 				layout: 'fitColumns',
+				autoResize: false,   // its size is watched here (fit)
 				// Folded only in a narrow window: anywhere else a table narrower than its columns scrolls, as the thin client's.
 				responsiveLayout: matchMedia(narrowWindow).matches ? 'collapse' : false,
 				placeholder: '',
@@ -475,6 +495,19 @@ class Table extends Control {
 		table.on('cellDblClick', (event, cell) => {
 			clearTimeout(this.secondClick);
 			if (!this.pressedEditor)
+				this.activate(cell);
+		});
+		// …and what a narrow window folded under a row, in no cell of it, is the row's too: pressed on its first cell shown.
+		const firstOver = (/** @type {any} */ event, /** @type {any} */ row) => event.target.closest('.tabulator-responsive-collapse') === null
+			? undefined : row.getCells().find((/** @type {any} */ one) => one.getColumn().isVisible());
+		table.on('rowClick', (event, row) => {
+			const cell = firstOver(event, row);
+			if (cell !== undefined)
+				this.sendCursor(cell, this.pickRows(row.getData().handle, event));
+		});
+		table.on('rowDblClick', (event, row) => {
+			const cell = firstOver(event, row);
+			if (cell !== undefined)
 				this.activate(cell);
 		});
 		table.on('columnMoved', (column, columns) => this.sendMove(column, columns));
@@ -616,6 +649,7 @@ class Table extends Control {
 			await this.drawColumns(this.node);
 		}
 		await (inPlace ? this.table.replaceData(records) : this.table.setData(records));
+		this.fitted = this.drawnSize();
 		if (this.crumbs.length > 0) {
 			// A copy: the grid turns the rows it adds at the top round in place.
 			await this.table.addData(this.crumbs.map((crumb) => ({ ...crumb })), true);
@@ -928,31 +962,38 @@ class Table extends Control {
 	/** A row's height, as drawn; before any is, the touch target's. */
 	rowHeight() {
 		const row = /** @type {HTMLElement | null} */ (this.host.querySelector('.tabulator-row'));
-		return row?.offsetHeight || 32;
+		return row?.offsetHeight || touchSize();
 	}
 
 	/**
 	 * The scrollbar over the window, the thin client's three-place one (datavgen.scrollbar.cpp): at the top with
 	 * nothing before what is shown, at the bottom with nothing after it, in the middle with rows both ways; none at all
-	 * when every row is held and on view. It stands over the grid's rows, under its header.
+	 * when every row is held and on view. Out of sight it stays as it was: with no height every row fits, and the grid drawn
+	 * anew for that let go of them all - gone back to, the table was empty.
 	 */
 	updatePager() {
 		const holder = this.holder();
-		if (holder === null)
+		if (holder === null || this.drawnSize().height === 0)
 			return;
 		const atTop = holder.scrollTop <= 0;
 		const atBottom = holder.scrollTop + holder.clientHeight >= holder.scrollHeight - 1;
 		const ahead = !this.end || !atBottom;
 		const behind = !this.begin || !atTop;
-		// The scrollbar takes its room from the grid, whose columns fit the width: the grid's own watch over its size misses
-		// the first time, as the first rows come in, and the columns stood a scrollbar wider than the grid.
-		if (this.frame.classList.toggle('paged', ahead || behind) !== this.paged) {
-			this.paged = ahead || behind;
-			this.table?.redraw();
-		}
+		this.setPaged(ahead || behind);
 		this.pager.dataset.thumb = ahead && behind ? 'middle' : behind ? 'bottom' : 'top';
-		this.pager.style.top = `${holder.offsetTop}px`;
-		this.pager.style.height = `${holder.clientHeight}px`;
+	}
+
+	/**
+	 * The scrollbar there or not. It takes its room from the grid, whose columns fit the width: the grid's own watch over its
+	 * size misses the first time, as the first rows come in, and the columns stood a scrollbar wider than the grid.
+	 * @param {boolean} paged
+	 */
+	setPaged(paged) {
+		if (paged === this.paged)
+			return;
+		this.paged = paged;
+		this.frame.classList.toggle('paged', paged);
+		this.table?.redraw();
 	}
 
 	/**
@@ -1319,6 +1360,9 @@ class Table extends Control {
 			if (page === null || generation !== this.generation || this.table === null)
 				return;
 			const read = readPage(page);
+			// Room made for the scrollbar while there are no rows to draw again: put there after them, it had every row drawn twice
+			// (an opening list spent most of its time on that, 2026-12-28).
+			this.setPaged(!read.begin || !read.end || read.records.length * this.rowHeight() > (this.holder()?.clientHeight ?? 0));
 			await this.setRows(read.records);
 			this.take(read);
 			if (this.viewMode === ViewMode.Tree)
@@ -1696,9 +1740,19 @@ class Table extends Control {
 		this.markCursor();
 		if (row === null)
 			return false;
-		if (show)
+		if (show && !this.isSeen(handle))
 			row.scrollTo('nearest', false).catch(() => {});
 		return true;
+	}
+
+	/**
+	 * A row whole in the window. Asked before the grid is told to show it: the grid takes the row at the very top for one out
+	 * of sight, and draws every row anew to bring it there.
+	 * @param {number} handle
+	 */
+	isSeen(handle) {
+		const place = this.placeOf(handle);
+		return place !== null && place >= 0 && place + this.rowHeight() <= (this.holder()?.clientHeight ?? 0);
 	}
 
 	dispose() {
@@ -1709,6 +1763,13 @@ class Table extends Control {
 		this.table?.destroy();
 		this.table = null;
 	}
+}
+
+/** What a finger, or a mouse, is given to press, in pixels (tokens.css, --oes-touch): a row is as high at the least. */
+function touchSize() {
+	const root = getComputedStyle(document.documentElement);
+	const touch = root.getPropertyValue('--oes-touch').trim();
+	return parseFloat(touch) * (touch.endsWith('rem') ? parseFloat(root.fontSize) : 1);
 }
 
 /**

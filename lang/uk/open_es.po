@@ -12577,7 +12577,7 @@ msgstr "Перетворити"
 
 #: src/engine/deskgui/univ/stockItem.cpp:62
 msgid "&Copy"
-msgstr "&Копія"
+msgstr "&Копіювати"
 
 #: src/engine/deskgui/univ/stockItem.cpp:63
 msgid "Cu&t"
@@ -12585,7 +12585,7 @@ msgstr "В&ирізати"
 
 #: src/engine/deskgui/univ/stockItem.cpp:64
 msgid "&Delete"
-msgstr "&Вилучити"
+msgstr "Ви&далити"
 
 #: src/engine/deskgui/univ/stockItem.cpp:65
 msgid "&Down"
@@ -12771,7 +12771,7 @@ msgstr "&Властивості"
 
 #: src/engine/deskgui/univ/stockItem.cpp:97
 msgid "&Redo"
-msgstr "&Переробити"
+msgstr "&Повторити"
 
 #: src/engine/deskgui/univ/stockItem.cpp:97
 #: src/engine/frmclient/mainFrame/mainFrame.cpp:531
@@ -12806,7 +12806,7 @@ msgstr "Зберегти як…"
 
 #: src/engine/deskgui/univ/stockItem.cpp:104
 msgid "Select &All"
-msgstr "В&ибрати все"
+msgstr "Виділити &все"
 
 #: src/engine/deskgui/univ/stockItem.cpp:105
 msgid "&Color"
@@ -12866,7 +12866,7 @@ msgstr "Підкреслити"
 
 #: src/engine/deskgui/univ/stockItem.cpp:115
 msgid "&Undo"
-msgstr "В&ідмінити"
+msgstr "&Скасувати"
 
 #: src/engine/deskgui/univ/stockItem.cpp:115
 #: src/engine/frmclient/mainFrame/mainFrame.cpp:532
@@ -12933,7 +12933,7 @@ msgstr "Вирізати позначене"
 
 #: src/engine/deskgui/univ/stockItem.cpp:172
 msgid "Delete selection"
-msgstr "Вилучити позначене"
+msgstr "Видалити позначене"
 
 #: src/engine/deskgui/univ/stockItem.cpp:173
 msgid "Find in document"
@@ -20556,3 +20556,7 @@ msgstr "'%s' не може бути ім'ям адміністратора."
 #, c-format
 msgid "The cluster has no administrator '%s'."
 msgstr "У кластера немає адміністратора '%s'."
+
+#: src/engine/frmclient/docView/templates/docViewAuditLog.cpp:49
+msgid "Audit only"
+msgstr "Лише аудит"

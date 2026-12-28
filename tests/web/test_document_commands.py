@@ -48,6 +48,22 @@ class DocumentCommands(PageTest):
         page.keyboard.press('Control+s')
         self.assertEqual(self.sent(), [SAVE])
 
+    def test_ctrl_s_is_the_key_whatever_letter_the_layout_has_on_it(self):
+        page = self.start({'tabs': [form(commands=[SAVE])]})
+        self.row('Item 1').wait_for()
+        page.evaluate("""() => document.body.dispatchEvent(new KeyboardEvent('keydown',
+            { key: 'і', code: 'KeyS', ctrlKey: true, bubbles: true, cancelable: true }))""")
+        self.assertEqual(self.sent(), [SAVE])
+
+    def test_ctrl_f_finds_by_the_program_and_over_its_window_by_the_browser(self):
+        page = self.start({'tabs': [form()]})
+        self.row('Item 1').wait_for()
+        taken = """() => !document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+            { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true }))"""
+        self.assertTrue(page.evaluate(taken))
+        page.locator('.find-dialog').wait_for()
+        self.assertFalse(page.evaluate(taken))
+
     def test_text_typed_reaches_the_server_before_the_save(self):
         page = self.start({'tabs': [form(commands=[SAVE])]})
         self.row('Item 1').wait_for()
@@ -74,7 +90,7 @@ class DocumentCommands(PageTest):
         page = self.start({'tabs': [form()]})
         self.row('Item 1').wait_for()
         self.menu_item('File', 'Close').click()
-        page.wait_for_function("document.querySelectorAll('.tab').length === 0")
+        page.wait_for_function("document.querySelectorAll('.tabs .tab').length === 0")
 
     def test_a_locked_tab_is_not_closed_from_the_menu(self):
         self.start({'tabs': [form(locked=True)]})

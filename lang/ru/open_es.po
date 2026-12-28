@@ -12774,7 +12774,7 @@ msgstr "&Свойства"
 
 #: src/engine/deskgui/univ/stockItem.cpp:97
 msgid "&Redo"
-msgstr "&Вернуть"
+msgstr "&Повторить"
 
 #: src/engine/deskgui/univ/stockItem.cpp:97
 #: src/engine/frmclient/mainFrame/mainFrame.cpp:531
@@ -20559,3 +20559,7 @@ msgstr "'%s' не может быть именем администратора.
 #, c-format
 msgid "The cluster has no administrator '%s'."
 msgstr "У кластера нет администратора '%s'."
+
+#: src/engine/frmclient/docView/templates/docViewAuditLog.cpp:49
+msgid "Audit only"
+msgstr "Только аудит"

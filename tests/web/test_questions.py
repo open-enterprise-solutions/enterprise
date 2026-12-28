@@ -5,7 +5,7 @@ import unittest
 from harness import PageTest, tab
 
 # The questions (ibRequest::ibKind).
-CHOICE, FILE, GENERATION, COMPOSER_SETTINGS, TYPE_SELECTOR = 2, 5, 6, 13, 21
+MESSAGE, CHOICE, FILE, GENERATION, COMPOSER_SETTINGS, ERROR, TYPE_SELECTOR = 1, 2, 5, 6, 13, 14, 21
 # A type of the server's the page does not know: TurnoverPeriodicity's.
 ENUMERATION = '391801250150537952'
 
@@ -26,6 +26,22 @@ class Questions(PageTest):
 
     def line(self, text):
         return self.page.locator('.list-dialog .tabulator-row', has_text=text)
+
+    def test_a_scripts_failure_is_answered_three_ways(self):
+        for act, caption in ((1, 'Close window'), (2, 'Go to Application Studio'), (3, 'Close program')):
+            page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': ERROR, 'Text': '{Module(3)}: division by zero'}})
+            page.locator('.error-window .text', has_text='division by zero').wait_for()
+            self.press(caption)
+            self.assertEqual(self.answered(), [{'Act': act}])
+            self.context.close()
+
+    def test_a_message_keeps_its_lines_and_with_no_caption_wears_the_programs(self):
+        page = self.start({'tabs': [tab()], 'request': {'Id': 50, 'Kind': MESSAGE, 'Text': 'Post it now?\nYes: at this moment.', 'Style': 0x404}})
+        text = page.locator('wa-dialog .text')
+        text.wait_for()
+        self.assertEqual(text.evaluate("(one) => getComputedStyle(one).whiteSpace"), 'pre-line')
+        self.assertEqual(text.evaluate("(one) => getComputedStyle(one, '::before').content"), '"?"')
+        self.assertEqual(page.locator('wa-dialog').evaluate('(one) => one.label'), page.locator('.client-window header h1').text_content())
 
     def test_generation_is_answered_by_the_one_pressed(self):
         self.start({'tabs': [tab()], 'request': generation((11, 'Invoice'), (12, 'Receipt'))})

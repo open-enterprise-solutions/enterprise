@@ -19646,3 +19646,7 @@ msgstr ""
 #: src/engine/appcluster-console/consoleFrame.cpp
 msgid "Start brings it up, if it is not running."
 msgstr ""
+
+#: src/engine/frmclient/docView/templates/docViewAuditLog.cpp:49
+msgid "Audit only"
+msgstr ""

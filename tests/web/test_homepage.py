@@ -55,7 +55,7 @@ class HomePage(PageTest):
         self.two_columns()
         self.row('First').wait_for()
         left, right = self.sizes('.home-column', 'width')
-        self.drag('.sash.horizontal', -100, 0)
+        self.drag('oes-homepage .sash.horizontal', -100, 0)
         moved_left, moved_right = self.sizes('.home-column', 'width')
         self.assertAlmostEqual(moved_left, left - 100, delta=2)
         self.assertAlmostEqual(moved_right, right + 100, delta=2)
@@ -63,14 +63,14 @@ class HomePage(PageTest):
     def test_a_sash_leaves_a_pane_its_least(self):
         self.two_columns()
         self.row('First').wait_for()
-        self.drag('.sash.horizontal', -2000, 0)
+        self.drag('oes-homepage .sash.horizontal', -2000, 0)
         self.assertAlmostEqual(self.sizes('.home-column', 'width')[0], 80, delta=2)
 
     def test_a_cell_sash_moves_the_cells_of_its_column(self):
         self.two_columns()
         self.row('First').wait_for()
         goods, stock = self.sizes('.home-column:first-child .home-cell', 'height')
-        self.drag('.sash.vertical', 0, 50)
+        self.drag('oes-homepage .sash.vertical', 0, 50)
         moved_goods, moved_stock = self.sizes('.home-column:first-child .home-cell', 'height')
         self.assertAlmostEqual(moved_goods, goods + 50, delta=2)
         self.assertAlmostEqual(moved_stock, stock - 50, delta=2)
@@ -78,7 +78,7 @@ class HomePage(PageTest):
     def test_one_column_takes_the_width_and_has_no_sash(self):
         page = self.start({'tabs': [page_tab([[cell('Goods', 'Bolt')]])]})
         self.row('Bolt').wait_for()
-        self.assertEqual(page.locator('.sash').count(), 0)
+        self.assertEqual(page.locator('oes-homepage .sash').count(), 0)
 
     def test_a_form_that_would_not_open_is_said_in_its_cell(self):
         page = self.start({'tabs': [page_tab([[cell('Goods', 'Bolt')], [{'title': 'Gone', 'unavailable': 'Form is not available'}]])]})

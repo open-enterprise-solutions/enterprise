@@ -11,6 +11,7 @@
 import { showWhenDrawn } from '../controls/control.js';
 import { _, labelText } from '../localization.js';
 import { PropertyGrid } from '../properties/propertyGrid.js';
+import { Picture } from '../protocol/pictures.js';
 import { RowsTable } from '../table/rowsTable.js';
 import { ViewMode } from '../table/table.js';
 
@@ -62,9 +63,9 @@ export class FormEditor {
 		dialog.className = 'form-editor';
 		dialog.label = _('Form editor');
 		const tools = document.createElement('div');
-		tools.className = 'form-editor-tools';
-		this.up = this.button(`↑ ${_('Up control')}`, () => this.move(-1));
-		this.down = this.button(`↓ ${_('Down control')}`, () => this.move(1));
+		tools.className = 'command-bar';
+		this.up = this.tool(Picture.MoveUp, _('Up control'), () => this.move(-1));
+		this.down = this.tool(Picture.MoveDown, _('Down control'), () => this.move(1));
 		tools.append(this.up, this.down);
 		const holder = document.createElement('div');
 		holder.className = 'table-holder';
@@ -93,9 +94,9 @@ export class FormEditor {
 		this.ok = this.button(labelText('&OK'), () => this.queued() ? this.applyThen(close) : this.close(), 'brand');
 		this.apply = this.button(_('Apply'), () => this.act(Act.Apply));
 		this.cancel = this.button(_('Cancel'), () => this.close());
-		for (const button of [this.ok, this.apply, this.cancel])
+		for (const button of [this.ok, this.cancel, this.apply])
 			button.slot = 'footer';
-		dialog.append(tools, main, setting, this.ok, this.apply, this.cancel);
+		dialog.append(tools, main, setting, this.ok, this.cancel, this.apply);
 		// Enter is OK's, but on another button — a cell takes its own.
 		dialog.addEventListener('keydown', (/** @type {KeyboardEvent} */ event) => {
 			if (event.key === 'Enter' && !event.composedPath().some((node) => node instanceof Element && node.localName === 'wa-button')) {
@@ -328,18 +329,32 @@ export class FormEditor {
 		button.addEventListener('click', press);
 		return button;
 	}
+
+	/** …one of the bar over the tree, with its picture. @param {string} picture @param {string} caption @param {() => void} press */
+	tool(picture, caption, press) {
+		const button = this.button(caption, press);
+		button.setAttribute('appearance', 'plain');
+		const image = this.questions.pictures.image(picture);
+		if (image !== '') {
+			image.slot = 'start';
+			button.append(image);
+		}
+		return button;
+	}
 }
 
 /**
  * A form's view as the window arranges it: each control, its class, what a person reads it as (the thin client's
- * GetControlTitle — its Caption, a form's or a page's Title, a table's name; none — its class), its controls.
+ * GetControlTitle — its Caption, a form's or a page's Title, a table's name; none — its class, a word of the dictionary),
+ * its controls.
  * @param {ProtocolNode} node
  * @returns {Arranged}
  */
 function arranged(node) {
 	const state = node.State ?? {};
 	const type = String(node.NodeType ?? '');
-	const title = type === 'Table' ? `Table: ${node.Name ?? ''}` : state.Caption || state.Title || node.Caption || node.Title || type;
+	const title = type === 'Table' ? `${_('Table')}: ${node.Name ?? ''}`
+		: state.Caption || state.Title || node.Caption || node.Title || _(type);
 	return {
 		id: node.ControlId,
 		type,

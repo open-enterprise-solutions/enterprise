@@ -6,20 +6,28 @@
 // A double click on a cell is the report's to answer (Cell {Row, Col}, from 1) — a drill-down, a document opened.
 // Cells are taken, copied and summed as in a spreadsheet program (selection.js). The rows its frame shows are drawn, and
 // those it comes to as it is scrolled; the sheet is filled out with empty cells to its frame, and on as it is scrolled to
-// its edge — the thin client's endless sheet (sheet.js, fillSheet). Printed, it is drawn whole.
+// its edge — the thin client's endless sheet (sheet.js, fillSheet). On paper it is laid whole, by the document's print parameters
+// (sheetPrintout.js).
 //
 // A sheet whose State is not ReadOnly is edited as the thin client's: a cell's text typed in place (cellEditor.js);
 // Delete clears the cells taken, their text and their look; Ctrl+V pastes a text from the current cell, a line a row, a
-// tab a column. Each change goes back whole (Change {Sheet}) and is the server's sheet from then on — its Version stays.
+// tab a column; its menu and its tools stand in the window's (sheetCommands.js). Each change goes back whole (Change
+// {Sheet}) and is the server's sheet from then on — its Version stays; the one before it is kept for Undo.
 // The State says ReadOnly in every frame: a sheet on show turns editable or read-only as it says, not read again.
 
-import { Control, EventKind, defineControl } from '../controls/control.js';
+import { Control, EventKind, commandsEvent, defineControl } from '../controls/control.js';
 import { CommandBar } from '../controls/commandBar.js';
 import { Command } from '../docView/tabDocument.js';
 import { _ } from '../localization.js';
 import { drawSheet, fillSheet, joinSheet, setCellText } from './sheet.js';
+import { SheetPrintout } from './sheetPrintout.js';
 import { CellSelection } from './selection.js';
 import { CellEditor } from './cellEditor.js';
+import { DrawingMover } from './drawingMover.js';
+import { LineSizer } from './lineSizer.js';
+import { SheetDraft } from './sheetDraft.js';
+import { contextMenu, sheetMenu, sheetTools, zooms } from './sheetCommands.js';
+import { popupMenu } from '../window/popup.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
@@ -33,7 +41,10 @@ const partRows = 200;
 // frame before the page heard of it, and the rows came in under the reader's eyes (sheet.js, fill).
 const scrollAhead = 1.5;
 
-class Spreadsheet extends Control {
+// The changes Undo takes back.
+const undoDepth = 100;
+
+export class Spreadsheet extends Control {
 	/** @param {ProtocolNode} node */
 	build(node) {
 		this.bar = new CommandBar(this);
@@ -52,14 +63,32 @@ class Spreadsheet extends Control {
 			if (event.target === this.host && this.paste(event.clipboardData?.getData('text/plain') ?? ''))
 				event.preventDefault();
 		});
+		this.drawings = new DrawingMover(this);
+		new LineSizer(this.host, (axis, at, size) => this.resize(axis, at, size));
+		this.host.addEventListener('contextmenu', (event) => this.offerMenu(event));
+		this.host.addEventListener('wheel', (event) => {
+			if (!event.ctrlKey || event.deltaY === 0)
+				return;
+			event.preventDefault();
+			this.zoomTo(zooms[Math.max(0, Math.min(zooms.length - 1, zooms.indexOf(this.zoom) - Math.sign(event.deltaY)))]);
+		}, { passive: false });
 		this.host.addEventListener('edit', (event) => this.edit(/** @type {CustomEvent} */ (event)));
 		this.append(this.bar.element, this.host, this.composing, summary);
 		/** @type {any} the sheet on show, as the server's node has it */
 		this.sheet = {};
 		/** @type {HTMLTableElement | undefined} …drawn */
 		this.table = undefined;
+		/** the grid's lines and the labels round it, as its document says — or as the person put them (show) */
 		this.gridLines = false;
 		this.headers = false;
+		/** @type {{gridLines?: boolean, headers?: boolean, readOnly?: boolean}} */
+		this.chosen = {};
+		this.takesEdits = false;
+		this.zoom = 1;
+		/** @type {any[]} the sheets before the person's changes, and those Undo took back */
+		this.done = [];
+		/** @type {any[]} */
+		this.undone = [];
 		this.readOnly = true;
 		// Filled out to the frame as it — or the sheet — is sized, and past what is seen as it is scrolled on.
 		this.resized = new ResizeObserver(() => this.fill(0));
@@ -87,7 +116,9 @@ class Spreadsheet extends Control {
 	 */
 	drawChildren(node) {
 		const state = this.state(node);
-		this.setReadOnly(state.ReadOnly === true);
+		/** whether its document takes edits at all: the person may put them out, not in */
+		this.takesEdits = state.ReadOnly !== true;
+		this.setReadOnly(!this.takesEdits || this.chosen.readOnly === true);
 		this.reportState = state.ComposeState ?? ComposeState.Composed;
 		// Not while its report composes it: the sheet that Version names is about to be replaced, and the frame its
 		// delivery sends names the new one.
@@ -149,10 +180,11 @@ class Spreadsheet extends Control {
 	 * @param {boolean} headers
 	 */
 	draw(sheet, gridLines, headers) {
-		// One to be edited is the box's own copy: the frame keeps the node as the server sent it.
-		this.sheet = this.readOnly ? sheet : structuredClone(sheet);
-		this.gridLines = gridLines;
-		this.headers = headers;
+		this.sheet = sheet;
+		this.gridLines = this.chosen.gridLines ?? gridLines;
+		this.headers = this.chosen.headers ?? headers;
+		this.done = [];
+		this.undone = [];
 		this.drawTable();
 		this.selection.attach(/** @type {HTMLTableElement} */ (this.table));
 	}
@@ -172,10 +204,8 @@ class Spreadsheet extends Control {
 			this.editor.close(false);
 		if (this.table === undefined)
 			return;
-		// …the box's own copy to be edited, as draw() makes it.
-		if (!readOnly)
-			this.sheet = structuredClone(this.sheet);
 		this.redraw();
+		this.dispatchEvent(new Event(commandsEvent, { bubbles: true }));
 	}
 
 	/** The sheet drawn again from what it holds now, after a change of more than a text — the view and what is taken kept. */
@@ -211,6 +241,7 @@ class Spreadsheet extends Control {
 		this.host.scrollLeft = scrollLeft;
 		this.host.scrollTop = scrollTop;
 		fillSheet(table, 0);
+		this.drawings.mark();
 	}
 
 	/**
@@ -219,30 +250,88 @@ class Spreadsheet extends Control {
 	 * @param {string} text
 	 */
 	typed(cell, text) {
+		this.keep();
+		const draft = new SheetDraft(this.sheet);
+		draft.cell(Number(cell.dataset.row), Number(cell.dataset.col)).value = text;
+		this.sheet = draft.sheet;
 		setCellText(cell, text);
-		this.cellAt(Number(cell.dataset.row), Number(cell.dataset.col)).value = text;
-		this.changed();
-	}
-
-	/** Delete: the cells taken cleared, their text and their look (ibGridEditor::OnDelete). @param {KeyboardEvent} event */
-	key(event) {
-		if (event.target !== this.host || this.readOnly || event.key !== 'Delete' || event.ctrlKey || event.metaKey
-			|| event.altKey || event.shiftKey)
-			return;
-		const blocks = this.selection.blocks();
-		if (blocks.length === 0)
-			return;
-		event.preventDefault();
-		const taken = (/** @type {any} */ cell) => blocks.some((block) => cell.row >= block.top && cell.row <= block.bottom
-			&& cell.col >= block.left && cell.col <= block.right);
-		this.sheet.cells = (this.sheet.cells ?? []).filter((/** @type {any} */ cell) => !taken(cell));
-		this.redraw();
 		this.changed();
 	}
 
 	/**
+	 * A change of the sheet: made on a draft of it, drawn, handed over; the sheet before it kept for Undo.
+	 * @param {(draft: SheetDraft) => void} make
+	 */
+	change(make) {
+		if (this.readOnly || this.table === undefined)
+			return;
+		this.keep();
+		const draft = new SheetDraft(this.sheet);
+		make(draft);
+		this.put(draft.sheet);
+	}
+
+	/** The sheet as it stands kept, a change about to be made. */
+	keep() {
+		this.done.push(this.sheet);
+		if (this.done.length > undoDepth)
+			this.done.shift();
+		this.undone = [];
+	}
+
+	/** @param {any} sheet */
+	put(sheet) {
+		this.sheet = sheet;
+		this.redraw();
+		this.changed();
+	}
+
+	canUndo() {
+		return !this.readOnly && this.done.length > 0;
+	}
+
+	undo() {
+		const before = this.done.pop();
+		if (before === undefined)
+			return;
+		this.undone.push(this.sheet);
+		this.put(before);
+	}
+
+	canRedo() {
+		return !this.readOnly && this.undone.length > 0;
+	}
+
+	redo() {
+		const after = this.undone.pop();
+		if (after === undefined)
+			return;
+		this.done.push(this.sheet);
+		this.put(after);
+	}
+
+	/** Delete: the cells taken cleared. @param {KeyboardEvent} event */
+	key(event) {
+		if (event.target !== this.host || this.readOnly || event.key !== 'Delete' || event.ctrlKey || event.metaKey
+			|| event.altKey || event.shiftKey)
+			return;
+		if (this.deleteTaken())
+			event.preventDefault();
+	}
+
+	/** The drawing taken taken away, else the cells taken cleared, their text and their look (ibGridEditor::OnDelete); false — nothing taken. */
+	deleteTaken() {
+		if (this.drawings.delete())
+			return true;
+		const blocks = this.selection.blocks();
+		if (blocks.length > 0)
+			this.change((draft) => draft.clear(blocks));
+		return blocks.length > 0;
+	}
+
+	/**
 	 * An edit of the Edit menu, as the thin client's sheet answers one (ibGridEditor's wxID_COPY, wxID_PASTE,
-	 * wxID_SELECTALL): its own copy, paste and select-all; Cut and Delete are not a sheet's.
+	 * wxID_DELETE, wxID_SELECTALL): its own copy, paste, delete and select-all; Cut is not a sheet's.
 	 * @param {CustomEvent} event (editFocused) {command, text}
 	 */
 	edit(event) {
@@ -253,6 +342,10 @@ class Spreadsheet extends Control {
 			this.selection.copy();
 		else if (command === Command.SelectAll)
 			this.selection.selectAll();
+		else if (command === Command.Delete) {
+			if (this.readOnly || !this.deleteTaken())
+				return;
+		}
 		else if (command !== Command.Paste || !this.paste(text))
 			return;
 		event.preventDefault();
@@ -276,53 +369,135 @@ class Spreadsheet extends Control {
 		const from = this.selection.anchor;
 		if (this.readOnly || from === null || text === '')
 			return false;
-		const cells = (this.sheet.cells ??= []);
-		/** @type {Map<string, any>} */
-		const byPlace = new Map(cells.map((/** @type {any} */ cell) => [`${cell.row}:${cell.col}`, cell]));
-		text.replace(/\r?\n$/, '').split(/\r?\n/).forEach((line, down) => line.split('\t').forEach((field, across) => {
-			const row = from.row + down;
-			const col = from.col + across;
-			const cell = byPlace.get(`${row}:${col}`);
-			if (cell !== undefined)
-				cell.value = field;
-			else
-				cells.push({ row, col, value: field });
-		}));
-		this.redraw();
-		this.changed();
+		this.change((draft) => text.replace(/\r?\n$/, '').split(/\r?\n/).forEach((line, down) => line.split('\t')
+			.forEach((field, across) => { draft.cell(from.row + down, from.col + across).value = field; })));
 		return true;
-	}
-
-	/**
-	 * The sheet's cell at a place, made when it has none.
-	 * @param {number} row
-	 * @param {number} col
-	 */
-	cellAt(row, col) {
-		const cells = (this.sheet.cells ??= []);
-		let cell = cells.find((/** @type {any} */ one) => one.row === row && one.col === col);
-		if (cell === undefined) {
-			cell = { row, col };
-			cells.push(cell);
-		}
-		return cell;
 	}
 
 	/** The sheet as the person left it, handed over whole: the server's from now on. */
 	changed() {
 		this.send(EventKind.Change, { Sheet: this.sheet });
+		this.dispatchEvent(new Event(commandsEvent, { bubbles: true }));
+	}
+
+	/** Its menu in the window's, while it is the one worked in. */
+	menu() {
+		return sheetMenu(this);
+	}
+
+	/** …and its tools. */
+	tools() {
+		return sheetTools(this);
+	}
+
+	/** The menu under the pointer, over the cells taken: a press beside them takes the one pressed. @param {MouseEvent} event */
+	offerMenu(event) {
+		const target = /** @type {HTMLElement} */ (event.target);
+		if (this.table === undefined || target.closest('.cell-editor') !== null)
+			return;
+		const place = /** @type {HTMLTableCellElement | null} */ (target.closest('td[data-row], th.label'));
+		if (place !== null)
+			this.selection.takeUnder(place);
+		const axis = place?.localName !== 'th' ? undefined : place.dataset.col !== undefined ? 'cols' : place.dataset.row !== undefined ? 'rows' : undefined;
+		const { items, done } = contextMenu(this, axis);
+		popupMenu(event, items, (id) => id !== null && done(id), (id) => this.context.picture(id));
+	}
+
+	/**
+	 * The rows or the columns of the blocks taken changed, one block after another.
+	 * @param {import('./sheetDraft.js').Axis} axis
+	 * @param {(draft: SheetDraft, from: number, to: number) => void} make
+	 */
+	changeLines(axis, make) {
+		const blocks = this.selection.blocks();
+		this.change((draft) => blocks.forEach((block) => axis === 'rows' ? make(draft, block.top, block.bottom) : make(draft, block.left, block.right)));
+	}
+
+	/**
+	 * A row or a column as large as it was dragged — on a sheet only read, as long as it is on show.
+	 * @param {import('./sheetDraft.js').Axis} axis
+	 * @param {number} at
+	 * @param {number} size
+	 */
+	resize(axis, at, size) {
+		const make = (/** @type {SheetDraft} */ draft) => draft.setSize(axis, at, at, size);
+		if (!this.readOnly) {
+			this.change(make);
+			return;
+		}
+		const draft = new SheetDraft(this.sheet);
+		make(draft);
+		this.sheet = draft.sheet;
+		this.redraw();
+	}
+
+	/** The last row or column the sheet holds. @param {import('./sheetDraft.js').Axis} axis */
+	lastLine(axis) {
+		const grid = this.selection.grid;
+		return (axis === 'rows' ? grid.rowCount : grid.colCount) - 1;
+	}
+
+	/** The current cell's row's height, its column's width. @param {import('./sheetDraft.js').Axis} axis */
+	sizeOf(axis) {
+		const { row, col } = this.selection.anchor ?? { row: 0, col: 0 };
+		return Math.round(axis === 'rows' ? this.selection.grid.heightOf(row) : this.selection.grid.widthOf(col, col + 1));
+	}
+
+	/** The width a column's texts take. @param {number} col */
+	contentWidth(col) {
+		return this.selection.grid.contentWidth(col);
+	}
+
+	/** The grid's lines or the labels round the sheet shown or not, as the person wants them. @param {{gridLines?: boolean, headers?: boolean}} chosen */
+	show(chosen) {
+		Object.assign(this.chosen, chosen);
+		Object.assign(this, chosen);
+		if (this.table !== undefined)
+			this.redraw();
+		this.dispatchEvent(new Event(commandsEvent, { bubbles: true }));
+	}
+
+	/** Edited or only read, as the person wants a sheet that takes edits. @param {boolean} editable */
+	enableEditing(editable) {
+		this.chosen.readOnly = !editable;
+		this.setReadOnly(!this.takesEdits || !editable);
+	}
+
+	/** @param {number} zoom */
+	zoomTo(zoom) {
+		if (zoom === this.zoom)
+			return;
+		this.zoom = zoom;
+		this.host.style.zoom = String(zoom);
+		this.fill(0);
+		this.dispatchEvent(new Event(commandsEvent, { bubbles: true }));
 	}
 
 	/**
 	 * The sheet drawn to what its frame shows and a part of a frame round it, filled out past it along the way it is
 	 * scrolled on: a sheet scrolled down is not filled out across, a column more being a cell more in each of its rows (a
 	 * second at a report's first scroll, 2026-12-11). The cells drawn anew are marked as taken — a fold turned changes the
-	 * sheet's height, and its observer brings it here. Infinity draws it whole, the page printed.
+	 * sheet's height, and its observer brings it here.
 	 * @param {number} ahead how much of a frame past what is seen
 	 */
 	fill(ahead) {
 		if (this.table !== undefined && fillSheet(this.table, ahead))
 			this.selection.mark();
+	}
+
+	/** The sheet on paper, folded as it stands on the screen (paper.js). */
+	printout() {
+		return new SheetPrintout(this.sheet, this.printParameters, (bytes) => this.context.picture(bytes), this.table);
+	}
+
+	/** How it goes on paper: what the document keeps of it. */
+	get printParameters() {
+		return this.state(this.node).PrintParameters;
+	}
+
+	/** …and set by the person: the document's from then on (PageSetup). @param {import('./sheetPrintout.js').PrintParameters} parameters */
+	setPrintParameters(parameters) {
+		this.send(EventKind.PageSetup, { PrintParameters: parameters });
 	}
 
 	dispose() {
@@ -344,16 +519,5 @@ class Spreadsheet extends Control {
 			: _('The settings have changed. Press Compose to build the report.'));
 	}
 }
-
-// The page printed — by the menu's Print or the browser's own: every sheet drawn whole, as paper shows it, and drawn to
-// its frame again after.
-addEventListener('beforeprint', () => {
-	for (const box of /** @type {NodeListOf<Spreadsheet>} */ (document.querySelectorAll('oes-spreadsheet')))
-		box.fill(Infinity);
-});
-addEventListener('afterprint', () => {
-	for (const box of /** @type {NodeListOf<Spreadsheet>} */ (document.querySelectorAll('oes-spreadsheet')))
-		box.fill(0);
-});
 
 defineControl('Spreadsheet', Spreadsheet);

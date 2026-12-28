@@ -1,7 +1,7 @@
 """A form is as dense as the thin client's on a desktop; a finger keeps its touch targets."""
 import unittest
 
-from harness import PageTest, tab, table
+from harness import NAME, STOCK, PageTest, column, tab, table
 
 FORM = {'tabs': [{'title': 'Document', 'fields': [{'id': 50, 'caption': 'Number', 'text': '1'}], 'table': table()}]}
 
@@ -9,7 +9,7 @@ FORM = {'tabs': [{'title': 'Document', 'fields': [{'id': 50, 'caption': 'Number'
 def heights(page):
     return page.evaluate("""() => Object.fromEntries(Object.entries({
         field: 'oes-field wa-input', row: '.tabulator-tableholder .tabulator-row', header: '.tabulator-header',
-        tool: 'oes-table .command-bar wa-button', bar: 'oes-table .command-bar', tab: '.tab', top: '.client-window > header',
+        tool: 'oes-table .command-bar wa-button', bar: 'oes-table .command-bar', tab: '.tabs .tab', top: '.client-window > header',
       }).map(([name, selector]) => [name, Math.round(document.querySelector(selector).getBoundingClientRect().height)]))""")
 
 
@@ -39,6 +39,30 @@ class Touch(PageTest):
         self.assertGreaterEqual(size['row'], 44)
         self.assertGreaterEqual(size['tool'], 44)
         self.assertGreaterEqual(size['tab'], 44)
+
+
+class Folded(PageTest):
+    """A narrow window folds a table's columns under its rows, the last first."""
+
+    def shown(self):
+        return self.page.evaluate("""() => [...document.querySelectorAll('oes-table .tabulator-header .tabulator-col')]
+            .filter((one) => one.offsetWidth > 0).map((one) => one.textContent.trim())""")
+
+    def test_columns_said_anew_fold_from_the_last_too(self):
+        columns = [{**column(number, name), 'Width': 150} for number, name in ((NAME, 'Name'), (STOCK, 'Stock'), (4, 'Price'), (5, 'Note'))]
+        page = self.start({'tabs': [tab(columns=columns)]}, before=lambda page: page.set_viewport_size({'width': 390, 'height': 780}))
+        self.row('Item 1').wait_for()
+        self.assertEqual(self.shown(), ['Name', 'Stock'])
+        page.evaluate("() => { window.fake.tab().table.columns[0].State.Caption = 'Title'; window.fake.push(); }")
+        page.wait_for_function("document.querySelector('oes-table .tabulator-header').textContent.includes('Title')")
+        self.assertEqual(self.shown(), ['Title', 'Stock'])
+
+    def test_what_is_folded_under_a_row_is_the_rows_to_press(self):
+        columns = [{**column(number, name), 'Width': 150} for number, name in ((NAME, 'Name'), (STOCK, 'Stock'), (4, 'Price'))]
+        page = self.start({'tabs': [tab(columns=columns)]}, before=lambda page: page.set_viewport_size({'width': 390, 'height': 780}))
+        self.row('Item 2').locator('.tabulator-responsive-collapse').dblclick()
+        page.wait_for_function("document.querySelector('.current-row')?.textContent.includes('Item 2')")
+        page.wait_for_function('window.fake.events(7).length === 1')
 
 
 if __name__ == '__main__':

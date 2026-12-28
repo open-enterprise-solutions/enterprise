@@ -106,6 +106,22 @@ export async function writeToPlace(place, read, name) {
 }
 
 /**
+ * A file of the person's chosen by the browser's dialog.
+ * @param {string} accept what is offered (acceptOf); '' — any
+ * @returns {Promise<File | null>} null — none chosen
+ */
+export function chooseFile(accept) {
+	const input = document.createElement('input');
+	input.type = 'file';
+	input.accept = accept;
+	return new Promise((resolve) => {
+		input.addEventListener('change', () => resolve(input.files?.[0] ?? null));
+		input.addEventListener('cancel', () => resolve(null));
+		input.click();
+	});
+}
+
+/**
  * The masks a file may be chosen by, as the browser's file input takes them: «*.xlsx;*.xls» → «.xlsx,.xls»; a mask that
  * takes every file — none.
  * @param {string[]} masks

@@ -220,6 +220,7 @@ ibDialogFormEditor::ibDialogFormEditor(ibValueForm* valueForm) :
 	controlSizer->Add(m_propertyGridManager, 1, wxALL | wxEXPAND, FromDIP(5));
 	commonSizer->Add(controlSizer, 1, wxEXPAND, FromDIP(5));
 
+	m_propertyGridManager->SetDescBoxHeight(FromDIP(50));   // two lines of help: the rows are what the window is for
 	m_propertyGridManager->SendSizeEvent();
 
 	// ⭐ SAVE AND RESTORE-THE-DEFAULT STAND ON THE LEFT, away from OK / Apply / Cancel — they are not
@@ -241,6 +242,7 @@ ibDialogFormEditor::ibDialogFormEditor(ibValueForm* valueForm) :
 
 	m_sdbSizer = new ibStdDialogButtonSizer();
 	m_sdbSizerOK = new ibButton(this, wxID_OK);
+	m_sdbSizerOK->SetDefault();
 	m_sdbSizer->AddButton(m_sdbSizerOK);
 	m_sdbSizerApply = new ibButton(this, wxID_APPLY);
 	m_sdbSizer->AddButton(m_sdbSizerApply);
@@ -259,7 +261,7 @@ ibDialogFormEditor::ibDialogFormEditor(ibValueForm* valueForm) :
 	dlg_icon.CopyFromBitmap(ibBackendPicture::GetPicture(g_picChangeFormCLSID));
 	
 	ibDialog::SetIcon(dlg_icon);
-	ibDialog::SetFocus();
+	m_treeControl->SetFocus();
 }
 
 void ibDialogFormEditor::OnUpdateEvent(wxUpdateUIEvent& event)
@@ -593,8 +595,8 @@ wxEND_EVENT_TABLE()
 ibDialogFormEditor::ibDialogFormEditorItemPopupMenu::ibDialogFormEditorItemPopupMenu(ibDialogFormEditor* parent, ibValueFrame* obj)
 	: ibMenu(), m_handler(parent), m_object(obj)
 {
-	Append(MENU_MOVE_UP, wxT("Move Up\tAlt+Up"))->SetBitmap(wxArtProvider::GetBitmapBundle(wxASCII_STR(wxART_GO_UP), wxASCII_STR(wxART_MENU)));
-	Append(MENU_MOVE_DOWN, wxT("Move Down\tAlt+Down"))->SetBitmap(wxArtProvider::GetBitmapBundle(wxASCII_STR(wxART_GO_DOWN), wxASCII_STR(wxART_MENU)));
+	Append(MENU_MOVE_UP, _("Up control") + wxT("\tAlt+Up"))->SetBitmap(wxArtProvider::GetBitmapBundle(wxASCII_STR(wxART_GO_UP), wxASCII_STR(wxART_MENU)));
+	Append(MENU_MOVE_DOWN, _("Down control") + wxT("\tAlt+Down"))->SetBitmap(wxArtProvider::GetBitmapBundle(wxASCII_STR(wxART_GO_DOWN), wxASCII_STR(wxART_MENU)));
 }
 
 void ibDialogFormEditor::ibDialogFormEditorItemPopupMenu::OnMenuEvent(wxCommandEvent& event)

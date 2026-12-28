@@ -51,7 +51,7 @@ class WindowMenu(PageTest):
         page = self.start({'tabs': [tab('A'), tab('B'), tab('C')]})
         self.menu_item('Window', 'Previous').click()
         self.assertEqual(self.called('activate')[-1]['Tab'], 3, 'the first tab\'s previous is the last')
-        page.wait_for_function("document.querySelector('.tab[aria-selected=\"true\"]')?.title === 'C'")
+        page.wait_for_function("document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.title === 'C'")
         self.menu_item('Window', 'Next').click()
         page.wait_for_function("window.fake.calls.filter((call) => call.method === 'activate').length === 2")
         self.assertEqual(self.calls('activate')[-1]['Tab'], 1, 'and the last tab\'s next is the first')
@@ -60,8 +60,8 @@ class WindowMenu(PageTest):
         page = self.start({'tabs': [{**tab('Home'), 'locked': True}, tab('B'), tab('C')]})
         self.menu_item('Window', 'Close All').click()
         self.assertEqual([call['Command'] for call in self.called('command')], [CLOSE_ALL])
-        page.wait_for_function("document.querySelectorAll('.tab').length === 1")
-        self.assertEqual(page.locator('.tab').first.get_attribute('title'), 'Home')
+        page.wait_for_function("document.querySelectorAll('.tabs .tab').length === 1")
+        self.assertEqual(page.locator('.tabs .tab').first.get_attribute('title'), 'Home')
 
     def test_a_lone_locked_tab_is_neither_closed_nor_left(self):
         self.start({'tabs': [{**tab('Home'), 'locked': True}]})

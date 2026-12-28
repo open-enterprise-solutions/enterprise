@@ -182,6 +182,11 @@ export class RowsTable {
 		this.element.addEventListener('dragend', () => drag(null));
 	}
 
+	/** A folder opened, or closed, as by its expander. @param {TableRow} row */
+	toggle(row) {
+		this.element.toggle(this.element.rowOf(row.handle));
+	}
+
 	/** None held, and read again from the top. */
 	reset() {
 		this.rows = [];

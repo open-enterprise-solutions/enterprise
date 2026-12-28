@@ -17,6 +17,7 @@ import { ViewMode } from '../table/table.js';
 import { dropUnder, makePopup, quickChoice } from '../window/popup.js';
 import { split } from '../window/sash.js';
 import { calculator, calendar } from '../window/simpleChoice.js';
+import { chooseField } from './fieldChoice.js';
 import { emptyDate, Type } from './fieldTree.js';
 import { classOf, maskOf, numberText, textOf, valueOf } from './typedValue.js';
 
@@ -192,9 +193,13 @@ export class SettingsEditor {
 	 * @returns {TableCell}
 	 */
 	fieldCell(path, text, chosen) {
-		const fields = this.fields.allFields() ?? [];
-		return this.wordCell(fields.map((field, at) => [at, field.title]), fields.findIndex((field) => field.path === path),
-			(at) => chosen(fields[at]), this.fields.titleOf(path, text) ?? text);
+		return { text: this.fields.titleOf(path, text), choose: async () => {
+			const field = await chooseField(this.fields, path);
+			if (field === null)
+				return;
+			chosen(field);
+			this.draw();
+		} };
 	}
 
 	/**

@@ -119,14 +119,11 @@ public:
 
 		// WHAT CAN BE TYPED — the mask the side's TYPE gives, as a form's field of that type has it (Max, 2026-11-23: an
 		// Amount's right value took `0.0155`). The text the cell shows is the type's own format (ibFilterValueText) —
-		// the text a field's editor starts from — laid into it; an empty date starts from the skeleton, not 01.01.0001.
+		// the text a field's editor starts from — laid into it: an unset date's is empty, and starts from the skeleton.
 		ibInputMask mask;
 		ibInputMask::FromTypeDesc(GetTypeDesc(), mask);
-		ibValue held;
-		const bool emptyDate = !mask.IsEmpty() && GetControlValue(held)
-			&& held.GetType() == ibValueTypes::TYPE_DATE && held.IsEmpty();
 
-		bool result = textEditor->Create(dv, wxID_ANY, mask.Apply(emptyDate ? ibString() : value.GetString()).ToWxString(),
+		bool result = textEditor->Create(dv, wxID_ANY, mask.Apply(value.GetString()).ToWxString(),
 			labelRect.GetPosition(),
 			labelRect.GetSize());
 

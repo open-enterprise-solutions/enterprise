@@ -693,7 +693,9 @@ asks for them by these.
 | Advanced | 642406480252963255 | A value, a field with no picture of its own (Value) | 641393234826830222 |
 | A resource, a field a report sums (Resource) | 619445805232706145 | | |
 | A field's Select (SelectButton) | 617745967297002885 | A field's Open (OpenButton) | 633805067821305535 |
-| A field's Clear (ClearButton) | 630791783177183604 | | |
+| A field's Clear (ClearButton) | 630791783177183604 | The output's tab (Message) | 618628109576914808 |
+| Cells made one (MergeCells) | 596578174774574843 | The grid's lines (ShowCells) | 635720699616508042 |
+| The labels round a sheet (ShowHeaders) | 600558066599937652 | Rows and columns kept in view (Freeze) | 594670353952316222 |
 
 **A key from the server is a default.** The keys a person presses are theirs, kept by the client in their own
 directory and put over the defaults; the server keeps none. A key is written `Ctrl`/`Alt`/`Shift` + key; the client

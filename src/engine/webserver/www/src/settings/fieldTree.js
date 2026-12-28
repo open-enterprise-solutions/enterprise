@@ -46,8 +46,8 @@ export class SettingsFieldTree {
 		this.taken = null;
 		/** @type {Field | null} the field being dragged out of a pane */
 		this.dragged = null;
-		/** @type {RowsTable[]} the panes' tables */
-		this.panes = [];
+		/** @type {Map<HTMLElement, RowsTable>} the panes and their tables */
+		this.panes = new Map();
 		/** @type {(() => void)[]} what is drawn again with them — the editors' lines, which name the fields */
 		this.listeners = [];
 	}
@@ -149,22 +149,30 @@ export class SettingsFieldTree {
 	 * A pane of the fields: a double click takes a field in, and so does one dragged out onto a page's lines (the thin client's
 	 * same-process drag: what moved is what the tree remembers). A reference is opened on the fields of what it points at,
 	 * asked of the server the first time.
-	 * @param {(field: Field) => void} pick
+	 * @param {(field: Field, open: () => void) => void} pick `open` — the reference opened, or closed, in the pane
+	 * @param {string} [path] the field the cursor comes up on
 	 */
-	pane(pick) {
+	pane(pick, path) {
 		const pane = document.createElement('div');
 		pane.className = 'table-holder';
 		const table = new RowsTable(pane, this.pictures, [['', 100]], { view: ViewMode.Tree, lines: false,
 			take: (row) => { this.taken = row.key; },
-			activate: (row) => pick(row.key),
+			activate: (row) => pick(row.key, () => table.toggle(row)),
 			expand: (row) => {
 				if (row.key.children === null)
 					this.expand(row.key, [...new Set(row.key.types.flatMap((/** @type {string} */ type) => this.references.get(type)?.Targets ?? []))]);
 			},
 			drag: (row) => { this.dragged = row?.key ?? null; } });
-		this.panes.push(table);
-		table.show(this.rows());
+		this.panes.set(pane, table);
+		if (path !== undefined)
+			this.taken = this.fieldAt(path) ?? this.fields[0] ?? null;
+		table.show(this.rows(), path !== undefined ? this.taken : undefined);
 		return pane;
+	}
+
+	/** A pane let go with its window. @param {HTMLElement} pane */
+	removePane(pane) {
+		this.panes.delete(pane);
 	}
 
 	/**
@@ -187,8 +195,8 @@ export class SettingsFieldTree {
 
 	/** Every pane drawn again, and what listens. */
 	draw() {
-		for (const pane of this.panes)
-			pane.show(this.rows());
+		for (const table of this.panes.values())
+			table.show(this.rows());
 		for (const listener of this.listeners)
 			listener();
 	}

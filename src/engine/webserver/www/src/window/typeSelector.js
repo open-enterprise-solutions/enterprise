@@ -17,6 +17,7 @@ import { _ } from '../localization.js';
 import { Type } from '../settings/fieldTree.js';
 import { RowsTable } from '../table/rowsTable.js';
 import { ViewMode } from '../table/table.js';
+import { caption, checkBox, choice, numberInput, numberOf } from './inputs.js';
 
 // The most a string's length and a number's digits may say (MAX_LENGTH_STRING, MAX_PRECISION_NUMBER — core/core.h), and
 // the length a string takes back when its no-limit check goes off (ibQualifierString's).
@@ -128,7 +129,7 @@ export function typeEditor(stored, classes, pictures) {
 	};
 	holdUnlimited(Number(stored.Length ?? 0) === 0);
 	length.addEventListener('change', () => {
-		const value = whole(length, 0, maxLength);
+		const value = numberOf(length);
 		if (value > 0)
 			lastLength = value;
 		else
@@ -150,8 +151,8 @@ export function typeEditor(stored, classes, pictures) {
 	// The scale never passes the length — the description's own rule (ibQualifierNumber::ScaleWithin): a length made
 	// shorter takes the scale down with it, a scale beyond the length stops at it.
 	const keepScale = () => {
-		const digits = whole(precision, 0, maxPrecision);
-		if (digits > 0 && whole(scale, 0, maxPrecision) > digits)
+		const digits = numberOf(precision);
+		if (digits > 0 && numberOf(scale) > digits)
 			scale.value = String(digits);
 	};
 	precision.addEventListener('change', keepScale);
@@ -176,28 +177,18 @@ export function typeEditor(stored, classes, pictures) {
 	return {
 		element,
 		edited: () => {
-			const noLimit = unlimited.input.checked || whole(length, 0, maxLength) === 0;
+			const noLimit = unlimited.input.checked || numberOf(length) === 0;
 			return {
 				Types: offered.filter((id) => held.has(id)).map((id) => ({ TypeId: id })),
-				Precision: whole(precision, 0, maxPrecision),
-				Scale: whole(scale, 0, maxPrecision),
+				Precision: numberOf(precision),
+				Scale: numberOf(scale),
 				NonNegative: nonNegative.input.checked,
 				DateFraction: fraction.selectedIndex,
-				Length: noLimit ? 0 : whole(length, 0, maxLength),
+				Length: noLimit ? 0 : numberOf(length),
 				AllowedLength: noLimit ? 0 : allowedLength.selectedIndex,
 			};
 		},
 	};
-}
-
-/**
- * A number field's value, whole and within its bounds.
- * @param {HTMLInputElement} input
- * @param {number} min
- * @param {number} max
- */
-function whole(input, min, max) {
-	return Math.max(min, Math.min(max, Math.trunc(Number(input.value) || 0)));
 }
 
 /** @param {...(Node | string)} content */
@@ -205,13 +196,6 @@ function line(...content) {
 	const element = document.createElement('div');
 	element.className = 'type-selector-line';
 	element.append(...content);
-	return element;
-}
-
-/** @param {string} text */
-function caption(text) {
-	const element = document.createElement('span');
-	element.textContent = text;
 	return element;
 }
 
@@ -223,36 +207,4 @@ function labelled(input, text) {
 	const label = document.createElement('label');
 	label.append(input, text);
 	return { label, input };
-}
-
-function checkBox() {
-	const input = document.createElement('input');
-	input.type = 'checkbox';
-	return input;
-}
-
-/**
- * @param {number} min
- * @param {number} max
- * @param {number} value
- */
-function numberInput(min, max, value) {
-	const input = document.createElement('input');
-	input.type = 'number';
-	input.min = String(min);
-	input.max = String(max);
-	input.value = String(value);
-	return input;
-}
-
-/**
- * @param {string[]} captions
- * @param {number} selected
- */
-function choice(captions, selected) {
-	const select = document.createElement('select');
-	for (const text of captions)
-		select.append(new Option(text));
-	select.selectedIndex = selected;
-	return select;
 }

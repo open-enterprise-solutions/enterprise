@@ -23,6 +23,9 @@
  */
 
 // The events a control sends (ibEvent::ibKind).
+// Said by a control whose own commands — its menu in the window's, its tools, its Undo — are not what they were.
+export const commandsEvent = 'commands';
+
 export const EventKind = Object.freeze({
 	Focus: 1, Command: 2, Press: 3, Input: 4, Change: 5, Select: 6, Open: 7, Clear: 8, Toggle: 9, Page: 10, Move: 11,
 	Row: 12, Sort: 13, Cell: 14, Resize: 15, Action: 16, Search: 17, Find: 18, PageSetup: 19,
@@ -82,9 +85,8 @@ export class Control extends HTMLElement {
 	 * will go on showing.
 	 */
 	async settled() {
-		const controls = [this, ...this.querySelectorAll('*')].filter((element) => element instanceof Control);
-		await Promise.all(controls.map((control) => /** @type {Control} */ (control).drawing));
-		await componentsDrawn(this);
+		await this.drawing;
+		await controlsDrawn(this);
 	}
 
 	/**
@@ -149,7 +151,7 @@ export class Control extends HTMLElement {
 		return (this.state(this.node).Subscribed ?? []).includes(kind);
 	}
 
-	/** The person taken into it by code: the focus on what of it takes one, the text there selected. */
+	/** The person taken into it: the focus on what of it takes one, a field's text selected - a text of many lines is not. */
 	async takeFocus() {
 		const input = /** @type {any} */ (this.querySelector('wa-input, wa-textarea, wa-select, wa-checkbox, wa-switch, input, textarea, button, [tabindex="0"]'));
 		if (input === null)
@@ -159,7 +161,8 @@ export class Control extends HTMLElement {
 			await input.updateComplete;
 		}
 		input.focus();
-		input.select?.();
+		if (!/textarea$/.test(input.localName))
+			input.select?.();
 	}
 
 	/**
@@ -241,6 +244,17 @@ export async function componentsDrawn(element) {
 	await Promise.all(components.map((one) => /** @type {any} */ (one).updateComplete));
 }
 
+/**
+ * The controls under an element drawn — those seen: a page behind another is drawn as it comes up — and the components
+ * they are drawn with; and the frame laid out with them.
+ * @param {Element} element
+ */
+async function controlsDrawn(element) {
+	const controls = [...element.querySelectorAll('*')].filter((one) => one instanceof Control && one.getClientRects().length > 0);
+	await Promise.all(controls.map((control) => /** @type {Control} */ (control).drawing));
+	await componentsDrawn(element);
+}
+
 /** How long a window waits for its components before it is shown as it stands: one never loaded keeps it away no longer. */
 const drawnWithin = 2000;
 
@@ -250,18 +264,26 @@ const drawnWithin = 2000;
  * so every window of a page just opened - without its tab, the height not its own, laid out a moment later (Max,
  * 2026-12-21: "the form opened crooked, then showed normally"). What its maker adds after handing it here is waited for
  * too: the components are counted after the first wait, the maker's code done by then.
+ *
+ * …AND ONCE ITS TABLES ARE: a table is laid out only in a window that is, so it is opened unseen (window.css, `unseen`) and
+ * seen when what it holds is drawn, in one picture. Opened as it stood, it came up empty, and its header, its rows and its
+ * tabs followed one after another (Max, 2026-12-27: "the elements load like a ladder").
  * @param {HTMLElement} dialog a wa-dialog, in the page or not yet
  */
 export async function showWhenDrawn(dialog) {
 	if (!dialog.isConnected)
 		document.body.append(dialog);
-	await Promise.race([
-		customElements.whenDefined(dialog.localName).then(() => componentsDrawn(dialog)),
-		new Promise((resolve) => setTimeout(resolve, drawnWithin)),
-	]);
+	const within = (/** @type {Promise<unknown>} */ drawn) => Promise.race([drawn, new Promise((resolve) => setTimeout(resolve, drawnWithin))]);
+	const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+	await within(customElements.whenDefined(dialog.localName).then(() => componentsDrawn(dialog)));
 	// …unless it was taken off the page meanwhile: its question let go before it came up.
-	if (dialog.isConnected)
-		/** @type {any} */ (dialog).open = true;
+	if (!dialog.isConnected)
+		return;
+	dialog.classList.add('unseen');
+	/** @type {any} */ (dialog).open = true;
+	// The frame it is laid out in, what it holds, and the frame that is laid out in: a table's rows are drawn as it is sized.
+	await within(nextFrame().then(() => controlsDrawn(dialog)).then(nextFrame).then(nextFrame));
+	dialog.classList.remove('unseen');
 }
 
 /**

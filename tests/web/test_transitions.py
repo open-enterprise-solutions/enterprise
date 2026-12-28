@@ -43,7 +43,7 @@ class FormArrives(PageTest):
           const look = () => {
             const shown = [...document.querySelectorAll('.views > oes-clientform:not([hidden])')].filter((form) =>
               getComputedStyle(form).visibility !== 'hidden')[0]?.dataset.control;
-            const selected = document.querySelector('.tab[aria-selected="true"]')?.textContent.replace('×', '').trim();
+            const selected = document.querySelector('.tabs .tab[aria-selected="true"]')?.textContent.replace('×', '').trim();
             if ((selected === 'Second') !== (shown === '200'))
               window.apart.push([selected, shown]);
             requestAnimationFrame(look);
@@ -52,7 +52,7 @@ class FormArrives(PageTest):
         }""")
         page.evaluate('(tab) => window.fake.open(tab)', opened)
         self.wait_rows(3)
-        page.wait_for_function("document.querySelectorAll('.tab').length === 2")
+        page.wait_for_function("document.querySelectorAll('.tabs .tab').length === 2")
         page.wait_for_timeout(100)
         self.assertEqual(page.evaluate('window.apart'), [], 'the tab and its form were on show apart')
 
@@ -89,9 +89,9 @@ class FormArrives(PageTest):
         page = self.start({'tabs': [tab('First')]})
         page.evaluate("(tab) => window.fake.open(tab)", {'title': 'Second', 'table': table()})
         self.wait_rows(5)
-        page.wait_for_function("document.querySelectorAll('.tab').length === 2")
+        page.wait_for_function("document.querySelectorAll('.tabs .tab').length === 2")
         page.evaluate('window.fake.fetchLatency = 3000')
-        page.locator('.tab', has_text='First').click()
+        page.locator('.tabs .tab', has_text='First').click()
         page.wait_for_function("document.querySelector('.views > oes-clientform:not([hidden])').dataset.control === '100'",
                                timeout=500)
 
@@ -99,18 +99,18 @@ class FormArrives(PageTest):
 class WhatDidNotChange(PageTest):
     def test_the_tabs_are_not_drawn_anew_by_a_frame(self):
         page = self.start({'tabs': [tab('First')]})
-        page.evaluate("window.firstTab = document.querySelector('.tab')")
+        page.evaluate("window.firstTab = document.querySelector('.tabs .tab')")
         page.evaluate('window.fake.push()')
         page.wait_for_timeout(100)
-        self.assertTrue(page.evaluate("window.firstTab === document.querySelector('.tab') && window.firstTab.isConnected"))
+        self.assertTrue(page.evaluate("window.firstTab === document.querySelector('.tabs .tab') && window.firstTab.isConnected"))
 
     def test_a_new_tab_leaves_the_buttons_of_the_others(self):
         page = self.start({'tabs': [tab('First')]})
-        page.evaluate("window.firstTab = document.querySelector('.tab')")
+        page.evaluate("window.firstTab = document.querySelector('.tabs .tab')")
         page.evaluate("(tab) => window.fake.open(tab)", {'title': 'Second', 'table': table()})
-        page.wait_for_function("document.querySelectorAll('.tab').length === 2")
-        self.assertTrue(page.evaluate("window.firstTab === document.querySelector('.tab')"))
-        self.assertEqual(page.locator('.tab[aria-selected="true"]').inner_text().replace('×', '').strip(), 'Second')
+        page.wait_for_function("document.querySelectorAll('.tabs .tab').length === 2")
+        self.assertTrue(page.evaluate("window.firstTab === document.querySelector('.tabs .tab')"))
+        self.assertEqual(page.locator('.tabs .tab[aria-selected="true"]').inner_text().replace('×', '').strip(), 'Second')
 
     def test_rows_read_anew_keep_the_cursor_on_every_frame(self):
         page = self.start({'tabs': [tab('First', currentRow=2)]})

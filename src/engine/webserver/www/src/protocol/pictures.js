@@ -15,7 +15,9 @@ export const Picture = Object.freeze({
 	Save: '639324940303605204', SaveAs: '607107136740286132', Print: '645234176492903564', Quit: '633285250358207106',
 	Undo: '647948470173557467', Redo: '621101660022122845', Cut: '618972745364732263',
 	ClipboardCopy: '644734463845928663', Paste: '620234044208301452', Delete: '600229403872771988',
-	Find: '623288159307697294',
+	Find: '623288159307697294', User: '648010042577591598', Message: '618628109576914808',
+	// …a sheet's own tools
+	MergeCells: '596578174774574843', ShowCells: '635720699616508042', ShowHeaders: '600558066599937652', Freeze: '594670353952316222',
 	// …what the settings windows' tools and tabs wear, as the thin client's
 	Folder: '608023497926863201', ListView: '647982456668080016', File: '621525642168053511', GoDirUp: '624911103543382491',
 	MoveUp: '580464331787922412', MoveDown: '638193090289842971',
@@ -35,6 +37,20 @@ export class Pictures {
 		this.known = new Map();
 		/** @type {WeakMap<Uint8Array, string>} a field's picture → its URL, made once */
 		this.given = new WeakMap();
+	}
+
+	/**
+	 * The picture as an image to put beside a caption; '' — there is none of that id, or it has not come.
+	 * @param {string} id
+	 */
+	image(id) {
+		const url = this.url(id);
+		if (!url)
+			return '';
+		const image = document.createElement('img');
+		image.src = url;
+		image.alt = '';
+		return image;
 	}
 
 	/**

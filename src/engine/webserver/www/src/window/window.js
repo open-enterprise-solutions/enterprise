@@ -5,20 +5,26 @@
 // kind (src/docView/), which keeps the element its view was drawn into, so a tab gone back to finds its scroll and its
 // table where they were.
 
-import { componentsDrawn } from '../controls/control.js';
+import { matchesShortcut } from '../controls/commandBar.js';
+import { Control, commandsEvent, componentsDrawn } from '../controls/control.js';
 import { Command, createDocument } from '../docView/tabDocument.js';
 import { _, format, labelText, setLanguage } from '../localization.js';
 import { Refusal } from '../protocol/connection.js';
 import { Picture } from '../protocol/pictures.js';
+import { zooms } from '../spreadsheet/sheetCommands.js';
 import { editFocused, textFields } from './editFocused.js';
-import { acceptOf, uploadFile } from './files.js';
-import { showFind } from './find.js';
+import { acceptOf, chooseFile, uploadFile } from './files.js';
+import { isFindShown, showFind } from './find.js';
+import { choice } from './inputs.js';
+import { OutputPane } from './outputPane.js';
+import { showPageSetup } from './pageSetup.js';
+import { layForBrowser } from './paper.js';
 import { Questions } from './questions.js';
 import { Sections } from './sections.js';
 import { showFunctions } from './functions.js';
 import { showAbout } from './about.js';
 import { showActiveUsers } from './activeUsers.js';
-import { assistantSchema, showAssistant } from './assistantAccess.js';
+import { assistantSchema, assistantStatus, assistantWindow, isAssistantRunning, showAssistant } from './assistantAccess.js';
 import { showTheme, styleSchema } from './theme.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
@@ -46,19 +52,15 @@ const arrivesWithin = 1000;
 // How long the first window is waited for, the splash up: nothing on show is held back by it, so it has the time its rows take.
 const startsWithin = 15000;
 
-// The keys of the document's commands, the thin client's defaults (SetDefaultHotKeys), with Ctrl or Cmd.
-/** @type {Record<string, number>} */
-const commandKeys = { s: Command.Save, z: Command.Undo, y: Command.Redo };
+// The keys of the document's commands and of Find, the thin client's defaults (SetDefaultHotKeys), as its menu writes them.
+/** @type {Map<number, string>} */
+const commandKeys = new Map([[Command.Save, 'Ctrl+S'], [Command.Undo, 'Ctrl+Z'], [Command.Redo, 'Ctrl+Y']]);
+const findKey = 'Ctrl+F';
 
 // THE TOOLBAR — the thin client's under its menu (CreateGUI): New, Open, Save, Save as | Find | Redo, Undo, each with
 // its tooltip; a button is the File or Edit item of the same picture, done and enabled as that item. null: a separator.
 const toolbarItems = [[Picture.New, 'New'], [Picture.Open, 'Open'], [Picture.Save, 'Save'], [Picture.SaveAs, 'Save as'],
 	null, [Picture.Find, 'Find'], null, [Picture.Redo, 'Redo'], [Picture.Undo, 'Undo']];
-
-// A message's level (ibMessage::ibLevel), as its line is marked.
-const information = 1;
-/** @type {Record<number, string>} */
-const levels = { 1: 'information', 2: 'warning', 3: 'error' };
 
 export class ClientWindow {
 	/**
@@ -84,7 +86,12 @@ export class ClientWindow {
 		this.versions.className = 'versions';
 		this.menu = document.createElement('nav');
 		this.menu.className = 'menu';
-		this.header.append(logo, this.title, this.versions, this.menu);
+		// Who is logged in, at the right of the menu: the name, whole on hover where it does not fit.
+		this.user = document.createElement('div');
+		this.user.className = 'user';
+		this.user.title = `${_('User')}: ${session.user}`;
+		this.user.hidden = session.user === '';
+		this.header.append(logo, this.title, this.versions, this.menu, this.user);
 		this.toolbar = document.createElement('div');
 		this.toolbar.className = 'command-bar toolbar';
 		this.toolbar.setAttribute('role', 'toolbar');
@@ -104,25 +111,12 @@ export class ClientWindow {
 		this.views = document.createElement('main');
 		this.views.className = 'views';
 
-		// The messages — the thin client's output pane: cleared by the person or by the server, its top edge dragged
-		// to make it taller or shorter.
-		this.messages = document.createElement('section');
-		this.messages.className = 'messages';
-		this.messages.hidden = true;
-		this.lines = document.createElement('div');
-		this.lines.className = 'lines';
-		this.lines.setAttribute('aria-live', 'polite');
-		const clear = document.createElement('button');
-		clear.type = 'button';
-		clear.className = 'clear';
-		clear.textContent = '×';
-		clear.title = _('Clear');
-		clear.setAttribute('aria-label', _('Clear the messages'));
-		clear.addEventListener('click', () => this.clearMessages());
-		this.messages.append(grip(this.messages), clear, this.lines);
-
+		this.output = new OutputPane(pictures);
 		this.status = document.createElement('footer');
 		this.status.className = 'status';
+		this.statusText = document.createElement('span');
+		this.status.append(this.statusText, assistantStatus);
+		assistantStatus.addEventListener('click', () => this.menuItem({ Schema: assistantSchema }));
 
 		// The sections are the application's and stay while the session lasts: read once, as the window comes up.
 		this.sections = new Sections(session, pictures, (error) => this.refused(error));
@@ -145,7 +139,7 @@ export class ClientWindow {
 		/** @type {number | undefined} */
 		this.offlineTimer = undefined;
 
-		root.append(this.header, this.toolbar, this.sections.element, this.tabs, this.views, this.messages, this.status,
+		root.append(this.header, this.toolbar, this.sections.element, this.tabs, this.views, this.output.element, this.status,
 			this.busy, this.offline);
 
 		/** @type {Map<number, TabDocument>} each tab's document, by the tab's id (createDocument) */
@@ -154,8 +148,10 @@ export class ClientWindow {
 		this.tabButtons = new Map();
 		/** @type {{id: number} | null} the tab whose form is being drawn, the one on show still up */
 		this.arrival = null;
-		this.drawnMenu = '';
-		this.drawnToolbar = '';
+		/** what the menu and the toolbar show, and the control some of it is of @type {{text: string, own: any}} */
+		this.drawnMenu = { text: '', own: undefined };
+		/** @type {{text: string, own: any}} */
+		this.drawnToolbar = { text: '', own: undefined };
 		this.drawnTabs = '';
 
 		session.addEventListener('frame', (event) => this.draw(/** @type {CustomEvent} */ (event).detail));
@@ -163,12 +159,15 @@ export class ClientWindow {
 		session.addEventListener('busy', (event) => this.waiting(/** @type {CustomEvent} */ (event).detail));
 		session.addEventListener('connection', (event) => this.connected(/** @type {CustomEvent} */ (event).detail));
 		session.addEventListener('ended', (event) => this.ended(/** @type {CustomEvent} */ (event).detail));
+		layForBrowser(() => this.currentDocument()?.controlWith('printout')?.printout());
 		document.addEventListener('keydown', (event) => this.escaped(event));
 		document.addEventListener('keydown', (event) => this.commandKeyed(event));
+		// A control's own commands changed — its menu, its tools, its Undo.
+		document.addEventListener(commandsEvent, () => this.drawCommands());
 		// A dialog gone whose form went with it has nothing to give the focus back to.
 		document.addEventListener('wa-after-hide', () => {
 			if (document.activeElement === document.body)
-				this.focusTable(this.currentDocument()?.element);
+				this.focusView(this.currentDocument()?.element);
 		});
 		/**
 		 * @type {Element | null} the control the focus went into last — kept while it is in what no control is (Find, a
@@ -178,8 +177,10 @@ export class ClientWindow {
 		document.addEventListener('focusin', (event) => {
 			const control = event.composedPath().find((node) => node instanceof Element && node.localName.startsWith('oes-')
 				&& node.localName !== 'oes-clientform');
-			if (control instanceof Element)
+			if (control instanceof Element && control !== this.focusedControl) {
 				this.focusedControl = control;
+				this.drawCommands();
+			}
 		});
 	}
 
@@ -218,6 +219,13 @@ export class ClientWindow {
 			platform !== '' ? `${_('Platform version')}: ${platform}` : ''].filter(Boolean).join('\n');
 	}
 
+	/** Who is logged in, with the picture a user wears. */
+	drawUser() {
+		const name = document.createElement('span');
+		name.textContent = this.session.user;
+		this.user.replaceChildren(this.pictures.image(Picture.User), name);
+	}
+
 	/**
 	 * The connection dropped — said once it stays down long enough to notice, a blip taken back at once says nothing;
 	 * back — unsaid.
@@ -242,34 +250,46 @@ export class ClientWindow {
 		setLanguage(String(frame.Language ?? ''));
 		await this.pictures.fetchFor({ Tabs: frame.Tabs, View: frame.View, Menu: frame.Menu, Own: Object.values(Picture)
 			.map((id) => ({ Picture: id })) }).catch(() => {});
-		this.title.textContent = frame.Title || document.title;
+		// …the browser's tab and a message with no caption of its own say it too, as the thin client's window title.
+		document.title = frame.Title || document.title;
+		this.title.textContent = document.title;
 		this.drawVersions(frame);
-		this.status.textContent = frame.Status ?? '';
+		this.statusText.textContent = frame.Status ?? '';
+		this.drawUser();
 		// The view first: the menu's File and Edit are enabled by the document it is drawn by.
 		this.drawView(frame);
-		this.drawMenu(frame.Menu);
-		this.drawToolbar();
+		this.drawCommands();
+		this.output.drawTab();
 		// A tab comes with its form, in one frame: the strip waits for the one arriving.
 		if (this.arrival === null)
 			this.drawTabs(frame);
 		this.questions.ask(frame.Request);
 	}
 
+	/** The menu and the toolbar, as what is on show has them now. */
+	drawCommands() {
+		this.drawMenu(this.session.frame?.Menu);
+		this.drawToolbar();
+	}
+
 	/**
-	 * The menu: the client's own File and Edit, then the server's, its Window before Help as the thin client's tabbed
-	 * frame puts it (AddWindowMenu: before the menu titled as the stock Help, else last) — drawn anew only when what it
-	 * shows changed.
+	 * The menu: the client's own File and Edit, the one of the control the person is in — a sheet's — then the server's, its
+	 * Window before Help as the thin client's tabbed frame puts it (AddWindowMenu: before the menu titled as the stock Help,
+	 * else last) — drawn anew only when what it shows, or whose it is, changed.
 	 * @param {ProtocolNode | undefined} menu the server's
 	 */
 	drawMenu(menu) {
-		const server = menu?.NodeChildren ?? [];
+		// The assistant's window stands on the access running, as the thin client's (its OnUpdate).
+		const server = (menu?.NodeChildren ?? []).map((top) => ({ ...top, NodeChildren: top.NodeChildren?.map((item) =>
+			item.Schema === assistantWindow ? { ...item, Enabled: isAssistantRunning() } : item) }));
 		const help = server.findIndex((top) => top.Title === _('Help'));
 		const at = help < 0 ? server.length : help;
-		const tops = [...this.documentMenu(), ...server.slice(0, at), this.windowMenu(), ...server.slice(at)];
+		const own = this.currentDocument()?.controlWith('menu');
+		const tops = [...this.documentMenu(), ...(own !== undefined ? [own.menu()] : []), ...server.slice(0, at), this.windowMenu(), ...server.slice(at)];
 		const drawn = JSON.stringify(tops);
-		if (drawn === this.drawnMenu)
+		if (drawn === this.drawnMenu.text && own === this.drawnMenu.own)
 			return;
-		this.drawnMenu = drawn;
+		this.drawnMenu = { text: drawn, own };
 		this.menu.replaceChildren(...tops.map((top) => {
 			const dropdown = document.createElement('wa-dropdown');
 			const trigger = document.createElement('wa-button');
@@ -281,9 +301,11 @@ export class ClientWindow {
 			dropdown.append(trigger);
 			/** @type {Map<string, ProtocolNode>} */
 			const items = new Map();
-			const add = (item, depth) => {
+			const add = (/** @type {ProtocolNode} */ item, /** @type {HTMLElement} */ holder, /** @type {boolean} */ pictured) => {
 				if (item.Separator) {
-					dropdown.append(document.createElement('wa-divider'));
+					const divider = document.createElement('wa-divider');
+					divider.slot = holder === dropdown ? '' : 'submenu';
+					holder.append(divider);
 					return;
 				}
 				const entry = document.createElement('wa-dropdown-item');
@@ -296,17 +318,37 @@ export class ClientWindow {
 					image.slot = 'icon';
 					entry.append(image);
 				}
-				entry.style.paddingInlineStart = depth > 0 ? `${depth}em` : '';
-				entry.toggleAttribute('disabled', item.Enabled === false || (item.NodeChildren?.length ?? 0) > 0);
+				else if (pictured) {
+					// …its words under those of the others
+					const blank = document.createElement('span');
+					blank.slot = 'icon';
+					entry.append(blank);
+				}
+				if (item.Shortcut) {
+					const key = document.createElement('span');
+					key.className = 'shortcut';
+					key.slot = 'details';
+					key.textContent = item.Shortcut;
+					entry.append(key);
+				}
+				entry.slot = holder === dropdown ? '' : 'submenu';
+				entry.toggleAttribute('disabled', item.Enabled === false);
+				if (item.Checked !== undefined) {
+					entry.setAttribute('type', 'checkbox');
+					entry.toggleAttribute('checked', item.Checked === true);
+				}
 				const value = String(items.size);
 				entry.value = value;
 				items.set(value, item);
-				dropdown.append(entry);
-				for (const sub of item.NodeChildren ?? [])
-					add(sub, depth + 1);
+				holder.append(entry);
+				addAll(item.NodeChildren ?? [], entry);
 			};
-			for (const item of top.NodeChildren ?? [])
-				add(item, 0);
+			const addAll = (/** @type {ProtocolNode[]} */ list, /** @type {HTMLElement} */ holder) => {
+				const pictured = list.some((item) => this.pictures.url(item.Picture) !== '');
+				for (const item of list)
+					add(item, holder, pictured);
+			};
+			addAll(top.NodeChildren ?? [], dropdown);
 			dropdown.addEventListener('wa-select', (event) => {
 				const item = items.get(/** @type {any} */ (event).detail.item.value);
 				if (item !== undefined)
@@ -322,9 +364,9 @@ export class ClientWindow {
 	 * Print where there is a document at all. Cut … Select All are the element's under the focus (editFocused), Find the
 	 * text's on show (findText) — always on, as the thin client's. Quit is the server's Exit (the thin's AllowClose): it
 	 * closes every tab but the start page, asking about what is unsaved, and says Exit once each one closed. Worded as
-	 * the thin's menu words them (labelText). Not here of its File: Revert (it reads a file on the person's disk again — a
-	 * server's tab has none), Print Setup and Print Preview (the browser's print dialog is both), the files opened last
-	 * (the page is told no path).
+	 * the thin's menu words them (labelText). Page Setup is the thin client's print window's; its pages to look at are the
+	 * browser's print dialog's. Not here of its File: Revert (it reads a file on the person's disk again — a server's tab has
+	 * none), Print Preview, the files opened last (the page is told no path).
 	 * @returns {ProtocolNode[]}
 	 */
 	documentMenu() {
@@ -335,7 +377,7 @@ export class ClientWindow {
 		 * @param {number} command (Command)
 		 * @param {string} picture (Picture)
 		 */
-		const commandItem = (title, command, picture) => ({ Title: title, Picture: picture,
+		const commandItem = (title, command, picture) => ({ Title: title, Picture: picture, Shortcut: commandKeys.get(command),
 			Enabled: current?.isCommandEnabled(command) ?? false, done: () => this.currentDocument()?.doCommand(command) });
 		const templates = this.session.frame?.Templates?.NodeChildren ?? [];
 		// The thin client's stock labels (wx's, in the one dictionary), as its menu takes them — with the mnemonic.
@@ -347,12 +389,14 @@ export class ClientWindow {
 					done: () => this.openFile() },
 				{ Title: labelText('&Close'), Picture: Picture.CloseForm, Enabled: tab !== undefined && !tab.Locked,
 					done: () => this.closeTab(this.session.frame?.ActiveTab ?? 0) },
-				{ Title: labelText('&Save'), Picture: Picture.Save, Enabled: current?.isCommandEnabled(Command.Save) ?? false,
+				{ Title: labelText('&Save'), Picture: Picture.Save, Shortcut: commandKeys.get(Command.Save), Enabled: current?.isCommandEnabled(Command.Save) ?? false,
 					done: () => this.currentDocument()?.save() },
 				{ Title: labelText('Save &As...'), Picture: Picture.SaveAs,
 					Enabled: current?.isCommandEnabled(Command.SaveAs) ?? false, done: () => this.currentDocument()?.saveAs() },
 				{ Separator: true },
-				{ Title: labelText('&Print...'), Picture: Picture.Print, Enabled: current !== undefined,
+				{ Title: labelText('Page Set&up...'), Enabled: current?.controlWith('setPrintParameters') !== undefined,
+					done: () => this.pageSetup() },
+				{ Title: labelText('&Print...'), Picture: Picture.Print, Shortcut: 'Ctrl+P', Enabled: current !== undefined,
 					done: () => this.currentDocument()?.print() },
 				{ Separator: true },
 				{ Title: labelText('&Quit'), Picture: Picture.Quit,
@@ -362,13 +406,13 @@ export class ClientWindow {
 				commandItem(labelText('&Undo'), Command.Undo, Picture.Undo),
 				commandItem(labelText('&Redo'), Command.Redo, Picture.Redo),
 				{ Separator: true },
-				{ Title: labelText('Cu&t'), Picture: Picture.Cut, done: () => editFocused(Command.Cut) },
-				{ Title: labelText('&Copy'), Picture: Picture.ClipboardCopy, done: () => editFocused(Command.Copy) },
-				{ Title: labelText('&Paste'), Picture: Picture.Paste, done: () => editFocused(Command.Paste) },
+				{ Title: labelText('Cu&t'), Picture: Picture.Cut, Shortcut: 'Ctrl+X', done: () => editFocused(Command.Cut) },
+				{ Title: labelText('&Copy'), Picture: Picture.ClipboardCopy, Shortcut: 'Ctrl+C', done: () => editFocused(Command.Copy) },
+				{ Title: labelText('&Paste'), Picture: Picture.Paste, Shortcut: 'Ctrl+V', done: () => editFocused(Command.Paste) },
 				{ Title: labelText('&Delete'), Picture: Picture.Delete, done: () => editFocused(Command.Delete) },
-				{ Title: labelText('Select &All'), done: () => editFocused(Command.SelectAll) },
+				{ Title: labelText('Select &All'), Shortcut: 'Ctrl+A', done: () => editFocused(Command.SelectAll) },
 				{ Separator: true },
-				{ Title: labelText('&Find...'), Picture: Picture.Find, done: () => this.find() },
+				{ Title: labelText('&Find...'), Picture: Picture.Find, Shortcut: findKey, done: () => this.find() },
 			] },
 		];
 	}
@@ -386,35 +430,41 @@ export class ClientWindow {
 					items.set(item.Picture, item);
 			}
 		}
-		const drawn = JSON.stringify(toolbarItems.map((one) => one && [one[0], items.get(one[0])?.Enabled !== false,
-			this.pictures.url(one[0]) !== '']));
-		if (drawn === this.drawnToolbar)
+		// …then the tools of the control the person is in: a sheet's, its zoom the last.
+		const own = this.currentDocument()?.controlWith('tools');
+		/** @type {(ProtocolNode | null)[]} */
+		const tools = [...toolbarItems.map((one) => one && { ...items.get(one[0]), Title: _(one[1]), Picture: one[0] }),
+			...(own !== undefined ? [null, ...own.tools()] : [])];
+		const drawn = JSON.stringify([tools, tools.map((one) => one && this.pictures.url(one.Picture) !== ''), own?.zoom]);
+		if (drawn === this.drawnToolbar.text && own === this.drawnToolbar.own)
 			return;
-		this.drawnToolbar = drawn;
-		this.toolbar.replaceChildren(...toolbarItems.map((one) => {
-			if (one === null) {
+		this.drawnToolbar = { text: drawn, own };
+		this.toolbar.replaceChildren(...tools.map((item) => {
+			if (item === null) {
 				const separator = document.createElement('span');
 				separator.className = 'separator';
 				return separator;
 			}
-			const [picture, tooltip] = one;
-			const item = items.get(picture);
 			const button = document.createElement('wa-button');
 			button.setAttribute('size', 's');
 			button.setAttribute('appearance', 'plain');
-			button.toggleAttribute('disabled', item?.Enabled === false);
-			button.title = _(tooltip);
-			button.setAttribute('aria-label', _(tooltip));
-			const image = document.createElement('img');
-			image.src = this.pictures.url(picture);
-			image.alt = '';
-			button.append(image);
-			button.addEventListener('click', () => {
-				if (item !== undefined)
-					this.menuItem(item);
-			});
+			button.toggleAttribute('disabled', item.Enabled === false);
+			button.title = item.Title ?? '';
+			button.setAttribute('aria-label', item.Title ?? '');
+			button.classList.toggle('checked', item.Checked === true);
+			if (item.Checked !== undefined)
+				button.setAttribute('aria-pressed', String(item.Checked));
+			button.append(this.pictures.image(item.Picture));
+			button.addEventListener('click', () => this.menuItem(item));
 			return button;
 		}));
+		if (own !== undefined) {
+			const zoom = choice(zooms.map((one) => `${one * 100}%`), zooms.indexOf(own.zoom));
+			zoom.title = _('Zoom');
+			zoom.setAttribute('aria-label', _('Zoom'));
+			zoom.addEventListener('change', () => own.zoomTo(zooms[zoom.selectedIndex]));
+			this.toolbar.append(zoom);
+		}
 	}
 
 	/**
@@ -475,7 +525,7 @@ export class ClientWindow {
 			else if (item.Schema === auditLog)
 				await this.session.call('schema', { Schema: auditLog, Command: schemaOpen });
 			else if (item.Schema !== undefined)
-				this.say(format(_('%s: not in the browser yet'), item.Title ?? ''));
+				this.output.say(format(_('%s: not in the browser yet'), item.Title ?? ''));
 			else if (item.Command !== undefined)
 				await this.session.call('command', { Command: item.Command });
 		}
@@ -506,27 +556,21 @@ export class ClientWindow {
 	 * the browser's own file dialog, put in the session's temporary storage and opened there by the template its name
 	 * says (open {File}).
 	 */
-	openFile() {
-		const input = document.createElement('input');
-		input.type = 'file';
-		input.accept = acceptOf((this.session.frame?.Templates?.NodeChildren ?? []).map((one) => one.Mask ?? ''));
-		input.addEventListener('change', async () => {
-			const chosen = input.files?.[0];
-			if (chosen === undefined)
-				return;
-			try {
-				await this.session.call('open', { File: await uploadFile(this.session, chosen) });
-			}
-			catch (error) {
-				this.refused(/** @type {Error} */ (error));
-			}
-		});
-		input.click();
+	async openFile() {
+		const chosen = await chooseFile(acceptOf((this.session.frame?.Templates?.NodeChildren ?? []).map((one) => one.Mask ?? '')));
+		if (chosen !== null)
+			await this.session.call('open', { File: await uploadFile(this.session, chosen) });
 	}
 
 	/** Edit → Find..., over what is on show — as the thin client's doc manager finds in its document's view. */
 	find() {
 		showFind(() => this.findOnShow(), this.questions);
+	}
+
+	/** How the sheet that would be printed goes on paper. */
+	pageSetup() {
+		const sheet = this.currentDocument()?.controlWith('setPrintParameters');
+		showPageSetup(this.questions, sheet.printParameters, (parameters) => sheet.setPrintParameters(parameters));
 	}
 
 	/**
@@ -658,14 +702,20 @@ export class ClientWindow {
 	/**
 	 * A command's key (commandKeys) done on the active tab's document when it takes the command now — the field in
 	 * focus letting go first, as for Escape. Undo and Redo pressed in a text field are the field's own, and a key is
-	 * the open dialog's while one is up. Ctrl+S never saves the page.
+	 * the open dialog's while one is up. Ctrl+S never saves the page. Find's key opens the program's, as the thin client's -
+	 * the browser's own sees only the rows drawn - and is the browser's over it.
 	 * @param {KeyboardEvent} event
 	 */
 	commandKeyed(event) {
-		// A keydown with no key — a field filled in by the browser itself — is none of them.
-		const command = commandKeys[event.key?.toLowerCase() ?? ''];
-		if (command === undefined || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
-			|| event.defaultPrevented)
+		if (event.defaultPrevented)
+			return;
+		if (matchesShortcut(findKey, event) && !isFindShown() && document.querySelector('wa-dialog[open]') === null) {
+			event.preventDefault();
+			this.find();
+			return;
+		}
+		const command = [...commandKeys].find(([, key]) => matchesShortcut(key, event))?.[0];
+		if (command === undefined)
 			return;
 		if (command !== Command.Save && /** @type {Element} */ (event.composedPath()[0]).matches?.(textFields))
 			return;
@@ -704,7 +754,7 @@ export class ClientWindow {
 		else if (this.arrival?.id !== active) {
 			this.showView(active);
 			if (returned)
-				this.focusTable(opened.element);
+				this.focusView(opened.element);
 		}
 	}
 
@@ -723,18 +773,30 @@ export class ClientWindow {
 			this.showView(id);
 			if (this.session.frame !== null)
 				this.drawTabs(this.session.frame);
-			this.focusTable(opened.element);
+			this.focusView(opened.element);
 		});
 	}
 
 	/**
-	 * The table takes the focus as its form comes up, as the thin client's, from the section pressed to open it — once it
-	 * can be seen, and never out of a question being answered.
-	 * @param {HTMLElement | undefined} form
+	 * The focus as a tab's view comes up, from what was pressed to open it: into the control its form's code named or the
+	 * person was in (ClientForm), else into the first that takes it of those worked in by the keys, as the thin client's
+	 * window gives it to its first child — once it can be seen, and never out of a question being answered. On a screen
+	 * for fingers a field does not begin a form: it would bring the keyboard up over it.
+	 * @param {HTMLElement | undefined} view
 	 */
-	focusTable(form) {
-		if (document.activeElement?.closest('wa-dialog') === null || document.activeElement === null)
-			/** @type {HTMLElement | null | undefined} */ (form?.querySelector('oes-table'))?.focus({ preventScroll: true });
+	async focusView(view) {
+		if (view === undefined || (document.activeElement ?? document.body).closest('wa-dialog, :popover-open') !== null)
+			return;
+		const forms = [view, ...view.querySelectorAll('oes-clientform')];
+		const held = forms.map((form) => /** @type {any} */ (form).activeControl).find((control) => control?.isConnected);
+		const kinds = matchMedia('(pointer: coarse)').matches ? 'oes-table' : 'oes-field, oes-table, oes-textarea, oes-spreadsheet';
+		for (const control of [held, ...view.querySelectorAll(kinds)]) {
+			if (control instanceof Control && control.checkVisibility()) {
+				await control.takeFocus();
+				if (control.contains(document.activeElement))
+					return;
+			}
+		}
 	}
 
 	/**
@@ -759,9 +821,9 @@ export class ClientWindow {
 	/** @param {{Messages?: ProtocolNode, Clear?: boolean, Exit?: boolean, Close?: boolean}} events */
 	happened(events) {
 		if (events.Clear)
-			this.clearMessages();
+			this.output.clear();
 		for (const message of events.Messages?.NodeChildren ?? [])
-			this.say(message.Text ?? '', message.Level);
+			this.output.say(message.Text ?? '', message.Level);
 		// The server let the client go (Quit, a script's Exit, a start refused): the session goes with the page's window,
 		// as the thin client's window closes and logs out.
 		if (events.Exit) {
@@ -771,28 +833,6 @@ export class ClientWindow {
 		// Closed as the person closes it (a script's EndJob(False)): its Quit, each tab asked what it keeps.
 		else if (events.Close)
 			this.session.call('command', { Command: Command.Exit });
-	}
-
-	/**
-	 * A message to the person, in the panel under the view, its level the mark beside it (ibMessage::ibLevel).
-	 * @param {string} text
-	 * @param {number} [level]
-	 */
-	say(text, level = information) {
-		if (!text)
-			return;
-		const line = document.createElement('div');
-		line.className = `message ${levels[level] ?? levels[information]}`;
-		line.textContent = text;
-		this.lines.append(line);
-		this.messages.hidden = false;
-		line.scrollIntoView({ block: 'nearest' });
-	}
-
-	/** The messages gone, and the pane with them until the next one. */
-	clearMessages() {
-		this.lines.replaceChildren();
-		this.messages.hidden = true;
 	}
 
 	/**
@@ -834,30 +874,4 @@ function commitField() {
 	const field = /** @type {HTMLElement | null} */ (document.activeElement);
 	field?.blur();
 	field?.focus({ preventScroll: true });
-}
-
-/**
- * The edge a pane's height is dragged by: up makes it taller. Kept between a line or two and most of the window.
- * @param {HTMLElement} pane
- */
-function grip(pane) {
-	const edge = document.createElement('div');
-	edge.className = 'grip';
-	edge.setAttribute('role', 'separator');
-	edge.setAttribute('aria-orientation', 'horizontal');
-	edge.addEventListener('pointerdown', (event) => {
-		event.preventDefault();
-		edge.setPointerCapture(event.pointerId);
-		const from = event.clientY;
-		const height = pane.getBoundingClientRect().height;
-		/** @param {PointerEvent} moved */
-		const drag = (moved) => {
-			const wanted = height + from - moved.clientY;
-			pane.style.height = `${Math.max(48, Math.min(wanted, innerHeight * 0.7))}px`;
-			pane.style.maxHeight = 'none';
-		};
-		edge.addEventListener('pointermove', drag);
-		edge.addEventListener('lostpointercapture', () => edge.removeEventListener('pointermove', drag), { once: true });
-	});
-	return edge;
 }

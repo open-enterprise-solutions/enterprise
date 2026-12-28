@@ -159,7 +159,7 @@ wxMenuBar* ibSpreadsheetEditView::CreateMenuBar() const
 		wxMenu* menuDrawing = new ibMenu;
 		menuItem = menuDrawing->Append(wxID_INSERT_PICTURE, _("Picture..."));
 		menuItem->Enable(m_gridEditor->IsEditable());
-		menuItem = menuDrawing->Append(wxID_INSERT_LINE, _("Line"));
+		menuItem = menuDrawing->Append(wxID_INSERT_LINE, ibGETTEXT_IN_CONTEXT("drawing border", "Line"));
 		menuItem->Enable(m_gridEditor->IsEditable());
 		menuItem = menuDrawing->Append(wxID_INSERT_RECTANGLE, _("Rectangle"));
 		menuItem->Enable(m_gridEditor->IsEditable());

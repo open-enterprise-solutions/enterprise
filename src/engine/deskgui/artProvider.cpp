@@ -86,6 +86,12 @@ wxBitmapBundle ibStockArtProvider::CreateBitmapBundle(const wxArtID& id, const w
 		{ wxART_PARAMETERS, g_picParametersCLSID },
 		{ wxART_SELECTED_FIELDS, g_picSelectedFieldsCLSID },
 		{ wxART_FORMAT_CONSTRUCTOR, g_picFormatConstructorCLSID },
+		// …the output's tab and a sheet's tools, the browser's too
+		{ wxART_MESSAGE, g_picMessageCLSID },
+		{ wxART_MERGE_CELL, g_picMergeCellsCLSID },
+		{ wxART_SHOW_CELL, g_picShowCellsCLSID },
+		{ wxART_SHOW_HEADER, g_picShowHeadersCLSID },
+		{ wxART_BORDER, g_picFreezeCLSID },
 		{ wxART_COMMON_FOLDER, g_picRowFolderCLSID },
 		// …the code editor's translation constructor (a language's picture)
 		{ wxART_TRANSLATION_CONSTRUCTOR, g_picTranslationCLSID },

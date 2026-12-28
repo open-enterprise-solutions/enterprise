@@ -121,6 +121,12 @@ protected:
 
 			// Expand items that were previously expanded
 			RestoreItemStatus(m_owner);
+
+			// The control taken is taken again - the form itself at first - its properties beside it: a root is selected as it is
+			// added, with no word of it.
+			const auto taken = m_listItem.find(m_selectedControl);
+			m_treeControl->Unselect();
+			m_treeControl->SelectItem(taken != m_listItem.end() ? taken->second : m_treeControl->GetRootItem());
 		}
 
 		m_treeControl->Thaw();

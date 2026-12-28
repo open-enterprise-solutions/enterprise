@@ -1,5 +1,5 @@
 /* THE WINDOW — the title and the menu, the section panel down the left side, the tabs, the active tab's view, the
-   messages, the status line: the height of the screen, the view taking what is left. A narrow window is one column,
+   output across it all, the status line: the height of the screen, the view taking what is left. A narrow window is one column,
    the sections a strip under the title. */
 
 html, body {
@@ -23,7 +23,7 @@ html, body {
 		"toolbar  toolbar"
 		"sections tabs"
 		"sections views"
-		"sections messages"
+		"output   output"
 		"status   status";
 	height: 100%;
 	min-width: 0;
@@ -34,7 +34,7 @@ html, body {
 .client-window > .sections { grid-area: sections; }
 .client-window > .tabs { grid-area: tabs; }
 .client-window > .views { grid-area: views; }
-.client-window > .messages { grid-area: messages; }
+.client-window > .output { grid-area: output; }
 .client-window > .status { grid-area: status; }
 
 .client-window header {
@@ -75,6 +75,33 @@ html, body {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+/* Who is logged in, at the right of the menu. */
+.client-window header .user {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 0.375rem;
+	min-width: 2.5rem;
+	max-width: 16rem;
+	color: var(--oes-muted);
+}
+
+.client-window header .user[hidden] {
+	display: none;
+}
+
+.client-window header .user img {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
+
+.client-window header .user span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 /* The menu keeps one line and scrolls sideways when the window is narrower than it. */
@@ -262,7 +289,17 @@ html, body {
 	.client-window {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto auto auto auto 1fr auto auto;
-		grid-template-areas: "header" "toolbar" "sections" "tabs" "views" "messages" "status";
+		grid-template-areas: "header" "toolbar" "sections" "tabs" "views" "output" "status";
+	}
+
+	/* The menu needs the width: who is logged in is the picture alone, its name on hover, and the versions are About's. */
+	.client-window header .versions,
+	.client-window header .user span {
+		display: none;
+	}
+
+	.client-window header .user {
+		min-width: 0;
 	}
 
 	/* The strip is as wide as the window in every view: pictures alone narrow a column, not a row. */
@@ -305,9 +342,9 @@ html, body {
 	flex-wrap: wrap;
 	max-height: calc(4 * var(--oes-touch));
 	overflow: hidden auto;
-	padding: 3px 0.5rem 0;
-	border-bottom: 3px solid var(--oes-shelf);
+	padding: 3px 0.5rem;
 	background: var(--oes-sections-bg);
+	box-shadow: var(--oes-strip-shelf);
 	scrollbar-width: thin;
 }
 
@@ -320,12 +357,14 @@ html, body {
 	box-sizing: border-box;
 	min-height: var(--oes-touch);
 	padding: 0 0.375rem 0 0.625rem;
+	border-bottom: 1px solid transparent;
 	border-radius: 2px 2px 0 0;
 	white-space: nowrap;
 	cursor: pointer;
 }
 
 .tab[aria-selected="true"] {
+	border-color: var(--oes-shelf);
 	background: var(--oes-panel-bg);
 	font-weight: 600;
 }
@@ -481,7 +520,7 @@ html, body {
 }
 
 /* As wide as each holds — Web Awesome's own make a page's inputs as wide as their line. */
-:is(.audit-log-filter, .job-schedule, .find-dialog) :is(input:not([type="checkbox"], [type="radio"]), select) {
+:is(.audit-log-filter, .job-schedule, .find-dialog, .page-setup, .toolbar) :is(input:not([type="checkbox"], [type="radio"]), select) {
 	box-sizing: border-box;
 	width: auto;
 	height: 23px;
@@ -492,6 +531,11 @@ html, body {
 	background: var(--oes-table-bg);
 	color: var(--oes-table-text);
 	font: inherit;
+}
+
+/* Its arrow is the browser's: Web Awesome's own is a picture in the background, painted out above. */
+:is(.audit-log-filter, .job-schedule, .find-dialog, .page-setup, .toolbar) select {
+	appearance: auto;
 }
 
 .audit-log-tools {
@@ -592,7 +636,6 @@ oes-homepage {
 
 .home-cell {
 	border: 1px solid var(--oes-border);
-	border-radius: 4px;
 	background: var(--oes-panel-bg);
 	overflow: hidden;
 }
@@ -605,6 +648,7 @@ oes-homepage {
 	gap: 0.375rem;
 	padding: 0.25rem 0.5rem;
 	border-bottom: 1px solid var(--oes-border);
+	background: var(--oes-dialog-bg);
 	font-weight: 600;
 }
 
@@ -657,45 +701,44 @@ oes-homepage {
 	}
 }
 
-/* The messages: their lines scroll under the edge their height is dragged by; the × clears them, and the pane goes. */
-.messages {
-	position: relative;
-	display: flex;
-	flex-direction: column;
-	max-height: 25dvh;
-	border-top: 1px solid var(--oes-border);
-	background: var(--oes-panel-bg);
+/* THE OUTPUT — the thin client's pane at the window's bottom: the strip of its tabs always there, the page of the open one
+   over it, under the sash its height is dragged by. */
+.output {
+	min-width: 0;
+	background: var(--oes-window-bg);
 }
 
-.messages .lines {
+.output-page {
+	display: flex;
+	flex-direction: column;
+	height: 9rem;
+	max-height: 70dvh;
+}
+
+.output-page[hidden] {
+	display: none;
+}
+
+.output-page .lines {
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
-	padding-right: var(--oes-touch);
+	border: 1px solid var(--oes-border);
+	background: var(--oes-panel-bg);
 }
 
-.messages .grip {
-	flex: 0 0 auto;
-	height: 6px;
-	margin-top: -3px;
-	cursor: ns-resize;
-	touch-action: none;
+.output-tabs {
+	display: flex;
+	min-width: 0;
+	padding: 0 0.5rem 3px;
+	border-top: 3px solid var(--oes-shelf);
+	background: var(--oes-sections-bg);
 }
 
-.messages .clear {
-	position: absolute;
-	top: 2px;
-	right: 0.75rem;
-	z-index: 1;
-	min-width: var(--oes-touch);
-	height: auto;
-	padding: 0;
-	border: none;
-	border-radius: 0;
-	background: none;
-	color: var(--oes-muted);
-	font-size: 1rem;
-	cursor: pointer;
+/* Under its page: round at its foot. */
+.output-tabs .tab {
+	padding-right: 0.625rem;
+	border-radius: 0 0 2px 2px;
 }
 
 /* A message, as the thin client's output window has it: in the code's font, its level a mark in the margin — an
@@ -711,53 +754,118 @@ oes-homepage {
 	overflow-wrap: anywhere;
 }
 
-.message::before {
+.message::before,
+.text.marked::before {
+	--size: 12px;
 	content: 'i';
-	flex: 0 0 12px;
-	height: 12px;
+	flex: 0 0 var(--size);
+	height: var(--size);
 	border-radius: 50%;
 	background: var(--oes-message-information);
 	color: var(--oes-on-colour);
-	font: 700 9px/12px var(--oes-font-ui);
+	font: 700 calc(var(--size) * 0.75) / var(--size) var(--oes-font-ui);
 	text-align: center;
 	transform: translateY(1px);
 }
 
-.message.warning::before {
+/* …and a message box's, beside its text. */
+.text.marked {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.75rem;
+}
+
+.text.marked::before {
+	--size: 20px;
+}
+
+.text.marked.question::before {
+	content: '?';
+}
+
+:is(.message, .text.marked).warning::before {
 	content: '!';
 	background: var(--oes-message-warning);
 }
 
-.message.error::before {
+:is(.message, .text.marked).error::before {
 	content: '×';
 	background: var(--oes-message-error);
 }
 
 .status {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	min-width: 0;
 	padding: 0.125rem 1rem;
 	font-size: 0.8rem;
 	color: var(--oes-muted);
 	border-top: 1px solid var(--oes-border);
 }
 
-.status:empty {
+.status > span {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Where an assistant connects, under a lit lamp; pressed, it opens the page of it. */
+.assistant-status {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	min-width: 0;
+	height: auto;
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.assistant-status[hidden] {
 	display: none;
 }
 
+.assistant-status::before {
+	content: '';
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--oes-lamp);
+}
+
+/* The login: a window as those over the page (below), before there is one - the thin client's (ibDialogAuthentication). */
 .login {
 	display: grid;
-	gap: 1rem;
-	width: min(22rem, 100% - 2rem);
+	gap: 0.75rem;
+	width: min(26rem, 100% - 2rem);
 	margin: 15dvh auto 0;
-	padding: 1.5rem;
-	background: var(--oes-panel-bg);
-	border: 1px solid var(--oes-border);
-	border-radius: 8px;
+	padding: 0 0.75rem 0.75rem;
+	background: var(--oes-dialog-bg);
+	border: 1px solid var(--oes-caption-bottom);
+	color: var(--oes-text);
 }
 
 .login h1 {
-	margin: 0;
-	font-size: 1.25rem;
+	margin: 0 -0.75rem;
+	padding: 0.375rem 0.5rem;
+	overflow: hidden;
+	font-size: 1rem;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.login wa-button {
+	justify-self: end;
 }
 
 .login .refusal {
@@ -824,9 +932,19 @@ wa-dialog::part(dialog) {
 }
 
 wa-dialog::part(header),
+.login h1,
 .find-dialog-header {
 	background: linear-gradient(var(--oes-caption-top), var(--oes-caption-bottom));
 	color: var(--oes-caption-text);
+}
+
+/* One opened and not drawn yet (controls/control.js, showWhenDrawn): it is laid out, and its focus stands, unseen. */
+wa-dialog.unseen {
+	--wa-color-overlay-modal: transparent;
+}
+
+wa-dialog.unseen::part(dialog) {
+	opacity: 0;
 }
 
 /* …and it is taken by its caption (window/dialogMove.js). */
@@ -865,6 +983,11 @@ wa-dialog::part(close-button__base),
 
 wa-dialog::part(body) {
 	padding: 0.75rem;
+}
+
+/* A message's lines as it has them: a question and what each of its answers does. */
+wa-dialog > .text {
+	white-space: pre-line;
 }
 
 wa-dialog::part(footer) {
@@ -907,17 +1030,17 @@ wa-dialog.answered-only::part(close-button) {
    form's alike: the default one in the terracotta, its caption white; the others white, framed in the border, the powder
    under the mouse. Find's too: a window of its own, not a wa-dialog. A form's hyperlink has no face (form.css). Left to
    the component's own, a form's was black in the light theme and white in the dark one (#920). */
-:is(wa-dialog, .find-dialog, oes-button:not(.hyperlink)) wa-button:not(.command-bar *)::part(base) {
+:is(wa-dialog, .find-dialog, .login, oes-button:not(.hyperlink)) wa-button:not(.command-bar *)::part(base) {
 	background: var(--oes-panel-bg);
 	color: var(--oes-text);
 	border: 1px solid var(--oes-border);
 }
 
-:is(wa-dialog, .find-dialog, oes-button:not(.hyperlink)) wa-button:not(.command-bar *)::part(base):hover {
+:is(wa-dialog, .find-dialog, .login, oes-button:not(.hyperlink)) wa-button:not(.command-bar *)::part(base):hover {
 	background: var(--oes-button-hover-bg);
 }
 
-:is(wa-dialog, .find-dialog, oes-button:not(.hyperlink)) wa-button[variant="brand"]::part(base) {
+:is(wa-dialog, .find-dialog, .login, oes-button:not(.hyperlink)) wa-button[variant="brand"]::part(base) {
 	background: var(--oes-default-button-bg);
 	color: var(--oes-default-button-text);
 	border-color: var(--oes-default-button-bg);
@@ -957,6 +1080,23 @@ wa-dialog.answered-only::part(close-button) {
 
 .type-selector-line input[type='number'] {
 	width: 5rem;
+}
+
+/* Page Setup (src/window/pageSetup.js): a caption and its field a line, as the thin client's grid of them. */
+.page-setup {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	align-items: center;
+	gap: 0.375rem 0.75rem;
+}
+
+/* A sheet's cells' properties (src/spreadsheet/cellProperties.js): the grid of them, as Change form has. */
+.cell-properties {
+	--width: 28rem;
+}
+
+.cell-properties .property-grid {
+	height: calc(26rem + var(--oes-dialog-grown, 0px));
 }
 
 /* A schedule edited (Questions.schedule, the thin client's ibDialogJobSchedule): its tabs at the window's size, their
@@ -1007,28 +1147,11 @@ wa-dialog.answered-only::part(close-button) {
 	font-weight: 600;
 }
 
-.job-schedule-list {
-	display: flex;
-	flex-direction: column;
-	height: calc(9.5rem + var(--oes-dialog-grown, 0px));
-	overflow: auto;
-	border: 1px solid var(--oes-border);
-	background: var(--oes-table-bg);
-	color: var(--oes-table-text);
+.job-schedule .table-holder {
+	height: 12rem;
 }
 
-.job-schedule-list label {
-	margin: 0;
-	padding: 1px 3px;
-}
-
-.job-schedule-columns {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 0.375rem;
-}
-
-.job-schedule-columns .job-schedule-list {
+.job-schedule-columns .table-holder {
 	height: calc(14rem + var(--oes-dialog-grown, 0px));
 }
 
@@ -1192,6 +1315,15 @@ wa-dialog.answered-only::part(close-button) {
 	color: var(--oes-muted);
 }
 
+wa-dropdown-item .shortcut {
+	margin-left: 1.5rem;
+	color: var(--oes-muted);
+}
+
+wa-dropdown-item > span[slot='icon'] {
+	width: 16px;
+}
+
 .popup-menu button.checked::before {
 	content: '✓';
 	margin-left: -1rem;
@@ -1265,15 +1397,75 @@ wa-dialog.answered-only::part(close-button) {
 	font: 0.875rem var(--oes-font-ui);
 }
 
-.simple-choice .calendar {
-	display: flex;
-	gap: 0.5rem;
-	align-items: center;
+/* Their buttons as any other of the page's: white, framed, the powder under the mouse. */
+.simple-choice button {
+	min-height: var(--oes-touch);
+	padding: 0 0.75rem;
+	border: 1px solid var(--oes-border);
+	border-radius: 0;
+	background: var(--oes-panel-bg);
+	color: var(--oes-text);
+	font: inherit;
+	cursor: pointer;
 }
 
-.simple-choice .calendar input {
+.simple-choice button:hover {
+	background: var(--oes-button-hover-bg);
+}
+
+.simple-choice .calendar {
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+}
+
+.simple-choice .calendar :is(.month, .time) {
+	display: flex;
+	gap: 0.375rem;
+}
+
+.simple-choice .calendar :is(input, select) {
+	flex: 1 1 0;
+	min-width: 0;
 	min-height: var(--oes-touch);
+	padding-block: 0;
+	border: 1px solid var(--oes-border);
+	border-radius: 0;
+	box-sizing: border-box;
 	font: inherit;
+}
+
+/* The time is typed, or stepped by the arrows: the browser's own list of it is a second popup over this one. */
+.simple-choice .calendar input::-webkit-calendar-picker-indicator {
+	display: none;
+}
+
+.simple-choice .calendar .days {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(1.75rem, 1fr));
+	text-align: center;
+	cursor: default;
+	user-select: none;
+	outline: none;
+}
+
+.simple-choice .calendar .week-day {
+	border-bottom: 1px solid var(--oes-border);
+	color: var(--oes-muted);
+}
+
+.simple-choice .calendar .day {
+	min-height: var(--oes-touch);
+	line-height: var(--oes-touch);
+}
+
+.simple-choice .calendar .day:not(:empty):hover {
+	background: var(--oes-button-hover-bg);
+}
+
+.simple-choice .calendar .day[aria-pressed="true"] {
+	background: var(--oes-default-button-bg);
+	color: var(--oes-default-button-text);
 }
 
 .simple-choice .calculator:focus {
@@ -1300,10 +1492,6 @@ wa-dialog.answered-only::part(close-button) {
 	gap: 0.25rem;
 }
 
-.simple-choice .calculator .keys button {
-	min-height: var(--oes-touch);
-}
-
 .simple-choice .calculator .keys .ok {
 	grid-column: span 4;
 }
@@ -1328,7 +1516,6 @@ wa-dialog.answered-only::part(close-button) {
 	--width: 44rem;
 }
 
-.form-editor-tools,
 .form-editor-setting {
 	display: flex;
 	flex-wrap: wrap;
@@ -1392,6 +1579,32 @@ wa-dialog.answered-only::part(close-button) {
 
 .composer-settings {
 	--width: 56rem;
+}
+
+/* A script's failure with its call stack: the text as a code editor has it, scrolled when it is long. */
+.error-window {
+	--width: 44rem;
+}
+
+.error-window .text {
+	max-height: 24rem;
+	overflow: auto;
+	padding: 0.25rem 0.5rem;
+	border: 1px solid var(--oes-border);
+	background: var(--oes-table-bg);
+	color: var(--oes-editor-text);
+	font: 0.8125rem/1.4 ui-monospace, Consolas, "SF Mono", Menlo, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* A field chosen from the tree of them (src/settings/fieldChoice.js), 320×420 as the thin client's. */
+.field-choice {
+	--width: 26rem;
+}
+
+.field-choice .table-holder {
+	height: calc(28rem + var(--oes-dialog-grown, 0px));
 }
 
 /* A part of a conditional appearance's rule, in a window of its own over the settings (the thin client's: its condition
@@ -1673,6 +1886,15 @@ oes-table .tabulator .tabulator-row.drop-into {
 	flex: 0 0 3.25rem;
 }
 
+/* No colour chosen: a slash across an empty swatch, as one is drawn wherever a colour may be none. */
+input[type="color"].none::-webkit-color-swatch {
+	background: linear-gradient(to top left, transparent 47%, var(--oes-border) 47% 53%, transparent 53%) !important;
+}
+
+input[type="color"].none::-moz-color-swatch {
+	background: linear-gradient(to top left, transparent 47%, var(--oes-border) 47% 53%, transparent 53%) !important;
+}
+
 .property-cell input[type="color"] {
 	flex: 0 0 auto;
 	width: 24px;
@@ -1887,10 +2109,14 @@ oes-table .tabulator .tabulator-row.drop-into {
 	overflow-wrap: anywhere;
 }
 
-/* PRINTED — what the active tab shows, or the sheet a script asked to print (question 15), and nothing around it: the
-   window's chrome is the screen's. (A sheet on paper: form.css.) */
-.print-sheet {
-	display: none;
+/* PRINTED — what the active tab shows, or a sheet or a text alone (src/window/paper.js), and nothing around it: the window's
+   chrome is the screen's. (A sheet on paper: form.css.) Laid out unseen until then: its texts are measured. */
+.on-paper {
+	position: fixed;
+	top: 0;
+	left: 0;
+	visibility: hidden;
+	pointer-events: none;
 }
 
 @media print {
@@ -1917,11 +2143,31 @@ oes-table .tabulator .tabulator-row.drop-into {
 		overflow: visible;
 	}
 
-	body.printing > :not(.print-sheet) {
+	body.printing > :not(.on-paper) {
 		display: none !important;
 	}
 
-	body.printing > .print-sheet {
-		display: block;
+	/* …its fills with it: a browser leaves them out unless told */
+	.on-paper {
+		position: static;
+		visibility: visible;
+		print-color-adjust: exact;
+	}
+
+	/* The columns of a page across, the next band's on the next page. */
+	.print-band {
+		overflow-x: clip;
+	}
+
+	.print-band + .print-band {
+		break-before: page;
+	}
+
+	/* A text on paper: its lines wrapped at the page's width (as the thin client's text printout lays them). */
+	pre.on-paper {
+		margin: 0;
+		color: #000;
+		white-space: pre-wrap;
+		overflow-wrap: break-word;
 	}
 }

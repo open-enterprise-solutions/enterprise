@@ -64,13 +64,23 @@ class TextArea(PageTest):
         self.start({'tabs': [text_tab('help', ReadOnly=True)]})
         self.assertTrue(self.editor().evaluate('(text) => text.readOnly'))
 
+    def test_undo_of_the_edit_menu_is_the_texts(self):
+        page = self.start({'tabs': [text_tab('one')]})
+        self.editor().focus()
+        self.assertTrue(self.menu_entry('Edit', 'Undo').evaluate("(one) => one.hasAttribute('disabled')"))
+        page.keyboard.type('X')
+        self.menu_item('Edit', 'Undo').click()
+        page.wait_for_function("document.querySelector('oes-textarea textarea').value === 'one'")
+        self.menu_item('Edit', 'Redo').click()
+        page.wait_for_function("document.querySelector('oes-textarea textarea').value === 'Xone'")
+
     def test_on_paper_the_whole_text_and_after_it_none(self):
         page = self.start({'tabs': [text_tab('a long text')]})
-        printout = page.locator('oes-textarea .printout')
-        page.evaluate("dispatchEvent(new Event('beforeprint'))")
+        printout = page.locator('pre.on-paper')
+        page.evaluate("dispatchEvent(new Event('beforeprint'))")   # the browser's own Print
         self.assertEqual(printout.text_content(), 'a long text')
         page.evaluate("dispatchEvent(new Event('afterprint'))")
-        self.assertEqual(printout.text_content(), '')
+        self.assertEqual(printout.count(), 0)
 
     def find(self, sought):
         # Find looks in the control the person was in (window.findOnShow), as the thin client's form hands it to its

@@ -71,6 +71,26 @@ class Field(PageTest):
         self.assertEqual(self.taken_to(81, 1), '82', 'said once: the person has gone on')
         self.assertEqual(self.taken_to(81, 2), '81', 'said anew, though the control is the same')
 
+    def focused(self):
+        return self.page.wait_for_function("document.activeElement?.closest('oes-field')?.dataset.control").json_value()
+
+    def test_a_form_begins_in_its_first_field_that_takes_the_focus(self):
+        self.start({'tabs': [field_tab(field(INPUT, 81, Enabled=False), field(INPUT, 82), field(INPUT, 83))]})
+        self.assertEqual(self.focused(), '82')
+
+    def test_a_form_begins_where_its_code_says(self):
+        self.start({'tabs': [{**field_tab(field(INPUT, 81), field(INPUT, 82)),
+                              'state': {'ActiveControl': 82, 'ActiveVersion': 1}}]})
+        self.assertEqual(self.focused(), '82')
+
+    def test_a_tab_gone_back_to_has_the_focus_where_it_was(self):
+        page = self.start({'tabs': [field_tab(field(INPUT, 81), field(INPUT, 82)), field_tab(field(INPUT, 91))]})
+        self.at(82, 'wa-input').click()
+        page.locator('.tabs .tab').nth(1).click()
+        page.wait_for_function("document.activeElement?.closest('oes-field')?.dataset.control === '91'")
+        page.locator('.tabs .tab').nth(0).click()
+        page.wait_for_function("document.activeElement?.closest('oes-field')?.dataset.control === '82'")
+
     def test_a_switch_sends_change_with_the_items_place(self):
         page = self.start({'tabs': [field_tab(field(SWITCH, Choices=items('Cash', 'Card', 'Credit')))]})
         self.at(FIELD, 'wa-radio').nth(2).click()

@@ -8,6 +8,7 @@
 import { reconcile, dispose } from '../controls/control.js';
 import { _ } from '../localization.js';
 import { downloadFile, saveFile } from '../window/files.js';
+import { printAlone } from '../window/paper.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('../controls/control.js').FormContext} FormContext */
@@ -103,18 +104,32 @@ export class TabDocument {
 	}
 
 	/**
-	 * The command taken by the document now — its tab's Commands have it, as the thin client's (IsCommandEnabled).
+	 * The command taken by the document now — its tab's Commands have it, as the thin client's (IsCommandEnabled) — or by
+	 * the sheet or the text the person is in, whose changes are undone where they were made.
 	 * @param {number} command (Command)
 	 */
 	isCommandEnabled(command) {
-		return this.tabNode()?.Commands?.includes(command) ?? false;
+		return this.undoing(command) !== undefined || (this.tabNode()?.Commands?.includes(command) ?? false);
+	}
+
+	/** The control the person is in, when it has something of its own to undo, or redo. @param {number} command (Command) @returns {any} */
+	undoing(command) {
+		if (command !== Command.Undo && command !== Command.Redo)
+			return undefined;
+		const control = /** @type {any} */ (this.window.focusedControl);
+		if (typeof control?.undo !== 'function' || !this.element?.contains(control))
+			return undefined;
+		return (command === Command.Undo ? control.canUndo() : control.canRedo()) ? control : undefined;
 	}
 
 	/**
 	 * Done on the server's document — command {Command}, on the active tab's, which this one is (DoCommand).
 	 * @param {number} command (Command)
 	 */
-	doCommand(command) {
+	async doCommand(command) {
+		const control = this.undoing(command);
+		if (control !== undefined)
+			return command === Command.Undo ? control.undo() : control.redo();
 		return this.window.session.call('command', { Command: command });
 	}
 
@@ -167,9 +182,24 @@ export class TabDocument {
 		return tabs.find((one) => one.NodeId === this.tab);
 	}
 
-	/** Its view on paper — the page printed, the print styles leaving the view on show alone (the view's printout). */
-	print() {
-		globalThis.print();
+	/**
+	 * The control of its view that can do a thing: the one the person was in last, else the first that can; undefined — none.
+	 * @param {string} doing its method's name
+	 * @returns {any}
+	 */
+	controlWith(doing) {
+		const controls = [this.element, ...(this.element?.querySelectorAll('[data-control]') ?? [])]
+			.filter((/** @type {any} */ one) => typeof one?.[doing] === 'function' && one.offsetParent !== null);
+		return controls.find((one) => one === this.window.focusedControl) ?? controls[0];
+	}
+
+	/** On paper: the sheet or the text of it alone, a view with nothing of the kind as it stands on the screen. */
+	async print() {
+		const control = this.controlWith('printout');
+		if (control !== undefined)
+			await printAlone(control.printout());
+		else
+			globalThis.print();
 	}
 
 	/** The tab gone from the frame — its view with it. */

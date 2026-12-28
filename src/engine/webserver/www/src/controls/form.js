@@ -94,7 +94,8 @@ class ClientForm extends Control {
 	}
 
 	/**
-	 * The control code took the person into, when the server says it anew (ibValueForm::SetActiveControl).
+	 * The control code took the person into, when the server says it anew (ibValueForm::SetActiveControl). A form still
+	 * arriving takes no focus: the control is given it as the form comes up (ClientWindow::focusView).
 	 * @param {ProtocolNode} node
 	 */
 	updateActiveControl(node) {
@@ -103,8 +104,10 @@ class ClientForm extends Control {
 			return;
 		this.activeVersion = ActiveVersion;
 		const control = this.content.querySelector(`[data-control="${ActiveControl}"]`);
-		if (control instanceof Control)
+		if (control instanceof Control) {
+			this.activeControl = control;
 			control.takeFocus();
+		}
 	}
 
 	/**

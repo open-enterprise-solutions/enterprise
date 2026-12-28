@@ -202,6 +202,9 @@ static wxString ibFieldText(const ibFilterOperandDescription& side)
 
 wxString ibFilterValueText(const ibValue& value, const ibFilterOperandDescription& field)
 {
+	// A date nobody set reads as nothing, as a form's field does: it stood there as the first of January of the year one.
+	if (value.GetType() == ibValueTypes::TYPE_DATE && value.IsEmpty())
+		return wxString();
 	ibFormatString format;
 	if (field.IsField() && ibFormatString::FromTypeDesc(field.m_type, format))
 		return format.Apply(value);

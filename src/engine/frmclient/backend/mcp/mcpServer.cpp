@@ -40,7 +40,7 @@ wxString SettingsGroup()
 void ShowLamp(ibFrontendMainFrame* frame, const ibString& endpoint)
 {
 	if (frame->GetStatusBar() != nullptr)
-		frame->SetStatusText(endpoint.IsEmpty() ? wxString() : wxString::Format(wxT("Assistant  %s"), wxString(endpoint)),
+		frame->SetStatusText(endpoint.IsEmpty() ? wxString() : wxString::Format(wxT("%s  %s"), _("Assistant"), wxString(endpoint)),
 			ibDocBottomStatusBar::FieldAssistant);
 }
 

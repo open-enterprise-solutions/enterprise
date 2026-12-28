@@ -683,7 +683,7 @@ int ibAuiTabContainer::GetAvailableForTabs(const wxRect& rect,
         Note that this function always ignores LEFT/RIGHT buttons because
         either it's called from LayoutMultiLineTabs() in which case the buttons
         are never used (tabs are multiline XOR scrollable) or it is called from
-        RenderButtons() to determine the maximum available width for the tabs,
+        UpdateScrollButtonsState() to determine the maximum available width for the tabs,
         which corresponds to the situation when these buttons are hidden.
      */
 
@@ -799,6 +799,35 @@ int ibAuiTabContainer::LayoutMultiLineTabs(const wxRect& rect, wxWindow* wnd)
     return extraHeight;
 }
 
+// The left/right buttons are there when the tabs do not all fit, or some of them are scrolled away.
+void ibAuiTabContainer::UpdateScrollButtonsState(wxReadOnlyDC& dc, wxWindow* wnd)
+{
+    const size_t page_count = m_pages.GetCount();
+
+    int total_width = 0;
+    for (size_t i = 0; i < page_count; ++i)
+    {
+        ibAuiNotebookPage& page = m_pages.Item(i);
+
+        UpdateButtonsState(page);
+
+        int x_extent = 0;
+        const wxSize size = GetPageTabSize(dc, wnd, page, &x_extent);
+        total_width += i+1 < page_count ? x_extent : size.x;
+    }
+
+    const bool shown = total_width > GetAvailableForTabs(m_rect, wnd) || m_tabOffset != 0;
+    for (auto& button : m_buttons)
+    {
+        if (button.id != ibAUI_BUTTON_LEFT && button.id != ibAUI_BUTTON_RIGHT)
+            continue;
+        if (shown)
+            button.curState &= ~ibAUI_BUTTON_STATE_HIDDEN;
+        else
+            button.curState |= ibAUI_BUTTON_STATE_HIDDEN;
+    }
+}
+
 void ibAuiTabContainer::RenderButtons(wxDC& dc, wxWindow* wnd,
                                       int& left_buttons_width,
                                       int& right_buttons_width)
@@ -811,60 +840,15 @@ void ibAuiTabContainer::RenderButtons(wxDC& dc, wxWindow* wnd,
     while (m_tabOffset > 0 && IsTabVisible(page_count-1, m_tabOffset-1, &dc, wnd))
         --m_tabOffset;
 
-    // find out if size of tabs is larger than can be
-    // afforded on screen
-    int total_width = 0;
+    UpdateScrollButtonsState(dc, wnd);
+
+    // what the tabs from the first one shown on take
     int visible_width = 0;
-    for (i = 0; i < page_count; ++i)
+    for (i = m_tabOffset; i < page_count; ++i)
     {
-        ibAuiNotebookPage& page = m_pages.Item(i);
-
-        UpdateButtonsState(page);
-
         int x_extent = 0;
-        const wxSize size = GetPageTabSize(dc, wnd, page, &x_extent);
-
-        if (i+1 < page_count)
-            total_width += x_extent;
-        else
-            total_width += size.x;
-
-        if (i >= m_tabOffset)
-        {
-            if (i+1 < page_count)
-                visible_width += x_extent;
-            else
-                visible_width += size.x;
-        }
-    }
-
-    const int availableWidth = GetAvailableForTabs(m_rect, wnd);
-
-    if (total_width > availableWidth || m_tabOffset != 0)
-    {
-        // show left/right buttons
-        for (i = 0; i < button_count; ++i)
-        {
-            ibAuiTabContainerButton& button = m_buttons.at(i);
-            if (button.id == ibAUI_BUTTON_LEFT ||
-                button.id == ibAUI_BUTTON_RIGHT)
-            {
-                button.curState &= ~ibAUI_BUTTON_STATE_HIDDEN;
-            }
-        }
-    }
-    else
-    {
-        // hide left/right buttons
-        for (i = 0; i < button_count; ++i)
-        {
-            ibAuiTabContainerButton& button = m_buttons.at(i);
-            if (button.id == ibAUI_BUTTON_LEFT ||
-                button.id == ibAUI_BUTTON_RIGHT)
-            {
-                button.curState |= ibAUI_BUTTON_STATE_HIDDEN;
-            }
-        }
+        const wxSize size = GetPageTabSize(dc, wnd, m_pages.Item(i), &x_extent);
+        visible_width += i+1 < page_count ? x_extent : size.x;
     }
 
     // determine whether various buttons should be enabled
@@ -1235,8 +1219,7 @@ bool ibAuiTabContainer::IsTabVisible(int tabPage, int tabOffset, wxReadOnlyDC* d
     int left_buttons_width = 0;
     int right_buttons_width = 0;
 
-    // calculate size of the buttons on the right side
-    int offset = m_rect.x + m_rect.width;
+    // calculate size of the buttons on the right side - what a button takes, not what it took: one never drawn has no place yet
     for (i = 0; i < button_count; ++i)
     {
         ibAuiTabContainerButton& button = m_buttons.at(button_count - i - 1);
@@ -1246,11 +1229,8 @@ bool ibAuiTabContainer::IsTabVisible(int tabPage, int tabOffset, wxReadOnlyDC* d
         if (button.curState & ibAUI_BUTTON_STATE_HIDDEN)
             continue;
 
-        offset -= button.rect.GetWidth();
-        right_buttons_width += button.rect.GetWidth();
+        right_buttons_width += wnd->FromDIP(ibAUI_BUTTON_SIZE);
     }
-
-    offset = 0;
 
     // calculate size of the buttons on the left side
     for (i = 0; i < button_count; ++i)
@@ -1262,11 +1242,10 @@ bool ibAuiTabContainer::IsTabVisible(int tabPage, int tabOffset, wxReadOnlyDC* d
         if (button.curState & ibAUI_BUTTON_STATE_HIDDEN)
             continue;
 
-        offset += button.rect.GetWidth();
-        left_buttons_width += button.rect.GetWidth();
+        left_buttons_width += wnd->FromDIP(ibAUI_BUTTON_SIZE);
     }
 
-    offset = left_buttons_width;
+    int offset = left_buttons_width;
 
     if (offset == 0)
         offset += wnd->FromDIP(ibAUI_TABS_INDENT);
@@ -1310,6 +1289,9 @@ bool ibAuiTabContainer::IsTabVisible(int tabPage, int tabOffset, wxReadOnlyDC* d
 void ibAuiTabContainer::MakeTabVisible(int tabPage, wxWindow* win)
 {
     wxInfoDC dc(win);
+    // SEAM vs wx: the scroll buttons are said now, not by the last paint - a tab added past the strip's end was taken for
+    // seen, and stayed cut there
+    UpdateScrollButtonsState(dc, win);
     if (!IsTabVisible(tabPage, GetTabOffset(), & dc, win))
     {
         int i;
@@ -2605,10 +2587,9 @@ void ibAuiNotebook::InsertPageAt(ibAuiNotebookPage& info,
 
     // if there are currently no tabs, the first added
     // tab must be selected, even if "select" is false
-    if (m_tabs.GetPageCount() == 0)
-    {
-        select = true;
-    }
+    // SEAM vs wx: nobody chose it then - no event says so, and it takes no focus, as in any other book of pages
+    // (wxBookCtrlBase::DoSetSelectionAfterInsertion)
+    const bool first = m_tabs.GetPageCount() == 0;
 
     m_tabs.InsertPage(info, page_idx);
 
@@ -2630,6 +2611,10 @@ void ibAuiNotebook::InsertPageAt(ibAuiNotebookPage& info,
     if (select)
     {
         SetSelectionToWindow(page);
+    }
+    else if (first)
+    {
+        ChangeSelection(page_idx);
     }
 }
 
@@ -4441,6 +4426,9 @@ int ibAuiNotebook::DoModifySelection(size_t n, bool events)
         int old_curpage = m_curPage;
         m_curPage = n;
 
+        // before the page left is hidden, and the focus in it with it
+        const bool focused = IsDescendant(FindFocus());
+
         if ( const auto tabInfo = FindTab(wnd) )
         {
             ibAuiTabCtrl* const ctrl = tabInfo.tabCtrl;
@@ -4464,7 +4452,9 @@ int ibAuiNotebook::DoModifySelection(size_t n, bool events)
 
             // Set the focus to the page if we're not currently focused on the tab.
             // This is Firefox-like behaviour.
-            if (wnd->IsShownOnScreen() && FindFocus() != ctrl)
+            // SEAM vs wx: a page the program chose (ChangeSelection) takes it from the page left alone - a form being built
+            // had its focus taken into its notebook, past the field it begins at (2026-12-28)
+            if (wnd->IsShownOnScreen() && FindFocus() != ctrl && (events || focused))
                 wnd->SetFocus();
 
             // program allows the page change

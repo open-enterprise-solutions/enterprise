@@ -5,7 +5,7 @@
 // The element is told first — an event `edit` {command, text} at it, as the thin client sends the menu's command to the
 // window in focus: one that edits its own way (a sheet: its cells copied, a text pasted from its current cell, every
 // cell taken) answers it and says so (preventDefault). Otherwise a field does the browser's own command on its
-// selection; anything else does nothing, as a window that answers none of them.
+// selection; anything else does nothing, as a window that answers none of them. A menu under the pointer asks it the same.
 
 import { Command } from '../docView/tabDocument.js';
 
@@ -22,7 +22,7 @@ let focused = null;
 
 addEventListener('focusin', (event) => {
 	const path = event.composedPath();
-	if (path.some((node) => node instanceof Element && node.matches('nav.menu, wa-dropdown')))
+	if (path.some((node) => node instanceof Element && node.matches('nav.menu, wa-dropdown, .popup-menu')))
 		return;
 	focused = path[0] instanceof HTMLElement ? path[0] : null;
 });

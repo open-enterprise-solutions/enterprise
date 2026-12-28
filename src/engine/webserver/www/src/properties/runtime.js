@@ -174,6 +174,7 @@ function isColour(text) {
 export function colourPicker(held, changed) {
 	const picker = document.createElement('input');
 	picker.type = 'color';
+	picker.classList.toggle('none', !isColour(held));   // it cannot hold none, and stood black for it
 	picker.value = isColour(held) ? `#${held.split(',').map((part) => Number(part).toString(16).padStart(2, '0')).join('')}` : '#000000';
 	picker.addEventListener('change', () => changed([1, 3, 5].map((at) => parseInt(picker.value.slice(at, at + 2), 16)).join(',')));
 	return picker;

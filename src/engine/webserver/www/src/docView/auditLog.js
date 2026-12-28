@@ -23,8 +23,8 @@ const auditLog = 4;
 // The rows read at once (ibAuditLogModel::kPageSize).
 const pageSize = 200;
 
-// The levels a person filters by, each with the least level it reads; «Audit only» at first. Not translated — the
-// thin client's are not either.
+// The levels a person filters by, each with the least level it reads; «Audit only» at first. A level's own
+// tag is no word: only the first and the last are translated.
 /** @type {[string, number][]} */
 const levels = [['All', -1], ['Info+', 0], ['Warn+', 1], ['Error+', 2], ['Audit only', 3]];
 const auditOnly = 4;
@@ -58,7 +58,7 @@ export class AuditLogDocument extends TabDocument {
 		super(window, tab);
 		this.from = dateInput();
 		this.to = dateInput();
-		this.level = choice(levels.map(([caption]) => caption));
+		this.level = choice(levels.map(([caption]) => _(caption)));
 		this.source = choice(sources.map((source) => source || _('any')));
 		this.user = textInput('8rem');
 		this.search = textInput('');

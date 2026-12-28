@@ -371,6 +371,9 @@ private:
     // comment in LayoutMultiLineTabs() for the reason why this is needed.
     void UpdateButtonsState(ibAuiNotebookPage& page, bool forceActive = false);
 
+    // Show the left/right buttons of the row or hide them, as its tabs fit or not.
+    void UpdateScrollButtonsState(wxReadOnlyDC& dc, wxWindow* wnd);
+
     int m_tabRowHeight;
 };
 

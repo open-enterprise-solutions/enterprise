@@ -40,13 +40,13 @@ const wxChar* const kSources[] = {
 	wxT("document"), wxT("metadata"), nullptr
 };
 
-struct LevelOption { const wxChar* label; int minLevel; };
+struct LevelOption { const char* label; int minLevel; };   // translated as it is shown; a level's own tag is no word
 const LevelOption kLevels[] = {
-	{ wxT("All"),       -1 },
-	{ wxT("Info+"),      0 },
-	{ wxT("Warn+"),      1 },
-	{ wxT("Error+"),     2 },
-	{ wxT("Audit only"), 3 },
+	{ ibTRANSLATE("All"),        -1 },
+	{ "Info+",                    0 },
+	{ "Warn+",                    1 },
+	{ "Error+",                   2 },
+	{ ibTRANSLATE("Audit only"),  3 },
 };
 
 enum {
@@ -264,7 +264,7 @@ void ibAuditLogView::BuildLayout(wxWindow* parent)
 	filt->Add(new ibStaticText(parent, wxID_ANY, _("Level:")),
 		0, wxALIGN_CENTER_VERTICAL | wxALL, parent->FromDIP(3));
 	m_levelChoice = new ibChoice(parent, wxID_ANY);
-	for (const auto& l : kLevels) m_levelChoice->Append(l.label);
+	for (const auto& l : kLevels) m_levelChoice->Append(wxString(ibGetTranslation(l.label)));
 	m_levelChoice->SetSelection(4);                              // Audit only
 	filt->Add(m_levelChoice, 0, wxALL, parent->FromDIP(3));
 

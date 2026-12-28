@@ -88,7 +88,7 @@ class Typing(PageTest):
         page.keyboard.press('Escape')
         page.wait_for_selector(ITEMS, state='detached')
         page.wait_for_timeout(100)
-        self.assertEqual(page.locator('.tab').count(), 1)
+        self.assertEqual(page.locator('.tabs .tab').count(), 1)
         self.assertEqual(self.sent(CHANGE), [])
         page.keyboard.press('Enter')
         page.wait_for_function('window.fake.events(5).length === 1')

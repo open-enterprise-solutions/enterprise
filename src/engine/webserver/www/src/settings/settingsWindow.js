@@ -24,6 +24,9 @@ import { SettingsFieldTree } from './fieldTree.js';
 // What the window asks on the way (ibListSettings::ibAct).
 const Act = Object.freeze({ Expand: 1, Choose: 2 });
 
+// Said by what a window holds: done with, as OK pressed — a field double-clicked in the tree it is chosen from.
+export const doneEvent = 'done';
+
 export class SettingsWindow {
 	/**
 	 * @param {Questions} questions what it is asked through
@@ -93,6 +96,7 @@ export class SettingsWindow {
 		for (const button of [this.ok, cancel])
 			button.slot = 'footer';
 		dialog.append(this.content(), this.ok, cancel);
+		dialog.addEventListener(doneEvent, () => this.ok.click());
 		dialog.addEventListener('wa-hide', (/** @type {Event} */ event) => {
 			if (event.target !== dialog || dialog.answered || this.aside)
 				return;
@@ -213,6 +217,7 @@ export function editWindow(caption, className, content) {
 			resolve(taken);
 		});
 		dialog.append(content, ok, cancel);
+		dialog.addEventListener(doneEvent, () => ok.click(), { once: true });
 		showWhenDrawn(dialog);
 	});
 }

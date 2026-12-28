@@ -11,9 +11,9 @@
 	}
 }
 
-/* A field framed as the thin client's theme frames one, a form's and a dialog's alike: square, in the border tier, its
-   value in the form's text. */
-:is(oes-clientform, wa-dialog) {
+/* A field framed as the thin client's theme frames one, a form's, a dialog's and the login's alike: square, in the
+   border tier, its value in the form's text. */
+:is(oes-clientform, wa-dialog, .login) {
 	--wa-form-control-border-color: var(--oes-border);
 	--wa-form-control-border-radius: 0;
 	--wa-form-control-value-color: var(--oes-form-text);
@@ -37,6 +37,12 @@ wa-select:not(:defined),
 wa-dropdown:not(:defined),
 wa-dialog:not(:defined) {
 	visibility: hidden;
+}
+
+/* …a menu's place being its button's: the items stood beside it, the window's header two lines high for the moment, and what
+   was drawn under it was drawn again. */
+wa-dropdown:not(:defined) > :not([slot='trigger']) {
+	display: none;
 }
 
 /* The form is its view's height: its command bar on top, still, and under it the window its controls scroll in — the
@@ -215,12 +221,15 @@ oes-clientform [disabled] {
 	display: none !important;
 }
 
-/* An application's picture comes as it is kept, a logo or a seal of hundreds: each place its icon stands in says 16. */
+/* An application's picture comes as it is kept, a logo or a seal of hundreds: each place its icon stands in says 16. Not
+   held to its label's width, as the native styles hold an image: a label of a picture alone is as wide as the picture,
+   and beside a menu's caret the two came to nothing. */
 .command-bar wa-button img,
 oes-button wa-button img,
 wa-tab img,
 wa-dropdown-item img[slot='icon'] {
 	width: 16px;
+	max-width: none;
 	height: 16px;
 }
 
@@ -399,6 +408,20 @@ oes-field wa-textarea {
 	background: color-mix(in srgb, var(--oes-muted) 15%, transparent);
 }
 
+/* A text picked out in a field, in the cursor's terracotta too. */
+:is(wa-input, wa-textarea)::part(input)::selection,
+wa-textarea::part(textarea)::selection {
+	background: var(--oes-table-cell-current-bg);
+	color: var(--oes-table-current-text);
+}
+
+/* The one typed into is told by its frame alone, in the cursor's terracotta (ibLunaRenderer::DrawTextBorder). */
+:is(wa-input, wa-textarea):focus-within::part(base),
+wa-select:focus-within::part(combobox) {
+	outline: none;
+	border-color: var(--oes-table-cell-current-bg);
+}
+
 /* The last of them ends where the field does, as the desktop's: no room after it. */
 wa-input:has(> .side-button:not([hidden]))::part(base) {
 	padding-inline-end: 0;
@@ -566,15 +589,10 @@ oes-textarea textarea {
 }
 
 oes-textarea textarea,
-oes-textarea .printout {
+.text-printout {
 	font: 10pt/normal "Courier New", Menlo, monospace;
 	tab-size: 4;
 	color: var(--oes-editor-text);
-}
-
-/* …its text on paper: none on the screen. */
-oes-textarea .printout {
-	display: none;
 }
 
 oes-textarea textarea::selection,
@@ -605,8 +623,9 @@ oes-chart {
 	display: block;
 }
 
-/* A NOTEBOOK'S TABS — a form's pages and a window's alike, as the thin client's theme draws them (DrawTab): each a frame as
-   low as a line of text allows, the one open the page's own colour and one with its frame, the others the powder. */
+/* A NOTEBOOK'S TABS — a window's, as the thin client's theme draws them (DrawTab): each a frame as low as a line of text
+   allows, the one open the page's own colour and one with its frame, the others the powder. A form's pages have a strip of
+   them (below). */
 wa-tab-group {
 	--indicator-color: transparent;
 	--track-color: transparent;
@@ -651,13 +670,55 @@ wa-tab-panel {
 	--padding: 0.5rem;
 }
 
+/* A FORM'S PAGES — behind a strip in their own frame, as the open documents are (window.css, .tabs; DrawTabStrip,
+   DrawStripTab): the one open white, bold and standing on the shelf, the others the strip's own. */
+oes-pages wa-tab-group::part(base) {
+	border: 1px solid var(--oes-border);
+}
+
+oes-pages wa-tab-group::part(nav) {
+	padding: 3px 2px;
+	background: var(--oes-sections-bg);
+	box-shadow: var(--oes-strip-shelf);
+}
+
+oes-pages wa-tab-group::part(body) {
+	border: none;
+}
+
+oes-pages wa-tab,
+oes-pages wa-tab-group wa-tab[active] {
+	margin: 0;
+	border: solid transparent;
+	border-width: 0 0 1px;
+	border-radius: 2px 2px 0 0;
+	background: none;
+}
+
+oes-pages wa-tab-group wa-tab[active] {
+	border-color: var(--oes-shelf);
+	background: var(--oes-panel-bg);
+	font-weight: 600;
+}
+
+/* …under the pages the strip hangs from its shelf */
+oes-pages wa-tab-group[placement="bottom"]::part(nav) {
+	box-shadow: inset 0 1px var(--oes-border), inset 0 3px var(--oes-shelf), inset 0 4px var(--oes-border);
+}
+
+oes-pages wa-tab-group[placement="bottom"] wa-tab,
+oes-pages wa-tab-group[placement="bottom"] wa-tab[active] {
+	border-width: 1px 0 0;
+	border-radius: 0 0 2px 2px;
+}
+
 oes-pages.no-tabs wa-tab-group::part(nav) {
 	display: none;
 }
 
 /* …and with no tabs the page sits flush: the panel's own padding was 26px above and below it, 52px of nothing under a
    block of one row (#786). */
-oes-pages.no-tabs wa-tab-group::part(body) {
+oes-pages.no-tabs wa-tab-group::part(base) {
 	border: none;
 }
 
@@ -714,10 +775,17 @@ oes-table {
 	min-width: 0;
 }
 
+/* …its frame round the grid and the scrollbar beside it, and round the bar over them, as the thin client's */
 oes-table .grid-frame {
 	position: relative;
 	flex: 1 1 auto;
 	min-height: 11rem;
+	border: 1px solid var(--oes-border);
+}
+
+oes-table > .command-bar {
+	border: 1px solid var(--oes-border);
+	border-bottom: none;
 }
 
 /* …and no taller than its author let it be, a height below the one above among them: fewer rows are seen. */
@@ -745,7 +813,7 @@ oes-table .grid-frame.paged .grid {
 oes-table .pager {
 	display: none;
 	position: absolute;
-	right: 0;
+	inset: 0 0 0 auto;
 	width: var(--oes-pager);
 	background: var(--oes-scroll-track);
 	border-left: 1px solid var(--oes-table-border);
@@ -823,7 +891,7 @@ oes-table .tabulator {
 	font-size: inherit;
 	background: var(--oes-table-bg);
 	color: var(--oes-table-text);
-	border-color: var(--oes-border);
+	border: none;
 }
 
 oes-table .tabulator .tabulator-header,
@@ -935,14 +1003,14 @@ oes-table .tabulator .tabulator-row.tabulator-row-even.tabulator-selectable:hove
 	background: var(--oes-table-row-alt-bg);
 }
 
-oes-table .grid:not(:focus-within):not(.select-cell) .tabulator .tabulator-row.selected-row,
-oes-table .grid:not(:focus-within):not(.select-cell) .tabulator .tabulator-row.current-row,
-oes-table .grid:not(:focus-within) .tabulator .current-cell {
+oes-table .grid:not(:focus-within):not(.select-cell) .tabulator-row.selected-row,
+oes-table .grid:not(:focus-within):not(.select-cell) .tabulator-row.current-row,
+oes-table .grid:not(:focus-within) .current-cell {
 	background: var(--oes-table-current-idle-bg);
 }
 
 /* On a row selected whole, the cell the keys put the cursor on: the row's fill left off it, as the thin client's. */
-oes-table .grid:not(.select-cell) .tabulator .current-cell {
+oes-table .grid:not(.select-cell) .current-cell {
 	background: var(--oes-table-bg);
 	color: var(--oes-table-text);
 }
@@ -1193,12 +1261,6 @@ oes-table input.cell-editor.cell-flag {
 	margin-inline-start: 0.3rem;
 }
 
-/* Its focus ring inside its frame: outside it, the cells around would cut it. */
-oes-table .cell-editor:focus-within::part(base) {
-	outline: 2px solid var(--oes-accent);
-	outline-offset: -2px;
-}
-
 oes-table .tabulator .tabulator-cell.tabulator-editing {
 	padding: 0;
 	border: none;
@@ -1283,6 +1345,7 @@ oes-spreadsheet .selection-summary {
 	table-layout: fixed;
 	border-collapse: separate;   /* collapsed, the rows scrolled under a frozen head paint over it; see linesOf */
 	border-spacing: 0;
+	font-family: var(--oes-font-sheet);
 	font-size: 8pt;
 	line-height: 1.2;
 	color: var(--oes-sheet-text);
@@ -1325,6 +1388,24 @@ oes-spreadsheet .selection-summary {
 	pointer-events: none;
 	max-width: none;
 	border-radius: 0;
+}
+
+/* …taken, moved and sized by the mouse on a sheet that takes edits (src/spreadsheet/drawingMover.js): a level line's box
+   has no height, so what the mouse takes it by reaches past it. */
+.sheet.editable td.anchored > .drawing {
+	pointer-events: auto;
+	cursor: move;
+}
+
+.sheet.editable td.anchored > div.drawing::after {
+	content: '';
+	position: absolute;
+	inset: -4px;
+}
+
+.sheet.editable td.anchored > .drawing.taken {
+	outline: 1px dashed var(--oes-accent);
+	outline-offset: 3px;
 }
 
 /* A line over the cells, across its box: a level one's box has no height, and it is drawn past it. */
@@ -1633,26 +1714,6 @@ oes-spreadsheet .selection-summary {
 		display: none !important;
 	}
 
-	/* A text box on paper is its whole text, its lines wrapped at the page's width (as the thin client's text printout
-	   lays it); the box as it stands is the screen's. */
-	oes-textarea,
-	.views > oes-textarea {
-		display: block;
-		height: auto;
-		padding: 0;
-	}
-
-	oes-textarea textarea {
-		display: none;
-	}
-
-	oes-textarea .printout {
-		display: block;
-		margin: 0;
-		white-space: pre-wrap;
-		overflow-wrap: break-word;
-	}
-
 	.sheet thead,
 	.sheet td.frozen {
 		position: static;
@@ -1678,6 +1739,19 @@ oes-spreadsheet .selection-summary {
 	.sheet tr.page-break {
 		break-before: page;
 	}
+}
+
+/* A FORM IN A WINDOW OF ITS OWN SIZE — a tab, a cell of the start page: what scrolls inside its frame gives way as the
+   window gets lower, down to its frame and a couple of rows, and the form scrolls only past that, as the thin client's
+   (ibDataViewCtrl: its least is its frame, its best the frame and the rows). A window that comes up by its form - a
+   dialog - keeps the rows' room. */
+:where(.views) :is(oes-table, oes-spreadsheet) {
+	min-height: 0;
+}
+
+:where(.views) oes-table .grid-frame,
+:where(.views) oes-spreadsheet .sheet-host {
+	min-height: 5.5rem;
 }
 
 /* THE FORM FOLDED — a narrow form: rows become columns, items stretch across, captions stand over their fields. */

@@ -73,6 +73,13 @@ async function start() {
 	hideSplash();
 	// The person's assistant access, started by itself when they left it on — as the thin client starts its port at login.
 	await startAssistant(session);
+	// What the forms and the dialogs to come are drawn with, not met yet: loaded now that nothing waits for it, by the loader's
+	// own list - the first of each came up piece by piece, or late (Max, 2026-12-27).
+	const components = document.createElement('div');
+	components.hidden = true;
+	components.dataset.waPreload = ['checkbox', 'dialog', 'divider', 'dropdown', 'dropdown-item', 'input', 'option', 'radio', 'radio-group',
+		'select', 'slider', 'tab', 'tab-group', 'tab-panel', 'textarea'].map((name) => `wa-${name}`).join(' ');
+	document.body.append(components);
 }
 
 start();

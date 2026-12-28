@@ -367,7 +367,9 @@ public:
 
     virtual bool ProcessEvent(wxEvent& event)
     {
-        if ( event.GetEventType() == wxEVT_KEY_DOWN )
+        // SEAM vs univ: as the key is first heard too - a field and a table answer the arrows and Esc there, before the key
+        // is down for anybody, and a menu open over them heard neither (2026-12-28)
+        if ( event.GetEventType() == wxEVT_CHAR_HOOK || event.GetEventType() == wxEVT_KEY_DOWN )
         {
             return m_menu->ProcessKeyDown(((wxKeyEvent &)event).GetKeyCode());
         }
@@ -1268,6 +1270,11 @@ void ibMenu::Init()
 
 ibMenu::~ibMenu()
 {
+    // SEAM vs univ: taken away while it is shown - the frame builds its menus anew, a server's frame having come - its loop
+    // ends with it, as a native menu shuts; DoPopupMenu, which ran it, looks whether it is still there
+    if ( IsShown() )
+        ibWindow::DismissPopupMenu();
+
     delete m_geometry;
     delete m_popupMenu;
 }
@@ -2879,6 +2886,9 @@ bool ibWindow::DoPopupMenu(wxWindow *window, wxMenu *popup, int x, int y)
     wxMenuEvent open(wxEVT_MENU_OPEN, menuId, menu);
     wxMenu::ProcessMenuEvent(menu, open, window);
 
+    // ...and it may be gone by any event handled from here on: the frame's menus are built anew with the view
+    const wxWeakRef<wxMenu> alive(menu);
+
     menu->Popup(window->ClientToScreen(wxPoint(x, y)), wxSize(0,0));
 
     // SEAM vs univ: the canon warped the mouse pointer to the menu here
@@ -2920,12 +2930,24 @@ bool ibWindow::DoPopupMenu(wxWindow *window, wxMenu *popup, int x, int y)
     if ( keys )
         keys->PopEventHandler(true /* delete it */);
 
+    if ( alive )
+    {
+        wxMenuEvent close(wxEVT_MENU_CLOSE, menuId, menu);
+        wxMenu::ProcessMenuEvent(menu, close, window);
+    }
+
+    // the item chosen, by its menu while that is there and by its number after:
+    // the window given the focus may bring menus of its own in place of these (a
+    // sheet its view's: the menu closed was read freed, 2026-12-28)
+    const wxWeakRef<wxMenu> chosen(alive ? s_pendingClickMenu : nullptr);
+    ibMenuItem* const item = chosen ? s_pendingClickItem : nullptr;
+    const int command = item ? item->GetId() : wxID_NONE;
+    s_pendingClickMenu = nullptr;
+    s_pendingClickItem = nullptr;
+
     // …and the focus where it was, before the command chosen runs (below)
     if ( focused && focused != FindFocus() )
         focused->SetFocus();
-
-    wxMenuEvent close(wxEVT_MENU_CLOSE, menuId, menu);
-    wxMenu::ProcessMenuEvent(menu, close, window);
 
     // a right click outside the menu dismissed it - now the modal loop is gone
     // the click is the window's under the cursor, as a native menu leaves it:
@@ -2952,14 +2974,13 @@ bool ibWindow::DoPopupMenu(wxWindow *window, wxMenu *popup, int x, int y)
     window->SetCursor(cursorOld);
 
     // the item clicked, now the loop is gone (ibPopupMenuWindow::ClickItem)
-    if ( s_pendingClickItem )
+    if ( chosen )
+        ibSub(chosen.get())->ClickItem(item);
+    else if ( command != wxID_NONE )
     {
-        ibMenu *clicked = s_pendingClickMenu;
-        ibMenuItem *item = s_pendingClickItem;
-        s_pendingClickMenu = nullptr;
-        s_pendingClickItem = nullptr;
-
-        clicked->ClickItem(item);
+        wxCommandEvent event(wxEVT_MENU, command);
+        event.SetEventObject(window);
+        window->HandleWindowEvent(event);
     }
 
     return true;

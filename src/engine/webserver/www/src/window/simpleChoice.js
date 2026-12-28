@@ -2,36 +2,147 @@
 // typeControl.cpp, ibTypeControlFactory::SimpleChoice), dropped under the field pressed. The server asks it from the
 // field's Select (question 12, SimpleChoice) and takes the value chosen; the page only draws it.
 
-import { _, labelText } from '../localization.js';
+import { _, labelText, language } from '../localization.js';
+import { choice, numberInput } from './inputs.js';
+
+// The weeks a month can spread over.
+const weeks = 6;
+
+/** A date with no time of day and no zone. @param {number} year @param {number} month from 0 @param {number} day */
+function dateOf(year, month, day) {
+	const date = new Date(0);
+	date.setUTCFullYear(year, month, day);
+	return date;
+}
+
+/** The day a week begins on in the person's language (ibFirstWeekDay): 0 - Sunday. */
+function firstWeekDay() {
+	const locale = /** @type {any} */ (new Intl.Locale(language() || 'en'));
+	return ((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1) % 7;
+}
 
 /**
- * A date's calendar — the day and the time, and OK.
+ * A date's calendar: the month and the year over the month's days, the time under them, and OK. A press takes a day, the
+ * arrows go between them, PageUp and PageDown between the months; a double press and Enter are OK too.
  * @param {string} value the field's date as the wire writes it, "yyyy-mm-dd hh:mm:ss"; "" — the empty date
  * @param {(chosen: string) => void} take called with the date chosen, written the same way
  * @returns {HTMLElement}
  */
 export function calendar(value, take) {
-	const form = document.createElement('form');
-	form.className = 'calendar';
-	const input = document.createElement('input');
-	input.type = 'datetime-local';
-	input.step = '1';
-	input.autofocus = true;
+	const held = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d:\d\d)$/.exec(value);
 	// The empty date opens on today, as the desktop's calendar does.
 	const today = new Date();
-	const day = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}T00:00:00`;
-	input.value = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value) ? value.replace(' ', 'T') : day;
+	let day = held !== null ? dateOf(Number(held[1]), Number(held[2]) - 1, Number(held[3]))
+		: dateOf(today.getFullYear(), today.getMonth(), today.getDate());
+
+	const first = firstWeekDay();
+	/** @param {Intl.DateTimeFormatOptions} part */
+	const named = (part) => new Intl.DateTimeFormat(language() || 'en', { ...part, timeZone: 'UTC' });
+	const monthName = named({ month: 'long' });
+	const weekDayName = named({ weekday: 'short' });
+
+	const month = choice(Array.from({ length: 12 }, (item, at) => monthName.format(dateOf(2024, at, 1))));
+	month.setAttribute('aria-label', _('Month'));
+	const year = numberInput(1601, 9999);
+	year.setAttribute('aria-label', _('Year'));
+	const head = document.createElement('div');
+	head.className = 'month';
+	head.append(month, year);
+
+	const days = document.createElement('div');
+	days.className = 'days';
+	days.tabIndex = 0;
+	days.autofocus = true;
+	days.setAttribute('role', 'group');
+	// Of a week whose Sunday is the 7th of January 2024.
+	for (let at = 0; at < 7; at++)
+		days.append(cell('week-day', weekDayName.format(dateOf(2024, 0, 7 + first + at))));
+	const cells = Array.from({ length: weeks * 7 }, () => cell('day'));
+	days.append(...cells);
+
+	const time = document.createElement('input');
+	time.type = 'time';
+	time.step = '1';
+	time.value = held?.[4] ?? '00:00:00';
+	time.setAttribute('aria-label', _('Time'));
 	const ok = document.createElement('button');
 	ok.type = 'submit';
 	ok.textContent = labelText('&OK');
-	form.append(input, ok);
+	const foot = document.createElement('div');
+	foot.className = 'time';
+	foot.append(time, ok);
+
+	const form = document.createElement('form');
+	form.className = 'calendar';
+	form.append(head, days, foot);
+
+	const lastDay = (/** @type {number} */ ofYear, /** @type {number} */ ofMonth) => dateOf(ofYear, ofMonth + 1, 0).getUTCDate();
+	/** @param {Date} chosen */
+	const show = (chosen) => {
+		day = chosen;
+		const [ofYear, ofMonth] = [day.getUTCFullYear(), day.getUTCMonth()];
+		month.selectedIndex = ofMonth;
+		if (Number(year.value) !== ofYear)
+			year.value = String(ofYear);
+		const before = (dateOf(ofYear, ofMonth, 1).getUTCDay() - first + 7) % 7;
+		cells.forEach((one, at) => {
+			const number = at - before + 1;
+			const there = number >= 1 && number <= lastDay(ofYear, ofMonth);
+			one.textContent = there ? String(number) : '';
+			one.setAttribute('aria-pressed', String(there && number === day.getUTCDate()));
+		});
+	};
+	/** The same day of another month, or its last. @param {number} ofYear @param {number} ofMonth */
+	const turnTo = (ofYear, ofMonth) => {
+		const to = dateOf(ofYear, ofMonth, 1);
+		show(dateOf(to.getUTCFullYear(), to.getUTCMonth(), Math.min(day.getUTCDate(), lastDay(to.getUTCFullYear(), to.getUTCMonth()))));
+	};
+	month.addEventListener('change', () => turnTo(day.getUTCFullYear(), month.selectedIndex));
+	year.addEventListener('input', () => {
+		if (year.checkValidity() && year.value !== '')
+			turnTo(Number(year.value), day.getUTCMonth());
+	});
+	days.addEventListener('mousedown', (event) => {
+		const number = Number(/** @type {HTMLElement} */ (event.target).closest('.day')?.textContent ?? 0);
+		if (number > 0)
+			show(dateOf(day.getUTCFullYear(), day.getUTCMonth(), number));
+	});
+	days.addEventListener('dblclick', (event) => {
+		if (/** @type {HTMLElement} */ (event.target).closest('.day')?.textContent)
+			form.requestSubmit();
+	});
+	days.addEventListener('keydown', (event) => {
+		/** @type {Record<string, number>} */
+		const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+		const [ofYear, ofMonth] = [day.getUTCFullYear(), day.getUTCMonth()];
+		if (steps[event.key] !== undefined)
+			show(dateOf(ofYear, ofMonth, day.getUTCDate() + steps[event.key]));
+		else if (event.key === 'PageUp' || event.key === 'PageDown')
+			turnTo(ofYear, ofMonth + (event.key === 'PageUp' ? -1 : 1));
+		else if (event.key === 'Enter')
+			form.requestSubmit();
+		else
+			return;
+		event.preventDefault();
+	});
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
-		// Seconds left out when they are naught ("2026-10-23T14:05").
-		const [date = '', time = ''] = input.value.split('T');
-		take(date === '' ? '' : `${date} ${`${time}:00:00`.slice(0, 8)}`);
+		// Seconds left out when they are naught ("14:05"), and a time wiped clean.
+		const at = `${time.value || '00:00'}:00`.slice(0, 8);
+		take(`${String(day.getUTCFullYear()).padStart(4, '0')}-${pad(day.getUTCMonth() + 1)}-${pad(day.getUTCDate())} ${at}`);
 	});
+	show(day);
 	return form;
+}
+
+/** @param {string} className @param {string} [text] */
+function cell(className, text = '') {
+	const element = document.createElement('span');
+	element.className = className;
+	element.textContent = text;
+	if (className === 'day')
+		element.setAttribute('role', 'button');
+	return element;
 }
 
 // The operations a key opens, and the sign each is shown by above the figure it waits for.

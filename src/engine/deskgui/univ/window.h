@@ -135,6 +135,9 @@ public:
     // this is wxUniv-specific private method to be used only by ibMenu: the popup menu's loop ended
     static void DismissPopupMenu();
 
+    // a menu is up - the bar's or a popup one: the keys are its own till it shuts
+    static bool IsPopupMenuShown() { return ms_evtLoopPopup != nullptr; }
+
     // whether `window` - ours or a native one - has a scrollbar along the turn's axis that can still move the way the
     // turn goes: up for a positive vertical rotation, right for a positive horizontal one (wxScrollHelperBase's reading)
     static bool CanScrollByWheel(const wxWindow* window, const wxMouseEvent& event);

@@ -8,7 +8,7 @@
 	const packet = import('/pub/src/protocol/packet.js');
 
 	// The events (ibEvent::ibKind) and the questions (ibRequest::ibKind) this server knows of.
-	const Event = { Command: 2, Press: 3, Open: 7, Page: 10, Search: 17, AutoComplete: 20 };
+	const Event = { Command: 2, Press: 3, Change: 5, Open: 7, Page: 10, Search: 17, AutoComplete: 20 };
 	// The frame's own commands (ibFrame::ibCommand), done whatever the active tab takes: Quit and Close All.
 	const exitCommand = 6;
 	const closeAllCommand = 13;
@@ -291,8 +291,12 @@
 				// (ibClientHost::Call, NotNow).
 				if (!(this.tab()?.commands ?? []).includes(params.Command))
 					throw { code: 409, message: 'the active document does not take this command now' };
-				return this.answerFrame();
+				// …with what it says to the person (Messages, Clear), when the scenario has it say something.
+				return { ...this.answerFrame(), ...scenario.said?.[params.Command] };
 			case 'fetch':
+				// A spreadsheet's sheet, whole: the tab's own, by the control that shows it.
+				if (this.tab()?.sheets?.[params.Control] !== undefined)
+					return { Sheet: this.tab().sheets[params.Control], Rows: 1, Version: 1 };
 				if (params.Request?.Offset !== undefined)
 					return { NodeChildren: this.tab().journal.slice(params.Request.Offset, params.Request.Offset + params.Request.Count) };
 				return this.fetch((this.forms.get(params.Form) ?? this.tab()).table, params.Request);
@@ -305,6 +309,8 @@
 				if (params.Command !== undefined && scenario.schemaRefusal !== undefined)
 					throw { code: 500, message: scenario.schemaRefusal };
 				return scenario.schemas?.[params.Schema] ?? {};
+			case 'mcp':
+				return { Path: 'mcp/key', Token: 'token' };
 			case 'picture':
 				// The scenario's pictures, each its id and its PNG's bytes (an array of numbers in the scenario).
 				return { Pictures: { NodeChildren: (scenario.pictures ?? []).filter((one) => params.Pictures?.includes(String(one.id)))
@@ -351,6 +357,9 @@
 			// server whose handler changed what the button says would: the next frame carries it.
 			else if (params.Event === Event.Press && scenario.onPress?.[params.Control] !== undefined)
 				Object.assign(controlOf(this.tab()?.controls ?? [], params.Control)?.State ?? {}, scenario.onPress[params.Control]);
+			// A text area's text changed is the server's from then on: the next frame says it.
+			else if (params.Event === Event.Change && typeof params.Args?.Text === 'string' && controlOf(this.tab()?.controls ?? [], params.Control)?.NodeType === 'TextArea')
+				controlOf(this.tab().controls, params.Control).State.Text = params.Args.Text;
 			else if (params.Event === Event.Page)
 				this.showPage(params);
 			// What a text being typed may be: a scenario's `completes`, the captions by the text - said in the State of the field or

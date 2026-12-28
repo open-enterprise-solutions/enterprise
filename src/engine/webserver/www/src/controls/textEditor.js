@@ -8,6 +8,8 @@
 
 import { EventKind } from './control.js';
 import { InputMask } from './inputMask.js';
+import { sideButton } from './sideButton.js';
+import { _ } from '../localization.js';
 import { Picture } from '../protocol/pictures.js';
 
 export class TextEditor {
@@ -27,9 +29,9 @@ export class TextEditor {
 		this.onButton = () => {};
 		/** @type {{[kind: string]: HTMLButtonElement}} */
 		this.buttons = {
-			ButtonSelect: this.sideButton(Picture.SelectButton, 'Select', EventKind.Select),
-			ButtonOpen: this.sideButton(Picture.OpenButton, 'Open', EventKind.Open),
-			ButtonClear: this.sideButton(Picture.ClearButton, 'Clear', EventKind.Clear),
+			ButtonSelect: this.sideButton(Picture.SelectButton, _('Select'), EventKind.Select),
+			ButtonOpen: this.sideButton(Picture.OpenButton, _('Open'), EventKind.Open),
+			ButtonClear: this.sideButton(Picture.ClearButton, _('Clear'), EventKind.Clear),
 		};
 
 		/** what can be typed into it — an empty one: anything */
@@ -293,28 +295,12 @@ export class TextEditor {
 	}
 
 	/**
-	 * @param {string} picture its picture's id — drawn, not a character of a font
+	 * @param {string} picture its picture's id
 	 * @param {string} title
 	 * @param {number} kind
 	 */
 	sideButton(picture, title, kind) {
-		const button = document.createElement('button');
-		button.type = 'button';
-		button.slot = 'end';
-		button.className = 'side-button';
-		const url = this.picture(picture);
-		if (url) {
-			const image = document.createElement('img');
-			image.src = url;
-			image.alt = '';
-			button.append(image);
-		}
-		button.title = title;
-		button.setAttribute('aria-label', title);
-		// The focus stays where it is: a blur here would commit the field beside the button, and the two would race
-		// for one value.
-		button.addEventListener('mousedown', (event) => event.preventDefault());
-		button.addEventListener('click', () => this.onButton(kind));
+		const button = sideButton(this.picture(picture), title, () => this.onButton(kind));
 		this.field.append(button);
 		return button;
 	}

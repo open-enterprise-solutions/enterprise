@@ -170,9 +170,10 @@ class PageTest(unittest.TestCase):
         return self.rows_text('oes-clientform:not([hidden]) .tabulator-frozen-rows-holder')
 
     def menu_entry(self, menu, title):
-        """An item of one menu, by its whole title: File and Window both have a Close, File a Save and a Save As."""
+        """An item of one menu, by its whole title - and its key, when it has one: File and Window both have a Close, File a
+        Save and a Save As."""
         dropdown = self.page.locator('.menu wa-dropdown').filter(has=self.page.locator('wa-button', has_text=menu))
-        return dropdown.locator('wa-dropdown-item').filter(has_text=re.compile(f'^\\s*{re.escape(title)}\\s*$'))
+        return dropdown.locator('wa-dropdown-item').filter(has_text=re.compile(f'^\\s*{re.escape(title)}\\s*(Ctrl.\\w)?\\s*$'))
 
     def menu_item(self, menu, title):
         """The item, its menu opened."""

@@ -2,10 +2,12 @@
 - in the table every form has, a cell edited as there."""
 import unittest
 
+from playwright.sync_api import expect
+
 from harness import PageTest, tab
 from test_button import png
 
-SAVED_SETTINGS, LIST_SETTINGS, COMPOSER_SETTINGS = 8, 11, 13
+SAVED_SETTINGS, LIST_SETTINGS, COMPOSER_SETTINGS, FIELD_CHOICE = 8, 11, 13, 22
 BOOLEAN, NUMBER, DATE, STRING, CUSTOMER = ('134625395325936544', '104754294576172486', '95855587264049108',
                                            '125750747597698322', '900000000000000001')
 USE, LEFT, COMPARISON, RIGHT = 1, 2, 3, 4
@@ -50,16 +52,18 @@ class ListSettings(PageTest):
 
     def type_in(self, row, column, text):
         self.cell(row, column).dblclick()
-        self.page.locator('.cell-editor').wait_for()
+        self.page.locator('.cell-editor:focus-within, .cell-editor:focus').wait_for()
         self.page.keyboard.press('Control+a')
         self.page.keyboard.type(text)
         self.page.keyboard.press('Enter')
         self.page.locator('.cell-editor').wait_for(state='detached')
 
     def pick_in(self, row, column, word):
+        """A choice in a cell: a field from the tree of them, a word from its list."""
         self.cell(row, column).dblclick()
         self.page.locator('.cell-editor button[aria-label="Select"]').click()
-        self.page.locator('.quick-choice button').get_by_text(word, exact=True).click()
+        self.page.locator('.quick-choice button, .field-choice[open] .tabulator-row').get_by_text(word, exact=True).dblclick()
+        self.page.locator('.field-choice').wait_for(state='detached')
 
     def kept(self):
         """The settings as OK hands them back."""
@@ -78,9 +82,9 @@ class Lines(ListSettings):
     def test_a_number_and_a_date_are_typed_through_their_masks(self):
         self.show(condition(3, 'Amount', NUMBER, 0), condition(2, 'Date', DATE, '0001-01-01 00:00:00'))
         self.type_in(1, RIGHT, 'a25,5')
-        self.assertEqual(self.cell(1, RIGHT).text_content(), '25.50')
+        expect(self.cell(1, RIGHT)).to_have_text('25.50')
         self.type_in(2, RIGHT, '31122026')
-        self.assertEqual(self.cell(2, RIGHT).text_content(), '31.12.2026 00:00:00')
+        expect(self.cell(2, RIGHT)).to_have_text('31.12.2026 00:00:00')
         lines = self.kept()['Filter']['NodeChildren']
         self.assertEqual([line['RValue']['v'] for line in lines], [25.5, '2026-12-31 00:00:00'])
 
@@ -91,13 +95,13 @@ class Lines(ListSettings):
         page.keyboard.type('B')
         page.keyboard.press('Escape')
         page.locator('.cell-editor').wait_for(state='detached')
-        self.assertEqual(self.cell(1, RIGHT).text_content(), 'A-1')
+        expect(self.cell(1, RIGHT)).to_have_text('A-1')
         self.assertEqual(page.locator('wa-dialog[open]').count(), 1)
 
     def test_a_comparison_with_no_right_side_leaves_none(self):
         self.show(condition(1, 'Number', STRING, 'A-1'))
         self.pick_in(1, COMPARISON, 'Filled')
-        self.assertEqual(self.cell(1, RIGHT).text_content(), '')
+        expect(self.cell(1, RIGHT)).to_have_text('')
         self.assertEqual(self.kept()['Filter']['NodeChildren'][0]['Kind'], 9)
 
     def test_another_field_takes_its_types_own_empty(self):
@@ -106,12 +110,22 @@ class Lines(ListSettings):
         line = self.kept()['Filter']['NodeChildren'][0]
         self.assertEqual((line['LPath'], line['RValue']), ('Posted', {'t': BOOLEAN, 'v': False}))
 
+    def test_a_reference_opens_in_the_tree_a_field_is_chosen_from(self):
+        page = self.show(condition(1, 'Number', STRING, 'A-1'))
+        self.cell(1, LEFT).dblclick()
+        page.locator('.cell-editor button[aria-label="Select"]').click()
+        tree = page.locator('.field-choice[open] .tabulator-row')
+        expect(page.locator('.field-choice[open] .current-row')).to_have_text('Number')   # the cursor on the one held
+        tree.get_by_text('Customer', exact=True).dblclick()
+        page.wait_for_function("window.fake.calls.some((call) => call.params?.Response?.Act === 1 && call.params.Response.Targets[0] === 7)")
+        expect(page.locator('.field-choice[open]')).to_have_count(1)
+
     def test_the_tools_work_on_the_line_the_cursor_is_on(self):
         page = self.show(condition(1, 'Number', STRING, 'A-1'), condition(3, 'Amount', NUMBER, 1))
         self.cell(2, LEFT).click()
         page.keyboard.press('Control+Shift+ArrowUp')
         page.wait_for_function("document.querySelector('wa-tab-panel[active] .settings-editor .current-row').textContent.includes('Amount')")
-        self.assertEqual(self.cell(1, LEFT).text_content(), 'Amount')
+        expect(self.cell(1, LEFT)).to_have_text('Amount')
         page.keyboard.press('Delete')
         self.line('Amount').wait_for(state='detached')
         self.assertEqual([line['LPath'] for line in self.kept()['Filter']['NodeChildren']], ['Number'])
@@ -127,7 +141,7 @@ class Lines(ListSettings):
         amount.wait_for(state='detached')
         self.type_in(1, RIGHT, 'A-2')
         self.line('A-2').wait_for()
-        self.assertEqual(amount.count(), 0)
+        expect(amount).to_have_count(0)
 
     def test_a_tick_taken_off_is_kept(self):
         self.show(condition(1, 'Number', STRING, 'A-1'))
@@ -150,11 +164,11 @@ class Lines(ListSettings):
         row = page.locator('.appearance-window[open] .tabulator-row', has_text='Horizontal alignment')
         row.locator('[data-column="3"]').dblclick()
         # Its buttons are drawn: the window had no pictures, and they stood there blank (Max, 2026-12-27).
-        self.assertEqual(page.locator('.cell-editor button:visible img').count(), 2)
+        expect(page.locator('.cell-editor button:visible img')).to_have_count(2)
         page.locator('.cell-editor button[aria-label="Select"]').click()
         page.locator('.quick-choice button').get_by_text('Center', exact=True).click()
         row.get_by_text('Center').wait_for()
-        self.assertTrue(row.locator('input').is_checked())
+        expect(row.locator('input')).to_be_checked()
         font = page.locator('.appearance-window[open] .tabulator-row', has_text='Font')
         font.locator('[data-column="3"]').dblclick()
         page.locator('.cell-editor button[aria-label="Select"]').click()
@@ -176,7 +190,7 @@ class Fields(ListSettings):
         page = self.show(fields={'NodeChildren': [{**field(1, 'Number', STRING), 'Picture': '0'},
                                                   {**field(2, 'Date', DATE), 'Picture': '42'}, field(3, 'Amount', NUMBER)]})
         self.field('Amount').wait_for()
-        self.assertEqual(page.locator(self.FIELD_ROWS + ' img').count(), 3)
+        expect(page.locator(self.FIELD_ROWS + ' img')).to_have_count(3)
 
     def test_a_double_click_takes_a_field_in(self):
         self.show()
@@ -202,6 +216,29 @@ class Fields(ListSettings):
 def level(name):
     return {'NodeType': 'CompositionLevel', 'LevelKind': 0,
             'Group': {'NodeChildren': [{'NodeType': 'CompositionGroupLine', 'Field': name, 'Kind': 0}]}}
+
+
+class AFieldChosen(ListSettings):
+    """The question FieldChoice: a field for a cell of a form, chosen from the tree alone."""
+    def show(self, path=''):
+        return self.start({'tabs': [tab()], 'pictures': PICTURES, 'request': {
+            'Id': 50, 'Kind': FIELD_CHOICE, 'Fields': FIELDS, 'Path': path}})
+
+    def answered(self):
+        self.page.wait_for_function("window.fake.calls.some((call) => call.method === 'respond')")
+        return self.page.evaluate("window.fake.calls.find((call) => call.method === 'respond').params.Response")
+
+    def test_a_double_click_answers_with_the_field(self):
+        self.show().locator('.field-choice[open] .tabulator-row', has_text='Amount').dblclick()
+        self.assertEqual(self.answered()['Value'], {'t': '196320117812292885', 'p': 'Amount', 'n': 'Amount', 'l': 3})
+
+    def test_ok_answers_with_the_one_held(self):
+        self.show('Date').locator('wa-dialog[open] wa-button', has_text='OK').click()
+        self.assertEqual(self.answered()['Value']['p'], 'Date')
+
+    def test_closed_it_answers_with_none(self):
+        self.show('Date').locator('wa-dialog[open] wa-button', has_text='Cancel').click()
+        self.assertEqual(self.answered(), {})
 
 
 class ReportSettings(PageTest):
@@ -232,7 +269,7 @@ class ReportSettings(PageTest):
         page = self.show()
         self.assertEqual(self.rows_text('.settings-structure'),
                          ['▾Report', '▾Table - Main', '▾Rows', '▾Grouping|Customer', 'Grouping|Number', '▾Columns', 'Grouping|Date'])
-        self.assertEqual(page.locator('.settings-structure input').count(), 4)
+        expect(page.locator('.settings-structure input')).to_have_count(4)
 
     def test_the_page_a_line_alone_has_opens_as_it_comes_and_another_stays(self):
         page = self.show()
@@ -251,11 +288,11 @@ class ReportSettings(PageTest):
         page.locator('.settings-node wa-tab', has_text='Other settings').click()
         row = lambda text: page.locator('wa-tab-panel[active] .tabulator-row', has=page.get_by_text(text, exact=True))
         row('Theme').locator('[data-column="3"]').dblclick()
-        self.assertEqual(page.locator('.cell-editor button:visible img').count(), 2)
+        expect(page.locator('.cell-editor button:visible img')).to_have_count(2)
         page.locator('.cell-editor button[aria-label="Select"]').click()
         page.locator('.quick-choice button', has_text='Sea').click()
         row('Sea').wait_for()
-        self.assertTrue(row('Theme').locator('input').is_checked())
+        expect(row('Theme').locator('input')).to_be_checked()
         row('Title').locator('[data-column="3"]').dblclick()
         page.locator('.cell-editor').wait_for()
         page.keyboard.type('Profit')
@@ -264,7 +301,7 @@ class ReportSettings(PageTest):
         row('Theme').locator('[data-column="3"]').dblclick()
         page.locator('.cell-editor button[aria-label="Clear"]').click()
         page.wait_for_function("![...document.querySelectorAll('.settings-node .tabulator-row')].some((row) => row.textContent.includes('Sea'))")
-        self.assertFalse(row('Theme').locator('input').is_checked())
+        expect(row('Theme').locator('input')).not_to_be_checked()
 
     def test_a_line_is_ticked_off_and_deleted_with_those_under_it(self):
         page = self.show()
@@ -272,7 +309,7 @@ class ReportSettings(PageTest):
         self.line('Customer').click()
         page.locator('.settings-structure .command-bar wa-button[title^="Delete"]').click()
         self.line('Customer').wait_for(state='detached')
-        self.assertEqual(self.line('Number').count(), 0)
+        expect(self.line('Number')).to_have_count(0)
         page.locator('wa-dialog wa-button', has_text='OK').click()
         page.wait_for_function("window.fake.calls.some((call) => call.params?.Response?.Settings !== undefined)")
         output = page.evaluate("window.fake.calls.find((call) => call.params?.Response?.Settings !== undefined).params.Response.Settings")[

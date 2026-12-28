@@ -113,6 +113,16 @@ export class CellSelection {
 		this.paint();
 	}
 
+	/** A cell or a label the menu is asked over: taken, unless what is taken holds it. @param {HTMLTableCellElement} under */
+	takeUnder(under) {
+		const row = under.dataset.row === undefined ? undefined : Number(under.dataset.row);
+		const col = under.dataset.col === undefined ? undefined : Number(under.dataset.col);
+		const from = { row: row ?? 0, col: col ?? 0 };
+		const to = { row: row ?? this.grid.rows - 1, col: col ?? this.grid.cols - 1 };
+		if (!this.blocks().some((block) => from.row >= block.top && to.row <= block.bottom && from.col >= block.left && to.col <= block.right))
+			this.take(from, to);
+	}
+
 	/** A drag, the button held: the last block stretched to the cell under it. @param {MouseEvent} event */
 	dragged(event) {
 		const cell = /** @type {HTMLElement} */ (event.target).closest('td[data-row]');

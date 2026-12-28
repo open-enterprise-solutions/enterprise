@@ -6,7 +6,7 @@
 // act is one, and the window is asked again.
 
 import { showWhenDrawn } from '../controls/control.js';
-import { drawSheet } from '../spreadsheet/sheet.js';
+import { SheetPrintout } from '../spreadsheet/sheetPrintout.js';
 import { RowsTable } from '../table/rowsTable.js';
 import { _, format, labelText } from '../localization.js';
 import { ComposerSettings } from './composerSettings.js';
@@ -15,11 +15,13 @@ import { acceptOf, choosePlace, downloadFile, saveFile, uploadFile, writeToPlace
 import { FormEditor } from './formEditor.js';
 import { isValid, scheduleEditor } from './jobSchedule.js';
 import { ListSettings } from './listSettings.js';
+import { printAlone } from './paper.js';
 import { dropAt, dropUnder, makePopup, menuItems, quickChoice } from './popup.js';
 import { SavedSettings } from './savedSettings.js';
 import { SearchWindow } from './searchWindow.js';
 import { calculator, calendar } from './simpleChoice.js';
 import { typeEditor } from './typeSelector.js';
+import { FieldChoice } from '../settings/fieldChoice.js';
 import { numberText } from '../settings/typedValue.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
@@ -38,7 +40,7 @@ let lastPlace = 0;
 const Kind = Object.freeze({
 	Message: 1, Choice: 2, Edit: 4, File: 5, Generation: 6, ViewMode: 7, SavedSettings: 8, Menu: 9, FormEditor: 10,
 	ListSettings: 11, SimpleChoice: 12, ComposerSettings: 13, Error: 14, Print: 15, Schedule: 16, Search: 20,
-	TypeSelector: 21,
+	TypeSelector: 21, FieldChoice: 22,
 });
 
 // A message's buttons — wx's flags in its Style, wx's codes in the answer (ibMessage); said as they are asked for, in
@@ -53,6 +55,9 @@ const buttons = () => [
 // The button a message's Enter presses, when it is not the first (wxNO_DEFAULT, wxCANCEL_DEFAULT).
 const noDefault = 0x80;
 const cancelDefault = 0x80000000;
+// …and what the box is.
+/** @type {[number, string][]} */
+const icons = [[0x0400, 'question'], [0x0200, 'error'], [0x0100, 'warning'], [0x0800, 'information']];
 
 export class Questions {
 	/**
@@ -142,7 +147,7 @@ export class Questions {
 			this.message(request);
 			break;
 		case Kind.Error:
-			this.dialog(request.Caption ?? _('Error'), request.Text ?? '', [{ caption: _('Close'), answer: { Act: 1 } }], request);
+			this.error(request);
 			break;
 		case Kind.Print:
 			this.print(request);
@@ -176,6 +181,7 @@ export class Questions {
 			break;
 		case Kind.ListSettings:
 		case Kind.ComposerSettings:
+		case Kind.FieldChoice:
 			this.settings(request);
 			break;
 		case Kind.Schedule:
@@ -208,9 +214,27 @@ export class Questions {
 		const code = (/** @type {number} */ wanted) => shown.find((one) => one.code === wanted);
 		const preferred = ((style & noDefault) !== 0 && code(8)) || ((style & cancelDefault) !== 0 && code(16)) || shown[0];
 		const closed = code(16) ?? (shown.length === 1 ? code(4) : undefined);
-		this.dialog(request.Caption ?? '', request.Text ?? '',
+		const dialog = this.dialog(request.Caption ?? '', request.Text ?? '',
 			shown.map((one) => ({ caption: one.caption, answer: { Button: one.code }, preferred: one === preferred })),
 			request, closed !== undefined ? { Button: closed.code } : null);
+		// What it is: a question, a warning, an error, a word to know - the mark a message of its level has, the box's own size.
+		const icon = icons.find(([flag]) => (style & flag) !== 0)?.[1];
+		if (icon !== undefined)
+			dialog.querySelector('.text')?.classList.add('marked', icon);
+	}
+
+	/**
+	 * A script's failure with its call stack, as the thin client's (ibDialogError): each answer does what the one before it
+	 * does, and more (ibError::ibAct) — the error kept in the messages, sent to the studio debugging this base, the client
+	 * let go. Closed, it is answered with none, which the server takes for the first.
+	 * @param {ProtocolNode} request
+	 */
+	error(request) {
+		this.dialog(request.Caption ?? _('Error'), request.Text ?? '', [
+			{ caption: _('Close window'), answer: { Act: 1 }, preferred: true },
+			{ caption: _('Go to Application Studio'), answer: { Act: 2 } },
+			{ caption: _('Close program'), answer: { Act: 3 } },
+		], request).classList.add('error-window');
 	}
 
 	/**
@@ -471,7 +495,8 @@ export class Questions {
 		await this.pictures.fetchFor(request).catch(() => {});
 		if (this.asked !== request.Id)
 			return;
-		const opened = request.Kind === Kind.ListSettings ? new ListSettings(this, request) : new ComposerSettings(this, request);
+		const opened = request.Kind === Kind.ListSettings ? new ListSettings(this, request)
+			: request.Kind === Kind.FieldChoice ? new FieldChoice(this, request) : new ComposerSettings(this, request);
 		this.lasting.push({ kind: request.Kind, asked: request.Id, window: opened });
 		this.shown = opened.dialog;
 	}
@@ -483,7 +508,7 @@ export class Questions {
 	 * @param {ProtocolNode} request
 	 */
 	schedule(request) {
-		const editor = scheduleEditor(request.Schedule ?? {});
+		const editor = scheduleEditor(this.pictures, request.Schedule ?? {});
 		const dialog = this.dialog(_('Schedule'), '', [
 			{ caption: labelText('&OK'), preferred: true, answer: async () => {
 				const schedule = editor.edited();
@@ -590,32 +615,13 @@ export class Questions {
 	}
 
 	/**
-	 * A script's sheet printed: drawn for the printer alone, the browser's print dialog asked, the sheet taken away
-	 * after. The browser does not say whether the person printed or cancelled, so the answer is Done.
+	 * A script's sheet printed on its document's paper — through the browser's print dialog always: a page reaches no printer
+	 * past it (ShowPrintDlg, PrinterName). Answered Done: the browser does not say whether the person printed or cancelled.
 	 * @param {ProtocolNode} request
 	 */
-	print(request) {
-		const sheet = document.createElement('div');
-		sheet.className = 'print-sheet';
-		sheet.append(drawSheet(request.Sheet ?? {},
-			{ gridLines: false, labels: false, onCell: () => {}, picture: (bytes) => this.pictures.url(bytes) }));
-		document.body.append(sheet);
-		document.body.classList.add('printing');
-		let printed = false;
-		const done = () => {
-			if (printed)
-				return;
-			printed = true;
-			sheet.remove();
-			document.body.classList.remove('printing');
-			this.respond(request, { Done: true });
-		};
-		addEventListener('afterprint', done, { once: true });
-		// After the frame is drawn: the dialog holds the page until it closes, where the browser has one that does.
-		setTimeout(() => {
-			window.print();
-			done();
-		}, 0);
+	async print(request) {
+		await printAlone(new SheetPrintout(request.Sheet ?? {}, request.PrintParameters, (bytes) => this.pictures.url(bytes)));
+		this.respond(request, { Done: true });
 	}
 
 	/**

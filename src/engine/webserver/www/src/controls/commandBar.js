@@ -13,7 +13,9 @@
 // owner's event Search {Text} at every change of it. The entries end where the field begins.
 
 import { EventKind, orderChildren } from './control.js';
+import { sideButton } from './sideButton.js';
 import { _ } from '../localization.js';
+import { Picture } from '../protocol/pictures.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 /** @typedef {import('./control.js').Control} Control */
@@ -167,13 +169,16 @@ export class CommandBar {
 			input.className = 'search';
 			input.setAttribute('size', 's');
 			input.setAttribute('type', 'search');
-			input.setAttribute('with-clear', '');
 			input.setAttribute('placeholder', _('Search'));
 			input.setAttribute('aria-label', _('Search'));
-			// Every change of what it holds, the × too; the same text twice is nothing new to the server.
+			// Every change of what it holds, its × too; the same text twice is nothing new to the server.
 			const send = () => this.owner.send(EventKind.Search, { Text: /** @type {any} */ (input).value ?? '' });
 			input.addEventListener('input', send);
-			input.addEventListener('wa-clear', send);
+			const picture = (/** @type {string} */ id) => this.owner.context.picture(id);
+			input.append(sideButton(picture(Picture.ClearButton), _('Clear'), () => {
+				/** @type {any} */ (input).value = '';
+				send();
+			}), sideButton(picture(Picture.OpenButton), _('Search'), send));
 			this.search = input;
 		}
 		const field = /** @type {any} */ (this.search);

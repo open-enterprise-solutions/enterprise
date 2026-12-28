@@ -37,6 +37,10 @@ export function showFind(onShow, questions) {
 	panel.querySelector('input')?.focus();
 }
 
+export function isFindShown() {
+	return panel?.open === true;
+}
+
 /**
  * @param {() => HTMLTextAreaElement | Finder | null} onShow
  * @param {Questions} questions

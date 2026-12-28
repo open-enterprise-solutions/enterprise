@@ -287,6 +287,73 @@ class Groups(PageTest):
         self.assertNotIn('Stock', self.headers())
 
 
+class DrawnOnce(PageTest):
+    """The rows of a list are put into the page once as it opens, and stay in it while another tab is up: drawn anew, they took
+    most of what an opening took (2026-12-28)."""
+    TAKEN = """window.taken = 0; new MutationObserver((changes) => changes.forEach((change) => change.removedNodes.forEach((node) => {
+        if (node instanceof Element && node.classList.contains('tabulator-row')) window.taken++; }))).observe(document, { childList: true, subtree: true });"""
+
+    def show(self, *tabs):
+        return self.start({'tabs': list(tabs)}, before=lambda page: page.add_init_script(self.TAKEN))
+
+    def test_an_opening_list_draws_its_rows_once(self):
+        page = self.show(tab(rows=[row(n, f'Item {n}') for n in range(1, 101)]))
+        self.row('Item 1').wait_for()
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate('window.taken'), 0)
+
+    def test_a_tab_gone_back_to_keeps_its_rows(self):
+        page = self.show(tab('First'), tab('Second'))
+        self.row('Item 1').wait_for()
+        page.evaluate('window.taken = 0')
+        page.locator('.tabs .tab', has_text='Second').click()
+        page.wait_for_function("document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.title === 'Second'")
+        page.wait_for_timeout(300)
+        page.locator('.tabs .tab', has_text='First').click()
+        page.wait_for_function("document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.title === 'First'")
+        page.wait_for_timeout(300)
+        self.assertEqual(page.evaluate('window.taken'), 0)
+
+    def back_and_forth(self, away=''):
+        """Another tab picked and the first gone back to, something done while it was away."""
+        page = self.page
+        page.locator('.tabs .tab', has_text='Second').click()
+        page.wait_for_function("document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.title === 'Second'")
+        page.wait_for_timeout(200)
+        page.evaluate(f'() => {{ {away} }}')
+        page.locator('.tabs .tab', has_text='First').click()
+        page.wait_for_function("document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.title === 'First'")
+
+    def test_a_list_read_whole_and_higher_than_its_window_is_there_when_gone_back_to(self):
+        page = self.show(tab('First', rows=[row(n, f'Item {n}') for n in range(1, 16)]), tab('Second'))
+        page.set_viewport_size({'width': 1000, 'height': 420})
+        self.row('Item 1').wait_for()
+        page.wait_for_function("document.querySelector('.grid-frame.paged') !== null")
+        self.back_and_forth()
+        self.row('Item 1').wait_for()
+
+    def test_a_list_changed_while_another_tab_was_up_shows_its_rows(self):
+        self.show(tab('First'), tab('Second'))
+        self.row('Item 1').wait_for()
+        self.back_and_forth("""const { table } = window.fake.tabs[0]; table.version = 2;
+            table.rows = Array.from({ length: 60 }, (one, at) => ({ ...table.rows[0], id: at + 1, cells: { ...table.rows[0].cells, 2: `New ${at + 1}` } }));""")
+        self.row('New 1').first.wait_for()
+
+    def test_a_window_lower_and_high_again_keeps_them_and_a_narrower_one_fits_its_columns(self):
+        page = self.show(tab(rows=[row(n, f'Item {n}') for n in range(1, 101)]))
+        self.row('Item 1').wait_for()
+        page.locator('.output .tab').click()
+        page.wait_for_timeout(200)
+        page.locator('.output .tab').click()
+        page.wait_for_timeout(200)
+        self.assertEqual(page.evaluate('window.taken'), 0)
+        width = lambda: page.locator('.tabulator-header .tabulator-col').first.bounding_box()['width']
+        before = width()
+        page.set_viewport_size({'width': 900, 'height': 800})
+        page.wait_for_timeout(300)
+        self.assertLess(width(), before)
+
+
 class RowSelection(PageTest):
     def test_the_row_is_marked_and_no_cell(self):
         page = self.start({'tabs': [tab(selection=1)]})
@@ -320,6 +387,14 @@ class RowSelection(PageTest):
         page.evaluate("""() => { const button = document.createElement('button'); document.querySelector('.client-window header').append(button);
             button.focus(); window.fake.open(window.fakeSecond); }""".replace('window.fakeSecond', "{title: 'Second', table: window.fake.tab().table}"))
         page.wait_for_function("document.activeElement === document.querySelector('oes-clientform:not([hidden]) oes-table .grid')")
+
+    def test_the_cursor_is_lighter_while_the_keys_go_elsewhere(self):
+        page = self.start({'tabs': [{**tab(selection=1, currentRow=2), 'fields': [{'id': 50, 'caption': 'Name'}]}]})
+        self.row('Item 2').click()
+        colour = "getComputedStyle(document.querySelector('.current-row')).backgroundColor"
+        taken = page.evaluate(colour)
+        page.locator('oes-field wa-input').click()
+        self.assertNotEqual(page.evaluate(colour), taken)
 
     def test_the_ends_and_a_page(self):
         page = self.start({'tabs': [tab(selection=1, currentRow=2)]})

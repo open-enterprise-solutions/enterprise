@@ -28,7 +28,7 @@ export async function logIn(root, session, publication, users) {
 		const form = document.createElement('form');
 		form.className = 'login';
 		const heading = document.createElement('h1');
-		heading.textContent = publication;
+		heading.textContent = `${_('Authentication to information base')} · ${publication}`;
 
 		const user = /** @type {any} */ (document.createElement('wa-select'));
 		user.label = _('User');

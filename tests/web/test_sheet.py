@@ -277,15 +277,6 @@ FOUND = """async (sheet) => {""" + FRAMED + """
 		seen: box !== undefined && box.top >= view.top && box.bottom <= view.bottom };
 }"""
 
-PRINTED = """async (sheet) => {""" + FRAMED + """
-	fillSheet(table, 0);
-	const framed = drawn().length;
-	fillSheet(table, Infinity);
-	const printed = drawn();
-	const spacers = [...table.querySelectorAll('tr.spacer')].every((line) => line.hidden);
-	fillSheet(table, 0);
-	return { framed, printed: printed.length, last: printed[printed.length - 1], after: drawn().length, spacers };
-}"""
 
 
 class ASheetFilledOut(PageTest):
@@ -340,14 +331,7 @@ class ASheetInAFrame(PageTest):
         self.assertEqual((found['row'], found['col']), ('2500', '1'))
         self.assertTrue(found['seen'])
 
-    def test_printed_every_row_is_drawn_and_after_those_it_shows(self):
-        page = self.start({'tabs': [tab()]})
-        printed = page.evaluate(PRINTED, LONG_REPORT)
-        self.assertGreaterEqual(printed['printed'], 3000)
-        self.assertGreaterEqual(printed['last'], 2999)
-        self.assertTrue(printed['spacers'])
-        self.assertLess(printed['framed'], 60)
-        self.assertLess(printed['after'], 60)
+
 
 
 JOINED = """async ([sheet, part]) => {

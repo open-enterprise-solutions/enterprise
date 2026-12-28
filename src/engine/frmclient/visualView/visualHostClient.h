@@ -100,7 +100,8 @@ private:
 
 	// The form's own: its colours, its controls' orientation, its command bar.
 	void UpdateForm(const ibProtocolNode& form);
-	// …and the control its code took the person into, when its State says it anew: the focus goes there.
+	// …and the control its code took the person into, when its State says it anew: the focus goes there. A focus left on the
+	// form's own ground goes into one of its controls.
 	void UpdateActiveControl(const ibProtocolNode& form);
 
 	void Build(const ibProtocolNode& form);

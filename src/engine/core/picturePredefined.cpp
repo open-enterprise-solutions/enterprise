@@ -151,6 +151,13 @@ static const ibString s_parameters_svg = "<svg xmlns='http://www.w3.org/2000/svg
 static const ibString s_selectedFields_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M1.6 3.6 L2.9 4.9 L5 2.3 M1.6 8.6 L2.9 9.9 L5 7.3' fill='none' stroke='#2f9e44' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/><path d='M7 3.6 H14.5 M7 8.6 H14.5 M7 13.6 H14.5' fill='none' stroke='#5a7b95' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/><rect x='1.6' y='11.9' width='3.4' height='3.4' rx='0.6' fill='none' stroke='#5a7b95' stroke-width='1'/></svg>";
 static const ibString s_formatConstructor_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><circle cx='4.5' cy='4.5' r='2' fill='none' stroke='#1c6fd1' stroke-width='1.5'/><circle cx='11.5' cy='11.5' r='2' fill='none' stroke='#1c6fd1' stroke-width='1.5'/><path d='M12.8 3 L3.2 13' stroke='#1c6fd1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>";
 
+// ---- the window's own: the output's tab, a sheet's tools
+static const ibString s_message_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path d='M2.5 2.5 H13.5 Q15 2.5 15 4 V9.5 Q15 11 13.5 11 H7.5 L4.5 14 V11 H2.5 Q1 11 1 9.5 V4 Q1 2.5 2.5 2.5 Z' fill='#5a7b95'/><path d='M4 5.6 H12 M4 8 H9.5' fill='none' stroke='#ffffff' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+static const ibString s_mergeCells_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><rect x='1' y='3' width='14' height='10' rx='1' fill='#a8bac8'/><path d='M5.5 3 V5.5 M5.5 10.5 V13 M10.5 3 V5.5 M10.5 10.5 V13' fill='none' stroke='#ffffff' stroke-width='1.2' stroke-linecap='butt' stroke-linejoin='round'/><path d='M2.5 6.2 L6.3 8 L2.5 9.8 Z' fill='#1c6fd1'/><path d='M13.5 6.2 L9.7 8 L13.5 9.8 Z' fill='#1c6fd1'/><path d='M6 8 H10' fill='none' stroke='#1c6fd1' stroke-width='1.2' stroke-linecap='butt' stroke-linejoin='round'/></svg>";
+static const ibString s_showCells_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='1' fill='#a8bac8'/><path d='M1 5.7 H15 M1 10.3 H15 M5.7 1 V15 M10.3 1 V15' fill='none' stroke='#5a7b95' stroke-width='1' stroke-dasharray='1 1'/></svg>";
+static const ibString s_showHeaders_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='1' fill='#a8bac8'/><path d='M2 1 H15 V5 H5 V15 H2 Q1 15 1 14 V2 Q1 1 2 1 Z' fill='#5a7b95'/><path d='M5 10 H15 M10 5 V15' fill='none' stroke='#ffffff' stroke-width='1' stroke-linecap='butt' stroke-linejoin='round'/></svg>";
+static const ibString s_freeze_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='1' fill='#a8bac8'/><rect x='1' y='1' width='14' height='4' rx='1' fill='#74c0fc'/><rect x='1' y='1' width='4' height='14' rx='1' fill='#74c0fc'/><path d='M1 5 H15 M5 1 V15' fill='none' stroke='#1c6fd1' stroke-width='2' stroke-linecap='butt' stroke-linejoin='round'/><path d='M5 10 H15 M10 5 V15' fill='none' stroke='#ffffff' stroke-width='1' stroke-linecap='butt' stroke-linejoin='round'/></svg>";
+
 // ---- the field's buttons: the stock pictures' slate, no ground of their own - the field's shows through. One weight,
 // the text's: a stroke of 1.5, the dots as wide - drawn at 1.8 and 2.4 the cross and the glass stood out heavier than
 // the dots and the text beside them (2026-11-30, Max: "the new pictures look very sloppy")
@@ -276,6 +283,12 @@ void RegisterAllPicture()
 	::RegisterPicture(ibT("Parameters"), g_picParametersCLSID, s_parameters_svg);
 	::RegisterPicture(ibT("SelectedFields"), g_picSelectedFieldsCLSID, s_selectedFields_svg);
 	::RegisterPicture(ibT("FormatConstructor"), g_picFormatConstructorCLSID, s_formatConstructor_svg);
+
+	::RegisterPicture(ibT("Message"), g_picMessageCLSID, s_message_svg);
+	::RegisterPicture(ibT("MergeCells"), g_picMergeCellsCLSID, s_mergeCells_svg);
+	::RegisterPicture(ibT("ShowCells"), g_picShowCellsCLSID, s_showCells_svg);
+	::RegisterPicture(ibT("ShowHeaders"), g_picShowHeadersCLSID, s_showHeaders_svg);
+	::RegisterPicture(ibT("Freeze"), g_picFreezeCLSID, s_freeze_svg);
 
 	::RegisterPicture(ibT("DropDownButton"), g_picDropDownButtonCLSID, s_dropDownButton_svg);
 	::RegisterPicture(ibT("SelectButton"), g_picSelectButtonCLSID, s_selectButton_svg);

@@ -12,13 +12,13 @@ def form(title='Document', **extra):
 
 class Escape(PageTest):
     def tabs(self):
-        return self.page.locator('.tab').count()
+        return self.page.locator('.tabs .tab').count()
 
     def closes(self):
         return self.page.evaluate("window.fake.calls.filter((call) => call.method === 'close').length")
 
     def wait_for_tabs(self, count):
-        self.page.wait_for_function('(count) => document.querySelectorAll(".tab").length === count', arg=count)
+        self.page.wait_for_function('(count) => document.querySelectorAll(".tabs .tab").length === count', arg=count)
 
     def stays(self):
         """Nothing went to the server to close, given the time an answer takes."""
@@ -30,7 +30,7 @@ class Escape(PageTest):
         self.row('Item 1').wait_for()
         page.keyboard.press('Escape')
         self.wait_for_tabs(1)
-        self.assertIn('Two', page.locator('.tab').inner_text())
+        self.assertIn('Two', page.locator('.tabs .tab').inner_text())
 
     def test_each_press_closes_one(self):
         page = self.start({'tabs': [tab('One'), tab('Two'), tab('Three')]})
@@ -75,8 +75,8 @@ class Escape(PageTest):
     def test_the_table_of_the_tab_left_takes_the_keys(self):
         page = self.start({'tabs': [tab('One'), tab('Two')]})
         self.row('Item 1').wait_for()
-        page.locator('.tab', has_text='Two').click()
-        page.wait_for_function("window.fake.active === 2 && document.querySelector('.tab[aria-selected=\"true\"]')?.textContent.includes('Two')")
+        page.locator('.tabs .tab', has_text='Two').click()
+        page.wait_for_function("window.fake.active === 2 && document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.textContent.includes('Two')")
         page.wait_for_timeout(300)
         page.keyboard.press('Escape')
         self.wait_for_tabs(1)
@@ -150,8 +150,8 @@ class Escape(PageTest):
     def test_the_table_takes_the_keys_after_the_question(self):
         page = self.start({'tabs': [tab('One'), form('Two', unsaved=True)]})
         self.row('Item 1').wait_for()
-        page.locator('.tab', has_text='Two').click()
-        page.wait_for_function("document.querySelector('.tab[aria-selected=\"true\"]')?.textContent.includes('Two')")
+        page.locator('.tabs .tab', has_text='Two').click()
+        page.wait_for_function("document.querySelector('.tabs .tab[aria-selected=\"true\"]')?.textContent.includes('Two')")
         page.wait_for_timeout(300)
         page.keyboard.press('Escape')
         page.locator('wa-dialog wa-button', has_text='No').click()

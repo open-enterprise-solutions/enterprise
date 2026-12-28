@@ -262,7 +262,8 @@ bool ibDialog::SendCloseButtonClickEvent()
 
 void ibDialog::OnCharHook(wxKeyEvent& event)
 {
-    if ( IsEscapeKey(event) && SendCloseButtonClickEvent() )
+    // SEAM vs wx: a dialog with no button to click for it closes as by its × - the key was left unanswered there
+    if ( IsEscapeKey(event) && (SendCloseButtonClickEvent() || (HasFlag(wxCLOSE_BOX) && Close())) )
     {
         // Skip the call to event.Skip() below, we did handle this key.
         return;

@@ -6,9 +6,9 @@
 // Change {Text}. The server's text lands only while the box still shows the one it sent last. ReadOnly — help, a
 // document opened so. On paper the whole text, its lines wrapped at the page's width — as the thin client's text
 // printout lays it (ibTextEditorPrintout: the editor's whole length page after page, Scintilla wrapping by words), not
-// the box as it stands, cut at its frame: what the editor holds is laid into a copy for as long as the page is printed.
+// the box as it stands, cut at its frame (printout).
 
-import { Control, EventKind, defineControl } from './control.js';
+import { Control, EventKind, commandsEvent, defineControl } from './control.js';
 
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
@@ -21,17 +21,23 @@ class TextArea extends Control {
 		this.editor = document.createElement('textarea');
 		/** the server's text, as shown last — the editor's other than it: typed, not committed yet */
 		this.text = '';
-		/** the text on paper — the editor's, while the page is printed; empty otherwise */
-		this.printout = document.createElement('pre');
 	}
 
 	/** @param {ProtocolNode} node */
 	build(node) {
 		this.editor.spellcheck = false;
 		this.editor.wrap = 'off';
-		this.printout.className = 'printout';
-		this.append(this.editor, this.printout);
+		this.append(this.editor);
 
+		/** the edits made and taken back since the text came, as the browser tells of them: the browser keeps them itself */
+		this.done = 0;
+		this.undone = 0;
+		this.editor.addEventListener('input', (event) => {
+			const step = { historyUndo: -1, historyRedo: 1 }[/** @type {InputEvent} */ (event).inputType] ?? 0;
+			this.done = Math.max(0, this.done + (step || 1));
+			this.undone = step === 0 ? 0 : Math.max(0, this.undone - step);
+			this.dispatchEvent(new Event(commandsEvent, { bubbles: true }));
+		});
 		this.editor.addEventListener('blur', () => this.commit());
 		this.editor.addEventListener('keydown', (event) => {
 			if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey || this.editor.readOnly)
@@ -57,6 +63,33 @@ class TextArea extends Control {
 		}
 		this.editor.readOnly = state.ReadOnly === true;
 		return true;
+	}
+
+	/** Its whole text on paper (paper.js). */
+	printout() {
+		const element = document.createElement('pre');
+		element.className = 'text-printout';
+		element.textContent = this.editor.value;
+		return { element };
+	}
+
+	canUndo() {
+		return !this.editor.readOnly && this.done > 0;
+	}
+
+	canRedo() {
+		return !this.editor.readOnly && this.undone > 0;
+	}
+
+	/** The browser's own Undo, from the Edit menu: the text takes the focus back first. */
+	undo() {
+		this.editor.focus();
+		document.execCommand('undo');
+	}
+
+	redo() {
+		this.editor.focus();
+		document.execCommand('redo');
 	}
 
 	/** What was typed, sent as the box is left — a box taken off the page takes it with it. */
@@ -103,16 +136,5 @@ class TextArea extends Control {
 		}
 	}
 }
-
-// The page printed — by the menu's Print or the browser's own: every text box's text laid into its printout, and taken
-// out after, so a long text is not held twice.
-addEventListener('beforeprint', () => {
-	for (const box of /** @type {NodeListOf<TextArea>} */ (document.querySelectorAll('oes-textarea')))
-		box.printout.textContent = box.editor.value;
-});
-addEventListener('afterprint', () => {
-	for (const box of /** @type {NodeListOf<TextArea>} */ (document.querySelectorAll('oes-textarea')))
-		box.printout.textContent = '';
-});
 
 defineControl('TextArea', TextArea);

@@ -8,7 +8,7 @@
 // address and the key are handed out only while it runs. The setting, the address and the key are the person's, kept
 // in this browser under their name, so an assistant set up once keeps working.
 
-import { showWhenDrawn } from '../controls/control.js';
+import { commandsEvent, showWhenDrawn } from '../controls/control.js';
 import { _, format, labelText } from '../localization.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
@@ -16,14 +16,39 @@ import { _, format, labelText } from '../localization.js';
 
 // The schema's number (ibSchema::ibKind::McpServer).
 export const assistantSchema = 7;
+// …and the assistant's window's, a tab of the server's: there is one to talk to while the access runs.
+export const assistantWindow = 17;
 // ibMcp::ibCommand.
 const Command = Object.freeze({ Register: 4, Unregister: 5 });
 
 // The address the page raised the server at, and its key — none while it is down.
 /** @type {{Path: string, Token: string} | null} */
 let registered = null;
+// What the window's status line says of it, lit while it runs (the thin client's ibDocBottomStatusBar, its Assistant field).
+export const assistantStatus = document.createElement('button');
+assistantStatus.type = 'button';
+assistantStatus.className = 'assistant-status';
+assistantStatus.hidden = true;
 // Why the access did not start by itself at login — said by the page until it is started or stopped.
 let refusedAtLogin = '';
+
+/** Up at that address, or down: whatever says so says it by this one. @param {{Path: string, Token: string} | null} address */
+function setRegistered(address) {
+	registered = address;
+	assistantStatus.hidden = address === null;
+	assistantStatus.textContent = address === null ? '' : `${_('Assistant')} ${urlOf(address)}`;
+	document.dispatchEvent(new Event(commandsEvent));
+}
+
+/** Whether an assistant can connect now. */
+export function isAssistantRunning() {
+	return registered !== null;
+}
+
+/** @param {{Path: string}} address */
+function urlOf(address) {
+	return new URL(address.Path, location.href).href;
+}
 
 /** @param {Session} session @returns {Kept | null} */
 function readKept(session) {
@@ -59,15 +84,16 @@ function keptKey(session) {
 async function start(session, on) {
 	const kept = readKept(session);
 	const answer = await session.call('mcp', { Command: Command.Register, Path: kept?.Path ?? '', Token: kept?.Token ?? '' });
-	registered = { Path: String(answer.Path ?? ''), Token: String(answer.Token ?? '') };
-	writeKept(session, { On: on, ...registered });
+	const address = { Path: String(answer.Path ?? ''), Token: String(answer.Token ?? '') };
+	setRegistered(address);
+	writeKept(session, { On: on, ...address });
 	refusedAtLogin = '';
 }
 
 /** @param {Session} session */
 async function stop(session) {
 	await session.call('mcp', { Command: Command.Unregister });
-	registered = null;
+	setRegistered(null);
 	refusedAtLogin = '';
 }
 
@@ -97,7 +123,7 @@ export async function showAssistant(session) {
 	const shown = await session.call('schema', { Schema: assistantSchema });
 	let running = shown.Running === true;
 	if (!running)
-		registered = null;
+		setRegistered(null);
 	// The page's copy of the setting: kept on OK, and by Start now — it starts on what the page says.
 	let on = readKept(session)?.On === true;
 	let said = running ? '' : refusedAtLogin;
@@ -137,7 +163,7 @@ export async function showAssistant(session) {
 	/** What is true right now, in one place — the button's label and the sentence beside it cannot disagree. */
 	const refresh = () => {
 		run.textContent = running ? _('Stop now') : _('Start now');
-		const url = registered !== null ? new URL(registered.Path, location.href).href : '';
+		const url = registered !== null ? urlOf(registered) : '';
 		state.textContent = said !== '' ? said
 			: running ? format(_('Running at %s'), url)
 			: on ? _('Not running. It starts by itself next time you log in.')

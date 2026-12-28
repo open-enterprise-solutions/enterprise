@@ -7,6 +7,7 @@
 
 #include <wx/weakref.h>
 
+#include "deskgui/univ/window.h"   // ibWindow::IsPopupMenuShown
 #include "frmclient/mainFrame/mainFrame.h"
 #include "frmclient/mainFrame/mainFrameChild.h"
 
@@ -17,7 +18,9 @@ void ibAppWorkspace::OnKeyEvent(wxKeyEvent& event)
 		// a key pressed in another top-level window — a question the server asks, any dialog over the form — is that
 		// window's to answer.
 		wxWindow* const pressedIn = wxDynamicCast(event.GetEventObject(), wxWindow);
-		if (pressedIn != nullptr && wxGetTopLevelParent(pressedIn) != mainFrame) {
+		// …and so is a key pressed over an open menu: it shuts the menu. It closed the form under it as well, and the program
+		// ended where the form had the menu (a sheet's, 2026-12-28).
+		if (ibWindow::IsPopupMenuShown() || (pressedIn != nullptr && wxGetTopLevelParent(pressedIn) != mainFrame)) {
 			event.Skip();
 			return;
 		}

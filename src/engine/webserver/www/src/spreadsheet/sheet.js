@@ -105,8 +105,7 @@ export function drawSheet(sheet, options) {
  * most of a second a scroll, Chrome laying every row out again at each (2026-12-11) — and empty rows and columns past
  * what it holds, until it covers the frame and one of each more, as the thin client's endless sheet (ibGridEditor::
  * FillVisibleArea): a sheet looks like one wherever its frame ends, and grows on as it is scrolled — by `ahead` along
- * the way it is scrolled. What it is filled with is the screen's: paper leaves it out (form.css, `filler`). `ahead`
- * Infinity draws every row: the page printed. Nothing while it is not laid out — its tab hidden: nothing is seen of it
+ * the way it is scrolled. What it is filled with is the screen's: paper leaves it out (form.css, `filler`). Nothing while it is not laid out — its tab hidden: nothing is seen of it
  * then, and it measures nothing, so every hide read as a frame to cover from nothing and grew it by a column and a row
  * (2026-12-08: the home page's reports, a document opened over them and closed again ten times, took seconds to be
  * shown again).
@@ -151,7 +150,8 @@ export class SheetGrid {
 		this.frame = options.frame;
 		// Each cell as it looks: its style's fields, then its own.
 		const styles = sheet.styles ?? [];
-		const cells = (sheet.cells ?? []).map((cell) => cell.style === undefined ? cell : { ...styles[cell.style], ...cell });
+		// …of its own: a text typed is put into them, and the sheet they came in is kept as it was (setCellText)
+		const cells = (sheet.cells ?? []).map((cell) => ({ ...(cell.style === undefined ? undefined : styles[cell.style]), ...cell }));
 		this.rowSizes = sizesOf(sheet.rows);
 		this.colSizes = sizesOf(sheet.cols);
 		// What is shown runs on to a picture's bottom right corner, as the server's printout does (GetShownRows): the line its
@@ -350,6 +350,7 @@ export class SheetGrid {
 			// …the picture, and the line round the box, inside it — with no picture in it too, as a cell's edge is drawn
 			const box = document.createElement(url !== '' ? 'img' : 'div');
 			box.className = 'drawing';
+			box.dataset.drawing = String(at);   // its place among the sheet's (drawingMover.js)
 			if (box instanceof HTMLImageElement) {
 				box.alt = drawing.name ?? '';
 				box.src = url;
@@ -488,7 +489,7 @@ export class SheetGrid {
 	fill(ahead) {
 		if (this.table.getClientRects().length === 0)
 			return;
-		if (this.frame === undefined || ahead === Infinity) {
+		if (this.frame === undefined) {
 			this.draw(this.frozen, this.rows - 1);
 			return;
 		}
@@ -901,6 +902,27 @@ export class SheetGrid {
 		return width;
 	}
 
+	/**
+	 * The width a column's texts take, each as it is drawn — a cell spanning others is theirs as well, and sets no width; a
+	 * column with no text is as wide as one with no width of its own (ibSpreadsheetColWidth).
+	 * @param {number} col
+	 */
+	contentWidth(col) {
+		let width = 0;
+		const line = document.createElement('tr');
+		this.body.append(line);
+		for (const cell of this.byPlace.values()) {
+			if (cell.col !== col || (cell.colSpan ?? 1) !== 1 || String(cell.value ?? '') === '')
+				continue;
+			const drawn = this.drawnAt(cell.row, col);
+			if (drawn === undefined)
+				line.replaceChildren(cellOf(cell, cell.row, col, true));
+			width = Math.max(width, textWidth(drawn ?? line.children[0]));
+		}
+		line.remove();
+		return width > 0 ? Math.ceil(width) + 1 : defaultWidth;
+	}
+
 	/** The rows drawn measured as they stand — a row of automatic height as high as its text. @param {Iterable<number>} rows */
 	measureRows(rows) {
 		for (const row of rows) {
@@ -956,6 +978,28 @@ export class SheetGrid {
 	/** A row's height: as it was drawn last, else its own, else the sheet's — none while a fold keeps it away. @param {number} row */
 	heightOf(row) {
 		return this.hidden[row] === 1 ? 0 : this.measured.get(row) ?? this.rowSizes.get(row) ?? defaultHeight;
+	}
+
+	/**
+	 * Where a drawing's corner stands, from the sheet's first cell.
+	 * @param {SheetNode} anchor {row, col, rowOffset, colOffset}
+	 */
+	pointOf({ row = 0, col = 0, rowOffset = 0, colOffset = 0 }) {
+		return { x: this.widthOf(0, col) + colOffset, y: this.topOf(row) + rowOffset };
+	}
+
+	/**
+	 * …and the corner that stands there.
+	 * @param {number} x
+	 * @param {number} y
+	 */
+	anchorAt(x, y) {
+		let col = 0, row = 0;
+		while (col < this.cols && this.widthOf(0, col + 1) <= x)
+			col++;
+		while (row < this.rows && this.topOf(row + 1) <= y)
+			row++;
+		return { row, col, rowOffset: Math.round(y - this.topOf(row)), colOffset: Math.round(x - this.widthOf(0, col)) };
 	}
 
 	/** Where a row starts, down from the sheet's first: the heights of the rows before it. @param {number} row */

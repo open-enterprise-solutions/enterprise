@@ -1007,10 +1007,42 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **One table everywhere.** A list's and a report's settings, the active users and the event log are drawn and edited by
   the form's table - a list, a hierarchy or a tree: the same rows, keys and widths, and a cell's field with its buttons
   (choose, clear, open).
-- **Windows wear the desktop's frame**, their caption set off from what is under it, and tabs look the same in a form
-  and in a window, each with its picture.
+- **Windows wear the desktop's frame**, their caption set off from what is under it; a form's pages stand behind the strip
+  the open documents have, a window's behind tabs with their pictures.
 - **A spreadsheet scrolled fast no longer flashes white.** The rows on the screen stay until those scrolled to are
   drawn.
+- **In the browser a spreadsheet is worked on as on the desktop**: its menu and tools, cells merged and bordered, rows grouped,
+  the panes frozen, drawings, a cell's properties, widths by the mouse, the zoom, Undo.
+- **In the browser a report is printed on its document's paper** - its size, turn, margins and scale, set in *Page Setup* - and a
+  wide one goes on to further pages instead of being squeezed.
+- **Messages in the browser have their place at the window's bottom**, as on the desktop: a tab that opens with a message and
+  folds. Who is logged in is said beside the menu.
+- **In the browser a setting's field is chosen through references too** - an item's supplier's region - from the same tree
+  the desktop shows.
+- **The browser opens a list faster, and goes between tabs twice as fast**: a list's rows are drawn once as it opens - they were
+  drawn three times - and not again when its tab is gone back to or the window gets lower.
+- **Escape shuts an open menu and nothing else, on the desktop**: it closed the form under it too, and where the form had the
+  menu - a report's sheet - the program ended. Over a field or a table the menu now hears the arrows, Enter and Escape: they
+  went to the control under it.
+- **An unset date in a list's filter is empty on the desktop**; it was shown as 01.01.0001 00:00:00.
+- **A form begins where the person types** - in its first field or table - on the desktop and in the browser: a new card
+  opened with the focus nowhere, or in a table in the middle of it. In the browser the control a form's code names as it
+  opens is taken, and a tab gone back to has the focus where it was.
+- **A date is chosen from a calendar in the browser**, as on the desktop: the month, the year, the days, the time.
+- **The browser's menu says the keys, and they work in any keyboard layout**: Ctrl+S, Ctrl+Z and Ctrl+Y went by the letter, and
+  a Ukrainian layout has another on that key. Ctrl+F is the program's Find - the browser's sees only the rows drawn - and
+  the browser's when pressed over it.
+- **The browser's look follows the desktop's further**: the login is a window of the theme, a sheet is in the desktop's font, the
+  field typed into is told by its frame, a table's cursor is lighter while the keys go elsewhere, a message keeps its lines
+  and wears the program's name.
+- **On a phone a list folds the right columns**: a sort pressed left the first ones under the row and the last past the edge. What
+  is folded under a row is pressed as the row.
+- **Change form shows what is arranged as it opens**, on the desktop: the properties stood empty until a control was picked, and
+  half their room was the help's.
+- **Escape closes a desktop window that has no buttons**, as its cross does: the active users, all functions.
+- **A total shown as a text is whole when it grows**, on the desktop: it was cut at the width of the figure before it.
+- **The tab just opened is seen** when the desktop's strip of tabs is full: it was cut off at the strip's end.
+- **A script's failure in the browser is answered as on the desktop**: close the window, go to the studio, close the program.
 - **What is being typed on a notebook page outlives the server's answer (browser client).** Every answer took the
   notebook's tabs and pages out and put them back, so the focus inside a page was lost: a cell opened in a table on it
   closed its editor the moment the server answered, before a letter was typed. A page that stands in its place is left

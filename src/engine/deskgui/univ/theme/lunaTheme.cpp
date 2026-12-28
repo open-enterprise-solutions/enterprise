@@ -1432,16 +1432,11 @@ protected:
 			{ wxART_DOC_FORM, wxART_CODE_PAGE, s_codePage_svg },
 
 			// ******* wxART_DOC_TEMPLATE *******
-			{ wxART_DOC_TEMPLATE, wxART_MERGE_CELL, s_mergeCells_svg },
 			{ wxART_DOC_TEMPLATE, wxART_ADD_SECTION, s_addSection_svg },
 			{ wxART_DOC_TEMPLATE, wxART_REMOVE_SECTION, s_removeSection_svg },
-			{ wxART_DOC_TEMPLATE, wxART_SHOW_CELL, s_showCells_svg },
-			{ wxART_DOC_TEMPLATE, wxART_SHOW_HEADER, s_showHeaders_svg },
 			{ wxART_DOC_TEMPLATE, wxART_SHOW_SECTION, s_showSections_svg },
-			{ wxART_DOC_TEMPLATE, wxART_BORDER, s_borders_svg },
 
 			// ******* wxART_SERVICE *******
-			{ wxART_SERVICE, wxART_MESSAGE, s_message_svg },
 			{ wxART_SERVICE, wxART_LOCAL_VARIABLE, s_variables_svg },
 			{ wxART_SERVICE, wxART_STACK, s_stack_svg },
 			{ wxART_SERVICE, wxART_WATCH, s_watch_svg },

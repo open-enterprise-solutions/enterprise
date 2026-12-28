@@ -89,8 +89,11 @@ by a patch is updated in place, so the focus and the caret stay where they were.
   average, count, sum. A row folded away is neither summed nor copied.
 - **A sheet scrolled faster than it is drawn keeps its last rows on the screen**, never blank paper, until the rows
   scrolled to are drawn: where it is scrolled to and its rows are one picture, as on the desktop.
-- **A window over the page wears the desktop's frame**: its caption in the theme's colour, its × in it. The tabs look
-  the same wherever they stand, in a form and in a window, each with its picture.
+- **A window over the page wears the desktop's frame**: its caption in the theme's colour, its × in it. Tabs come
+  in the desktop's two looks: the strip on its shelf - the open documents, a form's pages, the output - and a window's framed
+  ones.
+- **A form comes up with the focus in it**: in the control its code named, else in its first field or table that takes it (a
+  table alone on a finger's screen, where a field would bring the keyboard up); a tab gone back to has it where it was.
 - **The table** keeps its place: a list read again is read around its top visible row, paged both ways, a stale page
   dropped. A cell keeps the server's text; its editor is a field's (`controls/textEditor.js`), with the column's buttons
   (… ▷ ×).
@@ -110,17 +113,32 @@ by a patch is updated in place, so the focus and the caret stay where they were.
   read when fewer than five are left past its edge, and the side left behind is let go, so a list scrolled to its end
   holds about two windows. Its scrollbar says only whether there are rows before and after (at the top, in the middle,
   at the bottom); the thumb let go at the very top reads the list from its first row.
+- **The menu's keys are the desktop's** where a page may have them - Ctrl+S, Z, Y and F, by the key and not the letter a layout
+  has on it. Ctrl+F opens the program's Find, which asks the server for the row; over its window it is the browser's.
 - **A narrow screen** (under 40 rem): the sizers fold into a column, fields take the full width, touch targets are
   44 px and more, nothing is reached by hover alone, a table scrolls sideways inside itself — never the page.
 - **A number's … opens a calculator, a date's a calendar**, dropped under the field, as the thin client's: the
+  calendar's week begins as the language has it, its days go by the arrows and its months by Page Up and Down; the
   calculator counts in exact decimals (0.1 + 0.2 is 0.3), keys typed work as keys pressed.
-- **Printing prints the active tab's content**, without the window around it; a sheet a script prints is drawn for the
-  printer alone. A sheet's frozen rows repeat on every page; a row's print break ends its page.
+- **A sheet and a text are printed alone, on paper of their own**, by the page's Print and by the browser's (Ctrl+P): the
+  paper, its turn, the margins and the scale are the document's (`PrintParameters`), set in File → Page Setup and kept by the
+  server. Columns past a page's width go on to pages of their own, as on the desktop; a sheet's frozen rows repeat on
+  every page, a row's print break ends its page. The one printed is the one the person was in, else the first of the view; a
+  view with neither is printed as it stands, without the window around it.
+- **A sheet has its menu and its tools in the window**, as the desktop's: rows and columns kept in view, print breaks, borders,
+  drawings, groups, cells merged, the grid's lines and the labels shown or not, the zoom (Ctrl with the wheel too); a menu under
+  the pointer with a row's or a column's size and the cells' properties. A line's edge is dragged on its label, a drawing by
+  the mouse. Each change is undone by Edit → Undo. What changes the sheet is on while the document takes edits.
+- **The output stands under its tab at the window's bottom**: a message opens it and leaves the focus where the person works;
+  the tab folds it. The status line says where an assistant connects while one can, the header who is logged in.
+- **A form's tables give way as the window gets lower**, down to their header and a couple of rows, and the form scrolls only
+  past that; a form that comes up as a window of its own keeps the rows' room.
+- **A field of a setting is chosen from the tree of them**, through the references too, in a window of its own.
 - **Busy and offline are shown**: a call unanswered for 800 ms shows a spinner, a dropped connection a strip.
 - **Escape closes what stands on top**, one thing a press: a cell's editor, a menu, a dialog, then the active tab. The tab
   is closed as its × closes it: the text typed is sent first, and the server asks about what is left to save.
 - **File, Edit and Window are the client's own**, as the thin client's, around the server's menu: File — New, Open,
-  Close, Save, Save as, Print, Quit; Edit — Undo, Redo, Cut, Copy, Paste, Delete, Select all, Find; Window — Close,
+  Close, Save, Save as, Page Setup, Print, Quit; Edit — Undo, Redo, Cut, Copy, Paste, Delete, Select all, Find; Window — Close,
   Close all, Next, Previous, before Help. Done on the active tab's document and enabled as its tab's `Commands` say.
   Ctrl+S, Ctrl+Z and Ctrl+Y are their keys — the text typed is sent first; Undo and Redo pressed in a text field are the
   field's own. Quit is the thin client's Exit: the server closes the tabs, asking, and the session ends.

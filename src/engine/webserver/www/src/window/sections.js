@@ -1,7 +1,7 @@
 // THE SECTION PANEL (schema 3) — the thin client's (appworkspace/mainFrame/mainFrameWorkspaceInterface.cpp) in
 // the browser: a column of section buttons down the window's left side, and a section's page opened beside them, over
 // the rest of the window. The page lays the section's blocks in two columns, as the server orders them
-// (frmserver/schema/workspace/sections.cpp, PageOf): on the left the section's own items under no heading, the navigation
+// (frmserver/schema/workspace/sections.cpp, PageOf): on the left the section's own items under its title, the navigation
 // groups and the subsections; on the right the actions — Create, Reports, Service, then the declared groups. A link
 // opens its item through the schema's command, Open {Item, Type}, and the page closes once it has. A press outside the
 // page, Esc, or the open section's button again puts it away; another section's button opens that one instead. A
@@ -157,14 +157,14 @@ export class Sections {
 		const actions = document.createElement('div');
 		navigation.className = actions.className = 'column';
 		for (const block of section.Blocks?.NodeChildren ?? [])
-			(block.Column === right ? actions : navigation).append(this.block(block, page));
+			(block.Column === right ? actions : navigation).append(this.block(block.Title ? block : { ...block, Title: section.Title }, page));
 		page.append(navigation, actions);
 		return page;
 	}
 
 	/**
 	 * One block: its heading — a declared group's picture beside it and its tooltip on both — and its links under it;
-	 * the section's own items stand at the top under no heading.
+	 * the section's own items stand at the top under its own title, as the thin client's.
 	 * @param {ProtocolNode} block
 	 * @param {HTMLElement} page
 	 */

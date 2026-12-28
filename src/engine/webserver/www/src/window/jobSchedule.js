@@ -15,7 +15,10 @@
 
 import { _, format } from '../localization.js';
 import { tabGroup } from '../settings/settingsWindow.js';
+import { RowsTable } from '../table/rowsTable.js';
+import { caption, checkBox, choice, numberInput } from './inputs.js';
 
+/** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
 /** @typedef {Record<string, any>} StoredSchedule */
 
 // The words are said when drawn, in the person's language — the window's as the thin client's window says them, the
@@ -42,10 +45,11 @@ const monthDays = () => Array.from({ length: 31 }, (item, at) => String(at + 1))
 
 /**
  * The window's content over a schedule, and the schedule as it is edited.
+ * @param {Pictures} pictures
  * @param {StoredSchedule} stored
  * @returns {{element: HTMLElement, edited: () => StoredSchedule}}
  */
-export function scheduleEditor(stored) {
+export function scheduleEditor(pictures, stored) {
 	const intervalValue = numberInput(1, 100000);
 	const intervalUnit = choice(units());
 	const activeFromUse = checkBox();
@@ -57,13 +61,13 @@ export function scheduleEditor(stored) {
 	const windowEnd = timeInput();
 	const stopAfterUse = checkBox();
 	const stopAfter = timeInput();
-	const weekDayList = checkList(weekDays());
+	const weekDayList = checkList(pictures, weekDays());
 	const everyNWeeks = numberInput(1, 52);
 	const weekdayOrdinal = choice(ordinals());
-	const monthDayList = checkList(monthDays());
-	const fromEndList = checkList([_('last day'),
+	const monthDayList = checkList(pictures, monthDays());
+	const fromEndList = checkList(pictures, [_('last day'),
 		...Array.from({ length: 30 }, (item, at) => format(_('%i before last'), at + 1))]);
-	const monthList = checkList(months());
+	const monthList = checkList(pictures, months());
 	const everyNMonths = numberInput(1, 12);
 
 	const general = page(
@@ -284,22 +288,23 @@ function putDay(use, input, stored) {
 
 /**
  * Lines that are checked or not, in a box of their own (ibCheckListBox) — a bit of a mask each.
+ * @param {Pictures} pictures
  * @param {string[]} captions
  */
-function checkList(captions) {
+function checkList(pictures, captions) {
 	const element = document.createElement('div');
-	element.className = 'job-schedule-list';
-	const boxes = captions.map((text) => {
-		const one = checkBox();
-		element.append(labelled(one, text));
-		return one;
-	});
-	return {
-		element,
-		/** @param {number} mask */
-		put: (mask) => boxes.forEach((one, at) => { one.checked = (mask & (1 << at)) !== 0; }),
-		mask: () => boxes.reduce((mask, one, at) => (one.checked ? mask | (1 << at) : mask), 0),
+	element.className = 'table-holder';
+	const table = new RowsTable(element, pictures, [['', 24, true], ['', 100]], { lines: false });
+	let held = 0;
+	const show = () => table.show(captions.map((text, at) => ({ key: at, cells: [
+		{ checked: (held & (1 << at)) !== 0, write: (checked) => put(checked ? held | (1 << at) : held & ~(1 << at)) }, text] })));
+	const put = (/** @type {number} */ mask) => {
+		held = mask;
+		show();
+		element.dispatchEvent(new Event('change', { bubbles: true }));
 	};
+	show();
+	return { element, put, mask: () => held };
 }
 
 /** @param {...(Node | string)} content */
@@ -331,13 +336,6 @@ function line(...content) {
 	return element;
 }
 
-/** @param {string} text */
-function caption(text) {
-	const element = document.createElement('span');
-	element.textContent = text;
-	return element;
-}
-
 /**
  * @param {HTMLInputElement} input
  * @param {string} text
@@ -346,24 +344,6 @@ function labelled(input, text) {
 	const label = document.createElement('label');
 	label.append(input, text);
 	return label;
-}
-
-function checkBox() {
-	const input = document.createElement('input');
-	input.type = 'checkbox';
-	return input;
-}
-
-/**
- * @param {number} min
- * @param {number} max
- */
-function numberInput(min, max) {
-	const input = document.createElement('input');
-	input.type = 'number';
-	input.min = String(min);
-	input.max = String(max);
-	return input;
 }
 
 function dayInput() {
@@ -376,12 +356,4 @@ function timeInput() {
 	const input = document.createElement('input');
 	input.type = 'time';
 	return input;
-}
-
-/** @param {string[]} captions */
-function choice(captions) {
-	const select = document.createElement('select');
-	for (const text of captions)
-		select.append(new Option(text));
-	return select;
 }
