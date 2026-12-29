@@ -379,7 +379,8 @@ A field (`Field`) is one control; its `View` says what it is for, and the client
 
 `Caption` and `TitleLocation` (1 Left, 2 Right, 3 None — no caption: `Caption` empty, no label column) are the
 field's in every view; a view's own properties (`PasswordMode`, the buttons,
-`Orient` of a switch's items, a gauge's or a slider's) stand in the node beside them. A new `View` is a new control: the client draws the field
+`ColumnsCount` — the columns a switch's items fill row by row, 0: all in one row, `Orient` of a gauge or a slider) stand in
+the node beside them. A new `View` is a new control: the client draws the field
 anew, and what was typed into it is let go uncommitted. A client that does not know `Field` draws its placeholder.
 
 | Field | Holds |

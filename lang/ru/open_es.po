@@ -19342,9 +19342,13 @@ msgstr "Варианты"
 msgid "The items the switch offers, in order: the value each writes into the field and the text it shows. A value is of the field's type - a string, a number, a date, a Boolean or an enumeration's member. Empty text: the value's own presentation."
 msgstr "Пункты, которые предлагает переключатель, по порядку: значение, которое каждый пишет в поле, и текст, который он показывает. Значение - типа поля: строка, число, дата, булево или значение перечисления. Пустой текст: собственное представление значения."
 
-#: src/engine/frmserver/visualView/ctrl/field.h:340
-msgid "How the items stand: side by side (the default) or one under another."
-msgstr "Как стоят пункты: рядом (по умолчанию) или один под другим."
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "Columns count"
+msgstr "Количество колонок"
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): all in one row; 1: one under another."
+msgstr "Число колонок, в которых стоят пункты; они заполняют их по строкам, слева направо, каждая колонка шириной в самый широкий пункт. 0 (по умолчанию): все в одну строку; 1: один под другим."
 
 #: src/engine/backend/propertyManager/property/propertyChoices.cpp
 msgid "<empty>"

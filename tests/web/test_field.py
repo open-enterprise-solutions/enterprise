@@ -11,6 +11,9 @@ INPUT, FLAG, LABEL, SWITCH, GAUGE, SLIDER, PICTURE = 0, 1, 2, 3, 4, 5, 6
 CHANGE, TOGGLE = 5, 9
 SELECT, OPEN, CLEAR = 6, 7, 8
 FIELD = 80
+# A switch's items, one of them long.
+PAPERS = ('Invoice', 'Invoice with a stamp and a signature', 'Act', 'Waybill', 'Order', 'Receipt', 'Tax invoice',
+          'Price list', 'Label', 'Contract')
 
 
 def field(view, control=FIELD, **state):
@@ -96,6 +99,47 @@ class Field(PageTest):
         self.at(FIELD, 'wa-radio').nth(2).click()
         page.wait_for_function('(kind) => window.fake.events(kind).length === 1', arg=CHANGE)
         self.assertEqual(self.sent(CHANGE)[0]['Args'], {'Member': 2})
+
+    def radios(self):
+        """Where a switch's items stand: each its left, right, top and bottom."""
+        return self.at(FIELD, 'wa-radio').evaluate_all(
+            """(radios) => radios.map((radio) => radio.getBoundingClientRect())
+                .map((box) => [box.left, box.right, box.top, box.bottom])""")
+
+    def test_a_switch_stands_in_its_columns(self):
+        page = self.start({'tabs': [field_tab(field(SWITCH, Choices=items(*PAPERS)))]})
+        self.at(FIELD, 'wa-radio').first.wait_for()
+
+        def in_columns(columns):
+            page.evaluate('(columns) => { window.fake.tab().controls[0].ColumnsCount = columns; window.fake.push(); }', columns)
+            page.wait_for_function("(columns) => document.querySelector('wa-radio-group').matches('.columns') === columns > 0",
+                                   arg=columns)
+            page.wait_for_timeout(100)
+            return self.radios()
+
+        row = self.radios()
+        self.assertEqual(len({top for _, _, top, _ in row}), 1, 'none given: all in one row')
+        for columns in (1, 3):
+            placed = in_columns(columns)
+            lefts = [placed[place][0] for place in range(columns)]
+            self.assertEqual(lefts, sorted(set(lefts)), 'filled row by row, left to right')
+            for place, (left, _, top, _) in enumerate(placed):
+                self.assertAlmostEqual(left, lefts[place % columns], delta=0.5,
+                                       msg=f'{PAPERS[place]}: its column of {columns} is straight')
+                self.assertAlmostEqual(top, placed[place - place % columns][2], delta=0.5, msg=f'{PAPERS[place]}: its row is level')
+                if place >= columns:
+                    _, _, above, bottom = placed[place - columns]
+                    self.assertGreater(top - bottom, (bottom - above) / 3, f'{PAPERS[place]}: clear of the row above')
+        self.assertEqual(in_columns(100), in_columns(len(PAPERS)), 'the columns nothing stands in take no room')
+        self.assertEqual(in_columns(0), row, 'none again: the row')
+
+    def test_a_switch_s_columns_fit_a_phone(self):
+        page = self.start({'tabs': [field_tab({**field(SWITCH, Choices=items(*PAPERS)), 'ColumnsCount': 3})]}, touch=True)
+        self.at(FIELD, 'wa-radio').first.wait_for()
+        page.wait_for_timeout(100)
+        width = page.viewport_size['width']
+        for caption, (left, right, _, _) in zip(PAPERS, self.radios()):
+            self.assertTrue(0 <= left < right <= width, f'{caption} stands on the screen: {left} to {right} of {width}')
 
     def test_a_flag_sends_toggle(self):
         page = self.start({'tabs': [field_tab(field(FLAG, Checked=False))]})

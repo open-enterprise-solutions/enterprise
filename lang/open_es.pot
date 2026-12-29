@@ -17595,6 +17595,14 @@ msgstr ""
 msgid "The number of columns in the grid; controls fill it row by row, left to right. All cells get the same size. Default 2."
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "Columns count"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): all in one row; 1: one under another."
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.cpp:993
 msgid "The folder is no longer in the list."
 msgstr ""
@@ -17969,10 +17977,6 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/field.h:378
 msgid "The items the switch offers, in order: the value each writes into the field and the text it shows. A value is of the field's type - a string, a number, a date, a Boolean or an enumeration's member. Empty text: the value's own presentation."
-msgstr ""
-
-#: src/engine/frmserver/visualView/ctrl/field.h:380
-msgid "How the items stand: side by side (the default) or one under another."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBoxAction.cpp:121

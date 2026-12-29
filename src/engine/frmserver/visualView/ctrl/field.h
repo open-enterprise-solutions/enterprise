@@ -365,7 +365,7 @@ private:
 };
 
 // ⭐ SWITCH — one of its Choices picked: the items set on the field, each the value it writes and the text it shows; the
-// item whose value the field holds is the chosen one.
+// item whose value the field holds is the chosen one. They stand in one row, or in ColumnsCount columns.
 class ibFieldViewSwitch : public ibFieldViewProvider {
 public:
 
@@ -396,9 +396,8 @@ private:
 	ibPropertyCategory* m_categorySwitch = ibPropertyObject::CreatePropertyCategory(ibT("Switch"), ibGETTEXT_IN_CONTEXT("field view", "Switch"));
 	ibPropertyChoices* m_propertyChoices = ibPropertyObject::CreateProperty<ibPropertyChoices>(m_categorySwitch, ibT("Choices"), _("Choices"),
 		_("The items the switch offers, in order: the value each writes into the field and the text it shows. A value is of the field's type - a string, a number, a date, a Boolean or an enumeration's member. Empty text: the value's own presentation."));
-	ibPropertyEnum<ibValueEnumOrient>* m_propertyOrient = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumOrient>>(m_categorySwitch, ibT("Orient"), _("Orient"),
-		_("How the items stand: side by side (the default) or one under another."),
-		ibOrientation_Horizontal);
+	ibPropertyUInteger* m_propertyColumnsCount = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categorySwitch, ibT("ColumnsCount"), _("Columns count"),
+		_("The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): all in one row; 1: one under another."), 0);
 
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });

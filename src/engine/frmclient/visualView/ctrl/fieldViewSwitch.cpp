@@ -7,6 +7,7 @@
 
 #include <algorithm>      // std::find - which button was picked
 #include <wx/control.h>   // wxControl::EscapeMnemonics - an item's text is text, not a label with mnemonics
+#include <wx/sizer.h>     // wxFlexGridSizer - the items' columns
 
 #include "deskgui/univ/ctrl/radioButton.h"
 
@@ -56,10 +57,10 @@ protected:
 
 }
 
-void ibFieldViewSwitch::Create(wxWindow* parent, const ibProtocolNode& node)
+void ibFieldViewSwitch::Create(wxWindow* parent, const ibProtocolNode& /*node*/)
 {
 	m_box = new ibLineWindow<ibSwitchBox>(parent);
-	m_sizer = new wxBoxSizer(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
+	m_sizer = new wxFlexGridSizer(1);
 	m_box->SetSizer(m_sizer);
 
 	// A button's pick comes up to its box. One that is not editable never says it was picked — its press changes nothing.
@@ -80,7 +81,7 @@ void ibFieldViewSwitch::Update(const ibProtocolNode& node)
 	while (m_buttons.size() < items.size()) {
 		ibRadioButton* const button = new ibRadioButton(m_box, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
 			m_buttons.empty() ? wxRB_GROUP : 0);
-		m_sizer->Add(button, wxSizerFlags().Border(wxRIGHT, m_box->FromDIP(8)));
+		m_sizer->Add(button, wxSizerFlags().CentreVertical().Border(wxRIGHT, m_box->FromDIP(8)));
 		m_buttons.push_back(button);
 	}
 
@@ -96,10 +97,18 @@ void ibFieldViewSwitch::Update(const ibProtocolNode& node)
 		button->SetEditable(editable);
 	}
 
-	// In a row the buttons stand in the middle of their line.
-	m_sizer->SetOrientation(static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::Orient, wxHORIZONTAL)));
-	for (wxSizerItem* const item : m_sizer->GetChildren())
-		item->SetFlag(wxRIGHT | (m_sizer->IsVertical() ? 0 : wxALIGN_CENTRE_VERTICAL));
+	// HOW THEY STAND — in ColumnsCount columns, filled row by row as a layout's grid fills, each as wide as its widest
+	// item; none given, all in one row.
+	const int count = static_cast<int>(items.size());
+	const int cols = static_cast<int>(node.GetInt(ibProtocol::ibForm::ibProperty::ColumnsCount));
+	m_sizer->SetCols(wxMax(1, cols > 0 ? wxMin(cols, count) : count));
+
+	// One row alone has the whole height of the line, and its items stand in the middle of it.
+	const bool oneRow = count <= m_sizer->GetCols();
+	if (oneRow && !m_sizer->IsRowGrowable(0))
+		m_sizer->AddGrowableRow(0);
+	else if (!oneRow && m_sizer->IsRowGrowable(0))
+		m_sizer->RemoveGrowableRow(0);
 	m_box->InvalidateBestSize();
 	m_box->Layout();
 }

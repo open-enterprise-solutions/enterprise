@@ -40,6 +40,7 @@
 #include "backend/propertyManager/property/propertyEnum.h"
 #include "backend/propertyManager/property/propertyChoiceLink.h"
 #include "backend/propertyManager/property/propertyChoices.h"
+#include "backend/propertyManager/property/propertyNumber.h"  // ibPropertyUInteger — a switch's ColumnsCount
 #include "backend/choiceHolder.h"   // ibChoiceHolderFields — what a row may read
 #include "backend/system/value/valueList.h"          // ibValueValueList — a switch's items as a script holds them
 #include "core/serialize/dataBuilder.h"
@@ -929,6 +930,30 @@ TEST_F(FieldOnAForm, ASwitchKeepsItsItemsThroughSaveAndLoad)
 
 	EXPECT_TRUE(read.m_frame->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, Picked(0)));
 	EXPECT_TRUE(ValueOf(text).GetString() == ibString(ibT("a")));
+}
+
+// A SWITCH IN COLUMNS — ColumnsCount: 0, the default, one row; set, it is kept with the field and written into the node the
+// client lays the items out from. It alone says how they stand.
+TEST_F(FieldOnAForm, ASwitchKeepsItsColumnsCountThroughSaveAndLoad)
+{
+	FieldUnderTest written = AbcSwitch();
+	ASSERT_TRUE(written.IsOk());
+	EXPECT_EQ(written.m_frame->GetProperty(ibString(ibT("Orient"))), nullptr);
+	ibPropertyUInteger* columns = dynamic_cast<ibPropertyUInteger*>(written.m_frame->GetProperty(ibString(ibT("ColumnsCount"))));
+	ASSERT_NE(columns, nullptr);
+	EXPECT_EQ(columns->GetValueAsUInteger(), 0u);
+
+	columns->SetValue(2);
+	ibDataNode node;
+	ASSERT_TRUE(written.m_frame->WriteData(node));
+	EXPECT_EQ(node.GetProperty(ibProtocol::ibForm::ibProperty::ColumnsCount).AsInt(), 2);
+
+	FieldUnderTest read = Field(ibFieldView_Input, text);
+	ASSERT_TRUE(read.IsOk());
+	ASSERT_TRUE(read.m_frame->ReadData(node));
+	const ibPropertyUInteger* readColumns = dynamic_cast<const ibPropertyUInteger*>(read.m_frame->GetProperty(ibString(ibT("ColumnsCount"))));
+	ASSERT_NE(readColumns, nullptr);
+	EXPECT_EQ(readColumns->GetValueAsUInteger(), 2u);
 }
 
 // A SCRIPT READS THE ITEMS AS A VALUE LIST, AND WRITES ONE (Max, 2026-11-24: "it returns the list of values"): each
