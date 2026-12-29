@@ -145,10 +145,14 @@
 			// The axes it takes as the server decides them (Stretch, wx's numbers): a table, Auto, both - and its share of the
 			// room, even until a person sets it.
 			const state = { ViewMode: table.viewMode, Version: table.version ?? 1, Stretch: 12, Share: table.share ?? 1000 };
-			if (table.currentRow !== undefined)
-				state.CurrentRow = table.currentRow;
-			if (table.currentColumn !== undefined)
-				state.CurrentColumn = table.currentColumn;
+			// Only a row and a column the server moved to, each said once and never the client's own said back (tableBox.cpp,
+			// m_clientRow) - the row again with a new Version, whose rows are handed out under other handles.
+			if (table.currentRow !== undefined && (table.currentRow !== table.clientRow || state.Version !== table.clientVersion)) {
+				state.CurrentRow = table.clientRow = table.currentRow;
+				table.clientVersion = state.Version;
+			}
+			if (table.currentColumn !== undefined && table.currentColumn !== table.clientColumn)
+				state.CurrentColumn = table.clientColumn = table.currentColumn;
 			if (table.edit !== undefined)
 				state.Edit = table.edit;
 			// The rows written again in place since the table's version was told.
