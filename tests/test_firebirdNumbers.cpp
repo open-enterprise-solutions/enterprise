@@ -93,6 +93,34 @@ TEST_F(FirebirdNumbers, ANullBesideANotNullColumnIsRead)
 	layer->CloseStatement(statement);
 }
 
+// ⭐ A NUMBER IS WRITTEN WHOLE OR REFUSED. A NUMERIC(18, 6) lies in sixty-four bits, and 12345678901234 with six decimals is one
+// bit more: written as a BIGINT's bits are - a class id with its top bit set - it came back as -6101065172475 (2026-12-29).
+TEST_F(FirebirdNumbers, ANumberIsWrittenWholeOrRefused)
+{
+	const auto read = [this](const ibString& type, const ibNumber& value) {
+		ibPreparedStatement* statement = layer->PrepareStatement(wxT("SELECT CAST(? AS %s) FROM RDB$DATABASE"), type);
+		ibNumber back;
+		try {
+			statement->SetParamNumber(1, value);
+			ibDatabaseResultSet* rs = statement->RunQueryWithResults();
+			if (rs != nullptr && rs->Next())
+				back = rs->GetResultNumber(1);
+			statement->CloseResultSet(rs);
+		}
+		catch (...) {
+			layer->CloseStatement(statement);
+			throw;
+		}
+		layer->CloseStatement(statement);
+		return back;
+	};
+	const ibNumber large(ibString(wxT("12345678901234"))), fits(ibString(wxT("-9223372036854.5")));
+	EXPECT_THROW(read(wxT("NUMERIC(18, 6)"), large), ibBackendDatabaseException);
+	EXPECT_EQ(0, read(wxT("NUMERIC(18, 6)"), fits).Compare(fits));
+	EXPECT_EQ(0, read(wxT("NUMERIC(20, 6)"), large).Compare(large));
+	EXPECT_EQ(0, read(wxT("BIGINT"), ibNumber(ibString(wxT("18446744073709551615")))).Compare(ibNumber(-1))) << "sixty-four bits, no number";
+}
+
 // ⭐ A REMAINDER IS THE ONE A NUMBER IN MEMORY GIVES (ibDialectDictionary::m_modulo): its dividend's sign, its fraction
 // kept. The renderer wrote `%`, which Firebird has not got - the statement was refused - and Firebird's MOD() rounds a
 // fraction first, 7.5 MOD 2 = 0. Two columns, and a column and a constant fraction.

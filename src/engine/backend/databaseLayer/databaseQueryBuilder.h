@@ -684,6 +684,9 @@ struct ibQueryCte
 	// parent chain is walked down. Said with `WITH RECURSIVE`, which only a dialect that walks trees has
 	// (ibSqlFeatures::m_recursiveCte).
 	bool          m_recursive = false;
+	// What its columns are called by whoever reads it, one for each of its select list (`WITH Sales (a, b) AS …`).
+	// None - as the select list calls them.
+	std::vector<ibString> m_columns;
 };
 
 struct ibQueryIR

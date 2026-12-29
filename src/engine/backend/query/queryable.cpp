@@ -113,7 +113,8 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibAliasQueryable::GetPr
 	return keys;
 }
 
-// ⭐ THE NESTED QUERY'S KEY — the inner source's, republished as the columns THIS wrapper exposes.
+// ⭐ THE NESTED QUERY'S KEY — what tells its rows (ibDataQueryBuilder::GetPrimaryKeyColumns), republished as the columns THIS
+// wrapper exposes.
 //
 // 🛑 IT WAS NOT ANSWERED AT ALL, and the silence reached every report. A COMPOSITION always renders
 // its source as a nested query (queryLowering.cpp, the note over `q_sub<n>`), so a report reads
@@ -123,7 +124,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibAliasQueryable::GetPr
 // to prevent. Measured 2026-09-09: source `q_sub0` keys=0 against `Goods` keys=1 on the road that
 // does not wrap, same query, same settings.
 //
-// ⚠ ALL OR NOTHING. A key half-projected is not a key: if any of the inner source's key columns is
+// ⚠ ALL OR NOTHING. A key half-projected is not a key: if any of its columns is
 // not published here, this wrapper genuinely does not carry the identity, and saying so with an
 // empty answer beats handing back a partial key that reads exactly like a whole one.
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibSubqueryQueryable::GetPrimaryKeyColumns() const
@@ -131,14 +132,14 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibSubqueryQueryable::Ge
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys;
 	if (!m_inner)
 		return keys;
-	const std::shared_ptr<const ibBackendQueryable> inner = m_inner->GetPrimarySource();
-	if (inner == nullptr)
-		return keys;
-	for (const std::shared_ptr<const ibBackendQueryColumn>& k : inner->GetPrimaryKeyColumns()) {
+	for (const std::shared_ptr<const ibBackendQueryColumn>& k : m_inner->GetPrimaryKeyColumns()) {
 		std::shared_ptr<const ibBackendQueryColumn> published;
 		// The exposed column IS the inner one where nothing was renamed; where the inner query gave
-		// an alias, `m_readFrom` is what names the real column behind it (they run in parallel).
+		// an alias, `m_readFrom` is what names the real column behind it (they run in parallel). A walk is no field of
+		// the row, though it may end at the key's own column (`Parent.Ref`).
 		for (std::size_t i = 0; i < m_columns.size(); ++i) {
+			if (i < m_readAlias.size() && m_inner->HasDotWalk(m_readAlias[i]))
+				continue;
 			if (m_columns[i] == k || (i < m_readFrom.size() && m_readFrom[i] == k)) { published = m_columns[i]; break; }
 		}
 		if (published == nullptr)

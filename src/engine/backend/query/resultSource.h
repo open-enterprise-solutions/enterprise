@@ -11,6 +11,7 @@
 #include "queryable.h"       // ibBackendQueryColumn (Value param) + ibValue / wxString
 #include "queryRamTable.h"   // ibQueryRamTable — what a backing that is a table shows and hands over
 
+#include <functional>
 #include <stdexcept>
 
 class ibDataResultSource {
@@ -48,9 +49,23 @@ public:
 ibValue EvalOverResultRow(const ibQueryColumnSelect& c, const ibDataResultSource& src);
 // …and an expression that reads no column at all, a constant spelled as a call — the lowering's (EvalValue).
 ibValue EvalOverNoRow(const ibQueryColumnExprPtr& e);
+namespace ibProvider {
+// EVERY COLUMN AN EXPRESSION READS, a CASE's conditions with its arms: what a row has to hold for the evaluator to answer.
+void GatherColumnExprColumns(const ibQueryColumnExprPtr& e, const std::function<void(const std::shared_ptr<const ibBackendQueryColumn>&)>& add);
+// …and whether any expression of the tree is one `asked` says yes of, a CASE's conditions among them.
+bool AnyExpr(const ibQueryColumnExprPtr& e, const std::function<bool(const ibQueryColumnExpr&)>& asked);
+// Whether a condition asks something of the value — PRESENTATION, a CAST — that no engine is asked (ExprIsAnsweredHere).
+bool PredicateAsksTheValue(const ibQueryPredicatePtr& p);
+}
 // THE COLUMN WHOSE FIELDS A COMPUTED VALUE LIES IN, when one field cannot hold it — a CASE or an ISNULL that answers with
 // a reference; null, one field. Asked by whoever writes the value into a statement, reads it back (Column, above) or
 // publishes it from a nested query, so the three name the same fields (dbTableProvider.cpp).
 std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumnExprPtr& e);
+// THE TYPE THAT HOLDS A VALUE, its qualifiers as wide as the value asks (queryLowering.cpp).
+namespace ibLowering {
+ibTypeDescription TypeOfValue(const ibValue& value);
+}
+// THE ONE COLUMN A SOURCE'S ROW IS KNOWN BY; null, none is: a key of several is no column (dbTableProvider.cpp).
+std::shared_ptr<const ibBackendQueryColumn> RowKeyColumn(const std::shared_ptr<const ibBackendQueryable>& queryable);
 
 #endif // __RESULT_SOURCE_H__

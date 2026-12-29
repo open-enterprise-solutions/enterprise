@@ -109,14 +109,20 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 			ibTypeDescriptionMemory::WriteBuffer(*typeDescBlob, typeValue->m_typeDesc);
 	}
 
+	// A moment is its date and its reference, each bound as one.
+	ibValuePointInTime* moment = nullptr;
+	if (tag == ibFieldTypes_Value)
+		cValue.ConvertToValue(moment);
+
 	// Reference payload — resolved once, bound at the _RTRef/_RRRef slots. A non-reference value
 	// (or an unconvertible reffer) leaves it empty, so the pair binds 0 / NULL.
 	ibClassId                  refClsid = 0;
 	std::optional<ibReference> refKey;
-	if (tag == ibFieldTypes_Reference) {   // the tag said it by the class's kind (TagForValue)
+	if (tag == ibFieldTypes_Reference || moment != nullptr) {   // the tag said it by the class's kind (TagForValue)
+		const ibValue& reference = moment != nullptr ? moment->m_reference : cValue;
 		ibValueReferenceDataObject* refData = nullptr;
-		if (cValue.ConvertToValue(refData)) {
-			refClsid = cValue.GetClassType();
+		if (reference.ConvertToValue(refData) && refData != nullptr) {
+			refClsid = reference.GetClassType();
 			refKey   = refData->GetReferenceData();
 		}
 	}
@@ -126,7 +132,7 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 			switch (role) {
 			case ibColumnRole::Boolean: statement->SetParamBool(p++, cValue.GetBoolean()); break;
 			case ibColumnRole::Number:  statement->SetParamNumber(p++, cValue.GetNumber()); break;
-			case ibColumnRole::Date:    statement->SetParamDate(p++, cValue.GetDate()); break;
+			case ibColumnRole::Date:    statement->SetParamDate(p++, moment != nullptr ? moment->m_date : cValue.GetDate()); break;
 			case ibColumnRole::String:  statement->SetParamString(p++, cValue.GetString()); break;
 			case ibColumnRole::Enum:    statement->SetParamInt(p++, cValue.GetInteger()); break;
 			case ibColumnRole::Schedule:   // active only under the schedule's tag, which made the buffer
@@ -397,7 +403,7 @@ static bool TagFitsColumn(const ibBackendQueryColumn& col, ibFieldTypes tag)
 	case ibFieldTypes_Schedule:        return td.ContainType(g_valueScheduleCLSID);
 	case ibFieldTypes_TypeDescription: return td.ContainType(g_valueTypeDescriptionCLSID);
 	case ibFieldTypes_Reference:       return ibColumnCodec::HasReference(col);
-	case ibFieldTypes_Value:           return any || td.ContainType(g_valueBinaryDataCLSID);
+	case ibFieldTypes_Value:           return any || td.ContainType(g_valueBinaryDataCLSID) || td.ContainType(g_valuePointInTimeCLSID);
 	default:                           return true;   // Empty / Null read no sub-field at all
 	}
 }
@@ -511,6 +517,13 @@ bool ibColumnCodec::ReadTaggedValue(const ibString& fieldName,
 	case ibFieldTypes_Reference:
 		return ReadFieldOf(cell, ibColumnRole::Raw, ibFieldTypes_Reference, col, metaData, retValue, createData);
 	case ibFieldTypes_Value:
+		if (col.GetTypeValueDesc().ContainType(g_valuePointInTimeCLSID)) {
+			ibValue date, reference;
+			ReadFieldOf(cell, ibColumnRole::Date, ibFieldTypes_Date, col, metaData, date, createData);
+			ReadFieldOf(cell, ibColumnRole::Raw, ibFieldTypes_Reference, col, metaData, reference, createData);
+			retValue = new ibValuePointInTime(date.GetDate(), reference);
+			return true;
+		}
 		return ReadFieldOf(cell, ibColumnRole::Value, ibFieldTypes_Value, col, metaData, retValue, createData);
 	default:
 		// The stored TYPE tag is NULL / untagged (0): no value in this cell — a fresh row, or a dot-walk

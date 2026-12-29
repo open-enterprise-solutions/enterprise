@@ -60,6 +60,12 @@ BACKEND_API const ibString& ibFieldSuffix(ibColumnRole role);
 // go through here, so writer and reader cannot drift apart.
 BACKEND_API ibString ibSqlAliasOf(const ibString& outputName);
 
+// …AND WHAT IT CALLS ONE THAT A DECLARED QUERY PUBLISHES (`WITH q_sub0 (…) AS`): `label` as the declared query's own select
+// writes it, seen from the statement that reads it. An output is spelled by its name alone, so `P.A AS B` beside
+// `SUM(P.N) AS A` wrote one label twice, `P`'s and this statement's: refused one level down, and in the outermost
+// statement the two values changed places with nothing said (#1000). A field that is no output keeps its name.
+BACKEND_API ibString ibSqlAliasOf(const ibString& declaredName, const ibString& label);
+
 // ⭐ IS THIS A PLAIN SCALAR — one type, and that type a number, a string, a date or a boolean. Such a value is
 // ONE field of a result and is read by its name; anything else (a reference, an enum, a composite) comes back
 // as a spread reassembled under a prefix. Every reader and writer that makes that split asks here, so the

@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "dbTableProvider.h"                // ibDbTableProvider + ibRenderedPageCache (+ queryProvider.h / databaseQueryBuilder.h / metaAttributeObject.h)
-#include "backend/query/provider/queryComposer.h" // ibQueryComposer::PadPeriodLevels / OverComposite — the server's tree ends as ours does
+#include "backend/query/provider/queryComposer.h" // ibQueryComposer::FinishLevels / OverComposite — the server's tree ends as ours does
 #include "backend/query/provider/composedQueryable.h" // ibComposedQueryable — its relation is written here
 #include "backend/query/queryable.h"        // ibAliasColumn — a CAST's narrowed field answers as the field it stands for
 #include "backend/query/queryLowering.h"    // CastTarget / WalkEnters — a walk a CAST narrowed, read where the walk is written
@@ -112,22 +112,13 @@ bool IsReferenceValued(const std::shared_ptr<const ibBackendQueryColumn>& col)
 	return FirstValueSlotOf(col).m_role == ibColumnRole::ReferenceId;
 }
 
-// ⭐⭐ THE ROW KEY IS THE PRIMARY KEY, ASKED FOR AS ONE.
-//
-// This used to read the LAST item of the identity sort and call it the key — "the identity's tail is
-// the unique tiebreaker, so for a catalog it IS the uuid column". True while that sort ended with the
-// key, and silently false the moment a source gained an ordering of its own: an enumeration sorts by
-// Order first and by its reference second, so the tail became a NUMBER, and everything that took a
-// key from here took a number instead. The same guess stood in six manager reads and cost a day.
-//
-// The primary key is the authority on what identifies a row, it is asked by name, and no rearranged
-// sort can move it. A source with a COMPOSITE key (a register: recorder + line + period) has no single
-// row-key column, and answering nullptr is correct — those paths (row-key condition, key-IN) are
-// single-key by construction and a register never takes them.
-std::shared_ptr<const ibBackendQueryColumn> RowKeyColumn(const std::shared_ptr<const ibBackendQueryable>& queryable)
+// …and of ONE type, every reference it holds: neither several nor a FAMILY (`DocumentRef`, `AnyRef`), one type in the
+// declaration and a range of them in the rows, none of which carries the family's own id.
+bool IsOneReferenceType(const std::shared_ptr<const ibBackendQueryColumn>& col)
 {
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = queryable->GetPrimaryKeyColumns();
-	return keys.size() == 1 ? keys.front() : nullptr;
+	const ibTypeDescription& type = col->GetTypeDesc();
+	return type.GetClsidCount() == 1 && type.ContainKind(ibClassKind_Reference)
+		&& clsid_admitted_max(type.GetFirstClsid()) == type.GetFirstClsid();
 }
 
 ibString RowKeyField(const std::shared_ptr<const ibBackendQueryable>& queryable)
@@ -362,9 +353,9 @@ ibQueryExprPtr RowKeyIndexPrefix(const std::shared_ptr<const ibBackendQueryColum
 {
 	if (key == nullptr || key->IsRawColumn())
 		return nullptr;
-	if (key->GetTypeDesc().GetClsidCount() != 1 || !key->GetTypeDesc().ContainKind(ibClassKind_Reference))
+	// (Held to a family's id, a link over a field of any document met no row at all, #941.)
+	if (!IsOneReferenceType(key))
 		return nullptr;
-	const ibClassId own = key->GetTypeDesc().GetFirstClsid();
 	ibString tagField, classField;
 	for (const ibColumnSlot& slot : DescribeColumnLayout(*key)) {
 		if (slot.m_role == ibColumnRole::Discriminator)      tagField   = slot.m_name;
@@ -376,7 +367,7 @@ ibQueryExprPtr RowKeyIndexPrefix(const std::shared_ptr<const ibBackendQueryColum
 		ibBinOp(ibQueryBinOp::Eq, ibColQ(qual, tagField),
 			ibConst(ibValue(ibNumber(static_cast<int>(ibFieldTypes_Reference))))),
 		ibBinOp(ibQueryBinOp::Eq, ibColQ(qual, classField),
-			ibConst(ibValue(ibNumber(static_cast<unsigned long long>(own))))));
+			ibConst(ibValue(ibNumber(static_cast<unsigned long long>(key->GetTypeDesc().GetFirstClsid()))))));
 }
 
 // ⭐ A WHOLE TEST ANSWERED WITHOUT LOOKING AT THE ROW — "every row" or "no row" — SAID ABOUT A FIELD.
@@ -558,11 +549,19 @@ ibQueryExprPtr EqualityOfFields(const std::shared_ptr<const ibBackendQueryColumn
 	// name. The same predicate `BuildParentRefPredicate` uses for the ROOT of a hierarchy.
 	const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
 	if (emptyReference) {
+		// ⭐ …AND OF ITS TYPE, WHERE THE ROWS HOLD SEVERAL AND THE VALUE NAMES ONE: "any sale" is not "any receipt", to a script
+		// and to a GROUP BY alike. Asked of the key alone, a register's record for the one was taken for the record of the
+		// other, and written over it (#687).
+		const bool typed = IsReference(value.GetClassType()) && !IsOneReferenceType(col);
+		const ibReference emptyKey{ ibGuidImpl{} };
+		ibQueryExprPtr unset;
 		for (size_t i = 0; i < layout.size() && i < at.size(); ++i)
-			if (layout[i].m_role == ibColumnRole::ReferenceId) {
-				const ibReference emptyKey{ ibGuidImpl{} };
-				return ibBinOp(ibQueryBinOp::Eq, at[i], ibConstBlob(&emptyKey, sizeof(ibReference)));
-			}
+			if (layout[i].m_role == ibColumnRole::ReferenceId)
+				unset = AndFold(unset, ibBinOp(ibQueryBinOp::Eq, at[i], ibConstBlob(&emptyKey, sizeof(ibReference))));
+			else if (typed && layout[i].m_role == ibColumnRole::ReferenceType)
+				unset = AndFold(unset, ibBinOp(ibQueryBinOp::Eq, at[i], consts[i]));
+		if (unset != nullptr)
+			return unset;
 	}
 
 	const std::vector<bool> compared = ComparedFields(layout, value);
@@ -1518,22 +1517,14 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 		ColocatedLeaves sideLeaves;
 		if (expr == nullptr || side == nullptr || !CollectColocatedLeaves(side, sideLeaves) || sideLeaves.empty())
 			return nullptr;
-		std::function<std::shared_ptr<const ibBackendQueryColumn>(const ibQueryColumnExprPtr&)> firstColumn =
-			[&](const ibQueryColumnExprPtr& e) -> std::shared_ptr<const ibBackendQueryColumn> {
-				if (e == nullptr) return nullptr;
-				if (e->m_kind == ibQueryColumnExprKind::Column) return e->m_col;
-				for (const ibQueryColumnExprPtr& sub : { e->m_lhs, e->m_rhs, e->m_else })
-					if (std::shared_ptr<const ibBackendQueryColumn> c = firstColumn(sub)) return c;
-				for (const ibQueryColumnExprPtr& arg : e->m_args)
-					if (std::shared_ptr<const ibBackendQueryColumn> c = firstColumn(arg)) return c;
-				for (const auto& wt : e->m_cases)
-					if (std::shared_ptr<const ibBackendQueryColumn> c = firstColumn(wt.second)) return c;
-				return nullptr;
-			};
+		std::shared_ptr<const ibBackendQueryColumn> column;
+		ibProvider::GatherColumnExprColumns(expr, [&column](const std::shared_ptr<const ibBackendQueryColumn>& read) {
+			if (column == nullptr)
+				column = read; });
 		std::shared_ptr<const ibBackendQueryable> owner = sideLeaves.front();
-		if (std::shared_ptr<const ibBackendQueryColumn> col = firstColumn(expr))
+		if (column != nullptr)
 			for (const std::shared_ptr<const ibBackendQueryable>& q : sideLeaves)
-				if (q != nullptr && q->ContainColumn(col)) { owner = q; break; }
+				if (q != nullptr && q->ContainColumn(column)) { owner = q; break; }
 		return ibMetaIRBuilder::BuildColumnExpr(owner, expr, ColocatedQualOf(owner));
 	};
 	auto sideOf = [&](const std::shared_ptr<ibQueryNode>& side, const std::shared_ptr<const ibBackendQueryColumn>& col,
@@ -1610,8 +1601,51 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 	return ibJoin(left, right, on, jt);
 }
 
+// The type of an expression that is ONE field holding values of one primitive type; empty where it is not, or none can say.
+static ibTypeDescription ScalarTypeOf(const ibQueryColumnExpr& e)
+{
+	switch (e.m_kind) {
+	case ibQueryColumnExprKind::Column: {
+		const ibTypeDescription type = e.m_col != nullptr && e.m_field.IsEmpty() && !ibIsTaggedColumn(*e.m_col)
+			? e.m_col->GetTypeValueDesc() : ibTypeDescription();
+		return ibIsPlainScalarType(type) ? type : ibTypeDescription();
+	}
+	case ibQueryColumnExprKind::Arith:
+		return e.m_arith != ibQueryColumnArithOp::Concat ? ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(0, 0))
+			: ibTypeDescription(g_valueStringCLSID, ibTypeDescription::ibTypeData(static_cast<unsigned short>(0)));
+	case ibQueryColumnExprKind::DateDiff:
+	case ibQueryColumnExprKind::DatePart:
+		return ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(0, 0));
+	case ibQueryColumnExprKind::Substring:
+		return ibTypeDescription(g_valueStringCLSID, ibTypeDescription::ibTypeData(static_cast<unsigned short>(0)));
+	default:
+		return ibTypeDescription();
+	}
+}
+} // namespace
+
+// ⭐⭐ THE ROW KEY IS THE PRIMARY KEY, ASKED FOR AS ONE.
+//
+// This used to read the LAST item of the identity sort and call it the key — "the identity's tail is
+// the unique tiebreaker, so for a catalog it IS the uuid column". True while that sort ended with the
+// key, and silently false the moment a source gained an ordering of its own: an enumeration sorts by
+// Order first and by its reference second, so the tail became a NUMBER, and everything that took a
+// key from here took a number instead. The same guess stood in six manager reads and cost a day.
+//
+// The primary key is the authority on what identifies a row, it is asked by name, and no rearranged
+// sort can move it. A source with a COMPOSITE key (a register: recorder + line + period) has no single
+// row-key column, and answering nullptr is correct — those paths (row-key condition, key-IN) are
+// single-key by construction and a register never takes them.
+std::shared_ptr<const ibBackendQueryColumn> RowKeyColumn(const std::shared_ptr<const ibBackendQueryable>& queryable)
+{
+	if (queryable == nullptr)
+		return nullptr;
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = queryable->GetPrimaryKeyColumns();
+	return keys.size() == 1 ? keys.front() : nullptr;
+}
+
 // ⭐⭐ A COMPUTED OUTPUT THAT ANSWERS WITH A COMPOSITE VALUE, RECOGNISED BY ITS SHAPE. A `CASE` whose arms
-// are all the SAME composite column — and, where an arm says nothing at all, a NULL or an UNDEFINED, which
+// are all the SAME composite column — and, where an arm says nothing at all, a NULL, which
 // abstains — answers with a value of that column's type. Such an output cannot ride ONE field: a reference
 // is a tag, a target type and a key, and reduced to its first value field it is the bytes of a guid with
 // nothing beside them to rebuild it from (technology journal, 2026-09-24: `THEN Acc.fld1115_RRRef … AS
@@ -1630,19 +1664,25 @@ ibQueryRelPtr BuildColocatedFrom(const std::shared_ptr<ibQueryNode>& node, const
 // CASE compared a reference's key with a number: every row of the balance was dropped, by `=` and by `<>`, with nothing
 // said; selected, the reference came back as nothing (#1007).
 //
+// ⭐ …AND UNDEFINED IS A VALUE OF ITS OWN TYPE, an arm's or the whole output's: a column that may hold it says so, and its
+// tag reads back as Undefined. Beside it an arm of one scalar field — a number computed, a field with no tag — is one of
+// the types as well (ScalarTypeOf). Taken for an arm that abstains, it was written as the unset value of the other arms' type,
+// and `CASE WHEN … THEN R.Kind ELSE UNDEFINED END` came back as an empty reference; standing alone, as Null (#1021).
+//
 // Null for anything else, and then the single-field road stands exactly as before: arms of one primitive type, an
 // arithmetic, a window. Nothing this walk does not fully understand is half-served.
 //
 // Asked by the lowering too, of what a nested query publishes (resultSource.h), so it is not this file's alone.
-} // namespace
 std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumnExprPtr& e)
 {
-	if (e == nullptr || e->m_kind != ibQueryColumnExprKind::Case)
+	if (e == nullptr || (e->m_kind != ibQueryColumnExprKind::Case
+			&& !(e->m_kind == ibQueryColumnExprKind::Const && e->m_const.GetType() == ibValueTypes::TYPE_EMPTY)))
 		return nullptr;
 
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns;
 	std::vector<ibValue> values;
-	bool agree = true;
+	std::vector<ibTypeDescription> scalars;
+	bool agree = true, undefined = false;
 	const std::function<bool(const ibQueryColumnExprPtr&)> arm = [&](const ibQueryColumnExprPtr& a) -> bool {
 		if (!a)
 			return true;   // no ELSE at all — nothing to disagree with
@@ -1651,14 +1691,20 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 				&& arm(a->m_else);
 		if (a->m_kind == ibQueryColumnExprKind::Const) {
 			const ibValueTypes vt = a->m_const.GetType();
-			if (vt != ibValueTypes::TYPE_NULL && vt != ibValueTypes::TYPE_EMPTY)
+			if (vt == ibValueTypes::TYPE_EMPTY)
+				undefined = true;
+			else if (vt != ibValueTypes::TYPE_NULL)
 				values.push_back(a->m_const);
+			return true;
+		}
+		if (const ibTypeDescription scalar = ScalarTypeOf(*a); scalar.IsOk()) {
+			scalars.push_back(scalar);   // one scalar field — the ordinary projection is already right for it, unless UNDEFINED stands beside
 			return true;
 		}
 		if (a->m_kind != ibQueryColumnExprKind::Column || a->m_col == nullptr || !a->m_field.IsEmpty())
 			return false;
 		if ((a->m_col->IsRawColumn() || a->m_col->GetColumnKind() == ibBackendQueryColumn::Kind::Computed) && !ibIsTaggedColumn(*a->m_col))
-			return false;   // one scalar field — the ordinary projection is already right for it
+			return false;
 		// Two arms of different spreads are two shapes, and a column is one.
 		if (!columns.empty())
 			agree = agree && columns.front()->IsRawColumn() == a->m_col->IsRawColumn()
@@ -1667,9 +1713,9 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 		return true;
 	};
 
-	if (!arm(e) || columns.empty())
+	if (!arm(e) || (!undefined && (columns.empty() || !scalars.empty())))
 		return nullptr;
-	if (agree && values.empty())
+	if (agree && values.empty() && !undefined)
 		return columns.front();
 
 	// The composite: the types of the column arms with their qualifiers, then those only a value brings, wide enough
@@ -1685,6 +1731,9 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 			if (!type.ContainType(clsid))
 				type.AppendMetaType(clsid, td.GetTypeData());
 	}
+	for (const ibTypeDescription& scalar : scalars)
+		if (!type.ContainType(scalar.GetFirstClsid()))
+			type.AppendMetaType(scalar.GetFirstClsid(), scalar.GetTypeData());
 	std::vector<ibClassId> brought;
 	unsigned short length = 1;
 	unsigned char  scale  = 0;
@@ -1700,22 +1749,16 @@ std::shared_ptr<const ibBackendQueryColumn> ExprSpreadColumn(const ibQueryColumn
 			brought.push_back(clsid);
 		if (tag == ibFieldTypes_String)
 			length = static_cast<unsigned short>(std::clamp<size_t>(value.GetString().length(), length, ibQualifierString::kMaxLength));
-		if (tag == ibFieldTypes_Number) {
-			// The decimals it is written with, so the field keeps them: `1.50` keeps one.
-			const ibString text = value.GetNumber().ToString();
-			const size_t point = text.find(ibT('.'));
-			size_t end = text.length();
-			while (point != ibString::npos && end > point + 1 && text[end - 1] == ibT('0'))
-				--end;
-			if (point != ibString::npos)
-				scale = static_cast<unsigned char>(std::max<size_t>(scale, std::min<size_t>(end - point - 1, ibQualifierNumber::kMaxPrecision)));
-		}
+		if (tag == ibFieldTypes_Number)   // the decimals it is written with, so the field keeps them: `1.50` keeps one
+			scale = std::max(scale, ibLowering::TypeOfValue(value).GetNumberQualifier().m_scale);
 	}
 	type.AppendMetaType(brought, ibQualifierNumber(0, scale), ibQualifierDate(ibDateFractions::ibDateFractions_DateTime),
 		ibQualifierString(length));
-	if (type.GetClsidCount() < 2 && !type.ContainKind(ibClassKind_Reference))
+	if (undefined)
+		type.AppendMetaType(g_valueUndefinedCLSID);
+	else if (type.GetClsidCount() < 2 && !type.ContainKind(ibClassKind_Reference))
 		return nullptr;   // one type after all — a string beside a string is the field it is
-	return std::make_shared<ibTempColumn>(ibT("Case"), type, 0, columns.front()->GetMetaData());
+	return std::make_shared<ibTempColumn>(ibT("Case"), type, 0, columns.empty() ? nullptr : columns.front()->GetMetaData());
 }
 namespace {
 
@@ -1727,7 +1770,7 @@ namespace {
 // find, which the codec reads as NULL. Bound as an unset value of the column it was that type's empty: a CASE of a text
 // with no ELSE read as "", and IS NULL one level up found none of them, while a CASE of a constant read as NULL (#1007).
 //
-// 🛑 AN ARM THAT IS A VALUE IS BOUND, NOT INVENTED (UNDEFINED is one). Written by hand it puts a VALUE where SQL needs a
+// 🛑 AN ARM THAT IS A VALUE IS BOUND, NOT INVENTED (UNDEFINED is one, alone too). Written by hand it puts a VALUE where SQL needs a
 // bare NULL, the CASE mixes a blob arm with a numeric one, and the driver refuses WHOLE reads — "Error retrieving Next
 // record" in a live application, not one wrong cell. Its fields come from the same bind door every write of this column
 // goes through. (Spelled as the arm's name and the tail past the spread's, an arm whose fields are another column's named
@@ -1756,7 +1799,7 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 	std::vector<ibQueryColumnExprPtr> arms;
 	for (const std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>& wt : e->m_cases)
 		arms.push_back(wt.second);
-	arms.push_back(e->m_else);
+	arms.push_back(e->m_kind == ibQueryColumnExprKind::Case ? e->m_else : e);
 	std::vector<std::vector<ibQueryExprPtr>> armFields;
 	std::vector<bool> typed(slots.size(), false);   // some arm gives the field its type: a column, a CASE of its own
 	for (const ibQueryColumnExprPtr& a : arms) {
@@ -1765,6 +1808,23 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 			std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> own = ExprSpreadFields(a, spread, queryable, qual);
 			for (size_t fi = 0; fi < slots.size(); ++fi)
 				armField[fi] = std::move(own[fi].second);
+			typed.assign(slots.size(), true);
+			armFields.push_back(std::move(armField));
+			continue;
+		}
+		if (const ibTypeDescription scalar = a ? ScalarTypeOf(*a) : ibTypeDescription(); scalar.IsOk()) {
+			// One field: its value under the type's role, and the tag by hand — none where there is no value.
+			const ibFieldTypes   tag   = ibColumnSpread::TagForValueType(ibValue::GetVTById(scalar.GetFirstClsid()));
+			const ibQueryExprPtr held  = ibMetaIRBuilder::BuildColumnExpr(queryable, a, qual);
+			for (size_t fi = 0; fi < slots.size(); ++fi) {
+				if (slots[fi].m_role == ibColumnRole::Discriminator)
+					armField[fi] = ibCase({ { ibIsNull(held, true), ibCast(ibConst(ibValue(static_cast<int>(tag))), slots[fi].m_type) } },
+						ibConst(ibValue()));
+				else if (ibPersistedTypeTag(slots[fi].m_role) == tag)
+					armField[fi] = held;
+				else
+					armField[fi] = fi < absent.size() && absent[fi] ? ibCast(absent[fi], slots[fi].m_type) : ibConst(ibValue());
+			}
 			typed.assign(slots.size(), true);
 			armFields.push_back(std::move(armField));
 			continue;
@@ -1792,7 +1852,8 @@ std::vector<std::pair<ibColumnRole, ibQueryExprPtr>> ExprSpreadFields(const ibQu
 		std::vector<std::pair<ibQueryExprPtr, ibQueryExprPtr>> cases;
 		for (size_t at = 0; at < e->m_cases.size(); ++at)
 			cases.emplace_back(ibMetaIRBuilder::BuildPredicateExpr(queryable, e->m_cases[at].first, qual), armOf(at));
-		out.emplace_back(slots[fi].m_role, ibCase(std::move(cases), armOf(e->m_cases.size())));
+		const ibQueryExprPtr otherwise = armOf(e->m_cases.size());
+		out.emplace_back(slots[fi].m_role, cases.empty() ? otherwise : ibCase(std::move(cases), otherwise));
 	}
 	return out;
 }
@@ -2694,7 +2755,14 @@ static ibColumnType CastTypeForConst(const ibValue& v)
 	}
 	case ibValueTypes::TYPE_DATE:    return ibTypeDate();          // dialect: TIMESTAMP (FB / PG) / TEXT (SQLite)
 	case ibValueTypes::TYPE_BOOLEAN: return ibTypeBoolean();       // dialect: BOOLEAN (FB / PG) / INTEGER (SQLite)
-	default:                         return ibTypeNumber(18, 6);   // TYPE_NUMBER (and any other) — generous, no truncation
+	default: {
+		// Eighteen digits, six of them decimals, and more where the value has more: 12345678901234 went to Firebird as a
+		// NUMERIC(18, 6), sixty-four bits it does not fit in, and came back negative (2026-12-29).
+		const ibQualifierNumber held = ibLowering::TypeOfValue(v).GetNumberQualifier();
+		const int scale = std::max(6, static_cast<int>(held.m_scale));
+		return ibTypeNumber(held.m_precision == 0 ? ibQualifierNumber::kMaxPrecision
+			: std::clamp(held.m_precision - held.m_scale + scale, 18, static_cast<int>(ibQualifierNumber::kMaxPrecision)), scale);
+	}
 	}
 }
 
@@ -2739,12 +2807,31 @@ ibQueryExprPtr ibMetaIRBuilder::BuildColumnExpr(const std::shared_ptr<const ibBa
 	}
 
 	case ibQueryColumnExprKind::Case: {
+		// ⭐ A CONSTANT DATE BESIDE A FIELD OF THE DAY OR OF THE TIME ALONE is said as that field is, when the field can hold
+		// it: a TIME and a TIMESTAMP are no arms of one CASE to Firebird, and `ISNULL(Start, DATETIME(1, 1, 1))` of a time
+		// field was refused whole (#981).
+		const ibBackendQueryColumn* dated = nullptr;
+		const auto holdsADate = [&dated](const ibQueryColumnExprPtr& arm) {
+			if (arm && arm->m_kind == ibQueryColumnExprKind::Column && arm->m_col != nullptr && dated == nullptr
+			    && arm->m_col->GetTypeValueDesc().ContainType(ibValueTypes::TYPE_DATE))
+				dated = arm->m_col.get();
+		};
+		for (const auto& wt : expr->m_cases)
+			holdsADate(wt.second);
+		holdsADate(expr->m_else);
 		// Its arms are what it answers with: of the kind it is asked for.
+		const auto arm = [&](const ibQueryColumnExprPtr& e) {
+			if (dated != nullptr && e->m_kind == ibQueryColumnExprKind::Const && e->m_const.GetType() == ibValueTypes::TYPE_DATE
+			    && dated->GetTypeValueDesc().GetDateQualifier().Adjust(e->m_const.GetDate()) == e->m_const.GetDate())
+				for (const ibColumnSlot& slot : DescribeColumnLayout(*dated))
+					if (slot.m_role == ibColumnRole::Date)
+						return ibCast(ibConst(e->m_const), slot.m_type);
+			return BuildColumnExpr(queryable, e, mainQual, kind);
+		};
 		std::vector<std::pair<ibQueryExprPtr, ibQueryExprPtr>> cases;
 		for (const auto& wt : expr->m_cases)
-			cases.emplace_back(BuildPredicateExpr(queryable, wt.first, mainQual),
-			                   BuildColumnExpr(queryable, wt.second, mainQual, kind));
-		return ibCase(std::move(cases), expr->m_else ? BuildColumnExpr(queryable, expr->m_else, mainQual, kind) : nullptr);
+			cases.emplace_back(BuildPredicateExpr(queryable, wt.first, mainQual), wt.second ? arm(wt.second) : nullptr);
+		return ibCase(std::move(cases), expr->m_else ? arm(expr->m_else) : nullptr);
 	}
 
 	case ibQueryColumnExprKind::PeriodTrunc:
@@ -4249,54 +4336,16 @@ ibQueryRelPtr ibDbTableProvider::BuildAggregateRelation(const ibDataQuerySpec& s
 		return q.Build().m_root;
 	}
 
-// ⭐⭐ WHAT AN EXPRESSION READS — every column it touches, and whether the walk understood all of it.
-//
-// A figure folded over a projection is written beside the source's row, so that row owes it its inputs:
-// `SUM(Qty * Price)` needs Qty and Price of the one source the fold reads (TotalsShapeFoldable asks).
-//
-// It returns `false` when it meets something it does not know — a kind added later, a Case whose
-// predicate carries columns of its own. False means "do not fold here", never "no columns": a walk
-// that quietly under-reports would fold against absent cells, which reads as an empty value rather
-// than as a refusal.
-static bool CollectExprColumns(const ibQueryColumnExprPtr& e, std::vector<std::shared_ptr<const ibBackendQueryColumn>>& into)
+// ⭐⭐ WHETHER THE SOURCE'S ROW ANSWERS AN EXPRESSION ALONE — every column of it the source's, whole; no window, which is computed
+// over other rows, and no question put to the finished value. A figure over such a projection is written beside that row:
+// `SUM(Qty * Price)`, `SUM(CASE WHEN Balance > 0 THEN Balance ELSE 0 END)`. Anything else keeps the result's fold.
+static bool RowAnswers(const ibQueryColumnExprPtr& e, const ibBackendQueryable& source)
 {
-	if (e == nullptr)
-		return true;
-	switch (e->m_kind) {
-	case ibQueryColumnExprKind::Const:
-		return true;
-	case ibQueryColumnExprKind::Column:
-		// ONE NAMED FIELD of a column is not the column's value, so that shape does not fold here.
-		if (e->m_col == nullptr || !e->m_field.IsEmpty())
-			return false;
-		if (std::find(into.begin(), into.end(), e->m_col) == into.end())
-			into.push_back(e->m_col);
-		return true;
-	case ibQueryColumnExprKind::Arith:
-		return CollectExprColumns(e->m_lhs, into) && CollectExprColumns(e->m_rhs, into);
-	case ibQueryColumnExprKind::PeriodTrunc:
-		return CollectExprColumns(e->m_lhs, into);
-	case ibQueryColumnExprKind::Case:
-		// The THEN / ELSE arms are expressions and walk; the WHEN predicates are a different tree, and
-		// this does not read them — so a CASE keeps the result's fold until somebody teaches it that half.
-		return false;
-	case ibQueryColumnExprKind::WindowAgg:
-		// A window is computed over a PARTITION of the finished result, so its value is not a reading
-		// of this row's cells. Said here rather than left to the fallthrough: the refusal is a decision,
-		// and a reader who meets a missing case cannot tell one from an oversight.
-		return false;
-	// The calendar calls, a published result column, and a question put to a value are not cells this
-	// walk projects. False keeps the result's fold — the answer the missing cases used to fall through to.
-	case ibQueryColumnExprKind::PeriodEnd:
-	case ibQueryColumnExprKind::DateAdd:
-	case ibQueryColumnExprKind::DateDiff:
-	case ibQueryColumnExprKind::DatePart:
-	case ibQueryColumnExprKind::Substring:
-	case ibQueryColumnExprKind::OutputRef:
-	case ibQueryColumnExprKind::ValueAsk:
-		return false;
-	}
-	return false;
+	bool answers = !ExprIsAnsweredHere(e)
+		&& !ibProvider::AnyExpr(e, [](const ibQueryColumnExpr& at) { return at.m_kind == ibQueryColumnExprKind::WindowAgg || !at.m_field.IsEmpty(); });
+	ibProvider::GatherColumnExprColumns(e, [&](const std::shared_ptr<const ibBackendQueryColumn>& column) {
+		answers = answers && (column == nullptr || source.ContainColumn(column)); });
+	return answers;
 }
 
 // ==========================================================================
@@ -4660,11 +4709,9 @@ static bool TotalsShapeFoldable(const ibDataQuerySpec& spec, bool rollup)
 			if (a.m_expr != nullptr)
 				RollupDecline(ibT("'%s' folds an expression written in place"), a.m_alias);
 			// ⭐ A FIGURE OVER A PROJECTION folds the expression the projection holds, written beside the source's row
-			// (FoldSingleSource) — as long as that row alone answers it: a CASE, a window or a walk keeps the RAM fold.
+			// (FoldSingleSource) — as long as that row alone answers it (RowAnswers).
 			if (const ibQueryColumnSelect* projected = SelectExprOf(spec, a.m_col)) {
-				std::vector<std::shared_ptr<const ibBackendQueryColumn>> reads;
-				if (!CollectExprColumns(projected->m_expr, reads)
-				    || std::any_of(reads.begin(), reads.end(), [q](const std::shared_ptr<const ibBackendQueryColumn>& c) { return !q->ContainColumn(c); }))
+				if (!RowAnswers(projected->m_expr, *q))
 					RollupDecline(ibT("'%s' folds '%s', which the source's row does not answer alone"),
 					              a.m_alias, projected->m_alias);
 			}
@@ -5440,7 +5487,7 @@ static ibSelectorTree RunRollupTotals(const ibDataQuerySpec& spec, ibQueryRelPtr
 	// …AND THE PERIODS THE SERVER HAD NOTHING TO REPORT FOR. A `GROUP BY` returns the periods that
 	// have rows; the quiet month is missing by construction, on this road exactly as on the RAM one.
 	// One statement of what padding means, applied to whichever tree came out.
-	ibQueryComposer::PadPeriodLevels(tree, levels, aggregates);
+	ibQueryComposer::FinishLevels(tree, levels, aggregates);
 	return tree;
 }
 
@@ -6248,21 +6295,10 @@ static bool ReadWalks(const ibDataQuerySpec& spec, const std::vector<ibQuerySort
 		|| !spec.m_dimWalks.empty();
 }
 
-// Does an expression compute a window anywhere in it? (A partition or an order key hangs off a window,
-// which has answered already.)
+// Does an expression compute a window anywhere in it?
 static bool ExprHasWindow(const ibQueryColumnExprPtr& e)
 {
-	if (e == nullptr)
-		return false;
-	if (e->m_kind == ibQueryColumnExprKind::WindowAgg)
-		return true;
-	if (ExprHasWindow(e->m_lhs) || ExprHasWindow(e->m_rhs) || ExprHasWindow(e->m_else))
-		return true;
-	for (const ibQueryColumnExprPtr& a : e->m_args)
-		if (ExprHasWindow(a)) return true;
-	for (const auto& wt : e->m_cases)
-		if (ExprHasWindow(wt.second)) return true;
-	return false;
+	return ibProvider::AnyExpr(e, [](const ibQueryColumnExpr& at) { return at.m_kind == ibQueryColumnExprKind::WindowAgg; });
 }
 
 // ⭐ A WINDOW IS COMPUTED OVER THE SOURCE, NOT OVER THE JOIN. A read whose outputs hold a window and whose
@@ -6771,6 +6807,21 @@ bool ibDbTableProvider::CanDeclareAsNamedQuery(const ibDataQueryBuilder& inner) 
 		return single || ibCanJoinOn(spec.m_root, spec.m_holder);   // one source — the ordinary declared read
 	}
 
+// A declared query as the statement carries it: its outputs called as whoever reads them calls them (ibCteQueryable), whatever
+// orders, limits or distinguishes the rows of its select. One that lists nothing gives its fields under their own names.
+static ibQueryCte DeclaredQuery(const ibString& name, const ibQueryRelPtr& query)
+{
+	ibQueryCte declared{ name, query };
+	const ibQueryRel* select = query.get();
+	while (select != nullptr && select->m_projection.empty() && select->m_input != nullptr
+		&& (select->m_kind == ibQueryRelKind::Sort || select->m_kind == ibQueryRelKind::Limit || select->m_kind == ibQueryRelKind::Distinct))
+		select = select->m_input.get();
+	if (select != nullptr)
+		for (const ibQueryProjItem& item : select->m_projection)
+			declared.m_columns.push_back(ibSqlAliasOf(name, item.m_alias));
+	return declared;
+}
+
 // ⭐ THE NAMED QUERIES THIS STATEMENT DECLARED, into the SAME IR — `WITH a AS (…) SELECT …`.
 //
 // Each is an ordinary door, so it is lowered by the ordinary road: its own spec through this very
@@ -6803,7 +6854,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 				foldIR.m_root = fold.m_queryable->GetProvider().BuildAggregateRelation(fold);
 				AttachNamedQueries(fold, foldIR);
 				ir.m_with.insert(ir.m_with.end(), foldIR.m_with.begin(), foldIR.m_with.end());
-				ir.m_with.push_back({ named.m_name, foldIR.m_root });
+				ir.m_with.push_back(DeclaredQuery(named.m_name, foldIR.m_root));
 				continue;
 			}
 			// ⭐ A DECLARED QUERY IS A SET THE READER ORDERS — on both branches below. An order inside it decides
@@ -6856,7 +6907,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 			// unqualified read it was.
 			const ibString innerQual = ReadWalks(innerSpec, innerSort)
 				? innerSpec.m_queryable->GetQueryTableName() : ibString();
-			if (!innerSpec.m_selectCols.empty() || hasExprs) {
+			if (!innerSpec.m_selectCols.empty() || hasExprs || !innerSpec.m_dotWalks.empty()) {
 				std::vector<ibQueryProjItem> proj;
 				std::vector<std::shared_ptr<const ibBackendQueryColumn>> projected;      // …once each — see below
 				std::vector<ibString>                    projectedNames;  // …under each NAME once — see below
@@ -7098,7 +7149,7 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 					innerIR.m_root = ibProject(innerIR.m_root, std::move(proj));
 			}
 
-			ir.m_with.push_back({ named.m_name, innerIR.m_root });
+			ir.m_with.push_back(DeclaredQuery(named.m_name, innerIR.m_root));
 			// …and anything IT declared travels with it, ahead of it: an engine reads the list top to
 			// bottom, and a name must be declared before the query that mentions it.
 			ir.m_with.insert(ir.m_with.end() - 1, innerIR.m_with.begin(), innerIR.m_with.end());

@@ -1328,18 +1328,18 @@ ibQueryAstExprPtr ibQueryParser::ParseComparison()
 		auto n = ibQueryAstExpr::Make(ibQueryAstExprKind::In);
 		n->m_negated = negated; n->m_lhs = lhs; n->m_unfold = unfold;
 		if (unfold != ibQueryDimUnfold::Elements) {
-			// ⚠ THE OPERAND IS ONE PARAMETER, AND ONLY A PARAMETER — the one way this differs from a
-			// plain IN, and it is not a restriction anybody can lift later by being thorough. Expanding
-			// a subtree means WALKING DOWN from the values, so they have to be in hand before the read
-			// starts; a subquery is not in hand until it runs. (Admitting one would mean either a
-			// recursive predicate the filter vocabulary cannot state or a recursive CTE the dialect
-			// layer does not spell — a different arc.) A parameter holding a LIST is the ordinary way
-			// to name several: the operand is one expression, the values in it may be many.
-			const ibQueryToken at = Cur();
-			ibQueryAstExprPtr operand = ParseAddSub();
-			if (!operand || operand->m_kind != ibQueryAstExprKind::Param || Cur().IsPunct(ibT(',')))
-				ThrowQueryException(at, _("IN HIERARCHY takes one &parameter: the values have to be in hand to walk down to what is subordinate to them"));
-			n->m_list.push_back(operand);
+			// ⚠ THE OPERANDS ARE WHAT IS KNOWN BEFORE THE READ — &parameters, a list in one of them, and VALUE(...), a
+			// predefined item (#982) — the one way this differs from a plain IN. Expanding a subtree means WALKING DOWN
+			// from the values, so they have to be in hand before the read starts; a subquery is not in hand until it
+			// runs. (Admitting one would mean either a recursive predicate the filter vocabulary cannot state or a
+			// recursive CTE the dialect layer does not spell — a different arc.)
+			do {
+				const ibQueryToken at = Cur();
+				const ibQueryAstExprPtr operand = ParseAddSub();
+				if (!operand || (operand->m_kind != ibQueryAstExprKind::Param && operand->m_kind != ibQueryAstExprKind::Value))
+					ThrowQueryException(at, _("IN HIERARCHY takes &parameters and VALUE(...): the values have to be in hand to walk down to what is subordinate to them"));
+				n->m_list.push_back(operand);
+			} while (AcceptPunct(ibT(',')));
 		}
 		else if (Cur().IsKeyword(ibQueryKeyword::Select))     // lhs IN (SELECT …) — subquery form
 			n->m_subquery = ParseSelectStatement();

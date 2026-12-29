@@ -1404,10 +1404,11 @@ void FoldOutSummaryOnly(const ibValueMetaObjectChartOfAccounts* chart,
 				continue;
 
 			// No balance is kept along this breakdown: the slot leaves the key entirely — its kind with
-			// it, so the row does not claim a breakdown it is not reporting.
-			row.m_key[valuePos] = ibValue();
+			// it, so the row does not claim a breakdown it is not reporting. NULL, as the server leaves it
+			// (RegroupServerRead): an empty value is one an entry holds, and is told apart.
+			row.m_key[valuePos] = ibValue(ibValueTypes::TYPE_NULL);
 			if (kindStored)
-				row.m_key[kindPos] = ibValue();
+				row.m_key[kindPos] = ibValue(ibValueTypes::TYPE_NULL);
 		}
 
 		const ibAcctKey& identity = row.m_key;
@@ -1912,6 +1913,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	// …and WHAT THE QUERY READS, as the columns it keeps: two queries that keep the same ones share a shape.
 	if (!read.m_all) {
 		const auto appendKept = [&key](bool kept) { key += kept ? ibT("1") : ibT("0"); };
+		appendKept(read.Reads(PublishedAccountName(this, shape)));
 		for (unsigned int no = 1; no <= GetAccountDimensionCount(); no++) {
 			appendKept(ReadsBreakdown(read, AccountDimensionColumnName(SidePrefix(this, shape, /*creditSide*/ false), no)));
 			appendKept(ReadsBreakdown(read, AccountDimensionColumnName(SidePrefix(this, shape, /*creditSide*/ true), no)));
@@ -2004,7 +2006,7 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 	// the call's arguments put before it, and two such columns cannot meet on one number.
 	// The account, the analytics and the register's own dimensions are what keep one balance apart from
 	// another — each is published as a DIMENSION of it.
-	if (GetRegisterAccount() != nullptr)
+	if (GetRegisterAccount() != nullptr && (bothSides || read.Reads(PublishedAccountName(this, shape))))   // …where it is read (ibAcctFoldedQueryable)
 		columns.push_back((bothSides || !correspondence
 			? ibRegAttributeColumn(GetRegisterAccount())
 			: ibRegAttributeColumn(GetRegisterAccount(), PublishedAccountName(this, shape), AccountColumnSynonym(ibEmptyString),
@@ -3837,8 +3839,11 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 				: (column.m_kindAlias.IsEmpty() ? ibValue() : cellByName(table, row, column.m_kindAlias));
 			if (kind.IsEmpty() || !summaryOnly.contains(kind))
 				continue;
-			// …and it only matters if this row actually carries a value along that breakdown.
-			if (!cellByName(table, row, column.m_alias).IsEmpty())
+			// …and an entry that left the value empty stands on it all the same: "no flow named" is a turnover of the
+			// breakdown, as the server takes it. Taken for a balance's own row, a desk that ended at 75 closed at 5
+			// (2026-12-29). A kind asked for and carried by no slot of the row is NULL: the row is not on it.
+			const ibValue value = cellByName(table, row, column.m_alias);
+			if (!column.m_byKind || (!value.IsNull() && value.GetType() != ibValueTypes::TYPE_EMPTY))
 				return true;
 		}
 		return false;
@@ -4000,7 +4005,7 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeBalanceAndTurnover(
 				continue;
 			for (size_t i = 0; i < names.size(); ++i)
 				if (names[i] == column.m_alias || (!column.m_kindAlias.IsEmpty() && names[i] == column.m_kindAlias))
-					values[i] = ibValue();
+					values[i] = ibValue(ibValueTypes::TYPE_NULL);   // …as the opening's key has it (FoldOutSummaryOnly)
 		}
 		return values;
 	};
@@ -6692,6 +6697,282 @@ bool ReadsCorrespondent(const ibValueMetaObjectAccountingRegister* reg, const st
 
 } // namespace
 
+namespace {
+
+// ⭐⭐ A READING WHOSE QUERY DOES NOT NAME THE ACCOUNT HAS NO ROW AN ACCOUNT — it is folded at what the query reads, as it is
+// where an analytics or a dimension is left out (#848). `Balance(, Account IN (&Settlements))` read by the employee gave him
+// a row for each account, −100 and 100, where he owes nothing (#991).
+//
+// It stands ON the reading by account: the account decides which figures its rows keep and which of its analytics hold a
+// balance. Its rows are added up, and a folded pair is made of their net, on the side the net stands on — no one account
+// says the side here. An expanded pair is the sum of what its keys were split into, as at any level.
+class ibAcctFoldedQueryable : public ibAcctTotalsQueryable
+{
+public:
+	ibAcctFoldedQueryable(const ibValueMetaObjectAccountingRegister* reg, ibAcctShape shape, const std::vector<ibValue>& kindsDr,
+	                      const std::vector<ibValue>& kindsCr, const ibQueryReadColumns& read,
+	                      const std::shared_ptr<const ibAcctTotalsQueryable>& byAccount, bool withBoundaries)
+		: ibAcctTotalsQueryable(reg, shape, kindsDr, kindsCr, ibValue(), read), m_byAccount(byAccount), m_withBoundaries(withBoundaries) {}
+
+	ibRegFold Fold() const override { return m_byAccount->Fold(); }
+	// By document an account has a row only where the document moved it, and stands at the others all the same: the rows
+	// are walked in the order of their moments, in memory.
+	bool CanReadOnServer() const override
+	{
+		return !(m_shape == ibAcctShape::BalanceAndTurnovers && Fold().FromMovements()) && m_byAccount->CanReadOnServer();
+	}
+	ibQueryRelPtr GetSourceRelation(const ibString& alias) const override;
+	ibQueryRamTable ComputeRows(const std::vector<ibQueryCondition>& extra) const override;
+
+private:
+	// A row's columns by what the accounts' rows give them: the key, the moment (the senior first), and the figures.
+	struct ibEdge { ibString m_net, m_debit, m_credit; std::vector<ibString> m_beside; };   // a balance: its net, the pair of it, the pairs added up
+	struct ibLayout {
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_keys, m_moments;
+		std::vector<ibString>                                    m_turnovers;
+		std::vector<ibEdge>                                      m_opening, m_closing;   // of one resource at one place
+	};
+	ibLayout Layout() const;
+
+	std::shared_ptr<const ibAcctTotalsQueryable> m_byAccount;
+	bool                                         m_withBoundaries;   // the beginning and the end of the interval are rows
+};
+
+ibAcctFoldedQueryable::ibLayout ibAcctFoldedQueryable::Layout() const
+{
+	ibLayout layout;
+	std::set<ibString> figures;
+	const auto edge = [&figures](const ibAcctExpandedEdge& of, const ibString& debit, const ibString& credit) {
+		figures.insert({ of.m_balance, debit, credit, of.m_grossDr, of.m_grossCr, of.m_debit, of.m_credit });
+		return ibEdge{ of.m_balance, debit, credit, { of.m_grossDr, of.m_grossCr, of.m_debit, of.m_credit } };
+	};
+	const std::vector<ibAcctExpandedFigure> balances = ExpandedFiguresOf(m_reg, m_shape);
+	size_t at = 0;
+	for (const auto resource : m_reg->GetResourceArrayObject()) {
+		if (resource == nullptr)
+			continue;
+		if (at < balances.size()) {
+			const ibAcctExpandedFigure& balance = balances[at++];
+			if (balance.m_opens)
+				layout.m_opening.push_back(edge(balance.m_opening, FigureName(resource, ibAcctFigure::OpeningBalanceDr), FigureName(resource, ibAcctFigure::OpeningBalanceCr)));
+			layout.m_closing.push_back(balance.m_opens
+				? edge(balance.m_closing, FigureName(resource, ibAcctFigure::ClosingBalanceDr), FigureName(resource, ibAcctFigure::ClosingBalanceCr))
+				: edge(balance.m_closing, FigureName(resource, ibAcctFigure::BalanceDr), FigureName(resource, ibAcctFigure::BalanceCr)));
+		}
+		for (const ibString& suffix : { ibString(ibAcctFigure::TurnoverDr), ibString(ibAcctFigure::TurnoverCr), ibString(ibRegFigure::Turnover),
+		                                ibString(ibAcctFigure::CorrTurnoverDr), ibString(ibAcctFigure::CorrTurnoverCr), ibString(ibRegFigure::CorrTurnover) })
+			if (const ibString name = FigureName(resource, suffix); NavigationSource()->ResolveColumnByName(name) != nullptr) {
+				layout.m_turnovers.push_back(name);
+				figures.insert(name);
+			}
+	}
+	for (const std::shared_ptr<const ibBackendQueryColumn>& column : NavigationSource()->GetQueryColumns())
+		if (column != nullptr && !column->IsSyntheticColumn() && !figures.contains(column->GetName()))
+			(column->GetBalanceRole() == ibBalanceRole::Moment ? layout.m_moments : layout.m_keys).push_back(column);
+	std::stable_sort(layout.m_moments.begin(), layout.m_moments.end(),
+		[](const auto& a, const auto& b) { return a->GetPeriodRank() < b->GetPeriodRank(); });
+	return layout;
+}
+
+ibQueryRelPtr ibAcctFoldedQueryable::GetSourceRelation(const ibString& alias) const
+{
+	const ibString of = alias + ibT("_t"), sums = alias + ibT("_s");
+	const ibQueryRelPtr read = CanReadOnServer() ? m_byAccount->GetSourceRelation(of) : nullptr;
+	if (read == nullptr)
+		return nullptr;
+
+	const ibLayout layout = Layout();
+	const std::shared_ptr<const ibBackendQueryable> shape = NavigationSource();
+	const auto fieldOf = [&shape](const ibString& name) { return ColumnFieldNames(*shape->ResolveColumnByName(name)).front(); };
+	std::vector<ibString> keys, added;
+	for (const auto* columns : { &layout.m_keys, &layout.m_moments })
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : *columns)
+			for (const ibString& field : ColumnFieldNames(*column))
+				keys.push_back(field);
+	for (const ibString& name : layout.m_turnovers)
+		added.push_back(fieldOf(name));
+	for (const std::vector<ibEdge>* edges : { &layout.m_opening, &layout.m_closing })
+		for (const ibEdge& edge : *edges) {
+			added.push_back(fieldOf(edge.m_net));
+			for (const ibString& name : edge.m_beside)
+				added.push_back(fieldOf(name));
+		}
+
+	std::vector<ibQueryProjItem> taken, projection;
+	for (const std::vector<ibString>* names : { &keys, &added })
+		for (const ibString& name : *names) {
+			taken.push_back({ ibCol(of, name), name });
+			projection.push_back({ ibCol(sums, name), name });
+		}
+	// A row with nothing to report is no row, as in the reading by account.
+	ibQueryExprPtr anyFigure;
+	for (const ibString& name : layout.m_turnovers)
+		anyFigure = OrNonZero(anyFigure, ibCol(sums, fieldOf(name)));
+	for (const std::vector<ibEdge>* edges : { &layout.m_opening, &layout.m_closing })
+		for (const ibEdge& edge : *edges) {
+			const ibQueryExprPtr net = ibCol(sums, fieldOf(edge.m_net));
+			const auto pair = ExpandedPairOnServer(net);
+			projection.push_back({ FigureWhereKept(ibIsNull(net, true), pair.first),  fieldOf(edge.m_debit) });
+			projection.push_back({ FigureWhereKept(ibIsNull(net, true), pair.second), fieldOf(edge.m_credit) });
+			anyFigure = OrNonZero(anyFigure, net);
+			if (ReadsExpandedBalance(m_reg, m_shape, m_read))
+				for (const ibString& name : edge.m_beside)
+					anyFigure = OrNonZero(anyFigure, ibCol(sums, fieldOf(name)));
+		}
+	const ibQueryRelPtr rows = ibSubquery(SumOfSides({ ibProject(read, std::move(taken)) }, keys, added, alias + ibT("_a")), sums);
+	return ibSubquery(ibProject(anyFigure ? ibFilter(rows, anyFigure) : rows, std::move(projection)), alias);
+}
+
+ibQueryRamTable ibAcctFoldedQueryable::ComputeRows(const std::vector<ibQueryCondition>& extra) const
+{
+	const ibQueryRamTable read = m_byAccount->ComputeRows(extra);
+	const ibLayout layout = Layout();
+	ibQueryRamTable table;
+	SeedFromShape(table, NavigationSource());
+
+	const auto idsOf = [&read](const auto& columns) {
+		std::vector<ibQueryId> ids;
+		for (const std::shared_ptr<const ibBackendQueryColumn>& column : columns)
+			ids.push_back(read.ColumnIdByName(column->GetName()));
+		return ids;
+	};
+	const auto valuesOf = [&read](long row, const std::vector<ibQueryId>& ids) {
+		ibAcctKey values;
+		for (const ibQueryId id : ids)
+			values.push_back(read.GetCell(row, id));
+		return values;
+	};
+	const std::vector<ibQueryId> keyIds = idsOf(layout.m_keys), momentIds = idsOf(layout.m_moments);
+	const ibQueryId accountId = read.ColumnIdByName(PublishedAccountName(m_reg, m_shape));
+
+	// The rows of one key in the order of their moments; by document one with none stands at a boundary of the interval,
+	// the account's first at the beginning, a later one at the end.
+	struct ibAtMoment { long m_row; ibAcctKey m_moment; int m_boundary; };
+	std::vector<std::pair<ibAcctKey, std::vector<ibAtMoment>>> groups;   // in the order met
+	std::unordered_map<ibAcctKey, size_t, ibValueSeqHash, ibValueSeqEqual> groupNo;
+	std::unordered_set<ibAcctKey, ibValueSeqHash, ibValueSeqEqual> met;
+	for (long row = 0; row < read.RowCount(); ++row) {
+		ibAcctKey key = valuesOf(row, keyIds), moment = valuesOf(row, momentIds);
+		ibAcctKey byAccount = key;
+		byAccount.push_back(read.GetCell(row, accountId));
+		const bool first = met.insert(byAccount).second;
+		const auto [found, inserted] = groupNo.try_emplace(key, groups.size());
+		if (inserted)
+			groups.push_back({ std::move(key), {} });
+		const int boundary = moment.size() > 1 && moment[1].IsEmpty() ? (first ? -1 : 1) : 0;
+		groups[found->second].second.push_back({ row, std::move(moment), boundary });
+	}
+
+	// A figure added up: empty where no row of the key keeps it, and a zero where they come to nothing.
+	struct ibSum {
+		ibNumber m_value;
+		bool     m_kept = false;
+		void Add(const ibValue& cell, bool in = true)
+		{
+			if (cell.GetType() != TYPE_NUMBER)
+				return;
+			m_kept = true;
+			m_value = in ? m_value + cell.GetNumber() : m_value - cell.GetNumber();
+		}
+	};
+	std::vector<ibQueryId> turnoverIds;
+	for (const ibString& name : layout.m_turnovers)
+		turnoverIds.push_back(read.ColumnIdByName(name));
+	// What stands at an edge, one place for the net and for each figure beside it, a resource after another.
+	const auto standing = [&read](const std::vector<ibEdge>& edges) {
+		std::vector<ibQueryId> ids;
+		for (const ibEdge& edge : edges) {
+			ids.push_back(read.ColumnIdByName(edge.m_net));
+			for (const ibString& name : edge.m_beside)
+				ids.push_back(read.ColumnIdByName(name));
+		}
+		return ids;
+	};
+	const std::vector<ibQueryId> openingIds = standing(layout.m_opening), closingIds = standing(layout.m_closing);
+
+	std::vector<ibQueryId> ids;
+	std::vector<ibValue> cells;
+	bool nonZero = false;
+	const auto put = [&](const ibString& name, const ibValue& value) {
+		if (const ibQueryId id = table.ColumnIdByName(name)) {
+			ids.push_back(id);
+			cells.push_back(value);
+		}
+	};
+	const auto putSum = [&](const ibString& name, const ibSum& sum, bool counts) {
+		put(name, sum.m_kept ? ibValue(sum.m_value) : ibValue(ibValueTypes::TYPE_NULL));
+		nonZero = nonZero || (counts && sum.m_value != ibNumber());
+	};
+	const bool expanded = ReadsExpandedBalance(m_reg, m_shape, m_read);
+	const auto putEdges = [&](const std::vector<ibEdge>& edges, const std::vector<ibSum>& sums) {
+		size_t at = 0;
+		for (const ibEdge& edge : edges) {
+			const ibSum& net = sums[at++];
+			ibSum debit = net, credit = net;
+			debit.m_value  = net.m_value > ibNumber() ? net.m_value : ibNumber();
+			credit.m_value = net.m_value < ibNumber() ? -net.m_value : ibNumber();
+			putSum(edge.m_net, net, true);
+			putSum(edge.m_debit, debit, false);
+			putSum(edge.m_credit, credit, false);
+			for (const ibString& name : edge.m_beside)
+				putSum(name, sums[at++], expanded);
+		}
+	};
+
+	for (auto& [key, rows] : groups) {
+		const auto before = [](const ibAtMoment& a, const ibAtMoment& b) { return MomentBefore(a.m_moment, a.m_boundary, b.m_moment, b.m_boundary); };
+		std::stable_sort(rows.begin(), rows.end(), before);
+
+		// Every account enters with what its first row opens with, and holds from there what its last row closed with.
+		std::vector<ibSum> held(closingIds.size());
+		std::unordered_set<ibValue, ibValueHash, ibValueEqual> opened;
+		if (!openingIds.empty())
+			for (const ibAtMoment& at : rows)
+				if (opened.insert(read.GetCell(at.m_row, accountId)).second)
+					for (size_t f = 0; f < openingIds.size(); ++f)
+						held[f].Add(read.GetCell(at.m_row, openingIds[f]));
+		std::unordered_map<ibValue, long, ibValueHash, ibValueEqual> entered;
+		for (size_t from = 0; from < rows.size(); ) {
+			size_t to = from + 1;
+			while (to < rows.size() && !before(rows[from], rows[to]))
+				++to;
+			const std::vector<ibSum> opening = held;
+			std::vector<ibSum> turnovers(turnoverIds.size());
+			for (size_t i = from; i < to; ++i) {
+				const long row = rows[i].m_row;
+				const auto [stood, first] = entered.try_emplace(read.GetCell(row, accountId), row);
+				for (size_t f = 0; f < closingIds.size(); ++f) {
+					if (!openingIds.empty())
+						held[f].Add(first ? read.GetCell(row, openingIds[f]) : read.GetCell(stood->second, closingIds[f]), false);
+					held[f].Add(read.GetCell(row, closingIds[f]));
+				}
+				stood->second = row;
+				for (size_t f = 0; f < turnoverIds.size(); ++f)
+					turnovers[f].Add(read.GetCell(row, turnoverIds[f]));
+			}
+			ids.clear();
+			cells.clear();
+			nonZero = false;
+			for (size_t i = 0; i < layout.m_keys.size(); ++i)
+				put(layout.m_keys[i]->GetName(), key[i]);
+			for (size_t i = 0; i < layout.m_moments.size(); ++i)
+				put(layout.m_moments[i]->GetName(), rows[from].m_moment[i]);
+			for (size_t f = 0; f < turnovers.size(); ++f)
+				putSum(layout.m_turnovers[f], turnovers[f], true);
+			putEdges(layout.m_opening, opening);
+			putEdges(layout.m_closing, held);
+			if (nonZero && (rows[from].m_boundary == 0 || m_withBoundaries))
+				table.AppendRow(ids, cells);
+			if (openingIds.empty())
+				held.assign(closingIds.size(), ibSum());   // no balance is carried: each moment is its own
+			from = to;
+		}
+	}
+	return table;
+}
+
+} // namespace
+
 // ⚠ THE CONSUMED CONDITIONS ARE THIS CALL'S, SO THEY ARE ITS ARGUMENTS. They were handed across in members of
 // the descriptor — set, the plain entrance called, cleared — and a descriptor is asked by every session of the
 // base at once: two accountants' balances, of two organisations, could each be read with the other's condition.
@@ -6760,28 +7041,43 @@ std::shared_ptr<const ibBackendQueryable> ibAcctSourceDescriptor::CreateQueryabl
 				call.m_kindsDr, call.m_kindsCr, column).IsFound();
 		}) ? read : ibQueryReadColumns();
 
+	// …and a reading that does not name the account is folded over the one that does (ibAcctFoldedQueryable).
+	const bool foldsAccounts = (m_shape == ibAcctShape::Balance || m_shape == ibAcctShape::Turnovers || m_shape == ibAcctShape::BalanceAndTurnovers)
+		&& m_reg->GetRegisterAccount() != nullptr && !readHere.Reads(PublishedAccountName(m_reg, m_shape));
+	ibQueryReadColumns readByAccount = readHere;
+	if (foldsAccounts)
+		readByAccount.m_names.push_back(PublishedAccountName(m_reg, m_shape));
+	const auto folded = [&](const std::shared_ptr<const ibAcctTotalsQueryable>& byAccount) -> std::shared_ptr<const ibBackendQueryable> {
+		if (!foldsAccounts)
+			return byAccount;
+		return std::make_shared<ibAcctFoldedQueryable>(m_reg, m_shape, call.m_kindsDr, call.m_kindsCr, readHere, byAccount,
+			call.m_fill == eTurnoverMovementsAndBoundaries);
+	};
+
 	// This call's own reading — its arguments, its conditions and what it reads are what it is;
 	// the asker holds it (queryableFactory.h).
 	switch (m_shape) {
 	case ibAcctShape::Balance:
-		return std::make_shared<ibAcctBalanceQueryable>(m_reg,
-			call.m_begin, call.m_accountDr, call.m_accountCr, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition, readHere);
+		return folded(std::make_shared<ibAcctBalanceQueryable>(m_reg,
+			call.m_begin, call.m_accountDr, call.m_accountCr, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition, readByAccount));
 	case ibAcctShape::Turnovers: {
 		// ⚠ WHETHER THE ROWS ARE CUT BY THE CORRESPONDENT IS PART OF THE READING — one reading CorrAccount and
 		// one not are two different readings, over the same arguments.
 		const bool byCorrespondent = m_reg->IsCorrespondence() && ReadsCorrespondent(m_reg, call.m_kindsCr, readHere);
-		return std::make_shared<ibAcctTurnoverQueryable>(m_reg,
+		return folded(std::make_shared<ibAcctTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, byCorrespondent, readHere);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, byCorrespondent, readByAccount));
 	}
 	case ibAcctShape::DrCrTurnovers:
 		return std::make_shared<ibAcctDrCrTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
 			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_condition, readHere);
 	case ibAcctShape::BalanceAndTurnovers:
-		return std::make_shared<ibAcctBalanceAndTurnoverQueryable>(m_reg,
+		// By document every account's balance is walked, one the documents left alone as well: its boundaries say it.
+		return folded(std::make_shared<ibAcctBalanceAndTurnoverQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_accountDr, call.m_accountCr,
-			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold, call.m_fill, call.m_condition, readHere);
+			call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_fold,
+			foldsAccounts && call.m_fold.FromMovements() ? eTurnoverMovementsAndBoundaries : call.m_fill, call.m_condition, readByAccount));
 	case ibAcctShape::Records:
 		return std::make_shared<ibAcctRecordsQueryable>(m_reg,
 			call.m_begin, call.m_end, call.m_kindsDr, call.m_kindsCr, call.m_filter, call.m_condition);

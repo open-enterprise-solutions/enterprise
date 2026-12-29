@@ -1063,6 +1063,35 @@ TEST_F(QueryCompositeWalk, ATotalOfAFieldSaidToBeAnOpeningIsTakenOnceAKey)
 	EXPECT_EQ(ibString(wxT("10")), overall(wxT(""))) << "…and a figure unsaid is added up, a row a document";
 }
 
+// ⭐ A BALANCE SUMMED A DOCUMENT IS THAT DOCUMENT'S BALANCE: grouped by the moment it stands at, the fold keeps the field's
+// role, and totals over it take the first opening and the last closing, never their sum. And a recorder read alone is a
+// moment by its date: documents compared by their references closed the interval at whichever sorted last (#977).
+TEST_F(QueryCompositeWalk, TotalsOverBalancesFoldedByRecorderTakeTheFirstAndTheLast)
+{
+	BuildSettlements();
+	const ibValue receipt = NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"));
+	for (int day = 3; day <= 12; ++day)
+		Settle(NewDocument(docA, ibDateTime(2026, 3, day), ibString::Format(wxT("A-%d"), day)), 1, receipt, day, wxT("Acme"), ibDateTime(2026, 3, day));
+	const std::map<ibString, ibValue> interval = {
+		{ wxT("From"), ibValue(ibDateTime(2026, 3, 4)) }, { wxT("To"), ibValue(ibDateTime(2026, 3, 31)) } };
+	const auto overall = [&](const ibString& nested) {
+		ibString told;
+		for (const wxChar* column : { wxT("O"), wxT("C") }) {
+			const std::vector<ibString> read = Column(wxT("SELECT T.D AS D, T.R AS R, T.O AS O, T.C AS C FROM (") + nested
+				+ wxT(") AS T TOTALS SUM(O), SUM(C) BY OVERALL"), column, interval, ibSelectKind::ibSelectKind_ByGroups);
+			told << (read.empty() ? ibString() : read.front()) << wxT(" ");
+		}
+		return told;
+	};
+	const ibString from = wxT(" FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS B");
+	const ibString expected = wxT("3 75 ");   // 3 before the interval, 4 + … + 12 within it
+	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder AS R, B.AmountOpeningBalance AS O, B.AmountClosingBalance AS C") + from));
+	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder AS R, SUM(B.AmountOpeningBalance) AS O, SUM(B.AmountClosingBalance) AS C")
+		+ from + wxT(" GROUP BY B.Doc, B.Recorder")));
+	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder AS R, SUM(B.AmountOpeningBalance) ROLE OPENING AS O, "
+		"SUM(B.AmountClosingBalance) ROLE CLOSING AS C") + from + wxT(" GROUP BY B.Doc, B.Recorder")));
+}
+
 // The door's own rule, asked of the door: a sort's walk is grouped by only where it goes on from a key. The query
 // language refuses the other sort itself; the door is everyone's — a report's levels, a list, a script — and a walk no
 // key fixes, grouped by, would split the groups: one total a row per document.

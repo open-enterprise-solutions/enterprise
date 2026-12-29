@@ -511,6 +511,9 @@ struct ibQuerySelect
 	// …AND THE OUTPUTS THAT SAY WHICH ROW IS WHICH, where whoever reads the statement knows them (a list's query: its main
 	// table's key): over a join nobody else can say, and rows read by pages go on from them. Never written in a text.
 	std::vector<ibString>             m_rowKey;
+	// …AND WHETHER ITS READER PICKS FIELDS OF IT, as a composition does of its author's query: a field nobody picks is then not
+	// asked for at all, though a register's table would be cut by it. Never written in a text.
+	bool                              m_picked = false;
 	std::vector<ibQueryAstExprPtr>    m_groupBy;              // column-path expressions (flat GROUP BY)
 	ibQueryAstExprPtr                 m_having;                // null = none
 	std::vector<ibQueryOrderItem>  m_orderBy;

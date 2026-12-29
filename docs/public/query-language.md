@@ -25,13 +25,14 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   sections are its members, with the same arguments: `Data.AccumulationRegisters.Stock.Balance(At)`,
   `Data.Documents.Sale.Goods`.
 - **References.** `Product.Manufacturer.Name` follows the reference and joins by itself. `REFS` tests a
-  reference's kind; `VALUE(Catalog.Units.Piece)` names a predefined value; `IN HIERARCHY` takes a group
-  and everything under it. A sort by a reference, its `MIN` and its `MAX` go by its kind's order: a document
+  reference's kind; `VALUE(Catalog.Units.Piece)` names a predefined value; `IN HIERARCHY` takes groups
+  - parameters and `VALUE(…)`, one or several - and everything under them. A sort by a reference, its `MIN` and its `MAX` go by its kind's order: a document
   by its moment, an account by its code, a catalog by what it is presented by.
 - **Joins.** `INNER`, `LEFT`, `RIGHT`, `FULL`, on any condition; two sources with no condition are
-  multiplied. `UNION` and `UNION ALL` stack selects of the same width, the columns named by the first; the `ORDER BY`
+  multiplied. `UNION` and `UNION ALL` stack selects of the same width, the columns named by the first and
+  holding the values of every one of them; the `ORDER BY`
   after the last sorts them all, by anything the first selects and by a field of a reference it selects.
-- **Expressions.** `CASE`, `CAST` (a narrowing - a composite to one kind, a number to a precision - not
+- **Expressions.** `CASE`, whose arms may be of different kinds, `NULL` and `UNDEFINED` among them, `CAST` (a narrowing - a composite to one kind, a number to a precision - not
   a conversion), `ISNULL`, `LIKE`, `BETWEEN`, `IN` a list or a subquery, several fields at once too
   (`(Item, Warehouse) IN (SELECT …)`); date parts `YEAR` … `SECOND`,
   `BEGINOFPERIOD`, `ENDOFPERIOD`, `DATEADD`, `DATEDIFF`, `DATETIME`; `SUBSTRING`, `VALUETYPE`, `TYPE`,
@@ -68,7 +69,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   one warehouse asked for. A `WHERE` written in the query means what it means in SQL.
 - **What is read, and where a filter goes, is the engine's.** A field nobody reads is not fetched, a `LEFT JOIN` it
   alone needed is not made; a report's filter on a field is followed to the table it comes from and read there - a
-  balance computed for the warehouse asked, not for every one - wherever the answer is provably the same.
+  balance computed for the warehouse asked, not for every one - wherever the answer is provably the same. A report
+  asks its author's query for the fields it shows, groups, orders or filters by: a register's table is folded at those.
 - **`SELECT ALLOWED`** reads rows the user may not see as none, instead of a refusal
   ([access-rights.md](access-rights.md)). It is said once, for the whole query: every query nested in it -
   `FROM (SELECT …)`, a `UNION` branch, `IN (SELECT …)` - reads under it.

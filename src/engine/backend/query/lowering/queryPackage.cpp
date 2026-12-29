@@ -75,6 +75,10 @@ ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params)
 		catch (const ibCoreException&) { return false; }
 		return true;
 	};
+	asks.m_spelled = [&params](const ibQuerySelect& select) -> ibQuerySelectPtr {
+		try { return WithStarsSpelled(select, params); }
+		catch (const ibCoreException&) { return nullptr; }   // a source nobody can name: refused where it is read
+	};
 	if (ibQueryProfiler::IsRunning())
 		asks.m_tell = &ibQueryProfiler::AddPlanStep;
 	return asks;

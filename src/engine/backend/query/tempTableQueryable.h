@@ -10,6 +10,7 @@
 #include "backend/query/queryProvider.h"                // dataQueryBuilder.h / queryable.h (ibComputedProviderInstance, vended)
 #include "backend/system/value/valueTable.h"           // ibValueModelStorage — a model whose rows are in memory (a table of values among them)
 #include "backend/query/tempColumn.h"                  // ibTempColumn — their columns
+#include "backend/query/columnLayout.h"                // ibSqlAliasOf — what a declared query's outputs are called
 
 #include <memory>
 #include <vector>
@@ -339,9 +340,9 @@ public:
 			}
 			if (field.m_name.IsEmpty())
 				continue;   // a field with no name cannot be read back by one
-			// The name IS the physical name: a CTE exposes exactly the aliases its select wrote.
+			// The name IS the physical name: a CTE exposes its select's outputs, called as from outside (ibSqlAliasOf).
 			const std::shared_ptr<ibTempColumn> column = std::make_shared<ibTempColumn>(field.m_name,
-				field.m_physical.IsEmpty() ? field.m_name : field.m_physical, field.m_type,
+				field.m_physical.IsEmpty() ? field.m_name : ibSqlAliasOf(m_name, field.m_physical), field.m_type,
 				ibBackendQueryColumn::SyntheticId(ibBackendQueryColumn::SyntheticKind::Subquery, ordinal++),
 				metaData, ibEmptyString, field.m_kind);
 			column->StandsFor(field.m_declared).PlaysInBalance(field.m_balanceRole, field.m_periodRank);

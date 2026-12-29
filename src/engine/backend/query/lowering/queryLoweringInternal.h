@@ -89,6 +89,8 @@ private:
 
 // The translation's (queryLowering.cpp), asked by the check and the package:
 ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);
+// …and the values IN HIERARCHY names: every operand's, a list in one opened (ibQueryHierarchyNamedValues).
+std::vector<ibValue> EvalHierarchyValues(const std::vector<ibQueryAstExprPtr>& operands, const std::map<ibString, ibValue>& params);
 std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::map<ibString, ibValue>& params);
 ibQueryableSourceDescriptor* FindDescriptor(const ibQuerySource& source);
 size_t FilterSlotOf(const std::vector<ibQuerySourceParameter>& declared);
@@ -100,6 +102,7 @@ ibTypeDescription CastTargetType(const ibQueryAstExpr& cast);
 bool IsComputedExprAst(const ibQueryAstExpr& e);
 ibString OutputNameFor(const ibQuerySelect& select, const ibQueryProjection& p, int idx);
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources);
+ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::map<ibString, ibValue>& params);
 ibQuerySelectPtr WithFilterPlaced(const ibQuerySelect& sel);
 ibQuerySelectPtr WithEveryColumn(const ibQuerySelect& sel);
 ibQuerySelectPtr WithAutoDecided(const ibQuerySelect& sel);

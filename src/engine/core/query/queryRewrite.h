@@ -48,6 +48,7 @@ public:
 	{
 		std::function<bool(const ibQueryAstExpr&)> m_hasValue;   // a parameter or a constant: given, and not empty
 		std::function<bool(const ibQuerySelect&)>  m_resolves;   // every name of this select stands for a field
+		std::function<ibQuerySelectPtr(const ibQuerySelect&)> m_spelled;   // the select, its stars written out; null — not known
 		// …and told what was done with the query, a step a line — where somebody keeps its plan (ibQueryProfiler::AddPlanStep).
 		std::function<void(const ibString& step)>  m_tell;
 	};

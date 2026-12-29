@@ -7834,8 +7834,8 @@ msgid "a subquery / UNION branch may not use TOTALS yet"
 msgstr "подзапрос / ветвь UNION пока не может использовать TOTALS"
 
 #: src/engine/backend/query/queryLowering.cpp:5172
-msgid "TOTALS and ORDER BY over SELECT *, SELECT DISTINCT or a UNION may name only the fields the query selects"
-msgstr "TOTALS и ORDER BY над SELECT *, SELECT DISTINCT или UNION могут указывать только поля, которые выбирает запрос"
+msgid "TOTALS and ORDER BY over SELECT DISTINCT or a UNION may name only the fields the query selects"
+msgstr "TOTALS и ORDER BY над SELECT DISTINCT или UNION могут указывать только поля, которые выбирает запрос"
 
 #: src/engine/backend/query/queryLowering.cpp:5790
 msgid "a reference-path JOIN (alias.field) needs an explicit alias (AS)"
@@ -11423,8 +11423,8 @@ msgid "REFS takes a type: <Kind>.<Name>, as CAST does, or a family of them (Cata
 msgstr "REFS принимает тип: <Kind>.<Name>, как и CAST, или их семейство (CatalogRef, AnyRef)"
 
 #: src/engine/core/query/queryParser.cpp:1196
-msgid "IN HIERARCHY takes one &parameter: the values have to be in hand to walk down to what is subordinate to them"
-msgstr "IN HIERARCHY принимает один &параметр: значения должны быть известны заранее, чтобы спуститься к подчинённым им элементам"
+msgid "IN HIERARCHY takes &parameters and VALUE(...): the values have to be in hand to walk down to what is subordinate to them"
+msgstr "IN HIERARCHY принимает &параметры и VALUE(...): значения должны быть известны заранее, чтобы спуститься к подчинённым им элементам"
 
 #: src/engine/core/query/queryParser.cpp:1225
 msgid "expected LIKE / IN / BETWEEN after NOT"

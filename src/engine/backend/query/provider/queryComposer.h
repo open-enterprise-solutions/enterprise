@@ -53,8 +53,9 @@ public:
 	// fold sees the rows it was given, and the missing month is precisely the one that produced none.
 	// Both roads end here, so padding means one thing whichever of them built the tree. Bounds left
 	// empty pad between the first and last period the data holds; they never FILTER.
-	static void              PadPeriodLevels(ibSelectorTree& tree, const std::vector<ibTotalLevel>& levels,
-	                                         const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates);
+	// …AND TAKE OUT THE HEADINGS THAT ARE NONE: a balance no value of the field keeps is the heading's above.
+	static void              FinishLevels(ibSelectorTree& tree, const std::vector<ibTotalLevel>& levels,
+	                                      const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates);
 	static long ExecuteWrite(const ibDataQuerySpec& spec, ibDataQueryBuilder::WriteKind kind);   // rows affected; -1 = error
 };
 

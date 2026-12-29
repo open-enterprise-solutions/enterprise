@@ -252,6 +252,18 @@ bool ibDataQueryBuilder::GetSources(std::vector<std::shared_ptr<const ibBackendQ
 	return !sources.empty();
 }
 
+std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibDataQueryBuilder::GetPrimaryKeyColumns() const
+{
+	if (!m_spec.m_rowKey.empty())
+		return m_spec.m_rowKey;
+	if (!m_spec.m_aggregates.empty() || !m_spec.m_groupBy.empty())
+		return std::find(m_spec.m_groupBy.begin(), m_spec.m_groupBy.end(), nullptr) == m_spec.m_groupBy.end()
+			? m_spec.m_groupBy : std::vector<std::shared_ptr<const ibBackendQueryColumn>>();   // a computed key is no column
+	std::vector<std::shared_ptr<const ibBackendQueryable>> sources;
+	return GetSources(sources) && sources.size() == 1
+		? sources.front()->GetPrimaryKeyColumns() : std::vector<std::shared_ptr<const ibBackendQueryColumn>>();
+}
+
 // Whether an outer join above `source` may fill it with NULLs; `filled` — one above the node already does.
 static bool FillsSource(const std::shared_ptr<ibQueryNode>& node, const std::shared_ptr<const ibBackendQueryable>& source, bool filled)
 {

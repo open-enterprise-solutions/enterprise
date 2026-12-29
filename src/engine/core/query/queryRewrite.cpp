@@ -935,6 +935,14 @@ bool AsksTheValue(const ibQueryAstExpr& e)
 	            || e.m_scalar == ibQueryScalarFn::ValueType));
 }
 
+// …but a CAST to a string of a length cuts the text, which the engine computes (BuildColumnExprFromAst).
+bool CutsAString(const ibQueryAstExpr& e)
+{
+	ibTypeDescription type;
+	return e.m_kind == ibQueryAstExprKind::Cast && ibQueryCastType(e, type)
+		&& type.GetClsidCount() == 1 && type.ContainType(ibValueTypes::TYPE_STRING) && type.GetLength() > 0;
+}
+
 // …anywhere inside an operand. A column rooted on a CAST (`CAST(x AS T).A`) is a walk through the fields of T, which
 // the engine joins — a field, not a question.
 bool MentionsTheValueAsked(const ibQueryAstExprPtr& e)
@@ -1011,7 +1019,8 @@ bool IsWalk(const ibQuerySelect& s, const ibQueryAstExpr& e)
 // Computed where it stands — arithmetic, a CASE's values, a scalar call — with a WALK among its operands. A walk
 // standing alone is a field the engine joins, one folded alone (`SUM(Producer.Weight)`) is too, one handed to a
 // question put to the value is answered over the finished row, and the fields of a condition that FILTERS are the
-// WHERE road's: none of them is this.
+// WHERE road's: none of them is this. A text cut to a length is (CutsAString): answered over the row, `GROUP BY
+// CAST(T.Item.FullName AS String(100))` formed its groups after the engine, and no HAVING could stand beside it (#1004).
 bool ComputesThroughAWalk(const ibQuerySelect& s, const ibQueryAstExprPtr& e);
 
 // ⭐ …BUT A CONDITION STANDING AS A VALUE IS COMPUTED WHERE IT STANDS — a CASE's WHEN, a comparison projected as a
@@ -1068,7 +1077,8 @@ bool ComputesThroughAWalk(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
 	case ibQueryAstExprKind::Case:
 		break;
 	case ibQueryAstExprKind::ScalarCall:
-		if (AsksTheValue(*e))
+	case ibQueryAstExprKind::Cast:
+		if (AsksTheValue(*e) && !CutsAString(*e))
 			return false;
 		break;
 	default:
@@ -1230,10 +1240,13 @@ struct ibRowsOneLevelDown
 	{
 		const ibString spelled = ibRenderQueryExpr(e);
 		ibString name;
-		for (const auto& carried : m_carried)
+		bool taken = named.IsEmpty();   // …by a field of another source: `SELECT *` over a join has two of a name
+		for (const auto& carried : m_carried) {
 			if (carried.first == spelled) { name = carried.second; break; }
+			taken = taken || carried.second.CmpNoCase(named) == 0;
+		}
 		if (name.IsEmpty()) {
-			name = !named.IsEmpty() ? named : ibString::Format(ibT("q_carried%d"), m_seq++);
+			name = !taken ? named : ibString::Format(ibT("q_carried%d"), m_seq++);
 			ibQueryProjection down;
 			down.m_expr  = std::make_shared<ibQueryAstExpr>(e);   // the node as written; its children go with it
 			down.m_alias = name;
@@ -1340,7 +1353,22 @@ bool ReadsAnOutput(const ibQueryAstExprPtr& e, const std::vector<ibString>& outp
 	return found;
 }
 
-void ReadRowsOneLevelDown(ibQuerySelect& s)
+// ⭐ A STAR IS WRITTEN OUT BEFORE A ROW GETS A FIELD OF ITS OWN: what is carried down for a condition or a link is read by the
+// statement and is no field of the author's `*`. Written out by whoever knows the sources (ibAsks::m_spelled); false where
+// nobody does, and the star stays as it is.
+bool SpellStars(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
+{
+	if (!s.m_selectAll && std::none_of(s.m_projections.begin(), s.m_projections.end(), [](const ibQueryProjection& p) { return p.m_star; }))
+		return true;
+	const ibQuerySelectPtr spelled = asks.m_spelled ? asks.m_spelled(s) : nullptr;
+	if (!spelled)
+		return false;
+	s.m_selectAll   = false;
+	s.m_projections = spelled->m_projections;
+	return true;
+}
+
+void ReadRowsOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 {
 	std::vector<ibQueryAstExprPtr> terms;
 	ibQueryFlattenAnd(s.m_where, terms);
@@ -1351,10 +1379,9 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 	if (lifted.empty() && !computes)
 		return;
 
-	// ⚠ A STAR STAYS WHERE IT WAS WRITTEN, and the lowering refuses it in its own words: it would show the carried
-	// value beside the fields.
-	if (s.m_selectAll || std::any_of(s.m_projections.begin(), s.m_projections.end(),
-	                                 [](const ibQueryProjection& p) { return p.m_star; }))
+	// ⚠ A STAR NOBODY CAN WRITE OUT STAYS WHERE IT WAS WRITTEN, and the lowering refuses it in its own words: it would show
+	// the carried value beside the fields.
+	if (!SpellStars(s, asks))
 		LiftDecline(ibT("SELECT * would show the value the condition reads beside the fields - name them"));
 
 	ibString said;
@@ -1416,7 +1443,7 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 
 	// …and the rows are asked the same question: a sort carried down whole may itself read through a walk, and is then
 	// computed one level further down. Below that only fields are carried, so it asks once more at most.
-	ReadRowsOneLevelDown(*inner);
+	ReadRowsOneLevelDown(*inner, asks);
 
 	s.m_where   = ibQueryFoldAnd(lifted);
 	s.m_from    = ibQuerySource();
@@ -1436,9 +1463,13 @@ void ReadRowsOneLevelDown(ibQuerySelect& s)
 // of the statement reads T by the names it did — the star publishes every field, and keeps the nested query from being
 // flattened back (InnerIsFlattenable) — and a walk elsewhere walks on from the field one level down.
 //
+// ⭐ …AND A FIELD NARROWED BY A CAST IS WALKED FROM AS WELL: `CAST(T.Recorder AS Document.Receipt).Counterparty` starts on
+// the T its argument names, and goes down whole, the kind with it, so the link reads what the select list reads — nothing
+// for a recorder of another kind. Passed over, it was looked for among the sources' own fields (#1035).
+//
 // Only a walk that names its source (`T.Recorder.Counterparty`): this pass does not resolve names, and a bare one says
 // nothing about the table it starts on. The source is any the link may name — the FROM, a join before it, its own.
-void ReadLinkedWalksOneLevelDown(ibQuerySelect& s)
+void ReadLinkedWalksOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 {
 	if (s.m_joins.empty())
 		return;
@@ -1449,14 +1480,25 @@ void ReadLinkedWalksOneLevelDown(ibQuerySelect& s)
 	std::vector<std::shared_ptr<ibQuerySelect>> inners(sources.size());
 	std::vector<std::optional<ibRowsOneLevelDown>> rows(sources.size());
 	for (size_t j = 0; j < s.m_joins.size(); ++j) {
-		WalkColumns(s.m_joins[j].m_on, [&](ibQueryAstExpr& e) {
-			if (!IsWalk(s, e) || !NamesASource(s, e.m_path.front()))
+		const std::function<void(const ibQueryAstExprPtr&)> read = [&](const ibQueryAstExprPtr& e) {
+			if (!e)
+				return;
+			if (e->m_kind != ibQueryAstExprKind::Column) {
+				ibQueryForEachOperand(*e, read);
+				return;
+			}
+			const ibQueryAstExpr* start = e.get();   // the field it walks from: past every CAST it stands on
+			while (start->m_arg && start->m_arg->m_kind == ibQueryAstExprKind::Cast && start->m_arg->m_arg)
+				start = start->m_arg->m_arg.get();
+			if (!IsWalk(s, *e) || start->m_kind != ibQueryAstExprKind::Column || start->m_path.empty()
+			    || !NamesASource(s, start->m_path.front()))
 				return;
 			for (size_t k = 0; k <= j + 1; ++k) {
 				const ibString name = ibQuerySourceName(*sources[k]);
-				if (name.IsEmpty() || !name.IsSameAs(e.m_path.front(), false))
+				if (name.IsEmpty() || !name.IsSameAs(start->m_path.front(), false))
 					continue;
 				if (!rows[k]) {
+					SpellStars(s, asks);   // …while its sources still stand as written
 					inners[k] = std::make_shared<ibQuerySelect>();
 					inners[k]->m_allowed = s.m_allowed;   // the read it was, under the word it was read with
 					inners[k]->m_from    = *sources[k];
@@ -1467,10 +1509,11 @@ void ReadLinkedWalksOneLevelDown(ibQuerySelect& s)
 					inners[k]->m_projections.push_back(every);
 					rows[k].emplace(ibRowsOneLevelDown{ *inners[k], name });
 				}
-				rows[k]->Carry(e);
+				rows[k]->Carry(*e);
 				return;
 			}
-		});
+		};
+		read(s.m_joins[j].m_on);
 	}
 
 	for (size_t k = 0; k < sources.size(); ++k) {
@@ -1941,10 +1984,10 @@ void RewriteSelectInPlace(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	FlattenFrom(s, asks);
 
 	// AFTER the flattening, over the links as they finally stand — a flattened nested query brought its joins up.
-	ReadLinkedWalksOneLevelDown(s);
+	ReadLinkedWalksOneLevelDown(s, asks);
 
 	// LAST: over the WHERE as it finally stands — a flattened nested query brought its own conditions up with it.
-	ReadRowsOneLevelDown(s);
+	ReadRowsOneLevelDown(s, asks);
 }
 
 } // namespace

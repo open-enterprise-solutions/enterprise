@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <thread>
@@ -463,15 +464,20 @@ TEST(Translations, ALiteralsPlaceIsNeverReadOfTwoWritings)
 // THE SHIPPED CATALOGS ARE READ WHOLE — lang/<language>/open_es.po, every entry a translator finished found word for
 // word. A line the reader does not take, a format translated with other conversions (refused, as above), an entry
 // lost between two others: red here, in CI, as msgfmt --check made it while the catalogs were compiled (2026-11-23).
-TEST(Translations, TheShippedCatalogsAreReadWhole)
+// Read under languages of the test's own: named as they are, every test after this one spoke the machine's language
+// (2026-12-29, eleven of them red on a Russian Windows).
+TEST_F(TranslationFix, TheShippedCatalogsAreReadWhole)
 {
 	const std::filesystem::path lang = std::filesystem::path(__FILE__).parent_path().parent_path() / "lang";
-	ibDictionary::AddCatalogLookupPathPrefix(ibString::FromUTF8(reinterpret_cast<const char*>(lang.u8string().c_str())));
-	for (const char* language : { "ru", "uk" }) {
-		const ibDictionary* const dictionary = ibDictionary::ForLanguage(ibString::FromUTF8(language));
+	for (const auto& [language, readAs] : { std::pair("ru", "qr"), std::pair("uk", "qu") }) {
+		const std::filesystem::path shipped = lang / language / "open_es.po";
+		std::ifstream file(shipped, std::ios::binary);
+		ASSERT_TRUE(file.is_open()) << language;
+		WriteText(readAs, std::string(std::istreambuf_iterator<char>(file), {}));
+		const ibDictionary* const dictionary = ibDictionary::ForLanguage(ibString::FromUTF8(readAs));
 		ASSERT_NE(dictionary, nullptr) << language;
-		ASSERT_TRUE(dictionary->IsLoaded(kEngineDomain)) << language;
-		const std::vector<ShippedEntry> entries = ShippedEntries(lang / language / "open_es.po");
+		ASSERT_TRUE(dictionary->IsLoaded(kDomain)) << language;
+		const std::vector<ShippedEntry> entries = ShippedEntries(shipped);
 		EXPECT_GT(entries.size(), 1000u) << language;
 		for (const ShippedEntry& entry : entries) {
 			const ibString* const text = dictionary->GetTranslatedString(ibString::FromUTF8(entry.m_id),

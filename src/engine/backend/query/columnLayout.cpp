@@ -34,6 +34,19 @@ const ibString& ibFieldSuffix(ibColumnRole role)
 	}
 }
 
+static const ibString s_outputPrefix(ibT("out_"));
+
+// FNV-1a of a name, in hexadecimal: eight characters whatever the name.
+static ibString NameHash(const ibString& name)
+{
+	unsigned long hash = 2166136261UL;
+	for (const ibChar ch : name) {
+		hash ^= static_cast<unsigned long>(ch);
+		hash = (hash * 16777619UL) & 0xFFFFFFFFUL;
+	}
+	return ibString::Format(ibT("%08lx"), hash);
+}
+
 ibString ibSqlAliasOf(const ibString& outputName)
 {
 	// THE PREFIX IS A NAMESPACE, NOT AN ESCAPE.
@@ -68,12 +81,13 @@ ibString ibSqlAliasOf(const ibString& outputName)
 	// ⚠ A FIELD OF AN OUTPUT IS THE OUTPUT'S LABEL AND THE FIELD'S SUFFIX (`<label>_RTRef`, `<label>_RRRef`),
 	// composed by whoever spreads it or reads it (dbTableProvider, `Column(prefix, col)`) — never asked here as
 	// a name of its own: `AccountDimension1_TYPE` hashed whole is a label no reader asks for (2026-09-17).
-	unsigned long hash = 2166136261UL;
-	for (const ibChar ch : outputName) {
-		hash ^= static_cast<unsigned long>(ch);
-		hash = (hash * 16777619UL) & 0xFFFFFFFFUL;
-	}
-	return ibString::Format(ibT("out_%08lx"), hash);
+	return s_outputPrefix + NameHash(outputName);
+}
+
+ibString ibSqlAliasOf(const ibString& declaredName, const ibString& label)
+{
+	return label.StartsWith(s_outputPrefix)
+		? ibT("sub_") + NameHash(declaredName) + ibT("_") + label.Mid(s_outputPrefix.length()) : label;
 }
 
 bool ibIsPlainScalarType(const ibTypeDescription& type)

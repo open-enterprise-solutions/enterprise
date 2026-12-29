@@ -1324,7 +1324,12 @@ ibRenderedQuery ibQueryRenderer::Render(const ibQueryIR& ir)
 			ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
 				_("This database cannot read a named query (WITH ...): write it as a nested source instead"));
 		with += with.IsEmpty() ? ibT("WITH ") : ibT(", ");
-		with += QuoteIdent(cte.m_name) + ibT(" AS (") + RenderSelect(cte.m_query) + ibT(")");
+		with += QuoteIdent(cte.m_name);
+		for (size_t i = 0; i < cte.m_columns.size(); ++i)
+			with += (i == 0 ? ibT(" (") : ibT(", ")) + QuoteIdent(cte.m_columns[i]);
+		if (!cte.m_columns.empty())
+			with += ibT(")");
+		with += ibT(" AS (") + RenderSelect(cte.m_query) + ibT(")");
 	}
 	// ONE `RECURSIVE` FOR THE WHOLE LIST — said once, before the first name, and the ordinary named queries
 	// stand beside the recursive ones.

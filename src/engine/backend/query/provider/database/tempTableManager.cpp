@@ -242,6 +242,11 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 		std::vector<ibColumnSlot> layout = DescribeColumnLayout(*col);
 		fieldsOf.push_back(static_cast<int>(layout.size()));
 		for (ibColumnSlot& s : layout) {
+			// ⭐ …AND A FIELD GIVEN IN PART IS LAID ASIDE. A document's point in time beside its date alone shares one field with it
+			// and brings its reference's two: neither of the columns covers the other, and each binds its fields in a row. The
+			// field that is there already takes a name nobody reads by ("Column 'fld1010_D' is ambiguous", 2026-12-29).
+			if (std::any_of(slots.begin(), slots.end(), [&s](const ibColumnSlot& laidSlot) { return laidSlot.m_name == s.m_name; }))
+				s.m_name = ibString::Format(ibT("%s_%u"), s.m_name, static_cast<unsigned>(slots.size()));
 			// A raw column's field is created as it is declared, as a real table creates it: a key binds its sixteen
 			// bytes (ibBackendColumnRawDB::BindValue), which the INTEGER of a field of no declared type would refuse.
 			ibDdlColumn dc;

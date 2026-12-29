@@ -1235,6 +1235,51 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   each of them over and over; after a refresh the row stood on was taken for the first. Such a row is now told by its
   values, and a read that holds no key is read whole and handed out a page at a time, as a sort no key follows already
   was.
+- **A column renamed out of a nested query does not change places with another.** `SELECT P.A AS B, SUM(P.N) AS A FROM (…) AS
+  P` gave `B` the values of `A` and `A` those of `B`, with nothing said; one level down the same query was refused by the
+  base ("column specified multiple times"). What a nested query gives is now called by names of its own in the statement.
+- **Totals by a reference with its hierarchy keep every row of a grouped query.** `GROUP BY Item, Document … TOTALS BY Item
+  HIERARCHY` kept one document of each item and lost the rest. What tells one row of a nested query from another is
+  answered in one place, whether the server reads it or it is read in memory.
+- **A nested `UNION` keeps the values of every branch.** Where the branches gave a column values of different kinds - a number,
+  then a reference - the outer query read the first kind alone, and the others came back empty. A `CASE` whose arms are
+  of different kinds is typed by all of them as well.
+- **`UNDEFINED` in a query comes back as Undefined** - as a column, and as an arm of a `CASE` beside a reference, a number or a
+  text. It came back as NULL, or as an empty reference of the other arm's type.
+- **A constant, a parameter, `SUBSTRING` and `PRESENTATION` give a column wide enough for their value.** Put into a table, a
+  nested query or a union, a text was cut to ten characters and `1.75` read as `2`.
+- **A large number in a query comes back as it is on Firebird.** A constant or a parameter of ten trillion and more, and a figure
+  computed with one, came back negative with nothing said, and digits past the sixth decimal were cut. A number that does not
+  fit the field it is written to is refused.
+- **An empty reference is compared with its type.** In a field of several types "any sale" is not "any receipt": a query took
+  one for the other, and a record of an information register written for the one replaced the record of the other. A script told
+  them apart already.
+- **A link finds what its field holds.** A field of any document (`DocumentRef`) met no document in a `JOIN` written straight; `ON
+  G.Ref = CAST(T.Recorder AS Document.Sale).Good` compared something other than the good; a condition on a `CAST` of a constant
+  inside a `CASE` never held.
+- **`SELECT *` stands beside a walk through a reference** in the same query's `WHERE` or `JOIN`: it was refused, or showed a column of
+  the engine's own.
+- **`IN HIERARCHY` takes a `VALUE(…)` and several values**: `Item IN HIERARCHY (VALUE(Catalog.Goods.Drinks), &Other)`.
+- **`HAVING` stands beside a group by a text cut to a length through a reference**, `GROUP BY CAST(Item.FullName AS
+  String(100))`: the server forms the groups.
+- **`ISNULL` of a time or a date alone takes a date constant on Firebird.**
+- **Balances summed by document stay balances in totals.** A nested `SUM` of an opening or a closing balance by document was added
+  up over the documents; and where the document was read without its period, the closing balance was that of the
+  document whose reference sorted last. Totals take the first opening and the last closing, by date.
+- **A table of an accounting register read without its account is folded across accounts.** A counterparty with a debt on one
+  account and an advance on another came as two rows of one value; he is one row, his net on the side it stands on.
+- **A document's point in time is kept by a temporary table and by a nested query read in memory.** It came back empty under a
+  name of its own, and taken beside the document's date the query was refused ("Column … is ambiguous").
+- **`SELECT DISTINCT` over a join gives every column**, one reached through a reference and one selected under two names
+  included: the query was refused.
+- **`PRESENTATION` and `CAST` stand in a condition of a `CASE`**, and `DATETIME(…)` takes a zero: `DATETIME(1, 1, 1, 0, 0, 0)`.
+- **A balance by document counts entries that name no value of a breakdown kept for turnovers only.** A cash desk whose cash flow
+  item was left empty on one entry closed the period at that entry alone.
+- **A breakdown kept for turnovers only gives no group of its own to the balance.** In totals by a cash desk and a cash flow item the
+  balance stood in one more group with an empty item and every document of the period under it. It is the desk's, and the desk
+  shows it.
+- **A report's balances are of the fields it shows.** An analytics its author's query selects and the setting does not use split
+  the balance under it, and the report added up both sides.
 - **A heading over a sheet's fixed columns is read whole in the browser.** A text going on over the empty cells beside it was
   covered by those of them that stay in view: a report's heading showed its first letters and its end.
 - **A server speaks the language its `backend.conf` names, though the machine has no locale of it.** A Linux server

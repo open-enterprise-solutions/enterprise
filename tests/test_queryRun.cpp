@@ -15,6 +15,8 @@
 //   * a figure of TOTALS may be a CASE over folds (#736);
 //   * HAVING says what a WHERE says over the figures — folds added, compared, OR-ed, asked IS NULL, BETWEEN, IN — with
 //     no GROUP BY over the one group, and over a join; TOTALS add up the groups it keeps (#873);
+//   * a CASE worked out over the finished row reads what its conditions ask of, not its arms alone (#1030);
+//   * a column of a constant, a parameter or a text made in the query holds its value whole (#1031);
 //   * a field after CAST(… AS T) is T's, whatever the other sources hold (#734);
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
 //   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
@@ -70,6 +72,7 @@
 #include "backend/query/queryable.h"            // ibSourceMetaDataScope — the application a query resolves its sources in
 #include "backend/query/queryLowering.h"        // ibQueryLowering::DescribeOutput — the outputs, without the read
 #include "core/query/queryParser.h"             // ibQueryParser — the text a list describes
+#include "backend/system/value/valuePointInTime.h"   // ibValuePointInTime - a document's moment
 #include "backend/system/value/valueQuery.h"    // ibValueQueryExec, ibValueQueryResult, ibValueQuerySelect
 #include "backend/system/value/valueTable.h"    // ibValueModelTable — a result, unloaded
 #include "backend/system/value/valueTree.h"     // ibValueModelTree — a result, unloaded by groups
@@ -665,6 +668,76 @@ TEST_F(QueryRunFix, ACaseInsideACaseAnswersWithTheReference) {
 			said[row.at(wxT("N")).GetInteger()] = row.at(wxT("X")).GetInteger();
 		EXPECT_EQ(said, (std::map<int, int>{ { 1, 1 }, { 2, 20 }, { 3, 0 } }));
 	}
+}
+
+// A CASE THAT NO ENGINE IS ASKED FOR - one of its arms brings a constant to a type - is worked out over the row that came
+// back, and the row holds what its conditions ask of, not only what its arms read. The condition was asked of an empty
+// cell, so every row took the ELSE, with nothing said (#1030).
+TEST_F(QueryRunFix, ACasesConditionIsAskedOfItsFieldWhateverTheArmsAre) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> rows = Walked(Executed(wxT(
+		"SELECT S.Number AS N, CASE WHEN S.Number = 2 THEN 1 ELSE 5 END AS Plain, "
+		"CASE WHEN S.Number = 2 THEN 1 ELSE CAST(5 AS Number) END AS ElseCast, "
+		"CASE WHEN S.Number = 2 THEN CAST(5 AS Number) ELSE 1 END AS ThenCast, "
+		"CASE WHEN S.Number > 1 AND S.Posted THEN \"x\" ELSE CAST(\"y\" AS String(20)) END AS TextCast "
+		"FROM Document.Sale AS S ORDER BY N")),
+		{ wxT("N"), wxT("Plain"), wxT("ElseCast"), wxT("ThenCast"), wxT("TextCast") });
+	ASSERT_EQ(rows.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : rows) {
+		const int number = row.at(wxT("N")).GetInteger();
+		EXPECT_EQ(row.at(wxT("Plain")).GetInteger(), number == 2 ? 1 : 5) << number;
+		EXPECT_EQ(row.at(wxT("ElseCast")).GetInteger(), number == 2 ? 1 : 5) << number;
+		EXPECT_EQ(row.at(wxT("ThenCast")).GetInteger(), number == 2 ? 5 : 1) << number;
+		EXPECT_EQ(row.at(wxT("TextCast")).GetString(), ibString(number > 1 ? wxT("x") : wxT("y"))) << number;
+	}
+	// …over a join, where the read brings only what it is told of.
+	const std::vector<std::map<ibString, ibValue>> joined = Walked(Executed(wxT(
+		"SELECT A.Number AS N, CASE WHEN B.Number = 2 THEN 1 ELSE CAST(5 AS Number) END AS X "
+		"FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON A.Ref = B.Ref ORDER BY N")), { wxT("N"), wxT("X") });
+	ASSERT_EQ(joined.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : joined)
+		EXPECT_EQ(row.at(wxT("X")).GetInteger(), row.at(wxT("N")).GetInteger() == 2 ? 1 : 5);
+}
+
+// Unload() gives what Select() gives. A column typed by the class of a constant alone is a String(10) and a Number(10, 0):
+// a text was cut to ten characters, 1.75 read as 2 and 12345678901234 as -9999999999, with nothing said (#1031).
+TEST_F(QueryRunFix, AColumnOfAConstantHoldsItWhole) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString text(wxT("abcdefghijklmnop"));
+	const auto same = [&](const ibString& query, const std::map<ibString, ibValue>& parameters = {}) {
+		const std::vector<std::map<ibString, ibValue>> walked = Walked(Executed(query, parameters), { wxT("A") });
+		const ibValuePtr<ibValueModelTable> table = Unloaded(Executed(query, parameters));
+		ASSERT_FALSE(walked.empty()) << query;
+		ASSERT_TRUE(table != nullptr) << query;
+		const std::shared_ptr<ibValueIteratorState> walk = ibValue(table).CreateIterator();
+		ibValue row, cell;
+		for (const std::map<ibString, ibValue>& expected : walked) {
+			ASSERT_TRUE(walk->MoveNext(row)) << query;
+			row.GetPropVal(row.FindProp(wxT("A")), cell);
+			EXPECT_TRUE(cell.CompareValueEQ(expected.at(wxT("A")))) << query << ": " << cell.GetString() << " for " << expected.at(wxT("A")).GetString();
+		}
+	};
+	same(wxT("SELECT \"abcdefghijklmnop\" AS A FROM Document.Sale AS S"));
+	same(wxT("SELECT CASE WHEN S.Number = 2 THEN \"abcdefghijklmnop\" ELSE \"x\" END AS A FROM Document.Sale AS S ORDER BY S.Number"));
+	same(wxT("SELECT \"abcdefgh\" + \"ijklmnop\" AS A FROM Document.Sale AS S"));
+	same(wxT("SELECT SUBSTRING(\"abcdefghijklmnop\", 1, 14) AS A FROM Document.Sale AS S"));
+	same(wxT("SELECT PRESENTATION(S.Ref) + \" in all its words\" AS A FROM Document.Sale AS S ORDER BY S.Number"));
+	same(wxT("SELECT PRESENTATION(S.Ref) AS A FROM Document.Sale AS S ORDER BY S.Number"));
+	same(wxT("SELECT &P AS A FROM Document.Sale AS S"), { { wxT("P"), ibValue(text) } });
+	same(wxT("SELECT N.A AS A FROM (SELECT \"abcdefghijklmnop\" AS A FROM Document.Sale AS S) AS N"));
+	same(wxT("SELECT \"abc\" AS A FROM Document.Sale AS S UNION ALL SELECT \"abcdefghijklmnop\" FROM Document.Sale AS S ORDER BY A"));
+	same(wxT("SELECT \"abcdefghijklmnop\" AS A INTO Kept FROM Document.Sale AS S; SELECT K.A AS A FROM Kept AS K"));
+	same(wxT("SELECT 1.75 AS A FROM Document.Sale AS S"));
+	same(wxT("SELECT 12345678901234 AS A FROM Document.Sale AS S"));
+	for (const wxChar* number : { wxT("0.123456789"), wxT("12345678901234") })
+		EXPECT_EQ(Walked(Executed(wxT("SELECT ") + ibString(number) + wxT(" AS A FROM Document.Sale AS S")), { wxT("A") }).front().at(wxT("A")).GetNumber()
+			.Compare(ibNumber(ibString(number))), 0) << ibString(number);
+	same(wxT("SELECT &P AS A FROM Document.Sale AS S"), { { wxT("P"), ibValue(ibNumber(11) / ibNumber(4)) } });
+
+	const std::vector<std::map<ibString, ibValue>> kept = UnloadedRows(
+		wxT("SELECT \"abcdefghijklmnop\" AS A INTO Kept FROM Document.Sale AS S; SELECT K.A AS A FROM Kept AS K"), { wxT("A") });
+	ASSERT_EQ(kept.size(), 3u);
+	EXPECT_EQ(kept.front().at(wxT("A")).GetString(), text) << "a temporary table keeps it whole as well";
 }
 
 // …AND ONE LEVEL DOWN: a nested query publishes an ISNULL or a CASE of references as the reference it answers with - read,
@@ -1326,6 +1399,389 @@ TEST_F(QueryLinesFix, AnArmOfACaseIsTheReference) {
 		const std::vector<ibValue> rows = Read(text);
 		ASSERT_EQ(rows.size(), 1u) << text;
 		EXPECT_TRUE(Holds(rows, owner[0])) << text << " gave " << rows[0].GetString();
+	}
+}
+
+namespace {
+
+// Goods in folders, and two kinds of document that name one: the sale and the receipt. A sale also names ANY document
+// (Basis, the family of them). The goods: Drinks { Coffee, Tea }, Cups { Mug }, each a Kind.
+struct QueryGoodsFix : QueryRunFix {
+	ibValueMetaObjectRecordDataHierarchyMutableRef* goods = nullptr;
+	ibValueMetaObjectDocument*                      receipt = nullptr;
+	ibValueMetaObjectAttribute*                     kind = nullptr;
+	ibValueMetaObjectAttribute*                     good[2] = { nullptr, nullptr };    // the sale's, the receipt's
+	ibValueMetaObjectAttribute*                     basis = nullptr;
+	std::map<ibString, ibValue>                     item;      // a good by its name
+	std::map<ibString, ibValue>                     paper;     // a document by its name
+
+	ibValueMetaObjectAttribute* Attribute(ibValueMetaObject* owner, const ibString& name, const ibClassId& type) {
+		auto* made = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, owner, false));
+		EXPECT_NE(made, nullptr);
+		made->SetName(name);
+		made->GetTypeDesc().SetDefaultMetaType(type);
+		return made;
+	}
+	void FillApplication(ibValueMetaObjectApplication* root) override {
+		goods = dynamic_cast<ibValueMetaObjectRecordDataHierarchyMutableRef*>(cfg->CreateMetaObject(g_metaCatalogCLSID, root, false));
+		receipt = dynamic_cast<ibValueMetaObjectDocument*>(cfg->CreateMetaObject(g_metaDocumentCLSID, root, false));
+		ASSERT_TRUE(goods != nullptr && receipt != nullptr);
+		goods->SetName(wxT("Goods"));
+		receipt->SetName(wxT("Receipt"));
+		receipt->GetDocumentNumber()->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_NUMBER);
+		kind = Attribute(goods, wxT("Kind"), g_valueStringCLSID);
+		const ibClassId reference = reference_to_clsid(goods->GetAppMetaId(), clsid_metaclass(goods->GetClassType()));
+		good[0] = Attribute(sale, wxT("Good"), reference);
+		good[1] = Attribute(receipt, wxT("Good"), reference);
+		const ibCtorMetaAnyKind* anyDocument = ib_find_meta_any_kind(wxT("Document"), ibCtorObjectMetaType_Reference);
+		ASSERT_NE(anyDocument, nullptr);
+		basis = Attribute(sale, wxT("Basis"), anyDocument->GetClassType());
+	}
+	void SetUp() override {
+		QueryRunFix::SetUp();
+		if (IsSkipped() || HasFatalFailure())
+			return;
+		for (const ibBackendQueryable* table : { goods->GetQueryable().get(), receipt->GetQueryable().get() })
+			db->RunQuery(wxT("%s"), wxT("CREATE TABLE ") + table->GetQueryTableName() + wxT(" (") + FieldList(*table) + wxT(")"));
+		for (const ibString& folder : { ibString(wxT("Drinks")), ibString(wxT("Cups")) })
+			NewGood(folder, ibValue(), wxT("folder"));
+		NewGood(wxT("Coffee"), item[wxT("Drinks")], wxT("bean"));
+		NewGood(wxT("Tea"), item[wxT("Drinks")], wxT("folder"));   // …of its folder's Kind
+		NewGood(wxT("Mug"), item[wxT("Cups")], wxT("clay"));
+		NewPaper(wxT("R1"), receipt, 11, item[wxT("Tea")], ibValue());
+		NewPaper(wxT("S1"), sale, 21, item[wxT("Coffee")], ibValue());
+		NewPaper(wxT("S2"), sale, 22, item[wxT("Coffee")], paper[wxT("R1")]);   // on a receipt of tea
+		NewPaper(wxT("S3"), sale, 23, item[wxT("Mug")], paper[wxT("S1")]);      // on a sale of coffee
+	}
+	void NewGood(const ibString& name, const ibValue& parent, const ibString& ofKind) {
+		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
+		ibDataQueryBuilder q;
+		q.From(goods->GetQueryable());
+		q.SetValue(goods->GetDataReference()->GetQueryColumn(), ref);
+		q.SetValue(goods->GetDataDescription()->GetQueryColumn(), ibValue(name));
+		q.SetValue(goods->GetDataParent()->GetQueryColumn(), parent.IsEmpty()
+			? ibValue(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId())) : parent);
+		q.SetValue(goods->GetDataIsFolder()->GetQueryColumn(), ibValue(parent.IsEmpty()));
+		q.SetValue(kind->GetQueryColumn(), ibValue(ofKind));
+		EXPECT_TRUE(q.Insert()) << name;
+		item[name] = ref;
+	}
+	void NewPaper(const ibString& name, ibValueMetaObjectDocument* doc, int number, const ibValue& of, const ibValue& on) {
+		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
+		ibDataQueryBuilder q;
+		q.From(doc->GetQueryable());
+		q.SetValue(doc->GetDataReference()->GetQueryColumn(), ref);
+		q.SetValue(doc->GetDocumentDate()->GetQueryColumn(), ibValue(ibDateTime(2025, 8, number, 12, 0, 0)));
+		q.SetValue(doc->GetDocumentNumber()->GetQueryColumn(), ibValue(ibNumber(number)));
+		q.SetValue(good[doc == sale ? 0 : 1]->GetQueryColumn(), of);
+		if (doc == sale && on.GetType() != ibValueTypes::TYPE_EMPTY)
+			q.SetValue(basis->GetQueryColumn(), on);
+		EXPECT_TRUE(q.Insert()) << name;
+		paper[name] = ref;
+	}
+	// The texts `column` gives, in the order they came, one after another.
+	static ibString Told(const ibString& text, const std::map<ibString, ibValue>& parameters = {}, const ibString& column = wxT("D")) {
+		ibString told;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(text, parameters), { column }))
+			told << (told.IsEmpty() ? wxT("") : wxT(" ")) << (row.at(column).IsNull() ? ibString(wxT("NULL")) : row.at(column).GetString());
+		return told;
+	}
+	// How many rows a tree holds, at every depth.
+	static size_t RowsIn(const ibValue& owner) {
+		size_t rows = 0;
+		for (const ibValue& row : RowsUnder(owner))
+			rows += 1 + RowsIn(row);
+		return rows;
+	}
+};
+
+} // namespace
+
+// A FIELD OF A FAMILY - any document - holds references of many types and none of the family's own id: a link over it
+// was held to that id, and met no row, where the same link through a nested query met them all (#941).
+TEST_F(QueryGoodsFix, ALinkOverAFieldOfAnyDocumentMeetsItsDocuments) {
+	const ibSourceMetaDataScope application(cfg.get());
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S INNER JOIN Document.Receipt AS R ON S.Basis = R.Ref")), ibString(wxT("22")));
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S INNER JOIN Document.Sale AS O ON O.Ref = S.Basis")), ibString(wxT("23")));
+	// …and over the groups of it.
+	EXPECT_EQ(Told(wxT("SELECT G.N AS D FROM Document.Receipt AS R INNER JOIN (SELECT S.Basis AS Basis, SUM(S.Number) AS N "
+		"FROM Document.Sale AS S GROUP BY S.Basis) AS G ON G.Basis = R.Ref")), ibString(wxT("22")));
+}
+
+// A link walks from a field narrowed by a CAST as the select list does: the good of the basis where it is a sale, and
+// nothing where it is a receipt, which has a good of its own (#1035).
+TEST_F(QueryGoodsFix, ALinkWalksFromAFieldNarrowedByACast) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString text = wxT("SELECT S.Number AS N, CAST(S.Basis AS Document.Sale).Good.Description AS Asked, G.Description AS Joined "
+		"FROM Document.Sale AS S LEFT JOIN Catalog.Goods AS G ON G.Ref = CAST(S.Basis AS Document.Sale).Good WHERE S.Number > 20 ORDER BY N");
+	const std::vector<std::map<ibString, ibValue>> rows = Walked(Executed(text), { wxT("N"), wxT("Asked"), wxT("Joined") });
+	ASSERT_EQ(rows.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : rows) {
+		const ibString expected = row.at(wxT("N")).GetInteger() == 23 ? wxT("Coffee") : wxT("");
+		EXPECT_EQ(row.at(wxT("Asked")).GetString(), expected) << row.at(wxT("N")).GetInteger();
+		EXPECT_EQ(row.at(wxT("Joined")).GetString(), expected) << row.at(wxT("N")).GetInteger();
+	}
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S INNER JOIN Catalog.Goods AS G ON G.Ref = CAST(S.Basis AS Document.Sale).Good")),
+		ibString(wxT("23")));
+}
+
+// A STAR IS THE FIELDS OF ITS SOURCES, whatever the statement reads beside them: a condition through a reference is
+// answered under one (#1009), and what a condition or a link carries for itself is none of the star's fields.
+TEST_F(QueryGoodsFix, AStarStandsBesideAWalkInAConditionOrALink) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const long fields = ColumnsOf(wxT("SELECT * FROM Catalog.Goods AS M"));
+	ASSERT_GT(fields, 0);
+	const ibString where = wxT("SELECT * FROM Catalog.Goods AS M WHERE M.Kind = M.Parent.Kind");
+	EXPECT_EQ(ColumnsOf(where), fields);
+	EXPECT_EQ(Told(where, {}, wxT("Description")), ibString(wxT("Tea")));
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS N, M.Description AS D FROM Document.Receipt AS S LEFT JOIN "
+		"(SELECT * FROM Catalog.Goods AS M WHERE M.Kind = M.Parent.Kind) AS M ON S.Good = M.Ref")), ibString(wxT("Tea")));
+	EXPECT_EQ(ColumnsOf(wxT("SELECT M.* FROM Catalog.Goods AS M LEFT JOIN Catalog.Goods AS P ON M.Parent.Kind = P.Kind")), fields);
+	EXPECT_EQ(ColumnsOf(wxT("SELECT * FROM Catalog.Goods AS M LEFT JOIN Catalog.Goods AS P ON M.Parent.Kind = P.Kind")), 2 * fields);
+}
+
+// IN HIERARCHY walks down from what is known before the read: a &parameter, a VALUE(...), several of them (#982).
+TEST_F(QueryGoodsFix, InHierarchyTakesEveryValueKnownBeforeTheRead) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::map<ibString, ibValue> given = { { wxT("A"), item[wxT("Drinks")] }, { wxT("B"), item[wxT("Cups")] } };
+	const auto under = [&](const ibString& operands) {
+		return Told(wxT("SELECT G.Description AS D FROM Catalog.Goods AS G WHERE G.Ref IN HIERARCHY (") + operands + wxT(") ORDER BY D"), given);
+	};
+	EXPECT_EQ(under(wxT("&A")), ibString(wxT("Coffee Drinks Tea")));
+	EXPECT_EQ(under(wxT("&A, &B")), ibString(wxT("Coffee Cups Drinks Mug Tea")));
+	EXPECT_EQ(under(wxT("VALUE(Catalog.Goods.EmptyRef)")), ibString());
+	EXPECT_EQ(under(wxT("VALUE(Catalog.Goods.EmptyRef), &B")), ibString(wxT("Cups Mug")));
+}
+
+// TOTALS BY a reference in its HIERARCHY hold every row of a grouped statement, as they do of a plain one: several
+// documents of one good were one, the rest lost with nothing said (#1033).
+TEST_F(QueryGoodsFix, TotalsByAHierarchyKeepEveryRowOfAGroupedStatement) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString rows = wxT("SELECT G.Ref AS Item, S.Ref AS Doc, SUM(1) AS N FROM Catalog.Goods AS G "
+		"LEFT JOIN Document.Sale AS S ON S.Good = G.Ref GROUP BY G.Ref, S.Ref");
+	const long count = RowsOf(rows);
+	EXPECT_EQ(count, 6);   // five goods, one of them in two sales
+	const auto records = [&](const ibString& by) {
+		const ibValue tree = UnloadedBy(Executed(rows + wxT(" TOTALS SUM(N) BY Item") + by), ibSelectKind::ibSelectKind_ByGroups);
+		size_t found = 0;
+		const std::function<void(const ibValue&)> walk = [&](const ibValue& owner) {
+			for (const ibValue& row : RowsUnder(owner)) {
+				if (!Field(row, wxT("Doc")).IsEmpty())
+					++found;
+				walk(row);
+			}
+		};
+		walk(tree);
+		return found;
+	};
+	EXPECT_EQ(records(wxString()), 3u);
+	EXPECT_EQ(records(wxT(" HIERARCHY")), 3u);
+}
+
+// A COLUMN OF A NESTED QUERY IS KNOWN BY THE ALIAS WRITTEN FOR IT, not by the name of the column it reads: beside a column
+// of the deeper one's old name the two were one (#1000).
+TEST_F(QueryGoodsFix, AnOutputRenamedFromADeeperOneStandsBesideOneNamedLikeIt) {
+	const ibSourceMetaDataScope application(cfg.get());
+	EXPECT_EQ(Told(wxT("SELECT R.A - R.B AS D FROM (SELECT 1 AS A, P.A AS B FROM (SELECT 2 AS A FROM Document.Receipt AS C) AS P) AS R")), ibString(wxT("-1")));
+	EXPECT_EQ(Told(wxT("SELECT R.A - R.B AS D FROM (SELECT 1 AS A, P.A AS B FROM Document.Receipt AS C LEFT JOIN "
+		"(SELECT C2.Ref AS Ref, SUM(2) AS A FROM Document.Receipt AS C2 GROUP BY C2.Ref) AS P ON C.Ref = P.Ref) AS R")), ibString(wxT("-1")));
+	EXPECT_EQ(Told(wxT("SELECT R.A AS D FROM (SELECT 1 AS A, P.A AS B FROM (SELECT 2 AS A FROM Document.Receipt AS C) AS P) AS R")), ibString(wxT("1")));
+	EXPECT_EQ(Told(wxT("SELECT R.B AS D FROM (SELECT 1 AS A, P.A AS B FROM (SELECT 2 AS A FROM Document.Receipt AS C) AS P) AS R")), ibString(wxT("2")));
+	// …whichever of them is written first, and where the nested one folds.
+	const auto pair = [](const ibString& text) { return Told(text, {}, wxT("A")) + wxT("/") + Told(text, {}, wxT("B")); };
+	const ibString deep = wxT("(SELECT 2 AS A, C.Number AS N FROM Document.Receipt AS C) AS P");
+	EXPECT_EQ(pair(wxT("SELECT R.A AS A, R.B AS B FROM (SELECT P.A AS B, 1 AS A FROM ") + deep + wxT(") AS R")), ibString(wxT("1/2")));
+	EXPECT_EQ(pair(wxT("SELECT R.A AS A, R.B AS B FROM (SELECT P.A AS B, SUM(P.N) AS A FROM ") + deep + wxT(" GROUP BY P.A) AS R")), ibString(wxT("11/2")));
+	EXPECT_EQ(pair(wxT("SELECT R.A AS A, R.B AS B FROM (SELECT P.N AS A, P.A AS B FROM ") + deep + wxT(") AS R")), ibString(wxT("11/2")));
+}
+
+// …and in the outermost statement, whose rows are read by the names it gives.
+TEST_F(QueryGoodsFix, AnOutputRenamedFromANestedOneStandsBesideOneNamedLikeIt) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto pair = [](const ibString& text) { return Told(text, {}, wxT("A")) + wxT("/") + Told(text, {}, wxT("B")); };
+	const ibString deep = wxT("(SELECT 2 AS A, C.Number AS N FROM Document.Receipt AS C) AS P");
+	EXPECT_EQ(pair(wxT("SELECT 1 AS A, P.A AS B FROM ") + deep), ibString(wxT("1/2")));
+	EXPECT_EQ(pair(wxT("SELECT P.A AS B, 1 AS A FROM ") + deep), ibString(wxT("1/2")));
+	EXPECT_EQ(pair(wxT("SELECT P.N AS A, P.A AS B FROM ") + deep), ibString(wxT("11/2")));
+	EXPECT_EQ(pair(wxT("SELECT P.A AS B, SUM(P.N) AS A FROM ") + deep + wxT(" GROUP BY P.A")), ibString(wxT("11/2")));
+	EXPECT_EQ(pair(wxT("SELECT P.A AS B, P.N * 2 AS A FROM ") + deep + wxT(" ORDER BY A")), ibString(wxT("22/2")));
+}
+
+// A walk of two steps from a nested query read in memory finds its tables whatever rows the query gave, none as well (#1026).
+TEST_F(QueryGoodsFix, AWalkOfTwoStepsOverANestedQueryOfNoRowsIsRead) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* const nested : { wxT("SELECT S.Good AS G, SUM(S.Number) AS C FROM Document.Sale AS S WHERE S.Number > %d GROUP BY S.Good"),
+			wxT("SELECT TOP 1000 S.Good AS G, SUM(S.Number) AS C FROM Document.Sale AS S WHERE S.Number > %d GROUP BY S.Good"),
+			wxT("SELECT S.Good AS G, SUM(S.Number) AS C FROM Document.Sale AS S LEFT JOIN Document.Receipt AS R ON R.Good = S.Good WHERE S.Number > %d GROUP BY S.Good") }) {
+		const auto walked = [&](int after) {
+			return Told(wxT("SELECT N.G.Parent.Description AS D FROM (") + ibString::Format(nested, after) + wxT(") AS N ORDER BY D"));
+		};
+		EXPECT_EQ(walked(20), ibString(wxT("Cups Drinks"))) << nested;
+		EXPECT_EQ(walked(1000), ibString()) << nested;
+	}
+}
+
+// A ZERO IS A NUMBER: ten o'clock sharp and midnight are dates DATETIME builds, where it is computed as where it is a constant.
+TEST_F(QueryGoodsFix, ADateIsBuiltOfZeroesToo) {
+	const ibSourceMetaDataScope application(cfg.get());
+	for (const wxChar* const at : { wxT("DATETIME(2026, 1, 1, 10, 0, 0)"), wxT("DATETIME(2026, 1, 1, 0, 0, 0)") }) {
+		const ibString made = Told(wxT("SELECT ") + ibString(at) + wxT(" AS D FROM Document.Receipt AS R"));
+		EXPECT_FALSE(made.IsEmpty());
+		EXPECT_EQ(Told(wxT("SELECT ISNULL(S.Date, ") + ibString(at) + wxT(") AS D FROM Document.Receipt AS R LEFT JOIN Document.Sale AS S ON S.Number = 0 - R.Number")), made) << at;
+	}
+}
+
+// DISTINCT over a join tells its rows apart by every output - one reached through a reference, one column under two names -
+// and gives them all.
+TEST_F(QueryGoodsFix, ADistinctOverAJoinGivesEveryOutput) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString joined = wxT(" FROM Document.Sale AS S LEFT JOIN Catalog.Goods AS G ON G.Ref = S.Good WHERE S.Number > 20 ORDER BY D");
+	EXPECT_EQ(Told(wxT("SELECT DISTINCT S.Good.Parent AS P, G.Description AS D") + joined, {}, wxT("P")), ibString(wxT("Drinks Cups")));
+	EXPECT_EQ(Told(wxT("SELECT DISTINCT G.Description AS A, G.Description AS D, 1 AS N") + joined, {}, wxT("A")), ibString(wxT("Coffee Mug")));
+	EXPECT_EQ(Told(wxT("SELECT DISTINCT CAST(S.Basis AS Document.Sale).Good.Description AS D, G.Ref AS R FROM Document.Sale AS S INNER JOIN Catalog.Goods AS G "
+		"ON G.Ref = CAST(S.Basis AS Document.Sale).Good")), ibString(wxT("Coffee")));
+}
+
+// AN EMPTY REFERENCE IS OF ITS TYPE: "any sale" is not "any receipt" where a field holds either - to an equality, to a list
+// of values, to a group (#687).
+TEST_F(QueryGoodsFix, AnEmptyReferenceIsEqualToTheOneOfItsType) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue anySale(ibValueReferenceDataObject::Create(cfg.get(), sale->GetAppMetaId()));
+	const ibValue anyReceipt(ibValueReferenceDataObject::Create(cfg.get(), receipt->GetAppMetaId()));
+	NewPaper(wxT("E1"), sale, 24, item[wxT("Tea")], anySale);
+	NewPaper(wxT("E2"), sale, 25, item[wxT("Tea")], anyReceipt);
+	const auto numbers = [&](const ibString& condition, const ibValue& value) {
+		return Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 20 AND ") + condition + wxT(" ORDER BY D"), { { wxT("P"), value } });
+	};
+	EXPECT_EQ(numbers(wxT("S.Basis = &P"), anySale), ibString(wxT("24")));
+	EXPECT_EQ(numbers(wxT("S.Basis = &P"), anyReceipt), ibString(wxT("25")));
+	EXPECT_EQ(numbers(wxT("S.Basis IN (&P)"), anyReceipt), ibString(wxT("25")));
+	EXPECT_EQ(RowsOf(wxT("SELECT S.Basis AS B, COUNT(S.Number) AS N FROM Document.Sale AS S WHERE S.Number > 23 GROUP BY S.Basis")), 2);
+	EXPECT_EQ(numbers(wxT("S.Good.Parent.Parent = &P"), ibValue(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId()))),
+		ibString(wxT("21 22 23 24 25"))) << "a field of one type";
+}
+
+// A MOMENT IS KEPT WHEREVER A ROW IS - in a temporary table, in a nested query read in memory under a name of its own - and
+// orders the rows there: its date, then its document.
+TEST_F(QueryGoodsFix, AMomentIsKeptByATableThatHoldsItsRows) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto told = [&](const ibString& text) {
+		ibString rows;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(text), { wxT("P"), wxT("N") })) {
+			ibValuePointInTime* moment = nullptr;
+			const bool holds = row.at(wxT("P")).ConvertToValue(moment) && moment != nullptr
+				&& moment->m_reference.CompareValueEQ(paper[wxT("S") + ibString::Format(wxT("%d"), row.at(wxT("N")).GetInteger() - 20)]);
+			rows << (holds ? moment->m_date.Format(wxT("%d ")) : ibString(wxT("none ")));
+		}
+		return rows.ToStdString();
+	};
+	const ibString sold = wxT(" FROM Document.Sale AS S WHERE S.Number > 20");
+	EXPECT_EQ(told(wxT("SELECT S.PointInTime AS P, S.Number AS N") + sold + wxT(" ORDER BY N")), "21 22 23 ");
+	EXPECT_EQ(told(wxT("SELECT S.PointInTime AS P, S.Number AS N INTO X") + sold + wxT("; SELECT X.P AS P, X.N AS N FROM X ORDER BY X.P DESC")), "23 22 21 ");
+	EXPECT_EQ(told(wxT("SELECT T.P AS P, T.N AS N FROM (SELECT TOP 100 S.PointInTime AS P, S.Number AS N") + sold + wxT(") AS T ORDER BY T.P DESC")), "23 22 21 ");
+	EXPECT_EQ(told(wxT("SELECT S.PointInTime AS P, S.Number AS N FROM Document.Sale AS S WHERE PRESENTATION(S.Good) = \"Coffee\" ORDER BY N")), "21 22 ");
+	// ...beside the date and the document it is made of, whichever of them the query takes: they share their fields.
+	for (const wxChar* beside : { wxT("S.PointInTime, S.Date"), wxT("S.Date, S.PointInTime"), wxT("S.Ref, S.PointInTime"), wxT("S.PointInTime, S.Date, S.Ref") })
+		EXPECT_EQ(told(wxT("SELECT T.PointInTime AS P, T.N AS N FROM (SELECT TOP 100 ") + ibString(beside) + wxT(", PRESENTATION(S.Good) AS G, S.Number AS N")
+			+ sold + wxT(") AS T ORDER BY T.N")), "21 22 23 ") << ibString(beside);
+}
+
+// A QUESTION PUT TO THE VALUE - its presentation, a CAST - is answered over the row wherever it stands in an output, a
+// CASE's condition as its arm; a WHERE by it reads the rows one level down, as it did.
+TEST_F(QueryGoodsFix, ACasesConditionAsksTheValueAsItsArmDoes) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString sold = wxT(" FROM Document.Sale AS S WHERE S.Number > 20");
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS N, CASE WHEN PRESENTATION(S.Good) = \"Coffee\" THEN \"drink\" ELSE \"cup\" END AS D") + sold + wxT(" ORDER BY N")),
+		ibString(wxT("drink drink cup")));
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS N, (PRESENTATION(S.Good) = \"Mug\") AS D") + sold + wxT(" ORDER BY N"), {}, wxT("N")), ibString(wxT("21 22 23")));
+	EXPECT_EQ(Told(wxT("SELECT CASE WHEN CAST(S.Number AS Number(10, 0)) = 22 THEN 1 ELSE 0 END AS D, COUNT(S.Number) AS C") + sold
+		+ wxT(" GROUP BY CASE WHEN CAST(S.Number AS Number(10, 0)) = 22 THEN 1 ELSE 0 END ORDER BY D"), {}, wxT("C")), ibString(wxT("2 1")));
+	EXPECT_EQ(Told(wxT("SELECT SUM(CASE WHEN PRESENTATION(S.Good) = \"Coffee\" THEN S.Number ELSE 0 END) AS D") + sold), ibString(wxT("43")));
+}
+
+// A STRING BROUGHT TO A LENGTH IS A KEY THE ENGINE GROUPS BY, a walked one too, so a HAVING judges the engine's groups (#1004).
+TEST_F(QueryGoodsFix, AHavingJudgesTheGroupsOfAStringBroughtToALength) {
+	const ibSourceMetaDataScope application(cfg.get());
+	EXPECT_EQ(Told(wxT("SELECT S.Good AS G, CAST(S.Good.Description AS String(50)) AS D, SUM(S.Number) AS N FROM Document.Sale AS S "
+		"WHERE S.Number > 20 GROUP BY S.Good, CAST(S.Good.Description AS String(50)) HAVING SUM(S.Number) > 30")), ibString(wxT("Coffee")));
+	EXPECT_EQ(Told(wxT("SELECT CAST(S.Good.Description AS String(3)) AS D, SUM(S.Number) AS N FROM Document.Sale AS S "
+		"WHERE S.Number > 20 GROUP BY CAST(S.Good.Description AS String(3)) HAVING SUM(S.Number) < 30")), ibString(wxT("Mug")));
+}
+
+// UNDEFINED IN A QUERY IS THE RUNTIME'S Undefined: a column of it, and an arm of a CASE beside references (#1021).
+TEST_F(QueryGoodsFix, UndefinedComesBackAsUndefined) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> rows = Walked(Executed(wxT("SELECT S.Number AS N, UNDEFINED AS U, "
+		"CASE WHEN S.Basis REFS Document.Receipt THEN S.Good ELSE UNDEFINED END AS C FROM Document.Sale AS S WHERE S.Number > 20 ORDER BY N")),
+		{ wxT("N"), wxT("U"), wxT("C") });
+	ASSERT_EQ(rows.size(), 3u);
+	for (const std::map<ibString, ibValue>& row : rows) {
+		EXPECT_EQ(row.at(wxT("U")).GetType(), ibValueTypes::TYPE_EMPTY) << row.at(wxT("N")).GetInteger();
+		if (row.at(wxT("N")).GetInteger() == 22)
+			EXPECT_TRUE(row.at(wxT("C")).CompareValueEQ(item[wxT("Coffee")]));
+		else
+			EXPECT_EQ(row.at(wxT("C")).GetType(), ibValueTypes::TYPE_EMPTY) << row.at(wxT("N")).GetInteger();
+	}
+
+	// …whatever stands beside it, through a nested query and a union as well; and NULL stays NULL.
+	const auto kinds = [&](const ibString& expr) {
+		ibString told;
+		for (const ibString& text : { wxT("SELECT S.Number AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20 ORDER BY N"),
+				wxT("SELECT T.N AS N, T.D AS D FROM (SELECT S.Number AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20) AS T ORDER BY N"),
+				wxT("SELECT S.Number AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20 "
+					"UNION ALL SELECT 24, S.Good FROM Document.Sale AS S WHERE S.Number = 21 ORDER BY N"),
+				wxT("SELECT T.N AS N, T.D AS D FROM (SELECT S.Number AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20 "
+					"UNION ALL SELECT 24, S.Good FROM Document.Sale AS S WHERE S.Number = 21) AS T ORDER BY N") }) {
+			told << (told.IsEmpty() ? wxT("") : wxT(" | "));
+			for (const std::map<ibString, ibValue>& row : Walked(Executed(text), { wxT("D") })) {
+				const ibValue& value = row.at(wxT("D"));
+				told << (value.IsNull() ? ibString(wxT("null ")) : value.GetType() == ibValueTypes::TYPE_EMPTY ? ibString(wxT("undefined "))
+					: value.IsEmpty() ? ibString(wxT("empty ")) : value.GetString() + wxT(" "));
+			}
+		}
+		return told.ToStdString();
+	};
+	const auto three = [](const ibString& rows) { return (rows + wxT(" | ") + rows + wxT(" | ") + rows + wxT("Coffee  | ") + rows + wxT("Coffee ")).ToStdString(); };
+	EXPECT_EQ(kinds(wxT("UNDEFINED")), three(wxT("undefined undefined undefined ")));
+	EXPECT_EQ(kinds(wxT("NULL")), three(wxT("null null null ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN S.Good ELSE UNDEFINED END")), three(wxT("undefined Coffee undefined ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN S.Good ELSE NULL END")), three(wxT("null Coffee null ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN S.Good.Description ELSE UNDEFINED END")), three(wxT("undefined Coffee undefined ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN S.Number ELSE UNDEFINED END")), three(wxT("undefined 22 undefined ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN S.Number * 1.5 ELSE UNDEFINED END")), three(wxT("undefined 33 undefined ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN 7 ELSE UNDEFINED END")), three(wxT("undefined 7 undefined ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN \"seven\" ELSE UNDEFINED END")), three(wxT("undefined seven undefined ")));
+	EXPECT_EQ(kinds(wxT("CASE WHEN S.Number = 22 THEN VALUE(Catalog.Goods.EmptyRef) ELSE UNDEFINED END")), three(wxT("undefined empty undefined ")));
+
+	// A reference beside it is walked, compared and asked of as ever.
+	const ibString of = wxT("(SELECT S.Number AS N, CASE WHEN S.Basis REFS Document.Receipt THEN S.Good ELSE UNDEFINED END AS C "
+		"FROM Document.Sale AS S WHERE S.Number > 20) AS T");
+	EXPECT_EQ(Told(wxT("SELECT T.C.Description AS D FROM ") + of + wxT(" WHERE T.C <> UNDEFINED")), ibString(wxT("Coffee")));
+	EXPECT_EQ(Told(wxT("SELECT T.N AS D FROM ") + of + wxT(" WHERE T.C = UNDEFINED ORDER BY D")), ibString(wxT("21 23")));
+	EXPECT_EQ(Told(wxT("SELECT T.N AS D FROM ") + of + wxT(" INNER JOIN Catalog.Goods AS G ON G.Ref = T.C")), ibString(wxT("22")));
+	EXPECT_EQ(Told(wxT("SELECT COUNT(T.N) AS D FROM ") + of + wxT(" GROUP BY T.C ORDER BY D")), ibString(wxT("1 2")));
+}
+
+// THE REFERENCE ITSELF IS A FIELD OF ANY REFERENCE, whichever document the row holds (#1034); a column of a temporary table filled
+// by a CASE over references is walked as the reference it is (#1002); and a level whose key is computed to an empty reference
+// is headed by that reference, not by NULL (#1032).
+TEST_F(QueryGoodsFix, AComputedOrMixedReferenceIsAReferenceWhereverItIsRead) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<std::map<ibString, ibValue>> own = Walked(Executed(wxT("SELECT S.Number AS N, S.Basis.Ref AS R FROM Document.Sale AS S "
+		"WHERE S.Number > 21 ORDER BY N")), { wxT("R") });
+	ASSERT_EQ(own.size(), 2u);
+	EXPECT_TRUE(own[0].at(wxT("R")).CompareValueEQ(paper[wxT("R1")]));
+	EXPECT_TRUE(own[1].at(wxT("R")).CompareValueEQ(paper[wxT("S1")]));
+
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS N, CASE WHEN S.Number = 22 THEN S.Good ELSE VALUE(Catalog.Goods.EmptyRef) END AS G INTO T FROM Document.Sale AS S "
+		"WHERE S.Number > 20; SELECT T.G.Description AS D FROM T WHERE T.G.Description <> \"\"")), ibString(wxT("Coffee")));
+
+	const std::vector<ibValue> groups = RowsUnder(UnloadedBy(Executed(wxT("SELECT CASE WHEN S.Number = 22 THEN S.Good ELSE VALUE(Catalog.Goods.EmptyRef) END AS K, "
+		"S.Number AS N FROM Document.Sale AS S WHERE S.Number > 20 TOTALS SUM(N) BY K")), ibSelectKind::ibSelectKind_ByGroups));
+	ASSERT_EQ(groups.size(), 2u);
+	for (const ibValue& group : groups) {
+		EXPECT_TRUE(Field(group, wxT("K")).IsReference()) << Field(group, wxT("N")).GetInteger();
+		EXPECT_EQ(Field(group, wxT("K")).IsEmpty(), Field(group, wxT("N")).GetInteger() != 22);
 	}
 }
 

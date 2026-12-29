@@ -18,6 +18,7 @@
 
 #include <atomic>                                                  // the synthetic-id counter below
 #include "core/clsid.h"                                         // IsReference — a reference target by its clsid KIND
+#include "backend/system/value/valuePointInTime.h"                 // g_valuePointInTimeCLSID — a moment, kept as its date and its reference
 #include "backend/system/value/valueBinaryData.h"                  // g_valueBinaryDataCLSID — bytes, stored as a value's node
 #include "backend/system/value/valueJob.h"                         // g_valueScheduleCLSID — a value stored whole
 #include "backend/system/value/valueType.h"                        // g_valueTypeDescriptionCLSID — the other one; AdjustValue — a value of the type
@@ -177,8 +178,14 @@ std::vector<ibColumnSlot> ibBackendQueryColumn::DescribeLayout() const
 		if (td.ContainType(vt))
 			slots.push_back(makeSlot(role, PrimitiveType(vt, td), true));
 	};
+	// ⭐ A MOMENT LIES IN A DATE AND A REFERENCE, as a document's does in the document's own (ibBackendColumnPointInTime): a
+	// column that holds one of its own — a temporary table's, a nested query's under another name — has the two for it, and is
+	// ordered by them. It had its tag alone, and `SELECT D.PointInTime AS At INTO Marks` kept nothing (2026-12-29).
+	const bool moment = td.ContainType(g_valuePointInTimeCLSID);
 	pushPrim(ibValueTypes::TYPE_BOOLEAN, ibColumnRole::Boolean);
 	pushPrim(ibValueTypes::TYPE_NUMBER,  ibColumnRole::Number);
+	if (moment && !td.ContainType(ibValueTypes::TYPE_DATE))
+		slots.push_back(makeSlot(ibColumnRole::Date, PrimitiveType(ibValueTypes::TYPE_DATE, s_anyPrimitive), true));
 	pushPrim(ibValueTypes::TYPE_DATE,    ibColumnRole::Date);
 	pushPrim(ibValueTypes::TYPE_STRING,  ibColumnRole::String);
 	pushPrim(ibValueTypes::TYPE_ENUM,    ibColumnRole::Enum);
@@ -198,7 +205,7 @@ std::vector<ibColumnSlot> ibBackendQueryColumn::DescribeLayout() const
 	// Reference pair — _RTRef (target clsid, BIGINT) + _RRRef (pure guid blob, fixed-width BINARY so
 	// it is indexable for the dot-walk = join). Present when ANY clsid in the type is a reference, or the column declares
 	// no type at all.
-	if (any || td.ContainKind(ibClassKind_Reference)) {
+	if (any || moment || td.ContainKind(ibClassKind_Reference)) {
 		slots.push_back(makeSlot(ibColumnRole::ReferenceType, ibTypeBigInt(),                 true));
 		slots.push_back(makeSlot(ibColumnRole::ReferenceId,   ibTypeBinary(reference_size_t), false));
 	}

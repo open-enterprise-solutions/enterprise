@@ -1246,8 +1246,8 @@ TEST(QueryRender, IndexByRoundTrips) {
 //
 // The three words are the language's own (TOTALS BY unfolds a dimension by them), and this is their
 // SECOND venue: a filter. What the parser has to get right is which of the three was written, and
-// the one rule that separates this from a plain IN — the operand is a parameter, because a subtree
-// is walked DOWN from values that have to be in hand.
+// the one rule that separates this from a plain IN — the operands are values in hand before the read, a parameter or a
+// VALUE(...), because a subtree is walked DOWN from them.
 
 TEST(QueryL4Parser, InWithoutAWordIsElements)
 {
@@ -1286,14 +1286,24 @@ TEST(QueryL4Parser, NotInHierarchyKeepsBothTheNegationAndTheWord)
 	EXPECT_EQ(ibQueryDimUnfold::Hierarchy, sel->m_where->m_unfold);
 }
 
-TEST(QueryL4Parser, InHierarchyRefusesEverythingButAParameter)
+TEST(QueryL4Parser, InHierarchyTakesSeveralValuesInHand)
+{
+	auto sel = Parse(wxT("SELECT Ref FROM Catalog.Products WHERE Parent IN HIERARCHY (&A, VALUE(Catalog.Products.Drinks))"));
+	ASSERT_NE(nullptr, sel->m_where);
+	EXPECT_EQ(ibQueryDimUnfold::Hierarchy, sel->m_where->m_unfold);
+	ASSERT_EQ(2u, sel->m_where->m_list.size());
+	EXPECT_EQ(ibQueryAstExprKind::Param, sel->m_where->m_list[0]->m_kind);
+	EXPECT_EQ(ibQueryAstExprKind::Value, sel->m_where->m_list[1]->m_kind);
+}
+
+TEST(QueryL4Parser, InHierarchyRefusesWhatIsNotInHand)
 {
 	// A SUBQUERY is the interesting refusal: expanding a subtree means walking down FROM the values,
-	// so they have to exist before the read starts — and a subquery does not until it runs. A literal
-	// list and a comma-separated one are refused for the same reason, said once.
+	// so they have to exist before the read starts — and a subquery does not until it runs. A field is refused for the
+	// same reason.
 	EXPECT_THROW(Parse(wxT("SELECT Ref FROM Catalog.Products WHERE Parent IN HIERARCHY (SELECT Ref FROM Catalog.Products)")),
 		ibQueryRefusal);
-	EXPECT_THROW(Parse(wxT("SELECT Ref FROM Catalog.Products WHERE Parent IN HIERARCHY (&A, &B)")),
+	EXPECT_THROW(Parse(wxT("SELECT Ref FROM Catalog.Products WHERE Parent IN HIERARCHY (&A, Code)")),
 		ibQueryRefusal);
 	EXPECT_THROW(Parse(wxT("SELECT Ref FROM Catalog.Products WHERE Parent IN HIERARCHY (1)")),
 		ibQueryRefusal);

@@ -444,8 +444,7 @@ ibKeySet SetOf(const std::vector<ibHeldTable>& tables, const ibKeyTerm& term, co
 		// the subtree stands now: an item put into the group later is not held.
 		const std::shared_ptr<const ibBackendQueryable>& table = tables[term.m_fields.front().m_table].m_q;
 		const ibQueryHierarchyScope subtree(table, table->ResolveColumnByName(fields.front()),
-			ibQueryHierarchyNamedValues(term.m_values.empty() ? ibValue() : EvalValue(*term.m_values.front(), params)),
-			term.m_unfold);
+			EvalHierarchyValues(term.m_values, params), term.m_unfold);
 		for (const ibValue& value : subtree.Accepted())
 			tuples.push_back({ value });
 	}

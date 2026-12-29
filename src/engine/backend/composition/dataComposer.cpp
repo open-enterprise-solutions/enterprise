@@ -2150,8 +2150,13 @@ void ibDataDBComposer::EnsureAst()
 	// The author's query one level down is told which of its rows is which (FromText) — read by pages and folded alike: a
 	// heading over that key is the row itself, and a folder a filter left out has its own fields from it. Told to a flat
 	// read alone, the tree of a list over a join showed its folders with not a word in them (2026-12-26).
-	if (m_rendered.m_ast->m_from.m_subquery)
+	//
+	// …and a report's, whose rows have no key, is one it picks fields of: a dimension it does not show, group, order or
+	// filter by does not split the balances under it (#986).
+	if (m_rendered.m_ast->m_from.m_subquery) {
 		m_rendered.m_ast->m_from.m_subquery->m_rowKey = m_rowKey;
+		m_rendered.m_ast->m_from.m_subquery->m_picked = m_rowKey.empty();
+	}
 
 	// ⭐ THE USER'S FILTER IS BUILT HERE, out of the section they set — and it REPLACES the
 	// composition's own condition rather than joining it. A setting is one thing: half of theirs

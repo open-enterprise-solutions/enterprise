@@ -13,6 +13,7 @@
 #include "backend/backend_core.h"          // ibDateTime, emptyEnum
 #include "backend/compiler/value.h"        // ibValueTypes
 #include "backend/system/value/valueBinaryData.h"   // g_valueBinaryDataCLSID — bytes, kept as a value's node
+#include "backend/system/value/valuePointInTime.h"   // g_valuePointInTimeCLSID — a date and a reference
 #include "backend/system/value/valueJob.h"    // g_valueScheduleCLSID — a value object stored whole
 #include "backend/system/value/valueType.h"   // g_valueTypeDescriptionCLSID — the other one
 
@@ -116,7 +117,7 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 	// seven searches of the list per cell, this was a share of writing a register line of its own (stack
 	// samples 2026-09-14, Debug).
 	bool hasBoolean = any, hasNumber = any, hasDate = any, hasString = any, hasEnum = false;
-	bool hasSchedule = false, hasTypeDescription = false, hasReference = any, hasValue = any;
+	bool hasSchedule = false, hasTypeDescription = false, hasReference = any, hasValue = any, hasMoment = false;
 	for (const ibClassId& clsid : td.GetClsidList()) {
 		if      (clsid == g_valueBooleanCLSID)         hasBoolean = true;
 		else if (clsid == g_valueNumberCLSID)          hasNumber = true;
@@ -125,6 +126,7 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 		else if (clsid == g_valueScheduleCLSID)        hasSchedule = true;
 		else if (clsid == g_valueTypeDescriptionCLSID) hasTypeDescription = true;
 		else if (clsid == g_valueBinaryDataCLSID)      hasValue = true;
+		else if (clsid == g_valuePointInTimeCLSID)     hasMoment = hasDate = hasReference = true;   // its date and its reference
 		else if (IsReference(clsid))                   hasReference = true;
 		else if (IsEnum(clsid) && ibValue::IsRegisterCtor(clsid)) hasEnum = true;
 	}
@@ -140,7 +142,8 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 		if (!present)
 			return;
 		if (null)                                 st->SetParamNull(pos++);
-		else if (ibPersistedTypeTag(role) == tag) bindActive(role, pos);
+		else if (ibPersistedTypeTag(role) == tag
+			|| (hasMoment && tag == ibFieldTypes_Value && role == ibColumnRole::Date)) bindActive(role, pos);
 		else                                      BindAbsentPrimitive(st, role, pos);
 	};
 	primitive(hasBoolean, ibColumnRole::Boolean);

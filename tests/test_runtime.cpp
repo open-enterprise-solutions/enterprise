@@ -14,7 +14,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -5866,16 +5868,23 @@ TEST(ClientFrame, ADocumentStaysItsMakersWhenItsViewIsNotShown) {
 }
 
 TEST(ClientFrame, ADocumentsKindIsNamedInTheLanguageOfWhoeverReadsIt) {
-	const std::filesystem::path lang = std::filesystem::path(__FILE__).parent_path().parent_path() / "lang";
+	// A language of the test's own: the shipped catalogs, once named, are read by every test after this one.
+	std::error_code error;
+	const std::filesystem::path lang = std::filesystem::temp_directory_path(error)
+		/ ("oes_kinds_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+	ASSERT_TRUE(std::filesystem::create_directories(lang / "qk", error));
+	std::ofstream(lang / "qk" / "open_es.po", std::ios::binary) << "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n"
+		"msgid \"Text document\"\nmsgstr \"Textual\"\n";
 	ibDictionary::AddCatalogLookupPathPrefix(ibString::FromUTF8(reinterpret_cast<const char*>(lang.u8string().c_str())));
-	const ibDictionary* const uk = ibDictionary::ForLanguage(ibT("uk"));
-	ASSERT_NE(uk, nullptr);
-	const ibString* const word = uk->GetTranslatedString(ibT("Text document"));
+	const ibDictionary* const readers = ibDictionary::ForLanguage(ibT("qk"));
+	std::filesystem::remove_all(lang, error);
+	ASSERT_NE(readers, nullptr);
+	const ibString* const word = readers->GetTranslatedString(ibT("Text document"));
 	ASSERT_NE(word, nullptr);
 
 	const ibDictionary::Source source = ibDictionary::SetSource(&ReadersSet);
 	const ibDocManagerWorkspace manager;   // made where nobody's language is spoken
-	t_readersSet = uk;
+	t_readersSet = readers;
 	std::vector<ibString> named;
 	for (const ibDocTemplate* const kind : manager.GetTemplatesVector())
 		named.push_back(kind->GetDescription());

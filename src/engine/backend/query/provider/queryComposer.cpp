@@ -353,15 +353,11 @@ RamTri MatchRamCondition(const ibValue& cell, const ibQueryCondition& c, const i
 	return res ? RamTri::True : RamTri::False;
 }
 
-// (defined below — a derived nested query asks it which columns a computed projection reads)
-void GatherColumnExprColumns(const ibQueryColumnExprPtr& e, const std::function<void(const std::shared_ptr<const ibBackendQueryColumn>&)>& add);
-
 // (defined below — a WHERE asked of a row held in memory, and the columns it reads: a question put to a value is
 // answered over a source's rows before they are copied, ibQueryComposer::OverMemorySpace)
 RamTri RamEvalLeaf(const ibQueryCondition& c, const ibQueryRow& row);
 RamTri RamEvalPredicate(const ibQueryPredicatePtr& p, const ibQueryRow& row);
 bool AsksTheValue(const ibQueryCondition& c);
-bool PredicateAsksTheValue(const ibQueryPredicatePtr& p);
 void GatherConditionColumns(const ibQueryCondition& c, const std::function<void(const std::shared_ptr<const ibBackendQueryColumn>&)>& add);
 void GatherPredicateColumns(const ibQueryPredicatePtr& p, const std::function<void(const std::shared_ptr<const ibBackendQueryColumn>&)>& add);
 
@@ -1241,6 +1237,17 @@ ibDataQuerySpec ComposedOver(const ibDataQuerySpec& spec, std::shared_ptr<ibMemo
 	});
 	over.m_root      = ibQueryNode::Source(composite);
 	over.m_queryable = composite;
+	// ⭐ …AND IT DISTINGUISHES BY EVERY OUTPUT, each by the twin of its own name: a column selected twice is two of them, and a
+	// field reached through a reference is a column of the join, which the statement's own list did not name. Left out of the
+	// select list, either was asked for and not found: `SELECT DISTINCT S.Date, S.Item.Parent … LEFT JOIN …` was refused with a
+	// field nobody wrote (2026-12-29).
+	if (over.m_distinct && !outputs.empty()) {
+		over.m_distinctBy.clear();
+		for (const std::shared_ptr<const ibBackendQueryColumn>& twin : composite->GetQueryColumns())
+			if (std::any_of(outputs.begin(), outputs.end(), [&twin](const auto& output) {
+					return !output.second.IsEmpty() && twin->GetPhysicalName() == ibSqlAliasOf(output.second); }))
+				over.m_distinctBy.push_back(twin);
+	}
 	return over;
 }
 
@@ -1401,6 +1408,14 @@ std::shared_ptr<const ibBackendQueryColumn> SelfReferenceColumn(const std::share
 
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = q->GetPrimaryKeyColumns();
 	return keys.empty() ? nullptr : keys.front();
+}
+
+// …and the id of the one column that is a row of a source (RowKeyColumn), 0 where none is: a level grouped by one of
+// several holds many rows.
+static ibQueryId RowIdentity(const std::shared_ptr<const ibBackendQueryable>& q)
+{
+	const std::shared_ptr<const ibBackendQueryColumn> key = RowKeyColumn(q);
+	return key != nullptr ? key->GetColumnId() : 0;
 }
 
 // A TABLE WALKS GO INTO — the rows it is read for, and the columns the walks read there.
@@ -2082,7 +2097,7 @@ void GatherPredicateColumns(const ibQueryPredicatePtr& p, const std::function<vo
 	switch (p->m_kind) {
 		case ibQueryPredicateKind::Leaf:   GatherConditionColumns(p->m_leaf, add); break;
 		case ibQueryPredicateKind::IsNull: add(p->m_col); GatherColumnExprColumns(p->m_expr, add); break;
-		case ibQueryPredicateKind::RefType: add(p->m_col);       break;
+		case ibQueryPredicateKind::RefType: add(p->m_col); GatherColumnExprColumns(p->m_expr, add); break;
 		case ibQueryPredicateKind::And:
 		case ibQueryPredicateKind::Or:     for (const auto& c : p->m_children) GatherPredicateColumns(c, add); break;
 		case ibQueryPredicateKind::Not:    if (!p->m_children.empty()) GatherPredicateColumns(p->m_children.front(), add); break;
@@ -2270,9 +2285,6 @@ private:
 	const std::vector<ibQueryColumnSelect::Input>&  m_inputs;
 };
 
-// (defined below — the evaluator over a RESULT needs the same column gathering the compose does)
-void GatherColumnExprColumns(const ibQueryColumnExprPtr& e, const std::function<void(const std::shared_ptr<const ibBackendQueryColumn>&)>& add);
-
 } // namespace ibProvider
 
 // ⭐ THE SAME EXPRESSION, OVER A RESULT — a CALL SITE, not a second evaluator. (Asked by the selection, queryResult.cpp.)
@@ -2296,54 +2308,42 @@ ibValue EvalOverNoRow(const ibQueryColumnExprPtr& e)
 
 namespace ibProvider {
 
-// Every source column an expression reads.
 void GatherColumnExprColumns(const ibQueryColumnExprPtr& e, const std::function<void(const std::shared_ptr<const ibBackendQueryColumn>&)>& add)
 {
-	if (e == nullptr) return;
-	switch (e->m_kind) {
-		case ibQueryColumnExprKind::Column: add(e->m_col); break;
-		case ibQueryColumnExprKind::Const:  break;
-		case ibQueryColumnExprKind::Arith:  GatherColumnExprColumns(e->m_lhs, add); GatherColumnExprColumns(e->m_rhs, add); break;
-		case ibQueryColumnExprKind::Case:
-			for (const auto& wt : e->m_cases) { GatherPredicateColumns(wt.first, add); GatherColumnExprColumns(wt.second, add); }
-			GatherColumnExprColumns(e->m_else, add);
-			break;
-		case ibQueryColumnExprKind::PeriodTrunc: GatherColumnExprColumns(e->m_lhs, add); break;
-		// The calendar calls read their operands like any other expression, so every column they
-		// touch has to ride into the read — a DATEDIFF whose second date nobody projected would come
-		// back as a difference from nothing, which is a plausible number and the wrong one.
-		case ibQueryColumnExprKind::PeriodEnd:
-		case ibQueryColumnExprKind::DatePart:
-			GatherColumnExprColumns(e->m_lhs, add);
-			break;
-		case ibQueryColumnExprKind::DateDiff:
-			GatherColumnExprColumns(e->m_lhs, add);
-			GatherColumnExprColumns(e->m_rhs, add);
-			break;
-		case ibQueryColumnExprKind::DateAdd:
-		case ibQueryColumnExprKind::Substring:
-			GatherColumnExprColumns(e->m_lhs, add);
-			for (const ibQueryColumnExprPtr& a : e->m_args)
-				GatherColumnExprColumns(a, add);
-			break;
-		// ⭐ THE PARTITION COUNTS TOO. A window names its input AND the levels it is computed over, and
-		// every one of those columns has to reach the read — a partition key nobody projected is a
-		// query that cannot be built. (Missing here, the figure would have come back partitioned by
-		// nothing, which is a plausible number and the wrong one.)
-		case ibQueryColumnExprKind::WindowAgg:
-			GatherColumnExprColumns(e->m_lhs, add);
-			for (const ibQueryColumnExprPtr& key : e->m_partition)
-				GatherColumnExprColumns(key, add);
-			break;
-		// A published result column is not a source column — the row answers it by name.
-		case ibQueryColumnExprKind::OutputRef:
-			break;
-		// The question reads the value it is asked of. A nested query's PRESENTATION(Field) is offered
-		// out here only while Field is: a feature option that hides Field hides that column too.
-		case ibQueryColumnExprKind::ValueAsk:
-			GatherColumnExprColumns(e->m_lhs, add);
-			break;
+	if (e == nullptr)
+		return;
+	if (e->m_kind == ibQueryColumnExprKind::Column)
+		add(e->m_col);
+	// Whatever the kind, what it is made of is in the same places: a DATEDIFF whose second date nobody projected would come
+	// back as a difference from nothing, a window's partition or order as a figure of another window.
+	for (const ibQueryColumnExprPtr& side : { e->m_lhs, e->m_rhs, e->m_else })
+		GatherColumnExprColumns(side, add);
+	for (const std::vector<ibQueryColumnExprPtr>* operands : { &e->m_args, &e->m_partition })
+		for (const ibQueryColumnExprPtr& operand : *operands)
+			GatherColumnExprColumns(operand, add);
+	for (const std::pair<ibQueryColumnExprPtr, bool>& key : e->m_windowOrder)
+		GatherColumnExprColumns(key.first, add);
+	for (const std::pair<ibQueryPredicatePtr, ibQueryColumnExprPtr>& arm : e->m_cases) {
+		GatherPredicateColumns(arm.first, add);
+		GatherColumnExprColumns(arm.second, add);
 	}
+}
+
+static bool AnyExprOf(const ibQueryPredicatePtr& p, const std::function<bool(const ibQueryColumnExpr&)>& asked)
+{
+	return p != nullptr && (AnyExpr(p->m_leaf.m_expr, asked) || AnyExpr(p->m_leaf.m_valueExpr, asked) || AnyExpr(p->m_expr, asked)
+		|| std::any_of(p->m_children.begin(), p->m_children.end(), [&asked](const ibQueryPredicatePtr& c) { return AnyExprOf(c, asked); }));
+}
+
+bool AnyExpr(const ibQueryColumnExprPtr& e, const std::function<bool(const ibQueryColumnExpr&)>& asked)
+{
+	if (e == nullptr)
+		return false;
+	const auto any = [&asked](const ibQueryColumnExprPtr& of) { return AnyExpr(of, asked); };
+	return asked(*e) || any(e->m_lhs) || any(e->m_rhs) || any(e->m_else)
+		|| std::any_of(e->m_args.begin(), e->m_args.end(), any) || std::any_of(e->m_partition.begin(), e->m_partition.end(), any)
+		|| std::any_of(e->m_windowOrder.begin(), e->m_windowOrder.end(), [&any](const auto& key) { return any(key.first); })
+		|| std::any_of(e->m_cases.begin(), e->m_cases.end(), [&](const auto& arm) { return AnyExprOf(arm.first, asked) || any(arm.second); });
 }
 
 // A LEVEL'S KEY — the values of its fields, in the level's own order. One field is the ordinary
@@ -2773,8 +2773,7 @@ ibValueHierarchy ReadValueHierarchy(const std::shared_ptr<const ibBackendQueryab
 	ibValueHierarchy tree;
 	if (target == nullptr)
 		return tree;
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = target->GetPrimaryKeyColumns();
-	std::shared_ptr<const ibBackendQueryColumn> rk = keys.empty() ? nullptr : keys.front();
+	std::shared_ptr<const ibBackendQueryColumn> rk = SelfReferenceColumn(target);
 	std::shared_ptr<const ibBackendQueryColumn> pk = target->GetHierarchyColumn();
 	if (rk == nullptr || pk == nullptr)
 		return tree;
@@ -3782,6 +3781,89 @@ void PadLevel(ibSelectorTree::Node& node, int levelIndex, const ibTotalField& fi
 			PadLevel(*child, levelIndex, field, aggregates);
 }
 
+// ⭐ A BALANCE KEPT ALONG NO VALUE OF A FIELD IS ITS PARENT'S, AND HAS NO HEADING OF THE FIELD (#980). A breakdown an account
+// keeps for turnovers only gives rows of two kinds: the turnovers by its values, their balance empty, and the balance with no
+// value of it. Grouped by the breakdown, the second made a heading of their own, "not named", with every document of the
+// period under it once more. The rows say it themselves: a balance not kept is empty and not a zero, so where every value
+// beside the one that is none keeps no balance, what stands there is the balance of the heading above - which has counted
+// it. Where any of the values keeps one, or the heading has a figure of its own, it is a group as any other.
+static void DropBalanceHeadings(ibSelectorTree& tree, const std::vector<ibTotalLevel>& levels,
+                                const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates)
+{
+	// A balance by what its field is: read with no moment, it is added up as any figure and is one all the same.
+	const auto isBalance = [](const ibDataQueryBuilder::AggregateItem& a) {
+		const ibBalanceRole role = a.m_balance == ibBalanceRole::None && a.m_col != nullptr ? a.m_col->GetBalanceRole() : a.m_balance;
+		return role == ibBalanceRole::Opening || role == ibBalanceRole::Closing;
+	};
+	if (std::none_of(aggregates.begin(), aggregates.end(), isBalance))
+		return;
+
+	// The levels a node counts its depth by: the common ladder, and each branch's after the common rows.
+	std::vector<std::vector<const ibTotalLevel*>> ladders(1);
+	std::vector<const ibTotalLevel*> commonRows;
+	const ibTotalBranch* branch = nullptr;
+	for (const ibTotalLevel& level : levels) {
+		if (level.m_branch.get() != branch)
+			ladders.push_back(commonRows);
+		branch = level.m_branch.get();
+		ladders.back().push_back(&level);
+		if (branch == nullptr && level.m_axis == ibTotalsAxis::Rows)
+			commonRows.push_back(&level);
+	}
+
+	const auto figureOf = [&](const ibSelectorTree::Node& heading, size_t i) {
+		const auto found = heading.m_values.find(AggSlotId(aggregates, i));
+		return found != heading.m_values.end() ? found->second : RamNullValue();
+	};
+	const auto keepsBalance = [&](const ibSelectorTree::Node& heading) {
+		for (size_t i = 0; i < aggregates.size(); ++i)
+			if (isBalance(aggregates[i]) && !RamIsNullValue(figureOf(heading, i)))
+				return true;
+		return false;
+	};
+	const auto hasFigure = [&](const ibSelectorTree::Node& heading) {
+		for (size_t i = 0; i < aggregates.size(); ++i)
+			if (!isBalance(aggregates[i]) && !figureOf(heading, i).IsEmpty())
+				return true;
+		return false;
+	};
+	const std::function<void(ibSelectorTree::Node&, size_t)> drop = [&](ibSelectorTree::Node& node, size_t ladder) {
+		const auto isNoValue = [&](const ibSelectorTree::Node& heading) {
+			const size_t at = static_cast<size_t>(heading.m_level) - 1;
+			if (heading.m_kind != ibSelectorNodeKind::Group || at >= ladders[ladder].size())
+				return false;
+			const std::vector<ibTotalField>& fields = ladders[ladder][at]->m_fields;
+			return std::any_of(fields.begin(), fields.end(), [&heading](const ibTotalField& field) {
+				const auto key = field.m_col != nullptr ? heading.m_values.find(field.m_col->GetColumnId()) : heading.m_values.end();
+				return key != heading.m_values.end() && RamIsNullValue(key->second); });
+		};
+		const auto isParents = [&](const ibSelectorTree::Node* child) {
+			if (child == nullptr || !isNoValue(*child) || !keepsBalance(*child) || hasFigure(*child))
+				return false;
+			bool beside = false;
+			for (const std::unique_ptr<ibSelectorTree::Node>& other : node.m_children)
+				if (other != nullptr && other.get() != child && other->m_kind == ibSelectorNodeKind::Group && other->m_level == child->m_level) {
+					if (keepsBalance(*other))
+						return false;
+					beside = true;
+				}
+			return beside;
+		};
+		// (Found first, all of them, then taken out: each is told by those beside it.)
+		std::vector<const ibSelectorTree::Node*> parents;
+		for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children)
+			if (isParents(child.get()))
+				parents.push_back(child.get());
+		std::erase_if(node.m_children, [&parents](const std::unique_ptr<ibSelectorTree::Node>& child) {
+			return std::find(parents.begin(), parents.end(), child.get()) != parents.end(); });
+		size_t fork = ladder;
+		for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children)
+			if (child != nullptr)
+				drop(*child, child->m_kind == ibSelectorNodeKind::Branch && fork + 1 < ladders.size() ? ++fork : ladder);
+	};
+	drop(tree.Root(), 0);
+}
+
 // A HIERARCHY UNFOLD IS NOT A ONE-PASS FOLD. It arranges the level's VALUES into the target
 // catalog's parent chain — a shape known only once every value has been seen, and one that hangs
 // the rows themselves under a folder (Hierarchy). So those folds keep reading a whole table, and
@@ -3814,12 +3896,7 @@ bool LevelsUnfoldHierarchy(const std::vector<ibTotalLevel>& levels)
 bool CanFoldByKeysFirst(const std::vector<ibTotalLevel>& levels,
 	const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates, const std::shared_ptr<const ibBackendQueryable>& source)
 {
-	ibQueryId identity = 0;
-	if (source != nullptr) {
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = source->GetPrimaryKeyColumns();
-		if (keys.size() == 1 && keys.front() != nullptr)
-			identity = keys.front()->GetColumnId();
-	}
+	const ibQueryId identity = RowIdentity(source);
 	std::vector<ibQueryId> taken;   // the key columns and the slots, each read by one thing only
 	for (const ibTotalLevel& level : levels) {
 		if (level.m_fields.empty())
@@ -3978,9 +4055,13 @@ void DivideAverages(ibSelectorTree::Node& node, const std::vector<std::pair<ibQu
 // neither can invent the quiet month, because neither is looking at a calendar. This is the pass
 // that does, and it works on the finished tree, so there is exactly one statement of what padding
 // means whichever road produced the tree.
-void ibQueryComposer::PadPeriodLevels(ibSelectorTree& tree, const std::vector<ibTotalLevel>& levels,
-                                      const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates)
+//
+// ⭐ …AND A HEADING THAT IS NONE IS TAKEN OUT FIRST (DropBalanceHeadings), here for the same reason: a fold opens one for
+// every key it meets, and only the finished level says what the others beside it hold.
+void ibQueryComposer::FinishLevels(ibSelectorTree& tree, const std::vector<ibTotalLevel>& levels,
+                                   const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates)
 {
+	DropBalanceHeadings(tree, levels, aggregates);
 	for (size_t li = 0; li < levels.size(); ++li) {
 		// ONE FIELD, because a period is a scale and a tuple has none: `BY (Period, Warehouse)
 		// PERIODS(Month)` would ask for the months of each warehouse, which is a different report
@@ -4205,8 +4286,7 @@ ibSelectorTree ibQueryComposer::BuildReferenceHierarchy(const ibQueryRamTable& s
 {
 	// Resolve the target catalog of the reference field + its hierarchy keys.
 	std::shared_ptr<const ibBackendQueryable> target = (source != nullptr) ? source->GetProvider().ResolveReferenceTarget(source, refCol) : nullptr;
-	std::shared_ptr<const ibBackendQueryColumn> tRowKey = (target != nullptr && !target->GetPrimaryKeyColumns().empty())
-	                                       ? target->GetPrimaryKeyColumns().front() : nullptr;
+	std::shared_ptr<const ibBackendQueryColumn> tRowKey = SelfReferenceColumn(target);
 	std::shared_ptr<const ibBackendQueryColumn> tParent = (target != nullptr) ? target->GetHierarchyColumn() : nullptr;
 
 	// No target / no parent column → flat group by the value (degrade, not crash). No holder is no reason: the tree is
@@ -4982,7 +5062,7 @@ ibSelectorTree BuildDimensionTree(ibQueryRowCursor& rows,
 	}
 	finish.Resume();
 	fold.Finish();
-	ibQueryComposer::PadPeriodLevels(tree, levels, aggregates);   // the quiet months, which no fold can produce
+	ibQueryComposer::FinishLevels(tree, levels, aggregates);   // the quiet months, which no fold can produce
 	ApplyScopedAggregates(tree, aggregates);     // …and the figures that belong to ONE level (OVER)
 	finish.Pause();
 	ibJournalInfo(ibT("query.road"), ibT("STREAM: folded %ld rows into %ld nodes (%u levels); ")
@@ -5013,11 +5093,7 @@ ibSelectorTree BuildDimensionTree(const ibQueryRamTable& snapshot,
 	ctx.details = !levels.empty() && levels.back().m_fields.empty();
 	// …AND WHICH COLUMN IS THE ROW'S IDENTITY, asked of the source once. A level grouped by it holds one
 	// row per group by construction, and its headings ARE those rows (AttachDimValue).
-	if (source != nullptr) {
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = source->GetPrimaryKeyColumns();
-		if (keys.size() == 1 && keys.front() != nullptr)
-			ctx.identity = keys.front()->GetColumnId();
-	}
+	ctx.identity = RowIdentity(source);
 
 	FoldDimLevel(ctx, &tree.Root(), all, 0);
 	// …AND THE ROOT'S OWN CELLS — the column totals, which are the cells of the heading over
@@ -5025,7 +5101,7 @@ ibSelectorTree BuildDimensionTree(const ibQueryRamTable& snapshot,
 	FoldAcross(ctx, &tree.Root(), all);
 	tree.Root().m_hasChildren = !tree.Root().m_children.empty();
 	ApplyAggregates(tree.Root(), snapshot, all, aggregates);   // grand total in-place
-	ibQueryComposer::PadPeriodLevels(tree, levels, aggregates);                 // …and the periods nothing happened in
+	ibQueryComposer::FinishLevels(tree, levels, aggregates);                    // …and the periods nothing happened in
 	ApplyScopedAggregates(tree, aggregates);                   // …and the figures that belong to ONE level
 	return tree;
 }

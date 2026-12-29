@@ -194,11 +194,15 @@ void ibDatabaseParameterFirebird::Set(const ibNumber& dblValue)
 		// So a value past INT64_MAX is not an error here — it is 64 bits that do not happen to be a
 		// signed number, and a BIGINT column holds 64 bits either way. It is stored as the same bit
 		// pattern, which round-trips exactly; only a value that fits NEITHER reading is refused.
+		//
+		// 🛑 …OF A BIGINT ALONE. A NUMERIC(18, s) lies in the same sixty-four bits and is a NUMBER: read back, the pattern
+		// is another one — 12345678901234 under six decimals was written with no word and came back as −6101065172475
+		// (2026-12-29). The column says which it is: a BIGINT has no subtype, a NUMERIC and a DECIMAL have theirs.
 		m_numValue = scaledForStorage(dblValue);
 		int64_t int64val = 0;
 		if (m_numValue.ToInt(int64val) != 0) {
 			unsigned long long bits = 0;
-			if (m_numValue.ToInt(bits) != 0) {
+			if (pVar->sqlsubtype != 0 || m_numValue.ToInt(bits) != 0) {
 				ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::Constraint, ibBackendDatabaseException::Format(
 					_("Firebird: the value does not fit the BIGINT column it is written to (scaled: %s)"),
 					m_numValue.ToString()));

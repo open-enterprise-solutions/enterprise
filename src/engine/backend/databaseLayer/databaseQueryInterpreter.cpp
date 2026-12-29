@@ -1097,7 +1097,10 @@ void Statement::Declare(const ibQueryCte& cte)
 	if (cte.m_name.IsEmpty() || !cte.m_query || m_named.find(cte.m_name) != m_named.end())
 		return;
 	if (!cte.m_recursive) {
-		m_named.emplace(cte.m_name, Select(cte.m_query, nullptr));
+		Relation given = Select(cte.m_query, nullptr);
+		if (!cte.m_columns.empty())
+			given.m_names = cte.m_columns;
+		m_named.emplace(cte.m_name, std::move(given));
 		return;
 	}
 	// A RECURSIVE ONE IS A UNION OF A START AND A STEP: the step reads, under the query's own name, the rows the round

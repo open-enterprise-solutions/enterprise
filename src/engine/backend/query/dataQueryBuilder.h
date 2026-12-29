@@ -780,6 +780,7 @@ struct ibDataQuerySpec
 	// renders each into the statement's own IR. Empty for every query that names none, which is
 	// every query that existed before this.
 	std::vector<ibNamedQuery>                       m_with;
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> m_rowKey;         // .RowKey() — what tells its rows, as its reader says
 	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibString>> m_selectCols;   // .Select(col, alias) — multi-source output list
 	bool                                            m_distinct    = false;     // .Distinct() — SELECT DISTINCT
 	// …by THESE output columns (empty = the whole row). See ibDataQueryBuilder::Distinct.
@@ -1257,6 +1258,14 @@ public:
 	// them all, not just GetPrimarySource(). Fills `sources` (cleared first) and returns
 	// whether any were found. (walks the ibQueryNode tree)
 	bool GetSources(std::vector<std::shared_ptr<const ibBackendQueryable>>& sources) const;
+
+	// ⭐ WHAT TELLS A ROW OF THIS QUERY FROM ANOTHER, in its own columns — asked by whatever reads it as a table, declared or
+	// in memory alike. As its reader says (RowKey); else of a fold what it groups by, of a read of one source that source's
+	// key. Of a join or a union nothing: a row of the first source stands there as many times as it is met. Answered with
+	// that source's key whatever the query did, a fold of goods and documents had its rows told by the goods alone, and
+	// totals by them in a hierarchy kept one document of each (#1033).
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const;
+	ibDataQueryBuilder& RowKey(std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns) { m_spec.m_rowKey = std::move(columns); return *this; }
 
 	// ⭐ A SOURCE'S RIGHTS ARE ITS OWN, NOT THE RESULT'S. Laid in the WHERE, the restriction of the joined side of a LEFT
 	// JOIN is asked of the row the join made: a company none of whose warehouses its reader may see has NULLs there,
