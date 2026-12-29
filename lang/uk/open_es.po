@@ -17241,6 +17241,10 @@ msgstr "Довідка: %s"
 msgid "Procedure can enter only numbers, letters and the symbol \"_\""
 msgstr "Назва процедури може містити лише цифри, літери та символ \"_\""
 
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp
+msgid "The interval of the idle handler \"%s\" must be greater than zero"
+msgstr "Інтервал обробника очікування \"%s\" має бути більшим за нуль"
+
 #: src/engine/frmserver/visualView/ctrl/frame.cpp:137
 #, c-format
 msgid "Control '%s' of '%s' could not be restored (class id %lld)"

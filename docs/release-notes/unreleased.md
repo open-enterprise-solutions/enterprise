@@ -1240,6 +1240,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A form's idle handler takes its interval with the fraction, and says why it was not attached.** `AttachIdleHandler("Check",
+  0.5, true)` read the interval as a whole number, so 0.5 was 0, nothing was attached and nobody was told. It is seconds with
+  the fraction now; the server looks for what is due once a second, so it runs at the first look after that. An interval not
+  above zero is refused by the procedure's name, and so is a procedure asked of a form with no module. A handler that stood
+  first in the form's module was never attached at all, whatever its interval (#928).
 - **A join to a nested query finds a column it renamed, over a table in memory too.** `FROM &Goods AS A INNER JOIN (SELECT
   X.Item AS Name FROM &Others AS X) AS B ON A.Item = B.Name` was refused: "Column unknown: Item_TYPE".
 - **An expression is told from another by the case of its letters.** In a watch and in a report's parameter `Goods("a")`

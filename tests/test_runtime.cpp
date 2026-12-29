@@ -20,6 +20,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <thread>   // an idle handler's interval waited out
 
 #include "backend/backend_exception.h"
 #include "frmserver/frmserver_exception.h"   // ibFrmServerException — what a form's attribute list refuses
@@ -7887,4 +7888,65 @@ TEST(RuntimeTest, PictureLibHoldsTheRegisteredPicturesAlone) {
 	// Every name reaches its own place: none stands twice.
 	for (long at = 0; at < engine->GetNProps(); ++at)
 		EXPECT_EQ(engine->FindProp(engine->GetPropName(at)), at) << engine->GetPropName(at).ToStdString();
+}
+
+// AN IDLE HANDLER'S INTERVAL IS SECONDS WITH THE FRACTION (#928): read as a whole number, "0.5" was 0 - a script's "right after
+// this event, once" attached nothing, and nothing said so. What would never run is refused. The handler stands FIRST in the
+// module: its code begins at 0 there, and that was taken for no such procedure.
+TEST_F(FormRuntime, AnIdleHandlerOfAFractionOfASecondRuns) {
+	auto session = std::make_shared<FramedSession>(wxT("form-idle-fraction"), ibSessionKind::Workspace);
+	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
+	KeyFrame frame(std::move(holder));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	const short savedStyle = ibCompileCode::GetCodeStyle();
+	ibCompileCode::SetCodeStyle(CODE_VES);
+	struct StyleRestore {
+		short saved;
+		~StyleRestore() { ibCompileCode::SetCodeStyle(saved); }
+	} styleRestore{ savedStyle };
+
+	ibMetaDataApplicationFile cfg;
+	auto* const meta = dynamic_cast<ibValueMetaObjectFormBase*>(
+		cfg.CreateMetaObject(g_metaSharedFormCLSID, cfg.GetRootMetaObject(), false));
+	ASSERT_NE(meta, nullptr);
+	meta->SetModuleText(
+		wxT("Procedure Tick()\n")
+		wxT("  ThisForm.Modified = True;\n")
+		wxT("EndProcedure\n")
+		wxT("Procedure Attach(Name, Seconds) Public\n")
+		wxT("  ThisForm.AttachIdleHandler(Name, Seconds, True);\n")
+		wxT("EndProcedure\n"));
+	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), meta));
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	const auto attach = [&form](const wchar_t* name, const wchar_t* seconds) {
+		ibValue procedure{ ibString(name) }, interval{ ibNumber(seconds) };
+		form->ExecAsProc(wxT("Attach"), procedure, interval);
+	};
+	attach(wxT("Tick"), wxT("0.3"));
+	form->RunIdleHandlers();
+	EXPECT_FALSE(form->IsModified()) << "not due yet";
+	std::this_thread::sleep_for(std::chrono::milliseconds(350));
+	form->RunIdleHandlers();
+	EXPECT_TRUE(form->IsModified()) << "due once its fraction has passed";
+
+	form->Modify(false);
+	std::this_thread::sleep_for(std::chrono::milliseconds(350));
+	form->RunIdleHandlers();
+	EXPECT_FALSE(form->IsModified()) << "a once-only handler went after its run";
+
+	const auto refusal = [&attach](const wchar_t* name, const wchar_t* seconds) {
+		try {
+			attach(name, seconds);
+		}
+		catch (const ibCoreException& err) {
+			return err.GetErrorDescription();
+		}
+		return ibString();
+	};
+	EXPECT_TRUE(refusal(wxT("Tick"), wxT("0")).Contains(ibT("Tick")));
+	EXPECT_TRUE(refusal(wxT("Tick"), wxT("-1")).Contains(ibT("Tick")));
+	EXPECT_TRUE(refusal(wxT("Tock"), wxT("1")).Contains(ibT("Tock")));
 }

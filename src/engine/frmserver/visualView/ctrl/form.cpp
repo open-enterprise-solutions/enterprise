@@ -501,7 +501,7 @@ bool ibValueForm::CallAsProc(const long lMethodNum, ibValue** paParams, const lo
 		return true;
 	case enUpdate: UpdateForm();
 		return true;
-	case enAttachIdleHandler: AttachIdleHandler(paParams[0]->GetString(), paParams[1]->GetInteger(), paParams[2]->GetBoolean());
+	case enAttachIdleHandler: AttachIdleHandler(paParams[0]->GetString(), paParams[1]->GetNumber(), paParams[2]->GetBoolean());
 		return true;
 	case enDetachIdleHandler: DetachIdleHandler(paParams[0]->GetString());
 		return true;
