@@ -721,8 +721,15 @@ ibQueryRamTable ibSubqueryQueryable::ComputeRows(const std::vector<ibQueryCondit
 			    || (at < m_readPrefix.size() && !m_readPrefix[at].IsEmpty()));
 		if (computed)
 			afterRead.emplace_back(at, c);
-		else
-			q.Where(c);   // whole: made anew of its column, op and value, an IN lost the set it tests against and took no row
+		else {
+			// Whole: made anew of its column, op and value, an IN lost the set it tests against and took no row. Asked of the
+			// column the output is read FROM: one renamed, `T.Item AS Name`, is no column of the source, and over a table in
+			// memory the keys a join hands in named a field nothing has ("Column unknown: Item_TYPE", 2026-12-29).
+			ibQueryCondition inside = c;
+			if (at < m_readFrom.size() && m_readFrom[at] != nullptr)
+				inside.m_col = m_readFrom[at];
+			q.Where(inside);
+		}
 	}
 
 	// A limit counts the rows that PASS, so with a filter still to apply it cannot be handed down.

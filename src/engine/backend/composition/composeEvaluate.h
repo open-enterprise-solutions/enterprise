@@ -2,39 +2,42 @@
 #define __IB_COMPOSE_EVALUATE_H__
 
 ////////////////////////////////////////////////////////////////////////////
-//	Description : a composition parameter that is WORKED OUT rather than stated
+//	Description : the parameters a report runs with — stated, stored or WORKED OUT
 ////////////////////////////////////////////////////////////////////////////
 //
-// ⭐⭐ A HOME OF ITS OWN, BECAUSE IT HAD TWO AND THEY WERE OBLIGED TO AGREE. The same helper stood
-// file-local in `composeRunSchema.cpp` (a composition read over the wire) and static in
-// `valueDataComposition.cpp` (a composition run from script), each with a comment pointing at the
-// other. Two copies of "where does an expression evaluate" is two places for the answer to drift,
-// and it drifted: one had learnt the studio's edit manager and the other had not.
+// ⭐⭐ ONE PLACE, BECAUSE IT HAD TWO AND THEY WERE OBLIGED TO AGREE. A report composed on the screen
+// (ibValueDataComposition) and a schema run whole (ibComposeRunSchema) each folded the parameters by itself, with a
+// comment pointing at the other, and they had drifted: one adjusted every value to its type, the other only a computed
+// one (2026-12-29).
 //
 // ⚠ NOT IN `backend_composition.{h,cpp}`, though ibStoredValue lives there and looks like a
 // neighbour. A DESCRIPTION IS DATA — it is read while an application is still loading — and this
 // needs the runtime: a session, a module manager, a ProcUnit, a frame. Putting the two together
 // would drag the runtime into the load, which is the mistake that file's own notes are about.
-//
-// A parameter has three roads (compose_run's contract says so in as many words): a literal, the
-// PACKED form, and an EXPRESSION. Only the third one is here, and only it needs a runtime — a date,
-// a rate, an item found by its code mean nothing outside the application that holds the data.
 
 #include "backend/backend.h"
+#include "core/description/compositionDescription.h"   // ibParameterDescription
 
-class ibValue;
-class ibMetaData;
+#include <vector>
 
-// Evaluate `expression` where the data is, and answer whether it produced anything.
+// EVERY DECLARED PARAMETER'S VALUE, put on the composer (ibDataComposer::GetParameter answers one) — nothing goes back
+// into the description, which is data and holds no runtime. Asked as the report is composed, not as it is set up:
+// `CurrentDate()` is the day it is built. Of each parameter:
 //
-// False means it could NOT be evaluated, and `produced` then carries the reason as a string — a
-// caller must refuse rather than carry on: an expression that failed and an expression that
-// legitimately came out empty are the same emptiness afterwards, and a report composed on an
-// unfilled parameter looks exactly like a report with no data.
+//   * what `stated` says of it — a caller varying this one run, over anything the report says — else
+//   * an EXPRESSION is worked out where the data is — a date, a rate, an item found by its code, a TABLE a function of the
+//     application makes for `FROM &Goods`. It names the others as the query does, `GoodsForReport(&From, &To)`, and they
+//     are worked out first, once each; two that name one another are refused;
+//   * else the value the reader of the report filled in, else the one stored with it;
+//   * and its type is the declared one, else the one its place in the query says (ibParameterTypeOf), else what came out:
+//     what a caller stated or an expression came to of another type is refused.
 //
-// `metaData` is the application to fall back on when there is no runtime root — the studio's
-// edit manager compiles against it (ibSession::EditModuleManagerFor). It may be null.
-BACKEND_API bool ibEvaluateInRoot(const ibString& expression, ibValue& produced,
-	const ibMetaData* metaData);
+// Raises what an expression could not do, in the engine's words and under the parameter's name: a report composed on a
+// parameter nobody could work out looks exactly like one with no data.
+//
+// ⚠ ON THE SESSION'S OWN THREAD, before the read is rented: a tenant has a connection and no runtime (ibJobTenancy).
+BACKEND_API void ibEvaluateParameters(class ibDataComposer& composer,
+	const std::vector<ibParameterDescription>& parameters, const ibString& queryText,
+	const std::vector<ibParameterDescription>& stated = {});
 
 #endif

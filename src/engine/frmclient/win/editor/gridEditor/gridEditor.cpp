@@ -6,6 +6,7 @@
 #include "gridEditor.h"
 
 #include "deskgui/univ/ctrl/activityIndicator.h"   // the "composing..." spinner — see ShowComposeState
+#include "deskgui/univ/ctrl/staticBitmap.h"        // …and an error's picture in its place
 #include "deskgui/univ/ctrl/staticText.h"
 
 #include "frmclient/docView/docView.h"
@@ -250,7 +251,7 @@ void ibGridEditor::DockTable()
 
 // See the header. Built on first use and kept: a spinner that is created and destroyed per compose
 // flickers, and the second compose is the common case.
-void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state, const wxString& progress)
+void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state, const wxString& text)
 {
 	if (m_composeState == nullptr) {
 		if (state == ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed)
@@ -263,6 +264,8 @@ void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibCompose
 		wxBoxSizer* const sizer = new wxBoxSizer(wxHORIZONTAL);
 		m_composeSpinner = new ibActivityIndicator(panel);
 		sizer->Add(m_composeSpinner, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(6));
+		m_composeIcon = new ibStaticBitmap(panel, wxID_ANY, wxArtProvider::GetBitmapBundle(wxART_ERROR, wxART_BUTTON));
+		sizer->Add(m_composeIcon, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(6));
 		m_composeText = new ibStaticText(panel, wxID_ANY, wxEmptyString);
 		sizer->Add(m_composeText, 0, wxALL | wxALIGN_CENTER_VERTICAL, FromDIP(6));
 		panel->SetSizer(sizer);
@@ -276,16 +279,18 @@ void ibGridEditor::ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibCompose
 		return;
 	}
 
-	// WHICH OF THE TWO — the spinner turns while the report fills; an outdated sheet waits for the person.
+	// WHICH OF THEM — the spinner turns while the report fills; an outdated sheet, and a refused report, wait for the person.
 	const bool composing = state == ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing;
 	if (composing)
 		m_composeSpinner->Start();
 	else
 		m_composeSpinner->Stop();
 	m_composeSpinner->Show(composing);
-	m_composeText->SetLabel(!progress.IsEmpty() ? progress : composing
+	m_composeIcon->Show(state == ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Refused);
+	m_composeText->SetLabelText(!text.IsEmpty() ? text : composing
 		? _("Composing...")
 		: _("The settings have changed. Press Compose to build the report."));
+	m_composeText->Wrap(GetCharWidth() * 70);   // …a refusal is a sentence or two: a message box's line
 	m_composeState->GetSizer()->Fit(m_composeState);
 
 	// Centred over the sheet — it belongs to the thing that is filling, and it must not cover the

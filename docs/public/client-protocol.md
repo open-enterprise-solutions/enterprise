@@ -154,7 +154,8 @@ goes back in the same form, whole — event `Change {Sheet}` — or a part of it
 which takes the place of those rows. A
 report's gridbox says in `ComposeState` what its sheet is to the report: 0 composed (or nothing composed yet), 1
 composing — the sheet on show stays until the new one is delivered, 2 outdated — the setting changed since the sheet was
-built, and it is composed again when the person says so (Compose). The sheet is never in the frame: a new `Version` is
+built, and it is composed again when the person says so (Compose), 3 refused — the last compose gave no sheet, `Error` says
+why, and the one on show is the one before it. The sheet is never in the frame: a new `Version` is
 fetched, off the thread the window draws on, and not while `ComposeState` is composing — that `Version` is about to be
 replaced, and the frame the delivery sends names the new one. The clients read it a part after another (200 rows a
 part) and show it whole when the last lands — a part that comes at another `Version` ends the read; till then they say

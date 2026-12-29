@@ -110,7 +110,11 @@ public:
 	// ⭐ COMPOSED STILL (Max, 2026-12-23) — the work that fills it, held by the sheet: whoever shows it draws the wheel over it
 	// meanwhile, and the work goes with it — a tab closed over it, the last holder gone. None: the sheet is what it is.
 	bool IsComposing() const { return m_composing != nullptr; }
-	void SetComposing(const std::shared_ptr<void>& work) { m_composing = work; }
+	void SetComposing(const std::shared_ptr<void>& work) { m_composing = work; m_composeError.Clear(); }
+	// …OR NOT COMPOSED, AND WHY (Max, 2026-12-29: "where the wheel turns is where it should come") — the work ended and gave
+	// nothing: whoever shows the sheet says it over it, till it is composed again. Empty: nothing was refused.
+	const ibString& GetComposeError() const { return m_composeError; }
+	void SetComposeError(const ibString& error) { m_composing.reset(); m_composeError = error; }
 
 	// …AND WHAT WAS COMPOSED, TAKEN WHOLE — its cells, the values they were composed from, how it is shown and goes on
 	// paper; nothing is copied. The sheet stays the one it was: its guid and who watches it are its own, and they are told.
@@ -393,8 +397,9 @@ private:
 	//param value
 	std::map<ibString, ibVariant, ibStringCaseFoldLess> m_paramVector;   // matched as GetParameter matches them
 
-	// the work that fills it still
+	// the work that fills it still, and why the last one did not
 	std::shared_ptr<void> m_composing;
+	ibString m_composeError;
 
 	//grid notifier
 	std::vector<std::shared_ptr<ibSpreadsheetNotifier>> m_spreadsheetNotifiers;

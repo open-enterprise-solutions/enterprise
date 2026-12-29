@@ -672,9 +672,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 		// ⭐ A SCRIPT'S FAILURE SAYS WHERE — the module and the line it happened at (ibProcUnit::ExecuteFrame), so a status
 		// read later points at the code rather than only quoting what it said.
 		catch (const ibBackendScriptException& err) {
-			const ibString said = err.IsErrorPlaced()
-				? ibString::Format(_("%s (module %s, line %u)"), err.GetErrorDescription(), err.GetErrorModule(), err.GetErrorLine())
-				: err.GetErrorDescription();
+			const ibString said = ibPlacedErrorText(err.GetErrorDescription(), err.GetErrorModule(), err.GetErrorLine());
 			Journal(ibString::Format(_("Background job FAILED: %s - %s"), l.m_activity, said), ibStatusMessage_Error);
 
 			std::lock_guard<std::mutex> lk(run->m_mtx);
@@ -683,9 +681,7 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 		// …and any other refusal is placed by what the run said of it as it left the code: "the value cannot be walked" of a text
 		// of sixty lines named none of them.
 		catch (const ibCoreException& err) {
-			const ibString said = place.m_line != 0
-				? ibString::Format(_("%s (module %s, line %u)"), err.GetErrorDescription(), place.m_module, place.m_line)
-				: err.GetErrorDescription();
+			const ibString said = ibPlacedErrorText(err.GetErrorDescription(), place.m_module, place.m_line);
 			Journal(ibString::Format(_("Background job FAILED: %s - %s"), l.m_activity, said), ibStatusMessage_Error);
 
 			std::lock_guard<std::mutex> lk(run->m_mtx);

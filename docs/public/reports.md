@@ -21,6 +21,12 @@ reproduced by pasting its text into `New Query`.
   package names with `ONTO` and relates in a `LINK` section are its data sets: the settings stand over what
   the link produces, a field is named by its set (`Sales.Amount`), and statements that fill a temporary
   table with `INTO` prepare them. Without a `LINK`, the last statement is what is read.
+- **A parameter may be worked out by the application.** Its expression is the script's: a date, a rate, or a call
+  of a function that makes a TABLE the query then reads, `FROM &Goods` with
+  `Reports.Sales.GoodsForReport(&From, &To)` - a function of the report's manager module or of a shared one. The
+  other parameters are named as in the query, and one nobody declared is declared by being named; one that somebody
+  has filled in stays when nothing names it any more, until it is removed. Each expression runs once a report, before
+  the query; one that cannot be worked out refuses the report under the parameter's name.
 - **Composing is a read, and it runs like one.** It is rented a background run with a connection of its
   own: the window stays live and says it is busy, and a form that closes cancels it, so a report nobody
   waits for stops holding a connection.
@@ -34,7 +40,8 @@ reproduced by pasting its text into `New Query`.
 - **A line is switched off, not deleted.** A filter, sort or grouping line, a selected field, a grouping of
   the structure and an output each have a tick: unticked, it stays in the setting and the report is composed
   as if it were not there.
-- **A refusal is seen where Compose was pressed**, in the engine's words, not in a log nobody opened.
+- **A refusal is seen over the report's sheet**, where the wheel turned, in the engine's words. The sheet before it stays
+  under it, and it goes when Compose is pressed again.
 - **Columns gather by meaning.** The selected fields hang in groups — one title over the columns that belong
   together, side by side, one under another (a record over several lines of the sheet) or in one cell; groups
   nest, the title is written per language. A group shapes what is shown, never what is read: the query is the

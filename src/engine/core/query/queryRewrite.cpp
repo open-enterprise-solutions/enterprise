@@ -2307,7 +2307,14 @@ std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString
 {
 	std::map<ibString, ibTypeDescription> types;
 	try {
+		const auto place = [&types](const ibString& name, const ibTypeDescription& type) {
+			const auto [known, first] = types.emplace(name, type);
+			if (!first && !(known->second == type))
+				known->second = ibTypeDescription();
+		};
 		const auto read = [&](const ibQuerySource& source) {
+			if (source.m_parameter)   // `FROM &Goods` — the parameter is the table read
+				place(source.m_name.front(), ibTypeDescription(g_valueTableCLSID));
 			if (source.m_args.empty())
 				return;
 			const std::vector<ibQuerySourceParameter> declared = parametersOf(source);
@@ -2315,9 +2322,7 @@ std::map<ibString, ibTypeDescription> ibQueryParameterTypesOfText(const ibString
 				const ibQueryAstExprPtr& arg = source.m_args[i];
 				if (!arg || arg->m_kind != ibQueryAstExprKind::Param || declared[i].m_condition || !declared[i].m_type.IsOk())
 					continue;
-				const auto [known, first] = types.emplace(arg->m_paramName, declared[i].m_type);
-				if (!first && !(known->second == declared[i].m_type))
-					known->second = ibTypeDescription();
+				place(arg->m_paramName, declared[i].m_type);
 			}
 		};
 		const ibQueryPackage package = ibQueryParser().ParsePackage(text);

@@ -292,6 +292,30 @@ TEST_F(SharedModuleCheck, AMemberTheReceiverHasNotGotIsReported)
 	EXPECT_TRUE(wrong.m_diagnostics.front().m_message.Contains(wxT("CreateElement")))
 		<< wrong.m_diagnostics.front().m_message.ToStdString();
 
+	// …and of a report parameter's expression, which stands in no module: it compiled, and the report was refused only as it was
+	// composed (2026-12-29).
+	EXPECT_TRUE(ibCheckExpression(wxT("Catalogs.Products.CreateItem()"), cfg).empty());
+	const std::vector<ibDiagnostic> expression = ibCheckExpression(wxT("Catalogs.Products.CreateElement()"), cfg);
+	ASSERT_EQ(expression.size(), 1u);
+	EXPECT_TRUE(expression.front().m_message.Contains(wxT("CreateElement"))) << expression.front().m_message.ToStdString();
+	// …a shared module's function among them, by the module's name: what it exports is there, what it keeps to itself and what
+	// nobody wrote is not - in a module as in an expression.
+	auto* const maker = dynamic_cast<ibValueMetaObjectSharedModule*>(cfg->CreateMetaObject(g_metaSharedModuleCLSID, root, false));
+	ASSERT_NE(maker, nullptr);
+	maker->SetName(wxT("Maker"));
+	maker->SetModuleText(wxT("Function Goods(x) Public {\n\treturn Kept(x);\n}\nFunction Kept(x) {\n\treturn x;\n}\n"));
+	ASSERT_TRUE(cfg->CloseDatabase(ibRuntimeRequest(forceCloseFlag)));
+	ASSERT_TRUE(cfg->RunDatabase());
+	EXPECT_TRUE(ibCheckExpression(wxT("Maker.Goods(&From)"), cfg).empty());
+	const std::vector<ibDiagnostic> nobody = ibCheckExpression(wxT("Maker.Nobody(&From)"), cfg);
+	ASSERT_EQ(nobody.size(), 1u);
+	EXPECT_TRUE(nobody.front().m_message.Contains(wxT("Maker"))) << nobody.front().m_message.ToStdString();
+	EXPECT_EQ(ibCheckExpression(wxT("Maker.Kept(&From)"), cfg).size(), 1u);
+	user->SetModuleText(wxT("Function Given(Maker) {\n\treturn Maker.Anything();\n}\nProcedure Make() {\n\tvar a = Maker.Goods(1);\n\ta = Maker.Nobody(1);\n}\n"));
+	const ibScriptCheckAnswer shared = ibCheckModule(user);
+	ASSERT_EQ(shared.m_diagnostics.size(), 1u) << "a parameter of the module's name is not the module";
+	EXPECT_EQ(shared.m_diagnostics.front().m_line, 6u);
+
 	// …and of the object's own module: its attribute, its section, a method of the section — there; the rest is not, each
 	// said once, on its line.
 	const auto* const catalog = products->ConvertToType<ibValueMetaObjectCatalog>();

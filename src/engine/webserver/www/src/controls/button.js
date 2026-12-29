@@ -103,7 +103,7 @@ class Button extends Control {
 		const dropdown = document.createElement('wa-dropdown');
 		button.slot = 'trigger';
 		button.setAttribute('with-caret', '');
-		dropdown.append(button, ...CommandBar.groupItems(members));
+		dropdown.append(button, ...CommandBar.groupItems(members, this.context.picture));
 		dropdown.addEventListener('wa-select', (event) => {
 			const value = /** @type {any} */ (event).detail.item.value;
 			if (value)

@@ -1,6 +1,6 @@
 #include "backend/system/value/valueDataComposition.h"
 #include "backend/backend_composition.h"   // WHAT a saved composition consists of — the one file — and its values restored
-#include "backend/composition/composeEvaluate.h"   // …and how a parameter WORKED OUT is worked out
+#include "backend/composition/composeEvaluate.h"   // ibEvaluateParameters — what each parameter runs with
 #include "backend/appData.h"                         // appData / GetActiveMetaData
 #include "backend/query/queryable.h"                 // ibBackendQueryable
 #include "backend/query/queryableFactory.h"          // ibQueryableSourceDescriptor (source holder + its command surface)
@@ -8,12 +8,8 @@
 #include "core/query/queryParser.h"               // the query is READ by the engine's own parser
 #include "core/query/queryLexer.h"                // ibQueryLexer::ParamNames — the parameters the TEXT asks for
 #include "backend/system/systemManager.h"            // system functions
-#include "backend/compiler/procUnit.h"                // ibProcUnit::Evaluate — a parameter expression is run here
-#include "backend/compiler/procContext.h"             // ibRunContext — the frame an expression is evaluated in
-#include "backend/moduleManager/moduleManager.h"       // the session root: shared modules + the environment
-#include "backend/session/session.h"                   // ibSession::Current / GetPUState — where the root lives
-#include "backend/system/value/valueType.h"           // ibValueTypeDescription::AdjustValue — the result decides the type
-#include "backend/query/queryConstructorModel.h"      // ibQueryConstructorModel — the fields a window offers; ibQueryTextOfSource — the seed; ibQueryParameterTypesOfText
+#include "backend/session/session.h"                   // ibSession — the one a rented read runs in
+#include "backend/query/queryConstructorModel.h"      // ibQueryConstructorModel — the fields a window offers; ibQueryTextOfSource — the seed
 #include "backend/backend_exception.h"               // the engine's verdict on a query that will not resolve
 #include "backend/srcDataObject.h"                   // ibSourceExplorer
 #include "backend/metaCollection/metaGroups.h"       // ibMetaTypeCaption — the caption names the source's kind
@@ -408,107 +404,6 @@ void ibValueDataComposition::SyncParametersWithQuery()
 
 
 
-// EVALUATE WHAT HAS AN EXPRESSION — once, before the read.
-//
-// ⭐ THE DOOR IS THE LANGUAGE'S OWN (Max, 2026-08-19): `Evaluate` — the same system function a script
-// calls, so a parameter can hold `CurrentDate()`, a call into a shared module, arithmetic over
-// another value: anything the language can say. It is legitimate HERE and not in a computed field
-// for one reason — it runs ONCE, before the query, and what reaches the query is a plain value; a
-// scripted field would run per row and take the read into memory with it.
-//
-// ⭐ AND THE RESULT DECIDES THE TYPE. A parameter has no declared type of its own: what it IS, is
-// what the expression produced — so the value is adjusted to the type of that result (Max: "then
-// through AdjustValue you push it into the parameter; the type is determined automatically when it
-// is evaluated"). Adjusting rather than assigning keeps one rule about how a value lands, the same
-// one every typed cell in the product follows.
-//
-// A refusal is NOT swallowed: the expression is the author's, and an expression that cannot be
-// evaluated has to say so where it was written.
-// EVALUATE ONE EXPRESSION — through the SESSION'S ROOT, so the shared modules and the whole
-// environment answer (Max, 2026-08-19: "you have to attach to the root module, that is what makes
-// all the common functions and shared modules available").
-//
-// 🛑 WHY NOT PLAIN `Evaluate`: it runs against the CURRENT run context, and pressing "Generate" is
-// not a script — nothing is executing, the context stack is empty, and the call returns false
-// without a word (the same silence that made the syntax check pass everything). So when there is no
-// current frame, the root module's own is used: its ProcUnit, its bytecode, its names.
-// ⭐⭐ AND IT SAYS WHETHER IT WORKED. `ibProcUnit::Evaluate` is the DEBUGGER'S door: on any failure it
-// swallows the exception, writes the reason INTO the result and returns false —
-// which is right for a watch row and silent everywhere else. A report took the "result", adjusted it
-// to the parameter's declared type (an error string adjusted to a date is an EMPTY date) and
-// composed on nothing, saying nothing (Max, 2026-08-28: "an expression with an error — it did not
-// even show there was an error").
-//
-// `produced` still carries the reason on failure, so the caller has something to show.
-//
-// ⭐ AND IT LIVES IN composeEvaluate.{h,cpp} NOW. It stood here as a static and again, file-local, in
-// composeRunSchema.cpp — each with a comment pointing at the other and an obligation to agree. They
-// had already stopped agreeing: this one knew about the studio's edit manager and that one did
-// not, so an expression evaluated when a report was generated from script and refused when the same
-// report was read over the wire. Everything the note above says is still true of it; what changed is
-// that there is one of it.
-// ⭐⭐ WHAT A RUN IS GIVEN — WORKED OUT HERE AND KEPT HERE. Nothing is written back into the
-// description: a description is DATA, and an evaluated parameter is a runtime value — a reference
-// with a session behind it, the result of an expression. Writing them into the description put
-// runtime into a structure that is saved with the application and read back while the next load is
-// still building its tree, which is where "Unknown value type '<id>'" came from (Max, 2026-08-29:
-// "there is no runtime in a description, at all").
-//
-// So the run gets a map of its own, made fresh, and the description stays exactly what the author
-// wrote.
-std::map<ibString, ibValue> ibValueDataComposition::EvaluatedParameterValues() const
-{
-	std::map<ibString, ibValue> values;
-	const std::map<ibString, ibTypeDescription> places = ibQueryParameterTypesOfText(GetQueryText(), GetSourceMetaData());
-
-	for (const ibCompositionParameter& parameter : Parameters()) {
-		if (parameter.m_name.IsEmpty())
-			continue;
-
-		// ⭐⭐ THE READER'S VALUE WINS, PARAMETER BY PARAMETER. The author declares every parameter and
-		// offers some of them ("For user"); what the person running the report put beside one of those
-		// is what the query is given. Asked by NAME rather than section-wide, because a reader who
-		// filled in a period said nothing about any other parameter (Max, 2026-08-29).
-		const ibDataNode* stored = &parameter.m_value;
-		for (const ibParameterDescription& theirs : GetModelComposer().GetUserParameters())
-			if (theirs.m_name.IsSameAs(parameter.m_name, false)) { stored = &theirs.m_value; break; }
-
-		// ⭐ AND HERE THE STORED NODE BECOMES A RUNTIME VALUE. The schema holds what was written; the
-		// composer is running by now, with every metaobject in place, which is the moment a reference
-		// can be built truthfully — and the only moment it should be built at all.
-		ibValue value = ibStoredValue(*stored, GetSourceMetaData());
-
-		if (parameter.m_expression.IsEmpty()) {
-			values[parameter.m_name] = value;
-			continue;
-		}
-
-		// ⭐⭐ A BROKEN EXPRESSION STOPS THE READ AND SAYS SO. It used to produce nothing and be
-		// adjusted into an empty value, so a report composed on a parameter nobody had filled in and
-		// looked exactly like one with no data. What the reader gets now is the engine's own words,
-		// under the name of the parameter that could not be worked out.
-		ibValue produced;
-		if (!ibEvaluateInRoot(parameter.m_expression, produced, GetSourceMetaData())) {
-			ibBackendRuntimeException::Error(_("Parameter '%s' could not be evaluated: %s"),
-				parameter.m_name, produced.GetString());
-		}
-
-		// THE TYPE COMES FROM WHAT WAS PRODUCED. An empty result leaves the parameter empty — that is
-		// an answer too, and forcing a type onto nothing would invent one.
-		// THE DECLARED TYPE WINS when there is one — that is what declaring it is FOR — then its place in the query
-		// (ibParameterTypeOf). With neither, the result decides: a parameter has no type of its own until somebody gives it
-		// one.
-		ibTypeDescription target = ibParameterTypeOf(parameter, places);
-		if (target.GetClsidCount() == 0 && !produced.IsEmpty())
-			target.SetDefaultMetaType(produced.GetClassType());
-
-		values[parameter.m_name] = target.GetClsidCount() > 0
-			? ibValueTypeDescription::AdjustValue(target, produced, GetSourceMetaData())
-			: produced;
-	}
-
-	return values;
-}
 std::map<ibString, ibValue> ibValueDataComposition::ParameterValues() const
 {
 	std::map<ibString, ibValue> values;
@@ -516,7 +411,7 @@ std::map<ibString, ibValue> ibValueDataComposition::ParameterValues() const
 		if (parameter.m_name.IsEmpty())
 			continue;
 		// AN EXPRESSION IS NOT EVALUATED HERE (that happens at the run — see
-		// EvaluatedParameterValues): for describing the query the value it will produce is
+		// ibEvaluateParameters): for describing the query the value it will produce is
 		// irrelevant, only that the name IS answered.
 		//
 		// ⭐ THE STORED NODE IS READ, because describing asks what TYPE stands behind the name and a
@@ -525,17 +420,6 @@ std::map<ibString, ibValue> ibValueDataComposition::ParameterValues() const
 		values[parameter.m_name] = ibStoredValue(parameter.m_value, GetSourceMetaData());
 	}
 	return values;
-}
-
-// THE ONE POINT WHERE A RUN SETTLES ITS PARAMETERS: evaluate what is an expression, then hand every
-// value to the composer. Called by the one reader there is now — Compose — so "what the query was
-// given" is settled in exactly one place.
-std::map<ibString, ibValue> ibValueDataComposition::PrepareParametersForRun()
-{
-	std::map<ibString, ibValue> settled = EvaluatedParameterValues();
-	for (const auto& parameter : settled)
-		GetModelComposer().Parameter(parameter.first, parameter.second);
-	return settled;
 }
 
 // (RunComposerPage is gone: it was the LIST's fetch — a page, an anchor, a direction. A composition
@@ -612,14 +496,8 @@ bool ibValueDataComposition::Compose()
 	return true;
 }
 
-// …AND THE ONE ROUTINE BOTH ENTRANCES USE. The script hands over a document it owns
-// (`Compose(Document)`); the model's own verb hands over a fresh one and installs it. Nothing here
-// knows which of the two it is — and no finished sheet is ever copied afterwards.
-bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
+void ibValueDataComposition::PrepareRun()
 {
-	if (target == nullptr)
-		return false;
-
 	// ⭐ THE SOURCE IS BUILT HERE IF NOBODY HAS BUILT IT — running is the asking, and a description
 	// read from a file has resolved nothing by design. Without this the FIRST Generate after opening
 	// a report answered "no source is set" and the second worked, because opening the settings window
@@ -635,9 +513,20 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 	if (!m_queryError.IsEmpty())
 		ibBackendRuntimeException::Error(m_queryError);
 
-	// THE PARAMETERS ARE SETTLED FIRST — the same door the fetch uses (PrepareParametersForRun):
-	// expressions evaluated once, values handed to the composer, and only then the read.
-	const std::map<ibString, ibValue> settled = PrepareParametersForRun();
+	// THE PARAMETERS ARE SETTLED FIRST: expressions evaluated once, values handed to the composer, and only then the read.
+	ibEvaluateParameters(GetModelComposer(), Parameters(), GetQueryText());
+}
+
+// …AND THE ONE ROUTINE BOTH ENTRANCES USE. The script hands over a document it owns
+// (`Compose(Document)`); the model's own verb hands over a fresh one and installs it. Nothing here
+// knows which of the two it is — and no finished sheet is ever copied afterwards.
+bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
+{
+	if (target == nullptr)
+		return false;
+
+	if (m_fetchThread.load() != std::this_thread::get_id())
+		PrepareRun();   // …else this is the rented read, and SubmitFetchAsync did it before it rented
 	ibDataComposer& composer = GetModelComposer();
 
 	// ⭐⭐ AND THE SETTINGS ARE DRIVEN IN HERE — at the moment the composer FIRES (Max, 2026-08-23:
@@ -699,13 +588,12 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 		composer.ApplyAvailableStructure();
 	}
 
-	return ibComposeSpreadsheet(composer, *target, GetSourceCaption(), Parameters(), settled, GetSourceMetaData());
+	return ibComposeSpreadsheet(composer, *target, GetSourceCaption(), Parameters(), GetSourceMetaData());
 }
 
 // ⭐⭐ THE SHEET A COMPOSER FILLS — one heading, one layout, whoever asked for the sheet (valueDataComposition.h).
 bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target, const ibString& caption,
-	const std::vector<ibParameterDescription>& parameters, const std::map<ibString, ibValue>& settled,
-	const ibMetaData* metaData)
+	const std::vector<ibParameterDescription>& parameters, const ibMetaData* metaData)
 {
 	ibSpreadsheetComposeDriver driver(&target);
 
@@ -730,10 +618,10 @@ bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target,
 		for (const ibParameterDescription& parameter : parameters) {
 			if (!parameter.m_userSettable)
 				continue;
-			const auto value = settled.find(parameter.m_name);
-			if (value != settled.end())
+			ibValue value;
+			if (composer.GetParameter(parameter.m_name, value))
 				driver.AddHeaderLine(ibBackendLocalization::GetTranslateGetRawLocText(parameter.GetTitle())
-					+ ibT(": ") + value->second.GetString());
+					+ ibT(": ") + value.GetString());
 		}
 	}
 	// 🛑 IT PRINTED THE SCOPE AND NOT THE FILTER. This walked the flat list — the engine's own
@@ -811,23 +699,28 @@ void ibValueDataComposition::SubmitFetchAsync(std::function<void()> work)
 	// ONE SHEET, ONE SLOT: a second Compose means the first read is no longer wanted.
 	CancelFetch();
 
+	// …and what the read cannot do for itself. What it raises goes to whoever asked for the report: nothing was rented.
+	// A Compose pressed in a window rented first, and no expression could be worked out there — not `CurrentDate()`
+	// (Max, 2026-12-29: "there is no runtime in this process").
+	PrepareRun();
+
+	// ⭐ THE RUN SAYS WHICH THREAD IT IS ON, because a rebuild asked FROM INSIDE it must
+	// not wait for it (RebuildSource, the note there). Recorded on the run's own thread and
+	// cleared however it leaves — a refusal leaves by a throw.
+	const auto run = [work, this]() {
+		struct ibOnThisThread {
+			std::atomic<std::thread::id>& m_slot;
+			explicit ibOnThisThread(std::atomic<std::thread::id>& slot) : m_slot(slot) { m_slot = std::this_thread::get_id(); }
+			~ibOnThisThread() { m_slot = std::thread::id(); }
+		} onThisThread{ m_fetchThread };
+		work();
+	};
+
 	if (ibJobManager* const jobs = ibApplicationInstance::GetJobManager()) {
 		try {
 			// The handle is KEPT: CancelFetch waits on it, so a read cannot outlive this composition.
-			//
-			// ⭐ …AND THE RUN SAYS WHICH THREAD IT IS ON, because a rebuild asked FROM INSIDE it must
-			// not wait for it (RebuildSource, the note there). Recorded on the run's own thread and
-			// cleared however it leaves — a refusal leaves by a throw.
 			m_fetchRun = jobs->StartBackground(
-				[work, this](ibSession*) -> ibValue {
-					struct ibOnThisThread {
-						std::atomic<std::thread::id>& m_slot;
-						explicit ibOnThisThread(std::atomic<std::thread::id>& slot) : m_slot(slot) { m_slot = std::this_thread::get_id(); }
-						~ibOnThisThread() { m_slot = std::thread::id(); }
-					} onThisThread{ m_fetchThread };
-					work();
-					return ibValue();
-				},
+				[run](ibSession*) -> ibValue { run(); return ibValue(); },
 				_("composing the report"),
 				ibJobTenancy::Tenant);
 			return;
@@ -837,7 +730,7 @@ void ibValueDataComposition::SubmitFetchAsync(std::function<void()> work)
 		}
 	}
 
-	work();
+	run();
 }
 
 // Cooperative: the flag is raised and the run is waited out — it stops at its next row or line

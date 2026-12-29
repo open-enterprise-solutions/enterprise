@@ -255,7 +255,7 @@ export class CommandBar {
 		const trigger = this.button(entry);
 		trigger.slot = 'trigger';
 		trigger.setAttribute('with-caret', '');
-		dropdown.append(trigger, ...CommandBar.groupItems(entry.NodeChildren ?? []));
+		dropdown.append(trigger, ...CommandBar.groupItems(entry.NodeChildren ?? [], this.owner.context.picture));
 		dropdown.addEventListener('wa-select', (event) => {
 			const value = /** @type {any} */ (event).detail.item.value;
 			if (value)
@@ -268,16 +268,14 @@ export class CommandBar {
 	 * A group's entries as a dropdown's items — a bar's group, a button's (its State's Members): a command by its own id,
 	 * a group of them an item whose submenu holds its own, to any depth.
 	 * @param {ProtocolNode[]} entries
+	 * @param {(picture: string | number | Uint8Array | undefined) => string} picture a picture's URL (ControlContext.picture)
 	 * @returns {HTMLElement[]}
 	 */
-	static groupItems(entries) {
+	static groupItems(entries, picture) {
 		return entries.filter((entry) => !entry.Separator).map((entry) => {
-			const item = document.createElement('wa-dropdown-item');
-			item.textContent = entry.Caption || entry.Tooltip || '';
-			item.toggleAttribute('disabled', entry.Enabled === false);
-			CommandBar.checkItem(item, entry);
+			const item = CommandBar.menuItem(entry, picture);
 			if (entry.Kind === group) {
-				for (const member of CommandBar.groupItems(entry.NodeChildren ?? [])) {
+				for (const member of CommandBar.groupItems(entry.NodeChildren ?? [], picture)) {
 					member.slot = 'submenu';
 					item.append(member);
 				}
@@ -289,15 +287,29 @@ export class CommandBar {
 	}
 
 	/**
-	 * A menu's line for a command drawn pressed: ticked, as a menu shows a mode that is on.
-	 * @param {HTMLElement} item
+	 * An entry as a menu's line, in a group's menu and in the one past the bar's end alike: its picture, its caption, greyed when it
+	 * cannot be pressed, and ticked when it is drawn pressed, as a menu shows a mode that is on.
 	 * @param {ProtocolNode} entry
+	 * @param {(picture: string | number | Uint8Array | undefined) => string} picture a picture's URL (ControlContext.picture)
+	 * @returns {HTMLElement}
 	 */
-	static checkItem(item, entry) {
-		if (entry.Checked !== true)
-			return;
-		item.setAttribute('type', 'checkbox');
-		item.toggleAttribute('checked', true);
+	static menuItem(entry, picture) {
+		const item = document.createElement('wa-dropdown-item');
+		const address = picture(entry.Picture);
+		if (address) {
+			const image = document.createElement('img');
+			image.src = address;
+			image.alt = '';
+			image.slot = 'icon';
+			item.append(image);
+		}
+		item.append(entry.Caption || entry.Tooltip || '');
+		item.toggleAttribute('disabled', entry.Enabled === false);
+		if (entry.Checked === true) {
+			item.setAttribute('type', 'checkbox');
+			item.toggleAttribute('checked', true);
+		}
+		return item;
 	}
 
 	/** The » at the bar's end, its menu filled by fit(). */
@@ -359,20 +371,9 @@ export class CommandBar {
 	 * @param {{Id: number} | undefined} command what goes back when it is chosen
 	 */
 	overflowItem(entry, command) {
-		const item = document.createElement('wa-dropdown-item');
-		const picture = this.owner.context.picture(entry.Picture);
-		if (picture) {
-			const image = document.createElement('img');
-			image.src = picture;
-			image.alt = '';
-			image.slot = 'icon';
-			item.append(image);
-		}
-		item.append(entry.Caption || entry.Tooltip || '');
-		item.toggleAttribute('disabled', entry.Enabled === false);
-		CommandBar.checkItem(item, entry);
+		const item = CommandBar.menuItem(entry, this.owner.context.picture);
 		if (command !== undefined)
-			item.value = JSON.stringify(command);
+			/** @type {any} */ (item).value = JSON.stringify(command);
 		return item;
 	}
 

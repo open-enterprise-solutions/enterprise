@@ -788,10 +788,13 @@ public:
 	// report is being built the little circle turns, like in the list, and meanwhile we can work").
 	// …and the same plate, without the spinner, says the sheet is OUTDATED: the setting changed since it
 	// was built, and a report is re-formed when the person says Compose (Max, 2026-10-12).
+	// …and with an error's picture in the spinner's place, why it was REFUSED: the sheet under it is the one before
+	// (Max, 2026-12-29: "where the wheel turns is where it should come").
 	//
 	// Idempotent: showing it twice is one plate, hiding a hidden one does nothing.
-	// `progress` - said in place of "Composing...": how far the rest of a long sheet has come, over its first rows.
-	void ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state, const wxString& progress = wxEmptyString);
+	// `text` - said in place of the state's own words: how far the rest of a long sheet has come, over its first rows;
+	// why the report was refused, which has no words of its own.
+	void ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState state, const wxString& text = wxEmptyString);
 
 	// ⭐ THE SHEET FILLS THE WINDOW. A document holds as many columns and rows as somebody put into
 	// it — a composed report may hold two — and the space to the right of them is not "outside the
@@ -835,9 +838,10 @@ private:
 	ibDataNode m_pictureChoices;
 
 	// The plate over the sheet — see ShowComposeState. Created on first use, kept hidden after: its spinner turns
-	// while composing, its text says which.
+	// while composing, its picture is an error's, its text says which.
 	class wxWindow*             m_composeState = nullptr;
 	class ibActivityIndicator*  m_composeSpinner = nullptr;
+	class ibStaticBitmap*       m_composeIcon = nullptr;
 	class ibStaticText*         m_composeText = nullptr;
 
 	// The rows fitted to their text already (FitAutoRowHeights) — set when a row is fitted, cleared by

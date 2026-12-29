@@ -45,6 +45,7 @@
 #include "backend/objCtor.h"                      // ibCtorMetaValueType — a type looked up by name
 #include "core/description/typeDescription.h"              // …and the description a parameter carries
 #include "backend/metadataApplication.h"
+#include "backend/compiler/scriptCheck.h"          // ibCheckExpression — a parameter's expression, before it is stored
 #include "backend/query/queryConstructorModel.h"   // ibQueryFieldsOfText — what the TEXT offers
 #include "backend/query/queryException.h"          // …and the judge that refuses one
 #include "backend/query/queryLowering.h"
@@ -2023,15 +2024,17 @@ MCP_TOOL_REGISTER_STUDIO(ibMcpToolReportConditionalAppearance);
 // turnover table without dates composes nothing anybody wants, so the parameter is not optional
 // decoration - it is the question the report puts to the person, and it belongs on their screen.
 //
-// TWO KINDS, AND BOTH ARE ORDINARY:
+// THREE KINDS, AND ALL ARE ORDINARY:
 //   · FOR THE READER - period, organisation, warehouse. Ticked `forUser`, it appears on the form
 //     and the person fills it in before generating.
 //   · FOR THE AUTHOR - a value set once, in the composition, that the reader never sees. Used as a
 //     SWITCH: a query can carry `WHERE (&WithReserves = FALSE OR …)` and a whole branch is turned
 //     off by a parameter rather than by a second query text.
 //
-// ⚠ THE TYPE IS NOT INFERRED FROM THE QUERY (a known gap, 2026-09-02). Say it here - otherwise the
-// form has a field it does not know how to draw, and a date parameter arrives as an empty string.
+//   · WORKED OUT - an expression the application evaluates before the query: a date, a rate, a table a function makes.
+//
+// ⚠ A TYPE IS INFERRED ONLY FROM ITS PLACE as a table's argument or as the table itself (ibQueryParameterTypesOfText).
+// Compared with a field it has none until it is said here - and the form has a field it does not know how to draw.
 class ibMcpToolReportParameter : public ibMcpTool {
 
 	static const ibArg& ArgTitle() {
@@ -2039,6 +2042,16 @@ class ibMcpToolReportParameter : public ibMcpTool {
 			ibMcpText("What the reader sees it called - on the settings page and in the report's heading. Several "
 				"languages in the synonym form - `en = 'Period from'; uk = '...'` - are read in the reader's. Empty gives "
 				"back its name read out loud. Omit to leave it."));
+		return a;
+	}
+
+	static const ibArg& ArgExpression() {
+		static const ibArg a(ibT("expression"), ibArg::Kind::Text,
+			ibMcpText("What it is WORKED OUT by, once, as the report is composed, before the query: `BegOfMonth(CurrentDate())`, "
+				"or a call of an application's function - `Reports.Sales.GoodsForReport(&From, &To)`, the report's manager "
+				"module or a shared one. A function that returns a ValueTable makes the table the query reads as `FROM &Goods`. "
+				"The other parameters are named as in the query, `&From`; one nobody declared is declared by being named. "
+				"It is compiled here and refused if it does not. Empty takes it away; omit to leave it."));
 		return a;
 	}
 
@@ -2056,16 +2069,18 @@ public:
 		return ibMcpText("Declare what a composer's query asks for - a period, an organisation, a switch - "
 			"and say who fills it in. With `forUser` it appears on the report's form for the "
 			"person to set before generating; without, it is the author's own value, which is also "
-			"how a query branch is switched off (`WHERE (&Flag = FALSE OR ...)`). GIVE IT A TYPE: it "
-			"is not deduced from the query text, and a parameter with no type is a field the form "
-			"cannot draw. GIVE ONE FOR THE READER A `title`: its name is English and the query's, and "
+			"how a query branch is switched off (`WHERE (&Flag = FALSE OR ...)`). GIVE IT A TYPE unless its "
+			"place in the query says it - a table's period and periodicity, the table of `FROM &Goods`: a "
+			"parameter with no type is a field the form "
+			"cannot draw. WORK IT OUT by an `expression` when no person fills it in - a date, a rate, a table "
+			"a function makes. GIVE ONE FOR THE READER A `title`: its name is English and the query's, and "
 			"without one that is what a person fills in. remove:true takes one out.");
 	}
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgName(), ArgTitle(), ArgType(), ArgForUser(), ibMcpValueArgument(), ArgRemove() };
+			{ ArgId(), ArgName(), ArgTitle(), ArgType(), ArgForUser(), ibMcpValueArgument(), ArgExpression(), ArgRemove() };
 		return s_arguments;
 	}
 
@@ -2158,6 +2173,19 @@ public:
 				found->m_value = *packed;
 			else if (scalar)
 				ibStoreValue(found->m_value, given);
+
+			if (ArgExpression().Given(params)) {
+				// The panel's own check, before it is stored: what does not compile is refused in the compiler's words.
+				const ibString expression = ArgExpression().Text(params);
+				const std::vector<ibDiagnostic> refused = ibCheckExpression(expression, metaData);
+				if (!refused.empty()) {
+					refusal = ibString::Format(ibMcpText("The expression of '%s' does not compile: %s. Nothing was written."),
+						name, refused.front().m_message);
+					return false;
+				}
+				found->m_expression = expression;
+				ibSyncParameters(composition, ibQueryLexer::ParamNames);   // the ones it names are the composition's too
+			}
 		}
 
 		composer->SetTemplateDesc(composition);
@@ -2171,6 +2199,8 @@ public:
 			entry->SetValue(ibT("title"), parameter.GetTitle());
 			entry->AddField(ibT("forUser"), ibDataValue::Bool(parameter.m_userSettable));
 			entry->AddField(ibT("fromQuery"), ibDataValue::Bool(parameter.m_fromQuery));
+			if (!parameter.m_expression.IsEmpty())
+				entry->SetValue(ibT("expression"), parameter.m_expression);
 			declared.push_back(ibDataValue::Child(entry));
 		}
 

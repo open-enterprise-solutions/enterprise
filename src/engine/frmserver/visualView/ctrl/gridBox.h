@@ -108,9 +108,9 @@ class ibValueGridBox : public ibValueWindowComposite, public ibTypeControlFactor
 	// ⭐ WHAT THE BOX SHOWS NOW — the window's state, and the SHEET'S Version — a number that moves whenever the sheet
 	// on show is replaced or written to (its document's, ibSheetDocument::GetVersion), so a client knows the sheet it
 	// holds is stale — and what the sheet is to its report
-	// (ComposeState): being composed, which the window draws as its progress, or outdated by a setting changed since,
-	// which it draws as the word to compose again. The sheet itself is never in State: a client fetches it by its
-	// Version (Fetch), off the thread its window draws on.
+	// (ComposeState): being composed, which the window draws as its progress, outdated by a setting changed since, which it
+	// draws as the word to compose again, or the one before a compose refused, which it draws as the reason. The sheet itself
+	// is never in State: a client fetches it by its Version (Fetch), off the thread its window draws on.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
 
 	// Auto: the room there is, both ways — the sheet scrolls in it.
@@ -269,7 +269,7 @@ private:
 // A SHEET AS A CLIENT DRAWS IT — the box's, and a spreadsheet document's in a tab of its own (ibSheetView):
 // the whole of it under Sheet, in the form a template is stored in (ibSpreadsheetDescriptionMemory::WriteNode), each
 // cell's text as the sheet shows it — parameters and templates filled in. Whether it takes edits and
-// how it goes on paper are not the sheet's but its view's State (ReadOnly, PrintParameters), said in every frame: they
+// how it goes on paper are not the sheet's but its view's State (ibWriteSpreadsheetState), said in every frame: they
 // change without the sheet being read again.
 bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, ibDataNode& response);
 // …or the part of its rows a fetch asks for (Anchor, Count — none: the whole), with the Rows the sheet has.
@@ -280,5 +280,11 @@ bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const i
 // …and the sheet a client hands back (Change {Sheet}) read into the one it was fetched from: whole, it takes its place;
 // a part (Anchor, Count), the place of those rows.
 bool ibChangeSpreadsheet(const ibDataNode& args, ibSpreadsheetDescription& spreadsheetDesc);
+
+// WHAT A SHEET SAYS OF ITSELF IN EVERY FRAME, wherever it is shown: whether it takes edits now (ReadOnly), how it goes on
+// paper (PrintParameters), and what it is to the work that fills it (ComposeState) — composed still, or not composed and why
+// (Error); neither — `composed`, which a report's box says by the setting in force.
+void ibWriteSpreadsheetState(const ibSpreadsheetObject& document, ibDataNode& state,
+	ibProtocol::ibForm::ibSpreadsheet::ibComposeState composed = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed);
 
 #endif

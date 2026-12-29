@@ -76,8 +76,7 @@ ibSourceBinding Opaque(const ibQuerySource& source)
 // its position is preserved (the join rules read sources by position), its columns are left alone,
 // and every other source is checked exactly as strictly as before.
 bool BuildCheckSources(const ibQuerySelect& ast, const std::map<ibString, ibValue>& params,
-                       std::vector<ibSourceBinding>& out, bool reportMissing = true,
-                       bool tolerateOpaque = false)
+                       std::vector<ibSourceBinding>& out, bool reportMissing, bool tolerateOpaque)
 {
 	std::vector<const ibQuerySource*> sources;
 	sources.push_back(&ast.m_from);
@@ -1027,7 +1026,7 @@ std::vector<ibQueryAstExprPtr> ibQueryLowering::UngroupedProjections(
 	const ibQuerySelect& ast, const std::map<ibString, ibValue>& set)
 {
 	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
-	const std::map<ibString, ibValue> params = WithEveryParameter(ibRenderQuery(ast), set);   // describing — see WithEveryParameter
+	const std::map<ibString, ibValue> params = WithEveryParameter(ast, set);   // describing — see WithEveryParameter
 	// UNVERIFIABLE IS EMPTY, not a guess — the same promise CheckNames and PruneUnresolved make. A
 	// host reading this as "the work still to do" would otherwise add group keys to a query nobody
 	// could resolve.

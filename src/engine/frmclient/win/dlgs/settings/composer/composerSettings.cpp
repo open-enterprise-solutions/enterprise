@@ -4273,8 +4273,19 @@ wxWindow* ibComposerSettingsPanel::BuildParameterPage(wxWindow* parent, bool for
 		e.Skip();
 	});
 	// THE TICK AND THE EXPRESSION write through the model (SetValueByRow) and say so here, as the structure's tick does.
+	//
+	// …AND AN EXPRESSION IS ONE OF THE TEXTS THAT DECLARE PARAMETERS, as a resource is: `GoodsForReport(&From, &To)` has a
+	// From and a To to be given (ibSyncParameters). Queued: the rows are read anew, and the grid is still in the middle of one.
 	m_parameterView->Bind(ibEVT_DATAVIEW_ITEM_VALUE_CHANGED, [this](ibDataViewEvent& e) {
 		MarkSettingsTouched();
+		const int idx = m_parameterModel != nullptr ? m_parameterModel->ParameterAt(e.GetItem()) : wxNOT_FOUND;
+		if (idx != wxNOT_FOUND && (size_t)idx < m_edited.m_parameters.size()
+			&& e.GetDataViewColumn() != nullptr && e.GetDataViewColumn()->GetModelColumn() == ibParameterModel::kColExpression)
+			CallAfter([this, name = m_edited.m_parameters[idx].m_name] {
+				ibSyncParameters(m_edited, ibQueryLexer::ParamNames);
+				ReloadParameters();
+				SelectParameter(name);
+				});
 		e.Skip();
 	});
 
@@ -4330,6 +4341,19 @@ int ibComposerSettingsPanel::SelectedParameter() const
 		return row;
 	const size_t at = m_parameterModel->IndexAt((unsigned int)row);
 	return at == (size_t)-1 ? wxNOT_FOUND : (int)at;
+}
+
+void ibComposerSettingsPanel::SelectParameter(const ibString& name)
+{
+	if (m_parameterView == nullptr || m_parameterModel == nullptr)
+		return;
+	for (unsigned int row = 0; row < m_parameterModel->GetCount(); ++row) {
+		const size_t at = m_parameterModel->IndexAt(row);
+		if (at < m_edited.m_parameters.size() && m_edited.m_parameters[at].m_name.IsSameAs(name, false)) {
+			m_parameterView->Select(m_parameterModel->GetItem(row));
+			return;
+		}
+	}
 }
 
 void ibComposerSettingsPanel::ReloadParameters()
@@ -4446,6 +4470,14 @@ bool ibComposerSettingsPanel::EditParameterTitle(wxString& text)
 
 bool ibComposerSettingsPanel::EditParameterExpression(wxString& text)
 {
+	// WHOSE EXPRESSION — asked before the window opens, and kept by its name. Under the window the cell closes, what was typed
+	// in it declares its parameters and the rows are read anew: asked afterwards, no row was selected and the text written in
+	// the window went nowhere (Max, 2026-12-29).
+	const int idx = SelectedParameter();
+	if (idx == wxNOT_FOUND || (size_t)idx >= m_edited.m_parameters.size())
+		return false;
+	const ibString name = m_edited.m_parameters[idx].m_name;
+
 	ibDialog dlg(this, wxID_ANY, _("Expression editor"), wxDefaultPosition, FromDIP(wxSize(620, 380)),
 		wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
 
@@ -4497,12 +4529,15 @@ bool ibComposerSettingsPanel::EditParameterExpression(wxString& text)
 	// editor left for the grid to read a value out of — so the text made it back to the caller and
 	// no further. The TYPE cell beside this one never had the problem because it writes the
 	// declaration itself and only hands the caption back; this one now does the same.
-	const int idx = SelectedParameter();
-	if (idx != wxNOT_FOUND && (size_t)idx < m_edited.m_parameters.size()) {
-		m_edited.m_parameters[idx].m_expression = text;
-		MarkSettingsTouched();
-		ReloadParameters();
-	}
+	const auto parameter = std::find_if(m_edited.m_parameters.begin(), m_edited.m_parameters.end(),
+		[&name](const ibParameterDescription& other) { return other.m_name.IsSameAs(name, false); });
+	if (parameter == m_edited.m_parameters.end())
+		return false;
+	parameter->m_expression = text;
+	ibSyncParameters(m_edited, ibQueryLexer::ParamNames);   // the parameters it names, as after the cell above
+	MarkSettingsTouched();
+	ReloadParameters();
+	SelectParameter(name);
 	return true;
 }
 void ibComposerSettingsPanel::OnParameterContextMenu(ibDataViewEvent& event)

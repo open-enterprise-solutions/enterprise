@@ -2665,8 +2665,9 @@ std::vector<ibDiagnostic> ibCheckMembers(const ibString& text, const ibValueMeta
 			if (foreign == 0 && producer < 0 && SameSlot(step.m_param1, receiverSlot))
 				producer = oper;
 		}
-		if (producer != OPER_GET_A && producer != OPER_GET_SCOPE && producer != OPER_GET_CONTEXT)
-			continue;   // not read as a member, nor the object the module is of: a call's answer, a parameter - see the header
+		const bool member = producer == OPER_GET_A || producer == OPER_GET_SCOPE || producer == OPER_GET_CONTEXT;
+		if (!member && producer >= 0)
+			continue;   // written by a step that reads no member: a call's answer, a copy - see the header
 
 		std::vector<ibCaretValue> receivers;
 		try {
@@ -2678,11 +2679,14 @@ std::vector<ibDiagnostic> ibCheckMembers(const ibString& text, const ibValueMeta
 			continue;   // a speculative question must not surface as an error
 		}
 
-		// Every branch an application's value, and none of them with the member.
+		// Every branch an application's value, and none of them with the member. One nothing wrote is a handle the module was
+		// given under its name, or a parameter: a shared module alone is known by it.
 		bool judged = !receivers.empty();
 		for (const ibCaretValue& receiver : receivers) {
 			const ibClassId clsid = receiver.m_value.GetClassType();
-			if ((!IsManager(clsid) && !IsObject(clsid) && !IsReference(clsid) && !IsTabularSection(clsid))
+			const ibValueModuleManager::ibValueModuleUnit* sharedModule = nullptr;
+			if ((!receiver.m_value.ConvertToValue(sharedModule)
+					&& !(member && (IsManager(clsid) || IsObject(clsid) || IsReference(clsid) || IsTabularSection(clsid))))
 				|| (call ? receiver.m_value.FindMethod(name) : receiver.m_value.FindProp(name)) != ibNOT_FOUND) {
 				judged = false;
 				break;
@@ -2698,9 +2702,10 @@ std::vector<ibDiagnostic> ibCheckMembers(const ibString& text, const ibValueMeta
 		diagnostic.m_docPath = moduleObject->GetDocPath();
 		diagnostic.m_line = code.m_numLine + 1;
 		diagnostic.m_position = code.m_numString;
-		// …in the words the run itself refuses it in (RaiseMemberNotFound).
+		// …in the words the run itself refuses it in (RaiseMemberNotFound), a shared module by its own name.
 		const ibValue& receiver = receivers.front().m_value;
-		const ibString type = receiver.GetClassName();
+		const ibValueModuleManager::ibValueModuleUnit* sharedModule = nullptr;
+		const ibString type = receiver.ConvertToValue(sharedModule) ? sharedModule->GetObjectModule()->GetName() : receiver.GetClassName();
 		diagnostic.m_message = call ? ibString::Format(_("%s has no method '%s'"), type, name)
 			: receiver.FindMethod(name) != ibNOT_FOUND ? ibString::Format(_("'%s' is a method of %s - not a property"), name, type)
 			: ibString::Format(_("'%s' is not a member of %s"), name, type);

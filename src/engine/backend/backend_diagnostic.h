@@ -138,4 +138,22 @@ public:
 	static bool HasSubscribers();
 };
 
+// A FAILURE WITH ITS PLACE, as whoever asked for the work is told it — a background run's status, a report's parameter: what
+// was said, then the module and the line. No line known: what was said alone.
+BACKEND_API ibString ibPlacedErrorText(const ibString& error, const ibString& module, unsigned int line);
+
+// WHILE IT IS HELD, A FAILURE OF THE SESSION'S CODE COMES BACK TO THE CALL, which says it itself or hands it on: an
+// assistant's call, a report's parameter. Without it each one is a Critical failure window in front of the person first —
+// for the assistant's mistake — and the call waits until somebody closes it. Published all the same.
+class BACKEND_API ibFailureToCaller {
+public:
+	explicit ibFailureToCaller(class ibSession* session);
+	~ibFailureToCaller();
+	ibFailureToCaller(const ibFailureToCaller&) = delete;
+	ibFailureToCaller& operator=(const ibFailureToCaller&) = delete;
+private:
+	ibSession* const m_session;
+	const bool       m_was;   // one held inside another leaves the outer's as it was
+};
+
 #endif

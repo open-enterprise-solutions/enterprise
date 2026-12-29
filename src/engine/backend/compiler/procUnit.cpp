@@ -3210,15 +3210,16 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	// A SANDBOX IS NOT AN EXPRESSION, so it is neither looked up here nor kept below: the text is a
 	// script somebody typed for this one run, while the cache exists for a WATCH — the same handful
 	// of expressions re-read at every step, where compiling once is the whole point. Keeping sandbox
-	// bytecode bought nothing and cost a wrong answer: the key is case-folded, so a second sandbox
-	// differing only in case silently re-ran the FIRST one's bytecode, down to the member spelling
-	// its error message quoted. It runs, and it is gone with runEvaluate at the end of this call. So is
+	// bytecode bought nothing. It runs, and it is gone with runEvaluate at the end of this call. So is
 	// code run as ordinary work (the language's Evaluate and Execute), for the same reason.
+	//
+	// ⚠ KEPT BY THE TEXT AS IT IS WRITTEN. The key was case-folded, and `Goods("a")` answered with what `Goods("A")` had
+	// been compiled to.
 	const bool reusable = evalMode != eval_sandbox && evalMode != eval_none;
 
 	auto iterator = reusable
 		? std::find_if(pRunContext->m_listEval.begin(), pRunContext->m_listEval.end(),
-			[strExpression](const auto pair) {return stringUtils::IsSameAs(strExpression, pair.first); })
+			[&strExpression](const auto& pair) { return pair.first == strExpression; })
 		: pRunContext->m_listEval.end();
 
 	std::shared_ptr<ibProcUnitEvaluate> runEvaluate = nullptr;
@@ -3258,7 +3259,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 			// push_back, not insert_or_assign: this branch is reached only when the
 			// scan above found nothing, so there is no entry to assign over.
 			if (reusable)
-				pRunContext->m_listEval.emplace_back(stringUtils::MakeUpper(strExpression), runEvaluate);
+				pRunContext->m_listEval.emplace_back(strExpression, runEvaluate);
 		}
 		catch (const ibCoreException& e) {
 			reportFailure(e.GetErrorDescription());

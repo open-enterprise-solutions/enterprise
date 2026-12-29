@@ -59,10 +59,9 @@ constexpr ibClassId g_valueDataCompositionCLSID = value_to_clsid("VL_DCMPN");
 // settings let it say them), then every output onto the one sheet, one after the other; the composer's settings and
 // structure already applied. The report's own Compose writes its sheet through it, and so does the sheet an assistant
 // asks for as a file (compose_run's `file`): one heading and one layout. `caption` — the title when the settings name
-// none; `parameters` and `settled` — the values each parameter a reader may set ran with.
+// none; `parameters` — the ones a reader may set say what they ran with, as the composer holds it.
 BACKEND_API bool ibComposeSpreadsheet(ibDataComposer& composer, class ibSpreadsheetObject& target, const ibString& caption,
-	const std::vector<ibParameterDescription>& parameters, const std::map<ibString, ibValue>& settled,
-	const class ibMetaData* metaData);
+	const std::vector<ibParameterDescription>& parameters, const class ibMetaData* metaData);
 
 // ⭐ ibCompositionHolder LAST — ibValue stays the FIRST base (offset 0), which every runtime
 // value's layout is read through. The composer VALUE is the third holder of a composition, beside
@@ -202,33 +201,11 @@ public:
 	// A HAND-MADE parameter — the query may not mention it yet (it is being written), or it may be
 	// EVERY PARAMETER AND WHAT IT CURRENTLY HOLDS — the map the engine takes.
 	//
-	// ⭐ ONE DOOR for both uses: DESCRIBING the query (which resolves its names and would otherwise
-	// report an unfilled `&Ref` as "parameter is not set" while the query is still being written) and
-	// RUNNING it. An unfilled parameter arrives as an EMPTY value rather than being left out: empty
-	// is an answer, and the SHAPE of the result never depends on it.
+	// For DESCRIBING the query, which resolves its names and would otherwise report an unfilled `&Ref` as "parameter is
+	// not set" while the query is still being written. An unfilled parameter arrives as an EMPTY value rather than being
+	// left out: empty is an answer, and the SHAPE of the result never depends on it. What a RUN is given is worked out by
+	// ibEvaluateParameters (composition/composeEvaluate.h).
 	std::map<ibString, ibValue> ParameterValues() const;
-
-	// ⭐⭐ WHAT THE RUN IS GIVEN — the same names, with the expressions EVALUATED and the declarations
-	// built into live references. `Evaluate` is the language's own door, so a parameter may hold a
-	// call into a shared module; the RESULT decides the parameter's type.
-	//
-	// ⚠ IT RETURNS THEM. Nothing is written back into the description: a description is DATA, and an
-	// evaluated parameter is runtime — a reference with a session behind it. Writing runtime into a
-	// structure that is saved with the application is what made a later load fail on a value it had
-	// written itself (Max, 2026-08-29: "there is no runtime in a description, at all").
-	std::map<ibString, ibValue> EvaluatedParameterValues() const;
-
-	// ⭐ SETTLE THE PARAMETERS AT THE MOMENT THE QUERY RUNS (Max, 2026-08-19: "at the moment you
-	// execute the query, if there is an expression there, you evaluate it through our script — quite
-	// elegant"). Not when the settings are edited: `CurrentDate()` has to mean the day the report is
-	// built, not the day somebody configured it. And not inside Compose alone: a composition is a
-	// MODEL as well, so a fetch reads it too, and a parameter filled only on the report path would
-	// look like "works in the report, empty in the list".
-	//
-	// Const because a fetch is const — what changes is the parameter's cached value and the
-	// composer's parameter map, which are the state a run is entitled to settle.
-	// Returns what it handed over — the values a report's heading prints are the ones the query was given.
-	std::map<ibString, ibValue> PrepareParametersForRun();
 
 	// COMPOSE INTO A DOCUMENT — the report's whole act, and the reason this type exists
 	// separately from the list. It runs the composition and writes the result into a
@@ -451,6 +428,11 @@ private:
 	// this very text, which is what the marker below records.
 	ibString m_sourceBuiltFor;   // the query text RebuildSource last ran on; empty = never built
 
+	// WHAT A RUN NEEDS OF THE SESSION, done on the session's own thread before the read is rented: the source built, its
+	// refusal raised, the parameters worked out. An expression calls the application's code, and the rented thread has a
+	// connection and no runtime (ibJobTenancy::Tenant).
+	void PrepareRun();
+
 	// DROP the filter / sort / grouping lines whose field the composition no longer
 	// has — by RESOLUTION after every rebuild, never by chasing the change.
 	void PruneUnresolvedSettings();
@@ -466,7 +448,8 @@ private:
 
 	// …AND WHICH THREAD IT IS ON, so a rebuild can tell "somebody is reading" from "I am the reader".
 	// A rebuild cancels the read and waits it out (RebuildSource); asked from inside the read itself,
-	// that would wait for this very thread. Set by the run, cleared however it leaves.
+	// that would wait for this very thread. Set by the run, cleared however it leaves. And the run finds done what only
+	// the session could do for it (PrepareRun).
 	std::atomic<std::thread::id> m_fetchThread{ std::thread::id() };
 
 	// (The sheet lives on the model base — ibValueSpreadsheetModel::m_spreadsheetDoc, a

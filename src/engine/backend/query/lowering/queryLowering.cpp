@@ -366,8 +366,10 @@ ibQueryReadColumns ReadColumnsOf(const ibQuerySelect* ast, const ibString& sourc
 	if (ast == nullptr || ast->m_selectAll)
 		return read;   // nobody said, or `SELECT *` — everything is read
 	read.m_all = false;
+	// (`T.*` is every field of T and none of another's: WithStarsSpelled writes it out by the same name.)
 	for (const ibQueryProjection& projection : ast->m_projections)
-		if (projection.m_star) {
+		if (projection.m_star && (!projection.m_expr || projection.m_expr->m_path.empty()
+		                          || projection.m_expr->m_path.front().IsSameAs(sourceName, false))) {
 			read.m_all = true;
 			return read;
 		}
@@ -508,8 +510,8 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 		// ⭐ ONLY WHERE THE AMPERSAND SAYS SO. `&Goods` is the temporary table whose rows come from the parameter;
 		// `Goods` is the temporary table of that name — the package's, or the manager's — and a parameter that
 		// happens to share the name is not asked (Max, 2026-09-28: the ampersand is where the rows come from).
-		const auto bound = src.m_parameter ? params.find(src.m_name[0]) : params.end();
-		if (bound != params.end()) {
+		const ibValue* const bound = src.m_parameter ? FindParam(params, src.m_name[0]) : nullptr;
+		if (bound != nullptr) {
 			struct ibBoundTable {
 				const ibValueModelStorage*          m_table = nullptr;      // compared only while the wrap, holding it, lives
 				unsigned int                        m_columns = 0;
@@ -518,14 +520,14 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 			};
 			static thread_local std::map<ibString, ibBoundTable> s_boundTables;
 			ibValueModelStorage* table = nullptr;   // a table of values, a tree, a value list — any model whose rows are in memory
-			bound->second.ConvertToValue(table);
+			bound->ConvertToValue(table);
 			const unsigned int columns = table != nullptr && table->GetColumnCollection() != nullptr
 				? table->GetColumnCollection()->GetColumnCount() : 0;
 			const ibMetaData* metaData = ibSourceMetaDataScope::Get();
 			ibBoundTable& held = s_boundTables[src.m_name[0]];
 			std::shared_ptr<ibTempTableQueryable> wrap = held.m_wrap.lock();
 			if (wrap == nullptr || held.m_table != table || held.m_columns != columns || held.m_metaData != metaData) {
-				wrap = std::make_shared<ibTempTableQueryable>(bound->second, metaData);
+				wrap = std::make_shared<ibTempTableQueryable>(*bound, metaData);
 				held.m_table    = table;
 				held.m_columns  = columns;
 				held.m_metaData = metaData;
@@ -533,10 +535,14 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 			}
 			if (!wrap->GetQueryColumns().empty())
 				return wrap;
-			// A parameter that is NOT a table vends no columns. Fall through and let the ordinary
-			// "a source must be <Kind>.<Name>" verdict be given — naming the real mistake rather
-			// than "this table has no columns", which would send the author looking at the wrong end.
 			s_boundTables.erase(src.m_name[0]);
+		}
+		// NO TABLE TO READ — none given, or what is given has no columns. Said of the parameter: the verdict on a table of
+		// the application below, "a source must be <Kind>.<Name>", sent the author to rewrite a source written right.
+		if (src.m_parameter) {
+			if (ReadColumnsOf(readBy, ibQuerySourceName(src)).m_all)
+				ThrowQueryException(src.m_line, src.m_col, _("no table is given for '&%s' yet, and SELECT * does not say which fields it has: name the ones the query reads"), src.m_name[0]);
+			ThrowQueryException(src.m_line, src.m_col, _("'&%s' is read as a table, and there is none in it: nothing was given, or what was given has no columns"), src.m_name[0]);
 		}
 	}
 
@@ -1657,6 +1663,78 @@ std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::
 	for (const ibString& name : ibQueryLexer::ParamNames(text))
 		if (FindParam(every, name) == nullptr)
 			every.emplace(name, ibValue());
+	return every;
+}
+
+// ⭐ …AND A PARAMETER THE SELECT READS AS A TABLE — `FROM &Goods` — IS ANSWERED BY AN EMPTY TABLE OF THE FIELDS READ OF IT.
+// Which columns the table has is known when it is handed in; which of them the query reads, its text says already, and that
+// is all there is to describe. A field may hold anything until the query says what: `CAST(T.Quantity AS Number(15, 2))`.
+// A table handed in answers for itself. Without this a report over a table its parameter's function makes was refused
+// before the function was ever called (Max, 2026-12-29).
+//
+// In a join a bare name is the table's where no source beside it has such a field — OwnerOfBareColumn's rule, read the
+// other way round: the table is the one source here that cannot be asked.
+std::map<ibString, ibValue> WithEveryParameter(const ibQuerySelect& select, const std::map<ibString, ibValue>& params)
+{
+	std::map<ibString, ibValue> every = WithEveryParameter(ibRenderQuery(select), params);
+	std::map<ibString, std::vector<ibString>, ibNoCaseLess> tables;   // by the parameter, every reading of it together
+
+	ibQueryForEachSelect(select, [&every, &tables](const ibQuerySelect& reader) {
+		const auto read = [&](const ibQuerySource& source) {
+			const ibValue* const given = source.m_parameter ? FindParam(every, source.m_name.front()) : nullptr;
+			if (given == nullptr || !ibTempTableQueryable(*given).GetQueryColumns().empty())
+				return;
+			const ibString alias = ibQuerySourceName(source);
+			const ibQueryReadColumns named = ReadColumnsOf(&reader, alias);
+			if (named.m_all)
+				return;   // `SELECT *` names no field: refused where the source is resolved
+			ibQueryReadColumns qualified;
+			qualified.m_all = false;
+			CollectReadNamesOfSelect(reader, alias, /*qualifiedOnly*/ true, qualified);
+			const auto sourceAt = [&reader](size_t at) -> const ibQuerySource& { return at == 0 ? reader.m_from : reader.m_joins[at - 1].m_source; };
+			std::vector<ibSourceBinding> beside;
+			if (!reader.m_joins.empty())
+				BuildCheckSources(reader, every, beside, /*reportMissing*/ false, /*tolerateOpaque*/ true);
+			std::vector<std::vector<ibQueryOutputColumn>> nested(beside.size());   // what a nested query gives, by its place
+			for (size_t at = 0; at < beside.size(); ++at)
+				if (sourceAt(at).m_subquery) {
+					try { ibQueryLowering::DescribeOutput(*sourceAt(at).m_subquery, every, nested[at]); }
+					catch (const ibCoreException&) { nested[at].clear(); }   // unsound: refused where it is read, on its own terms
+				}
+
+			std::vector<ibString>& fields = tables[source.m_name.front()];
+			const auto has = [](const std::vector<ibString>& names, const ibString& name) {
+				return std::any_of(names.begin(), names.end(), [&name](const ibString& other) { return other.IsSameAs(name, false); });
+			};
+			// …a nested query has the outputs it is described by, a table its columns, and the other's own name is no field.
+			const auto hasField = [&beside, &nested](size_t at, const ibString& name) {
+				return beside[at].m_alias.IsSameAs(name, false)
+					|| std::any_of(nested[at].begin(), nested[at].end(),
+						[&name](const ibQueryOutputColumn& output) { return output.m_name.IsSameAs(name, false); })
+					|| (beside[at].m_q != nullptr && beside[at].m_q->ResolveColumnByName(name) != nullptr);
+			};
+			for (const ibString& name : named.m_names) {
+				bool another = false;
+				for (size_t at = 0; at < beside.size() && !another && !has(qualified.m_names, name); ++at)
+					another = hasField(at, name);
+				if (!another && !has(fields, name))
+					fields.push_back(name);
+			}
+		};
+		read(reader.m_from);
+		for (const ibQueryAstJoin& join : reader.m_joins)
+			read(join.m_source);
+	});
+
+	for (auto& [name, value] : every) {
+		const auto fields = tables.find(name);
+		if (fields == tables.end())
+			continue;
+		ibQueryRamTable table;
+		for (const ibString& field : fields->second)
+			table.AddColumn(static_cast<ibQueryId>(table.Columns().size() + 1), field, ibTypeDescription());
+		value = std::move(table).ToValueTable();
+	}
 	return every;
 }
 
@@ -7395,7 +7473,7 @@ void ibQueryLowering::DescribeOutput(const ibQuerySelect& astIn,
 {
 	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
 	outSchema.clear();
-	const std::map<ibString, ibValue> params = WithEveryParameter(ibRenderQuery(astIn), set);   // describing — see WithEveryParameter
+	const std::map<ibString, ibValue> params = WithEveryParameter(astIn, set);   // describing — see WithEveryParameter
 
 	// TOTALS describes its DETAIL. A totals query answers with a TREE, and the levels of that tree are
 	// made at the fold — but what a host asks this question for is "which fields does this query put

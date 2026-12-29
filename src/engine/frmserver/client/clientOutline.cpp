@@ -386,6 +386,10 @@ private:
 		case ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Outdated:
 			WriteLine(depth, ibT("composed before its settings were changed: compose it again"));
 			break;
+		case ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Refused:
+			WriteLine(depth, ibT("its report was not composed, the sheet above is the one before it: ")
+				+ LineOf(TextOf(state, ibProtocol::ibForm::ibSpreadsheet::Error)));
+			break;
 		default:
 			break;
 		}

@@ -754,17 +754,6 @@ FRMSERVER_API bool ibIsMcpInApplication();
 // window there, nobody to greet and nobody reading what is said.
 FRMSERVER_API bool ibIsMcpWatched();
 
-// While it is held, a failure of the session's code comes back to the call: without it each one is a Critical failure
-// window in front of the person, for the assistant's mistake, and the call waits until somebody closes it.
-class FRMSERVER_API ibFailureToCaller {
-public:
-	explicit ibFailureToCaller(class ibSession* session);
-	~ibFailureToCaller();
-	ibFailureToCaller(const ibFailureToCaller&) = delete;
-	ibFailureToCaller& operator=(const ibFailureToCaller&) = delete;
-private:
-	ibSession* const m_session;
-};
 // What an account's roles and language are called, asked of the session's application: the account's record keeps their
 // ids and no names. A restricting role says so: its name alone reads as "may do this" when it only subtracts.
 FRMSERVER_API std::vector<ibString> ibMcpRoleNames(const struct ibUserInfo& who);

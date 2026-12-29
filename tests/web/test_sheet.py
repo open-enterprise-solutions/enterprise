@@ -415,6 +415,32 @@ class ASheetReadAPartAtATime(PageTest):
                                            {'row': 2, 'col': 0, 'value': 'c', 'fit': MASK}])
 
 
+class AReportNotComposed(PageTest):
+    """Why a report was not composed stands over its sheet, where the wheel turns - in no window - until it is composed again
+    (Max, 2026-12-29)."""
+    SAID = """() => { const plate = document.querySelector('oes-spreadsheet .compose-state');
+        return plate.hidden ? null : { text: plate.textContent, error: plate.classList.contains('error'),
+            wheel: plate.querySelector('wa-spinner') !== null }; }"""
+
+    def says(self, **state):
+        """The box says this of its sheet from now on, and the page has drawn it."""
+        self.page.evaluate("""(said) => { const state = window.fake.tab().controls[0].State;
+            delete state.Error; Object.assign(state, said); window.fake.push(); }""", state)
+        self.page.wait_for_timeout(200)
+        return self.page.evaluate(self.SAID)
+
+    def test_why_is_said_in_place_of_the_wheel(self):
+        page = self.start({'tabs': [sheet_tab()]})
+        self.assertIsNone(page.evaluate(self.SAID))
+        self.assertEqual(self.says(ComposeState=1), {'text': 'Composing...', 'error': False, 'wheel': True})
+        self.assertEqual(self.says(ComposeState=3, Error='No stock\nat all'), {'text': 'No stock\nat all', 'error': True, 'wheel': False})
+        self.assertEqual(self.says(ComposeState=3, Error='No price'), {'text': 'No price', 'error': True, 'wheel': False})
+        self.assertIn('0', page.locator('oes-spreadsheet .sheet-host').inner_text(), 'the sheet before it stays')
+        self.assertEqual(page.locator('wa-dialog').count(), 0)
+        self.assertEqual(self.says(ComposeState=1), {'text': 'Composing...', 'error': False, 'wheel': True})
+        self.assertIsNone(self.says(ComposeState=0))
+
+
 class ALongSheetOnItsWay(PageTest):
     """A report of thousands of rows is read a part after another: its first rows are there as soon as they come, to look at and
     to scroll, and all of it in their place once it is here (Max, 2026-12-28: how the page takes a large report)."""

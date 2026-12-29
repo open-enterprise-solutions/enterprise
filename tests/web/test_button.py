@@ -5,6 +5,7 @@ import unittest
 import zlib
 
 from harness import PageTest, table
+from test_printing import sheet_tab
 
 # What a control shows (ibState::ibRepresentation), where a button's picture stands (ibProperty::ibPictureLocation) and
 # how it is drawn (ibProperty::ibButtonView).
@@ -18,6 +19,8 @@ WIDTH, ROOM = 4, 12
 GRID = 3
 # The events a button sends (ibProtocol::ibEvent::ibKind): a command of its group picked by its Id, a plain press.
 COMMAND, PRESS = 2, 3
+# A bar's entry that holds others (ibProtocol::ibForm::ibCommandBar::ibKind).
+GROUP = 2
 
 
 def png():
@@ -37,7 +40,7 @@ def placed(control, stretch=ROOM):
 def button(button_id, caption, location, note=None, picture=None, members=None, view=None):
     state = {'Caption': caption, 'Representation': BOTH, 'Visible': True, 'Enabled': True}
     if members is not None:
-        state['Members'] = {'NodeChildren': [{'Caption': name, 'Id': place} for place, name in enumerate(members)]}
+        state['Members'] = {'NodeChildren': [{'Caption': name, 'Id': place, 'Picture': picture} for place, name in enumerate(members)]}
     if note is not None:
         state['Note'] = note
     if picture is not None:
@@ -135,6 +138,28 @@ class AGroupTile(PageTest):
         picked = self.sent(COMMAND)[0]
         self.assertEqual(picked['Control'], 710)
         self.assertEqual(picked['Args']['Id'], 1)
+
+
+class AGroupsPictures(PageTest):
+    """A group's commands wear their pictures in its menu, a button's group and a bar's alike, to any depth - as the thin
+    client's do (Max, 2026-12-29: "the web does not see the pictures")."""
+    WORN = """(items) => items.map((item) => [[...item.childNodes].filter((one) => one.nodeType === 3).map((one) => one.data).join(''),
+        item.querySelector(':scope > img[slot="icon"]')?.src.startsWith('blob:') ?? false])"""
+
+    def test_a_buttons_group_shows_them(self):
+        page = self.start(AGroupTile().scenario())
+        page.wait_for_selector('oes-button.tile wa-dropdown-item img', state='attached')
+        self.assertEqual(page.locator('oes-button.tile wa-dropdown-item').evaluate_all(self.WORN),
+                         [['Tea', True], ['Coffee', True], ['Juice', True]])
+
+    def test_a_bars_group_shows_them_to_any_depth(self):
+        more = {'Kind': GROUP, 'Caption': 'More', 'NodeChildren': [{'Id': 3, 'Caption': 'Order', 'Picture': '7'}]}
+        bar = {'NodeChildren': [{'Kind': GROUP, 'Caption': 'Create', 'NodeChildren': [
+            {'Id': 1, 'Caption': 'Invoice', 'Picture': '7'}, {'Id': 2, 'Caption': 'Bare'}, more]}]}
+        page = self.start({'tabs': [sheet_tab(CommandBar=bar)], 'pictures': [{'id': 7, 'png': png()}]})
+        page.wait_for_selector('oes-spreadsheet wa-dropdown-item img', state='attached')
+        self.assertEqual(page.locator('oes-spreadsheet wa-dropdown:not(.overflow) wa-dropdown-item').evaluate_all(self.WORN),
+                         [['Invoice', True], ['Bare', False], ['More', False], ['Order', True]])
 
 
 class AHyperlink(PageTest):

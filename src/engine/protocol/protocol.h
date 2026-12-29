@@ -1734,6 +1734,7 @@ namespace ibProtocol {
 			inline constexpr const char* Count        = "Count";          // …and how many rows; none: the sheet whole
 			inline constexpr const char* Rows         = "Rows";           // the fetch's: the rows the sheet shows, on to its pictures
 			inline constexpr const char* ComposeState = "ComposeState";   // the State's: the sheet to its report (ibComposeState)
+			inline constexpr const char* Error        = "Error";          // …and why the last compose gave no sheet (Refused)
 			inline constexpr const char* GridLines    = "GridLines";      // the State's: its grid lines shown — a document's, as its sheet says
 			inline constexpr const char* Headers      = "Headers";        // the State's: the labels round it shown — a document's, as its sheet says
 			inline constexpr const char* GridArea     = "GridArea";       // the State's: its areas shown — a template's
@@ -1743,6 +1744,7 @@ namespace ibProtocol {
 				Composed  = 0,   // what was built, as the setting in force builds it (or nothing composed yet)
 				Composing = 1,   // a compose is running; the sheet on show stays until it is delivered
 				Outdated  = 2,   // the setting changed since the sheet was built — composed again when the person says so
+				Refused   = 3,   // the last compose gave no sheet, Error says why; the one on show is the one before it
 			};
 
 		}

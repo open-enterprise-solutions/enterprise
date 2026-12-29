@@ -1409,14 +1409,15 @@ ibTypeDescription ibParameterTypeOf(const ibParameterDescription& parameter, con
 {
 	for (const auto& [name, type] : places)
 		if (type.IsOk() && parameter.m_name.IsSameAs(name, false)
-		    && (!parameter.m_type.IsOk() || (type.GetClsidCount() == 1 && type.ContainKind(ibClassKind_Enum))))
+		    && (!parameter.m_type.IsOk()
+		        || (type.GetClsidCount() == 1 && (type.ContainKind(ibClassKind_Enum) || type.ContainType(g_valueTableCLSID)))))
 			return type;
 	return parameter.m_type;
 }
 
 // THE TEXT IS ONE OF THE TWO AUTHORS. `&Period` in the query means the composition has a parameter
 // called Period, whether or not anybody added it — so the list follows the text: new names appear,
-// names the text stopped mentioning disappear, and what was already FILLED IN survives an edit.
+// names the text stopped mentioning disappear, and what somebody FILLED IN survives an edit.
 //
 // Hand-made parameters are untouched: they were added deliberately (a shared module reads one, or
 // the text is still being written), and a re-parse is not a reason to lose them.
@@ -1436,14 +1437,21 @@ void ibSyncParameters(std::vector<ibParameterDescription>& parameters, const std
 				[&name](const ibString& seen) { return seen.IsSameAs(name, false); }) == named.end())
 			named.push_back(name);
 
-	// 1) Drop the AUTO ones the text no longer asks for.
-	std::erase_if(parameters,
-		[&named](const ibParameterDescription& parameter) {
-			if (!parameter.m_fromQuery)
-				return false;
-			return std::find_if(named.begin(), named.end(),
-				[&parameter](const ibString& name) { return name.IsSameAs(parameter.m_name, false); }) == named.end();
-		});
+	// 1) Drop the AUTO ones the text no longer asks for — while they are nothing but a name. One somebody has filled in, or
+	//    offered to the reader, is theirs from then on: it stays, and is taken away by hand. An expression rewritten without
+	//    its `&From` and `&To` took the period with it, the values and the titles, and named again they came back bare
+	//    (Max, 2026-12-29).
+	for (auto parameter = parameters.begin(); parameter != parameters.end();) {
+		if (!parameter->m_fromQuery || std::any_of(named.begin(), named.end(),
+				[&parameter](const ibString& name) { return name.IsSameAs(parameter->m_name, false); })) {
+			++parameter;
+			continue;
+		}
+		parameter->m_fromQuery = false;
+		const bool filled = !parameter->m_title.IsEmpty() || !parameter->m_expression.IsEmpty() || !(parameter->m_value == ibDataNode())
+			|| parameter->m_type.IsOk() || parameter->m_userSettable;
+		parameter = filled ? std::next(parameter) : parameters.erase(parameter);
+	}
 
 	// 2) Add what is new. An existing entry — hand-made or already filled in — is left exactly as it
 	//    is: re-reading the text must not clear a value somebody chose.
@@ -1461,7 +1469,8 @@ void ibSyncParameters(std::vector<ibParameterDescription>& parameters, const std
 	}
 }
 
-// ⭐⭐ WHICH TEXTS COUNT — the query body, and every resource expression: `COUNT(Date) * &Rate` goes into the query beside
+// ⭐⭐ WHICH TEXTS COUNT — the query body, every parameter's expression (`Goods` worked out as `GoodsForReport(&From, &To)`
+// has a From and a To to be given), and every resource expression: `COUNT(Date) * &Rate` goes into the query beside
 // everything else, so a `&Rate` there is a parameter of this composition like any other (Max, 2026-08-28: "or I add
 // parameters in the query body itself — those must land there too"; "in a resource I can add some condition too"). One
 // rule over ALL the texts rather than one per place, which is how the second place ends up behaving differently.
@@ -1477,5 +1486,7 @@ void ibSyncParameters(ibCompositionDescription& composition,
 		add(resource.m_path);
 		add(resource.m_func);   // the function half can hold one just as well
 	}
+	for (const ibParameterDescription& parameter : composition.m_parameters)
+		add(parameter.m_expression);
 	ibSyncParameters(composition.m_parameters, names);
 }

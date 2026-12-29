@@ -8,8 +8,7 @@
 #include "backend/spreadsheetModel.h"   // the model this control is moving onto
 #include "backend/settings/settingsComposer.h"            // ibSettingsCategory — which shelf a report's settings sit on
 #include "backend/backend_exception.h"                    // ibBackendInterruptException — a read stopped, not failed
-#include "backend/backend_mainFrame.h"                    // ibBackendDocFrame::ShowModalMessage — a refusal, said to the person
-#include "protocol/protocol.h"                            // ibStyle - its buttons and picture
+#include "backend/backend_mainFrame.h"                    // ibBackendDocFrame::RefreshFrame — a composed report nobody asked a frame for
 #include "backend/backend_composition.h"                  // ibVariantCaption — what the picker shows of a variant
 #include "backend/session/session.h"                      // ibSession — whose queue a compose is delivered on
 #include "backend/choiceRequest.h"                        // ibRequestMenu — a variant, picked from the popup menu
@@ -124,7 +123,7 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 		// …and WHOSE QUEUE it comes back on: the session the press came in on, which this box and the
 		// person it reports to both belong to.
 		ibSession* const session = ibSession::Current();
-		model->SubmitFetchAsync([self, alive, keepModel, session, composing = std::weak_ptr<void>(composing)]() {
+		const auto work = [self, alive, keepModel, session, composing = std::weak_ptr<void>(composing)]() {
 			ibString failure;
 			bool cancelled = false;
 			ibSettingsDescription composedWith;
@@ -151,8 +150,11 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 					return;   // the form closed while the report was being built
 				if (composing.expired())
 					return;   // …or another run, another sheet, took this one's place
-				self->m_gridDocument->GetSpreadsheetDocument()->SetComposing(nullptr);
-				// Its Composing says so, whatever came of the run — the next frame draws the box anew.
+				// 🛑 WHY IT WAS NOT COMPOSED IS SAID OVER THE SHEET, where the wheel turned: in the log's panel, which may not be
+				// open, it read as "the button does nothing" (Max, 2026-08-20), and in a window of its own it stood over the
+				// whole program (Max, 2026-12-29). None: it was composed — or stopped, which is no refusal.
+				self->m_gridDocument->GetSpreadsheetDocument()->SetComposeError(failure);
+				// Its ComposeState says so, whatever came of the run — the next frame draws the box anew.
 				ibFormVisualDocument* const document = self->GetVisualDocument();
 				if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
 					host->UpdateControl(self);
@@ -160,21 +162,13 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 				if (cancelled)
 					return;   // the sheet on show stays what it was; the run that replaced this one delivers its own
 
-				if (!failure.IsEmpty()) {
-					// 🛑 SAID WHERE IT IS SEEN. A refusal routed to the log ends up in a panel that
-					// may not be open, and a report that simply never appears reads as "the button
-					// does nothing" (Max, 2026-08-20). The description is DATA, never a format
-					// string (docs/private/exceptions.md).
-					namespace style = ibProtocol::ibRequest::ibMessage::ibStyle;
-					if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
-						frame->ShowModalMessage(failure, _("Compose"), style::OK | style::IconError);
-					return;
+				// The composer swapped the sheet it holds, so the box shows it, and its version moves. Refused, it holds the one
+				// before, and that stays on show as it was.
+				if (failure.IsEmpty()) {
+					self->m_gridDocument->SetSpreadsheetDocument(keepModel->GetSpreadsheetDocument());
+					self->m_composedSettings = composedWith;
 				}
-
-				// The composer swapped the sheet it holds, so the box shows it, and its version moves — and the
-				// client is told: nobody asked for this frame, so nobody would see it until they asked for another.
-				self->m_gridDocument->SetSpreadsheetDocument(keepModel->GetSpreadsheetDocument());
-				self->m_composedSettings = composedWith;
+				// …and the client is told: nobody asked for this frame, so nobody would see it until they asked for another.
 				if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
 					frame->RefreshFrame();
 			};
@@ -194,7 +188,19 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 				});
 			else
 				deliver();   // no session to go back to — delivered where the read ended
-		});
+		};
+		// …OR REFUSED BEFORE A READ WAS RENTED — a query that does not hold up, a parameter that could not be worked out:
+		// nothing is composed, and the frame this press ends with says it the same way.
+		try {
+			model->SubmitFetchAsync(work);
+		}
+		catch (const ibBackendInterruptException&) {
+			m_gridDocument->GetSpreadsheetDocument()->SetComposing(nullptr);
+			throw;   // stopped, not refused: whoever stopped the session is the one to hear it
+		}
+		catch (const ibCoreException& error) {
+			m_gridDocument->GetSpreadsheetDocument()->SetComposeError(error.GetErrorDescription());
+		}
 		break;
 	}
 	case ibSpreadsheetModelCommand_Settings:

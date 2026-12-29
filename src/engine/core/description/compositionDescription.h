@@ -670,23 +670,23 @@ struct ibParameterDescription {
 
 // ⭐ THE PARAMETER LIST FOLLOWS THE QUERY TEXT — one spelling, over any list. `&Period` in the text
 // means there is a parameter called Period: what the text stopped naming goes (if the text put it
-// there), what it names is added, and everything a person wrote or filled in is left alone.
+// there and nobody filled it in), what it names is added, and everything a person wrote or filled in is left alone.
 //
 // THE NAMES ARE HANDED IN: a description is data and reads no query — whoever holds the text asks the language what it
 // names (ibQueryLexer::ParamNames).
 CORE_API void ibSyncParameters(std::vector<ibParameterDescription>& parameters, const std::vector<ibString>& names);
 
-// ⭐ …AND THE WHOLE DESCRIPTION, over EVERY text it writes — the query body plus each resource expression: a `&Rate` in a
-// resource declares a parameter as much as one in the body does, and a parameter the texts still name cannot be removed
-// by hand (m_fromQuery). Which texts count is answered HERE, once for the composition and for the window editing a copy
+// ⭐ …AND THE WHOLE DESCRIPTION, over EVERY text it writes — the query body, each resource expression and each
+// parameter's own: a `&Rate` in a resource declares a parameter as much as one in the body does, and a parameter the texts
+// still name cannot be removed by hand (m_fromQuery). Which texts count is answered HERE, once for the composition and for the window editing a copy
 // of it; `namesOf` answers what a text names.
 CORE_API void ibSyncParameters(struct ibCompositionDescription& composition,
                                const std::function<std::vector<ibString>(const ibString&)>& namesOf);
 
 // WHAT TYPE A PARAMETER IS OF, asked whenever it is wanted and kept nowhere: the declared one is the author's word and stays
 // as written; what its place in the query says (`places`, ibQueryParameterTypesOfText) answers where nothing was declared,
-// and always where the place takes one enumeration alone — nothing else is accepted there. The query edited, the answer is
-// the new query's.
+// and always where the place takes one enumeration alone, or reads a table (`FROM &Goods`) — nothing else is accepted there.
+// The query edited, the answer is the new query's.
 CORE_API ibTypeDescription ibParameterTypeOf(const ibParameterDescription& parameter, const std::map<ibString, ibTypeDescription>& places);
 
 // ⭐⭐ THE TITLE A NAME IMPLIES — `DataVersion` → "Data Version", `Number` → "Number". A name is

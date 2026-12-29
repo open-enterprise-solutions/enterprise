@@ -78,7 +78,8 @@ ibString ibValueTypeDescription::GetString() const
 	for (const ibClassId& clsid : m_typeDesc.GetClsidList()) {
 		if (!presentation.IsEmpty())
 			presentation << ibT(", ");
-		presentation << activeMetaData->GetNameObjectFromId(clsid);
+		// …with no application open, the value registry's own: a primitive, a table (AdjustValue, below, the same).
+		presentation << (activeMetaData != nullptr ? activeMetaData->GetNameObjectFromId(clsid) : ibValue::GetNameObjectFromId(clsid));
 	}
 	return presentation;
 }

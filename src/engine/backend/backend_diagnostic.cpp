@@ -3,6 +3,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "backend/backend_diagnostic.h"
+#include "backend/session/session.h"   // the session whose code failed
 
 #include <algorithm>
 #include <mutex>
@@ -96,4 +97,22 @@ void ibDiagnostics::Publish(const ibDiagnostic& diagnostic)
 		try { sink->OnDiagnostic(diagnostic); }
 		catch (...) {}
 	}
+}
+
+ibString ibPlacedErrorText(const ibString& error, const ibString& module, unsigned int line)
+{
+	return line != 0 ? ibString::Format(_("%s (module %s, line %u)"), error, module, line) : error;
+}
+
+ibFailureToCaller::ibFailureToCaller(ibSession* session)
+	: m_session(session), m_was(session != nullptr && session->IsProcessingBackendError())
+{
+	if (m_session != nullptr)
+		m_session->SetProcessingBackendError(true);
+}
+
+ibFailureToCaller::~ibFailureToCaller()
+{
+	if (m_session != nullptr)
+		m_session->SetProcessingBackendError(m_was);
 }

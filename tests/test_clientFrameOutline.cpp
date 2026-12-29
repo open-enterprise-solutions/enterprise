@@ -144,14 +144,18 @@ TEST(ClientFrameOutline, ATablesRowsLeftOutAreFetched)
 	EXPECT_EQ((std::vector<int>{ static_cast<int>(form::ibTable::ibDirection::Shown), static_cast<int>(form::ibTable::ibDirection::Reset) }), directions);
 }
 
-// A report still being composed says so: its sheet, fetched apart, is the one before it - or none.
+// A report still being composed says so: its sheet, fetched apart, is the one before it - or none. So does one refused, and why.
 TEST(ClientFrameOutline, AReportBeingComposedSaysSo)
 {
 	using ibComposeState = form::ibSpreadsheet::ibComposeState;
-	for (const ibComposeState composeState : { ibComposeState::Composed, ibComposeState::Composing, ibComposeState::Outdated }) {
+	for (const ibComposeState composeState : { ibComposeState::Composed, ibComposeState::Composing, ibComposeState::Outdated,
+		ibComposeState::Refused }) {
 		ibDataNode frame = Order();
-		Control(frame.Child(ibProtocol::ibFrame::View), Sheet, 30, ibT("Report"), ibString())
-			.Child(form::ibState::State).SetValue(form::ibSpreadsheet::ComposeState, static_cast<std::int32_t>(composeState));
+		ibDataNode& state = Control(frame.Child(ibProtocol::ibFrame::View), Sheet, 30, ibT("Report"), ibString())
+			.Child(form::ibState::State);
+		state.SetValue(form::ibSpreadsheet::ComposeState, static_cast<std::int32_t>(composeState));
+		if (composeState == ibComposeState::Refused)
+			state.SetValue(form::ibSpreadsheet::Error, ibString(ibT("no goods\nat all")));
 		const ibString window = ibClientFrameOutline(frame, [](const ibDataNode&, ibDataNode& fetched) {
 			fetched.SetValue(form::ibSpreadsheet::Rows, 0);
 			return true;
@@ -159,6 +163,7 @@ TEST(ClientFrameOutline, AReportBeingComposedSaysSo)
 		EXPECT_NE(ibNOT_FOUND, window.Find(ibT("an empty sheet\n"))) << window.ToUtf8();
 		EXPECT_EQ(composeState == ibComposeState::Composing, window.Find(ibT("is being composed")) != ibNOT_FOUND) << window.ToUtf8();
 		EXPECT_EQ(composeState == ibComposeState::Outdated, window.Find(ibT("compose it again")) != ibNOT_FOUND) << window.ToUtf8();
+		EXPECT_EQ(composeState == ibComposeState::Refused, window.Find(ibT("was not composed, the sheet above is the one before it: no goods")) != ibNOT_FOUND) << window.ToUtf8();
 	}
 }
 

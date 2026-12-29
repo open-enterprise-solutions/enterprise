@@ -104,23 +104,12 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	ibValueWindowComposite::OnUpdate(state, host);
 
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_gridDocument->GetVersion());
-	// …and whether it takes edits NOW — the document's, read each time: a script that turns editing on or off on a sheet
-	// already on show (EnableEditing) is seen at the next frame, the sheet itself not read again.
-	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !m_gridDocument->GetSpreadsheet().IsEditable());
-	// …and how it goes on paper, said the same way: the client's printout asks the sheet it holds.
-	ibDataValue paper;
-	ibPrintParametersMemory::WriteNode(paper, m_gridDocument->GetSpreadsheet().GetPrintParameters());
-	state.SetField(ibProtocol::ibForm::ibSpreadsheet::PrintParameters, paper);
-
-	// WHAT THE SHEET IS TO ITS REPORT — read each time, never kept: a run under way, else the setting it was composed
-	// with against the one that composes now.
-	ibProtocol::ibForm::ibSpreadsheet::ibComposeState composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed;
-	if (m_gridDocument->GetSpreadsheet().IsComposing())
-		composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing;
-	else if (m_composedSettings.has_value() && m_spreadsheetModel != nullptr
-		&& !(*m_composedSettings == m_spreadsheetModel->GetModelComposer().GetCurrentSettingsDesc()))
-		composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Outdated;
-	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ComposeState, static_cast<std::int32_t>(composeState));
+	// …and what it says of itself. A report's is OUTDATED when the setting it was composed with is not the one that composes
+	// now — asked each time, never kept.
+	const bool outdated = m_composedSettings.has_value() && m_spreadsheetModel != nullptr
+		&& !(*m_composedSettings == m_spreadsheetModel->GetModelComposer().GetCurrentSettingsDesc());
+	ibWriteSpreadsheetState(m_gridDocument->GetSpreadsheet(), state, outdated
+		? ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Outdated : ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed);
 
 	// ⚠ THE SHEET ITSELF IS NOT IN THE FRAME — the client fetches it by its Version, off the thread its window draws on,
 	// as a list its page. Carried here (2026-10-15, a round trip spared), a report's sheet rode the frame the window waits
@@ -248,6 +237,26 @@ bool ibFetchSpreadsheet(const ibSpreadsheetObject& document, const ibDataNode& r
 bool ibFetchSpreadsheet(const ibSpreadsheetDescription& spreadsheetDesc, const ibDataNode& request, ibDataNode& response)
 {
 	return FetchSheet(spreadsheetDesc, request, response, {});
+}
+
+void ibWriteSpreadsheetState(const ibSpreadsheetObject& document, ibDataNode& state,
+	ibProtocol::ibForm::ibSpreadsheet::ibComposeState composed)
+{
+	// Read each time: a script that turns editing on or off on a sheet already on show (EnableEditing) is seen at the next
+	// frame, the sheet itself not read again.
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ReadOnly, !document.IsEditable());
+	// …and how it goes on paper, said the same way: the client's printout asks the sheet it holds.
+	ibDataValue paper;
+	ibPrintParametersMemory::WriteNode(paper, document.GetPrintParameters());
+	state.SetField(ibProtocol::ibForm::ibSpreadsheet::PrintParameters, paper);
+
+	if (document.IsComposing())
+		composed = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing;
+	else if (!document.GetComposeError().IsEmpty()) {
+		composed = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Refused;
+		state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Error, document.GetComposeError());
+	}
+	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::ComposeState, static_cast<std::int32_t>(composed));
 }
 
 bool ibChangeSpreadsheet(const ibDataNode& args, ibSpreadsheetDescription& spreadsheetDesc)

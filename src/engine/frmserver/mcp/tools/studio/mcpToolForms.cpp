@@ -104,7 +104,10 @@ const ibArg& ArgClassToAdd()
 		ibMcpText("The control's class: Field, Table, TableColumn, ColumnLayout, Pages, "
 			  "Page, Spreadsheet, Button, Layout... Not needed when `attribute` or `command` is given. CommandBarItem puts "
 			  "a command on a COMMAND BAR instead: `parent` the table whose bar (omitted, the form's), `path` the command "
-			  "as form_bind names a button's; CommandBarSubmenu a submenu there, to hold commands and submenus."));
+			  "as form_bind names a button's; CommandBarSubmenu a submenu there, to hold commands and submenus. BEFORE A "
+			  "Button: what the whole form does - create, load, calculate, refresh - goes on the form's bar, several of a "
+			  "kind in one submenu, and what one table does on that table's; a Button is for what belongs beside the field "
+			  "or the figure it stands by, and for a form whose content the buttons are (a till, an assistant's Next)."));
 	return s_a;
 }
 
@@ -1393,7 +1396,9 @@ public:
 			"set by form_set as its `Columns`; with `command`, a form COMMAND, whose "
 			"Action form_set then names a procedure for. Class CommandBarItem puts a command on a command bar, as a drop "
 			"onto it in the editor does: a table's (`parent`) or the form's, the command named by `path`; class "
-			"CommandBarSubmenu a submenu on it. Either goes inside a submenu of that bar `submenu` names. The form is "
+			"CommandBarSubmenu a submenu on it. Either goes inside a submenu of that bar `submenu` names. A bar may be laid "
+			"whole by hand too, in an order of its own: its AutoFill off (form_set with `bar`), the standard commands "
+			"by their paths (Form.Update, Form.Help) among the form's. The form is "
 			"SAVED afterwards, so a generated layout becomes a stored one and stops following the object.");
 	}
 

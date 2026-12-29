@@ -304,6 +304,7 @@ private:
 	wxString CheckAllExpressions();
 	void ReloadParameters();
 	int  SelectedParameter() const;
+	void SelectParameter(const ibString& name);
 
 	// The two panes of the output page, built separately because the lower one has to
 	// exist before the upper one can read the ladder it edits (the panel owns the

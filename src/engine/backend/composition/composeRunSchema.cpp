@@ -6,7 +6,7 @@
 
 #include "backend/composition/composeRunSchema.h"
 
-#include "backend/composition/composeEvaluate.h"   // a parameter WORKED OUT where the data is
+#include "backend/composition/composeEvaluate.h"   // ibEvaluateParameters - what each parameter runs with
 
 #include "backend/backend_composition.h"
 #include "backend/metadataApplication.h"
@@ -14,21 +14,12 @@
 #include "backend/composition/drivers/tableComposeDriver.h"   // ...and the two readers of its walk
 #include "backend/appData.h"                                  // GetJobManager - who lends the thread
 #include "backend/job/jobManager.h"                           // ...and the rented read itself
-#include "backend/session/session.h"                          // the root module a parameter evaluates against
-#include "backend/moduleManager/moduleManager.h"              // ...which is where its ProcUnit lives
-#include "backend/compiler/procUnit.h"                        // ...and Evaluate itself
-#include "backend/compiler/procUnitState.h"                   // GetCurrentRunContext - the caller's own frame
-#include "backend/compiler/procContext.h"                     // ibRunContext - the frame it is given
-#include "backend/system/value/valueType.h"                   // AdjustValue - the declared type wins
-#include "backend/query/queryConstructorModel.h"              // ibQueryParameterTypesOfText - a parameter's type by its place
 #include "backend/system/value/valueDataComposition.h"        // ibComposeSpreadsheet - the composer onto a sheet
 #include "core/query/queryLexer.h"                         // ibQueryLexer::ParamNames - the text declares its parameters
-#include "core/stringUtils.h"                              // IsSameAs - how this tree compares a NAME
 #include "core/spreadsheet/sheetFormat.h"                   // ibSheetFormatFor - a file's format is its name's
 #include "core/spreadsheet/spreadsheetObject.h"             // ...and the sheet it writes
 
 #include <algorithm>
-#include <map>
 #include <memory>
 #include <sstream>
 
@@ -91,24 +82,6 @@ ibValue ValueFrom(const ibDataValue& given)
 	default: return ibValue();
 	}
 }
-
-// ⭐⭐ EVALUATE AGAINST THE SESSION'S ROOT MODULE — the one thing a caller cannot do for itself
-// before sending, and the reason a computed parameter has to be settled HERE.
-//
-// A caller can state any literal it knows: a number, a date, a flag, a string. What it cannot state
-// is anything that has to be WORKED OUT where the data is — today's date as this session reckons it,
-// a rate looked up in a register, a catalogue item found by its code. Those are not values a sender
-// has; they are values a runtime produces. So the third road exists for exactly them, and in a
-// studio it would have nothing to evaluate against.
-//
-// NO FRAME OF OUR OWN — the root module's is borrowed. A run context is a frame descriptor: it
-// carries the ProcUnit whose bytecode the expression is compiled against, which is what "attached to
-// the root" means.
-//
-// ⭐ THE HELPER MOVED OUT — composeEvaluate.{h,cpp}, beside this file. It stood here file-local and
-// again as a static in valueDataComposition.cpp, each with a note pointing at the other, and the
-// two had already drifted: that one knew the studio's edit manager and this one did not. One
-// home, one answer.
 
 // --- what a driver accumulated, as a node --------------------------------------------------------
 
@@ -275,155 +248,35 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 		composer.SetUserSettingsDesc(settings);
 	}
 
-	// ⭐⭐ THE PARAMETERS ARE SETTLED HERE, AND THAT IS WHY THIS RUNS WHERE IT DOES. A parameter is one
-	// of three things and only the last one needs anything: a value the caller stated, a value the
-	// schema stored, or an EXPRESSION — and an expression needs a runtime to evaluate against. In a
-	// studio there is none, which is exactly the case that used to answer "true, produced nothing"
-	// and look like a parameter that legitimately evaluated to empty.
+	// ⭐⭐ THE PARAMETERS ARE SETTLED HERE, AND THAT IS WHY THIS RUNS WHERE IT DOES: an expression among them needs a runtime
+	// to evaluate against (ibEvaluateParameters — the one place, for this road and the screen's).
 	//
-	// ⭐ AND A CALLER MAY SEND AN EXPRESSION OF ITS OWN (Max, 2026-09-06: *"it should still be able to
-	// construct computed parameters — you want the current date in a query, you just make a computed
-	// parameter"*). So a field under `parameters` is read two ways: a scalar is a VALUE, and a child
-	// carrying `expression` is computed here, where `CurrentDate()` means something.
-	//
-	// 🛑 THIS IS A SECOND ROAD, marked rather than hidden: ibValueDataComposition::
-	// EvaluatedParameterValues folds parameters the same way for the screen's own compose. They are
-	// obliged to agree and nothing enforces it. Converging them is a change to the composition
-	// value's own setup and is not made from here.
-	std::map<ibString, ibValue> settled;   // the value each parameter runs with — a file's heading prints them
+	// ⭐ WHAT THE CALLER STATED comes first, over an expression the schema declares too: it is not storing a value, it is
+	// varying this one run, and with the expression above it no report whose period is computed could be run for another.
+	// Stated in one of three forms — a scalar; a value PACKED as the schema shows its own, the only way a reference or an
+	// enumeration's member can be said at all; or a child carrying `expression`, worked out here, where `CurrentDate()`
+	// means something (Max, 2026-09-06: *"you want the current date in a query, you just make a computed parameter"*).
+	// Whether the parameter takes it is asked there, of all three.
 	{
 		auto given = request.FindChild(kComposeParameters);
-		const std::map<ibString, ibTypeDescription> places = ibQueryParameterTypesOfText(description.m_query, composer.GetMetaData());
+		std::vector<ibParameterDescription> stated;
 
 		for (const ibParameterDescription& parameter : description.m_parameters) {
-			if (parameter.m_name.IsEmpty())
+			// ASKED BY NAME rather than section-wide: somebody who stated a period said nothing about any other parameter.
+			const auto scalar = given ? given->FindField(parameter.m_name) : std::nullopt;
+			const auto node   = given ? given->FindChild(parameter.m_name) : std::nullopt;
+			if (parameter.m_name.IsEmpty() || (!scalar && !node))
 				continue;
 
-			// WHAT THE CALLER SAID ABOUT THIS ONE, asked BY NAME rather than section-wide: somebody
-			// who stated a period said nothing about any other parameter.
-			auto stated     = given ? given->FindField(parameter.m_name) : std::nullopt;
-			auto statedNode = given ? given->FindChild(parameter.m_name) : std::nullopt;
-
-			ibString expression = parameter.m_expression;
-			ibValue  value;
-			bool     haveValue = false;
-
-			if (statedNode) {
-				auto written = statedNode->FindField(ibT("expression"));
-				if (written && written->Kind() == ibDataKind::String) {
-					expression = written->AsString();   // …the caller's, over whatever was declared
-				}
-				else {
-					// ⭐⭐ A PACKED VALUE, THROUGH THE PLATFORM'S OWN DOOR. `ibStoredValue` is one of the
-					// TWO places a store becomes a runtime value — the header says so, and says the
-					// other direction needs nothing because *a value packs itself*. So a caller that
-					// read a schema saw its parameters in exactly this form and can hand one straight
-					// back, which is what makes a REFERENCE or an enum member expressible at all: those
-					// are built by the metadata, and no scalar on a wire can carry one.
-					value     = ibStoredValue(*statedNode, composer.GetMetaData());
-					haveValue = true;
-					expression.Clear();
-				}
-			}
-			else if (stated) {
-				value     = ValueFrom(*stated);
-				haveValue = true;
-				// ⚠⚠ AND THIS IS A DELIBERATE DIVERGENCE FROM THE ENGINE, named rather than left to be
-				// discovered. In ibValueDataComposition::EvaluatedParameterValues an EXPRESSION always
-				// wins: a parameter that declares one is computed and its stored value is ignored. A
-				// caller here is not storing a value, it is OVERRIDING for this one run — and the whole
-				// point of stating a period is to vary it. If the declared expression won, no report
-				// whose period is computed could be re-run for a different one, which is most of them.
-				expression.Clear();
-			}
-
-			// …then whatever the SETTINGS section carried for this name — a saved setting usually
-			// brings a period of its own, and it stands above the schema's stored value and below the
-			// caller's. Asked BY NAME: somebody who saved a period said nothing about anything else.
-			if (!haveValue && expression.IsEmpty()) {
-				const ibDataNode* stored = &parameter.m_value;
-				for (const ibParameterDescription& theirs : composer.GetUserParameters())
-					// ⚠ stringUtils::IsSameAs, which is how this tree compares a NAME — folding case
-					// is not the same operation in every alphabet, and an application's identifiers are
-					// written in the person's own. (valueDataComposition.cpp does this comparison with
-					// wxString::IsSameAs; the two can disagree on a Cyrillic name, and that file is the
-					// one to bring across, not this one to match.)
-					if (stringUtils::IsSameAs(theirs.m_name, parameter.m_name)) {
-						stored = &theirs.m_value;
-						break;
-					}
-
-				// …and a packed node becomes a live value only NOW, with every metaobject in place —
-				// the only moment a reference can be built truthfully.
-				value     = ibStoredValue(*stored, composer.GetMetaData());
-				haveValue = true;
-			}
-
-			// ⭐⭐ A BROKEN EXPRESSION STOPS THE READ AND SAYS SO. Producing nothing and carrying on
-			// makes a report composed on an unfilled parameter look exactly like one with no data.
-			if (!expression.IsEmpty()) {
-				ibValue produced;
-				if (!ibEvaluateInRoot(expression, produced, activeMetaData)) {
-
-					// ⭐ WHY, FROM THE VALUE: Evaluate writes the compiler's or the run's own words there and
-					// takes them off the error chain (procUnit.cpp) — so `Date` misspelt as `DateTime` says so,
-					// rather than coming back indistinguishable from a name that does not exist (measured
-					// 2026-09-09, and it cost a round trip).
-					refusal = ibString::Format(
-						ibComposeText("Parameter '%s' could not be evaluated: %s"),
-						parameter.m_name, produced.GetString());
-					return false;
-				}
-				value = produced;
-			}
-
-			// 🛑⭐⭐ THE DECLARED TYPE WINS, AND IT HAS TO APPLY TO ALL THREE ROADS. This adjustment
-			// used to sit inside the expression branch only — so a COMPUTED period was made into a
-			// date and a STATED one was not, and JSON has no date type: `"2026-12-31"` arrives as a
-			// STRING. A string handed to a Date parameter does not become the boundary of a Balance
-			// virtual table; it is simply not applied, and the report answers with everything.
-			//
-			// ⚠ MEASURED, BECAUSE IT LOOKS RIGHT: the balance at 2026-12-31 and at 2001-01-01 came
-			// back identical, in a base whose documents are all of 2026 (2026-09-06). Nothing failed,
-			// nothing was refused, and every figure was wrong in the one way that cannot be seen —
-			// the report was answering a question nobody asked.
-			//
-			// ⭐ WITH NO DECLARED TYPE the produced value decides: a parameter has no type of its own
-			// until somebody gives it one, and forcing one onto nothing would invent it.
-			{
-				ibTypeDescription target = ibParameterTypeOf(parameter, places);
-				if (target.GetClsidCount() == 0 && !value.IsEmpty())
-					target.SetDefaultMetaType(value.GetClassType());
-
-				// 🛑⭐⭐ ASKED BEFORE THE CONVERSION, AND ABOUT THE TYPE — not after it, and not about
-				// emptiness. A first version refused a value that came out EMPTY, reasoning that a
-				// conversion which produced nothing had failed. It is not so, and the counter-example
-				// is ordinary: FALSE is an empty Boolean, and so is 0 a number (Max, 2026-09-06:
-				// *"sometimes empty is legitimate — False is empty for a boolean, and you would see it
-				// as an error"*). Emptiness cannot tell a failed conversion from a legitimate value,
-				// so nothing downstream of the conversion can.
-				//
-				// ⚠ WHAT CAN BE ASKED is whether the value the caller sent IS one of the types the
-				// parameter declares. A string against a Date is not, and no amount of converting will
-				// honestly make it one — that is the road that ends in a table of every pair.
-				if (target.GetClsidCount() > 0 && haveValue && !value.IsEmpty() &&
-				    !target.ContainType(value.GetClassType())) {
-					refusal = ibString::Format(
-						ibComposeText("Parameter '%s' was given a value of a type it does not declare, so "
-							      "it cannot be applied as it stands - and applying it converted "
-							      "would be guessing. Send it in its PACKED form instead (the shape "
-							      "report_get shows under `Value`), which carries its own type, or "
-							      "as an expression evaluated where the data is."),
-						parameter.m_name);
-					return false;
-				}
-
-				if (target.GetClsidCount() > 0)
-					value = ibValueTypeDescription::AdjustValue(target, value, activeMetaData);
-			}
-
-			composer.Parameter(parameter.m_name, value);
-			settled[parameter.m_name] = value;
+			ibParameterDescription& ours = stated.emplace_back();
+			ours.m_name = parameter.m_name;
+			const auto written = node ? node->FindField(ibT("expression")) : std::nullopt;
+			if (written && written->Kind() == ibDataKind::String)
+				ours.m_expression = written->AsString();
+			else if (node)
+				ours.m_value = *node;
+			else
+				ibStoreValue(ours.m_value, ValueFrom(*scalar));
 		}
 
 		// ⚠ AND A NAME THE SCHEMA DOES NOT DECLARE IS REFUSED, not swallowed. Setting one changes
@@ -458,6 +311,12 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 					return false;
 				}
 			}
+		}
+
+		try { ibEvaluateParameters(composer, description.m_parameters, description.m_query, stated); }
+		catch (const ibCoreException& error) {
+			refusal = error.GetErrorDescription();
+			return false;
 		}
 	}
 
@@ -515,7 +374,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	const ibString title = request.GetValue<ibString>(kComposeTitle);
 	auto work = [&]() {
 		composed = format != nullptr
-			? ibComposeSpreadsheet(composer, sheet, title, description.m_parameters, settled, activeMetaData)
+			? ibComposeSpreadsheet(composer, sheet, title, description.m_parameters, activeMetaData)
 			: composer.Run();
 	};
 

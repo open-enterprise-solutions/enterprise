@@ -156,6 +156,13 @@ std::vector<ibQueryToken> ibQueryLexer::Tokenize(const ibString& queryText)
 		}
 		else if (IsByte(ibT('&'))) {           // &Name — a query parameter
 			GetByte();                         // consume '&'
+			// `&&` is a script's AND: a parameter's expression is read here for the parameters it names (ParamNames).
+			if (PeekRawByte() == ibT('&')) {
+				GetByte();
+				t.m_kind = ibQueryTokenKind::Op; t.m_text = ibT("&&");
+				out.push_back(std::move(t));
+				continue;
+			}
 			if (!IsWord())
 				throw ibQueryRefusal(GetCurrentPos(), GetCurrentLine() + 1,
 					ibString::Format(_("Query: expected a parameter name after '&' at line %u (position %u)"),

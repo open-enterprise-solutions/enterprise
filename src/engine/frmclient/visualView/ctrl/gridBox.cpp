@@ -166,6 +166,7 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 		return;
 
 	m_composeState = static_cast<ibProtocol::ibForm::ibSpreadsheet::ibComposeState>(state.GetInt(ibProtocol::ibForm::ibSpreadsheet::ComposeState));
+	m_composeError = state.GetString(ibProtocol::ibForm::ibSpreadsheet::Error);
 
 	// ANOTHER SHEET ON SHOW — composed again, replaced: read into a document's sheet of its own, a part after another, and
 	// put on show WHOLE when its last part lands — the editor then shows it as the desktop's shows the one its model holds,
@@ -250,9 +251,12 @@ void ibValueGridBox::Update(const ibProtocolNode& node)
 	ibPrintParametersMemory::ReadNode(ibDataValue::Child(paper), printParams);
 	SetPrintParameters(printParams);
 
-	// What the sheet is to its report — «Composing…» over it until it is delivered and read whole, or the word to compose
-	// again once the setting changed since it was built.
-	gridWindow->ShowComposeState(m_fetchVersion != -1 ? ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing : m_composeState);
+	// What the sheet is to its report — «Composing…» over it until it is delivered and read whole, the word to compose
+	// again once the setting changed since it was built, or why it was not composed.
+	if (m_fetchVersion != -1)
+		gridWindow->ShowComposeState(ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composing);
+	else
+		gridWindow->ShowComposeState(m_composeState, m_composeError);
 	// The grid lines a document's sheet shows; a report's are its cells' borders.
 	gridWindow->EnableGridLines(state.GetBool(ibProtocol::ibForm::ibSpreadsheet::GridLines));
 	// …and the areas a template's sheet shows, as the desktop's editor of one did.
@@ -294,7 +298,7 @@ void ibValueGridBox::OnSheetFetched(long long version, long long read, const std
 	else
 		m_version = version;
 	EndPreview();   // …once the sheet is in: the one before would be seen between
-	gridWindow->ShowComposeState(m_composeState);
+	gridWindow->ShowComposeState(m_composeState, m_composeError);
 }
 
 void ibValueGridBox::OnFirstRowsFetched(const std::shared_ptr<ibSpreadsheetObject>& document)

@@ -2,7 +2,7 @@
 // is on show by its Version; a new one is fetched a part after another and drawn whole when its last part lands — not
 // while its report composes it. A report's spreadsheet also says what its sheet is to the report (ComposeState):
 // composing — the old sheet stays on show under the word until the new one is read; outdated — the settings changed,
-// and it waits for the person to compose.
+// and it waits for the person to compose; refused — why it was not composed, over the sheet before it.
 // A double click on a cell is the report's to answer (Cell {Row, Col}, from 1) — a drill-down, a document opened.
 // Cells are taken, copied and summed as in a spreadsheet program (selection.js). The rows its frame shows are drawn, and
 // those it comes to as it is scrolled; the sheet is filled out with empty cells to its frame, and on as it is scrolled to
@@ -32,7 +32,7 @@ import { popupMenu } from '../window/popup.js';
 /** @typedef {import('../protocol/patch.js').ProtocolNode} ProtocolNode */
 
 // What a sheet is to its report (ibSpreadsheet::ibComposeState).
-const ComposeState = Object.freeze({ Composed: 0, Composing: 1, Outdated: 2 });
+const ComposeState = Object.freeze({ Composed: 0, Composing: 1, Outdated: 2, Refused: 3 });
 
 // The rows of the first part, and of each after it. The first is what a person waits for: a frame of them, soon. The rest
 // come in larger parts - each is a round trip, and two hundred of them for a report of forty thousand rows took more time
@@ -105,6 +105,8 @@ export class Spreadsheet extends Control {
 		/** what the sheet is to its report, as the server said it last */
 		this.reportState = ComposeState.Composed;
 		this.composeState = ComposeState.Composed;
+		/** …and why it was not composed, when that is what it said */
+		this.composeError = '';
 		this.update(node);
 	}
 
@@ -124,6 +126,7 @@ export class Spreadsheet extends Control {
 		this.takesEdits = state.ReadOnly !== true;
 		this.setReadOnly(!this.takesEdits || this.chosen.readOnly === true);
 		this.reportState = state.ComposeState ?? ComposeState.Composed;
+		this.composeError = state.Error ?? '';
 		// Not while its report composes it: the sheet that Version names is about to be replaced, and the frame its
 		// delivery sends names the new one.
 		if (this.reportState !== ComposeState.Composing && state.Version !== this.version) {
@@ -568,17 +571,20 @@ export class Spreadsheet extends Control {
 
 	/** @param {number} state */
 	showComposeState(state) {
-		if (state === this.composeState)
+		if (state === this.composeState && state !== ComposeState.Refused)
 			return;
 		this.composeState = state;
 		// …the sheet saying it waits itself: the window's sign of a call waited on yields to it (window.css, `.busy`)
 		this.setAttribute('aria-busy', String(state === ComposeState.Composing));
 		this.composing.hidden = state === ComposeState.Composed;
+		// …a refusal marked as a message box marks an error (window.css, `.text.marked`)
+		this.composing.className = state === ComposeState.Refused ? 'compose-state text marked error' : 'compose-state';
 		this.composing.replaceChildren();
 		if (state === ComposeState.Composing)
 			this.composing.append(document.createElement('wa-spinner'));
 		this.composing.append(state === ComposeState.Composing ? _('Composing...')
-			: _('The settings have changed. Press Compose to build the report.'));
+			: state === ComposeState.Refused ? this.composeError
+				: _('The settings have changed. Press Compose to build the report.'));
 	}
 }
 

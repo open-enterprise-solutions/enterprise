@@ -79,6 +79,7 @@ private:
 	std::vector<ibDataValue> m_parts;   // by part, as the server has it
 	// What the sheet is to its report, as the server said it last (its State's ComposeState).
 	ibProtocol::ibForm::ibSpreadsheet::ibComposeState m_composeState = ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed;
+	wxString m_composeError;   // …and why it was not composed, when that is what it said (Refused)
 
 	// The sheet's read — one at a time, the previous waited out before the next and as the box goes: it speaks to the
 	// communicator the window holds (the list's model's, ibDataViewModel::SubmitFetchAsync).

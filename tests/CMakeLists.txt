@@ -271,6 +271,7 @@ add_executable(oes_tests
     test_fiberTsan.cpp
     test_fiberTrust.cpp
     test_lambdaModules.cpp
+    test_reportParameters.cpp
     test_fiberFp.cpp
     test_fiberStack.cpp
     test_stopSignals.cpp

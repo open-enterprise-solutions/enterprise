@@ -1325,7 +1325,7 @@ oes-table .tabulator .tabulator-cell.tabulator-editing {
 
 /* A spreadsheet: its command bar over the sheet, the sheet scrolling inside its own frame — sideways too, never the
    page; the rows and columns frozen stay in view. The word "composing" stands over the sheet, a third of the way down,
-   and leaves the command bar free. */
+   and leaves the command bar free; so does why it was not composed. */
 oes-spreadsheet {
 	position: relative;
 	display: flex;
@@ -1376,6 +1376,7 @@ oes-spreadsheet .compose-state {
 	border: 1px solid var(--oes-border);
 	border-radius: 6px;
 	box-shadow: 0 2px 8px var(--oes-shadow);
+	white-space: pre-line;
 }
 
 /* The figures taken, summed over the sheet's lower corner, clear of its scrollbars — as a spreadsheet program's status

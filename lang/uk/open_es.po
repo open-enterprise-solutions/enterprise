@@ -9116,7 +9116,7 @@ msgstr "Компонування не приймає TOTALS: його підсу
 msgid "Main"
 msgstr "Основна"
 
-#: src/engine/backend/system/value/valueDataComposition.cpp:561
+#: src/engine/backend/composition/composeEvaluate.cpp
 #, c-format
 msgid "Parameter '%s' could not be evaluated: %s"
 msgstr "Не вдалося обчислити параметр '%s': %s"
@@ -20936,3 +20936,23 @@ msgstr "Зміна списку значень"
 #: src/engine/frmclient/win/dlgs/settings/valueList.cpp:70
 msgid "Values:"
 msgstr "Значення:"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "no table is given for '&%s' yet, and SELECT * does not say which fields it has: name the ones the query reads"
+msgstr "таблицю '&%s' ще не передано, а SELECT * не каже, які в ній поля: перелічіть ті, що читає запит"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "'&%s' is read as a table, and there is none in it: nothing was given, or what was given has no columns"
+msgstr "'&%s' читається як таблиця, а її там немає: нічого не передано, або у переданого немає колонок"
+
+#: src/engine/backend/composition/composeEvaluate.cpp
+#, c-format
+msgid "Parameter '%s' is worked out from '&%s', and there is no such parameter"
+msgstr "Параметр '%s' обчислюється за '&%s', а такого параметра немає"
+
+#: src/engine/backend/composition/composeEvaluate.cpp
+#, c-format
+msgid "Parameter '%s' is worked out from '&%s', which is worked out from it"
+msgstr "Параметр '%s' обчислюється за '&%s', а той — за ним самим"

@@ -311,16 +311,6 @@ bool ibIsMcpWatched()
 	return session == nullptr || session->GetKind() != ibSessionKind::Assistant;
 }
 
-ibFailureToCaller::ibFailureToCaller(ibSession* session) : m_session(session)
-{
-	m_session->SetProcessingBackendError(true);
-}
-
-ibFailureToCaller::~ibFailureToCaller()
-{
-	m_session->SetProcessingBackendError(false);
-}
-
 std::vector<ibString> ibMcpRoleNames(const ibUserInfo& who)
 {
 	const ibSession* const session = ibSession::Current();

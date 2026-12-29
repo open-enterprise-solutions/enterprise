@@ -24,6 +24,7 @@
 #include "frmserver/docView/templates/studio/docViewDataReportEdit.h"
 
 #include "backend/appData.h"
+#include "backend/backend_diagnostic.h"   // ibFailureToCaller — an assistant's mistake goes back to it
 #include "backend/backend_exception.h"
 #include "backend/backend_mainFrame.h"
 #include "backend/session/session.h"

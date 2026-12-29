@@ -12,7 +12,7 @@ ibSpreadsheetObject& ibSpreadsheetObject::operator=(ibSpreadsheetObject&& compos
 	if (this == &composed)
 		return *this;
 
-	m_composing.reset();
+	SetComposing(nullptr);
 	spreadsheetNotify->ClearSpreadsheet();
 
 	m_spreadsheetDesc = std::move(composed.m_spreadsheetDesc);

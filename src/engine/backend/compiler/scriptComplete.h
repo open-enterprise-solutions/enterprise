@@ -306,9 +306,9 @@ BACKEND_API std::vector<ibQueryOutline> ibOutlineScriptQueries(const ibString& t
 // word said of a document's section — as its form opened (2026-12-25). The walk knows the receiver, so it is asked.
 //
 // 🛑 ONLY WHERE THE ANSWER IS SURE, because a check that refuses good code is worse than none:
-//   - the receiver is READ AS A MEMBER (`Catalogs.Products.`, `ThisObject.Ref.`) or is the object the module is of
-//     (`ThisObject.`) — one that came out of a call is passed by, so the check never runs a query to find out what a method returned;
-//   - it is an application's own value — a manager, an object, a reference, a tabular section — whose members are all
+//   - the receiver is READ AS A MEMBER (`Catalogs.Products.`, `ThisObject.Ref.`), is the object the module is of
+//     (`ThisObject.`), or a shared module by its name — one that came out of a call is passed by, so the check never runs a query to find out what a method returned;
+//   - it is an application's own value — a manager, an object, a reference, a tabular section, a shared module — whose members are all
 //     known while designing, its module's exports included (read off the text, moduleInfo.h). A form's control is not
 //     one: a field's view brings properties of its own, and a script may give the field another view;
 //   - the call is not a bare platform one (`Write()` in an object module), whose receiver slot nobody wrote.

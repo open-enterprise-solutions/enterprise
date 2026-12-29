@@ -7089,6 +7089,20 @@ TEST_F(SheetVersion, ATabShowsASheetWhileItIsComposed) {
 	sheet->SetComposing(std::make_shared<bool>(true));
 	EXPECT_EQ(said(ibProtocol::ibForm::ibSpreadsheet::ComposeState), static_cast<int>(ibComposeState::Composing));
 
+	// …or why it was not, till it is composed again (2026-12-29).
+	const auto why = [&view] {
+		ibDataNode frame;
+		view.OnDraw(frame);
+		return frame.Child(ibProtocol::ibView::State).GetValue<ibString>(ibProtocol::ibForm::ibSpreadsheet::Error);
+	};
+	sheet->SetComposeError(ibT("no rights"));
+	EXPECT_FALSE(sheet->IsComposing());
+	EXPECT_EQ(said(ibProtocol::ibForm::ibSpreadsheet::ComposeState), static_cast<int>(ibComposeState::Refused));
+	EXPECT_EQ(why(), ibString(ibT("no rights")));
+	sheet->SetComposing(std::make_shared<bool>(true));
+	EXPECT_EQ(said(ibProtocol::ibForm::ibSpreadsheet::ComposeState), static_cast<int>(ibComposeState::Composing));
+	EXPECT_TRUE(why().IsEmpty());
+
 	ibSpreadsheetObject composed;
 	composed.SetCellValue(1, 0, ibT("Tea"));
 	composed.SetCellDetailsParameter(1, 0, ibT("Goods"));

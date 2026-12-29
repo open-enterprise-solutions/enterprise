@@ -91,7 +91,9 @@ private:
 ibValue EvalValue(const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);
 // …and the values IN HIERARCHY names: every operand's, a list in one opened (ibQueryHierarchyNamedValues).
 std::vector<ibValue> EvalHierarchyValues(const std::vector<ibQueryAstExprPtr>& operands, const std::map<ibString, ibValue>& params);
+const ibValue* FindParam(const std::map<ibString, ibValue>& params, const ibString& name);
 std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::map<ibString, ibValue>& params);
+std::map<ibString, ibValue> WithEveryParameter(const ibQuerySelect& select, const std::map<ibString, ibValue>& params);
 ibQueryableSourceDescriptor* FindDescriptor(const ibQuerySource& source);
 size_t FilterSlotOf(const std::vector<ibQuerySourceParameter>& declared);
 std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src, const std::map<ibString, ibValue>& params,
@@ -116,6 +118,8 @@ ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params);
 ibString PlanNameOf(const ibQuerySource& source);
 
 // The name check's (queryNameCheck.cpp), asked by the translation and the package:
+bool BuildCheckSources(const ibQuerySelect& ast, const std::map<ibString, ibValue>& params, std::vector<ibSourceBinding>& out,
+                       bool reportMissing = true, bool tolerateOpaque = false);
 void CollectColumns(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>& out);
 void RefuseUngrouped(const ibQuerySelect& ast, const std::vector<ibSourceBinding>& sources);
 void CheckUnlimitedStringsAreCast(const ibQuerySelect& ast, const std::vector<ibSourceBinding>& sources);

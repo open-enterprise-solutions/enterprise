@@ -12,6 +12,7 @@
 
 #include "frmserver/mcp/mcpTool.h"
 
+#include "backend/backend_diagnostic.h"   // ibFailureToCaller — an assistant's mistake goes back to it
 #include "backend/backend_exception.h"
 #include "backend/backend_mainFrame.h"
 #include "backend/compiler/compileCode.h"

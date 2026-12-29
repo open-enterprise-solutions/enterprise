@@ -750,7 +750,7 @@ void ibValueModelTableBox::Command_OutputList()
 	if (jobs != nullptr && session != nullptr) {
 		try {
 			const std::shared_ptr<ibBackgroundRun> run = jobs->StartBackground(
-				[compose, title, shown = std::weak_ptr<ibSpreadsheetObject>(sheet), session = session->shared_from_this()](ibSession*) -> ibValue {
+				[compose, shown = std::weak_ptr<ibSpreadsheetObject>(sheet), session = session->shared_from_this()](ibSession*) -> ibValue {
 					auto composed = std::make_shared<ibSpreadsheetObject>();
 					ibString failure;
 					try {
@@ -763,21 +763,16 @@ void ibValueModelTableBox::Command_OutputList()
 						composed.reset();
 						failure = err.GetErrorDescription();
 					}
-					session->Submit([title, shown, composed, failure]() {
+					session->Submit([shown, composed, failure]() {
 						const std::shared_ptr<ibSpreadsheetObject> sheet = shown.lock();
 						if (sheet == nullptr)
 							return;   // its tab was closed
 						if (composed != nullptr)
 							*sheet = std::move(*composed);
 						else
-							sheet->SetComposing(nullptr);
-						ibBackendDocFrame* const frame = ibSession::CurrentFrame();
-						if (frame == nullptr)
-							return;
-						frame->RefreshFrame();   // nobody asked for this frame, so nobody would see it until they asked for another
-						if (!failure.IsEmpty())
-							frame->ShowModalMessage(failure, title, ibProtocol::ibRequest::ibMessage::ibStyle::OK
-								| ibProtocol::ibRequest::ibMessage::ibStyle::IconError);
+							sheet->SetComposeError(failure);   // said over it, where the wheel turned; none — stopped
+						if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
+							frame->RefreshFrame();   // nobody asked for this frame, so nobody would see it until they asked for another
 					});
 					return ibValue();
 				},

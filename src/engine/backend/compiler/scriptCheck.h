@@ -53,8 +53,15 @@ BACKEND_API std::vector<ibDiagnostic> ibCheckScript(const ibString& text,
 // refused too: the language compiles one to a local slot, right for a script that goes on to assign it, wrong for an
 // expression, which then reads as an empty value (Max, 2026-08-28: "the expression is not checked here"). Empty means
 // it holds; no expression is no error.
+//
+// It may name the other parameters, written as the query writes them: `GoodsForReport(&From, &To)`.
 BACKEND_API std::vector<ibDiagnostic> ibCheckExpression(const ibString& expression,
 	const class ibMetaData* metaData);
+
+// SUCH AN EXPRESSION AS A FUNCTION OF THE PARAMETERS IT NAMES, in the order ibQueryLexer::ParamNames gives them and in the
+// syntax the session writes: what the check compiles and what a run calls (composition/composeEvaluate.h) are one text.
+// `name` empty — the function is a value.
+BACKEND_API ibString ibExpressionToFunction(const ibString& expression, const ibString& name = ibEmptyString);
 
 // WHY A SECOND DOOR. The studio's *Syntax control* button does NOT compile a
 // bare text: it resolves the module through the application's compile cache

@@ -12,6 +12,7 @@
 #include "backend/moduleInfo.h"                 // ibRuntimeModuleDataObject::CreateCompiler
 #include "backend/moduleManager/moduleManager.h" // ibValueModuleManager — the context a snippet parents to
 #include "backend/session/session.h"            // ibSession::EditModuleManagerFor
+#include "core/query/queryLexer.h"               // ibQueryLexer — the parameters an expression names
 
 namespace {
 
@@ -127,6 +128,26 @@ std::vector<ibDiagnostic> ibCheckScript(const ibString& text, const ibString& mo
 	});
 }
 
+// ⚠ THE AMPERSAND IS THE QUERY'S, so its lexer says where a parameter stands: a string, a date and `&&` are none. And a
+// parameter is free to be called what the script reserves — From and To are its words, and every report's period.
+ibString ibExpressionToFunction(const ibString& expression, const ibString& name)
+{
+	ibString body = expression, parameters;
+	const std::vector<ibString> names = ibQueryLexer::ParamNames(expression);
+	if (!names.empty()) {
+		const std::vector<ibQueryToken> tokens = ibQueryLexer().Tokenize(expression);
+		for (auto token = tokens.rbegin(); token != tokens.rend(); ++token)   // from the end: the places before stay where they are
+			if (token->m_kind == ibQueryTokenKind::Param)
+				body.replace(token->m_col, 1, ibT("_"));
+		for (const ibString& parameter : names)
+			parameters << (parameters.IsEmpty() ? ibT("_") : ibT(", _")) << parameter;
+	}
+	// (The end on a line of its own: an expression may end in a comment.)
+	return ibCompileCode::GetCodeStyle() == CODE_CES
+		? ibT("function ") + name + ibT("(") + parameters + ibT(") { return ") + body + ibT("\n; }")
+		: ibT("Function ") + name + ibT("(") + parameters + ibT(") Return ") + body + ibT("\n; EndFunction");
+}
+
 std::vector<ibDiagnostic> ibCheckExpression(const ibString& expression, const ibMetaData* metaData)
 {
 	if (expression.IsEmpty())
@@ -138,23 +159,20 @@ std::vector<ibDiagnostic> ibCheckExpression(const ibString& expression, const ib
 
 	ibString unknown;
 	std::vector<ibDiagnostic> found = CollectFrom([&] {
-		const bool braces = ibCompileCode::GetCodeStyle() == CODE_CES;
-		const ibString wrapped = braces
-			? ibT("function ") + kCheckFunctionName + ibT("() { return ") + expression + ibT("; }")
-			: ibT("Function ") + kCheckFunctionName + ibT("() Return ") + expression + ibT("; EndFunction");
-
 		ibCompileCode compiler(kModuleName, ibT("check"), false);
 		const std::unique_ptr<ibCompileModule> context = ParentToModuleManager(compiler, metaData);
-		compiler.Compile(wrapped);
+		compiler.Compile(ibExpressionToFunction(expression, kCheckFunctionName));
 
-		// ⭐⭐ COMPILING IS NOT ENOUGH — the wrapper declares nothing and takes no parameters, so EVERY named local in it is a
+		// ⭐⭐ COMPILING IS NOT ENOUGH — the function declares nothing, so EVERY named local in it past its parameters is a
 		// name that resolved to nothing. Temps never reach this list (byteCode.h: "Temps are filtered out at the mirror
 		// site"), so the list is exactly the unknown names.
 		for (const auto& function : compiler.m_cByteCode->m_listFunc) {
 			if (!function.m_strRealName.IsSameAs(kCheckFunctionName, false))
 				continue;
 			for (const ibByteCode::ibByteCodeVarInfo& local : function.m_listLocals) {
-				if (local.IsLocal()) {
+				const bool parameter = std::any_of(function.m_listParam.begin(), function.m_listParam.end(),
+					[&local](const ibByteCode::ibByteParam& given) { return given.m_strName.IsSameAs(local.m_strRealName, false); });
+				if (local.IsLocal() && !parameter) {
 					unknown = local.m_strRealName;
 					return;
 				}
@@ -169,6 +187,12 @@ std::vector<ibDiagnostic> ibCheckExpression(const ibString& expression, const ib
 		diagnostic.m_message = ibString::Format(_("Unknown name: %s"), unknown);
 		found.push_back(std::move(diagnostic));
 	}
+
+	// …AND A MEMBER THAT IS NOT THERE, asked as a module's own check asks it (ibCheckModule): it is looked up by name when it
+	// runs, so `Reports.Sales.GoodsForReports()` compiled, and the report was refused only as it was composed (2026-12-29).
+	// The expression stands where the application's own module does: those names are all it has.
+	if (const ibValueModuleManager* const manager = found.empty() && metaData != nullptr ? ibSession::EditModuleManagerFor(metaData) : nullptr)
+		found = ibCheckMembers(ibExpressionToFunction(expression, kCheckFunctionName), manager->GetMetaObject());
 	return found;
 }
 

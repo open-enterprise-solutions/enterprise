@@ -17,7 +17,8 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
 - **Sources.** Objects and their tabular sections; document journals (`DocumentJournal.Trade`, one union of
   its documents); registers and their readings (`Balance`, `Turnovers`, `SliceLast`, … -
   [registers.md](registers.md)); a nested query (`FROM (SELECT …) AS T`); a temporary table made earlier in the package or held by
-  a temporary tables manager (`FROM Goods`); a value table handed in as a parameter (`FROM &Goods`); the
+  a temporary tables manager (`FROM Goods`); a value table handed in as a parameter (`FROM &Goods`), whose
+  fields, until it is handed in, are the ones the query names - `SELECT *` names none; the
   registration journal's events, `Journal.Events(&BeginOfPeriod, &EndOfPeriod)` - read from the journal's
   own files, joined to the application's tables in memory, by the right that opens the journal. LINQ
   reads any of them by the same name: `Data.From("Journal.Events", Begin, End)`; the platform's own sources

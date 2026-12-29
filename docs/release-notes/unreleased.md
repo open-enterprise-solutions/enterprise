@@ -230,6 +230,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `Metadata.Version` (its compatibility version, a number).
 - **A greeting where there is no start page.** With no tab open the window greets the person by the time of day; the studio
   adds the keys to start from. An application with a start page shows that instead.
+- **A report reads a table a function makes.** The query says `FROM &Goods`, and the parameter `Goods` - a value table by
+  its place - is worked out by an expression, `Reports.Sales.GoodsForReport(&From, &To)`: a function of the report's
+  manager module or of a shared one, called once, before the query. An expression names the other parameters as the query
+  does, and one nobody declared is declared by being named. Such a report was refused before its function was called.
+  An assistant sets it with `report_parameter`'s `expression`.
 - **A report's columns gather in groups by meaning.** A group puts one title over the columns that belong
   together — *Opening balance*, *Turnover* and *Closing balance*, each over its Debit and Credit; a counterparty
   over its details — so a wide report reads in blocks instead of as a row of twenty headers. A group lays its
@@ -1229,6 +1234,25 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A join to a nested query finds a column it renamed, over a table in memory too.** `FROM &Goods AS A INNER JOIN (SELECT
+  X.Item AS Name FROM &Others AS X) AS B ON A.Item = B.Name` was refused: "Column unknown: Item_TYPE".
+- **An expression is told from another by the case of its letters.** In a watch and in a report's parameter `Goods("a")`
+  answered with what `Goods("A")` had been compiled to.
+- **A report's parameter with an expression is worked out under the Compose button.** The report is read in the background, where
+  there is nothing to work an expression out by, and the button answered "there is no runtime in this process" - for
+  `CurrentDate()` too. The parameters are worked out first, then the read goes to the background.
+- **A function called from a report's parameter runs like any other code.** It ran as a debugger's watch: `Clear()` of its own
+  table did nothing, `ErrorDescription()` was empty and a message was not shown, with nothing said. One that fails refuses the
+  report in its own words, with the module and the line.
+- **A report's parameter somebody has filled in is not lost with the text that named it.** The query or an expression rewritten without
+  `&From` took the parameter away with its value, its type and its title, and named again it came back bare. It stays now, as one
+  added by hand; a parameter that is nothing but a name still goes.
+- **A parameter's expression is checked as a module is**: a function the report's manager module or a shared module has not got is
+  said as the expression is written, not when the report is composed. *Syntax control* says it of a shared module's too, in every
+  module: `Prices.Taday()` was found only as it ran.
+- **A group's commands wear their pictures in a browser too**, in a bar's menu and in a button's.
+- **Why a report was not composed is said over its sheet**, where the wheel turns while it is, and not in a window over the whole
+  program; so is why a list was not output. The sheet before it stays, and the word goes when Compose is pressed again. An assistant reads it in the frame.
 - **A list over a query that groups shows each group once.** The rows of a query that groups (`GROUP BY`) hold no key
   of the list's table, and they were stamped with it all the same - one empty value each, so every row was the same
   row. A page read on from the last one came back the first one, and read by portions a list of a few groups showed
