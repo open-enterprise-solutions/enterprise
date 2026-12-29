@@ -19,7 +19,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <thread>       // std::this_thread::sleep_for — an idle handler waits out its interval
+#include <thread>   // an idle handler's interval waited out
 
 #include "backend/backend_exception.h"
 #include "frmserver/frmserver_exception.h"   // ibFrmServerException — what a form's attribute list refuses
@@ -7728,9 +7728,9 @@ TEST(RuntimeTest, PictureLibHoldsTheRegisteredPicturesAlone) {
 		EXPECT_EQ(engine->FindProp(engine->GetPropName(at)), at) << engine->GetPropName(at).ToStdString();
 }
 
-// AN IDLE HANDLER'S INTERVAL IS SECONDS, A FRACTION INCLUDED (#928). A module says "right after the event, once" with a
-// fraction ("0.5", "0.1"); read as a whole number it was 0, and a handler of 0 seconds is not attached - nothing ran,
-// and nothing said so. It runs when its fraction has passed, as any handler runs when its interval has.
+// AN IDLE HANDLER'S INTERVAL IS SECONDS WITH THE FRACTION (#928): read as a whole number, "0.5" was 0 - a script's "right after
+// this event, once" attached nothing, and nothing said so. What would never run is refused. The handler stands FIRST in the
+// module: its code begins at 0 there, and that was taken for no such procedure.
 TEST_F(FormRuntime, AnIdleHandlerOfAFractionOfASecondRuns) {
 	auto session = std::make_shared<FramedSession>(wxT("form-idle-fraction"), ibSessionKind::Workspace);
 	ibSessionHolder holder = ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session);
@@ -7750,44 +7750,41 @@ TEST_F(FormRuntime, AnIdleHandlerOfAFractionOfASecondRuns) {
 		cfg.CreateMetaObject(g_metaSharedFormCLSID, cfg.GetRootMetaObject(), false));
 	ASSERT_NE(meta, nullptr);
 	meta->SetModuleText(
-		wxT("Var Ticks;\n")
-		wxT("Procedure Attach(Seconds) Public\n")
-		wxT("  Ticks = 0;\n")
-		wxT("  ThisForm.AttachIdleHandler(\"Tick\", Seconds, True);\n")
-		wxT("EndProcedure\n")
 		wxT("Procedure Tick()\n")
-		wxT("  Ticks = Ticks + 1;\n")
+		wxT("  ThisForm.Modified = True;\n")
 		wxT("EndProcedure\n")
-		wxT("Function TickCount() Public\n")
-		wxT("  Return Ticks;\n")
-		wxT("EndFunction\n"));
-
+		wxT("Procedure Attach(Name, Seconds) Public\n")
+		wxT("  ThisForm.AttachIdleHandler(Name, Seconds, True);\n")
+		wxT("EndProcedure\n"));
 	ibValuePtr<ibValueForm> form(new ibValueForm(ibFormRequest(), meta));
 	ASSERT_TRUE(form->InitializeFormModule());
 
-	const auto ticks = [&form]() {
-		ibValue count;
-		EXPECT_TRUE(form->ExecAsFunc(wxT("TickCount"), count));
-		return count.GetInteger();
+	const auto attach = [&form](const wchar_t* name, const wchar_t* seconds) {
+		ibValue procedure{ ibString(name) }, interval{ ibNumber(seconds) };
+		form->ExecAsProc(wxT("Attach"), procedure, interval);
 	};
-
-	ibValue half(ibNumber(wxT("0.5")));
-	ASSERT_TRUE(form->ExecAsProc(wxT("Attach"), half));
+	attach(wxT("Tick"), wxT("0.3"));
 	form->RunIdleHandlers();
-	EXPECT_EQ(ticks(), 0) << "not due before its half second";
-
-	std::this_thread::sleep_for(std::chrono::milliseconds(600));
+	EXPECT_FALSE(form->IsModified()) << "not due yet";
+	std::this_thread::sleep_for(std::chrono::milliseconds(350));
 	form->RunIdleHandlers();
-	EXPECT_EQ(ticks(), 1) << "due once its half second has passed";
+	EXPECT_TRUE(form->IsModified()) << "due once its fraction has passed";
 
-	std::this_thread::sleep_for(std::chrono::milliseconds(600));
+	form->Modify(false);
+	std::this_thread::sleep_for(std::chrono::milliseconds(350));
 	form->RunIdleHandlers();
-	EXPECT_EQ(ticks(), 1) << "a once-only handler went after its run";
+	EXPECT_FALSE(form->IsModified()) << "a once-only handler went after its run";
 
-	// Not positive: nothing is attached, as before.
-	ibValue none(0);
-	ASSERT_TRUE(form->ExecAsProc(wxT("Attach"), none));
-	std::this_thread::sleep_for(std::chrono::milliseconds(50));
-	form->RunIdleHandlers();
-	EXPECT_EQ(ticks(), 0);
+	const auto refusal = [&attach](const wchar_t* name, const wchar_t* seconds) {
+		try {
+			attach(name, seconds);
+		}
+		catch (const ibCoreException& err) {
+			return err.GetErrorDescription();
+		}
+		return ibString();
+	};
+	EXPECT_TRUE(refusal(wxT("Tick"), wxT("0")).Contains(ibT("Tick")));
+	EXPECT_TRUE(refusal(wxT("Tick"), wxT("-1")).Contains(ibT("Tick")));
+	EXPECT_TRUE(refusal(wxT("Tock"), wxT("1")).Contains(ibT("Tock")));
 }

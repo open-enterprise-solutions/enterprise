@@ -574,9 +574,8 @@ public:
 	virtual bool IsCloseOnOwnerClose() const { return m_closeOnOwnerClose; }
 
 	//timers
-	// The interval is a script's number of seconds, a fraction included ("0.1": once, right after the event that
-	// attached it); it is kept in milliseconds, and one that is not positive attaches nothing.
-	void AttachIdleHandler(const ibString& procedureName, std::chrono::milliseconds interval, bool single);
+	// `interval` — seconds, with the fraction: 0.5 is a script's "right after this event, once".
+	void AttachIdleHandler(const ibString& procedureName, const ibNumber& interval, bool single);
 	void DetachIdleHandler(const ibString& procedureName);
 
 	// THE ATTACHED PROCEDURES THAT ARE DUE, run now — on the form's session, which is where it is called (the

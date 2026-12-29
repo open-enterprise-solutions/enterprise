@@ -17309,6 +17309,10 @@ msgstr ""
 msgid "Procedure can enter only numbers, letters and the symbol \"_\""
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp
+msgid "The interval of the idle handler \"%s\" must be greater than zero"
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/fieldViewSwitch.cpp:50
 #: src/engine/backend/propertyManager/property/propertyChoices.cpp:225
 #: src/engine/backend/propertyManager/property/propertyChoices.cpp:237

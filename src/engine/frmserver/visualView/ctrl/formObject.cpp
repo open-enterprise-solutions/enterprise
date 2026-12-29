@@ -763,7 +763,7 @@ void ibValueForm::RunIdleHandlers()
 	}
 }
 
-void ibValueForm::AttachIdleHandler(const ibString& procedureName, std::chrono::milliseconds interval, bool single)
+void ibValueForm::AttachIdleHandler(const ibString& procedureName, const ibNumber& interval, bool single)
 {
 	if (appData->StudioMode())
 		return;
@@ -771,14 +771,18 @@ void ibValueForm::AttachIdleHandler(const ibString& procedureName, std::chrono::
 	if (stringUtils::FindFirstNotOfName(procedureName) != ibNOT_FOUND)
 		ibFrmServerException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
-	// Recorded, not started: the client's tick runs it when it is due (RunIdleHandlers). Attaching one that is
-	// attached already changes nothing, as it did when each was a timer of its own. The client's round comes once a
-	// second, so an interval under a second runs at the next round.
-	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true) && interval.count() > 0) {
-		if (!m_idleHandlerArray.contains(procedureName)) {
-			m_idleHandlerArray.emplace(procedureName,
-				ibIdleHandler{ interval, single, std::chrono::steady_clock::now() + interval });
-		}
+	// What would never run is refused, not passed over: nothing ran, and nobody was told why (#928).
+	if (m_procUnit == nullptr || m_procUnit->FindMethod(procedureName) == ibNOT_FOUND)
+		ibFrmServerException::Error(_("Procedure or function \"%s\" not found!"), procedureName);
+	if (interval <= 0)
+		ibFrmServerException::Error(_("The interval of the idle handler \"%s\" must be greater than zero"), procedureName);
+
+	// Recorded, not started: the client's tick runs it when it is due (RunIdleHandlers), and that comes once a second.
+	// Attaching one that is attached already changes nothing, as it did when each was a timer of its own.
+	if (!m_idleHandlerArray.contains(procedureName)) {
+		const std::chrono::milliseconds every((interval * 1000).ToInt());
+		m_idleHandlerArray.emplace(procedureName,
+			ibIdleHandler{ every, single, std::chrono::steady_clock::now() + every });
 	}
 }
 
@@ -790,6 +794,6 @@ void ibValueForm::DetachIdleHandler(const ibString& procedureName)
 	if (stringUtils::FindFirstNotOfName(procedureName) != ibNOT_FOUND)
 		ibFrmServerException::Error(_("Procedure can enter only numbers, letters and the symbol \"_\""));
 
-	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true))
+	if (m_procUnit != nullptr && m_procUnit->FindMethod(procedureName, true) != ibNOT_FOUND)
 		m_idleHandlerArray.erase(procedureName);
 }

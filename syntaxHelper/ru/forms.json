@@ -446,7 +446,7 @@
       "signature": "AttachIdleHandler(procedureName : string, interval : number, single : boolean)",
       "description": "Таймер формы (обработчик ожидания): вызывает процедуру модуля формы каждые interval секунд или один раз. У процедуры нет параметров, Public ей не нужен. Повторное подключение под тем же именем, пока таймер работает, ничего не меняет; таймер прекращается вместе с формой или методом DetachIdleHandler.",
       "syntax_block": "AttachIdleHandler(ProcedureName, Interval, Single);",
-      "parameters": "procedureName — имя процедуры, строка. interval — секунды, целое число больше нуля. single — True, чтобы вызвать один раз.",
+      "parameters": "procedureName — имя процедуры, строка. interval — секунды больше нуля, можно с дробью (0.5); сервер проверяет, кому пора, раз в секунду, поэтому процедура вызывается при первой проверке после этого срока. single — True, чтобы вызвать один раз. Процедура, которой нет в модуле, и интервал не больше нуля - ошибка.",
       "return_descr": "",
       "example": "Procedure OnOpen() {\n    AttachIdleHandler(\"ReadQueue\", 30, False);\n}\n\nProcedure ReadQueue() {\n    ThisForm.Update();\n}",
       "availability": "Клиент, Сервер",

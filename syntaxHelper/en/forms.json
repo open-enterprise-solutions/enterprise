@@ -446,7 +446,7 @@
       "signature": "AttachIdleHandler(procedureName : string, interval : number, single : boolean)",
       "description": "A timer of the form: runs a procedure of the form's module every interval seconds, or once (an idle handler). The procedure takes no parameters and need not be Public. Attached again under the same name while it runs, it changes nothing; it ends with the form, or by DetachIdleHandler.",
       "syntax_block": "AttachIdleHandler(ProcedureName, Interval, Single);",
-      "parameters": "procedureName — the procedure's name, a string. interval — seconds, a whole number above zero. single — True to run it once.",
+      "parameters": "procedureName — the procedure's name, a string. interval — seconds above zero, with the fraction (0.5); the server looks for what is due once a second, so it runs at its first look after that. single — True to run it once. A procedure the module has not got, or an interval not above zero, is refused.",
       "return_descr": "",
       "example": "Procedure OnOpen() {\n    AttachIdleHandler(\"ReadQueue\", 30, False);\n}\n\nProcedure ReadQueue() {\n    ThisForm.Update();\n}",
       "availability": "Client, Server",

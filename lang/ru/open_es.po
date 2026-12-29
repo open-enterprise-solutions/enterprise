@@ -17244,6 +17244,10 @@ msgstr "Справка: %s"
 msgid "Procedure can enter only numbers, letters and the symbol \"_\""
 msgstr "Имя процедуры может содержать только цифры, буквы и символ \"_\""
 
+#: src/engine/frmserver/visualView/ctrl/formObject.cpp
+msgid "The interval of the idle handler \"%s\" must be greater than zero"
+msgstr "Интервал обработчика ожидания \"%s\" должен быть больше нуля"
+
 #: src/engine/frmserver/visualView/ctrl/frame.cpp:137
 #, c-format
 msgid "Control '%s' of '%s' could not be restored (class id %lld)"

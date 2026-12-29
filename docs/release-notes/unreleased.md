@@ -1221,10 +1221,11 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
-- **A form's idle handler takes its interval with the fraction.** `AttachIdleHandler("Check", 0.5, true)` read the
-  interval as a whole number of seconds, so 0.5 was 0, nothing was attached and nobody was told. The interval is now
-  the script's seconds with the fraction; the client asks once a second, so an interval under a second runs at the next
-  round (#928).
+- **A form's idle handler takes its interval with the fraction, and says why it was not attached.** `AttachIdleHandler("Check",
+  0.5, true)` read the interval as a whole number, so 0.5 was 0, nothing was attached and nobody was told. It is seconds with
+  the fraction now; the server looks for what is due once a second, so it runs at the first look after that. An interval not
+  above zero is refused by the procedure's name, and so is a procedure asked of a form with no module. A handler that stood
+  first in the form's module was never attached at all, whatever its interval (#928).
 - **A heading over a sheet's fixed columns is read whole in the browser.** A text going on over the empty cells beside it was
   covered by those of them that stay in view: a report's heading showed its first letters and its end.
 - **A server speaks the language its `backend.conf` names, though the machine has no locale of it.** A Linux server
