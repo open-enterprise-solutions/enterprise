@@ -887,6 +887,29 @@ TEST_F(AccountingReadings, Balance_BothSidesOfAKeyAreOneRow)
 	}
 }
 
+// …a reversal among them, a negative amount on the credit side, in a register that names both accounts on a line (#711).
+TEST_F(AccountingCorrespondence, Balance_AReversalOnTheCreditSideIsOfTheSameRow)
+{
+	if (!ready) return;
+	const ibValue accrual = Reference(document, ibGuid(ibGuid::newGuid())), payment = Reference(document, ibGuid(ibGuid::newGuid()));
+	ASSERT_NO_FATAL_FAILURE(PostPair(accrual, ibDateTime(2026, 2, 28, 12, 0, 0), 1, wxT("Cost"), wxT("Ann"), 10000));
+	ASSERT_NO_FATAL_FAILURE(PostPair(accrual, ibDateTime(2026, 2, 28, 12, 0, 0), 2, wxT("Cost"), wxT("Ann"), -1800));
+	ASSERT_NO_FATAL_FAILURE(PostPair(payment, ibDateTime(2026, 3, 5, 12, 0, 0), 1, wxT("Ann"), wxT("Bank"), 4756));
+	ASSERT_NO_FATAL_FAILURE(PostPair(payment, ibDateTime(2026, 3, 5, 12, 0, 0), 2, wxT("Ann"), wxT("Bank"), -116));
+	std::multiset<std::string> server, memory;
+	for (const std::map<ibString, ibValue>& row : Rows(wxT("SELECT * FROM AccountingRegister.Ledger.Balance() AS L"), { wxT("AccountDimension1"), wxT("AmountBalance") }))
+		server.insert((row.at(wxT("AccountDimension1")).GetString() + wxT(" ") + row.at(wxT("AmountBalance")).GetNumber().ToString()).ToStdString());
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto inMemory = std::make_shared<ibAcctBalanceQueryable>(reg);
+	const ibQueryRamTable table = inMemory->ComputeRows({});
+	for (long row = 0; row < table.RowCount(); ++row)
+		memory.insert((table.GetCell(row, table.ColumnIdByName(wxT("AccountDimension1"))).GetString() + wxT(" ")
+			+ table.GetCell(row, table.ColumnIdByName(wxT("AmountBalance"))).GetNumber().ToString()).ToStdString());
+	const std::multiset<std::string> expected = { "Ann -3560", "Bank -4640", "Cost 8200" };
+	EXPECT_EQ(server, expected);
+	EXPECT_EQ(memory, expected);
+}
+
 // ⭐ A TABLE READ WITHOUT ITS ACCOUNT HAS NO ROW AN ACCOUNT (#991): it is folded at what the query reads. A counterparty who
 // owes on one account what is owed to him on another owes nothing, and the folded pair is his net on the side it stands
 // on; the turnovers are added up, and the expanded pair keeps each account's side. By document the balance is walked

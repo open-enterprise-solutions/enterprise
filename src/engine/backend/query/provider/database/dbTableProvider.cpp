@@ -1907,19 +1907,32 @@ std::shared_ptr<const ibBackendQueryColumn> BooleanOutputReader()
 	return s_reader;
 }
 
+// ⭐ ONE COMPUTED OUTPUT AS A STATEMENT WRITES IT, whichever statement: under its alias, or, where its value is several fields
+// (ExprSpreadColumn), as those fields with the alias for a prefix. A read that groups wrote it as one field always, and
+// `UNDEFINED` beside a GROUP BY came back as NULL (#1021).
+void AppendComputedOutput(std::vector<ibQueryProjItem>& projection, const std::shared_ptr<const ibBackendQueryable>& queryable,
+	const ibQueryColumnSelect& sc, const ibString& qual)
+{
+	const ibString alias = ibSqlAliasOf(sc.m_alias);
+	const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(sc.m_expr);
+	if (spread == nullptr) {
+		projection.push_back(ibQueryProjItem{ ibMetaIRBuilder::BuildColumnExpr(queryable, sc.m_expr, qual), alias });
+		return;
+	}
+	for (const auto& [role, field] : ExprSpreadFields(sc.m_expr, spread, queryable, qual))
+		projection.push_back(ibQueryProjItem{ field, alias + ibFieldSuffix(role) });
+}
+
 // What each computed output of a statement is READ THROUGH when its one field cannot say it — a composite
 // reassembled from its spread (ExprSpreadColumn), a Boolean read as one (ExprAnswersBoolean).
-// `spreadsProjected`: whether this road projects a composite as its spread, which the page read
-// (BuildPageIR) does.
-std::vector<ibDataQueryResult::ibComputedSpread> ComputedReadsOf(const std::vector<ibQueryColumnSelect>& exprs,
-	bool spreadsProjected)
+std::vector<ibDataQueryResult::ibComputedSpread> ComputedReadsOf(const std::vector<ibQueryColumnSelect>& exprs)
 {
 	std::vector<ibDataQueryResult::ibComputedSpread> reads;
 	for (const ibQueryColumnSelect& sc : exprs) {
 		// ⚠ THE PREFIX IS THE AUTHOR'S NAME, NOT THE STATEMENT'S. The reader spells the statement's alias
 		// itself (`ibSqlAliasOf(prefix)`, the cursor source below), so handing it one already spelled
 		// would spell it twice and find nothing.
-		if (std::shared_ptr<const ibBackendQueryColumn> col = spreadsProjected ? ExprSpreadColumn(sc.m_expr) : nullptr)
+		if (std::shared_ptr<const ibBackendQueryColumn> col = ExprSpreadColumn(sc.m_expr))
 			reads.push_back({ sc.m_alias, sc.m_alias, col });
 		else if (ExprAnswersBoolean(sc.m_expr))
 			reads.push_back({ sc.m_alias, sc.m_alias, BooleanOutputReader() });
@@ -1928,9 +1941,9 @@ std::vector<ibDataQueryResult::ibComputedSpread> ComputedReadsOf(const std::vect
 }
 
 // …told to the result, wherever a result is made from a statement that projected them.
-void ReadComputedOutputs(ibDataQueryResult& result, const ibDataQuerySpec& spec, bool spreadsProjected)
+void ReadComputedOutputs(ibDataQueryResult& result, const ibDataQuerySpec& spec)
 {
-	std::vector<ibDataQueryResult::ibComputedSpread> reads = ComputedReadsOf(spec.m_selectExprs, spreadsProjected);
+	std::vector<ibDataQueryResult::ibComputedSpread> reads = ComputedReadsOf(spec.m_selectExprs);
 	// …and a SELECTED COLUMN the statement calls by its output's name — a composite's output (composedQueryable.h). Of
 	// several fields (a string with its tag, an object, a union's output of several types, a column of no type) it is its
 	// fields under that name as a prefix; read by the name alone it was one field the statement never had, and came back
@@ -3310,7 +3323,7 @@ ibDataQueryResult ibDbTableProvider::ExecuteRead(const ibDataQuerySpec& spec, co
 				runs.push_back(BuildPageIR(partSpec, req, effective));
 			}
 			ibDataQueryResult parted(q.ExecuteIR(runs, external), spec.m_queryable);
-			ReadComputedOutputs(parted, spec, /*spreadsProjected*/ true);   // the same projection, read the same way
+			ReadComputedOutputs(parted, spec);   // the same projection, read the same way
 			return parted;
 		}
 
@@ -3321,7 +3334,7 @@ ibDataQueryResult ibDbTableProvider::ExecuteRead(const ibDataQuerySpec& spec, co
 		// told so, from the same question the projection asked (ExprSpreadColumn) and with the same prefix it
 		// used. Asked twice rather than carried: the alias is all that travels between them, and a map
 		// threaded through the L2 IR would put an L3 column pointer in a tier that has no business holding one.
-		ReadComputedOutputs(result, spec, /*spreadsProjected*/ true);
+		ReadComputedOutputs(result, spec);
 		return result;
 	}
 
@@ -3380,7 +3393,7 @@ ibDataQueryResult ibDbTableProvider::ExecuteReadCached(const ibDataQuerySpec& sp
 
 		ibDatabaseQueryBuilder q(spec.m_holder);
 		ibDataQueryResult result(q.ExecuteRendered(cache.m_rendered, external), spec.m_queryable);
-		ReadComputedOutputs(result, spec, /*spreadsProjected*/ true);   // the page's own projection, cached
+		ReadComputedOutputs(result, spec);   // the page's own projection, cached
 		return result;
 	}
 
@@ -4200,9 +4213,9 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 		// a GROUP BY were blank columns (2026-10-01, found through PR #219's window queries). A window whose
 		// argument is not grouped is now refused by the server, out loud, instead of answering nothing.
 		for (const ibQueryColumnSelect& sc : spec.m_selectExprs) {
-			projection.push_back(ibQueryProjItem{ ibMetaIRBuilder::BuildColumnExpr(queryable, sc.m_expr, mainQual),
-				ibSqlAliasOf(sc.m_alias) });
-			projectedAliases.push_back(ibSqlAliasOf(sc.m_alias));
+			AppendComputedOutput(projection, queryable, sc, mainQual);
+			if (ExprSpreadColumn(sc.m_expr) == nullptr)   // …one of several fields has no field of that name to sort by
+				projectedAliases.push_back(ibSqlAliasOf(sc.m_alias));
 		}
 		q.Project(std::move(projection));
 
@@ -4317,7 +4330,7 @@ ibDataQueryResult ibDbTableProvider::ExecuteAggregate(const ibDataQuerySpec& spe
 		ibDataQueryResult result(RunSpecStatement(spec, q), spec.m_queryable);
 		// A Boolean output is read as one here too. A composite is left as it was: this road's projection
 		// has not been checked to spread one, and telling the reader it did would lose the value.
-		ReadComputedOutputs(result, spec, /*spreadsProjected*/ false);
+		ReadComputedOutputs(result, spec);
 		return result;
 	}
 
@@ -6496,18 +6509,9 @@ ibQueryIR ibDbTableProvider::BuildPageIR(const ibDataQuerySpec& spec, const ibRe
 			// expression it reduced to the column's first VALUE field, which for a reference is the bytes
 			// of its key with no tag and no target type beside them (technology journal, 2026-09-24).
 			if (hasComputed)
-				for (const ibQueryColumnSelect& sc : spec.m_selectExprs) {
-					const ibString              alias  = ibSqlAliasOf(sc.m_alias);
-					std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(sc.m_expr);
-					if (spread == nullptr) {
-						if (!windowFirst)   // …else computed in the windowed root, and read out of its star
-							projection.push_back(ibQueryProjItem{ ibMetaIRBuilder::BuildColumnExpr(queryable, sc.m_expr, mainQual),
-								alias });
-						continue;
-					}
-					for (const auto& [role, field] : ExprSpreadFields(sc.m_expr, spread, queryable, mainQual))
-						projection.push_back(ibQueryProjItem{ field, alias + ibFieldSuffix(role) });
-				}
+				for (const ibQueryColumnSelect& sc : spec.m_selectExprs)
+					if (!windowFirst || ExprSpreadColumn(sc.m_expr) != nullptr)   // …else computed in the windowed root, and read out of its star
+						AppendComputedOutput(projection, queryable, sc, mainQual);
 
 			// dot-walk TOTALS dimensions — join the path, project the leaf's SCALAR value under the dimension's
 			// DISTINCT alias (dw.m_alias), so it never clashes with the main table's same-named field on a
@@ -7048,19 +7052,13 @@ void ibDbTableProvider::AttachNamedQueries(const ibDataQuerySpec& spec, ibQueryI
 						if (std::find(projectedNames.begin(), projectedNames.end(), se.m_alias) != projectedNames.end())
 							continue;
 						projectedNames.push_back(se.m_alias);
-						const ibString alias = ibSqlAliasOf(se.m_alias);
 						// ⭐ A VALUE THAT IS SEVERAL FIELDS IS WRITTEN AS THEM, as the ordinary read writes it — and published
 						// as them, by the same question (DeclareNamedResultAsCte). As one field, `ISNULL(Warehouse, …)` left
 						// the declaration as the bytes of its key: garbage in a cell, or nothing (2026-12-26).
-						if (const std::shared_ptr<const ibBackendQueryColumn> spread = ExprSpreadColumn(se.m_expr)) {
-							for (const auto& [role, field] : ExprSpreadFields(se.m_expr, spread, innerSpec.m_queryable, innerQual))
-								proj.push_back(ibQueryProjItem{ field, alias + ibFieldSuffix(role) });
-							continue;
-						}
-						proj.push_back(ibQueryProjItem{
-							computedInBody ? ibColQ(innerQual, alias)
-								: ibMetaIRBuilder::BuildColumnExpr(innerSpec.m_queryable, se.m_expr, innerQual),
-							alias });
+						if (computedInBody && ExprSpreadColumn(se.m_expr) == nullptr)
+							proj.push_back(ibQueryProjItem{ ibColQ(innerQual, ibSqlAliasOf(se.m_alias)), ibSqlAliasOf(se.m_alias) });
+						else
+							AppendComputedOutput(proj, innerSpec.m_queryable, se, innerQual);
 					}
 				}
 

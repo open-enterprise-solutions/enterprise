@@ -1244,8 +1244,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A nested `UNION` keeps the values of every branch.** Where the branches gave a column values of different kinds - a number,
   then a reference - the outer query read the first kind alone, and the others came back empty. A `CASE` whose arms are
   of different kinds is typed by all of them as well.
-- **`UNDEFINED` in a query comes back as Undefined** - as a column, and as an arm of a `CASE` beside a reference, a number or a
-  text. It came back as NULL, or as an empty reference of the other arm's type.
+- **`UNDEFINED` in a query comes back as Undefined** - as a column, beside a `GROUP BY` and in a branch of a union as well, and as an
+  arm of a `CASE` beside a reference, a number or a text. It came back as NULL, or as an empty reference of the other arm's type.
 - **A constant, a parameter, `SUBSTRING` and `PRESENTATION` give a column wide enough for their value.** Put into a table, a
   nested query or a union, a text was cut to ten characters and `1.75` read as `2`.
 - **A large number in a query comes back as it is on Firebird.** A constant or a parameter of ten trillion and more, and a figure

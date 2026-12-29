@@ -1723,6 +1723,17 @@ TEST_F(QueryGoodsFix, UndefinedComesBackAsUndefined) {
 			EXPECT_EQ(row.at(wxT("C")).GetType(), ibValueTypes::TYPE_EMPTY) << row.at(wxT("N")).GetInteger();
 	}
 
+	// …beside a GROUP BY too, and in a branch of a union that groups: a payroll sheet tells a debt's line by it from a heading
+	// not grouped by the recorder yet, which is NULL there.
+	for (const wxChar* grouped : { wxT("SELECT S.Good AS G, UNDEFINED AS U, SUM(S.Number) AS N FROM Document.Sale AS S WHERE S.Number > 20 GROUP BY S.Good ORDER BY N"),
+			wxT("SELECT X.G AS G, X.U AS U, X.N AS N FROM (SELECT S.Good AS G, S.Ref AS U, SUM(0) AS N FROM Document.Sale AS S GROUP BY S.Good, S.Ref UNION ALL "
+				"SELECT S.Good, UNDEFINED, SUM(S.Number) FROM Document.Sale AS S WHERE S.Number > 20 GROUP BY S.Good) AS X WHERE X.N > 0 TOTALS SUM(N) BY G, U") }) {
+		const std::vector<std::map<ibString, ibValue>> told = Walked(Executed(grouped), { wxT("U"), wxT("N") });
+		ASSERT_EQ(told.size(), 2u) << ibString(grouped);
+		for (const std::map<ibString, ibValue>& row : told)
+			EXPECT_EQ(row.at(wxT("U")).GetType(), ibValueTypes::TYPE_EMPTY) << ibString(grouped);
+	}
+
 	// …whatever stands beside it, through a nested query and a union as well; and NULL stays NULL.
 	const auto kinds = [&](const ibString& expr) {
 		ibString told;
