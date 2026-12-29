@@ -63,7 +63,7 @@ bool ibFormCommandValue::ReadProperty(const ibDataNode& node)
 	m_propertyCaption->SetNodeValue(node.GetProperty(m_propertyCaption->GetName()));
 	m_propertyPicture->SetNodeValue(node.GetProperty(m_propertyPicture->GetName()));
 	m_propertyShortcut->SetNodeValue(node.GetProperty(m_propertyShortcut->GetName()));
-	m_propertyModifiesData->SetNodeValue(node.GetProperty(m_propertyModifiesData->GetName()));   // none in a form saved before: on
+	m_propertyModifiesData->SetNodeValue(node.GetProperty(m_propertyModifiesData->GetName()));   // none in a form saved before: off
 	m_eventCommand->SetNodeValue(node.GetProperty(m_eventCommand->GetName()));
 	return ibPropertyObject::ReadProperty(node);
 }

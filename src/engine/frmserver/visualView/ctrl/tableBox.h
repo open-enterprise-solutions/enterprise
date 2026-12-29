@@ -199,6 +199,9 @@ public:
 	// On a field or a TABULAR SECTION this base does not use -> not available, and not shown by the same
 	// gate. Body in tableBox.cpp — a section is no column.
 	virtual bool IsAvailable() const override;
+	// READ-ONLY — its rows take no change: the form is view-only, or the table said so (its ReadOnly). Asked by its columns
+	// and by the commands that change rows.
+	virtual bool IsReadOnly() const override { return ibValueWindowCompositeSearch::IsReadOnly() || m_propertyReadOnly->GetValueAsBoolean(); }
 	virtual ibSelectorDataType GetFilterDataType() const { return ibSelectorDataType::ibSelectorDataType_table; }
 	virtual ibSourceDataType GetFilterSourceDataType() const { return ibSourceDataType::ibSourceDataType_table; }
 
@@ -549,6 +552,8 @@ private:
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 	ibPropertySource* m_propertySource = ibPropertyObject::CreateProperty<ibPropertySource>(m_categoryData, ibT("Source"), _("Source"),
 		_("The form attribute the table shows: a dynamic list, a value table or tree, or a tabular section of the form's object. The table's columns are bound to its fields, and its command bar gets the source's commands."));
+	ibPropertyBoolean* m_propertyReadOnly = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryData, ibT("ReadOnly"), _("Read only"),
+		_("Whether the table's rows are shown but not edited. Off by default. On, a cell is entered as a field only viewed: its text can be read whole and copied and what it refers to opened, and nothing in it is changed; the commands that change the rows - Add, Copy, Edit, Delete, moving a row - are greyed on its bar and in its context menu. For rows the program fills by itself."), false);
 	ibPropertyEnum<ibValueEnumTableBoxSelectionMode>* m_propertySelectionMode = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumTableBoxSelectionMode>>(m_categoryData, ibT("SelectionMode"), _("Selection mode"),
 		_("How many rows can be picked out at a time. Single row (the default): the current one. Several rows: Ctrl and a click add a row, Shift takes the rows between; the table's SelectedRows holds them, deleting, marking and posting are done to all of them, and Select of a choice form answers with an array of them."),
 		ibTableSelectionMode::ibTableSelectionMode_SingleRow);
@@ -970,7 +975,7 @@ public:
 	// An empty binding is not a reason here: a column may stand on the model rather than a source (IsColumnShown).
 	virtual bool IsAvailable() const override { return m_propertySource->IsAvailable() && ibValueControl::IsAvailable(); }
 
-	// READ-ONLY — its cells take no editing: its view says so (a Label), the form is view-only, the column reaches past
+	// READ-ONLY — its cells take no editing: its view says so (a Label), the table is read-only, the column reaches past
 	// the row (a dot-path or a foreign-root column — resolved, not stored), or the table's own binding cannot be
 	// written (an object this person may not change, a section read through a reference).
 	virtual bool IsReadOnly() const override;
@@ -1183,7 +1188,7 @@ private:
 	ibPropertyBoolean* m_propertyClearButton = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("ButtonClear"), _("Clear button"),
 		_("Whether the cell editor shows the Clear button (X), which empties the value. On by default."), true);
 	ibPropertyBoolean* m_propertyOpenButton = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("ButtonOpen"), _("Open button"),
-		_("Whether the cell editor shows the Open button, which opens the referenced object's form. Off by default."), false);
+		_("Whether the cell editor shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."), true);
 
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });

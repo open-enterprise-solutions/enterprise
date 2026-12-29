@@ -234,7 +234,7 @@ private:
 		const ibSpreadsheetCellDescription* cell = m_sheet.GetCell(row, col);
 		if (cell == nullptr)
 			return 0;
-		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
+		UseFont(cell->m_style->m_font.Over(ibDefaultSpreadsheetFont()));
 		double widest = 0;
 		for (const ibString& one : LinesOf(TextOf(cell)))
 			widest = std::max(widest, Width(one));
@@ -339,11 +339,11 @@ private:
 				if (cell == nullptr || cell->IsEmptyValue())
 					continue;
 				int spanRows = 1, spanCols = 1;
-				if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1 || cell->m_textOrient == ibOrient_Vertical)
+				if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1 || cell->m_style->m_textOrient == ibOrient_Vertical)
 					continue;
 
 				const bool wrap = m_sheet.IsCellWrapped(row, col, [this](int atRow, int atCol) { return TextWidth(atRow, atCol); });
-				const double points = cell->m_font.Over(ordinary).m_pointSize;
+				const double points = cell->m_style->m_font.Over(ordinary).m_pointSize;
 				const ibString text = TextOf(cell);
 				if (text.IsEmpty())
 					continue;
@@ -355,7 +355,7 @@ private:
 					padding = s_defaultRowHeight - CharHeight();
 					measured = true;
 				}
-				UseFont(cell->m_font.Over(ordinary));
+				UseFont(cell->m_style->m_font.Over(ordinary));
 
 				std::vector<ibString> lines = LinesOf(text);
 				if (wrap) {
@@ -591,7 +591,7 @@ private:
 
 	// The page is white already: a fill is drawn only where a cell has a colour of its own.
 	void DrawFill(const ibSpreadsheetCellDescription* cell, double x, double y, double w, double h) {
-		const ibColour& colour = cell->m_backgroundColour;
+		const ibColour& colour = cell->m_style->m_backgroundColour;
 		if (!colour.IsOk() || colour == ibDefaultSpreadsheetBackgroundColour())
 			return;
 		m_pdf.SetBrush(colour);
@@ -603,7 +603,7 @@ private:
 		const double edges[4][4] = {
 			{ x, y, x, y + h }, { x + w, y, x + w, y + h }, { x, y, x + w, y }, { x, y + h, x + w, y + h } };
 		for (int i = 0; i < 4; ++i)
-			DrawRule(cell->m_borderAt[i], edges[i][0], edges[i][1], edges[i][2], edges[i][3]);
+			DrawRule(cell->m_style->m_borderAt[i], edges[i][0], edges[i][1], edges[i][2], edges[i][3]);
 	}
 
 	// …one of them, a cell's or a picture's: nothing where it is not drawn.
@@ -633,16 +633,16 @@ private:
 		m_sheet.GetCellSize(row, col, nullptr, &spanCols);
 
 		// …the cell's font after the core's questions: a text measured sets its own, a cell beside it among them
-		UseFont(cell->m_font.Over(ibDefaultSpreadsheetFont()));
-		m_pdf.SetTextForeground(cell->m_textColour.IsOk() ? cell->m_textColour : ibDefaultSpreadsheetTextColour());
+		UseFont(cell->m_style->m_font.Over(ibDefaultSpreadsheetFont()));
+		m_pdf.SetTextForeground(cell->m_style->m_textColour.IsOk() ? cell->m_style->m_textColour : ibDefaultSpreadsheetTextColour());
 
 		// ⭐ A CELL ACROSS SELECTION IS PLACED IN ITS RUN (GetCellAcrossCols), as in one cell: aligned and broken
 		// across the columns it gives, as the screen and the printout place it
 		const int across = m_sheet.GetCellAcrossCols(row, col, toCol);
 		const double runRight = across > 0 ? colX[col + spanCols + across - fromCol] : x + w;
 		const double rx = x + kCellInset, rw = runRight - x - kCellInset, ry = y, rh = h;
-		const bool vertical = cell->m_textOrient == ibOrient_Vertical;
-		const auto mode = cell->m_fitMode;
+		const bool vertical = cell->m_style->m_textOrient == ibOrient_Vertical;
+		const auto mode = cell->m_style->m_fitMode;
 		const double room = (vertical ? rh : rw) - 2 * kTextMargin;
 
 		std::vector<ibString> lines;
@@ -670,7 +670,7 @@ private:
 
 		const double lineHeight = CharHeight();
 		const double block = lines.size() * lineHeight;
-		const int horz = cell->m_alignHorz, vert = cell->m_alignVert;
+		const int horz = cell->m_style->m_alignHorz, vert = cell->m_style->m_alignVert;
 
 		if (!vertical) {
 			double ty = vert == ibAlignmentVert_Bottom ? ry + rh - block

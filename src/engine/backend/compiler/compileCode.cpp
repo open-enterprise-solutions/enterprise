@@ -393,19 +393,16 @@ bool ibCompileCode::Translate()
 
 void ibCompileCode::StampSource(ibByteUnit& code)
 {
-	code.m_strModuleName = m_translateCode.GetModuleName();
-	code.m_strDocPath = m_translateCode.GetDocPath();
-	code.m_strFileName = m_translateCode.GetFileName();
+	ibByteSource source{ m_translateCode.GetModuleName(), m_translateCode.GetDocPath(), m_translateCode.GetFileName() };
 
 	if (m_numCurrentCompile >= 0 && m_numCurrentCompile < m_translateCode.GetLexCount()) {
-		if (m_translateCode.GetLexAt(m_numCurrentCompile).m_lexType != ENDPROGRAM) {
-			code.m_strModuleName = m_translateCode.GetLexAt(m_numCurrentCompile).GetModuleName();
-			code.m_strDocPath = m_translateCode.GetLexAt(m_numCurrentCompile).GetDocPath();
-			code.m_strFileName = m_translateCode.GetLexAt(m_numCurrentCompile).GetFileName();
-		}
-		code.m_numString = m_translateCode.GetLexAt(m_numCurrentCompile).m_numString;
-		code.m_numLine = m_translateCode.GetLexAt(m_numCurrentCompile).m_numLine;
+		const ibLexem& lexem = m_translateCode.GetLexAt(m_numCurrentCompile);
+		if (lexem.m_lexType != ENDPROGRAM)   // …the text the lexeme came with: a global module's is read with this one's
+			source = { lexem.GetModuleName(), lexem.GetDocPath(), lexem.GetFileName() };
+		code.m_numString = lexem.m_numString;
+		code.m_numLine = lexem.m_numLine;
 	}
+	code.m_numSource = m_cByteCode->AddSource(source);
 }
 
 /**
@@ -1323,7 +1320,7 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 			StampSource(code);
 			code.m_numString = callFunction->m_numString;
 			code.m_numLine = callFunction->m_numLine;
-			code.m_strModuleName = callFunction->m_strModuleName;
+			code.m_numSource = callFunction->m_numSource;
 			code.m_numOper = OPER_CALL_LAMBDA;
 			code.m_param1 = callFunction->m_puRetValue;		// variable into which the value is returned
 			code.m_param4 = callFunction->m_puCallableVal;	// the variable holding the callable value
@@ -1375,7 +1372,7 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 
 	code.m_numString = callFunction->m_numString;
 	code.m_numLine = callFunction->m_numLine;
-	code.m_strModuleName = callFunction->m_strModuleName;
+	code.m_numSource = callFunction->m_numSource;
 
 	if (foundedFunc->IsContextMethod()) { // virtual function - calling replacements with the construct Context.FunctionName(...)
 		code.m_numOper = OPER_CALL_METHOD;
@@ -3579,7 +3576,7 @@ ibParamUnit ibCompileCode::GetCallFunction(ibCompileContext* context, const ibSt
 
 	callFunc->m_numString = code.m_numString;
 	callFunc->m_numLine = code.m_numLine;
-	callFunc->m_strModuleName = code.m_strModuleName;
+	callFunc->m_numSource = code.m_numSource;
 	callFunc->m_puRetValue = context->CreateVariable(DEF_VAR_TEMP_MOVE);
 
 	callFunc->m_numIsSet = numIsSet;

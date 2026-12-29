@@ -791,6 +791,17 @@ protected:
 		array.push_back(m_propertyAttributeReference->GetMetaObject());
 		return true;
 	}
+
+	virtual void DoInvalidateNames() const override { m_referenceMembers.Invalidate(); }
+
+private:
+
+	friend class ibValueReferenceDataObject;
+
+	// ⭐ THE NAMES A REFERENCE OF IT ANSWERS TO — its attributes, its sections and the functions every reference has. The
+	// type's, as an enumeration's are its list's: one table for all of them, in every session, where each reference a
+	// script asked by name built its own.
+	mutable ibMemberTable m_referenceMembers;
 };
 
 class BACKEND_API ibValueMetaObjectRecordDataEnumRef;
@@ -2061,7 +2072,7 @@ private:
 
 //object with metaobject 
 #pragma region objects 
-class BACKEND_API ibValueRecordDataObject : public ibValueModuleDataObject<ibValueDataObject>, public ibStandardCommandSource,
+class BACKEND_API ibValueRecordDataObject : public ibValueModuleDataObject<ibValueDataObjectDynamicMembers>, public ibStandardCommandSource,
 	public ibSourceDataObject {
 	public:
 protected:

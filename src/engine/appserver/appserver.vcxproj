@@ -186,6 +186,7 @@
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="..\core\program.manifest" />
+    <Manifest Include="..\core\server.manifest" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

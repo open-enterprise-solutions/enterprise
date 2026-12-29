@@ -11,7 +11,7 @@ import { onFill } from '../controls/control.js';
 
 /**
  * A record of the grid: the row's handle and its own fields, and per column `c<id>` its text, with `n<id>` a number,
- * `k<id>` a flag's mark, `e<id>` editable, `t<id>` the text its mask is typed over where it is another, `s<id>` its look,
+ * `k<id>` a flag's mark, `e<id>` editable, `r<id>` opened to be read alone, `t<id>` the text its mask is typed over where it is another, `s<id>` its look,
  * `d<id>` grey, `w<id>` how it is edited where that is not its column's.
  * @typedef {{[field: string]: any, handle: number}} Record
  */
@@ -39,6 +39,8 @@ export function recordOf(row) {
 			record[`k${id}`] = cell.Checked === true;
 		if (cell.Value !== undefined)
 			record[`e${id}`] = true;
+		if (cell.ReadOnly === true)
+			record[`r${id}`] = true;
 		if (cell.EditText !== undefined)
 			record[`t${id}`] = cell.EditText;
 		if (cell.Edit !== undefined)

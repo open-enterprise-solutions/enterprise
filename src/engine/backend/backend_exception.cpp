@@ -181,13 +181,14 @@ ibBackendException::ibBackendException(const ibString& strErrorDescription)
 
 #include "backend/metaCollection/metaModuleObject.h"
 
-void ibBackendException::ProcessError(const ibCoreException& err, const ibByteUnit& error)
+void ibBackendException::ProcessError(const ibCoreException& err, const ibByteCode& byteCode, const ibByteUnit& error)
 {
 	const bool isEvalMode = ibBackendException::IsEvalMode();
 
-	const ibString& strFileName = error.m_strFileName;
-	const ibString& strModuleName = error.m_strModuleName;
-	const ibString& strDocPath = error.m_strDocPath;
+	const ibByteSource& source = byteCode.GetSource(error);
+	const ibString& strFileName = source.m_strFileName;
+	const ibString& strModuleName = source.m_strModuleName;
+	const ibString& strDocPath = source.m_strDocPath;
 
 	if (!err.IsErrorHandled()) {
 
@@ -196,7 +197,7 @@ void ibBackendException::ProcessError(const ibCoreException& err, const ibByteUn
 			ibString strModuleData;
 
 			if (!isEvalMode && strFileName.IsEmpty()) {
-				const ibGuid& guidDocPath = error.m_strDocPath;
+				const ibGuid& guidDocPath = strDocPath;
 				const ibValueMetaObjectModuleBase* foundedDoc = activeMetaData->FindAnyObjectByFilter<ibValueMetaObjectModuleBase>(guidDocPath, true);
 				// 🛑⭐⭐ NOT EVERY FAILING BYTECODE BELONGS TO A MODULE, and this asserted that it
 				// did — then dereferenced. The module text is wanted for ONE thing: quoting the
@@ -221,7 +222,7 @@ void ibBackendException::ProcessError(const ibCoreException& err, const ibByteUn
 					// crashing for. An external report whose file has moved answers null here.
 					const ibValueMetaObjectModuleBase* foundedDoc = metadata != nullptr
 						? metadata->FindAnyObjectByFilter<ibValueMetaObjectModuleBase>(
-							(const ibGuid&)error.m_strDocPath, true)
+							(const ibGuid&)strDocPath, true)
 						: nullptr;
 					if (foundedDoc != nullptr)
 						strModuleData = foundedDoc->GetModuleText();

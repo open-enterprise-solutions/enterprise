@@ -483,15 +483,15 @@ void ibValueModelTableBox::OpenEditor()
 
 bool ibValueModelTableBox::EditCurrentRow(const ibDataViewItem& item)
 {
-	// The current column when its cell may be edited, else the first that may — the desktop's EditCurrentRow.
+	// The current column when its cell may be entered, else the first that may — the desktop's EditCurrentRow.
 	const ibDataViewColumn* editColumn = nullptr;
 	const ibDataViewColumn* const current = m_dataView->GetCurrentColumn();
-	if (current != nullptr && ibViewTableModel::IsCellEditable(item, current->GetModelColumn()))
+	if (current != nullptr && ibViewTableModel::CanEnterCell(item, current->GetModelColumn()))
 		editColumn = current;
 	else
 		for (unsigned int idx = 0; idx < m_dataView->GetColumnCount(); ++idx) {
 			const ibDataViewColumn* const column = m_dataView->GetColumn(idx);
-			if (column != nullptr && ibViewTableModel::IsCellEditable(item, column->GetModelColumn())) {
+			if (column != nullptr && ibViewTableModel::CanEnterCell(item, column->GetModelColumn())) {
 				editColumn = column;
 				break;
 			}
@@ -664,9 +664,9 @@ void ibValueModelTableBox::OnItemActivated(ibDataViewEvent& event)
 
 void ibValueModelTableBox::OnItemStartEditing(ibDataViewEvent& event)
 {
-	// Only a cell the server lets be edited — it wrote its value.
+	// Only a cell the server lets be entered.
 	const ibDataViewColumn* const column = event.GetDataViewColumn();
-	if (column == nullptr || !ibViewTableModel::IsCellEditable(event.GetItem(), column->GetModelColumn()))
+	if (column == nullptr || !ibViewTableModel::CanEnterCell(event.GetItem(), column->GetModelColumn()))
 		event.Veto();
 }
 
@@ -677,8 +677,10 @@ void ibValueModelTableBox::OnItemEditingStarted(ibDataViewEvent& event)
 	m_editColumn = column != nullptr ? column->GetModelColumn() : 0;
 	m_awaitEdit = false;
 
-	// The typing started: the server takes the cell (its Edit) — the object is modified, nothing is committed.
-	SendCell(ibProtocol::ibEvent::ibKind::Input, ibProtocolNode());
+	// The typing started: the server takes the cell (its Edit) — the object is modified, nothing is committed. A cell only
+	// read starts none.
+	if (ibViewTableModel::IsCellEditable(event.GetItem(), m_editColumn))
+		SendCell(ibProtocol::ibEvent::ibKind::Input, ibProtocolNode());
 }
 
 void ibValueModelTableBox::OnItemEditingDone(ibDataViewEvent& event)

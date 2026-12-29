@@ -455,7 +455,7 @@ void ibValueModelTableBox::Command_FindCancel()
 }
 
 // ⭐ THE CONTEXT MENU — the desktop's OnContextMenu: the table's standard commands, picked back as Action {Id}; a group's
-// gathered under one entry where the first of them stands, a submenu; a view-only form greys the ones that modify data
+// gathered under one entry where the first of them stands, a submenu; a read-only table greys the ones that modify data
 // here too, as its toolbar does. Find says it is about the cell the cursor is on, and the client adds that cell to its
 // caption: where the cursor stands is the client's to know at the moment the menu opens.
 void ibValueModelTableBox::UpdateContextMenu(ibDataNode& state)
@@ -463,14 +463,14 @@ void ibValueModelTableBox::UpdateContextMenu(ibDataNode& state)
 	if (m_formOwner == nullptr)
 		return;
 	const ibStandardCommandSet actions = GetStandardCommands(m_formOwner->GetTypeForm());
-	const bool viewOnly = m_formOwner->IsViewOnly();
+	const bool readOnly = IsReadOnly();
 	ibDataNode& menu = state.Child(ibProtocol::ibForm::ibTable::ContextMenu);
 	const auto append = [&](ibDataNode& parent, const ibActionId& id) -> ibDataNode& {
 		ibDataNode& entry = parent.AddChild(0, 0);
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Id, static_cast<std::int32_t>(id));
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Caption, actions.GetCaptionById(id));
 		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Picture, ibBackendPicture::SendPicture(actions.GetPictureById(id), GetMetaData()));
-		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataById(id)));
+		entry.SetValue(ibProtocol::ibForm::ibCommandBar::Enabled, actions.IsEnabled(id) && !(readOnly && actions.GetModifiesDataById(id)));
 		if (const ibString shortcut = actions.GetShortcutById(id); !shortcut.IsEmpty())
 			entry.SetValue(ibProtocol::ibForm::ibCommandBar::Shortcut, shortcut);
 		if (id == enTableFind)

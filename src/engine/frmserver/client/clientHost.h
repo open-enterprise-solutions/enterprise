@@ -34,7 +34,7 @@
 
 #include "backend/session/sessionHolder.h"   // ibSessionHolder — the session an assistant's grant works in
 
-#include "core/serialize/dataBuilder.h"   // ibDataNode — the frame a client was last answered, kept
+#include "core/serialize/dataBuilder.h"   // ibKeptNode — the frame a client was last answered
 
 #include "frmserver/frmserver.h"
 
@@ -166,19 +166,22 @@ private:
 		bool                              hasReply = false;
 		ibDataValue                       replyId;
 		unsigned char                     replyDigest[32] = {};
-		ibDataNode                        reply;
+		ibKeptNode                        reply;
 		bool                              replyPending = false;
 		ibDataValue                       pendingId;
 		std::condition_variable           replyWait;
 		// The last frame answered — its number and itself, as sent: a call naming that number (Since) is answered
-		// with the patch from it. Written under `lock` and m_mutex both: the client's own call reads it under the first,
-		// CaptureFrame — while such a call still waits — under the second.
-		std::int32_t                               frame = 0;
-		ibDataNode                        sent;
+		// with the patch from it. The frame but its view, the view by the tab it is of beside it. Written under `lock` and
+		// m_mutex both: the client's own call reads them under the first, CaptureFrame — while such a call still waits —
+		// under the second.
+		std::int32_t                        frame = 0;
+		ibKeptNode                          sent;
 		// The version of the protocol it speaks (the older of its and ours) — and, from 2, the view it was last sent
-		// for each tab: a tab's view is patched from its own (Run).
-		std::int32_t                         protocol = 1;
-		std::map<std::int32_t, ibDataValue>  views;
+		// for each tab: a tab's view is patched from its own (Run). In 1 the last frame's alone.
+		std::int32_t                        protocol = 1;
+		std::map<std::int32_t, ibKeptNode>  views;
+		// …and the two together: the last frame with the view of `tab` in it, or, never sent that one, with its own.
+		ibDataNode GetLastFrame(std::int32_t tab) const;
 		// SHA-256 of the bearer token. The token itself is not kept. Under m_mutex, with hasToken.
 		bool                              hasToken = false;
 		unsigned char                     tokenDigest[32] = {};
@@ -265,6 +268,10 @@ private:
 	// The frame: what it is (`state`, what a patch is made of) and what happened since the last answer (`events`:
 	// the messages, a clear) — drawn apart.
 	static void DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode& events);
+	// ⭐ WHAT IS KEPT OF A CLIENT AND WAS NOT ANSWERED ANEW FOR A WHILE IS PACKED (ibKeptNode) — the last frame, the view of a tab
+	// nobody works in, the last answer: the round's (RoundBody), and skipped while a call of the client is being answered.
+	// Its next call unpacks what it needs, a tenth of a millisecond.
+	void PackFrames(Client& client);
 
 	void RoundBody();
 

@@ -8,8 +8,10 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <clocale>
+#include <cstdio>    // snprintf
 #include <cstdlib>   // getenv, setenv
 #include <filesystem>
 #include <fstream>
@@ -428,6 +430,34 @@ TEST_F(TranslationFix, TwoThreadsSpeakTwoLanguagesAtOnce)
 	b.join();
 	EXPECT_EQ(0, qaWrong);
 	EXPECT_EQ(0, qbWrong);
+}
+
+// ONE TABLE HOLDS THE LITERALS OF EVERY THREAD, and many of them share a place of it: whoever reads a place another thread
+// is writing is told nothing, never another literal's words.
+TEST(Translations, ALiteralsPlaceIsNeverReadOfTwoWritings)
+{
+	static char literals[1 << 14][12];   // …four to a place of the table, no catalog has any
+	std::vector<ibString> words;
+	for (size_t i = 0; i < std::size(literals); ++i) {
+		std::snprintf(literals[i], sizeof(literals[i]), "word %d", static_cast<int>(i % 97));
+		words.push_back(ibString(literals[i]));
+	}
+
+	std::atomic<int> wrong{ 0 };
+	const auto speak = [&](unsigned at) {
+		for (int i = 0; i < 200000; ++i) {
+			at = at * 1103515245u + 12345u;
+			const size_t literal = (at >> 8) % std::size(literals);
+			if (ibGetLiteralTranslation(literals[literal]) != words[literal])
+				++wrong;
+		}
+	};
+	std::vector<std::thread> threads;
+	for (unsigned i = 0; i < 4; ++i)
+		threads.emplace_back(speak, i * 7919u + 1u);
+	for (std::thread& thread : threads)
+		thread.join();
+	EXPECT_EQ(0, wrong.load());
 }
 
 // THE SHIPPED CATALOGS ARE READ WHOLE — lang/<language>/open_es.po, every entry a translator finished found word for

@@ -530,14 +530,8 @@ void ibValueReferenceDataObject::InvalidateData()
 }
 
 ibValueReferenceDataObject::ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid) : ibValueDataObject(objGuid, !objGuid.isValid(), ibValueTypes::TYPE_VALUE, true),
-m_metaObject(metaObject), m_metaclass(clsid_metaclass(metaObject->GetClassType())),
-m_reference_impl(nullptr), m_foundedRef(false)
+m_metaclass(clsid_metaclass(metaObject->GetClassType())), m_metaObject(metaObject)
 {
-	m_members.Bind(this, &ibValueReferenceDataObject::FillMembers);
-	// The stored key (_RRRef) is the pure object guid; the type is carried separately (metaObject / _RTRef).
-	// An unset reference is simply an empty guid — no normalization needed.
-	m_reference_impl = std::make_unique<ibReference>(m_objGuid);
-
 	// ⭐ REGISTERED HERE, not in the doors. Every reference is born through this constructor —
 	// all three Create overloads, and the value-ctor registry through them — so one line covers every
 	// way of making one, and there is never a second object for an identity the register already
@@ -903,6 +897,9 @@ void ibValueReferenceDataObject::ShowValue()
 		if (objValue != nullptr)
 			objValue->ShowFormValue();
 	}
+	else {
+		ibValue::ShowValue();   // an enumeration's member has no form: it says what it is
+	}
 }
 
 ibValuePtr<ibValueRecordDataObjectRef> ibValueReferenceDataObject::GetObject() const
@@ -953,12 +950,12 @@ const ibSourceExplorer* ibValueReferenceDataObject::GetSourceExplorer() const
 	const ibValueMetaObjectRecordData* metaObject = GetMetaObjectRef();
 	if (metaObject == nullptr)
 		return nullptr;   // unresolved / empty reference — no target type to describe, so the hop stops here
-	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), metaObject->GetAppMetaId(), GetClassType(), false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	for (const auto object : metaObject->GetGenericAttributeArrayObject())
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
-	return &m_sourceExplorer;
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
+	return m_sourceExplorer;
 }
 
 ibString ibValueReferenceDataObject::GetString() const
@@ -973,11 +970,16 @@ ibString ibValueReferenceDataObject::GetString() const
 		return m_metaObject->GenerateDataDesc(this, declared) ? std::move(declared) : ibString();
 	}
 
+	// ⭐ AN EMPTY ONE SAYS NOTHING, and nothing is made to say it: prepared for the question (PrepareRef), it was given an
+	// empty value of every field it has, the references among them each a reference — for every blank cell of a list.
+	if (ibValueReferenceDataObject::IsEmpty())
+		return ibEmptyString;
+
 	// ⭐ …ASKED WHILE RAW, IT IS TOLD WITH EVERY RAW ONE OF ITS SESSION, a table at a time (ReadBatch): what a read
 	// made a moment ago is asked next, cell after cell, and each going back for its own row made a list page of 100
 	// lines 100 statements (2026-11-14). Here, at the one door every showing passes, and not at the end of every read:
 	// told at a cursor's end, a posting paid 8.6 batches a document for references nobody asked what they say (+7 %).
-	if (m_state == ibReferenceState::Raw && !ibValueReferenceDataObject::IsEmpty())
+	if (m_state == ibReferenceState::Raw)
 		ReadBatch();
 
 	// ⭐ …UNLESS ReadBatch ALREADY TOLD IT WHAT IT SAYS — the fields its kind is said by are in its values,
@@ -1043,10 +1045,15 @@ enum Func {
 	enPointInTime
 };
 
-void ibValueReferenceDataObject::FillMembers(ibMemberTable& helper) const
+ibValue::ibMemberTable* ibValueReferenceDataObject::DoGetPMethods() const
+{
+	return m_metaObject != nullptr ? &m_metaObject->m_referenceMembers : nullptr;
+}
+
+void ibValueReferenceDataObject::FillMembers(ibMemberTable& helper, const ibValue* owner)
 {
 	ibValueMetaObjectRecordDataMutableRef* metaObject = nullptr;
-	if (m_metaObject->ConvertToValue(metaObject)) {
+	if (owner->ConvertToValue(metaObject)) {
 
 		helper.AppendFunc(ibT("IsEmpty"), ibT("IsEmpty()"));
 		helper.AppendFunc(ibT("GetMetadata"), ibT("GetMetadata()"));
@@ -1103,9 +1110,10 @@ bool ibValueReferenceDataObject::SetPropVal(const long lPropNum, const ibValue& 
 
 bool ibValueReferenceDataObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	const long lPropAlias = m_members.GetPropAlias(lPropNum);
+	const ibMemberTable& members = *GetPMethods();
+	const long lPropAlias = members.GetPropAlias(lPropNum);
 	ibValueReferenceDataObject::PrepareRef();
-	const ibAppMetaId id(m_members.GetPropData(lPropNum));
+	const ibAppMetaId id(members.GetPropData(lPropNum));
 	if (!m_metaObject->IsDataReference(id)) {
 		if (lPropAlias == eTable && !GetValueByMetaId(id, pvarPropVal)) {
 			SetObjectValue(id, new ibValueTabularSectionDataObjectRef(this, m_metaObject->FindTableObjectByFilter(id), !m_newObject));
@@ -1215,15 +1223,13 @@ bool ibValueReferenceDataObject::DoSerialize(ibDataNode& node) const
 	if (m_metaObject != nullptr)
 		node.SetValue(ibT("m"), m_metaObject->GetAppMetaId());
 
-	node.SetValue(ibT("g"), m_reference_impl != nullptr
-		? ibGuid(m_reference_impl->m_guid).str()
-		: ibString());
+	node.SetValue(ibT("g"), m_metaObject != nullptr ? m_objGuid.GetGuid().str() : ibString());
 	return true;
 }
 
 bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 {
-	if (m_reference_impl == nullptr)
+	if (m_metaObject == nullptr)
 		return false;
 
 	// THE metaId DECIDES, when it was written. We were created from the class id
@@ -1235,21 +1241,18 @@ bool ibValueReferenceDataObject::DoDeserialize(const ibDataNode& node)
 	// Absent (0) is not a mismatch: a value with no metaobject writes none
 	// (DoSerialize above), and the class id is all it has.
 	const ibAppMetaId storedMetaId = node.GetValue<ibAppMetaId>(ibT("m"));
-	if (storedMetaId.IsOk() && m_metaObject != nullptr
-		&& storedMetaId != m_metaObject->GetAppMetaId())
+	if (storedMetaId.IsOk() && storedMetaId != m_metaObject->GetAppMetaId())
 		return false;
 
 	// The guid out of its text; "" and the nil guid's text are the empty reference, a text that
 	// names no guid raises (AsGuid) — an empty reference in its place would be another value.
 	const ibGuid restored = node.GetValue<ibGuid>(ibT("g"));
-	m_reference_impl->m_guid = restored;
 
-	// AND THE IDENTITY THE REST OF THE CLASS READS. Writing only the impl left the object
-	// still calling itself NEW (it was constructed empty, from the class id in the header,
-	// and m_newObject was decided there): the guid was right, so the reference filtered,
-	// compared and saved correctly — and presented as an EMPTY STRING, because GetString
-	// answers "" for a new object before it ever looks anything up. A stored list filter
-	// came back with its value invisible while plainly still in force.
+	// AND WHETHER IT IS NEW, WITH IT: the object was constructed empty, from the class id in the
+	// header, and m_newObject was decided there. Left so, the reference filtered, compared and
+	// saved correctly — and presented as an EMPTY STRING, because GetString answers "" for a new
+	// object before it ever looks anything up. A stored list filter came back with its value
+	// invisible while plainly still in force.
 	//
 	// What it read is let go first: this object may already have "prepared" itself as the
 	// empty one it was a moment ago, and PrepareRef returns early on that flag. Then it prepares

@@ -258,8 +258,9 @@ ibRuntimeProfiler::ibRow* ibRuntimeProfiler::RowOf(const void* place, const ibRu
 	ibRow& row = at->second;
 	if (made) {
 		row.m_place  = place;
-		row.m_module = code.m_strDocPath;
-		row.m_name   = code.m_strModuleName;
+		const ibByteSource& source = context->GetByteCode()->GetSource(code);
+		row.m_module = source.m_strDocPath;
+		row.m_name   = source.m_strModuleName;
 		row.m_line   = code.m_numLine + 1;
 		if (const ibByteCode::ibByteFunction* const function = context->m_currentFunction; function != nullptr)
 			row.m_procedure = function->m_strRealName.IsEmpty() ? ibString(ibT("<fn>")) : function->m_strRealName;

@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <locale>      // std::locale::classic — PageScale
 #include <map>
 #include <memory>
 #include <regex>
@@ -237,7 +238,12 @@ double PageScale(const PdfReader& reader, int page)
 	std::smatch matrix;
 	if (!std::regex_search(drawing, matrix, std::regex(R"(([-\d.]+)\s+0\s+0\s+([-\d.]+)\s+[-\d.]+\s+[-\d.]+\s+cm)")))
 		return 0;
-	return std::stod(matrix[1]);
+	// The page's number is written with a point, whatever the machine's own mark is (std::stod reads by that one).
+	std::istringstream number(matrix[1]);
+	number.imbue(std::locale::classic());
+	double scale = 0;
+	number >> scale;
+	return scale;
 }
 
 // A sheet of 15 columns of 70 — 1050 of the sheet's pixels across a page 718 wide — and `rows` rows, each named in its

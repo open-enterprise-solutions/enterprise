@@ -59,7 +59,7 @@ ibVisualHost::~ibVisualHost() = default;
 
 void ibVisualHost::CreateVisualHost()
 {
-	m_drawnFrame.reset();
+	m_drawnFrame.Clear();
 	m_updatedControlArray.clear();
 	if (ibValueForm* const form = GetValueForm()) {
 		SetCaption(form->GetCaption());   // the title bar
@@ -79,9 +79,9 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 	// drawn then. The whole view the first time, when the form itself is updated, and when an updated control is gone.
 	std::set<ibFormId> updatedControlArray;
 	updatedControlArray.swap(m_updatedControlArray);
-	bool whole = m_drawnFrame == nullptr || updatedControlArray.contains(form->GetControlId());
+	bool whole = m_drawnFrame.IsEmpty() || updatedControlArray.contains(form->GetControlId());
 	if (!whole) {
-		ibDataNode drawn = *m_drawnFrame;
+		ibDataNode drawn = m_drawnFrame.Get();
 		// ⭐ A CONTROL MADE MAY HAVE GIVEN THE FORM SOMETHING OF ITS OWN — a field from the palette, a fresh attribute
 		// (AutoBindNewSource): the form's own entries are drawn again over what is drawn, wherever the control was made.
 		// Made in a control in the form, only that control was: the client kept the form's attributes without the new one
@@ -138,13 +138,13 @@ bool ibVisualHost::UpdateVisualHost(ibDataNode& frame)
 		whole ? ibT("whole") : ibT("in part"), s_drawTimes.controls, s_drawTimes.propertiesUs / 1000,
 		s_drawTimes.statesUs / 1000);
 
-	m_drawnFrame = std::make_unique<ibDataNode>(frame);
+	m_drawnFrame = frame;
 	return true;
 }
 
 void ibVisualHost::ClearVisualHost()
 {
-	m_drawnFrame.reset();
+	m_drawnFrame.Clear();
 	m_updatedControlArray.clear();
 	if (ibValueForm* const form = GetValueForm())
 		ClearControl(form);

@@ -39,6 +39,8 @@
 #include "backend/compiler/byteCodeFormat.h"   // kAOTFormatVersion — also the cache key
 #include "core/memory/memoryStream.h"
 
+#include <climits>
+
 namespace {
 
 constexpr uint32_t kAOTMagic         = 0x31434250u; // 'PBC1' little-endian
@@ -272,6 +274,8 @@ constexpr uint32_t kAOTMagic         = 0x31434250u; // 'PBC1' little-endian
 //    in m_param3; and a bound local that holds an object, a table or a list is typed by it (compileCode.cpp, Pass 1b). A
 //    v41 blob checks after the write, and lets a form's own object be written over by another. An item of `x in (…)` is
 //    OPER_IN, where a v41 blob holds an OPER_EQ that a list never answers.
+// 🛑 42 -> 43 (2026-12-29): an instruction's source is counted from 1 and 0 is none, where a v42 blob counts from 0 and gives
+//    an instruction of no text a source of three empty strings.
 // The constant itself is kAOTFormatVersion in byteCodeFormat.h. It moved out of this
 // file so the cache key can name the same number the blob header writes.
 [[maybe_unused]] constexpr uint16_t kAOTFlagPortable = 0x0001;   // reserved — host-endian today, no reader yet
@@ -306,27 +310,21 @@ void ReadParamRun(const ibReaderMemory& r, ibParamRunUnit& p) {
 	p.m_numIndex = r.r_s32();
 }
 
-// ⭐ AN INSTRUCTION'S SOURCE IS A NUMBER IN THE BYTECODE'S TABLE OF SOURCES — (module, document, file), each once,
-// written before the instructions (SerializeAOT). Written into every instruction whole, the three strings came back as
-// three allocations per instruction, of the same few texts; read from the table, an instruction holds its strings,
-// shared. The first instruction of each source stands for it, here and on reading.
-bool IsSameSource(const ibByteUnit& a, const ibByteUnit& b) {
-	return a.m_strModuleName == b.m_strModuleName && a.m_strDocPath == b.m_strDocPath && a.m_strFileName == b.m_strFileName;
-}
-
-void WriteSource(ibWriterMemory& w, const ibByteUnit& source) {
+// ⭐ AN INSTRUCTION'S SOURCE IS A NUMBER IN THE BYTECODE'S TABLE OF SOURCES (ibByteCode::m_listSource), written before
+// the instructions (SerializeAOT).
+void WriteSource(ibWriterMemory& w, const ibByteSource& source) {
 	w.w_stringZ(source.m_strModuleName);
 	w.w_stringZ(source.m_strDocPath);
 	w.w_stringZ(source.m_strFileName);
 }
 
-void ReadSource(const ibReaderMemory& r, ibByteUnit& source) {
+void ReadSource(const ibReaderMemory& r, ibByteSource& source) {
 	r.r_stringZ(source.m_strModuleName);
 	r.r_stringZ(source.m_strDocPath);
 	r.r_stringZ(source.m_strFileName);
 }
 
-bool WriteByteUnit(ibWriterMemory& w, const ibByteUnit& u, uint32_t source) {
+bool WriteByteUnit(ibWriterMemory& w, const ibByteUnit& u) {
 	w.w_s16(u.m_numOper);
 	w.w_u32(u.m_numString);
 	w.w_u32(u.m_numLine);
@@ -334,11 +332,11 @@ bool WriteByteUnit(ibWriterMemory& w, const ibByteUnit& u, uint32_t source) {
 	WriteParamRun(w, u.m_param2);
 	WriteParamRun(w, u.m_param3);
 	WriteParamRun(w, u.m_param4);
-	w.w_u32(source);
+	w.w_u32(u.m_numSource);
 	return true;
 }
 
-bool ReadByteUnit(const ibReaderMemory& r, ibByteUnit& u, const std::vector<ibByteUnit>& sources) {
+bool ReadByteUnit(const ibReaderMemory& r, ibByteUnit& u, size_t sourceCount) {
 	u.m_numOper   = r.r_s16();
 	u.m_numString = r.r_u32();
 	u.m_numLine   = r.r_u32();
@@ -347,11 +345,9 @@ bool ReadByteUnit(const ibReaderMemory& r, ibByteUnit& u, const std::vector<ibBy
 	ReadParamRun(r, u.m_param3);
 	ReadParamRun(r, u.m_param4);
 	const uint32_t source = r.r_u32();
-	if (source >= sources.size())
+	if (source > sourceCount)
 		return false;
-	u.m_strModuleName = sources[source].m_strModuleName;
-	u.m_strDocPath    = sources[source].m_strDocPath;
-	u.m_strFileName   = sources[source].m_strFileName;
+	u.m_numSource = static_cast<unsigned short>(source);
 	return true;
 }
 
@@ -580,25 +576,14 @@ bool ibByteCode::SerializeAOT(ibWriterMemory& w) const
 	w.w_u8(m_bExpressionOnly ? 1 : 0);
 	w.w_stringZ(m_strModuleName);
 
-	// The sources (IsSameSource), then m_listCode, each instruction with its source's number.
-	std::vector<const ibByteUnit*> sources;
-	std::vector<uint32_t> sourceOf;
-	sourceOf.reserve(m_listCode.size());
-	for (const auto& u : m_listCode) {
-		uint32_t source = 0;
-		while (source < sources.size() && !IsSameSource(*sources[source], u))
-			++source;
-		if (source == sources.size())
-			sources.push_back(&u);
-		sourceOf.push_back(source);
-	}
-	w.w_u32((uint32_t)sources.size());
-	for (const ibByteUnit* source : sources)
-		WriteSource(w, *source);
+	// The sources, then m_listCode, each instruction with its source's number.
+	w.w_u32((uint32_t)m_listSource.size());
+	for (const ibByteSource& source : m_listSource)
+		WriteSource(w, source);
 
 	w.w_u32((uint32_t)m_listCode.size());
-	for (size_t i = 0; i < m_listCode.size(); ++i) {
-		if (!WriteByteUnit(w, m_listCode[i], sourceOf[i])) return false;
+	for (const ibByteUnit& u : m_listCode) {
+		if (!WriteByteUnit(w, u)) return false;
 	}
 
 	// m_listConst.
@@ -670,16 +655,16 @@ bool ibByteCode::DeserializeAOT(const ibReaderMemory& r)
 
 	// The sources, then m_listCode.
 	uint32_t sourceCount = r.r_u32();
-	if (sourceCount > kAOTSanityMax) return false;
-	std::vector<ibByteUnit> sources(sourceCount);
+	if (sourceCount > USHRT_MAX) return false;
+	m_listSource.resize(sourceCount);
 	for (uint32_t i = 0; i < sourceCount; ++i)
-		ReadSource(r, sources[i]);
+		ReadSource(r, m_listSource[i]);
 
 	uint32_t codeCount = r.r_u32();
 	if (codeCount > kAOTSanityMax) return false;
 	m_listCode.resize(codeCount);
 	for (uint32_t i = 0; i < codeCount; ++i) {
-		if (!ReadByteUnit(r, m_listCode[i], sources)) return false;
+		if (!ReadByteUnit(r, m_listCode[i], m_listSource.size())) return false;
 	}
 
 	// m_listConst.

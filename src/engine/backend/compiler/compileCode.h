@@ -3,6 +3,7 @@
 
 #include "core/compiler/translateCode.h"
 #include "compileContext.h"
+#include "backend/rowValues.h"   // ibRowValues — a bind table's few names, one sorted array each
 
 // One entry in a module's context-variable map. scopeContext marks a
 // transparent container (Manager / EnumManager / SystemManager): its
@@ -16,21 +17,27 @@ struct ibContextVar {
 
 // What is bound by name, in the kinds a compile and a run tell apart. A descriptor holds its own
 // (ibRuntimeModuleDataObject) and a compiler made for it is given a copy; a run fills its binder from them.
+// ⭐ EACH LIST IS ONE SORTED ARRAY, empty until something is bound: a table stands behind every module of every session,
+// most of them hold a name or two, and a tree of its own a list allocated its head before it held anything.
 struct ibBindTable {
+
+	using ibValues        = ibRowValues<ibString, ibValue*>;
+	using ibContextValues = ibRowValues<ibString, ibContextVar>;
+
 	// matching external variables
-	std::map<ibString, ibValue*> m_listExternValue;
+	ibValues m_listExternValue;
 
 	// matching context variables
-	std::map<ibString, ibContextVar> m_listContextValue;
+	ibContextValues m_listContextValue;
 
 	// bound LOCAL variables — registered as plain frame locals (kind=Local, NOT
 	// External/Context), the binder fills the slot at init; the module body reads/
 	// writes them as ordinary locals (e.g. a constant's Value). No required/type
 	// pre-flight, no kind opcode — a normal slot.
-	std::map<ibString, ibValue*> m_listLocalValue;
+	ibValues m_listLocalValue;
 
 	// global modules — a compile reads their lexems with its own, so a run has nothing to fill from them
-	std::map<ibString, const ibCompilableSourceCode*> m_listGlobalModule;
+	ibRowValues<ibString, const ibCompilableSourceCode*> m_listGlobalModule;
 
 	void Reset() {
 		m_listExternValue.clear();
@@ -60,10 +67,9 @@ class BACKEND_API ibCompileCode {
 
 		unsigned int m_numString = 0;	// source text number (for error output)
 		unsigned int m_numLine = 0;		// source line number (for breakpoints)
+		unsigned short m_numSource = 0;	// whose text the call stands in (ibByteUnit::m_numSource)
 
 		int m_numIsSet = 0;			// a sign that there is no assignment
-
-		ibString m_strModuleName;	// module name (since it is possible to include connections from different modules)
 
 		std::vector<ibParamUnit> m_listParam; // list of passed parameters (list of variables, if the value is not specified, then d.b. (-1, -1))
 	};

@@ -103,7 +103,7 @@ ibValue ibValueTabularSectionDataObjectBase::AdjustValue(const ibSourceId& id, c
 const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase::GetSourceExplorer() const
 {
 	ibSourceExplorer& table =
-		m_sourceExplorer.Reset(GetClassName(), GetClassName(), GetMetaId(), GetClassType(), /*tableSection*/true);
+		m_sourceExplorer->Reset(GetClassName(), GetClassName(), GetMetaId(), GetClassType(), /*tableSection*/true);
 	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
 		if (column != nullptr)
 			table.AppendColumn(column, id);
@@ -116,7 +116,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueTabularSectionDataObjectBase:
 			table.AppendField(ibT("Total") + column->GetColumnName(), ibString::Format(_("Total %s"), column->GetColumnCaption()),
 				SyntheticId(ibSyntheticKind::Total, id), type);
 	}
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 const ibUniqueKey& ibValueTabularSectionDataObjectBase::GetSourceGuid() const

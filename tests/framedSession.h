@@ -26,6 +26,7 @@ struct KeyFrame : ibBackendDocFrame {
 	void SetStatusText(const ibString&, int) override {}
 	void RefreshFrame() override {}
 	void RaiseFrame() override {}
+	int DoShowModalMessage(const ibString& message, const ibString&, int) override { m_message = message; return 0; }
 	ibBackendValueForm* CreateNewForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator,
 		ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) override
 	{
@@ -39,6 +40,8 @@ struct KeyFrame : ibBackendDocFrame {
 		ibUniqueKey made = ibNewUniqueGuid;
 		return made;
 	}
+
+	ibString m_message;   // what the last message window said
 };
 
 // The session the frame is attached to.

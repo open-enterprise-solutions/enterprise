@@ -29,7 +29,7 @@ ibValueRecordDataObjectParameterizedJob::ibStandardCommandSet ibValueRecordDataO
 	jobActions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);
 	jobActions.AddAction(ibT("Save"), _("Save"), g_picSaveCLSID, true, eSave);
 	jobActions.AddSeparator();
-	jobActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	jobActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy).SetModify(false).SetEnabled(m_metaObject->AccessRight_Write());   // a NEW one is made, for who may write it
 	jobActions.AddSeparator();
 	jobActions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 	return jobActions;

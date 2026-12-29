@@ -10,6 +10,7 @@
 #include "core/fiber/fiber.h"            // StackLow — the check descends a native frame a node
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words
+#include "core/memory/compression.h"        // ibZlibDeflate — a node kept for later, packed
 
 #include <algorithm>                     // std::sort / unique — the classes of a tree, once each
 #include <bit>                           // std::endian — what the packet's bytes are taken to be
@@ -1276,4 +1277,38 @@ bool ibBinaryProvider::Read(ibReaderMemory& reader, ibDataNode& root) const
 	const ibMemoryBuffer packet(reader.pointer(), length);
 	reader.advance(static_cast<int>(length));
 	return Read(packet, root);
+}
+
+// --- a node kept for later --------------------------------------------------------
+
+ibDataNode ibKeptNode::Get() const
+{
+	if (const ibDataNode* const node = std::get_if<ibDataNode>(&m_node))
+		return *node;
+	ibDataNode node;
+	if (const ibMemoryBuffer* const packed = std::get_if<ibMemoryBuffer>(&m_node)) {
+		// Its length stands before it: the bytes are laid into a buffer of their size, grown into none.
+		std::uint32_t length = 0;
+		const char* const bytes = static_cast<const char*>(packed->GetData());
+		std::memcpy(&length, bytes, sizeof(length));
+		ibMemoryBuffer packet(length);
+		if (ibZlibInflate(bytes + sizeof(length), packed->GetDataLen() - sizeof(length), packet))
+			ibBinaryProvider().Read(packet, node);
+	}
+	return node;
+}
+
+void ibKeptNode::Pack(std::chrono::seconds quiet)
+{
+	const ibDataNode* const node = std::get_if<ibDataNode>(&m_node);
+	if (node == nullptr || std::chrono::steady_clock::now() - m_since < quiet)
+		return;
+	ibMemoryBuffer packet;
+	if (!ibBinaryProvider().Write(*node, packet))
+		return;
+	const std::uint32_t length = static_cast<std::uint32_t>(packet.GetDataLen());
+	ibMemoryBuffer packed(&length, sizeof(length));
+	if (!ibZlibDeflate(packet.GetData(), length, packed, ibDeflateLevel::Fast))
+		return;
+	m_node = ibMemoryBuffer(packed.GetData(), packed.GetDataLen());   // …its own size, not the room it grew into
 }

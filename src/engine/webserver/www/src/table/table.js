@@ -2155,14 +2155,16 @@ function partOf(cell, column) {
 }
 
 /**
- * May this cell's editor open — an Input's, the server wrote its value. A column that takes no typing still has its
- * buttons (`typed`); a Flag's box is toggled where it stands, a Label edits nothing.
+ * May this cell's editor open — an Input's, the server wrote its value, or said it is opened to be read alone (a read-only
+ * table's). A column that takes no typing still has its buttons (`typed`); a Flag's box is toggled where it stands, a Label
+ * edits nothing.
  * @param {any} cell
  * @param {number} column
  */
 function mayEdit(cell, column) {
 	const part = partOf(cell, column);
-	return part !== undefined && part.view === ColumnView.Input && cell.getRow().getData()[`e${part.id}`] === true;
+	const record = cell.getRow().getData();
+	return part !== undefined && part.view === ColumnView.Input && (record[`e${part.id}`] === true || record[`r${part.id}`] === true);
 }
 
 /**
@@ -2226,14 +2228,17 @@ function cellEditor(owner) {
 			reload?.();
 		};
 		owner.awaitEdit = null;
-		owner.send(EventKind.Input, { Row: row, Column: part.id });
+		// Only read, it starts no typing: the object stays as it was.
+		const readOnly = record[`r${part.id}`] === true;
+		if (!readOnly)
+			owner.send(EventKind.Input, { Row: row, Column: part.id });
 		owner.openEditor = { editor, column: part.id };
 		if (part.autoComplete)
 			editor.onAutoComplete = (typed) => owner.send(EventKind.AutoComplete, { Row: row, Column: part.id, Text: typed });
 		editor.onPick = (place) => finish(true, place);
 		field.classList.add('cell-editor');
 		field.value = begun;
-		editor.showButtons({ ButtonSelect: part.select, ButtonOpen: part.open, ButtonClear: part.clear });
+		editor.showButtons({ ButtonSelect: part.select && !readOnly, ButtonOpen: part.open, ButtonClear: part.clear && !readOnly });
 		editor.onButton = (kind) => {
 			finish(false);
 			owner.send(kind, { Row: row, Column: part.id });

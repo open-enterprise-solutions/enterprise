@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="..\core\program.manifest" />
+    <Manifest Include="..\core\server.manifest" />
   </ItemGroup>
 </Project>

@@ -15,8 +15,9 @@ set_target_properties(appserver PROPERTIES
 
 if(WIN32)
     set_target_properties(appserver PROPERTIES WIN32_EXECUTABLE FALSE)
-    # its resources and the programs' manifest, as its project has them (appserver.vcxproj)
-    target_sources(appserver PRIVATE appserver.rc ${CMAKE_SOURCE_DIR}/src/engine/core/program.manifest)
+    # its resources, the programs' manifest and the servers', as its project has them (appserver.vcxproj)
+    target_sources(appserver PRIVATE appserver.rc ${CMAKE_SOURCE_DIR}/src/engine/core/program.manifest
+        ${CMAKE_SOURCE_DIR}/src/engine/core/server.manifest)
 endif()
 
 target_compile_definitions(appserver PRIVATE NOPCH)

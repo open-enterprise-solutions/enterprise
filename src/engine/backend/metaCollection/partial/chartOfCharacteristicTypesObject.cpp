@@ -31,20 +31,20 @@ ibValueRecordDataObjectChartOfCharacteristicTypes::ibValueRecordDataObjectChartO
 
 const ibSourceExplorer* ibValueRecordDataObjectChartOfCharacteristicTypes::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
-	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+	m_sourceExplorer->AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
 		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 
 	ibValueMetaObjectChartOfCharacteristicTypes* metaRef = nullptr;
 
 	if (m_metaObject->ConvertToValue(metaRef)) {
-		m_sourceExplorer.AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), false);
-		m_sourceExplorer.AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId());
-		m_sourceExplorer.AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId());
+		m_sourceExplorer->AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), false);
+		m_sourceExplorer->AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId());
+		m_sourceExplorer->AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId());
 		// TYPE BELONGS TO AN ITEM, NOT TO A FOLDER — a group of characteristics is not itself a
 		// characteristic and has no type to declare. So the field is offered only where it exists,
 		// by the same rule the write now checks (ibItemModeFits): a folder's form never shows it,
@@ -55,18 +55,18 @@ const ibSourceExplorer* ibValueRecordDataObjectChartOfCharacteristicTypes::GetSo
 		// with it the Select button, so the only way to give a characteristic its type was gone
 		// while the write still refused to save without one.
 		if (ibItemModeFits(metaRef->GetDataType()->GetItemMode(), m_objMode))
-			m_sourceExplorer.AppendColumn(metaRef->GetDataType(), metaRef->GetDataType()->GetColumnId());
+			m_sourceExplorer->AppendColumn(metaRef->GetDataType(), metaRef->GetDataType()->GetColumnId());
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject())
 		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
-			m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+			m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
 		if (ibItemModeFits(object->GetTableUse(), m_objMode))
-			object->FillSourceExplorer(m_sourceExplorer);
+			object->FillSourceExplorer(*m_sourceExplorer);
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // ShowFormValue / GetFormValue moved up to HierarchyRef.

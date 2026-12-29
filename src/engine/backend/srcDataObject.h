@@ -1,6 +1,7 @@
 #ifndef __SRC_DATA_OBJECT_H__
 #define __SRC_DATA_OBJECT_H__
 
+#include <memory>
 #include <vector>
 
 
@@ -24,7 +25,7 @@ class BACKEND_API ibTranslateString;     // backend/backend_localization.h
 // ibSourceDataObject: a concrete SOURCE instance, mostly metadata-independent. The self-describing
 // data node the binding hops over (GetSourceExplorer -> node by id -> GetValue -> next source).
 // Extracted from commonObject.h so the reference value can inherit it without a cycle (commonObject.h
-// includes reference.h before this class). m_sourceExplorer is empty (no alloc) until first used.
+// includes reference.h before this class). m_sourceExplorer is not made until it is first used.
 class BACKEND_API ibSourceDataObject {
 public:
 
@@ -300,7 +301,7 @@ public:
 	};
 
 
-	// Bind the per-instance explorer to THIS source at construction — owner passed to the explorer's
+	// The per-instance explorer is bound to THIS source — owner passed to the explorer's
 	// PRIVATE ctor (friend access). Subclasses fill m_sourceExplorer's nodes; external code only READS
 	// it via GetSourceExplorer.
 	ibSourceDataObject() : m_sourceExplorer(this) {}
@@ -319,7 +320,7 @@ public:
 	// Storage lives on the base (m_lockHandle below) — overrides reuse the same field for RAII release on the
 	// source's dtor. See docs/private/record-locks.md.
 	virtual bool TryLock(ibLockMode /*mode*/ = ibLockMode::Exclusive) { return true; }
-	virtual void Unlock() { m_lockHandle.Release(); }
+	virtual void Unlock() { m_lockHandle.reset(); }
 
 	//override default type object
 	virtual bool IsNewObject() const { return true; }
@@ -495,15 +496,32 @@ protected:
 	// Storage for TryLock / Unlock. RAII-released on the source's destruction (its holders keep it by refcount; the
 	// last one gone → the handle's dtor DELETEs the sys_lock row). Empty by default; filled by the concrete
 	// sources' overrides of TryLock.
-	ibLockHandle m_lockHandle;
+	std::unique_ptr<ibLockHandle> m_lockHandle;
 	// The source's own lock was asked for (TryLock — whoever asked: the script's Lock, an editor of it).
 	// Its write keeps to that lock, taken at once or refused at once; a source nobody asked to lock has its write hold
 	// it for the transaction and wait a held one out (docs/private/record-locks.md, stage 14).
 	bool m_lockAsked = false;
 
-	// Per-instance self-description — created WITH the source, owner-bound at construction. ONLY
+	// THE EXPLORER, MADE WHEN IT IS FIRST ASKED FOR. A reference is a source as well, and there are tens of thousands of them
+	// behind a report or a list whose fields nobody ever walked: made with each, it was a third of a reference's weight.
+	class ibSourceExplorerPtr {
+	public:
+		explicit ibSourceExplorerPtr(ibSourceDataObject* owner) : m_owner(owner) {}
+		ibSourceExplorer& operator*() {
+			if (m_explorer == nullptr)
+				m_explorer.reset(new ibSourceExplorer(m_owner));
+			return *m_explorer;
+		}
+		ibSourceExplorer* operator->() { return &**this; }
+		operator ibSourceExplorer*() { return &**this; }
+	private:
+		ibSourceDataObject* m_owner;
+		std::unique_ptr<ibSourceExplorer> m_explorer;
+	};
+
+	// Per-instance self-description, owner-bound. ONLY
 	// subclasses fill it (each source builds its own nodes); external code reads it via GetSourceExplorer.
-	mutable ibSourceExplorer m_sourceExplorer;
+	mutable ibSourceExplorerPtr m_sourceExplorer;
 
 private:
 

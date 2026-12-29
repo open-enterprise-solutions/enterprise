@@ -215,7 +215,7 @@ const ibArg& ArgParameter()
 // the studio's property panel calls "Fill type".
 //
 // 🛑 THIS TOOL WROTE THE PARAMETER NAME AND NEVER THE TYPE. `SetParameter` fills
-// m_detailsParameter; the cell stayed StrText, so the module's Parameters.Set had nothing to
+// the details parameter; the cell stayed StrText, so the module's Parameters.Set had nothing to
 // substitute into and the printed form came out with every hole EMPTY. Found by looking at the
 // studio's own property panel after building a print form through these tools (2026-09-05):
 // every parameter cell read `Fill type: Text`, and sheet_get - which reports the parameter name -
@@ -1040,7 +1040,7 @@ public:
 		// names are the `[...]` inside that text. The name has to be in m_value or there is nothing
 		// to substitute.
 		//
-		// SetParameter fills m_detailsParameter, which is a DIFFERENT FIELD FOR A DIFFERENT JOB: the
+		// SetParameter fills m_details, which is a DIFFERENT FIELD FOR A DIFFERENT JOB: the
 		// decipher parameter, used ten lines below Put's substitution to give each printed cell its
 		// own drill-down value. The studio's property panel names them apart — `Fill type` against
 		// `Details parameter` — and this tool had been writing the second while its argument said,
@@ -1078,6 +1078,7 @@ public:
 		else if (gaveValue)
 			desc.SetCellFillType(row, col, ibSpreadsheetFillType_StrText);
 
+		ibSpreadsheetCellDescription::ibStyle& style = cell->m_style.Edit();
 		const ibString align = ArgAlign().Text(params);
 		if (!align.IsEmpty()) {
 
@@ -1095,16 +1096,17 @@ public:
 				return false;
 			}
 
-			cell->m_alignHorz = horizontal;
+			style.m_alignHorz = horizontal;
 		}
 
 		// ⭐ THE RULED LINE IS THE BLANK. Drawn as the cell's bottom border, which
 		// is what it is on paper — not a row of underscores, which would be text
 		// the module would have to print around.
 		if (ArgUnderline().Flag(params)) {
-			cell->m_borderAt[3].m_style = ibPenStyle_Solid;
-			cell->m_borderAt[3].m_width = 1;
-			cell->m_borderAt[3].m_colour = ibColour(0, 0, 0);
+			ibSpreadsheetBorderDescription& edge = style.m_borderAt[3];
+			edge.m_style = ibPenStyle_Solid;
+			edge.m_width = 1;
+			edge.m_colour = ibColour(0, 0, 0);
 		}
 
 		// ⚠ MERGING IS NOT SETTING A NUMBER. SetCellSize is the grid's own mechanism:
@@ -1128,7 +1130,7 @@ public:
 
 			// A cell that carries no font of its own is shown in the sheet's default
 			// one, so that is what "make it bold" starts from.
-			ibFont font = cell->m_font.Over(ibDefaultSpreadsheetFont());
+			ibFont font = style.m_font.Over(ibDefaultSpreadsheetFont());
 
 			// The face by its name as given; empty is the sheet's own (the default font names none).
 			if (params.Has(ArgFontFace().Name()))
@@ -1146,7 +1148,7 @@ public:
 			if (points > 0)
 				font.m_pointSize = points;
 
-			cell->m_font = font;
+			style.m_font = font;
 		}
 
 		const ibString valign = ArgValign().Text(params);
@@ -1154,9 +1156,9 @@ public:
 
 			// The same rule as above: the sheet's own names, not the wx ones that
 			// resemble them.
-			if (valign.IsSameAs(ibT("top"), false))         cell->m_alignVert = ibAlignmentVert_Top;
-			else if (valign.IsSameAs(ibT("middle"), false)) cell->m_alignVert = ibAlignmentVert_Center;
-			else if (valign.IsSameAs(ibT("bottom"), false)) cell->m_alignVert = ibAlignmentVert_Bottom;
+			if (valign.IsSameAs(ibT("top"), false))         style.m_alignVert = ibAlignmentVert_Top;
+			else if (valign.IsSameAs(ibT("middle"), false)) style.m_alignVert = ibAlignmentVert_Center;
+			else if (valign.IsSameAs(ibT("bottom"), false)) style.m_alignVert = ibAlignmentVert_Bottom;
 			else {
 				refusal = ibMcpText("Vertical alignment is top, middle or bottom.");
 				return false;
@@ -1164,18 +1166,18 @@ public:
 		}
 
 		if (params.Has(ArgVertical().Name()))
-			cell->m_textOrient = ArgVertical().Flag(params)
+			style.m_textOrient = ArgVertical().Flag(params)
 				? ibOrient_Vertical : ibOrient_Horizontal;
 
 		// ⚠ AN UNSET COLOUR IS UNSET — the cell says so deliberately, and the
 		// getters resolve it where there IS a screen to ask. So a colour is only
 		// written when one was given, never defaulted here.
 		const ibString background = ArgBackground().Text(params);
-		if (!background.IsEmpty() && !ReadColour(background, cell->m_backgroundColour, refusal))
+		if (!background.IsEmpty() && !ReadColour(background, style.m_backgroundColour, refusal))
 			return false;
 
 		const ibString colour = ArgColour().Text(params);
-		if (!colour.IsEmpty() && !ReadColour(colour, cell->m_textColour, refusal))
+		if (!colour.IsEmpty() && !ReadColour(colour, style.m_textColour, refusal))
 			return false;
 
 		const ibString border = ArgBorder().Text(params);
@@ -1203,9 +1205,10 @@ public:
 			for (int side = 0; side < 4; ++side) {
 				if (!sides[side])
 					continue;
-				cell->m_borderAt[side].m_style = weight > 0 ? ibPenStyle_Solid : ibPenStyle_Transparent;
-				cell->m_borderAt[side].m_width = weight;
-				cell->m_borderAt[side].m_colour = ibColour(0, 0, 0);
+				ibSpreadsheetBorderDescription& edge = style.m_borderAt[side];
+				edge.m_style = weight > 0 ? ibPenStyle_Solid : ibPenStyle_Transparent;
+				edge.m_width = weight;
+				edge.m_colour = ibColour(0, 0, 0);
 			}
 		}
 
@@ -1217,15 +1220,15 @@ public:
 			// that mean the same thing and count apart is exactly the trap the
 			// alignment fell into, so the class that OWNS the member decides.
 			if (fit.IsSameAs(ibT("auto"), false))
-				cell->m_fitMode = ibSpreadsheetCellDescription::Mode_Auto;
+				style.m_fitMode = ibSpreadsheetCellDescription::Mode_Auto;
 			else if (fit.IsSameAs(ibT("wrap"), false))
-				cell->m_fitMode = ibSpreadsheetCellDescription::Mode_Wrap;
+				style.m_fitMode = ibSpreadsheetCellDescription::Mode_Wrap;
 			else if (fit.IsSameAs(ibT("clip"), false))
-				cell->m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
+				style.m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
 			else if (fit.IsSameAs(ibT("ellipsis"), false))
-				cell->m_fitMode = ibSpreadsheetCellDescription::Mode_EllipsizeEnd;
+				style.m_fitMode = ibSpreadsheetCellDescription::Mode_EllipsizeEnd;
 			else if (fit.IsSameAs(ibT("mask"), false))
-				cell->m_fitMode = ibSpreadsheetCellDescription::Mode_Mask;
+				style.m_fitMode = ibSpreadsheetCellDescription::Mode_Mask;
 			else {
 				refusal = ibMcpText("Fit is auto, wrap, clip, ellipsis or mask.");
 				return false;
@@ -1235,7 +1238,7 @@ public:
 		if (params.Has(ArgReadOnly().Name()))
 			cell->m_isReadOnly = ArgReadOnly().Flag(params);
 		if (params.Has(ArgAcrossSelection().Name()))
-			cell->m_acrossSelection = ArgAcrossSelection().Flag(params);
+			style.m_acrossSelection = ArgAcrossSelection().Flag(params);
 
 		sheet->SetTemplateDesc(desc);
 		sheet->GetMetaData()->Modify(true);
@@ -1266,7 +1269,7 @@ public:
 		// caller checking its own work saw a cell that agreed with everything it had asked for
 		// while the one property that decides whether a heading is legible went unmentioned. Said
 		// only when it is not the default, so an ordinary cell's answer stays short.
-		switch (cell->m_fitMode) {
+		switch (cell->m_style->m_fitMode) {
 		case ibSpreadsheetCellDescription::Mode_Wrap:
 			result.SetValue(ibT("fit"), ibString(ibT("wrap"))); break;
 		case ibSpreadsheetCellDescription::Mode_Clip:
@@ -1281,9 +1284,9 @@ public:
 			break;
 		}
 		// The face, where it names one: a face the sheet does not have is the one a caller cannot see otherwise.
-		if (!cell->m_font.m_faceName.IsEmpty())
-			result.SetValue(ibT("fontFace"), cell->m_font.m_faceName);
-		if (cell->m_acrossSelection)
+		if (!cell->m_style->m_font.m_faceName.IsEmpty())
+			result.SetValue(ibT("fontFace"), cell->m_style->m_font.m_faceName);
+		if (cell->m_style->m_acrossSelection)
 			result.AddField(ibT("acrossSelection"), ibDataValue::Bool(true));
 
 		return true;

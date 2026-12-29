@@ -7,6 +7,8 @@
 #include "core/description/typeDescription.h"   // ibTypeDescription — CoerceHopType validates the pin against a field's CURRENT type filter
 #include "backend/databaseLayer/transactionTicket.h"   // ibTransactionTicket — ibReferenceTicket lives until a transaction ends
 
+#include <optional>
+
 //********************************************************************************************
 //*                                     Defines                                              *
 //********************************************************************************************
@@ -70,9 +72,7 @@ private:
 		eTable
 	};
 private:
-	ibValueReferenceDataObject() : ibValueDataObject(ibNullGuid, true, ibValueTypes::TYPE_VALUE, true) {
-		m_members.Bind(this, &ibValueReferenceDataObject::FillMembers);
-	}
+	ibValueReferenceDataObject() : ibValueDataObject(ibNullGuid, true, ibValueTypes::TYPE_VALUE, true) {}
 	ibValueReferenceDataObject(const ibValueMetaObjectRecordDataRef* metaObject, const ibGuid& objGuid = ibNullGuid);
 public:
 
@@ -81,8 +81,10 @@ public:
 	// guid is an unset reference, a full random guid is a real one. (Minted in commonObject.cpp's new-object
 	// branch via ibNewUniqueGuid — see ibValueRecordDataObjectRef.)
 
-	ibReference* GetReferenceData() const {
-		return m_reference_impl.get();
+	// The key as it is stored (_RRRef) — the guid's bytes alone, the type carried beside it (_RTRef); an unset reference is
+	// the empty guid. None — of no metaobject.
+	std::optional<ibReference> GetReferenceData() const {
+		return m_metaObject != nullptr ? std::optional<ibReference>(m_objGuid) : std::nullopt;
 	}
 
 	// IDENTITY = type + guid, and it is expressed by the COMPARISON, not by a rendered key.
@@ -240,6 +242,8 @@ public:
 
 protected:
 
+	virtual ibMemberTable* DoGetPMethods() const override;
+
 	// Packing — identity only: the header carries the type, so the contents are
 	// the guid (reference.cpp). The OBJECT never travels.
 	virtual bool DoSerialize(class ibDataNode& node) const override;
@@ -281,7 +285,8 @@ public:
 	//*                              Support methods                             *
 	//****************************************************************************
 
-	void FillMembers(ibMemberTable& helper) const;   // bound in ctor (was PrepareNames)
+	// The names every reference of `metaObject` answers to, into the one table they share — the metaobject's, which binds it.
+	static void FillMembers(ibMemberTable& helper, const ibValue* metaObject);
 
 	//****************************************************************************
 	//*                              Override attribute                          *
@@ -322,11 +327,10 @@ protected:
 
 	ibReferenceState m_state = ibReferenceState::Raw;
 
-	const ibValueMetaObjectRecordDataRef* m_metaObject;
 	ibClassMetaclass m_metaclass = ibClassMetaclass_None;   // the family m_metaObject is of — asked of it once; GetClassType composes the id
-	std::unique_ptr<ibReference> m_reference_impl;
+	bool m_foundedRef = false;
 
-	bool m_foundedRef;
+	const ibValueMetaObjectRecordDataRef* m_metaObject = nullptr;
 
 	// The session register this reference put itself into, held so it can strike itself out of THAT
 	// one — see ibReferenceRegistry::Remember. Opaque: its type belongs to reference.cpp. Empty for

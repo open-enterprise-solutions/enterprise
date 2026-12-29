@@ -115,6 +115,7 @@ add_executable(oes_tests
     test_roleComposition.cpp
     test_rolePolicyFold.cpp
     test_dataNode.cpp
+    test_keptNode.cpp
     test_pointInTime.cpp
     test_referenceOrder.cpp
     test_fileProvider.cpp

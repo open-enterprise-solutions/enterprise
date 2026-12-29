@@ -32,11 +32,10 @@ void Feed(z_stream& stream, const Bytef*& at, std::size_t& left)
 
 // `size` bytes at `data` deflated in `form`, handed to `append` a chunk at a time.
 template<class Append>
-bool Deflate(const void* data, std::size_t size, int form, Append append)
+bool Deflate(const void* data, std::size_t size, int form, Append append, ibDeflateLevel level = ibDeflateLevel::Tight)
 {
 	z_stream stream{};
-	// Default level (6): a database charges per segment, and tight output saves segments too.
-	if (deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, form, 8, Z_DEFAULT_STRATEGY) != Z_OK)
+	if (deflateInit2(&stream, level == ibDeflateLevel::Fast ? Z_BEST_SPEED : Z_DEFAULT_COMPRESSION, Z_DEFLATED, form, 8, Z_DEFAULT_STRATEGY) != Z_OK)
 		return false;
 	const Bytef* at = static_cast<const Bytef*>(data);
 	std::size_t left = size;
@@ -83,9 +82,9 @@ bool Inflate(const void* data, std::size_t size, int form, Append append)
 
 } // namespace
 
-bool ibZlibDeflate(const void* data, std::size_t size, ibMemoryBuffer& packed)
+bool ibZlibDeflate(const void* data, std::size_t size, ibMemoryBuffer& packed, ibDeflateLevel level)
 {
-	return Deflate(data, size, kZlibForm, [&packed](const char* chunk, std::size_t got) { packed.AppendData(chunk, got); });
+	return Deflate(data, size, kZlibForm, [&packed](const char* chunk, std::size_t got) { packed.AppendData(chunk, got); }, level);
 }
 
 bool ibZlibInflate(const void* data, std::size_t size, ibMemoryBuffer& bytes)

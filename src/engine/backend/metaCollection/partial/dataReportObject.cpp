@@ -132,8 +132,8 @@ bool ibValueRecordDataObjectReport::GetPropVal(const long lPropNum, ibValue& pva
 const ibSourceExplorer* ibValueRecordDataObjectReport::GetSourceExplorer() const
 {
 	// Built at this version of the metadata already, the composers with it — read as it is.
-	if (m_sourceExplorer.GetSourceVersion() == GetMetaObject()->GetMetaData()->GetFactoryCountChanges())
-		return &m_sourceExplorer;
+	if (m_sourceExplorer->GetSourceVersion() == GetMetaObject()->GetMetaData()->GetFactoryCountChanges())
+		return m_sourceExplorer;
 
 	const ibSourceExplorer* explorer = ibValueRecordDataObject::GetSourceExplorer();
 
@@ -150,10 +150,10 @@ const ibSourceExplorer* ibValueRecordDataObjectReport::GetSourceExplorer() const
 		// a DRAG of the composer build a gridbox: the drop asks the walk for the leaf first and
 		// created nothing when there was none (Max, 2026-08-20: "I drag it and drop does not work,
 		// though I can point at it by hand").
-		m_sourceExplorer.AppendColumn(metaComposer, static_cast<ibSourceId>(metaComposer->GetAppMetaId()));   // a field's hop: its application metaId
+		m_sourceExplorer->AppendColumn(metaComposer, static_cast<ibSourceId>(metaComposer->GetAppMetaId()));   // a field's hop: its application metaId
 	}
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // The report's main node — its default composer. Stated here, asked by whoever binds to it.

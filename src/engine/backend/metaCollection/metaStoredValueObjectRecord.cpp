@@ -161,13 +161,13 @@ ibString ibValueRecordDataObjectConstant::GetString() const
 
 const ibSourceExplorer* ibValueRecordDataObjectConstant::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		m_metaObject->GetName(), m_metaObject->GetSynonym(), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, true))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
-	m_sourceExplorer.AppendColumn(m_metaObject->GetValueColumn(), m_metaObject->GetValueColumn()->GetColumnId());
-	return &m_sourceExplorer;
+	m_sourceExplorer->AppendColumn(m_metaObject->GetValueColumn(), m_metaObject->GetValueColumn()->GetColumnId());
+	return m_sourceExplorer;
 }
 
 #pragma region _form_builder_h_
@@ -318,7 +318,7 @@ ibValue ibValueMetaObjectStoredValue::ReadStoredValue() const
 
 bool ibValueRecordDataObjectConstant::TryLock(ibLockMode mode)
 {
-	if (m_lockHandle.IsValid()) return true;   // already held
+	if (m_lockHandle != nullptr && m_lockHandle->IsValid()) return true;   // already held
 
 	// Constant is one row globally — namespace IS the key, no per-row
 	// sub-identifier. ForNamespace encapsulates the empty-keyFields
@@ -326,9 +326,9 @@ bool ibValueRecordDataObjectConstant::TryLock(ibLockMode mode)
 	auto* lm = ibApplicationInstance::GetLockManager();
 	if (lm == nullptr)
 		ibBackendLockException::Throw(ibBackendLockException::Kind::NoManager, _("Lock manager not initialised"));
-	m_lockHandle = lm->Acquire({
+	m_lockHandle = std::make_unique<ibLockHandle>(lm->Acquire({
 		ibLockItem::ForNamespace(m_metaObject->GetDocPath(), mode, m_metaObject->GetSynonym())
-	});
+	}));
 	return true;
 }
 

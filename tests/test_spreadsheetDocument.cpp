@@ -615,7 +615,7 @@ TEST(SpreadsheetDocument, GetCellAcrossCols_ARowJoinedFromPiecesRunsOverItsSelec
 	EXPECT_EQ(5, RunCols(doc, 0, 1));
 	EXPECT_EQ(1, SpanCols(doc, 0, 1));                  // drawn across, not merged
 	EXPECT_EQ(ibT("Service station"), doc->GetCellValue(0, 1));
-	EXPECT_EQ(ibAlignmentHorz_Center, doc->GetSpreadsheetDesc().GetCell(0, 1)->m_alignHorz);
+	EXPECT_EQ(ibAlignmentHorz_Center, doc->GetSpreadsheetDesc().GetCell(0, 1)->m_style->m_alignHorz);
 	EXPECT_TRUE(doc->GetSpreadsheetDesc().IsCellAcrossSelection(0, 6));
 	EXPECT_EQ(0, RunCols(doc, 0, 0));
 }
@@ -1106,9 +1106,54 @@ TEST(SpreadsheetDocument, PutArea_WithoutTheDocumentsLanguage_ReadsInTheReaders)
 	EXPECT_EQ(wxT("Invoice"), unnamed->GetCellValue(0, 0));
 }
 
-// The same area put TWICE keeps both copies' drill-down, because the parameter name
-// is made unique per landing position — otherwise the second row would decode to the
-// first row's value.
+// ⭐ A SHEET WRITTEN A WHOLE CELL AT A TIME HOLDS EACH LOOK ONCE — a report's hundred thousand cells look a dozen ways — and
+// a cell changed after that changes alone.
+TEST(SpreadsheetDocument, SetCell_CellsOfOneLookShareIt)
+{
+	ibSpreadsheetDescription sheet;
+	for (int row = 0; row < 40; ++row)
+		for (int col = 0; col < 3; ++col) {
+			ibSpreadsheetCellDescription cell(0, 0);
+			cell.m_value = ibString::Format(ibT("%d:%d"), row, col);
+			cell.m_style.Edit().m_alignHorz = col == 0 ? ibAlignmentHorz_Left : ibAlignmentHorz_Right;
+			cell.m_style.Edit().m_backgroundColour = ibColour(10, 20, 30);
+			sheet.SetCell(row, col, cell);
+		}
+
+	EXPECT_EQ(&*sheet.GetCell(0, 1)->m_style, &*sheet.GetCell(39, 2)->m_style);
+	EXPECT_NE(&*sheet.GetCell(0, 0)->m_style, &*sheet.GetCell(0, 1)->m_style);
+
+	sheet.SetCellBackgroundColour(5, 1, ibColour(1, 2, 3));
+	EXPECT_EQ(ibColour(1, 2, 3), sheet.GetCellBackgroundColour(5, 1));
+	EXPECT_EQ(ibColour(10, 20, 30), sheet.GetCellBackgroundColour(6, 1));
+	EXPECT_EQ(ibAlignmentHorz_Right, sheet.GetCell(5, 1)->m_style->m_alignHorz) << "…and keeps the rest of its look";
+}
+
+// …and every cell is found where it was put, whatever the order they came in, in a sheet copied as well.
+TEST(SpreadsheetDocument, GetCell_FindsEveryCellHoweverTheyCame)
+{
+	ibSpreadsheetDescription sheet;
+	for (int step = 0; step < 5000; ++step) {
+		const int row = (step * 7919) % 5000, col = step % 13;
+		sheet.SetCellValue(row, col, ibString::Format(ibT("%d"), step));
+	}
+	const ibSpreadsheetDescription copy = sheet;
+	for (int step = 0; step < 5000; ++step) {
+		const int row = (step * 7919) % 5000, col = step % 13;
+		ASSERT_EQ(ibString::Format(ibT("%d"), step), copy.GetCellValue(row, col));
+	}
+	EXPECT_EQ(5000, copy.GetCellCount());
+	EXPECT_EQ(nullptr, copy.GetCell(0, 12));
+	EXPECT_EQ(nullptr, copy.GetCell(100000, 1));
+
+	sheet.ClearSpreadsheet();
+	EXPECT_EQ(nullptr, sheet.GetCell(0, 0));
+	sheet.SetCellValue(0, 0, ibT("again"));
+	EXPECT_EQ(ibString(ibT("again")), sheet.GetCellValue(0, 0));
+}
+
+// The same area put TWICE keeps both copies' drill-down: each cell holds the value its
+// parameter had when it was put.
 TEST(SpreadsheetDocument, PutAreaTwice_KeepsBothDrillDowns)
 {
 	auto doc = MakeDocument();
@@ -1124,15 +1169,12 @@ TEST(SpreadsheetDocument, PutAreaTwice_KeepsBothDrillDowns)
 	area->SetParameter(wxT("Ref"), ibValue(ibT("second")));
 	doc->PutArea(area);
 
-	ibString firstName, secondName;
-	doc->GetCellDetailsParameter(0, 0, firstName);
-	doc->GetCellDetailsParameter(secondRow, 0, secondName);
-
-	EXPECT_FALSE(firstName.IsEmpty());
-	EXPECT_FALSE(secondName.IsEmpty());
-	EXPECT_NE(firstName, secondName);                       // one name per position
-	EXPECT_EQ(wxT("first"), ibValue(doc->GetParameter(firstName)).GetString());
-	EXPECT_EQ(wxT("second"), ibValue(doc->GetParameter(secondName)).GetString());
+	ibVariant first, second;
+	ASSERT_TRUE(doc->GetCellDetails(0, 0, first));
+	ASSERT_TRUE(doc->GetCellDetails(secondRow, 0, second));
+	EXPECT_EQ(wxT("first"), ibValue(first).GetString());
+	EXPECT_EQ(wxT("second"), ibValue(second).GetString());
+	EXPECT_EQ(wxT("Ref"), area->GetSpreadsheetDesc().GetCellDetailsParameter(0, 0)) << "the template still names its parameter";
 }
 
 // A group level on the put wraps exactly the rows that landed.

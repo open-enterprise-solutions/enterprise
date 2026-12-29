@@ -24,7 +24,7 @@ ibValueRecordDataObjectCatalog::ibStandardCommandSet ibValueRecordDataObjectCata
 	if (std::vector<ibCommandItem> commands; ibGetGenerationCommands(m_metaObject, commands))
 		catalogActions.AddSubMenu(ibT("Generate"), _("Generate"), g_picGenerateCLSID, true, eGenerate, commands).SetModify(false).SetEnabled(!IsNewObject());   // creates a NEW object — doesn't modify THIS one
 	catalogActions.AddSeparator();
-	catalogActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	catalogActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy).SetModify(false).SetEnabled(m_metaObject->AccessRight_Write());   // a NEW one is made, for who may write it
 	catalogActions.AddSeparator();
 	catalogActions.AddAction(ibT("Read"), _("Read again"), g_picUndoCLSID, false, eRead).SetModify(false).SetEnabled(!IsNewObject());
 	return catalogActions;

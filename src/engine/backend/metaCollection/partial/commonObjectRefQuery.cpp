@@ -103,7 +103,7 @@ bool ibValueRecordDataObjectRef::TryLock(ibLockMode mode)
 {
 	m_lockAsked = true;                       // its write keeps to this lock from now (BeginWriteScope)
 	if (m_newObject)            return true;  // no DB row to identify yet
-	if (m_lockHandle.IsValid()) return true;  // already held
+	if (m_lockHandle != nullptr && m_lockHandle->IsValid()) return true;  // already held
 
 	// Default options — wait at driver's normal lock-timeout. Throws
 	// ibBackendLockException::LockConflict if another session holds an
@@ -111,9 +111,9 @@ bool ibValueRecordDataObjectRef::TryLock(ibLockMode mode)
 	auto* lm = ibApplicationInstance::GetLockManager();
 	if (lm == nullptr)
 		ibBackendLockException::Throw(ibBackendLockException::Kind::NoManager, _("Lock manager not initialised"));
-	m_lockHandle = lm->Acquire({
+	m_lockHandle = std::make_unique<ibLockHandle>(lm->Acquire({
 		ibLockItem::ForRef(m_metaObject->GetDocPath(), ibValue(GetSourceReference()), mode, m_metaObject->GetSynonym())
-	});
+	}));
 	return true;
 }
 
@@ -576,7 +576,7 @@ bool ibValueRecordDataObjectHierarchyRef::ReadData()
 			m_objMode = ibObjectMode::OBJECT_FOLDER;
 		else
 			m_objMode = ibObjectMode::OBJECT_ITEM;
-		m_sourceExplorer.Clear();   // a folder is described otherwise than an item — built anew on the next read
+		m_sourceExplorer->Clear();   // a folder is described otherwise than an item — built anew on the next read
 		return true;
 	}
 	return false;
@@ -594,7 +594,7 @@ bool ibValueRecordDataObjectHierarchyRef::ReadData(const ibGuid& srcGuid)
 			m_objMode = ibObjectMode::OBJECT_FOLDER;
 		else
 			m_objMode = ibObjectMode::OBJECT_ITEM;
-		m_sourceExplorer.Clear();   // …and so described anew
+		m_sourceExplorer->Clear();   // …and so described anew
 		return true;
 	}
 	return false;

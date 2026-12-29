@@ -388,10 +388,8 @@ void ibGridEditor::OnMouseLeftDown(ibGridEvent& event)
 	// A CELL BOUND TO A VALUE OPENS IT — asked of the sheet, opened by the runtime. Which window a
 	// value has is the value's own business, so there is nothing here to decide.
 	if (m_spreadsheetObject != nullptr && !IsEditable()) {
-		ibString bound;
-		m_spreadsheetObject->GetCellDetailsParameter(event.GetRow(), event.GetCol(), bound);
 		ibVariant held;
-		if (!bound.IsEmpty() && m_spreadsheetObject->GetParameter(bound, held))
+		if (m_spreadsheetObject->GetCellDetails(event.GetRow(), event.GetCol(), held))
 			ibValue(held).ShowValue();
 	}
 

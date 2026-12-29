@@ -311,9 +311,10 @@ public:
 
 	void GetCellDetailsParameter(int row, int col, ibString& s) const { m_spreadsheetDesc.GetCellDetailsParameter(row, col, s); }
 	void SetCellDetailsParameter(int row, int col, const ibString& s);
-	// The value a cell was composed from: its details parameter's. False for a cell with none, or for a parameter the
-	// sheet holds no value for.
+	// The value a cell was composed from — the cell's own, or its details parameter's in a template. False for a cell with
+	// none, or for a parameter the sheet holds no value for.
 	bool GetCellDetails(int row, int col, ibVariant& value) const;
+	void SetCellDetails(int row, int col, const ibVariant& value) { m_spreadsheetDesc.SetCellDetails(row, col, value); }
 
 	// ------ drawings over the cells (ibSpreadsheetDrawingDescription), by their place in the drawing order
 	//

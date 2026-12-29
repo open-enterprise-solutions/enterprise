@@ -248,7 +248,7 @@ void ibColumnViewInput::OnOpenButtonPressed()
 	ibValueModelTableBoxColumn* const column = GetColumn();
 	ibValue standardProcessing = true;
 	column->CallAsEvent(m_eventOpening, column->GetValue(), standardProcessing);
-	if (standardProcessing.GetBoolean()) {
+	if (standardProcessing.GetBoolean() && !m_propertyPasswordMode->GetValueAsBoolean()) {   // …a password is not told
 		ibValue selValue;
 		if (column->GetControlValue(selValue) && !selValue.IsEmpty())
 			selValue.ShowValue();

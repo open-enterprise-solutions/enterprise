@@ -290,7 +290,7 @@ private:
 	ibPropertyBoolean* m_propertyClearButton = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("ButtonClear"), _("Clear button"),
 		_("Whether the field shows the Clear button (X), which empties the value. On by default."), true);
 	ibPropertyBoolean* m_propertyOpenButton = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryButton, ibT("ButtonOpen"), _("Open button"),
-		_("Whether the field shows the Open button, which opens the referenced object's form. Off by default."), false);
+		_("Whether the field shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."), true);
 
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl* m_eventOnChange = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnChange"), _("Change"), std::vector<ibString>{ ibT("Control") });

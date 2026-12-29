@@ -35,11 +35,11 @@ namespace {
 void FillCell(ibSpreadsheetCellDescription& cell)
 {
 	cell.m_value = wxT("[Partner] owes [Sum]");
-	cell.m_detailsParameter = wxT("Cell_3_4");
+	cell.SetParameter(wxT("Cell_3_4"));
 
-	cell.m_alignHorz = wxALIGN_RIGHT;
-	cell.m_alignVert = wxALIGN_BOTTOM;
-	cell.m_textOrient = wxVERTICAL;
+	cell.m_style.Edit().m_alignHorz = wxALIGN_RIGHT;
+	cell.m_style.Edit().m_alignVert = wxALIGN_BOTTOM;
+	cell.m_style.Edit().m_textOrient = wxVERTICAL;
 
 	// 🛑 NO FONT IS SET HERE, and the reason is not the one this comment used to give.
 	// CONSTRUCTING a wxFont is harmless without a display — the tests build the sheet's default
@@ -55,24 +55,24 @@ void FillCell(ibSpreadsheetCellDescription& cell)
 	// suite with a toolkit under it, the GUI job CI runs on its own. What is pinned below
 	// is the shape the two classes OWN, and the rule itself is pinned in
 	// WriteNode_ACellWithNoFont_WritesNone.
-	cell.m_backgroundColour = ibColour(10, 20, 30);
-	cell.m_textColour = ibColour(200, 100, 50);
+	cell.m_style.Edit().m_backgroundColour = ibColour(10, 20, 30);
+	cell.m_style.Edit().m_textColour = ibColour(200, 100, 50);
 
-	cell.m_borderAt[0].m_style = ibPenStyle_Solid;      // left
-	cell.m_borderAt[0].m_width = 2;
-	cell.m_borderAt[0].m_colour = ibColour(1, 2, 3);
+	cell.m_style.Edit().m_borderAt[0].m_style = ibPenStyle_Solid;      // left
+	cell.m_style.Edit().m_borderAt[0].m_width = 2;
+	cell.m_style.Edit().m_borderAt[0].m_colour = ibColour(1, 2, 3);
 
-	cell.m_borderAt[3].m_style = ibPenStyle_Dot;        // bottom
-	cell.m_borderAt[3].m_width = 3;
-	cell.m_borderAt[3].m_colour = ibColour(4, 5, 6);
+	cell.m_style.Edit().m_borderAt[3].m_style = ibPenStyle_Dot;        // bottom
+	cell.m_style.Edit().m_borderAt[3].m_width = 3;
+	cell.m_style.Edit().m_borderAt[3].m_colour = ibColour(4, 5, 6);
 
 	// right (1) and top (2) stay transparent — a transparent border is the
 	// ABSENCE of a border and says nothing in the node.
 
 	cell.SetSize(2, 3);
-	cell.m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
+	cell.m_style.Edit().m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
 	cell.m_isReadOnly = true;
-	cell.m_acrossSelection = true;
+	cell.m_style.Edit().m_acrossSelection = true;
 	cell.m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrTemplate;
 }
 
@@ -169,29 +169,29 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNodeReadNode_EverySetField_RoundTrip
 
 	// what is IN it
 	EXPECT_EQ(source.m_value, target.m_value);
-	EXPECT_EQ(source.m_detailsParameter, target.m_detailsParameter);
+	EXPECT_EQ(source.GetParameter(), target.GetParameter());
 	EXPECT_EQ(source.m_fillSetType, target.m_fillSetType);
 
 	// alignment and orientation
-	EXPECT_EQ(source.m_alignHorz, target.m_alignHorz);
-	EXPECT_EQ(source.m_alignVert, target.m_alignVert);
-	EXPECT_EQ(source.m_textOrient, target.m_textOrient);
+	EXPECT_EQ(source.m_style->m_alignHorz, target.m_style->m_alignHorz);
+	EXPECT_EQ(source.m_style->m_alignVert, target.m_style->m_alignVert);
+	EXPECT_EQ(source.m_style->m_textOrient, target.m_style->m_textOrient);
 
 	// (a SET font is deliberately not exercised here — see FillCell)
-	EXPECT_FALSE(target.m_font.IsOk());
+	EXPECT_FALSE(target.m_style->m_font.IsOk());
 
 	// the colours, exactly — an unset colour stays unset, so a set one has to
 	// come back as itself rather than as today's desktop theme
-	ASSERT_TRUE(target.m_backgroundColour.IsOk());
-	ASSERT_TRUE(target.m_textColour.IsOk());
-	EXPECT_EQ(source.m_backgroundColour, target.m_backgroundColour);
-	EXPECT_EQ(source.m_textColour, target.m_textColour);
+	ASSERT_TRUE(target.m_style->m_backgroundColour.IsOk());
+	ASSERT_TRUE(target.m_style->m_textColour.IsOk());
+	EXPECT_EQ(source.m_style->m_backgroundColour, target.m_style->m_backgroundColour);
+	EXPECT_EQ(source.m_style->m_textColour, target.m_style->m_textColour);
 
 	// borders — the two drawn ones survive, the two undrawn ones stay undrawn
-	EXPECT_TRUE(target.m_borderAt[0] == source.m_borderAt[0]);
-	EXPECT_TRUE(target.m_borderAt[3] == source.m_borderAt[3]);
-	EXPECT_EQ(ibPenStyle_Transparent, target.m_borderAt[1].m_style);
-	EXPECT_EQ(ibPenStyle_Transparent, target.m_borderAt[2].m_style);
+	EXPECT_TRUE(target.m_style->m_borderAt[0] == source.m_style->m_borderAt[0]);
+	EXPECT_TRUE(target.m_style->m_borderAt[3] == source.m_style->m_borderAt[3]);
+	EXPECT_EQ(ibPenStyle_Transparent, target.m_style->m_borderAt[1].m_style);
+	EXPECT_EQ(ibPenStyle_Transparent, target.m_style->m_borderAt[2].m_style);
 
 	// the merge
 	int rows = 0, cols = 0;
@@ -200,9 +200,9 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNodeReadNode_EverySetField_RoundTrip
 	EXPECT_EQ(3, cols);
 
 	// fit mode, read-only and aligned across selection
-	EXPECT_EQ(ibSpreadsheetCellDescription::Mode_Clip, target.m_fitMode);
+	EXPECT_EQ(ibSpreadsheetCellDescription::Mode_Clip, target.m_style->m_fitMode);
 	EXPECT_TRUE(target.m_isReadOnly);
-	EXPECT_TRUE(target.m_acrossSelection);
+	EXPECT_TRUE(target.m_style->m_acrossSelection);
 }
 
 // The same trip with the DEFAULT font, so the type's own comparison can be used
@@ -223,7 +223,7 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNodeReadNode_ComparesEqualByTheTypes
 
 	// …plus the three fields that comparison does not look at.
 	EXPECT_EQ(source.m_value, target.m_value);
-	EXPECT_EQ(source.m_fitMode, target.m_fitMode);
+	EXPECT_EQ(source.m_style->m_fitMode, target.m_style->m_fitMode);
 	EXPECT_EQ(source.m_isReadOnly, target.m_isReadOnly);
 }
 
@@ -259,13 +259,13 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNode_ADefaultCell_WritesNothingButSt
 
 	EXPECT_TRUE(target.IsEmptyValue());
 	EXPECT_TRUE(target.IsEmptyParameter());
-	EXPECT_EQ((int)wxALIGN_LEFT, target.m_alignHorz);
-	EXPECT_EQ((int)wxALIGN_TOP, target.m_alignVert);
-	EXPECT_EQ(ibSpreadsheetCellDescription::Mode_Auto, target.m_fitMode);
+	EXPECT_EQ((int)wxALIGN_LEFT, target.m_style->m_alignHorz);
+	EXPECT_EQ((int)wxALIGN_TOP, target.m_style->m_alignVert);
+	EXPECT_EQ(ibSpreadsheetCellDescription::Mode_Auto, target.m_style->m_fitMode);
 	EXPECT_FALSE(target.m_isReadOnly);
 	EXPECT_EQ(ibSpreadsheetFillType::ibSpreadsheetFillType_StrText, target.m_fillSetType);
-	EXPECT_FALSE(target.m_backgroundColour.IsOk());   // unset stays UNSET
-	EXPECT_FALSE(target.m_textColour.IsOk());
+	EXPECT_FALSE(target.m_style->m_backgroundColour.IsOk());   // unset stays UNSET
+	EXPECT_FALSE(target.m_style->m_textColour.IsOk());
 }
 
 // ⭐ A FONT NOBODY SET IS NOT WRITTEN, and this is the rule rather than a detail of
@@ -280,7 +280,7 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNode_ACellWithNoFont_WritesNone)
 	ibSpreadsheetCellDescription source(1, 1);
 	source.m_value = wxT("Total");
 
-	ASSERT_FALSE(source.m_font.IsOk());   // a new cell carries none
+	ASSERT_FALSE(source.m_style->m_font.IsOk());   // a new cell carries none
 
 	ibDataValue value;
 	ASSERT_TRUE(ibSpreadsheetCellDescriptionMemory::WriteNode(value, source));
@@ -291,7 +291,7 @@ TEST(SpreadsheetCellDescriptionMemory, WriteNode_ACellWithNoFont_WritesNone)
 
 	ibSpreadsheetCellDescription target(1, 1);
 	ASSERT_TRUE(ibSpreadsheetCellDescriptionMemory::ReadNode(value, target));
-	EXPECT_FALSE(target.m_font.IsOk());   // and it does not acquire one on the way back
+	EXPECT_FALSE(target.m_style->m_font.IsOk());   // and it does not acquire one on the way back
 }
 
 // The cell compares by EVERYTHING it carries - the text, the fit mode and the
@@ -319,15 +319,15 @@ TEST(SpreadsheetCellDescription, Equality_LooksAtEveryFieldTheCellCarries)
 	second.m_value = wxT("Alpha");
 	EXPECT_TRUE(first == second);
 
-	first.m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
+	first.m_style.Edit().m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
 	EXPECT_FALSE(first == second);
 
-	second.m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
+	second.m_style.Edit().m_fitMode = ibSpreadsheetCellDescription::Mode_Clip;
 	first.m_isReadOnly = true;
 	EXPECT_FALSE(first == second);
 
 	second.m_isReadOnly = true;
-	second.m_detailsParameter = wxT("Ref");
+	second.SetParameter(wxT("Ref"));
 	EXPECT_FALSE(first == second);
 }
 
@@ -452,8 +452,8 @@ TEST(SpreadsheetDescriptionMemory, WriteNodeReadNode_WholeSheet_RoundTrips)
 	// question a headless runner cannot answer.
 	const ibSpreadsheetCellDescription* painted = target.GetCell(1, 0);
 	ASSERT_NE(nullptr, painted);
-	EXPECT_EQ(ibColour(10, 20, 30), painted->m_backgroundColour);
-	EXPECT_EQ(ibColour(200, 100, 50), painted->m_textColour);
+	EXPECT_EQ(ibColour(10, 20, 30), painted->m_style->m_backgroundColour);
+	EXPECT_EQ(ibColour(200, 100, 50), painted->m_style->m_textColour);
 
 	EXPECT_TRUE(target.GetCellBorderLeft(1, 0) == source.GetCellBorderLeft(1, 0));
 	EXPECT_TRUE(target.GetCellBorderBottom(1, 0) == source.GetCellBorderBottom(1, 0));
@@ -463,8 +463,8 @@ TEST(SpreadsheetDescriptionMemory, WriteNodeReadNode_WholeSheet_RoundTrips)
 	const ibSpreadsheetCellDescription* titledSource = source.GetCell(0, 0);
 	ASSERT_NE(nullptr, titled);
 	ASSERT_NE(nullptr, titledSource);
-	EXPECT_EQ(titledSource->m_alignHorz, titled->m_alignHorz);
-	EXPECT_EQ(titledSource->m_alignVert, titled->m_alignVert);
+	EXPECT_EQ(titledSource->m_style->m_alignHorz, titled->m_style->m_alignHorz);
+	EXPECT_EQ(titledSource->m_style->m_alignVert, titled->m_style->m_alignVert);
 
 	// ---- areas
 	ASSERT_EQ(2, target.GetAreaNumberRows());

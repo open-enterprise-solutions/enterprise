@@ -3810,8 +3810,8 @@ msgid "Modifies data"
 msgstr "Изменяет данные"
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
-msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. On by default."
-msgstr "Изменяет ли выполнение команды данные: в форме, открытой только для просмотра, такая команда неактивна и на кнопке, и на командной панели. По умолчанию включено."
+msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. Off by default."
+msgstr "Изменяет ли выполнение команды данные: в форме, открытой только для просмотра, такая команда неактивна и на кнопке, и на командной панели. По умолчанию выключено."
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:162
 msgid "Parameter type"
@@ -17574,6 +17574,10 @@ msgstr "Как показывается источник с папками ил�
 msgid "Choice mode"
 msgstr "Режим выбора"
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:553
+msgid "Whether the table's rows are shown but not edited. Off by default. On, a cell is entered as a field only viewed: its text can be read whole and copied and what it refers to opened, and nothing in it is changed; the commands that change the rows - Add, Copy, Edit, Delete, moving a row - are greyed on its bar and in its context menu. For rows the program fills by itself."
+msgstr "Показываются ли строки таблицы без возможности редактирования. По умолчанию выключено. Если включено, в ячейку можно войти, как в поле только для просмотра: прочитать и скопировать весь текст, открыть то, на что она ссылается, но ничего не изменить; команды, которые меняют строки, — добавить, копировать, изменить, удалить, переместить строку — недоступны на панели таблицы и в её контекстном меню. Для строк, которые программа заполняет сама."
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:443
 msgid "Whether the table works as a picker: double-click or Enter hands the current row back to whoever opened the form, instead of opening or editing it, and a Select command leads its command bar. Set automatically on a choice form's list."
 msgstr "Работает ли таблица для выбора: двойной щелчок или Enter возвращает текущую строку тому, кто открыл форму, вместо её открытия или редактирования, а первой в командной панели стоит команда Выбрать. Устанавливается автоматически у списка формы выбора."
@@ -17766,8 +17770,8 @@ msgid "Open button"
 msgstr "Кнопка открытия"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:863
-msgid "Whether the cell editor shows the Open button, which opens the referenced object's form. Off by default."
-msgstr "Показывает ли редактор ячейки кнопку открытия, которая открывает форму объекта по ссылке. По умолчанию выключено."
+msgid "Whether the cell editor shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."
+msgstr "Показывает ли редактор ячейки кнопку открытия, которая открывает значение: для ссылки — форму объекта, любое другое — в небольшом окне. По умолчанию включено."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:867
 msgid "The column's starting width, in pixels, or 0 for the width its type needs. The user can change it when the column is resizable."
@@ -17987,8 +17991,8 @@ msgid "Whether the field shows the Clear button (X), which empties the value. On
 msgstr "Показывает ли поле кнопку очистки (X), которая очищает значение. По умолчанию включено."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:390
-msgid "Whether the field shows the Open button, which opens the referenced object's form. Off by default."
-msgstr "Показывает ли поле кнопку открытия, которая открывает форму объекта по ссылке. По умолчанию выключено."
+msgid "Whether the field shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."
+msgstr "Показывает ли поле кнопку открытия, которая открывает значение: для ссылки — форму объекта, любое другое — в небольшом окне. По умолчанию включено."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:502
 msgid "Checkbox"

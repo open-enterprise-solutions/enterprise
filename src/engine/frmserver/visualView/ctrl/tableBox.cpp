@@ -485,8 +485,8 @@ const ibUniqueKey& ibValueModelTableBox::GetSourceGuid() const
 // Box.CurrentRow — a field, not a table, and under it what a row holds: the columns as its model describes them.
 const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplorer() const
 {
-	m_sourceExplorer.Reset(GetControlName(), GetString(), ibNOT_FOUND, ibTypeDescription(GetClassType()));
-	ibSourceExplorer& row = m_sourceExplorer.AppendField(ibT("CurrentRow"), _("Current row"), g_tableBoxCurrentRowId,
+	m_sourceExplorer->Reset(GetControlName(), GetString(), ibNOT_FOUND, ibTypeDescription(GetClassType()));
+	ibSourceExplorer& row = m_sourceExplorer->AppendField(ibT("CurrentRow"), _("Current row"), g_tableBoxCurrentRowId,
 		ibTypeDescription(GetClassType()));
 	const ibValueModel::ibValueModelColumnCollection* const columns =
 		m_tableModel != nullptr ? m_tableModel->GetColumnCollection() : nullptr;
@@ -497,7 +497,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBox::GetSourceExplo
 		if (column != nullptr)
 			row.AppendColumn(column, column->GetColumnId());
 	}
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // The record the box stands on is its current row, and what names it outside is what Select hands back: the line's
@@ -2038,7 +2038,7 @@ bool ibValueModelTableBox::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 		bool offered = false;
 		for (unsigned int idx = 0; idx < actions.GetCount() && !offered; idx++)
 			offered = actions.GetId(idx) == id;
-		if (!offered || (m_formOwner->IsViewOnly() && actions.GetModifiesDataById(id)))
+		if (!offered || (IsReadOnly() && actions.GetModifiesDataById(id)))
 			return false;
 		CallAsAction(id, m_formOwner);
 		return true;
@@ -2349,6 +2349,7 @@ bool ibValueModelTableBox::ReadData(const ibDataNode& node)
 	m_propertyHorizontalLines->SetNodeValue(node.GetProperty(m_propertyHorizontalLines->GetName()));
 	m_propertyVerticalLines->SetNodeValue(node.GetProperty(m_propertyVerticalLines->GetName()));
 
+	m_propertyReadOnly->SetNodeValue(node.GetProperty(m_propertyReadOnly->GetName()));
 	m_propertySelectionMode->SetNodeValue(node.GetProperty(m_propertySelectionMode->GetName()));
 	m_propertyRowSelectionMode->SetNodeValue(node.GetProperty(m_propertyRowSelectionMode->GetName()));
 	m_propertyChoiceMode->SetNodeValue(node.GetProperty(m_propertyChoiceMode->GetName()));
@@ -2385,6 +2386,7 @@ bool ibValueModelTableBox::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyHorizontalLines->GetName(), m_propertyHorizontalLines->GetNodeValue());
 	node.SetProperty(m_propertyVerticalLines->GetName(), m_propertyVerticalLines->GetNodeValue());
 
+	node.SetProperty(m_propertyReadOnly->GetName(), m_propertyReadOnly->GetNodeValue());
 	node.SetProperty(m_propertySelectionMode->GetName(), m_propertySelectionMode->GetNodeValue());
 	node.SetProperty(m_propertyRowSelectionMode->GetName(), m_propertyRowSelectionMode->GetNodeValue());
 	node.SetProperty(m_propertyChoiceMode->GetName(), m_propertyChoiceMode->GetNodeValue());

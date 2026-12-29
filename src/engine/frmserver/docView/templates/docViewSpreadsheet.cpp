@@ -69,10 +69,8 @@ bool ibSheetView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataN
 		const int row = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Row) - 1, col = args.GetValue<std::int32_t>(ibProtocol::ibEvent::Col) - 1;
 		if (spreadsheet.IsEditable() || row < 0 || col < 0)
 			return true;
-		ibString bound;
-		spreadsheet.GetCellDetailsParameter(row, col, bound);
 		ibVariant held;
-		if (!bound.IsEmpty() && spreadsheet.GetParameter(bound, held)) {
+		if (spreadsheet.GetCellDetails(row, col, held)) {
 			ibValue boundValue = ibValue(held);
 			boundValue.ShowValue();
 		}

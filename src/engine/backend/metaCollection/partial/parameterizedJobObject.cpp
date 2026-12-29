@@ -37,38 +37,38 @@ ibFormType ibValueRecordDataObjectParameterizedJob::GetCurrentObjectFormId() con
 
 const ibSourceExplorer* ibValueRecordDataObjectParameterizedJob::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(), false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
-	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+	m_sourceExplorer->AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
 		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 
 	ibValueMetaObjectParameterizedJob* metaRef = nullptr;
 
 	if (m_metaObject->ConvertToValue(metaRef)) {
-		m_sourceExplorer.AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), false);
-		m_sourceExplorer.AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId());
-		m_sourceExplorer.AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId());
+		m_sourceExplorer->AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), false);
+		m_sourceExplorer->AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId());
+		m_sourceExplorer->AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId());
 		// The job's own four. They are ordinary columns of the row, which is exactly why the list,
 		// the filters and any report over "which jobs fail most" cost this subsystem nothing.
 		if (m_objMode == ibObjectMode::OBJECT_ITEM) {
-			m_sourceExplorer.AppendColumn(metaRef->GetDataActive(), metaRef->GetDataActive()->GetColumnId());
-			m_sourceExplorer.AppendColumn(metaRef->GetDataSchedule(), metaRef->GetDataSchedule()->GetColumnId());
-			m_sourceExplorer.AppendColumn(metaRef->GetDataLastRun(), metaRef->GetDataLastRun()->GetColumnId());
-			m_sourceExplorer.AppendColumn(metaRef->GetDataNextRun(), metaRef->GetDataNextRun()->GetColumnId());
+			m_sourceExplorer->AppendColumn(metaRef->GetDataActive(), metaRef->GetDataActive()->GetColumnId());
+			m_sourceExplorer->AppendColumn(metaRef->GetDataSchedule(), metaRef->GetDataSchedule()->GetColumnId());
+			m_sourceExplorer->AppendColumn(metaRef->GetDataLastRun(), metaRef->GetDataLastRun()->GetColumnId());
+			m_sourceExplorer->AppendColumn(metaRef->GetDataNextRun(), metaRef->GetDataNextRun()->GetColumnId());
 		}
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject())
 		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
-			m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+			m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
 		if (ibItemModeFits(object->GetTableUse(), m_objMode))
-			object->FillSourceExplorer(m_sourceExplorer);
+			object->FillSourceExplorer(*m_sourceExplorer);
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 //***********************************************************************************************

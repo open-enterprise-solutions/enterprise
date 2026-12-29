@@ -5,6 +5,9 @@
 
 #include "value.h"
 #include "backend/backend_exception.h"
+#include "backend/backend_mainFrame.h"   // ibBackendDocFrame::ShowModalMessage - a value with no window of its own, shown
+#include "backend/session/session.h"
+#include "protocol/protocol.h"           // ibStyle - that window's button
 
 
 //**********************************************************************
@@ -150,6 +153,13 @@ void ibValue::ShowValue()
 {
 	if (m_pRef != nullptr && IsReference())
 		return GetRef()->ShowValue();
+
+	// NO WINDOW OF ITS OWN — a number, a string, a date: a small one says what the value is. It did until 2023-02-26, when
+	// the primitives were lost from here and Open on them did nothing (Max, 2026-12-29). Undefined says nothing.
+	const ibString text = GetString();
+	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+	if (frame != nullptr && !text.IsEmpty())
+		frame->ShowModalMessage(text, _("Value"), ibProtocol::ibRequest::ibMessage::ibStyle::OK);
 }
 
 //*************************************************************

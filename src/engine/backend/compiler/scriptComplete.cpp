@@ -912,7 +912,7 @@ private:
 		auto inTable = [index](const std::vector<ibByteCode::ibByteCodeVarInfo>& table, const ibBindTable* binds) {
 			for (const auto& var : table)
 				if ((long long)var.m_slotIndex == index && (var.IsBindRequired()
-					|| (binds != nullptr && var.IsLocal() && binds->m_listLocalValue.contains(var.m_strRealName))))
+					|| (binds != nullptr && var.IsLocal() && binds->m_listLocalValue.count(var.m_strRealName) != 0)))
 					return var.m_strRealName;
 			return ibString();
 		};
@@ -2360,8 +2360,9 @@ bool DeclarationOf(const ibByteCode& byteCode, const ibByteCode::ibByteFunction&
 		return false;
 
 	const ibByteUnit& entry = byteCode.m_listCode[(size_t)fn.m_lCodeLine];
-	outDefinition.m_docPath  = entry.m_strDocPath;
-	outDefinition.m_fileName = entry.m_strFileName;
+	const ibByteSource& source = byteCode.GetSource(entry);
+	outDefinition.m_docPath  = source.m_strDocPath;
+	outDefinition.m_fileName = source.m_strFileName;
 	outDefinition.m_line     = entry.m_numLine + 1;
 	return true;
 }

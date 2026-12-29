@@ -946,9 +946,9 @@ const ibSourceExplorer* ibValueDataComposition::GetSourceExplorer() const
 	//
 	// Unflagged, it is an attribute like any other value: the box that shows it is the gridbox, and
 	// what appears there is the DOCUMENT the composition composed.
-	m_sourceExplorer.Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, g_valueDataCompositionCLSID, /*tableSection*/false);
+	m_sourceExplorer->Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, g_valueDataCompositionCLSID, /*tableSection*/false);
 	if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
-		holder->FillSourceExplorer(m_sourceExplorer);
+		holder->FillSourceExplorer(*m_sourceExplorer);
 
 	// …AND WHAT THE QUERY ADDS ON TOP. The source's fields are there because the rows are its rows; the
 	// query's output columns are there because that is what the composition actually shows. Added, not
@@ -956,16 +956,16 @@ const ibSourceExplorer* ibValueDataComposition::GetSourceExplorer() const
 	for (const ibQueryLowering::ibQueryOutputColumn& column : m_querySchema) {
 		if (column.m_name.IsEmpty())
 			continue;
-		if (m_sourceExplorer.FindByName(column.m_name) != nullptr)
+		if (m_sourceExplorer->FindByName(column.m_name) != nullptr)
 			continue;
 
 		// BY NAME AND TYPE — an output the source's own fields above do not already hold is the query's (a walk,
 		// a rename, a figure): it has no field of the source behind it, and the source does not meet the query.
-		m_sourceExplorer.AppendColumn(column.m_name,
+		m_sourceExplorer->AppendColumn(column.m_name,
 			column.m_col != nullptr ? column.m_col->GetColumnId() : ibNOT_FOUND,
 			column.GetTypeDesc());
 	}
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 ibString ibValueDataComposition::GetSourceCaption() const

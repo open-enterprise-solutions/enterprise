@@ -188,7 +188,7 @@ ibString RenderByteCode(const ibByteCode& bc)
 		RenderParam(out, wxT(" p2"), u.m_param2);
 		RenderParam(out, wxT(" p3"), u.m_param3);
 		RenderParam(out, wxT(" p4"), u.m_param4);
-		if (!u.m_strModuleName.IsEmpty()) out << wxT(" mod=") << u.m_strModuleName;
+		if (const ibString& module = bc.GetSource(u).m_strModuleName; !module.IsEmpty()) out << wxT(" mod=") << module;
 		out << wxT("\n");
 	}
 

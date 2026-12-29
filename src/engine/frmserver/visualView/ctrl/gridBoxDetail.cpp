@@ -35,10 +35,8 @@ void ibCollectCellContext(const ibSpreadsheetObject* document, int row, int col,
 	if (document == nullptr)
 		return;
 
-	ibString bound;
-	document->GetCellDetailsParameter(row, col, bound);
 	ibVariant held;
-	if (!bound.IsEmpty() && document->GetParameter(bound, held)) {
+	if (document->GetCellDetails(row, col, held)) {
 		const ibValue cellValue(held);
 		if (ibValueSpreadsheetDetails* details = ibValueSpreadsheetDetails::From(cellValue))
 			details->CollectContext(into);

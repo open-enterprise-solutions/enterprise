@@ -56,10 +56,10 @@ wxWindow* ibViewCellRendererInput::CreateEditorCtrl(wxWindow* parent, wxRect lab
 	textEditor->SetMultiLine(m_column.GetMultilineMode());
 	textEditor->SetMask(mask);
 	textEditor->SetEditable(m_column.GetTextEditMode());
-	// …its value still picked and cleared where its text is not typed: an editor is opened only on a cell that may be
-	// written (IsCellEditable), and Select and Clear stay (Max, 2026-11-24).
-	textEditor->EnableSelectButton(true);
-	textEditor->EnableClearButton(true);
+	// …its value still picked and cleared where its text is not typed: Select and Clear stay (Max, 2026-11-24), but not in
+	// a cell only read.
+	textEditor->EnableSelectButton(!m_column.IsReadOnly());
+	textEditor->EnableClearButton(!m_column.IsReadOnly());
 
 	textEditor->Show(true);
 	// …a masked one all selected, as a masked field is entered: the first key starts the value anew.

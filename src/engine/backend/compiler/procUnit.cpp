@@ -1266,7 +1266,7 @@ IB_NOINLINE void ibProcUnit::ExecuteFrame(ibRunContext* pContext, ibValue* pvarR
 	const auto report = [&](const ibCoreException& err) {
 		if ((evalMode || state->GetCountRunContext() == state->m_runContextBase + 1) && !state->m_errorPlace.IsEmpty()) {
 			const ibErrorPlace& place = state->m_errorPlace;
-			ibBackendException::ProcessError(err, place.m_byteCode->m_listCode[place.m_errorLine]);
+			ibBackendException::ProcessError(err, *place.m_byteCode, place.m_byteCode->m_listCode[place.m_errorLine]);
 			state->m_errorPlace.Reset();
 		}
 	};
@@ -2638,7 +2638,7 @@ start_label:
 		const bool placed = err.IsErrorPlaced();
 		if (!placed) {
 			const ibByteUnit& unit = cByteCode.m_listCode[errorLine];
-			err.SetErrorPlace(unit.m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
+			err.SetErrorPlace(cByteCode.GetSource(unit).m_strModuleName, unit.m_numLine + 1);   // 1-based, as the report writes it
 		}
 		if (tryTakes(err))
 			goto start_label;
@@ -2710,7 +2710,9 @@ void ibProcUnit::Execute(const ibByteCodeConstPtr& byteCode, ibByteBinder& br, i
 
 	auto* state = ibSession::GetPUState();
 	ibASSERT(state != nullptr);
-	if (state != nullptr) state->m_recCount = 0;
+	// The count of nested calls begins with a run, not with a module brought up in the middle of one (an object made, a shared
+	// module's first call): counted anew there, a runaway through a new object each time was never counted out.
+	if (state != nullptr && state->GetCountRunContext() == 0) state->m_recCount = 0;
 
 	m_pByteCode = byteCode;
 

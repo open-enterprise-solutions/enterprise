@@ -12,8 +12,8 @@ class BACKEND_API ibValueModuleRuntimeManagerExternalDataTool : public ibValueMo
 	virtual std::unique_ptr<ibCompileModule> CreateCompiler() const override;
 	virtual std::shared_ptr<ibProcUnit> GetProcUnit() const;
 
-	virtual std::map<ibString, ibContextVar>& GetContextVariables();
-	virtual std::map<ibString, ibValue*>& GetGlobalVariables();
+	virtual ibBindTable::ibContextValues& GetContextVariables();
+	virtual ibBindTable::ibValues& GetGlobalVariables();
 
 	//metaData and external variant
 	ibValueModuleRuntimeManagerExternalDataTool(std::shared_ptr<ibMetaData> metaData = nullptr, ibValueMetaObjectDataTool* metaObject = nullptr);
@@ -56,8 +56,8 @@ class BACKEND_API ibValueModuleRuntimeManagerExternalReport : public ibValueModu
 	virtual std::unique_ptr<ibCompileModule> CreateCompiler() const override;
 	virtual std::shared_ptr<ibProcUnit> GetProcUnit() const;
 
-	virtual std::map<ibString, ibContextVar>& GetContextVariables();
-	virtual std::map<ibString, ibValue*>& GetGlobalVariables();
+	virtual ibBindTable::ibContextValues& GetContextVariables();
+	virtual ibBindTable::ibValues& GetGlobalVariables();
 
 	//metaData and external variant
 	ibValueModuleRuntimeManagerExternalReport(std::shared_ptr<ibMetaData> metaData = nullptr, ibValueMetaObjectReport* metaObject = nullptr);

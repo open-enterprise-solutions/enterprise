@@ -114,10 +114,22 @@ struct ibParamUnit : ibParamRunUnit {
 // the bytecode rather than in a compile scope, is written at the top of the file itself.
 #include "backend/compiler/byteCodeLINQ.h"
 
-//storing one program step
+// WHERE THE TEXT OF AN INSTRUCTION STANDS — one for every module a code was compiled of (a global module's text is
+// compiled with this module's own), and an instruction names it by its number (ibByteCode::m_listSource).
+struct ibByteSource {
+	ibString	 m_strModuleName;	 // module name (since it is possible to include connections from different modules)
+	ibString	 m_strDocPath; 	 	 // unique path to the document
+	ibString	 m_strFileName; 	 // path to the file (an external data tool's or report's)
+
+	bool operator==(const ibByteSource&) const = default;
+};
+
+//storing one program step — 44 bytes, less than a cache line: there are tens of thousands of them in an application, and
+//the interpreter reads them one after another
 struct ibByteUnit {
 
 	short		 m_numOper = 0;			//instruction code
+	unsigned short m_numSource = 0;		//whose text it is (ibByteCode::GetSource), counted from 1; 0 - the compiler's own, of no text
 	unsigned int m_numString = 0;		//source text number (for error output)
 	unsigned int m_numLine = 0;			//source line number (for breakpoints)
 
@@ -126,18 +138,15 @@ struct ibByteUnit {
 	ibParamRunUnit	 m_param2;
 	ibParamRunUnit	 m_param3;
 	ibParamRunUnit	 m_param4;			 // - used for optimization
-
-	ibString	 m_strModuleName;	 // module name (since it is possible to include connections from different modules)
-	ibString	 m_strDocPath; 	 	 // unique path to the document
-	ibString	 m_strFileName; 	 // path to the file (an external data tool's or report's)
 };
 
 // ⭐ THE CODE THAT RUNS, BY ITS NAME — and every link to it is one: what a unit runs (ibProcUnit::m_pByteCode), what a
 // failure keeps until it is said (ibErrorPlace, #850), a child's parent and its dependencies (m_parent, m_dependencies),
 // a lambda's module (ibValueFunction::m_parentBc). A share, never an address: the object a module belongs to dies
 // with the frame that held it, and the code must outlive it for as long as anything still reads it.
-// The name says what the holder may do: ...Ptr writes — the descriptor that compiles it (and the compiler,
-// ibByteExtCodePtr); ...ConstPtr only reads — everything that runs it or links to it.
+// The name says what the holder may do: ...Ptr writes — whoever makes it, until it is given out (and the compiler,
+// ibByteExtCodePtr); ...ConstPtr only reads — everything that runs it or links to it. ⭐ GIVEN OUT, IT IS WRITTEN NO MORE:
+// one code stands for every session of an application (ibByteCodeStorage), and several threads read it at once.
 using ibByteCodePtr = std::shared_ptr<struct ibByteCode>;
 using ibByteCodeConstPtr = std::shared_ptr<const struct ibByteCode>;
 
@@ -638,9 +647,9 @@ public:
 
 	// ----------------------------------------------------------------
 	// Process-wide bytecode registry — keyed by descriptor GUID
-	// (m_id). Populated by ibRuntimeModuleDataObject::Compile after
-	// every successful compile or cache load; cleared by descriptor
-	// teardown. Lookup is shared-locked, mutation is unique-locked.
+	// (m_id). Populated as a code is made or read (ibByteCodeStorage,
+	// ibRuntimeModuleDataObject::Compile). Lookup is shared-locked,
+	// mutation is unique-locked.
 	//
 	// ⚠ IT KEEPS NO CODE ALIVE — a weak link: what holds a code is what runs it or reads it. A code that
 	// died is not found, and neither is one Reset since (its m_id is no longer the one asked for).
@@ -651,7 +660,6 @@ public:
 	// matches the dep's current m_version.
 	// ----------------------------------------------------------------
 	BACKEND_API static void Register(const ibByteCodeConstPtr& bc);
-	static void Unregister(const ibGuid& descId);
 	BACKEND_API static ibByteCodeConstPtr Find(const ibGuid& descId);
 
 	// Walk m_dependencyIds, look each up via Find, populate
@@ -663,6 +671,11 @@ public:
 	bool ResolveAndVerifyDependencies();
 
 	BACKEND_API void Reset();
+
+	// Whose text an instruction of this code is of; an empty one for an instruction of no text.
+	BACKEND_API const ibByteSource& GetSource(const ibByteUnit& code) const;
+	// …and its number, for the compiler: a source already here answers its own.
+	BACKEND_API unsigned short AddSource(const ibByteSource& source);
 
 	//Attributes:
 
@@ -826,6 +839,7 @@ public:
 	ibString m_strModuleName;//name of the executable module to which the bytecode belongs
 
 	std::vector <ibByteUnit> m_listCode;//executable code of the module
+	std::vector <ibByteSource> m_listSource;//the texts it was compiled of (ibByteUnit::m_numSource)
 	std::vector <ibValue> m_listConst;//list of module constants
 
 	// Unified module symbol table — m_kind discriminates {Local,

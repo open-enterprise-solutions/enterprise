@@ -158,7 +158,7 @@ ibString BordersOf(const ibSpreadsheetCellDescription* cell)
 
 	ibString edges;
 	for (int i = 0; i < 4; i++) {
-		const ibSpreadsheetBorderDescription& border = cell->m_borderAt[s_ours[i]];
+		const ibSpreadsheetBorderDescription& border = cell->m_style->m_borderAt[s_ours[i]];
 		if (border.m_style == ibPenStyle_Transparent)
 			continue;
 
@@ -187,7 +187,7 @@ ibString RunOf(const ibSpreadsheetCellDescription* cell, const ibString& text)
 	ibString properties;
 
 	if (cell != nullptr) {
-		const ibFont& font = cell->m_font;
+		const ibFont& font = cell->m_style->m_font;
 		if (font.IsOk()) {
 			if (!font.m_faceName.IsEmpty())
 				properties += ibString::Format(
@@ -201,8 +201,8 @@ ibString RunOf(const ibSpreadsheetCellDescription* cell, const ibString& text)
 				properties += ibT("<w:strike/>");
 		}
 
-		if (cell->m_textColour.IsOk())
-			properties += ibString::Format(ibT("<w:color w:val=\"%s\"/>"), HexOf(cell->m_textColour));
+		if (cell->m_style->m_textColour.IsOk())
+			properties += ibString::Format(ibT("<w:color w:val=\"%s\"/>"), HexOf(cell->m_style->m_textColour));
 
 		if (font.IsOk()) {
 			// WORD COUNTS IN HALF-POINTS — and says nothing where the cell agrees with the size the
@@ -379,20 +379,20 @@ bool ibSheetFormatDocx::Write(std::ostream& output, const ibSpreadsheetDescripti
 
 			properties += BordersOf(cell);
 
-			if (cell != nullptr && cell->m_backgroundColour.IsOk())
+			if (cell != nullptr && cell->m_style->m_backgroundColour.IsOk())
 				properties += ibString::Format(
 					ibT("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"%s\"/>"),
-					HexOf(cell->m_backgroundColour));
+					HexOf(cell->m_style->m_backgroundColour));
 
 			// ⚠ AND `w:tcPr` IS A SEQUENCE TOO: `tcW → gridSpan → vMerge → tcBorders → shd →
 			// textDirection → vAlign`. The direction stands BEFORE the vertical alignment.
 			if (cell != nullptr) {
 				// TEXT ORIENTATION — a direction here, a text FLOW there. Bottom-to-top is the one
 				// a sheet means by «vertical», the same rotation the workbook writes as 90°.
-				if (cell->m_textOrient == ibOrient_Vertical)
+				if (cell->m_style->m_textOrient == ibOrient_Vertical)
 					properties += ibT("<w:textDirection w:val=\"btLr\"/>");
 
-				switch (cell->m_alignVert) {
+				switch (cell->m_style->m_alignVert) {
 				case ibAlignmentVert_Center: properties += ibT("<w:vAlign w:val=\"center\"/>"); break;
 				case ibAlignmentVert_Bottom: properties += ibT("<w:vAlign w:val=\"bottom\"/>"); break;
 				default: break;
@@ -401,7 +401,7 @@ bool ibSheetFormatDocx::Write(std::ostream& output, const ibSpreadsheetDescripti
 
 			ibString paragraphProperties;
 			if (cell != nullptr) {
-				switch (cell->m_alignHorz) {
+				switch (cell->m_style->m_alignHorz) {
 				case ibAlignmentHorz_Center: paragraphProperties = ibT("<w:jc w:val=\"center\"/>"); break;
 				case ibAlignmentHorz_Right:  paragraphProperties = ibT("<w:jc w:val=\"right\"/>");  break;
 				default: break;

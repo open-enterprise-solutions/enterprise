@@ -1015,21 +1015,21 @@ bool ibFormAttributeValue::SetValueByPath(const std::vector<ibSourceHop>& tail, 
 // says of it — name, synonym, type, picture — is the attribute's own answer, read by whoever lists the form's fields.
 const ibSourceDataObject::ibSourceExplorer* ibValueForm::GetSourceExplorer() const
 {
-	m_sourceExplorer.Reset(GetControlName(), GetCaption(), 0, ibTypeDescription(GetClassType()), false, false);
+	m_sourceExplorer->Reset(GetControlName(), GetCaption(), 0, ibTypeDescription(GetClassType()), false, false);
 	for (const ibValuePtr<ibFormAttributeValue>& attribute : m_attributes) {
 		const ibFormAttributeValue* holder = attribute;
 		if (holder->m_attribute->GetSourceDataType() == ibSourceDataType::ibSourceDataType_table)
-			m_sourceExplorer.AppendTable(holder->GetName(), holder->GetSynonym(), holder->GetId(), holder->GetTypeDesc());
+			m_sourceExplorer->AppendTable(holder->GetName(), holder->GetSynonym(), holder->GetId(), holder->GetTypeDesc());
 		else
-			m_sourceExplorer.AppendColumn(holder, static_cast<ibSourceId>(holder->GetId()));   // a form's hop: its form-local id
+			m_sourceExplorer->AppendColumn(holder, static_cast<ibSourceId>(holder->GetId()));   // a form's hop: its form-local id
 	}
 	// …and its elements that are sources themselves (a table box), each a column as an attribute is: the holder IS one.
 	for (ibValueControl* control : GetControlList()) {
 		const ibBackendSourceHolder* holder = nullptr;
 		if (control->ConvertToValue(holder))
-			m_sourceExplorer.AppendColumn(holder, static_cast<ibSourceId>(holder->GetId()));
+			m_sourceExplorer->AppendColumn(holder, static_cast<ibSourceId>(holder->GetId()));
 	}
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // A hop is an attribute's id; the value is the attribute's own, read and written through its one door. An element's —

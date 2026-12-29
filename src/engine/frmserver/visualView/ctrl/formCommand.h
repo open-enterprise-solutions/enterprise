@@ -98,7 +98,7 @@ private:
 		_("The command's icon on buttons and command bars that show pictures."));
 	ibPropertyShortcut* m_propertyShortcut = ibPropertyObject::CreateProperty<ibPropertyShortcut>(m_categoryCommon, ibT("Shortcut"), _("Shortcut"), _("The key that runs the command: pressed anywhere in the form, it runs the command as its button or command bar item would. It goes over a standard command's key. Set it by pressing the key in the cell; the cross clears it. Empty: none."), ibT(""));
 	ibPropertyBoolean* m_propertyModifiesData = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryCommon, ibT("ModifiesData"), _("Modifies data"),
-		_("Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. On by default."), true);
+		_("Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. Off by default."), false);
 
 	// The handler event — a parameterless form-runtime procedure (empty args → "Procedure <name>()"), run by the
 	// projection through the string CallAsEvent. The inspector's event editor generates / opens it in the form module.

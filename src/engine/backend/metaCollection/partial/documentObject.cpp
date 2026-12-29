@@ -54,41 +54,41 @@ bool ibValueRecordDataObjectDocument::IsPosted() const
 
 const ibSourceExplorer* ibValueRecordDataObjectDocument::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
-	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+	m_sourceExplorer->AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
 		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 
 	ibValueMetaObjectDocument* metaRef = nullptr;
 
 	if (m_metaObject->ConvertToValue(metaRef)) {
-		m_sourceExplorer.AppendColumn(metaRef->GetDocumentNumber(), metaRef->GetDocumentNumber()->GetColumnId(), false);
-		m_sourceExplorer.AppendColumn(metaRef->GetDocumentDate(), metaRef->GetDocumentDate()->GetColumnId());
+		m_sourceExplorer->AppendColumn(metaRef->GetDocumentNumber(), metaRef->GetDocumentNumber()->GetColumnId(), false);
+		m_sourceExplorer->AppendColumn(metaRef->GetDocumentDate(), metaRef->GetDocumentDate()->GetColumnId());
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject()) {
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 	}
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
-		object->FillSourceExplorer(m_sourceExplorer);
+		object->FillSourceExplorer(*m_sourceExplorer);
 
 	// …and the lists it writes, as a script reaches them: a field each — RegisterRecords, Sequences — and under it a table
 	// per register its holder has a set of; a list with none is left out (Max, 2026-12-16). Placed by hand, as a register's
 	// movements are read on a form a person makes for them: a form made from the document lays them out nowhere (`select`).
 	const ibRecorderRegister* const registerRecords = m_registerRecords;
 	if (registerRecords->GetSourceExplorer()->GetHelperCount() > 0)
-		registerRecords->FillSourceExplorer(m_sourceExplorer.AppendField(ibT("RegisterRecords"), _("Register records"),
+		registerRecords->FillSourceExplorer(m_sourceExplorer->AppendField(ibT("RegisterRecords"), _("Register records"),
 			g_recorderRegisterRecordsId, ibTypeDescription(registerRecords->GetClassType()), /*select*/false));
 	const ibRecorderRegister* const sequenceRecords = m_sequenceRecords;
 	if (sequenceRecords->GetSourceExplorer()->GetHelperCount() > 0)
-		sequenceRecords->FillSourceExplorer(m_sourceExplorer.AppendField(ibT("Sequences"), _("Sequences"),
+		sequenceRecords->FillSourceExplorer(m_sourceExplorer->AppendField(ibT("Sequences"), _("Sequences"),
 			g_recorderSequencesId, ibTypeDescription(sequenceRecords->GetClassType()), /*select*/false));
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // RegisterRecords and Sequences are its holders, as Box.CurrentRow is the box. A table under either is its holder's to

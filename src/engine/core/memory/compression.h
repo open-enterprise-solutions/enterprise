@@ -14,7 +14,11 @@ class ibMemoryBuffer;
 //
 // Each APPENDS to what it is given, so a caller writes its own header first. Inflate is false for bytes that are not
 // a whole zlib stream — corrupt, cut short — and then what it appended is not a value.
-CORE_API bool ibZlibDeflate(const void* data, std::size_t size, ibMemoryBuffer& packed);
+//
+// Tight — what is stored: a database charges per segment, and tight output saves segments too. Fast — what is kept in memory
+// and unpacked soon: several times quicker to make, a fifth larger.
+enum class ibDeflateLevel { Tight, Fast };
+CORE_API bool ibZlibDeflate(const void* data, std::size_t size, ibMemoryBuffer& packed, ibDeflateLevel level = ibDeflateLevel::Tight);
 CORE_API bool ibZlibInflate(const void* data, std::size_t size, ibMemoryBuffer& bytes);
 
 // …and in gzip's form (RFC 1952): what a browser takes a file in (httpServer.cpp). `packed` holds nothing else.

@@ -111,13 +111,13 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 
 	// Reference payload — resolved once, bound at the _RTRef/_RRRef slots. A non-reference value
 	// (or an unconvertible reffer) leaves it empty, so the pair binds 0 / NULL.
-	ibClassId   refClsid = 0;
-	const void* refBlob  = nullptr;
+	ibClassId                  refClsid = 0;
+	std::optional<ibReference> refKey;
 	if (tag == ibFieldTypes_Reference) {   // the tag said it by the class's kind (TagForValue)
 		ibValueReferenceDataObject* refData = nullptr;
 		if (cValue.ConvertToValue(refData)) {
 			refClsid = cValue.GetClassType();
-			refBlob  = refData->GetReferenceData();
+			refKey   = refData->GetReferenceData();
 		}
 	}
 
@@ -148,7 +148,7 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 		},
 		[&](ibColumnRole role, int& p) {   // reference pair (_RTRef clsid, _RRRef blob)
 			if (role == ibColumnRole::ReferenceType)      statement->SetParamNumber(p++, refClsid);
-			else if (refBlob != nullptr)                  statement->SetParamBlob(p++, refBlob, sizeof(ibReference));
+			else if (refKey)                              statement->SetParamBlob(p++, &*refKey, sizeof(ibReference));
 			else                                          statement->SetParamNull(p++);
 		});
 }
@@ -629,8 +629,11 @@ void ibBackendColumnRawDB::BindValue(ibQueryStatement& stmt, const ibMetaData* /
 	// It bound the reference's PRESENTATION as text, and the copy held a key that matched nothing (2026-12-21).
 	case ibBackendColumnRawDB::RawType::Reference: {
 		ibValueReferenceDataObject* reference = nullptr;
+		std::optional<ibReference> key;
 		if (v.ConvertToValue(reference) && reference != nullptr)
-			stmt.SetParamBlob(pos++, reference->GetReferenceData(), sizeof(ibReference));
+			key = reference->GetReferenceData();
+		if (key)
+			stmt.SetParamBlob(pos++, &*key, sizeof(ibReference));
 		else
 			stmt.SetParamNull(pos++);
 		break;

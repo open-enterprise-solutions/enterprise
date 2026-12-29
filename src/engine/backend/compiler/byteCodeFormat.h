@@ -23,6 +23,7 @@
 // 41: a dynamic class id's layout — metaclass 8 bits, package 24, metaId 32 (a class id is a constant of the blob).
 // 42: OPER_SET_TYPE of an assignment stands before its LET and names the variable (m_param3); a bound object is typed;
 //     an item of `x in (…)` is OPER_IN.
-constexpr std::uint16_t kAOTFormatVersion = 42;
+// 43: an instruction's source is counted from 1, and 0 is none (an instruction of no text).
+constexpr std::uint16_t kAOTFormatVersion = 43;
 
 #endif // __BYTE_CODE_FORMAT_H__

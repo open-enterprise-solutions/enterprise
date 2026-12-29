@@ -63,7 +63,7 @@ ibFont FontOf(const ibValueMetaObjectTemplate* sheet)
 {
 	const ibSpreadsheetDescription desc = sheet->GetTemplateDesc().GetSpreadsheetDesc();
 	const ibSpreadsheetCellDescription* cell = desc.GetCell(1, 2);
-	return cell != nullptr ? cell->m_font : ibFont();
+	return cell != nullptr ? cell->m_style->m_font : ibFont();
 }
 
 } // namespace

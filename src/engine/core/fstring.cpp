@@ -24,9 +24,12 @@
 #if defined(__IBOSX__)
 #include <xlocale.h>     // newlocale / uselocale — Print's own UTF-8 locale
 #endif
+#include <mutex>
 #include <new>
+#include <shared_mutex>  // ibSharedText
 #include <sstream>       // ToCDouble — the classic locale, whatever the process has set
 #include <stdexcept>     // std::out_of_range — insert past the end, as basic_string refused it
+#include <unordered_set>
 
 namespace {
 using Traits = std::char_traits<ibChar>;   // copy / move / assign / length — the characters in their block
@@ -860,6 +863,42 @@ bool ibString::IsAscii() const noexcept
 }
 
 // --- ibString::Format -------------------------------------------------------------------------------------
+
+// --- one text for everybody who says it -------------------------------------------
+
+namespace {
+
+struct ibSharedTexts {
+	std::shared_mutex            m_mutex;
+	std::unordered_set<ibString> m_texts;   // a node each: a text stays where it is as others come
+};
+
+ibSharedTexts& TheTexts()
+{
+	// Torn down with the library on Windows, elsewhere never - as the dictionaries are, and for their reasons
+	// (localization/dictionary.cpp, TheRegistry).
+#if defined(_MSC_VER)
+	static ibSharedTexts s_texts;
+#else
+	static ibSharedTexts& s_texts = *new ibSharedTexts;
+#endif
+	return s_texts;
+}
+
+} // namespace
+
+const ibString& ibSharedText(const ibString& text)
+{
+	ibSharedTexts& texts = TheTexts();
+	{
+		std::shared_lock<std::shared_mutex> lock(texts.m_mutex);
+		const auto known = texts.m_texts.find(text);
+		if (known != texts.m_texts.end())
+			return *known;
+	}
+	std::unique_lock<std::shared_mutex> lock(texts.m_mutex);
+	return *texts.m_texts.insert(text).first;
+}
 
 namespace ibFStringFormat {
 

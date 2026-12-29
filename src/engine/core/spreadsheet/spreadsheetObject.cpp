@@ -290,20 +290,9 @@ void ibSpreadsheetObject::PutArea(const std::shared_ptr<ibSpreadsheetObject>& do
 			cell->m_value = doc->ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, strLangCode);
 			cell->m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 
-			const ibString& detailsParameter =
-				cell->m_detailsParameter;
-
-			if (!detailsParameter.IsEmpty()) {
-
-				// 🛑 SEPARATED, so the name is one per cell. Glued without anything between them, `Cell_1` at
-				// row 121 column 1 and `Cell_11` at row 2 column 11 both came out `Cell_11211`: past ten
-				// columns and a hundred rows one cell's details replaced another's (found 2026-09-12).
-				ibString detailsComputeParameter;
-				detailsComputeParameter << detailsParameter << ibT('_') << maxRowBrake + row << ibT('_') << col;
-
-				SetParameter(detailsComputeParameter, doc->GetParameter(detailsParameter));
-				cell->m_detailsParameter = detailsComputeParameter;
-			}
+			// …and what a press on it opens lands as the value: the area's parameter is another one the next time it is put.
+			if (!cell->IsEmptyParameter())
+				cell->SetDetails(doc->GetParameter(cell->GetParameter()));
 		}
 	}
 
@@ -371,17 +360,9 @@ void ibSpreadsheetObject::JoinArea(const std::shared_ptr<ibSpreadsheetObject>& d
 			cell->m_value = doc->ComputeStringValueFromParameters(cell->m_value, cell->m_fillSetType, strLangCode);
 			cell->m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
 
-			const ibString& detailsParameter =
-				cell->m_detailsParameter;
-
-			if (!detailsParameter.IsEmpty()) {
-
-				ibString detailsComputeParameter;   // separated, one name per cell — see PutArea
-				detailsComputeParameter << detailsParameter << ibT('_') << line.m_row + row << ibT('_') << line.m_col + col;
-
-				SetParameter(detailsComputeParameter, doc->GetParameter(detailsParameter));
-				cell->m_detailsParameter = detailsComputeParameter;
-			}
+			// …and what a press on it opens, the value — see PutArea
+			if (!cell->IsEmptyParameter())
+				cell->SetDetails(doc->GetParameter(cell->GetParameter()));
 		}
 	}
 
@@ -553,16 +534,16 @@ void ibSpreadsheetObject::SetCell(int row, int col, const ibSpreadsheetCellDescr
 	// build's global lock, for every cell of a 400-thousand-cell sheet.
 	if (!m_spreadsheetNotifiers.empty()) {
 		spreadsheetNotify->SetCellValue(row, col, desc.m_value);
-		spreadsheetNotify->SetCellAlignment(row, col, desc.m_alignHorz, desc.m_alignVert);
-		spreadsheetNotify->SetCellBackgroundColour(row, col, desc.m_backgroundColour);
-		spreadsheetNotify->SetCellTextColour(row, col, desc.m_textColour);
-		spreadsheetNotify->SetCellTextOrient(row, col, desc.m_textOrient);
-		spreadsheetNotify->SetCellFont(row, col, desc.m_font);
-		spreadsheetNotify->SetCellBorderLeft(row, col, desc.m_borderAt[0]);
-		spreadsheetNotify->SetCellBorderRight(row, col, desc.m_borderAt[1]);
-		spreadsheetNotify->SetCellBorderTop(row, col, desc.m_borderAt[2]);
-		spreadsheetNotify->SetCellBorderBottom(row, col, desc.m_borderAt[3]);
-		spreadsheetNotify->SetCellFitMode(row, col, desc.m_fitMode);
+		spreadsheetNotify->SetCellAlignment(row, col, desc.m_style->m_alignHorz, desc.m_style->m_alignVert);
+		spreadsheetNotify->SetCellBackgroundColour(row, col, desc.m_style->m_backgroundColour);
+		spreadsheetNotify->SetCellTextColour(row, col, desc.m_style->m_textColour);
+		spreadsheetNotify->SetCellTextOrient(row, col, desc.m_style->m_textOrient);
+		spreadsheetNotify->SetCellFont(row, col, desc.m_style->m_font);
+		spreadsheetNotify->SetCellBorderLeft(row, col, desc.m_style->m_borderAt[0]);
+		spreadsheetNotify->SetCellBorderRight(row, col, desc.m_style->m_borderAt[1]);
+		spreadsheetNotify->SetCellBorderTop(row, col, desc.m_style->m_borderAt[2]);
+		spreadsheetNotify->SetCellBorderBottom(row, col, desc.m_style->m_borderAt[3]);
+		spreadsheetNotify->SetCellFitMode(row, col, desc.m_style->m_fitMode);
 		spreadsheetNotify->SetCellReadOnly(row, col, desc.m_isReadOnly);
 	}
 	m_spreadsheetDesc.SetCell(row, col, desc);
@@ -768,9 +749,15 @@ void ibSpreadsheetObject::SetCellDetailsParameter(int row, int col, const ibStri
 
 bool ibSpreadsheetObject::GetCellDetails(int row, int col, ibVariant& value) const
 {
-	ibString parameter;
-	GetCellDetailsParameter(row, col, parameter);
-	return !parameter.IsEmpty() && GetParameter(parameter, value);
+	const ibSpreadsheetCellDescription* const cell = m_spreadsheetDesc.GetCell(row, col);
+	if (cell == nullptr)
+		return false;
+	if (!cell->IsEmptyParameter())
+		return GetParameter(cell->GetParameter(), value);
+	const ibVariant* const held = cell->GetDetails();
+	if (held != nullptr)
+		value = *held;
+	return held != nullptr;
 }
 
 // (⚠ NO `OpenCellDetailsParameter` HERE ANY MORE. Opening a value is the RUNTIME's — a caller asks

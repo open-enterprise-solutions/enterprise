@@ -2,6 +2,7 @@
 #define __PROPERTY_OBJECT_H__
 
 #include "backend/backend_core.h"
+#include "backend/rowValues.h"   // ibRowValues — an object's properties by name, one sorted array
 #include "core/variant.h"   // ibVariant — a property's live value
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -88,7 +89,7 @@ private:
 	{
 	}
 	ibPropertyCategory(const ibString& name, ibPropertyObject* object, ibPropertyCategory* ownerCat = nullptr) :
-		m_catName(name),
+		m_catName(ibSharedText(name)),
 		m_catLabel(ibEmptyString),
 		m_catHelp(ibEmptyString),
 		m_owner(object)
@@ -96,7 +97,7 @@ private:
 		if (ownerCat != nullptr) ownerCat->AddCategory(this);
 	}
 	ibPropertyCategory(const ibString& name, const ibString& label, ibPropertyObject* object, ibPropertyCategory* ownerCat = nullptr) :
-		m_catName(name),
+		m_catName(ibSharedText(name)),
 		m_catLabel(label),
 		m_catHelp(ibEmptyString),
 		m_owner(object)
@@ -104,7 +105,7 @@ private:
 		if (ownerCat != nullptr) ownerCat->AddCategory(this);
 	}
 	ibPropertyCategory(const ibString& name, const ibString& label, const ibString& helpString, ibPropertyObject* object, ibPropertyCategory* ownerCat = nullptr) :
-		m_catName(name),
+		m_catName(ibSharedText(name)),
 		m_catLabel(label),
 		m_catHelp(helpString),
 		m_owner(object)
@@ -208,7 +209,7 @@ protected:
 
 	ibBackendProperty(ibPropertyCategory* cat, const ibString& name,
 		const ibVariant& value) :
-		m_propName(name),
+		m_propName(ibSharedText(name)),
 		m_propLabel(name),
 		m_propHelp(ibEmptyString),
 		m_owner(cat->GetPropertyObject())
@@ -216,7 +217,7 @@ protected:
 	}
 	ibBackendProperty(ibPropertyCategory* cat, const ibString& name,
 		const ibString& label, const ibVariant& value) :
-		m_propName(name),
+		m_propName(ibSharedText(name)),
 		m_propLabel(label.IsEmpty() ? name : label),
 		m_propHelp(ibEmptyString),
 		m_owner(cat->GetPropertyObject())
@@ -224,7 +225,7 @@ protected:
 	}
 	ibBackendProperty(ibPropertyCategory* cat, const ibString& name,
 		const ibString& label, const ibString& helpString, const ibVariant& value) :
-		m_propName(name),
+		m_propName(ibSharedText(name)),
 		m_propLabel(label.IsEmpty() ? name : label),
 		m_propHelp(helpString),
 		m_owner(cat->GetPropertyObject())
@@ -786,8 +787,8 @@ protected:
 
 private:
 
-	std::map<ibString, ibProperty*> m_properties;
-	std::map<ibString, ibEvent*> m_events;
+	ibRowValues<ibString, ibProperty*> m_properties;
+	ibRowValues<ibString, ibEvent*> m_events;
 	std::vector<ibPropertyObject*> m_attachedObjects;   // non-owning — GetProperty routes to them
 	ibPropertyObject* m_attachOwner = nullptr;          // upward back-link to whoever attached us (see GetAttachOwner)
 

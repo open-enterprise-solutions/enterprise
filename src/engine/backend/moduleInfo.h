@@ -37,16 +37,17 @@ public:
 	// demand. No-op in Studio mode (no script execution ever) and
 	// when the slot is already populated. Callers that previously
 	// inlined the make_shared + StudioMode check use this single
-	// entry instead.
-	void InitializeRuntime();
+	// entry instead. Const, as Run is: what runs is not what the
+	// descriptor is — it may be made by the first question asked of it.
+	void InitializeRuntime() const;
 
 	// Drop the runtime slot — symmetric teardown for InitializeRuntime.
 	// Used by DetachRuntime to release this descriptor's
 	// ProcUnit at session end. No-op if already empty.
 	void ResetRuntime() { m_procUnit.reset(); }
 
-	// Empty the bytecode where it stands: a child's m_parent and a ProcUnit hold it.
-	void ResetByteCode() { if (m_byteCode != nullptr) m_byteCode->Reset(); }
+	// Let the bytecode go: nothing of this module runs after it. Whoever else runs it has a share of its own.
+	void ResetByteCode() { m_byteCode.reset(); }
 
 	// Bind a value on this descriptor. The value is an ibValue that exposes
 	// its method table + attributes at compile time. A bind is an entry in the
@@ -96,14 +97,14 @@ public:
 	// to register the module's functions WITHOUT running the body — only
 	// shared modules do that (moduleManager.cpp), since a shared module's
 	// top-level is just declarations.
-	void Run(bool delta = true);
+	void Run(bool delta = true) const;
 
 	// Low-level execute — unconditional (no Studio guard). Prefer
 	// Run() in subclass code; Execute() remains for compatibility and
 	// for paths that re-Execute on already-compiled state. Nothing compiled,
 	// nothing runs. The binder is made for the call, from the binds as they
 	// are now. delta semantics as in Run() above.
-	void Execute(bool delta = true);
+	void Execute(bool delta = true) const;
 
 	virtual ~ibRuntimeModuleDataObject();
 
@@ -208,16 +209,14 @@ protected:
 	// and its manager are one module, and share what it is bound to.
 	std::shared_ptr<ibBindTable> m_binds;
 
-	// What runs — made by Compile, null while there is no module or nothing has come up. The
-	// object stays through a recompile: a child's m_parent and a ProcUnit hold it. Writable — a
-	// recompile fills it in place; what runs it is handed it read-only (GetByteCode).
-	// shared_ptr for the same two as m_binds.
-	ibByteCodePtr m_byteCode;
+	// What runs — taken by Compile, null while there is no module or nothing has come up. One code for
+	// every session that runs this module (ibByteCodeStorage), so read-only here as well.
+	ibByteCodeConstPtr m_byteCode;
 
 	// Descriptor owns its runtime slot. shared_ptr so a long-running
 	// CallAsProc can pin the ProcUnit alive even if concurrent teardown
 	// drops the descriptor (project_refresh_execute_crash.md).
-	std::shared_ptr<ibProcUnit> m_procUnit;
+	mutable std::shared_ptr<ibProcUnit> m_procUnit;
 
 	// Parent descriptor — set by creation paths (AddSharedModule,
 	// CreateNewForm, AddObject) so scope chain walks up correctly.

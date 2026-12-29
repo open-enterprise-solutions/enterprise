@@ -31,31 +31,31 @@ ibValueRecordDataObjectChartOfCalculationTypes::ibValueRecordDataObjectChartOfCa
 
 const ibSourceExplorer* ibValueRecordDataObjectChartOfCalculationTypes::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
-	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+	m_sourceExplorer->AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
 		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 
 	ibValueMetaObjectChartOfCalculationTypes* metaRef = nullptr;
 
 	if (m_metaObject->ConvertToValue(metaRef)) {
-		m_sourceExplorer.AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), /*enabled*/ false, /*visible*/ true);
-		m_sourceExplorer.AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId(), /*enabled*/ true, /*visible*/ true);
-		m_sourceExplorer.AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId(), /*enabled*/ true, /*visible*/ true);
+		m_sourceExplorer->AppendColumn(metaRef->GetDataCode(), metaRef->GetDataCode()->GetColumnId(), /*enabled*/ false, /*visible*/ true);
+		m_sourceExplorer->AppendColumn(metaRef->GetDataDescription(), metaRef->GetDataDescription()->GetColumnId(), /*enabled*/ true, /*visible*/ true);
+		m_sourceExplorer->AppendColumn(metaRef->GetDataParent(), metaRef->GetDataParent()->GetColumnId(), /*enabled*/ true, /*visible*/ true);
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject())
 		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
-			m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+			m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 
 	for (const auto object : m_metaObject->GetTableArrayObject())
 		if (ibItemModeFits(object->GetTableUse(), m_objMode))
-			object->FillSourceExplorer(m_sourceExplorer);
+			object->FillSourceExplorer(*m_sourceExplorer);
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // ShowFormValue / GetFormValue moved up to HierarchyRef.

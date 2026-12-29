@@ -15,15 +15,7 @@
 // the pair belongs together and moving it is wider than this change.
 #include "backend/compiler/compileContext.h"
 
-ibRuntimeModuleDataObject::~ibRuntimeModuleDataObject()
-{
-	// Drop this descriptor's bytecode from the process-wide registry.
-	// Dependents resolving by m_id must not find a module that is gone.
-	if (m_byteCode != nullptr && m_byteCode->m_id.isValid())
-		ibByteCode::Unregister(m_byteCode->m_id);
-	// m_procUnit auto-destructs via shared_ptr when the last reference
-	// drops.
-}
+ibRuntimeModuleDataObject::~ibRuntimeModuleDataObject() = default;
 
 std::shared_ptr<ibProcUnit> ibRuntimeModuleDataObject::GetProcUnit() const
 {
@@ -109,7 +101,7 @@ const ibRuntimeRoot* ibRuntimeModuleDataObject::GetRoot() const
 	return m_parent ? m_parent->GetRoot() : nullptr;
 }
 
-void ibRuntimeModuleDataObject::InitializeRuntime()
+void ibRuntimeModuleDataObject::InitializeRuntime() const
 {
 	// ProcUnit is the runtime slot — allocated lazily per descriptor.
 	// Studio never executes so no slot is needed; duplicate calls
@@ -198,9 +190,7 @@ void ibRuntimeModuleDataObject::ExportMethodsToHelper(ibValue::ibMemberTable* he
 		return;
 	}
 
-	const auto pu = GetProcUnit();
-	if (!pu) return;
-	const ibByteCodeConstPtr& bc = pu->GetByteCode();
+	const ibByteCodeConstPtr bc = GetByteCode();
 	if (bc == nullptr) return;
 	for (const auto& fn : bc->m_listFunc) {
 		// The module's own, public or not (its row says which — below); a lambda or a context's method is not the
@@ -254,9 +244,7 @@ void ibRuntimeModuleDataObject::ExportPropsToHelper(ibValue::ibMemberTable* help
 		return;
 	}
 
-	const auto pu = GetProcUnit();
-	if (!pu) return;
-	const ibByteCodeConstPtr& bc = pu->GetByteCode();
+	const ibByteCodeConstPtr bc = GetByteCode();
 	if (bc == nullptr) return;
 	for (const auto& v : bc->m_listVar) {
 		// The module's own, public or not; a binding is not the module's. One that is not public is the module's step
@@ -320,7 +308,7 @@ void ibRuntimeModuleDataObject::UnbindVariable(const ibString& name)
 	m_binds->m_listGlobalModule.erase(name);
 }
 
-void ibRuntimeModuleDataObject::Run(bool delta)
+void ibRuntimeModuleDataObject::Run(bool delta) const
 {
 	// Studio never executes script — the editor only cares about
 	// AST / symbol table. Runtime / codeRunner / appserver all go through
@@ -340,27 +328,19 @@ bool ibRuntimeModuleDataObject::Compile()
 	if (appData->StudioMode())
 		return true;
 
-	if (m_byteCode == nullptr)
-		m_byteCode = std::make_shared<ibByteCode>();
-	ibByteCode& bc = *m_byteCode;
-
 	// What this bytecode stands under, compiled or loaded alike.
 	const ibByteCodeConstPtr parent = m_parent != nullptr ? m_parent->GetByteCode() : nullptr;
 
 	// Phase A — find a usable bytecode.
 	//
 	// (a) The application's bytecode storage first (ibByteCodeStorage, on
-	//     the metadata's image): it holds the rows of the AOT cache read
-	//     as the application opened, and runs DeserializeAOT into bc.
+	//     the metadata's image): it holds the code every session runs, read
+	//     from the rows of the AOT cache as a module is first asked for.
 	//     Magic / format-version mismatch is reported as miss so an
 	//     OES binary upgrade transparently triggers full recompile.
-	//     After load, ResolveAndVerifyDependencies walks
-	//     m_dependencyIds via the bc registry; missing dep or version
-	//     drift downgrades the hit to a miss (case (c)) and the row
-	//     is invalidated.
 	// (b) A miss → compile-from-source, asked through the storage. Single
 	//     unified assemble path at the bottom — descriptor doesn't
-	//     care which arm produced bc.
+	//     care which arm produced the code.
 	// The module knows of no table, no key and no lock: what its bytecode is keyed by is the storage's (metaData.cpp).
 	const ibMetaData* const owner = meta->GetMetaData();
 	ibByteCodeStorage* const storage = owner != nullptr ? owner->GetByteCodeStorage() : nullptr;
@@ -406,35 +386,26 @@ bool ibRuntimeModuleDataObject::Compile()
 	// "worked yesterday" (Max, 2026-09-04). A module first touched from a sandbox therefore
 	// compiles again next time — the cost of a recompile, against an address that is wrong
 	// for everybody else. It holds no row either.
-	const bool ready = storage == nullptr ? compile(bc)
-		: ibBackendException::IsEvalMode() == eval_none ? storage->Load(bc, meta->GetGuid(), compile)
-		: storage->Load(bc, meta->GetGuid()) || compile(bc);
-	if (!ready)
-		return false;
-
-	// Restore live pointers AOT skipped on serialize. Without
-	// m_parent runtime's parent-conformity check refuses the module.
 	//
 	// ⚠ NO COMPARISON AGAINST THE LOADED TABLE HERE. Checking the surface against
-	// bc.m_listVar on every hit was written and taken back out the same day: it turns the
+	// m_listVar on every hit was written and taken back out the same day: it turns the
 	// reader into the place that notices staleness, which is one place too late. A row that
 	// no longer matches the application must not be READABLE at all — it is thrown away
 	// where it goes stale (OnSaveMetaObject drops it on saveApplicationFlag; the key retires
 	// every row of a previous application digest), and this branch may then trust what it
 	// gets (Max, 2026-09-04: a stale cache must be THROWN AWAY, not worked around).
-	bc.m_parent = parent;
-
-	// Publish bc in the process-wide registry. Dependents resolving
-	// their m_dependencyIds via ibByteCode::Find should now see this
-	// descriptor's live ibByteCode and the freshly-stamped m_version.
-	// Idempotent — overwrites the slot (e.g. recompile after a
-	// drift-induced invalidate publishes the new pointer + version).
-	ibByteCode::Register(m_byteCode);
-
-	return true;
+	const bool ordinary = ibBackendException::IsEvalMode() == eval_none;
+	if (storage != nullptr)
+		m_byteCode = ordinary ? storage->Load(meta->GetGuid(), parent, compile) : storage->Load(meta->GetGuid(), parent);
+	if (storage == nullptr || (!ordinary && m_byteCode == nullptr)) {
+		const ibByteCodePtr made = std::make_shared<ibByteCode>();
+		m_byteCode = compile(*made) ? made : nullptr;
+		ibByteCode::Register(m_byteCode);
+	}
+	return m_byteCode != nullptr;
 }
 
-void ibRuntimeModuleDataObject::Execute(bool delta)
+void ibRuntimeModuleDataObject::Execute(bool delta) const
 {
 	if (m_procUnit == nullptr || m_byteCode == nullptr || !m_byteCode->m_bCompile)
 		return;

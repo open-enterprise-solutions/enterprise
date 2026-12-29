@@ -61,11 +61,11 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 		// among them — neither is this row's to answer for. Nor is text turned on its side, which runs
 		// along the height instead of stacking in it.
 		int spanRows = 1, spanCols = 1;
-		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1 || cell->m_textOrient == wxVERTICAL)
+		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1 || cell->m_style->m_textOrient == wxVERTICAL)
 			continue;
 
 		const bool wrap = desc.IsCellWrapped(row, col, [&](int atRow, int atCol) { return ibSpreadsheetTextWidth(doc, atRow, atCol, dc, langCode); });
-		const double points = cell->m_font.Over(ordinaryFont).m_pointSize;
+		const double points = cell->m_style->m_font.Over(ordinaryFont).m_pointSize;
 
 		// The quick answer, which is most cells of most sheets: one line in a font no larger than the
 		// default fits the default row. Nothing is measured for it.
@@ -80,7 +80,7 @@ int ibSpreadsheetRowHeight(const ibSpreadsheetObject& doc, int row, wxDC& dc, co
 			dc.SetFont(ordinary);
 			padding = s_defaultRowHeight - dc.GetCharHeight();
 		}
-		dc.SetFont(cell->m_font.IsOk() ? typeConv::FontToWxFont(cell->m_font.Over(ordinaryFont)) : ordinary);
+		dc.SetFont(cell->m_style->m_font.IsOk() ? typeConv::FontToWxFont(cell->m_style->m_font.Over(ordinaryFont)) : ordinary);
 
 		wxArrayString lines;
 		ibGrid::ParseLines(text, lines);
@@ -119,7 +119,7 @@ int ibSpreadsheetTextWidth(const ibSpreadsheetObject& doc, int row, int col, wxD
 	// pixel on each side and the one margin the text starts from (gridextctrl.cpp, DrawTextRectangle). A
 	// line being BROKEN has a margin at each side — see chromeWrapping in ibSpreadsheetRowHeight.
 	const int chrome = 4;
-	dc.SetFont(typeConv::FontToWxFont(cell->m_font.Over(ibDefaultSpreadsheetFont())));
+	dc.SetFont(typeConv::FontToWxFont(cell->m_style->m_font.Over(ibDefaultSpreadsheetFont())));
 
 	wxArrayString lines;
 	ibGrid::ParseLines(text, lines);
@@ -144,12 +144,12 @@ int ibSpreadsheetColWidth(const ibSpreadsheetObject& doc, int col, wxDC& dc, con
 			continue;
 
 		int spanRows = 1, spanCols = 1;
-		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanCols > 1 || cell->m_textOrient == wxVERTICAL)
+		if (cell->GetSize(&spanRows, &spanCols) < 0 || spanCols > 1 || cell->m_style->m_textOrient == wxVERTICAL)
 			continue;
 
 		// A cell that wraps says nothing about the width: it is the width that decides how it wraps. One that breaks
 		// only for want of room (Auto, IsCellWrapped) is asked like any other — given the width, it needs no break.
-		if (cell->m_fitMode == ibSpreadsheetCellDescription::ibFitMode::Mode_Wrap)
+		if (cell->m_style->m_fitMode == ibSpreadsheetCellDescription::ibFitMode::Mode_Wrap)
 			continue;
 		// …nor does a cell across selection with a run: its text is the run's, not the column's
 		if (desc.GetCellAcrossCols(row, col, desc.GetNumberCols()) > 0)
@@ -377,19 +377,20 @@ ibGridCellAttr* ibGridEditor::ibGridEditorAttrProvider::GetAttr(int row, int col
 	if (cell == nullptr)
 		return held;
 
+	const ibSpreadsheetCellDescription::ibStyle& style = *cell->m_style;
 	ibGridCellAttr* const look = new ibGridCellAttr;
-	look->SetAlignment(cell->m_alignHorz, cell->m_alignVert);
-	look->SetTextOrient(cell->m_textOrient);
-	look->SetFont(cell->m_font.IsOk() ? FontToWxFont(cell->m_font.Over(ibDefaultSpreadsheetFont())) : wxNullFont);
-	look->SetBackgroundColour(typeConv::ColourToWxColour(cell->m_backgroundColour));
-	look->SetTextColour(typeConv::ColourToWxColour(cell->m_textColour));
+	look->SetAlignment(style.m_alignHorz, style.m_alignVert);
+	look->SetTextOrient(style.m_textOrient);
+	look->SetFont(style.m_font.IsOk() ? FontToWxFont(style.m_font.Over(ibDefaultSpreadsheetFont())) : wxNullFont);
+	look->SetBackgroundColour(typeConv::ColourToWxColour(style.m_backgroundColour));
+	look->SetTextColour(typeConv::ColourToWxColour(style.m_textColour));
 
-	look->SetBorderLeft(static_cast<wxPenStyle>(cell->m_borderAt[0].m_style), typeConv::ColourToWxColour(cell->m_borderAt[0].m_colour), cell->m_borderAt[0].m_width);
-	look->SetBorderRight(static_cast<wxPenStyle>(cell->m_borderAt[1].m_style), typeConv::ColourToWxColour(cell->m_borderAt[1].m_colour), cell->m_borderAt[1].m_width);
-	look->SetBorderTop(static_cast<wxPenStyle>(cell->m_borderAt[2].m_style), typeConv::ColourToWxColour(cell->m_borderAt[2].m_colour), cell->m_borderAt[2].m_width);
-	look->SetBorderBottom(static_cast<wxPenStyle>(cell->m_borderAt[3].m_style), typeConv::ColourToWxColour(cell->m_borderAt[3].m_colour), cell->m_borderAt[3].m_width);
+	look->SetBorderLeft(static_cast<wxPenStyle>(style.m_borderAt[0].m_style), typeConv::ColourToWxColour(style.m_borderAt[0].m_colour), style.m_borderAt[0].m_width);
+	look->SetBorderRight(static_cast<wxPenStyle>(style.m_borderAt[1].m_style), typeConv::ColourToWxColour(style.m_borderAt[1].m_colour), style.m_borderAt[1].m_width);
+	look->SetBorderTop(static_cast<wxPenStyle>(style.m_borderAt[2].m_style), typeConv::ColourToWxColour(style.m_borderAt[2].m_colour), style.m_borderAt[2].m_width);
+	look->SetBorderBottom(static_cast<wxPenStyle>(style.m_borderAt[3].m_style), typeConv::ColourToWxColour(style.m_borderAt[3].m_colour), style.m_borderAt[3].m_width);
 
-	look->SetFitMode(ibToGridFitMode(cell->m_fitMode));
+	look->SetFitMode(ibToGridFitMode(style.m_fitMode));
 	look->SetReadOnly(cell->m_isReadOnly);
 
 	// ⭐ …AND ITS MERGE. Each merge was set to the grid as a sheet was loaded, a look made and thrown away for it and an
@@ -467,7 +468,7 @@ int ibGridEditor::ibGridEditorAttrProvider::GetTextWidth(int row, int col) const
 	if (cell == nullptr)
 		return 0;
 
-	const ibFont font = cell->m_font.Over(ibDefaultSpreadsheetFont());
+	const ibFont font = cell->m_style->m_font.Over(ibDefaultSpreadsheetFont());
 	std::unordered_map<ibString, int>* widths = nullptr;
 	for (std::pair<ibFont, std::unordered_map<ibString, int>>& measured : m_textWidths)
 		if (measured.first == font) {

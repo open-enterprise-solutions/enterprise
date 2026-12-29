@@ -352,8 +352,11 @@ ibValueForm* ibFormVisualDocument::FindFormByGuid(const ibGuid& guid)
 
 void ibFormVisualDocument::RunIdleHandlers()
 {
-	for (ibFormVisualDocument* document : OpenFormDocuments())
+	for (ibFormVisualDocument* document : OpenFormDocuments()) {
+		if (ibFormVisualEditView* const view = document->GetFirstView())
+			view->OnIdle();
 		document->GetValueForm()->RunIdleHandlers();
+	}
 }
 
 ibFormVisualDocument* ibFormVisualDocument::FindDocByUniqueKey(const ibUniqueKey& formKey)

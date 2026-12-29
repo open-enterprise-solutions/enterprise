@@ -73,7 +73,7 @@ void ibValueGridBox::OnCellLeftClick(int row, int col)
 	// report: "the right button is taken by copying, we cannot reuse it; on the LEFT click drop a
 	// menu — open the value first, detail second").
 	//
-	// ⚠ ONLY WHERE THERE IS SOMETHING TO ANSWER. A cell with no details parameter was composed from
+	// ⚠ ONLY WHERE THERE IS SOMETHING TO ANSWER. A cell with no details was composed from
 	// nothing a reader can follow — a caption, a blank — and a menu over it would be commands that
 	// do nothing. The click then means nothing. Asked of the sheet ON SHOW: the cell clicked is one
 	// the person was shown.
@@ -82,9 +82,8 @@ void ibValueGridBox::OnCellLeftClick(int row, int col)
 	if (!document)
 		return;
 
-	ibString detailsParameter;
-	document->GetCellDetailsParameter(row, col, detailsParameter);
-	if (detailsParameter.IsEmpty())
+	ibVariant shown;
+	if (!document->GetCellDetails(row, col, shown))
 		return;
 
 	// DETAIL is offered only where there is a composition to copy: a hand-filled sheet has no schema
@@ -114,14 +113,9 @@ void ibValueGridBox::OnCellLeftClick(int row, int col)
 	// ⭐ OPENING IS THE VALUE'S OWN, and the runtime does it: the cell is asked what it is bound to
 	// and that value is shown. The document used to have a verb for this, which was the same two
 	// lines with a door in front of them — and the door belonged to the value, not to the sheet.
-	case idOpenValue: {
-		ibVariant held;
-		if (document->GetParameter(detailsParameter, held)) {
-			ibValue bound = ibValue(held);
-			bound.ShowValue();
-		}
+	case idOpenValue:
+		ibValue(shown).ShowValue();
 		break;
-	}
 	case idShowDetail:
 		ShowCellDetail(row, col);
 		break;

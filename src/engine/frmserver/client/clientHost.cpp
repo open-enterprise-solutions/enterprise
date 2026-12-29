@@ -564,10 +564,24 @@ bool ibClientHost::CaptureFrame(const ibSession* session, ibDataNode& state)
 		return false;
 
 	std::lock_guard<std::mutex> lock(host->m_mutex);
-	if (client->sent.Fields().empty())
+	if (client->sent.IsEmpty())
 		return false;
-	state = client->sent;   // the same bytes, one more owner of them
+	state = client->GetLastFrame(ibNOT_FOUND);
 	return true;
+}
+
+ibDataNode ibClientHost::Client::GetLastFrame(std::int32_t tab) const
+{
+	ibDataNode given = sent.Get();
+	auto kept = views.find(tab);
+	if (kept == views.end())
+		kept = views.find(given.GetValue<std::int32_t>(ibProtocol::ibFrame::ActiveTab));
+	if (kept != views.end()) {
+		const ibDataNode view = kept->second.Get();
+		for (const auto& field : view.Fields())
+			given.AddField(field.first, field.second);
+	}
+	return given;
 }
 
 ibMcpServer* ibClientHost::GetMcpServer(Client& client)
@@ -1155,8 +1169,7 @@ std::optional<ibDataNode> ibClientHost::Call(const ibRpcRequest& given, const vo
 						const bool same = slot.client->hasReply == true
 							&& std::memcmp(callDigest, slot.client->replyDigest, sizeof(callDigest)) == 0;
 						if (same) {
-							const ibDataNode saved = slot.client->reply;
-							return saved;
+							return slot.client->reply.Get();
 						}
 						lock.unlock();
 						slot.client.reset();
@@ -2626,21 +2639,11 @@ bool ibClientHost::Run(Client& client, std::function<void(ibClientFrame*)> work,
 	const std::int32_t active = drawn.GetValue<std::int32_t>(ibProtocol::ibFrame::ActiveTab);
 	ibDataNode base;
 	const bool fromLast = since != 0 && since == client.frame;
-	if (fromLast && client.protocol >= 2) {
-		const auto kept = client.views.find(active);
-		const bool ownView = kept != client.views.end();
-		for (const auto& field : client.sent.Fields())
-			if (!ownView || field.first != ibProtocol::ibFrame::View)
-				base.AddField(field.first, field.second);
-		if (ownView)
-			base.AddField(ibProtocol::ibFrame::View, kept->second);
-	}
-	else if (fromLast) {
-		base = client.sent;
-	}
-	// …and a field's text the call committed, where the server shows another (KeepCommitted).
-	if (fromLast)
+	if (fromLast) {
+		base = client.GetLastFrame(active);
+		// …and a field's text the call committed, where the server shows another (KeepCommitted).
 		KeepCommitted(base, drawn, call);
+	}
 	ibDataNode patch;
 	const bool patched = fromLast && ibClientFramePatch(base, drawn, patch);
 	ibJournalInfo(ibT("client"), ibT("  work %lld ms, frame drawn %lld ms, %s %lld ms"), settled - began, framed - settled,
@@ -2658,24 +2661,21 @@ bool ibClientHost::Run(Client& client, std::function<void(ibClientFrame*)> work,
 	result.SetValue(ibProtocol::ibFrame::Frame, ++client.frame);
 
 	// …and the views kept as the client keeps them: this tab's is the one just sent; a frame sent whole begins the
-	// store again; a tab gone takes its view with it.
-	if (client.protocol >= 2) {
-		if (!patched)
-			client.views.clear();
-		if (const auto view = drawn.FindProperty(ibProtocol::ibFrame::View))
-			client.views[active] = *view;
-		else
-			client.views.erase(active);
-		std::set<std::int32_t> open;
-		if (const auto tabs = drawn.FindChild(ibProtocol::ibFrame::Tabs))
-			for (const ibDataNode& tab : tabs->Children())
-				open.insert(static_cast<std::int32_t>(tab.GetMetaId()));
-		for (auto it = client.views.begin(); it != client.views.end();)
-			it = open.contains(it->first) ? std::next(it) : client.views.erase(it);
-	}
+	// store again; a tab gone takes its view with it. Each in bytes of its own: a part of the frame would keep all of it.
+	ibDataNode sent, view;
+	std::set<std::int32_t> open{ active };
+	for (const auto& field : drawn.Fields())
+		(field.first == ibProtocol::ibFrame::View ? view : sent).AddField(field.first, field.second);
+	if (const auto tabs = drawn.FindChild(ibProtocol::ibFrame::Tabs))
+		for (const ibDataNode& tab : tabs->Children())
+			open.insert(static_cast<std::int32_t>(tab.GetMetaId()));
 
-	std::lock_guard<std::mutex> lock(m_mutex);   // CaptureFrame reads it
-	client.sent = std::move(drawn);
+	std::lock_guard<std::mutex> lock(m_mutex);   // CaptureFrame reads them
+	if (!patched || client.protocol < 2)
+		client.views.clear();
+	client.sent = sent;
+	client.views[active] = view;
+	std::erase_if(client.views, [&open](const auto& kept) { return !open.contains(kept.first); });
 	return true;
 }
 
@@ -2708,6 +2708,24 @@ void ibClientHost::Settle(Client& client)
 		if (frame != nullptr && frame->HasPendingRequest())
 			return;
 	}
+}
+
+void ibClientHost::PackFrames(Client& client)
+{
+	// Packed beside, under the client's own lock — a call of it waits a moment; CaptureFrame, under m_mutex, does not.
+	std::unique_lock<std::mutex> call(client.lock, std::try_to_lock);
+	if (!call.owns_lock())
+		return;
+	ibKeptNode sent = client.sent;
+	std::map<std::int32_t, ibKeptNode> views = client.views;
+	sent.Pack();
+	for (auto& [tab, view] : views)
+		view.Pack();
+	client.reply.Pack();
+
+	std::lock_guard<std::mutex> lock(m_mutex);
+	client.sent = std::move(sent);
+	client.views = std::move(views);
 }
 
 void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode& events)
@@ -2940,6 +2958,8 @@ void ibClientHost::RoundBody()
 				RemoveClient(entry.first);
 				continue;
 			}
+			PackFrames(*entry.second);
+
 			// The forms' due idle handlers, handed to the session — they run where the forms' scripts run, in order
 			// with everything else the session does, and not waited for here: so what they throw is said in the task,
 			// nobody reading its future (the pool hands an exception to the future only).

@@ -28,12 +28,14 @@
 //	Nothing in it is a place, only lengths: a node's bytes mean the same wherever they are copied (at an even offset).
 ////////////////////////////////////////////////////////////////////////////
 
+#include <chrono>
 #include <deque>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "core/core.h"                   // ibMetaId, ibClassId
@@ -497,6 +499,39 @@ public:
 
 private:
 	ibDataNode m_root;
+};
+
+////////////////////////////////////////////////////////////////////////////
+// ibKeptNode — A NODE KEPT FOR LATER: as it is while somebody works with it, PACKED once nobody has put another in its place
+// for a while (Pack, asked by whoever holds it as time goes by). A node says its fields by name, in words, and packs to a
+// twentieth. Get hands the node out either way, and what is packed stays packed.
+//
+// What it is for: a server keeps the last frames of every client — the next one is told as the difference — and that was
+// two megabytes a person, most of whom are looking at something else at any moment (2026-12-29).
+////////////////////////////////////////////////////////////////////////////
+class CORE_API ibKeptNode {
+public:
+
+	// Packing is six milliseconds of a processor for all that is kept of a person (2026-12-29), and a person reading what
+	// they opened is quiet for five seconds at every turn.
+	static constexpr std::chrono::seconds kQuiet{ 30 };
+
+	ibKeptNode() = default;
+	// A share of the node's bytes; a part of a larger node (a field read out of it) keeps the whole of them.
+	ibKeptNode(const ibDataNode& node) : m_node(node), m_since(std::chrono::steady_clock::now()) {}
+
+	bool IsEmpty() const { return std::holds_alternative<std::monostate>(m_node); }
+	void Clear() { m_node = std::monostate(); }
+
+	// The node — an empty one when none is kept.
+	ibDataNode Get() const;
+
+	// Its bytes packed, if it has been kept for so long; sooner, already packed, or none — nothing is done.
+	void Pack(std::chrono::seconds quiet = kQuiet);
+
+private:
+	std::variant<std::monostate, ibDataNode, ibMemoryBuffer> m_node;
+	std::chrono::steady_clock::time_point                    m_since;   // the node was put here
 };
 
 #endif // !__SERIALIZE_DATA_BUILDER_H__

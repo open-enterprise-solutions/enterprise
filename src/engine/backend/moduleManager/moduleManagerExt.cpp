@@ -35,7 +35,7 @@ std::shared_ptr<ibProcUnit> ibValueModuleRuntimeManagerExternalDataTool::GetProc
 	return moduleManager ? moduleManager->GetProcUnit() : nullptr;
 }
 
-std::map<ibString, ibContextVar>& ibValueModuleRuntimeManagerExternalDataTool::GetContextVariables()
+ibBindTable::ibContextValues& ibValueModuleRuntimeManagerExternalDataTool::GetContextVariables()
 {
 	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(appEnv::ActiveMetaData());
 	ibASSERT(moduleManager);
@@ -43,13 +43,13 @@ std::map<ibString, ibContextVar>& ibValueModuleRuntimeManagerExternalDataTool::G
 	// with a process-static empty map rather than dereferencing null in release
 	// (the sibling GetByteCode/GetProcUnit return pointers and null-fold).
 	if (moduleManager == nullptr) {
-		static std::map<ibString, ibContextVar> s_empty;
+		static ibBindTable::ibContextValues s_empty;
 		return s_empty;
 	}
 	return moduleManager->GetContextVariables();
 }
 
-std::map<ibString, ibValue*>& ibValueModuleRuntimeManagerExternalDataTool::GetGlobalVariables()
+ibBindTable::ibValues& ibValueModuleRuntimeManagerExternalDataTool::GetGlobalVariables()
 {
 	// Same delegation as GetContextVariables: an external data tool's editor
 	// must see the application root's globals (Metadata + shared modules
@@ -57,7 +57,7 @@ std::map<ibString, ibValue*>& ibValueModuleRuntimeManagerExternalDataTool::GetGl
 	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(appEnv::ActiveMetaData());
 	ibASSERT(moduleManager);
 	if (moduleManager == nullptr) {
-		static std::map<ibString, ibValue*> s_empty;
+		static ibBindTable::ibValues s_empty;
 		return s_empty;
 	}
 	return moduleManager->GetGlobalVariables();
@@ -70,10 +70,9 @@ ibValueModuleRuntimeManagerExternalDataTool::ibValueModuleRuntimeManagerExternal
 	// itself, and at runtime the object holds it. In studio the document holds it, never the object.
 	m_objectValue = new ibValueRecordDataObjectExternalDataTool(
 		metaObject, appData->StudioMode() ? nullptr : std::move(metadata));
-	// One module, so one set of binds and one bytecode: the object is the script-side wrapper around the same source.
-	m_byteCode = std::make_shared<ibByteCode>();
+	// One module, so one set of binds — and one bytecode, once it is compiled (CreateMainModule): the object is the
+	// script-side wrapper around the same source.
 	m_objectValue->m_binds = m_binds;
-	m_objectValue->m_byteCode = m_byteCode;
 	//set proc unit
 	m_objectValue->m_procUnit = m_procUnit;
 
@@ -140,6 +139,7 @@ bool ibValueModuleRuntimeManagerExternalDataTool::CreateMainModule()
 
 		try {
 			Compile();
+			m_objectValue->m_byteCode = m_byteCode;   // what a form of the object, opened by the module's own body, stands under
 			Run();
 		}
 		catch (const ibCoreException& err) {
@@ -183,8 +183,10 @@ bool ibValueModuleRuntimeManagerExternalDataTool::DestroyMainModule()
 	m_procUnit.reset();
 
 	//set proc unit — the object is gone already when nobody took it (StartMainModule)
-	if (m_objectValue != nullptr)
+	if (m_objectValue != nullptr) {
+		m_objectValue->ResetByteCode();
 		m_objectValue->m_procUnit = nullptr;
+	}
 
 	//Setup shared modules — best-effort: destroy every module even if one
 	//fails, so teardown never leaks the remainder; report the aggregate.
@@ -312,7 +314,7 @@ std::shared_ptr<ibProcUnit> ibValueModuleRuntimeManagerExternalReport::GetProcUn
 	return moduleManager ? moduleManager->GetProcUnit() : nullptr;
 }
 
-std::map<ibString, ibContextVar>& ibValueModuleRuntimeManagerExternalReport::GetContextVariables()
+ibBindTable::ibContextValues& ibValueModuleRuntimeManagerExternalReport::GetContextVariables()
 {
 	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(appEnv::ActiveMetaData());
 	ibASSERT(moduleManager);
@@ -320,19 +322,19 @@ std::map<ibString, ibContextVar>& ibValueModuleRuntimeManagerExternalReport::Get
 	// with a process-static empty map rather than dereferencing null in release
 	// (the sibling GetByteCode/GetProcUnit return pointers and null-fold).
 	if (moduleManager == nullptr) {
-		static std::map<ibString, ibContextVar> s_empty;
+		static ibBindTable::ibContextValues s_empty;
 		return s_empty;
 	}
 	return moduleManager->GetContextVariables();
 }
 
-std::map<ibString, ibValue*>& ibValueModuleRuntimeManagerExternalReport::GetGlobalVariables()
+ibBindTable::ibValues& ibValueModuleRuntimeManagerExternalReport::GetGlobalVariables()
 {
 	// Delegate to the application root — see DataTool::GetGlobalVariables.
 	ibValueModuleManager* moduleManager = ibSession::EditModuleManagerFor(appEnv::ActiveMetaData());
 	ibASSERT(moduleManager);
 	if (moduleManager == nullptr) {
-		static std::map<ibString, ibValue*> s_empty;
+		static ibBindTable::ibValues s_empty;
 		return s_empty;
 	}
 	return moduleManager->GetGlobalVariables();
@@ -345,10 +347,9 @@ ibValueModuleRuntimeManagerExternalReport::ibValueModuleRuntimeManagerExternalRe
 	// held by the object at runtime, never in studio.
 	m_objectValue = new ibValueRecordDataObjectExternalReport(
 		metaObject, appData->StudioMode() ? nullptr : std::move(metadata));
-	// One module, so one set of binds and one bytecode: the object is the script-side wrapper around the same source.
-	m_byteCode = std::make_shared<ibByteCode>();
+	// One module, so one set of binds — and one bytecode, once it is compiled (CreateMainModule): the object is the
+	// script-side wrapper around the same source.
 	m_objectValue->m_binds = m_binds;
-	m_objectValue->m_byteCode = m_byteCode;
 	//set proc unit
 	m_objectValue->m_procUnit = m_procUnit;
 
@@ -403,6 +404,7 @@ bool ibValueModuleRuntimeManagerExternalReport::CreateMainModule()
 
 		try {
 			Compile();
+			m_objectValue->m_byteCode = m_byteCode;   // what a form of the object, opened by the module's own body, stands under
 			Run();
 		}
 		catch (const ibCoreException& err) {
@@ -440,8 +442,10 @@ bool ibValueModuleRuntimeManagerExternalReport::DestroyMainModule()
 	m_procUnit.reset();
 
 	//set proc unit — the object is gone already when nobody took it (StartMainModule)
-	if (m_objectValue != nullptr)
+	if (m_objectValue != nullptr) {
+		m_objectValue->ResetByteCode();
 		m_objectValue->m_procUnit = nullptr;
+	}
 
 	//Setup shared modules — best-effort: destroy every module even if one
 	//fails, so teardown never leaks the remainder; report the aggregate.

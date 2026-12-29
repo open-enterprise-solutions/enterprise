@@ -766,6 +766,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A form's control by its name in a variable.** `Controls[Name]` takes a name, as `Documents[Name]` does, and so do the
   form's `Attributes` and `Commands` and a control's `Events`; a name there is none of is refused, named. A name was read
   as a number, which is 0 for a word: the first control of the form answered for any.
+- **Open works on any value.** What a field, a table's cell or a report's cell holds is opened: a reference in its form,
+  as before; a number, a text or a date, which has none, in a small window that says what it is. Until now Open on
+  those did nothing. A password's field tells nothing. `ButtonOpen` is on by default for a new field and column; a form
+  saved before keeps its own.
+- **A table has `ReadOnly` of its own.** A cell of it is entered as a field only viewed: its text is
+  read whole and copied, what it refers to opened, nothing in it changed. Add, Copy, Edit, Delete and moving a row are
+  greyed on its bar and in its menu; the rest of the form is edited as before. For rows the program fills
+  itself: it was set on every column one by one, and the buttons stayed live over it.
 - **Several rows of a table at once.** A table's new `SelectionMode`, `TableSelectionMode.MultiRow`, lets a person pick out
   several rows: Ctrl and a click add a row or let it go, Shift takes the rows between, the same on the desktop and in the
   browser. `Controls.List.SelectedRows` gives them to the code as an array; the table's own commands that delete, mark,
@@ -1977,6 +1985,17 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A Firebird connection caches 4 MB of pages, not 32.** Most of the memory of a busy server was this
   cache, committed at connect and hardly touched.
 
+- **A person at the server weighs half of what they did.** Ten people with a list and a document open took 148 MB
+  over the server's own. They take 95, and 72 once they have been quiet for half a minute. A compiled module is one for
+  every session, a shared module starts at its first call, and the frames kept of a quiet client are packed. The
+  bytecode cache is made anew at the first start.
+
+- **A report on show takes half the memory.** A sheet of 80 thousand cells took 100 MB, and takes 47. Its cells share
+  the look they have in common, and each holds what a press on it opens, where the sheet kept a parameter for every one.
+
+- **A server gives memory back after a busy hour, on Windows.** After 800 visits it held 413 MB, and holds 278. The
+  application server and the web server use the segment heap, which Windows has since 10, version 2004.
+
 - **A password can no longer be guessed at full speed.** After a failed login, the next one for that
   name from that address waits 1 second, then 2, 4, up to a minute; one address may try 30 times, then
   once a second. The person is told how long to wait, and the audit event is `login_throttled`. Behind
@@ -2501,8 +2520,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   below it, and a table kept to 15 rem whatever was asked (#915).
 - **A form's button in the browser is drawn as a dialog's**: the panel's white in a frame, dark in the dark theme. It was black in the
   light theme and white in the dark one (#920).
-- **A form command says whether it changes data** — `ModifiesData`, as an application's command does, on by default. Off, its button
-  stays live in a form open only for viewing: show and hide a part of the form, copy a value, open a report (#919).
+- **A form command says whether it changes data** — `ModifiesData`, as an application's command does, both off by default. On, its button
+  is greyed in a form open only for viewing; one that changes nothing stays live there: show and hide a part of the form, copy a
+  value, open a report (#919). *Clone* stays live there as well for a person who may write such an object: it makes a new one.
 - **A standard command is left out of a form's command bar by adding it there and setting `Visible` off.** The bar does not fill in
   beside it a command its author put on it, and one added by hand is no longer there twice (#918).
 - **`ValueList.ChooseFromMenu()`** shows the items as a popup menu at the cursor and returns the one picked, or `Undefined`: what can be

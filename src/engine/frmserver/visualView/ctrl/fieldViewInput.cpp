@@ -331,7 +331,7 @@ void ibFieldViewInput::OnOpenButtonPressed()
 	ibValueField* const field = GetField();
 	ibValue standardProcessing = true;
 	field->CallAsEvent(m_eventOpening, field->GetValue(), standardProcessing);
-	if (standardProcessing.GetBoolean()) {
+	if (standardProcessing.GetBoolean() && !m_propertyPasswordMode->GetValueAsBoolean()) {   // …a password is not told
 		ibValue selValue;
 		if (field->GetControlValue(selValue) && !selValue.IsEmpty())
 			selValue.ShowValue();

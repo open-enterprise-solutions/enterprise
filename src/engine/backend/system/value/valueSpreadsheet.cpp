@@ -273,7 +273,7 @@ public:
 				if (!cell->IsEmptyValue()) for (const auto& s : ParseBrackets(cell->m_value)) if (!s.IsEmpty()) arrParameter.insert(s);
 			}
 
-			if (!cell->IsEmptyParameter()) arrParameter.insert(cell->m_detailsParameter);
+			if (!cell->IsEmptyParameter()) arrParameter.insert(cell->GetParameter());
 		}
 
 		for (const auto& p : arrParameter) helper.AppendProp(p);

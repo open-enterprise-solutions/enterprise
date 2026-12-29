@@ -29,9 +29,10 @@ namespace detail {
 	// a list's strings past the 128th were the CRT's both ways: 54 characters, 1000 alive at once, 127 ns a string
 	// made and let go where the pool's blocks take 15 (IbStringBench, `heap, N alive`). Each class its own: one sum
 	// for all of them, filled by 100000 strings of one size, left the others none — a short string 11 → 36 ns. And
-	// a cap still: a thread that frees what another one makes would otherwise keep all of it — at most 56 MB a
-	// thread, every class full.
-	constexpr std::size_t kCap = 2 * 1024 * 1024;
+	// a cap still: a thread that frees what another one makes would otherwise keep all of it — at most 7 MB a
+	// thread, every class full. (2 MB a class until 2026-12-29: a hundred threads of a server, each with what others made,
+	// kept 17 MB more after two thousand visits. A thousand strings of 54 characters are 160 KB.)
+	constexpr std::size_t kCap = 256 * 1024;
 
 	struct ThreadPool {
 		// ⚠ NO INITIALIZERS: a thread_local of a trivial type is zeroed STATICALLY. `= {}` here gave the pool a

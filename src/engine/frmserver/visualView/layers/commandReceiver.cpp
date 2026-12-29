@@ -165,7 +165,7 @@ bool ibFrontendCommandReceiver::ResolveValueByPath(const ibCommandDescription& d
 		outCaption = actions.GetCaptionById((ibActionId)desc.GetLeaf());
 		outPicture = actions.GetPictureById((ibActionId)desc.GetLeaf());
 		if (outEnabled != nullptr)
-			*outEnabled = actions.IsEnabled((ibActionId)desc.GetLeaf()) && !(viewOnly && actions.GetModifiesDataById((ibActionId)desc.GetLeaf()));
+			*outEnabled = actions.IsEnabled((ibActionId)desc.GetLeaf()) && !(frame->IsReadOnly() && actions.GetModifiesDataById((ibActionId)desc.GetLeaf()));
 		// A standard action's OWN default display — Close / Update are picture-only, Add / Post picture+text.
 		if (outPictureAndText != nullptr)
 			*outPictureAndText = actions.IsCreatePictureAndText((ibActionId)desc.GetLeaf());

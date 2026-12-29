@@ -3,6 +3,7 @@
 #include "core/compiler/codeDef.h"   // the opcode vocabulary — FindCaret reads the declaration opcodes
 #include "compileContext.h"          // DEF_VAR_SKIP — a parameter declared without a default
 
+#include <climits>
 #include <shared_mutex>
 #include <unordered_map>
 
@@ -17,7 +18,8 @@
 //
 // Lookup is read-mostly — every Compile call hits Find at least once
 // per dep — so a shared_mutex pays for itself. Mutation only happens
-// on Compile success / descriptor teardown.
+// as a code is made or read. Nothing is taken out: a link is weak, a
+// code that died is not found, and the module's next one takes its place.
 ////////////////////////////////////////////////////////////////////////
 
 namespace {
@@ -31,13 +33,6 @@ void ibByteCode::Register(const ibByteCodeConstPtr& bc)
 	if (!bc->m_id.isValid()) return;
 	std::unique_lock<std::shared_mutex> lk(g_byteCodeRegistryMutex);
 	g_byteCodeRegistry[ibString(bc->m_id)] = bc;
-}
-
-void ibByteCode::Unregister(const ibGuid& descId)
-{
-	if (!descId.isValid()) return;
-	std::unique_lock<std::shared_mutex> lk(g_byteCodeRegistryMutex);
-	g_byteCodeRegistry.erase(ibString(descId));
 }
 
 ibByteCodeConstPtr ibByteCode::Find(const ibGuid& descId)
@@ -63,6 +58,7 @@ void ibByteCode::Reset()
 	m_bExpressionOnly = false;
 	m_parent = nullptr;
 	m_listCode.clear();
+	m_listSource.clear();
 	m_listConst.clear();
 	m_listVar.clear();
 	m_listCaptured.clear();
@@ -72,6 +68,23 @@ void ibByteCode::Reset()
 	m_dependencyVersions.clear();
 	m_version = ibGuid();
 	m_numCaretInstruction = -1;
+}
+
+const ibByteSource& ibByteCode::GetSource(const ibByteUnit& code) const
+{
+	static const ibByteSource s_none;
+	return code.m_numSource > 0 ? m_listSource[code.m_numSource - 1u] : s_none;
+}
+
+unsigned short ibByteCode::AddSource(const ibByteSource& source)
+{
+	// From the end: an instruction is of the text the one before it was of.
+	for (size_t i = m_listSource.size(); i > 0; i--)
+		if (m_listSource[i - 1] == source)
+			return static_cast<unsigned short>(i);
+	ibASSERT(m_listSource.size() < USHRT_MAX);   // …texts, not lines: an application has not so many modules
+	m_listSource.push_back(source);
+	return static_cast<unsigned short>(m_listSource.size());
 }
 
 bool ibByteCode::ResolveAndVerifyDependencies()

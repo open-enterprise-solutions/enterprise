@@ -236,6 +236,8 @@ void ibProperty::InitProperty(ibPropertyCategory* cat, const ibVariant& value)
 
 void ibEvent::InitEvent(ibPropertyCategory* cat, const ibVariant& value)
 {
+	for (ibString& arg : m_args)
+		arg = ibSharedText(arg);
 	m_owner->AddEvent(this);
 	if (cat != nullptr) cat->AddEvent(this);
 	DoSetValue(value);
@@ -413,8 +415,8 @@ ibString ibPropertyObject::GetIndentString(int indent) const
 
 ibProperty* ibPropertyObject::GetProperty(const ibString& nameParam) const
 {
-	std::map<ibString, ibProperty*>::const_iterator it = std::find_if(m_properties.begin(), m_properties.end(),
-		[nameParam](const std::pair<ibString, ibProperty*>& pair) {
+	const auto it = std::find_if(m_properties.begin(), m_properties.end(),
+		[&nameParam](const std::pair<ibString, ibProperty*>& pair) {
 			return stringUtils::IsSameAs(nameParam, pair.first);
 		}
 	);
@@ -442,11 +444,8 @@ unsigned int ibPropertyObject::GetPropertyCount() const
 ibProperty* ibPropertyObject::GetProperty(unsigned int idx) const
 {
 	// Its own by their place, then each attached object's — the walk GetPropertyCount counts. Past the last: none.
-	if (idx < m_properties.size()) {
-		std::map<ibString, ibProperty*>::const_iterator it = m_properties.begin();
-		std::advance(it, idx);
-		return it->second;
-	}
+	if (idx < m_properties.size())
+		return m_properties.begin()[idx].second;
 
 	idx -= (unsigned int)m_properties.size();
 	for (ibPropertyObject* other : m_attachedObjects) {
@@ -461,8 +460,8 @@ ibProperty* ibPropertyObject::GetProperty(unsigned int idx) const
 
 ibEvent* ibPropertyObject::GetEvent(const ibString& nameParam) const
 {
-	std::map<ibString, ibEvent*>::const_iterator it = std::find_if(m_events.begin(), m_events.end(),
-		[nameParam](const std::pair<ibString, ibEvent*>& pair) {
+	const auto it = std::find_if(m_events.begin(), m_events.end(),
+		[&nameParam](const std::pair<ibString, ibEvent*>& pair) {
 			return stringUtils::IsSameAs(nameParam, pair.first);
 		}
 	);
@@ -491,11 +490,8 @@ unsigned int ibPropertyObject::GetEventCount() const
 ibEvent* ibPropertyObject::GetEvent(unsigned int idx) const
 {
 	// Its own by their place, then each attached object's — the walk GetEventCount counts. Past the last: none.
-	if (idx < m_events.size()) {
-		std::map<ibString, ibEvent*>::const_iterator it = m_events.begin();
-		std::advance(it, idx);
-		return it->second;
-	}
+	if (idx < m_events.size())
+		return m_events.begin()[idx].second;
 
 	idx -= (unsigned int)m_events.size();
 	for (ibPropertyObject* other : m_attachedObjects) {
@@ -510,12 +506,12 @@ ibEvent* ibPropertyObject::GetEvent(unsigned int idx) const
 
 void ibPropertyObject::AddProperty(ibProperty* prop)
 {
-	m_properties.emplace(std::map<ibString, ibProperty*>::value_type(prop->GetName(), prop));
+	m_properties.insert({ prop->GetName(), prop });
 }
 
 void ibPropertyObject::AddEvent(ibEvent* event)
 {
-	m_events.emplace(std::map<ibString, ibEvent*>::value_type(event->GetName(), event));
+	m_events.insert({ event->GetName(), event });
 }
 
 void ibPropertyObject::AddNotifier(ibPropertyObjectNotifier* notifier)
@@ -596,7 +592,7 @@ bool ibPropertyObject::WriteProperty(ibDataNode& node) const
 unsigned int ibPropertyObject::GetPropertyIndex(const ibString& nameParam) const {
 	return std::distance(m_properties.begin(),
 		std::find_if(m_properties.begin(), m_properties.end(),
-			[nameParam](const  std::pair<ibString, ibProperty*>& pair) {
+			[&nameParam](const std::pair<ibString, ibProperty*>& pair) {
 				return stringUtils::IsSameAs(nameParam, pair.first);
 			}
 		)

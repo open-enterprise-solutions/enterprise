@@ -58,32 +58,32 @@ bool ibValueRecordSetObjectInformationRegister::SaveData(bool replace, bool clea
 
 const ibSourceExplorer* ibValueRecordManagerObjectInformationRegister::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	ibValueMetaObjectInformationRegister* metaRef = nullptr;
 
 	if (m_metaObject->ConvertToValue(metaRef)) {
 		if (metaRef->GetPeriodicity() != ibPeriodicity::eNonPeriodic) {
-			m_sourceExplorer.AppendColumn(metaRef->GetRegisterPeriod(), metaRef->GetRegisterPeriod()->GetColumnId());
+			m_sourceExplorer->AppendColumn(metaRef->GetRegisterPeriod(), metaRef->GetRegisterPeriod()->GetColumnId());
 		}
 	}
 
 	for (const auto object : m_metaObject->GetDimensionArrayObject()) {
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 	}
 
 	for (const auto object : m_metaObject->GetResourceArrayObject()) {
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 	}
 
 	for (const auto object : m_metaObject->GetAttributeArrayObject()) {
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 	}
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 #pragma region _form_builder_h_

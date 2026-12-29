@@ -1,6 +1,7 @@
 ﻿#include "workerPoolHeadless.h"
 
 #include "core/fiber/fiber.h"
+#include "core/memory/memoryPool.h"   // ibMemoryPool::Drain — an idle worker's small blocks
 #include "core/scopeGuard.h"   // ibON_BLOCK_EXIT_SET — the wait's run base, put back however it ends
 
 #include "backend/session/session.h"   // ibSessionScope
@@ -730,6 +731,10 @@ void ibWorkerPoolHeadless::WorkerLoop()
 			break;
 
 		if (!gotWork || q == nullptr) {
+			// Nothing to do for so long: the small blocks this thread keeps for its next work go back (ibMemoryPool) — a
+			// large report lets go of thousands of them here, and the next work may be another thread's.
+			if (!gotWork)
+				ibMemoryPool::Drain();
 			// Idle timeout, or we woke because a parked fiber is runnable
 			// (handled at the top of the loop). Self-exit only when this
 			// thread holds nothing parked — a parked fiber's home thread

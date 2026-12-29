@@ -255,8 +255,8 @@ TEST(SpreadsheetCompose, DeeperLevel_IsIndentedInTheDimensionColumn)
 }
 
 // EVERY NON-EMPTY CELL CARRIES ITS VALUE, and WHAT that means is the value's own
-// business: a click ends in ibValue::ShowValue, and a value with nothing to show
-// shows nothing. Deciding here which types are "openable" would be a second, poorer
+// business: a click ends in ibValue::ShowValue — a reference opens its form, a number
+// says what it is. Deciding here which types are "openable" would be a second, poorer
 // answer to a question the value already answers (2026-08-20).
 TEST(SpreadsheetCompose, EveryNonEmptyCell_CarriesItsValue)
 {
@@ -268,15 +268,12 @@ TEST(SpreadsheetCompose, EveryNonEmptyCell_CarriesItsValue)
 	driver.OnRow(RowAt(0), { ibValue(), ibValue(20) });
 	driver.OnOutputEnd(false);
 
-	ibString details;
-	doc->GetCellDetailsParameter(1, 0, details);
-	EXPECT_FALSE(details.IsEmpty());
-	doc->GetCellDetailsParameter(1, 1, details);
-	EXPECT_FALSE(details.IsEmpty());
+	ibVariant details;
+	EXPECT_TRUE(doc->GetCellDetails(1, 0, details));
+	EXPECT_TRUE(doc->GetCellDetails(1, 1, details));
 
 	// …and an EMPTY value binds nothing: there is no value behind that cell at all.
-	doc->GetCellDetailsParameter(2, 0, details);
-	EXPECT_TRUE(details.IsEmpty());
+	EXPECT_FALSE(doc->GetCellDetails(2, 0, details));
 }
 
 // ⭐⭐ …AND IT CARRIES WHAT IT STOOD UNDER. A figure was composed under a heading, and the only place
@@ -292,11 +289,10 @@ TEST(SpreadsheetCompose, AFigureIsLinkedToItsHeading)
 	driver.OnGroupBegin(HeadAt(1, ibSelectorNodeKind::Group, true, true), { ibValue(ibT("Alpha")), ibValue(100) });
 	driver.OnOutputEnd(true);
 
-	ibString name;
-	doc->GetCellDetailsParameter(1, 1, name);   // the figure's own cell
-	ASSERT_FALSE(name.IsEmpty());
+	ibVariant held;
+	ASSERT_TRUE(doc->GetCellDetails(1, 1, held));   // the figure's own cell
 
-	ibValue bound = ibValue(doc->GetParameter(name));
+	ibValue bound = ibValue(held);
 	ibValueSpreadsheetDetails* figure = ibValueSpreadsheetDetails::From(bound);
 	ASSERT_TRUE(figure != nullptr);
 	EXPECT_EQ(wxT("Amount"), figure->GetPath());
@@ -304,10 +300,9 @@ TEST(SpreadsheetCompose, AFigureIsLinkedToItsHeading)
 	// OUTSIDE, IT IS THE VALUE IT WRAPS — which is what keeps `[Cell_1]` and "Open value" unchanged.
 	EXPECT_EQ(wxT("100"), figure->GetString());
 
-	ASSERT_EQ(size_t(1), figure->GetParents().size());
-	ibValueSpreadsheetDetails* heading =
-		ibValueSpreadsheetDetails::From(figure->GetParents().front());
+	ibValueSpreadsheetDetails* heading = figure->GetParents()[0];
 	ASSERT_TRUE(heading != nullptr);
+	EXPECT_TRUE(figure->GetParents()[1] == nullptr);
 	EXPECT_EQ(wxT("Partner"), heading->GetPath());
 
 	// ⭐ THE CONTEXT IS THE ASCENT, DIMENSIONS ONLY. A figure is what was measured, never something
@@ -330,11 +325,10 @@ TEST(SpreadsheetCompose, AHeadingIsItsOwnContext)
 	driver.OnGroupBegin(HeadAt(1, ibSelectorNodeKind::Group, true, true), { ibValue(ibT("Alpha")), ibValue(100) });
 	driver.OnOutputEnd(true);
 
-	ibString name;
-	doc->GetCellDetailsParameter(1, 0, name);
-	ASSERT_FALSE(name.IsEmpty());
+	ibVariant held;
+	ASSERT_TRUE(doc->GetCellDetails(1, 0, held));
 
-	ibValue bound = ibValue(doc->GetParameter(name));
+	ibValue bound = ibValue(held);
 	ibValueSpreadsheetDetails* heading = ibValueSpreadsheetDetails::From(bound);
 	ASSERT_TRUE(heading != nullptr);
 
@@ -720,14 +714,13 @@ TEST(SpreadsheetCross, ACellIsLinkedToBothItsHeadings)
 	driver.OnGroupBegin(HeadAt(2, ibSelectorNodeKind::Group, false, false), { ibValue(), ibValue(ibT("North")), ibValue(30) });
 	driver.OnOutputEnd(true);
 
-	ibString name;
-	doc->GetCellDetailsParameter(1, 1, name);   // where Alpha meets the North
-	ASSERT_FALSE(name.IsEmpty());
+	ibVariant held;
+	ASSERT_TRUE(doc->GetCellDetails(1, 1, held));   // where Alpha meets the North
 
-	ibValue bound = ibValue(doc->GetParameter(name));
+	ibValue bound = ibValue(held);
 	ibValueSpreadsheetDetails* cell = ibValueSpreadsheetDetails::From(bound);
 	ASSERT_TRUE(cell != nullptr);
-	EXPECT_EQ(size_t(2), cell->GetParents().size());
+	EXPECT_TRUE(cell->GetParents()[0] != nullptr && cell->GetParents()[1] != nullptr);
 
 	// The context reads as the cell does: this row, in this column.
 	std::vector<ibValueSpreadsheetDetails::ibSpreadsheetDetailsField> context;

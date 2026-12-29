@@ -5467,6 +5467,44 @@ TEST_F(FormRuntime, ATableDeletesTheRowsPickedOut) {
 			remove = actions.GetId(idx);
 	ASSERT_NE(remove, ibNOT_FOUND);
 
+	// SET READ-ONLY, the table takes no command that changes its rows, whatever its client asks, and no cell of it an edit -
+	// the form beside it does.
+	ibProperty* const readOnly = table->GetProperty(ibString(ibT("ReadOnly")));
+	ASSERT_NE(readOnly, nullptr);
+	ASSERT_TRUE(ibPropertyGate::SetValue(table, readOnly, ibVariant(true)));
+	ibDataNode asked;
+	asked.SetValue(ibProtocol::ibEvent::Id, static_cast<std::int32_t>(remove));
+	EXPECT_FALSE(table->OnClientEvent(ibProtocol::ibEvent::ibKind::Action, asked));
+	EXPECT_EQ(rows().size(), 5u);
+	// …its cells are entered to be read: said so, with no value to edit.
+	ibDataNode read, answered;
+	read.SetValue(ibProtocol::ibForm::ibTable::Count, static_cast<std::int32_t>(100));
+	ASSERT_TRUE(table->Fetch(read, answered));
+	for (const ibDataNode& row : answered.Children())
+		for (const ibDataNode& cell : row.Children()) {
+			EXPECT_TRUE(cell.GetValue<bool>(ibProtocol::ibForm::ibTable::ReadOnly));
+			EXPECT_FALSE(cell.Has(ibProtocol::ibForm::ibTable::Value));
+		}
+	for (unsigned int idx = 0; idx < table->GetChildCount(); idx++)
+		if (const ibValueModelTableBoxColumn* const column = dynamic_cast<ibValueModelTableBoxColumn*>(table->GetChild(idx)))
+			EXPECT_TRUE(column->IsReadOnly());
+	// …but those of a column closed by its own word are not entered at all, neither read nor opened (Max, 2026-12-29).
+	const auto close = [&](bool closed) {
+		for (unsigned int idx = 0; idx < table->GetChildCount(); idx++)
+			if (ibValueModelTableBoxColumn* const column = dynamic_cast<ibValueModelTableBoxColumn*>(table->GetChild(idx)))
+				EXPECT_TRUE(ibPropertyGate::SetValue(column, column->GetProperty(ibString(ibT("ReadOnly"))), ibVariant(closed)));
+	};
+	close(true);
+	ibDataNode shut;
+	ASSERT_TRUE(table->Fetch(read, shut));
+	EXPECT_EQ(shut.Children().size(), 5u);
+	for (const ibDataNode& row : shut.Children())
+		for (const ibDataNode& cell : row.Children())
+			EXPECT_FALSE(cell.Has(ibProtocol::ibForm::ibTable::ReadOnly));
+	close(false);
+	EXPECT_FALSE(form->IsViewOnly());
+	ASSERT_TRUE(ibPropertyGate::SetValue(table, readOnly, ibVariant(false)));
+
 	// CHOSEN, THEY COME BACK AS AN ARRAY, for a table that takes several rows — and as the one value for a table that takes one
 	// (Max, 2026-12-27).
 	struct ChoosingForm : TableForm {
@@ -6490,8 +6528,8 @@ TEST_F(ScriptedBar, TheBarFillsItselfOnTheRightOfTheAuthorsCommands) {
 	EXPECT_EQ(bar->GetAutoFillLocation(), ibAutoFillLocation_Right);
 }
 
-// A FORM COMMAND SAYS WHETHER IT CHANGES DATA (#919), as an application's does: on by default, it is greyed where the form
-// is only viewed; off, it stays live there. One saved before the property was is on.
+// A FORM COMMAND SAYS WHETHER IT CHANGES DATA (#919): one that does is greyed where the form is only viewed. Off until it is
+// said (Max, 2026-12-29: what changes nothing is not to be closed), in one saved before the property was too.
 TEST_F(ScriptedBar, AFormCommandThatChangesNothingStaysLiveInAFormOnlyViewed) {
 	ibFormCommandValue* command = nullptr;
 	for (const ibValuePtr<ibFormCommandValue>& one : m_form->GetFormCommands())
@@ -6508,13 +6546,20 @@ TEST_F(ScriptedBar, AFormCommandThatChangesNothingStaysLiveInAFormOnlyViewed) {
 	ASSERT_TRUE(command->WriteProperty(saved));
 	saved.RemoveField(ibT("ModifiesData"));
 	ASSERT_TRUE(command->ReadProperty(saved));
-	EXPECT_TRUE(command->GetModifiesData());
+	EXPECT_FALSE(command->GetModifiesData());
 
 	EXPECT_TRUE(enabled());
 	m_form->SetViewOnly(true);
-	EXPECT_FALSE(enabled());
-	ASSERT_TRUE(ibPropertyGate::SetValue(command, command->GetProperty(ibString(ibT("ModifiesData"))), ibVariant(false)));
 	EXPECT_TRUE(enabled());
+	ASSERT_TRUE(ibPropertyGate::SetValue(command, command->GetProperty(ibString(ibT("ModifiesData"))), ibVariant(true)));
+	EXPECT_FALSE(enabled());
+
+	// …and an application's command, as it is made: its author says it, nobody for them.
+	ibMetaDataApplicationFile application;
+	const ibValueMetaObjectCommand* const made = dynamic_cast<ibValueMetaObjectCommand*>(
+		application.CreateMetaObject(g_metaSharedCommandCLSID, application.GetRootMetaObject(), false));
+	ASSERT_NE(made, nullptr);
+	EXPECT_FALSE(made->GetModifiesData());
 }
 
 // A VALUE LIST SAYS WHAT ITS VALUES ARE MEANT TO BE (#852): the type of its Value column, a String until it is said,

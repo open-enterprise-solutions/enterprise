@@ -17,6 +17,7 @@ struct ibViewCell {
 	std::optional<bool> checked;
 	bool                number = false;
 	bool                editable = false;   // the server wrote its value: a cell it lets be edited
+	bool                readOnly = false;   // …or its field is opened to be read alone (a read-only table's)
 	ibDataViewItemAttr  look;
 };
 
@@ -71,6 +72,8 @@ public:
 	static long long HandleOf(const ibDataViewItem& item);
 	// May the cell be edited — the server wrote its value.
 	static bool IsCellEditable(const ibDataViewItem& item, long long column);
+	// …or its field opened, to be edited or only read.
+	static bool CanEnterCell(const ibDataViewItem& item, long long column);
 	// The text the cell's editor starts from under a mask — its EditText where the server wrote one, else its text.
 	static wxString GetCellEditText(const ibDataViewItem& item, long long column);
 

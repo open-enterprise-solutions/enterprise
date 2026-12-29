@@ -696,7 +696,7 @@ TEST_F(FieldOnAForm, ALabelShowsItsValueByItsType)
 	ASSERT_NE(sum, nullptr);
 	EXPECT_NE(shown(sum).find("00"), std::string::npos) << shown(sum);
 
-	// …and a sum opens nothing, so it is no link - held by its attribute through a pointer too, as an object's attribute holds it.
+	// …and a sum has no form to lead to, so it is no link - held by its attribute through a pointer too, as an object's attribute holds it.
 	const auto opens = [this](const ibFormAttributeValue* attribute) {
 		const FieldUnderTest label = Field(ibFieldView_Label, attribute);
 		return StateOf(label).GetValue<bool>(ibProtocol::ibForm::ibState::Link);
@@ -706,6 +706,30 @@ TEST_F(FieldOnAForm, ALabelShowsItsValueByItsType)
 	const ibValuePtr<ibValue> held(new ibValue(ibNumber(840)));
 	sum->SetValueByPath({}, ibValue(held));
 	EXPECT_FALSE(opens(sum));
+}
+
+// OPEN IS FOR ANY VALUE (Max, 2026-12-29): one with no window of its own — a string, a number — says what it is in a small
+// one. The button is there unless the author takes it away.
+TEST_F(FieldOnAForm, AnInputOpensAPlainValueInASmallWindow)
+{
+	const FieldUnderTest input = Field(ibFieldView_Input, text);
+	ASSERT_TRUE(input.IsOk());
+	ASSERT_NE(input.m_frame->GetProperty(ibString(ibT("ButtonOpen"))), nullptr);
+	EXPECT_TRUE(input.m_frame->GetProperty(ibString(ibT("ButtonOpen")))->GetValue().GetBoolean());
+
+	EXPECT_TRUE(input.m_frame->OnClientEvent(ibProtocol::ibEvent::ibKind::Open, ibDataNode()));
+	EXPECT_EQ(frame->m_message, ibString(ibT("Acme")));
+
+	const FieldUnderTest amount = Field(ibFieldView_Input, AddAmount());
+	ASSERT_TRUE(amount.IsOk());
+	EXPECT_TRUE(amount.m_frame->OnClientEvent(ibProtocol::ibEvent::ibKind::Open, ibDataNode()));
+	EXPECT_EQ(frame->m_message, ibString(ibT("30")));
+
+	// …but a password's field shows none of it, and Open tells none.
+	frame->m_message.clear();
+	input.m_frame->SetPropVal(input.m_frame->FindProp(ibString(ibT("PasswordMode"))), ibValue(true));
+	EXPECT_TRUE(input.m_frame->OnClientEvent(ibProtocol::ibEvent::ibKind::Open, ibDataNode()));
+	EXPECT_TRUE(frame->m_message.IsEmpty()) << frame->m_message;
 }
 
 TEST_F(FieldOnAForm, AFlagToggleWritesABoolean)

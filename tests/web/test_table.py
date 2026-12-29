@@ -6,7 +6,7 @@ from harness import NAME, STOCK, PageTest, column, group, row, tab, table
 
 SIDE_BY_SIDE, ONE_UNDER_ANOTHER, IN_CELL = 0, 1, 2
 RIGHT = 0x200
-ROW, CHANGE, SELECT, OPEN, TOGGLE = 12, 5, 6, 7, 9
+ROW, CHANGE, SELECT, OPEN, TOGGLE, INPUT = 12, 5, 6, 7, 9, 4
 # What a column's cells are for (ibProtocol::ibForm::ibProperty::ibFieldView): a box, shown.
 FLAG, LABEL = 1, 2
 
@@ -986,6 +986,23 @@ class CellEditor(PageTest):
         self.assertEqual(page.locator('.tabulator-cell wa-input').evaluate('(field) => field.readonly'), True)
         self.assertEqual(page.locator('.tabulator-cell wa-input .side-button:not([hidden])').evaluate_all(
             '(buttons) => buttons.map((one) => one.title)'), ['Select', 'Clear'])
+
+    def test_a_read_only_table_s_cell_is_entered_to_be_read(self):
+        """Its text may be read whole and copied and what it refers to opened, and nothing is written (Max, 2026-12-29)."""
+        page = self.start({'tabs': [{'title': 'Document', 'table': {'id': 1, 'viewMode': 2, 'selection': 0,
+                                     'rows': [row(n, {'Text': name, 'ReadOnly': True}, {'Text': stock, 'ReadOnly': True}) for n, name, stock in ((1, 'Bolt', '5'), (2, 'Nut', '7'))],
+                                     'columns': [column(NAME, 'Name', read_only=True, ButtonOpen=True), column(STOCK, 'Stock', read_only=True)]}}]})
+        self.row('Nut').wait_for()
+        self.row('Bolt').locator('.tabulator-cell', has_text='Bolt').dblclick()
+        field = page.locator('.tabulator-cell wa-input.cell-editor')
+        field.wait_for()
+        self.assertEqual(field.evaluate('(one) => [one.readonly, one.value]'), [True, 'Bolt'])
+        self.assertEqual(page.locator('.tabulator-cell wa-input .side-button:not([hidden])').evaluate_all(
+            '(buttons) => buttons.map((one) => one.title)'), ['Open'])
+        page.keyboard.type('X')
+        page.keyboard.press('Enter')
+        page.wait_for_function("document.querySelector('.tabulator-cell wa-input') === null")
+        self.assertEqual(self.sent(INPUT) + self.sent(CHANGE), [])
 
     def test_a_second_click_on_the_cursor_s_cell_opens_it(self):
         page = self.start({'tabs': [tab(selection=0, rows=self.ROWS)]})

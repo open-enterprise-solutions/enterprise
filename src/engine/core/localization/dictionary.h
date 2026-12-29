@@ -110,26 +110,16 @@ CORE_API ibString ibGetTranslation(const ibDictionary* dictionary, const ibStrin
 // macros are wx's GUI's, and the engine says ibPLURAL and ibGETTEXT_IN_CONTEXT.
 #undef _
 
-// A literal's translation as this thread met it last - kept by where the literal lies, which no two share and none changes:
-// the text is neither made nor looked up again. A form's every control says the names of its properties as it is made, and
-// that was a tenth of opening one (2026-12-28).
-struct ibLiteralTranslation {
-	const void*         m_literal = nullptr;
-	const ibDictionary* m_dictionary = nullptr;
-	const ibString*     m_translated = nullptr;   // the catalog's, which lives as long as the process; none - said as it is
+// A literal's translation in this thread's language, or its own words where the catalogs have none; either lives as long as
+// the process. Kept as it was met last by where the literal lies, which no two share and none changes: the text is neither
+// made nor looked up again. A form's every control says the names of its properties as it is made, and that was a tenth of
+// opening one (2026-12-28).
+CORE_API const ibString& ibGetLiteralTranslation(const char* literal);
 
-	// This thread's place for the literal: another that falls on the same place takes it over.
-	CORE_API static ibLiteralTranslation& ForLiteral(const void* literal);
-};
-
-template<size_t N, typename T>
-inline ibString ibTranslateLiteral(const T (&text)[N])
+template<size_t N>
+inline ibString ibTranslateLiteral(const char (&text)[N])
 {
-	const ibDictionary* const dictionary = ibDictionary::ForThisThread();
-	ibLiteralTranslation& kept = ibLiteralTranslation::ForLiteral(text);
-	if (kept.m_literal != text || kept.m_dictionary != dictionary)
-		kept = { text, dictionary, dictionary != nullptr ? dictionary->GetTranslatedString(ibString(text)) : nullptr };
-	return kept.m_translated != nullptr ? *kept.m_translated : ibString(text);
+	return ibGetLiteralTranslation(text);
 }
 template<typename T>
 inline ibString ibTranslateLiteral(T)

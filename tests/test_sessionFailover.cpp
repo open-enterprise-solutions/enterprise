@@ -1091,22 +1091,32 @@ TEST_F(SessionFailover, ByteCodeStorageHoldsWhatItCompiledAndDetachedSavesNothin
 		return true;
 	};
 
-	// A miss compiles, and what was compiled is held: the second asking compiles nothing.
-	ibByteCode first;
-	ASSERT_TRUE(storage.Load(first, module, compile));
+	// A miss compiles, and what was compiled is held: the second asking compiles nothing, and is given the same code.
+	const ibByteCodeConstPtr first = storage.Load(module, nullptr, compile);
+	ASSERT_NE(first, nullptr);
 	EXPECT_EQ(compiled, 1);
-	ibByteCode second;
-	ASSERT_TRUE(storage.Load(second, module, compile));
+	EXPECT_EQ(storage.Load(module, nullptr, compile), first);
 	EXPECT_EQ(compiled, 1);
-	EXPECT_TRUE(second.m_version == first.m_version);
+
+	// Under another parent it is that parent's child - a code of its own, the same one, compiled of nothing.
+	const ibByteCodePtr parent = std::make_shared<ibByteCode>();
+	const ibByteCodeConstPtr moved = storage.Load(module, parent, compile);
+	ASSERT_NE(moved, nullptr);
+	EXPECT_EQ(compiled, 1);
+	EXPECT_NE(moved, first);
+	EXPECT_EQ(moved->m_parent, parent);
+	EXPECT_EQ(first->m_parent, nullptr) << "a code given out is written no more";
+	EXPECT_TRUE(moved->m_version == first->m_version);
+	EXPECT_EQ(storage.Load(module, parent), moved);
 
 	// It was saved as well. A storage made now — another process opening the same application — reads the row with
 	// the application's others, before anything is asked of it.
 	{
 		ibByteCodeStorage opened(&saved);
-		ibByteCode read;
-		EXPECT_TRUE(opened.Load(read, module));
-		EXPECT_TRUE(read.m_version == first.m_version);
+		const ibByteCodeConstPtr read = opened.Load(module, nullptr);
+		ASSERT_NE(read, nullptr);
+		EXPECT_TRUE(read->m_version == first->m_version);
+		EXPECT_EQ(opened.Load(module, nullptr), read) << "a row is read out once";
 	}
 
 	// A detached one compiles for its own sessions and holds what it compiled, and the table does not see it.
@@ -1118,15 +1128,19 @@ TEST_F(SessionFailover, ByteCodeStorageHoldsWhatItCompiledAndDetachedSavesNothin
 	};
 	ibByteCodeStorage detached(&saved);
 	detached.Detach();
-	ibByteCode own;
-	ASSERT_TRUE(detached.Load(own, other, compileOther));
-	ibByteCode held;
-	EXPECT_TRUE(detached.Load(held, other));
-	EXPECT_TRUE(held.m_version == own.m_version);
+	const ibByteCodeConstPtr own = detached.Load(other, nullptr, compileOther);
+	ASSERT_NE(own, nullptr);
+	EXPECT_EQ(detached.Load(other, nullptr), own);
 
 	ibByteCodeStorage after(&saved);
-	ibByteCode none;
-	EXPECT_FALSE(after.Load(none, other)) << "a replaced application saved a row";
+	EXPECT_EQ(after.Load(other, nullptr), nullptr) << "a replaced application saved a row";
+
+	// One with no digest - an external report's - holds nothing, and what stands on its code finds it as any other.
+	ibByteCodeStorage external(nullptr);
+	const ibByteCodeConstPtr alone = external.Load(module, nullptr, compile);
+	ASSERT_NE(alone, nullptr);
+	EXPECT_EQ(external.Load(module, nullptr), nullptr);
+	EXPECT_EQ(ibByteCode::Find(module), alone);
 }
 
 TEST_F(SessionFailover, DetachedSessionSaysUntilWhen)

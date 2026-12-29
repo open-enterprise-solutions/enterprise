@@ -40,6 +40,7 @@
 #include "backend/compiler/enumUnit.h"     // …and its script-visible face, below
 #include "backend/query/queryLowering.h"   // ibColumnRole — WHAT the field a link stands for is
 
+#include <array>
 #include <vector>
 
 // ⭐ WHAT KIND OF FIELD IS IN FRONT OF US, said in the runtime's own words (Max, 2026-08-28: "and if
@@ -75,9 +76,7 @@ public:
 
 	ibValueSpreadsheetDetails() {}
 	ibValueSpreadsheetDetails(const ibString& path, ibQueryLowering::ibColumnRole role, const ibVariant& value)
-		: m_path(path), m_role(role), m_value(value) {
-		m_parents.reserve(2);   // a table's cell links to its row AND its column — room for both at once
-	}
+		: m_path(path), m_role(role), m_value(value) {}
 
 	// ⭐ THE PATH, NOT THE TITLE. A title is written for a person and may repeat; a path is what the
 	// composition groups and filters by, and the detail is going to do both with it.
@@ -89,10 +88,10 @@ public:
 	ibQueryLowering::ibColumnRole GetRole() const { return m_role; }
 
 	const ibValue& GetDetailsValue() const { return m_value; }
-	const std::vector<ibValue>& GetParents() const { return m_parents; }
+	const std::array<ibValuePtr<ibValueSpreadsheetDetails>, 2>& GetParents() const { return m_parents; }
 
-	// LINK THIS ONE UNDER THAT ONE. Empty parents are not links and are dropped here, so a caller
-	// never has to ask whether the level above it exists.
+	// LINK THIS ONE UNDER THAT ONE — under two at most, a table's cell under its row AND its column. Empty parents are
+	// not links and are dropped here, so a caller never has to ask whether the level above it exists.
 	void LinkTo(const ibValue& parent);
 
 	// ⭐ THE CONTEXT THIS CELL STOOD IN — every dimension on the way up, this one included when it is
@@ -129,15 +128,15 @@ public:
 	// ⭐⭐ AND OPENING IT OPENS THE VALUE — the wrapper has no card of its own, it stands for one.
 	//
 	// ⭐ …AND WHERE ITS OWN VALUE HAS NO CARD, IT OPENS WHAT IT STANDS UNDER (Max, 2026-08-28: "maybe
-	// it should hold the reference as well"). A figure is a number: `ShowValue` on a number does
-	// nothing, so a click on the cell a reader is most likely to click did nothing at all. The
+	// it should hold the reference as well"). A figure is a number, and a number opened only says
+	// what it is; a click on the cell a reader is most likely to click leads to a card. The
 	// reference IS already held — it is up the chain, on the heading this figure was measured under
 	// — so this is the chain being ASKED rather than a second field beside the value.
 	virtual void ShowValue() override;
 
-	// The nearest value with something to show — this one when it is a reference, otherwise the
-	// first one found going up. Null when nothing on the way up has a card either, which is an
-	// honest answer: a report of pure numbers has nothing to open.
+	// The nearest value with a card — this one when it is a reference, otherwise the first one found
+	// going up. Null when nothing on the way up has a card either: a report of pure numbers, whose
+	// cell then says its own value.
 	ibValue* FindOpenable();
 
 	virtual int  CompareValueLS(const ibVariant& cParam) const override { return m_value.CompareValueLS(Unwrap(cParam)); }
@@ -154,10 +153,9 @@ private:
 	ibString                      m_path;
 	ibQueryLowering::ibColumnRole m_role = ibQueryLowering::ibColumnRole::Detail;
 	ibValue                       m_value;
-	// ⚠ ibValue, NOT ibValueSpreadsheetDetails* — the links have to survive `PutArea`, which RE-KEYS every
-	// parameter it copies (name + row + col). A link by name breaks on the first area written; a
-	// link by value is a counted reference and does not notice the renaming.
-	std::vector<ibValue>          m_parents;
+	// Held, not named: a sheet of a hundred thousand cells has one of these behind each, so the two links stand in it —
+	// a list of its own for one or two of them was a third of its weight.
+	std::array<ibValuePtr<ibValueSpreadsheetDetails>, 2> m_parents;
 };
 
 #endif // __VALUE_SPREADSHEET_DETAILS_H__

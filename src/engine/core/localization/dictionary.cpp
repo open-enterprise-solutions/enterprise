@@ -1315,12 +1315,54 @@ const ibDictionary* ibDictionary::ForThisThread()
 	return t_processSet;
 }
 
-ibLiteralTranslation& ibLiteralTranslation::ForLiteral(const void* literal)
+namespace {
+
+// A place of the literals' table. Every thread reads it with no lock: the count is odd while a place is written, and has
+// moved on when what was read is of two writings.
+struct ibLiteralPlace {
+	std::atomic<std::uint32_t>       m_written{ 0 };
+	std::atomic<const void*>         m_literal{ nullptr };
+	std::atomic<const ibDictionary*> m_dictionary{ nullptr };
+	std::atomic<const ibString*>     m_translated{ nullptr };
+};
+
+// ⭐ ONE TABLE FOR EVERY THREAD. One each was 49 KB of a thread, and a server has a hundred of them, most of which say no
+// word to anybody (2026-12-29). The language is in the place too: people of two languages do not turn each other's out.
+ibLiteralPlace& PlaceOfLiteral(const void* literal, const ibDictionary* dictionary)
 {
 	// Trivially destroyed, as the thread's set above: _() is said from static destructors too.
-	thread_local ibLiteralTranslation t_kept[2048];
+	static constinit ibLiteralPlace s_places[4096];
 	const std::uintptr_t place = reinterpret_cast<std::uintptr_t>(literal);
-	return t_kept[(place >> 2 ^ place >> 13) % std::size(t_kept)];
+	const std::uintptr_t language = reinterpret_cast<std::uintptr_t>(dictionary);
+	return s_places[(place >> 2 ^ place >> 13 ^ language >> 6) % std::size(s_places)];
+}
+
+} // namespace
+
+const ibString& ibGetLiteralTranslation(const char* literal)
+{
+	const ibDictionary* const dictionary = ibDictionary::ForThisThread();
+	ibLiteralPlace& place = PlaceOfLiteral(literal, dictionary);
+	std::uint32_t written = place.m_written.load(std::memory_order_acquire);
+	const bool same = place.m_literal.load(std::memory_order_acquire) == literal
+		&& place.m_dictionary.load(std::memory_order_acquire) == dictionary;
+	const ibString* const kept = place.m_translated.load(std::memory_order_acquire);
+	if (same && (written & 1) == 0 && place.m_written.load(std::memory_order_relaxed) == written)
+		return *kept;
+
+	// Not met in that language, or another literal that falls on its place took it over.
+	const ibString text(literal);
+	const ibString* const known = dictionary != nullptr ? dictionary->GetTranslatedString(text) : nullptr;
+	const ibString& translated = known != nullptr ? *known : ibSharedText(text);
+
+	// Being written by another thread, the place is left to it.
+	if ((written & 1) == 0 && place.m_written.compare_exchange_strong(written, written + 1, std::memory_order_acquire)) {
+		place.m_literal.store(literal, std::memory_order_release);
+		place.m_dictionary.store(dictionary, std::memory_order_release);
+		place.m_translated.store(&translated, std::memory_order_release);
+		place.m_written.store(written + 2, std::memory_order_release);
+	}
+	return translated;
 }
 
 ibString ibGetTranslation(const ibString& text, const ibString& context)

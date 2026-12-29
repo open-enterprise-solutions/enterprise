@@ -64,6 +64,21 @@ bool ibValueModuleRuntimeManager::ibValueRuntimeModuleUnit::CreateSharedModule()
 	return true;
 }
 
+std::shared_ptr<ibProcUnit> ibValueModuleRuntimeManager::ibValueRuntimeModuleUnit::GetProcUnit() const
+{
+	if (m_procUnit == nullptr && m_byteCode != nullptr && !IsGlobalModule() && m_moduleManager->GetProcUnit() != nullptr) {
+		InitializeRuntime();   // under the manager's unit
+		try {
+			Run(false);        // its functions registered, its frame laid out
+		}
+		catch (...) {
+			m_procUnit.reset();   // a half-made one would be taken for one that runs
+			throw;
+		}
+	}
+	return m_procUnit;
+}
+
 bool ibValueModuleRuntimeManager::ibValueRuntimeModuleUnit::DestroySharedModule()
 {
 	ibASSERT(m_moduleManager != nullptr);

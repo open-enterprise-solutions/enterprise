@@ -8,9 +8,12 @@
 #include "core/graphics/picture.h"   // a drawing's picture is its bytes (ibSpreadsheetPictureDescription)
 #include "core/description/pictureDescription.h"   // …and where they come from, as a control's picture says it
 #include "core/localization/localization.h"   // a cell's text holds every language (IsEmptyCell)
+#include "core/refCounter.h"                    // ibSharedValue — its look is one for every cell of that look
+#include "core/variant.h"                       // …and what it was composed from is a value
 
 #include <functional>      // the width a text takes, measured by whoever lays it out (IsCellWrapped)
-#include <unordered_map>   // the cell index — MSVC drags it in transitively, libstdc++ does not
+#include <unordered_map>   // the sizes' index — MSVC drags it in transitively, libstdc++ does not
+#include <variant>
 #include <memory>          // the cells' blocks — see m_cellAt: their addresses must survive a later insert
 #include <new>             // …and each cell is made in place inside its block
 #include <vector>
@@ -137,6 +140,56 @@ struct ibSpreadsheetCellDescription {
 		Mode_Mask
 	};
 
+	// ⭐ HOW A CELL LOOKS — not what it says or where it stands. ONE FOR EVERY CELL OF THAT LOOK (ibSharedValue): a sheet of a
+	// hundred thousand cells has a dozen looks, and a cell carried 130 bytes of its own of it (2026-12-29).
+	struct ibStyle {
+
+		// Whether the other LOOKS the same — every field of a look, each by its own equality.
+		bool operator == (const ibStyle& rhs) const {
+			return m_alignHorz == rhs.m_alignHorz
+				&& m_alignVert == rhs.m_alignVert
+				&& m_textOrient == rhs.m_textOrient
+				&& m_backgroundColour == rhs.m_backgroundColour
+				&& m_textColour == rhs.m_textColour
+				&& m_borderAt[0] == rhs.m_borderAt[0] && m_borderAt[1] == rhs.m_borderAt[1] && m_borderAt[2] == rhs.m_borderAt[2] && m_borderAt[3] == rhs.m_borderAt[3]
+				&& m_fitMode == rhs.m_fitMode
+				&& m_acrossSelection == rhs.m_acrossSelection
+				&& m_font == rhs.m_font;
+		}
+
+		int m_alignHorz = ibAlignmentHorz_Left;
+		int m_alignVert = ibAlignmentVert_Top;
+		int m_textOrient = ibOrient_Horizontal;
+		// 🛑 UNSET, LIKE THE COLOURS BELOW — and for the same reason, found the same way. A cell used to
+		// be born holding the sheet's default font, so the node writer had to ASK whether that font was
+		// still the default one; and asking two wxFonts whether they are equal MEASURES them —
+		// wxFontBase::operator== calls GetPixelSize(), which opens a wxScreenDC. On a machine with no
+		// screen that is a crash, not a slow answer: six round-trip tests died with SIGSEGV inside GTK
+		// while the ones that wrote no cell passed (CI, 2026-09-02).
+		//
+		// ⭐ A FONT NOBODY SET IS NOT A FONT. It is written when it IsOk() and resolved by the getter
+		// below, exactly as an unset colour is — so nothing on the writing side has to know what the
+		// default looks like, and no path without a screen ever asks a toolkit object to measure itself.
+		ibFont m_font;
+		// 🛑 NOT SEEDED FROM THE SYSTEM. An unset colour is UNSET — it is not the window colour written
+		// down early. Asking wxSystemSettings here made every cell CONSTRUCTION a question to the
+		// desktop, and on GTK that question builds a GtkStyleContext, which needs a display connection:
+		// on a headless runner it is a fatal Gtk-ERROR, so every test that created a single cell died
+		// with SIGTRAP while the one that created none passed (CI, 2026-08-20).
+		//
+		// ⭐ AND IT WAS A LAYER VIOLATION BEFORE IT WAS A CRASH: what the desktop's window colour is happens
+		// to be a question only something with a screen can answer — so it is asked where there IS one:
+		// the getters below answer an unset colour as unset, and the side that DRAWS resolves it.
+		ibColour m_backgroundColour;
+		ibColour m_textColour;
+		ibSpreadsheetBorderDescription m_borderAt[4]; //left, right, top, bottom
+		ibFitMode m_fitMode = ibFitMode::Mode_Auto;
+		// Aligned across the run of cells after it that say the same, not across the cell alone: a heading written in the
+		// first narrow column and centred over the whole sheet (Excel's Center Across Selection). A rule of drawing — the
+		// cells stay the sheet's own, and whoever lays the sheet out asks the run of GetCellAcrossCols.
+		bool m_acrossSelection = false;
+	};
+
 	ibSpreadsheetCellDescription(int row, int col) : m_row(row), m_col(col) {}
 	ibSpreadsheetCellDescription(const ibSpreadsheetCellDescription& rhs) : m_row(rhs.m_row), m_col(rhs.m_col) { SetCell(&rhs); }
 
@@ -148,13 +201,27 @@ struct ibSpreadsheetCellDescription {
 	//special set
 	const ibString& GetValue() const { return m_value; }
 
-	bool IsEmptyParameter() const { return m_detailsParameter.IsEmpty(); }
+	bool IsEmptyParameter() const { return GetParameter().IsEmpty(); }
 
-	void GetParameter(ibString& s) const { s = m_detailsParameter; }
-	void SetParameter(const ibString& s) { m_detailsParameter = s; }
+	void GetParameter(ibString& s) const { s = GetParameter(); }
+	void SetParameter(const ibString& s) { m_details = s; }
 
 	//special set
-	const ibString& GetParameter() const { return m_detailsParameter; }
+	const ibString& GetParameter() const {
+		static const ibString s_none;
+		const ibString* const parameter = std::get_if<ibString>(&m_details);
+		return parameter != nullptr ? *parameter : s_none;
+	}
+
+	// What the cell was composed from, held by the cell itself — null for one that names a parameter instead (m_details),
+	// and for one composed from nothing: an empty value is none.
+	const ibVariant* GetDetails() const { return std::get_if<ibVariant>(&m_details); }
+	void SetDetails(const ibVariant& value) {
+		if (value.GetType() == ibValueTypes::TYPE_EMPTY)
+			m_details = ibString();
+		else
+			m_details = value;
+	}
 
 	int GetSize(int* num_rows, int* num_cols) const {
 
@@ -183,24 +250,13 @@ struct ibSpreadsheetCellDescription {
 			return;
 		//m_row = rhs->m_row;
 		//m_col = rhs->m_col;
-		m_alignHorz = rhs->m_alignHorz;
-		m_alignVert = rhs->m_alignVert;
-		m_textOrient = rhs->m_textOrient;
-		m_font = rhs->m_font;
-		m_backgroundColour = rhs->m_backgroundColour;
-		m_textColour = rhs->m_textColour;
-		m_borderAt[0] = rhs->m_borderAt[0];
-		m_borderAt[1] = rhs->m_borderAt[1];
-		m_borderAt[2] = rhs->m_borderAt[2];
-		m_borderAt[3] = rhs->m_borderAt[3];
+		m_style = rhs->m_style;
 		m_row_size = rhs->m_row_size;
 		m_col_size = rhs->m_col_size;
-		m_fitMode = rhs->m_fitMode;
-		m_acrossSelection = rhs->m_acrossSelection;
 		m_isReadOnly = rhs->m_isReadOnly;
 		m_fillSetType = rhs->m_fillSetType;
 		m_value = rhs->m_value;
-		m_detailsParameter = rhs->m_detailsParameter;
+		m_details = rhs->m_details;
 	}
 
 	ibSpreadsheetCellDescription& operator =(const ibSpreadsheetCellDescription& rhs) {
@@ -224,64 +280,23 @@ struct ibSpreadsheetCellDescription {
 	bool operator == (const ibSpreadsheetCellDescription& rhs) const {
 		return m_row == rhs.m_row && m_col == rhs.m_col
 			&& m_value == rhs.m_value
-			&& SameStyle(rhs)
+			&& m_style == rhs.m_style
 			&& m_row_size == rhs.m_row_size && m_col_size == rhs.m_col_size
 			&& m_isReadOnly == rhs.m_isReadOnly
 			&& m_fillSetType == rhs.m_fillSetType
-			&& m_detailsParameter == rhs.m_detailsParameter;
-	}
-
-	// Whether the other cell LOOKS the same — every field of a look, each by its own equality; what it holds and where
-	// it stands are not asked. A sheet's node writes a look once for all its cells (ibSpreadsheetDescriptionMemory).
-	bool SameStyle(const ibSpreadsheetCellDescription& rhs) const {
-		return m_alignHorz == rhs.m_alignHorz
-			&& m_alignVert == rhs.m_alignVert
-			&& m_textOrient == rhs.m_textOrient
-			&& m_font == rhs.m_font
-			&& m_backgroundColour == rhs.m_backgroundColour
-			&& m_textColour == rhs.m_textColour
-			&& m_borderAt[0] == rhs.m_borderAt[0] && m_borderAt[1] == rhs.m_borderAt[1] && m_borderAt[2] == rhs.m_borderAt[2] && m_borderAt[3] == rhs.m_borderAt[3]
-			&& m_fitMode == rhs.m_fitMode
-			&& m_acrossSelection == rhs.m_acrossSelection;
+			&& m_details == rhs.m_details;
 	}
 
 	unsigned int m_row, m_col;
 	ibString m_value;
-	int m_alignHorz = ibAlignmentHorz_Left;
-	int m_alignVert = ibAlignmentVert_Top;
-	int m_textOrient = ibOrient_Horizontal;
-	// 🛑 UNSET, LIKE THE COLOURS BELOW — and for the same reason, found the same way. A cell used to
-	// be born holding the sheet's default font, so the node writer had to ASK whether that font was
-	// still the default one; and asking two wxFonts whether they are equal MEASURES them —
-	// wxFontBase::operator== calls GetPixelSize(), which opens a wxScreenDC. On a machine with no
-	// screen that is a crash, not a slow answer: six round-trip tests died with SIGSEGV inside GTK
-	// while the ones that wrote no cell passed (CI, 2026-09-02).
-	//
-	// ⭐ A FONT NOBODY SET IS NOT A FONT. It is written when it IsOk() and resolved by the getter
-	// below, exactly as an unset colour is — so nothing on the writing side has to know what the
-	// default looks like, and no path without a screen ever asks a toolkit object to measure itself.
-	ibFont m_font;
-	// 🛑 NOT SEEDED FROM THE SYSTEM. An unset colour is UNSET — it is not the window colour written
-	// down early. Asking wxSystemSettings here made every cell CONSTRUCTION a question to the
-	// desktop, and on GTK that question builds a GtkStyleContext, which needs a display connection:
-	// on a headless runner it is a fatal Gtk-ERROR, so every test that created a single cell died
-	// with SIGTRAP while the one that created none passed (CI, 2026-08-20).
-	//
-	// ⭐ AND IT WAS A LAYER VIOLATION BEFORE IT WAS A CRASH: what the desktop's window colour is happens
-	// to be a question only something with a screen can answer — so it is asked where there IS one:
-	// the getters below answer an unset colour as unset, and the side that DRAWS resolves it.
-	ibColour m_backgroundColour;
-	ibColour m_textColour;
-	ibSpreadsheetBorderDescription m_borderAt[4]; //left, right, top, bottom
+	ibSharedValue<ibStyle> m_style;   // read through ->, changed through Edit()
 	int m_row_size = 1, m_col_size = 1;
-	ibFitMode m_fitMode = ibFitMode::Mode_Auto;
-	// Aligned across the run of cells after it that say the same, not across the cell alone: a heading written in the
-	// first narrow column and centred over the whole sheet (Excel's Center Across Selection). A rule of drawing — the
-	// cells stay the sheet's own, and whoever lays the sheet out asks the run of GetCellAcrossCols.
-	bool m_acrossSelection = false;
 	bool m_isReadOnly = false;
 	ibSpreadsheetFillType m_fillSetType = ibSpreadsheetFillType::ibSpreadsheetFillType_StrText;
-	ibString m_detailsParameter;
+	// ⭐ WHAT A PRESS ON THE CELL OPENS: in a template the NAME of the parameter it comes by, in a sheet that was filled or
+	// composed the VALUE itself. A composed cell had both — a name made for it alone and a line in the sheet's parameters
+	// filed under that name, 200 bytes a cell beside the value (2026-12-29).
+	std::variant<ibString, ibVariant> m_details;
 };
 
 class CORE_API ibSpreadsheetCellDescriptionMemory {
@@ -523,6 +538,7 @@ struct ibSpreadsheetDescription {
 		m_cellAt.clear();
 		m_cellIndex.clear();
 		m_cellIndex.reserve(count);
+		m_styleAt.clear();
 		m_maxRow = 0, m_maxCol = 0;
 
 		m_rowBrakeAt.clear();
@@ -542,7 +558,7 @@ struct ibSpreadsheetDescription {
 	// sheet went into the cell index one at a time, the largest single cost of writing it (6 of 22 stack
 	// samples, 2026-09-12, Debug), and each of its 40 thousand lines declared a height the same way.
 	void ReserveSpreadsheet(size_t rows, size_t cells) {
-		m_cellIndex.reserve(m_cellIndex.size() + cells);
+		m_cellIndex.reserve(m_cellAt.size() + cells);
 		m_rowSizeIndex.reserve(m_rowSizeIndex.size() + rows);
 		m_rowHeightAt.reserve(m_rowHeightAt.size() + rows);
 	}
@@ -562,18 +578,15 @@ struct ibSpreadsheetDescription {
 	// 10 000 x 10 report is 100 000 cells, i.e. tens of seconds of bookkeeping
 	// before anything is drawn.
 	//
-	// The vector still OWNS the cells (order is insertion order, which the
-	// serializer and the comparison rely on); the map only says where each one is.
+	// The blocks still OWN the cells (order is insertion order, which the
+	// serializer and the comparison rely on); the index only says where each one is.
 	const ibSpreadsheetCellDescription* GetCell(int row, int col) const {
 
 		if (row < 0 || col < 0)
 			return nullptr;
 
-		const auto iterator = m_cellIndex.find(CellKey(row, col));
-		if (iterator != m_cellIndex.end())
-			return &m_cellAt[iterator->second];
-
-		return nullptr;
+		const size_t at = m_cellIndex.find(m_cellAt, row, col);
+		return at != CellIndex::npos ? &m_cellAt[at] : nullptr;
 	}
 
 	ibSpreadsheetCellDescription* GetOrCreateCell(int row, int col) {
@@ -584,9 +597,9 @@ struct ibSpreadsheetDescription {
 		// ONE question to the index, not two: asked where the cell is and, when it is nowhere, told where it
 		// will be in the same breath — a find and then an emplace hashed the address twice for every new
 		// cell, and a table writes a new cell for every figure it has (2026-09-12, the payroll sheet).
-		const auto placed = m_cellIndex.try_emplace(CellKey(row, col), m_cellAt.size());
-		if (!placed.second)
-			return &m_cellAt[placed.first->second];
+		const size_t at = m_cellIndex.emplace(m_cellAt, row, col);
+		if (at < m_cellAt.size())
+			return &m_cellAt[at];
 
 		ibSpreadsheetCellDescription& entry =
 			m_cellAt.emplace_back(row, col);
@@ -979,48 +992,48 @@ struct ibSpreadsheetDescription {
 	// construction is what took the question to a machine with no screen.
 	ibColour GetCellBackgroundColour(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		return cell != nullptr ? cell->m_backgroundColour : ibColour();
+		return cell != nullptr ? cell->m_style->m_backgroundColour : ibColour();
 	}
 
 	void SetCellBackgroundColour(int row, int col, const ibColour& colour) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_backgroundColour = colour;
+			cell->m_style.Edit().m_backgroundColour = colour;
 	}
 
 	ibColour GetCellTextColour(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		return cell != nullptr ? cell->m_textColour : ibColour();
+		return cell != nullptr ? cell->m_style->m_textColour : ibColour();
 	}
 
 	void SetCellTextColour(int row, int col, const ibColour& colour) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_textColour = colour;
+			cell->m_style.Edit().m_textColour = colour;
 	}
 
 	int GetCellTextOrient(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
 		if (cell != nullptr)
-			return cell->m_textOrient;
+			return cell->m_style->m_textOrient;
 		return ibOrient_Horizontal;
 	}
 
 	void SetCellTextOrient(int row, int col, const int orient) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_textOrient = orient;
+			cell->m_style.Edit().m_textOrient = orient;
 	}
 
 	ibFont GetCellFont(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		return cell != nullptr ? cell->m_font.Over(ibDefaultSpreadsheetFont()) : ibDefaultSpreadsheetFont();
+		return cell != nullptr ? cell->m_style->m_font.Over(ibDefaultSpreadsheetFont()) : ibDefaultSpreadsheetFont();
 	}
 
 	void SetCellFont(int row, int col, const ibFont& font) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_font = font;
+			cell->m_style.Edit().m_font = font;
 	}
 
 	// 🛑 IT ALWAYS ANSWERS. It used to leave the outputs UNTOUCHED when the cell did not exist, and
@@ -1034,64 +1047,65 @@ struct ibSpreadsheetDescription {
 	// get it wrong: the same shape the colour getters already have.
 	void GetCellAlignment(int row, int col, int* horiz, int* vert) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (horiz) *horiz = cell != nullptr ? cell->m_alignHorz : ibAlignmentHorz_Left;
-		if (vert)  *vert  = cell != nullptr ? cell->m_alignVert : ibAlignmentVert_Top;
+		if (horiz) *horiz = cell != nullptr ? cell->m_style->m_alignHorz : ibAlignmentHorz_Left;
+		if (vert)  *vert  = cell != nullptr ? cell->m_style->m_alignVert : ibAlignmentVert_Top;
 	}
 
 	void SetCellAlignment(int row, int col, const int horiz, const int vert) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr) {
-			cell->m_alignHorz = horiz;
-			cell->m_alignVert = vert;
+			ibSpreadsheetCellDescription::ibStyle& style = cell->m_style.Edit();
+			style.m_alignHorz = horiz;
+			style.m_alignVert = vert;
 		}
 	}
 
 	ibSpreadsheetBorderDescription GetCellBorderLeft(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell != nullptr) return cell->m_borderAt[0];
+		if (cell != nullptr) return cell->m_style->m_borderAt[0];
 		return ibSpreadsheetBorderDescription();
 	}
 
 	void SetCellBorderLeft(int row, int col, const ibSpreadsheetBorderDescription& desc) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_borderAt[0] = desc;
+			cell->m_style.Edit().m_borderAt[0] = desc;
 	}
 
 	ibSpreadsheetBorderDescription GetCellBorderRight(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell != nullptr) return cell->m_borderAt[1];
+		if (cell != nullptr) return cell->m_style->m_borderAt[1];
 		return ibSpreadsheetBorderDescription();
 	}
 
 	void SetCellBorderRight(int row, int col, const ibSpreadsheetBorderDescription& desc) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_borderAt[1] = desc;
+			cell->m_style.Edit().m_borderAt[1] = desc;
 	}
 
 	ibSpreadsheetBorderDescription GetCellBorderTop(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell != nullptr) return cell->m_borderAt[2];
+		if (cell != nullptr) return cell->m_style->m_borderAt[2];
 		return ibSpreadsheetBorderDescription();
 	}
 
 	void SetCellBorderTop(int row, int col, const ibSpreadsheetBorderDescription& desc) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_borderAt[2] = desc;
+			cell->m_style.Edit().m_borderAt[2] = desc;
 	}
 
 	ibSpreadsheetBorderDescription GetCellBorderBottom(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell != nullptr) return cell->m_borderAt[3];
+		if (cell != nullptr) return cell->m_style->m_borderAt[3];
 		return ibSpreadsheetBorderDescription();
 	}
 
 	void SetCellBorderBottom(int row, int col, const ibSpreadsheetBorderDescription& desc) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_borderAt[3] = desc;
+			cell->m_style.Edit().m_borderAt[3] = desc;
 	}
 
 	int GetCellSize(int row, int col, int* num_rows, int* num_cols) const {
@@ -1149,13 +1163,13 @@ struct ibSpreadsheetDescription {
 
 	ibSpreadsheetCellDescription::ibFitMode GetCellFitMode(int row, int col) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
-		if (cell != nullptr) return cell->m_fitMode;
+		if (cell != nullptr) return cell->m_style->m_fitMode;
 		return ibSpreadsheetCellDescription::ibFitMode::Mode_Auto;
 	}
 
 	void SetCellFitMode(int row, int col, ibSpreadsheetCellDescription::ibFitMode fitMode) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
-		if (cell != nullptr) cell->m_fitMode = fitMode;
+		if (cell != nullptr) cell->m_style.Edit().m_fitMode = fitMode;
 	}
 
 	// ⭐⭐ WHETHER THE CELL'S TEXT BREAKS INTO LINES AT ITS WIDTH — one answer for whoever lays the sheet out: the
@@ -1191,23 +1205,23 @@ struct ibSpreadsheetDescription {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
 		if (cell == nullptr)
 			return false;
-		if (cell->m_fitMode == ibSpreadsheetCellDescription::Mode_Wrap)
+		if (cell->m_style->m_fitMode == ibSpreadsheetCellDescription::Mode_Wrap)
 			return true;
-		if (cell->m_fitMode != ibSpreadsheetCellDescription::Mode_Auto
-			&& cell->m_fitMode != ibSpreadsheetCellDescription::Mode_Unset)
+		if (cell->m_style->m_fitMode != ibSpreadsheetCellDescription::Mode_Auto
+			&& cell->m_style->m_fitMode != ibSpreadsheetCellDescription::Mode_Unset)
 			return false;
 
 		int spanRows = 1, spanCols = 1;
 		if (HasRowSize(row) || cell->GetSize(&spanRows, &spanCols) < 0 || spanRows > 1
-			|| cell->m_textOrient == ibOrient_Vertical)
+			|| cell->m_style->m_textOrient == ibOrient_Vertical)
 			return false;
 		// …and a cell across selection breaks at its run's width (GetCellAcrossCols), whatever its alignment: the
 		// run is as wide as it is, and a line longer than it has nowhere else to go.
 		if (GetCellAcrossCols(row, col, GetNumberCols()) > 0)
 			return true;
 
-		const bool runsBefore = cell->m_alignHorz != ibAlignmentHorz_Left;
-		const bool runsAfter = cell->m_alignHorz != ibAlignmentHorz_Right;
+		const bool runsBefore = cell->m_style->m_alignHorz != ibAlignmentHorz_Left;
+		const bool runsAfter = cell->m_style->m_alignHorz != ibAlignmentHorz_Right;
 		const int nextCol = col + spanCols;
 		if (runsAfter && GetCellEmptyCols(row, col, nextCol + 1, nullptr) == 0)
 			return true;
@@ -1255,15 +1269,15 @@ struct ibSpreadsheetDescription {
 		int left = 0, right = GetCellAcrossCols(row, col, toCol);
 
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (right == 0 && cell != nullptr && cell->m_textOrient != ibOrient_Vertical
-			&& (cell->m_fitMode == ibSpreadsheetCellDescription::Mode_Auto
-				|| cell->m_fitMode == ibSpreadsheetCellDescription::Mode_Unset)
+		if (right == 0 && cell != nullptr && cell->m_style->m_textOrient != ibOrient_Vertical
+			&& (cell->m_style->m_fitMode == ibSpreadsheetCellDescription::Mode_Auto
+				|| cell->m_style->m_fitMode == ibSpreadsheetCellDescription::Mode_Unset)
 			&& cell->GetSize(nullptr, nullptr) >= 0 && !IsEmptyCell(row, col) && !IsCellWrapped(row, col, textWidth)) {
-			if (cell->m_alignHorz != ibAlignmentHorz_Right)
+			if (cell->m_style->m_alignHorz != ibAlignmentHorz_Right)
 				right = GetCellEmptyCols(row, col, toCol, nullptr);
 			// (…and only when asked for: the cell before is asked its other side alone, or a row of centred texts would
 			// weigh each one before it twice over at every step back)
-			if (cols_left != nullptr && cell->m_alignHorz != ibAlignmentHorz_Left
+			if (cols_left != nullptr && cell->m_style->m_alignHorz != ibAlignmentHorz_Left
 				&& (textWidth == nullptr || GetCellOverWidth(row, col, textWidth) > 0)) {
 				// weighed over the whole sheet and cut to the band after: the text before may start on another page
 				left = GetCellEmptyCols(row, col, 0, textWidth);
@@ -1284,7 +1298,7 @@ struct ibSpreadsheetDescription {
 	// all lay it out by this answer.
 	int GetCellAcrossCols(int row, int col, int toCol) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		if (cell == nullptr || !cell->m_acrossSelection || cell->m_textOrient == ibOrient_Vertical
+		if (cell == nullptr || !cell->m_style->m_acrossSelection || cell->m_style->m_textOrient == ibOrient_Vertical
 			|| IsEmptyCell(row, col))
 			return 0;
 		int spanRows = 1, spanCols = 1;
@@ -1293,7 +1307,7 @@ struct ibSpreadsheetDescription {
 		int cols = 0;
 		for (int at = col + spanCols; at < toCol; at++, cols++) {
 			const ibSpreadsheetCellDescription* next = GetCell(row, at);
-			if (next == nullptr || !next->m_acrossSelection || next->GetSize(nullptr, nullptr) != 0
+			if (next == nullptr || !next->m_style->m_acrossSelection || next->GetSize(nullptr, nullptr) != 0
 				|| !IsEmptyCell(row, at))
 				break;
 		}
@@ -1321,12 +1335,12 @@ struct ibSpreadsheetDescription {
 	// …and whether it is aligned across selection, read without making the cell as IsCellReadOnly is
 	bool IsCellAcrossSelection(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
-		return cell != nullptr && cell->m_acrossSelection;
+		return cell != nullptr && cell->m_style->m_acrossSelection;
 	}
 
 	void SetCellAcrossSelection(int row, int col, bool acrossSelection = true) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
-		if (cell != nullptr) cell->m_acrossSelection = acrossSelection;
+		if (cell != nullptr) cell->m_style.Edit().m_acrossSelection = acrossSelection;
 	}
 
 	// ------ cell brake accessors
@@ -1468,20 +1482,26 @@ struct ibSpreadsheetDescription {
 	void GetCellDetailsParameter(int row, int col, ibString& s) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
 		if (cell != nullptr)
-			s = cell->m_detailsParameter;
+			s = cell->GetParameter();
 	}
 
 	void SetCellDetailsParameter(int row, int col, const ibString& s) {
 		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
 		if (cell != nullptr)
-			cell->m_detailsParameter = s;
+			cell->SetParameter(s);
+	}
+
+	void SetCellDetails(int row, int col, const ibVariant& value) {
+		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
+		if (cell != nullptr)
+			cell->SetDetails(value);
 	}
 
 	//special string return
 	ibString GetCellDetailsParameter(int row, int col) const {
 		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
 		if (cell != nullptr)
-			return cell->m_detailsParameter;
+			return cell->GetParameter();
 		return ibString();
 	}
 
@@ -1493,6 +1513,7 @@ struct ibSpreadsheetDescription {
 			return;
 		const int rowSize = cell->m_row_size, colSize = cell->m_col_size;
 		cell->SetCell(&desc);
+		cell->m_style = ShareStyle(desc.m_style);
 		cell->m_row_size = rowSize;
 		cell->m_col_size = colSize;
 	}
@@ -1534,6 +1555,19 @@ struct ibSpreadsheetDescription {
 
 private:
 
+	// THE LOOK A CELL IS SET WITH, as the sheet's other cells of that look hold it. Whoever writes a sheet a whole cell at a
+	// time (a report) says each one's look anew, and there are a dozen of them to a hundred thousand cells — the last ones
+	// first, they are what the next cell looks like. A sheet of more looks than are kept only shares less.
+	const ibSharedValue<ibSpreadsheetCellDescription::ibStyle>& ShareStyle(const ibSharedValue<ibSpreadsheetCellDescription::ibStyle>& style) {
+		for (size_t i = m_styleAt.size(); i > 0; --i)
+			if (m_styleAt[i - 1] == style)
+				return m_styleAt[i - 1];
+		constexpr size_t kKept = 64;
+		if (m_styleAt.size() == kKept)
+			m_styleAt.erase(m_styleAt.begin());
+		return m_styleAt.emplace_back(style);
+	}
+
 	// How far the cell's text, drawn as it stands, goes past the cell on a side it runs to — half of what is over on each
 	// for a centred one; none or less, it fits.
 	int GetCellOverWidth(int row, int col, const std::function<int(int row, int col)>& textWidth) const {
@@ -1542,7 +1576,7 @@ private:
 		int over = textWidth(row, col);
 		for (int at = col; at < col + spanCols; at++)
 			over -= GetColSize(at);
-		return over > 0 && GetCell(row, col)->m_alignHorz == ibAlignmentHorz_Center ? (over + 1) / 2 : over;
+		return over > 0 && GetCell(row, col)->m_style->m_alignHorz == ibAlignmentHorz_Center ? (over + 1) / 2 : over;
 	}
 
 	// The empty columns beside the cell, up to `endCol`: past the cell — those after it, before `endCol`; else those before
@@ -1672,6 +1706,62 @@ private:
 		size_t m_size = 0;
 	};
 
+	// ⭐ THE CELLS BY THEIR ADDRESS — a flat table of their numbers: the address is the cell's own, read off it, so a place of
+	// the table is four bytes. A map of addresses held a node a cell, 80 bytes of it on x64 — half of what the cell itself
+	// took (2026-12-29). Open addressing: a taken place is passed on to the next one, at most three places of four are taken.
+	class CellIndex {
+	public:
+		static constexpr size_t npos = static_cast<size_t>(-1);
+
+		void clear() { m_places.clear(); }
+		// Room for so many cells, with none of them moved after.
+		void reserve(size_t cells) {
+			if (cells > m_reserved)
+				m_reserved = cells;
+		}
+		// The cell's number — npos: there is none at that address.
+		size_t find(const CellBlocks& cells, int row, int col) const {
+			return m_places.empty() ? npos : NumberAt(PlaceOf(cells, row, col));
+		}
+		// …or the number the next cell made is given, its place taken here.
+		size_t emplace(const CellBlocks& cells, int row, int col) {
+			if ((cells.size() + 1) * 4 > m_places.size() * 3)
+				Grow(cells);
+			const size_t place = PlaceOf(cells, row, col);
+			if (m_places[place] == 0)
+				m_places[place] = static_cast<std::uint32_t>(cells.size() + 1);
+			return NumberAt(place);
+		}
+
+	private:
+		size_t NumberAt(size_t place) const { return m_places[place] == 0 ? npos : m_places[place] - 1; }
+
+		// Where the address stands, or the free place it would take.
+		size_t PlaceOf(const CellBlocks& cells, unsigned int row, unsigned int col) const {
+			std::uint64_t hash = (static_cast<std::uint64_t>(row) << 32 | col) * 0x9E3779B97F4A7C15ull;
+			const size_t mask = m_places.size() - 1;
+			for (size_t place = static_cast<size_t>(hash >> 32) & mask; ; place = (place + 1) & mask) {
+				if (m_places[place] == 0)
+					return place;
+				const ibSpreadsheetCellDescription& cell = cells[m_places[place] - 1];
+				if (cell.m_row == row && cell.m_col == col)
+					return place;
+			}
+		}
+
+		void Grow(const CellBlocks& cells) {
+			size_t places = 16;
+			while (places * 3 < std::max(cells.size() + 1, m_reserved) * 4)
+				places *= 2;
+			m_places.assign(places, 0);
+			for (size_t i = 0; i < cells.size(); ++i)
+				m_places[PlaceOf(cells, cells[i].m_row, cells[i].m_col)] = static_cast<std::uint32_t>(i + 1);
+		}
+
+		std::vector<std::uint32_t> m_places;   // a cell's number, counted from 1; 0 - free. A power of two of them
+		size_t m_reserved = 0;
+	};
+
 	// default font
 	ibFont m_labelFont;
 
@@ -1712,22 +1802,18 @@ private:
 	// not pay for a block it will never fill.
 	CellBlocks m_cellAt;
 
-	// WHERE each cell is, keyed by its address. Kept in step with m_cellAt by the two
+	// WHERE each cell is, found by its address. Kept in step with m_cellAt by the two
 	// places that touch it — GetOrCreateCell (insert) and ClearSpreadsheet (drop);
 	// nothing else adds or removes a cell, which is what makes one index enough.
 	// Copies with the description, so a copied sheet is consistent by construction.
-	std::unordered_map<uint64_t, size_t> m_cellIndex;
+	CellIndex m_cellIndex;
+
+	// …and the looks its cells were set with, each held once (ShareStyle).
+	std::vector<ibSharedValue<ibSpreadsheetCellDescription::ibStyle>> m_styleAt;
 
 	// The extent, maintained on insert instead of re-derived by a full scan.
 	unsigned int m_maxRow = 0;
 	unsigned int m_maxCol = 0;
-
-	// One cell address in one integer. Row and column are unsigned in the cell itself,
-	// and negatives are refused before this is ever called.
-	static uint64_t CellKey(int row, int col) {
-		return (static_cast<uint64_t>(static_cast<unsigned int>(row)) << 32)
-			| static_cast<unsigned int>(col);
-	}
 
 	//print brake 
 	std::vector <unsigned int> m_rowBrakeAt;

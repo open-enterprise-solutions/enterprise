@@ -306,6 +306,7 @@ bool ibValueMetaObjectRecordDataExt::OnAfterCloseMetaObject()
 
 ibValueMetaObjectRecordDataRef::ibValueMetaObjectRecordDataRef() : ibValueMetaObjectRecordData()
 {
+	m_referenceMembers.Bind(&ibValueReferenceDataObject::FillMembers, this);
 }
 
 ibValueMetaObjectRecordDataRef::~ibValueMetaObjectRecordDataRef()
@@ -1833,19 +1834,19 @@ const ibSourceExplorer* ibValueRecordDataObject::GetSourceExplorer() const
 {
 	const ibValueMetaObjectRecordData* metaObject = GetMetaObject();
 
-	if (!m_sourceExplorer.Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	for (const auto object : metaObject->GetGenericAttributeArrayObject()) {
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 	}
 
 	for (const auto object : metaObject->GetGenericTableArrayObject())
-		object->FillSourceExplorer(m_sourceExplorer);
+		object->FillSourceExplorer(*m_sourceExplorer);
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 #include "backend/metaCollection/partial/tabularSection/tabularSection.h"
@@ -2187,7 +2188,7 @@ bool ibValueRecordDataObjectExt::InitializeObject()
 	// which a type did not move, so the form's attribute picker kept the type it was first asked with — on both
 	// studios, since the stamp (2026-10-19); an edit moves it now (ibMetaData::MetaObjectStage). Cleared, it is built again
 	// when next read.
-	m_sourceExplorer.Clear();
+	m_sourceExplorer->Clear();
 
 	//is Ok
 	return true;
@@ -2324,7 +2325,7 @@ bool ibValueRecordDataObjectRef::InitializeObject(const ibGuid& copyGuid)
 	}
 
 	InvalidateNames();
-	m_sourceExplorer.Clear();   // …and its fields described anew, as the external object's (InitializeObject above)
+	m_sourceExplorer->Clear();   // …and its fields described anew, as the external object's (InitializeObject above)
 
 	//is Ok
 	return succes;
@@ -2413,29 +2414,29 @@ ibString ibValueRecordDataObjectRef::GetString() const
 
 const ibSourceExplorer* ibValueRecordDataObjectRef::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	// ⭐ ITS OWN REFERENCE IS ONE OF ITS FIELDS, as a reference's explorer lists it: read, walked, and chosen BY - a field
 	// of its form narrows a choice to what belongs to this very item (#877). The source says so, so nobody beside it goes
 	// to the metadata for it. Not edited, and not laid out on a form made from the object (select).
-	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+	m_sourceExplorer->AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
 		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
 		if (!m_metaObject->IsDataReference(object->GetAppMetaId())) {
-			m_sourceExplorer.AppendColumn(object, object->GetColumnId(), object != attribute);
+			m_sourceExplorer->AppendColumn(object, object->GetColumnId(), object != attribute);
 		}
 	}
 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject())
-		object->FillSourceExplorer(m_sourceExplorer);
+		object->FillSourceExplorer(*m_sourceExplorer);
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 void ibValueRecordDataObjectRef::Modify(bool mod)
@@ -2586,23 +2587,23 @@ ibValueRecordDataObjectHierarchyRef::~ibValueRecordDataObjectHierarchyRef()
 
 const ibSourceExplorer* ibValueRecordDataObjectHierarchyRef::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(),
 		false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 	// Its own reference, read and chosen by, not laid out (ibValueRecordDataObjectRef::GetSourceExplorer).
-	m_sourceExplorer.AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
+	m_sourceExplorer->AppendColumn(m_metaObject->GetDataReference(), m_metaObject->GetDataReference()->GetColumnId(),
 		/*enabled*/false, /*visible*/true, ibEmptyString, /*select*/false);
 	ibValueMetaObjectAttributeBase* attribute = m_metaObject->GetAttributeForCode();
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject())
 		if (ibItemModeFits(object->GetItemMode(), m_objMode) && !m_metaObject->IsDataReference(object->GetAppMetaId()))
-			m_sourceExplorer.AppendColumn(object, object->GetColumnId(), object != attribute);
+			m_sourceExplorer->AppendColumn(object, object->GetColumnId(), object != attribute);
 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject())
 		if (ibItemModeFits(object->GetTableUse(), m_objMode))
-			object->FillSourceExplorer(m_sourceExplorer);
+			object->FillSourceExplorer(*m_sourceExplorer);
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 ibValuePtr<ibValueRecordDataObject> ibValueRecordDataObjectHierarchyRef::CopyObjectValue()
@@ -3092,8 +3093,8 @@ void ibValueRecordDataObjectRecorderRef::ibRecorderRegister::FillSourceExplorer(
 
 const ibSourceDataObject::ibSourceExplorer* ibValueRecordDataObjectRecorderRef::ibRecorderRegister::GetSourceExplorer() const
 {
-	FillSourceExplorer(m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, ibTypeDescription(GetClassType())));
-	return &m_sourceExplorer;
+	FillSourceExplorer(m_sourceExplorer->Reset(GetClassName(), GetClassName(), ibNOT_FOUND, ibTypeDescription(GetClassType())));
+	return m_sourceExplorer;
 }
 
 // A register's id names its set — the one a script reaches by RegisterRecords.<Name>.
@@ -3624,7 +3625,7 @@ bool ibValueRecordManagerObject::InitializeObject(const ibValueRecordManagerObje
 	}
 
 	InvalidateNames();
-	m_sourceExplorer.Clear();   // …and its fields described anew, as the external object's (InitializeObject above)
+	m_sourceExplorer->Clear();   // …and its fields described anew, as the external object's (InitializeObject above)
 
 	//is Ok
 	return true;
@@ -3695,15 +3696,15 @@ bool ibValueRecordManagerObject::IsEmpty() const
 
 const ibSourceExplorer* ibValueRecordManagerObject::GetSourceExplorer() const
 {
-	if (!m_sourceExplorer.Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(m_metaObject->GetMetaData()->GetFactoryCountChanges(),
 		ibT("Ref"), _("Ref"), m_metaObject->GetAppMetaId(), GetClassType(), false, false))
-		return &m_sourceExplorer;   // built at this version of the metadata already — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata already — read as it is
 
 	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
-		m_sourceExplorer.AppendColumn(object, object->GetColumnId());
+		m_sourceExplorer->AppendColumn(object, object->GetColumnId());
 	}
 
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 void ibValueRecordManagerObject::Modify(bool mod)
@@ -4234,12 +4235,12 @@ ibValuePtr<ibValueModel> ibValueRecordSetObject::SaveDataToTable() const
 const ibSourceDataObject::ibSourceExplorer* ibValueRecordSetObject::GetSourceExplorer() const
 {
 	ibSourceExplorer& table =
-		m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
+		m_sourceExplorer->Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
 	for (const auto& [id, column] : m_recordColumnCollection->m_listColumnInfo) {
 		if (column != nullptr)
 			table.AppendColumn(column, id);
 	}
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 // What a column says — asked of the attribute the set's own column map holds, the one its write finds it by.

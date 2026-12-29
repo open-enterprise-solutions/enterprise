@@ -19,6 +19,8 @@
 #include "frmserver/frmserver.h"
 #include "backend/backend_core.h"   // ibFormId
 
+#include "core/serialize/dataBuilder.h"   // ibKeptNode — the frame as drawn last
+
 #include <memory>
 #include <set>
 
@@ -38,6 +40,8 @@ public:
 	void CreateVisualHost();
 	bool UpdateVisualHost(class ibDataNode& frame);
 	void ClearVisualHost();
+	// The client's tick (ibFormVisualDocument::RunIdleHandlers): a frame drawn a while ago is packed.
+	void OnIdle() { m_drawnFrame.Pack(); }
 
 	void CreateControl(class ibValueFrame* control, bool firstCreated = false);
 	void UpdateControl(class ibValueFrame* control);
@@ -58,8 +62,8 @@ private:
 
 	// ⭐ THE FRAME AS DRAWN LAST, AND THE CONTROLS UPDATED SINCE — gathered as they change, never worked out by
 	// comparing: the next frame draws those anew and keeps the rest as drawn.
-	std::unique_ptr<class ibDataNode> m_drawnFrame;
-	std::set<ibFormId>                m_updatedControlArray;
+	ibKeptNode         m_drawnFrame;
+	std::set<ibFormId> m_updatedControlArray;
 };
 
 //********************************************************************************************
@@ -202,8 +206,8 @@ public:
 	// The open form a client names — by its key's guid, as its view draws it (ibFormVisualEditView::OnDraw).
 	static ibValueForm* FindFormByGuid(const ibGuid& guid);
 
-	// Every open form of the current client runs its due idle handlers (ibValueForm::RunIdleHandlers) — the
-	// client's tick, on its session.
+	// Every open form of the current client runs its due idle handlers (ibValueForm::RunIdleHandlers), and its view does
+	// its own (ibVisualHost::OnIdle) — the client's tick, on its session.
 	static void RunIdleHandlers();
 
 	static bool UpdateFormUniqueKey(const ibUniqueKeyPair& guid);

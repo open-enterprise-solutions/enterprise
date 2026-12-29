@@ -65,6 +65,7 @@ void ibViewTableRow::Read(const ibProtocolNode& row)
 			cell.checked = node.GetBool(ibProtocol::ibForm::ibTable::Checked);
 		cell.number = node.GetBool(ibProtocol::ibForm::ibTable::Number);
 		cell.editable = node.Has(ibProtocol::ibForm::ibTable::Value);
+		cell.readOnly = node.GetBool(ibProtocol::ibForm::ibTable::ReadOnly);
 
 		// Its look — what of it the server set, its colours in the engine's text of a colour (ibColour, as a form's).
 		ibColour colour;
@@ -116,6 +117,13 @@ bool ibViewTableModel::IsCellEditable(const ibDataViewItem& item, long long colu
 	const ibViewTableRow* const row = RowOf(item);
 	const ibViewCell* const cell = row != nullptr ? row->FindCell(column) : nullptr;
 	return cell != nullptr && cell->editable;
+}
+
+bool ibViewTableModel::CanEnterCell(const ibDataViewItem& item, long long column)
+{
+	const ibViewTableRow* const row = RowOf(item);
+	const ibViewCell* const cell = row != nullptr ? row->FindCell(column) : nullptr;
+	return cell != nullptr && (cell->editable || cell->readOnly);
 }
 
 wxString ibViewTableModel::GetCellEditText(const ibDataViewItem& item, long long column)

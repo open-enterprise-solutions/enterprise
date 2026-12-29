@@ -325,7 +325,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBase::GetSourceExpl
 	// reports true — a value-table attribute is then draggable AS a tablebox and its columns resolve as table
 	// columns, not standalone textboxes.
 	ibSourceExplorer& table =
-		m_sourceExplorer.Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, GetSourceClassType(), /*tableSection*/true);
+		m_sourceExplorer->Reset(GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, GetSourceClassType(), /*tableSection*/true);
 	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
 		if (col == nullptr)
 			continue;
@@ -346,7 +346,7 @@ const ibSourceDataObject::ibSourceExplorer* ibValueModelTableBase::GetSourceExpl
 	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-12-01: "the same as the list") — a form takes
 	// one out from under the table as a table box (GetValueBySourceHop hands it over).
 	m_settingsTables.FillSourceExplorer(table);
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 bool ibValueModelTableBase::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const

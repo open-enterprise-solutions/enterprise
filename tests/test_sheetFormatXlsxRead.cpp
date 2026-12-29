@@ -275,11 +275,11 @@ TEST(SheetFormatXlsxRead, ACentredRunAcrossSelectionGoesAsCenterContinuousAndCom
 	ibSpreadsheetDescription read;
 	ASSERT_TRUE(ibSheetFormatXlsx().Read(in, read));
 
-	EXPECT_EQ(read.GetCell(0, 0)->m_alignHorz, ibAlignmentHorz_Center);
+	EXPECT_EQ(read.GetCell(0, 0)->m_style->m_alignHorz, ibAlignmentHorz_Center);
 	EXPECT_TRUE(read.IsCellAcrossSelection(0, 3));
 	EXPECT_EQ(read.GetCellAcrossCols(0, 0, read.GetNumberCols()), 3);
 	EXPECT_FALSE(read.IsCellAcrossSelection(1, 0));
-	EXPECT_EQ(read.GetCell(1, 0)->m_alignHorz, ibAlignmentHorz_Center);
+	EXPECT_EQ(read.GetCell(1, 0)->m_style->m_alignHorz, ibAlignmentHorz_Center);
 }
 
 // ⭐ A RUN ACROSS SELECTION TO THE RIGHT HAS NO FORM IN EXCEL: its text goes into the run's last cell, aligned right there
@@ -304,8 +304,8 @@ TEST(SheetFormatXlsxRead, ARightRunAcrossSelectionGoesIntoItsLastCell)
 	EXPECT_TRUE(read.IsEmptyCell(0, 1));
 	ASSERT_NE(read.GetCell(0, 3), nullptr);
 	EXPECT_EQ(read.GetCell(0, 3)->GetValue(), ibT("16 Dec 2026"));
-	EXPECT_EQ(read.GetCell(0, 3)->m_alignHorz, ibAlignmentHorz_Right);
-	EXPECT_EQ(read.GetCell(0, 3)->m_font.m_weight, ibFONTWEIGHT_BOLD);
+	EXPECT_EQ(read.GetCell(0, 3)->m_style->m_alignHorz, ibAlignmentHorz_Right);
+	EXPECT_EQ(read.GetCell(0, 3)->m_style->m_font.m_weight, ibFONTWEIGHT_BOLD);
 }
 
 TEST(SheetFormatXlsxRead, AnIndentedStylesPartGivesEachCellItsOwnStyle)
@@ -335,8 +335,8 @@ TEST(SheetFormatXlsxRead, AnIndentedStylesPartGivesEachCellItsOwnStyle)
 	EXPECT_EQ(sheet.GetCellBackgroundColour(0, 1), ibColour(0x33, 0x66, 0x99));
 	const ibSpreadsheetCellDescription* styled = sheet.GetCell(0, 1);
 	ASSERT_NE(styled, nullptr);
-	EXPECT_EQ(styled->m_font.m_weight, ibFONTWEIGHT_BOLD);
-	EXPECT_NE(styled->m_borderAt[0].m_style, ibPenStyle_Transparent);   // the left side of border 1
+	EXPECT_EQ(styled->m_style->m_font.m_weight, ibFONTWEIGHT_BOLD);
+	EXPECT_NE(styled->m_style->m_borderAt[0].m_style, ibPenStyle_Transparent);   // the left side of border 1
 }
 
 

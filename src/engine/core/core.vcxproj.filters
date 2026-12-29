@@ -800,6 +800,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="program.manifest" />
+    <None Include="server.manifest" />
     <None Include="version.rc2" />
   </ItemGroup>
 </Project>

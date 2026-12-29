@@ -220,6 +220,11 @@ private:
 // (compiler/cache/byteCodeCache.h), the interface every row is read and saved through; this holds what was read
 // and decides what is taken, what is rebuilt and what stays off the table.
 //
+// ⭐ ONE CODE FOR EVERY SESSION. A code says nothing of whoever runs it: what a run binds — its variables, the values of its
+// names — is the frame's and the binder's. So what is given out is the code itself, read-only and shared, and a session, a
+// form or an object brought up makes none. With a copy each, a session of an application of a hundred modules made sixty
+// (2026-12-29).
+//
 // Before it a module read its own row every time it was compiled, and a session compiles its root and some
 // fifteen shared modules as it comes up — an HTTP request being a session (docs/private/load-million-rows.md § 13).
 //
@@ -232,15 +237,15 @@ public:
 	// Reads the rows of `owner`'s application. An owner with no digest — an external report or data tool —
 	// has none, and nothing is held for it.
 	explicit ibByteCodeStorage(const ibMetaData* owner);
+	~ibByteCodeStorage();
 
-	// The module's bytecode: what is held, else what the cache gives — read from the table, or made by `compile` and
-	// saved — and held from then on. `outBc` comes back whole except for m_parent, which the caller wires up.
-	// false — `compile` failed.
-	bool Load(struct ibByteCode& outBc, const ibGuid& descId, const std::function<bool(ibByteCode&)>& compile);
+	// The module's bytecode under its parent's: what is held, else what the cache gives — read from the table, or made by
+	// `compile` and saved — and held from then on, the same one for whoever asks. Null — `compile` failed.
+	ibByteCodeConstPtr Load(const ibGuid& descId, const ibByteCodeConstPtr& parent, const std::function<bool(ibByteCode&)>& compile);
 
-	// What is held, and nothing more: false is a miss. What the caller then compiles is neither saved nor held
+	// What is held, and nothing more: null is a miss. What the caller then compiles is neither saved nor held
 	// (a compile under an eval, moduleInfo.cpp).
-	bool Load(struct ibByteCode& outBc, const ibGuid& descId);
+	ibByteCodeConstPtr Load(const ibGuid& descId, const ibByteCodeConstPtr& parent);
 
 	// The row goes, here and in the table: the module's text moved under its bytecode, or the row no longer fits
 	// what is loaded.
@@ -252,14 +257,20 @@ public:
 	void Detach();
 
 private:
+	// A row: the blob it was saved as until the module is first run, its code from then on (metaData.cpp).
+	struct ibRow;
+
+	// Made or read, and whole: the row is this code's, and it is what comes back — or the one another session put there
+	// under the same parent meanwhile.
+	ibByteCodeConstPtr Hold(const ibGuid& descId, const ibByteCodeConstPtr& byteCode);
+
 	// The owner's digest (ibMetaData::GetApplicationMD5) — what the cache is asked under. Empty — nothing is held.
 	const ibString m_applicationMd5;
 	// The two below: readers together, a row kept or the mark set alone. Held for the lookup, never across a
 	// compile or a statement.
 	std::shared_mutex m_mutex;
-	// The rows by descriptor, as the blobs they were saved as: those read as the application opened, then each
-	// one a miss made.
-	std::map<ibGuid, class ibMemoryBuffer> m_rows;
+	// The rows by descriptor: those read as the application opened, then each one a miss made.
+	std::map<ibGuid, ibRow> m_rows;
 	// Detach was called.
 	bool m_detached = false;
 };
@@ -817,19 +828,7 @@ public:
 
 	// ⭐ ONE STAGE, STATED TO EVERYONE WATCHING — see the note on the notifier. Every occasion a
 	// watcher used to be told about through a verb of its own comes through here.
-	void MetaObjectStage(ibMetaDataNotifier::ibMetaStage stage, class ibValueMetaObject* object) {
-		// ⭐ AN EDIT MOVES THE INVALIDATION COUNTER — as a creation, a rename and a removal do, and HERE, once the
-		// value stands and the object has reloaded on it: what describes a source at a version (its explorer, the
-		// types a list's columns were given) is described anew. A field's type or a journal's documents change what
-		// a source offers without registering anything. Moved in Modify, which OnPropertyChanging calls, a watcher
-		// told there read the explorer again before the value stood, and kept the old one (2026-11-24). A move as well:
-		// the order is what a source lists its fields in, and a tree its rows.
-		if (stage == ibMetaDataNotifier::ibMetaStage::Edited || stage == ibMetaDataNotifier::ibMetaStage::Moved)
-			m_factoryCtorCountChanges++;
-		SayToNotifiers([stage, object](ibMetaDataNotifier* watching) {
-			watching->MetaObjectChanged(stage, object);
-		});
-	}
+	void MetaObjectStage(ibMetaDataNotifier::ibMetaStage stage, class ibValueMetaObject* object);
 
 
 	// Answered from what the metadata KNOWS — nobody is asked. See SetReadOnly above.

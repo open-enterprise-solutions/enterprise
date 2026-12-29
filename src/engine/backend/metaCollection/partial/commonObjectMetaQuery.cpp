@@ -355,12 +355,12 @@ void ibRecorderQueryable::ibBackendColumnPointInTime::BindValue(ibQueryStatement
 
 	// The reference pair, resolved once — the same two things the codec binds for a reference slot:
 	// WHICH type (the clsid, as a number) and WHICH row (the key blob). Read off the value itself.
-	ibClassId   refClsid = 0;
-	const void* refBlob  = nullptr;
+	ibClassId                  refClsid = 0;
+	std::optional<ibReference> refKey;
 	ibValueReferenceDataObject* refData = nullptr;
 	if (reference.ConvertToValue(refData) && refData != nullptr) {
 		refClsid = reference.GetClassType();
-		refBlob  = refData->GetReferenceData();
+		refKey   = refData->GetReferenceData();
 	}
 
 	for (const ibColumnSlot& slot : DescribeLayout()) {
@@ -368,8 +368,8 @@ void ibRecorderQueryable::ibBackendColumnPointInTime::BindValue(ibQueryStatement
 		case ibColumnRole::Date:          statement.SetParamDate(position++, date); break;
 		case ibColumnRole::ReferenceType: statement.SetParamNumber(position++, refClsid); break;
 		case ibColumnRole::ReferenceId:
-			if (refBlob != nullptr) statement.SetParamBlob(position++, refBlob, sizeof(ibReference));
-			else                    statement.SetParamNull(position++);
+			if (refKey) statement.SetParamBlob(position++, &*refKey, sizeof(ibReference));
+			else        statement.SetParamNull(position++);
 			break;
 		// The layout is the date's slots and the reference's, and those are the roles they have.
 		// Anything else would be a field this column does not know it has, so it binds nothing

@@ -15,6 +15,7 @@
 
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaObject.h"   // g_metaCatalogCLSID
+#include "backend/metaCollection/partial/reference/reference.h"
 
 namespace {
 
@@ -65,4 +66,25 @@ TEST(MetadataRename, AWrittenSynonymStays)
 
 	EXPECT_EQ(fix.catalog->GetName(), ibString(wxT("Sales")));
 	EXPECT_EQ(fix.catalog->GetSynonym(), ibString(wxT("Sale of goods to customers")));
+}
+
+// The names a reference answers to are its catalog's, one table for all of them: a field that comes, or gets another name,
+// after they were asked is answered to as well.
+TEST(MetadataRename, AReferenceAnswersToTheFieldsThereAreNow)
+{
+	RenameFix fix;
+	ASSERT_NE(fix.catalog, nullptr);
+	ibValueMetaObjectRecordDataRef* catalog = nullptr;
+	ASSERT_TRUE(fix.catalog->ConvertToValue(catalog));
+	const ibValue reference(ibValueReferenceDataObject::Create(catalog));
+	EXPECT_EQ(reference.FindProp(wxT("Weight")), ibNOT_FOUND);
+
+	ibValueMetaObject* const field = fix.cfg.CreateMetaObject(g_metaAttributeCLSID, fix.catalog, /*runObject*/ false);
+	ASSERT_NE(field, nullptr);
+	ASSERT_TRUE(fix.cfg.RenameMetaObject(field, wxT("Weight")));
+	EXPECT_NE(reference.FindProp(wxT("Weight")), ibNOT_FOUND);
+
+	ASSERT_TRUE(fix.cfg.RenameMetaObject(field, wxT("Volume")));
+	EXPECT_EQ(reference.FindProp(wxT("Weight")), ibNOT_FOUND);
+	EXPECT_NE(reference.FindProp(wxT("Volume")), ibNOT_FOUND);
 }

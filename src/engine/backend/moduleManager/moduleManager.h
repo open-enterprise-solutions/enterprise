@@ -313,8 +313,8 @@ public:
 	//associated map — globals are the extern binds (single source;
 	// m_listGlConstValue registry removed). Values are owned by
 	// m_metaManager / m_listSharedModuleManager, the map only references them.
-	virtual std::map<ibString, ibValue*>& GetGlobalVariables() { return m_binds->m_listExternValue; }
-	virtual std::map<ibString, ibContextVar>& GetContextVariables() { return m_binds->m_listContextValue; }
+	virtual ibBindTable::ibValues& GetGlobalVariables() { return m_binds->m_listExternValue; }
+	virtual ibBindTable::ibContextValues& GetContextVariables() { return m_binds->m_listContextValue; }
 
 	//return external module
 	virtual ibValue* GetObjectValue() const { return nullptr; }
@@ -377,6 +377,12 @@ class BACKEND_API ibValueModuleRuntimeManager :
 		//initalize shared module
 		bool CreateSharedModule();
 		bool DestroySharedModule();
+
+		// ⭐ MADE BY THE FIRST CALL INTO THE MODULE. An application has hundreds of modules and a session calls a few of them,
+		// and each had its unit and its frame laid out as the session came up: a login's time, and a seventh of what a session
+		// holds (2026-12-29). A shared module's body is declarations alone, so there is nothing a later start could change.
+		// None before the manager above it runs, and none for a global module: its text is the root's.
+		virtual std::shared_ptr<ibProcUnit> GetProcUnit() const override;
 
 	protected:
 		ibValueModuleRuntimeManager* m_moduleManager;
@@ -534,7 +540,7 @@ class BACKEND_API ibValueModuleManagerStudio : public ibValueModuleManager {
 	// modules surfaced as names), which never enter this holder's own map. The
 	// application-root holder (m_external == false) returns its own map. Mirrors the
 	// Ext runtime managers' GetContextVariables/GetGlobalVariables delegation.
-	std::map<ibString, ibValue*>& GetGlobalVariables() override;
+	ibBindTable::ibValues& GetGlobalVariables() override;
 
 private:
 	bool m_populated = false;

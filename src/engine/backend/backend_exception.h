@@ -70,8 +70,8 @@ public:
 
 	static bool IsErrorOutputProcessing();
 
-	// A failure leaving a run, whatever refused, said from the unit it was met at (ibProcUnit::ExecuteFrame).
-	static void ProcessError(const ibCoreException& err, const struct ibByteUnit& error);
+	// A failure leaving a run, whatever refused, said from the instruction it was met at (ibProcUnit::ExecuteFrame).
+	static void ProcessError(const ibCoreException& err, const struct ibByteCode& byteCode, const struct ibByteUnit& error);
 	// A refusal of the compiled text: said, and thrown as ibBackendCompileException.
 	[[noreturn]] static void ProcessError(const ibString& strFileName,
 		const ibString& strModuleName, const ibString& strDocPath,

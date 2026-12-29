@@ -270,7 +270,8 @@ masked text as it stands; the server reads the value back out of it. A table col
 and a cell `EditText` beside its `Text`.
 
 A table's `fetch` gives rows, each with `Container`, `Group` (a group's caption), `Picture`, and its cells as children
-by column id: `Text`, `Checked` for a flag, `Number`, `Value` when the cell takes an edit, `EditText` in a masked
+by column id: `Text`, `Checked` for a flag, `Number`, `Value` when the cell takes an edit, `ReadOnly` when its
+field is opened to be read alone (a read-only table's: no `Input` is sent, Select and Clear are off), `EditText` in a masked
 column; its look, when the server's
 model set one — `TextColour`, `BackgroundColour` (a colour's text, `r,g,b`, as a form's colours; a form's colour sent empty is the
 platform's, painted in the client's look), `Bold`, `Italic`,

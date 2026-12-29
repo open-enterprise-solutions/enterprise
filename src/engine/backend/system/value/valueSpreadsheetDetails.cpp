@@ -11,9 +11,11 @@
 
 void ibValueSpreadsheetDetails::LinkTo(const ibValue& parent)
 {
-	if (parent.IsEmpty())
+	ibValueSpreadsheetDetails* const above = From(parent);
+	if (above == nullptr || above->IsEmpty())
 		return;   // nothing above this one — a top level, and that is an ordinary case
-	m_parents.push_back(parent);
+	ibASSERT(m_parents[1] == nullptr);
+	m_parents[m_parents[0] == nullptr ? 0 : 1] = above;
 }
 
 const ibVariant& ibValueSpreadsheetDetails::Unwrap(const ibVariant& value)
@@ -26,14 +28,14 @@ ibValue* ibValueSpreadsheetDetails::FindOpenable()
 {
 	// ⚠ A REFERENCE IS WHAT HAS A CARD, and it is the whole test: an OBJECT held in a value is a
 	// reference too (ibValue takes ownership as TYPE_REFFER), while a number, a string and a date
-	// are not and `ShowValue` on them is a no-op by construction (value.cpp).
+	// are not: opened, they only say what they are (ibValue::ShowValue).
 	if (m_value.IsReference())
 		return &m_value;
 
 	// DEPTH FIRST, IN LINK ORDER — for a cross-table cell that is the row heading before the column
 	// one, which is the same order its context reads in.
-	for (ibValue& parent : m_parents) {
-		if (ibValueSpreadsheetDetails* link = From(parent)) {
+	for (const ibValuePtr<ibValueSpreadsheetDetails>& link : m_parents) {
+		if (link != nullptr) {
 			if (ibValue* openable = link->FindOpenable())
 				return openable;
 		}
@@ -44,8 +46,8 @@ ibValue* ibValueSpreadsheetDetails::FindOpenable()
 
 void ibValueSpreadsheetDetails::ShowValue()
 {
-	if (ibValue* openable = FindOpenable())
-		openable->ShowValue();
+	ibValue* const openable = FindOpenable();
+	(openable != nullptr ? *openable : m_value).ShowValue();
 }
 
 void ibValueSpreadsheetDetails::CollectContext(std::vector<ibSpreadsheetDetailsField>& into) const
@@ -63,8 +65,8 @@ void ibValueSpreadsheetDetails::CollectContext(std::vector<ibSpreadsheetDetailsF
 	// …AND THEN UP, branch by branch. Depth first: one axis is walked to the root before the other
 	// starts, so a cross-table cell reads as "this row, in this column" rather than as the two
 	// interleaved.
-	for (const ibValue& parent : m_parents) {
-		if (const ibValueSpreadsheetDetails* link = From(parent))
+	for (const ibValuePtr<ibValueSpreadsheetDetails>& link : m_parents) {
+		if (link != nullptr)
 			link->CollectContext(into);
 	}
 }

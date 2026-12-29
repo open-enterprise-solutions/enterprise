@@ -2,6 +2,7 @@
 #include "core/memory/memoryStream.h"
 #include "core/serialize/dataBuilder.h"   // ibDataValue — node form (Binary blob)
 
+#include <utility>  // std::exchange
 #include <limits>   // a sheet written whole is its part from the first row on, as many as there are
 
 #define cell_sign		0x0243565432	// a cell's bytes changed (aligned across selection): a sheet written before is refused, not misread
@@ -27,43 +28,34 @@ bool ibSpreadsheetCellDescriptionMemory::LoadData(ibReaderMemory& reader, ibSpre
 {
 	spreadsheetCellDesc.m_value = reader.r_stringZ();
 
-	spreadsheetCellDesc.m_alignHorz = reader.r_s32();
-	spreadsheetCellDesc.m_alignVert = reader.r_s32();
-	spreadsheetCellDesc.m_textOrient = reader.r_s32();
+	ibSpreadsheetCellDescription::ibStyle& style = spreadsheetCellDesc.m_style.Edit();
+	style.m_alignHorz = reader.r_s32();
+	style.m_alignVert = reader.r_s32();
+	style.m_textOrient = reader.r_s32();
 
 	// The field is always in the stream, the FONT is not: an empty string is a cell that carries
 	// no font of its own, and the font refuses it.
-	spreadsheetCellDesc.m_font.FromString(reader.r_stringZ());
+	style.m_font.FromString(reader.r_stringZ());
 
-	spreadsheetCellDesc.m_backgroundColour.FromString(reader.r_stringZ());
-	spreadsheetCellDesc.m_textColour.FromString(reader.r_stringZ());
+	style.m_backgroundColour.FromString(reader.r_stringZ());
+	style.m_textColour.FromString(reader.r_stringZ());
 
-	spreadsheetCellDesc.m_borderAt[0].m_style = static_cast<ibSpreadsheetPenStyle>(reader.r_s32());
-	spreadsheetCellDesc.m_borderAt[0].m_width = reader.r_s32();
-	spreadsheetCellDesc.m_borderAt[0].m_colour.FromString(reader.r_stringZ());
-
-	spreadsheetCellDesc.m_borderAt[1].m_style = static_cast<ibSpreadsheetPenStyle>(reader.r_s32());
-	spreadsheetCellDesc.m_borderAt[1].m_width = reader.r_s32();
-	spreadsheetCellDesc.m_borderAt[1].m_colour.FromString(reader.r_stringZ());
-
-	spreadsheetCellDesc.m_borderAt[2].m_style = static_cast<ibSpreadsheetPenStyle>(reader.r_s32());
-	spreadsheetCellDesc.m_borderAt[2].m_width = reader.r_s32();
-	spreadsheetCellDesc.m_borderAt[2].m_colour.FromString(reader.r_stringZ());
-
-	spreadsheetCellDesc.m_borderAt[3].m_style = static_cast<ibSpreadsheetPenStyle>(reader.r_s32());
-	spreadsheetCellDesc.m_borderAt[3].m_width = reader.r_s32();
-	spreadsheetCellDesc.m_borderAt[3].m_colour.FromString(reader.r_stringZ());
+	for (ibSpreadsheetBorderDescription& edge : style.m_borderAt) {
+		edge.m_style = static_cast<ibSpreadsheetPenStyle>(reader.r_s32());
+		edge.m_width = reader.r_s32();
+		edge.m_colour.FromString(reader.r_stringZ());
+	}
 
 	spreadsheetCellDesc.m_row_size = reader.r_s32();
 	spreadsheetCellDesc.m_col_size = reader.r_s32();
 
-	spreadsheetCellDesc.m_fitMode = static_cast<ibSpreadsheetCellDescription::ibFitMode>(reader.r_s32());
+	style.m_fitMode = static_cast<ibSpreadsheetCellDescription::ibFitMode>(reader.r_s32());
 	spreadsheetCellDesc.m_isReadOnly = reader.r_u8();
 
 	spreadsheetCellDesc.m_fillSetType = static_cast<ibSpreadsheetFillType>(reader.r_s32());
 
-	spreadsheetCellDesc.m_detailsParameter = reader.r_stringZ();
-	spreadsheetCellDesc.m_acrossSelection = reader.r_u8();
+	spreadsheetCellDesc.SetParameter(reader.r_stringZ());
+	style.m_acrossSelection = reader.r_u8();
 	return true;
 }
 
@@ -71,40 +63,31 @@ bool ibSpreadsheetCellDescriptionMemory::SaveData(ibWriterMemory& writer, const 
 {
 	writer.w_stringZ(spreadsheetCellDesc.m_value);
 
-	writer.w_s32(spreadsheetCellDesc.m_alignHorz);
-	writer.w_s32(spreadsheetCellDesc.m_alignVert);
-	writer.w_s32(spreadsheetCellDesc.m_textOrient);
+	const ibSpreadsheetCellDescription::ibStyle& style = *spreadsheetCellDesc.m_style;
+	writer.w_s32(style.m_alignHorz);
+	writer.w_s32(style.m_alignVert);
+	writer.w_s32(style.m_textOrient);
 
-	writer.w_stringZ(spreadsheetCellDesc.m_font.ToString());
-	writer.w_stringZ(spreadsheetCellDesc.m_backgroundColour.ToString());
-	writer.w_stringZ(spreadsheetCellDesc.m_textColour.ToString());
+	writer.w_stringZ(style.m_font.ToString());
+	writer.w_stringZ(style.m_backgroundColour.ToString());
+	writer.w_stringZ(style.m_textColour.ToString());
 
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[0].m_style);
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[0].m_width);
-	writer.w_stringZ(spreadsheetCellDesc.m_borderAt[0].m_colour.ToString());
-
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[1].m_style);
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[1].m_width);
-	writer.w_stringZ(spreadsheetCellDesc.m_borderAt[1].m_colour.ToString());
-
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[2].m_style);
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[2].m_width);
-	writer.w_stringZ(spreadsheetCellDesc.m_borderAt[2].m_colour.ToString());
-
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[3].m_style);
-	writer.w_s32(spreadsheetCellDesc.m_borderAt[3].m_width);
-	writer.w_stringZ(spreadsheetCellDesc.m_borderAt[3].m_colour.ToString());
+	for (const ibSpreadsheetBorderDescription& edge : style.m_borderAt) {
+		writer.w_s32(edge.m_style);
+		writer.w_s32(edge.m_width);
+		writer.w_stringZ(edge.m_colour.ToString());
+	}
 
 	writer.w_s32(spreadsheetCellDesc.m_row_size);
 	writer.w_s32(spreadsheetCellDesc.m_col_size);
 
-	writer.w_s32(spreadsheetCellDesc.m_fitMode);
+	writer.w_s32(style.m_fitMode);
 	writer.w_s8(spreadsheetCellDesc.m_isReadOnly);
 
 	writer.w_s32(spreadsheetCellDesc.m_fillSetType);
 
-	writer.w_stringZ(spreadsheetCellDesc.m_detailsParameter);
-	writer.w_s8(spreadsheetCellDesc.m_acrossSelection);
+	writer.w_stringZ(spreadsheetCellDesc.GetParameter());
+	writer.w_s8(style.m_acrossSelection);
 	return true;
 }
 
@@ -517,8 +500,12 @@ void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell, const
 	// The text a person sees and the parameter a report substitutes.
 	if (shown != nullptr || !cell.m_value.IsEmpty())
 		node.SetValue(ibT("value"), shown != nullptr ? *shown : cell.m_value);
-	if (!cell.m_detailsParameter.IsEmpty())
-		node.SetValue(ibT("parameter"), cell.m_detailsParameter);
+	// …and what a press on it opens: a parameter by its name; a value the cell holds itself stays with the sheet that
+	// holds it, and the node says only that there is one.
+	if (!cell.IsEmptyParameter())
+		node.SetValue(ibT("parameter"), cell.GetParameter());
+	else if (cell.GetDetails() != nullptr)
+		node.AddField(ibT("parameter"), ibDataValue::Bool(true));
 
 	if (cell.m_row_size != 1)
 		node.AddField(ibT("rowSpan"), ibDataValue::Int((std::int64_t)cell.m_row_size));
@@ -536,33 +523,33 @@ void WriteCell(ibDataNode& node, const ibSpreadsheetCellDescription& cell, const
 // cell's node that holds a look and nothing else, so the cell's own reading reads it.
 void WriteStyle(ibDataNode& node, const ibSpreadsheetCellDescription& cell)
 {
-	if (cell.m_alignHorz != ibAlignmentHorz_Left)
-		node.AddField(ibT("alignHorz"), ibDataValue::Int((std::int64_t)cell.m_alignHorz));
-	if (cell.m_alignVert != ibAlignmentVert_Top)
-		node.AddField(ibT("alignVert"), ibDataValue::Int((std::int64_t)cell.m_alignVert));
-	if (cell.m_textOrient != ibOrient_Horizontal)
-		node.AddField(ibT("orient"), ibDataValue::Int((std::int64_t)cell.m_textOrient));
+	if (cell.m_style->m_alignHorz != ibAlignmentHorz_Left)
+		node.AddField(ibT("alignHorz"), ibDataValue::Int((std::int64_t)cell.m_style->m_alignHorz));
+	if (cell.m_style->m_alignVert != ibAlignmentVert_Top)
+		node.AddField(ibT("alignVert"), ibDataValue::Int((std::int64_t)cell.m_style->m_alignVert));
+	if (cell.m_style->m_textOrient != ibOrient_Horizontal)
+		node.AddField(ibT("orient"), ibDataValue::Int((std::int64_t)cell.m_style->m_textOrient));
 
 	// An UNSET font is unset — the same rule as the colours below, and it replaced a comparison
 	// with the default that MEASURED both fonts through a wxScreenDC (see the member's note).
-	if (cell.m_font.IsOk())
-		node.SetValue(ibT("font"), cell.m_font.ToString());
+	if (cell.m_style->m_font.IsOk())
+		node.SetValue(ibT("font"), cell.m_style->m_font.ToString());
 
 	// An UNSET colour is unset — see the note on the members. Writing the resolved
 	// one would freeze today's desktop theme into the file.
-	if (cell.m_backgroundColour.IsOk())
-		node.SetValue(ibT("background"), cell.m_backgroundColour.ToString());
-	if (cell.m_textColour.IsOk())
-		node.SetValue(ibT("textColour"), cell.m_textColour.ToString());
+	if (cell.m_style->m_backgroundColour.IsOk())
+		node.SetValue(ibT("background"), cell.m_style->m_backgroundColour.ToString());
+	if (cell.m_style->m_textColour.IsOk())
+		node.SetValue(ibT("textColour"), cell.m_style->m_textColour.ToString());
 
-	WriteBorder(node, ibT("left"),   cell.m_borderAt[0]);
-	WriteBorder(node, ibT("right"),  cell.m_borderAt[1]);
-	WriteBorder(node, ibT("top"),    cell.m_borderAt[2]);
-	WriteBorder(node, ibT("bottom"), cell.m_borderAt[3]);
+	WriteBorder(node, ibT("left"),   cell.m_style->m_borderAt[0]);
+	WriteBorder(node, ibT("right"),  cell.m_style->m_borderAt[1]);
+	WriteBorder(node, ibT("top"),    cell.m_style->m_borderAt[2]);
+	WriteBorder(node, ibT("bottom"), cell.m_style->m_borderAt[3]);
 
-	if (cell.m_fitMode != ibSpreadsheetCellDescription::Mode_Auto)
-		node.AddField(ibT("fit"), ibDataValue::Int((std::int64_t)cell.m_fitMode));
-	if (cell.m_acrossSelection)
+	if (cell.m_style->m_fitMode != ibSpreadsheetCellDescription::Mode_Auto)
+		node.AddField(ibT("fit"), ibDataValue::Int((std::int64_t)cell.m_style->m_fitMode));
+	if (cell.m_style->m_acrossSelection)
 		node.AddField(ibT("acrossSelection"), ibDataValue::Bool(true));
 }
 
@@ -740,22 +727,23 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 
 	// What it holds is the node's — absent is empty, over a cell that held something too (a sheet's paste reads a cell
 	// over the one standing there); the look stays where the node says nothing of it.
+	// (A value it held for a press on it stays, where the node says there is one — WriteCell.)
 	cell.m_value = ibString();
-	cell.m_detailsParameter = ibString();
+	const std::variant<ibString, ibVariant> held = std::exchange(cell.m_details, {});
 
 	for (const auto& [name, field] : node->Fields()) {
 		switch (name.length()) {
 		case 3:
 			if (name == kFit)
-				cell.m_fitMode = (ibSpreadsheetCellDescription::ibFitMode)field.AsInt();
+				cell.m_style.Edit().m_fitMode = (ibSpreadsheetCellDescription::ibFitMode)field.AsInt();
 			else if (name == kTop)
-				ReadBorder(field, cell.m_borderAt[2]);
+				ReadBorder(field, cell.m_style.Edit().m_borderAt[2]);
 			break;
 		case 4:
 			if (name == kFont)
-				cell.m_font.FromString(field.AsString());
+				cell.m_style.Edit().m_font.FromString(field.AsString());
 			else if (name == kLeft)
-				ReadBorder(field, cell.m_borderAt[0]);
+				ReadBorder(field, cell.m_style.Edit().m_borderAt[0]);
 			else if (name == kFill)
 				cell.m_fillSetType = (ibSpreadsheetFillType)field.AsInt();
 			break;
@@ -763,13 +751,13 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 			if (name == kValue)
 				cell.m_value = field.AsString();
 			else if (name == kRight)
-				ReadBorder(field, cell.m_borderAt[1]);
+				ReadBorder(field, cell.m_style.Edit().m_borderAt[1]);
 			break;
 		case 6:
 			if (name == kOrient)
-				cell.m_textOrient = (std::int32_t)field.AsInt();
+				cell.m_style.Edit().m_textOrient = (std::int32_t)field.AsInt();
 			else if (name == kBottom)
-				ReadBorder(field, cell.m_borderAt[3]);
+				ReadBorder(field, cell.m_style.Edit().m_borderAt[3]);
 			break;
 		case 7:
 			if (name == kRowSpan)
@@ -782,22 +770,24 @@ bool ibSpreadsheetCellDescriptionMemory::ReadNode(const ibDataValue& value, ibSp
 				cell.m_isReadOnly = field.AsBool();
 			break;
 		case 9:
-			if (name == kParameter)
-				cell.m_detailsParameter = field.AsString();
+			if (name == kParameter && field.Kind() == ibDataKind::Bool)
+				cell.m_details = held;
+			else if (name == kParameter)
+				cell.SetParameter(field.AsString());
 			else if (name == kAlignHorz)
-				cell.m_alignHorz = (std::int32_t)field.AsInt();
+				cell.m_style.Edit().m_alignHorz = (std::int32_t)field.AsInt();
 			else if (name == kAlignVert)
-				cell.m_alignVert = (std::int32_t)field.AsInt();
+				cell.m_style.Edit().m_alignVert = (std::int32_t)field.AsInt();
 			break;
 		case 10:
 			if (name == kBackground)
-				cell.m_backgroundColour.FromString(field.AsString());
+				cell.m_style.Edit().m_backgroundColour.FromString(field.AsString());
 			else if (name == kTextColour)
-				cell.m_textColour.FromString(field.AsString());
+				cell.m_style.Edit().m_textColour.FromString(field.AsString());
 			break;
 		case 15:
 			if (name == kAcrossSelection)
-				cell.m_acrossSelection = field.AsBool();
+				cell.m_style.Edit().m_acrossSelection = field.AsBool();
 			break;
 		default:
 			break;
@@ -849,6 +839,8 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 				if (at >= 0 && at < (std::int64_t)styles.size())
 					read = styles[(std::size_t)at];
 			}
+			if (const ibSpreadsheetCellDescription* const standing = spreadsheetDesc.GetCell(row, col))
+				read.m_details = standing->m_details;
 			ibSpreadsheetCellDescriptionMemory::ReadNode(entry, read);
 			spreadsheetDesc.GetOrCreateCell(row, col, &read);
 		}
@@ -996,7 +988,9 @@ bool ibSpreadsheetDescriptionMemory::ReadNode(const ibDataValue& value, ibSpread
 	const auto inRows = [first, count](int row) { return row >= first && row - first < count; };
 
 	for (const ibSpreadsheetCellDescription* cell : GetCellsInRows(spreadsheetDesc, first, count)) {
-		const ibSpreadsheetCellDescription blank(cell->m_row, cell->m_col);
+		ibSpreadsheetCellDescription blank(cell->m_row, cell->m_col);
+		if (cell->GetDetails() != nullptr)
+			blank.m_details = cell->m_details;   // …the value a press on it opens: the part only says whether it is still there
 		spreadsheetDesc.GetOrCreateCell(cell->m_row, cell->m_col, &blank);
 	}
 
@@ -1067,7 +1061,7 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 	// ⭐ A LOOK IS WRITTEN ONCE, and a cell names it. A report's cells look alike by the thousand — the start page's sales
 	// sheet, 9 755 cells, wrote the same four borders, fill and alignment 9 737 times: 7.9 MB on the wire, the window
 	// waiting on it (2026-12-03). A cell of the default look names none.
-	const ibSpreadsheetCellDescription plain(0, 0);
+	const ibSharedValue<ibSpreadsheetCellDescription::ibStyle> plain;
 	std::vector<ibDataValue> styles;
 	std::vector<const ibSpreadsheetCellDescription*> styled;   // a cell of each style written, in its place
 	const std::vector<const ibSpreadsheetCellDescription*> placed = GetCellsInRows(spreadsheetDesc, first, count);
@@ -1075,9 +1069,9 @@ bool ibSpreadsheetDescriptionMemory::WriteNode(ibDataValue& value, const ibSprea
 	cells.reserve(placed.size());
 	for (const ibSpreadsheetCellDescription* cell : placed) {
 		int style = -1;
-		if (!cell->SameStyle(plain)) {
+		if (cell->m_style != plain) {
 			const auto found = std::find_if(styled.begin(), styled.end(),
-				[cell](const ibSpreadsheetCellDescription* one) { return one->SameStyle(*cell); });
+				[cell](const ibSpreadsheetCellDescription* one) { return one->m_style == cell->m_style; });
 			style = (int)(found - styled.begin());
 			if (found == styled.end()) {
 				std::shared_ptr<ibDataNode> look = std::make_shared<ibDataNode>();

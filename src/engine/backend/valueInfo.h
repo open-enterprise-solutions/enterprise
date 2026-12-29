@@ -26,12 +26,12 @@ static_assert(sizeof(ibReference) == 16, "an _RRRef column is 16 bytes in every 
 
 // The data of an object — its fields by id, its key, its tabular sections — as a value: a record object, a
 // reference and a selector's row are each one, and a tabular section holds the one it is part of (#645).
-class BACKEND_API ibValueDataObject : public ibValueDynamicMembers {
+class BACKEND_API ibValueDataObject : public ibValue {
 public:
 
 	ibValueDataObject(const ibGuid& objGuid = ibNullGuid, bool newObject = true,
 		ibValueTypes type = ibValueTypes::TYPE_VALUE, bool readOnly = false) :
-		ibValueDynamicMembers(type, readOnly), m_newObject(newObject), m_objGuid(objGuid) {}
+		ibValue(type, readOnly), m_newObject(newObject), m_objGuid(objGuid) {}
 
 	// Not copyable: the sections are this object's alone (ibValueHoldPtr is move-only). Said out loud
 	// because the class is exported, and MSVC defines every implicit member of an exported class — the
@@ -89,6 +89,16 @@ private:
 
 	// ONE table by id: a field as its value, an owned value by the owner's hold (ibValueHoldPtr, value_holding_owner.h).
 	ibRowValues<ibAppMetaId, std::variant<ibValue, ibValueHoldPtr<ibValue>>> m_listObjectValue;
+};
+
+// …AND ONE WITH A TABLE OF NAMES OF ITS OWN — a record object: its module's exports are among them, and those are the
+// object's; a selection of records. A reference answers by its metaobject's.
+class BACKEND_API ibValueDataObjectDynamicMembers : public ibValueDataObject {
+public:
+	using ibValueDataObject::ibValueDataObject;
+protected:
+	mutable ibMemberTable m_members;
+	virtual ibMemberTable* DoGetPMethods() const override { return &m_members; }
 };
 
 #define reference_size_t int(sizeof(ibReference))

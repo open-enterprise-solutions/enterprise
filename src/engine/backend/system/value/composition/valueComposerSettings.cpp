@@ -215,12 +215,12 @@ ibValueModelSettings::~ibValueModelSettings()
 const ibSourceDataObject::ibSourceExplorer* ibValueModelSettings::GetSourceExplorer() const
 {
 	ibSourceExplorer& table =
-		m_sourceExplorer.Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
+		m_sourceExplorer->Reset(GetClassName(), GetClassName(), ibNOT_FOUND, GetClassType(), /*tableSection*/true);
 	for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 		const ibValueModelColumnCollection::ibValueModelColumnInfo* column = m_columns->GetColumnInfo(i);
 		table.AppendColumn(column, column->GetColumnId());
 	}
-	return &m_sourceExplorer;
+	return m_sourceExplorer;
 }
 
 ibValueModelSettings::ibLinePath ibValueModelSettings::GetLinePath(const ibDataViewItem& item) const

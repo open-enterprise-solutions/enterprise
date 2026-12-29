@@ -22,34 +22,35 @@ private:
 
 	void AppendCellCommand(ibGrid* view, int row, int col, const ibSpreadsheetCellDescription& cell)
 	{
-		AppendCommand<ibGridCommandAttrBackgroundColour>(row, col, typeConv::ColourToWxColour(cell.m_backgroundColour),
+		const ibSpreadsheetCellDescription::ibStyle& style = *cell.m_style;
+		AppendCommand<ibGridCommandAttrBackgroundColour>(row, col, typeConv::ColourToWxColour(style.m_backgroundColour),
 			ibGridCommandAttrBackgroundColour::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrTextColour>(row, col, typeConv::ColourToWxColour(cell.m_textColour),
+		AppendCommand<ibGridCommandAttrTextColour>(row, col, typeConv::ColourToWxColour(style.m_textColour),
 			ibGridCommandAttrTextColour::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrTextOrient>(row, col, cell.m_textOrient,
+		AppendCommand<ibGridCommandAttrTextOrient>(row, col, style.m_textOrient,
 			ibGridCommandAttrTextOrient::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrFont>(row, col, typeConv::FontToWxFont(cell.m_font),
+		AppendCommand<ibGridCommandAttrFont>(row, col, typeConv::FontToWxFont(style.m_font),
 			ibGridCommandAttrFont::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrAlignment>(row, col, wxSize(cell.m_alignHorz, cell.m_alignVert),
+		AppendCommand<ibGridCommandAttrAlignment>(row, col, wxSize(style.m_alignHorz, style.m_alignVert),
 			ibGridCommandAttrAlignment::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrBorderLeft>(row, col, GetCellGridBorder(cell.m_borderAt[0]),
+		AppendCommand<ibGridCommandAttrBorderLeft>(row, col, GetCellGridBorder(style.m_borderAt[0]),
 			ibGridCommandAttrBorderLeft::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrBorderRight>(row, col, GetCellGridBorder(cell.m_borderAt[1]),
+		AppendCommand<ibGridCommandAttrBorderRight>(row, col, GetCellGridBorder(style.m_borderAt[1]),
 			ibGridCommandAttrBorderRight::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrBorderTop>(row, col, GetCellGridBorder(cell.m_borderAt[2]),
+		AppendCommand<ibGridCommandAttrBorderTop>(row, col, GetCellGridBorder(style.m_borderAt[2]),
 			ibGridCommandAttrBorderTop::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrBorderBottom>(row, col, GetCellGridBorder(cell.m_borderAt[3]),
+		AppendCommand<ibGridCommandAttrBorderBottom>(row, col, GetCellGridBorder(style.m_borderAt[3]),
 			ibGridCommandAttrBorderBottom::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
-		AppendCommand<ibGridCommandAttrFitMode>(row, col, ibToGridFitMode(cell.m_fitMode),
+		AppendCommand<ibGridCommandAttrFitMode>(row, col, ibToGridFitMode(style.m_fitMode),
 			ibGridCommandAttrFitMode::GetAttrValue(view->GetCellAttrPtr(row, col)));
 
 		AppendCommand<ibGridCommandAttrSize>(row, col, wxSize(cell.m_row_size, cell.m_col_size),
@@ -246,24 +247,25 @@ void ibGridEditor::Paste()
 
 				for (const auto& cell : cells) {
 
-					SetCellAlignment(cell.m_row, cell.m_col, cell.m_alignHorz, cell.m_alignVert, false);
+					const ibSpreadsheetCellDescription::ibStyle& style = *cell.m_style;
+					SetCellAlignment(cell.m_row, cell.m_col, style.m_alignHorz, style.m_alignVert, false);
 
 					if (cell.m_row_size >= 0 && cell.m_col_size >= 0)
 						SetCellSize(cell.m_row, cell.m_col, cell.m_row_size, cell.m_col_size, false);
 
-					SetCellTextOrient(cell.m_row, cell.m_col, cell.m_textOrient, false);
-					SetCellFont(cell.m_row, cell.m_col, typeConv::FontToWxFont(cell.m_font), false);
-					SetCellBackgroundColour(cell.m_row, cell.m_col, typeConv::ColourToWxColour(cell.m_backgroundColour), false);
-					SetCellTextColour(cell.m_row, cell.m_col, typeConv::ColourToWxColour(cell.m_textColour), false);
+					SetCellTextOrient(cell.m_row, cell.m_col, style.m_textOrient, false);
+					SetCellFont(cell.m_row, cell.m_col, typeConv::FontToWxFont(style.m_font), false);
+					SetCellBackgroundColour(cell.m_row, cell.m_col, typeConv::ColourToWxColour(style.m_backgroundColour), false);
+					SetCellTextColour(cell.m_row, cell.m_col, typeConv::ColourToWxColour(style.m_textColour), false);
 
-					SetCellBorderLeft(cell.m_row, cell.m_col, static_cast<wxPenStyle>(cell.m_borderAt[0].m_style), typeConv::ColourToWxColour(cell.m_borderAt[0].m_colour), cell.m_borderAt[0].m_width, false);
-					SetCellBorderRight(cell.m_row, cell.m_col, static_cast<wxPenStyle>(cell.m_borderAt[1].m_style), typeConv::ColourToWxColour(cell.m_borderAt[1].m_colour), cell.m_borderAt[1].m_width, false);
-					SetCellBorderTop(cell.m_row, cell.m_col, static_cast<wxPenStyle>(cell.m_borderAt[2].m_style), typeConv::ColourToWxColour(cell.m_borderAt[2].m_colour), cell.m_borderAt[2].m_width, false);
-					SetCellBorderBottom(cell.m_row, cell.m_col, static_cast<wxPenStyle>(cell.m_borderAt[3].m_style), typeConv::ColourToWxColour(cell.m_borderAt[3].m_colour), cell.m_borderAt[3].m_width, false);
+					SetCellBorderLeft(cell.m_row, cell.m_col, static_cast<wxPenStyle>(style.m_borderAt[0].m_style), typeConv::ColourToWxColour(style.m_borderAt[0].m_colour), style.m_borderAt[0].m_width, false);
+					SetCellBorderRight(cell.m_row, cell.m_col, static_cast<wxPenStyle>(style.m_borderAt[1].m_style), typeConv::ColourToWxColour(style.m_borderAt[1].m_colour), style.m_borderAt[1].m_width, false);
+					SetCellBorderTop(cell.m_row, cell.m_col, static_cast<wxPenStyle>(style.m_borderAt[2].m_style), typeConv::ColourToWxColour(style.m_borderAt[2].m_colour), style.m_borderAt[2].m_width, false);
+					SetCellBorderBottom(cell.m_row, cell.m_col, static_cast<wxPenStyle>(style.m_borderAt[3].m_style), typeConv::ColourToWxColour(style.m_borderAt[3].m_colour), style.m_borderAt[3].m_width, false);
 
-					SetCellFitMode(cell.m_row, cell.m_col, ibToGridFitMode(cell.m_fitMode), false);
+					SetCellFitMode(cell.m_row, cell.m_col, ibToGridFitMode(style.m_fitMode), false);
 					SetCellReadOnly(cell.m_row, cell.m_col, cell.m_isReadOnly, false);
-					SetCellAcrossSelection(ibGridBlockCoords(cell.m_row, cell.m_col, cell.m_row, cell.m_col), cell.m_acrossSelection);
+					SetCellAcrossSelection(ibGridBlockCoords(cell.m_row, cell.m_col, cell.m_row, cell.m_col), style.m_acrossSelection);
 
 					if (cell.m_fillSetType == ibSpreadsheetFillType::ibSpreadsheetFillType_StrText) {
 						wxSharedPtr<wxString> ptr = wxSharedPtr<wxString>(new wxString(cell.m_value));

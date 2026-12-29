@@ -25,6 +25,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <variant>   // ibByteCodeStorage's row
 
 //**************************************************************************************************
 //*                          the last holder — see MakeShared in metaData.h                         *
@@ -163,23 +164,30 @@ bool ibModuleStorage::RemoveSharedModule(ibValueMetaObjectSharedModule* sharedMo
 // the digest moves, the cache row retires by itself. A door that skips that has to be fixed at
 // the door.
 //
+struct ibByteCodeStorage::ibRow {
+	std::variant<ibMemoryBuffer, ibByteCodeConstPtr> m_code;
+};
+
 // An external report or data tool has no digest: a row under an empty one would outlive its file's text, and
 // saving it weeds out every row of the base's application (byteCodeCache.cpp, WriteRow). It compiles when it is
 // opened, and nothing is read or held for it.
 ibByteCodeStorage::ibByteCodeStorage(const ibMetaData* owner)
 	: m_applicationMd5(owner != nullptr ? owner->GetApplicationMD5() : ibString())
 {
-	if (!m_applicationMd5.IsEmpty())
-		m_rows = ibByteCodeCache::LoadAll(m_applicationMd5);
+	if (m_applicationMd5.IsEmpty())
+		return;
+	for (auto& [descId, blob] : ibByteCodeCache::LoadAll(m_applicationMd5))
+		m_rows[descId].m_code = std::move(blob);
 }
 
-bool ibByteCodeStorage::Load(ibByteCode& outBc, const ibGuid& descId, const std::function<bool(ibByteCode&)>& compile)
-{
-	if (Load(outBc, descId))
-		return true;
-	if (m_applicationMd5.IsEmpty())
-		return compile(outBc);   // nothing is held for it — see the constructor
+ibByteCodeStorage::~ibByteCodeStorage() = default;   // here, where its row is whole
 
+ibByteCodeConstPtr ibByteCodeStorage::Load(const ibGuid& descId, const ibByteCodeConstPtr& parent, const std::function<bool(ibByteCode&)>& compile)
+{
+	if (const ibByteCodeConstPtr held = Load(descId, parent))
+		return held;
+
+	const ibByteCodePtr made = std::make_shared<ibByteCode>();
 	bool detached = false;
 	{
 		std::shared_lock<std::shared_mutex> lock(m_mutex);
@@ -191,46 +199,74 @@ bool ibByteCodeStorage::Load(ibByteCode& outBc, const ibGuid& descId, const std:
 	// not there either, under the module's key: whoever misses with it, in this process or another, stands in the
 	// database until that compile has saved it, and reads it then.
 	//
-	// A DETACHED STORAGE asks the table nothing and saves nothing: the table is the new application's (Detach).
-	const bool ready = detached ? compile(outBc) : ibByteCodeCache::Load(outBc, descId, m_applicationMd5, compile);
+	// A DETACHED STORAGE asks the table nothing and saves nothing: the table is the new application's (Detach). Nor does
+	// one with no digest — see the constructor.
+	const bool ready = detached || m_applicationMd5.IsEmpty() ? compile(*made)
+		: ibByteCodeCache::Load(*made, descId, m_applicationMd5, compile);
 	if (!ready)
-		return false;
+		return nullptr;
+	made->m_parent = parent;
 
-	// Held from here as the blob the table holds. Bytecode the AOT writer rejects (a non-primitive constant pool
-	// entry like TYPE_REFFER) stays live with its module and is held nowhere: the next one compiles for itself.
+	// Bytecode the AOT writer rejects (a non-primitive constant pool entry like TYPE_REFFER) stays with its module and is held
+	// nowhere: such a constant is a value of the session that compiled it, and the next one compiles for itself. What stands
+	// on it finds it all the same, as long as the module lives.
 	ibWriterMemory writer;
-	if (outBc.SerializeAOT(writer)) {
-		std::unique_lock<std::shared_mutex> lock(m_mutex);
-		m_rows[descId] = writer.buffer();
-	}
-	return true;
+	if (!m_applicationMd5.IsEmpty() && made->SerializeAOT(writer))
+		return Hold(descId, made);
+	ibByteCode::Register(made);
+	return made;
 }
 
-bool ibByteCodeStorage::Load(ibByteCode& outBc, const ibGuid& descId)
+ibByteCodeConstPtr ibByteCodeStorage::Load(const ibGuid& descId, const ibByteCodeConstPtr& parent)
 {
-	ibMemoryBuffer blob;
+	ibRow row;
 	{
 		std::shared_lock<std::shared_mutex> lock(m_mutex);
 		const auto it = m_rows.find(descId);
-		if (it != m_rows.end())
-			blob = it->second;
+		if (it == m_rows.end())
+			return nullptr;
+		row = it->second;
 	}
-	if (blob.IsEmpty())
-		return false;
+
+	if (const ibByteCodeConstPtr* const held = std::get_if<ibByteCodeConstPtr>(&row.m_code)) {
+		if ((*held)->m_parent == parent)
+			return *held;
+		// ITS PARENT WAS MADE ANEW — recompiled since, or for a run of its own under an eval — and a unit runs a code only
+		// under the very parent it names (ibProcUnit::Execute). The code is the same one, named under that parent.
+		const ibByteCodePtr moved = std::make_shared<ibByteCode>(**held);
+		moved->m_parent = parent;
+		return Hold(descId, moved);
+	}
 
 	try {
-		ibReaderMemory reader(blob);
-		if (outBc.DeserializeAOT(reader) && outBc.ResolveAndVerifyDependencies())
-			return true;
+		const ibByteCodePtr read = std::make_shared<ibByteCode>();
+		ibReaderMemory reader(std::get<ibMemoryBuffer>(row.m_code));
+		if (read->DeserializeAOT(reader) && read->ResolveAndVerifyDependencies()) {
+			read->m_parent = parent;
+			return Hold(descId, read);
+		}
 	}
 	catch (...) { /* a blob that cannot be read has parted as well — below */ }
 
 	// ⭐ A ROW THAT PARTED FROM WHAT IS LOADED IS MARKED HERE AND REBUILT BY WHOEVER FOUND IT (Max, 2026-11-16): a
 	// dependency missing from the registry, or its version moved, and the row is stale for this run. It goes, here and
 	// in the table, and the caller compiles — on the ordinary road that is the next step of Load with `compile`.
-	outBc.Reset();
 	Invalidate(descId);
-	return false;
+	return nullptr;
+}
+
+ibByteCodeConstPtr ibByteCodeStorage::Hold(const ibGuid& descId, const ibByteCodeConstPtr& byteCode)
+{
+	{
+		std::unique_lock<std::shared_mutex> lock(m_mutex);
+		ibRow& row = m_rows[descId];
+		const ibByteCodeConstPtr* const held = std::get_if<ibByteCodeConstPtr>(&row.m_code);
+		if (held != nullptr && (*held)->m_parent == byteCode->m_parent)
+			return *held;
+		row.m_code = byteCode;
+	}
+	ibByteCode::Register(byteCode);
+	return byteCode;
 }
 
 void ibByteCodeStorage::Invalidate(const ibGuid& descId)
@@ -989,4 +1025,22 @@ bool ibMetaData::RemoveMetaObject(ibValueMetaObject* object, ibValueMetaObject* 
 	}
 
 	return false;
+}
+
+void ibMetaData::MetaObjectStage(ibMetaDataNotifier::ibMetaStage stage, ibValueMetaObject* object)
+{
+	// ⭐ AN EDIT MOVES THE INVALIDATION COUNTER — as a creation, a rename and a removal do, and HERE, once the
+	// value stands and the object has reloaded on it: what describes a source at a version (its explorer, the
+	// types a list's columns were given) is described anew. A field's type or a journal's documents change what
+	// a source offers without registering anything. Moved in Modify, which OnPropertyChanging calls, a watcher
+	// told there read the explorer again before the value stood, and kept the old one (2026-11-24). A move as well:
+	// the order is what a source lists its fields in, and a tree its rows.
+	if (stage == ibMetaDataNotifier::ibMetaStage::Edited || stage == ibMetaDataNotifier::ibMetaStage::Moved)
+		m_factoryCtorCountChanges++;
+	// …and the names made of the object — its own, and of all it stands in: a catalog's references answer to its fields'.
+	for (const ibValueMetaObject* named = object; named != nullptr; named = named->GetParent())
+		named->InvalidateNames();
+	SayToNotifiers([stage, object](ibMetaDataNotifier* watching) {
+		watching->MetaObjectChanged(stage, object);
+	});
 }

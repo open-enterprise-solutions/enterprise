@@ -3,6 +3,7 @@
 #include "backend/session/session.h"                        // ibSession::RunState — the lines hear a cancel
 #include "core/composition/compositionTheme.h"              // ibCompositionTheme — what the tints and the grid are
 
+#include <utility>   // std::exchange — a row written and let go
 #include <algorithm>   // std::min — MSVC drags it in transitively, libstdc++ does not
 #include <map>         // the per-level field counts the dimension layout is built from
 
@@ -67,36 +68,6 @@ void BoxCell(ibSpreadsheetObject& area, int row, int col, bool top, bool bottom,
 		area.SetCellBorderBottom(row, col, pen);
 }
 
-// ⭐ A CELL'S LINK NAME, `Link_<row:8>_<col:4>` — one rule for every line written where it lands (PrintRow,
-// WriteCrossTable), so a grouping's cell and a table's are found back the same way.
-// ⚠ THE DIGITS BY HAND. `wxString << int` formats through a printf, and this name is spelled for every cell of the
-// sheet — a quarter of the writing, in the samples (2026-09-12, Debug).
-// ⚠ …AND AT A FIXED WIDTH, so the names come out in increasing order and each lands at the end of the sheet's
-// parameters without a search (SetParameter is hinted there). A line was an area of its own, put by PutArea, whose
-// `Cell_<col>_<row>_<col>` did not sort in the order it was written: the hint missed, and a third of composing 103
-// thousand movements went on searching the sheet's parameters for every cell (2026-11-16).
-ibString LinkName(int row, int col)
-{
-	ibChar text[32];
-	size_t n = 0;
-	const auto put = [&text, &n](int value, size_t width) {
-		ibChar digits[12];
-		size_t count = 0;
-		unsigned int u = static_cast<unsigned int>(value < 0 ? 0 : value);
-		do { digits[count++] = static_cast<ibChar>(ibT('0') + u % 10); u /= 10; } while (u != 0);
-		while (count < width && count < sizeof(digits) / sizeof(digits[0]))
-			digits[count++] = ibT('0');
-		while (count > 0)
-			text[n++] = digits[--count];
-	};
-	for (const ibChar* p = ibT("Link_"); *p != 0; ++p)
-		text[n++] = *p;
-	put(row, 8);
-	text[n++] = ibT('_');
-	put(col, 4);
-	return ibString(text, n);
-}
-
 // (A DETAIL ROW IS NOT BLANK PAPER — its fill is the theme's too, m_detailFill: left untinted it comes out
 //  pure white between the tinted group rows, and pure white is the loudest thing on a page of soft colour.
 //  Max, 2026-08-19: "the last row stands out all white; give it something very neutral".)
@@ -128,14 +99,14 @@ void ApplyAttr(ibSpreadsheetObject& area, int row, int col, const ibCompositionA
 void ApplyAttr(ibSpreadsheetCellDescription& cell, const ibCompositionAttr& attr)
 {
 	if (attr.m_backgroundColour.IsOk())
-		cell.m_backgroundColour = attr.m_backgroundColour;
+		cell.m_style.Edit().m_backgroundColour = attr.m_backgroundColour;
 	if (attr.m_textColour.IsOk())
-		cell.m_textColour = attr.m_textColour;
+		cell.m_style.Edit().m_textColour = attr.m_textColour;
 	if (attr.m_font.IsSaid())
-		cell.m_font = attr.m_font.Over(cell.m_font.Over(ibDefaultSpreadsheetFont()));
+		cell.m_style.Edit().m_font = attr.m_font.Over(cell.m_style->m_font.Over(ibDefaultSpreadsheetFont()));
 	if (attr.m_horizontalAlignment != ibAlignment_Default) {
-		cell.m_alignHorz = SheetAlignmentOf(attr);
-		cell.m_alignVert = ibAlignmentVert_Center;
+		cell.m_style.Edit().m_alignHorz = SheetAlignmentOf(attr);
+		cell.m_style.Edit().m_alignVert = ibAlignmentVert_Center;
 	}
 }
 
@@ -825,11 +796,9 @@ void ibSpreadsheetComposeDriver::PrintRow(const ibCompositionLine& line, const s
 	const size_t ownDim = (level > 0) ? static_cast<size_t>(level - 1) : 0;
 
 	// ⭐⭐ WRITTEN WHERE IT LANDS, as a table's lines are (WriteCrossTable): one description per cell, set in one
-	// call, its link filed under the table's name for it (LinkName). The line used to be an area of its own — a
-	// document made, styled a setter at a time, copied across by PutArea, its links renamed there, and freed — and
-	// that was nearly all of composing a large report: 103 thousand movements took 32 s to write, a third of it the
-	// sheet's parameters searched for every cell (PutArea's `Cell_<col>_<row>_<col>` does not sort in the order it
-	// is written, so the hint at the end missed), a quarter the names spelled through Format (Debug, 2026-11-16).
+	// call, what a press on it opens held by the cell. The line used to be an area of its own — a document made, styled
+	// a setter at a time, copied across by PutArea and freed — and that was nearly all of composing a large report:
+	// 103 thousand movements took 32 s to write (Debug, 2026-11-16).
 	const int at = m_document->GetNumberRows();   // the row this line becomes
 
 	// ⭐⭐ THE ROW'S OWN CHAIN, BUILT BEFORE ANYTHING IS WRITTEN — every figure of this row hangs
@@ -870,8 +839,7 @@ void ibSpreadsheetComposeDriver::PrintRow(const ibCompositionLine& line, const s
 	// under another), so a cell is found by its band as well as its column.
 	struct LineCell {
 		ibString m_text;
-		ibValue  m_bound;            // what the cell's link carries
-		bool     m_linked = false;
+		ibValue  m_bound;            // what a press on the cell opens; empty - nothing
 		bool     m_right  = false;   // a number — read down its right edge
 	};
 	const int bands = m_lineBands;
@@ -917,18 +885,15 @@ void ibSpreadsheetComposeDriver::PrintRow(const ibCompositionLine& line, const s
 		said.m_text = std::move(text);
 
 		// A CELL CARRIES ITS VALUE, and WHAT that means is the value's own business: the click ends in
-		// ibValue::ShowValue, and a value with nothing to show simply shows
-		// nothing. Asking here which types are "openable" would be a second, poorer answer to a
-		// question the value already answers (Max, 2026-08-19). The value is filed in the sheet under
-		// the cell's link name, below.
+		// ibValue::ShowValue - a reference opens its form, a number says what it is. Asking here which types
+		// are "openable" would be a second, poorer answer to a question the value already answers (Max,
+		// 2026-08-19). The cell holds it (SetDetails).
 		//
 		// ⭐ …AND IT CARRIES WHAT IT STOOD UNDER. A heading is bound to the wrapper built for it
 		// above; everything else on the row — its figures, a record's own fields — hangs under the
 		// row's chain, which is what the click reads back.
-		if (!value.IsEmpty()) {
-			said.m_bound  = packed[i].IsEmpty() ? PackDetails(i, value, chain) : packed[i];
-			said.m_linked = true;
-		}
+		if (!value.IsEmpty())
+			said.m_bound = packed[i].IsEmpty() ? PackDetails(i, value, chain) : packed[i];
 
 		// A NUMBER READS DOWN ITS RIGHT EDGE. Measures are what the eye scans and compares, and
 		// left-aligned figures cannot be compared without reading each one.
@@ -954,13 +919,14 @@ void ibSpreadsheetComposeDriver::PrintRow(const ibCompositionLine& line, const s
 	// 2026-08-28, with R6C4 selected: *"there is no line"*, Top: None). Every horizontal edge is now
 	// stated by the side that is never merged.
 	ibSpreadsheetCellDescription cell(0, 0);
-	const int plainHorz = cell.m_alignHorz, plainVert = cell.m_alignVert;
-	cell.m_backgroundColour = groupRow ? theme.GroupFill(level) : theme.m_detailFill;
+	const int plainHorz = cell.m_style->m_alignHorz, plainVert = cell.m_style->m_alignVert;
+	ibSpreadsheetCellDescription::ibStyle& lineStyle = cell.m_style.Edit();
+	lineStyle.m_backgroundColour = groupRow ? theme.GroupFill(level) : theme.m_detailFill;
 	if (groupRow) {
-		cell.m_font = ibDefaultSpreadsheetFont();
-		cell.m_font.m_weight = ibFONTWEIGHT_BOLD;
+		lineStyle.m_font = ibDefaultSpreadsheetFont();
+		lineStyle.m_font.m_weight = ibFONTWEIGHT_BOLD;
 	}
-	for (ibSpreadsheetBorderDescription& edge : cell.m_borderAt)
+	for (ibSpreadsheetBorderDescription& edge : lineStyle.m_borderAt)
 		edge = m_gridPen;
 	const ibCompositionLineAttr* const attr = line.m_attr;
 	for (int band = 0; band < bands; ++band)
@@ -971,14 +937,13 @@ void ibSpreadsheetComposeDriver::PrintRow(const ibCompositionLine& line, const s
 				continue;
 			LineCell& said = cells[static_cast<size_t>(band * m_columnCount + col)];
 			cell.m_value = std::move(said.m_text);
-			cell.m_alignHorz = said.m_right ? ibAlignmentHorz_Right : plainHorz;
-			cell.m_alignVert = said.m_right ? ibAlignmentVert_Center : plainVert;
+			ibSpreadsheetCellDescription::ibStyle& style = cell.m_style.Edit();   // its own again: the cell before took a share
+			style.m_alignHorz = said.m_right ? ibAlignmentHorz_Right : plainHorz;
+			style.m_alignVert = said.m_right ? ibAlignmentVert_Center : plainVert;
 			// No rule between the columns of an in-cell group — they are one cell showing two values.
-			cell.m_borderAt[0] = span.m_ruleLeft ? m_gridPen : ibSpreadsheetBorderDescription();
-			cell.m_borderAt[1] = span.m_ruleRight ? m_gridPen : ibSpreadsheetBorderDescription();
-			cell.m_detailsParameter = said.m_linked ? LinkName(at + band, col) : ibString();
-			if (said.m_linked)
-				m_document->SetParameter(cell.m_detailsParameter, said.m_bound);
+			style.m_borderAt[0] = span.m_ruleLeft ? m_gridPen : ibSpreadsheetBorderDescription();
+			style.m_borderAt[1] = span.m_ruleRight ? m_gridPen : ibSpreadsheetBorderDescription();
+			cell.SetDetails(said.m_bound);
 			if (attr == nullptr)
 				m_document->SetCell(at + band, col, cell);
 			else {
@@ -1061,13 +1026,9 @@ void ibSpreadsheetComposeDriver::WriteTotalLine(int level, const std::vector<ibV
 		row->SetCellValue(band, col, text);
 		// ⭐ THE GRAND TOTAL STANDS UNDER NOTHING — it is the figure over everything, so its cells are
 		// packed with no links at all. A click on it still opens the value; there is simply no
-		// context to break down by, which is the truth about that line. (Named by the cell's place in the line —
-		// its column, on a line of one band.)
-		if (!value.IsEmpty()) {
-			const ibString name = ibString::Format(ibT("Cell_%d"), band * m_columnCount + col);
-			row->SetParameter(name, PackDetails(i, value, ibValue()));
-			row->SetCellDetailsParameter(band, col, name);
-		}
+		// context to break down by, which is the truth about that line.
+		if (!value.IsEmpty())
+			row->SetCellDetails(band, col, PackDetails(i, value, ibValue()));
 		if (value.GetType() == ibValueTypes::TYPE_NUMBER)
 			row->SetCellAlignment(band, col, ibAlignmentHorz_Right, ibAlignmentVert_Center);
 		if (static_cast<size_t>(col) < m_widest.size() && SpanAt(band, col).m_cols == 1)
@@ -1699,19 +1660,14 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 	// sheet, the heaviest single thing in composing it (MEASURED 2026-09-12, Debug: 17 s of 52). The
 	// sheet now takes the same values, styles, links and row groups directly, at the row the line
 	// becomes. (The header and the bottom line are one area each and keep the area road.)
-	//
-	// ⚠ A CELL'S LINK IS FILED AS `Link_<row>_<col>` (see linkName below). PutArea spells the name by
-	// gluing the area's own name to the row and the column with nothing between them — `Cell_1` + 121 +
-	// 1 and `Cell_11` + 2 + 11 are both `Cell_11211` — so past ten columns and a hundred rows two cells
-	// could share a link and one breakdown answered for the other. A separator makes it one name per
-	// cell by construction.
 	ibFont boldFont = ibDefaultSpreadsheetFont();
 	boldFont.m_weight = ibFONTWEIGHT_BOLD;
 	// WHAT EACH CELL OF A LINE SAYS, gathered first and written in ONE call per cell (SetCell) — its
 	// text, its alignment, its link and its look — instead of a setter per attribute, each finding the
 	// cell again. Kept across the lines so their storage is reused.
 	const size_t width = static_cast<size_t>(std::max(totalCols, 0));
-	std::vector<ibString> cellText(width), cellLink(width);
+	std::vector<ibString> cellText(width);
+	std::vector<ibValue>  cellDetails(width);
 	std::vector<char>     cellSaid(width), cellRight(width);
 	// …and what its conditional appearance draws it with — the attribute of the line that wrote the cell: the row's
 	// on its heading and its total, a crossing's on its own figures. Null where no rule held; EMPTY where no line of
@@ -1727,15 +1683,16 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 	// THE LINES AND CELLS ABOUT TO BE WRITTEN ARE KNOWN — one line per row of the table, every column of
 	// each — so the sheet is told once, and sizes its indexes for them rather than as they fill.
 	m_document->GetSpreadsheetDesc().ReserveSpreadsheet(m_crossRows.size(), m_crossRows.size() * width);
-	for (const CrossRow& source : m_crossRows) {
+	for (CrossRow& row : m_crossRows) {
+		// Written, a row is let go: the sheet that grows takes the place of the rows it is written from.
+		const CrossRow source = std::exchange(row, CrossRow());
 		if (ibRunCancelled(cancel))
 			ibBackendInterruptException::Error();
 		const int at = m_document->GetNumberRows();   // the row this line becomes
 		std::fill(cellSaid.begin(), cellSaid.end(), 0);
 		std::fill(cellRight.begin(), cellRight.end(), 0);
 		std::fill(cellAttr.begin(), cellAttr.end(), nullptr);
-		for (ibString& link : cellLink)
-			link.clear();
+		std::fill(cellDetails.begin(), cellDetails.end(), ibValue());
 
 		// ⭐ THE ROW'S CHAIN — its own heading fields, one under the next, under the heading above it.
 		// The same ladder the streaming layout builds, kept in the same place, so a cell of a table
@@ -1763,10 +1720,9 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 			cellText[f] = std::move(text);
 			cellSaid[f] = 1;
 			if (!source.m_heading[f].IsEmpty()) {
-				cellLink[f] = LinkName(at, static_cast<int>(f));
 				rowChain = PackDetails(f < headingAt.size() ? headingAt[f] : m_schema.size(),
 					source.m_heading[f], rowChain);
-				m_document->SetParameter(cellLink[f], rowChain);
+				cellDetails[f] = rowChain;
 			}
 		}
 		KeepChain(source.m_level, rowChain);
@@ -1794,12 +1750,9 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 				// ⭐ A CELL OF A TABLE STANDS UNDER TWO HEADINGS — its row and its column — and that
 				// is the whole difference between a table's figure and a grouping's. Both links, or
 				// the breakdown of a cell would silently drop one of the two things that made it.
-				if (!figures[m].IsEmpty()) {
-					cellLink[c] = LinkName(at, col);
-					m_document->SetParameter(cellLink[c], PackDetails(
-						m < m_measureAt.size() ? m_measureAt[m] : m_schema.size(),
-						figures[m], rowChain, colChain));
-				}
+				if (!figures[m].IsEmpty())
+					cellDetails[c] = PackDetails(m < m_measureAt.size() ? m_measureAt[m] : m_schema.size(),
+						figures[m], rowChain, colChain);
 				if (c < m_widest.size())
 					m_widest[c] = std::max(m_widest[c], cellText[c].length());
 			}
@@ -1832,11 +1785,12 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 		// setters gave it, the cell found once instead of nine times. What a cell does not say stays as
 		// a new cell has it.
 		ibSpreadsheetCellDescription cell(0, 0);
-		const int plainHorz = cell.m_alignHorz, plainVert = cell.m_alignVert;
-		cell.m_backgroundColour = fill;
+		const int plainHorz = cell.m_style->m_alignHorz, plainVert = cell.m_style->m_alignVert;
+		ibSpreadsheetCellDescription::ibStyle& lineStyle = cell.m_style.Edit();
+		lineStyle.m_backgroundColour = fill;
 		if (!source.m_detail)
-			cell.m_font = boldFont;
-		for (ibSpreadsheetBorderDescription& edge : cell.m_borderAt)
+			lineStyle.m_font = boldFont;
+		for (ibSpreadsheetBorderDescription& edge : lineStyle.m_borderAt)
 			edge = m_gridPen;
 		for (int col = 0; col < totalCols; ++col) {
 			const size_t c = static_cast<size_t>(col);
@@ -1844,9 +1798,10 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 				cell.m_value = std::move(cellText[c]);   // the line's texts are written afresh for the next
 			else
 				cell.m_value.clear();
-			cell.m_alignHorz = cellRight[c] ? ibAlignmentHorz_Right : plainHorz;
-			cell.m_alignVert = cellRight[c] ? ibAlignmentVert_Center : plainVert;
-			cell.m_detailsParameter = std::move(cellLink[c]);   // …and its links cleared at its top
+			ibSpreadsheetCellDescription::ibStyle& style = cell.m_style.Edit();   // its own again: the cell before took a share
+			style.m_alignHorz = cellRight[c] ? ibAlignmentHorz_Right : plainHorz;
+			style.m_alignVert = cellRight[c] ? ibAlignmentVert_Center : plainVert;
+			cell.SetDetails(cellDetails[c]);
 			if (c >= cellAttr.size() || cellAttr[c] == nullptr) {
 				m_document->SetCell(at, col, cell);
 				continue;
@@ -1901,13 +1856,9 @@ void ibSpreadsheetComposeDriver::WriteCrossTable()
 				// ⭐ THE BOTTOM LINE IS FOLLOWABLE TOO, and under its COLUMN only: a column total is
 				// that column over every row, so it breaks down by the column heading and by nothing
 				// on the row axis. (The corner figure is under neither — it is everything.)
-				if (!figures[m].IsEmpty()) {
-					const ibString name = ibString::Format(ibT("Cell_%d"), col);
-					totals->SetParameter(name, PackDetails(
-						m < m_measureAt.size() ? m_measureAt[m] : m_schema.size(),
-						figures[m], colChain));
-					totals->SetCellDetailsParameter(0, col, name);
-				}
+				if (!figures[m].IsEmpty())
+					totals->SetCellDetails(0, col, PackDetails(
+						m < m_measureAt.size() ? m_measureAt[m] : m_schema.size(), figures[m], colChain));
 				if (static_cast<size_t>(col) < m_widest.size())
 					m_widest[static_cast<size_t>(col)] = std::max(m_widest[static_cast<size_t>(col)], text.length());
 			}

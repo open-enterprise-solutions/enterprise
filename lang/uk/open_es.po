@@ -3807,8 +3807,8 @@ msgid "Modifies data"
 msgstr "Змінює дані"
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:158
-msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. On by default."
-msgstr "Чи змінює виконання команди дані: у формі, відкритій лише для перегляду, така команда неактивна і на кнопці, і на командній панелі. За замовчуванням увімкнено."
+msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. Off by default."
+msgstr "Чи змінює виконання команди дані: у формі, відкритій лише для перегляду, така команда неактивна і на кнопці, і на командній панелі. За замовчуванням вимкнено."
 
 #: src/engine/backend/metaCollection/metaCommandObject.h:162
 msgid "Parameter type"
@@ -17571,6 +17571,10 @@ msgstr "Як показується джерело з папками або ба
 msgid "Choice mode"
 msgstr "Режим вибору"
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:553
+msgid "Whether the table's rows are shown but not edited. Off by default. On, a cell is entered as a field only viewed: its text can be read whole and copied and what it refers to opened, and nothing in it is changed; the commands that change the rows - Add, Copy, Edit, Delete, moving a row - are greyed on its bar and in its context menu. For rows the program fills by itself."
+msgstr "Чи показуються рядки таблиці без можливості редагування. Типово вимкнено. Якщо увімкнено, у клітинку можна увійти, як у поле лише для перегляду: прочитати й скопіювати весь текст, відкрити те, на що вона посилається, але нічого не змінити; команди, що змінюють рядки, — додати, копіювати, змінити, вилучити, перемістити рядок — неактивні на панелі таблиці та в її контекстному меню. Для рядків, які програма заповнює сама."
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:443
 msgid "Whether the table works as a picker: double-click or Enter hands the current row back to whoever opened the form, instead of opening or editing it, and a Select command leads its command bar. Set automatically on a choice form's list."
 msgstr "Чи працює таблиця для вибору: подвійне клацання або Enter повертає поточний рядок тому, хто відкрив форму, замість його відкриття чи редагування, а першою в командній панелі стоїть команда Вибрати. Встановлюється автоматично для списку форми вибору."
@@ -17763,8 +17767,8 @@ msgid "Open button"
 msgstr "Кнопка відкриття"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:863
-msgid "Whether the cell editor shows the Open button, which opens the referenced object's form. Off by default."
-msgstr "Чи показує редактор клітинки кнопку відкриття, яка відкриває форму об'єкта за посиланням. За замовчуванням вимкнено."
+msgid "Whether the cell editor shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."
+msgstr "Чи показує редактор клітинки кнопку відкриття, яка відкриває значення: для посилання — форму об'єкта, будь-яке інше — у невеликому вікні. Типово увімкнено."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:867
 msgid "The column's starting width, in pixels, or 0 for the width its type needs. The user can change it when the column is resizable."
@@ -17984,8 +17988,8 @@ msgid "Whether the field shows the Clear button (X), which empties the value. On
 msgstr "Чи показує поле кнопку очищення (X), яка очищає значення. За замовчуванням увімкнено."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:390
-msgid "Whether the field shows the Open button, which opens the referenced object's form. Off by default."
-msgstr "Чи показує поле кнопку відкриття, яка відкриває форму об'єкта за посиланням. За замовчуванням вимкнено."
+msgid "Whether the field shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."
+msgstr "Чи показує поле кнопку відкриття, яка відкриває значення: для посилання — форму об'єкта, будь-яке інше — у невеликому вікні. Типово увімкнено."
 
 #: src/engine/frmserver/visualView/ctrl/widgets.h:502
 msgid "Checkbox"

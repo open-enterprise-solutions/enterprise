@@ -83,7 +83,7 @@ private:
 	// A line's sums — of its bytecode, so two runs of a module add up in one; merged by the module's address when written.
 	struct ibRow {
 		const void*       m_place = nullptr;   // what it went under (PlaceNow)
-		ibString          m_module;      // the address a stop names it by (ibByteUnit::m_strDocPath)
+		ibString          m_module;      // the address a stop names it by (ibByteSource::m_strDocPath)
 		ibString          m_name;        // the module as a person reads it
 		ibString          m_procedure;   // empty — the module's body
 		unsigned int      m_line = 0;    // from 1

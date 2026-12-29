@@ -296,7 +296,7 @@ void ibValueDynamicList::RebuildSource()
 	// to every picker in the settings dialog. That was the gap — the composer took the text and
 	// nothing downstream knew what came out of it.
 	m_querySchema.clear();
-	m_sourceExplorer.Clear();   // the source or its query changed — described anew on the next read
+	m_sourceExplorer->Clear();   // the source or its query changed — described anew on the next read
 	if (IsArbitraryQuery()) {
 		// ⭐ …AND THE MAIN TABLE EXPANDS. The rows are its rows and the rest of the query joins to them, so what
 		// the list reads is the author's query with every field of the main table it does not select, read off
@@ -713,14 +713,14 @@ const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const
 	// skipped inside.
 	// Root flagged a TABLE SECTION — a dynamic list IS a table, so IsTableSource() reports true and the
 	// attribute drags as a tablebox (metadata-free, same as the value-table / object lists).
-	if (!m_sourceExplorer.Reset(GetSourceMetaData()->GetFactoryCountChanges(),
+	if (!m_sourceExplorer->Reset(GetSourceMetaData()->GetFactoryCountChanges(),
 		GetObjectTypeName(), GetObjectTypeName(), ibNOT_FOUND, g_valueDynamicListCLSID, /*tableSection*/true))
-		return &m_sourceExplorer;   // built at this version of the metadata, of this source and query — read as it is
+		return m_sourceExplorer;   // built at this version of the metadata, of this source and query — read as it is
 	// The list is a MIRROR: it resets the explorer and hands it to the source descriptor (the single bridge), which
 	// forwards the fill to the metaobject — the same one that lists/runs commands and resolves select.
 	if (!IsArbitraryQuery()) {
 		if (const ibQueryableSourceDescriptor* holder = GetSourceDescriptor())
-			holder->FillSourceExplorer(m_sourceExplorer);
+			holder->FillSourceExplorer(*m_sourceExplorer);
 	}
 	// ⭐ OVER AN ARBITRARY QUERY, WHAT THE QUERY READS — its output columns, since that is what the list
 	// shows, and a field a person can SEE in the list but cannot filter, sort or group by is the defect Max
@@ -743,21 +743,21 @@ const ibSourceExplorer* ibValueDynamicList::GetSourceExplorer() const
 			holder->FillSourceExplorer(mainTable);
 		for (unsigned int i = 0; i < m_columns->GetColumnCount(); ++i) {
 			const ibValueDynamicListColumnCollection::ibValueDynamicListColumnInfo* column = m_columns->GetColumnInfo(i);
-			if (column->GetName().IsEmpty() || m_sourceExplorer.FindByName(column->GetName()) != nullptr)
+			if (column->GetName().IsEmpty() || m_sourceExplorer->FindByName(column->GetName()) != nullptr)
 				continue;
 			const ibModelId id = column->GetColumnId();
 			const ibSourceExplorer* field = mainTable.FindById(id);
-			m_sourceExplorer.AppendColumn(column, id, /*enabled*/true, /*visible*/ field == nullptr || field->IsVisible(),
+			m_sourceExplorer->AppendColumn(column, id, /*enabled*/true, /*visible*/ field == nullptr || field->IsVisible(),
 				field != nullptr ? field->GetSourceGroup() : ibEmptyString);
 		}
 	}
 	// ⭐ ITS FILTER, SORT AND GROUPING, AS TABLES OF THEIR OWN (Max, 2026-11-30) — a form takes one out from under the
 	// list as a table box, and a person edits the list's setting right there (GetValueBySourceHop hands it over).
-	m_settingsTables.FillSourceExplorer(m_sourceExplorer);
+	m_settingsTables.FillSourceExplorer(*m_sourceExplorer);
 	// The list's DEFAULT view rides onto the explorer: a Choice list stamps the choice flag the form auto-build copies
 	// onto the mainTableBox (where it serialises per-form). A Normal list leaves it off. This is the ONE propagation.
-	m_sourceExplorer.SetChoiceMode(m_view == ibDynamicListView_Choice);
-	return &m_sourceExplorer;
+	m_sourceExplorer->SetChoiceMode(m_view == ibDynamicListView_Choice);
+	return m_sourceExplorer;
 }
 
 bool ibValueDynamicList::GetValueBySourceHop(const ibSourceHop& hop, ibValue& out) const
@@ -965,7 +965,7 @@ bool ibValueDynamicList::ReadProperty(const ibDataNode& node)
 
 	// Default view — a hidden intrinsic field (absent on an old blob → Normal, forward-compatible).
 	m_view = (ibDynamicListView)node.GetValue<std::int32_t>(ibT("View"));
-	m_sourceExplorer.Clear();   // read anew — its source and its view with it
+	m_sourceExplorer->Clear();   // read anew — its source and its view with it
 
 	// The list's own switch, under its own name (absent — the constructor's value stands).
 	m_propertyDynamicRead->SetNodeValue(node.GetProperty(m_propertyDynamicRead->GetName()));

@@ -406,11 +406,10 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 	// so marking a line quick-access is the only act, and unmarking it takes the tool away again.
 	BuildQuickFilters();
 	const size_t filledFrom = m_commands.size();
-	// A view-only form greys every DATA-MODIFYING command (Save / Post / Create / Mark-for-delete / …);
-	// read-only commands (Refresh / Filter / Sort / open) stay live. The modify flag is ALWAYS the command's own:
+	// A view-only form greys every DATA-MODIFYING command (Save / Post / Create / Mark-for-delete / …), and a read-only
+	// table those of its own; read-only commands (Refresh / Filter / Sort / open) stay live. The modify flag is ALWAYS the command's own:
 	// AutoFill reads it off the action collection / the object command, a manual item off its bound command (door).
-	const bool viewOnly = m_owner != nullptr && m_owner->GetOwnerForm() != nullptr
-		&& m_owner->GetOwnerForm()->IsViewOnly();
+	const bool readOnly = m_owner != nullptr && m_owner->IsReadOnly();
 	// Gathered below and PLACED among the standard actions: the groups at the seam between the data's verbs and the
 	// window's, the object's plain commands after all of them — see there.
 	std::vector<ibCommandEntry> groupEntries;
@@ -436,11 +435,11 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			// Each command an entry of its own id, standing on the bar or filed under a group alike: its caption, its
 			// picture (the command determines it), greyed where a view-only form forbids a command that changes data,
 			// and the command it runs, by its metaId.
-			auto commandEntry = [&cmdId, viewOnly](const ibValueMetaObjectCommand* cmd) {
+			auto commandEntry = [&cmdId, readOnly](const ibValueMetaObjectCommand* cmd) {
 				ibString caption = cmd->GetSynonym();
 				if (caption.IsEmpty()) caption = cmd->GetName();
 				ibCommandEntry entry(cmdId++, caption, ibPictureDescription(cmd->GetClassType()),
-					ibRepresentation_PictureAndText, !(viewOnly && cmd->GetModifiesData()));
+					ibRepresentation_PictureAndText, !(readOnly && cmd->GetModifiesData()));
 				entry.command = ibCommandDescription(cmd->GetAppMetaId());
 				entry.shortcut = cmd->GetShortcut();
 				return entry;
@@ -566,7 +565,7 @@ const std::vector<ibCommandEntry>& ibValueCommandBar::BuildCommands()
 			// text; otherwise honour the action's pictureAndText flag.
 			entry.representation = entry.picture.IsEmptyPicture() || actions.IsCreatePictureAndText(id)
 				? ibRepresentation_PictureAndText : ibRepresentation_Picture;
-			entry.enabled = actions.IsEnabled(id) && !(viewOnly && actions.GetModifiesDataById(id));   // greyed if it changes data
+			entry.enabled = actions.IsEnabled(id) && !(readOnly && actions.GetModifiesDataById(id));   // greyed if it changes data
 			entry.isDefault = actions.IsDefault(id);
 			if (ownerForm != nullptr)
 				entry.shortcut = actions.GetShortcutById(id);

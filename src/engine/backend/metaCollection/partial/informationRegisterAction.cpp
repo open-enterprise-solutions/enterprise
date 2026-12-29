@@ -18,7 +18,7 @@ ibValueRecordManagerObjectInformationRegister::ibStandardCommandSet ibValueRecor
 
 	registerActions.AddAction(ibT("SaveAndClose"), _("Save and close"), g_picSaveCLSID, true, eDefActionAndClose).SetDefault(true);
 	registerActions.AddAction(ibT("Save"), _("Save"), g_picSaveCLSID, true, eSave);
-	registerActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy);
+	registerActions.AddAction(ibT("Clone"), _("Clone"), g_picCloneCLSID, true, eCopy).SetModify(false).SetEnabled(m_metaObject->AccessRight_Write());   // a NEW one is made, for who may write it
 
 	return registerActions;
 }

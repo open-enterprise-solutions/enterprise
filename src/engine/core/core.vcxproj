@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="program.manifest" />
+    <None Include="server.manifest" />
     <None Include="version.rc2" />
   </ItemGroup>
   <!-- THE CORE — the shared meanings under the engine (backend) and its clients (frmclient): the class ids and the ids

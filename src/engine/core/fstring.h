@@ -505,6 +505,12 @@ static_assert(sizeof(ibString) == sizeof(void*),
 // The empty string, named — what wx calls wxEmptyString. It holds no text, so it costs nothing to copy or to keep.
 inline const ibString ibEmptyString;
 
+// ONE TEXT FOR EVERYBODY WHO SAYS IT — the engine's one with these words, kept as long as the process runs. For the words
+// of the program itself: a property's name, a literal that has no translation. They are a few thousand, and are said by
+// every control of every form open in every session; a literal made a text of its own each time it was said.
+// ⚠ Not for what a person or a base says: nothing leaves.
+CORE_API const ibString& ibSharedText(const ibString& text);
+
 // Written to a std stream (a test's message among them) as wxString writes itself: in UTF-8.
 CORE_API std::ostream& operator<<(std::ostream& out, const ibString& s);
 

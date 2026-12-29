@@ -594,6 +594,8 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 
 		if (byteCode.m_numLine != numPrevLine) {
 
+			const ibByteSource& source = runContext->GetByteCode()->GetSource(byteCode);
+
 			if (ibRuntimeProfiler::IsRunning())
 				ibRuntimeProfiler::Line(state, runContext, byteCode);
 
@@ -636,7 +638,7 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 					std::shared_lock<std::shared_mutex> lock(m_breakpointsMutex);
 					if (byteCode.m_numLine < m_listBreakpoint.size()) {
 						for (const auto& breakpoint : m_listBreakpoint[byteCode.m_numLine]) {
-							if (breakpoint.first == byteCode.m_strDocPath) {
+							if (breakpoint.first == source.m_strDocPath) {
 								atBreakpoint = true;
 								condition = breakpoint.second;
 								break;
@@ -659,7 +661,7 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 						else {
 							doLoop = true;
 							// Why, from the value — Evaluate answers a failure there (procUnit.cpp).
-							SendErrorToClient(byteCode.m_strFileName, byteCode.m_strDocPath, byteCode.m_numLine + 1,
+							SendErrorToClient(source.m_strFileName, source.m_strDocPath, byteCode.m_numLine + 1,
 								ibString::Format(_("The breakpoint condition '%s' could not be evaluated: %s"),
 									condition, answer.GetString()));
 						}
@@ -668,7 +670,7 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 			}
 
 			if (doLoop)
-				DoDebugLoop(byteCode.m_strFileName, byteCode.m_strDocPath, byteCode.m_numLine + 1, runContext);
+				DoDebugLoop(source.m_strFileName, source.m_strDocPath, byteCode.m_numLine + 1, runContext);
 		}
 
 		numPrevLine = byteCode.m_numLine;
@@ -956,7 +958,8 @@ void ibDebuggerServer::SendStack()
 		if (lCurLine < 0 || lCurLine > (long)byteCode->m_listCode.size())
 			continue;
 
-		ibString strFullName = byteCode->m_listCode[lCurLine].m_strModuleName;
+		const ibByteSource& source = byteCode->GetSource(byteCode->m_listCode[lCurLine]);
+		ibString strFullName = source.m_strModuleName;
 		strFullName += ibT(".");
 
 		// Function name + parameters from bytecode-side m_currentFunction.
@@ -991,7 +994,7 @@ void ibDebuggerServer::SendStack()
 		else {
 			strFullName += ibT("<initializer>");
 		}
-		frames.w_stringZ(byteCode->m_listCode[lCurLine].m_strDocPath);
+		frames.w_stringZ(source.m_strDocPath);
 		frames.w_stringZ(strFullName);
 		frames.w_u32(byteCode->m_listCode[lCurLine].m_numLine + 1);
 		written++;

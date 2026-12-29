@@ -217,13 +217,15 @@ void ibValueModelTableBoxColumn::OnResized(int width)
 
 bool ibValueModelTableBoxColumn::IsReadOnly() const
 {
-	// A view that edits nothing (a Label), a view-only form, or the column said so (its ReadOnly): nothing on it is edited.
-	if (m_provider->IsReadOnly() || ibValueControl::IsReadOnly() || m_propertyReadOnly->GetValueAsBoolean())
+	// A view that edits nothing (a Label), or the column said so (its ReadOnly): nothing on it is edited.
+	if (m_provider->IsReadOnly() || m_propertyReadOnly->GetValueAsBoolean())
 		return true;
 
 	const ibValueModelTableBox* owner = GetOwner();
 	if (owner == nullptr)
-		return false;
+		return ibValueControl::IsReadOnly();
+	if (owner->IsReadOnly())   // …the table did, or the form is view-only
+		return true;
 
 	// A dot-path OR a foreign-root (header) column is read-only — its value is resolved through the
 	// dot / the form, not stored, so it can't be written back (the cell still shows the resolved text).
@@ -430,6 +432,12 @@ void ibValueModelTableBoxColumn::UpdateCell(const ibDataViewItem& item, ibDataNo
 				cell.SetValue(ibProtocol::ibForm::ibTable::EditText, editText);
 		}
 	}
+	// …and in a table that is only read the field of a cell is opened all the same, as a field of a form only viewed is
+	// entered: its text read whole and copied, what it refers to opened, nothing changed. A column closed by its own
+	// ReadOnly is not entered at all, here or in a table that is typed into (Max, 2026-12-29).
+	else if (owner->IsReadOnly() && !m_propertyReadOnly->GetValueAsBoolean() && GetView() == ibColumnView::ibColumnView_Input
+		&& value.GetType() != ibValueTypes::TYPE_BOOLEAN && model->EditableLine(item, modelColumn))
+		cell.SetValue(ibProtocol::ibForm::ibTable::ReadOnly, true);
 
 	// A number stands to the right…
 	if (value.GetType() == ibValueTypes::TYPE_NUMBER)

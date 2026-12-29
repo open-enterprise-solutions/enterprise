@@ -46,7 +46,7 @@ ibGuid MakeGuid(unsigned char seed) {
 	return ibGuid(bytes);
 }
 
-ibByteUnit MakeUnit(short oper, unsigned int line, const ibString& mod = wxEmptyString) {
+ibByteUnit MakeUnit(short oper, unsigned int line) {
 	ibByteUnit u;
 	u.m_numOper      = oper;
 	u.m_numString    = 1;
@@ -55,7 +55,6 @@ ibByteUnit MakeUnit(short oper, unsigned int line, const ibString& mod = wxEmpty
 	u.m_param2.m_numArray = 9;  u.m_param2.m_numIndex = 10;
 	u.m_param3.m_numArray = 11; u.m_param3.m_numIndex = 12;
 	u.m_param4.m_numArray = 13; u.m_param4.m_numIndex = 14;
-	u.m_strModuleName = mod;
 	return u;
 }
 
@@ -131,18 +130,24 @@ TEST(ByteCodeAOT, HeaderFields) {
 
 // ===========================================================================
 // m_listCode round-trip — multiple ibByteUnit entries, each with all 4 params
-// and source-attribution strings
+// and the source it is of
 // ===========================================================================
 
 TEST(ByteCodeAOT, ListCodeRoundTrip) {
 	ibByteCode src;
 	src.m_id      = MakeGuid(3);
 	src.m_version = MakeGuid(4);
-	src.m_listCode.push_back(MakeUnit(/*OPER_LET*/ 13, 1, wxT("modA")));
-	src.m_listCode.push_back(MakeUnit(/*OPER_ADD*/  1, 2, wxT("modB")));
-	src.m_listCode.push_back(MakeUnit(/*OPER_RET*/  8, 3, wxEmptyString));
-	src.m_listCode[2].m_strDocPath  = wxT("/Catalog/Object");
-	src.m_listCode[2].m_strFileName = wxT("external.otl");
+	src.m_listCode.push_back(MakeUnit(/*OPER_LET*/ 13, 1));
+	src.m_listCode.push_back(MakeUnit(/*OPER_ADD*/  1, 2));
+	src.m_listCode.push_back(MakeUnit(/*OPER_RET*/  8, 3));
+	src.m_listCode.push_back(MakeUnit(/*OPER_LET*/ 13, 4));
+	src.m_listCode.push_back(MakeUnit(/*OPER_END*/  0, 0));   // of no text
+	src.m_listCode[0].m_numSource = src.AddSource({ wxT("modA"), wxEmptyString, wxEmptyString });
+	src.m_listCode[1].m_numSource = src.AddSource({ wxT("modB"), wxEmptyString, wxEmptyString });
+	src.m_listCode[2].m_numSource = src.AddSource({ wxEmptyString, wxT("/Catalog/Object"), wxT("external.otl") });
+	src.m_listCode[3].m_numSource = src.AddSource({ wxT("modA"), wxEmptyString, wxEmptyString });
+	ASSERT_EQ(src.m_listSource.size(), 3u) << "a source stands once";
+	ASSERT_EQ(src.m_listCode[3].m_numSource, src.m_listCode[0].m_numSource);
 
 	ibByteCode dst;
 	ASSERT_TRUE(RoundTrip(src, dst));
@@ -158,10 +163,10 @@ TEST(ByteCodeAOT, ListCodeRoundTrip) {
 		EXPECT_EQ(a.m_param1.m_numIndex, b.m_param1.m_numIndex);
 		EXPECT_EQ(a.m_param4.m_numArray, b.m_param4.m_numArray);
 		EXPECT_EQ(a.m_param4.m_numIndex, b.m_param4.m_numIndex);
-		EXPECT_EQ(a.m_strModuleName,  b.m_strModuleName);
-		EXPECT_EQ(a.m_strDocPath,     b.m_strDocPath);
-		EXPECT_EQ(a.m_strFileName,    b.m_strFileName);
+		EXPECT_TRUE(src.GetSource(a) == dst.GetSource(b)) << "i=" << i;
 	}
+	EXPECT_EQ(dst.GetSource(dst.m_listCode[2]).m_strFileName, wxT("external.otl"));
+	EXPECT_TRUE(dst.GetSource(dst.m_listCode[4]) == ibByteSource());
 }
 
 // ===========================================================================

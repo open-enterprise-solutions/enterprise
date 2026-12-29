@@ -141,6 +141,7 @@ public:
 	bool GetMultilineMode() const { return m_multilineMode; }
 	const ibInputMask& GetMask() const { return m_mask; }
 	bool GetTextEditMode() const { return m_textEditMode && !m_readOnly; }
+	bool IsReadOnly() const { return m_readOnly; }
 	bool GetSelectButton() const { return m_selectButton; }
 	bool GetOpenButton() const { return m_openButton; }
 	bool GetClearButton() const { return m_clearButton; }

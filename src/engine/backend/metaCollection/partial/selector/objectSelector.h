@@ -11,7 +11,7 @@
 // it; Reset() rewinds the anchor to the start. No buffer, no full scan. The base owns
 // the whole cursor drive; a subclass supplies only the anchor transport + the value
 // surface (3 small hooks). A template over the value its row is — an object's data
-// (ibValueDataObject) for a record's selection, plain members for a register's and a
+// (ibValueDataObjectDynamicMembers) for a record's selection, plain members for a register's and a
 // journal's — so the row is ONE value: no second ibValue beside the cursor's.
 template <class TValue> requires std::derived_from<TValue, ibValue>
 class ibValueSelectorDataObject : public TValue {
@@ -103,7 +103,7 @@ protected:
 	std::vector<ibQuerySortItem>         m_effective;   // effective ORDER BY (identity tail)
 };
 
-class BACKEND_API ibValueSelectorRecordDataObject : public ibValueSelectorDataObject<ibValueDataObject> {
+class BACKEND_API ibValueSelectorRecordDataObject : public ibValueSelectorDataObject<ibValueDataObjectDynamicMembers> {
 	public:
 
 	// `filter` — what the manager's Select was given to narrow to: a structure, a field to its value. Undefined narrows
