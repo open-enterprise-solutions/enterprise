@@ -277,7 +277,8 @@ class FRMSERVER_API ibValueCommandBar : public ibValueLayerObject, public ibFron
 public:
 
 	// ⭐ A SCRIPT'S VALUE OF ITS OWN (#804) — `CommandBar` of the form and of a table (ibValueFrame::FillFrameLayers): its
-	// members are its commands and submenus by their names, found at any depth, in place of its own properties.
+	// members are its commands and submenus by their names, found at any depth, in place of its own properties; after them,
+	// its Parent.
 	ibValueCommandBar();
 	virtual ~ibValueCommandBar() {}
 

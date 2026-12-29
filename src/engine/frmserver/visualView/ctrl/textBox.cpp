@@ -34,7 +34,7 @@ bool ibValueTextBox::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 
 bool ibValueTextBox::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
-	return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
+	return ibValueControl::GetPropVal(lPropNum, pvarPropVal);
 }
 
 //***********************************************************************

@@ -927,6 +927,7 @@ void ReadChildren(THolder* holder, const ibDataNode& node)
 ibValueCommandBarItem::ibValueCommandBarItem()
 {
 	m_members.Bind(this, &ibValueCommandBarItem::FillLayerProperties);
+	m_members.Bind(this, &ibValueCommandBarItem::FillLayerParent);
 }
 
 ibValueFrame* ibValueCommandBarItem::GetOwnerFrame() const
@@ -1025,6 +1026,7 @@ bool ibValueCommandBarItem::GetCommandEntry(ibCommandEntry& entry) const
 ibValueCommandBarSubmenu::ibValueCommandBarSubmenu()
 {
 	m_members.Bind(this, &ibValueCommandBarSubmenu::FillLayerProperties);
+	m_members.Bind(this, &ibValueCommandBarSubmenu::FillLayerParent);
 }
 
 ibValueFrame* ibValueCommandBarSubmenu::GetOwnerFrame() const
@@ -1093,7 +1095,9 @@ ibValueCommandBarSubmenu* ibValueCommandBarSubmenu::AddSubmenu()
 
 ibValueCommandBar::ibValueCommandBar()
 {
+	// The entries first: one its author called Parent stays what the bar gives by that name.
 	m_members.Bind(this, &ibValueCommandBar::FillEntryMembers);
+	m_members.Bind(this, &ibValueCommandBar::FillLayerParent);
 }
 
 void ibValueCommandBar::FillEntryMembers(ibMemberTable& helper) const
@@ -1104,7 +1108,7 @@ void ibValueCommandBar::FillEntryMembers(ibMemberTable& helper) const
 bool ibValueCommandBar::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	if (m_members.GetPropData(lPropNum, this, &ibValueCommandBar::FillEntryMembers) == ibNOT_FOUND)
-		return false;
+		return ibValueLayerObject::GetPropVal(lPropNum, pvarPropVal);
 	ibValueLayerObject* const entry = FindByName(this, m_members.GetPropName(lPropNum));
 	if (entry == nullptr)
 		return false;

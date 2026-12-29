@@ -269,7 +269,7 @@
         "forms"
       ],
       "signature": "ThisForm.CommandBar : CommandBar; Controls.<Table>.CommandBar : CommandBar",
-      "description": "Командна панель форми або таблиці: команди й підменю, які на неї поставив автор, і стандартні, якими вона заповнюється сама. Код форми звертається до неї як до CommandBar форми, до панелі таблиці - через таблицю (Controls.<Таблиця>.CommandBar), а до кожного елемента й підменю на ній - за іменем, на будь-якій глибині підменю, як до члена: CommandBar.<Ім'я>. Ім'я, якого на панелі немає, - помилка, як і будь-який неіснуючий член.\n\nУ елемента доступні його властивості - ті, що показує інспектор дизайнера (див. CommandBarItem, CommandBarSubmenu); вони записуються так само, як їх записує інспектор, а ім'я, вже зайняте на панелі, відхиляється. Стандартні команди самої панелі власного імені не мають і так не доступні.",
+      "description": "Командна панель форми або таблиці: команди й підменю, які на неї поставив автор, і стандартні, якими вона заповнюється сама. Код форми звертається до неї як до CommandBar форми, до панелі таблиці - через таблицю (Controls.<Таблиця>.CommandBar), а до кожного елемента й підменю на ній - за іменем, на будь-якій глибині підменю, як до члена: CommandBar.<Ім'я>. Ім'я, якого на панелі немає, - помилка, як і будь-який неіснуючий член.\n\nУ елемента доступні його властивості - ті, що показує інспектор дизайнера (див. CommandBarItem, CommandBarSubmenu); вони записуються так само, як їх записує інспектор, а ім'я, вже зайняте на панелі, відхиляється. Стандартні команди самої панелі власного імені не мають і так не доступні. Її Parent - таблиця або форма, над якою вона стоїть.",
       "syntax_block": "CommandBar.ViewOnly.Checked = !CommandBar.ViewOnly.Checked;\nControls.Goods.CommandBar.Analogues.Visible = False;",
       "syntax_block_ves": "CommandBar.ViewOnly.Checked = Not CommandBar.ViewOnly.Checked;\nControls.Goods.CommandBar.Analogues.Visible = False;",
       "parameters": "",
@@ -295,7 +295,7 @@
         "forms"
       ],
       "signature": "CommandBar.<Name> : CommandBarItem",
-      "description": "Команда на командній панелі: виконує команду, до якої прив'язана, - команду форми, стандартну команду, команду застосунку. Доступна за іменем через свою панель: CommandBar.<Ім'я>.\n\nЇї властивості - властивості інспектора дизайнера: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, Checked, FeatureOptions. Зміну клієнт бачить у наступному кадрі. Команда, яку виконує елемент, - це BoundCommand: читається й записується шляхом, як Command кнопки: `CommandBar.Post.BoundCommand = \"Form.Close\"`.",
+      "description": "Команда на командній панелі: виконує команду, до якої прив'язана, - команду форми, стандартну команду, команду застосунку. Доступна за іменем через свою панель: CommandBar.<Ім'я>.\n\nЇї властивості - властивості інспектора дизайнера: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, Checked, FeatureOptions. Parent - підменю або панель, на якій стоїть. Зміну клієнт бачить у наступному кадрі. Команда, яку виконує елемент, - це BoundCommand: читається й записується шляхом, як Command кнопки: `CommandBar.Post.BoundCommand = \"Form.Close\"`.",
       "syntax_block": "CommandBar.Post.Enabled = False;\nCommandBar.Post.Caption = \"Post and close\";",
       "parameters": "",
       "return_descr": "",
@@ -344,7 +344,7 @@
         "forms"
       ],
       "signature": "CommandBar.<Name> : CommandBarSubmenu",
-      "description": "Підменю на командній панелі: містить команди й вкладені підменю, малюється кнопкою, що відкриває меню. Доступне за іменем через свою панель, як і все на ній на будь-якій глибині: CommandBar.<Ім'я>. Його властивості: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; приховане або недоступне, воно приховує або робить недоступним усе, що містить.",
+      "description": "Підменю на командній панелі: містить команди й вкладені підменю, малюється кнопкою, що відкриває меню. Доступне за іменем через свою панель, як і все на ній на будь-якій глибині: CommandBar.<Ім'я>. Його властивості: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; приховане або недоступне, воно приховує або робить недоступним усе, що містить. Parent - підменю або панель, на якій стоїть.",
       "syntax_block": "CommandBar.Print.Visible = False;",
       "parameters": "",
       "return_descr": "",

@@ -17,6 +17,7 @@
 ibValueControl::ibValueControl()
 	: ibValueFrame(), m_formOwner(nullptr)
 {
+	m_members.Bind(this, &ibValueControl::FillControlParent);
 }
 
 ibValueControl::~ibValueControl()
@@ -41,6 +42,24 @@ void ibValueControl::SetOwnerForm(ibValueForm* ownerForm)
 	// no longer touches the form. Removes the teardown hazard where ~ibValueControl
 	// erased from an already-destroyed m_listControl.
 	m_formOwner = ownerForm;
+}
+
+// ⭐ WHERE IT STANDS (#922) — the layout, page or table it is in; the form, for a control at the top. Code handed a control
+// (an event's Control, passed on to a shared module) walks up to its form through it. Read only: a control is moved in the
+// designer, or made where it belongs (CreateControl). A form has none: it stands in nothing, and who opened it is its
+// FormOwner.
+void ibValueControl::FillControlParent(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Parent"), true, false, 0);
+}
+
+bool ibValueControl::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (m_members.GetPropData(lPropNum, this, &ibValueControl::FillControlParent) != ibNOT_FOUND) {
+		pvarPropVal = static_cast<ibValue*>(GetParent());
+		return true;
+	}
+	return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
 }
 
 const ibMetaData* ibValueControl::GetMetaData() const

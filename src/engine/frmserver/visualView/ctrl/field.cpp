@@ -134,7 +134,7 @@ bool ibValueField::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	case eControlValue:
 		return GetControlValue(pvarPropVal);
 	}
-	return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
+	return ibValueControl::GetPropVal(lPropNum, pvarPropVal);
 }
 
 ibString ibValueField::GetControlTitle() const

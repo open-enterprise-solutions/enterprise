@@ -20,8 +20,20 @@ void ibValueLayerObject::FillLayerProperties(ibMemberTable& helper) const
 	ibAppendPropertyMembers(helper, *this, true);
 }
 
+void ibValueLayerObject::FillLayerParent(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Parent"), true, false, 0);
+}
+
 bool ibValueLayerObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
+	if (m_members.GetPropData(lPropNum, this, &ibValueLayerObject::FillLayerParent) != ibNOT_FOUND) {
+		if (ibValueLayerObject* const holder = GetParent())
+			pvarPropVal = holder;
+		else
+			pvarPropVal = GetOwnerFrame();
+		return true;
+	}
 	const long idx = m_members.GetPropData(lPropNum, this, &ibValueLayerObject::FillLayerProperties);
 	const ibProperty* const property = idx != ibNOT_FOUND ? GetProperty(idx) : nullptr;
 	return property != nullptr && property->GetDataValue(pvarPropVal);
