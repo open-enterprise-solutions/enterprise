@@ -380,12 +380,19 @@ oes-static[view="text"] {
 	align-items: var(--oes-place-line, center);
 }
 
-/* A switch in Cols columns (the field's Cols, src/controls/field.js): its radios fill them row by row, as a layout's grid
-   fills, each column as wide as its widest item — the columns are not stretched across the form. */
-oes-field wa-radio-group[cols]::part(form-control-input) {
+/* A switch in columns (the field's ColumnsCount, src/controls/field.js): its radios fill them row by row, as a layout's
+   grid fills, each column as wide as its widest item — not stretched across the form, and on a narrow one its captions
+   wrap. The gaps are the grid's, as wide as the radios' own margins make them: those leave out the first radio and the
+   last, which stood askew in their columns. */
+oes-field wa-radio-group.columns::part(form-control-input) {
 	display: grid;
-	grid-template-columns: repeat(var(--switch-cols, 1), max-content);
-	column-gap: 0.5rem;
+	grid-template-columns: repeat(var(--oes-switch-columns), auto);
+	justify-content: start;
+	gap: 0.75em 1em;
+}
+
+oes-field wa-radio-group.columns > wa-radio {
+	margin: 0;
 }
 
 /* …its caption on the right, after what it names (the field's TitleLocation). */

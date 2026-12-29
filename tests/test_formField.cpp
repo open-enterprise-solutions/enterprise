@@ -40,7 +40,7 @@
 #include "backend/propertyManager/property/propertyEnum.h"
 #include "backend/propertyManager/property/propertyChoiceLink.h"
 #include "backend/propertyManager/property/propertyChoices.h"
-#include "backend/propertyManager/property/propertyNumber.h"  // ibPropertyUInteger — a switch's Cols
+#include "backend/propertyManager/property/propertyNumber.h"  // ibPropertyUInteger — a switch's ColumnsCount
 #include "backend/choiceHolder.h"   // ibChoiceHolderFields — what a row may read
 #include "backend/system/value/valueList.h"          // ibValueValueList — a switch's items as a script holds them
 #include "core/serialize/dataBuilder.h"
@@ -908,27 +908,28 @@ TEST_F(FieldOnAForm, ASwitchKeepsItsItemsThroughSaveAndLoad)
 	EXPECT_TRUE(ValueOf(text).GetString() == ibString(ibT("a")));
 }
 
-// A SWITCH IN COLUMNS — Cols, as a layout's grid: 0 (the default, a form saved before it) leaves the items to Orient;
-// set, it is kept with the field and written into the node the client lays the items out from.
-TEST_F(FieldOnAForm, ASwitchKeepsItsColsThroughSaveAndLoad)
+// A SWITCH IN COLUMNS — ColumnsCount: 0, the default, one row; set, it is kept with the field and written into the node the
+// client lays the items out from. It alone says how they stand.
+TEST_F(FieldOnAForm, ASwitchKeepsItsColumnsCountThroughSaveAndLoad)
 {
 	FieldUnderTest written = AbcSwitch();
 	ASSERT_TRUE(written.IsOk());
-	ibPropertyUInteger* cols = dynamic_cast<ibPropertyUInteger*>(written.m_frame->GetProperty(ibString(ibT("Cols"))));
-	ASSERT_NE(cols, nullptr);
-	EXPECT_EQ(cols->GetValueAsUInteger(), 0u);
+	EXPECT_EQ(written.m_frame->GetProperty(ibString(ibT("Orient"))), nullptr);
+	ibPropertyUInteger* columns = dynamic_cast<ibPropertyUInteger*>(written.m_frame->GetProperty(ibString(ibT("ColumnsCount"))));
+	ASSERT_NE(columns, nullptr);
+	EXPECT_EQ(columns->GetValueAsUInteger(), 0u);
 
-	cols->SetValue(2);
+	columns->SetValue(2);
 	ibDataNode node;
 	ASSERT_TRUE(written.m_frame->WriteData(node));
-	EXPECT_EQ(node.GetProperty(ibProtocol::ibForm::ibProperty::Cols).AsInt(), 2);
+	EXPECT_EQ(node.GetProperty(ibProtocol::ibForm::ibProperty::ColumnsCount).AsInt(), 2);
 
 	FieldUnderTest read = Field(ibFieldView_Input, text);
 	ASSERT_TRUE(read.IsOk());
 	ASSERT_TRUE(read.m_frame->ReadData(node));
-	const ibPropertyUInteger* readCols = dynamic_cast<const ibPropertyUInteger*>(read.m_frame->GetProperty(ibString(ibT("Cols"))));
-	ASSERT_NE(readCols, nullptr);
-	EXPECT_EQ(readCols->GetValueAsUInteger(), 2u);
+	const ibPropertyUInteger* readColumns = dynamic_cast<const ibPropertyUInteger*>(read.m_frame->GetProperty(ibString(ibT("ColumnsCount"))));
+	ASSERT_NE(readColumns, nullptr);
+	EXPECT_EQ(readColumns->GetValueAsUInteger(), 2u);
 }
 
 // A SCRIPT READS THE ITEMS AS A VALUE LIST, AND WRITES ONE (Max, 2026-11-24: "it returns the list of values"): each

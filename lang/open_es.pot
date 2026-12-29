@@ -17066,7 +17066,11 @@ msgid "The number of columns in the grid; controls fill it row by row, left to r
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/field.h
-msgid "The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): as Orient says."
+msgid "Columns count"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/field.h
+msgid "The number of columns the items stand in; they fill them row by row, left to right, each column as wide as its widest item. 0 (the default): all in one row; 1: one under another."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.cpp:993

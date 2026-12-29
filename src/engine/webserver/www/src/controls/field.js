@@ -269,13 +269,14 @@ class FieldViewLabel extends FieldViewProvider {
 }
 
 // ⭐ SWITCH — its items (the State's Choices, each its Caption, Selected on the one the value stands on) as radios in a
-// row or a column (Orient), or in Cols columns filled row by row (the form.css rule on `cols`, the count in
-// --switch-cols); one picked is event Change {Member: its place}. Read-only, it takes no pick.
+// row, or in ColumnsCount columns filled row by row; one picked is event Change {Member: its place}. Read-only, it takes
+// no pick.
 class FieldViewSwitch extends FieldViewProvider {
 	/** @param {ProtocolNode} node */
 	build(node) {
 		this.group = /** @type {any} */ (document.createElement('wa-radio-group'));
 		this.group.setAttribute('size', 's');
+		this.group.setAttribute('orientation', 'horizontal');
 		this.group.addEventListener('change', () => {
 			const place = Number(this.group.value);
 			if (Number.isInteger(place) && place >= 0)
@@ -308,13 +309,10 @@ class FieldViewSwitch extends FieldViewProvider {
 
 		const selected = items.findIndex((item) => item.Selected === true);
 		this.group.value = selected >= 0 ? String(selected) : null;
-		this.group.orientation = node.Orient === OrientVertical ? 'vertical' : 'horizontal';
-		const cols = node.Cols ?? 0;
-		this.group.toggleAttribute('cols', cols > 0);
-		if (cols > 0)
-			this.group.style.setProperty('--switch-cols', String(cols));
-		else
-			this.group.style.removeProperty('--switch-cols');
+		// No more columns than items: an empty one would still keep its gap.
+		const columns = Math.min(node.ColumnsCount ?? 0, items.length);
+		this.group.classList.toggle('columns', columns > 0);
+		this.group.style.setProperty('--oes-switch-columns', String(columns));
 		this.group.toggleAttribute('disabled', state.ReadOnly === true);
 	}
 }

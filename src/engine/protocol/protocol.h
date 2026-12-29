@@ -1336,6 +1336,7 @@ namespace ibProtocol {
 			inline constexpr const char* ButtonSelect     = "ButtonSelect";
 			inline constexpr const char* ButtonOpen       = "ButtonOpen";
 			inline constexpr const char* ButtonClear      = "ButtonClear";
+			inline constexpr const char* ColumnsCount     = "ColumnsCount";    // a switch's: its items', filled row by row; 0 — one row
 			inline constexpr const char* Range            = "Range";           // a gauge's: the value it is full at
 			inline constexpr const char* MinValue         = "MinValue";        // a slider's: its ends
 			inline constexpr const char* MaxValue         = "MaxValue";
