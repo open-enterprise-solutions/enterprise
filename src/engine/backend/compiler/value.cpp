@@ -8,6 +8,7 @@
 #include "backend/backend_mainFrame.h"   // ibBackendDocFrame::ShowModalMessage - a value with no window of its own, shown
 #include "backend/session/session.h"
 #include "protocol/protocol.h"           // ibStyle - that window's button
+#include "core/localization/numberSeparator.h"   // ibThreadDecimalSeparator - a number typed as it is shown
 
 
 //**********************************************************************
@@ -24,7 +25,6 @@
 #include <sstream>
 #include <thread>
 #include "core/diagnostics/debugTrace.h"
-#include "core/localization/numberSeparator.h"   // ibThreadDecimalSeparator - a number typed as it is shown
 
 // Atomic counter — Create/Delete can race across the HTTP and worker
 // threads on the web build, and even on desktop if the studio's debug
