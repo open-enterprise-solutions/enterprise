@@ -445,6 +445,10 @@ class Field extends Control {
 		this.update(node, {});
 	}
 
+	isAwaited() {
+		return this.provider.commits > 0;
+	}
+
 	/** Whether its caption takes part in the label column: on the left — not on the right, not none — and not its text
 	 * itself. */
 	takesColumn() {

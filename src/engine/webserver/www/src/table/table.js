@@ -327,9 +327,10 @@ class Table extends Control {
 		// …what the text typed in the open cell may be: its column's State says it.
 		if (this.openEditor)
 			this.openEditor.editor.showChoices(this.stateOfColumn(this.columnNodes, this.openEditor.column) ?? {});
-		this.drawColumns(node).then(() => {
+		const before = this.drawing;
+		const drawn = this.drawColumns(node).then(() => {
 			if (this.disposed)
-				return;
+				return undefined;
 			if (state.CurrentColumn)
 				this.currentColumn = state.CurrentColumn;
 			if (state.Version !== this.version)
@@ -366,13 +367,16 @@ class Table extends Control {
 				this.awaitEdit = null;
 				const { Row: handle, Column: column } = state.Edit;
 				// …once its row is here: a line just made comes with the rows read anew.
-				Promise.resolve(read).then(() => {
+				return Promise.resolve(read).then(() => {
 					const cell = this.rowOf(handle)?.getCells().find((one) => columnsOf(one).includes(column));
 					if (cell !== undefined && this.openEditor === null)
 						this.editIn(cell, column);
 				});
 			}
+			return read;
 		});
+		// …told as any error of the page is, and no reason for the form to stay out of sight.
+		this.drawing = Promise.all([before, drawn.catch((error) => reportError(error))]);
 	}
 
 	/**

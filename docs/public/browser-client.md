@@ -76,6 +76,9 @@ by a patch is updated in place, so the focus and the caret stay where they were.
   is said in a box with the server's words; a session that ended closes the window. A dropped socket is opened again and
   the session taken back with `login {Token}` while the server keeps it; the call the drop left unanswered is sent again
   under its own id.
+- **Keys typed while the server answers wait for the answer** and are pressed in their order once it is on the page, as the
+  desktop client's window keeps them: a code scanned after another, the letters after Insert. A field gone on to by Tab is
+  typed into at once. A question come up lets what was typed go, and so does Escape; a kept key presses no button.
 - **A dialog moves by its title**, as a window on a desktop, and stays inside the window.
 - **A question is never left standing.** The server's code waits where it asked; a question the page does not draw is
   answered as cancelled, and the person is told so.

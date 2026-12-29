@@ -391,6 +391,9 @@
 			// server whose handler changed what the button says would: the next frame carries it.
 			else if (params.Event === Event.Press && scenario.onPress?.[params.Control] !== undefined)
 				Object.assign(controlOf(this.tab()?.controls ?? [], params.Control)?.State ?? {}, scenario.onPress[params.Control]);
+			// …and so is a text committed in a field (`onChange`): a scanner's, which the server's handler empties for the next one.
+			else if (params.Event === Event.Change && scenario.onChange?.[params.Control] !== undefined)
+				Object.assign(controlOf(this.tab()?.controls ?? [], params.Control)?.State ?? {}, scenario.onChange[params.Control]);
 			// A text area's text changed is the server's from then on: the next frame says it.
 			else if (params.Event === Event.Change && typeof params.Args?.Text === 'string' && controlOf(this.tab()?.controls ?? [], params.Control)?.NodeType === 'TextArea')
 				controlOf(this.tab().controls, params.Control).State.Text = params.Args.Text;

@@ -37,6 +37,15 @@ const besideFrame = ['Messages', 'Clear', 'Exit', 'Properties', 'Client', 'Proto
 // The state events — where the person is, held until the next call unless the control is subscribed to them
 // (ibEvent::IsStateEvent): Focus, Input, Page, Move, Row, Resize.
 const stateEvents = new Set([1, 4, 10, 11, 12, 15]);
+// …and what a text being typed may be (AutoComplete): asked beside the typing.
+const autoComplete = 20;
+
+// A PERSON'S ACT, whose answer may take them elsewhere — a cell opened, another form, a question — as against what the page
+// reads for itself, and what it tells of where the person stands.
+const actMethods = new Set(['command', 'execute', 'open', 'close', 'activate', 'respond']);
+const isAct = (/** @type {string} */ method, /** @type {any} */ params) => actMethods.has(method)
+	|| (method === 'schema' && params.Command !== undefined)
+	|| (method === 'event' && !stateEvents.has(params.Event) && params.Event !== autoComplete);
 
 // What the page accepts of the server (ibLogin::FeatureResume): a session kept through a dropped connection.
 const resumeFeature = 'resume';
@@ -68,6 +77,8 @@ export class Session extends EventTarget {
 		this.queue = Promise.resolve();
 		/** the calls made and not yet answered */
 		this.outstanding = 0;
+		/** @type {number[]} …and those of them that are the person's acts, each by its event — 0: no event of a control */
+		this.acts = [];
 		/** @type {string | null} the bearer the session is taken back with after a drop — none when the server keeps none */
 		this.token = null;
 		/** @type {Promise<boolean> | null} the session being taken back */
@@ -202,6 +213,9 @@ export class Session extends EventTarget {
 	call(method, params) {
 		if (this.outstanding++ === 0)
 			this.dispatchEvent(new CustomEvent('busy', { detail: true }));
+		const act = isAct(method, params) ? method === 'event' ? /** @type {any} */ (params).Event : 0 : undefined;
+		if (act !== undefined)
+			this.acts.push(act);
 		const next = this.queue.then(async () => {
 			const pending = this.held;
 			this.held = [];
@@ -233,10 +247,18 @@ export class Session extends EventTarget {
 		});
 		this.queue = next.catch(() => {});
 		next.catch(() => {}).finally(() => {
+			if (act !== undefined)
+				this.acts.splice(this.acts.indexOf(act), 1);
 			if (--this.outstanding === 0)
 				this.dispatchEvent(new CustomEvent('busy', { detail: false }));
 		});
 		return next;
+	}
+
+	/** Every call made is answered, and those made meanwhile. */
+	async idle() {
+		while (this.outstanding > 0)
+			await this.queue;
 	}
 
 	/**

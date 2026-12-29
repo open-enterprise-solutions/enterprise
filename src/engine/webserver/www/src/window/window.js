@@ -27,6 +27,7 @@ import { showAbout } from './about.js';
 import { showActiveUsers } from './activeUsers.js';
 import { assistantSchema, assistantStatus, assistantWindow, isAssistantRunning, showAssistant } from './assistantAccess.js';
 import { showTheme, styleSchema } from './theme.js';
+import { TypeAhead } from './typeAhead.js';
 
 /** @typedef {import('../protocol/session.js').Session} Session */
 /** @typedef {import('../protocol/pictures.js').Pictures} Pictures */
@@ -159,12 +160,17 @@ export class ClientWindow {
 		this.drawnToolbar = { text: '', own: undefined };
 		this.drawnTabs = '';
 
-		session.addEventListener('frame', (event) => this.draw(/** @type {CustomEvent} */ (event).detail));
+		/** @type {Promise<unknown>} the frame that came last, drawn — and the tab that came with it, up */
+		this.drawing = Promise.resolve();
+		/** @type {Promise<unknown>} */
+		this.arriving = Promise.resolve();
+		session.addEventListener('frame', (event) => { this.drawing = this.draw(/** @type {CustomEvent} */ (event).detail); });
 		session.addEventListener('events', (event) => this.happened(/** @type {CustomEvent} */ (event).detail));
 		session.addEventListener('busy', (event) => this.waiting(/** @type {CustomEvent} */ (event).detail));
 		session.addEventListener('connection', (event) => this.connected(/** @type {CustomEvent} */ (event).detail));
 		session.addEventListener('ended', (event) => this.ended(/** @type {CustomEvent} */ (event).detail));
 		layForBrowser(() => this.currentDocument()?.controlWith('printout')?.printout());
+		this.typeAhead = new TypeAhead(session, () => this.answered());
 		document.addEventListener('keydown', (event) => this.escaped(event));
 		document.addEventListener('keydown', (event) => this.commandKeyed(event));
 		// A control's own commands changed — its menu, its tools, its Undo.
@@ -796,14 +802,31 @@ export class ClientWindow {
 		const arrival = { id };
 		this.arrival = arrival;
 		opened.element.classList.add('arriving');
-		Promise.race([opened.settled(), new Promise((resolve) => setTimeout(resolve, arrivesWithin))]).then(() => {
+		this.arriving = Promise.race([opened.settled(), new Promise((resolve) => setTimeout(resolve, arrivesWithin))]).then(() => {
 			if (this.arrival !== arrival)
-				return;
+				return undefined;
 			this.showView(id);
 			if (this.session.frame !== null)
 				this.drawTabs(this.session.frame);
-			this.focusView(opened.element);
+			return this.focusView(opened.element);
 		});
+	}
+
+	/**
+	 * What was asked is answered and on the page: no call is out, the frame is drawn, its tab is up, a table has its rows and
+	 * the cell it was told to open, the focus is where the answer took it.
+	 */
+	async answered() {
+		const shown = async () => {
+			await this.drawing;
+			await this.arriving;
+			await this.currentDocument()?.settled();
+			await new Promise((resolve) => setTimeout(resolve));   // …a component's own drawing, and the focus it is given
+		};
+		do {
+			await this.session.idle();
+			await Promise.race([shown(), new Promise((resolve) => setTimeout(resolve, arrivesWithin))]);
+		} while (this.session.outstanding > 0);
 	}
 
 	/**

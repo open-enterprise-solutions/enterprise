@@ -74,7 +74,7 @@ export class Control extends HTMLElement {
 		/** @type {HTMLElement} where its colours and a width given to it go — the field, not the row with the caption
 		 * beside it */
 		this.lookTarget = this;
-		/** @type {Promise<unknown>} its first drawing, done — a table's rows and a sheet's cells come after the frame */
+		/** @type {Promise<unknown>} its drawing, done — a table's rows and a sheet's cells come after the frame */
 		this.drawing = Promise.resolve();
 	}
 
@@ -110,6 +110,11 @@ export class Control extends HTMLElement {
 	drawChildren(node) {
 		reconcileChildren(this, node.NodeChildren ?? [], this.context);
 		placeChildren(this, node);
+	}
+
+	/** The text in it is said to the server and not answered yet: what it will hold is the answer's to say (typeAhead.js). */
+	isAwaited() {
+		return false;
 	}
 
 	/** Lets go of what it holds outside the page — a grid's instance. */

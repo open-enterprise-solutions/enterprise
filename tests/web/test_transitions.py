@@ -125,5 +125,18 @@ class WhatDidNotChange(PageTest):
         self.assertEqual([one for one in samples if one['rows'] == 0], [], 'a frame was painted with no rows')
 
 
+class ATableThatCannotBeDrawn(PageTest):
+    """What cannot be drawn is told as an error of the page's, and keeps nothing out of sight: its tab comes up all the same."""
+
+    def test_its_tab_comes_up(self):
+        page = self.start({'tabs': [tab('First')]})
+        page.evaluate("() => { customElements.get('oes-table').prototype.drawColumns = () => Promise.reject(new Error('no columns')); }")
+        page.evaluate("(tab) => window.fake.open(tab)", {'title': 'Second', 'table': table()})
+        page.wait_for_function("document.querySelector('.tab[aria-selected=\"true\"]')?.textContent.includes('Second')")
+        page.wait_for_function("document.querySelector('.views > :not([hidden])')?.classList.contains('arriving') === false")
+        self.assertTrue(any('no columns' in one for one in self.errors), self.errors)
+        self.errors.clear()
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1262,6 +1262,10 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   said as the expression is written, not when the report is composed. *Syntax control* says it of a shared module's too, in every
   module: `Prices.Taday()` was found only as it ran.
 - **A group's commands wear their pictures in a browser too**, in a bar's menu and in a button's.
+- **What is typed while the server answers is not lost in a browser.** Keys pressed after an Enter, an Insert or a button went where the
+  form stood before the answer: a code scanned after another was added to the first and neither was found, and the first letters of
+  a good typed into a new line were lost, so that another good was picked. They are kept and pressed in their order once the answer is
+  on the page, as the desktop client does. The field gone on to is typed into at once. Escape lets them go, and so does a question.
 - **Why a report was not composed is said over its sheet**, where the wheel turns while it is, and not in a window over the whole
   program; so is why a list was not output. The sheet before it stays, and the word goes when Compose is pressed again. An assistant reads it in the frame.
 - **A list over a query that groups shows each group once.** The rows of a query that groups (`GROUP BY`) hold no key
