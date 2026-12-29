@@ -1266,6 +1266,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   form stood before the answer: a code scanned after another was added to the first and neither was found, and the first letters of
   a good typed into a new line were lost, so that another good was picked. They are kept and pressed in their order once the answer is
   on the page, as the desktop client does. The field gone on to is typed into at once. Escape lets them go, and so does a question.
+- **A field's sizes in a browser are the desktop's.** A text of several lines kept its own few lines and stood in the middle of the
+  height its form gave it; a picture kept the ordinary width while the line of its name took the one it was given, over the column
+  beside it. A field's buttons stand in the desktop's order: Select, Clear, Open.
 - **Why a report was not composed is said over its sheet**, where the wheel turns while it is, and not in a window over the whole
   program; so is why a list was not output. The sheet before it stays, and the word goes when Compose is pressed again. An assistant reads it in the frame.
 - **A list over a query that groups shows each group once.** The rows of a query that groups (`GROUP BY`) hold no key

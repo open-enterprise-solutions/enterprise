@@ -386,7 +386,7 @@ class FieldViewPicture extends FieldViewProvider {
 		this.editor.onButton = (kind) => this.send(kind);
 		this.editor.field.toggleAttribute('readonly', true);
 		this.box.append(this.place, this.editor.field);
-		this.control.lookTarget = this.editor.field;
+		this.control.lookTarget = this.box;   // the picture and its name, one width
 		this.control.append(this.box);
 	}
 

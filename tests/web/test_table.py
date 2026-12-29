@@ -979,7 +979,7 @@ class CellEditor(PageTest):
         page = self.open(ButtonOpen=True)
         shown = page.locator('.tabulator-cell wa-input .side-button:not([hidden])').evaluate_all(
             '(buttons) => buttons.map((one) => one.title)')
-        self.assertEqual(shown, ['Select', 'Open', 'Clear'])
+        self.assertEqual(shown, ['Select', 'Clear', 'Open'])
 
     def test_a_column_that_takes_no_typing_still_has_its_buttons(self):
         page = self.open(TexteditMode=False)

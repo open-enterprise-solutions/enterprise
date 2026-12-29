@@ -1,7 +1,7 @@
 // THE TEXT EDITOR — the driver both a field and a table's cell type into, as the thin client's (ibTextCtrl): the
-// text, and inside its frame the buttons its control was saved with: Select (three dots), Open (a magnifying glass),
-// Clear (a cross) — the engine's pictures of them, the desktop's own (Picture.SelectButton…), drawn as large as the line
-// is tall. It looks the same wherever it stands. What the text means, and when it goes back, is its owner's.
+// text, and inside its frame the buttons its control was saved with, in the desktop's order: Select (three dots), Clear
+// (a cross), Open (a magnifying glass) — the engine's pictures of them, the desktop's own (Picture.SelectButton…), drawn
+// as large as the line is tall. It looks the same wherever it stands. What the text means, and when it goes back, is its owner's.
 //
 // Under a mask (setMask) a key, a deletion, a paste is the mask's (inputMask.js replace) before the browser's: what the
 // mask does not take does not go in, a position deleted is blanked, the literals stay — as the thin client's editor.
@@ -24,6 +24,9 @@ export class TextEditor {
 		this.field.setAttribute('size', 's');
 		if (!multiline && password)
 			this.field.setAttribute('type', 'password');
+		// …as large as the form makes it, and no corner to pull it by, as the desktop's
+		if (multiline)
+			this.field.setAttribute('resize', 'none');
 		this.multiline = multiline;
 		/** @type {(kind: number) => void} a button pressed: the event its owner sends */
 		this.onButton = () => {};
@@ -38,8 +41,8 @@ export class TextEditor {
 		/** @type {{[kind: string]: HTMLButtonElement}} */
 		this.buttons = {
 			ButtonSelect: this.sideButton(Picture.SelectButton, _('Select'), EventKind.Select),
-			ButtonOpen: this.sideButton(Picture.OpenButton, _('Open'), EventKind.Open),
 			ButtonClear: this.sideButton(Picture.ClearButton, _('Clear'), EventKind.Clear),
+			ButtonOpen: this.sideButton(Picture.OpenButton, _('Open'), EventKind.Open),
 		};
 
 		/** what can be typed into it — an empty one: anything */

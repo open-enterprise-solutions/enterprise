@@ -467,16 +467,31 @@ wa-input:has(> .side-button:not([hidden]))::part(base) {
 	padding-inline-end: 0;
 }
 
-/* A text of several lines has its buttons in its frame too, over its right side (textEditor.js) - the corner it is sized by
-   left free. */
+/* A TEXT OF SEVERAL LINES IS AS TALL AS ITS FIELD, whatever gave the field its height - its author's size, its share of the
+   form: left at its own few lines, it stood in the middle of what it was given. */
+oes-field wa-textarea {
+	align-self: stretch;
+}
+
+oes-field wa-textarea::part(base),
+oes-field wa-textarea::part(textarea) {
+	height: 100%;
+}
+
+/* …its buttons in its frame too, over its right side (textEditor.js). */
 wa-textarea {
 	position: relative;
 }
 
 .side-buttons {
 	position: absolute;
-	inset: 1px 1px 1rem auto;
+	inset: 1px 1px 1px auto;
 	display: flex;
+}
+
+/* …the component's place for a hint, where they are kept, takes nothing from the text. */
+wa-textarea::part(hint) {
+	margin: 0;
 }
 
 wa-textarea:has(.side-button:not([hidden]))::part(textarea) {
@@ -553,7 +568,9 @@ oes-field .picture {
 	flex-direction: column;
 	gap: 0.25rem;
 	width: var(--oes-field-width);
-	min-width: 10rem;
+	/* the floor a width given to the field raises (control.js, applyCommon) */
+	--oes-min-width: 10rem;
+	min-width: var(--oes-min-width);
 	align-self: stretch;
 }
 

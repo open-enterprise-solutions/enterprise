@@ -177,8 +177,8 @@ class Field(PageTest):
             Picture: Uint8Array.from(bytes)}; window.fake.push(); }""", png())
         page.wait_for_function("() => document.querySelector('oes-field .picture img').naturalWidth === 1")
         self.assertEqual(self.at(FIELD, 'wa-input input').input_value(), 'cup.png')
-        self.assertEqual(buttons.evaluate_all(shown), ['Select', 'Open', 'Clear'])
-        for place, kind in enumerate((SELECT, OPEN, CLEAR)):
+        self.assertEqual(buttons.evaluate_all(shown), ['Select', 'Clear', 'Open'], 'in the order the desktop stands them')
+        for place, kind in enumerate((SELECT, CLEAR, OPEN)):
             buttons.nth(place).click()
             page.wait_for_function('(kind) => window.fake.events(kind).length === 1', arg=kind)
         page.evaluate("() => { window.fake.tab().controls[0].State.ReadOnly = true; window.fake.push(); }")
@@ -205,6 +205,27 @@ class Field(PageTest):
         button.click()
         page.wait_for_function('(kind) => window.fake.events(kind).length === 1', arg=CLEAR)
 
+    def test_a_text_of_several_lines_is_as_tall_as_its_field(self):
+        # Its author's height, and a button beside: the text took its own few lines and stood in the middle of the rest.
+        self.start({'tabs': [field_tab({**field(INPUT, Text='one'), 'MultilineMode': True, 'ButtonClear': True, 'MinimumSize': '340,260'})]})
+        typed = self.at(FIELD, 'wa-textarea textarea')
+        typed.wait_for()
+        whole, frame, inside = (one.bounding_box() for one in (self.at(FIELD), self.at(FIELD, 'wa-textarea'), typed))
+        self.assertGreaterEqual(whole['height'], 260)
+        self.assertAlmostEqual(frame['height'], whole['height'], delta=1)
+        self.assertAlmostEqual(inside['height'], whole['height'], delta=3)
+        button = self.at(FIELD, '.side-button:not([hidden])').bounding_box()
+        self.assertAlmostEqual(button['height'], whole['height'], delta=3, msg='as the desktop stands it, from top to bottom')
+        self.assertEqual(typed.evaluate('(text) => getComputedStyle(text).resize'), 'none')
+
+    def test_a_picture_and_its_name_are_as_wide_as_its_author_made_it(self):
+        self.start({'tabs': [field_tab({**field(PICTURE), 'MinimumSize': '320,260', 'MaximumSize': '320,260'})]})
+        place, name = self.at(FIELD, '.place'), self.at(FIELD, 'wa-input')
+        name.wait_for()
+        self.assertEqual([round(one.bounding_box()['width']) for one in (place, name)], [320, 320])
+        foot = name.bounding_box()
+        self.assertAlmostEqual(foot['y'] + foot['height'] - place.bounding_box()['y'], 260, delta=1)
+
     def test_an_input_keeps_its_mask(self):
         page = self.start({'tabs': [field_tab(field(INPUT, Text='', Mask='999'))]})
         typed = self.at(FIELD, 'wa-input input')
@@ -225,8 +246,8 @@ class Field(PageTest):
         self.assertEqual(self.sent(CHANGE), [], 'what was typed went with the input, uncommitted')
 
     def test_its_buttons_are_the_engine_s_pictures_as_large_as_the_line(self):
-        # Select, Open, Clear - the ids every client draws them by (core/picturePredefined.h, Picture in pictures.js).
-        buttons = {'Select': '617745967297002885', 'Open': '633805067821305535', 'Clear': '630791783177183604'}
+        # In the desktop's order - the ids every client draws them by (core/picturePredefined.h, Picture in pictures.js).
+        buttons = {'Select': '617745967297002885', 'Clear': '630791783177183604', 'Open': '633805067821305535'}
         control = {**field(INPUT, Text='Acme'), 'ButtonSelect': True, 'ButtonOpen': True, 'ButtonClear': True}
         self.start({'tabs': [field_tab(control)], 'pictures': [{'id': one, 'png': png()} for one in buttons.values()]})
         shown = self.at(FIELD, '.side-button:not([hidden])')
@@ -236,7 +257,7 @@ class Field(PageTest):
                          'a picture, not a character of a font')
         # …the last at the field's very edge, as the desktop's
         room = self.at(FIELD, 'wa-input').evaluate("""(field) => field.getBoundingClientRect().right
-            - field.querySelector('[title=Clear]').getBoundingClientRect().right""")
+            - field.querySelector('[title=Open]').getBoundingClientRect().right""")
         self.assertLessEqual(room, 2)
         size = """(field) => { const image = field.querySelector('.side-button img');
             return [image.getBoundingClientRect().height, parseFloat(getComputedStyle(image).fontSize)]; }"""
@@ -255,7 +276,7 @@ class Field(PageTest):
         disabled = '(all) => all.map((one) => one.disabled)'
         shown = '.side-button:not([hidden])'
         self.at(81, shown).first.wait_for()
-        self.assertEqual(self.at(81, shown).evaluate_all(disabled), [True, False, True])
+        self.assertEqual(self.at(81, shown).evaluate_all(disabled), [True, True, False])
         self.assertEqual(self.at(82, shown).evaluate_all(disabled), [False, False, False],
                          'its text not typed, its value still picked')
 
