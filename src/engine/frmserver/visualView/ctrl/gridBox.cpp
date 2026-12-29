@@ -326,7 +326,7 @@ bool ibValueGridBox::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	case eGridValue:
 		return GetControlValue(pvarPropVal);
 	}
-	return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
+	return ibValueControl::GetPropVal(lPropNum, pvarPropVal);
 }
 
 //***********************************************************************

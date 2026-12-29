@@ -2488,7 +2488,9 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **`ValueList.ChooseFromMenu()`** shows the items as a popup menu at the cursor and returns the one picked, or `Undefined`: what can be
   done with a value of a read-only table, on its `Selection` (#917).
 - **A form's control answers `Parent`**: the layout, page or table it stands in, the form for one at the top. Code handed a control —
-  an event's `Control` passed on to a shared module — walks up to its form through it (#922).
+  an event's `Control` passed on to a shared module — walks up to its form through it. So does what stands on a command
+  bar: a command answers its submenu or its bar, a bar its table or its form. The form has none: who opened it is its
+  `FormOwner` (#922).
 - **A title merged wider than the page leaves no blank page before it**, in print and in a PDF alike: a merged block moves a page
   break to its start only when it fits a page. A narrow margin column before such a title was a first page of its own (#808).
 - **A button of a form has `Checked` and `Default`**, as a command bar's entry: drawn pressed while the form's code says so - a mode

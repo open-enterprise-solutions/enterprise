@@ -78,6 +78,9 @@ protected:
 	// form writes shows what it set. Each kind binds what its members are — an item, a submenu and a form command these,
 	// the bar its entries (ibValueCommandBar::FillEntryMembers).
 	void FillLayerProperties(ibMemberTable& helper) const;
+	// …and its Parent, as a control's (ibValueControl::FillControlParent): the submenu or the bar it hangs in; a bar's, the
+	// table or the form it stands over. Bound by what hangs on a bar and by the bar; a form command hangs in nothing.
+	void FillLayerParent(ibMemberTable& helper) const;
 };
 
 #endif

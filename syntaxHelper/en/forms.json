@@ -269,7 +269,7 @@
         "forms"
       ],
       "signature": "ThisForm.CommandBar : CommandBar; Controls.<Table>.CommandBar : CommandBar",
-      "description": "A command bar of a form or of a table: the commands and submenus its author put on it, and the standard ones it fills itself with. The form's code reaches it as the form's CommandBar, a table's as the table's (Controls.<Table>.CommandBar), and each item and submenu on it by name, at any depth of submenus, as a member: CommandBar.<Name>. A name that is not on the bar is an error, as any member that is not.\n\nWhat an item is reached for is its properties, the ones the designer's inspector shows (see CommandBarItem, CommandBarSubmenu); they are written as the inspector writes them, and a name taken on the bar is refused. The bar's own standard commands have no name of their own and are not reached this way.",
+      "description": "A command bar of a form or of a table: the commands and submenus its author put on it, and the standard ones it fills itself with. The form's code reaches it as the form's CommandBar, a table's as the table's (Controls.<Table>.CommandBar), and each item and submenu on it by name, at any depth of submenus, as a member: CommandBar.<Name>. A name that is not on the bar is an error, as any member that is not.\n\nWhat an item is reached for is its properties, the ones the designer's inspector shows (see CommandBarItem, CommandBarSubmenu); they are written as the inspector writes them, and a name taken on the bar is refused. The bar's own standard commands have no name of their own and are not reached this way. Its Parent is the table or the form it stands over.",
       "syntax_block": "CommandBar.ViewOnly.Checked = !CommandBar.ViewOnly.Checked;\nControls.Goods.CommandBar.Analogues.Visible = False;",
       "syntax_block_ves": "CommandBar.ViewOnly.Checked = Not CommandBar.ViewOnly.Checked;\nControls.Goods.CommandBar.Analogues.Visible = False;",
       "parameters": "",
@@ -295,7 +295,7 @@
         "forms"
       ],
       "signature": "CommandBar.<Name> : CommandBarItem",
-      "description": "A command on a command bar: it runs the command it is bound to - a form command, a standard command, a command of the application. Reached by name through its bar: CommandBar.<Name>.\n\nIts properties are those of the designer's inspector: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, Checked, FeatureOptions. A change is seen by the client in the next frame. The command it runs is its BoundCommand, read and written as a path, like a button's Command: `CommandBar.Post.BoundCommand = \"Form.Close\"`.",
+      "description": "A command on a command bar: it runs the command it is bound to - a form command, a standard command, a command of the application. Reached by name through its bar: CommandBar.<Name>.\n\nIts properties are those of the designer's inspector: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, Default, Checked, FeatureOptions. Its Parent is the submenu or the bar it stands on. A change is seen by the client in the next frame. The command it runs is its BoundCommand, read and written as a path, like a button's Command: `CommandBar.Post.BoundCommand = \"Form.Close\"`.",
       "syntax_block": "CommandBar.Post.Enabled = False;\nCommandBar.Post.Caption = \"Post and close\";",
       "parameters": "",
       "return_descr": "",
@@ -344,7 +344,7 @@
         "forms"
       ],
       "signature": "CommandBar.<Name> : CommandBarSubmenu",
-      "description": "A submenu on a command bar: it holds commands and further submenus, drawn as a button that opens a menu. Reached by name through its bar, as anything on it at any depth: CommandBar.<Name>. Its properties: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; hidden or disabled, it takes what it holds along.",
+      "description": "A submenu on a command bar: it holds commands and further submenus, drawn as a button that opens a menu. Reached by name through its bar, as anything on it at any depth: CommandBar.<Name>. Its properties: Name, Caption, Tooltip, Picture, Representation, Visible, Enabled, FeatureOptions; hidden or disabled, it takes what it holds along. Its Parent is the submenu or the bar it stands on.",
       "syntax_block": "CommandBar.Print.Visible = False;",
       "parameters": "",
       "return_descr": "",

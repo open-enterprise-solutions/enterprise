@@ -2480,7 +2480,7 @@ bool ibValueModelTableBox::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 		return true;
 	}
 	}
-	return ibValueFrame::GetPropVal(lPropNum, pvarPropVal);
+	return ibValueControl::GetPropVal(lPropNum, pvarPropVal);
 }
 
 //***********************************************************************

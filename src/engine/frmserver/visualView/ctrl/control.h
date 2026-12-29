@@ -40,6 +40,8 @@ class FRMSERVER_API ibValueControl : public ibValueFrame {
 
 	virtual void SetOwnerForm(ibValueForm* ownerForm);
 
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
 	// allow getting value in control
 	virtual bool HasValueInControl() const { return false; }
 
@@ -72,6 +74,9 @@ class FRMSERVER_API ibValueControl : public ibValueFrame {
 	virtual bool IsAvailable() const override;
 
 protected:
+
+	// Its Parent, bound after the frame's rows; a kind of control binds its own after it, and hands what is not its own on here.
+	void FillControlParent(ibMemberTable& helper) const;
 
 	// A just-added source control (a field) with no source provisions a form attribute NAMED after
 	// it, TYPED by its own value, and binds. The caller passes its OWN factory subobject (`this` — implicit
