@@ -276,5 +276,31 @@ TEST_P(QueryFoldOverCast, AFoldOverACastJudgesAndOrdersTheGroups) {
 	EXPECT_FALSE(ordered[1].at(wxT("P")).GetBoolean());
 }
 
+// ⭐ A RESULT WITH TOTALS IS READ AS MANY TIMES AS IT IS ASKED: as its tree and as its records, whichever comes first.
+TEST_P(QueryFoldOverCast, AResultWithTotalsIsReadMoreThanOnce) {
+	const ibSourceMetaDataScope application(cfg.get());
+	ibValuePtr<ibValueQueryExec> query(new ibValueQueryExec());
+	ibValue said(ibString(wxT("SELECT S.Posted AS P, S.Number AS N FROM Document.Sale AS S GROUP BY S.Posted, S.Number ORDER BY N TOTALS BY P")));
+	ibValue* init[] = { &said };
+	ASSERT_TRUE(query->Init(init, 1));
+	ibValue result;
+	ibValueQueryResult* read = nullptr;
+	ASSERT_TRUE(query->CallAsFunc(query->FindMethod(wxT("Execute")), result, nullptr, 0));
+	ASSERT_TRUE(result.ConvertToValue(read));
+	ibValue byGroups = ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups);
+	for (int time = 0; time < 2; ++time) {
+		ibValue tree, table;
+		ibValue* grouped[] = { &byGroups };
+		ASSERT_NO_THROW(read->CallAsFunc(read->FindMethod(wxT("Unload")), tree, grouped, 1)) << time;
+		ASSERT_NO_THROW(read->CallAsFunc(read->FindMethod(wxT("Unload")), table, nullptr, 0)) << time;
+		ibValueModelTable* rows = nullptr;
+		ASSERT_TRUE(table.ConvertToValue(rows)) << time;
+		EXPECT_EQ(rows->GetRowCount(), 3) << time;
+		ibValue empty;
+		ASSERT_NO_THROW(read->CallAsFunc(read->FindMethod(wxT("IsEmpty")), empty, nullptr, 0)) << time;
+		EXPECT_FALSE(empty.GetBoolean()) << time;
+	}
+}
+
 INSTANTIATE_TEST_SUITE_P(SQLite, QueryFoldOverCast, ::testing::Values(ibFoldBase::SQLite));
 INSTANTIATE_TEST_SUITE_P(Firebird, QueryFoldOverCast, ::testing::Values(ibFoldBase::Firebird));

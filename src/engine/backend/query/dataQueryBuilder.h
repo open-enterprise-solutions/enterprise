@@ -373,6 +373,11 @@ public:
 	// of its outputs its own fold without reading the source again for any of them.
 	ibSelector Select(ibSelectKind kind, const ibString& branch);
 
+	// ⭐ THIS RESULT MAY BE READ AGAIN: its first Select keeps the rows, and every Select after it walks them. A cursor
+	// gives its rows once, so whoever hands a result out to be read as often as it is asked (a script's) says so here;
+	// a caller that reads once does not, and its rows are folded as they come. Rows the DBMS folded need no keeping.
+	void KeepRows()                                            { m_keepRows = true; }
+
 	// The door stamps the columns a later Select(mode) must materialise (its Select() output list +
 	// aggregate inputs) — so the snapshot carries exactly what the fold reads. No-op for the working
 	// fetch path (it consumes Next()/GetValue() directly and never calls Select(mode)).
@@ -482,6 +487,8 @@ private:
 	// walks the same one. Distinct from m_readyTree, which says the DBMS folded it and no cursor
 	// ever existed.
 	std::shared_ptr<class ibSelectorTree> m_branchTree;
+	bool                                   m_keepRows = false;   // KeepRows
+	std::shared_ptr<const ibQueryRamTable> m_keptRows;           // …the rows, once the first Select has read them
 	// source recipe (for lazy sub-selections + reference-dimension resolution)
 	ibDatabaseConnectionHolder*                 m_srcHolder = nullptr;
 	std::shared_ptr<const ibBackendQueryable>   m_srcQueryable;

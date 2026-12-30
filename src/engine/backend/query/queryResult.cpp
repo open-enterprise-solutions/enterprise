@@ -109,6 +109,8 @@ bool     ibDataQueryResult::IsEmpty()
 {
 	if (m_readyTree)   // folded by the DBMS: the detail rows were never read, and a fold of none has no group
 		return m_readyTree->Root().m_children.empty();
+	if (m_keptRows != nullptr)   // read already, and kept (KeepRows)
+		return m_keptRows->RowCount() == 0;
 	const bool hasRow = m_source->Next();
 	m_source = std::make_shared<ibReadAheadResultSource>(m_source, hasRow);
 	return !hasRow;
@@ -252,6 +254,22 @@ private:
 	std::map<ibQueryId, std::pair<ibString, std::shared_ptr<const ibBackendQueryColumn>>> m_objectReads;
 };
 
+// THE ROWS A RESULT KEPT (KeepRows), walked from the first by every selection: they are held for as long as one of them
+// walks, whether the result still stands or not.
+class ibKeptRowsCursor : public ibQueryRowCursor
+{
+public:
+	explicit ibKeptRowsCursor(std::shared_ptr<const ibQueryRamTable> rows) : m_rows(std::move(rows)), m_walk(*m_rows) {}
+
+	bool Next() override                                          { return m_walk.Next(); }
+	ibValue Get(ibQueryId id) const override                      { return m_walk.Get(id); }
+	const std::vector<ibQueryRamColumn>& Columns() const override { return m_walk.Columns(); }
+
+private:
+	std::shared_ptr<const ibQueryRamTable> m_rows;
+	ibRamTableCursor                       m_walk;
+};
+
 } // namespace
 
 // selection = result.Select(mode). The rows go to the ibSelector AS A CURSOR — it folds them per the
@@ -273,7 +291,15 @@ ibSelector ibDataQueryResult::Select(ibSelectKind mode)
 	for (const auto& kv : m_objectReads)
 		objectReads.emplace(kv.first, std::make_pair(kv.second.m_prefix, kv.second.m_leaf));
 
-	ibSelector s(std::make_unique<ibResultRowCursor>(m_source, m_matColumns, std::move(objectReads)), mode);
+	std::unique_ptr<ibQueryRowCursor> rows;
+	if (m_keptRows == nullptr)
+		rows = std::make_unique<ibResultRowCursor>(m_source, m_matColumns, std::move(objectReads));
+	if (m_keepRows) {
+		if (m_keptRows == nullptr)
+			m_keptRows = std::make_shared<const ibQueryRamTable>(ibDrainToRamTable(*rows));
+		rows = std::make_unique<ibKeptRowsCursor>(m_keptRows);
+	}
+	ibSelector s(std::move(rows), mode);
 	// ⚠ …AND A DIRECT WALK IS NOT TOLD OF THE OVERALL ROW, because it folds nothing: its tree is the RECORDS, one flat
 	// layer under a root that holds no figure. Told of it, the walk visited that root and nothing else — a totals
 	// query read directly (`Select()`, `Unload()`) came back as ONE row with every column blank, over a register as
