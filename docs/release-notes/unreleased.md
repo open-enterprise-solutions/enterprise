@@ -2802,3 +2802,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   computed there is shown without its `.0`.
 - **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
   thousand goods with a rule by their type spent a third of its opening on it.
+- **A balance over passive accounts is a credit though the query does not name the account**, and over active ones a debit, below
+  zero where it stands the other way. It was put on the side of its net: read by employee over the accounts of wages, one
+  overpaid stood on the debit, and the credit the query read lost him.
