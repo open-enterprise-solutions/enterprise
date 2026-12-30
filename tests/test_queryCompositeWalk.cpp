@@ -120,6 +120,8 @@ struct QueryCompositeWalk : ::testing::Test {
 	ibValueMetaObjectDimension* counterparty = nullptr;
 	ibValueMetaObjectDimension* item = nullptr;   // Settlements.Item, a contract, when a test asks for it (withItem)
 	bool withItem = false;
+	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> openedOf;   // …when it was opened: DocA keeps the moment, DocB the day alone (withOpened)
+	bool withOpened = false;
 	ibValueMetaObjectRecordDataRef* contracts = nullptr;
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
@@ -222,6 +224,16 @@ struct QueryCompositeWalk : ::testing::Test {
 			cfg->CreateMetaObject(g_metaAccumulationRegisterCLSID, root, false));
 		ASSERT_NE(settlements, nullptr);
 		settlements->SetName(wxT("Settlements"));
+		if (withOpened)
+			for (ibValueMetaObjectRecordDataRecorderRef* doc : { docA, docB }) {
+				auto* opened = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, doc, false));
+				ASSERT_NE(opened, nullptr);
+				opened->SetName(wxT("Opened"));
+				ibQualifierString text;
+				opened->GetTypeDesc().SetDefaultMetaType(std::vector<ibClassId>{ g_valueDateCLSID }, ibQualifierNumber(), ibQualifierDate(doc == docA
+					? ibDateFractions::ibDateFractions_DateTime : ibDateFractions::ibDateFractions_Date), text);
+				openedOf[doc] = opened;
+			}
 		settled = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, settlements, false));
 		auto* amount = dynamic_cast<ibValueMetaObjectResource*>(cfg->CreateMetaObject(g_metaResourceCLSID, settlements, false));
 		ASSERT_NE(settled, nullptr);
@@ -320,7 +332,7 @@ struct QueryCompositeWalk : ::testing::Test {
 
 	// A document row: its reference, its date and its number, through the door a write stands on.
 	ibValue NewDocument(ibValueMetaObjectRecordDataRecorderRef* doc, const ibDateTime& date, const ibString& number,
-	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue()) {
+	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue(), const ibValue& opened = ibValue()) {
 		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(doc->GetQueryable());
@@ -331,6 +343,8 @@ struct QueryCompositeWalk : ::testing::Test {
 			q.SetValue(contractOf->GetQueryColumn(), contract);
 		if (!amount.IsEmpty())
 			q.SetValue(amountOf.at(doc)->GetQueryColumn(), amount);
+		if (!opened.IsEmpty())
+			q.SetValue(openedOf.at(doc)->GetQueryColumn(), opened);
 		EXPECT_TRUE(q.Insert()) << number;
 		return ref;
 	}
@@ -1853,4 +1867,29 @@ TEST_F(QueryCompositeWalk, ANestedSelectGroupedByACastCarriesTheSeniorMoment)
 		"GROUP BY B.Recorder, CAST(B.AmountTurnover AS Number(15, 2))) AS N ORDER BY A");
 	EXPECT_EQ((std::vector<ibString>{ wxT("7"), wxT("15") }), Column(text, wxT("A"), Interval()));
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-2"), wxT("A-1") }), Column(text, wxT("Who"), Interval()));
+}
+
+// ⭐ A DAY OF ONE KIND AND A MOMENT OF ANOTHER ARE ONE FIELD OF THE WALK - the day as the moment it begins. A DATE and a
+// TIMESTAMP are no arguments of one COALESCE to Firebird, which refused the query whole; SQLite keeps both as text and
+// minds neither, so the statement itself is asked.
+TEST_F(QueryCompositeWalk, AWalkToADayOfOneKindAndAMomentOfAnotherReadsMoments)
+{
+	withOpened = true;
+	BuildSettlements();
+	const ibValue none;
+	const ibValue order   = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1"), none, none, ibValue(ibDateTime(2026, 2, 3, 14, 30, 0)));
+	const ibValue payment = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"), none, none, ibValue(ibDateTime(2026, 2, 4)));
+	Settle(order, 1, order, 1);
+	Settle(order, 2, payment, 2);
+
+	for (const wxChar* text : { wxT("SELECT T.Doc.Opened AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Amount"),
+	                            wxT("SELECT ISNULL(T.Doc.Opened, DATETIME(2026, 1, 1)) AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Amount"),
+	                            wxT("SELECT T.Doc.Opened AS N, SUM(T.Amount) AS A FROM AccumulationRegister.Settlements AS T GROUP BY T.Doc.Opened ORDER BY N") }) {
+		std::vector<ibString> found;
+		const SentToDatabase sent = MeasureSent([&] { found = Column(text, wxT("N")); });
+		EXPECT_GE(Mentions(sent, wxT("CAST(")), 1u) << text;
+		ASSERT_EQ(2u, found.size()) << text;
+		EXPECT_EQ(wxT("2026-02-03 14:30:00"), found[0]) << text;
+		EXPECT_EQ(wxT("2026-02-04 00:00:00"), found[1]) << text;
+	}
 }
