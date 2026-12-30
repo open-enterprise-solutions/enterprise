@@ -1652,3 +1652,24 @@ TEST_F(AccountingReadings, ByKind_WhetherTheBreakdownIsWhole_IsAskedOnce)
 		EXPECT_LE(Mentions(sent, kindsTable), 4u) << sent;
 	}
 }
+
+// ⭐ TURNOVERS OF A QUERY THAT NAMES NEITHER THE ACCOUNT NOR THE CORRESPONDENT ARE ONE ROW A KEY: folded over the reading
+// by account, they were grouped by a correspondent that reading leaves out, and the database refused the column.
+TEST_F(AccountingCorrespondence, Turnovers_NeitherAccountNamed_FoldWithoutTheCorrespondent)
+{
+	if (!ready) return;
+	const ibValue first = Reference(document, ibGuid(ibGuid::newGuid()));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first, ibDateTime(2026, 3, 10), 1, wxT("A"), wxT("B"), 100));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first, ibDateTime(2026, 3, 10), 2, wxT("A"), wxT("C"), 40));
+
+	const std::vector<std::map<ibString, ibValue>> whole = Rows(
+		wxT("SELECT T.AmountTurnoverDr AS Dr, T.AmountTurnoverCr AS Cr FROM AccountingRegister.Ledger.Turnovers() AS T"), { wxT("Dr"), wxT("Cr") });
+	ASSERT_EQ(whole.size(), 1u);
+	ExpectSides({ whole[0].at(wxT("Dr")).GetNumber(), whole[0].at(wxT("Cr")).GetNumber() }, 140, 140, "whole");
+	const std::vector<std::map<ibString, ibValue>> named = Rows(
+		wxT("SELECT T.AccountDimension1 AS Who, T.AmountTurnoverDr AS Dr, T.AmountTurnoverCr AS Cr FROM AccountingRegister.Ledger.Turnovers() AS T ORDER BY Who"),
+		{ wxT("Who"), wxT("Dr"), wxT("Cr") });
+	ASSERT_EQ(named.size(), 3u);
+	ExpectSides({ named[0].at(wxT("Dr")).GetNumber(), named[0].at(wxT("Cr")).GetNumber() }, 140, 0, "A");
+	ExpectSides({ named[2].at(wxT("Dr")).GetNumber(), named[2].at(wxT("Cr")).GetNumber() }, 0, 40, "C");
+}
