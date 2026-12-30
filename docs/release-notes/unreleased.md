@@ -2802,3 +2802,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   computed there is shown without its `.0`.
 - **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
   thousand goods with a rule by their type spent a third of its opening on it.
+- **An accounting balance by analytics asks the chart of accounts once.** Whether a row has its whole breakdown was asked again
+  in every figure of `Balance` and `BalanceAndTurnovers`, a hundred reads of the chart's kinds in one statement, and a query
+  that read the register twice more went past Firebird's 256 tables.

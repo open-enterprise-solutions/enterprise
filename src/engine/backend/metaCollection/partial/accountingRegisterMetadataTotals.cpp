@@ -1795,6 +1795,30 @@ ibQueryExprPtr FullAnalyticsOnServer(const ibValueMetaObjectAccountingRegister* 
 	return KindsRowExists(table, rowAlias, accountId, uncovered, k, /*negated*/ true);
 }
 
+// ⭐ …ASKED OF THE ACCOUNT, ONCE A STATEMENT. The folds of a reading name the answer in every balance they write — each
+// side, the net, the expanded pair and the test for a row of zeros, at both edges of the interval — and written out as
+// the subquery it is it stood there a hundred times over: a balance and turnovers by kinds beside two more reads of the
+// register passed the 256 tables Firebird lets a statement read. So the accounts it holds for are joined, and the
+// answer is whether the row's account is among them. An account missing from the chart is not, and it folds by no
+// type either (FoldedPairOnServer).
+ibQueryExprPtr JoinFullAnalytics(const ibValueMetaObjectAccountingRegister* reg, ibQueryRelPtr& rel, const std::vector<ibValue>& kinds,
+	const ibString& rowAlias, const std::shared_ptr<const ibBackendQueryColumn>& accountCol, const ibString& prefix)
+{
+	const ibValueMetaObjectChartOfAccounts* chart = reg->GetChartOfAccounts();
+	const ibString accountId = accountCol != nullptr ? ibRegFieldOfRole(accountCol, ibColumnRole::ReferenceId) : ibString();
+	if (chart == nullptr || accountId.IsEmpty())
+		return nullptr;
+	const std::shared_ptr<const ibBackendQueryColumn> self = chart->GetDataReference()->GetQueryColumn();
+	const ibString id = ibRegFieldOfRole(self, ibColumnRole::ReferenceId);
+	const ibString full = prefix + ibT("_fa"), of = prefix + ibT("_fc");
+	const ibQueryExprPtr holds = FullAnalyticsOnServer(reg, kinds, of, self, prefix + ibT("_fk"));
+	if (holds == nullptr)
+		return nullptr;
+	const ibQueryRelPtr accounts = ibProject(ibFilter(ibScan(chart->GetQueryable()->GetQueryTableName(), of), holds), { { ibCol(of, id), id } });
+	rel = ibJoin(rel, ibSubquery(accounts, full), ibBinOp(ibQueryBinOp::Eq, ibCol(rowAlias, accountId), ibCol(full, id)), ibQueryJoinType::Left);
+	return ibIsNull(ibCol(full, id), /*negated*/ true);
+}
+
 // The kind each breakdown slot of a server row stands in: its kind column when the slots were read as they stand,
 // or the kind the call asked for (a column MEANS it then).
 std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> SlotKindsOf(const ibValueMetaObjectAccountingRegister* reg,
@@ -5566,7 +5590,7 @@ ibQueryRelPtr PeriodisedOnServer(const ibValueMetaObjectAccountingRegister* reg,
 		joined = JoinBreakdownKinds(reg, joined, account->GetQueryColumn(), aR,
 			SlotKindsOf(reg, published, shape, /*creditSide*/ false, kinds, columns), alias + ibT("_s"), breakdowns);
 	const ibQueryExprPtr accountType = ibCol(aA, ibRegValueField(chart->GetAccountType()));
-	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(reg, kinds, aR, account->GetQueryColumn(), alias + ibT("_fa"));
+	const ibQueryExprPtr apFolds = JoinFullAnalytics(reg, joined, kinds, aR, account->GetQueryColumn(), alias);
 	const ibQueryExprPtr keepsBalance = marked
 		? ibBinOp(ibQueryBinOp::Eq, ibCol(aR, StandsOnTurnoversOnlyName()), ibCast(ibConst(ibValue(0)), ibTypeInteger())) : nullptr;
 
@@ -6041,7 +6065,7 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 		projection.push_back({ ibCol(innerAlias, name), name });
 
 	const ibQueryExprPtr accountType = ibCol(chartAlias, ibRegValueField(chart->GetAccountType()));
-	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(m_reg, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"));
+	const ibQueryExprPtr apFolds = JoinFullAnalytics(m_reg, joined, m_kindsDr, innerAlias, account->GetQueryColumn(), alias);
 
 	// ⭐ A ZERO BALANCE IS NO ROW, judged on the FOLDED pair, as the balance and turnovers judge theirs. The read above
 	// drops a key whose sides both sum to zero, but a key debited and credited alike keeps two sides that fold to
@@ -6376,7 +6400,7 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 	}
 
 	const ibQueryExprPtr accountType = ibCol(chartAlias, ibRegValueField(chart->GetAccountType()));
-	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(m_reg, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"));
+	const ibQueryExprPtr apFolds = JoinFullAnalytics(m_reg, joined, m_kindsDr, innerAlias, account->GetQueryColumn(), alias);
 	// ⭐ THREE READINGS OF ONE MOMENT, projected together: the GROSS pair as the inner read holds it,
 	// the folded pair, and the sideless net taken from the folded one — the same three the RAM road
 	// fills, so a reading answers the same whichever road it took.
