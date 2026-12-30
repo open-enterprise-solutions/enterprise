@@ -2904,3 +2904,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   thousand goods with a rule by their type spent a third of its opening on it.
 - **A condition computed through a reference over a grouped nested query compares the field it names.** `WHERE CASE WHEN T.Document.Date > &From
   … END IN (…)` over a balance summed by document compared the summed figure with the dates: refused by Firebird, a wrong answer elsewhere.
+- **A nested query grouped by a `CAST` or another value worked out over its rows may take a recorder without its period.** It was
+  refused: "no column 'q_moment0'".

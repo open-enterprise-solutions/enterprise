@@ -1842,3 +1842,15 @@ TEST_F(QueryCompositeWalk, AConditionComputedThroughAWalkOverGroupedRowsReadsIts
 	EXPECT_EQ((std::vector<ibString>{ wxT("B-1") }), found(wxT("4")));
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), found(wxT("1, 3")));
 }
+
+// ⭐ A NESTED SELECT GROUPED BY WHAT IS ANSWERED OVER ITS ROWS (a CAST) IS READ WITH THE MOMENTS IT CARRIES, as its fields
+// are published: read as written, it was refused — "no column 'q_moment0'".
+TEST_F(QueryCompositeWalk, ANestedSelectGroupedByACastCarriesTheSeniorMoment)
+{
+	FillSettlements();
+	const ibString text = wxT("SELECT N.R.Number AS Who, N.A AS A, N.O AS O FROM (SELECT B.Recorder AS R, CAST(B.AmountTurnover AS Number(15, 2)) AS A, "
+		"SUM(B.AmountOpeningBalance) AS O FROM AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS B "
+		"GROUP BY B.Recorder, CAST(B.AmountTurnover AS Number(15, 2))) AS N ORDER BY A");
+	EXPECT_EQ((std::vector<ibString>{ wxT("7"), wxT("15") }), Column(text, wxT("A"), Interval()));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-2"), wxT("A-1") }), Column(text, wxT("Who"), Interval()));
+}
