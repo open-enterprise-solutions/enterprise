@@ -323,6 +323,10 @@ std::unique_ptr<ibValueQuerySelect> ibValueQueryResult::MakeSelection(ibSelectKi
 	if (!m_hasTotals)
 		return std::make_unique<ibValueQuerySelect>(std::move(m_result), m_schema, m_snapshot, m_temps);
 
+	// ⭐ A RESULT WITH TOTALS IS READ AS OFTEN AS IT IS ASKED, as its tree and as its records. The rows come off a cursor
+	// once, and a second reading of it was refused by Firebird ("request synchronization error"), so they are kept.
+	m_result->KeepRows();
+
 	// Select(method, branch) — walk ONE branch of a SPLIT from the top. A name nobody answers to
 	// yields an empty walk rather than falling back to all of them: asking for a branch that is
 	// not there is a mistake worth seeing (ibSelector::CollectVisits says the same).

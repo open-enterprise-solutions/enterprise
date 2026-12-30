@@ -2908,3 +2908,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   refused: "no column 'q_moment0'".
 - **A figure a statement computes and a constant written with a CAST are stacked by a union as the figures they are.** Over grouped nested
   queries, `SELECT …, T.Stock, CAST(0 AS Number) … UNION ALL SELECT …, 0, R.Reserve …` came back with both figures of the second branch empty.
+- **The result of a query with totals is read as many times as a script asks.** `Result.Unload(QueryResultIteration.ByGroups)` followed by
+  `Result.Unload()` was refused over Firebird with "request synchronization error"; both now read the same rows.
