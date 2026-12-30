@@ -339,6 +339,42 @@ ibQueryExprPtr FieldInRole(const ibBackendQueryColumn& col, const ibString& qual
 	}
 }
 
+// ⭐ …AND WHAT IT GIVES A COLUMN KEPT THE OTHER WAY: one field, a figure a statement computed, beside a tag and a value, or the
+// value under its tag beside one field. A union stacks both under one name - `SUM(…)` in one branch, `CAST(0 AS Number)` in the
+// other - and by role alone neither found the other's: the value came back empty with no word. `of` is what the slot is a field of.
+// Null for a value of more types than a field can say, and where both are kept alike.
+ibQueryExprPtr FieldAcrossTheTag(const ibBackendQueryColumn& col, const ibString& qual, const ibBackendQueryColumn& of, const ibColumnSlot& slot)
+{
+	const bool tagged = ibIsTaggedColumn(col);
+	const ibBackendQueryColumn& oneField = tagged ? of : col;   // the one whose type is said by no field
+	if (tagged == ibIsTaggedColumn(of) || oneField.GetTypeValueDesc().GetClsidCount() != 1)
+		return nullptr;
+	const ibFieldTypes tag = StoredTagOf(oneField.GetTypeValueDesc().GetFirstClsid());
+	const ibColumnRole role = tag == ibFieldTypes_Boolean ? ibColumnRole::Boolean
+	                        : tag == ibFieldTypes_Number  ? ibColumnRole::Number
+	                        : tag == ibFieldTypes_Date    ? ibColumnRole::Date
+	                        : tag == ibFieldTypes_String  ? ibColumnRole::String : ibColumnRole::Raw;
+	if (role == ibColumnRole::Raw)
+		return nullptr;
+	const std::vector<ibColumnSlot> own = DescribeColumnLayout(col);
+	const auto fieldOf = [&own, &qual](ibColumnRole asked) -> ibQueryExprPtr {
+		const auto found = std::find_if(own.begin(), own.end(), [asked](const ibColumnSlot& s) { return s.m_role == asked; });
+		return found != own.end() ? ibColQ(qual, found->m_name) : nullptr;
+	};
+	const ibQueryExprPtr said = ibConst(ibValue(ibNumber(static_cast<int>(tag))));
+	if (tagged) {
+		const ibQueryExprPtr value = fieldOf(role), type = fieldOf(ibColumnRole::Discriminator);
+		return slot.m_role == ibColumnRole::Raw && value != nullptr && type != nullptr
+			? ibCase({ { ibBinOp(ibQueryBinOp::Eq, type, said), value } }) : nullptr;
+	}
+	const ibQueryExprPtr field = fieldOf(ibColumnRole::Raw);
+	if (field == nullptr)
+		return nullptr;
+	return slot.m_role == role ? field
+		: slot.m_role == ibColumnRole::Discriminator
+			? ibCase({ { ibIsNull(field), ibCast(ibConst(ibValue()), slot.m_type) } }, ibCast(said, slot.m_type)) : nullptr;
+}
+
 // ⭐⭐ THE ROW KEY, AS THE INDEX HOLDS IT. A reference object's key is its Ref column — stored as `_TYPE` (the
 // variant tag), `_RTRef` (the reference's class) and `_RRRef` (the guid), and indexed in that order (`_REF_UQ`,
 // commonObjectSchema.cpp). A lookup by the row's own key compared `_RRRef` alone — the LAST field of the index —
@@ -2048,7 +2084,9 @@ ibQueryRelPtr ibComposedQueryable::GetSourceRelation(const ibString& alias) cons
 			// roles. Paired by the tail past each one's name, a column whose fields are another's (a moment, an order, a
 			// journal's document type) had no tail to pair and went by place.
 			for (const ibColumnSlot& slot : twin->DescribeLayout()) {
-				const ibQueryExprPtr field = own != nullptr ? FieldInRole(*own, qual, slot) : nullptr;
+				ibQueryExprPtr field = own != nullptr ? FieldInRole(*own, qual, slot) : nullptr;
+				if (field == nullptr && own != nullptr)
+					field = FieldAcrossTheTag(*own, qual, *twin, slot);
 				projection.push_back(ibQueryProjItem{ field != nullptr ? field : ibCast(ibConst(ibValue()), slot.m_type), slot.m_name });
 			}
 		}

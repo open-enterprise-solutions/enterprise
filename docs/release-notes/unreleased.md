@@ -2906,3 +2906,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   … END IN (…)` over a balance summed by document compared the summed figure with the dates: refused by Firebird, a wrong answer elsewhere.
 - **A nested query grouped by a `CAST` or another value worked out over its rows may take a recorder without its period.** It was
   refused: "no column 'q_moment0'".
+- **A figure a statement computes and a constant written with a CAST are stacked by a union as the figures they are.** Over grouped nested
+  queries, `SELECT …, T.Stock, CAST(0 AS Number) … UNION ALL SELECT …, 0, R.Reserve …` came back with both figures of the second branch empty.
