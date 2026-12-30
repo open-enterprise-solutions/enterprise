@@ -3586,6 +3586,28 @@ public:
 		return any;
 	}
 
+	// One field out of every table the walk reached: whichever the row stands in holds it, the others are NULL.
+	//
+	// ⭐ A DAY MEETS A MOMENT AS THE MOMENT IT BEGINS. Two kinds may keep a field of one name differently, one a date alone
+	// and the other a date and time, and a DATE and a TIMESTAMP are no arguments of one COALESCE to Firebird: the query was
+	// refused whole, "Datatypes are not comparable in expression COALESCE".
+	struct HeldField { ibString m_alias; ibColumnSlot m_slot; };
+	static ibQueryExprPtr WhicheverHeld(const std::vector<HeldField>& held, const ibQueryExprPtr& otherwise = nullptr)
+	{
+		const auto keeps = [](const HeldField& field, ibDatePrec precision) {
+			return field.m_slot.m_type.m_kind == ibCanonicalKind::Date && field.m_slot.m_type.m_datePrec == precision; };
+		const bool moments = std::any_of(held.begin(), held.end(), [&](const HeldField& f) { return keeps(f, ibDatePrec::DateTime); });
+		std::vector<ibQueryExprPtr> args;
+		args.reserve(held.size() + 1);
+		for (const HeldField& field : held) {
+			const ibQueryExprPtr value = ibCol(field.m_alias, field.m_slot.m_name);
+			args.push_back(moments && keeps(field, ibDatePrec::Date) ? ibCast(value, ibTypeDate()) : value);
+		}
+		if (otherwise)
+			args.push_back(otherwise);
+		return args.size() == 1 ? args.front() : ibFunc(ibT("COALESCE"), args);
+	}
+
 	ibQueryExprPtr CompositeLeaf(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& path, bool withTypedEmpty)
 	{
 		if (path.size() < 2) return nullptr;
@@ -3596,12 +3618,16 @@ public:
 		}
 
 		bool sawComposite = false;
-		std::vector<ibQueryExprPtr> out;
-		for (const LeafOccurrence& at : LeafOccurrences(path, sawComposite))   // each branch's raw scalar field
-			out.push_back(ibCol(at.m_alias, FirstSqlFieldOfColumn(at.m_col)));
-		if (!sawComposite || out.empty()) return nullptr;            // pure single-target — caller's path
-		if (empty) out.push_back(empty);
-		return out.size() == 1 ? out.front() : ibFunc(ibT("COALESCE"), out);
+		std::vector<HeldField> held;
+		for (const LeafOccurrence& at : LeafOccurrences(path, sawComposite)) {   // each branch's raw scalar field
+			ibColumnSlot field;
+			field.m_name = FirstSqlFieldOfColumn(at.m_col);
+			for (const ibColumnSlot& slot : DescribeColumnLayout(*at.m_col))
+				if (slot.m_name == field.m_name) { field = slot; break; }
+			held.push_back(HeldField{ at.m_alias, std::move(field) });
+		}
+		if (!sawComposite || held.empty()) return nullptr;           // pure single-target — caller's path
+		return WhicheverHeld(held, empty);
 	}
 
 	// ⭐⭐ …AND A LEAF OF SEVERAL FIELDS, READ BACK AS ITSELF. Each kind's leaf brings its FULL field spread, and the
@@ -3631,12 +3657,12 @@ public:
 
 		std::vector<SpreadField> merged;
 		for (const ibColumnSlot& rep : occSlots.front()) {
-			std::vector<ibQueryExprPtr> args;
+			std::vector<HeldField> held;
 			for (size_t oi = 0; oi < occs.size(); ++oi)
 				for (const ibColumnSlot& s : occSlots[oi])
-					if (s.m_role == rep.m_role) { args.push_back(ibCol(occs[oi].m_alias, s.m_name)); break; }
-			if (args.empty()) continue;
-			merged.push_back(SpreadField{ rep.m_role, args.size() == 1 ? args.front() : ibFunc(ibT("COALESCE"), args) });
+					if (s.m_role == rep.m_role) { held.push_back(HeldField{ occs[oi].m_alias, s }); break; }
+			if (held.empty()) continue;
+			merged.push_back(SpreadField{ rep.m_role, WhicheverHeld(held) });
 		}
 		return merged;
 	}
@@ -3685,16 +3711,16 @@ public:
 		std::vector<RoleField> fields;
 		for (const ibColumnRole role : roles) {
 			RoleField field{ role, ibString(), nullptr };
-			std::vector<ibQueryExprPtr> args;
+			std::vector<HeldField> held;
 			for (const LeafOccurrence& at : leaves)
 				for (const ibColumnSlot& slot : slotsOf(at.m_col))
 					if (slot.m_role == role) {
 						if (&at == &leaves.front()) field.m_name = slot.m_name;
-						args.push_back(ibCol(at.m_alias, slot.m_name));
+						held.push_back(HeldField{ at.m_alias, slot });
 						break;
 					}
-			if (args.empty()) continue;
-			field.m_expr = args.size() == 1 ? args.front() : ibFunc(ibT("COALESCE"), args);
+			if (held.empty()) continue;
+			field.m_expr = WhicheverHeld(held);
 			fields.push_back(std::move(field));
 		}
 		return fields;
