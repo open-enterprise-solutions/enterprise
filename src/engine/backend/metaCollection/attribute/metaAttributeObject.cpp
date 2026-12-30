@@ -207,6 +207,20 @@ bool ibValueMetaObjectAttributeBase::OnDeleteMetaObject()
 	return ibValueMetaObject::OnDeleteMetaObject();
 }
 
+// A FIELD IS TOLD FROM THE OTHERS OF ITS OWNER BY THE NAME: an attribute, a standard one, a dimension, a resource and a tabular
+// section are each `Object.Name` in a query and in a script. A second `Code` beside the standard one was made without a word,
+// and the name meant two fields (2026-12-29).
+bool ibValueMetaObjectAttributeBase::OnRenameMetaObject(const ibString& newName)
+{
+	if (const ibValueMetaObject* const owner = GetParent()) {
+		const ibValueMetaObject* const field = owner->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(newName);
+		const ibValueMetaObject* const section = owner->FindAnyObjectByFilter<ibValueMetaObjectTableData>(newName);
+		if ((field != nullptr && field != this) || (section != nullptr && section != owner))   // a section's own field may be called as it is
+			return false;
+	}
+	return ibValueMetaObject::OnRenameMetaObject(newName);
+}
+
 bool ibValueMetaObjectAttributeBase::OnReloadMetaObject()
 {
 	ibValueMetaObject* metaObject = GetParent();

@@ -299,19 +299,8 @@ bool ibValueReferenceDataObject::FindValue(const ibString& input, const ibChoice
 			const ibString prefix = ibValue(ibValueReferenceDataObject::Create(m_metaObject)).GetClassName() + ibT(".");
 			std::vector<std::pair<int, ibValue>> ranked;
 			for (const ibGuid& guid : presented.m_declared) {
-				ibValueReferenceDataObject* const reference = ibValueReferenceDataObject::Create(m_metaObject, guid);
-				const ibValue member(reference);
-
-				bool under = true;
-				for (const std::pair<const ibString, ibValue>& pair : condition.m_parameters) {
-					const std::shared_ptr<const ibBackendQueryColumn> column =
-						m_metaObject->GetQueryable()->ResolveColumnByName(pair.first);
-					ibValue held;
-					if (column != nullptr && !(reference->GetValueByMetaId(column->GetColumnId(), held)
-						&& held.CompareValueEQ(pair.second)))
-						under = false;
-				}
-				if (!under)
+				const ibValue member(ibValueReferenceDataObject::Create(m_metaObject, guid));
+				if (!condition.Matches(member))
 					continue;
 
 				ibString said = member.GetString();

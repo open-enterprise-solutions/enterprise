@@ -3,6 +3,8 @@
 #include "objCtor.h"
 #include "backend/metaData.h"   // ibMetaData::GetListCtorsByType — the references a barrier opens to
 
+#include <algorithm>
+
 // Phase 3: the former wxClassInfo* GetClassInfo() overrides were removed.
 // These meta ctors are Category B — the runtime objects they create
 // (ibValueRecordDataObject, …) override GetClassType() themselves (clsid
@@ -58,6 +60,10 @@ ibTypeDescription ibOpenBarriers(const ibTypeDescription& declared, const ibMeta
 			for (const ibCtorMetaValueType* reference : metaData->GetListCtorsByType(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference))
 				if (clsid_admits(clsid, reference->GetClassType()))
 					members.push_back(reference->GetClassType());
+		// IN THE ORDER OF THEIR IDS: a family is a set and has no order of its own, while the registry hands its members out as
+		// they were registered - an edited application in the order they were made, the same one loaded in the order it was
+		// saved. The two lists differed, the structures with them, and an apply of one module's text asked for the base alone.
+		std::sort(members.begin(), members.end());
 		if (members.empty())
 			holds.AppendMetaType(clsid, declared.GetTypeData());
 		for (const ibClassId& member : members)

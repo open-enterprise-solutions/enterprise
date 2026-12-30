@@ -56,6 +56,7 @@ add_executable(oes_tests
     test_compilerContract.cpp
     test_scriptCorpus.cpp
     test_helpCorpus.cpp
+    test_helpExamples.cpp
     bench_runtime.cpp
     test_connectionPool.cpp
     test_fieldCipher.cpp

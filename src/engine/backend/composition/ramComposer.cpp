@@ -438,13 +438,17 @@ bool ibDataRamComposer::Run(ibCompositionDriver& driver)
 	const Output* const output = m_outputs.empty() ? nullptr : &m_outputs.front();
 	const ConditionalAppearance appearance = output != nullptr ? ConditionalAppearanceFor(*output) : ConditionalAppearance();
 	std::deque<ibCompositionLineAttr> attrAt;
+	std::vector<std::vector<ibString>> heldAt;   // …and what the headings of each rung have a value of
+	for (size_t rung = 0; !appearance.IsEmpty() && rung < groupPaths.size(); ++rung)
+		heldAt.push_back(HeadingFieldsAt(*output, static_cast<int>(rung) + 1));
 	const auto attrFor = [&](size_t rung, const GroupNode* node, const std::vector<ibValue>& values)
 		-> ibCompositionLineAttr* {
 		if (appearance.IsEmpty())
 			return nullptr;
 		while (attrAt.size() <= rung)
 			attrAt.emplace_back();
-		return appearance.AttrFor(node, info.m_schema, values, attrAt[rung]) ? &attrAt[rung] : nullptr;
+		return appearance.AttrFor(node, rung < heldAt.size() ? &heldAt[rung] : nullptr, info.m_schema, values, attrAt[rung])
+			? &attrAt[rung] : nullptr;   // past the last rung - a record
 	};
 
 	if (groupPaths.empty()) {

@@ -1,6 +1,9 @@
 #ifndef _COMPILE_CODE_H__
 #define _COMPILE_CODE_H__
 
+// 🛑 THE COMPILER READS TEXT AND WRITES INSTRUCTIONS over the values bound to it: no query, no metaobject and no form is asked
+// anything here. What it has to know of one is said by the bound VALUE (FindProp, IsPropWritable) — see procUnit.h.
+
 #include "core/compiler/translateCode.h"
 #include "compileContext.h"
 #include "backend/rowValues.h"   // ibRowValues — a bind table's few names, one sorted array each
@@ -375,7 +378,7 @@ protected:
 	//   Try<X>      a GATE: looks at what follows, and true means THIS ROAD TOOK IT — the tokens are
 	//               consumed and the caller is done. Nothing is put on the tape here; the road that
 	//               claimed it emits later. The name is the tree's own for this contract
-	//               (ibValueQueryable::TryJoinThroughL3, TryFoldTotalsInDbms).
+	//               (ibValueQueryable::DispatchLinqJoin, TryFoldTotalsInDbms).
 	//               TryFoldLinqChainSource.
 	//
 	//   Find<X>     a LOOK-UP that answers with a position or a handle and moves NOTHING — not the

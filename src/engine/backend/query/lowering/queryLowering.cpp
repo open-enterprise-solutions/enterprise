@@ -1934,7 +1934,7 @@ ibAggregateFn AggFn(ibQueryKeyword kw)
 using ibSubqueryOwner = std::vector<std::shared_ptr<const ibBackendQueryable>>;
 // ⭐ WHO READS THE WRAPPED SELECT, and so whether it may be handed an output it did not write. A source read BY NAME —
 // `FROM (SELECT …) AS s`, a named result — takes the outputs it names and lets the rest go along: the seniors of a
-// moment a select left out go with it there (WithSeniorMomentsCarried). A reader BY PLACE — a UNION's branch, `IN
+// moment a select left out go with it there (WithBalanceFieldsCarried). A reader BY PLACE — a UNION's branch, `IN
 // (SELECT …)` — counts every output and lines them up: one it did not write moved the columns after it, and a union of
 // two turnovers by recorder answered Null in every resource of its second branch, or was refused as one more column
 // than the first (#871).
@@ -4025,25 +4025,66 @@ static void StampRowKey(const ibQuerySelect& sel, const std::vector<ibQueryOutpu
 	inner.RowKey(std::move(columns));
 }
 
-// ⭐ THE ROLES A SELECT SAYS ITSELF (`<expr> ROLE OPENING AS Opening`) — stamped on its outputs by the name each
-// one answers to, once the schema is built, so whatever publishes an output one level up (a nested query, a
-// declaration) hands the role on. An output the select says nothing about keeps its column's.
-static void StampDeclaredRoles(const ibQuerySelect& sel, std::vector<ibQueryOutputColumn>& schema)
+// ⭐ WHAT EACH OUTPUT OF A SELECT IS IN A BALANCE — stamped on the outputs once the schema is built, so whatever publishes one
+// a level up (a nested query, a declaration) or describes it hands the role on: the select's own word (`<expr> ROLE OPENING
+// AS Opening`), else the column's, and beside those two what follows from them.
+//
+// ⭐⭐ WHAT KEEPS A BALANCE APART IS ANSWERED HERE, WHERE THE BALANCE IS READ OR SAID, for only here is it known whose it is.
+// A TABLE's own is kept apart by that table's keys and by nothing read beside it. A balance the SELECT says itself, naming no
+// `DIMENSION`, is kept apart by the fields it reads — a number is no such field, it is a figure. Decided at the fold, by what
+// came up without a word, a document's number, an amount and an analytic of the entry joined each made a key, and an
+// interval's opening was the sum of its documents' (2026-12-30).
+static void StampBalanceRoles(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources, std::vector<ibQueryOutputColumn>& schema)
 {
+	std::vector<std::pair<ibQueryOutputColumn*, const ibQueryProjection*>> fields;   // the outputs that are a field, no word said of them
+	std::vector<const ibQueryProjection*> balances;                                  // …and the balances a table says
+	bool said = false, keyed = false;
 	int idx = 0;
 	for (const ibQueryProjection& p : sel.m_projections) {
 		if (p.m_star || !p.m_expr)
 			continue;
 		const ibString name = OutputNameFor(sel, p, idx++);
-		if (!p.m_roleSaid)
+		const auto oc = std::find_if(schema.begin(), schema.end(), [&name](const ibQueryOutputColumn& output) { return output.m_name.IsSameAs(name, false); });
+		if (oc == schema.end())
 			continue;
-		for (ibQueryOutputColumn& oc : schema)
-			if (oc.m_name.IsSameAs(name, false)) {
-				oc.m_roleSaid    = true;
-				oc.m_balanceRole = p.m_role;
-				oc.m_periodRank  = p.m_periodRank;
-				break;
-			}
+		if (p.m_roleSaid) {
+			oc->m_roleSaid    = true;
+			oc->m_balanceRole = p.m_role;
+			oc->m_periodRank  = p.m_periodRank;
+		}
+		const ibBalanceRole role = oc->GetBalanceRole();
+		const bool isField = p.m_expr->m_kind == ibQueryAstExprKind::Column && !p.m_expr->m_path.empty();
+		keyed = keyed || role == ibBalanceRole::Dimension;
+		if (role == ibBalanceRole::Opening || role == ibBalanceRole::Closing) {
+			said = said || oc->m_roleSaid;
+			if (!oc->m_roleSaid && isField)
+				balances.push_back(&p);
+		}
+		else if (!oc->m_roleSaid && isField)
+			fields.emplace_back(&*oc, &p);
+	}
+	if (!said && balances.empty())
+		return;
+
+	const auto isOf = [&sources](const ibQueryProjection& p, const ibSourceBinding& source) {
+		return source.m_q != nullptr && source.m_q->ContainColumn(ResolvePath(sources, *p.m_expr).front());
+	};
+	for (const auto& [oc, p] : fields) {
+		const ibBalanceRole role = oc->GetBalanceRole();
+		if (said) {
+			const ibTypeDescription& type = oc->GetTypeDesc();
+			if (keyed || role != ibBalanceRole::None || ResolvePath(sources, *p->m_expr).front()->GetBalanceRole() == ibBalanceRole::Moment
+			    || (type.GetClsidCount() == 1 && type.ContainType(ibValueTypes::TYPE_NUMBER)))
+				continue;
+			oc->m_balanceRole = ibBalanceRole::Dimension;
+		}
+		else {
+			if (role == ibBalanceRole::None || std::any_of(sources.begin(), sources.end(), [&](const ibSourceBinding& source) {
+					return isOf(*p, source) && std::any_of(balances.begin(), balances.end(), [&](const ibQueryProjection* balance) { return isOf(*balance, source); }); }))
+				continue;
+			oc->m_balanceRole = ibBalanceRole::None;
+		}
+		oc->m_roleSaid = true;
 	}
 }
 
@@ -4100,29 +4141,50 @@ ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ib
 // hands on documents ordered by their reference, and a balance totalled over them opened at whichever document
 // sorted first rather than the earliest (2026-10-28, an item's opening 35 where nothing had come before it). So
 // the seniors it left out go along as outputs nobody reads, the way a level's field does (WithSelectOneLevelDown).
-// Null when nothing is missing - and where the select folds into one row, DISTINCTs or says its moments itself, since an
-// output added there would change its rows or overrule its word.
+//
+// ⭐⭐ …AND A BALANCE READ WITHOUT WHAT KEEPS IT APART IS THE SUM OF NOBODY'S. It is folded per key at its first and last moment
+// (AggregateAsBalance), by the fields that say they are one. A table the select calls cuts its rows by what the select reads
+// of it (ibQueryReadColumns): a key read and not put out (`ON B.Item = G.Ref`) goes along, one not read is no key of those
+// rows. A nested query and a table a package filled have their rows cut ALREADY, so all they carry goes: a composition reads
+// its author's query as `FROM (…) AS AuthorQuery` and names only its figures and levels, and every balance of the report was
+// added up over its documents (2026-09-29).
+//
+// Null when nothing is missing - and where the select folds into one row or DISTINCTs, since an output added there would
+// change its rows; one that says its moments itself is given no other.
 //
 // ⭐ …AND A SELECT THAT GROUPS BY THE JUNIOR ONE TAKES THE LEAST OF THE SENIOR'S, which adds no group: a recorder's
-// balances summed over the keys it leaves out closed the interval at whichever document sorted last (#977).
-static ibQuerySelectPtr WithSeniorMomentsCarried(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources)
+// balances summed over the keys it leaves out closed the interval at whichever document sorted last (#977). A key it leaves out is
+// summed over, and none goes along.
+static ibQuerySelectPtr WithBalanceFieldsCarried(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources)
 {
 	if (sel.m_selectAll || sel.m_distinct)
 		return nullptr;
 	const bool grouped = !sel.m_groupBy.empty();
-	for (const ibQueryProjection& p : sel.m_projections)
-		if (p.m_star || !p.m_expr || (p.m_roleSaid && p.m_role == ibBalanceRole::Moment)
-		    || (!grouped && p.m_expr->m_kind == ibQueryAstExprKind::Func))
+	const auto isBalance = [](ibBalanceRole role) { return role == ibBalanceRole::Opening || role == ibBalanceRole::Closing; };
+	bool saysMoments = false, saysBalance = false;
+	for (const ibQueryProjection& p : sel.m_projections) {
+		if (p.m_star || !p.m_expr || (!grouped && p.m_expr->m_kind == ibQueryAstExprKind::Func))
 			return nullptr;
+		saysMoments = saysMoments || (p.m_roleSaid && p.m_role == ibBalanceRole::Moment);
+		saysBalance = saysBalance || (p.m_roleSaid && isBalance(p.m_role));
+	}
+	// Were the rows of the source cut before this select read them?
+	const auto isCut = [&sel](const ibString& alias) {
+		const auto cut = [&alias](const ibQuerySource& source) {
+			return (source.m_subquery || source.m_name.size() == 1) && ibQuerySourceName(source).IsSameAs(alias, false);
+		};
+		return cut(sel.m_from) || std::any_of(sel.m_joins.begin(), sel.m_joins.end(), [&cut](const ibQueryAstJoin& join) { return cut(join.m_source); });
+	};
 
 	ibQuerySelectPtr carried;
 	int index = 0;
 	for (const ibSourceBinding& s : sources) {
 		if (s.m_q == nullptr)
 			continue;
-		// What the select reads of this source, and the rank of the most junior moment among it.
+		// What the select puts out of this source, the rank of the most junior moment among it, and whether a balance is.
 		std::vector<ibString> read;
 		int juniorRead = 0;
+		bool readsBalance = saysBalance;
 		for (const ibQueryProjection& p : sel.m_projections) {
 			const ibQueryAstExpr& e = *p.m_expr;
 			if (e.m_kind != ibQueryAstExprKind::Column || e.m_arg)
@@ -4137,34 +4199,42 @@ static ibQuerySelectPtr WithSeniorMomentsCarried(const ibQuerySelect& sel, const
 			read.push_back(column);
 			if (p.m_roleSaid)
 				continue;   // something else, by the select's own word
-			if (std::shared_ptr<const ibBackendQueryColumn> c = s.m_q->ResolveColumnByName(column))
+			if (std::shared_ptr<const ibBackendQueryColumn> c = s.m_q->ResolveColumnByName(column)) {
+				readsBalance = readsBalance || isBalance(c->GetBalanceRole());
 				if (c->GetBalanceRole() == ibBalanceRole::Moment)
 					juniorRead = std::max(juniorRead, c->GetPeriodRank());
+			}
 		}
-		if (juniorRead == 0)
+		const bool keepsApart = readsBalance && !grouped;
+		if (juniorRead == 0 && !keepsApart)
 			continue;
+		const bool cut = isCut(s.m_alias);
+		const ibQueryReadColumns named = ReadColumnsOf(&sel, s.m_alias);
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : s.m_q->GetQueryColumns()) {
-			if (c == nullptr || c->GetBalanceRole() != ibBalanceRole::Moment
-			    || c->GetPeriodRank() <= 0 || c->GetPeriodRank() >= juniorRead)
+			if (c == nullptr)
 				continue;
-			if (std::any_of(read.begin(), read.end(), [c](const ibString& name) { return name.CmpNoCase(c->GetName()) == 0; }))
+			const bool isMoment = c->GetBalanceRole() == ibBalanceRole::Moment;
+			const bool goes = isMoment
+				? !saysMoments && ((c->GetPeriodRank() > 0 && c->GetPeriodRank() < juniorRead) || (keepsApart && cut))
+				: c->GetBalanceRole() == ibBalanceRole::Dimension && keepsApart && (cut || named.Reads(c->GetName()));
+			if (!goes || std::any_of(read.begin(), read.end(), [c](const ibString& name) { return name.CmpNoCase(c->GetName()) == 0; }))
 				continue;
 			if (!carried)
 				carried = std::make_shared<ibQuerySelect>(sel);
-			ibQueryProjection senior;
-			senior.m_expr = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
-			senior.m_expr->m_path = { s.m_alias, c->GetName() };
+			ibQueryProjection beside;
+			beside.m_expr = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+			beside.m_expr->m_path = { s.m_alias, c->GetName() };
 			if (grouped) {
 				const ibQueryAstExprPtr least = ibQueryAstExpr::Make(ibQueryAstExprKind::Func);
 				least->m_func = ibQueryKeyword::Min;
-				least->m_arg = senior.m_expr;
-				senior.m_expr = least;
-				senior.m_roleSaid = true;
-				senior.m_role = ibBalanceRole::Moment;
-				senior.m_periodRank = c->GetPeriodRank();
+				least->m_arg = beside.m_expr;
+				beside.m_expr = least;
+				beside.m_roleSaid = true;
+				beside.m_role = ibBalanceRole::Moment;
+				beside.m_periodRank = c->GetPeriodRank();
 			}
-			senior.m_alias = ibString::Format(ibT("q_moment%d"), index++);
-			carried->m_projections.push_back(std::move(senior));
+			beside.m_alias = ibString::Format(isMoment ? ibT("q_moment%d") : ibT("q_key%d"), index++);
+			carried->m_projections.push_back(std::move(beside));
 		}
 	}
 	return carried;
@@ -5701,8 +5771,13 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 			}
 		}
 
+		// …OVER A JOIN THE KEY WAS JOINED, and its leaf is what the statement groups by, a plain column (above): the sort
+		// asks for the same leaf. Left a walk, it named nothing the statement grouped by, and the provider left the sort
+		// out without a word: `GROUP BY C.Ref.Price ORDER BY C.Ref.Price, Total` came back by the total alone.
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols =
-			ResolveWhereTarget(sources, oe, allowOrderDotWalk || ridesAGroupKey);
+			ResolveWhereTarget(sources, oe, allowOrderDotWalk || (ridesAGroupKey && !multiSource));
+		if (ridesAGroupKey && cols.size() == 1)
+			b.GroupBy(cols[0]);   // …which a sort walking on from a key adds: the key fixes it, so the groups stay the same
 
 		// ⭐ …A REFERENCE OVER SEVERAL SOURCES SORTS BY ITS KIND'S ORDER TOO — by the walk to it, as over one source (there the
 		// builder's OrderBy asks for it itself): the join is read as the composite it is, one source, and its statement walks
@@ -5752,6 +5827,7 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		}
 	}
 
+	StampBalanceRoles(ast, sources, outSchema);
 	return aggregate;
 }
 
@@ -6064,10 +6140,9 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 	std::vector<ibQueryColumnSelect> overRow;
 	const ibQuerySelectPtr spelled = WithStarsSpelled(sel, innerSources);
 	const ibQuerySelect& listed = spelled ? *spelled : sel;
-	const ibQuerySelectPtr carried = reader == ibSubqueryReader::ByName ? WithSeniorMomentsCarried(listed, innerSources) : nullptr;
+	const ibQuerySelectPtr carried = reader == ibSubqueryReader::ByName ? WithBalanceFieldsCarried(listed, innerSources) : nullptr;
 	const ibQuerySelect& read = carried ? *carried : listed;
 	PopulateBuilder(read, params, innerSources, inner, innerSchema, /*asSubquery*/true, innerSourceConditions, &overRow);
-	StampDeclaredRoles(read, innerSchema);   // what the select says its fields are, published with them
 	StampRowKey(sel, innerSchema, inner);
 	// …and where it also DISTINCTs or groups by one, the statement road reads it whole (ibStatementRowsQueryable)
 	// and the wrapper stands over those rows, published as the statement names them. (No ORDER BY reaches here:
@@ -6326,65 +6401,7 @@ ibQuerySelectPtr WithSelectOneLevelDown(const ibQuerySelectPtr& ast, const std::
 		outer->m_orderBy.push_back(onto);
 	}
 
-	// ⭐⭐ …AND WHAT A BALANCE IS KEPT APART BY, WHERE THE ROWS ARE CUT ALREADY. A balance is folded per key at its
-	// first and last moment (AggregateAsBalance), by the fields that say they are one. A table the statement calls
-	// cuts its rows by what the statement reads (ibQueryReadColumns), so a key it does not read is no key of those
-	// rows either. A nested query and a table a package filled have their rows cut ALREADY: a key they carry and the
-	// statement does not read still keeps two balances apart, and folded without it the first and last moments are
-	// those of whichever of them moved (2026-09-29: a composition reads its author's query as `FROM (…) AS
-	// AuthorQuery`, names only its figures and levels, and every balance of the report was added up over its
-	// documents). So such a source's periods and keys come down with the rows, read by nobody.
-	// (A statement that groups its rows itself — GROUP BY, DISTINCT, a fold in its SELECT — has cut them by what it
-	// groups by, and a field carried past that would be refused as ungrouped.)
-	const bool groupsItself = inner->m_distinct || !inner->m_groupBy.empty()
-		|| std::any_of(inner->m_projections.begin(), inner->m_projections.end(), [](const ibQueryProjection& p) {
-			return p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Func && ibIsAggregateKeyword(p.m_expr->m_func)
-			    && !p.m_expr->m_over;
-		});
-	if (ast->m_hasTotals && !groupsItself) {
-		std::vector<std::pair<ibString, ibString>> kept;   // (the source, its field): a period or a key
-		bool folds = false;
-		for (const ibQueryProjection& p : inner->m_projections)
-			folds = folds || (p.m_roleSaid && (p.m_role == ibBalanceRole::Opening || p.m_role == ibBalanceRole::Closing));
-		const auto sort = [&](const ibString& source, const ibString& field, ibBalanceRole role) {
-			if (role == ibBalanceRole::Opening || role == ibBalanceRole::Closing)
-				folds = true;
-			else if (role == ibBalanceRole::Moment || role == ibBalanceRole::Dimension)
-				kept.emplace_back(source, field);
-		};
-		std::vector<const ibQuerySource*> cut{ &ast->m_from };
-		for (const ibQueryAstJoin& j : ast->m_joins)
-			cut.push_back(&j.m_source);
-		for (const ibQuerySource* src : cut) {
-			const ibString source = ibQuerySourceName(*src);
-			if (src->m_subquery) {
-				std::vector<ibQueryOutputColumn> schema;
-				ibQueryLowering::DescribeOutput(*src->m_subquery, params, schema);
-				for (const ibQueryOutputColumn& oc : schema)
-					sort(source, oc.m_name, oc.GetBalanceRole());
-			}
-			else if (src->m_name.size() == 1) {
-				if (const std::shared_ptr<const ibBackendQueryable> filled = ibTempSourceScope::Find(src->m_name.front()))
-					for (const std::shared_ptr<const ibBackendQueryColumn>& c : filled->GetQueryColumns())
-						if (c != nullptr)
-							sort(source, c->GetName(), c->GetBalanceRole());
-			}
-		}
-		if (!folds)
-			kept.clear();   // no balance is folded: nothing is kept apart
-		for (const auto& k : kept) {
-			const ibString qualified = k.first + ibT(".") + k.second;
-			const bool read = std::any_of(written.begin(), written.end(), [&](const std::pair<ibString, ibString>& w) {
-				return w.first.CmpNoCase(k.second) == 0 || w.first.CmpNoCase(qualified) == 0;
-			});
-			if (read)
-				continue;
-			ibQueryAstExprPtr field = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
-			field->m_path = { k.first, k.second };
-			ontoOutput(field);
-		}
-	}
-
+	// (What a balance is kept apart by goes along with the rows by itself: WithBalanceFieldsCarried.)
 	outer->m_top      = ast->m_top;
 	outer->m_intoTemp = ast->m_intoTemp;
 	outer->m_ontoName = ast->m_ontoName;
@@ -6478,10 +6495,9 @@ std::shared_ptr<const ibBackendQueryable> DeclareNamedResultAsCte(ibDataQueryBui
 		BuildSourceTree(sel, params, owner, innerSources, inner, &innerSourceConditions);
 		const ibQuerySelectPtr spelled = WithStarsSpelled(sel, innerSources);
 		const ibQuerySelect& listed = spelled ? *spelled : sel;
-		const ibQuerySelectPtr carried = reader == ibSubqueryReader::ByName ? WithSeniorMomentsCarried(listed, innerSources) : nullptr;
+		const ibQuerySelectPtr carried = reader == ibSubqueryReader::ByName ? WithBalanceFieldsCarried(listed, innerSources) : nullptr;
 		const ibQuerySelect& read = carried ? *carried : listed;
 		PopulateBuilder(read, params, innerSources, inner, innerSchema, /*asSubquery*/true, innerSourceConditions, &overRow);
-		StampDeclaredRoles(read, innerSchema);   // what the select says its fields are, declared with them
 		StampRowKey(sel, innerSchema, inner);
 		// ⭐ AND THE AUTHOR'S LIMIT IS PUT ON THE DOOR, because a declaration has no terminal to put it
 		// on. An ordinary read carries TOP in its PAGE REQUEST — the limit is asked for at the moment
@@ -7201,8 +7217,7 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 			};
 
 			const ibQueryAstExprPtr on = onTerms.front();
-			if (on->m_kind != ibQueryAstExprKind::Compare)
-				ThrowQueryException(on->m_line, on->m_col, _("a JOIN ON clause must compare two sides (a.x <op> b.y), or be TRUE for a cross join"));
+			const bool compares = on->m_kind == ibQueryAstExprKind::Compare;
 			// A CONSTANT side (&parameter / value(...) / literal) makes the ON a FILTER, not a join key —
 			// `JOIN b ON b.x <op> &p` is, by SQL, a cross join filtered on b.x (Max: params/values usable in a JOIN
 			// ON like anywhere a value goes). Emit it as cross-join + WHERE on the column side. Filter-in-ON differs
@@ -7213,8 +7228,8 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 					|| x.m_kind == ibQueryAstExprKind::Param
 					|| x.m_kind == ibQueryAstExprKind::Value;
 			};
-			const bool lhsVal = isValueExpr(*on->m_lhs);
-			const bool rhsVal = isValueExpr(*on->m_rhs);
+			const bool lhsVal = compares && isValueExpr(*on->m_lhs);
+			const bool rhsVal = compares && isValueExpr(*on->m_rhs);
 			if (lhsVal != rhsVal) {
 				if (kind != ibQueryJoinKind::Inner)
 					// 🛑 AND THE ADVICE MUST NOT BE THE THING THAT CHANGES THE ANSWER. This used to end
@@ -7255,7 +7270,7 @@ void BuildSourceTree(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 					asCondition(onTerms[k]);
 			}
 			else if (keyTerms.empty()) {
-				// A comparison, but not of the two sides (`A.x = A.y`, `A.x + B.y > 10`): there is no key,
+				// Not a comparison of the two sides (`A.x = A.y`, `A.x + B.y > 10`, `A.x = B.y OR A.x = B.z`): there is no key,
 				// and what the ON says is a product narrowed by conditions — which an outer join cannot say.
 				if (kind != ibQueryJoinKind::Inner)
 					ThrowQueryException(on->m_line, on->m_col, _("a JOIN ON clause must compare two sides (a.x <op> b.y), or be TRUE for a cross join"));
@@ -8608,7 +8623,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// period, the dimension — and read, if nothing reads it yet.
 	if (!balances.empty()) {
 		std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, int>> periods;   // …each with the rank it is compared by
-		std::vector<std::shared_ptr<const ibBackendQueryColumn>> dimensions, unspoken;
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> dimensions;
 		std::set<std::shared_ptr<const ibBackendQueryColumn>> decided;   // …by the SELECT, which the rows below do not overrule
 		const auto read = [&b](const std::shared_ptr<const ibBackendQueryColumn>& c, const ibString& name) {
 			for (const auto& selected : b.GetSelectColumns())
@@ -8634,13 +8649,12 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 				read(c, name);
 				break;
 			case ibBalanceRole::Dimension: dimensions.push_back(c); read(c, name); break;
-			case ibBalanceRole::None:      unspoken.push_back(c);   read(c, name); break;
 			default: break;
 			}
 		}
 		// 🛑 …AND THE ONES THE ROWS CARRY WITHOUT THE SELECT READING THEM. A level's field (a report groups by what
 		// it does not show) and a key a nested source keeps its balances apart by come down with the rows as outputs
-		// nobody reads (WithSelectOneLevelDown) — and a composition names nothing BUT its figures: taken from the
+		// nobody reads (WithBalanceFieldsCarried) — and a composition names nothing BUT its figures: taken from the
 		// SELECT alone, its every balance found no period and was added up over the documents (2026-09-29, the
 		// first report over a register read by recorder: an item's opening the sum of its three documents'
 		// openings). What the rows publish says what they are; the SELECT's own word, above, stands.
@@ -8667,7 +8681,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 			moments.push_back(period.first);
 		if (!moments.empty())
 			for (const PendingBalance& balance : balances)
-				b.AggregateAsBalance(balance.m_alias, balance.m_edge, moments, !dimensions.empty() ? dimensions : unspoken);
+				b.AggregateAsBalance(balance.m_alias, balance.m_edge, moments, dimensions);
 	}
 
 	// No WHERE and no virtual table's own condition here: both belong to the statement, read one level down by its

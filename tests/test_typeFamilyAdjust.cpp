@@ -16,15 +16,20 @@
 // =============================================================================
 
 #include <gtest/gtest.h>
+#include <wx/init.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include <algorithm>
 #include <vector>
 
+#include "backend/appData.h"                   // the environment an application is run in
 #include "backend/backend_type.h"              // GetTypesByFilter — what the reference shape offers
+#include "backend/compiler/compileCode.h"      // the code style an application brings
 #include "backend/compiler/value.h"
 #include "backend/metaCtor.h"                  // ib_find_meta_any_kind / ibCtorMetaAnyKind
 #include "backend/metaCollection/metaObject.h" // g_metaDocumentCLSID / g_metaCatalogCLSID — the metaclasses the ids carry
+#include "backend/metadataApplication.h"       // an application whose references a family opens to
+#include "backend/objCtor.h"                   // ibOpenBarriers
 #include "backend/system/value/valueType.h"    // ibValueTypeDescription::AdjustValue
 #include "core/description/typeDescription.h"           // ibTypeDescription
 
@@ -58,6 +63,38 @@ const ibClassId kStranger = reference_to_clsid(ibAppMetaId(0, 4243), clsid_metac
 } // namespace
 
 // ---- AnyRef: every reference passes ---------------------------------------------------------------
+
+// A family's members come in the order of their ids, whatever order they were registered in: an application edited and the
+// same one loaded are compared list by list, and an order of its own on each side made one module's text a change of structure.
+TEST(TypeFamilyAdjust, AFamilysMembersAreInTheOrderOfTheirIds)
+{
+	wxInitializer wx;
+	if (!wx.IsOk() || !ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+		GTEST_SKIP() << "no application environment headless";
+	// RunDatabase sets this thread's code style to the application's; the binary runs its own (test_compiler.cpp)
+	struct Leave {
+		const short m_codeStyle = ibCompileCode::GetCodeStyle();
+		~Leave() { ibCompileCode::SetCodeStyle(m_codeStyle); ibApplicationInstance::DestroyAppDataEnv(); }
+	} leave;
+	ibMetaDataApplicationFile application;
+	for (const wchar_t* name : { L"One", L"Two", L"Three" })
+		for (const ibClassId& kind : { g_metaDocumentCLSID, g_metaCatalogCLSID }) {
+			ibValueMetaObject* const object = application.CreateMetaObject(kind, application.GetRootMetaObject(), false);
+			ASSERT_NE(object, nullptr);
+			object->SetName(name);
+		}
+	ASSERT_TRUE(application.RunDatabase());
+	std::vector<ibClassId> registered;
+	for (const ibCtorMetaValueType* reference : application.GetListCtorsByType(ibCtorObjectMetaType::ibCtorObjectMetaType_Reference))
+		registered.push_back(reference->GetClassType());
+	ASSERT_FALSE(std::is_sorted(registered.begin(), registered.end())) << "registered in that order already: nothing is tried here";
+	const ibCtorAbstractType* anyRef = ibValue::GetAvailableCtor(wxT("AnyRef"));
+	ASSERT_NE(anyRef, nullptr);
+	const std::vector<ibClassId> members = ibOpenBarriers(ibTypeDescription(anyRef->GetClassType()), &application).GetClsidList();
+	EXPECT_EQ(members.size(), registered.size());
+	EXPECT_TRUE(std::is_sorted(members.begin(), members.end()));
+	application.CloseDatabase();
+}
 
 TEST(TypeFamilyAdjust, AnyRef_AReference_PassesAsItIs)
 {

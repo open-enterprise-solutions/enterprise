@@ -36,7 +36,7 @@
    "name_local": "Query",
    "name_en": "Query",
    "kind": "collection",
-   "class_id": 153105425690624171,
+   "class_id": 153105425690624160,
    "category_keys": [
     "query",
     "global_context"
@@ -60,7 +60,7 @@
    "name_local": "QueryResult",
    "name_en": "QueryResult",
    "kind": "collection",
-   "class_id": 336395113138860947,
+   "class_id": 336395113138860900,
    "category_keys": [
     "query"
    ],
@@ -84,7 +84,7 @@
    "name_local": "QuerySelect",
    "name_en": "QuerySelect",
    "kind": "collection",
-   "class_id": 312423560523991225,
+   "class_id": 312423560523991230,
    "category_keys": [
     "query"
    ],
@@ -133,18 +133,226 @@
     "query"
    ],
    "signature": "FROM <Kind>.<Name>[.<VirtualTable>[(args)]] [[AS] alias] | FROM (SELECT ...) [AS] alias",
-   "description": "The data source.\n\n**Metaobjects:** `Catalog.X`, `Document.X`, `Enumeration.X`, `InformationRegister.X`, `AccumulationRegister.X`, `AccountingRegister.X`, `Constant.X`, `ChartOfAccounts.X`, `ChartOfCharacteristicTypes.X`, `ChartOfCalculationTypes.X`, `CalculationRegister.X`; tabular sections — `Document.X.Goods`. Reports and data tools are not query sources.\n\n**Register virtual tables** — a third name segment, arguments in parentheses (values and parameters):\n- `InformationRegister.Prices.SliceLast(&Period [, Condition])` / `.SliceFirst(...)` — the latest/earliest slice;\n- `AccumulationRegister.Stock.Balance(&Period [, Condition])` — balances;\n- `AccumulationRegister.Stock.Turnovers(&From, &To [, Periodicity [, Condition]])` — turnovers;\n- `AccumulationRegister.Stock.BalanceAndTurnovers(&From, &To [, Periodicity [, FillMethod [, Condition]]])` — both.\nNo arguments = as of now / no condition. An argument left out keeps its place as nothing between commas: `Balance(, Warehouse = &W)`.\n\n**The condition is a predicate over the table's own fields**, written inside the brackets: `Balance(&At, Warehouse = &W AND Item IN (&Items))` — NOT, OR, IN, IN (SELECT ...) and a walk through a reference are all taken there. The rows are then selected before the fold; the same condition in WHERE reads the whole register and throws the rest away. WHERE stays for conditions on the fold's result (`QuantityBalance > 0`).\n\n**Subquery:** `FROM (SELECT ...) AS s` — a nested SELECT as a source, including an **aggregate** one (`SELECT Cat, SUM(x) AS s ... GROUP BY Cat`): the outer query sees the group keys and the aggregate aliases, and an outer condition on an aggregate alias behaves like HAVING. Simple subqueries are flattened into one SELECT by the optimizer automatically.\n\nThe source alias prefixes field names (`t.Code`).",
+   "description": "The data source.\n\n**Metaobjects:** `Catalog.X`, `Document.X`, `Enumeration.X`, `InformationRegister.X`, `AccumulationRegister.X`, `AccountingRegister.X`, `Constant.X`, `ChartOfAccounts.X`, `ChartOfCharacteristicTypes.X`, `ChartOfCalculationTypes.X`, `CalculationRegister.X`; tabular sections — `Document.X.Goods`. Reports and data tools are not query sources.\n\n**Register virtual tables** — a third name segment, arguments in parentheses (values and parameters):\n- `InformationRegister.Prices.SliceLast(&Period [, Condition])` / `.SliceFirst(...)` — the latest/earliest slice;\n- `AccumulationRegister.Stock.Balance(&Period [, Condition])` — balances;\n- `AccumulationRegister.Stock.Turnovers(&From, &To [, Periodicity [, Condition]])` — turnovers;\n- `AccumulationRegister.Stock.BalanceAndTurnovers(&From, &To [, Periodicity [, FillMethod [, Condition]]])` — both;\n- `CalculationRegister.Accruals.ActualActionPeriod(...)`, `.ScheduleData(...)`, `.Base<Register>(...)`, `.Recalculation` — calculation: the days left after displacement, the schedule's work days, the base, what to calculate again.\nNo arguments = as of now / no condition. An argument left out keeps its place as nothing between commas: `Balance(, Warehouse = &W)`.\n\n**The condition is a predicate over the table's own fields**, written inside the brackets: `Balance(&At, Warehouse = &W AND Item IN (&Items))` — NOT, OR, IN, IN (SELECT ...) and a walk through a reference are all taken there. The rows are then selected before the fold; the same condition in WHERE reads the whole register and throws the rest away. WHERE stays for conditions on the fold's result (`QuantityBalance > 0`).\n\n**Subquery:** `FROM (SELECT ...) AS s` — a nested SELECT as a source, including an **aggregate** one (`SELECT Cat, SUM(x) AS s ... GROUP BY Cat`): the outer query sees the group keys and the aggregate aliases, and an outer condition on an aggregate alias behaves like HAVING. Simple subqueries are flattened into one SELECT by the optimizer automatically.\n\nThe source alias prefixes field names (`t.Code`).",
    "syntax_block": "FROM AccumulationRegister.WarehouseStock.Balance(&AsOf) AS bal\nFROM (SELECT Producer, SUM(Weight) AS W FROM Catalog.Products GROUP BY Producer) AS s",
    "parameters": "",
    "return_descr": "",
    "example": "// balances as of a date, filtered outside\nSELECT Item, QuantityBalance\nFROM AccumulationRegister.Stock.Balance(&Period)\nWHERE QuantityBalance > 0",
    "availability": "Client, Server",
    "see_also": [
+    "q.Balance",
+    "q.Turnovers",
+    "q.BalanceAndTurnovers",
+    "q.DrCrTurnovers",
+    "q.RecordsWithAccountDimensions",
+    "q.ActualActionPeriod",
+    "q.ScheduleData",
+    "q.Base",
+    "q.Recalculation",
     "q.Join",
     "q.Select",
     "q.Params"
    ],
    "reviewed": true
+  },
+  {
+   "id": "q.Balance",
+   "name_local": "Balance (a register's table: what stands at a moment)",
+   "name_en": "Balance (a register's table: what stands at a moment)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccumulationRegister.<Name>.Balance([Period], [Condition])  ·  AccountingRegister.<Name>.Balance([Period], [AccountCondition], [AccountDimensions], [Condition])",
+   "description": "What stands at a moment: a row for every key that holds something. A key whose every resource comes to zero is no row.\n\n**Accumulation register** (of the type Balances). Columns: the dimensions, and `<Resource>Balance` — `QuantityBalance`.\n\n**Accounting register.** Columns: `Account`; the analytics `AccountDimension1`, `AccountDimension2`…, each with its `AccountDimension1Kind`… while `AccountDimensions` is left out; the dimensions; and for a resource `Amount`:\n- `AmountBalance` — one signed number, the debit above zero;\n- `AmountBalanceDr` / `AmountBalanceCr` — folded by the type of the account, as a trial balance prints it;\n- `AmountExpandedBalanceDr` / `AmountExpandedBalanceCr` — the ExpandedBalance: every key on the side it stands on, the sides added up. An account whose customers owe and have paid ahead shows both, as a balance sheet takes them;\n- `AmountGrossBalanceDr` / `AmountGrossBalanceCr` — the GrossBalance: all that each side has received, not netted.\n\n`Period` — a date, or a document's `PointInTime()`, the balance before its own movements; left out, as of the last movement. `AccountCondition` — a condition on the account, `Account IN HIERARCHY (&Group)` or `Account.Code = \"311\"`: with IN HIERARCHY the subaccounts are folded under the account named. `AccountDimensions` — a parameter holding a kind of analytics from the chart of characteristic types, or an Array of kinds, in the order the columns come. `Condition` — on the dimensions and the analytics, before the fold.\n\n**A dimension the query does not name splits no row:** `SELECT B.Item, B.QuantityBalance` is a row an item, whatever warehouses it lies in; `SELECT *` names them all. The columns of a register at hand, by name: the query constructor shows them, and an assistant asks `query_fields`.",
+   "syntax_block": "SELECT B.Item, B.QuantityBalance\nFROM AccumulationRegister.Stock.Balance(&At, Warehouse = &Warehouse) AS B",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// what customers owe and what they have paid ahead, by customer\nSELECT B.AccountDimension1 AS Customer, B.AmountExpandedBalanceDr AS Owes, B.AmountExpandedBalanceCr AS PaidAhead\nFROM AccountingRegister.Ledger.Balance(&At, Account IN HIERARCHY (&Customers), &CustomerKind) AS B",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.From",
+    "q.BalanceAndTurnovers",
+    "q.Turnovers",
+    "cls.PointInTime"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.Turnovers",
+   "name_local": "Turnovers (a register's table: what moved over an interval)",
+   "name_en": "Turnovers (a register's table: what moved over an interval)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccumulationRegister.<Name>.Turnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [Condition])  ·  AccountingRegister.<Name>.Turnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [AccountCondition], [AccountDimensions], [Condition] [, CorrAccountCondition])",
+   "description": "What moved over an interval, both its ends counted.\n\n**Accumulation register.** Columns: the dimensions; `<Resource>Receipt`, `<Resource>Expense` and `<Resource>Turnover`, the first less the second. A register of the type Turnovers has `<Resource>Turnover` alone.\n\n**Accounting register.** Columns: `Account`, its analytics `AccountDimension1`…, the dimensions; `AmountTurnover`, `AmountTurnoverDr`, `AmountTurnoverCr`. With correspondence also `CorrAccount` and `CorrAccountDimension1`… — the account it moved against; the rows are cut by them only where the query names them. A resource the two sides do not share (a quantity, an amount in a currency) has the other side's beside its own: `QuantityCorrTurnover`, `QuantityCorrTurnoverDr`, `QuantityCorrTurnoverCr`.\n\n`Periodicity` says what a row is: left out or `Period` — the interval whole, no period in it; `Day`, `Week`, `TenDays`, `Month`, `Quarter`, `HalfYear`, `Year` — a row for each, with `Period`; `Recorder` — a row a document, with `Period` and `Recorder`; `Record` — a row a movement, with `LineNumber` too; `Auto` — by the fields of the period the query names.\n\n`AccountCondition` — a condition on the account, `Account IN HIERARCHY (&Group)` or `Account.Code = \"311\"`: with IN HIERARCHY the subaccounts are folded under the account named. `AccountDimensions` — a parameter holding a kind of analytics from the chart of characteristic types, or an Array of kinds, in the order the columns come. `Condition` — on the dimensions and the analytics, before the fold. `CorrAccountCondition` — the same of the account it moved against, in a register with correspondence. The columns of a register at hand, by name: the query constructor shows them, and an assistant asks `query_fields`.",
+   "syntax_block": "SELECT T.Item, T.Period, T.QuantityReceipt, T.QuantityExpense, T.QuantityTurnover\nFROM AccumulationRegister.Stock.Turnovers(&Begin, &End, Month) AS T",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// the customers' account by month, and by the accounts it moved against\nSELECT T.Period AS Month, T.CorrAccount AS Against, T.AmountTurnoverDr AS Debit, T.AmountTurnoverCr AS Credit\nFROM AccountingRegister.Ledger.Turnovers(&Begin, &End, Month, Account IN HIERARCHY (&Customers)) AS T",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.From",
+    "q.BalanceAndTurnovers",
+    "q.DrCrTurnovers"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.BalanceAndTurnovers",
+   "name_local": "BalanceAndTurnovers (a register's table: opening, movement, closing)",
+   "name_en": "BalanceAndTurnovers (a register's table: opening, movement, closing)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccumulationRegister.<Name>.BalanceAndTurnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [FillMethod], [Condition])  ·  AccountingRegister.<Name>.BalanceAndTurnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [FillMethod], [AccountCondition], [AccountDimensions], [Condition])",
+   "description": "What was there, what moved and what is left, a row a key: a trial balance (turnover and balance sheet), a stock ledger, an account card.\n\n**Accumulation register.** Columns: the dimensions; `<Resource>OpeningBalance`, `<Resource>Receipt`, `<Resource>Expense`, `<Resource>Turnover`, `<Resource>ClosingBalance`.\n\n**Accounting register.** Columns: `Account`, `AccountDimension1`…, the dimensions; for a resource `Amount`: `AmountOpeningBalance`, `AmountTurnover`, `AmountClosingBalance`, each with its `Dr` and `Cr` pair (`AmountOpeningBalanceDr`), and of the two balances the expanded pair `AmountOpeningExpandedBalanceDr` / `Cr`, `AmountClosingExpandedBalanceDr` / `Cr` and the gross one `AmountOpeningGrossBalanceDr`… — what each means is said in q.Balance.\n\n`Periodicity` says what a row is: left out or `Period` — the interval whole, no period in it; `Day`, `Week`, `TenDays`, `Month`, `Quarter`, `HalfYear`, `Year` — a row for each, with `Period`; `Recorder` — a row a document, with `Period` and `Recorder`; `Record` — a row a movement, with `LineNumber` too; `Auto` — by the fields of the period the query names. By a period of the calendar a period where a balance stands is a row, whether anything moved in it or not.\n\n`FillMethod` — of an accounting register read by `Recorder` or `Record`: `Movements`, a row a document (left out, it is this), or `MovementsAndBoundaries`, with a row of every key at the beginning of the interval and at its end. An accumulation register always answers with the boundaries: leave it out.\n\n`AccountCondition` — a condition on the account, `Account IN HIERARCHY (&Group)` or `Account.Code = \"311\"`: with IN HIERARCHY the subaccounts are folded under the account named. `AccountDimensions` — a parameter holding a kind of analytics from the chart of characteristic types, or an Array of kinds, in the order the columns come. `Condition` — on the dimensions and the analytics, before the fold.\n\n**Totals over it:** an opening is not added up over months but taken at the first, a closing at the last — the table marks its fields itself (q.Role). The columns of a register at hand, by name: the query constructor shows them, and an assistant asks `query_fields`.",
+   "syntax_block": "SELECT T.Item, T.QuantityOpeningBalance, T.QuantityReceipt, T.QuantityExpense, T.QuantityClosingBalance\nFROM AccumulationRegister.Stock.BalanceAndTurnovers(&Begin, &End) AS T",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// a trial balance: six columns, three pairs\nSELECT T.Account AS Account,\n       T.AmountOpeningBalanceDr AS OpeningDr, T.AmountOpeningBalanceCr AS OpeningCr,\n       T.AmountTurnoverDr AS Debit, T.AmountTurnoverCr AS Credit,\n       T.AmountClosingBalanceDr AS ClosingDr, T.AmountClosingBalanceCr AS ClosingCr\nFROM AccountingRegister.Ledger.BalanceAndTurnovers(&Begin, &End) AS T\nORDER BY T.Account.Code",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.From",
+    "q.Balance",
+    "q.Turnovers",
+    "q.Role"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.DrCrTurnovers",
+   "name_local": "DrCrTurnovers (an accounting register's table: turnovers by pairs of accounts)",
+   "name_en": "DrCrTurnovers (an accounting register's table: turnovers by pairs of accounts)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccountingRegister.<Name>.DrCrTurnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [AccountConditionDr], [AccountDimensionsDr], [AccountConditionCr], [AccountDimensionsCr], [Condition])",
+   "description": "Turnovers between accounts: a row is a debit account and the credit account it moved against — the chess sheet (chess board, matrix of correspondence), the entries of an account by the accounts opposite. Only an accounting register with correspondence has it.\n\nColumns: `AccountDr`, its analytics `AccountDimensionDr1`…, `AccountCr`, its analytics `AccountDimensionCr1`…; the dimensions, one kept by each side as a pair (`CurrencyDr`, `CurrencyCr`); a resource both sides share as `AmountTurnover`, one each side has its own of as `QuantityTurnoverDr` and `QuantityTurnoverCr`.\n\n`Periodicity` says what a row is: left out or `Period` — the interval whole, no period in it; `Day`, `Week`, `TenDays`, `Month`, `Quarter`, `HalfYear`, `Year` — a row for each, with `Period`; `Recorder` — a row a document, with `Period` and `Recorder`; `Record` — a row a movement, with `LineNumber` too; `Auto` — by the fields of the period the query names.\n\n`AccountConditionDr` / `AccountConditionCr` — a condition on the account of that side, `AccountDr IN HIERARCHY (&Expenses)`; `AccountDimensionsDr` / `AccountDimensionsCr` — the kinds of analytics to break that side down by, one or an Array; `Condition` — on the dimensions and the analytics. The columns of a register at hand, by name: the query constructor shows them, and an assistant asks `query_fields`.",
+   "syntax_block": "SELECT T.AccountDr, T.AccountCr, T.AmountTurnover\nFROM AccountingRegister.Ledger.DrCrTurnovers(&Begin, &End) AS T",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// the chess sheet: what every account took from every other\nSELECT T.AccountDr AS Debit, T.AccountCr AS Credit, T.AmountTurnover AS Amount\nFROM AccountingRegister.Ledger.DrCrTurnovers(&Begin, &End) AS T\nORDER BY T.AccountDr.Code, T.AccountCr.Code",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.From",
+    "q.Turnovers",
+    "q.RecordsWithAccountDimensions"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.RecordsWithAccountDimensions",
+   "name_local": "RecordsWithAccountDimensions (an accounting register's table: the entries with their analytics)",
+   "name_en": "RecordsWithAccountDimensions (an accounting register's table: the entries with their analytics)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccountingRegister.<Name>.RecordsWithAccountDimensions([BeginOfPeriod], [EndOfPeriod], [Condition])",
+   "description": "The entries as they are written, a row a line, the analytics of each account in columns — the journal of postings, the lines of an account card.\n\nColumns: `Period`, `Recorder`, `LineNumber`, `Active` — a line taken out of force is listed too; `AccountDr` with `AccountDimensionDr1`… and `AccountCr` with `AccountDimensionCr1`…, each analytics with its kind beside it (`AccountDimensionDr1Kind`); in a register without correspondence `RecordType`, `Account` and `AccountDimension1`…; the dimensions; the resources as they stand in the line — `Amount`, one each side has its own of as `QuantityDr` and `QuantityCr`.\n\n`Condition` — on the dimensions and the analytics. It has no conditions on accounts: name them in WHERE. The columns of a register at hand, by name: the query constructor shows them, and an assistant asks `query_fields`.",
+   "syntax_block": "SELECT R.Period, R.Recorder, R.AccountDr, R.AccountCr, R.Amount\nFROM AccountingRegister.Ledger.RecordsWithAccountDimensions(&Begin, &End) AS R",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// the postings to an account over a period, in their order\nSELECT R.Period AS Period, R.Recorder AS Document, R.AccountDr AS Debit, R.AccountCr AS Credit, R.Amount AS Amount\nFROM AccountingRegister.Ledger.RecordsWithAccountDimensions(&Begin, &End) AS R\nWHERE R.AccountDr = &Account OR R.AccountCr = &Account\nORDER BY R.Period, R.LineNumber",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.From",
+    "q.DrCrTurnovers"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.ActualActionPeriod",
+   "name_local": "ActualActionPeriod (a calculation register's table: days in force after displacement)",
+   "name_en": "ActualActionPeriod (a calculation register's table: days in force after displacement)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.ActualActionPeriod([Period], [BeginOfActionPeriod], [EndOfActionPeriod], [Condition])",
+   "description": "The days each record is really in force: a row for every piece of its action period left once the types that displace it have taken theirs. A salary for September with a sick leave of the 15th to the 18th is two rows, 1–14 and 19–30. Computed when read — a sick leave entered later changes the answer at once, and nothing has to be written again.\n\nColumns: the record's own — `RegistrationPeriod`, `Recorder`, `LineNumber`, `CalculationType`, `Active`, `Storno`, the dimensions, the resources; `ActionPeriodStart` / `ActionPeriodEnd` — the piece; `PositionStart` / `PositionEnd` — the whole period the record was written for.\n\n**Arguments**, each may be left out: `Period` — the state as of that month of registration, later corrections left out; `BeginOfActionPeriod`, `EndOfActionPeriod` — only what is in force between them; `Condition` — on the record's fields.\n\nReads records that are WRITTEN. For a document being filled in see q.ScheduleData.",
+   "syntax_block": "SELECT A.Employee, A.CalculationType, A.ActionPeriodStart, A.ActionPeriodEnd\nFROM CalculationRegister.Accruals.ActualActionPeriod(, &MonthStart, &MonthEnd, Employee = &Employee) AS A",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// how the sick leaves of a month cut the salaries\nSELECT A.Employee AS Employee, A.ActionPeriodStart AS Since, A.ActionPeriodEnd AS Until\nFROM CalculationRegister.Accruals.ActualActionPeriod(, &MonthStart, &MonthEnd, CalculationType = &Salary) AS A\nORDER BY A.Employee, A.ActionPeriodStart",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.ScheduleData",
+    "q.Base",
+    "q.From"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.ScheduleData",
+   "name_local": "ScheduleData (a calculation register's table: work days and hours of a schedule over a record's periods)",
+   "name_en": "ScheduleData (a calculation register's table: work days and hours of a schedule over a record's periods)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.ScheduleData([Period], [BeginOfActionPeriod], [EndOfActionPeriod], [Condition])",
+   "description": "What the schedule bound to the register (its property `Schedule`) gives over the periods of each record: a row a record, and for every numeric resource of the schedule — `Days`, `Hours` — four sums:\n- `DaysActionPeriod` — over the whole month the record is for: the norm;\n- `DaysActualActionPeriod` — over the days left after displacement: the days worked;\n- `DaysBasePeriod` — over its base period, where the register keeps one;\n- `DaysRegistrationPeriod` — over the whole month it is registered in.\n\nThe record's own fields stand beside them. A sum the query does not name is not computed.\n\n**Arguments** — as q.ActualActionPeriod has them. The condition is on the record's fields; a condition on a sum goes to WHERE.\n\n⚠ It reads records that are WRITTEN, so a calculation goes in three steps: write the set with the types and the periods, read the days, put the amounts and write again. A document filled in before it is posted does the same inside a transaction it rolls back — see the example.",
+   "syntax_block": "SELECT S.LineNumber, S.DaysActualActionPeriod AS Worked, S.DaysActionPeriod AS Norm\nFROM CalculationRegister.Accruals.ScheduleData(, , , Recorder = &Ref) AS S",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// \"Fill in\" of a document not posted yet: written, read and rolled back, so the register keeps nothing\nBeginTransaction();\ntry {\n    records.Write();   // the types and the periods, no amounts yet\n    q = new Query(\"SELECT S.LineNumber, S.DaysActualActionPeriod AS Worked, S.DaysActionPeriod AS Norm FROM CalculationRegister.Accruals.ScheduleData(, , , Recorder = &Ref) AS S\");\n    q.SetParameter(\"Ref\", Ref);\n    days = q.Execute().Unload();\n} except {\n    RollBackTransaction();\n    Raise(ErrorDescription());\n}\nRollBackTransaction();",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.ActualActionPeriod",
+    "q.Base",
+    "fn.BeginTransaction",
+    "fn.RollBackTransaction"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.Base",
+   "name_local": "Base (a calculation register's table: what a dependent calculation is taken of)",
+   "name_en": "Base (a calculation register's table: what a dependent calculation is taken of)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.Base<Register>([Period], [BeginOfActionPeriod], [EndOfActionPeriod], [Dimensions], [BaseDimensions], [Sections], [Condition])",
+   "description": "The base of each record: the results of the types named in the `Base` section of its type, over its base period. `<Register>` is the register they are read from — this one or another whose chart is listed in `BaseCharts`.\n\nColumns: the record's own fields; `<Resource>Base` — the sum, e.g. `ResultBase`; `<Field>Section` — filled for the fields the `Sections` argument names, a row each then.\n\n**Which results count** is the chart's `BaseDependence`:\n- **by action period** — results in force inside the base period. One lying across its edge is shared by the work days its schedule gives inside: a salary of 11 000 for September with the base from the 8th gives 11 000 × 17 / 22 = 8 500. A register with no schedule shares by calendar days;\n- **by registration period** — results registered inside it, whole.\n\n**Arguments:** `Period`, `BeginOfActionPeriod`, `EndOfActionPeriod` — as q.ActualActionPeriod has them; `Dimensions` and `BaseDimensions` — the fields that must agree, a comma-separated string or an array; with none, the base is of everybody; `Sections`; `Condition`.\n\nA line of a record set asks the same of itself: `line.GetBase(Resources, Dimensions, Sections)`.",
+   "syntax_block": "SELECT B.Employee, B.ResultBase\nFROM CalculationRegister.Accruals.BaseAccruals(&Month, , , \"Employee\", \"Employee\") AS B",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// what every bonus of the month is taken of\nSELECT B.Employee AS Employee, B.ResultBase AS TakenOf, B.Result AS Bonus\nFROM CalculationRegister.Accruals.BaseAccruals(&Month, , , \"Employee\", \"Employee\", , CalculationType = &Bonus) AS B",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.ActualActionPeriod",
+    "q.ScheduleData",
+    "q.Recalculation"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.Recalculation",
+   "name_local": "Recalculation (a calculation register's table: which records have to be calculated again)",
+   "name_en": "Recalculation (a calculation register's table: which records have to be calculated again)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.Recalculation",
+   "description": "The records an answer is no longer true for: something they are calculated from was written after them. Kept where the register's `UseRecalculation` is on; which type makes which stale is the `Leading` section of the chart.\n\nColumns: `Recorder` — the document to be calculated again; `CalculationType`; `ActionPeriod` — the month, where the register keeps action periods; every dimension of the register.\n\nThe platform puts the marks itself as records are written, and takes them off when the document is posted again or its record is reversed by a storno. There is nothing to write here from code.",
+   "syntax_block": "SELECT R.Recorder, R.CalculationType, R.Employee\nFROM CalculationRegister.Accruals.Recalculation AS R",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// the documents a late sick leave sent back\nSELECT DISTINCT R.Recorder AS Document, R.Employee AS Employee\nFROM CalculationRegister.Accruals.Recalculation AS R",
+   "availability": "Client, Server",
+   "see_also": [
+    "q.Base",
+    "q.ActualActionPeriod"
+   ],
+   "reviewed": false
   },
   {
    "id": "q.Join",
@@ -244,7 +452,7 @@
     "query"
    ],
    "signature": "<select> [INTO <TempTable> | ONTO <Name>] [INDEX BY <field> {, ...}] {; <select>} [; DROP <TempTable>]",
-   "description": "Several statements in ONE query text, separated by `;`. Each statement sees the temporary tables the ones before it made — that is what a package is for.\n\n- `INTO <TempTable>` — put this result into a temporary table instead of returning it. Later statements read it by the bare name: `FROM Folded AS f`.\n- `ONTO <Name>` — NAME the result this statement returns, so it can be asked for by name instead of by position.\n- **Both are written right after the SELECT list, BEFORE `FROM`** — `SELECT Goods, SUM(Qty) AS Qty INTO Folded FROM …`. They are mutually exclusive: INTO returns no result, so there would be nothing to name.\n- `INDEX BY <field>{, …}` — index the temporary table this statement makes (only with INTO); written after the query body.\n- `DROP <TempTable>` — release it early. A statement of its own, and it returns nothing.\n- `LOCK [SHARED] [<Name>] FROM <table> [WHERE <condition>]` — hold the records of the table its WHERE names until the transaction ends: `field = value` and `IN` hold those values, any other condition narrows nothing; it answers with one row holding the number of keys it holds. `UNLOCK <Name>` lets a named one a TempDataManager holds go at once (the transaction's lives to its end), and returns nothing.\n\n**Reading the results** (`Query` methods):\n- `ExecuteBatch()` — an **Array** of results, indexed by the position each statement was written at. An INTO statement answers with one row holding the record count; a DROP answers Undefined.\n- `Execute()` — the FIRST result, which for an ordinary one-statement query is the only one.\n- `LINK <Name>` — the result a statement named with ONTO.\n\n**Living longer than one execution:** without a `TempDataManager` the tables die with the call that made them, and the locks with the transaction. Attach one to both queries and they are shared: `manager = New TempDataManager(); first.TempDataManager = manager; … second.TempDataManager = manager; … manager.Close();`. A lock is then held by the manager alone — past the commit — until `Close()`, an `UNLOCK` of its name, or the manager is gone.\n\nA package runs as ONE trip and inside one read state, so every statement sees the same data.",
+   "description": "Several statements in ONE query text, separated by `;`. Each statement sees the temporary tables the ones before it made — that is what a package is for.\n\n- `INTO <TempTable>` — put this result into a temporary table instead of returning it. Later statements read it by the bare name: `FROM Folded AS f`.\n- `ONTO <Name>` — NAME the result this statement returns, so the package's `LINK <Name> JOIN <Name> ON <condition>` can relate it to another by name.\n- **Both are written right after the SELECT list, BEFORE `FROM`** — `SELECT Goods, SUM(Qty) AS Qty INTO Folded FROM …`. They are mutually exclusive: INTO returns no result, so there would be nothing to name.\n- `INDEX BY <field>{, …}` — index the temporary table this statement makes (only with INTO); written after the query body.\n- `DROP <TempTable>` — release it early. A statement of its own, and it returns nothing.\n- `LOCK [SHARED] FROM <table> [WHERE <condition>]` — hold the records of the table its WHERE names until the transaction ends: `field = value` and `IN` hold those values, any other condition narrows nothing; it answers with one row holding the number of keys it holds. A lock has no name, and nothing lets it go earlier.\n\n**Reading the results** (`Query` methods):\n- `ExecuteBatch()` — an **Array** of results, indexed by the position each statement was written at. An INTO statement answers with one row holding the record count; a DROP answers Undefined.\n- `Execute()` — the FIRST result, which for an ordinary one-statement query is the only one.\n\n**Living longer than one execution:** without a `TempDataManager` the tables die with the call that made them. Attach one to both queries and they are shared: `manager = New TempDataManager(); first.TempDataManager = manager; … second.TempDataManager = manager; … manager.Close();`. A lock it never keeps.\n\nA package runs as ONE trip and inside one read state, so every statement sees the same data.",
    "syntax_block": "SELECT M.Goods AS Goods, SUM(M.Quantity) AS Qty\nINTO Folded\nFROM AccumulationRegister.Stock AS M\nGROUP BY M.Goods\nINDEX BY Goods;\n\nSELECT G.Description AS Item, f.Qty AS Qty\nFROM Catalog.Products AS G\nINNER JOIN Folded AS f ON f.Goods = G.Ref;\n\nDROP Folded",
    "parameters": "",
    "return_descr": "",

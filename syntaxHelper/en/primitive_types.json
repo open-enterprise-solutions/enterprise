@@ -58,7 +58,8 @@
       "syntax_block": "String(<value>) — or a literal: \"text\"",
       "parameters": "Written between double quotes, or produced by String(value).",
       "return_descr": "A value of type String.",
-      "example": "name = \"Acme\" + \" \" + \"Ltd\";\nIf Not IsBlankString(name) Then\n    Message(name);\nEndIf;",
+      "example": "name = \"Acme\" + \" \" + \"Ltd\";\nif (!IsBlankString(name)) {\n    Message(name);\n}",
+      "example_ves": "name = \"Acme\" + \" \" + \"Ltd\";\nIf Not IsBlankString(name) Then\n    Message(name);\nEndIf;",
       "availability": "Client, Server",
       "see_also": ["fn.String", "fn.StrLen", "fn.Mid", "fn.Find", "fn.IsBlankString"],
       "reviewed": true
@@ -77,7 +78,8 @@
       "syntax_block": "Boolean(<value>) — or a literal: True / False",
       "parameters": "Written as True or False, or produced by Boolean(value).",
       "return_descr": "A value of type Boolean.",
-      "example": "posted = True;\nIf posted And Not cancelled Then\n    Message(\"in effect\");\nEndIf;",
+      "example": "posted = True;\nif (posted && !cancelled) {\n    Message(\"in effect\");\n}",
+      "example_ves": "posted = True;\nIf posted And Not cancelled Then\n    Message(\"in effect\");\nEndIf;",
       "availability": "Client, Server",
       "see_also": ["fn.Boolean", "kw.True", "kw.False", "kw.Not"],
       "reviewed": true
@@ -96,7 +98,8 @@
       "syntax_block": "Undefined",
       "parameters": "",
       "return_descr": "",
-      "example": "var x;\nIf x == Undefined Then\n    Message(\"nothing was assigned\");\nEndIf;",
+      "example": "var x;\nif (x == Undefined) {\n    Message(\"nothing was assigned\");\n}",
+      "example_ves": "var x;\nIf x = Undefined Then\n    Message(\"nothing was assigned\");\nEndIf;",
       "availability": "Client, Server",
       "see_also": ["kw.Undefined", "type.Null", "fn.IsEmptyValue", "fn.ValueIsFilled"],
       "reviewed": true
@@ -115,7 +118,8 @@
       "syntax_block": "Null",
       "parameters": "",
       "return_descr": "",
-      "example": "If IsNull(selection.Discount) Then\n    discount = 0;\nEndIf;",
+      "example": "if (IsNull(selection.Discount)) {\n    discount = 0;\n}",
+      "example_ves": "If IsNull(selection.Discount) Then\n    discount = 0;\nEndIf;",
       "availability": "Client, Server",
       "see_also": ["kw.Null", "type.Undefined", "fn.IsNull", "fn.IsEmptyValue"],
       "reviewed": true

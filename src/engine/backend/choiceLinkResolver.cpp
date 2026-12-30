@@ -293,6 +293,20 @@ bool ibChoiceLinkResolver::IsLinked(const ibChoiceTypeLinkDescription& link, con
 	return false;
 }
 
+// The parameters that read the edited field, resolved as the choice resolves them: the value stays while its list would still
+// show it. A link by type settles no such thing, and where nothing narrows nobody says the value is still its own.
+bool ibChoiceLinkResolver::IsChosenWithin(const ibChoiceHolder& holder, const ibChoiceTypeLinkDescription& link,
+	const ibChoiceParameterLinksDescription& params, const ibSourceDescription& edited, const ibValue& value)
+{
+	if (value.IsEmpty() || IsReadThrough(link.m_source, edited))
+		return false;
+	ibChoiceParameterLinksDescription read;
+	std::copy_if(params.m_rows.begin(), params.m_rows.end(), std::back_inserter(read.m_rows),
+		[&edited](const ibChoiceParameterLinkDescription& row) { return IsReadThrough(row.m_source, edited); });
+	ibChoiceCondition within;
+	return ResolveParameters(read, holder, ibTypeDescription(value.GetClassType()), within) && within.Matches(value);
+}
+
 // ⭐⭐ THE SOURCE'S OWN FIELDS, EMPTIED WHERE THEY WERE CHOSEN WITHIN THE EDITED ONE. Everything this
 // needs is already written down and asked of whoever holds it: the source says which of its fields are
 // linked to the edited one (GetLinked) and, by id, what governs each. No cast, no metaobject, and no
@@ -340,6 +354,10 @@ void ibChoiceLinkResolver::ClearLinked(ibChoiceHolder& holder, const ibSourceId&
 		at.AppendSource(field);
 		ibValue current;
 		if (owner.GetValue(at, current) && current.GetClassType() == cleared.GetClassType() && current == cleared)
+			return;
+		ibSourceDescription changed;
+		changed.AppendSource(edited);
+		if (IsChosenWithin(owner, link, level.GetChoiceParameterLinks(field), changed, current))
 			return;
 
 		// ⚠ SAID ONLY WHEN SOMETHING WAS THERE. An empty cell getting its kind's empty value lost nothing —

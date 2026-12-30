@@ -839,7 +839,9 @@ const ibMetaData* ibFilterEditor::GetMetaData() const
 
 ibValueCompositionField* ibFilterEditor::ChooseField(wxWindow* parent, const wxString& held) const
 {
-	return m_fieldSource != nullptr ? m_fieldSource->ChooseField(parent, held) : nullptr;
+	if (m_fieldSource == nullptr)
+		return nullptr;
+	return m_fields ? m_fieldSource->ChooseField(parent, held, *m_fields) : m_fieldSource->ChooseField(parent, held);
 }
 
 void ibFilterEditor::SetFilter(ibFilterDescription* filter)
@@ -911,9 +913,17 @@ void ibFilterEditor::Reload()
 
 void ibFilterEditor::ReloadFields()
 {
-	if (m_fieldSource != nullptr)
+	if (m_fieldSource != nullptr && m_fields)
+		m_fieldSource->Populate(m_fieldCtrl, *m_fields);
+	else if (m_fieldSource != nullptr)
 		m_fieldSource->Populate(m_fieldCtrl);
 	TypeFieldOperands();
+}
+
+void ibFilterEditor::SetFields(std::optional<std::vector<ibSettingsPlainField>> fields)
+{
+	m_fields = std::move(fields);
+	ReloadFields();
 }
 
 // OPEN ON THE ROOT, AND ON EVERY GROUP UNDER IT. A collapsed root hides the whole filter behind one

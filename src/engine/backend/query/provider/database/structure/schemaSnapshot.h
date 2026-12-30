@@ -337,6 +337,15 @@ struct ibSchemaTable
 	// that each level had to wrap around the one below was erased by the first level that assigned it.
 	ibSchemaEvent m_beforeChange;
 
+	// ⭐ MAY IT BE CHANGED INTO THIS from what the applied application declared (`baseline`; null: a table new to it) — the
+	// rule every table keeps, then the levels' own (m_beforeChange). Each objection is in the ledger.
+	//
+	// The rule: A COLUMN HOLDS NO LESS THAN IT DID (#414) — a string part no shorter, a number part with no fewer integer and
+	// no fewer fractional digits. Firebird refuses an in-place change that does not widen, whatever the rows hold ("New scale
+	// specified for column ... must be at most 0"), on a statement naming a physical column; asked before the first
+	// statement, it is refused naming the table and the field. Never compared with the rows.
+	BACKEND_API bool BeforeChange(const ibSchemaTable* baseline, class ibRestructureInfo* report) const;
+
 	// AND ITS PAIR, AFTER. Symmetric by construction and asymmetric in power: BEFORE may refuse, AFTER
 	// may not — by then the table has been changed and there is nothing left to decline. It exists to
 	// SAY things (what was migrated, what the owner did with the new shape), so it returns nothing.

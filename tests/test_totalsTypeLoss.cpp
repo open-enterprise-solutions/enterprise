@@ -403,4 +403,75 @@ TEST_P(TotalsTypeLossApply, ADimensionThatLosesATypeKeepsTotalsAtTheMovementSum)
 	EXPECT_EQ(moved, ibNumber(24L));
 }
 
+// AN UPDATE LEAVES THE TOTALS' TRIGGERS STANDING WHILE THE MOVEMENTS KEEP THEIR COLUMNS, and takes them down where a
+// column moves: every register's were dropped and put back by an update that changed a line of a module. A mark written
+// into a standing trigger tells the one from the other.
+TEST(TotalsMaintenance, StandsWhileTheMovementsKeepTheirColumns)
+{
+	wxInitializer wx;
+	if (!wx.IsOk())
+		GTEST_SKIP() << "wxBase init failed";
+	if (!ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+		GTEST_SKIP() << "appData env unavailable headless";
+	struct Destroyed { ~Destroyed() { ibApplicationInstance::DestroyAppDataEnv(); } } destroyed;
+	std::shared_ptr<ibDatabaseLayer> db = OpenEngine("sqlite");
+	ASSERT_NE(db, nullptr);
+	ibApplicationInstance::GetConnectionPool()->Init(db, /*maxSize=*/1, /*minIdle=*/0);
+
+	ibMetaDataApplicationFile stands;
+	ibMetaDataApplicationFile widened;
+	const RegisterShape was = Declare(stands);
+	const RegisterShape now = Declare(widened);
+	ASSERT_NE(was.resource, nullptr);
+	ASSERT_NE(now.resource, nullptr);
+	ibValueMetaObjectDimension* added = dynamic_cast<ibValueMetaObjectDimension*>(
+		widened.CreateMetaObject(g_metaDimensionCLSID, now.reg, false));
+	ASSERT_NE(added, nullptr);
+	added->SetName(wxT("Service"));
+	added->GetTypeDesc().SetDefaultMetaType(now.refB);
+	ASSERT_TRUE(stands.RunDatabase());
+	ASSERT_TRUE(widened.RunDatabase());
+
+	const ibSchemaSnapshot before = stands.BuildSchemaSnapshot();
+	ASSERT_EQ(DiffSnapshots(nullptr, before), 1);
+	Settle();
+
+	const ibString mark = wxT("/* standing */");
+	const auto triggers = []() {
+		std::map<ibString, ibString> texts;
+		ibDatabaseQueryBuilder q;
+		q.From(wxT("sqlite_master"));
+		q.Where(ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("type")), ibConst(ibValue(ibString(wxT("trigger"))))));
+		q.Select({ wxT("name"), wxT("sql") });
+		ibQueryResult rows = q.Execute();
+		while (rows.Next())
+			texts[rows.GetResultString(wxT("name"))] = rows.GetResultString(wxT("sql"));
+		return texts;
+	};
+	const std::map<ibString, ibString> created = triggers();
+	ASSERT_FALSE(created.empty());
+	for (const auto& trigger : created) {
+		ibString marked = trigger.second;
+		const size_t body = marked.find(wxT("BEGIN"));
+		ASSERT_NE(body, ibString::npos);
+		marked.insert(body + 5, wxT(" ") + mark);
+		db_query->RunStatement(wxT("DROP TRIGGER ") + trigger.first);
+		db_query->RunStatement(marked);
+	}
+
+	ASSERT_EQ(DiffSnapshots(&before, stands.BuildSchemaSnapshot()), 1);
+	Settle();
+	const std::map<ibString, ibString> kept = triggers();
+	EXPECT_EQ(kept.size(), created.size());
+	for (const auto& trigger : kept)
+		EXPECT_TRUE(trigger.second.Contains(mark)) << trigger.first.ToStdString() << " was put back over the same columns";
+
+	ASSERT_EQ(DiffSnapshots(&before, widened.BuildSchemaSnapshot()), 1);
+	Settle();
+	const std::map<ibString, ibString> renewed = triggers();
+	EXPECT_EQ(renewed.size(), created.size());
+	for (const auto& trigger : renewed)
+		EXPECT_FALSE(trigger.second.Contains(mark)) << trigger.first.ToStdString() << " still counts by the old dimensions";
+}
+
 INSTANTIATE_TEST_SUITE_P(Engines, TotalsTypeLossApply, ::testing::Values("sqlite", "postgres", "firebird"));

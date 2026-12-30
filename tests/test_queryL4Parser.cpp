@@ -682,6 +682,10 @@ TEST(QueryL4Parser, FirstN_IsTheRowLimit)
 	auto first = Parse(wxT("SELECT FIRST 10 DISTINCT Code FROM Catalog.Products"));
 	EXPECT_EQ(first->m_top, 10);
 	EXPECT_TRUE(first->m_distinct);
+	auto distinct = Parse(wxT("SELECT DISTINCT FIRST 10 Code FROM Catalog.Products"));   // the order other dialects have it in
+	EXPECT_EQ(distinct->m_top, 10);
+	EXPECT_TRUE(distinct->m_distinct);
+	EXPECT_EQ(distinct->m_projections.size(), 1u);
 	auto top = Parse(wxT("SELECT TOP 10 Code FROM Catalog.Products"));
 	EXPECT_EQ(top->m_top, 10);
 	EXPECT_TRUE(ibRenderQuery(*top).Contains(wxT("SELECT FIRST 10"))) << ibRenderQuery(*top).ToStdString();

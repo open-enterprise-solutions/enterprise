@@ -4,6 +4,10 @@
 #include "frmserver/visualView/ctrl/frame.h"        // ibValueFrame — CallAsAction / GetStandardCommands / GetOwnerForm / GetSourceView
 #include "frmserver/visualView/ctrl/form.h"         // ibValueForm — the gate (CallAsEvent); IS-A ibBackendValueForm
 #include "frmserver/visualView/ctrl/formCommand.h"   // ibFormCommandValue — a form command resolved BY ID (caption / Action)
+#include "frmserver/visualView/visualHost.h"         // ibFormVisualDocument — the form's object written before a command runs on it
+#include "backend/backend_mainFrame.h"               // …the person asked first
+#include "backend/session/session.h"
+#include "protocol/protocol.h"                       // ibStyle — the question's buttons
 #include "backend/metaCollection/metaCommandObject.h" // ibValueMetaObjectCommand — the leaf command
 #include "backend/metaCollection/metaObject.h"     // g_metaCommandCLSID
 #include "backend/backend_picture.h"                // ibBackendPicture::GetServerPicture (every command's picture)
@@ -22,7 +26,11 @@
 // hands it to the command as CommandParameter.
 // A typed command with NOTHING to run on — a list with no row — is not run at all: pressed, it does nothing, where its
 // handler was handed Undefined and a print module failed on `Ref.Number` ("a variable is not an aggregate object").
-static bool ResolveCommandParameter(const ibSourceDataObject* source, const ibValueMetaObjectCommand* cmd, ibValue& out)
+//
+// ⭐ AND IT RUNS ON WHAT THE BASE HOLDS. Pressed on the form's own object with changes not written, it asks for them to be
+// written first, as a closing form does; No - it is not run. A new object had no reference to run on at all: the command
+// got an empty one and failed deep in its module (Max, 2026-12-30, a time sheet printed before it was written).
+static bool ResolveCommandParameter(const ibValueForm* gate, const ibSourceDataObject* source, const ibValueMetaObjectCommand* cmd, ibValue& out)
 {
 	const ibTypeDescription& paramType = cmd->GetParameterType();
 	if (!paramType.ContainKind(ibClassKind_Reference))
@@ -41,10 +49,21 @@ static bool ResolveCommandParameter(const ibSourceDataObject* source, const ibVa
 	// source is the dynamic list, which names no record; its controls were asked their values, a table's being the model
 	// it is bound to, so a command pressed in a list form ran with CommandParameter undefined (#795) — while a field's
 	// being its own, a command typed for another catalog ran on whichever field held one.
-	const ibValue ref = source->GetSourceReference();
-	if (!ibValueTypeDescription::AllowValue(paramType, ref.GetClassType(), source->GetSourceMetaData()))
+	out = source->GetSourceReference();
+	if (!ibValueTypeDescription::AllowValue(paramType, out.GetClassType(), source->GetSourceMetaData()))
 		return false;
-	out = ref;
+
+	// The form's own bar and buttons: their source view is the form (GetSourceView), a table's is the table. A new object
+	// names nothing yet; a list is never modified, and one with no row was let go above.
+	ibFormVisualDocument* const document = source == gate ? gate->GetVisualDocument() : nullptr;
+	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
+	if (document == nullptr || frame == nullptr || !(document->IsModified() || out.IsEmpty()))
+		return true;
+	namespace style = ibProtocol::ibRequest::ibMessage::ibStyle;
+	if (frame->ShowModalMessage(ibString::Format(_("%s has changes that are not written, and the command runs on what is written.\nWrite it and go on?"),
+			document->GetUserReadableName()), ibString(), style::YesNo | style::IconQuestion | style::Centre) != style::Yes || !document->Save())
+		return false;
+	out = source->GetSourceReference();
 	return true;
 }
 
@@ -91,8 +110,8 @@ bool ibFrontendCommandReceiver::ExecuteValueByPath(const ibCommandDescription& d
 	if (leaf.ConvertToValue(item) && item != nullptr) {
 		ibValue cmdParam;
 		ibValueMetaObjectCommand* cmd = nullptr;
-		if (leaf.ConvertToValue(cmd) && cmd != nullptr && !ResolveCommandParameter(GetCommandView()->GetSourceView(), cmd, cmdParam))
-			return true;   // nothing to run on — no row: the press does nothing
+		if (leaf.ConvertToValue(cmd) && cmd != nullptr && !ResolveCommandParameter(gate, GetCommandView()->GetSourceView(), cmd, cmdParam))
+			return true;   // nothing to run on — no row, or not written: the press does nothing
 		item->Execute(desc.GetCommandType(), gate, cmd != nullptr ? &cmdParam : nullptr);
 		return true;
 	}

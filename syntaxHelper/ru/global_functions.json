@@ -549,7 +549,8 @@
       "syntax_block": "StrLineCount(str : string)",
       "parameters": "str — текст.",
       "return_descr": "Число — количество строк (не меньше 1).",
-      "example": "text = \"a\" + Chr(10) + \"b\";\nFor i = 1 To StrLineCount(text) Do\n    Message(StrGetLine(text, i));\nEndDo;",
+      "example": "text = \"a\" + Chr(10) + \"b\";\nfor (i = 1 To StrLineCount(text)) {\n    Message(StrGetLine(text, i));\n}",
+      "example_ves": "text = \"a\" + Chr(10) + \"b\";\nFor i = 1 To StrLineCount(text) Do\n    Message(StrGetLine(text, i));\nEndDo;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.StrGetLine", "fn.StrLen"],
       "reviewed": true
@@ -891,7 +892,8 @@
       "syntax_block": "BegOfDay(d : date)",
       "parameters": "d — дата.",
       "return_descr": "Дата на 00:00:00.",
-      "example": "If BegOfDay(doc.Date) == WorkingDate() Then\n    Message(\"today's document\");\nEndIf;",
+      "example": "if (BegOfDay(doc.Date) == WorkingDate()) {\n    Message(\"today's document\");\n}",
+      "example_ves": "If BegOfDay(doc.Date) = WorkingDate() Then\n    Message(\"today's document\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.EndOfDay", "fn.WorkingDate", "fn.CurrentDate"],
       "reviewed": true
@@ -910,7 +912,7 @@
       "syntax_block": "EndOfDay(d : date)",
       "parameters": "d — дата.",
       "return_descr": "Дата на 23:59:59.",
-      "example": "from = BegOfDay(d);\nto   = EndOfDay(d);",
+      "example": "first = BegOfDay(d);\nlast  = EndOfDay(d);",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.BegOfDay"],
       "reviewed": true
@@ -948,7 +950,7 @@
       "syntax_block": "EndOfHour(d : date)",
       "parameters": "d — дата.",
       "return_descr": "Дата на чч:59:59.",
-      "example": "from = BegOfHour(d);\nto   = EndOfHour(d);",
+      "example": "first = BegOfHour(d);\nlast  = EndOfHour(d);",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.BegOfHour", "fn.EndOfDay"],
       "reviewed": true
@@ -1138,7 +1140,8 @@
       "syntax_block": "GetDayOfWeek(d : date)",
       "parameters": "d — дата.",
       "return_descr": "Число, 1 (понедельник) .. 7 (воскресенье).",
-      "example": "If GetDayOfWeek(d) > 5 Then\n    Message(\"weekend\");\nEndIf;",
+      "example": "if (GetDayOfWeek(d) > 5) {\n    Message(\"weekend\");\n}",
+      "example_ves": "If GetDayOfWeek(d) > 5 Then\n    Message(\"weekend\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.BegOfWeek", "fn.EndOfWeek", "fn.GetWeekOfYear"],
       "reviewed": true
@@ -1328,23 +1331,24 @@
       "syntax_block": "ActiveWindow()",
       "parameters": "Нет.",
       "return_descr": "Активная форма либо пусто.",
-      "example": "form = ActiveWindow();\nIf ValueIsFilled(form) Then\n    Message(\"running in a window\");\nEndIf;",
+      "example": "form = ActiveWindow();\nif (ValueIsFilled(form)) {\n    Message(\"running in a window\");\n}",
+      "example_ves": "form = ActiveWindow();\nIf ValueIsFilled(form) Then\n    Message(\"running in a window\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.GetSharedForm", "fn.ShowSharedForm"],
       "reviewed": true
     },
     {
       "id": "fn.Message",
-      "name_local": "Сообщить",
+      "name_local": "Message",
       "name_en": "Message",
       "kind": "system_procedure",
       "category_keys": [
         "global_context",
         "global_functions"
       ],
-      "signature": "Сообщить(<Строка>, [<Маркер>])",
+      "signature": "Message(<Строка>, [<Маркер>])",
       "description": "Выводит сообщение в окно сообщений. Маркер задаёт, как оно показано и как читается потом: панель рисует его этим уровнем, а отлаживаемый запуск передаёт сообщение в Application Studio вместе с уровнем — поэтому отбор по проблемам находит проблемы, а не всё подряд.",
-      "syntax_block": "Сообщить(<Строка>, [<Маркер>])",
+      "syntax_block": "Message(<Строка>, [<Маркер>])",
       "parameters": "<Строка> — текст сообщения.\n<Маркер> — StatusMessage.Information (по умолчанию), StatusMessage.Warning или StatusMessage.Error.\n\nОшибка здесь — слово ПРИКЛАДНОЕ, а не платформы: документ, который отказался проводиться, говорит об этом на этом уровне, и ничего не сломалось.\n\nИмена в коде английские: русские названия в этой справке — для чтения, компилятор их не знает.",
       "return_descr": "",
       "example": "Message(\"Документ успешно сохранён.\");\nMessage(\"Документ не проведён: нет остатка.\", StatusMessage.Error);",
@@ -1357,19 +1361,19 @@
     },
     {
       "id": "fn.WriteJournalEvent",
-      "name_local": "ЗаписьЖурналаРегистрации",
+      "name_local": "WriteJournalEvent",
       "name_en": "WriteJournalEvent",
       "kind": "system_procedure",
       "category_keys": [
         "global_context",
         "global_functions"
       ],
-      "signature": "ЗаписьЖурналаРегистрации(<Строка>, [<Маркер>], [<Категория>], [<Объект>])",
+      "signature": "WriteJournalEvent(<Строка>, [<Маркер>], [<Категория>], [<Объект>])",
       "description": "Пишет строку в журнал регистрации — долговечная запись, помеченная сеансом, который её сделал, и читаемая потом кем угодно. По сути это «Сообщить» для того, что должно остаться читаемым ЗАВТРА: то же самое действие — сказать, что произошло, — но адресованное читателю, которого сейчас нет.\n\nДЛЯ ЭТОГО ОНО И НУЖНО. Критический участок, который постоянно сбоит; проведение, падающее на одном документе из ста; место, где меняются чужие данные и потом никто не может сказать, когда и почему — расставьте по нему записи, и цепочку можно будет проследить задним числом, а не воспроизводить. Показанное сообщение исчезает; строка журнала лежит и через неделю, с сеансом, временем и объектом, о котором она была.\n\nСТАВЬТЕ МЕТКУ, ПО КОТОРОЙ ПОТОМ ОТБИРАТЬ. Категория и есть эта метка: возьмите одно характерное слово на весь прогон — \"nightly.close\", \"import.2026-01\" — и ставьте его на каждую строку. Потом они вытягиваются одним набором и по порядку, а чужие не мешают. Без метки журнал — стог сена; с меткой — след.\n\nИ ещё в одном смысле это НЕ второе «Сообщить». Сообщение адресовано тому, кто смотрит в окно; ФОНОВОЕ или РЕГЛАМЕНТНОЕ задание не связано ни с кем, поэтому его сообщения не доходят вообще ни до кого. У кода, который выполняется без наблюдателя — загрузка данных, массовое перепроведение, ночное закрытие месяца — другого способа сказать, что он делает, нет.",
-      "syntax_block": "ЗаписьЖурналаРегистрации(<Строка>, [<Маркер>], [<Категория>], [<Объект>])",
-      "parameters": "<Строка> — текст.\n<Маркер> — СтатусСообщения.Информация (по умолчанию), СтатусСообщения.Предупреждение или СтатусСообщения.Ошибка. Становится уровнем записи — тем, по чему потом отбирают.\n<Категория> — тип события, чтобы сгруппировать однородные строки: \"import.line\", \"posting.skipped\". По умолчанию \"script.event\".\n<Объект> — значение, О ЧЁМ запись: ссылка или что угодно, что стоит назвать. Его представление дописывается к тексту, поэтому строка читается как «… [Заказ покупателя 000012]» и находится отбором по вхождению. Это ТЕКСТ, а не ссылка: в журнале есть колонка для структурированной нагрузки, но её пока никто не заполняет, поэтому перехода на объект сегодня нет.",
+      "syntax_block": "WriteJournalEvent(<Строка>, [<Маркер>], [<Категория>], [<Объект>])",
+      "parameters": "<Строка> — текст.\n<Маркер> — StatusMessage.Information (по умолчанию), StatusMessage.Warning или StatusMessage.Error. Становится уровнем записи — тем, по чему потом отбирают.\n<Категория> — тип события, чтобы сгруппировать однородные строки: \"import.line\", \"posting.skipped\". По умолчанию \"script.event\".\n<Объект> — значение, О ЧЁМ запись: ссылка или что угодно, что стоит назвать. Его представление дописывается к тексту, поэтому строка читается как «… [Заказ покупателя 000012]» и находится отбором по вхождению. Это ТЕКСТ, а не ссылка: в журнале есть колонка для структурированной нагрузки, но её пока никто не заполняет, поэтому перехода на объект сегодня нет.",
       "return_descr": "",
-      "example": "ЗаписьЖурналаРегистрации(\"Загрузка начата: 1240 строк\");\nЗаписьЖурналаРегистрации(\"Строка 17 пропущена: нет такой номенклатуры\", СтатусСообщения.Предупреждение, \"import.line\");\nЗаписьЖурналаРегистрации(\"Перепроведён\", СтатусСообщения.Информация, \"posting\", Док.Ссылка);",
+      "example": "WriteJournalEvent(\"Загрузка начата: 1240 строк\");\nWriteJournalEvent(\"Строка 17 пропущена: нет такой номенклатуры\", StatusMessage.Warning, \"import.line\");\nWriteJournalEvent(\"Перепроведён\", StatusMessage.Information, \"posting\", Doc.Ref);",
       "availability": "Клиент, Сервер",
       "see_also": [
         "fn.Message"
@@ -1428,7 +1432,8 @@
       "syntax_block": "SetStatus(text : string)",
       "parameters": "text — выводимая строка.",
       "return_descr": "Ничего.",
-      "example": "For Each row In rows Do\n    SetStatus(\"processing \" + String(row.LineNumber));\nEndDo;",
+      "example": "foreach (row In rows) {\n    SetStatus(\"processing \" + String(row.LineNumber));\n}",
+      "example_ves": "Foreach row In rows Do\n    SetStatus(\"processing \" + String(row.LineNumber));\nEndDo;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.Message", "fn.Alert"],
       "reviewed": true
@@ -1485,7 +1490,8 @@
       "syntax_block": "Raise(string)",
       "parameters": "string — сообщение.",
       "return_descr": "Не возвращает управление.",
-      "example": "If IsEmptyValue(doc.Counterparty) Then\n    Raise(\"the counterparty is not filled in\");\nEndIf;",
+      "example": "if (IsEmptyValue(doc.Counterparty)) {\n    Raise(\"the counterparty is not filled in\");\n}",
+      "example_ves": "If IsEmptyValue(doc.Counterparty) Then\n    Raise(\"the counterparty is not filled in\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.SetError", "fn.ErrorDescription", "kw.Raise", "kw.Try"],
       "reviewed": true
@@ -1504,7 +1510,8 @@
       "syntax_block": "ErrorDescription()",
       "parameters": "Нет.",
       "return_descr": "Строка — сообщение последней возбуждённой ошибки.",
-      "example": "Try\n    doc.Write();\nExcept\n    Message(\"could not write: \" + ErrorDescription());\nEndTry;",
+      "example": "try {\n    doc.Write();\n} except {\n    Message(\"could not write: \" + ErrorDescription());\n}",
+      "example_ves": "Try\n    doc.Write();\nExcept\n    Message(\"could not write: \" + ErrorDescription());\nEndTry;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.Raise", "fn.SetError", "kw.Try", "kw.Except"],
       "reviewed": true
@@ -1567,7 +1574,7 @@
       "syntax_block": "FillPropertyValues(receiver : any, source : any, list = \"\" : string, exclude = \"\" : string)",
       "parameters": "receiver — значение, чьи свойства заполняются. source — значение, из которого они читаются. list — имена через запятую; если пусто — все свойства источника, которые приёмник может принять, а имя, которое есть только у одного из них, пропускается. Имя из списка, которого нет у одной из сторон или которое приёмник не может записать, отвергается так же, как receiver.Name = source.Name. exclude — имена через запятую, которые не заполняются.",
       "return_descr": "",
-      "example": "var from = New Structure(\"Code, Description, Price\", \"001\", \"Болт\", 5);\nvar to = New Structure(\"Description, Price\", \"\", 0);\nFillPropertyValues(to, from);              // to.Description = \"Болт\", to.Price = 5\nFillPropertyValues(to, from, \"Price\");     // только Price\nFillPropertyValues(to, from, , \"Price\");   // всё, кроме Price",
+      "example": "var source = New Structure(\"Code, Description, Price\", \"001\", \"Болт\", 5);\nvar receiver = New Structure(\"Description, Price\", \"\", 0);\nFillPropertyValues(receiver, source);              // receiver.Description = \"Болт\", receiver.Price = 5\nFillPropertyValues(receiver, source, \"Price\");     // только Price\nFillPropertyValues(receiver, source, , \"Price\");   // всё, кроме Price",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.ValueIsFilled"],
       "reviewed": true
@@ -1586,7 +1593,8 @@
       "syntax_block": "IsEmptyValue(value : any)",
       "parameters": "value — значение любого типа.",
       "return_descr": "Булево.",
-      "example": "If IsEmptyValue(doc.Counterparty) Then\n    Raise(\"the counterparty is not filled in\");\nEndIf;",
+      "example": "if (IsEmptyValue(doc.Counterparty)) {\n    Raise(\"the counterparty is not filled in\");\n}",
+      "example_ves": "If IsEmptyValue(doc.Counterparty) Then\n    Raise(\"the counterparty is not filled in\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.ValueIsFilled", "fn.IsNull", "fn.IsBlankString"],
       "reviewed": true
@@ -1662,7 +1670,8 @@
       "syntax_block": "Type(strType : string)",
       "parameters": "strType — зарегистрированное имя типа, например \"Number\" или \"CatalogRef.Goods\".",
       "return_descr": "Тип.",
-      "example": "If TypeOf(value) == Type(\"Number\") Then\n    Message(\"a number\");\nEndIf;",
+      "example": "if (TypeOf(value) == Type(\"Number\")) {\n    Message(\"a number\");\n}",
+      "example_ves": "If TypeOf(value) = Type(\"Number\") Then\n    Message(\"a number\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.TypeOf", "fn.IsEmptyValue"],
       "reviewed": true
@@ -1719,7 +1728,8 @@
       "syntax_block": "ArgCount()",
       "parameters": "Нет.",
       "return_descr": "Число.",
-      "example": "For i = 0 To ArgCount() - 1 Do\n    Message(ArgValue(i));\nEndDo;",
+      "example": "for (i = 0 To ArgCount() - 1) {\n    Message(ArgValue(i));\n}",
+      "example_ves": "For i = 0 To ArgCount() - 1 Do\n    Message(ArgValue(i));\nEndDo;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.ArgValue"],
       "reviewed": true
@@ -1871,7 +1881,8 @@
       "syntax_block": "SingleUserMode()",
       "parameters": "Нет.",
       "return_descr": "Булево.",
-      "example": "If Not SingleUserMode() Then\n    Raise(\"this operation needs single-user mode\");\nEndIf;",
+      "example": "if (!SingleUserMode()) {\n    Raise(\"this operation needs single-user mode\");\n}",
+      "example_ves": "If Not SingleUserMode() Then\n    Raise(\"this operation needs single-user mode\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.SetSingleUserMode"],
       "reviewed": true
@@ -1890,7 +1901,8 @@
       "syntax_block": "SetSingleUserMode(on : boolean)",
       "parameters": "on — True, чтобы забрать монопольный доступ, False, чтобы освободить.",
       "return_descr": "Ничего.",
-      "example": "Try\n    SetSingleUserMode(True);\nExcept\n    Message(ErrorDescription());\nEndTry;",
+      "example": "try {\n    SetSingleUserMode(True);\n} except {\n    Message(ErrorDescription());\n}",
+      "example_ves": "Try\n    SetSingleUserMode(True);\nExcept\n    Message(ErrorDescription());\nEndTry;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.SingleUserMode"],
       "reviewed": true
@@ -1947,7 +1959,8 @@
       "syntax_block": "UserInterruptProcessing()",
       "parameters": "Нет.",
       "return_descr": "Ничего — возбуждает исключение, если прерывание запрошено.",
-      "example": "For Each row In rows Do\n    UserInterruptProcessing();\n    // … the slow part …\nEndDo;",
+      "example": "foreach (row In rows) {\n    UserInterruptProcessing();\n    // … the slow part …\n}",
+      "example_ves": "Foreach row In rows Do\n    UserInterruptProcessing();\n    // … the slow part …\nEndDo;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.SetStatus", "fn.EndJob"],
       "reviewed": true
@@ -1966,7 +1979,8 @@
       "syntax_block": "AccessRight(strRole : string, metadata)",
       "parameters": "strRole — имя права (например, \"Read\", \"Write\", \"Delete\"). metadata — объект, о котором спрашивают. ОБА обязательны.",
       "return_descr": "Булево.",
-      "example": "If Not AccessRight(\"Delete\", Metadata.Catalogs.Goods) Then\n    button.Enabled = False;\nEndIf;",
+      "example": "if (!AccessRight(\"Delete\", Metadata.Catalogs.Goods)) {\n    button.Enabled = False;\n}",
+      "example_ves": "If Not AccessRight(\"Delete\", Metadata.Catalogs.Goods) Then\n    button.Enabled = False;\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.IsInRole", "fn.UserName"],
       "reviewed": true
@@ -1985,7 +1999,8 @@
       "syntax_block": "IsInRole(strRole : string)",
       "parameters": "strRole — имя роли.",
       "return_descr": "Булево.",
-      "example": "If IsInRole(\"Accountant\") Then\n    ShowSharedForm(\"ClosingPeriod\");\nEndIf;",
+      "example": "if (IsInRole(\"Accountant\")) {\n    ShowSharedForm(\"ClosingPeriod\");\n}",
+      "example_ves": "If IsInRole(\"Accountant\") Then\n    ShowSharedForm(\"ClosingPeriod\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.AccessRight", "fn.UserName"],
       "reviewed": true
@@ -2042,7 +2057,8 @@
       "syntax_block": "BeginTransaction()",
       "parameters": "Нет.",
       "return_descr": "Ничего.",
-      "example": "BeginTransaction();\nTry\n    first.Write();\n    second.Write();\n    CommitTransaction();\nExcept\n    RollBackTransaction();\n    Raise(ErrorDescription());\nEndTry;",
+      "example": "BeginTransaction();\ntry {\n    first.Write();\n    second.Write();\n    CommitTransaction();\n} except {\n    RollBackTransaction();\n    Raise(ErrorDescription());\n}",
+      "example_ves": "BeginTransaction();\nTry\n    first.Write();\n    second.Write();\n    CommitTransaction();\nExcept\n    RollBackTransaction();\n    Raise(ErrorDescription());\nEndTry;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.CommitTransaction", "fn.RollBackTransaction"],
       "reviewed": true
@@ -2080,7 +2096,8 @@
       "syntax_block": "RollBackTransaction()",
       "parameters": "Нет.",
       "return_descr": "Ничего.",
-      "example": "Except\n    RollBackTransaction();\nEndTry;",
+      "example": "try {\n    doc.Write();\n    CommitTransaction();\n} except {\n    RollBackTransaction();\n}",
+      "example_ves": "Try\n    doc.Write();\n    CommitTransaction();\nExcept\n    RollBackTransaction();\nEndTry;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.BeginTransaction", "fn.CommitTransaction"],
       "reviewed": true
@@ -2118,7 +2135,8 @@
       "syntax_block": "RunJob(name : string)",
       "parameters": "name — имя регламентного задания.",
       "return_descr": "Булево — запущено ли.",
-      "example": "If Not RunJob(\"NightlyRecalculation\") Then\n    Message(\"the job did not start\");\nEndIf;",
+      "example": "if (!RunJob(\"NightlyRecalculation\")) {\n    Message(\"the job did not start\");\n}",
+      "example_ves": "If Not RunJob(\"NightlyRecalculation\") Then\n    Message(\"the job did not start\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.RunScheduledJobs", "fn.RunBackground"],
       "reviewed": true
@@ -2156,7 +2174,8 @@
       "syntax_block": "JSONString(value : any)",
       "parameters": "value — любое значение, которое может держать это приложение.",
       "return_descr": "Значение как текст JSON. Вызывает исключение, когда значение непередаваемо (IsTransferable) или когда не открыто приложение: типы, которые называет ссылка, живут в её собственном реестре.",
-      "example": "Selection = Query.Execute().Select();\nWhile Selection.Next() Do\n\tMessage(JSONString(Selection));\nEndDo;",
+      "example": "Selection = Query.Execute().Select();\nwhile (Selection.Next()) {\n\tMessage(JSONString(Selection));\n}",
+      "example_ves": "Selection = Query.Execute().Select();\nWhile Selection.Next() Do\n\tMessage(JSONString(Selection));\nEndDo;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.JSONValue"],
       "reviewed": true

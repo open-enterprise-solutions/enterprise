@@ -388,6 +388,7 @@
     <ClInclude Include="mcp\mcpServer.h" />
     <ClInclude Include="mcp\mcpTool.h" />
     <ClInclude Include="mcp\tools\mcpToolMetadata.h" />
+    <ClInclude Include="mcp\tools\mcpToolQuery.h" />
     <ClInclude Include="metaTree\treeApplication.h" />
     <ClInclude Include="metaTree\treeDataTool.h" />
     <ClInclude Include="metaTree\treeDataReport.h" />

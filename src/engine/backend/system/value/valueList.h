@@ -86,7 +86,6 @@ public:
 	virtual bool GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const override;
 	virtual void GetValueByRow(ibVariant& variant, const ibDataViewItem& row, ibModelId col) const override;
 	virtual bool SetValueByRow(const ibVariant& variant, const ibDataViewItem& row, ibModelId col) override;
-	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;
 
 	// The table's commands, on the list's rows.
 	enum { eAddValue = 1, eDeleteValue = 4, eMoveUpValue = 5, eMoveDownValue, eSortAscValue, eSortDescValue };
@@ -120,6 +119,7 @@ public:
 	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 	virtual bool WriteProperty(ibDataNode& node) const override;
 	virtual bool ReadProperty(const ibDataNode& node) override;
+	virtual bool GetListValues(std::vector<ibValue>& out) const override { return UnloadValues().GetListValues(out); }
 
 	ibValue Add(const ibValue& value, const ibString& presentation, bool check, const ibValue& picture);
 	ibValue Insert(unsigned int index, const ibValue& value, const ibString& presentation, bool check, const ibValue& picture);

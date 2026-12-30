@@ -917,6 +917,19 @@ TEST(DocumentJournalOverMcp, IsCreatedAndBoundByTheTools) {
 	ASSERT_TRUE(call(ibT("metadata_create"), { { ibT("kind"), ibT("Document") }, { ibT("name"), ibT("Refund") } }));
 	ASSERT_TRUE(call(ibT("metadata_create"), { { ibT("kind"), ibT("DocumentJournal") }, { ibT("name"), ibT("Sales") } }));
 
+	// …and one just made is answered with what the corpus says of its KIND, whatever it is called (2026-12-30).
+	{
+		ibDataNode params, result;
+		params.AddField(ibT("kind"), ibDataValue::String(ibT("AccumulationRegister")));
+		params.AddField(ibT("name"), ibDataValue::String(ibT("Qwerty")));
+		ibString refusal;
+		ASSERT_TRUE(ibFindMcpTool(ibT("metadata_create"))->Call(params, result, refusal)) << refusal.ToStdString();
+		const std::optional<ibDataValue> patterns = result.FindField(ibT("patterns"));
+		ASSERT_TRUE(patterns.has_value());
+		ASSERT_FALSE(patterns->AsArray().empty());
+		EXPECT_EQ(patterns->AsArray().front().AsString(), ibString(ibT("a-registers-own-module")));
+	}
+
 	ibValueMetaObjectDocumentJournal* journal = nullptr;
 	for (ibValueMetaObject* object : cfg->GetAnyArrayObject(g_metaDocumentJournalCLSID))
 		if (object->GetName() == ibT("Sales"))

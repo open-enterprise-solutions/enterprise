@@ -473,24 +473,26 @@ class ibSubSystemWindow : public ibWindow {
 		wxDECLARE_EVENT_TABLE();
 	};
 
-	// ⭐ A COMMAND ON A SECTION'S PAGE — an icon and a caption, left-aligned, with no button around it.
+	// ⭐ THE COMMANDS OF A BLOCK OF A SECTION'S PAGE — each an icon and a caption, left-aligned, with no button around it.
 	//
 	// It was a wxButton with wxBORDER_NONE | wxBU_LEFT and an underlined font. On macOS a native button
 	// centres its caption whatever wxBU_LEFT says, paints the system's grey over the colour it was given,
 	// and a white background was set on it besides — so the page read as a column of centred, underlined,
-	// grey words on white strips over a cream page. This draws the row itself: icon and caption from the
-	// left edge, the page's own colour behind it, and the underline only while the pointer is over the
+	// grey words on white strips over a cream page. This draws the rows itself: icon and caption from the
+	// left edge, the page's own colour behind them, and the underline only while the pointer is over the
 	// words (the underline that says "this is a link" is shown at the moment it is useful).
 	//
-	// It answers a click the way the button did — a wxEVT_BUTTON from this window, carrying its id — so
-	// the handlers that were bound to the buttons are bound to this unchanged.
-	class ibCommandLink : public ibControl {
+	// ONE WINDOW FOR ALL OF THEM: a window and a timer to each, a section of a hundred and thirty commands moved them all
+	// at every notch of the wheel, and the page hung behind it (2026-12-30).
+	class ibCommandLinks : public ibControl {
 	public:
 
-		ibCommandLink(wxWindow* parent, wxWindowID id, const wxString& caption, const wxIcon& icon)
-			: m_caption(caption), m_icon(icon)
+		// `open` — what a click on a link opens: the schema's Item, and how (its Type: a new item in Create, the default
+		// anywhere else).
+		ibCommandLinks(wxWindow* parent, const ibProtocolNode& block, std::function<void(long long item, int type)> open)
+			: m_open(std::move(open))
 		{
-			ibControl::Create(parent, id, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
+			ibControl::Create(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
 
 			SetBackgroundStyle(wxBG_STYLE_PAINT);
 			SetForegroundColour(wxTHEME_COLOUR(CONTROL_TEXT_ALTERNATE));
@@ -503,23 +505,38 @@ class ibSubSystemWindow : public ibWindow {
 			font.SetUnderlined(false);
 			SetFont(font);
 
-			Bind(wxEVT_PAINT,        &ibCommandLink::OnPaint,        this);
-			Bind(wxEVT_MOTION,       &ibCommandLink::OnMotion,       this);
-			Bind(wxEVT_LEAVE_WINDOW, &ibCommandLink::OnLeave,        this);
-			Bind(wxEVT_LEFT_UP,      &ibCommandLink::OnLeftUp,       this);
+			wxClientDC dc(this);
+			dc.SetFont(font);
+			for (const ibProtocolNode& item : block.Children()) {
+				ibLink link;
+				link.m_caption = item.GetString(ibProtocol::ibSchema::ibSections::Title);
+				link.m_icon = IconOf(item);
+				link.m_item = item.GetInt(ibProtocol::ibSchema::ibSections::Item);
+				link.m_type = static_cast<int>(item.GetInt(ibProtocol::ibSchema::ibSections::Type));
+
+				const wxSize text = dc.GetTextExtent(link.m_caption);
+				link.m_width = TextLeft(link) + text.x + 2 * Pad();
+				m_rowHeight = wxMax(m_rowHeight, wxMax(link.m_icon.IsOk() ? link.m_icon.GetHeight() : 0, text.y) + 2 * Pad());
+				m_links.push_back(std::move(link));
+			}
+
+			Bind(wxEVT_PAINT,        &ibCommandLinks::OnPaint,        this);
+			Bind(wxEVT_MOTION,       &ibCommandLinks::OnMotion,       this);
+			Bind(wxEVT_LEAVE_WINDOW, &ibCommandLinks::OnLeave,        this);
+			Bind(wxEVT_LEFT_UP,      &ibCommandLinks::OnLeftUp,       this);
 			Bind(wxEVT_ERASE_BACKGROUND, [](wxEraseEvent&) {});   // painted in full in OnPaint
 
 			// The section page lives in a wxPopupTransientWindow, which holds the mouse while it is open;
 			// on macOS that leaves the rows without motion and leave events. So the pointer is also looked
-			// at from a timer, and the underline follows it even when nothing is delivered to the row.
+			// at from a timer, and the underline follows it even when nothing is delivered to the window.
 			m_hoverTimer.SetOwner(this);
-			Bind(wxEVT_TIMER, &ibCommandLink::OnHoverTick, this);
+			Bind(wxEVT_TIMER, &ibCommandLinks::OnHoverTick, this);
 			m_hoverTimer.Start(50);
 
 			SetInitialSize(DoGetBestSize());
 		}
 
-		// A row does not take the focus. It lives in a wxPopupTransientWindow, which closes itself when the
+		// The links do not take the focus. They live in a wxPopupTransientWindow, which closes itself when the
 		// focus leaves it; a press on a row that took the focus closed the page before the release could
 		// activate the row, and the release then went to the button that had the focus before.
 		bool AcceptsFocus() const override { return false; }
@@ -528,46 +545,54 @@ class ibSubSystemWindow : public ibWindow {
 
 		wxSize DoGetBestSize() const override
 		{
-			wxClientDC dc(const_cast<ibCommandLink*>(this));
-			dc.SetFont(GetFont());
-			const wxSize text = dc.GetTextExtent(m_caption);
-			const int iconW = m_icon.IsOk() ? m_icon.GetWidth() : 0;
-			const int iconH = m_icon.IsOk() ? m_icon.GetHeight() : 0;
-			const int gap = iconW > 0 ? Gap() : 0;
-			return wxSize(iconW + gap + text.x + 2 * Pad(), wxMax(iconH, text.y) + 2 * Pad());
+			int width = 0;
+			for (const ibLink& link : m_links)
+				width = wxMax(width, link.m_width);
+			return wxSize(width, m_rowHeight * static_cast<int>(m_links.size()));
 		}
 
 	private:
 
+		struct ibLink {
+			wxString  m_caption;
+			wxIcon    m_icon;
+			long long m_item = 0;
+			int       m_type = 0;
+			int       m_width = 0;   // the icon and the words: the part of the row that is the command
+		};
+
 		int Gap() const { return FromDIP(8); }
 		int Pad() const { return FromDIP(2); }
 
-		// The part of the row that is the command: the icon and the words, not the empty stretch to the
-		// right of them that the sizer gave the control.
-		wxRect ContentRect() const
+		int TextLeft(const ibLink& link) const { return link.m_icon.IsOk() ? link.m_icon.GetWidth() + Gap() : 0; }
+
+		wxRect RowRect(int row) const { return wxRect(0, row * m_rowHeight, GetClientSize().x, m_rowHeight); }
+
+		// The link under a point — on its icon or its words, not on the empty stretch to the right of them; none, wxNOT_FOUND.
+		int LinkAt(const wxPoint& point) const
 		{
-			const wxSize best = DoGetBestSize();
-			return wxRect(0, 0, wxMin(best.x, GetClientSize().x), GetClientSize().y);
+			if (m_links.empty() || point.x < 0 || point.y < 0)
+				return wxNOT_FOUND;
+			const int row = point.y / m_rowHeight;
+			return row < static_cast<int>(m_links.size()) && point.x < m_links[row].m_width ? row : wxNOT_FOUND;
 		}
 
-		void SetHovered(bool hovered)
+		void SetHovered(int row)
 		{
-			if (m_hovered == hovered)
+			if (m_hovered == row)
 				return;
-			m_hovered = hovered;
-
-			wxFont font = GetFont();
-			font.SetUnderlined(hovered);
-			SetFont(font);
+			for (const int changed : { m_hovered, row })
+				if (changed != wxNOT_FOUND)
+					RefreshRect(RowRect(changed));
+			m_hovered = row;
 			ApplyCursor();
-			Refresh();
 		}
 
 		// The pointer shape comes from the window that holds the mouse, which in the section page is the
-		// popup and not this row, so it is set on both.
+		// popup and not this one, so it is set on both.
 		void ApplyCursor()
 		{
-			const wxCursor cursor = m_hovered ? wxCursor(wxCURSOR_HAND) : wxNullCursor;
+			const wxCursor cursor = m_hovered != wxNOT_FOUND ? wxCursor(wxCURSOR_HAND) : wxNullCursor;
 			SetCursor(cursor);
 			for (wxWindow* parent = GetParent(); parent != nullptr; parent = parent->GetParent()) {
 				parent->SetCursor(cursor);
@@ -578,86 +603,78 @@ class ibSubSystemWindow : public ibWindow {
 
 		void OnMotion(wxMouseEvent& event)
 		{
-			SetHovered(ContentRect().Contains(event.GetPosition()));
+			SetHovered(LinkAt(event.GetPosition()));
 			event.Skip();
 		}
 
 		void OnLeave(wxMouseEvent& event)
 		{
-			SetHovered(false);
+			SetHovered(wxNOT_FOUND);
 			event.Skip();
 		}
 
 		void OnHoverTick(wxTimerEvent&)
 		{
-			if (!IsShownOnScreen()) {
-				SetHovered(false);
+			// what is scrolled off the page is under no pointer
+			const wxPoint pointer = wxGetMousePosition();
+			const wxWindow* page = GetParent();
+			if (!IsShownOnScreen() || !page->GetClientRect().Contains(page->ScreenToClient(pointer))) {
+				SetHovered(wxNOT_FOUND);
 				return;
 			}
-			const wxPoint pointer = ScreenToClient(wxGetMousePosition());
-			SetHovered(ContentRect().Contains(pointer));
-			if (m_hovered)
+			SetHovered(LinkAt(ScreenToClient(pointer)));
+			if (m_hovered != wxNOT_FOUND)
 				ApplyCursor();   // the system puts the arrow back whenever the pointer moves
-		}
-
-		void Activate()
-		{
-			wxCommandEvent click(wxEVT_BUTTON, GetId());
-			click.SetEventObject(this);
-			ProcessWindowEvent(click);
 		}
 
 		void OnLeftUp(wxMouseEvent& event)
 		{
-			if (ContentRect().Contains(event.GetPosition()))
-				Activate();
 			event.Skip();
+			if (const int row = LinkAt(event.GetPosition()); row != wxNOT_FOUND)
+				m_open(m_links[row].m_item, m_links[row].m_type);
 		}
 
 		void OnPaint(wxPaintEvent&)
 		{
-			wxAutoBufferedPaintDC dc(this);
+			// The buffer is of what is to be painted, not of the window: it is as tall as all its links, and a scrolled page
+			// shows a strip more of it at a notch.
+			wxPaintDC paint(this);
+			const wxRect shown = GetUpdateRegion().GetBox();
+			if (shown.IsEmpty())
+				return;
+			paint.SetDeviceOrigin(shown.x, shown.y);
+			wxBufferedDC dc(&paint, shown.GetSize());
+			dc.SetDeviceOrigin(-shown.x, -shown.y);
 
-			// Behind the row is whatever the page behind it is — no colour of its own.
-			const wxWindow* page = GetParent();
-			dc.SetBackground(wxBrush(page != nullptr ? page->GetBackgroundColour() : GetBackgroundColour()));
+			// Behind the rows is whatever the page behind them is — no colour of their own.
+			dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
 			dc.Clear();
 
-			dc.SetFont(GetFont());
+			const wxFont font = GetFont();
 			dc.SetTextForeground(GetForegroundColour());
 
-			const wxSize client = GetClientSize();
-			int x = 0;
-
-			if (m_icon.IsOk()) {
-				dc.DrawIcon(m_icon, x, (client.y - m_icon.GetHeight()) / 2);
-				x += m_icon.GetWidth() + Gap();
+			for (int row = 0; row < static_cast<int>(m_links.size()); ++row) {
+				const wxRect rect = RowRect(row);
+				if (!rect.Intersects(shown))
+					continue;
+				const ibLink& link = m_links[row];
+				if (link.m_icon.IsOk())
+					dc.DrawIcon(link.m_icon, 0, rect.y + (rect.height - link.m_icon.GetHeight()) / 2);
+				dc.SetFont(row == m_hovered ? font.Underlined() : font);
+				dc.DrawText(link.m_caption, TextLeft(link), rect.y + (rect.height - dc.GetCharHeight()) / 2);
 			}
-
-			const wxSize text = dc.GetTextExtent(m_caption);
-			dc.DrawText(m_caption, x, (client.y - text.y) / 2);
 		}
 
-		wxString m_caption;
-		wxIcon   m_icon;
-		bool     m_hovered = false;
+		std::vector<ibLink> m_links;
+		int      m_rowHeight = 0;
+		int      m_hovered = wxNOT_FOUND;   // the row under the pointer
 		wxTimer  m_hoverTimer;
+		std::function<void(long long item, int type)> m_open;
 	};
 
 	class ibPopupSubWindow : public ibPopupWindow<wxPopupTransientWindow> {
 
 		class ibScrolledSubWindow : public ibScrolled<ibWindow> {
-
-			// What a link opens — the schema's Item, and how (its Type: a new item in Create, the default anywhere else).
-			class ibScrolledSubWindowItemRefData : public wxClientData {
-			public:
-				ibScrolledSubWindowItemRefData(long long item, int type) : m_item(item), m_type(type) {}
-				long long GetItem() const { return m_item; }
-				int       GetType() const { return m_type; }
-			private:
-				long long m_item;
-				int       m_type;
-			};
 
 		public:
 
@@ -722,20 +739,6 @@ class ibSubSystemWindow : public ibWindow {
 
 		private:
 
-			// The links of a block, one per item — each remembers what it opens.
-			void AppendLinks(wxBoxSizer* sizerItem, const ibProtocolNode& block) {
-
-				for (const ibProtocolNode& item : block.Children()) {
-
-					ibCommandLink* df = new ibCommandLink(this, wxID_ANY, item.GetString(ibProtocol::ibSchema::ibSections::Title), IconOf(item));
-					df->SetClientObject(new ibScrolledSubWindowItemRefData(item.GetInt(ibProtocol::ibSchema::ibSections::Item), static_cast<int>(item.GetInt(ibProtocol::ibSchema::ibSections::Type))));
-
-					df->Bind(wxEVT_BUTTON, &ibScrolledSubWindow::OnMenuItemClicked, this);
-
-					sizerItem->Add(df, 0, wxEXPAND, FromDIP(5));
-				}
-			}
-
 			// ONE CAPTIONED BLOCK of the page — a heading and the items under it. A declared group brings its picture
 			// (beside the heading) and its tooltip (on it); the platform's have neither.
 			wxBoxSizer* CreateCaptionedBlock(const wxString& caption, const ibProtocolNode& block,
@@ -766,25 +769,11 @@ class ibSubSystemWindow : public ibWindow {
 				wxBoxSizer* sizerSpacer = new wxBoxSizer(wxHORIZONTAL);
 				sizerSpacer->Add(20, 0, 0, wxEXPAND, FromDIP(5));
 
-				wxBoxSizer* sizerItem = new wxBoxSizer(wxVERTICAL);
-
-				AppendLinks(sizerItem, block);
-
-				sizerSpacer->Add(sizerItem, 1, wxEXPAND, FromDIP(5));
+				// The schema's own command — the server opens the item, as the panel's link opened it.
+				sizerSpacer->Add(new ibCommandLinks(this, block, [this](long long item, int type) { m_popupWindow->Open(item, type); }),
+					1, wxEXPAND, FromDIP(5));
 				sizerBlock->Add(sizerSpacer, 1, wxEXPAND, FromDIP(5));
 				return sizerBlock;
-			}
-
-			void OnMenuItemClicked(wxCommandEvent& event) {
-
-				wxWindow* btn = dynamic_cast<wxWindow*>(event.GetEventObject());
-				ibScrolledSubWindowItemRefData* refData = btn != nullptr ?
-					dynamic_cast<ibScrolledSubWindowItemRefData*>(btn->GetClientObject()) : nullptr;
-				if (refData == nullptr)
-					return;
-
-				// The schema's own command — the server opens the item, as the panel's link opened it.
-				m_popupWindow->Open(refData->GetItem(), refData->GetType());
 			}
 
 			ibPopupSubWindow* m_popupWindow;
@@ -826,7 +815,9 @@ class ibSubSystemWindow : public ibWindow {
 			bSizer1->Add(m_staticLine, 0, wxEXPAND | wxALL, 0);
 
 			m_mainWindow = new ibScrolledSubWindow(this, wxID_ANY);
-			m_mainWindow->SetScrollRate(5, FromDIP(5));
+			// A form's own step (visualHostClient.cpp): three of 5 px a notch of the wheel moved the page by less than a row, and a
+			// long section crept (2026-12-30).
+			m_mainWindow->SetScrollRate(FromDIP(10), FromDIP(20));
 
 			// The content surface inside the popup — the theme's content colour, as the editor / tree / lists (it was a
 			// cream of its own until 2026-11-12).

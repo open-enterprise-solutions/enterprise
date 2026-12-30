@@ -457,7 +457,11 @@ ibQuerySelectPtr ibQueryParser::ParseSelectCore()
 	// whole query. First, so the modifiers read in the order the renderer writes them.
 	if (AcceptKw(ibQueryKeyword::Allowed)) sel->m_allowed = true;
 
-	// SELECT FIRST n — a positive integer literal row limit (before DISTINCT). ⭐ FIRST IS THE LANGUAGE'S WORD, TOP
+	// DISTINCT stands on either side of the count: `FIRST 10 DISTINCT`, as the renderer writes it, and `DISTINCT FIRST 10` -
+	// the order other dialects have it in, refused as "unexpected text after the query" (2026-12-30).
+	sel->m_distinct = AcceptKw(ibQueryKeyword::Distinct);
+
+	// SELECT FIRST n — a positive integer literal row limit. ⭐ FIRST IS THE LANGUAGE'S WORD, TOP
 	// another dialect's it reads as well (Max, 2026-12-17: the form an assistant keeps writing is the default — FIRST
 	// stood in three modules of the demo, refused as "unexpected text after the query"). Contextual, not reserved, as
 	// ROLE is: FIRST is the limit only when a number follows it, so a field named First stays a field.
@@ -475,7 +479,8 @@ ibQuerySelectPtr ibQueryParser::ParseSelectCore()
 		++m_pos;
 	}
 
-	if (AcceptKw(ibQueryKeyword::Distinct)) sel->m_distinct = true;
+	if (!sel->m_distinct)
+		sel->m_distinct = AcceptKw(ibQueryKeyword::Distinct);
 	ParseSelectList(*sel);
 
 	// INTO <name> — materialise this result as a temp table under that name instead of

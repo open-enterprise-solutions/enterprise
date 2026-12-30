@@ -1006,7 +1006,7 @@ void ibDatabaseLayerFirebird::RegisterJobs(ibApplicationInstance* applicationIns
 // WHEN either of these is due is not decided here any more. It used to be, in two process-local
 // statics — and a static is a clock that resets when the process does, so "never ran in this
 // process" read as "run it now" and a sweep fired on every restart. The schedule lives on the jobs
-// (firebird.sweep / firebird.backup / firebird.statistics, see firebirdMaintenanceScheduler.cpp), where the interval, the
+// (firebird.sweep / firebird.backup / firebird.statistics and .uncounted, see firebirdMaintenanceScheduler.cpp), where the interval, the
 // night window and the shared sys_job clock decide together, once, across every process on the base.
 // What is left here is the pass itself.
 bool ibDatabaseLayerFirebird::RunSweepNow(const std::function<bool()>& cancelled)
@@ -1063,22 +1063,45 @@ bool ibDatabaseLayerFirebird::RunBackupRestoreNow(const std::function<bool()>& c
 // empty, so every index of every base said nothing for as long as the base lived (2026-12-23: 102 of 102 at zero over
 // 2.5 GB), and which index to read by, which table to begin a join with, was chosen blind. An index another
 // transaction holds — an application being applied — keeps what it had till the next pass.
-bool ibDatabaseLayerFirebird::RunStatisticsNow(const std::function<bool()>& cancelled)
+//
+// `Uncounted` are those still at zero whose tables have a row by now: an application made in the morning and filled by noon
+// waited for its first night with nothing counted, and a posting read a warehouse's every total for five of its goods
+// (2026-12-29). An empty table's index stays at zero however often it is counted, so the table is asked first.
+bool ibDatabaseLayerFirebird::RunStatisticsNow(const std::function<bool()>& cancelled, ibIndexes which)
 {
 	std::vector<ibString> indexes;
 	try {
-		ibDatabaseResultSet* rs = RunQueryWithResults(ibT("SELECT TRIM(RDB$INDEX_NAME) FROM RDB$INDICES ")
-			ibT("WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND COALESCE(RDB$INDEX_INACTIVE, 0) = 0"));
+		std::vector<std::pair<ibString, ibString>> listed;   // a table and an index of it
+		ibDatabaseResultSet* rs = RunQueryWithResults(ibString(ibT("SELECT TRIM(RDB$RELATION_NAME), TRIM(RDB$INDEX_NAME) FROM RDB$INDICES ")
+			ibT("WHERE COALESCE(RDB$SYSTEM_FLAG, 0) = 0 AND COALESCE(RDB$INDEX_INACTIVE, 0) = 0"))
+			+ (which == ibIndexes::Uncounted ? ibT(" AND RDB$STATISTICS = 0 ORDER BY 1") : ibT("")));
 		while (rs != nullptr && rs->Next())
-			indexes.push_back(rs->GetResultString(1));
+			listed.emplace_back(rs->GetResultString(1), rs->GetResultString(2));
 		if (rs != nullptr)
 			CloseResultSet(rs);
+
+		ibString asked;
+		bool filled = true;
+		for (const auto& [table, index] : listed) {
+			if (which == ibIndexes::Uncounted && table != asked) {
+				rs = RunQueryWithResults(ibT("SELECT FIRST 1 1 FROM \"%s\""), table);
+				filled = rs != nullptr && rs->Next();
+				if (rs != nullptr)
+					CloseResultSet(rs);
+				asked = table;
+			}
+			if (filled)
+				indexes.push_back(index);
+		}
 	}
 	catch (const ibCoreException& err) {
 		ResetErrorCodes();
 		ibJournalWarning(ibT("firebird.statistics"), ibT("the indexes could not be listed: %s"), err.GetErrorDescription());
 		return false;
 	}
+
+	if (indexes.empty())
+		return true;
 
 	const auto started = std::chrono::steady_clock::now();
 	size_t counted = 0;

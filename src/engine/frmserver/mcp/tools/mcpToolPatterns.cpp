@@ -104,9 +104,12 @@ std::vector<ibMcpTopic> TopicsOf(const ibString& text);
 // corpus is built. Every search cut the text anew, a line at a time, and glued a copy of each topic to the summary to
 // look in: a hundred milliseconds a search (Debug), paid by pattern_read, mcp_search and the first call of every tool
 // family, whose reminder searches here (2026-11-19).
+//
+// `kinds` - the kinds of objects the entry is about, as metadata_create names them, a comma between: one just made is
+// answered with it, whatever the object is called.
 struct ibMcpPattern {
-	ibMcpPattern(const ibChar* name, const ibString& summary, const ibString& text)
-		: m_name(name), m_summary(summary), m_topics(TopicsOf(text)) {}
+	ibMcpPattern(const ibChar* name, const ibString& summary, const ibString& text, const ibChar* kinds = ibT(""))
+		: m_name(name), m_summary(summary), m_topics(TopicsOf(text)), m_kinds(kinds) {}
 
 	// The whole entry, its topics end to end - as written: a topic ends each of its lines with '\n', the text's last
 	// line had none of its own.
@@ -115,6 +118,7 @@ struct ibMcpPattern {
 	const ibChar*           m_name;
 	ibString                m_summary;
 	std::vector<ibMcpTopic> m_topics;
+	const ibChar*           m_kinds;
 };
 
 // ⚠ HELD AS A FUNCTION, not a file-scope table: a static built before the locale is set would
@@ -181,12 +185,24 @@ const std::vector<ibMcpPattern>& Patterns()
 		"figures - is an AccumulationRegister with `RegisterType` = balances. Read it through\n"
 		"`<Register>.Balance` and `<Register>.Turnovers`; never compute a balance by summing\n"
 		"movements yourself.\n"
+		"STOP: WHICH SIDE OF ITS DATE A READING STANDS ON. A BALANCE at a bare date or at a document's\n"
+		"`PointInTime()` is what stood BEFORE it: the document asks what it may take and does not count\n"
+		"itself when it is posted again. So the balance at the end of a day is `New Boundary(EndOfDay(day),\n"
+		"BoundaryKind.Including)` - with the bare `EndOfDay(day)` what is entered at its last second, a\n"
+		"month's closing for one, is left out. TURNOVERS take in both their ends, a SLICE takes in its date.\n"
 		"\"The balance at the start and at the end of each month\" is `<Register>.BalanceAndTurnovers`\n"
 		"with TOTALS `SUM(...OpeningBalance)`, `SUM(...ClosingBalance)` BY the period: the table marks its\n"
 		"own period, dimensions and edges, so a month's opening is its first day's, not the sum of its\n"
 		"days. Over a source that says nothing, say it per field: in a REPORT with report_field `role` (a\n"
 		"`ROLE` written into a report's query is dropped), in a query run from code with `ROLE` in the\n"
 		"SELECT (help: q.Role).\n"
+		"\n"
+		"\"What is it computed FROM, for which days, and what has to be computed again\" - pay, holiday and\n"
+		"sick leave, contributions, a rent or a tariff by days in force - is a CalculationRegister over a\n"
+		"ChartOfCalculationTypes. One kind pushes another out of the days it covers, one is a percentage\n"
+		"of others, a correction of a past month is registered in this one: the register answers all\n"
+		"three when it is read (`payroll`). Not an accumulation register with functions beside it: a sum\n"
+		"stored there has forgotten what it was computed from (2026-12-30: done exactly so).\n"
 		"\n"
 		"The moment the words are an accountant's - an account, debit and credit, a ledger - it is\n"
 		"an AccountingRegister over a ChartOfAccounts. Nothing else carries double entry, and\n"
@@ -439,6 +455,15 @@ const std::vector<ibMcpPattern>& Patterns()
 		" catalogue for both cannot pay a part-timer twice or total their tax once. And even the name is\n"
 		" periodic - people change surnames - so it is a register by individual, not only an attribute.\n"
 		"\n"
+		"KEY: A THING OF EVERYBODY AND A THING OF ONE ORGANISATION ARE TWO CATALOGS, and the name says which. `Departments`\n"
+		"is how the whole business is run - one for all the companies, with a warehouse and a manager in it, for figures\n"
+		"of management. `OrganisationDepartments` is SUBORDINATE to the organisation (its owner): the staff list, the\n"
+		"orders, the pay and the ledger go by it, and each company has its own tree. So with the person and the employee\n"
+		"above. They need not match: one shop of the business may be two departments of two companies; where they do, the\n"
+		"organisation's one refers to the common one.\n"
+		"KEY: ONE COMPANY AND NO SUCH QUESTION - one catalog, called plainly `Departments`. The moment a second company\n"
+		"keeps its own, the subordinate one is made beside it under its full name; the plain one is never given an\n"
+		"organisation as an attribute, or half its elements are of everybody and half of nobody.\n"
 		"KEY: WHO WORKS WHERE IS ONE PERIODIC REGISTER - THE ORGANISATION'S EMPLOYEES. Its dimensions are the\n"
 		"organisation and the employee (the employment). It records the individual, the department, the\n"
 		"position and the OCCUPIED RATES: 1 for a full post, 0.3 for a third of one, 0 from the day of\n"
@@ -1418,6 +1443,23 @@ const std::vector<ibMcpPattern>& Patterns()
 		"\n"
 		"The signal is grammatical: a definite article, a proper name, \"the\" rather than \"a\". If\n"
 		"the sentence would still be true of any row of that catalogue, it is not this pattern.\n"
+		"\n"
+		"KEY: CODE HOLDS THE ITEM ITSELF, NEVER ITS CODE IN QUOTES. `ChartsOfAccounts.Accounts.Payables`\n"
+		"is what a function takes, what a comparison compares with and what a query's parameter is\n"
+		"given. A code is easy to read, and it is a text: a digit mistyped compiles, compares unequal\n"
+		"and posts nothing or the wrong thing, while a name mistyped is refused as the module is\n"
+		"written. So, of accounts, currencies, taxes, kinds of accrual, cost items alike:\n"
+		" NOT `Post(\"631\", \"311\", sum)` - `Post(accounts.Payables, accounts.Bank, sum)`, with `accounts =\n"
+		" ChartsOfAccounts.Accounts` once at the top.\n"
+		" NOT `if (row.Account.Code == \"23\")` - `if (row.Account == accounts.Production)`.\n"
+		" NOT `accounts[\"Acc\" + code]` and not `FindByCode(\"631\")`: a name put together, or a search, for\n"
+		" what the metadata already names.\n"
+		" NOT `Left(code, 2) == \"15\"` or `Code >= \"70\"` for \"an account of this section\" - the section is an\n"
+		" item too: `Account IN HIERARCHY (&Section)`, or the account's `Parent`.\n"
+		"NOT DECLARED YET? Declare it (`predefined_add`), rather than write its code.\n"
+		"WHAT STAYS A TEXT is what is printed: the number of a line of a statutory form names a line of\n"
+		"the paper, not a row of the base. And a code a PERSON types, or a file brings, is looked up by\n"
+		"code - once, where it comes in - and travels on as the reference.\n"
 		"\n"
 		"KEY: A PREDEFINED ITEM LIVES IN TWO PLACES AT ONCE, and everything awkward about it follows\n"
 		"from that. It is declared in the APPLICATION and it exists as a ROW IN THE DATA, and the\n"
@@ -2572,10 +2614,10 @@ const std::vector<ibMcpPattern>& Patterns()
 		"\n"
 		"So the honest answer to \"do you support multi-currency?\" is not \"no\" and not \"yes\" - it is\n"
 		"THIS RECIPE: here is what gets created, in what order, and how you know it works. The\n"
-		"things genuinely absent are few and named where they arise (`sequences` is the clear one -\n"
-		"there is no ready-made boundary of validity, so a backdated document's cascade is yours to\n"
-		"build; payroll is not among them - the calculation register, its chart and its\n"
-		"recalculation are the platform's).\n"
+		"things genuinely absent are few and named where they arise. Payroll is not among them - the\n"
+		"calculation register, its chart and its recalculation are the platform's - nor is the cascade\n"
+		"of a backdated document: a `Sequence` keeps its boundary and `Restore` posts what stands after\n"
+		"it again (`sequences`).\n"
 		"\n"
 		"WHAT THE BIG SYSTEMS SELL AS MODULES, AND WHERE IT IS HERE - so the answer to \"where is\n"
 		"your module for this\" is an address rather than an apology:\n"
@@ -2923,6 +2965,46 @@ const std::vector<ibMcpPattern>& Patterns()
 		"* AND STOCK, WHICH IS BUILT FIRST AND FEELS CENTRAL, IS AMONG THE SMALLEST. It is the spine\n"
 		"because everything hangs off it, not because it is where the work is. Anyone reading a build\n"
 		"order as an estimate gets both ends wrong.") },
+
+	{ ibT("porting"),
+	  ibMcpText("Taking over what another program does - an accounting, a payroll, somebody's spreadsheet: what is decided on "
+		"paper first, where expected figures come from, and what agreeing figures do not show."),
+	  ibMcpText("TAKING OVER ANOTHER PROGRAM - ITS FIGURES ARE THE TASK, ITS SHAPE IS NOT.\n"
+		"\n"
+		"STOP: THE FIRST THING WRITTEN IS A PAGE, NOT CODE. Every figure can agree while the application is\n"
+		"built wrong, because nothing that checks figures looks at the shape. So before the first object:\n"
+		"what the other program does, thing by thing, and beside each WHICH KIND OF METADATA HERE ALREADY\n"
+		"DOES IT. Show the page to the person, then build. What usually stands on it:\n"
+		" what is left, what was turned over - AccumulationRegister (`shapes`)\n"
+		" debit and credit - AccountingRegister over a ChartOfAccounts (`posting`)\n"
+		" pay, leave, contributions, anything by days in force - CalculationRegister (`payroll`)\n"
+		" a value true from a date - periodic InformationRegister\n"
+		" documents that must be posted in order - Sequence (`sequences`)\n"
+		" a job at night - PredefinedJob (`scheduled-documents`)\n"
+		" a stage of the month's end - `closing-a-period`; a statutory form - `regulated-forms`\n"
+		"A function of a hundred lines that computes what one of these reads is the sign it was missed.\n"
+		"\n"
+		"KEY: THE OTHER PROGRAM SAYS THE EXPECTED FIGURE, NEVER YOU. A case is its input, its result and\n"
+		"where both were read: its tests first, its code or its help where no test has one. A figure worked\n"
+		"out by whoever wrote the function checks the function against itself. Where the two disagree, find\n"
+		"which rule was read wrong before anything is changed - and a case that cannot be right here is\n"
+		"written down as refused, with the reason, not dropped.\n"
+		"\n"
+		"KEY: ALL OF A DOCUMENT'S ENTRIES ARE COMPARED, not the one looked for. An entry too many is found by\n"
+		"nothing else.\n"
+		"\n"
+		"KEY: THE LIST OF WHAT IT HAS IS MADE FIRST AND KEPT - every document, report, form, step of the\n"
+		"closing, a line each: done, partly and what is missing, not needed and why. \"Done\" is a case that\n"
+		"passes with its figures. Without the list the parts nobody thought of are found by the customer.\n"
+		"\n"
+		"KEY: A RULE IS READ IN ONE PLACE. Two sections of the other program often repeat a rule in their own\n"
+		"words, and so will two people taking them over: before a function is written, look for the one that\n"
+		"answers already, and after a shared one is changed run every section's cases, not its own alone.\n"
+		"\n"
+		"KEY: AFTER THE FIGURES, THE SHAPE IS READ ONCE MORE, by the questions figures do not ask: is anything\n"
+		"computed that a register reads; is an item called by its code in quotes (`predefined`); does one\n"
+		"rule stand in two modules; does a shared module take a name other modules use as a variable.\n"),
+	},
 
 	{ ibT("building-an-erp"),
 	  ibMcpText("The whole route: what is decided once at the start, what is built in what order, and what proves each step."),
@@ -3770,8 +3852,20 @@ const std::vector<ibMcpPattern>& Patterns()
 		"arithmetic.") },
 
 	{ ibT("payroll"),
-	  ibMcpText("What payroll needs from a platform - and what it costs when those two metatypes are absent."),
-	  ibMcpText("PAYROLL IS ITS OWN WORLD, and the first honest thing to say is what it needs.\n"
+	  ibMcpText("Payroll is built on the CalculationRegister and its ChartOfCalculationTypes - both are here: what they do for "
+		"you, what stays application code, and the order of a run."),
+	  ibMcpText("PAYROLL IS BUILT ON A CALCULATION REGISTER, AND THIS PLATFORM HAS IT.\n"
+		"\n"
+		"STOP: BEFORE A FUNCTION THAT COMPUTES PAY IS WRITTEN - the ChartOfCalculationTypes (its kinds, and\n"
+		"for each what it is based on, displaces and leads) and the CalculationRegister over it. A holiday\n"
+		"crowding out salary, a contribution taken from what it is based on, a June correction made in July,\n"
+		"what has to be computed again: declared once, read from the register (`ActualActionPeriod`,\n"
+		"`ScheduleData`, `Base<Register>`, `Recalculation`). `metadata_accepts` on the application shows both.\n"
+		"THE MISTAKE THIS ENTRY EXISTS FOR (2026-12-30): a payroll carried over from a program that has no such\n"
+		"register was written as four accumulation registers and seven thousand lines of functions - every\n"
+		"figure agreed, and displacement, base and recalculation were each written by hand, a second time.\n"
+		"Another program's SHAPE is not the task; its figures are. An accumulation register beside it is for\n"
+		"what is OWED and paid out, a balance, and nothing in it is computed.\n"
 		"\n"
 		"KEY: AND THE EMPLOYEE'S PAY AND POST USUALLY LIVE OFF THE EMPLOYEE. A salary, a department, a\n"
 		"position, the occupied rates and the hire date change over time, while a past month is still to\n"
@@ -3783,17 +3877,7 @@ const std::vector<ibMcpPattern>& Patterns()
 		"NOT A PERSON). A base built from this entry alone, before that line was here (2026-12-17), put the\n"
 		"salary on the employee: it opened and saved, and a raise would have rewritten the months paid.\n"
 		"\n"
-		"STOP: IT ASKS FOR TWO METATYPES OF ITS OWN - A CALCULATION REGISTER AND A CHART OF\n"
-		"CALCULATION TYPES. In systems built for payroll those two carry the whole machinery below -\n"
-		"period of validity, displacement, base, recalculation - and it is done FOR you. GO AND CHECK\n"
-		"WHETHER THIS BASE HAS THEM (`metadata_accepts` on the application answers it) rather than\n"
-		"assuming either way, and say the answer out loud before a date is agreed: with them, payroll\n"
-		"is application code; without them, every mechanism named below is yours to build out of\n"
-		"registers and documents, and that is a different project.\n"
-		"\n"
-		"KEY: AND THE ENGINE'S HALF OF IT IS SMALL - FOUR READINGS, measured against a system that has\n"
-		"the metatype. Worth knowing, because it turns \"we cannot do payroll\" into a bounded piece of\n"
-		"work, and because building the wrong three of the four is the usual way this is got wrong:\n"
+		"KEY: THE ENGINE'S HALF OF IT IS SMALL - FOUR READINGS, and the rest is the application's:\n"
 		" THE ACTUAL PERIOD OF ACTION - the interval a record declares, MINUS the intervals of the\n"
 		" records that displace it. Computed WHEN READ: a record written today changes the actual\n"
 		" period of records written last month, so a stored ANSWER is wrong the moment anything is\n"
@@ -3836,6 +3920,20 @@ const std::vector<ibMcpPattern>& Patterns()
 		"WRITTEN TO THE DATABASE between passes, because the next pass reads its own base back with a\n"
 		"query. Holding everything in memory across passes looks faster and cannot work: the base\n"
 		"reading is a query, and a query cannot see what has not been written.\n"
+		"* SO A PASS IS THREE STEPS: the set written with the kinds and the periods and no amounts; the\n"
+		"days read in ONE query for the whole document - `ScheduleData(, , , Recorder = &Ref)`, its\n"
+		"`...ActualActionPeriod` the days worked, its `...ActionPeriod` the norm of the month they are for -\n"
+		"or the base through `Base<Register>`; the amounts put into the set and the set written again.\n"
+		"* \"FILL IN\" ON A DOCUMENT NOT POSTED YET IS THE SAME FUNCTION INSIDE A TRANSACTION THAT IS ROLLED\n"
+		"BACK: the document written, BeginTransaction, the function, RollBackTransaction - the rows go into\n"
+		"the tabular section and the register keeps nothing. The transaction belongs to the FORM'S COMMAND\n"
+		"and never to the function: rolled back inside somebody else's transaction (a posting, a code_run),\n"
+		"it takes the whole of theirs with it, and the next write is refused.\n"
+		"* A BASE BY PERIOD OF ACTION IS SHARED BY THE SCHEDULE: a salary of 11 000 for a September of 22\n"
+		"work days, its base from the 8th on, gives 11 000 * 17 / 22. No arithmetic of days is written by hand.\n"
+		"* THE EMPLOYEE'S CALENDAR IS AN ATTRIBUTE OF THE REGISTER, linked to the schedule - never a dimension.\n"
+		"Displacement goes by equal dimensions: with the calendar among them a leave written before the\n"
+		"person changed calendars stops cutting the salary, and nothing says so.\n"
 		"\n"
 		"KEY: REPRODUCIBILITY IS STORED, NOT RECOMPUTED. Average earnings is itself a register with a\n"
 		"row per contributing month, editable by a person - and an edited row is read back exactly as\n"
@@ -5134,8 +5232,29 @@ const std::vector<ibMcpPattern>& Patterns()
 		"the second direction as \"the same thing mirrored\".") },
 
 	{ ibT("posting"),
-	  ibMcpText("Writing a document's movements: sets, partial replacement, locks and refusals."),
+	  ibMcpText("Writing a document's movements: sets, a ledger's entry with its analytics, partial replacement, locks and refusals."),
 	  ibMcpText("HOW MOVEMENTS ARE ACTUALLY WRITTEN.\n"
+		"\n"
+		"A MOVEMENT OF A REGISTER OF BALANCES says its kind by the verb: `RegisterRecords.Stock.AddReceipt()`,\n"
+		"`AddExpense()`; then Period, the dimensions, the resources.\n"
+		"AN ENTRY OF A LEDGER IN CORRESPONDENCE is one line with both accounts, and the analytics go BY KIND, after the\n"
+		"account - the account decides which slot a kind takes:\n"
+		"  r = RegisterRecords.Ledger.Add();\n"
+		"  r.Period = Date;\n"
+		"  r.AccountDr = ChartsOfAccounts.Accounts.Customers;\n"
+		"  r.AccountDimensionDr[ChartsOfCharacteristicTypes.AccountDimensionKinds.Counterparties] = Counterparty;\n"
+		"  r.AccountCr = ChartsOfAccounts.Accounts.Sales;\n"
+		"  r.AccountDimensionCr[ChartsOfCharacteristicTypes.AccountDimensionKinds.Items] = row.Item;\n"
+		"  r.Amount = row.Total;\n"
+		"  r.QuantityCr = row.Quantity;      (a resource kept by a kind of accounting has a side: QuantityDr, QuantityCr)\n"
+		"  r.CurrencyCr = Currency;          (and so has a dimension of a kind: its `Balance` off, CurrencyDr and CurrencyCr)\n"
+		"* WRITE BOTH SIDES OF SUCH A FIELD: the side whose account does not keep the kind is emptied as the line is written. Left\n"
+		"with `Balance` on, one value is a key of both accounts, and an income account gets a balance in a currency it never kept.\n"
+		"* One routine in a shared module writes every entry of an application: it takes the values as an array and puts each\n"
+		"under the kind whose Type holds it (`account.AccountDimensionKinds`), so a document names accounts and values alone.\n"
+		"* A BALANCE BY ONE KIND: `Ledger.Balance(&At, Account = &Account, &Kind, AccountDimension1 = &Contract)`. An account said\n"
+		"IN HIERARCHY there answers one row for the account NAMED, its subaccounts folded into it; the subaccounts themselves come\n"
+		"from `Balance(&At) AS B WHERE B.Account IN HIERARCHY (&Group)` - what closing a month needs.\n"
 		"\n"
 		"A RECORD SET IS THE UNIT, NOT A RECORD. Movements are collected into a table while the\n"
 		"posting works, and written ONCE per register at the end. Writing them one at a time turns\n"
@@ -5506,7 +5625,8 @@ const std::vector<ibMcpPattern>& Patterns()
 		"`Filling(FillingData, StandardProcessing)` - `StandardProcessing = False` refusing the entry - and\n"
 		"code asks the same with `doc.Fill(source)`. Those two alone run it, so `FillingData` always holds\n"
 		"what to fill from: a new object - a person's *Add*, `CreateDocument()`, a copy - is not filled. A\n"
-		"person's defaults go in the form (`BeforeOpen`); a list's filter fills the new object by itself.\n"
+		"person's defaults go in the form (`BeforeOpen`, `OnOpen`, where the object is seen to be new) or in the body of the\n"
+		"object's module, which runs as the object is made; a list's filter fills it by itself, and a new document has today's date.\n"
 		"The syntax helper's guide.basedOn has the handler written out.") },
 
 	{ ibT("traceability"),
@@ -5796,9 +5916,11 @@ const std::vector<ibMcpPattern>& Patterns()
 	  ibMcpText("The boundary of what is still true, once a document can be entered backdated."),
 	  ibMcpText("A BACKDATED DOCUMENT INVALIDATES EVERYTHING AFTER IT - THE BOUNDARY SAYS HOW MUCH.\n"
 		"\n"
-		"`lot-accounting` says a boundary of validity is needed and that this platform has no\n"
-		"ready-made object for it. This is what one is made of, counted off a system that has nine\n"
-		"of them.\n"
+		"HERE IT IS THE METATYPE `Sequence`: its dimensions are the slice, a document lists it in its\n"
+		"ListSequenceRecord and registers itself while posting - `Sequences.Costing.Add().Period = Date`\n"
+		"-, the platform moves the boundary by the rules below, and `Sequences.Costing.Restore(upTo)`\n"
+		"posts again, in order, everything that stands after it. What a boundary is made of, counted\n"
+		"off a system that has nine of them:\n"
 		"\n"
 		"KEY: THE BOUNDARY IS A FUNCTION OF DIMENSIONS, NOT A POINT. It is kept per combination of\n"
 		"whatever the sequence is keyed by - lots by organisation, materials by department, staff\n"
@@ -6232,6 +6354,14 @@ const std::vector<ibMcpPattern>& Patterns()
 		"whatever its lines happen to hold - loses the one thing this design exists for: knowing WHICH\n"
 		"parameter changed, and when.\n"
 		"\n"
+		"KEY: PUTTING TO USE IS THE ONE DOCUMENT THAT WRITES ALL THE FAMILIES AT ONCE, and so the only place where they are\n"
+		"typed for the first time: the account and the account of wear, the department and the person who answers for it,\n"
+		"the method (an enumeration), the life in the books and for the tax, the residual value, the tax purpose, the way\n"
+		"the charge is spread (a template, `accounts-by-rule`), the event. Its form is pages by meaning - the assets, how\n"
+		"they are kept, the figures, the commission - and one document takes many alike. Its printed form is the act.\n"
+		"STOP: THOSE FIELDS IN THE ASSET'S CARD. It looks simpler until the first change: the life corrected in the card\n"
+		"is corrected for the months already closed, with no date, no author and no paper. The card SHOWS them - each\n"
+		"register a page over it by its leading dimension (`a-registers-own-module`) - and is typed into nowhere.\n"
 		"KEY: EVEN \"IS IT BEING DEPRECIATED AT ALL\" IS A DATED REGISTER, NOT A FLAG. Mothballing an\n"
 		"object does not delete its parameters and does not change its method - it WRITES \"do not\n"
 		"charge\" with a date, and bringing it back writes the opposite. Because of that, the history\n"
@@ -7055,7 +7185,7 @@ const std::vector<ibMcpPattern>& Patterns()
 		"themselves, which is a separate choice on top of this one.") },
 
 	{ ibT("printing"),
-	  ibMcpText("Where a print command belongs, what a commercial blank is made of, where each cell's text stands (title centred, money right, codes centred), and the amount in words (NumberInWords)."),
+	  ibMcpText("Where a print command belongs, the one window every printed form comes to, what a commercial blank is made of, where each cell's text stands (title centred, money right, codes centred), and the amount in words (NumberInWords)."),
 	  ibMcpText("BUILDING A PRINTED FORM.\n"
 		"\n"
 		"WHERE THE COMMAND LIVES - the choice made first and regretted later.\n"
@@ -7195,6 +7325,30 @@ const std::vector<ibMcpPattern>& Patterns()
 		" AND A SECTION HAS GROUPS TOO: a CommandGroup of the category Navigation panel or Actions panel is\n"
 		" a heading of its own on the section page, beside the platform's Important, Normal, Create,\n"
 		" Reports and Service; `section_content` says where each item stands (`shownIn`).\n"
+		"\n"
+		"KEY: ONE WINDOW FOR EVERY PRINTED FORM - A SHARED FORM THE PAPERS COME TO, AND ONE PROCEDURE THAT\n"
+		"BRINGS THEM. `Sheet.Show(title)` in every command opens a bare sheet: a window per press, no list of\n"
+		"what was printed, and a file saved only by whoever knows the main menu. Make the window once (Max, 2026-12-30: \"one\n"
+		"shared form where the printed forms arrive, with Print and Save on it at once\"):\n"
+		" 1. A SHARED FORM (kind SharedForm) with a form attribute of the type SpreadsheetDocument shown by a Spreadsheet\n"
+		"    stretched both ways, and beside it a narrow table of the papers that came, seen when there are two or more. A\n"
+		"    column of a form's table cannot hold a sheet, so the sheets stand in a Map of the form's module (`Var sheets;`) by\n"
+		"    their captions, and a row chosen (OnActivateRow) puts its own into the attribute.\n"
+		" 2. ITS BAR: Print (`Shown.Print()`), Print all for a set, and a submenu Save - PDF, Excel, Word. A sheet is written\n"
+		"    by its extension: `path = GetTempFileName(\"pdf\"); sheet.Write(path)`, then a `BinaryData` reads the file,\n"
+		"    `FileDelete(path)` and `SaveFile(bytes, name)` hands it over, on the desktop and in the browser alike.\n"
+		" 3. ONE SHARED PROCEDURE, `Papers.Show(sheet, caption)`: it asks for the window by one key written in it -\n"
+		"    `GetSharedForm(\"PrintedForms\", , new Guid(\"...\"))` - which gives the window that is open or a new one, hands it the\n"
+		"    sheet and shows it. A paper printed later stands in the list beside the earlier; one of the same caption (the\n"
+		"    blank and the document's number) takes its own place. Not a document's guid for the key: its own form is open under it.\n"
+		" A PRINT COMMAND IS THEN ONE LINE: `Papers.Show(Documents.<name>.PrintInvoice(CommandParameter), \"Invoice \" + CommandParameter.Number);`,\n"
+		" and a set of papers the same line several times. The building stays the manager's and returns a sheet, so a job\n"
+		" or a mailing takes the sheet without any window. What the window learns later - copies, a signature, sending by mail -\n"
+		" every blank of the application learns at once.\n"
+		"A STATE'S FORM (a balance sheet, a return) IS A BLANK OF ITS OWN, not the common goods paper: the reference to the\n"
+		"order, the box of codes, the enterprise, the numbered columns, a dash where there is nothing, brackets round what is taken\n"
+		"away. Several forms of one look are ONE template, and what differs - title, code, unit, lines - is read from the\n"
+		"form's definition.\n"
 		"\n"
 		"WHAT A COMMERCIAL BLANK IS MADE OF. Nearly all of them are four things, in this order:\n"
 		"a HEADER, a TITLE line, the repeating DETAIL row, and a FOOTER. See `form-to-areas` for\n"
@@ -8318,7 +8472,137 @@ const std::vector<ibMcpPattern>& Patterns()
 		" WHAT DIFFERS FROM DOCUMENT TO DOCUMENT stays in the document: its movements, its defaults.\n"
 		"* WHERE A HANDLER DOES NOT REACH - a form's events, a control's - the registry above is built: a shared\n"
 		"module holding the list, called from each form. Its price is exact: the hook exists only in those that\n"
-		"remembered to call it.") },
+		"remembered to call it."), ibT("EventHandler") },
+
+	{ ibT("a-registers-own-module"),
+	  ibMcpText("A check or a rule of one register - what its rows must carry, a row split in two, no balance below nothing: the module of its record set, its manager module, and when an event handler is the wrong place."),
+	  ibMcpText("A CHECK OF A REGISTER'S ROWS IS WRITTEN IN THE REGISTER.\n"
+		"\n"
+		"Every register - accounting, accumulation, information, calculation - has a module of its record set,\n"
+		"beside its manager module: `BeforeWrite(Cancel, Replacing)`, `OnWrite(Cancel, Replacing)`,\n"
+		"`BeforeDelete(Cancel)`, `OnDelete(Cancel)`. It runs for every set written there, whichever document made it\n"
+		"and whether a person, a job or code did; `foreach (row In ThisObject)` walks the rows, and\n"
+		"`Filter.Recorder.Value` is the document they are of.\n"
+		"\n"
+		"KEY: ONE REGISTER'S RULE GOES INTO ITS MODULE. What a row must carry, what goes with what, a row turned into\n"
+		"two, a total that may not go below nothing after the write: written there once, no document knows of it and\n"
+		"the next document obeys it. An expense kept by classes 8 and 9 at once is the plain case: the ledger's\n"
+		"BeforeWrite splits the row by its element, and forty documents go on writing one entry.\n"
+		"STOP: NOT IN EACH `Posting` - forty copies, and the forty-first document without it.\n"
+		"KEY: AN `EventHandler` IS FOR A RULE OF MANY KINDS AT ONCE (`cross-cutting-hooks`): a closed period over every\n"
+		"register. One subscribed to a single register is that register's own module, written where nobody looks.\n"
+		"KEY: WHAT READS THE REGISTER FOR OTHERS - a rate on a day, a price - goes into its MANAGER module and is asked\n"
+		"as `InformationRegisters.Rates.On(currency, day)`, not into a shared module beside.\n"
+		"KEY: WHAT CHANGES WITH TIME, OR IS SAID OF A THING BY MANY, IS A REGISTER WITH THE CARD AS ITS LEADING DIMENSION -\n"
+		"prices, accounts, rates, a salary. `Leading` = true on the dimension, and the register stands as a page of that\n"
+		"card's form by itself, narrowed to it: no command, no button, no attribute with `today's` value in the card.\n"
+		"NOTE: a rule somebody else's object must not carry stays outside it, in an event handler. What else a register\n"
+		"holds of its own - its manager, its printed forms, its commands - is in `every-kind-is-whole`.\n"
+		"NOTE: `BeforeWrite` may change, add and drop rows: what it leaves is what is written. `OnWrite` is past the\n"
+		"write and inside its transaction: a balance read there has the new rows in it, and `Cancel` takes all back.\n"), ibT("AccountingRegister,AccumulationRegister,InformationRegister,CalculationRegister,EventHandler") },
+
+	{ ibT("accounts-by-rule"),
+	  ibMcpText("Which account an item or a counterparty is posted to: registers of rules with empty dimensions, a sale scheme, income and cost by groups of items, and a page that shows which rule worked - in place of account numbers in the code."),
+	  ibMcpText("WHICH ACCOUNT IT GOES TO IS A SETTING, NOT A LINE OF THE POSTING.\n"
+		"\n"
+		"THE SIGNAL: `?(item.Kind = Product, 701, 702)` in a posting or in a shared module. It works on the first day; then\n"
+		"returnable packaging, semi-finished goods or a customer's own materials need a programmer, and nobody who keeps\n"
+		"the books can say why a thing went where it did.\n"
+		"\n"
+		"KEY: TWO INFORMATION REGISTERS OF RULES, their dimensions allowed to be empty:\n"
+		" OF AN ITEM: dimensions item (or its folder), kind of item, warehouse, kind of warehouse; resources the account\n"
+		"  it is kept on, the one it is handed over on, the accounts of its tax, its sale scheme.\n"
+		" OF A PARTY: dimensions counterparty, contract, kind of settlement; resources the accounts of the debt and of the\n"
+		"  advance, bought and sold, of packaging, of the tax before and after its invoice.\n"
+		"KEY: THE ROW WITH ALL ITS DIMENSIONS EMPTY IS THE RULE FOR EVERYTHING ELSE, so an account is always found. Among\n"
+		"the rows that fit the most exact one wins: the item, its folder, the folder above, then the kind; between equals\n"
+		"the warehouse is stronger than its kind, and that than nothing.\n"
+		"KEY: A SALE SCHEME is a catalog with predefined items (goods, products, services, packaging, materials, fixed\n"
+		"assets): the accounts of income, of what is taken off it, of cost, with their articles. It stands as a column in\n"
+		"the lines of a sale, filled by the rule and free to be changed, and a return takes the same one.\n"
+		"KEY: AND SO WITH ANY FIELDS CHOSEN TOGETHER AGAIN AND AGAIN: five fields on every line that go by five or six\n"
+		"usual sets are a CATALOG OF TEMPLATES, its usual sets predefined, and one field on the line. Nobody picks the five\n"
+		"twice or mixes them up, a new set is an element and no change of the program, and code asks for the predefined one\n"
+		"by its name.\n"
+		" A TEMPLATE MAY HOLD ROWS, NOT ONLY FIELDS: a way of spreading wear - three fifths to the shop, two to the office -\n"
+		"  is an element whose table says the account, the department, the analytics and a WEIGHT. The asset's card names the\n"
+		"  way; moved to another shop it is given another way, from a day, and forty assets of one shop are changed at once.\n"
+		"  A weight, not a per cent: 1, 1, 1, 3, 3 divide the sum in proportion, nothing has to add up to a hundred, a row is\n"
+		"  added without touching the rest, and the last row takes the odd kopeck. Three sections of one shop at 1 and an\n"
+		"  office at 3 say by themselves that the office bears as much as the whole shop.\n"
+		" COUNT BEFORE MAKING ONE: which three references stand side by side in how many heads and tables. In an accounting\n"
+		"  application of 170 documents the count named it at once - cost account, article and department together in seven\n"
+		"  places, every one filled by hand.\n"
+		" WHAT THE COUNT ALSO NAMES AND IS NO TEMPLATE: counterparty, contract and anything else. One of them belongs to the\n"
+		"  other and is narrowed by it; a template is for fields that know nothing of each other and still go together.\n"
+		"KEY: INCOME AND COST ARE KEPT BY A GROUP OF ITEMS, NOT BY THE ITEM - an attribute of its card. The ledger then says\n"
+		"the result of a line of business and a sale of fifty items of one group is one entry; the item itself, its\n"
+		"quantity and its lots stay on the account of stocks and in the register of lots.\n"
+		"STOP: THREE THINGS ARE CALLED A GROUP OF ITEMS, and each is a field of its own:\n"
+		" THE FOLDER of the catalog is for finding: a price list's order, moved about freely, and no figure hangs on it but\n"
+		"  a rule of accounts written for it.\n"
+		" THE KIND is how an item behaves: goods, service, packaging - which fields its card has, whether it has a stock.\n"
+		" THE GROUP gathers items into what the money is told by - `Wheat, first grade` holds every item that is one.\n"
+		"  Income, cost and output go by it, and only so does the closing of a month find which cost belongs to which income.\n"
+		" Left empty where the closing needs it, the costs of the month have nowhere to go: ask for it as the document is\n"
+		"  posted, take it from the card by default, and name the documents without it before the month is closed.\n"
+		"KEY: WHAT AN ITEM IS SPENT ON IS NOT THE GROUP IT IS OF. Written off to costs or to work in progress, flour made of\n"
+		"wheat, the line says a second one - of costs and income: stocks go down by the item, the cost comes in by the\n"
+		"group it is spent for. The first comes from the card, the second from the line, the shop or the order.\n"
+		"KEY: A POSITION IS AN ITEM WITH ALL THAT TELLS IT APART - characteristic, series, quality, the order it is kept\n"
+		"for - as ONE analytic of the account of stocks. An account has a few places for analytics and separate keeping\n"
+		"wants five: a catalog of positions, an element a combination, found or made by its manager module as a document\n"
+		"is posted. The one ledger then shows in its turnover what is kept apart, with no register beside it, and the\n"
+		"parts are read after a dot. STOP: a person never picks one: they type the item and the series.\n"
+		"STOP: THE RULES ARE ASKED ONCE FOR A DOCUMENT, one query for all its lines, in the register's MANAGER module\n"
+		"(`every-kind-is-whole`) - not once a line, and not in each posting.\n"
+		"NOTE: SHOW WHICH RULE WORKED. A page of the item's card with every row that fits, in words, the one in force first\n"
+		"- \"for all in the folder Materials\", \"for the kind Fuel\", \"for everything, when nothing else is said\" - answers the\n"
+		"question the programmer is otherwise called for.\n"), ibT("AccountingRegister,ChartOfAccounts") },
+
+	{ ibT("every-kind-is-whole"),
+	  ibMcpText("What an enumeration, a register, a chart or a report may hold of its own: a manager module, forms, templates and commands - a printed form under any of them - and what then has no place in a shared module."),
+	  ibMcpText("EVERY KIND IS A WHOLE OBJECT, AN ENUMERATION AND A REGISTER AS MUCH AS A DOCUMENT.\n"
+		"\n"
+		"A catalog and a document are where modules, blanks and buttons are expected, and so everything lands in them or in\n"
+		"a shared module beside. Each of the other kinds holds the same:\n"
+		"\n"
+		"KEY: A MANAGER MODULE - of an enumeration, a register, a chart, a report. What is asked of the kind as a whole is\n"
+		"written there and called by its name: `Enumerations.VatRates.PercentOf(rate)`, `InformationRegisters.Rates.On(\n"
+		"currency, day)`. The one who looks for it looks there first.\n"
+		"KEY: FORMS, TEMPLATES AND COMMANDS - a `Template` and a `Command` under it, as under a document: a book or a card\n"
+		"printed from a register's list, a list of codes with their meanings from an enumeration (`printing`).\n"
+		"KEY: A MODULE OF THE OBJECT ITSELF - of a catalog, a document, a chart of accounts, of characteristic or of\n"
+		"calculation types, and of a register's record set (`a-registers-own-module`). `BeforeWrite(Cancel)` is where what\n"
+		"an item must be is checked and what follows from it is put in, `OnWrite` where what depends on it is brought after,\n"
+		"`BeforeDelete` where it is kept; `Filling`, `OnCopy`, `SetNewCode` where it begins. Whoever writes the item meets\n"
+		"them: a person in any form, a load, a job.\n"
+		"STOP: A CHECK OF ONE OBJECT WRITTEN AS AN `EventHandler` on that object alone, or in its form. The first is met by\n"
+		"nobody who opens the object, the second by nobody who writes it in code. A handler is for many objects at once, or\n"
+		"for an object that is not yours to change. (An enumeration has no such module: nothing of it is written.)\n"
+		"STOP: A SHARED MODULE IS FOR WHAT BELONGS TO NO ONE KIND. `RatesHelper` beside the register of rates is its\n"
+		"manager module, put where nobody looks for it.\n"), ibT("Enumeration,Catalog,Document,EventHandler,ChartOfCalculationTypes,AccountingRegister,AccumulationRegister,InformationRegister,CalculationRegister,ChartOfAccounts,ChartOfCharacteristicTypes") },
+
+	{ ibT("reckoned-once"),
+	  ibMcpText("A constant, a policy, a main account asked again and again: a session parameter, reckoned once as the session begins, and what must never be kept so."),
+	  ibMcpText("A VALUE THAT STANDS FOR THE WHOLE SESSION IS RECKONED ONCE.\n"
+		"\n"
+		"The company, whether it pays VAT, the main till and account, the currency of the books, the current person:\n"
+		"asked of a constant or a register in every procedure, a posting reads the same row a hundred times.\n"
+		"\n"
+		"KEY: `SessionParameter` (Common, Session parameters) IS THE PLACE. The session module sets it as the session\n"
+		"begins, and any module reads `SessionParameters.MainCurrency` with no query at all:\n"
+		"\n"
+		"  metadata_create {\"kind\": \"SessionParameter\", \"name\": \"MainCurrency\"}, then metadata_set_type\n"
+		"  session module:  Procedure SetSessionParameters() {\n"
+		"                     SessionParameters.MainCurrency = Constants.MainCurrency.Get();\n"
+		"                   }\n"
+		"\n"
+		"STOP: ONLY WHAT IS TRUE FOR A SESSION (`combining`). It is set once and not written again: one who changes the\n"
+		"constant meets the new value at the next sign-in. A rate, a price, a balance, a choice that has a day - never.\n"
+		"NOTE: WHAT STANDS FOR ONE CALL is kept by the caller: read once before the loop into a variable, a Structure\n"
+		"or a Map by key, and handed to what needs it. The same query inside `foreach` is the first thing to look for\n"
+		"where a posting is slow.\n"), ibT("Constant,SessionParameter") },
 
 	{ ibT("look-first"),
 	  ibMcpText("Before building a mechanism, find out whether this base already has one."),
@@ -11294,17 +11578,24 @@ const std::vector<ibMcpPattern>& Patterns()
 		"An accountant does not ask for \"a report\". They ask for one of a dozen shapes they have\n"
 		"used for thirty years, by name, and they expect all of them to exist. The list is short and\n"
 		"worth knowing before designing anything:\n"
-		" TRIAL BALANCE - every account, with opening balance, turnover and closing balance.\n"
-		" The one that is opened first, every morning.\n"
+		" TRIAL BALANCE (turnover sheet, turnover and balance sheet) - every account, with opening\n"
+		" balance, turnover and closing balance. The one that is opened first, every morning:\n"
+		" `BalanceAndTurnovers` of the register.\n"
 		" TRIAL BALANCE FOR ONE ACCOUNT - the same, broken down by that account's analytics.\n"
 		" ACCOUNT TURNOVER, ACCOUNT ANALYSIS, ACCOUNT CARD - the movements of one account: as\n"
 		" totals per period, as correspondence with other accounts, and as the list of entries\n"
 		" themselves with a running balance.\n"
 		" ANALYTICS ANALYSIS, ANALYTICS CARD, TURNOVER BETWEEN ANALYTICS - the same three\n"
 		" questions asked of a dimension instead of an account.\n"
-		" CHESS SHEET - every account against every account, one cell per correspondence.\n"
-		" GENERAL LEDGER, ENTRY REPORT, SUMMARY ENTRIES - the statutory readings of the same\n"
-		" data.\n"
+		" CHESS SHEET (chess board, chessboard, matrix of correspondence) - every account against every\n"
+		" account, one cell per correspondence: `DrCrTurnovers`, AccountDr down and AccountCr across.\n"
+		" GENERAL LEDGER (main book), ENTRY REPORT (journal of postings), SUMMARY ENTRIES - the\n"
+		" statutory readings of the same data.\n"
+		" BALANCE SHEET, INCOME STATEMENT (profit and loss) - by the line codes of the law, not by\n"
+		" accounts: `regulated-forms`.\n"
+		" What each table of the register answers with, column by column, is in the help: q.Balance,\n"
+		" q.Turnovers, q.BalanceAndTurnovers, q.DrCrTurnovers, q.RecordsWithAccountDimensions; what this\n"
+		" application's register has, by name - `query_fields`.\n"
 		"\n"
 		"KEY: THE COLUMNS ARE THE SHAPE, and they are the same everywhere: three PAIRS - opening\n"
 		"balance, period turnover, closing balance - each split into debit and credit, under a\n"
@@ -11492,8 +11783,11 @@ const std::vector<ibMcpPattern>& Patterns()
 		" balance sheet or a profit-and-loss return is a blank fixed by law: the rows are given,\n"
 		" in a given order, each with the LINE CODE the law refers to it by (010, 015, 035...), and\n"
 		" two columns - this period and the previous one. Nothing about its shape is a design\n"
-		" decision, and a composer is the wrong tool for it because there is nothing to group.\n"
-		" What it needs instead:\n"
+		" decision. TWO WAYS TO BUILD IT, and what a person does with it says which:\n"
+		" READ - printed from the books and put right in the books: a report like the others, over a\n"
+		" table a function makes, a row a line of the form (`regulated-forms`, the balance sheet by\n"
+		" line codes).\n"
+		" FILLED IN - corrected by hand, saved and filed: a blank, and what it needs is\n"
 		" A RULE PER CELL saying where its figure comes from - a turnover, a balance, a sum of\n"
 		" accounts - so \"Fill\" computes the whole sheet from the books.\n"
 		" CELLS A PERSON MAY OVERWRITE, and those edits SURVIVE the next \"Fill\": an accountant\n"
@@ -11754,13 +12048,41 @@ const std::vector<ibMcpPattern>& Patterns()
 		"framework drew the chrome ITSELF would make both of those a flag.") },
 
 	{ ibT("regulated-forms"),
-	  ibMcpText("A statutory blank that is filled in rather than built: rules per cell, and edits that survive."),
+	  ibMcpText("Statutory forms: the balance sheet and the income statement by line codes as a report, and the blank that is "
+	    "filled in rather than built - rules per cell, edits that survive."),
 	  ibMcpText("A BLANK THAT IS FILLED IN, NOT BUILT.\n"
 		"\n"
 		"`report-shapes` names this as the fifth shape and says it is assembled differently. This is\n"
 		"how. The sheet is fixed by law and cannot be produced by grouping anything: it has numbered\n"
 		"lines, forbidden intersections, arithmetic between rows, and an accountant who is entitled\n"
 		"to overrule the computed figure.\n"
+		"\n"
+		"KEY: THE BALANCE SHEET AND THE INCOME STATEMENT BY LINE CODES ARE A REPORT, where they are only\n"
+		"read: over a table a function makes (`report-shapes`). The form is printed from the books and put\n"
+		"right in the books, so nothing in it is a person's own, and the composer gives the rest: the dates\n"
+		"on the form, the sheet and its export, variants, a cell that leads to what made it.\n"
+		"* THE LINES ARE THE APPLICATION'S DATA, never codes written in a module: a catalog StatementLines -\n"
+		"Code the code of the line, Description as the law words it, the form it belongs to, the line it is\n"
+		"added into - with a tabular section Accounts: the account, and which side of it the line takes, added\n"
+		"or subtracted. When the law moves a line or an account, a row is edited and nothing is released.\n"
+		"* ONE FUNCTION OF THE REPORT'S MANAGER MODULE MAKES THE ROWS, the two dates its parameters: a row for\n"
+		"every line in the order of the codes, one with nothing on it too, as the form prints them all. The\n"
+		"figures are ONE query a date joined to the section, not a balance asked line by line:\n"
+		"  SELECT A.Ref AS Line, A.Side AS Side,\n"
+		"         SUM(B.AmountExpandedBalanceDr) AS Dr, SUM(B.AmountExpandedBalanceCr) AS Cr\n"
+		"  FROM Catalog.StatementLines.Accounts AS A\n"
+		"  INNER JOIN AccountingRegister.Ledger.Balance(&At) AS B ON B.Account = A.Account\n"
+		"  GROUP BY A.Ref, A.Side\n"
+		"The EXPANDED pair is the one a balance sheet takes: customers who owe and customers who paid ahead\n"
+		"stand on one account and go to two lines, assets and liabilities, not netted (help: q.Balance). An\n"
+		"account named by its group is a second SELECT joined by `B.Account.Parent = A.Account`, with UNION\n"
+		"ALL. An income statement reads `Turnovers(&Begin, &End)` the same way.\n"
+		"* THE TOTAL LINES ARE ADDED UP IN THE FUNCTION once the figures are in, from the lines that name\n"
+		"them, each rounded to the unit of the form first - and the check, assets less liabilities, with them.\n"
+		"* THE REPORT READS THE FIELDS BY NAME: `SELECT T.Line AS Line, T.AtBegin AS AtBegin, T.AtEnd AS AtEnd\n"
+		"FROM &Lines AS T`, the parameter Lines worked out by `Reports.BalanceSheet.LinesOf(&Begin, &End)`\n"
+		"(`report_parameter` with `expression`), and a DETAIL level: there is nothing to group.\n"
+		"* FILLED IN BY HAND AND FILED, it is the blank below, and this table is what its \"Fill\" puts there.\n"
 		"\n"
 		"KEY: THE RULE FOR EACH CELL IS DATA THAT SHIPS WITH THE PRODUCT, NOT CODE. A table lists,\n"
 		"per cell: the LINE CODE the law refers to it by, the name of the cell on the sheet, HOW it\n"
@@ -11982,7 +12304,7 @@ const std::vector<ibMcpPattern>& Patterns()
 		"\n"
 		"KEY: A REPORT OPENS ON FIGURES. Every parameter the query asks for gets a DEFAULT the first\n"
 		"run can use - the last closed period, the whole range for one person's history - through\n"
-		"`report_parameter` with `value` (a date packed by `value_pack`, written with its time). A\n"
+		"`report_parameter` with `value` (a date as text, `2025-01-31`). A\n"
 		"parameter left empty is an empty value, and `Period = &Month` over an empty month is a report\n"
 		"of nothing that looks broken (the payroll demo, 2026-09-10: six reports, all empty).\n"
 		" A parameter that only NARROWS - one employee, one warehouse - is made OPTIONAL in the query,\n"
@@ -11991,6 +12313,13 @@ const std::vector<ibMcpPattern>& Patterns()
 		" nobody chosen reads everybody, somebody chosen reads them; the comparison of two constants\n"
 		" is decided once, before any row. value_pack {type: \"CatalogRef.Employees\", value: \"\"}\n"
 		" gives the empty reference to store.\n"
+		"\n"
+		"BY CODE: THE REPORT'S OWN FORM. Attributes of the form for the period, their fields above the\n"
+		"sheet, and in the handler of each - and of buttons for the month, the quarter, the year -\n"
+		"`Object.Main.SetParameter(\"From\", Begins); Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n"
+		"Object.Main.Refresh();` where `Main` is the report's composition. The value is the reader's\n"
+		"setting, the one the settings window shows too. A parameter the report works out by an\n"
+		"expression is refused: give the parameters the expression names.\n"
 		"\n"
 		"NOTE: A PANEL FIELD MAY BE DECLARED REQUIRED, AND THEN THE REPORT REFUSES TO RUN - stating\n"
 		"which field, before doing any work. Requiredness is a property of the field's DESCRIPTION,\n"
@@ -12519,8 +12848,8 @@ const ibMcpPattern* FindPattern(const ibString& name)
 // the PERSON sees — a menu in their client — and it is served by the server, not from in here, so
 // the entries have to be readable from outside this file.
 //
-// ⚠ TWO FUNCTIONS AND NO MORE. Not the whole table: what a caller outside needs is the INDEX (to
-// build a menu) and ONE ENTRY BY NAME (to answer a choice from it). Handing out the vector would
+// ⚠ THREE FUNCTIONS AND NO MORE. Not the whole table: what a caller outside needs is the INDEX (to
+// build a menu), ONE ENTRY BY NAME (to answer a choice from it) and WHICH SPEAK OF A KIND (as one is made). Handing out the vector would
 // let the next surface re-derive summaries, headings and search of its own, which is how the
 // corpus would end up with two readers disagreeing about what it says.
 std::vector<std::pair<ibString, ibString>> ibMcpPatternIndex()
@@ -12531,6 +12860,16 @@ std::vector<std::pair<ibString, ibString>> ibMcpPatternIndex()
 		index.emplace_back(ibString(pattern.m_name), pattern.m_summary);
 
 	return index;
+}
+
+std::vector<ibString> ibMcpPatternsOfKind(const ibString& kind)
+{
+	std::vector<ibString> names;
+	const ibString sought = ibT(",") + kind + ibT(",");
+	for (const ibMcpPattern& pattern : Patterns())
+		if ((ibString(ibT(",")) + pattern.m_kinds + ibT(",")).Contains(sought))
+			names.push_back(pattern.m_name);
+	return names;
 }
 
 ibString ibMcpPatternText(const ibString& name)

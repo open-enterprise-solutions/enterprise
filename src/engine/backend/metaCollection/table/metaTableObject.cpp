@@ -165,6 +165,15 @@ bool ibValueMetaObjectTableData::OnDeleteMetaObject()
 	return ibValueMetaObject::OnDeleteMetaObject();
 }
 
+// A section is a field of its owner by the name, as an attribute is (ibValueMetaObjectAttributeBase::OnRenameMetaObject).
+bool ibValueMetaObjectTableData::OnRenameMetaObject(const ibString& newName)
+{
+	const ibValueMetaObject* const owner = GetParent();
+	if (owner != nullptr && owner->FindAnyObjectByFilter<ibValueMetaObjectAttributeBase>(newName) != nullptr)
+		return false;
+	return ibValueMetaObject::OnRenameMetaObject(newName);
+}
+
 bool ibValueMetaObjectTableData::OnReloadMetaObject()
 {
 	ibValueMetaObject* metaObject = GetParent();

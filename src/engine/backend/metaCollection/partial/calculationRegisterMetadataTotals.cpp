@@ -11,6 +11,7 @@
 #include "calculationRegister.h"
 #include "chartOfCalculationTypes.h"                                // the Displacing section the fact reads
 
+#include "backend/calculation/calculation.h"                         // ibScheduleSeries — a schedule summed over any days
 #include "backend/databaseLayer/databaseQueryBuilder.h"             // L2 — the readings' relations
 #include "backend/query/columnLayout.h"                             // ColumnFieldNames
 #include "backend/query/provider/database/registerQueryLowering.h"  // ibRegFieldsOf / ibRegCompositeIR / the surface cache
@@ -26,6 +27,7 @@
 #include "backend/backend_exception.h"                               // ibBackendAccessException — a base register its reader may not read
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -41,6 +43,35 @@ static const ibChar* const ibCalcFactName = ibT("ActualActionPeriod");
 // ============================================================================
 // The records and the Displacing section by physical names
 // ============================================================================
+
+namespace {
+
+// The schedule register a register is bound to, or none.
+const ibValueMetaObjectRegisterData* ibCalcScheduleRegister(const ibValueMetaObjectCalculationRegister* reg)
+{
+	const ibCalcScheduleDescription& scheduleDesc = reg->GetScheduleDesc();
+	const ibMetaData* metaData = reg->GetMetaData();
+	if (!scheduleDesc.IsOk() || metaData == nullptr)
+		return nullptr;
+	const ibValueMetaObjectRegisterData* schedule = metaData->FindAnyObjectByFilter<ibValueMetaObjectRegisterData>(scheduleDesc.GetRegister());
+	return schedule != nullptr && !schedule->IsDeleted() ? schedule : nullptr;
+}
+
+// What a schedule is linked through: a field of the record, and the schedule's dimension it answers for.
+std::vector<std::pair<const ibValueMetaObjectAttributeBase*, const ibValueMetaObjectAttributeBase*>> ibCalcScheduleLinks(
+	const ibValueMetaObjectCalculationRegister* reg, const ibValueMetaObjectRegisterData* schedule)
+{
+	std::vector<std::pair<const ibValueMetaObjectAttributeBase*, const ibValueMetaObjectAttributeBase*>> links;
+	for (const ibCalcScheduleLink& link : reg->GetScheduleDesc().GetLinks()) {
+		const ibValueMetaObjectAttributeBase* field = reg->FindAnyAttributeObjectByFilter(link.m_field);
+		const ibValueMetaObjectAttributeBase* dimension = schedule->FindAnyAttributeObjectByFilter(link.m_dimension);
+		if (field != nullptr && dimension != nullptr)
+			links.push_back({ field, dimension });
+	}
+	return links;
+}
+
+} // namespace
 
 ibCalcViewSpec ibCalcViewSpecOf(const ibValueMetaObjectCalculationRegister* reg)
 {
@@ -103,6 +134,10 @@ ibCalcViewSpec ibCalcViewSpecOf(const ibValueMetaObjectCalculationRegister* reg)
 	v.m_storno = ibRegValueField(reg->GetStorno());
 	v.m_recordFields.push_back(v.m_active);
 	v.m_recordFields.push_back(v.m_storno);
+	// …and what the schedule is found by: an attribute may be, and the pieces are summed over the schedule by it.
+	if (const ibValueMetaObjectRegisterData* schedule = ibCalcScheduleRegister(reg))
+		for (const auto& link : ibCalcScheduleLinks(reg, schedule))
+			fieldsOf(link.first, v.m_recordFields);
 	return v;
 }
 
@@ -870,12 +905,101 @@ namespace {
 
 // A condition on a record's own columns, as the WHERE of a read of the records under `alias` — NOT and OR and a walk
 // included. A column that is none of the record's (a sum, a section) is refused.
-ibQueryExprPtr ibCalcConditionOn(const ibValueMetaObjectCalculationRegister* reg, const ibQueryPredicatePtr& condition, const ibString& alias)
+ibQueryExprPtr ibCalcConditionOn(const ibValueMetaObjectRegisterData* reg, const ibQueryPredicatePtr& condition, const ibString& alias)
 {
 	return ibDbTableProvider::BuildPredicateIR(reg->GetQueryable(),
 		ibRegConditionOn(reg->GetQueryable(), condition,
 			[reg](const std::shared_ptr<const ibBackendQueryColumn>& column) { return reg->FindAnyAttributeObjectByFilter(column->GetColumnId()) != nullptr; }),
 		alias);
+}
+
+// ⭐ A READ IS NARROWED BY THE VALUES IT IS ASKED ABOUT. A column every row of the question holds one value of is an
+// equality. …AND THE ONE THEY HOLD THE MOST VALUES OF CUTS THE READ INTO PORTIONS, a statement each, that name the
+// values they read: the register's index by its dimensions answers them. A department's base read the whole
+// company's records — 700 000 for the 800 people asking (measured 2026-12-23). Past kNamedValues the people
+// asking are most of the table, and one reading of it whole is less than so many.
+struct ibCalcPortions {
+	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> m_fixed;
+	std::vector<ibQueryPredicatePtr> m_portions;   // never empty; null — the table whole
+};
+ibCalcPortions ibCalcPortionsOf(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns, size_t rows,
+	const std::function<const ibValue&(size_t row, size_t column)>& valueOf)
+{
+	static constexpr size_t kPortion = 500, kNamedValues = 10000;
+	ibCalcPortions out;
+	std::vector<ibValue> spread;   // the values of the column that has the most, each once
+	std::shared_ptr<const ibBackendQueryColumn> spreadColumn;
+	for (size_t c = 0; c < columns.size(); ++c) {
+		std::unordered_set<ibValue, ibValueHash, ibValueEqual> met;
+		std::vector<ibValue> values;
+		for (size_t row = 0; row < rows; ++row)
+			if (met.insert(valueOf(row, c)).second)
+				values.push_back(valueOf(row, c));
+		if (values.size() == 1)
+			out.m_fixed.push_back({ columns[c], values.front() });
+		else if (values.size() > spread.size()) {
+			spread = std::move(values);
+			spreadColumn = columns[c];
+		}
+	}
+	for (size_t at = 0; at < spread.size() && spread.size() <= kNamedValues; at += kPortion) {
+		ibQueryCondition values;
+		values.m_col = spreadColumn;
+		values.m_op = ibQueryFilterOp::In;
+		values.m_values.assign(spread.begin() + at, spread.begin() + (std::min)(at + kPortion, spread.size()));
+		out.m_portions.push_back(ibQueryPredicate::Leaf(values));
+	}
+	if (out.m_portions.empty())
+		out.m_portions.push_back(nullptr);
+	return out;
+}
+
+// What the schedule's value comes to by day, a series a key — a key being the values of the record's linked fields, in
+// the order of ibCalcScheduleLinks. Read for the keys asked about and over the days [from, to] they span.
+using ibCalcScheduleOfKeys = std::unordered_map<std::vector<ibValue>, ibScheduleSeries, ibValueSeqHash, ibValueSeqEqual>;
+ibCalcScheduleOfKeys ibCalcReadSchedule(const ibValueMetaObjectCalculationRegister* reg, const std::vector<std::vector<ibValue>>& keys,
+	const ibDateTime& from, const ibDateTime& to)
+{
+	ibCalcScheduleOfKeys series;
+	const ibValueMetaObjectRegisterData* schedule = ibCalcScheduleRegister(reg);
+	const ibValueMetaObjectAttributeBase* date = schedule != nullptr ? schedule->FindAnyAttributeObjectByFilter(reg->GetScheduleDesc().GetDate()) : nullptr;
+	const ibValueMetaObjectAttributeBase* value = schedule != nullptr ? schedule->FindAnyAttributeObjectByFilter(reg->GetScheduleDesc().GetValue()) : nullptr;
+	if (keys.empty() || date == nullptr || value == nullptr)
+		return series;
+
+	const ibString s = ibT("s");
+	const auto links = ibCalcScheduleLinks(reg, schedule);
+	const ibString day = ibRegFieldOfRole(date->GetQueryColumn(), ibColumnRole::Date), figure = ibRegValueField(value);
+	std::vector<ibQueryProjItem> proj{ ibQueryProjItem{ ibCol(s, day), day }, ibQueryProjItem{ ibCol(s, figure), figure } };
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns;
+	for (const auto& link : links) {
+		columns.push_back(link.second->GetQueryColumn());
+		for (const ibString& field : ibRegFieldsOf(link.second))
+			proj.push_back(ibQueryProjItem{ ibCol(s, field), field });
+	}
+
+	const ibCalcPortions portions = ibCalcPortionsOf(columns, keys.size(), [&keys](size_t row, size_t column) -> const ibValue& { return keys[row][column]; });
+	for (const ibQueryPredicatePtr& portion : portions.m_portions) {
+		ibDatabaseQueryBuilder q;
+		q.From(ibScan(schedule->GetPhysicalTableName(), s));
+		q.Project(proj);
+		for (const auto& one : portions.m_fixed)
+			q.Where(ibRegCompositeIR(one.first, reg->GetMetaData(), one.second, ibQueryBinOp::Eq, s));
+		if (portion)
+			q.Where(ibCalcConditionOn(schedule, portion, s));
+		// the date's type tag beside its value: without it the range bounds nothing in the index (ScheduleData, below)
+		q.Where(ibRegCompositeIR(date->GetQueryColumn(), reg->GetMetaData(), ibValue(from), ibQueryBinOp::Ge, s));
+		q.Where(ibBinOp(ibQueryBinOp::Lt, ibCol(s, day), ibConst(ibValue(to.AddDays(1)))));
+		q.OrderBy(day);   // a series takes its days in ascending order
+		ibQueryResult rs = q.Execute();
+		while (rs.Next()) {
+			std::vector<ibValue> key(links.size());
+			for (size_t l = 0; l < links.size(); ++l)
+				ibDbTableProvider::GetValueAttribute(links[l].second, key[l], rs);
+			series.try_emplace(key, 1).first->second.Add(rs.GetResultDate(day).GetDays(), 0, rs.GetResultNumber(figure));
+		}
+	}
+	return series;
 }
 
 // ⭐ EACH SIDE READ ONCE, MATCHED HERE. The records asking come in hand (a record's GetBase: the one being written;
@@ -1031,46 +1155,31 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 					if (resource.first == base)
 						figureResources[c].push_back(resource.second);
 
-			// A paired dimension every record holds the same value of narrows the read by it: one record reads its
-			// own employee, a payroll the history of nobody else.
-			//
-			// ⭐ …AND THE ONE THEY HOLD THE MOST VALUES OF CUTS THE READ INTO PORTIONS, a statement each, that name the
-			// values they read: the register's index by its dimensions answers them. A department's base read the whole
-			// company's records — 700 000 for the 800 people asking (measured 2026-12-23). Past kNamedValues the people
-			// asking are most of the base, and one reading of it whole is less than so many.
-			static constexpr size_t kPortion = 500, kNamedValues = 10000;
-			std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, ibValue>> fixed;
-			std::vector<ibValue> spread;   // …the values of that dimension, each once
-			std::shared_ptr<const ibBackendQueryColumn> spreadColumn;
-			for (const auto& one : paired) {
-				std::unordered_set<ibValue, ibValueHash, ibValueEqual> met;
-				std::vector<ibValue> values;
-				for (const ibCalcBaseRecord& record : records)
-					if (met.insert(record.m_dimensions[one.first]).second)
-						values.push_back(record.m_dimensions[one.first]);
-				if (values.size() == 1)
-					fixed.push_back({ one.second->GetQueryColumn(), values.front() });
-				else if (values.size() > spread.size()) {
-					spread = std::move(values);
-					spreadColumn = one.second->GetQueryColumn();
-				}
-			}
-			std::vector<ibQueryPredicatePtr> portions;   // null — the base whole
-			for (size_t at = 0; at < spread.size() && spread.size() <= kNamedValues; at += kPortion) {
-				ibQueryCondition values;
-				values.m_col = spreadColumn;
-				values.m_op = ibQueryFilterOp::In;
-				values.m_values.assign(spread.begin() + at, spread.begin() + (std::min)(at + kPortion, spread.size()));
-				portions.push_back(ibQueryPredicate::Leaf(values));
-			}
-			if (portions.empty())
-				portions.push_back(nullptr);
+			// One record reads its own employee, a payroll the history of nobody else.
+			std::vector<std::shared_ptr<const ibBackendQueryColumn>> pairedColumns;
+			for (const auto& one : paired)
+				pairedColumns.push_back(one.second->GetQueryColumn());
+			const ibCalcPortions portions = ibCalcPortionsOf(pairedColumns, records.size(),
+				[&records, &paired](size_t row, size_t column) -> const ibValue& { return records[row].m_dimensions[paired[column].first]; });
 
-			// What a row of the base register gives: its type and paired values (the key), its sections and figures,
-			// and its days — the piece's by action period, the registration day by registration period.
-			struct ibBaseItem { std::vector<ibValue> m_sections; std::vector<ibNumber> m_figures; long long m_first, m_last; std::vector<ibValue> m_record; };
+			// By action period a record's share goes by its schedule, where the register is bound to one.
+			const ibValueMetaObjectRegisterData* schedule = byAction ? ibCalcScheduleRegister(base) : nullptr;
+			std::vector<const ibValueMetaObjectAttributeBase*> linked;   // the fields the schedule is found by
+			if (schedule != nullptr)
+				for (const auto& link : ibCalcScheduleLinks(base, schedule))
+					linked.push_back(link.first);
+
+			// What a record of the base register gives: under its type and paired values (the key) its sections and
+			// figures, the days it holds — its pieces by action period, the day it is registered by registration
+			// period — and the values its schedule is found by.
+			struct ibBaseItem {
+				std::vector<ibValue> m_sections;
+				std::vector<ibNumber> m_figures;
+				std::vector<std::pair<long long, long long>> m_pieces;
+				std::vector<ibValue> m_linked;
+			};
 			std::unordered_map<std::vector<ibValue>, std::vector<ibBaseItem>, ibValueSeqHash, ibValueSeqEqual> itemsOf;
-			std::unordered_map<std::vector<ibValue>, long long, ibValueSeqHash, ibValueSeqEqual> daysOf;   // a record's days in force
+			std::unordered_map<std::vector<ibValue>, size_t, ibValueSeqHash, ibValueSeqEqual> itemAt;   // a record's place under its key
 
 			std::vector<ibQueryProjItem> proj;
 			std::set<ibString> projected;
@@ -1088,6 +1197,8 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 			for (const ibValueMetaObjectAttributeBase* field : sectionFields)
 				if (field != nullptr)
 					fieldsOf(field);
+			for (const ibValueMetaObjectAttributeBase* field : linked)
+				fieldsOf(field);
 			for (const auto& resourcesOfFigure : figureResources)   // a resource is read as its number alone (the fact carries no more)
 				for (const ibValueMetaObjectResource* resource : resourcesOfFigure)
 					if (projected.insert(ibRegValueField(resource)).second)
@@ -1099,20 +1210,20 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 				for (const ibValueMetaObjectResource* resource : figureResources[c])
 					figureFields[c].push_back(ibRegValueField(resource));
 
-			for (const ibQueryPredicatePtr& portion : portions) {
+			for (const ibQueryPredicatePtr& portion : portions.m_portions) {
 				ibDatabaseQueryBuilder q;
 				ibString firstField, lastField;
 				if (byAction) {
 					const ibCalcViewSpec spec = ibCalcViewSpecOf(base);
 					const ibMetaData* baseMetaData = base->GetMetaData();
 					const ibString startField = spec.m_start, endField = spec.m_end;
-					const ibCalcNarrowing narrowing = [&fixed, &portion, &types, &allowed, base, baseMetaData, startField, endField, windowFrom, windowTo](const ibString& at, bool subject) {
+					const ibCalcNarrowing narrowing = [&portions, &portion, &types, &allowed, base, baseMetaData, startField, endField, windowFrom, windowTo](const ibString& at, bool subject) {
 						ibQueryExprPtr all;
 						const auto also = [&all](const ibQueryExprPtr& term) {
 							if (term)
 								all = all ? ibBinOp(ibQueryBinOp::And, all, term) : term;
 						};
-						for (const auto& one : fixed)   // a dimension narrows every table
+						for (const auto& one : portions.m_fixed)   // a dimension narrows every table
 							also(ibRegCompositeIR(one.first, baseMetaData, one.second, ibQueryBinOp::Eq, at));
 						if (portion)
 							also(ibCalcConditionOn(base, portion, at));
@@ -1145,7 +1256,7 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 					q.Where(ibBinOp(ibQueryBinOp::Ge, ibCol(alias, firstField), ibConst(ibValue(windowFrom))));
 					q.Where(ibBinOp(ibQueryBinOp::Le, ibCol(alias, firstField), ibConst(ibValue(windowTo))));
 					q.Where(ibBinOp(ibQueryBinOp::Ne, ibCol(alias, ibRegValueField(base->GetRegisterActive())), ibConst(ibValue(0))));
-					for (const auto& one : fixed)
+					for (const auto& one : portions.m_fixed)
 						q.Where(ibRegCompositeIR(one.first, base->GetMetaData(), one.second, ibQueryBinOp::Eq, alias));
 					if (portion)
 						q.Where(ibCalcConditionOn(base, portion, alias));
@@ -1157,11 +1268,24 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 
 				ibQueryResult rs = q.Execute();
 				while (rs.Next()) {
-					ibBaseItem item;
 					std::vector<ibValue> key(1 + paired.size());
 					ibDbTableProvider::GetValueAttribute(base->GetCalculationType(), key[0], rs);
 					for (size_t k = 0; k < paired.size(); ++k)
 						ibDbTableProvider::GetValueAttribute(paired[k].second, key[1 + k], rs);
+					std::vector<ibBaseItem>& items = itemsOf[key];
+					const std::pair<long long, long long> piece(rs.GetResultDate(firstField).GetDays(), rs.GetResultDate(lastField).GetDays());
+					if (byAction) {   // a row a piece: the next piece of a record is more days of the same one
+						std::vector<ibValue> record(2);
+						ibDbTableProvider::GetValueAttribute(base->GetRegisterRecorder(), record[0], rs);
+						ibDbTableProvider::GetValueAttribute(base->GetRegisterLineNumber(), record[1], rs);
+						const auto [found, first] = itemAt.try_emplace(record, items.size());
+						if (!first) {
+							items[found->second].m_pieces.push_back(piece);
+							continue;
+						}
+					}
+					ibBaseItem& item = items.emplace_back();
+					item.m_pieces.push_back(piece);
 					item.m_sections.resize(sectionFields.size());
 					for (size_t s = 0; s < sectionFields.size(); ++s)
 						if (sectionFields[s] != nullptr)
@@ -1170,20 +1294,21 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 					for (size_t c = 0; c < figureFields.size(); ++c)
 						for (const ibString& field : figureFields[c])
 							item.m_figures[c] += rs.GetResultNumber(field);
-					item.m_first = rs.GetResultDate(firstField).GetDays();
-					item.m_last = rs.GetResultDate(lastField).GetDays();
-					if (byAction) {
-						ibValue recorder, line;
-						ibDbTableProvider::GetValueAttribute(base->GetRegisterRecorder(), recorder, rs);
-						ibDbTableProvider::GetValueAttribute(base->GetRegisterLineNumber(), line, rs);
-						item.m_record = { recorder, line };
-						daysOf[item.m_record] += item.m_last - item.m_first + 1;
-					}
-					itemsOf[key].push_back(std::move(item));
+					item.m_linked.resize(linked.size());
+					for (size_t l = 0; l < linked.size(); ++l)
+						ibDbTableProvider::GetValueAttribute(linked[l], item.m_linked[l], rs);
 				}
 			}
 
 			// ---- each record weighs the rows of its own values ---------------------------------------------------
+			// ⭐ A RECORD INSIDE THE BASE PERIOD COUNTS WHOLE, whatever its schedule says of those days. ONE THAT LIES
+			// ACROSS THE EDGE COUNTS BY THE SHARE OF IT INSIDE — by what its schedule gives over the days it is in force,
+			// a salary of 22 work days with 17 of them in the period being seventeen twenty-seconds; by the days
+			// themselves where the register keeps no schedule. A schedule that gives it nothing shares nothing. It was
+			// the days for everybody, 23 of 30 for the same salary (2026-12-30).
+			std::vector<std::pair<size_t, const ibBaseItem*>> across;
+			std::vector<std::vector<ibValue>> keys;
+			long long firstDay = (std::numeric_limits<long long>::max)(), lastDay = (std::numeric_limits<long long>::min)();   // …the days those lie over
 			for (size_t i = 0; i < records.size(); ++i) {
 				if (spans[i].second < spans[i].first)
 					continue;
@@ -1198,21 +1323,49 @@ void ibCalcReadBase(const ibValueMetaObjectCalculationRegister* reg, const ibCal
 					if (found == itemsOf.end())
 						continue;
 					for (const ibBaseItem& item : found->second) {
-						ibNumber share(1);
-						if (byAction) {
-							const long long overlap = (std::min)(item.m_last, spans[i].second) - (std::max)(item.m_first, spans[i].first) + 1;
-							const long long total = daysOf[item.m_record];
-							if (overlap <= 0 || total <= 0)
-								continue;
-							share = ibNumber(overlap) / ibNumber(total);
+						bool meets = false, inside = true;
+						for (const auto& [first, last] : item.m_pieces) {
+							meets = meets || (first <= spans[i].second && last >= spans[i].first);
+							inside = inside && first >= spans[i].first && last <= spans[i].second;
 						}
-						else if (item.m_first < spans[i].first || item.m_first > spans[i].second)
+						if (!meets)
 							continue;
 						std::vector<ibNumber>& sums = gathered[i].Row(item.m_sections, asked.m_figures.size());
-						for (size_t c = 0; c < item.m_figures.size(); ++c)
-							sums[c] += item.m_figures[c] * share;
+						if (inside) {
+							for (size_t c = 0; c < item.m_figures.size(); ++c)
+								sums[c] += item.m_figures[c];
+							continue;
+						}
+						for (const auto& [first, last] : item.m_pieces) {
+							firstDay = (std::min)(firstDay, first);
+							lastDay = (std::max)(lastDay, last);
+						}
+						across.push_back({ i, &item });
+						keys.push_back(item.m_linked);
 					}
 				}
+			}
+
+			const ibCalcScheduleOfKeys scheduleOf = schedule != nullptr && !across.empty()
+				? ibCalcReadSchedule(base, keys, windowFrom.AddDays(firstDay - windowFrom.GetDays()), windowFrom.AddDays(lastDay - windowFrom.GetDays()))
+				: ibCalcScheduleOfKeys();
+			for (const auto& [i, item] : across) {
+				const auto series = scheduleOf.find(item->m_linked);
+				const auto held = [&](long long first, long long last) {
+					if (schedule == nullptr)
+						return ibNumber(last < first ? 0 : last - first + 1);
+					return series != scheduleOf.end() ? series->second.Sum(first, last, 0) : ibNumber(0);
+				};
+				ibNumber inside(0), whole(0);
+				for (const auto& [first, last] : item->m_pieces) {
+					whole += held(first, last);
+					inside += held((std::max)(first, spans[i].first), (std::min)(last, spans[i].second));
+				}
+				if (whole == ibNumber(0))
+					continue;
+				std::vector<ibNumber>& sums = gathered[i].Row(item->m_sections, asked.m_figures.size());
+				for (size_t c = 0; c < item->m_figures.size(); ++c)
+					sums[c] += item->m_figures[c] * inside / whole;
 			}
 		}
 	}
@@ -1711,17 +1864,6 @@ std::vector<ibCalcSchedulePeriod> ibCalcSchedulePeriods(const ibValueMetaObjectC
 	return periods;
 }
 
-// The schedule register a register is bound to, or none.
-const ibValueMetaObjectRegisterData* ibCalcScheduleRegister(const ibValueMetaObjectCalculationRegister* reg)
-{
-	const ibCalcScheduleDescription& scheduleDesc = reg->GetScheduleDesc();
-	const ibMetaData* metaData = reg->GetMetaData();
-	if (!scheduleDesc.IsOk() || metaData == nullptr)
-		return nullptr;
-	const ibValueMetaObjectRegisterData* schedule = metaData->FindAnyObjectByFilter<ibValueMetaObjectRegisterData>(scheduleDesc.GetRegister());
-	return schedule != nullptr && !schedule->IsDeleted() ? schedule : nullptr;
-}
-
 // What is summed: every resource of the schedule that holds a number.
 std::vector<const ibValueMetaObjectResource*> ibCalcScheduleResources(const ibValueMetaObjectRegisterData* schedule)
 {
@@ -1818,13 +1960,17 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		return out;
 
 	const std::vector<const ibValueMetaObjectAttributeBase*> record = ibCalcRecordAttributes(m_reg);
+	const auto links = ibCalcScheduleLinks(m_reg, schedule);
 	const std::vector<const ibValueMetaObjectResource*> resources = ibCalcScheduleResources(schedule);
 	const std::vector<ibCalcSchedulePeriod> periods = ibCalcSchedulePeriods(m_reg);
 
 	// The sums this reading was asked for — and so the periods whose days it has to read at all
 	// (ibCalcScheduleAskedSums). A period nobody named is summed for nobody: its column stays at zero and the
-	// schedule is never opened over its days. The actual action period is what displacement leaves of the action
-	// period, and a record of a type nothing displaces keeps it whole — so asking for one asks for the other.
+	// schedule is never opened over its days.
+	//
+	// ⭐ THE ACTION PERIOD IS THE MONTH A RECORD IS FOR, whole (Max, 2026-12-30): the norm, standing beside what was
+	// worked of it — the actual action period, which is what displacement leaves of the record's OWN days. It was
+	// those days before displacement: a salary from the 9th on read 17 of 17, and the 22 of the month were nowhere.
 	const std::vector<ibString> asked = ibCalcScheduleAskedSums(m_reg, m_read);
 	const auto readsPeriod = [&asked, &resources](ibCalcSchedulePeriod period) {
 		const ibString suffix = ibCalcSchedulePeriodName(period);
@@ -1834,7 +1980,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		return false;
 	};
 	const bool readsActual       = readsPeriod(ibCalcSchedulePeriod_ActualAction);
-	const bool readsAction       = readsPeriod(ibCalcSchedulePeriod_Action) || readsActual;
+	const bool readsAction       = readsPeriod(ibCalcSchedulePeriod_Action);
 	const bool readsBase         = readsPeriod(ibCalcSchedulePeriod_Base);
 	const bool readsRegistration = readsPeriod(ibCalcSchedulePeriod_Registration);
 
@@ -1883,11 +2029,11 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		need(m_reg->GetRegisterLineNumber());
 		for (const ibValueMetaObjectDimension* dimension : m_reg->GetDimensionArrayObject())
 			need(dimension);
-		for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks())
-			for (const ibValueMetaObjectAttributeBase* field : record)
-				if (field->GetAppMetaId() == link.m_field)
-					need(field);
-		if (readsAction) {
+		for (const auto& link : links)
+			need(link.first);
+		if (readsAction)
+			need(m_reg->GetActionPeriod());
+		if (readsActual) {
 			need(m_reg->GetActionPeriodStart());
 			need(m_reg->GetActionPeriodEnd());
 		}
@@ -1983,15 +2129,6 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	};
 	std::vector<std::vector<ibNumber>> sums(records.size(), std::vector<ibNumber>(periods.size() * resources.size()));
 
-	// The links: a record's field and the schedule dimension it answers for.
-	std::vector<std::pair<std::shared_ptr<const ibBackendQueryColumn>, std::shared_ptr<const ibBackendQueryColumn>>> links;
-	for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks()) {
-		const ibValueMetaObjectAttributeBase* dimension = schedule->FindAnyAttributeObjectByFilter(link.m_dimension);
-		const size_t at = std::find_if(record.begin(), record.end(),
-			[&link](const ibValueMetaObjectAttributeBase* one) { return one->GetAppMetaId() == link.m_field; }) - record.begin();
-		if (dimension != nullptr && at < record.size())
-			links.emplace_back(record[at]->GetQueryColumn(), dimension->GetQueryColumn());
-	}
 	const ibString scheduleDay = ibRegFieldOfRole(scheduleDate->GetQueryColumn(), ibColumnRole::Date);
 
 	// ⭐ THE SCHEDULE'S DATE AS ITS INDEX KNOWS IT: its type tag and its value. The register's index runs over the
@@ -2010,6 +2147,8 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 				earliest = one[at].GetDate();
 	};
 	if (readsAction)
+		widen(m_reg->GetActionPeriod());
+	if (readsActual)
 		widen(m_reg->GetActionPeriodStart());
 	if (readsRegistration)
 		widen(m_reg->GetRegistrationPeriod());
@@ -2055,7 +2194,7 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 		// the links first and the date's tag, then its range — the order of the schedule register's index
 		ibQueryExprPtr on;
 		for (const auto& link : links)
-			if (const ibQueryExprPtr same = ibRegSameValueIR(link.first, alias, link.second, s))
+			if (const ibQueryExprPtr same = ibRegSameValueIR(link.first->GetQueryColumn(), alias, link.second->GetQueryColumn(), s))
 				on = on ? ibBinOp(ibQueryBinOp::And, on, same) : same;
 		if (tagged)
 			on = on ? ibBinOp(ibQueryBinOp::And, on, tagged) : tagged;
@@ -2135,8 +2274,8 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	const std::shared_ptr<const ibBackendQueryColumn> lineColumn = m_reg->GetRegisterLineNumber()->GetQueryColumn();
 
 	// ⭐⭐ WHICH RECORDS CAN LOSE A DAY — the ones a displacer MEETS (MeetsDisplacer), asked of the database once, by
-	// the record's own key. Every other record keeps its action period whole, so its actual action period is the sum
-	// over that period and displacement has nothing to work out for it. A payroll registers a salary for every
+	// the record's own key. Every other record keeps its own days whole, so its actual action period is the sum
+	// over them and displacement has nothing to work out for it. A payroll registers a salary for every
 	// employee and a leave for a few: of a July's 86 280 records on a 40 000-employee copy, some six thousand meet
 	// anything at all, and asking the walk about the rest was the largest part of the reading (2026-09-17).
 	// Asked BEFORE the sums, because it also says which records the pass below may leave out.
@@ -2176,37 +2315,40 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	}
 
 	if (!resources.empty() && !asked.empty()) {
-		// over the record's own days, its base period, the whole of the period it is registered in — one pass,
-		// and only over the periods the query reads
+		// over the month the record is for, its own days, its base period, the whole of the period it is registered in —
+		// one pass, and only over the periods the query reads. Its own days are what is worked where nothing displaces it.
+		const auto wholePeriod = [this](const ibQueryExprPtr& first) { return ibDateAdd(first, m_reg->GetPeriodicityUnit(), Int(1)); };
 		std::vector<Span> own;
-		if (readsAction)
-			own.push_back({ ibCalcSchedulePeriod_Action, ibCol(r, spec.m_start), DayAfter(ibCol(r, spec.m_end)) });
+		if (readsAction) {
+			const ibQueryExprPtr month = ibCol(r, ibRegFieldOfRole(m_reg->GetActionPeriod()->GetQueryColumn(), ibColumnRole::Date));
+			own.push_back({ ibCalcSchedulePeriod_Action, month, wholePeriod(month) });
+		}
+		if (readsActual)
+			own.push_back({ ibCalcSchedulePeriod_ActualAction, ibCol(r, spec.m_start), DayAfter(ibCol(r, spec.m_end)) });
 		if (readsBase && m_reg->IsUseBasePeriod())
 			own.push_back({ ibCalcSchedulePeriod_Base,
 				ibCol(r, ibRegFieldOfRole(m_reg->GetBasePeriodStart()->GetQueryColumn(), ibColumnRole::Date)),
 				DayAfter(ibCol(r, ibRegFieldOfRole(m_reg->GetBasePeriodEnd()->GetQueryColumn(), ibColumnRole::Date))) });
 		if (readsRegistration)
-			own.push_back({ ibCalcSchedulePeriod_Registration, ibCol(r, spec.m_period),
-				ibDateAdd(ibCol(r, spec.m_period), m_reg->GetPeriodicityUnit(), Int(1)) });
+			own.push_back({ ibCalcSchedulePeriod_Registration, ibCol(r, spec.m_period), wholePeriod(ibCol(r, spec.m_period)) });
 
-		// ⭐ …AND THE ACTION PERIOD IS SUMMED ONLY WHERE IT IS SOMEBODY'S ANSWER. When this pass carries nothing but the
-		// action period, and that period was asked for as the ACTUAL one, a record a displacer meets gets its sum from
-		// its pieces below — summing its whole action period here would read a month of the schedule for it and throw
-		// the answer away. What is left is exactly the records the copy below serves.
+		// ⭐ …AND ITS OWN DAYS ARE SUMMED ONLY WHERE THEY ARE SOMEBODY'S ANSWER. When this pass carries nothing else, a
+		// record a displacer meets gets its sum from its pieces below — summing its own days here would read them of the
+		// schedule for it and throw the answer away.
 		ibQueryExprPtr where = recordsWhere(narrowed, r);
-		if (own.size() == 1 && own.front().m_period == ibCalcSchedulePeriod_Action && !readsPeriod(ibCalcSchedulePeriod_Action))
+		if (own.size() == 1 && own.front().m_period == ibCalcSchedulePeriod_ActualAction)
 			if (const ibQueryExprPtr met = MeetsDisplacer(spec, narrowed, r))
 				where = ibBinOp(ibQueryBinOp::And, where, ibNot(met));
 
 		// The question the schedule is asked: the links, and the bounds of every period in this pass. Records that
 		// hold the same values in all of them ask it once, and the answer is theirs together.
 		std::vector<const ibValueMetaObjectAttributeBase*> question;
-		for (const ibCalcScheduleLink& link : scheduleDesc.GetLinks())
-			for (const ibValueMetaObjectAttributeBase* field : record)
-				if (field->GetAppMetaId() == link.m_field)
-					question.push_back(field);
+		for (const auto& link : links)
+			question.push_back(link.first);
 		for (const Span& span : own) {
-			if (span.m_period == ibCalcSchedulePeriod_Action) {
+			if (span.m_period == ibCalcSchedulePeriod_Action)
+				question.push_back(m_reg->GetActionPeriod());
+			else if (span.m_period == ibCalcSchedulePeriod_ActualAction) {
 				question.push_back(m_reg->GetActionPeriodStart());
 				question.push_back(m_reg->GetActionPeriodEnd());
 			}
@@ -2249,17 +2391,17 @@ ibQueryRamTable ibCalcScheduleDataQueryable::ComputeRows(const std::vector<ibQue
 	// Only where the actual action period is read: it is the one sum displacement has anything to do with, and it
 	// costs a walk over the register (ibCalcFactRelation).
 	if (!resources.empty() && readsActual) {
-		const size_t actionSlot = std::find(periods.begin(), periods.end(), ibCalcSchedulePeriod_Action) - periods.begin();
+		// A record a displacer meets keeps its pieces, not its own days, which the pass above may have summed for it.
 		const size_t actualSlot = std::find(periods.begin(), periods.end(), ibCalcSchedulePeriod_ActualAction) - periods.begin();
 		for (size_t i = 0; i < records.size(); ++i)
-			if (!meets[i] && actionSlot < periods.size() && actualSlot < periods.size())
+			if (meets[i])
 				for (size_t k = 0; k < resources.size(); ++k)
-					sums[i][actualSlot * resources.size() + k] = sums[i][actionSlot * resources.size() + k];
+					sums[i][actualSlot * resources.size() + k] = ibNumber(0);
 
 		// over the pieces displacement leaves — the fact's own relation, read through the fact's columns: it carries
 		// each field the way the fact publishes it, which is not the way the register's table stores it. Asked about
-		// the records a displacer meets, and no others — the same condition the copy above went by, so the two cannot
-		// come to different answers about one record.
+		// the records a displacer meets, and no others — the same condition the sums above were dropped by, so the two
+		// cannot come to different answers about one record.
 		const std::shared_ptr<const ibBackendQueryable> factSurface = m_reg->GetFactSurface();
 		if (anyMeets && factSurface != nullptr) {
 			const ibCalcNarrowing byMeeting = [narrowed, spec](const ibString& alias, bool subject) {

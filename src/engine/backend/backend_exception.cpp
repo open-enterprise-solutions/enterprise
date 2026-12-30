@@ -129,9 +129,9 @@ static ibString gs_listErrorString[] =
 	// assistant writing a demo base lost a run on each). The word is named, and so is why.
 	_("'%s' is a word of the language - it cannot name a variable, a parameter or a procedure"),//ibScriptError_KeywordAsName
 	// A C-STYLE LOOP met "Keyword expected To" at its first ';' - true, and no help to someone who wrote the only
-	// for loop they know (2026-11-19).
+	// for loop they know (2026-11-19); `For Each`, "Symbol expected '='".
 	_("A for loop counts with To: for (i = 1 To n). There is no for (start; condition; step) - a loop on a "
-	  "condition is while (condition)."),//ibScriptError_ForCountsWithTo
+	  "condition is while (condition), a walk over a collection is foreach (row In rows)."),//ibScriptError_ForCountsWithTo
 	// A BLOCK'S `lock` holds its one source before the first row is read (compileCodeLINQ.cpp) - and its place is
 	// before that source's loop, so there is nothing for it to stand before anywhere else.
 	_("Lock holds the query's one source, once, before its first row is read: after a second From, a Join or the "

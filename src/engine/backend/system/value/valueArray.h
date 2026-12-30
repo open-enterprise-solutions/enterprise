@@ -156,58 +156,6 @@ public:
 		m_listValue.clear();
 	}
 
-	// Sum — accumulate via ibValue::operator+ (works numerically for
-	// number/date, concatenates for string). Empty array returns the
-	// default ibValue (TYPE_EMPTY).
-	ibValue Sum() const {
-		if (m_listValue.empty()) return ibValue();
-		ibValue acc = m_listValue.front();
-		for (size_t i = 1; i < m_listValue.size(); ++i)
-			acc = acc + m_listValue[i];
-		return acc;
-	}
-
-	// Min / Max via ibValue::operator< (CompareValueLS — the same
-	// comparator Sort uses, so ordering matches). Empty array → TYPE_EMPTY.
-	ibValue Min() const {
-		if (m_listValue.empty()) return ibValue();
-		const ibValue* best = &m_listValue.front();
-		for (size_t i = 1; i < m_listValue.size(); ++i)
-			if (m_listValue[i] < *best) best = &m_listValue[i];
-		return *best;
-	}
-
-	ibValue Max() const {
-		if (m_listValue.empty()) return ibValue();
-		const ibValue* best = &m_listValue.front();
-		for (size_t i = 1; i < m_listValue.size(); ++i)
-			if (*best < m_listValue[i]) best = &m_listValue[i];
-		return *best;
-	}
-
-	// Average = Sum / Count. Numeric only (extracts via GetNumber).
-	// Empty array → TYPE_EMPTY (avoids divide-by-zero). No display
-	// trim — result has whatever precision `ibNumber::operator/`
-	// produces (kExtra=30 fractional digits for repeating decimals).
-	// User who wants a clamped display passes the value through
-	// `ToString(format)` or rounds explicitly via the `.Round(n)`
-	// method. Consistent with manual `Sum() / Count()` behaviour.
-	ibValue Average() const {
-		if (m_listValue.empty()) return ibValue();
-		const ibNumber count(static_cast<int64_t>(m_listValue.size()));
-		return ibValue(Sum().GetNumber() / count);
-	}
-
-	// Selector-lambda aggregation variants — project each element
-	// through λ(x) before accumulating. Lambda invocation goes
-	// through the host-API InvokeLambdaWithArg helper (procUnit.h);
-	// non-callable selector throws via that path. Defined in .cpp
-	// to keep the header free of procUnit.h.
-	ibValue SumWithSelector(ibValue& selector) const;
-	ibValue MinWithSelector(ibValue& selector) const;
-	ibValue MaxWithSelector(ibValue& selector) const;
-	ibValue AverageWithSelector(ibValue& selector) const;
-
 	// The index starts from 0 - reading it is the collection's (GetAt).
 	virtual bool SetAt(const ibValue& varKeyValue, const ibValue& varValue) override;
 

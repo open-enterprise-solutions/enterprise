@@ -669,7 +669,8 @@
       "syntax_block": "Item = List.ChooseFromMenu();",
       "parameters": "",
       "return_descr": "Выбранный элемент или Undefined.",
-      "example": "Actions = New ValueList();\nActions.Add(\"Card\", \"Open the card\");\nActions.Add(\"Stock\", \"Show stock\");\nAction = Actions.ChooseFromMenu();\nIf Action <> Undefined Then\n\tMessage(Action.Value);\nEndIf;",
+      "example": "Actions = New ValueList();\nActions.Add(\"Card\", \"Open the card\");\nActions.Add(\"Stock\", \"Show stock\");\nAction = Actions.ChooseFromMenu();\nif (Action != Undefined) {\n\tMessage(Action.Value);\n}",
+      "example_ves": "Actions = New ValueList();\nActions.Add(\"Card\", \"Open the card\");\nActions.Add(\"Stock\", \"Show stock\");\nAction = Actions.ChooseFromMenu();\nIf Action <> Undefined Then\n\tMessage(Action.Value);\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["cls.ValueList.Add", "cls.ValueListItem"],
       "reviewed": false

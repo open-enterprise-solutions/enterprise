@@ -499,11 +499,12 @@ FRMSERVER_API bool ibMcpReadChoiceParameterLinks(const class ibPropertyObject* f
 // refers to, the value read in that field's type. The rows given REPLACE `paramsDesc`.
 FRMSERVER_API bool ibMcpReadChoiceParameters(const class ibPropertyObject* field,
 	const ibString& named, const ibDataNode& rows, struct ibChoiceParametersDescription& paramsDesc, ibString& refusal);
-// A REFERENCE'S DECLARED VALUE BY ITS NAME — `Main`, `EmptyRef`, a member, or written whole: as it is said back
-// (`CatalogRef.Stores.Main`) or as a query writes it (`Catalog.Stores.Main`) — of whichever reference of `typeDesc`
-// declares it, held as the declaration (ibValuePredefined; ibMaterializePredefinedValue makes it live). The one reader
-// of such a name here: a choice parameter's value, value_pack's, a report filter's. False — no reference of the type
-// declares it.
+// A TEXT READ IN THE TYPE IT IS GIVEN FOR, where JSON has no other word for the value: a date (`2025-01-31`, `2025-01-31
+// 18:00:00` - of a type that holds one and no string), and a REFERENCE'S DECLARED VALUE BY ITS NAME — `Main`, `EmptyRef`, a
+// member, or written whole: as it is said back (`CatalogRef.Stores.Main`) or as a query writes it (`Catalog.Stores.Main`) —
+// of whichever reference of `typeDesc` declares it, held as the declaration (ibValuePredefined; ibMaterializePredefinedValue makes it live). The one reader
+// of such a text here: a choice parameter's value, value_pack's, a report filter's, a report parameter's. False — it is no
+// date, and no reference of the type declares it.
 FRMSERVER_API bool ibMcpReadDeclared(const ibString& said, const struct ibTypeDescription& typeDesc,
 	const class ibMetaData* metaData, class ibValue& value);
 // A TYPE AS A CALLER SAYS IT — one by its name (`Number`, `CatalogRef.Goods`), one as an object with its `TypeId` or its
@@ -548,6 +549,8 @@ FRMSERVER_API bool ibMcpApplyByHand(class ibProperty* property, const class ibVa
 // The index is (name, summary); the text is one entry, empty when there is no such name.
 FRMSERVER_API std::vector<std::pair<ibString, ibString>> ibMcpPatternIndex();
 FRMSERVER_API ibString ibMcpPatternText(const ibString& name);
+// …and the entries that say they are about a kind of objects, as metadata_create names it.
+FRMSERVER_API std::vector<ibString> ibMcpPatternsOfKind(const ibString& kind);
 
 // `named` is the field the property is of, as the caller asked for it — a control's name in form_set, an object's in
 // metadata_set: a refusal about the fields beside it names that field rather than the property. Empty: the property's.

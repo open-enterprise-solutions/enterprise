@@ -1327,8 +1327,15 @@ void PairByRole(std::vector<ibAcctServerKey>& keys, const std::shared_ptr<const 
 			keys.push_back({ field, field, stored });
 		return;
 	}
-	const std::vector<ibColumnSlot> to = DescribeColumnLayout(*published);
-	for (const ibColumnSlot& from : DescribeColumnLayout(*stored))
+	const std::vector<ibColumnSlot> to = DescribeColumnLayout(*published), of = DescribeColumnLayout(*stored);
+	// ⭐ A SCALAR IS PUBLISHED AS ONE FIELD, its value's (ibRegAttributeColumn), and that field has no role: matched by role it
+	// paired with nothing and left the key without a word. The line's number was "Column unknown" one level up, a balance by
+	// record (2026-12-30); a string or a date among the register's dimensions went the same way.
+	if (to.size() == 1 && of.size() > 1 && to.front().m_role == ibColumnRole::Raw) {
+		keys.push_back({ ibRegValueField(stored), to.front().m_name, stored });
+		return;
+	}
+	for (const ibColumnSlot& from : of)
 		for (const ibColumnSlot& slot : to)
 			if (slot.m_role == from.m_role) {
 				keys.push_back({ from.m_name, slot.m_name, stored });
@@ -1610,7 +1617,7 @@ void FoldSideByAccountType(int accountType, ibValue& debit, ibValue& credit, boo
 // ⭐ THE SAME FOLD, SAID TO THE SERVER — FoldSideByAccountType as a CASE over the account's declared type,
 // for the two readings that fold on the server (balance, balance-and-turnovers). An active-passive pair folds
 // onto the side its net stands on where its row stands on one set of the account's analytics — `apFolds`, the
-// server's AtFullAnalytics (FullAnalyticsOnServer); null when every row does, as when the slots are read as they
+// server's AtFullAnalytics (JoinFullAnalytics); null when every row does, as when the slots are read as they
 // stand. An account row that is missing (the LEFT join to the chart) matches no type and falls through to "do
 // not fold", the answer that loses nothing.
 std::pair<ibQueryExprPtr, ibQueryExprPtr> FoldedPairOnServer(const ibQueryExprPtr& accountType,
@@ -1761,25 +1768,30 @@ ibQueryExprPtr ibAcctIsOne(const ibQueryExprPtr& flag)
 
 // EXISTS a row of the kinds table of the account `rowAlias.accountId` that meets `where` (asked under `k`).
 ibQueryExprPtr KindsRowExists(const ibAcctKindsTable& kinds, const ibString& rowAlias, const ibString& accountId,
-	const ibQueryExprPtr& where, const ibString& k, bool negated = false)
+	const ibQueryExprPtr& where, const ibString& k)
 {
 	ibQueryExprPtr on = ibBinOp(ibQueryBinOp::Eq, ibCol(k, kinds.m_ownerField), ibCol(rowAlias, accountId));
 	if (where)
 		on = ibBinOp(ibQueryBinOp::And, on, where);
 	return ibExists(ibProject(ibFilter(ibScan(kinds.m_rows->GetQueryTableName(), k), on),
-		{ { ibCol(k, kinds.m_ownerField), kinds.m_ownerField } }), negated);
+		{ { ibCol(k, kinds.m_ownerField), kinds.m_ownerField } }));
 }
 
 // ⭐ DOES AN ACTIVE-PASSIVE ROW STAND ON ONE SET OF ITS ACCOUNT'S ANALYTICS? — AtFullAnalytics, said to the server:
-// no row of the account's kinds table that keeps a balance and is not among the kinds asked. Null when nothing was
-// asked: the slots as they stand are the full set.
-ibQueryExprPtr FullAnalyticsOnServer(const ibValueMetaObjectAccountingRegister* reg, const std::vector<ibValue>& kinds,
-	const ibString& rowAlias, const std::shared_ptr<const ibBackendQueryColumn>& accountCol, const ibString& k)
+// no row of the account's kinds table that keeps a balance and is not among the kinds asked. `atFull` answers it; null
+// when nothing was asked: the slots as they stand are the full set.
+//
+// ONE LEFT JOIN, as JoinBreakdownKinds: the accounts that have such a row, a row each, and an account not among them
+// stands on the full set. Asked as a NOT EXISTS it was written into every branch of every figure that folds - 84 times
+// in the balance of one contract over three resources, 111 thousand characters and a tenth of a second to prepare
+// (2026-12-29).
+ibQueryRelPtr JoinFullAnalytics(const ibValueMetaObjectAccountingRegister* reg, ibQueryRelPtr rel, const std::vector<ibValue>& kinds,
+	const ibString& rowAlias, const std::shared_ptr<const ibBackendQueryColumn>& accountCol, const ibString& k, ibQueryExprPtr& atFull)
 {
 	const ibAcctKindsTable table = KindsTableOf(reg);
 	const ibString accountId = accountCol != nullptr ? ibRegFieldOfRole(accountCol, ibColumnRole::ReferenceId) : ibString();
 	if (kinds.empty() || table.m_rows == nullptr || accountId.IsEmpty())
-		return nullptr;
+		return rel;
 	ibQueryExprPtr anyAsked;
 	for (const ibValue& kind : kinds)
 		if (const ibQueryExprPtr one = ibRegCompositeIR(table.m_kindCol, reg->GetMetaData(), kind, ibQueryBinOp::Eq, k))
@@ -1792,7 +1804,14 @@ ibQueryExprPtr FullAnalyticsOnServer(const ibValueMetaObjectAccountingRegister* 
 			ibCast(ibConst(ibValue(0)), ibTypeInteger()));
 		uncovered = uncovered ? ibBinOp(ibQueryBinOp::And, uncovered, keepsBalance) : keepsBalance;
 	}
-	return KindsRowExists(table, rowAlias, accountId, uncovered, k, /*negated*/ true);
+	ibQueryRelPtr rows = ibScan(table.m_rows->GetQueryTableName(), k);
+	if (uncovered)
+		rows = ibFilter(rows, uncovered);
+	const ibString accounts = k + ibT("g");
+	atFull = ibIsNull(ibCol(accounts, table.m_ownerField));
+	return ibJoin(rel, ibSubquery(ibAggregate(rows, { { ibCol(k, table.m_ownerField), table.m_ownerField } },
+		{ ibCol(k, table.m_ownerField) }), accounts),
+		ibBinOp(ibQueryBinOp::Eq, ibCol(rowAlias, accountId), ibCol(accounts, table.m_ownerField)), ibQueryJoinType::Left);
 }
 
 // The kind each breakdown slot of a server row stands in: its kind column when the slots were read as they stand,
@@ -2239,6 +2258,11 @@ std::shared_ptr<const ibBackendQueryable> ibValueMetaObjectAccountingRegister::G
 			break;
 		}
 	}
+	// …and what else its author keeps on a line - a note, a reason: the line is listed as it was written, folded by nothing.
+	if (shape == ibAcctShape::Records)
+		for (const auto attribute : GetAttributeArrayObject())
+			if (attribute != nullptr && read.Reads(attribute->GetName()))
+				columns.push_back(ibRegAttributeColumn(attribute));
 
 	});
 }
@@ -4579,6 +4603,8 @@ ibQueryRamTable ibValueMetaObjectAccountingRegister::ComputeRecords(
 		carry(dimension);
 	for (const auto resource : GetResourceArrayObject())
 		carry(resource);
+	for (const auto attribute : GetAttributeArrayObject())
+		carry(attribute);
 
 	// The ids a breakdown lands under — its kind's (0: it carries none) and its value's — found once, not by name per
 	// row (#646, as PourRows).
@@ -5566,7 +5592,8 @@ ibQueryRelPtr PeriodisedOnServer(const ibValueMetaObjectAccountingRegister* reg,
 		joined = JoinBreakdownKinds(reg, joined, account->GetQueryColumn(), aR,
 			SlotKindsOf(reg, published, shape, /*creditSide*/ false, kinds, columns), alias + ibT("_s"), breakdowns);
 	const ibQueryExprPtr accountType = ibCol(aA, ibRegValueField(chart->GetAccountType()));
-	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(reg, kinds, aR, account->GetQueryColumn(), alias + ibT("_fa"));
+	ibQueryExprPtr apFolds;
+	joined = JoinFullAnalytics(reg, joined, kinds, aR, account->GetQueryColumn(), alias + ibT("_fa"), apFolds);
 	const ibQueryExprPtr keepsBalance = marked
 		? ibBinOp(ibQueryBinOp::Eq, ibCol(aR, StandsOnTurnoversOnlyName()), ibCast(ibConst(ibValue(0)), ibTypeInteger())) : nullptr;
 
@@ -6033,7 +6060,7 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 	//   passive        the mirror                                 ->  0 , Cr - Dr
 	//   active-passive onto the side its net stands on where the row stands on one set of the account's
 	//                  analytics (the slots as they stand, or kinds asked covering every kind it keeps a
-	//                  balance along — FullAnalyticsOnServer), so one counterparty that was shipped 100 and
+	//                  balance along — JoinFullAnalytics), so one counterparty that was shipped 100 and
 	//                  paid 60 owes 40; a receivable and a payable of two DIFFERENT counterparties are two
 	//                  rows and are never netted
 	std::vector<ibQueryProjItem> projection;
@@ -6041,7 +6068,8 @@ ibQueryRelPtr ibAcctBalanceQueryable::GetSourceRelation(const ibString& alias) c
 		projection.push_back({ ibCol(innerAlias, name), name });
 
 	const ibQueryExprPtr accountType = ibCol(chartAlias, ibRegValueField(chart->GetAccountType()));
-	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(m_reg, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"));
+	ibQueryExprPtr apFolds;
+	joined = JoinFullAnalytics(m_reg, joined, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"), apFolds);
 
 	// ⭐ A ZERO BALANCE IS NO ROW, judged on the FOLDED pair, as the balance and turnovers judge theirs. The read above
 	// drops a key whose sides both sum to zero, but a key debited and credited alike keeps two sides that fold to
@@ -6376,7 +6404,8 @@ ibQueryRelPtr ibAcctBalanceAndTurnoverQueryable::GetSourceRelation(const ibStrin
 	}
 
 	const ibQueryExprPtr accountType = ibCol(chartAlias, ibRegValueField(chart->GetAccountType()));
-	const ibQueryExprPtr apFolds = FullAnalyticsOnServer(m_reg, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"));
+	ibQueryExprPtr apFolds;
+	joined = JoinFullAnalytics(m_reg, joined, m_kindsDr, innerAlias, account->GetQueryColumn(), alias + ibT("_fa"), apFolds);
 	// ⭐ THREE READINGS OF ONE MOMENT, projected together: the GROSS pair as the inner read holds it,
 	// the folded pair, and the sideless net taken from the folded one — the same three the RAM road
 	// fills, so a reading answers the same whichever road it took.
@@ -6588,7 +6617,8 @@ ibAcctCallArgs ibAcctParseCall(const ibValueMetaObjectAccountingRegister* reg, i
 	const ibAcctArgs layout = ibAcctArgs::For(shape, reg->IsCorrespondence());
 
 	call.m_begin     = ibReadRegisterBound(ibRegArg(paParams, lSizeArray, layout.m_begin));
-	call.m_end       = ibReadRegisterBound(ibRegArg(paParams, lSizeArray, layout.m_end));
+	call.m_end       = shape == ibAcctShape::Balance ? ibReadBalanceBound(ibRegArg(paParams, lSizeArray, layout.m_end))
+		: ibReadRegisterBound(ibRegArg(paParams, lSizeArray, layout.m_end));
 	// ⭐⭐ THE ACCOUNT SLOT TAKES EITHER SHAPE, AND BOTH ARRIVE AS ONE.
 	//
 	// A QUERY writes a condition there — `Account IN HIERARCHY (&Accounts)` — and it comes through the
@@ -6746,6 +6776,9 @@ ibAcctFoldedQueryable::ibLayout ibAcctFoldedQueryable::Layout() const
 		figures.insert({ of.m_balance, debit, credit, of.m_grossDr, of.m_grossCr, of.m_debit, of.m_credit });
 		return ibEdge{ of.m_balance, debit, credit, { of.m_grossDr, of.m_grossCr, of.m_debit, of.m_credit } };
 	};
+	// The corresponding account and what it moved stand in the shape always, and in the rows where they are cut by it:
+	// "Column unknown" for turnovers asked with neither account (2026-12-30).
+	const bool byCorrespondent = m_shape != ibAcctShape::Turnovers || ReadsCorrespondent(m_reg, m_kindsCr, m_read);
 	const std::vector<ibAcctExpandedFigure> balances = ExpandedFiguresOf(m_reg, m_shape);
 	size_t at = 0;
 	for (const auto resource : m_reg->GetResourceArrayObject()) {
@@ -6759,15 +6792,18 @@ ibAcctFoldedQueryable::ibLayout ibAcctFoldedQueryable::Layout() const
 				? edge(balance.m_closing, FigureName(resource, ibAcctFigure::ClosingBalanceDr), FigureName(resource, ibAcctFigure::ClosingBalanceCr))
 				: edge(balance.m_closing, FigureName(resource, ibAcctFigure::BalanceDr), FigureName(resource, ibAcctFigure::BalanceCr)));
 		}
-		for (const ibString& suffix : { ibString(ibAcctFigure::TurnoverDr), ibString(ibAcctFigure::TurnoverCr), ibString(ibRegFigure::Turnover),
-		                                ibString(ibAcctFigure::CorrTurnoverDr), ibString(ibAcctFigure::CorrTurnoverCr), ibString(ibRegFigure::CorrTurnover) })
+		for (const auto& [suffix, stands] : { std::pair(ibString(ibAcctFigure::TurnoverDr), true), std::pair(ibString(ibAcctFigure::TurnoverCr), true),
+				std::pair(ibString(ibRegFigure::Turnover), true), std::pair(ibString(ibAcctFigure::CorrTurnoverDr), byCorrespondent),
+				std::pair(ibString(ibAcctFigure::CorrTurnoverCr), byCorrespondent), std::pair(ibString(ibRegFigure::CorrTurnover), byCorrespondent) })
 			if (const ibString name = FigureName(resource, suffix); NavigationSource()->ResolveColumnByName(name) != nullptr) {
-				layout.m_turnovers.push_back(name);
-				figures.insert(name);
+				figures.insert(name);   // a figure either way, and no key
+				if (stands)
+					layout.m_turnovers.push_back(name);
 			}
 	}
 	for (const std::shared_ptr<const ibBackendQueryColumn>& column : NavigationSource()->GetQueryColumns())
-		if (column != nullptr && !column->IsSyntheticColumn() && !figures.contains(column->GetName()))
+		if (column != nullptr && !column->IsSyntheticColumn() && !figures.contains(column->GetName())
+			&& (byCorrespondent || column->GetName() != ibValueMetaObjectAccountingRegister::CorrAccountColumnName()))
 			(column->GetBalanceRole() == ibBalanceRole::Moment ? layout.m_moments : layout.m_keys).push_back(column);
 	std::stable_sort(layout.m_moments.begin(), layout.m_moments.end(),
 		[](const auto& a, const auto& b) { return a->GetPeriodRank() < b->GetPeriodRank(); });
@@ -6932,6 +6968,8 @@ ibQueryRamTable ibAcctFoldedQueryable::ComputeRows(const std::vector<ibQueryCond
 					for (size_t f = 0; f < openingIds.size(); ++f)
 						held[f].Add(read.GetCell(at.m_row, openingIds[f]));
 		std::unordered_map<ibValue, long, ibValueHash, ibValueEqual> entered;
+		// A key no document moved is a row all the same, what it stood at from the beginning, as by its account.
+		const bool moved = std::any_of(rows.begin(), rows.end(), [](const ibAtMoment& at) { return at.m_boundary == 0; });
 		for (size_t from = 0; from < rows.size(); ) {
 			size_t to = from + 1;
 			while (to < rows.size() && !before(rows[from], rows[to]))
@@ -6961,7 +6999,7 @@ ibQueryRamTable ibAcctFoldedQueryable::ComputeRows(const std::vector<ibQueryCond
 				putSum(layout.m_turnovers[f], turnovers[f], true);
 			putEdges(layout.m_opening, opening);
 			putEdges(layout.m_closing, held);
-			if (nonZero && (rows[from].m_boundary == 0 || m_withBoundaries))
+			if (nonZero && (rows[from].m_boundary == 0 || m_withBoundaries || (!moved && from == 0)))
 				table.AppendRow(ids, cells);
 			if (openingIds.empty())
 				held.assign(closingIds.size(), ibSum());   // no balance is carried: each moment is its own

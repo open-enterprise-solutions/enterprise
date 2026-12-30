@@ -59,6 +59,9 @@ struct ibChoiceCondition {
 	//
 	// Empty: nothing narrows the rows.
 	std::map<ibString, ibValue> m_parameters;
+
+	// Would the choice show this value — it holds what each pair says. A pair naming a field its kind has not narrows nothing.
+	BACKEND_API bool Matches(const ibValue& value) const;
 };
 
 // Cursor-based iteration state. Yielded by ibValue::CreateIterator()
@@ -1532,6 +1535,11 @@ public:
 	// no separate "empty element" surface on ibValue.
 	BACKEND_API virtual std::shared_ptr<ibValueIteratorState> CreateIterator();
 #pragma endregion
+
+	// ⭐ TRUE — IT IS A LIST, AND THESE ARE ITS VALUES; false — one value, itself. What `in` compares with, in the code and in a
+	// query alike, so whoever compares asks nothing more. What For Each walks, unless its class says otherwise: a value list
+	// gives its values without how they read, a table its only column. A reference is one value, never the rows under it.
+	BACKEND_API virtual bool GetListValues(std::vector<ibValue>& out) const;
 
 	// ⭐⭐ BRING THAT VALUE TO WHAT THIS ONE ALLOWS, AND SAY WHETHER YOU COULD — the whole of a link by
 	// type beyond "where to read it from", and a VERB rather than a question. Nobody has to learn what

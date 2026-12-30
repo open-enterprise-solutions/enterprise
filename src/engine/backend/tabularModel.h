@@ -304,6 +304,10 @@ public:
 			// re-deciding it. Read by whoever holds VALUES against the column: a filter's right-hand side.
 			virtual const ibTypeDescription GetColumnTypeValue() const { return GetColumnType(); }
 
+			// THE EMPTY VALUE OF ITS CELL, as a new row holds it (NewRow) — here the one its type gives; a column that is an
+			// attribute answers with the attribute's.
+			virtual ibValue CreateValue() const;
+
 			// THE FORMAT A CELL OF THIS COLUMN IS SHOWN WITH — here the one its type gives; a column that is an
 			// attribute answers with the attribute's, the one written on it first.
 			virtual const ibFormatString& GetColumnFormat() const;
@@ -477,6 +481,10 @@ public:
 
 		virtual bool IsPropReadable(const long lPropNum) const override { return IsLineAttached(); }
 		virtual bool IsPropWritable(const long lPropNum) const override { return IsLineAttached(); }
+
+		// A cell by its column's name, or by the column's place from 0: `row["Amount"]`, `row[0]`.
+		virtual bool SetAt(const ibValue& varKeyValue, const ibValue& varValue) override;
+		virtual bool GetAt(const ibValue& varKeyValue, ibValue& pvarValue) override;
 
 		virtual ibValueModel* GetOwnerModel() const = 0;
 
@@ -1890,10 +1898,8 @@ public:
 	// (Here and not on ibValueModel: only a model that holds its rows makes new ones — a cursor's rows are read.)
 	ibComposerNode* NewRow() const;
 
-	// What a new row is made of — its columns, each with how its empty value is made; asked by NewRow once, at the
-	// first new row, and again after InvalidateNewRow. A model with no columns of its own describes nothing.
-	using ibNewRowColumns = std::vector<std::pair<ibModelId, std::function<ibValue()>>>;
-	virtual void DescribeNewRow(ibNewRowColumns& /*columns*/) const {}
+	// A table given for a list of values is its only column (UnloadColumn, below). Of several nobody said which: it raises.
+	virtual bool GetListValues(std::vector<ibValue>& out) const override;
 
 	// displayed-item → storage: the item IS a live storage node, so its index is its position in the storage.
 	long StorageIndexOf(const ibDataViewItem& item) const { return GetRow(item); }
@@ -2047,11 +2053,10 @@ protected:
 
 	// The columns changed: the empty row is made again at the next new row — as a model whose columns change says
 	// so to the names of its rows (m_methodHelperReturnLine.Invalidate).
-	void InvalidateNewRow() { m_newRow.reset(); m_newRowAnew.clear(); }
+	void InvalidateNewRow() { m_newRow.reset(); }
 
 private:
-	mutable std::unique_ptr<ibComposerNode> m_newRow;   // the empty row every new row copies
-	mutable ibNewRowColumns                 m_newRowAnew;   // the columns made anew for each row (what a row can write into)
+	mutable std::unique_ptr<ibComposerNode> m_newRow;   // the empty row every new row copies; none — each is filled anew
 };
 
 // The universal fetch row — nested in the abstract base, surfaced as a plain name (DB copies, RAM live rows,

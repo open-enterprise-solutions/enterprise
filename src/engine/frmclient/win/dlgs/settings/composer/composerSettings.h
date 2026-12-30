@@ -178,6 +178,9 @@ public:
 	// The field panes alone — re-filled when the query changed OR when another node was selected
 	// (what a node may use narrows what they offer).
 	void ReloadFieldTrees();
+	// …and the filter page's: a grouping's filter is offered what its headings have, and its keys, the keys above it and the
+	// resources are changed on three pages.
+	void ReloadFilterFields();
 
 	// ⭐ VIEW ONLY — the tabs open, everything reads, nothing can be changed (Max, 2026-08-20: "in
 	// view mode you can only look: no copying, no adding, nothing"). The house call, the one every

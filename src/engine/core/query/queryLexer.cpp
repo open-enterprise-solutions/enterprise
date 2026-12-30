@@ -150,7 +150,7 @@ std::vector<ibQueryToken> ibQueryLexer::Tokenize(const ibString& queryText)
 			t.m_kind = ibQueryTokenKind::Date;
 			if (!t.m_literal.SetDate(sUpper))
 				throw ibQueryRefusal(GetCurrentPos(), GetCurrentLine() + 1,
-					ibString::Format(_("Query: '%s' is not a valid date at line %u (position %u)"),
+					ibString::Format(_("Query: '%s' is not a valid date at line %u (position %u) - single quotes hold a date, a string is written in double ones"),
 					sUpper, GetCurrentLine() + 1, GetCurrentPos()));
 			t.m_text = sUpper;
 		}

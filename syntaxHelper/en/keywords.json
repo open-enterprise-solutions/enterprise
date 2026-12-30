@@ -12,8 +12,8 @@
         "common_lang",
         "control_flow"
       ],
-      "signature": "If <Expression> Then ... [ElsIf ... Then ...] [Else ...] EndIf",
-      "description": "Conditional execution. Evaluates the boolean expression; runs the Then branch when true, otherwise an optional ElsIf branch with its own expression, otherwise an optional Else branch.\n\nIn CES a body without braces is one statement — an assignment, a call, a return, or a while / try / if of its own; the same holds for else, while, for and foreach.",
+      "signature": "If <Expression> Then ... [ElseIf ... Then ...] [Else ...] EndIf",
+      "description": "Conditional execution. Evaluates the boolean expression; runs the Then branch when true, otherwise an optional ElseIf branch with its own expression, otherwise an optional Else branch.\n\nIn CES a body without braces is one statement — an assignment, a call, a return, or a while / try / if of its own; the same holds for else, while, for and foreach.",
       "syntax_block": "if (<Expression1>) {\n    // statements\n} elseif (<Expression2>) {\n    // statements\n} else {\n    // statements\n}\n\nif (<Expression>) <Statement>; else <Statement>;",
       "parameters": "<Expression1>, <Expression2> — boolean expressions.\n<Statement> — one statement, the body without braces.",
       "return_descr": "",
@@ -26,7 +26,7 @@
         "op.Ternary"
       ],
       "reviewed": true,
-      "syntax_block_ves": "If <Expression1> Then\n    // statements\nElsIf <Expression2> Then\n    // statements\nElse\n    // statements\nEndIf",
+      "syntax_block_ves": "If <Expression1> Then\n    // statements\nElseIf <Expression2> Then\n    // statements\nElse\n    // statements\nEndIf",
       "example_ves": "If userInfo.IsAdmin Then\n    EnableAdminMenu();\nElse\n    HideAdminMenu();\nEndIf",
       "modes": [
         "ves",
@@ -43,7 +43,7 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Terminates the condition expression of an If / ElsIf branch. The body that follows runs only when the corresponding expression is true.",
+      "description": "Terminates the condition expression of an If / ElseIf branch. The body that follows runs only when the corresponding expression is true.",
       "syntax_block": "If <Expr> Then\n    // body\nEndIf;",
       "parameters": "",
       "return_descr": "",
@@ -70,7 +70,7 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Branch executed when every preceding If / ElsIf condition was false.",
+      "description": "Branch executed when every preceding If / ElseIf condition was false.",
       "syntax_block": "if (<Expr>) {\n    // matched\n} else {\n    // fallback\n}",
       "syntax_block_ves": "If <Expr> Then\n    // matched\nElse\n    // fallback\nEndIf;",
       "parameters": "",
@@ -100,7 +100,7 @@
       "signature": "",
       "description": "Adds a chained condition to an If statement. Evaluated only if every earlier branch's condition was false.",
       "syntax_block": "if (A) {\n    // …\n} elsif (B) {\n    // …\n} elsif (C) {\n    // …\n}",
-      "syntax_block_ves": "If A Then\n    // …\nElsIf B Then\n    // …\nElsIf C Then\n    // …\nEndIf;",
+      "syntax_block_ves": "If A Then\n    // …\nElseIf B Then\n    // …\nElseIf C Then\n    // …\nEndIf;",
       "parameters": "",
       "return_descr": "",
       "example": "",
@@ -783,13 +783,14 @@
       "syntax_block": "Return;                 // exit procedure\nReturn <Expression>;    // exit function with result",
       "parameters": "",
       "return_descr": "",
-      "example": "Function Sign(Val X)\n    If X < 0 Then Return -1; EndIf;\n    If X > 0 Then Return 1;  EndIf;\n    Return 0;\nEndFunction",
+      "example": "Function Sign(Val X) {\n    if (X < 0) Return -1;\n    if (X > 0) Return 1;\n    Return 0;\n}",
       "availability": "Client, Server",
       "see_also": [
         "kw.Function",
         "kw.Procedure"
       ],
       "reviewed": true,
+      "example_ves": "Function Sign(Val X)\n    If X < 0 Then Return -1; EndIf;\n    If X > 0 Then Return 1;  EndIf;\n    Return 0;\nEndFunction",
       "modes": [
         "ves",
         "ces"
@@ -942,17 +943,18 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Raises an exception. Bare form re-throws the current exception (only valid inside Except). With an expression — raises a new exception carrying that text.",
-      "syntax_block": "Raise;                       // re-throw current exception\nRaise <ExpressionString>;    // raise a new exception",
+      "description": "Raises an exception. With a text in brackets — a new one carrying that text; without brackets — the current one again (only valid inside Except). It is what other languages call throw.",
+      "syntax_block": "Raise(<ExpressionString>);   // raise a new exception\nRaise;                       // inside Except: raise the current one again",
       "parameters": "",
       "return_descr": "",
-      "example": "If Amount < 0 Then\n    Raise \"Negative amount is not allowed\";\nEndIf;",
+      "example": "if (Amount < 0) {\n    Raise(\"Negative amount is not allowed\");\n}",
       "availability": "Client, Server",
       "see_also": [
         "kw.Try",
         "kw.Except"
       ],
       "reviewed": true,
+      "example_ves": "If Amount < 0 Then\n    Raise(\"Negative amount is not allowed\");\nEndIf;",
       "modes": [
         "ves",
         "ces"
@@ -1024,7 +1026,7 @@
       "syntax_block": "",
       "parameters": "",
       "return_descr": "",
-      "example": "Var X;\nIf X = Undefined Then\n    X = ComputeDefault();\nEndIf;",
+      "example": "Var X;\nif (X == Undefined) {\n    X = ComputeDefault();\n}",
       "availability": "Client, Server",
       "see_also": [
         "kw.Null",
@@ -1032,6 +1034,7 @@
         "kw.Var"
       ],
       "reviewed": true,
+      "example_ves": "Var X;\nIf X = Undefined Then\n    X = ComputeDefault();\nEndIf;",
       "modes": [
         "ves",
         "ces"
@@ -1051,12 +1054,13 @@
       "syntax_block": "",
       "parameters": "",
       "return_descr": "",
-      "example": "If Selection.Manager = Null Then\n    ManagerName = \"<unassigned>\";\nEndIf;",
+      "example": "if (Selection.Manager == Null) {\n    ManagerName = \"<unassigned>\";\n}",
       "availability": "Client, Server",
       "see_also": [
         "kw.Undefined"
       ],
       "reviewed": true,
+      "example_ves": "If Selection.Manager = Null Then\n    ManagerName = \"<unassigned>\";\nEndIf;",
       "modes": [
         "ves",
         "ces"
@@ -1270,12 +1274,13 @@
       "syntax_block": "",
       "parameters": "The region's name.",
       "return_descr": "",
-      "example": "#Region EventHandlers\n\nProcedure OnOpen() Public\n    // …\nEndProcedure\n\n#EndRegion",
+      "example": "#Region EventHandlers\n\nProcedure OnOpen() Public {\n    // …\n}\n\n#EndRegion",
       "availability": "Client, Server",
       "see_also": [
         "kw.PpEndRegion"
       ],
-      "reviewed": true
+      "reviewed": true,
+      "example_ves": "#Region EventHandlers\n\nProcedure OnOpen() Public\n    // …\nEndProcedure\n\n#EndRegion"
     },
     {
       "id": "kw.PpEndRegion",
@@ -1715,8 +1720,8 @@
       ],
       "signature": "restrict <Var> in <Source> [join <Var2> in <Table> on <Var.Key> <Op> <Var2.Key>]* [where <Condition>]",
       "description": "The concise form of an access restriction in a Role's module: narrows a source and returns it — assign the result back to `Source` so the intent to narrow is visible.\n\nIt compiles to the same `Source.Join(…).Where(…)` chain as the explicit form: every clause folds **straight into the query** and pushes down to the database. It is **not** RAM iteration.\n\n- **join** — one `on <Var.Key> <Op> <Var2.Key>` condition; the operators `== != < <= > >=` (VES: `= <>`) come from the shared expression grammar. The joined table is any expression: a `Data.*` source, a computed value table, or a source carrying its own `.Where(…)` (handy to pre-filter the joined table by the current user). The join acts as a **semi-join** — it filters without multiplying rows.\n- **where** — one condition against the source alias; every operator, `and` / `or` / `not`, dot-walk, a captured local (pushed into the query as a parameter), and `in` — `<Field> in (value, …)` or `<Field> in <Array>`.\n- **There is no `select`** — a restriction carries conditions only; it projects nothing.\n\n**Limitation:** `where` sees only the **source** alias; a condition on a joined alias (`where a.Field = …`) does not resolve — pre-filter that table instead via `join a in Table.Where(…)`.",
-      "syntax_block": "Source = restrict s in Source\n             join a in Data.Registers.WarehouseAccess.Where(Function(a) { Return a.User == CurrentUser(); })\n                 on s.Warehouse == a.Warehouse\n         where s.Code in (myCodes);",
-      "syntax_block_ves": "Source = restrict s in Source\n             join a in Data.Registers.WarehouseAccess.Where(Function(a) Return a.User = CurrentUser(); EndFunction)\n                 on s.Warehouse = a.Warehouse\n         where s.Code in (myCodes);",
+      "syntax_block": "Source = restrict s in Source\n             join a in Data.InformationRegisters.WarehouseAccess.Where(Function(a) { Return a.User == SessionParameters.User; })\n                 on s.Warehouse == a.Warehouse\n         where s.Code in (myCodes);",
+      "syntax_block_ves": "Source = restrict s in Source\n             join a in Data.InformationRegisters.WarehouseAccess.Where(Function(a) Return a.User = SessionParameters.User; EndFunction)\n                 on s.Warehouse = a.Warehouse\n         where s.Code in (myCodes);",
       "parameters": "",
       "return_descr": "Returns the same source carrying the folded restriction.",
       "example": "",

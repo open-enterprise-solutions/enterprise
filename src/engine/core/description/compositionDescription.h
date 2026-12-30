@@ -1152,6 +1152,14 @@ struct ibOutputDescription {
 	}
 };
 
+// ⭐ WHAT A HEADING HAS ONE VALUE OF, AND SO MAY BE HIDDEN OR MARKED BY: the keys of its level and of the levels above it - the
+// ladder as the fold nests it, the rows' and then the columns' - and the resources, by the names they answer to. Any other
+// field is its records', as many values as there are of them. `level` - of `output`; none, the grand total: the resources
+// alone. The detail records have every field and are not asked about. One answer for the window and the verb that set a
+// level's filter and for the walk that applies it.
+CORE_API std::vector<ibString> ibHeadingFieldsOf(const ibOutputDescription& output, const ibLevelDescription* level,
+	const std::vector<ibResourceDescription>& resources);
+
 // ⭐⭐ THE SETTING'S OWN THREE, NOW THAT AN OUTPUT IS A COMPLETE TYPE. Declared up there, defined
 // here, because a setting CONTAINS the outputs and an output contains settings — the recursion is
 // the shape of the thing, not an accident of the file: *"the output is defined by the settings, and

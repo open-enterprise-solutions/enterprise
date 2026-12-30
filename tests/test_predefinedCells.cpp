@@ -563,8 +563,7 @@ TEST(PredefinedCells, AnItemsCodeIsWrittenAsItsFieldHoldsIt) {
 
 // ⭐ A CODE AND A DESCRIPTION ARE NOT NARROWED (#646), NOR A DOCUMENT'S NUMBER OR A FIELD A PERSON DECLARED (#414): no
 // shorter, no fewer digits, a code or a number not turned between a string and a number - measured against what the
-// APPLIED application declared, never against rows. Each level asks the fields it declares, in its own
-// ContributeTables. Two applications of one shape, the way the apply reads its baseline off the saved one: the snapshot
+// APPLIED application declared, never against rows. Two applications of one shape, the way the apply reads its baseline off the saved one: the snapshot
 // holds the live columns, so the one it was cannot be read off the one it is. A length or a count of digits of 0 holds
 // anything.
 TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
@@ -611,7 +610,7 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 			return said;
 		}
 		ibRestructureInfo report;
-		const bool passed = table->m_beforeChange(baseline.Find(declared->GetAppMetaId()), &report);
+		const bool passed = table->BeforeChange(baseline.Find(declared->GetAppMetaId()), &report);
 		for (size_t idx = 0; idx < report.Count(); idx++)
 			said.push_back(report.At(idx).descr);
 		EXPECT_EQ(passed, said.empty());
@@ -739,6 +738,38 @@ TEST(PredefinedCells, ACodeANumberAndAFieldAreNotNarrowed) {
 	const std::vector<ibString> said = refusalsOf(invoiceWas, invoiceNow);
 	ASSERT_EQ(said.size(), 1u);
 	EXPECT_TRUE(said.front().Contains(wxT("Invoice")) && said.front().Contains(commentNow->GetSynonym())) << said.front();
+
+	// …and a register's resource, by the same rule on the table of its records: Number(15,2) made Number(17,6) holds more
+	// digits and two whole ones fewer. The apply took it and the base refused, naming a physical column (2026-12-30).
+	const auto stock = [](ibMetaDataApplicationFile& cfg) {
+		ibValueMetaObject* declared = cfg.CreateMetaObject(g_metaInformationRegisterCLSID, cfg.GetRootMetaObject(), false);
+		if (declared != nullptr)
+			declared->SetName(wxT("Stock"));
+		return declared;
+	};
+	const auto resource = [](ibMetaDataApplicationFile& cfg, ibValueMetaObject* owner) {
+		auto* declared = dynamic_cast<ibValueMetaObjectAttributeBase*>(cfg.CreateMetaObject(g_metaResourceCLSID, owner, false));
+		if (declared != nullptr)
+			declared->SetName(wxT("Quantity"));
+		return declared;
+	};
+	ibValueMetaObject* stockWas = stock(applied);
+	ibValueMetaObject* stockNow = stock(edited);
+	ASSERT_NE(stockWas, nullptr);
+	ASSERT_NE(stockNow, nullptr);
+	const ibValueMetaObjectAttributeBase* quantityWas = resource(applied, stockWas);
+	const ibValueMetaObjectAttributeBase* quantityNow = resource(edited, stockNow);
+	ASSERT_NE(quantityWas, nullptr);
+	ASSERT_NE(quantityNow, nullptr);
+	ASSERT_EQ(quantityWas->GetMetaId(), quantityNow->GetMetaId());
+	number(quantityWas, 15, 2);
+	number(quantityNow, 19, 6);
+	EXPECT_TRUE(refusalsOf(stockWas, stockNow).empty()) << "thirteen whole digits still, four fractional more";
+	number(quantityNow, 17, 6);
+	const std::vector<ibString> digitsLost = refusalsOf(stockWas, stockNow);
+	ASSERT_EQ(digitsLost.size(), 1u);
+	EXPECT_TRUE(digitsLost.front().Contains(wxT("Stock")) && digitsLost.front().Contains(quantityNow->GetSynonym()))
+		<< digitsLost.front();
 }
 
 // An account's analytics are rows of its kinds section: seed rows of the section's own table, found by the account

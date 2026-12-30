@@ -634,7 +634,7 @@ struct ibCalcViewSpec {
 	// own field names, as the position's above are.
 	ibString              m_records;        // the register's table
 	std::vector<ibString> m_recordKey;      // the recorder's fields and the line — what a record is, and its pieces are walked by
-	std::vector<ibString> m_recordFields;   // the rest a record carries out: the base period, Active, Storno
+	std::vector<ibString> m_recordFields;   // the rest a record carries out: what its schedule is linked by, the base period, Active, Storno
 	ibString              m_active;         // Active — the record counts
 	ibString              m_storno;         // Storno
 
@@ -671,8 +671,8 @@ BACKEND_API ibCalcViewSpec ibCalcViewSpecOf(const ibValueMetaObjectCalculationRe
 // ⭐ THE BASE OF RECORDS — GetBase, a record's and the manager's alike, by the reference (Max, 2026-09-14): a function
 // asked for what it sums and how, not a table. For each record asked about, the base registers' resources summed
 // over their records of a type the record's Base rows name, holding the record's values where the dimensions are
-// paired, and lying in the record's base period — by the days they are in force in it (a base by action period:
-// the base register's fact) or whole when registered in it (by registration period); the chart says which. Broken
+// paired, and lying in the record's base period — by the share of them in force in it (a base by action period:
+// the base register's fact, shared by its schedule) or whole when registered in it (by registration period); the chart says which. Broken
 // down by the sections when any are asked for. The answer is a value table: "LineNumber", a column a figure, a
 // column a section — one row a record, or a record and a section.
 struct ibCalcBaseAsked

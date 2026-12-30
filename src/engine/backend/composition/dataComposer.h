@@ -1039,11 +1039,17 @@ public:
 
 		// A LINE'S — the rules that hold on its row: the setting's, then the output's, then its node's (a deeper storey
 		// paints over); one naming no field paints the line, one naming fields paints those columns. Into `attr`, the
-		// walk's buffer, refilled where it stands. False when nothing held.
-		bool AttrFor(const GroupNode* node, const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema,
-			const std::vector<ibValue>& row, ibCompositionLineAttr& attr) const;
+		// walk's buffer, refilled where it stands. False when nothing held. `held` - what a heading has (HeadingFieldsAt),
+		// none for a record.
+		bool AttrFor(const GroupNode* node, const std::vector<ibString>* held,
+			const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, const std::vector<ibValue>& row,
+			ibCompositionLineAttr& attr) const;
 	};
 	ConditionalAppearance ConditionalAppearanceFor(const Output& output) const;
+
+	// WHAT A HEADING AT A WALK DEPTH HAS A VALUE OF (ibHeadingFieldsOf) - by the output's ladder, or by the reader's
+	// grouping where one stands in its place.
+	std::vector<ibString> HeadingFieldsAt(const Output& output, int depth) const;
 
 	// HOW MANY DIMENSIONS AN AXIS CONTRIBUTES — and it counts levels that actually WRITE A KEY, not
 	// levels. A level with no fields is the detail records: it writes no `BY` (see

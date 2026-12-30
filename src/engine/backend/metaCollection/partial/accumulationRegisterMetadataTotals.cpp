@@ -106,8 +106,8 @@ ibQueryRamTable ibValueMetaObjectAccumulationRegister::ComputeBalance(const ibVa
 	b.WithAccessPolicy(nullptr);   // a total filtered by the caller's rights is a wrong total
 	RestrictToStoredArm(b, this, source);
 
-	if (periodCol != nullptr && !cPeriod.IsEmpty())
-		b.WhereCompare(periodCol, ibQueryFilterOp::LessEqual, cPeriod);
+	if (const ibRegBound bound = ibReadBalanceBound(cPeriod); periodCol != nullptr && !bound.IsEmpty())
+		b.WhereCompare(periodCol, bound.m_excluding ? ibQueryFilterOp::Less : ibQueryFilterOp::LessEqual, bound.m_date);
 
 	// The condition, whole, on the surface this reads — selected before it is folded (ibRegConditionOn).
 	if (const ibQueryPredicatePtr condition = ibRegConditionOn(source, cFilter, ibRegSelectsByDimensions(this)))
@@ -1083,7 +1083,7 @@ ibQueryRelPtr ibBalanceQueryable::GetSourceRelation(const ibString& alias) const
 	// ⭐ THE BOUNDARY MAY NAME A DOCUMENT, not just a date. Three documents can carry one date, and
 	// "the balance as of THIS one" is the question accounting actually asks; a date alone answers
 	// about a moment nobody named.
-	const ibRegBound bound = ibReadRegisterBound(m_period);
+	const ibRegBound bound = ibReadBalanceBound(m_period);
 
 	ibMaterializeReadSpec r;
 	// The rows as they stand: this read sums everything up to a moment and groups by the key, so the

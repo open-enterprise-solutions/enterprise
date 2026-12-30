@@ -34,12 +34,8 @@ void ibValueBoundary_BindNames(ibValue::ibMemberTable& helper, const ibValue* ct
 // The position is a date or a PointInTime -- the same two things every reading already takes, so a
 // boundary adds nothing to WHERE a reading stops and only says whether the row sitting exactly
 // there is in or out. That is why it wraps a value rather than replacing one: `Balance(date)`,
-// `Balance(moment)` and `Balance(Boundary(moment, Excluding))` are the same question at three
+// `Balance(moment)` and `Balance(Boundary(moment, Including))` are the same question at three
 // precisions, and the reading unwraps whichever it was handed.
-//
-// Excluding is what makes "the balance BEFORE this document" expressible. Without it the only way
-// to ask is to name the document before it -- which the caller usually does not know and which
-// stops being the right answer the moment somebody inserts a movement between them.
 class BACKEND_API ibValueBoundary : public ibValueStaticMembers<&ibValueBoundary_BindNames>
 {
 public:
@@ -53,8 +49,8 @@ public:
 	ibValueBoundary(const ibValue& value, ibBoundaryKind kind);
 	virtual ~ibValueBoundary() {}
 
-	// Boundary(value [, kind]) -- the kind defaults to Including, which is what a bare date has
-	// always meant, so wrapping a value without saying more changes nothing.
+	// Boundary(value [, kind]) -- the kind defaults to Including. Without a Boundary the reading takes the side its question has:
+	// a balance what stood before the position, turnovers and a slice the position too (ibReadBalanceBound).
 	virtual bool Init(ibValue** paParams, const long lSizeArray);
 
 	virtual ibString GetString() const;

@@ -493,13 +493,13 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 			return lSizeArray > 0;
 		case enGetSharedForm: pvarRetValue = GetSharedForm(
 			ibFormRequest(paParams[0]->GetString()),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr,
-			lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr);
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1),
+			CastValue<ibValueGuid>(paParams, lSizeArray, 2));
 			return true;
 		case enShowSharedForm: ShowSharedForm(
 			ibFormRequest(paParams[0]->GetString()),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr,
-			lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr);
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1),
+			CastValue<ibValueGuid>(paParams, lSizeArray, 2));
 			return true;
 		case enGetSharedTemplate:
 			pvarRetValue = GetSharedTemplate(paParams[0]->GetString());
@@ -524,8 +524,8 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 
 		case enGetSharedForm:
 			pvarRetValue = GetSharedForm(ibFormRequest(paParams[0]->GetString()),
-				lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr,
-				lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr);
+				CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1),
+				CastValue<ibValueGuid>(paParams, lSizeArray, 2));
 			return true;
 
 		case enGetSharedTemplate:
@@ -566,8 +566,8 @@ bool ibValueSystemFunction::CallAsProc(const long lMethodNum, ibValue** paParams
 		case enUserInterruptProcessing: UserInterruptProcessing(); return true;
 		case enShowSharedForm: ShowSharedForm(
 			ibFormRequest(paParams[0]->GetString()),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr,
-			lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr);
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1),
+			CastValue<ibValueGuid>(paParams, lSizeArray, 2));
 			return true;
 			//--- Transactions:
 		case enBeginTransaction: BeginTransaction(); return true;
@@ -588,8 +588,8 @@ bool ibValueSystemFunction::CallAsProc(const long lMethodNum, ibValue** paParams
 			//--- Special:
 		case enShowSharedForm:
 			ShowSharedForm(ibFormRequest(paParams[0]->GetString()),
-				lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr,
-				lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr);
+				CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1),
+				CastValue<ibValueGuid>(paParams, lSizeArray, 2));
 			return true;
 			// In the studio these are deliberately nothing — no running application's messages, journal or
 			// transaction — and a call to one is done, not refused.

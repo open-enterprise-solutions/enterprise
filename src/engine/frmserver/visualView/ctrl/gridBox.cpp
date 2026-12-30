@@ -29,6 +29,8 @@ bool ibValueGridBox::SetControlValue(const ibValue& varControlVal)
 	if (model == nullptr)
 		return false;
 
+	if (model == m_spreadsheetModel)
+		return true;   // the one on show already
 	m_spreadsheetModel = model;
 
 	// The sheet on show follows the model it was given — the sheet is the model's — and its version
@@ -102,6 +104,11 @@ ibView* ibValueGridBox::GetControlView() const
 void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 {
 	ibValueWindowComposite::OnUpdate(state, host);
+
+	// The sheet is its attribute's NOW: code gives the attribute another one while the form is open, and nothing tells the
+	// box. An attribute's own value alone: what is walked off an object is the object's, as the form was opened on it.
+	if (!m_propertySource->IsEmptyProperty() && !m_propertySource->GetValueAsSourceDesc().IsDotWalk())
+		RefreshModel();
 
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_gridDocument->GetVersion());
 	// …and what it says of itself. A report's is OUTDATED when the setting it was composed with is not the one that composes
@@ -324,6 +331,9 @@ bool ibValueGridBox::SetPropVal(const long lPropNum, const ibValue& varPropVal)
 {
 	switch (m_members.GetPropData(lPropNum, this, &ibValueGridBox::FillControlMembers)) {
 	case eGridValue:
+		// Into the attribute it is bound to, as a field's is: the box shows what the attribute holds (OnUpdate).
+		if (m_formOwner != nullptr && !m_propertySource->IsEmptyProperty())
+			m_formOwner->SetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), varPropVal);
 		return SetControlValue(varPropVal);   // ONE door: a script assigns what the form binds
 	}
 	return ibValueFrame::SetPropVal(lPropNum, varPropVal);

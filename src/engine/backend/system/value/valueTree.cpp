@@ -92,13 +92,6 @@ void ibValueModelTree::DescribeReturnLine(ibMemberTable& helper) const
 	helper.AppendFunc(ibT("Level"), 0, ibT("Level() : number"), ibValueModelTreeReturnLine::eMethodLevel, ibNOT_FOUND);
 }
 
-void ibValueModelTree::DescribeNewRow(ibNewRowColumns& columns) const
-{
-	ibValueModelTableBase::DescribeNewRow(columns);
-	columns.push_back({ eCellKey, []() { return ibValue(); } });
-	columns.push_back({ eCellParent, []() { return ibValue(); } });
-}
-
 bool ibValueModelTree::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	switch (lPropNum)

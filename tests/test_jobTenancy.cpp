@@ -32,6 +32,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <thread>
 #include <vector>
 
 #include <wx/init.h>                                    // wxInitializer — wxBase before appData
@@ -238,6 +239,28 @@ TEST_F(JobTenancyFix, RentedRunLeavesNoRowInTheRegistry)
 		   "line an administrator cannot account for, and Add is not free either";
 
 	manager.Stop();
+}
+
+// A RUN THAT ANSWERED IS STILL ON ITS WORKER FOR A MOMENT, its task holding the run and the run its session. Stop lets no
+// session outlive it: the base goes next, and a session torn down after it asked a freed one (2026-12-30). The moment is
+// made long here by what the task has captured, which goes as the task does.
+TEST_F(JobTenancyFix, StopTakesDownTheSessionOfARunItsWorkerStillHolds)
+{
+	if (!ready) GTEST_SKIP();
+	ibJobManager manager(ib::AppDataCtorToken{});
+
+	struct Lingers {
+		~Lingers() { std::this_thread::sleep_for(std::chrono::milliseconds(150)); }
+	};
+	std::weak_ptr<ibSession> seen;
+	{
+		auto run = manager.StartBackground(
+			[&seen, lingers = std::make_shared<Lingers>()](ibSession* session) { seen = session->weak_from_this(); return ibValue(); },
+			wxT("unlisted read"), ibJobTenancy::Tenant);
+		ASSERT_TRUE(run->Wait(10000));
+	}
+	manager.Stop();
+	EXPECT_TRUE(seen.expired()) << "the session of an ended run outlived the manager that started it";
 }
 
 // ---------------------------------------------------------------------------

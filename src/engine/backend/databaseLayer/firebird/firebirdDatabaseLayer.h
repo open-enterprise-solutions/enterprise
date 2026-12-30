@@ -152,9 +152,10 @@ public:
 	// cancel both arrive through it. Returns whether the operation reported success.
 	bool RunSweepNow(const std::function<bool()>& cancelled);
 	bool RunBackupRestoreNow(const std::function<bool()>& cancelled);
-	// What the optimizer knows of every index — how many values it tells apart — counted anew (SET STATISTICS), a
-	// transaction an index.
-	bool RunStatisticsNow(const std::function<bool()>& cancelled);
+	// What the optimizer knows of an index — how many values it tells apart — counted anew (SET STATISTICS), a
+	// transaction an index: of every one, or of those that were counted while their tables were empty and are not now.
+	enum class ibIndexes { Every, Uncounted };
+	bool RunStatisticsNow(const std::function<bool()>& cancelled, ibIndexes which = ibIndexes::Every);
 
 	// How many transactions of garbage a sweep would clear — the oldest snapshot minus the oldest
 	// interesting transaction, off MON$DATABASE: the number Firebird's own automatic sweep watched,

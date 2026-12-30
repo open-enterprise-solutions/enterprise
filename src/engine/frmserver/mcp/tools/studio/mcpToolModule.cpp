@@ -22,13 +22,125 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "frmserver/mcp/mcpTool.h"
+#include "frmserver/mcp/tools/mcpToolQuery.h"   // ibMcpCheckQuery — a query's text held to the application
 
 #include "backend/metaCollection/metaIntrospect.h"
 #include "backend/compiler/scriptCheck.h"   // ibCheckModule — the verdict the studio's Syntax gives
+#include "backend/compiler/compileCode.h"   // ibTranslateCode, in the application's syntax — the words of a text
 #include "backend/metaCollection/metaModuleObject.h"
+#include "backend/metaCollection/partial/commonObject.h"   // the items a catalog or a chart declares
+#include "backend/metaCollection/metaTemplateObject.h"      // a report's composer — the parameters it has
+#include "backend/metadataSerialization.h"   // ibDeserializeValue — a declared item's code
 #include "backend/metadataApplication.h"
 
 namespace {
+
+// A module's text as its words, in the application's syntax: what the two looks below read.
+struct ibModuleWords {
+	explicit ibModuleWords(const ibString& text) : m_lexem(ibCompileCode::GetCodeStyle())
+	{
+		m_lexem.SetLexemMode(ibLexemMode::Editing);
+		m_lexem.Load(text);
+		m_lexem.Translate();
+	}
+	size_t GetCount() const { return m_lexem.GetLexCount(); }
+	const ibLexem& GetAt(size_t at) const { return m_lexem.GetLexAt(at); }
+	bool IsSign(size_t at, ibChar sign) const { return at < GetCount() && GetAt(at).m_lexType == DELIMITER && GetAt(at).m_numData == sign; }
+	bool IsText(size_t at) const { return at < GetCount() && GetAt(at).m_lexType == CONSTANT && GetAt(at).m_valData.GetType() == ibValueTypes::TYPE_STRING; }
+	bool IsName(size_t at, const ibString& name) const { return at < GetCount() && GetAt(at).m_lexType == IDENTIFIER && GetAt(at).m_valData.GetString().IsSameAs(name, false); }
+	ibTranslateCode m_lexem;
+};
+
+// ⭐ A QUERY LIVES INSIDE A STRING, so a module that names a table nobody has compiled clean, and said so only when the line ran - and
+// an assistant loaded the application again to learn it (Max, 2026-12-30). A text written whole, `new Query("SELECT …")` or
+// `q.Text = "SELECT …";`, is held to what query_check holds it to; one put together of parts is known when it runs.
+std::vector<ibDataValue> GetRefusedQueries(const ibModuleWords& words, const ibMetaData* metaData)
+{
+	std::vector<ibDataValue> refused;
+	for (size_t at = 1; at < words.GetCount(); ++at) {
+		const bool made = words.IsName(at, ibT("Query")) && words.IsSign(at + 1, ibT('(')) && words.IsText(at + 2) && words.IsSign(at + 3, ibT(')'));
+		const bool set = words.IsName(at, ibT("Text")) && words.IsSign(at - 1, ibT('.')) && words.IsSign(at + 1, ibT('='))
+			&& words.IsText(at + 2) && !words.IsSign(at + 3, ibT('+'));
+		if (!made && !set)
+			continue;
+		const ibString text = words.GetAt(at + 2).m_valData.GetString();
+		if (!ibString(text).Trim(false).Left(6).IsSameAs(ibT("SELECT"), false))   // a caption set by code, a query of no text yet
+			continue;
+		ibQueryPackage package;
+		const ibMcpQueryRefusal refusal = ibMcpCheckQuery(text, metaData, package);
+		if (refusal.m_complaint.IsEmpty())
+			continue;
+		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("line"), ibDataValue::Int((std::int64_t)words.GetAt(at).GetLine()));
+		entry->SetValue(ibT("stage"), refusal.m_stage);
+		entry->SetValue(ibT("problem"), refusal.m_complaint);
+		refused.push_back(ibDataValue::Child(entry));
+	}
+	return refused;
+}
+
+// ⭐ AN ITEM CALLED BY ITS CODE IN QUOTES - `FindByCode("631")`, `Account.Code == "23"` - is told of as it is written, with the
+// predefined item that has the code where one is declared. An assistant that has this program and nothing else is told here
+// or nowhere (Max, 2026-12-30); why, and what to write instead, is the corpus's (`predefined`).
+std::vector<ibDataValue> GetQuotedCodes(const ibModuleWords& words, const ibMetaData* metaData)
+{
+	std::vector<ibDataValue> quoted;
+	for (size_t at = 1; at < words.GetCount(); ++at) {
+		if (!words.IsSign(at - 1, ibT('.')))
+			continue;
+		// `==` and `!=` are two signs each; one `=` gives an item its code, which is no comparison
+		const bool sought = words.IsName(at, ibT("FindByCode")) && words.IsSign(at + 1, ibT('(')) && words.IsText(at + 2) && words.IsSign(at + 3, ibT(')'));
+		const bool compared = words.IsName(at, ibT("Code")) && (words.IsSign(at + 1, ibT('=')) || words.IsSign(at + 1, ibT('!')))
+			&& words.IsSign(at + 2, ibT('=')) && words.IsText(at + 3);
+		if (!sought && !compared)
+			continue;
+
+		const ibString code = words.GetAt(at + (sought ? 2 : 3)).m_valData.GetString();
+		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("line"), ibDataValue::Int((std::int64_t)words.GetAt(at).GetLine()));
+		entry->SetValue(ibT("code"), code);
+		for (const auto owner : metaData->GetRootMetaObject()->GetAnyArrayObject<ibValueMetaObjectRecordDataHierarchyMutableRef>())
+			for (const ibPredefinedItemDescription& item : owner->GetPredefinedValueArray())
+				if (!item.m_code.IsEmpty() && ibDeserializeValue(item.m_code.m_value, metaData).GetString() == code)
+					entry->SetValue(ibT("predefined"), owner->GetFullName() + ibT(".") + item.m_name);
+		quoted.push_back(ibDataValue::Child(entry));
+	}
+	return quoted;
+}
+
+// ⭐ A PARAMETER HANDED TO A REPORT THAT HAS NONE OF THAT NAME - `Object.Main.SetParameter("At", Day)` where the composer takes
+// `Day` - raises as the report's form opens, and nothing said so while it was written: 21 report of 113 would not open
+// (Max, 2026-12-30). The composer is a template of the object the module is of, by the name before the call.
+std::vector<ibDataValue> GetStrayParameters(const ibModuleWords& words, const ibValueMetaObject* module)
+{
+	std::vector<ibDataValue> stray;
+	for (size_t at = 2; at < words.GetCount(); ++at) {
+		if (!words.IsName(at, ibT("SetParameter")) || !words.IsSign(at - 1, ibT('.')) || !words.IsSign(at + 1, ibT('(')) || !words.IsText(at + 2)
+			|| words.GetAt(at - 2).m_lexType != IDENTIFIER)
+			continue;
+		const ibString composerName = words.GetAt(at - 2).m_valData.GetString();
+		const ibString name = words.GetAt(at + 2).m_valData.GetString();
+		const ibValueMetaObjectTemplateBase* composer = nullptr;
+		for (const ibValueMetaObject* owner = module->GetParent(); owner != nullptr && composer == nullptr; owner = owner->GetParent())
+			composer = owner->FindAnyObjectByFilter<ibValueMetaObjectTemplateBase>(composerName);
+		if (composer == nullptr || composer->GetTemplateDesc().GetType() != ibTemplateType::Composer)
+			continue;
+		ibString known;
+		bool found = false;
+		for (const ibParameterDescription& parameter : composer->GetTemplateDesc().GetCompositionDesc().m_parameters) {
+			found = found || parameter.m_name.IsSameAs(name, false);
+			known << (known.IsEmpty() ? ibT("") : ibT(", ")) << parameter.m_name;
+		}
+		if (found)
+			continue;
+		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("line"), ibDataValue::Int((std::int64_t)words.GetAt(at).GetLine()));
+		entry->SetValue(ibT("parameter"), name);
+		entry->SetValue(ibT("itHas"), known);
+		stray.push_back(ibDataValue::Child(entry));
+	}
+	return stray;
+}
 
 // ⭐⭐ THE ONE WAY A MODULE IS WRITTEN — store the text, mark the application, compile it WHERE IT
 // LIVES, and answer with what came of it.
@@ -101,6 +213,28 @@ bool ibMcpWriteModule(ibValueMetaObjectModuleBase* module, const ibString& text,
 	}
 
 	result.AddField(ibT("diagnostics"), ibDataValue::Array(diagnostics));
+
+	const ibModuleWords words(module->GetModuleText());
+	if (std::vector<ibDataValue> refused = GetRefusedQueries(words, module->GetMetaData()); !refused.empty()) {
+		result.AddField(ibT("queriesRefused"), ibDataValue::Array(refused));
+		result.SetValue(ibT("queriesRefusedNote"),
+			ibMcpText("The module compiles, and each of these lines raises when it runs: the query's text is refused by this application. query_sources and query_fields give the right names."));
+	}
+	if (std::vector<ibDataValue> stray = GetStrayParameters(words, module); !stray.empty()) {
+		result.AddField(ibT("parametersUnknown"), ibDataValue::Array(std::move(stray)));
+		result.SetValue(ibT("parametersUnknownNote"),
+			ibMcpText("Each of these lines raises when it runs: the composition has no parameter of that name. `itHas` lists those it has."));
+	}
+	if (std::vector<ibDataValue> quoted = GetQuotedCodes(words, module->GetMetaData()); !quoted.empty()) {
+		result.AddField(ibT("namedByCode"), ibDataValue::Array(std::move(quoted)));
+		result.SetValue(ibT("namedByCodeNote"),
+			ibMcpText("These lines name an item by its code in quotes. A digit mistyped there compiles and quietly finds nothing or "
+			  "compares unequal; a predefined item is reached by its name and a name mistyped is refused at once. Write the "
+			  "item itself - `ChartsOfAccounts.<chart>.<name>`, `Catalogs.<catalog>.<name>` - in the call, the comparison and "
+			  "the function's parameter; where `predefined` is not said, none is declared: predefined_add. A section of accounts "
+			  "is asked by hierarchy, not by the first digits. pattern_read {name: \"predefined\"} has the whole of it. Only a "
+			  "code a person typed or a file brought is looked up by code."));
+	}
 
 	// ⭐ WHAT IT TAKES FOR THE TEXT TO RUN, said where the text was written. An application runs what the
 	// base holds and keeps the bytecode it came up with, so a module written here runs nowhere yet — and a

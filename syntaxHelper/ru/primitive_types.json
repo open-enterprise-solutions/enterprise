@@ -5,7 +5,7 @@
   "entries": [
     {
       "id": "type.Date",
-      "name_local": "Дата",
+      "name_local": "Date",
       "name_en": "Date",
       "kind": "primitive_type",
       "category_keys": [
@@ -13,12 +13,12 @@
         "primitive_types",
         "date"
       ],
-      "signature": "Дата(<Год>, <Месяц>, <День>) — также принимает литерал: '20170323104525'",
+      "signature": "Date(<Год>, <Месяц>, <День>) — также принимает литерал: '20170323104525'",
       "description": "Дата григорианского календаря с точностью времени до секунд.\n\nЗначения типа Дата охватывают период начиная с 0001-01-01. При разборе литерала используется формат 'ГГГГММДДччммсс' или любой его префикс; недостающие поля заполняются значениями начала дня.",
-      "syntax_block": "Дата(<Год>, <Месяц>, <День>)\nДата('ГГГГММДДччммсс')",
+      "syntax_block": "Date(<Год>, <Месяц>, <День>)\nDate('ГГГГММДДччммсс')",
       "parameters": "<Год> — четырёхзначный год.\n<Месяц> — 1..12.\n<День> — 1..31.\nЛитерал — строка, состоящая только из цифр или отформатированная, разбираемая как 'ГГГГММДД[ччмм[сс]]'.",
       "return_descr": "Значение типа Дата.",
-      "example": "today = Дата(2026, 5, 19);\nstamp = Дата('20260519104525'); // 2026-05-19 10:45:25",
+      "example": "today = Date(2026, 5, 19);\nstamp = Date('20260519104525'); // 2026-05-19 10:45:25",
       "availability": "Клиент, Сервер",
       "see_also": [
         "fn.Message"
@@ -58,7 +58,8 @@
       "syntax_block": "String(<value>) — or a literal: \"text\"",
       "parameters": "Записывается в двойных кавычках либо получается из String(value).",
       "return_descr": "Значение типа Строка.",
-      "example": "name = \"Acme\" + \" \" + \"Ltd\";\nIf Not IsBlankString(name) Then\n    Message(name);\nEndIf;",
+      "example": "name = \"Acme\" + \" \" + \"Ltd\";\nif (!IsBlankString(name)) {\n    Message(name);\n}",
+      "example_ves": "name = \"Acme\" + \" \" + \"Ltd\";\nIf Not IsBlankString(name) Then\n    Message(name);\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.String", "fn.StrLen", "fn.Mid", "fn.Find", "fn.IsBlankString"],
       "reviewed": true
@@ -77,7 +78,8 @@
       "syntax_block": "Boolean(<value>) — or a literal: True / False",
       "parameters": "Записывается как True или False либо получается из Boolean(value).",
       "return_descr": "Значение типа Булево.",
-      "example": "posted = True;\nIf posted And Not cancelled Then\n    Message(\"in effect\");\nEndIf;",
+      "example": "posted = True;\nif (posted && !cancelled) {\n    Message(\"in effect\");\n}",
+      "example_ves": "posted = True;\nIf posted And Not cancelled Then\n    Message(\"in effect\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.Boolean", "kw.True", "kw.False", "kw.Not"],
       "reviewed": true
@@ -96,7 +98,8 @@
       "syntax_block": "Undefined",
       "parameters": "",
       "return_descr": "",
-      "example": "var x;\nIf x == Undefined Then\n    Message(\"nothing was assigned\");\nEndIf;",
+      "example": "var x;\nif (x == Undefined) {\n    Message(\"nothing was assigned\");\n}",
+      "example_ves": "var x;\nIf x = Undefined Then\n    Message(\"nothing was assigned\");\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["kw.Undefined", "type.Null", "fn.IsEmptyValue", "fn.ValueIsFilled"],
       "reviewed": true
@@ -115,7 +118,8 @@
       "syntax_block": "Null",
       "parameters": "",
       "return_descr": "",
-      "example": "If IsNull(selection.Discount) Then\n    discount = 0;\nEndIf;",
+      "example": "if (IsNull(selection.Discount)) {\n    discount = 0;\n}",
+      "example_ves": "If IsNull(selection.Discount) Then\n    discount = 0;\nEndIf;",
       "availability": "Клиент, Сервер",
       "see_also": ["kw.Null", "type.Undefined", "fn.IsNull", "fn.IsEmptyValue"],
       "reviewed": true

@@ -430,8 +430,12 @@ void SayPatterns(const ibValueMetaObject* created, ibDataNode& result)
 	std::vector<ibDataValue> places;
 	ibMcpFindInside(ibTitleFromName(created->GetName()), places);
 
+	// …after the entries that say they are about its kind: a register called `Goods` finds none of a register's own by its name.
 	std::vector<ibDataValue> patterns;
-	std::vector<ibString> named;
+	std::vector<ibString> named = ibMcpPatternsOfKind(created->GetClassName());
+	for (const ibString& name : named)
+		patterns.push_back(ibDataValue::String(name));
+	const size_t ofKind = patterns.size();
 	for (const ibDataValue& place : places) {
 
 		const std::optional<ibDataNode> node = place.AsChild();
@@ -444,7 +448,7 @@ void SayPatterns(const ibValueMetaObject* created, ibDataNode& result)
 
 		named.push_back(pattern->AsString());
 		patterns.push_back(ibDataValue::String(pattern->AsString()));
-		if (patterns.size() == 3)
+		if (patterns.size() == ofKind + 3)
 			break;
 	}
 
@@ -453,7 +457,7 @@ void SayPatterns(const ibValueMetaObject* created, ibDataNode& result)
 
 	result.AddField(ibT("patterns"), ibDataValue::Array(patterns));
 	result.SetValue(ibT("patternsNote"), ibMcpText(
-		"The pattern corpus speaks of things by this name in the entries above - read them before adding "
+		"The pattern corpus speaks of things of this kind or by this name in the entries above - read them before adding "
 		"attributes: pattern_read {name}. Which shape a value takes is decided there (a value with a history "
 		"is a register, a total of rows is its section's `Total<Column>`, a field of what a row points at is a column "
 		"through the reference), and it costs least to change now."));
@@ -1958,7 +1962,9 @@ class ibMcpToolMetadataSetSchedule : public ibMcpTool {
 	static const ibArg& ArgScheduleLinks() {
 		static const ibArg a(ibT("links"), ibArg::Kind::Node,
 			ibMcpText("How a record finds its schedule rows: {\"<schedule dimension>\": \"<field of the calculation register>\"} - "
-				"a dimension of the calculation register whose type meets the schedule dimension's. Every dimension of the schedule but its date "
+				"a dimension or an attribute of the calculation register whose type meets the schedule dimension's. An employee is a dimension; "
+				"a calendar people change between is an ATTRIBUTE: displacement compares every dimension, and a leave under another calendar "
+				"would cut nothing of the salary. Every dimension of the schedule but its date "
 				"is linked: a schedule with a link left out is refused when the application is saved."));
 		return a;
 	}
@@ -2088,7 +2094,7 @@ public:
 					const ibAppMetaId field(Named(fields, link.second.Kind() == ibDataKind::String ? link.second.AsString() : ibString(), fits));
 					if (!field.IsOk()) {
 						refusal = fits.IsEmpty()
-							? ibString::Format(ibMcpText("'%s' has no dimension whose type meets '%s' - a dimension of the schedule links to a dimension."), object->GetName(), link.first)
+							? ibString::Format(ibMcpText("'%s' has no dimension or attribute whose type meets '%s'."), object->GetName(), link.first)
 							: ibString::Format(ibMcpText("'%s' links to one of: %s."), link.first, fits);
 						return false;
 					}

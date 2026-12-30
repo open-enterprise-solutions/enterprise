@@ -3434,8 +3434,7 @@ public:
 	// `rootRelation`, when given, stands where the root's own relation would — under the same name, so every
 	// join and every column qualified by `rootTable` reads it unchanged (BuildPageIR's windowed root).
 	ibRefJoinChain(const std::shared_ptr<const ibBackendQueryable>& root, const ibString& rootTable, ibQueryRelPtr rootRelation = nullptr)
-		: m_root(root), m_rootTable(rootTable),
-		  m_from(rootRelation ? std::move(rootRelation) : SourceRelationOf(root, rootTable)) {}
+		: m_root(root), m_rootTable(rootTable), m_from(std::move(rootRelation)) {}
 
 	// Resolve a reference path to its LEAF's join alias + target queryable, appending (deduped) joins.
 	// Returns false if a segment is not a single-target reference (an unresolvable / composite edge).
@@ -3474,14 +3473,23 @@ public:
 		if (it != m_joinAlias.end())
 			return it->second;
 		const ibString alias = ibString::Format(ibT("dw%d"), m_aliasSeq++);
-		m_from = ibJoin(m_from, ibScan(target->GetQueryTableName(), alias),
-			SelfReferenceMatch(target, alias, ibCol(leftQual, leftField)),
-			ibQueryJoinType::Left);
+		m_joins.emplace_back(ibScan(target->GetQueryTableName(), alias), SelfReferenceMatch(target, alias, ibCol(leftQual, leftField)));
 		m_joinAlias[key] = alias;
 		return alias;
 	}
 
-	ibQueryRelPtr From()  const { return m_from; }
+	// What the statement stands on: the root, and the joins made. The root is asked for its relation HERE and once - a register's
+	// reading builds a tree of its own, and a chain made only to see where a walk leads (WalkReaches) paid for one, and a
+	// grouped read with no walk for two (2026-12-29: a fifth of a balance's time).
+	ibQueryRelPtr From()
+	{
+		if (m_from == nullptr)
+			m_from = SourceRelationOf(m_root, m_rootTable);
+		ibQueryRelPtr from = m_from;
+		for (const auto& [target, on] : m_joins)
+			from = ibJoin(from, target, on, ibQueryJoinType::Left);
+		return from;
+	}
 	bool          Empty() const { return m_aliasSeq == 0; }
 
 	// ⭐⭐ WHERE A WALK'S LEAF STANDS, IN EVERY TABLE IT REACHES — the one walker the composite forms ask.
@@ -3895,7 +3903,8 @@ public:
 private:
 	std::shared_ptr<const ibBackendQueryable> m_root;
 	ibString                                  m_rootTable;
-	ibQueryRelPtr                             m_from;
+	ibQueryRelPtr                             m_from;          // the root's relation, once asked for
+	std::vector<std::pair<ibQueryRelPtr, ibQueryExprPtr>> m_joins;   // each a scan of what is walked to, and what it matches by
 	std::map<ibString, ibString>              m_joinAlias;     // target|left qualifier|left field -> join alias (AddLeftJoin)
 	int                                       m_aliasSeq = 0;
 };
@@ -4288,8 +4297,7 @@ void ibDbTableProvider::BuildAggregateQuery(const ibDataQuerySpec& spec, ibDatab
 		if (spec.m_topCount > 0)
 			q.Limit(spec.m_topCount);   // SELECT TOP n + GROUP BY — the dialect LIMIT caps the groups
 
-		if (hasDotWalk) q.From(chain.From());
-		else            q.From(SourceRelationOf(queryable, mainTable));   // a source may be a READING, not a table
+		q.From(chain.From());   // …the source alone where nothing walks, and it may be a READING, not a table
 	}
 
 // ⭐⭐ RUN WHAT WAS ASSEMBLED FROM **THIS SPEC** — the statement, and the declarations it stands on.
@@ -5699,7 +5707,7 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup,
 		// exactly that: "Token unknown - line 1, column 219: GROUP" (2026-08-22, with the road forced
 		// open). The engine was right; the statement was ours.
 		const bool chained = hasDotWalk || hop != nullptr;   // folded by a hop first, the chain's root IS the FROM
-		ibQueryRelPtr from = chained ? chain.From() : projectedRows ? projectedRows : SourceRelationOf(q, mainTable);
+		ibQueryRelPtr from = chain.From();
 		if (hop == nullptr && projectedRows == nullptr && where)   // …else its rows were filtered inside
 			from = ibFilter(from, where);
 
@@ -5729,8 +5737,7 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup,
 					? ibMetaIRBuilder::BuildConditionExpr(joined->second.second, atAnchor, joined->second.first)
 					: ibMetaIRBuilder::BuildConditionExpr(q, atAnchor, mainQual);
 				// …over the rows `from` reads, filtered as it is filtered (inside, where its rows were folded or projected first).
-				const ibQueryRelPtr rows = chained ? chain.From() : projectedRows ? projectedRows : SourceRelationOf(q, mainTable);
-				anchorRows = ibFilter(rows, hop == nullptr && projectedRows == nullptr ? AndFold(where, isAnchor) : isAnchor);
+				anchorRows = ibFilter(chain.From(), hop == nullptr && projectedRows == nullptr ? AndFold(where, isAnchor) : isAnchor);
 			}
 			ibJournalInfo(ibT("query.road"), ibT("SERVER: a page of %d group(s) of the level, %s"), page.m_count,
 				anchorRows != nullptr ? ibT("past the anchor group") : ibT("from its top"));
@@ -5745,7 +5752,7 @@ static ibSelectorTree FoldSingleSource(const ibDataQuerySpec& spec, bool rollup,
 			if (target != nullptr) {
 				GroupsOfTarget of;
 				of.target  = target;
-				of.rows    = SourceRelationOf(q, mainTable);
+				of.rows    = chain.From();
 				of.where   = where;
 				of.key     = field.SqlCol();
 				of.keyQual = mainTable;

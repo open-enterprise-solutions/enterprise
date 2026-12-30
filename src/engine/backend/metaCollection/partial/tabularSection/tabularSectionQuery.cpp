@@ -85,7 +85,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibTabularQueryable::Get
 const ibUniqueKey& ibTabularQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
 ibQueryId ibTabularQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 ibString ibTabularQueryable::GetQueryTableName() const { return m_meta->GetPhysicalTableName(); }
-ibString ibTabularQueryable::GetQueryName()      const { return m_meta->GetName(); }
+ibString ibTabularQueryable::GetQueryName()      const { return m_meta->GetParent()->GetName() + ibT('.') + m_meta->GetName(); }   // many an object has a section Goods
 const ibMetaData* ibTabularQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
 // No key of its own: a line is identified by its OWNER plus its number, and the owner arrives as a
 // plain query filter (Where on the raw "uuid" column at read/delete time) - so the tabular section

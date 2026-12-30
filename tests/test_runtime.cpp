@@ -34,6 +34,7 @@
 #include "core/compiler/codeDef.h"             // OPER_LINQ_LOCK — the block's lock, found in its bytecode
 #include "backend/compiler/value.h"
 #include "backend/system/systemManager.h"   // ibValueSystemFunction — IsNull / ValueIsFilled impls
+#include "backend/system/value/valueBarcode.h"   // ibValueBarcode — a value with names that are only read
 #include "backend/compiler/procUnitState.h"   // m_errorPlace — which opcode raised
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h" // MintUnlisted — a harness's session
@@ -69,6 +70,7 @@
 #include "frmserver/visualView/layers/commandBar.h"    // a form's command bar, its entries reached by a script
 #include "frmserver/visualView/ctrl/formCommand.h"     // ibFormCommandValue — the command a bar's entry runs
 #include "backend/system/value/valueSpreadsheet.h"     // ibValueSpreadsheetDocument — a sheet a script makes read-only
+#include "backend/system/value/valueTable.h"           // ibValueModelTable — a table given to an attribute
 #include "frmserver/visualView/ctrl/gridBox.h"         // g_controlGridBoxCLSID — the box a sheet is shown in
 #include "frmserver/docView/templates/docViewSpreadsheet.h"   // ibSheetView — a sheet shown in a tab of its own
 
@@ -1492,6 +1494,40 @@ TEST(RuntimeTest, LinqChainWhere_NullIsNotLessThanAValue) {
 	EXPECT_EQ(CountThroughFilter(wxT("  Return arr.Where(Function(x) Return x < 500 EndFunction).Count();\n")), 1);
 }
 
+// A verb that ends a sequence takes the condition its elements are chosen by: handed over with it and read by none, `Any(fn)`
+// was True of every sequence with an element (2026-12-30).
+TEST(RuntimeTest, TheVerbThatEndsASequenceChoosesByItsFunction) {
+	const ibString nums = wxT("  var nums; nums = New Array(); nums.Add(1); nums.Add(5); nums.Add(7);\n");
+	const auto count = [&nums](const ibString& tail) { return CountThroughFilter(nums + wxT("  Return ") + tail + wxT(";\n")); };
+	EXPECT_EQ(count(wxT("nums.Count(Function(x) Return x > 4 EndFunction)")), 2);
+	EXPECT_EQ(count(wxT("nums.First(Function(x) Return x > 4 EndFunction)")), 5);
+	EXPECT_EQ(count(wxT("nums.Last(Function(x) Return x < 6 EndFunction)")), 5);
+	EXPECT_EQ(count(wxT("nums.Single(Function(x) Return x > 6 EndFunction)")), 7);
+	EXPECT_EQ(count(wxT("?(nums.Any(Function(x) Return x > 9 EndFunction), 1, 0)")), 0);
+	EXPECT_EQ(count(wxT("?(nums.Where(Function(x) Return x > 1 EndFunction).Any(Function(x) Return x = 1 EndFunction), 1, 0)")), 0);
+}
+
+// An answer of `select { … }` is a table of the columns it names on the day nothing is found too.
+TEST(RuntimeTest, AProjectionWithoutRowsIsATableOfItsColumns) {
+	EXPECT_EQ(CountThroughFilter(wxT("  var nums; var t; nums = New Array(); nums.Add(1);\n  t = from x in nums where x > 4 select { Q = x, P = x * 2 };\n")
+		wxT("  Return t.Count() + t.Columns.Count();\n")), 2);
+}
+
+// What holds nothing is no term of a sum, wherever it stands, of an array and of a pipeline alike.
+TEST(RuntimeTest, ASumPassesOverWhatHoldsNothing) {
+	const ibString nums = wxT("  var nums; nums = New Array(); nums.Add(Null); nums.Add(5); nums.Add(Undefined); nums.Add(7);\n");
+	EXPECT_EQ(CountThroughFilter(nums + wxT("  Return nums.Sum();\n")), 12);
+	EXPECT_EQ(CountThroughFilter(nums + wxT("  Return nums.Skip(0).Average();\n")), 6);
+	EXPECT_EQ(CountThroughFilter(nums + wxT("  Return nums.Select(Function(x) Return x EndFunction).Min();\n")), 5);
+}
+
+// A list of values is a list however it is held; a table of one column is that column, and of several no list at all.
+TEST(RuntimeTest, InReadsATableOfOneColumnAsItsColumn) {
+	const ibString table = wxT("  var t; t = New ValueTable(); t.Columns.AddColumn(\"A\"); t.Add().A = 5; t.Add().A = 7;\n");
+	EXPECT_EQ(CountThroughFilter(table + wxT("  Return ?(5 in (t), 1, 0) + ?(6 in (t), 10, 0);\n")), 1);
+	EXPECT_ANY_THROW(CountThroughFilter(table + wxT("  t.Columns.AddColumn(\"B\");\n  Return ?(5 in (t), 1, 0);\n")));
+}
+
 TEST(RuntimeTest, NotStopsAtAnd) {
 	// (Not (1 = 2)) And False — false. Read the old way, Not ((1 = 2) And False), it was true.
 	EXPECT_EQ(CountThroughFilter(wxT("  If Not 1 = 2 And False Then Return 1; EndIf;\n  Return 0;\n")), 0);
@@ -1626,9 +1662,42 @@ TEST(RuntimeTest, AWordOfTheLanguageAsAName_IsRefusedByName) {
 	EXPECT_FALSE(TryCompileNamed(called, wxT("Procedure Run() {\n\tTake(1);\n}\n"), why));
 	EXPECT_TRUE(why.Contains(wxT("'Take' is a word of the language"))) << why.ToStdString();
 
+	// …asked for a member, read as a value, and a word that opens a statement: the refusal was the end of the text, "Error
+	// in expression" and "Identifier expected" (2026-12-30).
+	for (const wxChar* const text : { wxT("Group.Clear();\n"), wxT("x = Group;\n"), wxT("x = 1 + Group.Count();\n"), wxT("Group = 1;\n") }) {
+		ibCompileCode group(wxT("test"), wxT("memory"), false);
+		EXPECT_FALSE(TryCompileNamed(group, text, why));
+		EXPECT_TRUE(why.Contains(wxT("'Group' is a word of the language"))) << why.ToStdString();
+	}
+	ibCompileCode opening(wxT("test"), wxT("memory"), false);
+	EXPECT_FALSE(TryCompileNamed(opening, wxT("from = 1;\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("'from' is a word of the language"))) << why.ToStdString();
+
 	// After a dot it is a member's name, as it always was.
 	ibCompileCode member(wxT("test"), wxT("memory"), false);
 	EXPECT_TRUE(TryCompileNamed(member, wxT("s = 1;\nx = s.To;\n"), why)) << why.ToStdString();
+}
+
+// Two words side by side are no statement, and were refused for the '=' they lack (2026-12-30): what they are is said -
+// a word of the language misspelled, a call without its brackets, or, for another language's word, those this one has.
+TEST_F(BuiltInRuntime, AWordThatOpensNoStatement_IsRefusedWithTheOnesThatDo) {
+	struct StyleGuard {
+		const short saved = ibCompileCode::GetCodeStyle();
+		~StyleGuard() { ibCompileCode::SetCodeStyle(saved); }
+	} guard;
+	ibValuePtr<ibValueSystemFunction> valueSystem(new ibValueSystemFunction());
+	const auto refusal = [&](const ibString& text, short codeStyle) {
+		ibCompileCode::SetCodeStyle(codeStyle);
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		cc.AddContextVariable(wxT("System"), valueSystem, true);
+		ibString why;
+		EXPECT_FALSE(TryCompileNamed(cc, text, why)) << text.ToStdString();
+		return why;
+	};
+	EXPECT_TRUE(refusal(wxT("If 1 = 2 Then n = 1; ElsIf 1 = 1 Then n = 2; EndIf;"), CODE_VES).Contains(wxT("Keyword expected Elseif")));
+	EXPECT_TRUE(refusal(wxT("n = 1;\nif (n == 2) { n = 1; } ElsIf (n == 1) { n = 2; }"), CODE_CES).Contains(wxT("Elseif")));
+	EXPECT_TRUE(refusal(wxT("throw \"no such goods\";"), CODE_CES).Contains(wxT("Raise")));
+	EXPECT_TRUE(refusal(wxT("Message \"done\";"), CODE_CES).Contains(wxT("Symbol expected '('")));
 }
 
 // `Export`, another language's word for it, was read as the body and refused "Symbol expected '='" (2026-12-26, an
@@ -1667,6 +1736,10 @@ TEST(RuntimeTest, ALoopWithAStep_IsRefusedWithTheLoopThatCounts) {
 	EXPECT_FALSE(TryCompileNamed(cStyle, wxT("n = 0;\nfor (i = 0; i < 3; i++) {\n\tn = n + i;\n}\n"), why));
 	EXPECT_TRUE(why.Contains(wxT("A for loop counts with To"))) << why.ToStdString();
 
+	ibCompileCode each(wxT("test"), wxT("memory"), false);
+	EXPECT_FALSE(TryCompileNamed(each, wxT("rows = new Array();\nfor each row in rows {\n}\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("foreach (row In rows)"))) << why.ToStdString();
+
 	ibCompileCode counting(wxT("test"), wxT("memory"), false);
 	EXPECT_TRUE(TryCompileNamed(counting, wxT("n = 0;\nfor (i = 0 To 2) {\n\tn = n + i;\n}\n"), why)) << why.ToStdString();
 }
@@ -1679,6 +1752,12 @@ TEST(RuntimeTest, AnUnknownFunction_NamesTheGlobalSpelledSimilarToIt) {
 	// Every global spelled close to it is offered (String, Find) - Find among them.
 	EXPECT_TRUE(why.Contains(wxT("a global function with a similar name: "))) << why.ToStdString();
 	EXPECT_TRUE(why.Contains(wxT(": Find")) || why.Contains(wxT(", Find"))) << why.ToStdString();
+
+	// Three are named, the closest first: Month is GetMonth or AddMonth, and further from BegOfMonth and EndOfMonth,
+	// which stand before GetMonth among the globals.
+	ibCompileCode month(wxT("test"), wxT("memory"), false);
+	EXPECT_FALSE(TryCompileNamed(month, wxT("x = Month(1);\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("GetMonth"))) << why.ToStdString();
 
 	// A name similar to nothing is refused as before, without a list.
 	ibCompileCode unknown(wxT("test"), wxT("memory"), false);
@@ -3102,6 +3181,40 @@ private:
 	int* m_destroyed;
 };
 } // namespace
+
+// A NAME OF THE SCOPE THAT IS ONLY READ is refused where it is assigned, not when the line runs: names take no notice of
+// case, so `goods = New Array()` in a document with a section Goods is that section (2026-12-29). A barcode stands in for
+// the object: its Text is read, its ShowText is written.
+TEST(RuntimeTest, AReadOnlyNameOfTheScope_IsNotAssigned) {
+	ibValuePtr<ibValueBarcode> object(new ibValueBarcode());
+	const auto compiles = [&](const ibString& code, ibString& why) {
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		cc.AddContextVariable(wxT("ThisObject"), object, true);
+		return TryCompileNamed(cc, code, why);
+	};
+
+	ibString why;
+	EXPECT_FALSE(compiles(wxT("text = 1;\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("text"))) << why.ToStdString();
+
+	EXPECT_TRUE(compiles(wxT("mine = Text; ShowText = True;\n"), why)) << why.ToStdString();
+	EXPECT_TRUE(compiles(wxT("Var text; text = 1;\n"), why)) << "a variable of its own - " << why.ToStdString();
+
+	// …and so is a name bound to ANOTHER module, a shared module's in every one under it: `money = 5` beside a shared module
+	// Money was met when it ran, and in a shared module by an application that did not start (2026-12-30). The module it is
+	// bound to may give it anew.
+	ibCompileCode above(wxT("above"), wxT("memory"), false);
+	above.AddContextVariable(wxT("Money"), object, false);
+	ASSERT_TRUE(TryCompileNamed(above, wxT("Money = Money;\n"), why)) << why.ToStdString();
+	const auto under = [&](const ibString& code, ibString& said) {
+		ibCompileCode cc(wxT("test"), wxT("memory"), false);
+		cc.SetParent(above.m_cByteCode);
+		return TryCompileNamed(cc, code, said);
+	};
+	EXPECT_FALSE(under(wxT("money = 5;\n"), why));
+	EXPECT_TRUE(why.Contains(wxT("money"))) << why.ToStdString();
+	EXPECT_TRUE(under(wxT("Var money; money = 5;\n"), why)) << "a variable of its own - " << why.ToStdString();
+}
 
 TEST(RuntimeTest, AnAssignmentMovesItsTemporary) {
 	int destroyed = 0;
@@ -4781,6 +4894,14 @@ TEST(RuntimeTest, AnAggregateOverRowsTakesTheColumnItIsNamed) {
 // Issue #416: whether a table has a column was answerable only by trying to read it. The column
 // collection now answers Find(name) — the column, in any case, or Undefined — and Count(). The two
 // verbs it had before keep working after them (a method number is a position in the member table).
+// A ROW'S CELL BY THE PLACE OF ITS COLUMN, as by its name: `row[0] = x` was refused as an array that cannot be set (2026-12-30).
+TEST(RuntimeTest, ARowsCellIsReadAndWrittenByTheColumnsPlace) {
+	const ibString table = wxT("  var t; var row; t = New ValueTable(); t.Columns.AddColumn(\"A\"); t.Columns.AddColumn(\"B\"); row = t.Add();\n");
+	EXPECT_EQ(CountThroughFilter(table + wxT("  row[0] = 5; row[1] = 7;\n  Return row.A * 10 + row.B;\n")), 57);
+	EXPECT_EQ(CountThroughFilter(table + wxT("  row.A = 5; row.B = 7;\n  Return row[1] * 10 + row[0] + row[\"A\"];\n")), 80);
+	EXPECT_ANY_THROW(CountThroughFilter(table + wxT("  Return row[2];\n")));
+}
+
 TEST(RuntimeTest, TableColumnsFindAColumnByNameOrAnswerUndefined) {
 	ibCompileCode cc(wxT("test"), wxT("memory"), false);
 	ASSERT_TRUE(TryCompile(cc,
@@ -5350,6 +5471,51 @@ TEST_F(FormRuntime, ATableTakesAModelOnlyIfItsBindingYieldsOne) {
 	EXPECT_FALSE(shown.ConvertToValue(held));
 
 	table->GetStandardCommands(form->GetTypeForm());
+}
+
+// A TABLE GIVEN TO THE ATTRIBUTE OF AN OPEN FORM IS THE ONE SHOWN - its rows and its Version; the box took the attribute's as
+// the form opened and never again (2026-12-30). Its Value is written into the attribute, as a field's is.
+TEST_F(FormRuntime, ATableGivenToTheAttributeOfAnOpenFormIsTheOneShown) {
+	auto session = std::make_shared<FramedSession>(wxT("form-table-given"), ibSessionKind::Workspace);
+	KeyFrame frame(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(session));
+	session->Attach(&frame);
+	ibSessionScope scope(session.get());
+
+	ibMetaDataApplicationFile cfg;
+	ibValuePtr<TableForm> form(new TableForm());
+	form->m_metaData = &cfg;
+	ASSERT_TRUE(form->InitializeFormModule());
+
+	const auto tableOf = [](int rows) {
+		const ibValuePtr<ibValueModelTable> made(new ibValueModelTable());
+		made->GetColumnCollection()->AddColumn(ibT("Price"), ibTypeDescription(g_valueNumberCLSID), ibT("Price"), 100);
+		for (int i = 0; i < rows; i++)
+			made->AppendRow();
+		return ibValue(static_cast<ibValue*>(static_cast<ibValueModelTable*>(made)));
+	};
+	ibFormAttributeValue* const prices = form->AddAttribute(ibT("Prices"), g_valueTableCLSID, tableOf(5));
+	ASSERT_NE(prices, nullptr);
+	ibValueModelTableBox* const table = dynamic_cast<ibValueModelTableBox*>(form->CreateControl(ibT("Table"), form));
+	ASSERT_NE(table, nullptr);
+	ASSERT_TRUE(table->SetPropVal(table->FindProp(ibT("Source")), ibValue(ibString(ibT("Prices")))));
+
+	const auto rows = [table] {
+		ibDataNode request, response;
+		request.SetValue(ibProtocol::ibForm::ibTable::Count, static_cast<std::int32_t>(100));
+		EXPECT_TRUE(table->Fetch(request, response));
+		return response.Children().size();
+	};
+	EXPECT_EQ(rows(), 5u);
+
+	ASSERT_TRUE(prices->SetValueByPath({}, tableOf(2)));
+	EXPECT_EQ(rows(), 2u);
+
+	const ibValue written = tableOf(3);
+	ASSERT_TRUE(table->SetPropVal(table->FindProp(ibT("Value")), written));
+	EXPECT_EQ(rows(), 3u);
+	ibValue held;
+	ASSERT_TRUE(prices->GetValueByPath({}, held));
+	EXPECT_EQ(held.GetRef(), written.GetRef());
 }
 
 // SEVERAL ROWS PICKED OUT ARE THE TABLE'S SelectedRows, in the order the client said them, and what deletes a row deletes each
@@ -6075,6 +6241,23 @@ TEST_F(ClosingForms, AFormsHandlerMayCloseItsOwner) {
 	EXPECT_EQ(Count(child, wxT("closed")), 1);
 }
 
+// A SHARED FORM ASKED FOR BY THE KEY IT IS OPEN UNDER IS THAT ONE, as an object's form is; it was made anew each time, a
+// second tab under one key (2026-12-30). Closed, or asked for by another key, it is a new form.
+TEST_F(ClosingForms, ASharedFormAskedForByItsKeyIsTheOneOpen) {
+	const ibGuid key = ibNewUniqueGuid;
+	const ibFormPtr<ibBackendValueForm> first = m_creator->GetObjectForm(ibFormRequest(ibString(), key));
+	ASSERT_TRUE(first);
+	first->ShowForm();
+	ASSERT_EQ(m_frame->TabCount(), 1u);
+
+	EXPECT_EQ(m_creator->GetObjectForm(ibFormRequest(ibString(), key)).Get(), first.Get());
+	EXPECT_NE(m_creator->GetObjectForm(ibFormRequest(ibString(), ibGuid(ibNewUniqueGuid))).Get(), first.Get());
+
+	EXPECT_TRUE(first->CloseForm());
+	m_frame->DrainPendingCloses();
+	EXPECT_NE(m_creator->GetObjectForm(ibFormRequest(ibString(), key)).Get(), first.Get());
+}
+
 // A form its owner shows from onOpen is the owner's child as any other: the owner had no document while its onOpen ran,
 // and the form stood on its own, left behind when the owner closed.
 TEST_F(ClosingForms, AFormShownFromItsOwnersOnOpenClosesWithIt) {
@@ -6175,6 +6358,32 @@ TEST_F(ClosingForms, AnEventIsRefusedByWhatIsHiddenOrDisabled) {
 			EXPECT_TRUE(taken()) << ibString(name).ToStdString();
 		}
 	}
+}
+
+// A SHEET GIVEN TO THE ATTRIBUTE OF AN OPEN FORM IS THE ONE SHOWN: the box took the attribute's as the form opened and
+// never again, so a window of several papers went on showing the first (2026-12-30). The same sheet is not read again.
+TEST_F(TileForm, ASheetGivenToTheAttributeOfAnOpenFormIsTheOneShown) {
+	const auto sheet = [] { return ibValue(ibValuePtr<ibValueSpreadsheetDocument>(new ibValueSpreadsheetDocument())); };
+	const ibValue first = sheet(), second = sheet(), third = sheet();
+	ibFormAttributeValue* const shown = m_form->AddAttribute(ibT("Shown"), g_valueSpreadsheetCLSID, first);
+	ASSERT_NE(shown, nullptr);
+	ibValueGridBox* const box = dynamic_cast<ibValueGridBox*>(m_form->NewObject(g_controlGridBoxCLSID, static_cast<ibValueForm*>(m_form)));
+	ASSERT_NE(box, nullptr);
+	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Source")), ibValue(ibString(ibT("Shown")))));
+
+	const auto version = [&] { return Number(State(*box), ibProtocol::ibForm::ibSpreadsheet::Version); };
+	const auto held = [&] { ibValue value; EXPECT_TRUE(box->GetControlValue(value)); return value.GetRef(); };
+	const int opened = version();
+	EXPECT_EQ(held(), first.GetRef());
+	EXPECT_EQ(version(), opened);
+
+	ASSERT_TRUE(shown->SetValueByPath({}, second));
+	EXPECT_NE(version(), opened);
+	EXPECT_EQ(held(), second.GetRef());
+
+	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Value")), third));
+	(void)version();
+	EXPECT_EQ(held(), third.GetRef()) << "written into the attribute, as a field's is";
 }
 
 // A SHEET THE MODULE COMPOSES FOR ITS PAPER WHILE IT IS ON SHOW: the box's State says the document's print parameters
@@ -6502,14 +6711,14 @@ TEST_F(TileForm, AControlWalksUpToItsFormThroughParent) {
 	const auto parentOf = [](ibValue* value) {
 		ibValue parent;
 		EXPECT_TRUE(value->GetPropVal(value->FindProp(ibT("Parent")), parent));
-		return parent.GetRef();
+		return parent;
 	};
-	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
-	EXPECT_EQ(parentOf(layout), static_cast<ibValue*>(page));
-	EXPECT_EQ(parentOf(page), static_cast<ibValue*>(pages));
-	EXPECT_EQ(parentOf(pages), static_cast<ibValue*>(form));
-	EXPECT_EQ(parentOf(column), static_cast<ibValue*>(table));
-	EXPECT_EQ(parentOf(table), static_cast<ibValue*>(form));
+	EXPECT_EQ(parentOf(field).GetRef(), static_cast<ibValue*>(layout));
+	EXPECT_EQ(parentOf(layout).GetRef(), static_cast<ibValue*>(page));
+	EXPECT_EQ(parentOf(page).GetRef(), static_cast<ibValue*>(pages));
+	EXPECT_EQ(parentOf(pages).GetRef(), static_cast<ibValue*>(form));
+	EXPECT_EQ(parentOf(column).GetRef(), static_cast<ibValue*>(table));
+	EXPECT_EQ(parentOf(table).GetRef(), static_cast<ibValue*>(form));
 
 	EXPECT_EQ(form->FindProp(ibT("Parent")), ibNOT_FOUND) << "the form stands in nothing";
 	EXPECT_NE(form->FindProp(ibT("FormOwner")), ibNOT_FOUND);
@@ -6518,16 +6727,16 @@ TEST_F(TileForm, AControlWalksUpToItsFormThroughParent) {
 	ASSERT_NE(bar, nullptr);
 	ibValueCommandBarSubmenu* const submenu = bar->AddSubmenu();
 	ibValueCommandBarItem* const item = submenu->AddCommandItem();
-	EXPECT_EQ(parentOf(item), static_cast<ibValue*>(submenu));
-	EXPECT_EQ(parentOf(submenu), static_cast<ibValue*>(bar));
-	EXPECT_EQ(parentOf(bar), static_cast<ibValue*>(table));
+	EXPECT_EQ(parentOf(item).GetRef(), static_cast<ibValue*>(submenu));
+	EXPECT_EQ(parentOf(submenu).GetRef(), static_cast<ibValue*>(bar));
+	EXPECT_EQ(parentOf(bar).GetRef(), static_cast<ibValue*>(table));
 	ASSERT_NE(form->GetCommandBar(), nullptr);
-	EXPECT_EQ(parentOf(form->GetCommandBar()), static_cast<ibValue*>(form));
+	EXPECT_EQ(parentOf(form->GetCommandBar()).GetRef(), static_cast<ibValue*>(form));
 	// An entry its author called Parent is still what the bar gives by its name.
 	ibValueCommandBarItem* const named = bar->AddCommandItem();
 	named->SetName(ibT("Parent"));
 	bar->InvalidateNames();
-	EXPECT_EQ(parentOf(bar), static_cast<ibValue*>(named));
+	EXPECT_EQ(parentOf(bar).GetRef(), static_cast<ibValue*>(named));
 
 	// The road a shared module takes: up from the control it was handed until it meets the form, known by its type.
 	const short savedStyle = ibCompileCode::GetCodeStyle();
@@ -6572,7 +6781,7 @@ TEST_F(TileForm, AControlWalksUpToItsFormThroughParent) {
 
 	// Read only: a control is moved in the designer, or made where it belongs.
 	EXPECT_ANY_THROW(pu.CallAsProc(wxT("Move")));
-	EXPECT_EQ(parentOf(field), static_cast<ibValue*>(layout));
+	EXPECT_EQ(parentOf(field).GetRef(), static_cast<ibValue*>(layout));
 }
 
 // A COMMAND THE AUTHOR PUT ON THE BAR IS HIS TO PLACE (#918): the bar does not fill it in beside his, in a submenu as on the

@@ -240,6 +240,39 @@ TEST_F(ReportParameters, TheyAreWorkedOutBeforeTheReadIsRented) {
 	EXPECT_THROW(broken->SubmitFetchAsync([] { FAIL() << "a read was started"; }), ibCoreException);
 }
 
+// A FORM'S OWN FIELD GIVES A PARAMETER ITS VALUE: the reader's setting, so the settings window shows it, and the author's
+// declaration stays as it was. One the report works out itself is refused - the expression would win, with nothing said.
+TEST_F(ReportParameters, AFormGivesOneItsValue) {
+	ibCompositionDescription description;
+	description.m_query = g_goods;
+	ibParameterDescription& goods = description.m_parameters.emplace_back();
+	goods.m_name = wxT("Goods");
+	goods.m_expression = wxT("Maker.Goods(1, &To)");
+	ibParameterDescription& to = description.m_parameters.emplace_back();
+	to.m_name = wxT("To");
+	ibStoreValue(to.m_value, ibValue(1));
+	const ibValuePtr<ibValueDataComposition> report(new ibValueDataComposition(description, m_cfg.get()));
+	const auto last = [&report] {
+		const ibSpreadsheetObject& sheet = *report->GetSpreadsheetDocument();
+		return sheet.GetCellValue(sheet.GetNumberRows() - 1, 1);
+	};
+	ASSERT_TRUE(report->Compose());
+	EXPECT_EQ(last(), ibString(wxT("10")));
+
+	report->SetParameter(wxT("to"), ibValue(3));
+	ASSERT_TRUE(report->Compose());
+	EXPECT_EQ(last(), ibString(wxT("30")));
+	const std::vector<ibParameterDescription> given = report->GetModelComposer().GetCurrentSettingsDesc().m_parameters;
+	ASSERT_EQ(given.size(), 1u);
+	EXPECT_EQ(given.front().m_name, ibString(wxT("To")));
+	EXPECT_EQ(ibStoredValue(report->GetCompositionDesc().m_parameters.back().m_value, m_cfg.get()), ibValue(1));
+
+	report->SetParameter(wxT("To"), ibValue(2));   // …and again: the same one, not a second
+	EXPECT_EQ(report->GetModelComposer().GetCurrentSettingsDesc().m_parameters.size(), 1u);
+	EXPECT_THROW(report->SetParameter(wxT("Goods"), ibValue(1)), ibCoreException);
+	EXPECT_THROW(report->SetParameter(wxT("Till"), ibValue(1)), ibCoreException);
+}
+
 // WHY IT WAS NOT COMPOSED IS SAID BY THE BOX THAT SHOWS IT, over the sheet before it, and no longer than it is so.
 TEST_F(ReportParameters, TheBoxSaysWhyItWasNotComposed) {
 	const ibValuePtr<ibValueForm> form(new ibValueForm());

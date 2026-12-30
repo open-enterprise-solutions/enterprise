@@ -101,11 +101,14 @@ public:
 	// the leaf goes with it).
 	// `role` — what the output is in a balance: the query's own `ROLE`, else the column's (the schema's answer).
 	// `declared` — the field of the inner source's row it stands for; null for a walk's leaf, a joined source's column.
+	// `physicalName` — where the column's own is another output's already; none said, the column's.
 	ibSubqueryAliasColumn(const ibString& alias, const std::shared_ptr<const ibBackendQueryColumn>& from, ibQueryId id, bool available,
-	                      ibBalanceRole role, int rank, const std::shared_ptr<const ibBackendQueryColumn>& declared = nullptr)
+	                      ibBalanceRole role, int rank, const std::shared_ptr<const ibBackendQueryColumn>& declared = nullptr,
+	                      const ibString& physicalName = ibString())
 		: m_alias(alias)
-		, m_physical(from != nullptr ? from->GetPhysicalName() : alias)
+		, m_physical(!physicalName.IsEmpty() ? physicalName : from != nullptr ? from->GetPhysicalName() : alias)
 		, m_type(from != nullptr ? from->GetTypeDesc() : ibTypeDescription())
+		, m_typeValue(from != nullptr ? from->GetTypeValueDesc() : ibTypeDescription())
 		, m_metaData(from != nullptr ? from->GetMetaData() : nullptr)
 		, m_id(id)
 		, m_available(available && (from == nullptr || from->IsAvailable()))
@@ -115,8 +118,10 @@ public:
 
 	ibString GetName() const override { return m_alias; }
 	ibString GetPhysicalName() const override { return m_physical; }
-	// The TYPE is the column's own — an alias renames, it does not re-type — taken at construction.
+	// The TYPE is the column's own — an alias renames, it does not re-type — taken at construction, both the declared
+	// one and what the column holds: a ledger's analytic declares its chart's characteristic, which no value carries.
 	ibTypeDescription& GetTypeDesc() const override { return m_type; }
+	ibTypeDescription& GetTypeValueDesc() const override { return m_typeValue; }
 	ibQueryId GetColumnId() const override { return m_id; }
 	// …and so is whether it may be shown (feature options), for the same reason: taken, not pointed at.
 	bool IsAvailable() const override { return m_available; }
@@ -130,7 +135,8 @@ public:
 private:
 	ibString                  m_alias;
 	ibString                  m_physical;
-	mutable ibTypeDescription m_type;   // GetTypeDesc returns a non-const ref (engine-wide signature)
+	mutable ibTypeDescription m_type;        // GetTypeDesc returns a non-const ref (engine-wide signature)
+	mutable ibTypeDescription m_typeValue;   // …and so does GetTypeValueDesc
 	const ibMetaData*         m_metaData;
 	ibQueryId                  m_id;
 	bool                      m_available;
@@ -147,11 +153,12 @@ class ibSubqueryRawAliasColumn final : public ibBackendColumnRawDB
 {
 public:
 	ibSubqueryRawAliasColumn(const ibString& alias, const ibBackendColumnRawDB& from, ibQueryId id, bool available,
-	                         ibBalanceRole role, int rank)
-		: ibBackendColumnRawDB(from), m_alias(alias), m_id(id), m_available(available && from.IsAvailable()),
+	                         ibBalanceRole role, int rank, const ibString& physicalName)
+		: ibBackendColumnRawDB(from), m_alias(alias), m_physical(physicalName), m_id(id), m_available(available && from.IsAvailable()),
 		  m_balanceRole(role), m_periodRank(rank) {}
 
 	ibString GetName() const override { return m_alias; }
+	ibString GetPhysicalName() const override { return m_physical; }
 	ibQueryId GetColumnId() const override { return m_id; }
 	bool IsAvailable() const override { return m_available; }
 	ibBalanceRole GetBalanceRole() const override { return m_balanceRole; }
@@ -159,6 +166,7 @@ public:
 
 private:
 	ibString      m_alias;
+	ibString      m_physical;
 	ibQueryId      m_id;
 	bool          m_available;
 	ibBalanceRole m_balanceRole;
@@ -521,6 +529,11 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 		if (out.m_col != nullptr) handedIn.insert(out.m_col->GetColumnId());
 	size_t nextSlot = 0;
 
+	// ⭐ TWO COLUMNS OF ONE TABLE UNDER ONE PHYSICAL NAME ARE ONE FIELD: whatever copies the rows keeps the first. A reading's
+	// `Account` is kept under the register's own field, and joined with that register its `AccountDr` came back as the
+	// balance's account - a wrong account with nothing said (2026-12-30). The second is published under its output name.
+	std::map<ibString, ibQueryId> fields;
+
 	for (const ibSubqueryOutput& out : outputs) {
 		if (out.m_name.IsEmpty())
 			continue;
@@ -530,10 +543,14 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 		ibQueryId mintedId;
 		do { mintedId = ibSynthSlotId(ibSynthKind::Subquery, nextSlot++); } while (handedIn.contains(mintedId));
 
+		const bool ownField = out.m_col == nullptr
+			|| fields.try_emplace(out.m_col->GetPhysicalName(), out.m_col->GetColumnId()).first->second == out.m_col->GetColumnId();
+		const ibString physicalName = ownField && out.m_col != nullptr ? ibString(out.m_col->GetPhysicalName()) : out.m_name;
+
 		// THE SIMPLE CASE: a real column that already answers to this name IS the published column —
 		// unless the schema knows it may not be shown while the column says it may (a walk's leaf):
 		// then it is published through a thin column that says so.
-		if (out.m_alias.IsEmpty() && out.m_objectPrefix.IsEmpty()
+		if (out.m_alias.IsEmpty() && out.m_objectPrefix.IsEmpty() && ownField
 		    && out.m_col != nullptr && out.m_col->GetName() == out.m_name
 		    && out.m_available == out.m_col->IsAvailable()
 		    && out.m_balanceRole == out.m_col->GetBalanceRole()      // …and it is what the column says it is
@@ -553,13 +570,13 @@ ibSubqueryQueryable::ibSubqueryQueryable(const ibDataQueryBuilder& inner, long t
 		m_columns.push_back(raw != nullptr
 			? std::static_pointer_cast<const ibBackendQueryColumn>(
 			      std::make_shared<ibSubqueryRawAliasColumn>(out.m_name, *raw, mintedId, out.m_available,
-			                                                 out.m_balanceRole, out.m_periodRank))
+			                                                 out.m_balanceRole, out.m_periodRank, physicalName))
 			: out.m_col != nullptr
 			? std::static_pointer_cast<const ibBackendQueryColumn>(
 			      std::make_shared<ibSubqueryAliasColumn>(out.m_name, out.m_col, mintedId, out.m_available,
 			                                              out.m_balanceRole, out.m_periodRank,
 			                                              m_aggregate || m_inner->HasDotWalk(out.m_alias) ? nullptr
-			                                              : ibDeclaredColumn(m_inner->GetPrimarySource(), out.m_col)))
+			                                              : ibDeclaredColumn(m_inner->GetPrimarySource(), out.m_col), physicalName))
 			: std::static_pointer_cast<const ibBackendQueryColumn>(
 			      std::make_shared<ibSubqueryExprColumn>(out.m_name, mintedId, GetMetaData(), out.m_type, out.m_available,
 			                                             out.m_balanceRole, out.m_periodRank)));

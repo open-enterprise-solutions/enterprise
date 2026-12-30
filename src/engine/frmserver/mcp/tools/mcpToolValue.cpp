@@ -132,14 +132,12 @@ public:
 			"'Enumeration.WarehouseKinds.Goods'; 'EmptyRef' is the empty reference. A name the object "
 			"does not have is refused.\n"
 			  "\n"
-			"A DATE IS WRITTEN WITH ITS TIME - '2026-12-31 00:00:00', '31.12.2026 00:00:00' or "
-			"'20261231000000'. The date on its own is NOT read, and that is worth stating because "
-			"the failure used to be silent: what came back was the beginning of time, which a "
-			"report then answers against without complaining. It is a refusal now.\n"
+			"A DATE IS WRITTEN '2026-12-31', or with its time '2026-12-31 18:00:00'; '31.12.2026' and '20261231' are read "
+			"as well. A text that is no date is refused, never the beginning of time.\n"
 			  "\n"
 			"THE CONVERSION IS THE PLATFORM'S and you asked for it: you name the type, and a value of "
 			"that type is made from what you gave. Nothing anywhere else guesses - a value handed to "
-			"a parameter whose type it is not is refused rather than converted, because there the "
+			"a parameter whose type it is not is refused rather than converted (a date's text aside), because there the "
 			"caller said nothing about what they meant.");
 	}
 
@@ -220,8 +218,7 @@ public:
 				refusal = ibString::Format(
 					ibMcpText("'%s' could not be made into a %s - what came back is that type's "
 						"EMPTY value, which would have travelled on as if it were an answer. "
-						"A DATE is written with its time: '2026-12-31 00:00:00', '31.12.2026 "
-						"00:00:00' or '20261231000000'. The date alone is not read."),
+						"A DATE is written '2026-12-31', or with its time '2026-12-31 18:00:00'."),
 					stated.GetString(), ArgType().Text(params));
 				return false;
 			}

@@ -159,6 +159,13 @@ bool ibJobManager::IsDue(const ibJobEntry& e, std::chrono::steady_clock::time_po
 	return (now - e.m_lastRun) >= std::chrono::seconds(sched.m_intervalSeconds);
 }
 
+void ibJobManager::TakeSession(ibBackgroundRun& run, std::vector<std::shared_ptr<ibSessionHolder>>& release)
+{
+	std::lock_guard<std::mutex> lk(run.m_mtx);
+	if (run.m_holder)
+		release.push_back(std::make_shared<ibSessionHolder>(std::move(run.m_holder)));
+}
+
 void ibJobManager::HarvestFinished(ibJobEntry& e, std::vector<std::shared_ptr<ibSessionHolder>>& release)
 {
 	if (e.m_pass == nullptr || !e.m_pass->IsComplete())
@@ -211,11 +218,7 @@ void ibJobManager::HarvestFinished(ibJobEntry& e, std::vector<std::shared_ptr<ib
 		// releasing a holder runs Teardown, which waits behind the session's own queue, and this is called
 		// with the manager's mutex held. The caller drops it once the lock is gone (Tick).
 		if (skipped) {
-			{
-				std::lock_guard<std::mutex> runLk(pass->m_mtx);   // the tick's order: the manager's lock, then the run's
-				if (pass->m_holder)
-					release.push_back(std::make_shared<ibSessionHolder>(std::move(pass->m_holder)));
-			}
+			TakeSession(*pass, release);
 			m_backgroundJobs.erase(std::remove(m_backgroundJobs.begin(), m_backgroundJobs.end(), pass), m_backgroundJobs.end());
 		}
 		else {
@@ -917,11 +920,7 @@ int ibJobManager::Tick()
 				++it;
 				continue;
 			}
-			{
-				std::lock_guard<std::mutex> runLk(run->m_mtx);
-				if (run->m_holder)
-					toRelease.push_back(std::make_shared<ibSessionHolder>(std::move(run->m_holder)));
-			}
+			TakeSession(*run, toRelease);
 			if (run->m_tenancy == ibJobTenancy::Tenant) {
 				it = m_backgroundJobs.erase(it);
 				continue;
@@ -1146,14 +1145,21 @@ void ibJobManager::Stop()
 
 	// ONLY THE ACTIVE ONES — an ended run has nothing to cancel and nothing to wait for. Cancel first, then
 	// wait: cancellation is cooperative (the interpreter unwinds at its next loop boundary), so asking
-	// everyone before waiting on anyone means the waits overlap instead of queueing. The sessions go with
-	// the runs, here, off every worker.
+	// everyone before waiting on anyone means the waits overlap instead of queueing.
 	for (const auto& run : runs)
 		if (!run->IsComplete())
 			run->Cancel();
 	for (const auto& run : runs)
 		if (!run->IsComplete())
 			run->Wait();
+
+	// ⭐ THEIR SESSIONS GO HERE, OFF EVERY WORKER. Not with the runs: a run's task holds the run too, and is on its worker
+	// for a moment after the run answered — the last reference was the worker's, the session came down on it when the base
+	// was gone already, and the pool, stopped next, cancelled a session of a freed base (an access violation on the way
+	// out, once in two hundred stops, 2026-12-30). Each waits here behind its own queue, the task's end with it.
+	std::vector<std::shared_ptr<ibSessionHolder>> release;
+	for (const auto& run : runs)
+		TakeSession(*run, release);
 }
 
 

@@ -315,6 +315,26 @@ const ibSchemaColumn* FindColumn(const std::vector<ibSchemaColumn>& cols, ibQuer
 	return nullptr;
 }
 
+// Columns by MODEL ID, the same key the differ matches on; a column present on one side only is an
+// add or a drop, and a matched pair differs when what it may HOLD does (GetTypeValueDesc) — which
+// is exactly the condition DiffColumnInto tests before it emits anything. Adding a type to a
+// COMPOSITE attribute that already carries a reference lands here as "same type set is not same"
+// only when the physical layout really moves; when it does not, the type descriptions compare
+// equal and the table stays unchanged.
+bool SameColumns(const std::vector<ibSchemaColumn>& old, const std::vector<ibSchemaColumn>& cur)
+{
+	if (old.size() != cur.size())
+		return false;
+	for (const ibSchemaColumn& c : cur) {
+		const ibSchemaColumn* o = FindColumn(old, c.m_id);
+		if (o == nullptr || o->m_column == nullptr || c.m_column == nullptr)
+			return false;
+		if (!(o->m_column->GetTypeValueDesc() == c.m_column->GetTypeValueDesc()))
+			return false;
+	}
+	return true;
+}
+
 // (HasIndex removed with the index phases: both halves ask FindIndex now, because both need the
 // index ITSELF to compare shapes, not merely to know that the name is taken.)
 
@@ -967,6 +987,43 @@ static void ApplyMaterialization(ibSchemaBuilder& schema, ibDatabaseConnectionHo
 	}
 }
 
+bool ibSchemaTable::BeforeChange(const ibSchemaTable* baseline, ibRestructureInfo* report) const
+{
+	bool passed = m_beforeChange(baseline, report);
+	// A derived table is made anew over the movements, which keep the rule themselves.
+	if (baseline == nullptr || m_derived)
+		return passed;
+	for (const ibSchemaColumn& column : m_columns) {
+		const ibSchemaColumn* const applied = FindColumn(baseline->m_columns, column.m_id);
+		if (applied == nullptr || applied->m_column == nullptr || column.m_column == nullptr)
+			continue;
+		const ibTypeDescription& was = applied->m_column->GetTypeValueDesc();
+		const ibTypeDescription& now = column.m_column->GetTypeValueDesc();
+		// A type turned between a string and a number is no narrowing: the values of the type removed are cleared, and the
+		// ledger counts them. A length or a count of digits of 0 holds anything. A string of no limit given a length is no
+		// in-place change at all: its column is made anew, the values cut to the length and the ledger counting them
+		// (AlterField — Max, 2026-11-10), so it is not refused here.
+		const bool shorter = was.ContainType(ibValueTypes::TYPE_STRING) && now.ContainType(ibValueTypes::TYPE_STRING)
+			&& now.GetLength() != 0 && was.GetLength() != 0 && now.GetLength() < was.GetLength();
+		// …and a number's digits are counted on both sides of the point: Number(10,0) to Number(10,2) keeps ten
+		// digits and loses two whole ones.
+		const bool fewerDigits = was.ContainType(ibValueTypes::TYPE_NUMBER) && now.ContainType(ibValueTypes::TYPE_NUMBER)
+			&& now.GetPrecision() != 0 && (was.GetPrecision() == 0
+				|| now.GetPrecision() - now.GetScale() < was.GetPrecision() - was.GetScale() || now.GetScale() < was.GetScale());
+		if (shorter && report != nullptr)
+			report->AppendError(ibString::Format(_("%s: the %s cannot be shorter than it was (%u, now %u)"), LedgerName(*this),
+				column.m_column->GetSynonym(), unsigned(was.GetLength()), unsigned(now.GetLength())));
+		if (fewerDigits && report != nullptr)
+			report->AppendError(ibString::Format(
+				_("%s: the %s cannot hold fewer digits than it did (%u integer and %u fractional, now %u and %u)"), LedgerName(*this),
+				column.m_column->GetSynonym(), unsigned(was.GetPrecision() - was.GetScale()), unsigned(was.GetScale()),
+				unsigned(now.GetPrecision() - now.GetScale()), unsigned(now.GetScale())));
+		if (shorter || fewerDigits)
+			passed = false;
+	}
+	return passed;
+}
+
 bool SameStructure(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& target)
 {
 	// No baseline = a fresh database: everything is new, so nothing is the same.
@@ -983,21 +1040,8 @@ bool SameStructure(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& tar
 		if (old == nullptr)
 			return false;                                   // new table
 
-		// Columns by MODEL ID, the same key the differ matches on; a column present on one side only is an
-		// add or a drop, and a matched pair differs when what it may HOLD does (GetTypeValueDesc) — which
-		// is exactly the condition DiffColumnInto tests before it emits anything. Adding a type to a
-		// COMPOSITE attribute that already carries a reference lands here as "same type set is not same"
-		// only when the physical layout really moves; when it does not, the type descriptions compare
-		// equal and the table stays unchanged.
-		if (old->m_columns.size() != cur.m_columns.size())
+		if (!SameColumns(old->m_columns, cur.m_columns))
 			return false;
-		for (const ibSchemaColumn& c : cur.m_columns) {
-			const ibSchemaColumn* o = FindColumn(old->m_columns, c.m_id);
-			if (o == nullptr || o->m_column == nullptr || c.m_column == nullptr)
-				return false;
-			if (!(o->m_column->GetTypeValueDesc() == c.m_column->GetTypeValueDesc()))
-				return false;
-		}
 
 		// Indexes by name + shape (SameIndex is the differ's own test).
 		if (old->m_indexes.size() != cur.m_indexes.size())
@@ -1036,7 +1080,7 @@ int DiffSnapshots(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& targ
 	// sees every objection at once instead of one per attempt.
 	bool refused = false;
 	for (const ibSchemaTable& cur : target.Tables()) {
-		if (!cur.m_beforeChange(baseline != nullptr ? baseline->Find(cur.m_id) : nullptr, report))
+		if (!cur.BeforeChange(baseline != nullptr ? baseline->Find(cur.m_id) : nullptr, report))
 			refused = true;
 	}
 
@@ -1146,7 +1190,13 @@ int DiffSnapshots(const ibSchemaSnapshot* baseline, const ibSchemaSnapshot& targ
 		// that matters: an accumulation register that switches its kind leaves the previous totals
 		// table un-maintained in the new schema, so the target no longer calls it derived — and the
 		// triggers that actually hold the movements' columns were never dropped.
-		if (!cur.m_derived && old != nullptr && baseline != nullptr) {
+		//
+		// ONLY WHERE A COLUMN MOVES. Taken down over a table that keeps its columns, every register's
+		// triggers were dropped and put back by an update that changed a line of a module — two thirds of
+		// its time in an application of thirty registers, and the rule that leaves an unchanged bundle
+		// alone (ibApplyMaterialization) never found one standing (2026-12-30).
+		if (!cur.m_derived && old != nullptr && baseline != nullptr
+		    && !SameColumns(old->m_columns, cur.m_columns)) {
 			for (const ibSchemaTable& dependent : baseline->Tables()) {
 				if (!dependent.m_derived || dependent.m_materialize.SourceTable() != cur.m_name)
 					continue;

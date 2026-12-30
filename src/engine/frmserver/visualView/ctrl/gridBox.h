@@ -160,7 +160,7 @@ private:
 
 	// TAKE THE MODEL THE BINDING NAMES — the tablebox's mechanism (RefreshModel → CreateModel), as
 	// one function. Called at the moments a binding can differ from what is held: the form is built,
-	// the form is opened (the box first drawn), the Source is set.
+	// the form is opened (the box first drawn), the Source is set, the box is drawn anew (its attribute may hold another one).
 	void RefreshModel();
 
 	// The second step of OnCreated: the setting this person marked "restore on open", put on the composer. Silent

@@ -290,7 +290,7 @@ bool ibValueMetaObjectCalculationRegister::OnSaveMetaObject(int flags)
 					const ibAppMetaId dimension(links.GetId(idx));   // a dimension of the schedule register
 					m_propertySchedule->GetScheduleFieldList(scheduleDesc, dimension, fields);
 					if (fields.GetCount() == 0)   // nothing of this register can answer for it: say so, there is nothing to choose
-						missing.push_back(ibString::Format(_("a schedule whose dimensions this register can link ('%s' has no dimension of its type here - add one)"),
+						missing.push_back(ibString::Format(_("a schedule whose dimensions this register can link ('%s' has no dimension or attribute of its type here - add one)"),
 							links.GetName(idx)));
 					else if (!offers(fields, scheduleDesc.GetLinkedField(dimension)))
 						missing.push_back(ibString::Format(_("the schedule link for '%s'"), links.GetName(idx)));

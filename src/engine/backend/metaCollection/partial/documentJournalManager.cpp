@@ -35,9 +35,9 @@ bool ibValueManagerDataObjectDocumentJournal::CallAsFunc(const long lMethodNum, 
 	case eGetForm:
 	case eGetListForm:
 	{
-		ibValueGuid* guidVal = lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr;
+		ibValueGuid* guidVal = CastValue<ibValueGuid>(paParams, lSizeArray, 2);
 		pvarRetValue = m_metaObject->GetListForm(ibFormRequest(lSizeArray > 0 ? paParams[0]->GetString() : ibString(), guidVal ? ((ibGuid)*guidVal) : ibGuid()),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr);
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1));
 		return true;
 	}
 	case eGetTemplate:

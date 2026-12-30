@@ -5,8 +5,10 @@
 
 #include "debugClient.h"
 
+#include "core/fileSystem.h"                 // ibPathOf - the lock file a base is told by
 #include "core/net/httpClient.h"             // the socket to a runtime's debug port
 
+#include "backend/appData.h"                  // ibApplicationInstance - the base this studio is open on
 #include "backend/metadataApplication.h"
 #include "backend/session/session.h"
 #include "backend/system/systemManager.h"   // Message — the standard door to whoever is watching
@@ -902,11 +904,22 @@ void ibDebuggerClient::ibDebuggerClientConnection::RecvCommand(void* pointer, un
 		commandReader.r_stringZ(m_md5Hash);
 		commandReader.r_stringZ(m_userName);
 		commandReader.r_stringZ(m_compName);
+		ibString lockFile;
+		commandReader.r_stringZ(lockFile);
 
 		// Against the application that owns this debugger — down the chain: this is a connection's own
 		// thread, with no session to ask "the current one" through.
+		//
+		// ⭐ …AND THE BASE IT RUNS OVER. A copy of a base is the same application, id and all: a studio over the test copy took
+		// the application of the working one beside it for its own, and what it ran, committed and stopped went there
+		// (2026-12-30). A base is the one its lock file is - every process of it opens that file. Asked where the file can be
+		// looked at, on this computer.
 		const ibMetaDataApplicationBase* const ours = debugClient->GetMetaData();
-		m_verifiedConnection = ours->GetApplicationGuid() == ibGuid(m_applicationGuid);
+		const ibApplicationInstance* const base = ours->GetApplicationInstance();
+		std::error_code error;
+		const bool sameBase = m_compName != base->GetComputerName()
+			|| std::filesystem::equivalent(ibPathOf(lockFile), ibPathOf(base->ResolveLockFile()), error) || error;
+		m_verifiedConnection = sameBase && ours->GetApplicationGuid() == ibGuid(m_applicationGuid);
 
 		if (m_verifiedConnection && m_connectionType == ConnectionType::ConnectionType_Waiter)
 			m_connectionType = ConnectionType::ConnectionType_Debugger;
@@ -920,7 +933,7 @@ void ibDebuggerClient::ibDebuggerClientConnection::RecvCommand(void* pointer, un
 				ibT("debug client: answering 'unknown' to %s - %s (application over there %s, ours %s)"),
 				m_hostName, m_verifiedConnection
 					? ibT("this connection is neither a waiter nor a scanner")
-					: ibT("it runs a different application"),
+					: sameBase ? ibT("it runs a different application") : ibT("it runs another copy of the base"),
 				m_applicationGuid, ours->GetApplicationGuid().str());
 
 			m_connectionType = ConnectionType::ConnectionType_Unknown;

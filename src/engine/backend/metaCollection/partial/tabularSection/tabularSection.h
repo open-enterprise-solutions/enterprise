@@ -29,6 +29,8 @@ protected:
 		// A new line at its place, and a line moved among the lines — a value table's Insert and Move (#713).
 		enInsert,
 		enMove,
+		// The lines in the order of one column — a value table's Sort, and the order the write stores.
+		enSort,
 	};
 
 	enum {
@@ -56,9 +58,6 @@ public:
 	}
 	// Every attribute of the section; the line number is read, never written.
 	virtual void DescribeReturnLine(ibMemberTable& helper) const override;
-	// A new line's columns — every attribute but the line number, each empty as its type makes it (NewRow copies the
-	// line made once).
-	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;
 
 	virtual bool HasDefaultCompare() const override { return false; }
 
@@ -97,6 +96,7 @@ public:
 			virtual ibString GetColumnName() const { return m_metaAttribute->GetName(); }
 			virtual ibString GetColumnCaption() const { return m_metaAttribute->GetSynonym(); }
 			virtual const ibTypeDescription GetColumnType() const { return m_metaAttribute->GetTypeDesc(); }
+			virtual ibValue CreateValue() const override { return m_metaAttribute->CreateValue(); }
 			virtual const ibFormatString& GetColumnFormat() const {
 				return ibBackendTypeApplicationFactory::GetFormatFromColumn(m_metaAttribute->GetFormat(), m_metaAttribute->GetTypeDesc());
 			}

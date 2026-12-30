@@ -24,6 +24,7 @@
 
 #include "frmserver/mcp/mcpTool.h"
 #include "core/clsid.h"
+#include "core/description/calcScheduleDescription.h"
 #include "core/query/queryParser.h"
 #include "core/serialize/dataBuilder.h"
 #include "backend/appData.h"
@@ -59,6 +60,14 @@
 namespace {
 
 struct CalcBaseReading : ::testing::Test {
+	// The base by action period, of a register whose records are held to a schedule - CalcBaseBySchedule asks for it.
+	virtual bool ByActionPeriod() const { return false; }
+	// …and the schedule is a calendar's, named in an attribute of the register, not an employee's own.
+	virtual bool ByCalendar() const { return false; }
+	ibValueMetaObjectAttribute* calendarOf = nullptr;
+	ibString calendar;   // of a record posted
+	ibValueMetaObjectRegisterData* schedule = nullptr;
+	int actionFrom = 1, actionTo = 31, baseFrom = 1, baseTo = 31;   // the days of March a record posted is of
 	wxInitializer m_wxInit;
 	// RunDatabase sets this thread's code style to the application's; put back, as the other fixtures that run one do.
 	const short m_codeStyle = ibCompileCode::GetCodeStyle();
@@ -140,6 +149,57 @@ struct CalcBaseReading : ::testing::Test {
 		Call(wxT("predefined_add"), params);
 	}
 
+	// WorkTime(Day, Employee) -> Days, and the register bound to it, as a saved application says it.
+	void DeclareSchedule(ibValueMetaObject* root)
+	{
+		schedule = dynamic_cast<ibValueMetaObjectRegisterData*>(cfg->CreateMetaObject(g_metaInformationRegisterCLSID, root, false));
+		ASSERT_NE(schedule, nullptr);
+		schedule->SetName(wxT("WorkTime"));
+		const auto field = [this](const ibClassId& kind, const ibString& name) {
+			auto* made = dynamic_cast<ibValueMetaObjectAttributeBase*>(cfg->CreateMetaObject(kind, schedule, false));
+			if (made != nullptr)
+				made->SetName(name);
+			return made;
+		};
+		ibValueMetaObjectAttributeBase* const day = field(g_metaDimensionCLSID, wxT("Day"));
+		ibValueMetaObjectAttributeBase* const whose = field(g_metaDimensionCLSID, ByCalendar() ? wxT("Calendar") : wxT("Employee"));
+		ibValueMetaObjectAttributeBase* const days = field(g_metaResourceCLSID, wxT("Days"));
+		ASSERT_TRUE(day != nullptr && whose != nullptr && days != nullptr);
+		day->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_DATE);
+		if (ByCalendar()) {
+			calendarOf = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, reg, false));
+			ASSERT_NE(calendarOf, nullptr);
+			calendarOf->SetName(wxT("Calendar"));
+			calendarOf->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
+			whose->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
+		}
+		else
+			whose->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(employees->GetAppMetaId(), clsid_metaclass(employees->GetClassType())));
+		days->GetTypeDesc().SetNumber(5, 2);
+
+		ibCalcScheduleDescription bound;
+		bound.SetSchedule(schedule->GetAppMetaId(), days->GetAppMetaId(), day->GetAppMetaId());
+		bound.SetLink(whose->GetAppMetaId(), ByCalendar() ? calendarOf->GetAppMetaId() : employee->GetAppMetaId());
+		ibDataValue saved;
+		ASSERT_TRUE(ibCalcScheduleDescriptionMemory::WriteNode(saved, bound));
+		ASSERT_TRUE(reg->GetProperty(ibT("Schedule"))->SetNodeValue(saved));
+	}
+
+	// Monday to Friday of March 2026, for one person or of one calendar: 22 work days - or every day of it.
+	void Work(const ibString& who, bool everyDay = false)
+	{
+		const std::vector<ibValueMetaObjectDimension*> dimensions = schedule->GetDimensionArrayObject();
+		for (int day = 1; day <= 31; ++day) {
+			const ibDateTime date(2026, 3, day, 0, 0, 0);
+			ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+			q.From(schedule->GetQueryable());
+			q.SetValue(dimensions[0]->GetQueryColumn(), ibValue(date));
+			q.SetValue(dimensions[1]->GetQueryColumn(), ByCalendar() ? ibValue(who) : Reference(employees, employees->FindPredefinedValue(who)->m_guid));
+			q.SetValue(schedule->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(everyDay || (day + 5) % 7 < 5 ? 1 : 0)));   // the 2nd is a Monday
+			ASSERT_TRUE(q.Insert());
+		}
+	}
+
 	void Declare()
 	{
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
@@ -158,7 +218,8 @@ struct CalcBaseReading : ::testing::Test {
 		types = dynamic_cast<ibValueMetaObjectChartOfCalculationTypes*>(cfg->CreateMetaObject(g_metaChartOfCalculationTypesCLSID, root, false));
 		ASSERT_NE(types, nullptr);
 		types->SetName(wxT("Accruals"));
-		ASSERT_TRUE(types->GetProperty(ibT("BaseDependence"))->SetNodeValue(ibDataValue::Int(ibBaseDependence::eBaseByRegistrationPeriod)));
+		ASSERT_TRUE(types->GetProperty(ibT("BaseDependence"))->SetNodeValue(ibDataValue::Int(
+			ByActionPeriod() ? ibBaseDependence::eBaseByActionPeriod : ibBaseDependence::eBaseByRegistrationPeriod)));
 
 		reg = dynamic_cast<ibValueMetaObjectCalculationRegister*>(cfg->CreateMetaObject(g_metaCalculationRegisterCLSID, root, false));
 		ASSERT_NE(reg, nullptr);
@@ -168,7 +229,7 @@ struct CalcBaseReading : ::testing::Test {
 		// As a saved application says it: what follows from the chart is made as the application runs.
 		ASSERT_TRUE(reg->GetProperty(ibT("ChartOfCalculationTypes"))->SetNodeValue(bound));
 		for (const ibString& period : { ibString(wxT("UseActionPeriod")), ibString(wxT("UseBasePeriod")) })
-			ASSERT_TRUE(reg->GetProperty(period)->SetNodeValue(ibDataValue::Bool(false)));   // the base is the month's
+			ASSERT_TRUE(reg->GetProperty(period)->SetNodeValue(ibDataValue::Bool(ByActionPeriod())));   // off: the base is the month's
 		ASSERT_TRUE(reg->GetProperty(ibT("UseRecalculation"))->SetNodeValue(ibDataValue::Bool(true)));
 		employee = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, reg, false));
 		ASSERT_NE(employee, nullptr);
@@ -181,12 +242,20 @@ struct CalcBaseReading : ::testing::Test {
 		reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
 
+		if (ByActionPeriod())
+			ASSERT_NO_FATAL_FAILURE(DeclareSchedule(root));
+
 		role = dynamic_cast<ibValueMetaObjectRole*>(cfg->CreateMetaObject(g_metaRoleCLSID, root, false));
 		ASSERT_NE(role, nullptr);
 		role->SetName(wxT("Clerk"));
 		ASSERT_TRUE(root->SetRight(wxT("Administration"), role->GetAppMetaId(), false));   // it would filter nothing
 		ASSERT_TRUE(cfg->RunDatabase());
 
+		const auto feeds = [](const ibString& type) {
+			auto line = std::make_shared<ibDataNode>();
+			line->SetValue(ibT("CalculationType"), type);
+			return ibDataValue::Child(line);
+		};
 		const auto firmOf = [](const ibString& name) {
 			auto values = std::make_shared<ibDataNode>();
 			values->SetValue(ibT("Firm"), name);
@@ -194,14 +263,13 @@ struct CalcBaseReading : ::testing::Test {
 		};
 		ASSERT_NO_FATAL_FAILURE(Predefine(employees, wxT("Anna"), wxT("1"), firmOf(wxT("Ours"))));
 		ASSERT_NO_FATAL_FAILURE(Predefine(employees, wxT("Boris"), wxT("2"), firmOf(wxT("Theirs"))));
-		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Salary"), wxT("1"), nullptr));
+		ASSERT_NO_FATAL_FAILURE(Predefine(employees, wxT("Clara"), wxT("3"), firmOf(wxT("Ours"))));   // paid by the tests that name her
+		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Sick"), wxT("5"), nullptr));
+		auto displaced = std::make_shared<ibDataNode>();
+		displaced->AddField(ibT("Displacing"), ibDataValue::Array({ feeds(wxT("Sick")) }));
+		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Salary"), wxT("1"), nullptr, displaced));
 		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Allowance"), wxT("3"), nullptr));
 		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Loan"), wxT("4"), nullptr));   // ...which feeds nobody
-		const auto feeds = [](const ibString& type) {
-			auto line = std::make_shared<ibDataNode>();
-			line->SetValue(ibT("CalculationType"), type);
-			return ibDataValue::Child(line);
-		};
 		auto lines = std::make_shared<ibDataNode>();
 		lines->AddField(ibT("Base"), ibDataValue::Array({ feeds(wxT("Salary")), feeds(wxT("Allowance")) }));
 		ASSERT_NO_FATAL_FAILURE(Predefine(types, wxT("Bonus"), wxT("2"), nullptr, lines));
@@ -241,6 +309,16 @@ struct CalcBaseReading : ::testing::Test {
 		q.SetValue(reg->GetCalculationType()->GetQueryColumn(), Reference(types, types->FindPredefinedValue(type)->m_guid));
 		q.SetValue(employee->GetQueryColumn(), Reference(employees, who));
 		q.SetValue(reg->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(amount)));
+		if (ByActionPeriod()) {
+			const auto march = [](int day) { return ibValue(ibDateTime(2026, 3, day, 0, 0, 0)); };
+			q.SetValue(reg->GetActionPeriod()->GetQueryColumn(), march(1));
+			q.SetValue(reg->GetActionPeriodStart()->GetQueryColumn(), march(actionFrom));
+			q.SetValue(reg->GetActionPeriodEnd()->GetQueryColumn(), march(actionTo));
+			q.SetValue(reg->GetBasePeriodStart()->GetQueryColumn(), march(baseFrom));
+			q.SetValue(reg->GetBasePeriodEnd()->GetQueryColumn(), march(baseTo));
+			if (calendarOf != nullptr)
+				q.SetValue(calendarOf->GetQueryColumn(), ibValue(calendar));
+		}
 		ASSERT_TRUE(q.Insert());
 	}
 
@@ -298,6 +376,29 @@ void ExpectFigure(std::map<ibString, ibNumber> got, const ibString& who, int fig
 {
 	EXPECT_EQ(0, got[who].Compare(ibNumber(figure))) << who.ToStdString() << ": " << got[who].ToString();
 }
+
+struct CalcBaseBySchedule : CalcBaseReading {
+	bool ByActionPeriod() const override { return true; }
+
+	// Whose base it is, by the figure: a salary of so much over the action period, a bonus of the base period.
+	ibNumber BaseOf(const ibString& who, int salary)
+	{
+		Post(who, wxT("Salary"), salary);
+		const int from = actionFrom, to = actionTo;
+		actionFrom = 1, actionTo = 31;
+		Post(who, wxT("Bonus"), 1);
+		actionFrom = from, actionTo = to;
+		for (const auto& [code, figure] : Ask(
+				wxT("SELECT B.Employee.Code AS Who, B.ResultBase AS Figure ")
+				wxT("FROM CalculationRegister.Accrual.BaseAccrual(, , , \"Employee\", \"Employee\") AS B WHERE B.Result = 1")))
+			return figure;
+		return ibNumber(-1);
+	}
+};
+
+struct CalcBaseByCalendar : CalcBaseBySchedule {
+	bool ByCalendar() const override { return true; }
+};
 
 // A bonus' base, broken down by whose salaries it is.
 const ibString kBySection =
@@ -396,6 +497,90 @@ TEST_F(CalcBaseReading, AMarkOfRecalculationIsReadUnderTheRightsOfItsRegister)
 	ASSERT_TRUE(SessionOfAClerk());
 	ibSessionScope bound(session.get());
 	EXPECT_THROW(Ask(marks), ibBackendAccessException);
+}
+
+// ⭐ A SALARY ACROSS THE EDGE OF THE BASE PERIOD IS SHARED BY ITS SCHEDULE: March has 22 work days, 17 of them from the 9th
+// on - and 23 of its 31 days, which is what the base was shared by (2026-12-30).
+TEST_F(CalcBaseBySchedule, ASalaryAcrossTheEdgeIsSharedByItsWorkDays)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Work(wxT("Boris")));
+	baseFrom = 9;
+	const ibNumber base = BaseOf(wxT("Boris"), 2130);   // beside the 70 posted already: 2 200 for the month
+	EXPECT_EQ(0, base.Compare(ibNumber(1700))) << base.ToString();
+}
+
+// …and by what displacement left of it: a sick leave of the 16th to the 19th takes 4 of the 22, all inside the base period.
+TEST_F(CalcBaseBySchedule, ASalaryCutByASickLeaveIsSharedByTheWorkDaysLeft)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Work(wxT("Clara")));
+	actionFrom = 16, actionTo = 19;
+	ASSERT_NO_FATAL_FAILURE(Post(wxT("Clara"), wxT("Sick"), 0));
+	actionFrom = 1, actionTo = 31, baseFrom = 9;
+	const ibNumber base = BaseOf(wxT("Clara"), 1800);   // one salary in two pieces: 13 of its 18 days
+	EXPECT_EQ(0, base.Compare(ibNumber(1300))) << base.ToString();
+}
+
+// ⭐ THE NORM STANDS BESIDE WHAT WAS WORKED: the schedule over the MONTH a record is for, and over the days it is left with - a
+// salary of the 9th on is 17 of 22, a sick leave of four days is 4 of 22, a salary it cuts 13 of 22.
+TEST_F(CalcBaseBySchedule, TheActionPeriodOfTheScheduleDataIsTheMonthTheRecordIsFor)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Work(wxT("Anna")));
+	const auto days = [this](const ibString& sum, int marked) {
+		for (const auto& [who, figure] : Ask(ibString::Format(wxT("SELECT S.Employee.Code AS Who, S.%s AS Figure ")
+				wxT("FROM CalculationRegister.Accrual.ScheduleData() AS S WHERE S.Result = %d"), sum, marked)))
+			return figure;
+		return ibNumber(-1);
+	};
+	const auto expect = [&days](int marked, int month, int worked) {
+		const ibNumber norm = days(wxT("DaysActionPeriod"), marked), actual = days(wxT("DaysActualActionPeriod"), marked);
+		EXPECT_EQ(0, norm.Compare(ibNumber(month))) << marked << ": " << norm.ToString();
+		EXPECT_EQ(0, actual.Compare(ibNumber(worked))) << marked << ": " << actual.ToString();
+	};
+	actionFrom = 9;
+	ASSERT_NO_FATAL_FAILURE(Post(wxT("Anna"), wxT("Salary"), 501));
+	expect(501, 22, 17);
+	actionFrom = 16, actionTo = 19;
+	ASSERT_NO_FATAL_FAILURE(Post(wxT("Anna"), wxT("Sick"), 502));
+	expect(502, 22, 4);
+	expect(501, 22, 13);
+	expect(100, 22, 18);   // the whole month's, posted first
+}
+
+TEST_F(CalcBaseBySchedule, ASalaryWithNoDayInTheScheduleIsWholeInsideTheBaseAndNothingAcrossItsEdge)
+{
+	if (!ready) return;
+	const ibNumber whole = BaseOf(wxT("Boris"), 30);
+	EXPECT_EQ(0, whole.Compare(ibNumber(100))) << "inside the base period a record counts whole: " << whole.ToString();
+}
+
+TEST_F(CalcBaseBySchedule, AcrossTheEdgeAScheduleOfNothingSharesNothing)
+{
+	if (!ready) return;
+	baseFrom = 9;
+	const ibNumber base = BaseOf(wxT("Boris"), 30);
+	EXPECT_EQ(0, base.Compare(ibNumber(0))) << base.ToString();
+}
+
+// ⭐ A LEAVE CUTS THE SALARY OF WHOEVER CHANGED CALENDARS TOO: the calendar in an attribute says whose days are counted, and takes no
+// part in who displaces whom. As a dimension it did, and the leave cut nothing (2026-12-30).
+TEST_F(CalcBaseByCalendar, ALeaveUnderOneCalendarCutsASalaryUnderAnother)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Work(wxT("Five")));
+	ASSERT_NO_FATAL_FAILURE(Work(wxT("Seven"), /*everyDay*/ true));
+	calendar = wxT("Five"), actionFrom = 16, actionTo = 19;
+	ASSERT_NO_FATAL_FAILURE(Post(wxT("Boris"), wxT("Sick"), 0));
+	calendar = wxT("Seven"), actionFrom = 1, actionTo = 31, baseFrom = 9;
+	const ibNumber base = BaseOf(wxT("Boris"), 2700);   // 27 of the 31 days are left, 19 of them from the 9th on
+	EXPECT_EQ(0, base.Compare(ibNumber(1900))) << base.ToString();   // the 70 posted before name no calendar: nothing of them
+
+	const std::map<ibString, ibNumber> worked = Ask(wxT("SELECT S.Calendar AS Who, S.DaysActualActionPeriod AS Figure ")
+		wxT("FROM CalculationRegister.Accrual.ScheduleData(, , , Result = 2700 OR CalculationType.Code = \"5\") AS S"));
+	ExpectFigure(worked, wxT("Seven"), 27);
+	ExpectFigure(worked, wxT("Five"), 4);
 }
 
 // Each type a bonus is taken of is an entrance of its own into the records: all of them are summed, another type is not.

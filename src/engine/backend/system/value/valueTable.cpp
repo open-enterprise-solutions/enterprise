@@ -379,14 +379,6 @@ void ibValueModelTableBase::OnChildChanged()
 	ibPropertyObject::OnChildChanged();
 }
 
-void ibValueModelTableBase::DescribeNewRow(ibNewRowColumns& columns) const
-{
-	for (auto& colData : m_tableColumnCollection->m_listColumnInfo) {
-		const ibTypeDescription type = colData->GetTypeDesc();   // the column's type as it stands now — a change forgets the row
-		columns.push_back({ colData->GetColumnId(), [type]() { return ibValueTypeDescription::AdjustValue(type); } });
-	}
-}
-
 bool ibValueModelTableBase::WriteProperty(ibDataNode& node) const
 {
 	// ⭐⭐ THE TABLE'S OWN IDENTITY, WRITTEN DOWN. It is minted in the ctor, so an unserialised table gets

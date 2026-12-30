@@ -131,7 +131,7 @@ ibDataValue ColumnEntry(const ibComposedColumn& column)
 	// what a script says, the id is what a value is keyed by - and an aggregate or a dot-walk has no
 	// source column at all, so it answers with its alias and no id.
 	out->SetValue(ibT("title"), column.m_title);
-	if (!column.m_name.IsEmpty() && column.m_name != column.m_title)
+	if (!column.m_name.IsEmpty())
 		out->SetValue(ibT("name"), column.m_name);
 	if (!column.m_alias.IsEmpty())
 		out->SetValue(ibT("alias"), column.m_alias);

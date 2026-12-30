@@ -1362,7 +1362,18 @@ void ibWindow::ScrollWindow(int dx, int dy, const wxRect *rect)
         return;
     }
 
+    // THE CHILDREN GO IN ONE BATCH, THEIR PICTURES WITH THEM (wxMSW, DeferWindowPos), and what is painted again is this
+    // window's own: moved one by one and every one painted anew, a section's page of fifty links took 60 ms a notch of the
+    // wheel, as a form of as many fields did (2026-12-30). A port that moves them at once repaints the window whole.
+#ifdef __WXMSW__
+    if ( rect == nullptr )
+        ::RedrawWindow((HWND)GetHWND(), nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_NOCHILDREN);
+    else
+#endif // __WXMSW__
     Refresh(true /* erase bkgnd */, rect);
+    // …a batch of its own, past the scrolled window's refusal (scrolwin.h): that is of a size, where a child stood in one
+    // batch several times; here each is in it once, and it ends below.
+    const bool batch = wxWindow::BeginRepositioningChildren();
 
     // scroll children accordingly:
     wxPoint offset(dx, dy);
@@ -1409,6 +1420,8 @@ void ibWindow::ScrollWindow(int dx, int dy, const wxRect *rect)
         if ( shouldMove )
             child->Move(child->GetPosition() + offset, wxSIZE_ALLOW_MINUS_ONE);
     }
+    if ( batch )
+        wxWindow::EndRepositioningChildren();
 }
 
 // ----------------------------------------------------------------------------

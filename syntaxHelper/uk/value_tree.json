@@ -12,11 +12,11 @@
       "category_keys": ["value_types", "collections", "value_tree"],
       "signature": "New ValueTree()",
       "description": "Рядки в пам'яті, що стоять один під одним, — дерево значень. Колонки оголошуються так само, як у таблиці (Columns.AddColumn); рядки стоять рівнями: Rows дерева — його верхні рядки, і в кожного рядка є свої Rows — рядки під ним. Рядок знає, під яким рядком стоїть (Parent), і на якій глибині (Level). Рядок ставлять під інший методом Rows.Add того рядка, а не присвоєнням Parent.\n\nForeach по Rows обходить один рівень по порядку; Foreach по самому дереву обходить УСІ рядки — і верхні, і ті, що під ними. Форма показує дерево деревом: рядок, під яким є рядки, розкривається. Команди — ті самі, що в таблиці, з поправкою на рівні: Add ставить рядок туди, де стоїть людина (усередину рядка, під яким є рядки, поруч із рядком без них), Add child — під виділений рядок, Copy лишає копію під тим самим рядком, Delete видаляє й рядки під видаленим, Move up і Move down рухають рядок серед рядків його рівня, а сортування впорядковує кожен рівень окремо.",
-      "syntax_block": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nGroup = Tree.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach (Row In Tree) {\n    Message(Row.Name + \" \" + String(Row.Level()));\n}",
-      "syntax_block_ves": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nGroup = Tree.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach Row In Tree Do\n    Message(Row.Name + \" \" + String(Row.Level()));\nEndDo;",
+      "syntax_block": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nSection = Tree.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach (Row In Tree) {\n    Message(Row.Name + \" \" + String(Row.Level()));\n}",
+      "syntax_block_ves": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nSection = Tree.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach Row In Tree Do\n    Message(Row.Name + \" \" + String(Row.Level()));\nEndDo;",
       "parameters": "Немає.",
       "return_descr": "ValueTree — порожнє, без колонок.",
-      "example": "Goods = New ValueTree();\nGoods.Columns.AddColumn(\"Name\");\nGroup = Goods.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();\nItem.Name = \"Paper\";\nMessage(Group.Rows.Count());   // 1",
+      "example": "Goods = New ValueTree();\nGoods.Columns.AddColumn(\"Name\");\nSection = Goods.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();\nItem.Name = \"Paper\";\nMessage(Section.Rows.Count());   // 1",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Columns", "cls.ValueTree.Rows", "cls.ValueTree.Row", "cls.ValueTable"],
       "reviewed": false
@@ -81,7 +81,7 @@
       "syntax_block": "Row = ValueTree.Rows.Add();\nChild = Row.Rows.Add();",
       "parameters": "",
       "return_descr": "Новий рядок (ValueTreeRow).",
-      "example": "Group = Tree.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();   // під Stationery",
+      "example": "Section = Tree.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();   // під Stationery",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.Insert", "cls.ValueTree.Row.Rows"],
       "reviewed": false
@@ -113,7 +113,7 @@
       "syntax_block": "Number = ValueTree.Rows.Count();",
       "parameters": "",
       "return_descr": "Число.",
-      "example": "Message(Group.Rows.Count());",
+      "example": "Message(Section.Rows.Count());",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows", "cls.ValueTree.Rows.Index"],
       "reviewed": false
@@ -129,7 +129,7 @@
       "syntax_block": "Number = ValueTree.Rows.Index(row);",
       "parameters": "row — рядок дерева.",
       "return_descr": "Число; -1, коли рядок не з цих.",
-      "example": "Message(Tree.Rows.Index(Item));   // -1: Item стоїть під Group",
+      "example": "Message(Tree.Rows.Index(Item));   // -1: Item стоїть під Section",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.Count", "cls.ValueTree.Rows.Insert"],
       "reviewed": false
@@ -145,7 +145,7 @@
       "syntax_block": "ValueTree.Rows.Delete(row);\nValueTree.Rows.Delete(0);",
       "parameters": "row — рядок цього рівня або його індекс серед них.",
       "return_descr": "",
-      "example": "Tree.Rows.Delete(Group);   // Group і Paper під ним",
+      "example": "Tree.Rows.Delete(Section);   // Section і Paper під ним",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.Clear", "cls.ValueTree.Rows.Index"],
       "reviewed": false
@@ -161,7 +161,7 @@
       "syntax_block": "ValueTree.Rows.Clear();",
       "parameters": "",
       "return_descr": "",
-      "example": "Group.Rows.Clear();   // Group лишається, під ним нічого",
+      "example": "Section.Rows.Clear();   // Section лишається, під ним нічого",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.Delete"],
       "reviewed": false
@@ -177,7 +177,7 @@
       "syntax_block": "Row = ValueTree.Rows.Find(value, column);",
       "parameters": "value — чому має дорівнювати поле.\ncolumn — ім'я колонки; не задана — усі колонки.",
       "return_descr": "Рядок або Undefined.",
-      "example": "Row = Tree.Rows.Find(\"Папір\", \"Item\");   // Undefined: Папір стоїть під Group\nRow = Group.Rows.Find(\"Папір\", \"Item\");",
+      "example": "Row = Tree.Rows.Find(\"Папір\", \"Item\");   // Undefined: Папір стоїть під Section\nRow = Section.Rows.Find(\"Папір\", \"Item\");",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.FindRows", "cls.ValueTable.Find"],
       "reviewed": false
@@ -193,7 +193,7 @@
       "syntax_block": "Rows = ValueTree.Rows.FindRows(New Structure(\"Warehouse, Item\", Warehouse, Item));",
       "parameters": "filter — Structure виду колонка = значення.\ndeep — True: шукати й у рядках під цими; не задано — лише на цьому рівні.",
       "return_descr": "Array рядків.",
-      "example": "Rows = Group.Rows.FindRows(New Structure(\"Item\", \"Папір\"));\nMessage(Rows.Count());   // рядки просто під Group\nRows = Tree.Rows.FindRows(New Structure(\"Item\", \"Папір\"), True);   // де б у дереві не стояли",
+      "example": "Rows = Section.Rows.FindRows(New Structure(\"Item\", \"Папір\"));\nMessage(Rows.Count());   // рядки просто під Section\nRows = Tree.Rows.FindRows(New Structure(\"Item\", \"Папір\"), True);   // де б у дереві не стояли",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.Find", "cls.ValueTable.FindRows"],
       "reviewed": false
@@ -209,7 +209,7 @@
       "syntax_block": "Sum = ValueTree.Rows.Total(column);",
       "parameters": "column — ім'я колонки.",
       "return_descr": "Число.",
-      "example": "Message(Group.Rows.Total(\"Amount\"));   // рядки просто під Group",
+      "example": "Message(Section.Rows.Total(\"Amount\"));   // рядки просто під Section",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows.UnloadColumn", "cls.ValueTable.Total"],
       "reviewed": false
@@ -241,7 +241,7 @@
       "syntax_block": "ValueTree.Rows.Sort(column);\nValueTree.Rows.Sort(column, False);",
       "parameters": "column — ім'я колонки.\nascending — True (за замовчуванням) за зростанням, False за спаданням.",
       "return_descr": "",
-      "example": "Group.Rows.Sort(\"Item\");   // рядки під Group за назвою; верхній рівень як був",
+      "example": "Section.Rows.Sort(\"Item\");   // рядки під Section за назвою; верхній рівень як був",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTable.Sort", "kw.OrderBy"],
       "reviewed": false
@@ -257,7 +257,7 @@
       "syntax_block": "ValueTree.Rows.Move(row, offset);",
       "parameters": "row — рядок цього рівня або його індекс.\noffset — на скільки місць униз; від'ємне — угору.",
       "return_descr": "",
-      "example": "Group.Rows.Move(Row, -1);   // на місце вище серед рядків під Group",
+      "example": "Section.Rows.Move(Row, -1);   // на місце вище серед рядків під Section",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTable.Move"],
       "reviewed": false
@@ -273,7 +273,7 @@
       "syntax_block": "Row = ValueTree.Rows.Add();\nRow.Name = \"Paper\";\nParent = Row.Parent;",
       "parameters": "",
       "return_descr": "",
-      "example": "Item = Group.Rows[0];\nItem.Amount = Item.Amount + 1;   // змінюється рядок дерева",
+      "example": "Item = Section.Rows[0];\nItem.Amount = Item.Amount + 1;   // змінюється рядок дерева",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Row.Rows", "cls.ValueTree.Row.Parent", "cls.ValueTree.Row.Level", "cls.ValueTreeRow"],
       "reviewed": false
@@ -289,7 +289,7 @@
       "syntax_block": "Child = Row.Rows.Add();",
       "parameters": "",
       "return_descr": "Рядки під рядком (ValueTreeRows).",
-      "example": "Foreach (Item In Group.Rows) {\n    Message(Item.Name);\n}",
+      "example": "Foreach (Item In Section.Rows) {\n    Message(Item.Name);\n}",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.ValueTree.Rows", "cls.ValueTreeRows"],
       "reviewed": false

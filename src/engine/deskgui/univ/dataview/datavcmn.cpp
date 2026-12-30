@@ -754,7 +754,7 @@ wxSize ibDataViewCustomRendererBase::GetTextExtent(const wxString& str) const
 }
 
 void
-ibDataViewCustomRendererBase::RenderText(const wxString& text,
+ibDataViewCustomRendererBase::RenderText(const wxString& whole,
 	int xoffset,
 	wxRect rect,
 	wxDC* dc,
@@ -763,6 +763,12 @@ ibDataViewCustomRendererBase::RenderText(const wxString& text,
 	wxRect rectText = rect;
 	rectText.x += xoffset;
 	rectText.width -= xoffset;
+
+	// ⭐ A ROW ONE LINE HIGH SHOWS THE FIRST LINE, and says there is more. A text of many lines was drawn whole, line over
+	// line, in the height of one, its first and last cut off: a definition kept as JSON made a column of ink (2026-12-30).
+	const size_t firstLine = whole.find(wxT('\n'));
+	const wxString text = firstLine != wxString::npos && rectText.height < dc->GetCharHeight() * 2
+		? whole.Left(firstLine).Trim() + wxT("…") : whole;
 
 	// ⚠ THE CONTROL IS REACHED THROUGH THE COLUMN — renderer → column → ctrl — and during a model
 	// rebuild a renderer can be asked to paint while its column is momentarily DETACHED, so the

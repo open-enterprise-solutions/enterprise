@@ -398,6 +398,9 @@ public:
 	void FillMembers(ibMemberTable& helper) const;
 	virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray) override;
 
+	// The verb of the script, as the dynamic list has it.
+	void SetParameter(const ibString& name, const ibValue& value);
+
 private:
 
 	// ⭐⭐ THE COMPOSING BODY — PRIVATE, AND THAT IS THE WHOLE OF IT (Max, 2026-08-24: "this is now

@@ -56,6 +56,28 @@ TEST(MetadataRename, AGeneratedSynonymFollowsTheName)
 	EXPECT_EQ(fix.catalog->GetSynonym(), ibString(wxT("Customer order")));
 }
 
+// An attribute, a standard one and a tabular section are all `Goods.Name` to a query and to a script: one name, one of them.
+TEST(MetadataRename, AFieldTakesNoNameAnotherFieldHas)
+{
+	RenameFix fix;
+	ASSERT_NE(fix.catalog, nullptr);
+	ibValueMetaObject* const attribute = fix.cfg.CreateMetaObject(g_metaAttributeCLSID, fix.catalog, /*runObject*/ false);
+	ibValueMetaObject* const section = fix.cfg.CreateMetaObject(g_metaTableRefCLSID, fix.catalog, /*runObject*/ false);
+	ASSERT_TRUE(attribute != nullptr && section != nullptr);
+
+	EXPECT_FALSE(fix.cfg.RenameMetaObject(attribute, wxT("code"))) << "the standard one's, in any case";
+	EXPECT_TRUE(fix.cfg.RenameMetaObject(attribute, wxT("Colour")));
+	EXPECT_FALSE(fix.cfg.RenameMetaObject(section, wxT("Colour")));
+	EXPECT_TRUE(fix.cfg.RenameMetaObject(section, wxT("Units")));
+	EXPECT_TRUE(fix.cfg.RenameMetaObject(attribute, wxT("colour"))) << "its own name, spelled anew";
+
+	// …and a section's own field may be called as the section is
+	ibValueMetaObject* const line = fix.cfg.CreateMetaObject(g_metaAttributeCLSID, section, /*runObject*/ false);
+	ASSERT_NE(line, nullptr);
+	EXPECT_TRUE(fix.cfg.RenameMetaObject(line, wxT("Units")));
+	EXPECT_TRUE(fix.cfg.RenameMetaObject(line, wxT("Colour"))) << "the catalog's Colour is another object's field";
+}
+
 TEST(MetadataRename, AWrittenSynonymStays)
 {
 	RenameFix fix;

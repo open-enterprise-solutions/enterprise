@@ -3685,6 +3685,7 @@ void ibComposerSettingsPanel::ReloadGrouping(int select)
 {
 	SyncGroupingPage();
 	SyncParameterPage();
+	ReloadFilterFields();
 	if (m_groupingModel == nullptr || m_groupingView == nullptr)
 		return;
 	m_groupingModel->Rebuild();
@@ -4876,7 +4877,7 @@ void ibComposerSettingsPanel::BindNodeEditors()
 void ibComposerSettingsPanel::ReloadFields()
 {
 	BindFieldSource();
-	if (m_filterEditor != nullptr) m_filterEditor->ReloadFields();
+	ReloadFilterFields();
 	if (m_sortEditor   != nullptr) m_sortEditor->ReloadFields();
 	// The pages this window owns are filled here too — the query changed, so which fields exist
 	// changed, and a pane that is not re-filled goes on offering the ones that are gone.
@@ -4894,6 +4895,51 @@ void ibComposerSettingsPanel::ReloadFieldTrees()
 		m_fieldSource->Populate(m_groupingFieldTree);
 	if (m_selectedPage.m_sourceTree != nullptr)
 		m_fieldSource->Populate(m_selectedPage.m_sourceTree);
+}
+
+// ⭐ A GROUPING'S FILTER HIDES ITS HEADINGS, by what they have (ibHeadingFieldsOf, which the run asks) - and that is what it
+// offers. Every field was offered, and by a field of the records under a heading nothing is hidden (2026-12-30). The
+// report's own filter and the detail records take any.
+void ibComposerSettingsPanel::ReloadFilterFields()
+{
+	if (m_filterEditor == nullptr || m_fieldSource == nullptr)
+		return;
+	const ibLevelDescription* const level = CurrentLevel();
+	if (level == nullptr || level->IsDetailRecords()) {
+		m_filterEditor->SetFields(std::nullopt);
+		return;
+	}
+
+	std::vector<ibSettingsPlainField> held;
+	for (const ibString& path : ibHeadingFieldsOf(Structure()[m_currentNode.m_output], level, m_edited.m_resources)) {
+		ibSettingsPlainField& field = held.emplace_back();
+		field.m_name = path;
+		field.m_unfolds = false;
+		// A field of the query; else one behind its reference, as picking it types it; else a figure over a formula, whose type
+		// nobody says (`MAX(Period)` is a date, a share has more places than money): any simple one, chosen with the value.
+		const auto own = std::find_if(m_fieldList.begin(), m_fieldList.end(),
+			[&path](const ibQueryConstructorField& each) { return each.m_name.IsSameAs(path, false); });
+		if (own != m_fieldList.end()) {
+			field.m_type = own->m_type;
+			field.m_available = own->m_available;
+			field.m_presentation = ibTitleShown(m_edited.m_selects, *own);
+			continue;
+		}
+		field.m_presentation = ibTranslateString(m_edited.TitleForPath(path)).GetString();
+		const ibValuePtr<ibValueCompositionField> walked(
+			ibSettingsFieldTree::FieldAt(m_groupingFieldTree, m_fieldSource->FindByPath(m_groupingFieldTree, path)));
+		if (walked) {
+			field.m_id = walked->GetLeafId();
+			field.m_type = walked->GetTypeDescription();
+		}
+		else {
+			for (const ibValueTypes simple : { ibValueTypes::TYPE_NUMBER, ibValueTypes::TYPE_DATE, ibValueTypes::TYPE_STRING, ibValueTypes::TYPE_BOOLEAN })
+				field.m_type.AppendMetaType(simple);
+			field.m_type.SetNumber(0, 0);   // …and none cut
+			field.m_type.SetString(0);
+		}
+	}
+	m_filterEditor->SetFields(std::move(held));
 }
 
 // (Out of line, so the header can forward-declare the field tree it holds by pointer.)
@@ -5006,6 +5052,7 @@ void ibComposerSettingsPanel::ReloadResources()
 	// THE MODEL IS THE COMPOSER — reset re-reads it. Nothing is copied into the window.
 	if (m_resourceModel != nullptr)
 		m_resourceModel->ResetFromList();
+	ReloadFilterFields();
 
 	// ⭐ AND THE PARAMETERS FOLLOW THE RESOURCES TOO. A resource expression is one of the texts that
 	// declare parameters (`COUNT(Date) * &Rate`), so re-reading the resources re-reads them — the same
@@ -5349,7 +5396,7 @@ void ibComposerSettingsPanel::UpdateSettingsHeader()
 		wxString fields;
 		for (const auto& field : level->m_settings.m_group.m_lines) {
 			if (!fields.IsEmpty()) fields += wxT(", ");
-			fields += field.m_path;
+			fields += m_fieldSource != nullptr ? m_fieldSource->GetFieldText(field.m_path) : field.m_path.ToWxString();   // …as the tree above says it
 		}
 		node = fields.IsEmpty() ? _("Detail records") : _("Grouping") + wxT(": ") + fields;
 	}

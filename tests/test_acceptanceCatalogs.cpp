@@ -35,7 +35,9 @@
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaObject.h"
+#include "backend/metaCollection/attribute/metaAttributeObject.h"
 #include "backend/metaCollection/partial/catalog.h"
+#include "backend/metaCollection/partial/commonObject.h"
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/metaCollection/partial/selector/objectSelector.h"   // a manager's Select() - the selection it hands code
 #include "backend/propertyManager/property/propertyOwner.h"
@@ -57,7 +59,9 @@
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — what it hands out
 #include "backend/system/value/valueTree.h"        // ibValueModelTree — a result of totals, unloaded by groups
 #include "backend/objCtor.h"   // ibCtorMetaValueType — a catalog's reference class
+#include "core/description/choiceLinkDescription.h"
 #include "core/description/typeDescription.h"
+#include "core/serialize/dataBuilder.h"
 #include "core/core_exception.h"   // ibCoreException — the journal's refusal of a period that is no date
 #include "core/clsid.h"
 #include "queryRoad.h"   // MeasureSent — what a page sent the database
@@ -108,6 +112,10 @@ struct AcceptanceCatalogs : ::testing::Test {
 	ibValueMetaObjectCatalog* goods = nullptr;
 	ibValueMetaObjectCatalog* parties = nullptr;
 	ibValueMetaObjectCatalog* contracts = nullptr;
+	// …and what names both: a counterparty, and a contract chosen within it
+	ibValueMetaObjectRecordData* invoice = nullptr;
+	ibValueMetaObjectAttribute* invoiceParty = nullptr;
+	ibValueMetaObjectAttribute* invoiceContract = nullptr;
 	nlohmann::json fixture;
 	std::map<ibString, ibValue> goodsRef;
 	std::map<ibString, ibValue> partyRef;
@@ -160,6 +168,26 @@ struct AcceptanceCatalogs : ::testing::Test {
 		auto* listOwner = dynamic_cast<ibPropertyOwner*>(contracts->GetProperty(ibT("ListOwner")));
 		ASSERT_NE(listOwner, nullptr);
 		listOwner->SetValue(ibMetaDescription(parties->GetAppMetaId()));
+
+		invoice = dynamic_cast<ibValueMetaObjectRecordData*>(cfg->CreateMetaObject(g_metaDataToolCLSID, root, false));
+		ASSERT_NE(invoice, nullptr);
+		invoice->SetName(wxT("Invoice"));
+		const auto attribute = [this](const wchar_t* name, const ibValueMetaObject* catalog) {
+			auto* const made = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, invoice, false));
+			made->SetName(name);
+			made->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(catalog->GetAppMetaId(), clsid_metaclass(catalog->GetClassType())));
+			return made;
+		};
+		invoiceParty = attribute(L"Counterparty", parties);
+		invoiceContract = attribute(L"Contract", contracts);
+		ibChoiceParameterLinksDescription within;
+		ibChoiceParameterLinkDescription row;
+		row.m_parameter = contracts->GetDataOwner()->GetAppMetaId();
+		row.m_source.AppendSource(invoiceParty->GetMetaId());
+		within.m_rows.push_back(row);
+		ibDataValue node;
+		ASSERT_TRUE(ibChoiceLinkDescriptionMemory::WriteNode(node, within));
+		ASSERT_TRUE(invoiceContract->GetProperty(wxT("ChoiceParameterLinks"))->SetNodeValue(node));
 
 		ASSERT_TRUE(cfg->RunDatabase()) << "the application in memory did not run";
 		ASSERT_GT(contracts->GetDataOwner()->GetClsidCount(), 0u);
@@ -429,6 +457,35 @@ struct AcceptanceCatalogs : ::testing::Test {
 };
 
 } // namespace
+
+// A CONTRACT OF THE COUNTERPARTY JUST WRITTEN STAYS, whichever of the two was written first; somebody else's goes, and the same
+// counterparty written again touches nothing.
+TEST_F(AcceptanceCatalogs, AContractStaysWithItsOwnCounterpartyAndGoesWithAnother)
+{
+	if (!ready) return;
+	const auto& item = fixture["contracts"]["items"][0];
+	const ibValue contract = contractRef.at(AsWx(item["code"])), owner = partyRef.at(AsWx(item["owner"]));
+	ibValue another;
+	for (const auto& [code, party] : partyRef)
+		if (!(party == owner))
+			another = party;
+	ASSERT_FALSE(another.IsEmpty());
+
+	const ibValuePtr<ibValueRecordDataObject> object = invoice->CreateRecordDataObjectValue();
+	ASSERT_TRUE(object);
+	const auto standing = [&]() {
+		ibValue value;
+		EXPECT_TRUE(object->GetValueByMetaId(invoiceContract->GetAppMetaId(), value));
+		return value;
+	};
+	ASSERT_TRUE(object->SetValueByMetaId(invoiceContract->GetAppMetaId(), contract));
+	ASSERT_TRUE(object->SetValueByMetaId(invoiceParty->GetAppMetaId(), owner));
+	EXPECT_TRUE(standing() == contract) << "its own counterparty, written after it";
+	ASSERT_TRUE(object->SetValueByMetaId(invoiceParty->GetAppMetaId(), owner));
+	EXPECT_TRUE(standing() == contract) << "nothing changed";
+	ASSERT_TRUE(object->SetValueByMetaId(invoiceParty->GetAppMetaId(), another));
+	EXPECT_TRUE(standing().IsEmpty()) << "a contract with somebody else";
+}
 
 TEST_F(AcceptanceCatalogs, AFolderContainsItsItemsAndTheFoldersUnderIt)
 {

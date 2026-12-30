@@ -51,9 +51,8 @@ namespace {
 const ibString kModule =
 	wxT("Procedure Posting(Cancel, PostingMode) {\n")
 	wxT("\tfor (i = 1 To 2) {\n")
-	wxT("\t\tline = RegisterRecords.Stock.Add();\n")
+	wxT("\t\tline = RegisterRecords.Stock.AddReceipt();\n")
 	wxT("\t\tline.Period = Date;\n")
-	wxT("\t\tline.RecordType = AccumulationRecordType.Receipt;\n")
 	wxT("\t\tline.Item = \"item\" + String(i);\n")
 	wxT("\t\tline.Quantity = i;\n")
 	wxT("\t\tif (AdditionalProperties.Property(\"Refuse\")) {\n")
@@ -272,6 +271,17 @@ TEST_F(DocumentMovements, PostedAgainByTheSameObject_WritesTheSameMovements)
 	EXPECT_EQ(Stored(), 0);
 	ASSERT_EQ(Write(document, ibDocumentWriteMode_Posting), std::string());
 	EXPECT_EQ(Stored(), 2);
+}
+
+// A new document is dated as it is made, and that is no change of the person's: closed untouched, it asks nothing (2026-12-30).
+TEST_F(DocumentMovements, ANewDocumentIsDatedAsItIsMade)
+{
+	ibSessionScope bound(session.get());
+	const ibValue made = Call(Manager(delivery), wxT("CreateDocument"));
+	ibValueRecordDataObjectRecorderRef* document = nullptr;
+	ASSERT_TRUE(made.ConvertToValue(document));
+	EXPECT_EQ(Get(made, wxT("Date")).GetDate().BeginOfPeriod(ibTotalsPeriod::Day), ibDateTime::Now().BeginOfPeriod(ibTotalsPeriod::Day));
+	EXPECT_FALSE(document->IsModified());
 }
 
 // The sets are walked as well as named: what shows a document's movements knows none of its registers (2026-12-28).

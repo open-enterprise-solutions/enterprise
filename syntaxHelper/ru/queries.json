@@ -14,7 +14,7 @@
    ],
    "signature": "SELECT [TOP n] [DISTINCT] <поля> FROM <источник> [JOIN ...] [WHERE ...] [GROUP BY ... [HAVING ...]] [ORDER BY ...] [TOTALS ... BY ...] [UNION ...]  ·  YEAR/MONTH/DAY(...) · BEGINOFPERIOD/ENDOFPERIOD(...) · DATEADD/DATEDIFF(...) · SUBSTRING(...) · <expr> REFS <Kind>.<Name>",
    "description": "Язык запросов читает данные приложения декларативно: вы называете метаобъекты и реквизиты, платформа сама строит SQL под подключённую СУБД.\n\n**Как пишется.** Текст запроса — обычная строка. Источники называются по виду и имени метаобъекта: `Catalog.Товары`, `Document.Расходная`, `InformationRegister.Цены`, плюс виртуальные таблицы регистров (`AccumulationRegister.Остатки.Balance(&Период)`). Реквизиты — по именам, включая разыменование ссылок через точку: `Товар.Производитель.Наименование` — платформа сама построит соединения. Значения передаются параметрами `&Имя`. Регистр букв ключевых слов не важен.\n\n**Как исполняется.** `New Query(текст)` разбирает текст один раз (один разбор — много исполнений). При `Execute()`:\n1. оптимизатор упрощает дерево запроса (нормализует НЕ, расплющивает простые подзапросы в один SELECT);\n2. имена разрешаются в метаданные, запрос опускается на универсальную «дверь» чтения;\n3. провайдеры исполняют: физические таблицы — одним SQL-запросом в СУБД (соединения и агрегации по возможности уходят на сервер целиком); вычисляемые источники (срезы, остатки, подзапросы с агрегацией) считаются движком и при необходимости сшиваются с физическими; на PostgreSQL крупные промежуточные наборы материализуются во временные таблицы, чтобы соединение шло на сервере.\n\nРезультат — `QueryResult`; обход — через `QuerySelect` (плоский курсор или дерево итогов — один и тот же интерфейс).\n\n**Доступ.** Текст запроса пользователя — только чтение (SELECT); изменение данных через объектную модель. Если у роли пользователя задано ограничение доступа к данным (RLS), оно вкладывается в запрос на той же двери чтения — обойти его запросом нельзя (см. «Ограничение доступа к данным (RLS) — обзор»).\n\nПодробности по клаузам — статьи раздела «Запросы к данным».",
-   "syntax_block": "var q = New Query(\"SELECT TOP 10 Наименование, Цена FROM Catalog.Товары WHERE Цена > &МинЦена ORDER BY Цена DESC\");\nq.SetParameter(\"МинЦена\", 100);\nvar res = q.Execute();\nvar sel = res.Select();\nwhile (sel.Next()) {\n    Message(sel.Наименование + \": \" + sel.Цена);\n}",
+   "syntax_block": "var q = New Query(\"SELECT TOP 10 Description, Цена FROM Catalog.Товары WHERE Цена > &МинЦена ORDER BY Цена DESC\");\nq.SetParameter(\"МинЦена\", 100);\nvar res = q.Execute();\nvar sel = res.Select();\nwhile (sel.Next()) {\n    Message(sel.Description + \": \" + sel.Цена);\n}",
    "parameters": "",
    "return_descr": "",
    "example": "// агрегация с группировкой\nvar q = New Query(\n    \"SELECT Производитель, SUM(Вес) AS ОбщийВес \" +\n    \"FROM Catalog.Товары GROUP BY Производитель HAVING SUM(Вес) > 50\");\nvar sel = q.Execute().Select();\nwhile (sel.Next())\n    Message(sel.Производитель + \" -> \" + sel.ОбщийВес);",
@@ -36,7 +36,7 @@
    "name_local": "Query",
    "name_en": "Query",
    "kind": "collection",
-   "class_id": 153105425690624171,
+   "class_id": 153105425690624160,
    "category_keys": [
     "query",
     "global_context"
@@ -60,7 +60,7 @@
    "name_local": "QueryResult",
    "name_en": "QueryResult",
    "kind": "collection",
-   "class_id": 336395113138860947,
+   "class_id": 336395113138860900,
    "category_keys": [
     "query"
    ],
@@ -84,7 +84,7 @@
    "name_local": "QuerySelect",
    "name_en": "QuerySelect",
    "kind": "collection",
-   "class_id": 312423560523991225,
+   "class_id": 312423560523991230,
    "category_keys": [
     "query"
    ],
@@ -133,18 +133,226 @@
     "query"
    ],
    "signature": "FROM <Вид>.<Имя>[.<ВиртТаблица>[(аргументы)]] [[AS] алиас] | FROM (SELECT ...) [AS] алиас",
-   "description": "Источник данных.\n\n**Метаобъекты:** `Catalog.X`, `Document.X`, `Enumeration.X`, `InformationRegister.X`, `AccumulationRegister.X`, `AccountingRegister.X`, `Constant.X`, `ChartOfAccounts.X`, `ChartOfCharacteristicTypes.X`, `ChartOfCalculationTypes.X`, `CalculationRegister.X`; табличные части — `Document.X.ТабЧасть`. Отчёты и обработки источниками не являются.\n\n**Виртуальные таблицы регистров** — третий сегмент имени, аргументы в скобках (значения и параметры):\n- `InformationRegister.Цены.SliceLast(&Период [, Условие])` / `.SliceFirst(...)` — срез последних/первых;\n- `AccumulationRegister.Остатки.Balance(&Период [, Условие])` — остатки;\n- `AccumulationRegister.Остатки.Turnovers(&Начало, &Конец [, Периодичность [, Условие]])` — обороты;\n- `AccumulationRegister.Остатки.BalanceAndTurnovers(&Начало, &Конец [, Периодичность [, МетодДополнения [, Условие]]])` — и то и другое.\nБез аргументов — на текущий момент / без условия. Пропущенный аргумент сохраняет своё место — пустота между запятыми: `Balance(, Склад = &Склад)`.\n\n**Условие — это предикат по полям самой таблицы**, записанный внутри скобок: `Balance(&НаДату, Склад = &Склад AND Номенклатура IN (&Товары))` — там принимаются NOT, OR, IN, IN (SELECT ...) и проход через ссылку. Тогда строки отбираются до свёртки; то же условие в WHERE читает весь регистр и выбрасывает лишнее. WHERE остаётся для условий на результат свёртки (`КоличествоBalance > 0`).\n\n**Подзапрос:** `FROM (SELECT ...) AS s` — вложенный SELECT как источник, в том числе **агрегатный** (`SELECT Кат, SUM(x) AS s ... GROUP BY Кат`): снаружи доступны ключи группировки и алиасы агрегатов, условие снаружи по алиасу агрегата работает как HAVING. Простые подзапросы оптимизатор расплющивает в один SELECT автоматически.\n\nАлиас источника задаёт префикс для имён полей (`t.Код`).",
+   "description": "Источник данных.\n\n**Метаобъекты:** `Catalog.X`, `Document.X`, `Enumeration.X`, `InformationRegister.X`, `AccumulationRegister.X`, `AccountingRegister.X`, `Constant.X`, `ChartOfAccounts.X`, `ChartOfCharacteristicTypes.X`, `ChartOfCalculationTypes.X`, `CalculationRegister.X`; табличные части — `Document.X.ТабЧасть`. Отчёты и обработки источниками не являются.\n\n**Виртуальные таблицы регистров** — третий сегмент имени, аргументы в скобках (значения и параметры):\n- `InformationRegister.Цены.SliceLast(&Период [, Условие])` / `.SliceFirst(...)` — срез последних/первых;\n- `AccumulationRegister.Остатки.Balance(&Период [, Условие])` — остатки;\n- `AccumulationRegister.Остатки.Turnovers(&Начало, &Конец [, Периодичность [, Условие]])` — обороты;\n- `AccumulationRegister.Остатки.BalanceAndTurnovers(&Начало, &Конец [, Периодичность [, МетодДополнения [, Условие]]])` — и то и другое;\n- `CalculationRegister.Accruals.ActualActionPeriod(...)`, `.ScheduleData(...)`, `.Base<Register>(...)`, `.Recalculation` — расчёт: дни после вытеснения, рабочие дни графика, база, что рассчитать заново.\nБез аргументов — на текущий момент / без условия. Пропущенный аргумент сохраняет своё место — пустота между запятыми: `Balance(, Склад = &Склад)`.\n\n**Условие — это предикат по полям самой таблицы**, записанный внутри скобок: `Balance(&НаДату, Склад = &Склад AND Номенклатура IN (&Товары))` — там принимаются NOT, OR, IN, IN (SELECT ...) и проход через ссылку. Тогда строки отбираются до свёртки; то же условие в WHERE читает весь регистр и выбрасывает лишнее. WHERE остаётся для условий на результат свёртки (`КоличествоBalance > 0`).\n\n**Подзапрос:** `FROM (SELECT ...) AS s` — вложенный SELECT как источник, в том числе **агрегатный** (`SELECT Кат, SUM(x) AS s ... GROUP BY Кат`): снаружи доступны ключи группировки и алиасы агрегатов, условие снаружи по алиасу агрегата работает как HAVING. Простые подзапросы оптимизатор расплющивает в один SELECT автоматически.\n\nАлиас источника задаёт префикс для имён полей (`t.Код`).",
    "syntax_block": "FROM AccumulationRegister.ТоварыНаСкладах.Balance(&НаДату) AS ост\nFROM (SELECT Производитель, SUM(Вес) AS В FROM Catalog.Товары GROUP BY Производитель) AS s",
    "parameters": "",
    "return_descr": "",
    "example": "// остатки на дату с отбором снаружи\nSELECT Номенклатура, КоличествоBalance\nFROM AccumulationRegister.Остатки.Balance(&Период)\nWHERE КоличествоBalance > 0",
    "availability": "Клиент, Сервер",
    "see_also": [
+    "q.Balance",
+    "q.Turnovers",
+    "q.BalanceAndTurnovers",
+    "q.DrCrTurnovers",
+    "q.RecordsWithAccountDimensions",
+    "q.ActualActionPeriod",
+    "q.ScheduleData",
+    "q.Base",
+    "q.Recalculation",
     "q.Join",
     "q.Select",
     "q.Params"
    ],
    "reviewed": true
+  },
+  {
+   "id": "q.Balance",
+   "name_local": "Balance (таблица регистра: что числится на момент)",
+   "name_en": "Balance (a register's table: what stands at a moment)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccumulationRegister.<Name>.Balance([Period], [Condition])  ·  AccountingRegister.<Name>.Balance([Period], [AccountCondition], [AccountDimensions], [Condition])",
+   "description": "Что числится на момент: строка на каждый ключ, по которому что-то есть. Ключ, у которого все ресурсы сошлись в ноль, строки не даёт.\n\n**Регистр накопления** (вида Остатки). Колонки: измерения и `<Ресурс>Balance` — `QuantityBalance`.\n\n**Регистр бухгалтерии.** Колонки: `Account`; аналитика `AccountDimension1`, `AccountDimension2`…, у каждой свой `AccountDimension1Kind`…, пока `AccountDimensions` не указан; измерения; и для ресурса `Amount`:\n- `AmountBalance` — одно число со знаком, дебет больше нуля;\n- `AmountBalanceDr` / `AmountBalanceCr` — свёрнутый по виду счёта остаток, как в оборотно-сальдовой ведомости;\n- `AmountExpandedBalanceDr` / `AmountExpandedBalanceCr` — развёрнутый остаток, ExpandedBalance: каждый ключ на той стороне, где стоит, стороны сложены. Счёт, где одни покупатели должны, а другие заплатили вперёд, показывает оба, как их берёт баланс;\n- `AmountGrossBalanceDr` / `AmountGrossBalanceCr` — GrossBalance: всё, что пришло на каждую сторону, без зачёта.\n\n`Period` — дата или `PointInTime()` документа, остаток до его собственных движений; не указан — на последнее движение. `AccountCondition` — условие на счёт, `Account IN HIERARCHY (&Group)` или `Account.Code = \"311\"`: с IN HIERARCHY субсчета свёрнуты под названный счёт. `AccountDimensions` — параметр с видом аналитики из плана видов характеристик или массивом видов, в том порядке, в каком идут колонки. `Condition` — на измерения и аналитику, до свёртки.\n\n**Измерение, которое запрос не называет, строк не делит:** `SELECT B.Item, B.QuantityBalance` — строка на товар, на каких бы складах он ни лежал; `SELECT *` называет все. Колонки конкретного регистра по именам показывает конструктор запроса, а ассистент спрашивает их у `query_fields`.",
+   "syntax_block": "SELECT B.Item, B.QuantityBalance\nFROM AccumulationRegister.Stock.Balance(&At, Warehouse = &Warehouse) AS B",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// сколько должны покупатели и сколько заплатили вперёд, по покупателям\nSELECT B.AccountDimension1 AS Customer, B.AmountExpandedBalanceDr AS Owes, B.AmountExpandedBalanceCr AS PaidAhead\nFROM AccountingRegister.Ledger.Balance(&At, Account IN HIERARCHY (&Customers), &CustomerKind) AS B",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.From",
+    "q.BalanceAndTurnovers",
+    "q.Turnovers",
+    "cls.PointInTime"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.Turnovers",
+   "name_local": "Turnovers (таблица регистра: что прошло за период)",
+   "name_en": "Turnovers (a register's table: what moved over an interval)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccumulationRegister.<Name>.Turnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [Condition])  ·  AccountingRegister.<Name>.Turnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [AccountCondition], [AccountDimensions], [Condition] [, CorrAccountCondition])",
+   "description": "Что прошло за период, оба его конца считаются.\n\n**Регистр накопления.** Колонки: измерения; `<Ресурс>Receipt`, `<Ресурс>Expense` и `<Ресурс>Turnover` — первое минус второе. У регистра вида Обороты есть только `<Ресурс>Turnover`.\n\n**Регистр бухгалтерии.** Колонки: `Account`, его аналитика `AccountDimension1`…, измерения; `AmountTurnover`, `AmountTurnoverDr`, `AmountTurnoverCr`. С корреспонденцией ещё `CorrAccount` и `CorrAccountDimension1`… — счёт, против которого прошло движение; строки делятся по ним, только если запрос их называет. У ресурса, который у сторон свой (количество, сумма в валюте), рядом стоит оборот другой стороны: `QuantityCorrTurnover`, `QuantityCorrTurnoverDr`, `QuantityCorrTurnoverCr`.\n\n`Periodicity` говорит, что такое строка: не указана или `Period` — интервал целиком, без периода; `Day`, `Week`, `TenDays`, `Month`, `Quarter`, `HalfYear`, `Year` — строка на каждый, с полем `Period`; `Recorder` — строка на документ, с `Period` и `Recorder`; `Record` — строка на движение, ещё и с `LineNumber`; `Auto` — по полям периода, которые называет запрос.\n\n`AccountCondition` — условие на счёт, `Account IN HIERARCHY (&Group)` или `Account.Code = \"311\"`: с IN HIERARCHY субсчета свёрнуты под названный счёт. `AccountDimensions` — параметр с видом аналитики из плана видов характеристик или массивом видов, в том порядке, в каком идут колонки. `Condition` — на измерения и аналитику, до свёртки. `CorrAccountCondition` — то же о корреспондирующем счёте, в регистре с корреспонденцией. Колонки конкретного регистра по именам показывает конструктор запроса, а ассистент спрашивает их у `query_fields`.",
+   "syntax_block": "SELECT T.Item, T.Period, T.QuantityReceipt, T.QuantityExpense, T.QuantityTurnover\nFROM AccumulationRegister.Stock.Turnovers(&Begin, &End, Month) AS T",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// обороты счёта покупателей по месяцам и по корреспондирующим счетам\nSELECT T.Period AS Month, T.CorrAccount AS Against, T.AmountTurnoverDr AS Debit, T.AmountTurnoverCr AS Credit\nFROM AccountingRegister.Ledger.Turnovers(&Begin, &End, Month, Account IN HIERARCHY (&Customers)) AS T",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.From",
+    "q.BalanceAndTurnovers",
+    "q.DrCrTurnovers"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.BalanceAndTurnovers",
+   "name_local": "BalanceAndTurnovers (таблица регистра: начало, движение, конец)",
+   "name_en": "BalanceAndTurnovers (a register's table: opening, movement, closing)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccumulationRegister.<Name>.BalanceAndTurnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [FillMethod], [Condition])  ·  AccountingRegister.<Name>.BalanceAndTurnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [FillMethod], [AccountCondition], [AccountDimensions], [Condition])",
+   "description": "Что было, что прошло и что осталось, строка на ключ: оборотно-сальдовая ведомость, ведомость по складу, карточка счёта.\n\n**Регистр накопления.** Колонки: измерения; `<Ресурс>OpeningBalance`, `<Ресурс>Receipt`, `<Ресурс>Expense`, `<Ресурс>Turnover`, `<Ресурс>ClosingBalance`.\n\n**Регистр бухгалтерии.** Колонки: `Account`, `AccountDimension1`…, измерения; для ресурса `Amount`: `AmountOpeningBalance`, `AmountTurnover`, `AmountClosingBalance`, у каждого своя пара `Dr` и `Cr` (`AmountOpeningBalanceDr`), а у двух остатков ещё развёрнутая пара `AmountOpeningExpandedBalanceDr` / `Cr`, `AmountClosingExpandedBalanceDr` / `Cr` и валовая `AmountOpeningGrossBalanceDr`… — что каждая значит, сказано в q.Balance.\n\n`Periodicity` говорит, что такое строка: не указана или `Period` — интервал целиком, без периода; `Day`, `Week`, `TenDays`, `Month`, `Quarter`, `HalfYear`, `Year` — строка на каждый, с полем `Period`; `Recorder` — строка на документ, с `Period` и `Recorder`; `Record` — строка на движение, ещё и с `LineNumber`; `Auto` — по полям периода, которые называет запрос. По периоду календаря период, в котором числится остаток, — строка, было в нём движение или нет.\n\n`FillMethod` — у регистра бухгалтерии, прочитанного по `Recorder` или `Record`: `Movements`, строка на документ (не указан — это он), или `MovementsAndBoundaries`, ещё и по строке на каждый ключ на начало интервала и на его конец. Регистр накопления всегда отвечает с границами: не указывайте его.\n\n`AccountCondition` — условие на счёт, `Account IN HIERARCHY (&Group)` или `Account.Code = \"311\"`: с IN HIERARCHY субсчета свёрнуты под названный счёт. `AccountDimensions` — параметр с видом аналитики из плана видов характеристик или массивом видов, в том порядке, в каком идут колонки. `Condition` — на измерения и аналитику, до свёртки.\n\n**Итоги над ней:** начальный остаток не складывается по месяцам, а берётся у первого, конечный — у последнего: таблица сама помечает свои поля (q.Role). Колонки конкретного регистра по именам показывает конструктор запроса, а ассистент спрашивает их у `query_fields`.",
+   "syntax_block": "SELECT T.Item, T.QuantityOpeningBalance, T.QuantityReceipt, T.QuantityExpense, T.QuantityClosingBalance\nFROM AccumulationRegister.Stock.BalanceAndTurnovers(&Begin, &End) AS T",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// оборотно-сальдовая ведомость: шесть колонок, три пары\nSELECT T.Account AS Account,\n       T.AmountOpeningBalanceDr AS OpeningDr, T.AmountOpeningBalanceCr AS OpeningCr,\n       T.AmountTurnoverDr AS Debit, T.AmountTurnoverCr AS Credit,\n       T.AmountClosingBalanceDr AS ClosingDr, T.AmountClosingBalanceCr AS ClosingCr\nFROM AccountingRegister.Ledger.BalanceAndTurnovers(&Begin, &End) AS T\nORDER BY T.Account.Code",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.From",
+    "q.Balance",
+    "q.Turnovers",
+    "q.Role"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.DrCrTurnovers",
+   "name_local": "DrCrTurnovers (таблица регистра бухгалтерии: обороты по парам счетов)",
+   "name_en": "DrCrTurnovers (an accounting register's table: turnovers by pairs of accounts)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccountingRegister.<Name>.DrCrTurnovers([BeginOfPeriod], [EndOfPeriod], [Periodicity], [AccountConditionDr], [AccountDimensionsDr], [AccountConditionCr], [AccountDimensionsCr], [Condition])",
+   "description": "Обороты между счетами: строка — счёт дебета и счёт кредита, против которого прошло движение, — шахматная ведомость (шахматка), проводки счёта по корреспондирующим счетам. Есть только у регистра бухгалтерии с корреспонденцией.\n\nКолонки: `AccountDr`, его аналитика `AccountDimensionDr1`…, `AccountCr`, его аналитика `AccountDimensionCr1`…; измерения, а то, что хранится по сторонам, — парой (`CurrencyDr`, `CurrencyCr`); ресурс, общий у сторон, — `AmountTurnover`, а свой у каждой — `QuantityTurnoverDr` и `QuantityTurnoverCr`.\n\n`Periodicity` говорит, что такое строка: не указана или `Period` — интервал целиком, без периода; `Day`, `Week`, `TenDays`, `Month`, `Quarter`, `HalfYear`, `Year` — строка на каждый, с полем `Period`; `Recorder` — строка на документ, с `Period` и `Recorder`; `Record` — строка на движение, ещё и с `LineNumber`; `Auto` — по полям периода, которые называет запрос.\n\n`AccountConditionDr` / `AccountConditionCr` — условие на счёт этой стороны, `AccountDr IN HIERARCHY (&Expenses)`; `AccountDimensionsDr` / `AccountDimensionsCr` — виды аналитики, по которым разложить эту сторону, один или массив; `Condition` — на измерения и аналитику. Колонки конкретного регистра по именам показывает конструктор запроса, а ассистент спрашивает их у `query_fields`.",
+   "syntax_block": "SELECT T.AccountDr, T.AccountCr, T.AmountTurnover\nFROM AccountingRegister.Ledger.DrCrTurnovers(&Begin, &End) AS T",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// шахматная ведомость: что каждый счёт получил с каждого\nSELECT T.AccountDr AS Debit, T.AccountCr AS Credit, T.AmountTurnover AS Amount\nFROM AccountingRegister.Ledger.DrCrTurnovers(&Begin, &End) AS T\nORDER BY T.AccountDr.Code, T.AccountCr.Code",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.From",
+    "q.Turnovers",
+    "q.RecordsWithAccountDimensions"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.RecordsWithAccountDimensions",
+   "name_local": "RecordsWithAccountDimensions (таблица регистра бухгалтерии: проводки с аналитикой)",
+   "name_en": "RecordsWithAccountDimensions (an accounting register's table: the entries with their analytics)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "AccountingRegister.<Name>.RecordsWithAccountDimensions([BeginOfPeriod], [EndOfPeriod], [Condition])",
+   "description": "Проводки, как они записаны, строка на строку, аналитика каждого счёта в колонках, — журнал проводок, строки карточки счёта.\n\nКолонки: `Period`, `Recorder`, `LineNumber`, `Active` — строка, выведенная из действия, тоже в списке; `AccountDr` с `AccountDimensionDr1`… и `AccountCr` с `AccountDimensionCr1`…, у каждой аналитики рядом её вид (`AccountDimensionDr1Kind`); в регистре без корреспонденции `RecordType`, `Account` и `AccountDimension1`…; измерения; ресурсы, как они стоят в строке, — `Amount`, а свой у каждой стороны — `QuantityDr` и `QuantityCr`.\n\n`Condition` — на измерения и аналитику. Условий на счета у неё нет: назовите их в WHERE. Колонки конкретного регистра по именам показывает конструктор запроса, а ассистент спрашивает их у `query_fields`.",
+   "syntax_block": "SELECT R.Period, R.Recorder, R.AccountDr, R.AccountCr, R.Amount\nFROM AccountingRegister.Ledger.RecordsWithAccountDimensions(&Begin, &End) AS R",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// проводки по счёту за период, по порядку\nSELECT R.Period AS Period, R.Recorder AS Document, R.AccountDr AS Debit, R.AccountCr AS Credit, R.Amount AS Amount\nFROM AccountingRegister.Ledger.RecordsWithAccountDimensions(&Begin, &End) AS R\nWHERE R.AccountDr = &Account OR R.AccountCr = &Account\nORDER BY R.Period, R.LineNumber",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.From",
+    "q.DrCrTurnovers"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.ActualActionPeriod",
+   "name_local": "ActualActionPeriod (таблица регистра расчёта: дни, оставшиеся после вытеснения)",
+   "name_en": "ActualActionPeriod (a calculation register's table: days in force after displacement)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.ActualActionPeriod([Period], [BeginOfActionPeriod], [EndOfActionPeriod], [Condition])",
+   "description": "Дни, в которые каждая запись действительно действует: строка на каждый отрезок её периода действия, оставшийся после видов, которые её вытесняют. Оклад за сентябрь с больничным 15–18 — это две строки, 1–14 и 19–30. Вычисляется при чтении: больничный, введённый позже, меняет ответ сразу, и ничего не нужно записывать заново.\n\nКолонки: собственные поля записи — `RegistrationPeriod`, `Recorder`, `LineNumber`, `CalculationType`, `Active`, `Storno`, измерения, ресурсы; `ActionPeriodStart` / `ActionPeriodEnd` — отрезок; `PositionStart` / `PositionEnd` — весь период, за который запись сделана.\n\n**Аргументы**, каждый можно опустить: `Period` — состояние на этот месяц регистрации, без более поздних исправлений; `BeginOfActionPeriod`, `EndOfActionPeriod` — только то, что действует между ними; `Condition` — условие на поля записи.\n\nЧитает ЗАПИСАННЫЕ записи. Для документа, который ещё заполняют, см. q.ScheduleData.",
+   "syntax_block": "SELECT A.Employee, A.CalculationType, A.ActionPeriodStart, A.ActionPeriodEnd\nFROM CalculationRegister.Accruals.ActualActionPeriod(, &MonthStart, &MonthEnd, Employee = &Employee) AS A",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// как больничные месяца урезали оклады\nSELECT A.Employee AS Employee, A.ActionPeriodStart AS Since, A.ActionPeriodEnd AS Until\nFROM CalculationRegister.Accruals.ActualActionPeriod(, &MonthStart, &MonthEnd, CalculationType = &Salary) AS A\nORDER BY A.Employee, A.ActionPeriodStart",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.ScheduleData",
+    "q.Base",
+    "q.From"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.ScheduleData",
+   "name_local": "ScheduleData (таблица регистра расчёта: рабочие дни и часы графика за периоды записи)",
+   "name_en": "ScheduleData (a calculation register's table: work days and hours of a schedule over a record's periods)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.ScheduleData([Period], [BeginOfActionPeriod], [EndOfActionPeriod], [Condition])",
+   "description": "Что даёт график, привязанный к регистру (свойство `Schedule`), за периоды каждой записи: строка на запись, и для каждого числового ресурса графика — `Days`, `Hours` — четыре суммы:\n- `DaysActionPeriod` — за весь месяц, за который запись: норма;\n- `DaysActualActionPeriod` — за дни, оставшиеся после вытеснения: отработано;\n- `DaysBasePeriod` — за её базовый период, если регистр его ведёт;\n- `DaysRegistrationPeriod` — за весь месяц регистрации.\n\nРядом стоят собственные поля записи. Сумма, которую запрос не называет, не вычисляется.\n\n**Аргументы** — как у q.ActualActionPeriod. Условие — на поля записи; условие на сумму идёт в WHERE.\n\n⚠ Читает ЗАПИСАННЫЕ записи, поэтому расчёт идёт в три шага: записать набор с видами и периодами, прочитать дни, поставить суммы и записать снова. Документ, который заполняют до проведения, делает то же внутри транзакции, которую отменяет, — см. пример.",
+   "syntax_block": "SELECT S.LineNumber, S.DaysActualActionPeriod AS Worked, S.DaysActionPeriod AS Norm\nFROM CalculationRegister.Accruals.ScheduleData(, , , Recorder = &Ref) AS S",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// \"Fill in\" of a document not posted yet: written, read and rolled back, so the register keeps nothing\nBeginTransaction();\ntry {\n    records.Write();   // the types and the periods, no amounts yet\n    q = new Query(\"SELECT S.LineNumber, S.DaysActualActionPeriod AS Worked, S.DaysActionPeriod AS Norm FROM CalculationRegister.Accruals.ScheduleData(, , , Recorder = &Ref) AS S\");\n    q.SetParameter(\"Ref\", Ref);\n    days = q.Execute().Unload();\n} except {\n    RollBackTransaction();\n    Raise(ErrorDescription());\n}\nRollBackTransaction();",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.ActualActionPeriod",
+    "q.Base",
+    "fn.BeginTransaction",
+    "fn.RollBackTransaction"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.Base",
+   "name_local": "Base (таблица регистра расчёта: от чего берётся зависимый расчёт)",
+   "name_en": "Base (a calculation register's table: what a dependent calculation is taken of)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.Base<Register>([Period], [BeginOfActionPeriod], [EndOfActionPeriod], [Dimensions], [BaseDimensions], [Sections], [Condition])",
+   "description": "База каждой записи: результаты видов, названных в разделе `Base` её вида, за её базовый период. `<Регистр>` — тот, из которого их читают: этот же или другой, чей план назван в `BaseCharts`.\n\nКолонки: собственные поля записи; `<Ресурс>Base` — сумма, напр. `ResultBase`; `<Поле>Section` — заполнены для полей, которые называет аргумент `Sections`, тогда строка на каждое значение.\n\n**Какие результаты считаются**, говорит `BaseDependence` плана:\n- **по периоду действия** — результаты, действующие внутри базового периода. Лежащий через его край делится по рабочим дням своего графика: оклад 11 000 за сентябрь с базой с 8-го даёт 11 000 × 17 / 22 = 8 500. Регистр без графика делит по календарным дням;\n- **по периоду регистрации** — зарегистрированные в нём, целиком.\n\n**Аргументы:** `Period`, `BeginOfActionPeriod`, `EndOfActionPeriod` — как у q.ActualActionPeriod; `Dimensions` и `BaseDimensions` — поля, которые должны совпадать, строка через запятую или массив; без них база — со всех; `Sections`; `Condition`.\n\nСтрока набора записей спрашивает то же о себе: `line.GetBase(Resources, Dimensions, Sections)`.",
+   "syntax_block": "SELECT B.Employee, B.ResultBase\nFROM CalculationRegister.Accruals.BaseAccruals(&Month, , , \"Employee\", \"Employee\") AS B",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// от чего взята каждая премия месяца\nSELECT B.Employee AS Employee, B.ResultBase AS TakenOf, B.Result AS Bonus\nFROM CalculationRegister.Accruals.BaseAccruals(&Month, , , \"Employee\", \"Employee\", , CalculationType = &Bonus) AS B",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.ActualActionPeriod",
+    "q.ScheduleData",
+    "q.Recalculation"
+   ],
+   "reviewed": false
+  },
+  {
+   "id": "q.Recalculation",
+   "name_local": "Recalculation (таблица регистра расчёта: какие записи нужно рассчитать заново)",
+   "name_en": "Recalculation (a calculation register's table: which records have to be calculated again)",
+   "kind": "keyword",
+   "category_keys": [
+    "query"
+   ],
+   "signature": "CalculationRegister.<Name>.Recalculation",
+   "description": "Записи, ответ которых больше не верен: после них записано что-то, от чего они рассчитаны. Ведётся, если у регистра включено `UseRecalculation`; какой вид делает неактуальным какой, говорит раздел `Leading` плана.\n\nКолонки: `Recorder` — документ, который нужно рассчитать заново; `CalculationType`; `ActionPeriod` — месяц, если регистр ведёт периоды действия; все измерения регистра.\n\nПометки ставит сама платформа, когда пишутся записи, и снимает, когда документ проведён заново или его запись отменена сторно. Из кода сюда ничего не пишут.",
+   "syntax_block": "SELECT R.Recorder, R.CalculationType, R.Employee\nFROM CalculationRegister.Accruals.Recalculation AS R",
+   "parameters": "",
+   "return_descr": "",
+   "example": "// документы, которые вернул опоздавший больничный\nSELECT DISTINCT R.Recorder AS Document, R.Employee AS Employee\nFROM CalculationRegister.Accruals.Recalculation AS R",
+   "availability": "Клиент, Сервер",
+   "see_also": [
+    "q.Base",
+    "q.ActualActionPeriod"
+   ],
+   "reviewed": false
   },
   {
    "id": "q.Join",
@@ -156,7 +364,7 @@
    ],
    "signature": "[INNER | LEFT | RIGHT | FULL [OUTER]] JOIN <источник> [AS алиас] [ON <условие> | ON TRUE]",
    "description": "Горизонтальное соединение источников.\n\n- Виды: `INNER` (по умолчанию для голого JOIN), `LEFT`, `RIGHT`, `FULL`; слово `OUTER` необязательно.\n- `ON a.x = b.y` — равенство ключей (порядок сторон не важен). Это быстрый путь: соединение хэшом, по возможности целиком на сервере СУБД.\n- `ON a.x <op> b.y` — **неравенство** (`<> < <= > >=`), тета-соединение. Исполняется перебором пар в памяти движка — на больших наборах это дорого, в отличие от равенства.\n- `ON a.x + 1 = b.y` — **вычисляемое** условие (выражение хотя бы с одной стороны): тоже перебор пар в памяти, ключевых колонок здесь нет.\n- `ON b.x <op> value / &параметр` — **константное** условие (с одной стороны `value(...)`, `&параметр` или литерал): по SQL это cross join с фильтром по этой колонке, так и исполняется — только INNER-соединения (для внешнего пишите условие в WHERE).\n- `ON TRUE` — декартово произведение (cross join).\n- Без `ON` — автосоединение по ссылке: если поле одного источника ссылается на другой, ключ выводится автоматически.\n\nКолонки в проекции при JOIN указываются явно (по алиасам); `SELECT *` разворачивает все источники. Если оба источника — физические таблицы, соединение исполняется одним SQL на сервере; вычисляемая сторона (срез, остатки, подзапрос) при достаточном размере материализуется во временную таблицу СУБД (PostgreSQL), иначе сшивается движком; чисто внутренние цепочки из трёх и более источников движок пересобирает от меньшего к большему по реальным размерам.\n\n**Текущие ограничения:** в условии WHERE при JOIN булева комбинация (OR/NOT/IN/IS NULL) работает, когда соединение исполняется одним SQL; разыменование через точку в WHERE/GROUP BY при JOIN пока не поддержано (в проекции — поддержано на одном источнике).",
-   "syntax_block": "SELECT т.Наименование, о.КоличествоBalance\nFROM Catalog.Товары AS т\nLEFT JOIN AccumulationRegister.Остатки.Balance(&П) AS о ON т.Ссылка = о.Номенклатура",
+   "syntax_block": "SELECT т.Description, о.КоличествоBalance\nFROM Catalog.Товары AS т\nLEFT JOIN AccumulationRegister.Остатки.Balance(&П) AS о ON т.Ref = о.Номенклатура",
    "parameters": "",
    "return_descr": "",
    "example": "",
@@ -179,10 +387,10 @@
    ],
    "signature": "WHERE <условие> { AND | OR <условие> }",
    "description": "Отбор строк до группировки.\n\n**Сравнения:** `= <> < <= > >=`. Левая часть — поле, разыменование (`Производитель.Регион = &Р`) или **выражение** (`Цена * Количество > 1000`, `CASE ... END = ...`; выражения — один физический источник). Правая часть — литерал или параметр.\n\n**Операторы:**\n- `[NOT] LIKE \"шаблон\"` — `%` любая подстрока, `_` один символ;\n- `[NOT] IN (значение, ...)` или `[NOT] IN (SELECT однаКолонка FROM ...)`;\n- `[NOT] BETWEEN а AND б` — включительно;\n- `IS [NOT] NULL` — для ссылочных полей учтите: пустая ссылка — это «пусто», а не NULL (см. «Разыменование ссылок»);\n- булева логика `AND / OR / NOT` со скобками; булево поле само по себе — истинность (`WHERE Проведён`).\n\n**Строка перед IN:** `(a, b) [NOT] IN (SELECT x, y FROM ...)` сравнивает поля строки с полями выборки по порядку, все пары сразу. Каждый элемент строки — одно поле источника, а не выражение и не переход через ссылку. Строка допустима только перед `[NOT] IN (SELECT ...)`: не с `=`, не со списком значений, не с `IN HIERARCHY`. Сервер отвечает на неё одним EXISTS, поэтому выборка читает одну таблицу, полей в ней столько же, сколько в строке, и каждое того же рода, что его пара, — без соединений, группировки, TOP и объединения.\n\nОптимизатор нормализует НЕ (`NOT (a = 1)` -> `a <> 1`, де Морган) — пишите как удобнее.\n\nЛитералы: числа `100`, строки в кавычках, `TRUE / FALSE`, `NULL`; даты передавайте параметрами.",
-   "syntax_block": "WHERE (Цена > &Мин OR Производитель.Регион = &Рег)\n  AND Наименование LIKE \"А%\"\n  AND НЕПроведён = FALSE",
+   "syntax_block": "WHERE (Цена > &Мин OR Производитель.Регион = &Рег)\n  AND Description LIKE \"А%\"\n  AND Posted = TRUE",
    "parameters": "",
    "return_descr": "",
-   "example": "// IN с подзапросом\nSELECT * FROM Document.Расходная\nWHERE Контрагент IN (SELECT Ссылка FROM Catalog.Контрагенты WHERE Регион = &Р)\n\n// строка перед NOT IN: пары (Номенклатура, Склад), у которых нет партии сверх лимита\nSELECT COUNT(*) AS N FROM AccumulationRegister.Остатки AS S\nWHERE (S.Номенклатура, S.Склад) NOT IN (SELECT L.Номенклатура, L.Склад FROM AccumulationRegister.Партии AS L WHERE L.Количество > &Лимит)",
+   "example": "// IN с подзапросом\nSELECT * FROM Document.Расходная\nWHERE Контрагент IN (SELECT Ref FROM Catalog.Контрагенты WHERE Регион = &Р)\n\n// строка перед NOT IN: пары (Номенклатура, Склад), у которых нет партии сверх лимита\nSELECT COUNT(*) AS N FROM AccumulationRegister.Остатки AS S\nWHERE (S.Номенклатура, S.Склад) NOT IN (SELECT L.Номенклатура, L.Склад FROM AccumulationRegister.Партии AS L WHERE L.Количество > &Лимит)",
    "availability": "Клиент, Сервер",
    "see_also": [
     "q.Params",
@@ -223,7 +431,7 @@
    ],
    "signature": "ORDER BY <поле | разыменование | выражение> [ASC | DESC] {, ...}",
    "description": "Сортировка результата. По умолчанию по возрастанию (`ASC`); `DESC` — по убыванию. Допускает разыменование (`ORDER BY Производитель.Наименование`).\n\nКроме поля можно сортировать по **выражению** — арифметика или `CASE WHEN ... THEN ... END` («сортировка по условию»), и по константе (`&параметр` / `value(...)`). Сортировка по выражению — один физический источник. Сортировка по обычному полю / разыменованию умеет постранично отдавать большой результат; сортировка по выражению читает упорядоченный результат целиком.\n\nВ объединении ORDER BY пишется один раз в конце и сортирует весь результат (по именам колонок первой ветки).",
-   "syntax_block": "ORDER BY CASE WHEN Приоритет = &Высокий THEN 0 ELSE 1 END,\n         Производитель.Наименование, Цена DESC",
+   "syntax_block": "ORDER BY CASE WHEN Приоритет = &Высокий THEN 0 ELSE 1 END,\n         Производитель.Description, Цена DESC",
    "parameters": "",
    "return_descr": "",
    "example": "",
@@ -244,7 +452,7 @@
     "query"
    ],
    "signature": "<запрос> [INTO <ВрТаблица> | ONTO <Имя>] [INDEX BY <поле> {, ...}] {; <запрос>} [; DROP <ВрТаблица>]",
-   "description": "Несколько запросов в ОДНОМ тексте, через `;`. Каждый следующий видит временные таблицы, созданные предыдущими, — ради этого пакет и пишут.\n\n- `INTO <ВрТаблица>` — положить результат во временную таблицу вместо того, чтобы вернуть его. Дальше её читают по голому имени: `FROM Folded AS f`.\n- `ONTO <Имя>` — ДАТЬ ИМЯ результату этого запроса, чтобы просить его по имени, а не по позиции.\n- **Оба пишутся сразу после списка полей, ДО `FROM`** — `SELECT Товар, SUM(Количество) AS Количество INTO Свёрнутые FROM …`. Одновременно их писать нельзя: INTO не возвращает результата, называть было бы нечего.\n- `INDEX BY <поле>{, …}` — проиндексировать создаваемую временную таблицу (только вместе с INTO); пишется после тела запроса.\n- `DROP <ВрТаблица>` — освободить её досрочно. Это отдельный запрос пакета, он ничего не возвращает.\n- `LOCK [SHARED] [<Имя>] FROM <таблица> [WHERE <условие>]` — удерживать записи таблицы, которые называет WHERE, до конца транзакции: `поле = значение` и `IN` удерживают эти значения, любое другое условие ничего не сужает; отвечает одной строкой с числом удерживаемых ключей. `UNLOCK <Имя>` сразу отпускает названную блокировку, которую держит TempDataManager (блокировка транзакции живёт до её конца), и ничего не возвращает.\n\n**Как забрать результаты** (методы `Query`):\n- `ExecuteBatch()` — **Массив** результатов по позиции написания. Запрос с INTO отвечает одной строкой с числом записей; DROP — Неопределено.\n- `Execute()` — ПЕРВЫЙ результат (для обычного запроса из одного оператора он единственный).\n- `Execute(\"<Имя>\")` — результат, названный через ONTO.\n\n**Чтобы таблицы и блокировки пережили выполнение:** без `TempDataManager` таблицы умирают вместе с вызовом, а блокировки — с транзакцией. Привяжите один и тот же менеджер к обоим запросам: `manager = New TempDataManager(); first.TempDataManager = manager; … second.TempDataManager = manager; … manager.Close();`. Блокировку тогда держит только менеджер — и после фиксации — до `Close()`, `UNLOCK` её имени или пока менеджера не станет.\n\nПакет исполняется одним заходом и в одном состоянии чтения — все запросы видят одни и те же данные.",
+   "description": "Несколько запросов в ОДНОМ тексте, через `;`. Каждый следующий видит временные таблицы, созданные предыдущими, — ради этого пакет и пишут.\n\n- `INTO <ВрТаблица>` — положить результат во временную таблицу вместо того, чтобы вернуть его. Дальше её читают по голому имени: `FROM Folded AS f`.\n- `ONTO <Имя>` — ДАТЬ ИМЯ результату этого запроса, чтобы `LINK <Имя> JOIN <Имя> ON <условие>` пакета связал его с другим по имени.\n- **Оба пишутся сразу после списка полей, ДО `FROM`** — `SELECT Товар, SUM(Количество) AS Количество INTO Свёрнутые FROM …`. Одновременно их писать нельзя: INTO не возвращает результата, называть было бы нечего.\n- `INDEX BY <поле>{, …}` — проиндексировать создаваемую временную таблицу (только вместе с INTO); пишется после тела запроса.\n- `DROP <ВрТаблица>` — освободить её досрочно. Это отдельный запрос пакета, он ничего не возвращает.\n- `LOCK [SHARED] FROM <таблица> [WHERE <условие>]` — удерживать записи таблицы, которые называет WHERE, до конца транзакции: `поле = значение` и `IN` удерживают эти значения, любое другое условие ничего не сужает; отвечает одной строкой с числом удерживаемых ключей. Имени у блокировки нет, и раньше её ничто не отпускает.\n\n**Как забрать результаты** (методы `Query`):\n- `ExecuteBatch()` — **Массив** результатов по позиции написания. Запрос с INTO отвечает одной строкой с числом записей; DROP — Неопределено.\n- `Execute()` — ПЕРВЫЙ результат (для обычного запроса из одного оператора он единственный).\n\n**Чтобы таблицы пережили выполнение:** без `TempDataManager` таблицы умирают вместе с вызовом. Привяжите один и тот же менеджер к обоим запросам: `manager = New TempDataManager(); first.TempDataManager = manager; … second.TempDataManager = manager; … manager.Close();`. Блокировку он не держит никогда.\n\nПакет исполняется одним заходом и в одном состоянии чтения — все запросы видят одни и те же данные.",
    "syntax_block": "SELECT M.Товар AS Товар, SUM(M.Количество) AS Количество\nINTO Свёрнутые\nFROM AccumulationRegister.ТоварыНаСкладах AS M\nGROUP BY M.Товар\nINDEX BY Товар;\n\nSELECT G.Description AS Товар, f.Количество AS Количество\nFROM Catalog.Товары AS G\nINNER JOIN Свёрнутые AS f ON f.Товар = G.Ref;\n\nDROP Свёрнутые",
    "parameters": "",
    "return_descr": "",
@@ -267,7 +475,7 @@
    ],
    "signature": "TOTALS [<агрегат> {, ...}] BY <измерение> [HIERARCHY | HIERARCHYONLY | ELEMENTS] {, ...}",
    "description": "Иерархические итоги: результат — дерево с промежуточными итогами на каждом уровне и общим итогом в корне (в отличие от плоского GROUP BY).\n\n- Агрегаты между `TOTALS` и `BY` (`SUM(Количество)`, `COUNT(*)`, вычисляемая мера по алиасу из SELECT — `SELECT 1 AS шт ... TOTALS SUM(шт)`) сворачиваются «на месте»: на групповом узле читаются из той же колонки, что и значение строки на листе.\n- **Агрегаты необязательны:** `TOTALS BY Склад` — чистая группировка в дерево, без свёрнутой меры (так строится список с группировкой). Если сразу за `TOTALS` идёт `BY`, агрегатов нет.\n- Измерения после `BY` применяются по порядку: каждое — уровень дерева. Допустимо скалярное разыменование (`BY Родитель.Код`) — платформа сама построит соединение по ссылочному пути.\n- `HIERARCHY` — развернуть измерение-ссылку по иерархии её справочника (группы как узлы); `HIERARCHYONLY` — только узлы иерархии: элемент-лист не выводится отдельной строкой, но продолжает учитываться в итогах; `ELEMENTS` (по умолчанию) — по значениям.\n\n**Остатки (начальный / конечный).** `SUM` по полю, которое является НАЧАЛЬНЫМ или КОНЕЧНЫМ остатком, не складывает строки: по каждому ключу (прочитанные поля-ИЗМЕРЕНИЯ — товар, склад, счёт и его аналитика) группа берёт показание на ПЕРВОМ периоде ключа (начальный) или на ПОСЛЕДНЕМ (конечный) и складывает их. Начальный остаток месяца — это остаток первого дня, а не сумма остатков всех дней. Таблица `BalanceAndTurnovers` регистра размечает свои поля сама, поэтому `TOTALS SUM(QuantityOpeningBalance), SUM(QuantityClosingBalance) BY Item, Period PERIODS(MONTH)` уже верно; над другим источником это говорится словом `ROLE` в SELECT. Приход / расход / оборот остаются суммами. Тихий период, добавленный `PERIODS`, несёт остаток соседа, а не 0. См. ROLE.\n\n**Источники.** Работает и на одном источнике, и с `JOIN` (общий разбор источников с обычным чтением), и с `UNION`: ветки объединения складываются вертикально, а измерения и агрегаты разрешаются по колонкам **первой** ветки — как и завершающий ORDER BY обычного объединения.\n\nЧтение: `res.Select()` возвращает дерево — `Level()`, `HasChildren()`, спуск `Select()`, общий итог `Total(имя)` (см. QuerySelect). Деталь и итоги считаются из одного снимка — разойтись не могут.\n\n**Ограничения:** измерение-разыменование — скалярный лист; TOP с TOTALS не сочетается; внутри подзапроса или ветки UNION `TOTALS` (как и `JOIN`) пока не допускается — пишите их на верхнем уровне.",
-   "syntax_block": "SELECT Склад, Товар, Количество\nFROM AccumulationRegister.Остатки.Balance(&П)\nTOTALS SUM(Количество) BY Склад, Товар HIERARCHY\n\n// без агрегата — просто дерево по измерению\nSELECT Наименование, Цена FROM Catalog.Товары\nTOTALS BY Производитель",
+   "syntax_block": "SELECT Склад, Товар, Количество\nFROM AccumulationRegister.Остатки.Balance(&П)\nTOTALS SUM(Количество) BY Склад, Товар HIERARCHY\n\n// без агрегата — просто дерево по измерению\nSELECT Description, Цена FROM Catalog.Товары\nTOTALS BY Производитель",
    "parameters": "",
    "return_descr": "",
    "example": "// обход: узлы складов -> узлы товаров (по иерархии) -> строки\nvar sel = q.Execute().Select();\nwhile (sel.Next()) {\n    Message(\"Склад \" + sel.Склад + \": \" + sel.Количество);\n    var поТоварам = sel.Select();\n    while (поТоварам.Next())\n        Message(\"  \" + поТоварам.Товар + \": \" + поТоварам.Количество);\n}",
@@ -357,7 +565,7 @@
    "syntax_block": "WHERE Счёт      = value(ChartOfAccounts.Основной.Касса)\n  AND Контрагент <> value(Catalog.Контрагенты.EmptyRef)",
    "parameters": "",
    "return_descr": "",
-   "example": "// пометить каждую ветку объединения предопределённым элементом\nSELECT Ссылка, value(Catalog.ВидыДок.Приход) AS Вид FROM Document.Приходная\nUNION ALL\nSELECT Ссылка, value(Catalog.ВидыДок.Расход) AS Вид FROM Document.Расходная",
+   "example": "// пометить каждую ветку объединения предопределённым элементом\nSELECT Ref, value(Catalog.ВидыДок.Приход) AS Вид FROM Document.Приходная\nUNION ALL\nSELECT Ref, value(Catalog.ВидыДок.Расход) AS Вид FROM Document.Расходная",
    "availability": "Клиент, Сервер",
    "see_also": [
     "q.Params",
@@ -376,10 +584,10 @@
    ],
    "signature": "<СсылочноеПоле>.<Реквизит>[.<Реквизит>...]",
    "description": "Точка после ссылочного поля читает реквизит связанного объекта; платформа автоматически строит нужные соединения (LEFT JOIN по ключу ссылки). Цепочка может быть любой длины: `Товар.Производитель.Регион.Наименование`.\n\n**Где работает:** проекция, WHERE (включая булевы комбинации, IN, IS NULL), ORDER BY, GROUP BY, входы агрегатов, измерения TOTALS BY (скалярный лист). На одном источнике; пути с общим префиксом используют одно соединение.\n\n**Пустые и битые ссылки** не «проваливают» строку: реквизит читается как пустое значение своего типа (не NULL) — поведение совпадает с объектной моделью.\n\n**Составные ссылки** (поле, ссылающееся на несколько типов, — например, Регистратор регистра): платформа соединяет только те типы, у которых есть запрошенный реквизит, и берёт значение совпавшей ветки. Работает и для ссылочного реквизита за составным сегментом (`Регистратор.Контрагент`). Отбор и сортировка по такому ссылочному реквизиту за составным сегментом пока не поддержаны (по скалярному — поддержаны).",
-   "syntax_block": "SELECT Наименование, Производитель.Регион.Наименование AS Регион\nFROM Catalog.Товары\nWHERE Производитель.Регион = &Рег\nORDER BY Производитель.Наименование",
+   "syntax_block": "SELECT Description, Производитель.Регион.Description AS Регион\nFROM Catalog.Товары\nWHERE Производитель.Регион = &Рег\nORDER BY Производитель.Description",
    "parameters": "",
    "return_descr": "",
-   "example": "// составная ссылка: реквизит есть только у части типов регистратора\nSELECT Регистратор.Контрагент AS Кто, SUM(Количество) AS К\nFROM AccumulationRegister.Остатки\nGROUP BY Регистратор.Контрагент",
+   "example": "// составная ссылка: реквизит есть только у части типов регистратора\nSELECT Recorder.Контрагент AS Кто, SUM(Количество) AS К\nFROM AccumulationRegister.Остатки\nGROUP BY Recorder.Контрагент",
    "availability": "Клиент, Сервер",
    "see_also": [
     "q.Where",

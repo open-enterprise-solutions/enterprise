@@ -70,6 +70,8 @@ public:
 	//
 	// The request is FIRST, as it is on the generic builder that calls this — one function name, one
 	// place for the same argument.
+	// 🛑 EVERY FORM IS MADE HERE, so what holds for each of them - the one open already under its key, its module, its event -
+	// stands in this function and never before a call of it.
 	static ibFormPtr<ibBackendValueForm> CreateAndBuildForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator, const ibFormType& form_id,
 		ibBackendControlFrame* ownerControl = nullptr,
 		ibSourceDataObject* srcObject = nullptr);

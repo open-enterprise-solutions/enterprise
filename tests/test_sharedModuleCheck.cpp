@@ -316,6 +316,16 @@ TEST_F(SharedModuleCheck, AMemberTheReceiverHasNotGotIsReported)
 	ASSERT_EQ(shared.m_diagnostics.size(), 1u) << "a parameter of the module's name is not the module";
 	EXPECT_EQ(shared.m_diagnostics.front().m_line, 6u);
 
+	// …a value of the platform's enumeration by its name: one it has not got failed as the message was being said (2026-12-30).
+	user->SetModuleText(wxT("Procedure Tell() {\n\tMessage(\"a\", StatusMessage.Error);\n}\n"));
+	const ibScriptCheckAnswer told = ibCheckModule(user);
+	EXPECT_TRUE(told.m_diagnostics.empty())
+		<< (told.m_diagnostics.empty() ? std::string() : told.m_diagnostics.front().m_message.ToStdString());
+	user->SetModuleText(wxT("Procedure Tell() {\n\tMessage(\"a\", StatusMessage.Attention);\n}\n"));
+	const ibScriptCheckAnswer mistold = ibCheckModule(user);
+	ASSERT_EQ(mistold.m_diagnostics.size(), 1u);
+	EXPECT_TRUE(mistold.m_diagnostics.front().m_message.Contains(wxT("Attention"))) << mistold.m_diagnostics.front().m_message.ToStdString();
+
 	// …and of the object's own module: its attribute, its section, a method of the section — there; the rest is not, each
 	// said once, on its line.
 	const auto* const catalog = products->ConvertToType<ibValueMetaObjectCatalog>();

@@ -57,6 +57,7 @@
 #include "backend/userInfo.h"                                    // ibUserInfo - WHOSE setting
 #include "core/description/compositionDescription.h"             // ibSyncParameters - what the TEXT asks for
 #include "core/query/queryLexer.h"                            // a text that does not tokenize is refused as such
+#include "backend/query/queryConstructorModel.h"              // ibQueryParameterTypesOfText - what a parameter's place says of its type
 #include "frmserver/mcp/mcpDebugBridge.h"                          // the figures are asked for over the wire
 #include "backend/debugger/debugClient.h"                        // …and there has to BE one to ask over
 #include "backend/backend_mainFrame.h"                           // report_show: the window it opens in
@@ -130,12 +131,13 @@ const ibArg& ArgParameters()
 			  "* a LITERAL - what a JSON scalar already is: a number, a flag, a string. NOTHING IS "
 			  "CONVERTED for you: a scalar that cannot be the parameter's declared type is REFUSED, "
 			  "not applied as empty. (An empty period is not 'no period' - it is the beginning of "
-			  "time, and the report answers with a straight face.) A date is not a JSON scalar, so "
-			  "this is not the road for one.\n"
+			  "time, and the report answers with a straight face.) A DATE is the one thing JSON writes as text: a "
+			  "parameter that holds a date takes '2025-01-31' or '2025-01-31 18:00:00' - its declared type, or its "
+			  "place in the query, a table's period, says that it does.\n"
 			  "\n"
 			  "* the PACKED form, as a sub-node - the shape a schema stores its own parameter values "
-			  "in, and exactly what report_get shows under `Value`. THIS IS THE ONE TO USE for a "
-			  "date, a reference, an enum member: it is the platform's own serialised value, so it "
+			  "in, and exactly what report_get shows under `Value`. THIS IS THE ONE TO USE for "
+			  "a reference, an enum member: it is the platform's own serialised value, so it "
 			  "carries every type there is, and copying one out of a schema and back needs no "
 			  "understanding of what is inside it. A REFERENCE can also be ASSEMBLED when its "
 			  "identifier is known - a packed reference is its type and that identifier, nothing "
@@ -416,8 +418,8 @@ public:
 			"'the report total is wrong' are one question - read the schema, run it here, look at "
 			"what it actually selects and what it filters by;\n"
 			"  compose_settings -> the saved settings and the author's variants, by id and index;\n"
-			"  value_pack -> a PARAMETER a JSON scalar cannot state - a date, a reference, an enum "
-			"member. This is the road for a period.\n"
+			"  value_pack -> a PARAMETER a JSON scalar cannot state - a reference, an enum "
+			"member, a date compared with a field, whose type nothing in the query says.\n"
 			"  value_unpack -> what a packed value IS: its type, its presentation, its identifier. "
 			"Use it on a schema's stored `Value` to read what a report is already filtering by, and "
 			"on anything here you cannot account for.\n"
@@ -683,8 +685,35 @@ public:
 
 			// The parameters ride as they were given - a value the caller knows, or a child carrying
 			// an `expression` for anything that has to be worked out where the runtime is.
-			if (auto given = params.FindChild(ArgParameters().Name()))
-				request.Child(kComposeParameters) = *given;
+			//
+			// ⭐ A DATE IS TEXT IN A CALL, having no other word in JSON: where the parameter holds a date and no string, the text
+			// is read as one, as every tool here reads it (ibMcpReadDeclared). It went out as a string
+			// and was refused there by its type, which said nothing of how a date is written (2026-12-30).
+			if (auto given = params.FindChild(ArgParameters().Name())) {
+				ibDataNode& stated = request.Child(kComposeParameters);
+				stated = *given;
+				const std::map<ibString, ibTypeDescription> places = ibQueryParameterTypesOfText(description.m_query, activeMetaData);
+				for (const std::pair<ibString, ibDataValue>& field : given->Fields()) {
+					if (field.second.Kind() != ibDataKind::String || field.second.AsString().IsEmpty())
+						continue;
+					ibParameterDescription parameter;   // one the text alone names is declared by its place
+					parameter.m_name = field.first;
+					for (const ibParameterDescription& declared : description.m_parameters)
+						if (declared.m_name.IsSameAs(field.first, false))
+							parameter = declared;
+					const ibTypeDescription type = ibParameterTypeOf(parameter, places);
+					if (!type.ContainType(g_valueDateCLSID) || type.ContainType(g_valueStringCLSID))
+						continue;
+					ibValue date;
+					if (!ibMcpReadDeclared(field.second.AsString(), type, activeMetaData, date)) {
+						refusal = ibString::Format(ibMcpText("'%s' holds a date, and '%s' is not one. Write '2025-01-31' or "
+							"'2025-01-31 18:00:00', or {\"expression\": \"BegOfMonth(CurrentDate())\"} to work it out."),
+							field.first, field.second.AsString());
+						return false;
+					}
+					stated.SetField(field.first, ibDataValue::Date(date.GetDate()));
+				}
+			}
 
 			// ⭐ A FILE, when one is asked for — headed as the report's form heads it: by the variant it runs under.
 			const ibString file = ArgFile().Text(params);

@@ -298,6 +298,14 @@ bool ibValueTabularSectionDataObjectBase::CallAsFunc(const long lMethodNum, ibVa
 	case enMove:
 		MoveRow(*paParams[0], paParams[1]->GetInteger());
 		return true;
+	case enSort: {
+		ibDataViewColumnItem column;
+		column.m_name = paParams[0]->GetString();
+		if (GetColumnIdByName(column.m_name) == ibNOT_FOUND)
+			ibBackendRuntimeException::Error(_("Table column '%s' not found"), column.m_name);
+		SortValue(column, lSizeArray > 1 ? paParams[1]->GetBoolean() : true);
+		return true;
+	}
 	case enFind:
 		pvarRetValue = FindRow(*paParams[0], paParams[1]->GetString());
 		return true;
@@ -617,13 +625,6 @@ void ibCollectFilterDefaults(const std::vector<ibFilterNodeDescription>& nodes, 
 }
 }   // namespace
 
-void ibValueTabularSectionDataObjectBase::DescribeNewRow(ibNewRowColumns& columns) const
-{
-	for (const auto object : m_metaTable->GetGenericAttributeArrayObject())
-		if (!m_metaTable->IsLineNumber(object->GetAppMetaId()))
-			columns.push_back({ object->GetColumnId(), [object]() { return object->CreateValue(); } });
-}
-
 long ibValueTabularSectionDataObjectBase::AppendRow(unsigned int before, const ibDataViewItem& contextRow)
 {
 	// A copy of the section's own empty line (ibValueModelStorage::NewRow) — made once, from its attributes.
@@ -691,6 +692,7 @@ void ibValueTabularSectionDataObjectBase::FillMembers(ibMemberTable& helper) con
 		helper.AppendFunc(ibT("Add"), ibT("Add()"), enAddValue, eTabularSection);
 		helper.AppendFunc(ibT("Insert"), 1, ibT("Insert(index : number) : tabularSectionRow"), enInsert, eTabularSection);
 		helper.AppendFunc(ibT("Move"), 2, ibT("Move(row : tabularSectionRow | number, offset : number)"), enMove, eTabularSection);
+		helper.AppendFunc(ibT("Sort"), 2, ibT("Sort(column : string, ascending = true : boolean)"), enSort, eTabularSection);
 		helper.AppendFunc(ibT("Count"), ibT("Count()"), enCount, eTabularSection);
 		helper.AppendFunc(ibT("Find"), 2, ibT("Find(value : any, columnName = \"\" : string)"), enFind, eTabularSection);
 		helper.AppendFunc(ibT("Delete"), 1, ibT("delete(row : tabularSectionRow)"), enDelete, eTabularSection);

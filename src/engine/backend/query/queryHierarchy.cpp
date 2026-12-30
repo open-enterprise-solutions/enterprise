@@ -8,7 +8,6 @@
 #include "queryProvider.h"            // ibBackendQueryProvider - ResolveReferenceTarget, the metadata owner
 #include "queryableFactory.h"         // ReferenceTargetsOf - the same owner, asked by a type
 #include "queryException.h"           // ibBackendQueryException - a column that names no catalog, refused in words
-#include "backend/system/value/valueList.h"   // ibValueValueList - a list of values, each with how it reads
 
 namespace {
 
@@ -166,18 +165,9 @@ ibValue ibQueryHierarchyScope::ReportedUnder(const ibValue& value) const
 
 std::vector<ibValue> ibQueryInValues(const ibValue& given)
 {
-	ibValue value = given;   // CreateIterator is not const - the query holds its own copy either way
-	// A value list walks its items; what is compared is the value of each.
-	if (ibValueValueList* list = nullptr; given.ConvertToValue(list))
-		value = list->UnloadValues();
-	// A reference is a scalar here: it vends no iterator, so an account never expands into its own members.
-	const std::shared_ptr<ibValueIteratorState> iterator = value.CreateIterator();
-	if (iterator == nullptr)
-		return { given };
 	std::vector<ibValue> values;
-	ibValue element;
-	while (iterator->MoveNext(element))
-		values.push_back(element);
+	if (!given.GetListValues(values))
+		values.push_back(given);
 	return values;
 }
 

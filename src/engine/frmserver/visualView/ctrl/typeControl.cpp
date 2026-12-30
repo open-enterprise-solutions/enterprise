@@ -134,7 +134,8 @@ void ClearInRow(ibValueForm* form, ibChoiceHolder& line, const ibSourceDescripti
 		if (standing.m_table != line.m_table || !standing.m_path.IsOk())
 			continue;   // not a column of this table
 		const ibChoiceTypeLinkDescription& link = control->GetTypeLink();
-		if (!ibChoiceLinkResolver::IsLinked(link, control->GetChoiceParameterLinks(), edited))
+		const ibChoiceParameterLinksDescription& links = control->GetChoiceParameterLinks();
+		if (!ibChoiceLinkResolver::IsLinked(link, links, edited))
 			continue;
 
 		const ibSourceId field = standing.m_path.GetLeaf();   // the column's cell in the row: its binding's leaf
@@ -144,6 +145,8 @@ void ClearInRow(ibValueForm* form, ibChoiceHolder& line, const ibSourceDescripti
 			cleared = line.m_table->AdjustValue(field, ibValue());
 		ibValue current;
 		if (line.GetValue(at, current) && current.GetClassType() == cleared.GetClassType() && current == cleared)
+			continue;
+		if (ibChoiceLinkResolver::IsChosenWithin(line, link, links, edited, current))
 			continue;
 
 		line.SetValue(field, cleared);
@@ -178,16 +181,23 @@ void ibTypeControlFactory::ClearLinked(ibControlFrame* changed, const ibValue& b
 			continue;
 		const ibChoiceTypeLinkDescription& link = control->GetTypeLink();
 		const ibChoiceParameterLinksDescription& links = control->GetChoiceParameterLinks();
-		bool linked = ibChoiceLinkResolver::IsLinked(link, links, edited);
-		if (!linked && ibChoiceLinkResolver::IsLinked(link, links, leaf)) {
+		// …emptied unless it is chosen within what stands there now
+		const auto clear = [&](const ibChoiceHolder& reading, const ibSourceDescription& path) {
+			ibValue current;
+			control->GetControlValue(current);
+			if (!ibChoiceLinkResolver::IsChosenWithin(reading, link, links, path, current))
+				control->SetControlValue();
+		};
+		if (ibChoiceLinkResolver::IsLinked(link, links, edited))
+			clear(ibChoiceHolder(form), edited);
+		else if (ibChoiceLinkResolver::IsLinked(link, links, leaf)) {
 			const ibChoiceHolder standing = control->GetChoiceHolder();
-			linked = standing.m_table != nullptr && standing.m_table == holder.m_table;
-			if (!linked && standing.m_table != nullptr && holder.m_table == nullptr && standing.m_source == holder.m_source &&
+			if (standing.m_table != nullptr && standing.m_table == holder.m_table)
+				clear(standing, leaf);
+			else if (standing.m_table != nullptr && holder.m_table == nullptr && standing.m_source == holder.m_source &&
 				std::find(under.begin(), under.end(), standing.m_table) == under.end())
 				under.push_back(standing.m_table);
 		}
-		if (linked)
-			control->SetControlValue();
 	}
 
 	// ⭐ A COLUMN CHOSEN WITHIN A FIELD OF THE HEADER, EMPTIED IN EVERY ROW — the header changed, and every line chose

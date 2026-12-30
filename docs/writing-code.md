@@ -480,6 +480,25 @@ beside its other constants (`ibSessionRegistry::kActivityWidth` beside `kConnect
 **The parameters of an act travel in the request that already carries such parameters**
 (`ibCreateRequest`), not as a new parameter in sixteen signatures or a cast to the source object.
 
+**A question is answered by the one it is about, and a layer names nothing above or beside it.** You are
+in the wrong place the moment you type one of these; the answer is a virtual of the one asked, or it is
+there already:
+
+| You are about to | It is wrong because | Ask |
+|---|---|---|
+| add a virtual to `ibValue` that one class of all answers | every value carries it, and nobody knows what for | an interface on the side of the one who asks (`ibLinqSource`), implemented by the one who answers |
+| include `backend/query`, `metaCollection` or a value's class in `backend/compiler` | the compiler and the interpreter know values and nothing behind them | the value: `CreateIterator`, `DispatchLinqMethod`, `GetListValues`, `IsPropWritable` |
+| cast `GetSourceMetaObject()`, or a value, to a class in `backend/query` | a query knows sources and columns | the source (a virtual of `ibBackendQueryable`), its provider (`ResolveReferenceType`), the value |
+| order or compare two references yourself | they compare themselves | `<` and `==` |
+| name attributes, tables or a list of class ids in `ibMetaData` | the metadata knows a tree and no kind of it | the object, in a hook it has (`OnRenameMetaObject`), and its owner (`ResolveChild`) |
+| look for an open form, check a right or raise an event before a call that makes a form | it holds for one caller and is forgotten by the next | `CreateAndBuildForm`: every form is made there |
+| take a value list's item or a table's row apart to compare it | who compares is not who holds | `ibValue::GetListValues` |
+| read a number out of the text of an error | the text is for a person and changes with the driver | the status the driver returned |
+| list the classes of a kind where the kind is a C++ type | the list is one nobody extends | `FindObjectByFilter<Type>(name, {})`, `ConvertToValue` |
+
+The warnings stand in the files too, at the door that is reached for: `procUnit.h`, `compileCode.h`,
+`queryable.h`, `columnCodec.h`, `metaFormObject.h`. Met a new one? Write it there and here.
+
 **Fix a defect at the node where it happens,** by extending the symmetric mate of an existing edge,
 not with a hook, a flag or a guard where the symptom shows. To forbid something in a state, close
 the one door everybody gets the object through (`CurrentFrame()` gives no form during a forced

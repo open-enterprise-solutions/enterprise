@@ -408,7 +408,7 @@ void FlattenFrom(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	for (const ibQueryProjection& p : s.m_projections)
 		if (p.m_star) return;
 	// A nested query that says a ROLE of a field keeps its wrapper: the wrapper publishes the role with the
-	// field (StampDeclaredRoles), and merged into the outer select the word would have no output to stand on.
+	// field (StampBalanceRoles), and merged into the outer select the word would have no output to stand on.
 	for (const ibQueryProjection& p : inner.m_projections)
 		if (p.m_roleSaid) return;
 
@@ -1751,6 +1751,9 @@ void LiftJoinConditions(ibQuerySelect& s)
 //   * ONLY BY NAME: every field of the term names one table (`G.Number`, `G.Warehouse.Kind`), and the term holds no
 //     nested query, whose fields this pass does not read. A bare field is left to the lowering, which resolves it.
 //   * THE LINK STAYS: a term is moved only while another stays in the ON.
+//
+// ⭐ …AND WHAT IS NO COMPARISON LINKS NOTHING, whatever tables it names: `ON B.Account = A.Account OR B.Parent = A.Account` is every
+// pair it holds for. It goes whole, and where nothing else links the tables the join is TRUE (2026-12-30).
 void MoveJoinFiltersToWhere(ibQuerySelect& s)
 {
 	const auto nameOf = [](const ibQuerySource& source) -> ibString {
@@ -1763,23 +1766,21 @@ void MoveJoinFiltersToWhere(ibQuerySelect& s)
 	for (const ibQueryAstJoin& join : s.m_joins)
 		names.push_back(nameOf(join.m_source));
 
-	// The one table every field of the term names, or -1.
-	const auto filteredTable = [&names](const ibQueryAstExprPtr& term) -> int {
+	// A filter: every field of the term names a table, and one table - or the term compares no two sides.
+	const auto isFilter = [&names](const ibQueryAstExprPtr& term) {
 		bool nested = false;
 		WalkInSubqueries(term, [&nested](ibQuerySelect&) { nested = true; });
 		if (nested)
-			return -1;
-		int table = -1;
-		bool one = true;
+			return false;
+		std::set<size_t> tables;
+		bool named = true;
 		WalkColumns(term, [&](ibQueryAstExpr& column) {
-			int named = -1;
-			for (size_t i = 0; column.m_path.size() > 1 && i < names.size(); ++i)
-				if (!names[i].IsEmpty() && names[i].IsSameAs(column.m_path[0], false))
-					named = static_cast<int>(i);
-			one = one && named >= 0 && (table < 0 || table == named);
-			table = named;
+			const auto table = std::find_if(names.begin(), names.end(), [&column](const ibString& name) {
+				return !name.IsEmpty() && column.m_path.size() > 1 && name.IsSameAs(column.m_path[0], false); });
+			named = named && table != names.end();
+			tables.insert(static_cast<size_t>(table - names.begin()));
 		});
-		return one ? table : -1;
+		return named && (tables.size() == 1 || (tables.size() > 1 && term->m_kind != ibQueryAstExprKind::Compare));
 	};
 
 	std::vector<ibQueryAstExprPtr> moved;
@@ -1797,9 +1798,16 @@ void MoveJoinFiltersToWhere(ibQuerySelect& s)
 		std::vector<ibQueryAstExprPtr> terms, filters, kept;
 		ibQueryFlattenAnd(join.m_on, terms);
 		for (const ibQueryAstExprPtr& term : terms)
-			(filteredTable(term) >= 0 ? filters : kept).push_back(term);
-		if (filters.empty() || kept.empty())   // nothing to move, or nothing would link the tables
+			(isFilter(term) ? filters : kept).push_back(term);
+		if (filters.empty())
 			continue;
+		if (kept.empty()) {
+			if (std::all_of(filters.begin(), filters.end(), [](const ibQueryAstExprPtr& term) { return term->m_kind == ibQueryAstExprKind::Compare; }))
+				continue;   // nothing would link the tables: the lowering's to read
+			ibQueryAstExprPtr every = ibQueryAstExpr::Make(ibQueryAstExprKind::Literal);
+			every->m_literal = ibVariant(true);
+			kept.push_back(every);
+		}
 		join.m_on = ibQueryFoldAnd(kept);
 		moved.insert(moved.end(), filters.begin(), filters.end());
 	}

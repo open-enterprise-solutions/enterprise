@@ -258,6 +258,7 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 	//events:
 	virtual bool OnCreateMetaObject(ibMetaData* metaData, int flags);
 	virtual bool OnDeleteMetaObject();
+	virtual bool OnRenameMetaObject(const ibString& newName) override;
 
 	//for studio 
 	virtual bool OnReloadMetaObject();

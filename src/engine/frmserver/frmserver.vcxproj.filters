@@ -812,6 +812,9 @@
     <ClInclude Include="mcp\tools\mcpToolMetadata.h">
       <Filter>mcp\tools</Filter>
     </ClInclude>
+    <ClInclude Include="mcp\tools\mcpToolQuery.h">
+      <Filter>mcp\tools</Filter>
+    </ClInclude>
     <ClInclude Include="metaTree\treeApplication.h">
       <Filter>metaTree</Filter>
     </ClInclude>

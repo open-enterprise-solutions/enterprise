@@ -1,6 +1,12 @@
 #ifndef _PROCUNIT_H__
 #define _PROCUNIT_H__
 
+// 🛑 THE COMPILER AND THE INTERPRETER KNOW VALUES, AND NOTHING THAT STANDS BEHIND ONE. A query, a metaobject, a form or a control
+// named in this folder is a question put to the wrong one. Ask the VALUE: a virtual of ibValue that each class answers for
+// itself (CreateIterator, DispatchLinqMethod, GetListValues). An include of backend/query, backend/metaCollection or
+// system/value/… here says that answer is missing — add it there. What a pipeline offers to a source of the base is
+// written on this side, ibLinqSource (procUnitLINQ.h), and the source implements it (docs/writing-code.md section 7).
+
 #include "procContext.h"
 #include "compileCode.h"  // ibProcUnitEvaluate owns std::unique_ptr<ibCompileCode>
 
@@ -47,7 +53,11 @@ BACKEND_API void ibLinqWindow(ibValue& scratch, const ibValue* skip, const ibVal
 // projection they always do — and an Array when they do not, which is what `ToArray` over plain
 // values means. `ToValueTable` itself does not come through here: on a data source the queryable builds
 // the table from the SCHEMA, and on a collection the dispatcher builds it from the rows.
-BACKEND_API void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer);
+// `names` — a projection's columns, one a line, for an answer without a row to read them off; empty where the rows
+// say what they are.
+BACKEND_API void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer, const ibString& names = ibEmptyString);
+// A sequence's verb with what the call named (OPER_CALL_LINQ).
+BACKEND_API void ibLinqCall(ibValue& receiver, ibValue::ibLinqMethod method, ibValue& ret, ibValue** args, long n);
 
 // Grouping and joining, in the same collection: a row goes under its key, and the rows under a key
 // come back as one value — as a VIEW, so a join's per-row lookup builds nothing. `ibLinqGroups`
@@ -67,7 +77,7 @@ BACKEND_API void ibLinqField(ibValue& row, const ibValue& value, long ordinal);
 // tape and reads the row in `rowSlot` (equal ends: no where, the whole source). It is the package's LOCK over the
 // source's query name, so what it holds and for how long is the LOCK's; a source that is not the base's refuses.
 BACKEND_API void ibLinqLock(const ibValue& source, const ibByteCode& byteCode, long whereFrom, long whereTo,
-	const ibParamRunUnit& rowSlot, bool shared, const ibRunContext* frame);
+	const ibParamRunUnit& rowSlot, bool shared, const std::function<const ibValue&(long frame, long slot)>& cell);
 
 // ⭐⭐ DOES THIS ROW NAME ITS COLUMNS? — the one question that decides whether a query answers with a
 // TABLE or with an Array, and it is exported because TWO readers ask it. The runtime asks it of a

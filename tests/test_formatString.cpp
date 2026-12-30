@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 #include "core/formatString.h"
+#include "core/localization/locale.h"   // ibSetProcessLocale
 #include "core/core_exception.h"   // ibCoreException - a language ICU has no data for
 #include "core/description/typeDescription.h"   // ibTypeDescription — what FromTypeDesc is asked
 #include "backend/compiler/value.h"
@@ -166,6 +167,7 @@ TEST(FormatString, ADatePatternAndAnEmptyDate)
 // full year; text in quotes stands as written.
 TEST(FormatString, EveryDateSpelling)
 {
+	ibSetProcessLocale(ibT("en_US"));   // the names are English here, whatever language a test before this one left the process in
 	const ibValue date(2026, 9, 5, 16, 3, 2);   // a Saturday
 	EXPECT_EQ(wxT("5.9.26"), ibFormatString::Parse(wxT("DF=d.M.yy")).Apply(date));
 	EXPECT_EQ(wxT("2026-09-05 16:03:02"), ibFormatString::Parse(wxT("DF=yyyy-MM-dd HH:mm:ss")).Apply(date));
@@ -180,6 +182,7 @@ TEST(FormatString, EveryDateSpelling)
 // A value in quotes is the value: the quotes fence it and are not a literal of the pattern.
 TEST(FormatString, AQuotedValueIsTheValue)
 {
+	ibSetProcessLocale(ibT("en_US"));   // the names are English here, whatever language a test before this one left the process in
 	const ibValue date(2026, 9, 5, 16, 3, 2);
 	EXPECT_EQ(wxT("09.2026"), ibFormatString::Parse(wxT("DF='MM.yyyy'")).Apply(date));
 	EXPECT_EQ(wxT("09.2026"), ibFormatString::Parse(wxT("DF=\"MM.yyyy\"")).Apply(date));

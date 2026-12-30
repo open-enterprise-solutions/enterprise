@@ -56,6 +56,11 @@ struct CodeCur {
 		return nullptr;
 	}
 
+	// A lambda's body opens with its OPER_LFUNC, which writes nothing the body reads; a range opens with the body's own
+	// first instruction — a where's read of the row's field (`g.Code`), which left out came back as the cell it lands
+	// in, and the lock keyed by it as `&@cell = &c` (2026-11-26).
+	long First() const { return fn != nullptr ? from + 1 : from; }
+
 	// A slot at or below zero is THIS frame (procUnit.cpp, ResolveRead) — a temp carries
 	// DEF_VAR_TEMP_COPY or DEF_VAR_TEMP_MOVE rather than a depth, and all land on the same cell.
 	static long long FrameOf(const ibParamRunUnit& p) {
@@ -137,7 +142,7 @@ bool ClaimsItsSlot(short oper)
 	switch (oper) {
 	case OPER_EQ: case OPER_NE: case OPER_LS:
 	case OPER_GT: case OPER_LE: case OPER_GE: case OPER_IN:
-	case OPER_AND: case OPER_OR: case OPER_NOT:
+	case OPER_AND: case OPER_OR: case OPER_NOT: case OPER_INVERT:
 	case OPER_ADD: case OPER_SUB: case OPER_MULT: case OPER_DIV: case OPER_MOD:
 	case OPER_GET_A: case OPER_GET_SCOPE: case OPER_LET: case OPER_CONST:
 	case OPER_CALL: case OPER_CALL_METHOD: case OPER_CALL_LINQ: case OPER_CALL_LAMBDA:
@@ -212,6 +217,22 @@ ibQueryAstExprPtr NodeOf(const CodeCur& c, const ibByteUnit& code, int depth)
 			: oper == OPER_MULT ? ibQueryArithOp::Mul
 			: oper == OPER_DIV ? ibQueryArithOp::Div
 			: ibQueryArithOp::Mod;
+		return e;
+	}
+
+	// `-x` is `0 - x`: the query's arithmetic has no sign of its own.
+	case OPER_INVERT: {
+		ibQueryAstExprPtr inner = ResolveSlot(c, code.m_param2, depth + 1);
+		if (!inner) return nullptr;
+		if (IsRowMarker(inner))
+			return c.Refuse(ibT("the row itself is used as a value; a column has to be named"),
+				code.m_numString);
+		auto e = ibQueryAstExpr::Make(ibQueryAstExprKind::Arith);
+		e->m_arith = ibQueryArithOp::Sub;
+		e->m_lhs = ibQueryAstExpr::Make(ibQueryAstExprKind::Literal);
+		e->m_lhs->m_literal = ibVariant(ibNumber(0));
+		e->m_rhs = inner;
+		e->m_col = code.m_numString;
 		return e;
 	}
 
@@ -294,6 +315,83 @@ ibVariant LiteralOf(const ibValue& constant)
 	}
 }
 
+// `?(c, a, b)` WRITES ITS ANSWER TWICE - If c, Let a, Goto over, Let b: the If and the first Let of the choice whose second
+// Let stands at `last`. False: that Let ends no choice.
+bool FindChoice(const CodeCur& c, long last, long& test, long& then)
+{
+	const std::vector<ibByteUnit>& code = c.bc.m_listCode;
+	const auto oper = [&code](long at) { return code[at].m_numOper % TYPE_DELTA1; };
+	if (oper(last) != OPER_LET)
+		return false;
+	for (long over = last - 1; over > c.First() + 1; --over)
+		if (oper(over) == OPER_GOTO && code[over].m_param1.m_numIndex == last + 1 && oper(over - 1) == OPER_LET
+		    && CodeCur::SameSlot(code[over - 1].m_param1, code[last].m_param1))
+			for (test = over - 2; test >= c.First(); --test)
+				if (oper(test) == OPER_IF && code[test].m_param2.m_numIndex == over + 1) {
+					then = over - 1;
+					return true;
+				}
+	return false;
+}
+
+// 🛑⭐⭐ THE BODY IS READ ONLY WHERE EVERY INSTRUCTION OF IT IS KNOWN. A slot is resolved to its last writer, which is its value while
+// the instructions run one after another; past a jump, a call or an instruction this reader does not name, it is only the last
+// of several. Stepped over in silence, `-r.Quantity < -10` compared a cell nothing had filled and `?(all, 1000000, 10)` was
+// its second answer for everyone - in a role's restriction, the rows it forbids (2026-12-30). Refused, the condition is
+// answered in memory, by the code itself.
+//
+// The jumps known: a choice's (FindChoice), and those of `and` / `or` over a right side that cannot change the answer, which
+// end at the operator that joins the two.
+bool IsReadable(const CodeCur& c)
+{
+	const std::vector<ibByteUnit>& code = c.bc.m_listCode;
+	const auto oper = [&](long at) -> short {
+		return at >= c.First() && at < c.to ? code[at].m_numOper % TYPE_DELTA1 : OPER_NOP;
+	};
+	const auto joins = [&](long at, short by, const ibParamRunUnit& left) {
+		return oper(at) == by && CodeCur::SameSlot(code[at].m_param2, left);
+	};
+	int answers = 0;
+	for (long ip = c.First(); ip < c.to; ++ip) {
+		const ibByteUnit& unit = code[ip];
+		switch (const short what = oper(ip)) {
+		case OPER_NOP: case OPER_FUNC_LOCAL: case OPER_FUNC_PARAM: case OPER_CTX_BEGIN: case OPER_CTX_END: case OPER_SET_TYPE:
+			break;
+		case OPER_RET:
+			if (++answers > 1)
+				return c.Refuse(ibT("the body does more than return one expression"), unit.m_numString) != nullptr;
+			break;
+		case OPER_IF: {
+			const long to = unit.m_param2.m_numIndex;
+			long test = ibNOT_FOUND, then = ibNOT_FOUND;
+			const bool chooses = oper(to - 1) == OPER_GOTO
+				&& FindChoice(c, code[to - 1].m_param1.m_numIndex - 1, test, then) && test == ip;
+			if (!chooses && !joins(to, OPER_AND, unit.m_param1)
+			    && !(oper(ip + 1) == OPER_GOTO && to == ip + 2 && joins(code[ip + 1].m_param1.m_numIndex, OPER_OR, unit.m_param1)))
+				return c.Refuse(ibT("a branch"), unit.m_numString) != nullptr;
+			break;
+		}
+		case OPER_GOTO: {
+			const long to = unit.m_param1.m_numIndex;
+			long test = ibNOT_FOUND, then = ibNOT_FOUND;
+			if (!(oper(ip - 1) == OPER_IF && oper(to) == OPER_OR)
+			    && !(to > c.First() && to <= c.to && FindChoice(c, to - 1, test, then) && then == ip - 1))
+				return c.Refuse(ibT("a branch"), unit.m_numString) != nullptr;
+			break;
+		}
+		case OPER_CALL: case OPER_CALL_METHOD: case OPER_CALL_LINQ: case OPER_CALL_LAMBDA:
+			return c.Refuse(ibT("a call inside the predicate"), unit.m_numString) != nullptr;
+		default:
+			if (!ClaimsItsSlot(what))
+				return c.Refuse(ibT("a construct the query subset does not cover"), unit.m_numString) != nullptr;
+			if (CodeCur::FrameOf(unit.m_param1) != 0)
+				return c.Refuse(ibT("a value from outside is written"), unit.m_numString) != nullptr;
+			break;
+		}
+	}
+	return true;
+}
+
 // What wrote this slot, searched backwards inside the lambda's own body.
 ibQueryAstExprPtr ResolveSlot(const CodeCur& c, const ibParamRunUnit& slot, int depth)
 {
@@ -309,16 +407,25 @@ ibQueryAstExprPtr ResolveSlot(const CodeCur& c, const ibParamRunUnit& slot, int 
 		return e;
 	}
 
-	// A lambda's body opens with its OPER_LFUNC, which writes nothing the body reads; a range opens with the body's own
-	// first instruction — a where's read of the row's field (`g.Code`), which left out came back as the cell it lands
-	// in, and the lock keyed by it as `&@cell = &c` (2026-11-26).
-	const long first = c.fn != nullptr ? c.from + 1 : c.from;
-	for (long ip = c.to - 1; ip >= first; --ip) {
+	for (long ip = c.to - 1; ip >= c.First(); --ip) {
 		const ibByteUnit& code = c.bc.m_listCode[(size_t)ip];
 		if (!ClaimsItsSlot(code.m_numOper % TYPE_DELTA1))
 			continue;
 		if (!CodeCur::SameSlot(code.m_param1, slot))
 			continue;
+		if (long test, then; FindChoice(c, ip, test, then)) {
+			auto e = ibQueryAstExpr::Make(ibQueryAstExprKind::Case);
+			const ibQueryAstExprPtr when = ResolveSlot(c, c.bc.m_listCode[(size_t)test].m_param1, depth + 1);
+			const ibQueryAstExprPtr held = when ? ResolveSlot(c, c.bc.m_listCode[(size_t)then].m_param2, depth + 1) : nullptr;
+			e->m_else = held ? ResolveSlot(c, code.m_param2, depth + 1) : nullptr;
+			if (!e->m_else)
+				return nullptr;
+			if (IsRowMarker(when) || IsRowMarker(held) || IsRowMarker(e->m_else))
+				return c.Refuse(ibT("the row itself is used as a value; a column has to be named"), code.m_numString);
+			e->m_cases.emplace_back(when, held);
+			e->m_col = code.m_numString;
+			return e;
+		}
 		return NodeOf(c, code, depth);
 	}
 
@@ -380,6 +487,8 @@ std::shared_ptr<ibQueryAstExpr> ibBuildLambdaQueryAstFromCode(
 		return nullptr;
 
 	const CodeCur c{ byteCode, &fn, from, to, outRefusal, nameOfOuter };
+	if (!IsReadable(c))
+		return nullptr;
 
 	// The body's answer is what it RETURNS, and the return names its slot — so the tree is that slot
 	// resolved. A body with no return has nothing to translate.
@@ -418,6 +527,8 @@ std::shared_ptr<ibQueryAstExpr> ibBuildQueryAstFromRange(
 	// that slot resolved. Everything else — the column walk, the operators, the literals, the
 	// captures — is the same reader, because it was never about lambdas; it was about instructions.
 	const CodeCur c{ byteCode, nullptr, from, to, outRefusal, nameOfSlot, &rowSlot };
+	if (!IsReadable(c))
+		return nullptr;
 
 	ibQueryAstExprPtr expr = ResolveSlot(c, resultSlot, 0);
 	if (!expr)

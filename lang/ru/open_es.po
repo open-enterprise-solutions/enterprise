@@ -1993,8 +1993,8 @@ msgid "Keyword expected %s"
 msgstr "Ожидаемое ключевое слово %s"
 
 #: src/engine/backend/backend_exception.cpp:226
-msgid "A for loop counts with To: for (i = 1 To n). There is no for (start; condition; step) - a loop on a condition is while (condition)."
-msgstr "Цикл for считает через To: for (i = 1 To n). Формы for (начало; условие; шаг) нет - цикл по условию пишется как while (условие)."
+msgid "A for loop counts with To: for (i = 1 To n). There is no for (start; condition; step) - a loop on a condition is while (condition), a walk over a collection is foreach (row In rows)."
+msgstr "Цикл for считает через To: for (i = 1 To n). Формы for (начало; условие; шаг) нет - цикл по условию пишется как while (условие), обход коллекции - foreach (row In rows)."
 
 #: src/engine/backend/backend_exception.cpp:223
 #, c-format
@@ -2035,6 +2035,11 @@ msgstr "Процедура или функция не обнаружена (%s)"
 #, c-format
 msgid "%s - a global function with a similar name: %s"
 msgstr "%s - глобальная функция с похожим именем: %s"
+
+#: src/engine/backend/compiler/compileCode.cpp
+#, c-format
+msgid "%s - a word of the language with a similar name: %s"
+msgstr "%s - слово языка с похожим именем: %s"
 
 #: src/engine/backend/backend_exception.cpp:151
 #, c-format
@@ -3021,6 +3026,14 @@ msgid ""
 msgstr ""
 "%s\n"
 "Текст оператора: %s"
+
+#, c-format
+msgid ""
+"%s\n"
+"The statement, %u characters long, is in the journal (query.sql)."
+msgstr ""
+"%s\n"
+"Текст запроса, %u символов, — в журнале (query.sql)."
 
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:315
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:340
@@ -5218,8 +5231,8 @@ msgstr "дату графика"
 
 #: src/engine/backend/metaCollection/partial/calculationRegisterMetadata.cpp:296
 #, c-format
-msgid "a schedule whose dimensions this register can link ('%s' has no dimension of its type here - add one)"
-msgstr "график, измерения которого этот регистр может связать ('%s' не имеет здесь измерения своего типа - добавьте его)"
+msgid "a schedule whose dimensions this register can link ('%s' has no dimension or attribute of its type here - add one)"
+msgstr "график, измерения которого этот регистр может связать ('%s' не имеет здесь измерения или реквизита своего типа - добавьте его)"
 
 #: src/engine/backend/metaCollection/partial/calculationRegisterMetadata.cpp:299
 #, c-format
@@ -7025,6 +7038,25 @@ msgstr "%s(%s) - у поля, где ссылка стоит среди друг
 msgid "The list has no parameter '%s': it reads no query of its own, or its query names none"
 msgstr "У списка нет параметра '%s': он не читает собственный запрос, или в его запросе параметров нет"
 
+#: src/engine/backend/system/value/valueDataComposition.cpp
+#, c-format
+msgid "The report has no parameter '%s'; it has: %s"
+msgstr "В отчёте нет параметра '%s'; в нём есть: %s"
+
+#: src/engine/backend/system/value/valueDataComposition.cpp
+#, c-format
+msgid "The report works its parameter '%s' out itself: %s"
+msgstr "Параметр '%s' отчёт вычисляет сам: %s"
+
+#: src/engine/backend/query/queryHierarchy.cpp
+msgid "a list of values is asked for, and a table of several columns is none: name the column, Table.UnloadColumn(\"Name\")"
+msgstr "нужен список значений, а таблица из нескольких колонок им не является: назовите колонку, Table.UnloadColumn(\"Name\")"
+
+#: src/engine/backend/metaCollection/partial/accumulationRegisterObject.cpp
+#, c-format
+msgid "register \"%s\" keeps turnovers: a movement there is neither a receipt nor an expense - use Add(), and a sum to take away with a minus"
+msgstr "регистр \"%s\" ведёт обороты: движение в нём ни приход, ни расход — используйте Add(), а сумму, которую надо отнять, запишите с минусом"
+
 #: src/engine/backend/system/value/valueDynamicList.cpp:837
 #, c-format
 msgid "The list's query has no parameter '%s'; it has: %s"
@@ -7986,10 +8018,6 @@ msgstr "lock удерживает таблицы базы, а '%s' не из н�
 #, c-format
 msgid "lock is keyed by the where before it, and that where does not read as a query's condition: %s"
 msgstr "ключ lock — where перед ним, а этот where не читается как условие запроса: %s"
-
-#: src/engine/backend/system/value/valueQueryable.cpp:868
-msgid "lock is keyed by the where before it, and a value that where reads is not a plain variable of this procedure"
-msgstr "ключ lock — where перед ним, а значение, которое этот where читает, не простая переменная этой процедуры"
 
 #: src/engine/backend/compiler/procUnitLINQ.cpp:2491
 #, c-format
@@ -11251,8 +11279,8 @@ msgstr "Запрос: не удалось прочитать строковый 
 
 #: src/engine/core/query/queryLexer.cpp:153
 #, c-format
-msgid "Query: '%s' is not a valid date at line %u (position %u)"
-msgstr "Запрос: '%s' - недопустимая дата в строке %u (позиция %u)"
+msgid "Query: '%s' is not a valid date at line %u (position %u) - single quotes hold a date, a string is written in double ones"
+msgstr "Запрос: '%s' - недопустимая дата в строке %u (позиция %u) - в одинарных кавычках пишут дату, строку - в двойных"
 
 #: src/engine/core/query/queryLexer.cpp:161
 #, c-format
@@ -20967,3 +20995,12 @@ msgstr "Параметр '%s' вычисляется по '&%s', а такого
 #, c-format
 msgid "Parameter '%s' is worked out from '&%s', which is worked out from it"
 msgstr "Параметр '%s' вычисляется по '&%s', а тот — по нему самому"
+
+#: src/engine/frmserver/visualView/layers/commandReceiver.cpp
+#, c-format
+msgid ""
+"%s has changes that are not written, and the command runs on what is written.\n"
+"Write it and go on?"
+msgstr ""
+"«%s»: есть незаписанные изменения, а команда выполняется по записанному.\n"
+"Записать и продолжить?"

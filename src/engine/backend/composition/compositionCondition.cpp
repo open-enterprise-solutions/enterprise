@@ -354,17 +354,36 @@ std::vector<ibCompositionRule> ibCompositionRulesOf(const ibConditionalAppearanc
 
 // A ROW OF THE WALK, READ BY FIELD — the names a person picked from: a column's name, else its alias. A name
 // this result does not carry answers nothing, and the caller decides what "nothing" means for it.
+//
+// ⭐ …AND A FIELD THE HEADING HAS NOT IS SUCH A NAME. The fold hands a heading NULL for a column its level does not hold, and
+// "filled" reads a NULL as an answer: a level filtered by a field of its records being filled lost every heading, and a
+// rule on one being not filled painted them all, the grand total too (2026-12-30). A NULL among what it has is a value.
 ibCompositionValueOf ibComposerRowValueOf(const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema,
-	const std::vector<ibValue>& row)
+	const std::vector<ibValue>& row, const std::vector<ibString>* held)
 {
 	// ⚠ A PATH IS NOT SPELLED AS ITS COLUMN — `Recorder.Supplier` is read as `RecorderSupplier`; asked by the literal
 	// name, every field through a dot was "not in the row" and a rule on one never held (2026-09-30).
-	return [&schema, &row](const ibString& path) -> const ibValue* {
+	return [&schema, &row, held](const ibString& path) -> const ibValue* {
 		for (size_t i = 0; i < schema.size() && i < row.size(); ++i)
 			if (ibComposerColumnAnswersTo(schema[i], path))
-				return &row[i];
+				return held == nullptr || !row[i].IsNull() || std::any_of(held->begin(), held->end(),
+					[&path](const ibString& field) { return field.IsSameAs(path, false); }) ? &row[i] : nullptr;
 		return nullptr;
 	};
+}
+
+std::vector<ibString> ibDataComposer::HeadingFieldsAt(const Output& output, int depth) const
+{
+	const ibGroupDescription readerGroup = GetAvailableGroupDesc();   // the render's answer - see there
+	if (!readerGroup.IsOk())
+		return ibHeadingFieldsOf(output, LevelAt(output, depth), m_resources);
+
+	ibOutputDescription ladder;   // …a level a field, as the render writes them
+	for (const ibGroupLineDescription& line : readerGroup.m_lines)
+		if (!line.m_path.IsEmpty())
+			ladder.m_rowGroups.emplace_back().m_settings.m_group.m_lines.push_back(line);
+	const bool isGrandTotal = depth <= 0 || static_cast<size_t>(depth) > ladder.m_rowGroups.size();
+	return ibHeadingFieldsOf(ladder, isGrandTotal ? nullptr : &ladder.m_rowGroups[static_cast<size_t>(depth) - 1], m_resources);
 }
 
 ibCompositionSubtreeOf ibDataComposer::SubtreeOf() const
@@ -411,7 +430,7 @@ ibDataComposer::ConditionalAppearance ibDataComposer::ConditionalAppearanceFor(c
 	return ready;
 }
 
-bool ibDataComposer::ConditionalAppearance::AttrFor(const GroupNode* node,
+bool ibDataComposer::ConditionalAppearance::AttrFor(const GroupNode* node, const std::vector<ibString>* held,
 	const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema, const std::vector<ibValue>& row,
 	ibCompositionLineAttr& attr) const
 {
@@ -422,7 +441,7 @@ bool ibDataComposer::ConditionalAppearance::AttrFor(const GroupNode* node,
 
 	// A COLUMN'S OWN, said over what it already has — the column found among the schema's by the name a person picked
 	// it by; kept only for the columns a rule of their own held on.
-	const ibCompositionValueOf  valueOf  = ibComposerRowValueOf(schema, row);
+	const ibCompositionValueOf  valueOf  = ibComposerRowValueOf(schema, row, held);
 	const ibCompositionSayField sayField = [&schema, &attr](const ibString& field, const ibCompositionAttr& said) {
 		for (size_t i = 0; i < schema.size(); ++i) {
 			if (!ibComposerColumnAnswersTo(schema[i], field))

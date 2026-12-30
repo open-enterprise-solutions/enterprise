@@ -12,6 +12,7 @@
 #include <wx/init.h>
 
 #include "backend/appData.h"
+#include "backend/backend_type.h"   // ibBackendMetaDescriptionMemory - a property's value as its node
 #include "backend/compiler/compileCode.h"
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
@@ -115,6 +116,29 @@ TEST(ApplicationCheckRegisters, NamesWhatTheSaveWouldRefuseAndOnlyThat) {
 	whole->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(documentRef);
 	ASSERT_TRUE(whole->GetDimensionArrayObject().empty());
 
+	// A ledger in correspondence, and a dimension kept as one value of the line, one kept per side and one of no accounting
+	// kind: the first is a key of both accounts' balances, whichever of them keeps the kind (2026-12-30).
+	const auto bind = [&](ibValueMetaObject* object, const ibString& property, const ibValueMetaObject* bound) {
+		ibDataValue value;
+		ASSERT_TRUE(ibBackendMetaDescriptionMemory::WriteNode(value, ibMetaDescription(bound->GetAppMetaId()), cfg));
+		ASSERT_TRUE(object->GetProperty(property)->SetNodeValue(value));
+	};
+	ibValueMetaObject* const chart  = cfg->CreateMetaObject(g_metaChartOfAccountsCLSID, root, false);
+	ibValueMetaObject* const kind   = cfg->CreateMetaObject(g_metaAccountingKindCLSID, chart, false);
+	ibValueMetaObject* const entries = cfg->CreateMetaObject(g_metaAccountingRegisterCLSID, root, false);
+	ASSERT_TRUE(chart != nullptr && kind != nullptr && entries != nullptr);
+	kind->SetName(wxT("Currency"));
+	ASSERT_NO_FATAL_FAILURE(bind(entries, wxT("ChartOfAccounts"), chart));
+	for (const wxChar* name : { wxT("OneValue"), wxT("PerSide"), wxT("OfNoKind") }) {
+		ibValueMetaObject* const dimension = cfg->CreateMetaObject(g_metaDimensionCLSID, entries, false);
+		ASSERT_NE(dimension, nullptr);
+		dimension->SetName(name);
+		if (!dimension->GetName().IsSameAs(wxT("OfNoKind")))
+			ASSERT_NO_FATAL_FAILURE(bind(dimension, wxT("AccountingKind"), kind));
+		if (dimension->GetName().IsSameAs(wxT("PerSide")))
+			ASSERT_TRUE(dimension->GetProperty(ibT("Balance"))->SetNodeValue(ibDataValue::Bool(false)));
+	}
+
 	ASSERT_TRUE(cfg->RunDatabase());
 
 	const ibMcpTool* check = ibFindMcpTool(wxT("app_check"));
@@ -127,6 +151,9 @@ TEST(ApplicationCheckRegisters, NamesWhatTheSaveWouldRefuseAndOnlyThat) {
 	EXPECT_TRUE(Says(result, wxT("Empty")).Contains(wxT("Doesn't have any dimension"))) << Says(result, wxT("Empty")).ToStdString();
 	EXPECT_TRUE(Says(result, wxT("Unposted")).Contains(wxT("no recorder"))) << Says(result, wxT("Unposted")).ToStdString();
 	EXPECT_TRUE(Says(result, wxT("Unbound")).Contains(wxT("no recorder"))) << Says(result, wxT("Unbound")).ToStdString();
+	EXPECT_TRUE(Says(result, wxT("OneValue")).Contains(wxT("OneValueDr and OneValueCr"))) << Says(result, wxT("OneValue")).ToStdString();
+	EXPECT_FALSE(Says(result, wxT("PerSide")).Contains(wxT("one value for both accounts")));
+	EXPECT_FALSE(Says(result, wxT("OfNoKind")).Contains(wxT("one value for both accounts")));
 	EXPECT_TRUE(Says(result, wxT("Whole")).IsEmpty()) << "a sequence with no dimensions is one border: " << Says(result, wxT("Whole")).ToStdString();
 
 	// …and it is the save's question, asked in the save's words: what app_check said is what the save

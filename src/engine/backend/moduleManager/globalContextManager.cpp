@@ -142,37 +142,41 @@ enum
 
 void ibValueGlobalContextManager::FillMembers(ibMemberTable& helper) const
 {
-	helper.AppendProp(ibT("Constants"));
-	helper.AppendProp(ibT("Catalogs"));
-	helper.AppendProp(ibT("Documents"));
+	// Read, never assigned: `documents = 1` in a module means this name whatever its letters' case, and the value went nowhere
+	// without a word (2026-12-29).
+	const auto append = [&helper](const ibString& name) { helper.AppendProp(name, true, false, ibNOT_FOUND); };
+
+	append(ibT("Constants"));
+	append(ibT("Catalogs"));
+	append(ibT("Documents"));
 	// The journals of documents: `DocumentJournals.<Name>`.
-	helper.AppendProp(ibT("DocumentJournals"));
-	helper.AppendProp(ibT("Enumerations"));
-	helper.AppendProp(ibT("DataTools"));
-	helper.AppendProp(ibT("ExternalDataTools"));
-	helper.AppendProp(ibT("Reports"));
-	helper.AppendProp(ibT("ExternalReports"));
-	helper.AppendProp(ibT("InformationRegisters"));
-	helper.AppendProp(ibT("AccumulationRegisters"));
-	helper.AppendProp(ibT("ChartsOfCharacteristicTypes"));
-	helper.AppendProp(ibT("ChartsOfAccounts"));
-	helper.AppendProp(ibT("AccountingRegisters"));
-	helper.AppendProp(ibT("ChartsOfCalculationTypes"));
-	helper.AppendProp(ibT("CalculationRegisters"));
+	append(ibT("DocumentJournals"));
+	append(ibT("Enumerations"));
+	append(ibT("DataTools"));
+	append(ibT("ExternalDataTools"));
+	append(ibT("Reports"));
+	append(ibT("ExternalReports"));
+	append(ibT("InformationRegisters"));
+	append(ibT("AccumulationRegisters"));
+	append(ibT("ChartsOfCharacteristicTypes"));
+	append(ibT("ChartsOfAccounts"));
+	append(ibT("AccountingRegisters"));
+	append(ibT("ChartsOfCalculationTypes"));
+	append(ibT("CalculationRegisters"));
 	// Where a border is read and said — `Sequences.<Name>.GetBorder(…)` / `SetBorder(…)`.
-	helper.AppendProp(ibT("Sequences"));
+	append(ibT("Sequences"));
 	// ONE entry point for scheduled work, two forks inside it — Predefined and Parameterized. See
 	// ibValueScheduledJobsManager above for why both live behind one name.
-	helper.AppendProp(ibT("ScheduledJobs"));
+	append(ibT("ScheduledJobs"));
 	// The application's own declared parameters of this session. Read anywhere,
 	// written only by the session module (metaSessionParameterObject.h).
-	helper.AppendProp(ibT("SessionParameters"));
+	append(ibT("SessionParameters"));
 	// Whether a part of the application is used in this base — `FeatureOptions.<Name>.Get()`. Each
 	// option IS a constant, so the manager a name yields is the constant's own (metaFeatureOptionObject.h).
-	helper.AppendProp(ibT("FeatureOptions"));
+	append(ibT("FeatureOptions"));
 	// Work running on its own, found again — `BackgroundJobs.GetBackgroundJobs(…)`, `FindByUUID(…)`; started by
 	// RunBackground. Not metadata: the jobs are the base's, whatever the application declares.
-	helper.AppendProp(ibT("BackgroundJobs"));
+	append(ibT("BackgroundJobs"));
 }
 
 #include "backend/metaCollection/metaSessionParameterObject.h"   // the metatype AND the value it yields

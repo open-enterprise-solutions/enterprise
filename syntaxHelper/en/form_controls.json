@@ -78,7 +78,8 @@
       "syntax_block": "Above = Control.Parent;",
       "parameters": "",
       "return_descr": "A control, or the form (ClientForm).",
-      "example": "Above = Control;\nWhile TypeOf(Above) <> Type(\"ClientForm\") Do\n    Above = Above.Parent;\nEndDo;",
+      "example": "Above = Control;\nwhile (TypeOf(Above) != Type(\"ClientForm\")) {\n    Above = Above.Parent;\n}",
+      "example_ves": "Above = Control;\nWhile TypeOf(Above) <> Type(\"ClientForm\") Do\n    Above = Above.Parent;\nEndDo;",
       "availability": "Client, Server",
       "see_also": ["cls.Control", "cls.ClientForm", "cls.FormControl"],
       "reviewed": false

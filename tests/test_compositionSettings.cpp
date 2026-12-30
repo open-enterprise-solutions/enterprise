@@ -402,6 +402,31 @@ TEST(ComposerSettings, Projection_OwesWhatEveryLevelNamesByName)
 	EXPECT_EQ(wxT("Partner.Rating"), owed[4]);
 }
 
+// ⭐ A HEADING IS HIDDEN BY WHAT IT HAS: its level's keys, the keys above it - a column's heading stands under the rows' - and the
+// resources by their names, which are all the grand total has. The keys below it, a key switched off and the fields of its
+// records are not among them (2026-12-30).
+TEST(ComposerSettings, AHeadingHasItsKeysThoseAboveItAndTheResources)
+{
+	ibOutputDescription output;
+	const auto level = [](const std::vector<ibString>& keys) {
+		ibLevelDescription made;
+		for (const ibString& key : keys)
+			made.m_settings.m_group.Append(key);
+		return made;
+	};
+	output.m_rowGroups    = { level({ wxT("Account") }), level({ wxT("Kind"), wxT("Partner") }) };
+	output.m_columnGroups = { level({ wxT("Month") }) };
+	const std::vector<ibResourceDescription> resources = { { wxT("SUM"), wxT("Amount") }, { wxT("SUM"), wxT("Amount"), wxT("Total") } };
+
+	using ibPaths = std::vector<ibString>;
+	EXPECT_EQ(ibHeadingFieldsOf(output, &output.m_rowGroups[0], resources), (ibPaths{ wxT("Account"), wxT("Amount"), wxT("Total") }));
+	EXPECT_EQ(ibHeadingFieldsOf(output, &output.m_rowGroups[1], {}), (ibPaths{ wxT("Account"), wxT("Kind"), wxT("Partner") }));
+	EXPECT_EQ(ibHeadingFieldsOf(output, &output.m_columnGroups[0], {}), (ibPaths{ wxT("Account"), wxT("Kind"), wxT("Partner"), wxT("Month") }));
+	EXPECT_EQ(ibHeadingFieldsOf(output, nullptr, resources), (ibPaths{ wxT("Amount"), wxT("Total") }));
+	output.m_rowGroups[1].m_settings.m_group.m_lines.front().m_use = false;
+	EXPECT_EQ(ibHeadingFieldsOf(output, &output.m_rowGroups[1], {}), (ibPaths{ wxT("Account"), wxT("Partner") }));
+}
+
 // A SWITCHED-OFF LINE STILL OWES ITS COLUMN — `m_use` is a checkbox on a line already written, and
 // turning it back on must not need a re-read to start meaning something.
 TEST(ComposerSettings, Projection_OwesTheColumnOfASwitchedOffLine)
@@ -1490,7 +1515,7 @@ TEST(CompositionConditionalAppearance, ADeeperSettingPaintsOverAndAFieldFindsIts
 	const ibDataComposer::ConditionalAppearance appearance = composer.ConditionalAppearanceFor(output);
 	ASSERT_FALSE(appearance.IsEmpty());
 	ibCompositionLineAttr attr;
-	ASSERT_TRUE(appearance.AttrFor(&output.m_rowGroups.back(), schema, row, attr));
+	ASSERT_TRUE(appearance.AttrFor(&output.m_rowGroups.back(), nullptr, schema, row, attr));
 	EXPECT_EQ(wxT("setting"), attr.AttrOf(0).m_text.value_or(ibString()));
 	EXPECT_EQ(wxT("node"), attr.AttrOf(1).m_text.value_or(ibString()));
 	EXPECT_EQ(1u, attr.m_cells.size());
@@ -1520,7 +1545,7 @@ TEST(CompositionConditionalAppearance, TheYesOrNoParametersAreReadAsEveryOneIs)
 	schema[2].m_name = wxT("Balance");
 	const ibDataComposer::ConditionalAppearance appearance = composer.ConditionalAppearanceFor(output);
 	ibCompositionLineAttr attr;
-	ASSERT_TRUE(appearance.AttrFor(nullptr, schema, { ibValue(ibString(wxT("Sugar"))), ibValue(-3), ibValue(5) }, attr));
+	ASSERT_TRUE(appearance.AttrFor(nullptr, nullptr, schema, { ibValue(ibString(wxT("Sugar"))), ibValue(-3), ibValue(5) }, attr));
 
 	EXPECT_EQ(ibCompositionAttr::NegativeColour(), attr.AttrOf(1).m_textColour);   // the negative, coloured
 	EXPECT_FALSE(attr.AttrOf(2).m_textColour.IsOk());                               // …the positive, not
@@ -1535,6 +1560,30 @@ TEST(CompositionConditionalAppearance, TheYesOrNoParametersAreReadAsEveryOneIs)
 	yes.m_visible = true;
 	undone.Say(yes);
 	EXPECT_TRUE(undone.IsVisible());
+}
+
+// ⭐ A FIELD THE HEADING HAS NOT ANSWERS NO CONDITION - neither filled nor not: the fold hands NULL for it, and "is not filled"
+// painted every heading and the grand total (2026-12-30). A NULL of what the heading has is a value, and so it is on a
+// record, which has every field.
+TEST(CompositionConditionalAppearance, AFieldTheHeadingHasNotAnswersNoCondition)
+{
+	ibDataDBComposer composer;
+	ibSettingsDescription zeroth;
+	ibConditionalAppearanceRuleDescription rule;
+	ibFilterDescription::Append(rule.m_condition.m_nodes, wxT("Supplier"), ibComparisonKind_NotFilled, ibDataNode());
+	rule.m_appearance.Say(ibAppearanceParameter::Text, true, ibStoreValue(ibValue(ibString(wxT("marked")))));
+	zeroth.m_conditionalAppearance.m_rules.push_back(rule);
+	DeclareZeroth(composer, zeroth);
+
+	std::vector<ibQueryLowering::ibQueryOutputColumn> schema(1);
+	schema[0].m_name = wxT("Supplier");
+	const std::vector<ibValue> row = { ibValue(ibValueTypes::TYPE_NULL) };
+	const std::vector<ibString> its = { wxT("Supplier") }, others = { wxT("Item") };
+	const ibDataComposer::ConditionalAppearance appearance = composer.ConditionalAppearanceFor(composer.Outputs().front());
+	ibCompositionLineAttr attr;
+	EXPECT_FALSE(appearance.AttrFor(nullptr, &others, schema, row, attr));
+	EXPECT_TRUE(appearance.AttrFor(nullptr, &its, schema, row, attr));
+	EXPECT_TRUE(appearance.AttrFor(nullptr, nullptr, schema, row, attr)) << "a record";
 }
 
 // ⭐ A FIELD THROUGH A REFERENCE IS FOUND BY THE COLUMN IT IS READ AS — `Recorder.Supplier` comes back as
@@ -1555,8 +1604,8 @@ TEST(CompositionConditionalAppearance, AFieldThroughAReferenceIsFoundByTheColumn
 	schema[0].m_name = wxT("RecorderSupplier");
 	const ibDataComposer::ConditionalAppearance appearance = composer.ConditionalAppearanceFor(output);
 	ibCompositionLineAttr attr;
-	EXPECT_TRUE(appearance.AttrFor(nullptr, schema, { ibValue(ibString(wxT("Grain"))) }, attr));
-	EXPECT_FALSE(appearance.AttrFor(nullptr, schema, { ibValue(ibString(wxT("Coffee"))) }, attr));
+	EXPECT_TRUE(appearance.AttrFor(nullptr, nullptr, schema, { ibValue(ibString(wxT("Grain"))) }, attr));
+	EXPECT_FALSE(appearance.AttrFor(nullptr, nullptr, schema, { ibValue(ibString(wxT("Coffee"))) }, attr));
 }
 
 // ⭐⭐ A RENAME IS ONE WRITE, and everything that referred to the select BY ID still does. The name

@@ -914,6 +914,7 @@ void ibValueDataComposition::FillMembers(ibMemberTable& helper) const
 	// call `composition.Compose(document)` was refused by the language before it reached CallAsProc:
 	// "Too many parameters passed to 'Compose'" (found 2026-09-12, composing a report from a script).
 	helper.AppendProc(ibT("Compose"), 1, ibT("Compose(Document)"));
+	helper.AppendProc(ibT("SetParameter"), 2, ibT("SetParameter(name : string, value)"));
 }
 
 bool ibValueDataComposition::CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray)
@@ -936,8 +937,37 @@ bool ibValueDataComposition::CallAsProc(const long lMethodNum, ibValue** paParam
 		Compose(value->GetSpreadsheetDocument().get());
 		return true;
 	}
+	case 2:
+		SetParameter(paParams[0]->GetString(), *paParams[1]);
+		return true;
 	}
 	return false;
+}
+
+// ⭐ A PARAMETER OF THE REPORT, GIVEN BY THE FORM IT STANDS ON — a period typed into the form's own two fields, as a list is given
+// one (ibValueDynamicList::SetParameter). It is the READER'S setting, the one the settings window edits: both show the
+// same, and the next Compose reads it (2026-12-30). One the report works out itself is refused: the expression would win.
+void ibValueDataComposition::SetParameter(const ibString& name, const ibValue& value)
+{
+	RefreshComposerSettings();
+	const std::vector<ibParameterDescription>& declared = GetCompositionDesc().m_parameters;
+	const auto named = [&name](const ibParameterDescription& parameter) { return parameter.m_name.IsSameAs(name, false); };
+	const auto author = std::find_if(declared.begin(), declared.end(), named);
+	if (author == declared.end()) {
+		ibString known;
+		for (const ibParameterDescription& parameter : declared)
+			known += (known.IsEmpty() ? ibString() : ibString(ibT(", "))) + parameter.m_name;
+		ibBackendRuntimeException::Error(_("The report has no parameter '%s'; it has: %s"), name, known);
+	}
+	if (!author->m_expression.IsEmpty())
+		ibBackendRuntimeException::Error(_("The report works its parameter '%s' out itself: %s"), author->m_name, author->m_expression);
+
+	ibSettingsDescription settings = GetModelComposer().GetCurrentSettingsDesc();
+	auto given = std::find_if(settings.m_parameters.begin(), settings.m_parameters.end(), named);
+	if (given == settings.m_parameters.end())
+		given = settings.m_parameters.insert(settings.m_parameters.end(), *author);
+	ibStoreValue(given->m_value, value);
+	GetModelComposer().SetUserSettingsDesc(settings);
 }
 
 // --- ibPropertyObject -------------------------------------------------------

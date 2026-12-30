@@ -556,6 +556,18 @@ ibValue ibValue::GetValue(bool getThis) const
 	return *this;
 }
 
+bool ibValue::GetListValues(std::vector<ibValue>& out) const
+{
+	if (m_pRef != nullptr && IsReference())
+		return GetRef()->GetListValues(out);
+	const std::shared_ptr<ibValueIteratorState> iterator = const_cast<ibValue*>(this)->CreateIterator();
+	if (iterator == nullptr)
+		return false;
+	for (ibValue element; iterator->MoveNext(element); )
+		out.push_back(element);
+	return true;
+}
+
 // ⭐ AN ORDINARY VALUE NARROWS TO ITS OWN CLASS, and that is the whole of the default: a field governed
 // by this one may hold what THIS is, and nothing else. What came in comes back out untouched — there is
 // nothing to narrow it to beyond being of that class. The two values that mean something more — a type
@@ -583,6 +595,18 @@ bool ibValue::AdjustOutValue(const ibValue& varValue, ibValue& out) const
 	// opens a base — is the undefined value, as it is everywhere else this asks.
 	out = IsRegisterCtor(limit) ? CreateObject(limit) : ibValue();
 	return false;
+}
+
+bool ibChoiceCondition::Matches(const ibValue& value) const
+{
+	ibValue judged = value;   // a field's value is not read through a const one
+	for (const std::pair<const ibString, ibValue>& parameter : m_parameters) {
+		const long place = judged.FindProp(parameter.first);
+		ibValue held;
+		if (place != ibNOT_FOUND && !(judged.GetPropVal(place, held) && held.CompareValueEQ(parameter.second)))
+			return false;
+	}
+	return true;
 }
 
 //**********************************************************************

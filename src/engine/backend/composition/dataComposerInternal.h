@@ -22,9 +22,10 @@
 bool ibComposerColumnAnswersTo(const ibQueryLowering::ibQueryOutputColumn& oc, const ibString& path);
 
 // A ROW OF THE WALK, READ BY FIELD — what the evaluator is handed as the row (ibCompositionValueOf): a column's name,
-// else its alias. Asked by the walk hiding a heading and by the conditional appearance marking a line.
+// else its alias. Asked by the walk hiding a heading and by the conditional appearance marking a line. `held` - what the
+// row has a value of, a heading's (ibDataComposer::HeadingFieldsAt); none, a record, which has every field.
 ibCompositionValueOf ibComposerRowValueOf(const std::vector<ibQueryLowering::ibQueryOutputColumn>& schema,
-                                          const std::vector<ibValue>& row);
+                                          const std::vector<ibValue>& row, const std::vector<ibString>* held);
 
 // «CONTAINS» AS THE LIKE PATTERN IT STANDS FOR — `%value%`; a value holding a `%` is the pattern as written (`value%`
 // from the start, `%value` at the end — one comparison for every way of looking, Max 2026-11-15), and a `_` typed into

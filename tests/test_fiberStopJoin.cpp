@@ -30,6 +30,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef __IBMSW__
+#include <windows.h>   // after wx: windows.h first would leave its macros in wx's way
+#endif
+
 namespace {
 
 class ibLatch {
@@ -156,3 +160,29 @@ TEST(WorkerPoolFiber, PoolDestroyedFromATaskDoesNotTerminate)
 	EXPECT_NO_THROW(done.get());
 	EXPECT_EQ(pool, nullptr);
 }
+
+#ifdef __IBMSW__
+// A worker the system ended by itself is waited for no more. A process that returns without stopping its host ends every
+// other thread first and only then runs the libraries' destructors, the pool's among them: it waited there for good, a test
+// program nine hours of it (2026-12-30). A thread ended from outside is the same thing seen from the pool.
+TEST(WorkerPoolFiber, StopDoesNotWaitForAWorkerTheSystemEnded)
+{
+	auto session = std::make_shared<ibSession>(wxT("ended"), ibSessionKind::Studio);
+	ibWorkerPoolHeadless pool(1);
+	ibLatch standing;
+	HANDLE worker = nullptr;
+	pool.Submit(session.get(), [&]() {
+		::DuplicateHandle(::GetCurrentProcess(), ::GetCurrentThread(), ::GetCurrentProcess(), &worker, 0, FALSE, DUPLICATE_SAME_ACCESS);
+		standing.Signal();
+		::Sleep(INFINITE);
+	});
+	ASSERT_TRUE(standing.Wait());
+	ASSERT_TRUE(::TerminateThread(worker, 0));
+	::WaitForSingleObject(worker, 5000);
+	::CloseHandle(worker);
+
+	const auto began = std::chrono::steady_clock::now();
+	pool.Stop();
+	EXPECT_LT(std::chrono::steady_clock::now() - began, std::chrono::seconds(4));
+}
+#endif

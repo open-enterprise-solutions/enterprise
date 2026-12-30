@@ -27,6 +27,7 @@
 //
 
 #include "frmserver/mcp/mcpTool.h"
+#include "frmserver/mcp/mcpDebugBridge.h"     // is an application attached — as code_run asks it
 
 #include "backend/appData.h"
 #include "backend/debugger/debugClient.h"     // one debug session at a time — the menu's own guard
@@ -237,18 +238,23 @@ ibString GetLaunchRefusal(bool webServer, const ibString& user, const ibString& 
 }
 
 // THE DEBUGGER SENT AFTER WHAT WAS STARTED, in rounds: one sweep races a program that brings its debug server up near the
-// end of its start, once its base is open. Fifteen seconds of them, till it is found.
+// end of its start, once its base is open. Fifteen seconds of them, till it is attached.
+//
+// Attached is what the tools that send code ask (ibMcpDebugBridge::GetStop). A connection made and verified may be a
+// scanning one - another application's, on a port beside - and a restart that ended at it was answered "run without the
+// debugger" by the code_run after it (2026-12-30).
 void AttachDebugger(bool webServer)
 {
-	for (int round = 0; round < 60 && debugClient != nullptr; ++round) {
+	ibMcpDebugBridge* const bridge = ibMcpDebug();
+	for (int round = 0; round < 60 && debugClient != nullptr && bridge != nullptr; ++round) {
 		debugClient->SearchServer(true);
 		std::this_thread::sleep_for(std::chrono::milliseconds(250));
-		if (debugClient->GetConnectionSuccess())
+		// The web server does not wait for a debugger, so a connection to it stays a scanning one till it is told.
+		if (webServer && debugClient->GetConnectionSuccess())
+			debugClient->AttachAllVerified();
+		if (bridge->GetStop().m_connected)
 			break;
 	}
-	// The web server does not wait for a debugger, so a connection to it stays a scanning one till it is told.
-	if (webServer && debugClient != nullptr && debugClient->GetConnectionSuccess())
-		debugClient->AttachAllVerified();
 }
 
 } // namespace

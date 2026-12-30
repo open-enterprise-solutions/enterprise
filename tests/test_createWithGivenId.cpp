@@ -415,6 +415,16 @@ TEST_F(CreateWithGivenIdFix, CreateItem_TextThatIsNoGuid_IsRefused)
 	}
 }
 
+// A SKIPPED OWNER IS NO OWNER: GetForm("Name", , id) names the form's key alone. Undefined was converted to a control there
+// and refused as a value of the wrong type, so a key could not be given without an owner (2026-12-30).
+TEST_F(CreateWithGivenIdFix, GetForm_OwnerSkipped_IsAskedForByItsKeyAlone)
+{
+	ibSessionScope bound(session.get());
+
+	const std::string refused = Refusal([&] { Call(Manager(products), wxT("GetForm"), { ibValue(ibString(wxT("NoSuchForm"))), ibValue(), GuidValue(kKnownId) }); });
+	EXPECT_NE(refused.find("NoSuchForm"), std::string::npos) << "the form is what is missing: " << refused;
+}
+
 // A REFERENCE THAT HAS READ ITS OBJECT READS IT AGAIN ONCE THE OBJECT IS WRITTEN (#846). The session keeps one
 // reference per object, and the one that read the row kept it: every holder, and every reference to the same
 // object made afterwards, went on reading the values from before the write until the session let it go.

@@ -235,7 +235,7 @@ bool ibValueRecordDataObjectDocument::CallAsFunc(const long lMethodNum, ibValue&
 	case Func::eGetFormObject:
 		pvarRetValue = GetFormValue(
 			lSizeArray > 0 ? ibFormRequest(paParams[0]->GetString()) : ibFormRequest(),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1)
 		);
 		return true;
 	case Func::enGetTemplate:

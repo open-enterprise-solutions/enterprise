@@ -12,8 +12,8 @@
         "common_lang",
         "control_flow"
       ],
-      "signature": "Якщо <Вираз> Тоді ... [ІнакшеЯкщо ... Тоді ...] [Інакше ...] КінецьЯкщо",
-      "description": "Умовне виконання. Обчислює логічний вираз; за значення True виконує гілку Then, інакше — необовʼязкову гілку ElsIf з власним виразом, інакше — необовʼязкову гілку Else.\n\nУ CES тіло без фігурних дужок — один оператор: присвоювання, виклик, return або свій while / try / if; так само для else, while, for і foreach.",
+      "signature": "If <Вираз> Then ... [ElseIf ... Then ...] [Else ...] EndIf",
+      "description": "Умовне виконання. Обчислює логічний вираз; за значення True виконує гілку Then, інакше — необовʼязкову гілку ElseIf з власним виразом, інакше — необовʼязкову гілку Else.\n\nУ CES тіло без фігурних дужок — один оператор: присвоювання, виклик, return або свій while / try / if; так само для else, while, for і foreach.",
       "syntax_block": "if (<Expression1>) {\n    // statements\n} elseif (<Expression2>) {\n    // statements\n} else {\n    // statements\n}\n\nif (<Expression>) <Statement>; else <Statement>;",
       "parameters": "<Expression1>, <Expression2> — логічні вирази.\n<Statement> — один оператор, тіло без фігурних дужок.",
       "return_descr": "",
@@ -26,7 +26,7 @@
         "op.Ternary"
       ],
       "reviewed": true,
-      "syntax_block_ves": "If <Expression1> Then\n    // statements\nElsIf <Expression2> Then\n    // statements\nElse\n    // statements\nEndIf",
+      "syntax_block_ves": "If <Expression1> Then\n    // statements\nElseIf <Expression2> Then\n    // statements\nElse\n    // statements\nEndIf",
       "example_ves": "If userInfo.IsAdmin Then\n    EnableAdminMenu();\nElse\n    HideAdminMenu();\nEndIf",
       "modes": [
         "ves",
@@ -43,7 +43,7 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Завершує умову гілки If / ElsIf. Тіло після Then виконується лише за істинної умови.",
+      "description": "Завершує умову гілки If / ElseIf. Тіло після Then виконується лише за істинної умови.",
       "syntax_block": "If <Expr> Then\n    // body\nEndIf;",
       "parameters": "",
       "return_descr": "",
@@ -70,7 +70,7 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Гілка, що виконується, коли всі умови If / ElsIf виявилися хибними.",
+      "description": "Гілка, що виконується, коли всі умови If / ElseIf виявилися хибними.",
       "syntax_block": "if (<Expr>) {\n    // matched\n} else {\n    // fallback\n}",
       "syntax_block_ves": "If <Expr> Then\n    // matched\nElse\n    // fallback\nEndIf;",
       "parameters": "",
@@ -100,7 +100,7 @@
       "signature": "",
       "description": "Додає ланцюгову умову до If. Перевіряється, лише якщо кожна попередня гілка дала False.",
       "syntax_block": "if (A) {\n    // …\n} elsif (B) {\n    // …\n} elsif (C) {\n    // …\n}",
-      "syntax_block_ves": "If A Then\n    // …\nElsIf B Then\n    // …\nElsIf C Then\n    // …\nEndIf;",
+      "syntax_block_ves": "If A Then\n    // …\nElseIf B Then\n    // …\nElseIf C Then\n    // …\nEndIf;",
       "parameters": "",
       "return_descr": "",
       "example": "",
@@ -262,7 +262,7 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Позначає колекцію-джерело в циклі For Each.",
+      "description": "Позначає колекцію-джерело в циклі Foreach.",
       "syntax_block": "Foreach (<Item> In <Collection>) {\n    // body\n}",
       "syntax_block_ves": "Foreach <Item> In <Collection> Do … EndDo;",
       "parameters": "",
@@ -783,13 +783,14 @@
       "syntax_block": "Return;                 // exit procedure\nReturn <Expression>;    // exit function with result",
       "parameters": "",
       "return_descr": "",
-      "example": "Function Sign(Val X)\n    If X < 0 Then Return -1; EndIf;\n    If X > 0 Then Return 1;  EndIf;\n    Return 0;\nEndFunction",
+      "example": "Function Sign(Val X) {\n    if (X < 0) Return -1;\n    if (X > 0) Return 1;\n    Return 0;\n}",
       "availability": "Клієнт, Сервер",
       "see_also": [
         "kw.Function",
         "kw.Procedure"
       ],
       "reviewed": true,
+      "example_ves": "Function Sign(Val X)\n    If X < 0 Then Return -1; EndIf;\n    If X > 0 Then Return 1;  EndIf;\n    Return 0;\nEndFunction",
       "modes": [
         "ves",
         "ces"
@@ -942,17 +943,18 @@
         "control_flow"
       ],
       "signature": "",
-      "description": "Викликає виключення. Без аргументу — перепороджує поточне (лише всередині Except). З виразом — створює нове виключення з цим текстом.",
-      "syntax_block": "Raise;                       // re-throw current exception\nRaise <ExpressionString>;    // raise a new exception",
+      "description": "Викликає виключення. З текстом у дужках — нове, з цим текстом; без дужок — поточне ще раз (лише всередині Except). В інших мовах це throw.",
+      "syntax_block": "Raise(<ExpressionString>);   // raise a new exception\nRaise;                       // inside Except: raise the current one again",
       "parameters": "",
       "return_descr": "",
-      "example": "If Amount < 0 Then\n    Raise \"Negative amount is not allowed\";\nEndIf;",
+      "example": "if (Amount < 0) {\n    Raise(\"Negative amount is not allowed\");\n}",
       "availability": "Клієнт, Сервер",
       "see_also": [
         "kw.Try",
         "kw.Except"
       ],
       "reviewed": true,
+      "example_ves": "If Amount < 0 Then\n    Raise(\"Negative amount is not allowed\");\nEndIf;",
       "modes": [
         "ves",
         "ces"
@@ -1024,7 +1026,7 @@
       "syntax_block": "",
       "parameters": "",
       "return_descr": "",
-      "example": "Var X;\nIf X = Undefined Then\n    X = ComputeDefault();\nEndIf;",
+      "example": "Var X;\nif (X == Undefined) {\n    X = ComputeDefault();\n}",
       "availability": "Клієнт, Сервер",
       "see_also": [
         "kw.Null",
@@ -1032,6 +1034,7 @@
         "kw.Var"
       ],
       "reviewed": true,
+      "example_ves": "Var X;\nIf X = Undefined Then\n    X = ComputeDefault();\nEndIf;",
       "modes": [
         "ves",
         "ces"
@@ -1051,12 +1054,13 @@
       "syntax_block": "",
       "parameters": "",
       "return_descr": "",
-      "example": "If Selection.Manager = Null Then\n    ManagerName = \"<unassigned>\";\nEndIf;",
+      "example": "if (Selection.Manager == Null) {\n    ManagerName = \"<unassigned>\";\n}",
       "availability": "Клієнт, Сервер",
       "see_also": [
         "kw.Undefined"
       ],
       "reviewed": true,
+      "example_ves": "If Selection.Manager = Null Then\n    ManagerName = \"<unassigned>\";\nEndIf;",
       "modes": [
         "ves",
         "ces"
@@ -1270,12 +1274,13 @@
       "syntax_block": "",
       "parameters": "Ім'я області.",
       "return_descr": "",
-      "example": "#Region EventHandlers\n\nProcedure OnOpen() Public\n    // …\nEndProcedure\n\n#EndRegion",
+      "example": "#Region EventHandlers\n\nProcedure OnOpen() Public {\n    // …\n}\n\n#EndRegion",
       "availability": "Клієнт, Сервер",
       "see_also": [
         "kw.PpEndRegion"
       ],
-      "reviewed": true
+      "reviewed": true,
+      "example_ves": "#Region EventHandlers\n\nProcedure OnOpen() Public\n    // …\nEndProcedure\n\n#EndRegion"
     },
     {
       "id": "kw.PpEndRegion",
@@ -1715,8 +1720,8 @@
       ],
       "signature": "restrict <Var> in <Source> [join <Var2> in <Table> on <Var.Key> <Op> <Var2.Key>]* [where <Condition>]",
       "description": "Стислий запис обмеження доступу в модулі ролі: звужує джерело й повертає його ж — присвойте результат назад у `Source`, щоб намір звузити було видно.\n\nКомпілюється в той самий ланцюг `Source.Join(…).Where(…)`, що й явний запис: кожна клауза вкладається **просто в запит** і йде на сервер СУБД. Це **не** перебір у пам'яті.\n\n- **join** — одна умова `on <Var.Key> <Op> <Var2.Key>`; оператори `== != < <= > >=` (VES: `= <>`) беруться зі спільної граматики виразів. Приєднувана таблиця — будь-який вираз: джерело `Data.*`, обчислена таблиця значень або джерело зі своїм `.Where(…)` (так зручно заздалегідь відібрати приєднувану таблицю за поточним користувачем). Приєднання працює як **напівз'єднання** — фільтрує, але не розмножує рядки.\n- **where** — одна умова за аліасом джерела; доступні всі оператори, `and` / `or` / `not`, розіменування через крапку, захоплена локальна змінна (їде в запит параметром) та `in` — `<Поле> in (значення, …)` або `<Поле> in <Масив>`.\n- **`select` відсутній** — обмеження несе лише умови, нічого не проєктує.\n\n**Обмеження:** `where` бачить лише аліас **джерела**; умова за аліасом приєднаної таблиці (`where a.Поле = …`) не розв'язується — відбирайте її заздалегідь через `join a in Таблиця.Where(…)`.",
-      "syntax_block": "Source = restrict s in Source\n             join a in Data.Registers.ДоступДоСкладів.Where(Function(a) { Return a.Користувач == CurrentUser(); })\n                 on s.Склад == a.Склад\n         where s.Код in (МоїКоди);",
-      "syntax_block_ves": "Source = restrict s in Source\n             join a in Data.Registers.ДоступДоСкладів.Where(Function(a) Return a.Користувач = CurrentUser(); EndFunction)\n                 on s.Склад = a.Склад\n         where s.Код in (МоїКоди);",
+      "syntax_block": "Source = restrict s in Source\n             join a in Data.InformationRegisters.ДоступДоСкладів.Where(Function(a) { Return a.Користувач == SessionParameters.Користувач; })\n                 on s.Склад == a.Склад\n         where s.Code in (МоїКоди);",
+      "syntax_block_ves": "Source = restrict s in Source\n             join a in Data.InformationRegisters.ДоступДоСкладів.Where(Function(a) Return a.Користувач = SessionParameters.Користувач; EndFunction)\n                 on s.Склад = a.Склад\n         where s.Code in (МоїКоди);",
       "parameters": "",
       "return_descr": "Повертає те саме джерело зі вкладеним обмеженням.",
       "example": "",

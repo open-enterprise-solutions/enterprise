@@ -87,7 +87,7 @@ ibSourcePtr<ibSourceDataObject> ibValueMetaObjectGenericData::CreateSourceObject
 
 ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(const ibFormRequest& request, const ibFormType& form_id, ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject) const
 {
-	const ibSourcePtr<ibSourceDataObject> sourceGuard(srcObject);   // held across the build
+	const ibSourcePtr<ibSourceDataObject> sourceGuard(srcObject);   // held where the form is refused below, too
 
 	ibValueMetaObjectFormBase* creator = nullptr;
 
@@ -105,10 +105,6 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectGenericData::CreateAndBuildForm(c
 		ibBackendAccessException::Error(ibString::Format(_("opening '%s'"), GetSynonym()));
 		return nullptr;
 	}
-
-	// The one already open under this key — its window holds it, this is one more reference — or a new one.
-	if (ibBackendValueForm* const opened = ibBackendValueForm::FindFormByUniqueKey(ownerControl, srcObject, request.m_formGuid))
-		return ibFormPtr<ibBackendValueForm>(opened);
 
 	return ibValueMetaObjectFormBase::CreateAndBuildForm(
 		request,
@@ -1888,10 +1884,8 @@ bool ibValueRecordDataObject::SetValueByMetaId(const ibAppMetaId& id, const ibVa
 		// posting handler, from a script or from a record set left the stale value in place (measured
 		// 2026-09-23 — a battery set the counterparty and the contract stayed).
 		//
-		// ⚠ WHICH MAKES THE ORDER OF ASSIGNMENTS MEAN SOMETHING IN CODE TOO. Filling a document
-		// contract-first and counterparty-second now empties the contract, exactly as doing it in that
-		// order in the form would. That is the rule, not an accident of it: what is chosen within
-		// something is chosen AFTER it.
+		// ⭐ SOMEBODY ELSE'S ALONE: a contract that is the new counterparty's own stays, so a document filled
+		// contract first and counterparty after keeps both (ibChoiceLinkResolver::ClearLinked).
 		//
 		// 🛑⭐ ON A CHANGE, NOT ON A WRITE — and the difference is the whole of it. Writing the value
 		// that is already there makes nothing stale, so clearing on every write punished the two most
@@ -2112,7 +2106,7 @@ bool ibValueRecordDataObject::CallAsFunc(const long lMethodNum, ibValue& pvarRet
 	case eGetFormObject:
 		pvarRetValue = GetFormValue(
 			lSizeArray > 0 ? ibFormRequest(paParams[0]->GetString()) : ibFormRequest(),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1)
 		);
 		return true;
 	case enGetTemplate:
@@ -3162,6 +3156,13 @@ ibValueRecordDataObjectRecorderRef::ibValueRecordDataObjectRecorderRef(
 }
 
 ibValueRecordDataObjectRecorderRef::~ibValueRecordDataObjectRecorderRef() = default;
+
+void ibValueRecordDataObjectRecorderRef::PrepareEmptyObject()
+{
+	ibValueRecordDataObjectRef::PrepareEmptyObject();
+	const ibValueMetaObjectAttributePredefined* const date = GetMetaObject()->GetDocumentDate();
+	SetObjectValue(date->GetAppMetaId(), date->AdjustValue(ibValueSystemFunction::CurrentDate()));
+}
 
 void ibValueRecordDataObjectRecorderRef::InitRegisterRecords()
 {
@@ -4524,14 +4525,6 @@ ibValueRecordSetObject::ibValueRecordSetObjectRegisterKeyValue::ibValueRecordSet
 
 // The set's own columns — its attributes, laid out once when the set was made. A line added is not a walk of the
 // metaobject: a payroll adds 80 008 of them.
-void ibValueRecordSetObject::DescribeNewRow(ibNewRowColumns& columns) const
-{
-	for (const auto& column : m_recordColumnCollection->m_listColumnInfo) {
-		const ibValueMetaObjectAttributeBase* attribute = column.second->GetAttribute();
-		columns.push_back({ column.first, [attribute]() { return attribute->CreateValue(); } });
-	}
-}
-
 long ibValueRecordSetObject::AppendRow(unsigned int before)
 {
 	// A copy of the set's own empty line (ibValueModelStorage::NewRow) — made once, from the set's columns.

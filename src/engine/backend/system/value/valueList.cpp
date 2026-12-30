@@ -143,14 +143,6 @@ bool ibValueValueList::SetValueByRow(const ibVariant& variant, const ibDataViewI
 	return node->SetValue(col, ibValueListCell(col, ibValue(variant)));
 }
 
-void ibValueValueList::DescribeNewRow(ibNewRowColumns& columns) const
-{
-	columns.push_back({ eValue, []() { return ibValue(); } });
-	columns.push_back({ ePresentation, []() { return ibValue(ibString()); } });
-	columns.push_back({ eCheck, []() { return ibValue(false); } });
-	columns.push_back({ ePicture, []() { return ibValue::CreateObjectValue<ibValuePicture>(); } });
-}
-
 void ibValueValueList::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);

@@ -2771,6 +2771,9 @@ protected:
 	// construction. See documentObject.cpp Document ctors.
 	void InitRegisterRecords();
 
+	// …dated as it is made, as its write would date it (WriteObject).
+	virtual void PrepareEmptyObject() override;
+
 public:
 	virtual ~ibValueRecordDataObjectRecorderRef();
 
@@ -2969,8 +2972,6 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 	}
 	// Every attribute a line of this register has — the settings may turn some off.
 	virtual void DescribeReturnLine(ibMemberTable& helper) const override;
-	// A new line's columns — the set's attributes, each empty as its type makes it (NewRow copies the line made once).
-	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;
 
 	// ⭐⭐ THE FILTER IS PART OF THE SET'S SURFACE, NOT A PRIVILEGE OF ITS OWN MODULE — and it is ONE
 	// declaration, the EXPORT VARIABLE bound in InitializeObject. `Filter.Warehouse` must work inside
@@ -3005,6 +3006,7 @@ class BACKEND_API ibValueRecordSetObject : public ibValueModuleDataObject<ibValu
 			// The attribute tells the declaration from what a value may be (a characteristic answers with
 			// its chart's list) — ask it rather than deciding here.
 			virtual const ibTypeDescription GetColumnTypeValue() const { return m_metaAttribute->GetTypeValueDesc(); }
+			virtual ibValue CreateValue() const override { return m_metaAttribute->CreateValue(); }
 			virtual const ibFormatString& GetColumnFormat() const {
 				return ibBackendTypeApplicationFactory::GetFormatFromColumn(m_metaAttribute->GetFormat(), m_metaAttribute->GetTypeDesc());
 			}

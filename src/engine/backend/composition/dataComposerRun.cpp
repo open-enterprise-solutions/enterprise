@@ -571,11 +571,21 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 	// with from the base each time.
 	std::unordered_map<const GroupNode*, ibCompositionCondition> levelConditions;
 	const ibCompositionSubtreeOf subtreeOf = SubtreeOf();
-	const ibCompositionValueOf rowValueOf = ibComposerRowValueOf(schema, row);
+	// …and what the headings of each rung have, worked out as the first of them is asked of; none for a record.
+	std::map<int, std::vector<ibString>> heldAt;
+	const auto heldBy = [&](const ibSelector& level) -> const std::vector<ibString>* {
+		if (level.Kind() == ibSelectorNodeKind::Detail)
+			return nullptr;
+		auto held = heldAt.find(level.Level());
+		if (held == heldAt.end())
+			held = heldAt.emplace(level.Level(), HeadingFieldsAt(output, level.Level())).first;
+		return &held->second;
+	};
 	const auto levelShows = [&](ibSelector& level) {
 		const GroupNode* const node = LevelAt(output, level.Level(), level.Kind());
 		return node == nullptr || !node->m_settings.m_filter.IsOk()
-			|| levelConditions.try_emplace(node, node->m_settings.m_filter, m_metaData).first->second.Holds(rowValueOf, subtreeOf, /*whenUnknown*/ true);
+			|| levelConditions.try_emplace(node, node->m_settings.m_filter, m_metaData).first->second.Holds(
+				ibComposerRowValueOf(schema, row, heldBy(level)), subtreeOf, /*whenUnknown*/ true);
 	};
 	// ⚠ …AND A FIELD A RULE NAMES THAT THIS READ DOES NOT CARRY, said by name once per output: its rule cannot hold,
 	// and on screen that reads exactly like a condition that is false.
@@ -622,7 +632,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				ibCompositionLine flat;
 				flat.m_kind = ibSelectorNodeKind::Detail;
 				flat.m_theme = &detailTheme;
-				if (hasConditionalAppearance && appearance.AttrFor(DetailLevelOf(output), schema, values, flatAttr))
+				if (hasConditionalAppearance && appearance.AttrFor(DetailLevelOf(output), /*held*/ nullptr, schema, values, flatAttr))
 					flat.m_attr = &flatAttr;
 				driver.OnRow(flat, values);
 			}
@@ -776,7 +786,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 				// …AND ITS CONDITIONAL APPEARANCE, asked of this row.
 				if (hasConditionalAppearance) {
 					ibCompositionLineAttr& attr = attrFor(depth);
-					if (appearance.AttrFor(here, schema, row, attr))
+					if (appearance.AttrFor(here, heldBy(level), schema, row, attr))
 						line.m_attr = &attr;
 				}
 

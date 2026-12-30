@@ -4,6 +4,7 @@
 #include "backend/databaseLayer/databaseLayerException.h"
 #include "firebirdResultSet.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -49,6 +50,16 @@ ibPreparedStatementFirebirdWrapper::~ibPreparedStatementFirebirdWrapper()
 		free(m_pParameters);
 }
 
+// The column of a statement of one line the engine points at, by the numbers its status vector says it in; 0 - it says none.
+static long FindErrorColumn(const ISC_STATUS* status)
+{
+	for (; *status != isc_arg_end; status += *status == isc_arg_cstring ? 3 : 2)
+		if (status[0] == isc_arg_gds && status[1] == isc_dsql_line_col_error
+			&& status[2] == isc_arg_number && status[3] == 1 && status[4] == isc_arg_number)
+			return static_cast<long>(status[5]);
+	return 0;
+}
+
 bool ibPreparedStatementFirebirdWrapper::Prepare(const ibString& strSQL)
 {
 	m_strSQL = strSQL;
@@ -84,6 +95,9 @@ bool ibPreparedStatementFirebirdWrapper::Prepare()
 	if (nReturn != 0)
 	{
 		InterpretErrorCodes();
+		// …and the words it points at: "line 1, column 2499" is no place a person can look at.
+		if (const long column = FindErrorColumn(m_Status); column > 0 && m_strSQL.length() > 200)
+			SetErrorMessage(GetErrorMessage() + ibT("\n…") + m_strSQL.Mid(static_cast<size_t>(std::max(0L, column - 80)), 160) + ibT("…"));
 		ThrowDatabaseException();
 		return false;
 	}

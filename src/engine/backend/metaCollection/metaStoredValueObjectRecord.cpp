@@ -74,12 +74,11 @@ bool ibValueRecordDataObjectConstant::InitializeObject(const ibValueRecordDataOb
 	// after-fact cascade needed.
 	ibRuntimeModuleDataObject::SetParent(moduleManager);
 	BindContextVariable(ibT("ThisObject"), this);
-	// Constant's Value is the module's own writable local — the
-	// binder seeds the frame slot with &m_constValue, so `Value` / `Value = …`
-	// inside the constant module read/write the backing member directly. No
-	// AppendProp + eSystem GetPropVal/SetPropVal round-trip. The address is
+	// Constant's Value is bound to the backing member: `Value` / `Value = …` inside the
+	// constant module read/write it directly. Exported, as an object's AdditionalProperties
+	// are: an event handler is given the record and reads `Source.Value`. The address is
 	// stable (member); the value is filled by GetConstValue() just below.
-	BindLocalVariable(ibT("Value"), &m_constValue);
+	BindExportVariable(ibT("Value"), &m_constValue);
 
 	try {
 		m_constValue = GetConstValue();
@@ -192,12 +191,7 @@ void ibValueRecordDataObjectConstant::ShowFormValue()
 
 ibFormPtr<ibBackendValueForm> ibValueRecordDataObjectConstant::GetFormValue()
 {
-	ibBackendValueForm* const foundedForm = GetForm();
-
-	if (foundedForm == nullptr)
-		return ibValueMetaObjectFormBase::CreateAndBuildForm(ibFormRequest(ibString(), m_metaObject->GetGuid()), nullptr, nullptr, this);
-
-	return ibFormPtr<ibBackendValueForm>(foundedForm);   // the open one — its window holds it
+	return ibValueMetaObjectFormBase::CreateAndBuildForm(ibFormRequest(ibString(), m_metaObject->GetGuid()), nullptr, nullptr, this);
 }
 #pragma endregion
 

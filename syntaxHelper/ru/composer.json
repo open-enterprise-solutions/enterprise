@@ -102,6 +102,31 @@
       "reviewed": false
     },
     {
+      "id": "cls.DataComposition.SetParameter",
+      "name_local": "SetParameter",
+      "name_en": "SetParameter",
+      "kind": "procedure",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "composer"
+      ],
+      "signature": "SetParameter(name : строка, value : произвольный)",
+      "description": "Даёт параметру запроса отчёта (`&Имя` в его тексте) значение, выбранное читающим, — то же, что сохранило бы за ним окно настроек; его возьмёт следующий Refresh или Compose. Так у формы отчёта бывают свои поля над листом: период, счёт. Имя, которого среди параметров отчёта нет, отвергается; так же и параметр, который отчёт вычисляет сам.",
+      "syntax_block": "Object.Main.SetParameter(name, value);",
+      "parameters": "name — имя параметра, как запрос пишет его после `&`, без учёта регистра.\nvalue — его значение.",
+      "return_descr": "",
+      "example": "Procedure PeriodOnChange(Control) {\n    Object.Main.SetParameter(\"From\", Begins);\n    Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n    Object.Main.Refresh();\n}",
+      "example_ves": "Procedure PeriodOnChange(Control)\n    Object.Main.SetParameter(\"From\", Begins);\n    Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n    Object.Main.Refresh();\nEndProcedure",
+      "availability": "Клиент, Сервер",
+      "see_also": [
+        "cls.DataComposition.Refresh",
+        "cls.DataComposition.Compose",
+        "cls.DynamicList.SetParameter"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "cls.DataComposition.Refresh",
       "name_local": "Refresh",
       "name_en": "Refresh",
@@ -749,7 +774,7 @@
       "syntax_block": "List.SetParameter(name, value);",
       "parameters": "name — имя параметра, как запрос пишет его после `&`, без учёта регистра.\nvalue — его значение.",
       "return_descr": "",
-      "example": "List.SetParameter(\"CurrentItem\", Items.CurrentData.Item);   // список следует за текущей строкой",
+      "example": "List.SetParameter(\"CurrentItem\", Controls.Items.CurrentRow.Item);   // список следует за текущей строкой",
       "availability": "Клиент, Сервер",
       "see_also": ["cls.DynamicList", "cls.DataComposer.SetParameter"],
       "reviewed": false

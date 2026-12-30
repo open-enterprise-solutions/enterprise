@@ -214,6 +214,27 @@ std::vector<ibString> ibSelectedPathsOf(const std::vector<ibSelectedFieldDescrip
 //  A LEVEL — a node of an output: what it folds by, what it narrows and orders,
 //  and what unfolds under it
 // ===========================================================================
+std::vector<ibString> ibHeadingFieldsOf(const ibOutputDescription& output, const ibLevelDescription* level,
+	const std::vector<ibResourceDescription>& resources)
+{
+	std::vector<ibString> fields;
+	bool reached = level == nullptr;
+	for (const std::vector<ibLevelDescription>* axis : { &output.m_rowGroups, &output.m_columnGroups })
+		for (const ibLevelDescription& above : *axis) {
+			if (reached)
+				break;
+			reached = &above == level;
+			if (!above.m_use && !reached)
+				continue;   // a level switched off folds nothing, and what is under it has no key of it
+			for (const ibGroupLineDescription& line : above.m_settings.m_group.m_lines)
+				if (line.m_use && !line.m_path.IsEmpty())
+					fields.push_back(line.m_path);
+		}
+	for (const ibResourceDescription& resource : resources)
+		fields.push_back(resource.AnswersTo());
+	return fields;
+}
+
 bool ibLevelDescriptionMemory::WriteNode(ibDataNode& node, const ibLevelDescription& level)
 {
 	node.SetValue<std::int32_t>(kLevelKindName, static_cast<std::int32_t>(level.m_kind));

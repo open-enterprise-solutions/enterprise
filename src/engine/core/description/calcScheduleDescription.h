@@ -10,7 +10,7 @@
 // schedule register but its date (the register refuses to save one that does not).
 struct ibCalcScheduleLink {
 	ibAppMetaId m_dimension;   // of the schedule register
-	ibAppMetaId m_field;       // of the calculation register: a dimension
+	ibAppMetaId m_field;       // of the calculation register: a dimension or an attribute
 
 	bool operator==(const ibCalcScheduleLink& other) const {
 		return m_dimension == other.m_dimension && m_field == other.m_field;

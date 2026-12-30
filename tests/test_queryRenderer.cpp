@@ -298,6 +298,70 @@ TEST(QueryRenderer, Subquery_AggregateJoinedToTable)
 	ASSERT_EQ(out.m_params.size(), 1u);
 }
 
+// --- A derived table is written with the columns its reader names -----------
+
+namespace {
+ibQueryProjItem Named(const ibQueryExprPtr& expr, const wchar_t* alias) { return { expr, alias }; }
+ibQueryExprPtr SumOf(const wchar_t* column) { return ibFunc(wxT("SUM"), { ibCol(column) }); }
+}
+
+// …level after level, and the value an unread column bound goes with it.
+TEST(QueryRenderer, UnreadColumn_IsNotWrittenAtAnyLevel)
+{
+	const ibQueryRelPtr sums = ibAggregate(ibScan(wxT("Moves")),
+		{ Named(ibCol(wxT("item")), L"item"), Named(SumOf(L"amount"), L"amount"), Named(SumOf(L"weight"), L"weight") }, { ibCol(wxT("item")) });
+	const ibQueryRelPtr figures = ibProject(ibFilter(ibSubquery(sums, wxT("s")), ibBinOp(ibQueryBinOp::Ne, ibCol(wxT("s"), wxT("amount")), ibParam(1))),
+		{ Named(ibCol(wxT("s"), wxT("item")), L"item"), Named(ibBinOp(ibQueryBinOp::Mul, ibCol(wxT("s"), wxT("weight")), ibParam(0)), L"weight"),
+		  Named(ibCol(wxT("s"), wxT("amount")), L"amount") });
+
+	const ibRenderedQuery out = ibQueryRenderer(PgDialect()).Render(ibQueryIR(
+		ibProject(ibSubquery(figures, wxT("f")), { Named(ibCol(wxT("F"), wxT("Amount")), L"") })));
+	EXPECT_EQ(Sql(out),
+		"SELECT F.Amount FROM (SELECT s.amount AS amount FROM (SELECT SUM(amount) AS amount FROM Moves GROUP BY item) AS s "
+		"WHERE (s.amount <> $1)) AS f");
+	ASSERT_EQ(out.m_params.size(), 1u);
+	EXPECT_EQ(out.m_params[0].m_externalIndex, 1);
+
+	// The tree is its owner's: read whole, it still has everything
+	EXPECT_EQ(figures->m_projection.size(), 3u);
+	EXPECT_EQ(sums->m_projection.size(), 3u);
+}
+
+// A UNION ALL's columns are one another's by place; a UNION compares whole rows, a DISTINCT too.
+TEST(QueryRenderer, UnreadColumn_OfAUnion)
+{
+	const auto member = [](const wchar_t* table) {
+		return ibProject(ibScan(table), { Named(ibCol(wxT("a")), L"a"), Named(ibCol(wxT("b")), table), Named(ibCol(wxT("c")), L"c") });
+	};
+	const auto readC = [](const ibQueryRelPtr& of) { return ibQueryIR(ibProject(ibSubquery(of, wxT("u")), { Named(ibCol(wxT("c")), L"") })); };
+	ibQueryRenderer renderer{ SqliteDialect() };
+	EXPECT_EQ(Sql(renderer.Render(readC(ibUnionAll(member(L"A1"), member(L"B2"))))),
+		"SELECT c FROM (SELECT c AS c FROM A1 UNION ALL SELECT c AS c FROM B2) AS u");
+	EXPECT_EQ(Sql(renderer.Render(readC(ibUnion(member(L"A1"), member(L"B2"))))),
+		"SELECT c FROM (SELECT a AS a, b AS A1, c AS c FROM A1 UNION SELECT a AS a, b AS B2, c AS c FROM B2) AS u");
+	EXPECT_EQ(Sql(renderer.Render(readC(ibDistinct(member(L"A1"))))),
+		"SELECT c FROM (SELECT DISTINCT a AS a, b AS A1, c AS c FROM A1) AS u");
+}
+
+// …and what the table needs itself stays: the column it is cut by, the fold that makes it one row, a column a nested query reads.
+TEST(QueryRenderer, UnreadColumn_TheTableNeeds)
+{
+	ibQueryRenderer renderer{ SqliteDialect() };
+	const ibQueryRelPtr newest = ibLimit(ibSort(ibProject(ibScan(wxT("T")), { Named(ibCol(wxT("a")), L"a"), Named(ibCol(wxT("b")), L"b"), Named(ibCol(wxT("day")), L"d") }),
+		{ { ibCol(wxT("d")), ibQuerySortDir::Desc } }), 5);
+	EXPECT_EQ(Sql(renderer.Render(ibQueryIR(ibProject(ibSubquery(newest, wxT("n")), { Named(ibCol(wxT("a")), L"") })))),
+		"SELECT a FROM (SELECT a AS a, day AS d FROM T ORDER BY d DESC LIMIT 5) AS n");
+
+	const ibQueryRelPtr whole = ibProject(ibScan(wxT("T")), { Named(ibParam(0), L"one"), Named(SumOf(L"a"), L"a"), Named(SumOf(L"b"), L"b") });
+	EXPECT_EQ(Sql(renderer.Render(ibQueryIR(ibProject(ibSubquery(whole, wxT("w")), { Named(ibCol(wxT("one")), L"") })))),
+		"SELECT one FROM (SELECT ? AS one, SUM(a) AS a FROM T) AS w");
+
+	const ibQueryRelPtr rows = ibProject(ibScan(wxT("T")), { Named(ibCol(wxT("a")), L"a"), Named(ibCol(wxT("b")), L"b"), Named(ibCol(wxT("c")), L"c") });
+	const ibQueryRelPtr known = ibFilter(ibScan(wxT("K")), ibBinOp(ibQueryBinOp::Eq, ibCol(wxT("K"), wxT("code")), ibCol(wxT("r"), wxT("b"))));
+	EXPECT_EQ(Sql(renderer.Render(ibQueryIR(ibProject(ibFilter(ibSubquery(rows, wxT("r")), ibExists(known)), { Named(ibCol(wxT("r"), wxT("a")), L"") })))),
+		"SELECT r.a FROM (SELECT a AS a, b AS b FROM T) AS r WHERE (EXISTS (SELECT * FROM K WHERE (K.code = r.b)))");
+}
+
 // --- Distinct / Union ------------------------------------------------------
 
 TEST(QueryRenderer, Distinct_RendersAfterSelect)

@@ -160,6 +160,9 @@
     <ClInclude Include="compiler\procUnitLambda.h">
       <Filter>compiler</Filter>
     </ClInclude>
+    <ClInclude Include="compiler\procUnitLINQ.h">
+      <Filter>compiler</Filter>
+    </ClInclude>
     <ClInclude Include="compiler\typeCtor.h">
       <Filter>compiler</Filter>
     </ClInclude>

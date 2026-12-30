@@ -6,6 +6,7 @@
 #include "procUnit.h"
 #include "procUnitLambda.h"    // ibValueIterator / ibValueFunction / AsFunction / AsIterator
 #include "session/session.h"   // ibSession::Current / PUStateOf — the run's state, resolved once per frame
+#include "procUnitLINQ.h"      // ibLinqSource — a loop's where, offered to what it walks
 #include "similarNames.h"      // ibSimilarNames - the members spelled similar to one a value does not have
 #include "core/fiber/fiber.h"          // StackLow — the depth count is not the only way the stack runs out
 #include "core/scopeGuard.h"           // ibON_BLOCK_EXIT_SET — what a handler caught is let go with its frame
@@ -13,7 +14,6 @@
 #include "debugger/debugServer.h"
 #include "debugger/runtimeProfiler.h"   // a measurement is told each frame entered and left
 #include "system/systemManager.h"
-#include "system/value/valueQueryable.h"   // OPER_LINQ_NARROW offers the loop's predicate to a SOURCE
 
 
 #include <algorithm>
@@ -969,12 +969,11 @@ inline void CompareValueIN(ibValue& cValue1, const ibValue& cValue2, const ibVal
 	CompareValueEQ(cValue1, cValue2, cValue3, threeValued);
 	if (IsHasValue(cValue1))
 		return;
-	ibValue list = cValue3;
-	const std::shared_ptr<ibValueIteratorState> elements = list.CreateIterator();
-	if (elements == nullptr)
-		return;
+	std::vector<ibValue> values;
+	if (!cValue3.GetListValues(values))
+		return;   // one value: compared already
 	bool unknown = false;
-	for (ibValue element; elements->MoveNext(element); ) {
+	for (const ibValue& element : values) {
 		CompareValueEQ(cValue1, cValue2, element, threeValued);
 		if (IsHasValue(cValue1))
 			return;
@@ -1863,13 +1862,10 @@ start_label:
 			// step DID is said by the source itself when it matters (valueQueryable.cpp).
 			case OPER_LINQ_NARROW:
 			{
-				if (index2 != 0) {
-					ibValueQueryable* const source = dynamic_cast<ibValueQueryable*>(variable1.GetRef());
-					if (source != nullptr)
-						source->NarrowByInstructions(cByteCode, (long)index2,
-							(long)curCode.m_param2.m_numArray, curCode.m_param4, curCode.m_param3,
-							pContext);
-				}
+				if (ibLinqSource* source = nullptr; index2 != 0 && variable1.ConvertToValue(source))
+					source->NarrowByInstructions(cByteCode, (long)index2, (long)curCode.m_param2.m_numArray, curCode.m_param4, curCode.m_param3,
+						[pRefLocVars, ppArrayContext, &cByteCode, bDelta](long frame, long slot) -> const ibValue& {
+							return ResolveRead(frame, slot, pRefLocVars, ppArrayContext, cByteCode, bDelta); });
 				break;
 			}
 			// ⭐⭐ THE BLOCK'S `lock`, before its loop reads a row — see OPER_LINQ_LOCK in codeDef.h and ibLinqLock.
@@ -1878,7 +1874,9 @@ start_label:
 			case OPER_LINQ_LOCK:
 				if (curCode.m_param3.m_numIndex != 0)
 					ibLinqLock(variable1, cByteCode, (long)index2, (long)curCode.m_param2.m_numArray,
-						curCode.m_param4, curCode.m_param3.m_numIndex == 2, pContext);
+						curCode.m_param4, curCode.m_param3.m_numIndex == 2,
+						[pRefLocVars, ppArrayContext, &cByteCode, bDelta](long frame, long slot) -> const ibValue& {
+							return ResolveRead(frame, slot, pRefLocVars, ppArrayContext, cByteCode, bDelta); });
 				break;
 
 			// ⭐⭐ WHAT A COMPILED PIPELINE DOES TO ITS OWN COLLECTION — see codeDef.h for the operands
@@ -1917,7 +1915,8 @@ start_label:
 			case OPER_LINQ_RESULT:
 				// index3: what it answers with, array3: in what order — LINQ_RESULT_* / LINQ_ORDER_* (procUnit.h).
 				if (index3 == LINQ_RESULT_GROUPS) ibLinqGroups(variable1, variable2);
-				else             ibLinqResult(variable1, variable2, (int)array3, (int)index3);
+				else             ibLinqResult(variable1, variable2, (int)array3, (int)index3,
+					index4 > 0 ? cByteCode.m_listConst[index4 - 1].m_sData : ibEmptyString);
 				break;
 
 			// The projection. The names are read from the const pool only while the shape is being
@@ -1993,7 +1992,7 @@ start_label:
 				// Contains to direct vector access). Default base impl
 				// walks TYPE_REFFER chain and delegates to the file-scope
 				// ibValueLinqDispatchImpl state-class machinery.
-				pVariable2->DispatchLinqMethod(
+				ibLinqCall(*pVariable2,
 					static_cast<ibValue::ibLinqMethod>(enumId),
 					*pRetValue,
 					cRunContext.m_pRefLocVars,

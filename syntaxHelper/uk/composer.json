@@ -102,6 +102,31 @@
       "reviewed": false
     },
     {
+      "id": "cls.DataComposition.SetParameter",
+      "name_local": "SetParameter",
+      "name_en": "SetParameter",
+      "kind": "procedure",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "composer"
+      ],
+      "signature": "SetParameter(name : рядок, value : довільний)",
+      "description": "Дає параметру запиту звіту (`&Ім'я` в його тексті) значення, вибране читачем, — те саме, що зберегло б за ним вікно налаштувань; його візьме наступний Refresh або Compose. Так у форми звіту бувають свої поля над аркушем: період, рахунок. Ім'я, якого серед параметрів звіту немає, відхиляється; так само й параметр, який звіт обчислює сам.",
+      "syntax_block": "Object.Main.SetParameter(name, value);",
+      "parameters": "name — ім'я параметра, як запит пише його після `&`, без урахування регістру.\nvalue — його значення.",
+      "return_descr": "",
+      "example": "Procedure PeriodOnChange(Control) {\n    Object.Main.SetParameter(\"From\", Begins);\n    Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n    Object.Main.Refresh();\n}",
+      "example_ves": "Procedure PeriodOnChange(Control)\n    Object.Main.SetParameter(\"From\", Begins);\n    Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n    Object.Main.Refresh();\nEndProcedure",
+      "availability": "Клієнт, Сервер",
+      "see_also": [
+        "cls.DataComposition.Refresh",
+        "cls.DataComposition.Compose",
+        "cls.DynamicList.SetParameter"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "cls.DataComposition.Refresh",
       "name_local": "Refresh",
       "name_en": "Refresh",
@@ -749,7 +774,7 @@
       "syntax_block": "List.SetParameter(name, value);",
       "parameters": "name — ім'я параметра, як запит пише його після `&`, без урахування регістру.\nvalue — його значення.",
       "return_descr": "",
-      "example": "List.SetParameter(\"CurrentItem\", Items.CurrentData.Item);   // список іде за поточним рядком",
+      "example": "List.SetParameter(\"CurrentItem\", Controls.Items.CurrentRow.Item);   // список іде за поточним рядком",
       "availability": "Клієнт, Сервер",
       "see_also": ["cls.DynamicList", "cls.DataComposer.SetParameter"],
       "reviewed": false

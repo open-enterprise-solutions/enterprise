@@ -114,6 +114,30 @@ ibValue::ibMemberTable* ibValueModel::ibValueModelReturnLine::DoGetPMethods() co
 	return model != nullptr ? &model->m_methodHelperReturnLine : nullptr;
 }
 
+// The column standing at a place, whatever else the row's names hold (an accounting line's analytics, a tree's Rows).
+static ibModelId ibColumnIdAt(const ibValueModel& model, const ibValue& place)
+{
+	const ibValueModel::ibValueModelColumnCollection* const columns = model.GetColumnCollection();
+	const int index = place.GetInteger();
+	if (columns == nullptr || index < 0 || index >= static_cast<int>(columns->GetColumnCount()))
+		ibBackendRuntimeException::Error(_("Index goes beyond array"));
+	return columns->GetColumnInfo(index)->GetColumnId();
+}
+
+bool ibValueModel::ibValueModelReturnLine::SetAt(const ibValue& varKeyValue, const ibValue& varValue)
+{
+	return varKeyValue.GetType() == ibValueTypes::TYPE_NUMBER
+		? SetValueByMetaId(ibColumnIdAt(*GetOwnerModel(), varKeyValue), varValue)
+		: ibValue::SetAt(varKeyValue, varValue);
+}
+
+bool ibValueModel::ibValueModelReturnLine::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
+{
+	return varKeyValue.GetType() == ibValueTypes::TYPE_NUMBER
+		? GetValueByMetaId(ibColumnIdAt(*GetOwnerModel(), varKeyValue), pvarValue)
+		: ibValue::GetAt(varKeyValue, pvarValue);
+}
+
 bool ibValueModel::ibValueModelReturnLine::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	ibValueModel* const model = GetOwnerModel();
@@ -163,27 +187,27 @@ void ibValueModel::DescribeReturnLine(ibMemberTable& helper) const
 
 ibComposerNode* ibValueModelStorage::NewRow() const
 {
-	if (!m_newRow) {
-		ibNewRowColumns columns;
-		DescribeNewRow(columns);
-		m_newRow.reset(new ibComposerNode());
-		m_newRowAnew.clear();
-		for (auto& column : columns) {
-			ibValue empty = column.second();
-			// Shared only what no row can write into — a primitive, a reference, an enumeration value, asked of the
-			// value's kind. Anything else (an array, a structure, a table) is one of its own for each row: a row that
-			// wrote into a shared one wrote into every row's.
-			const ibClassId clsid = empty.GetClassType();
-			if (::IsPrimitive(clsid) || ::IsReference(clsid) || ::IsEnum(clsid))   // the clsid kinds, not ibValue's own
-				m_newRow->AppendTableValue(column.first, std::move(empty));
-			else
-				m_newRowAnew.push_back(std::move(column));
-		}
-	}
-	ibComposerNode* row = new ibComposerNode(*m_newRow);
-	for (const auto& column : m_newRowAnew)
-		row->AppendTableValue(column.first, column.second());
-	return row;
+	if (m_newRow)
+		return new ibComposerNode(*m_newRow);
+	std::unique_ptr<ibComposerNode> row(new ibComposerNode());
+	if (const ibValueModelColumnCollection* columns = GetColumnCollection())
+		for (unsigned int idx = 0; idx < columns->GetColumnCount(); ++idx)
+			if (const ibValueModelColumnCollection::ibValueModelColumnInfo* column = columns->GetColumnInfo(idx))
+				row->AppendTableValue(column->GetColumnId(), column->CreateValue());
+	// …and a tree's two cells, its key and its parent's, which are no columns (SetHierarchy).
+	for (const ibModelId cell : { Storage().GetPrimaryKeyColumn(), Storage().GetHierarchyColumn() })
+		if (cell != ibNOT_FOUND)
+			row->AppendTableValue(cell, ibValue());
+	// Copied from here on only when no row can write into a cell of it — a primitive, a reference, an enumeration value,
+	// asked of the value's kind. Holding anything else (an array, a structure, a table), every row is filled anew: a row
+	// that wrote into a shared one wrote into every row's.
+	const ibRowMetaValues& cells = row->GetTableValues();
+	if (std::all_of(cells.begin(), cells.end(), [](const auto& cell) {
+		const ibClassId clsid = cell.second.GetClassType();
+		return ::IsPrimitive(clsid) || ::IsReference(clsid) || ::IsEnum(clsid);   // the clsid kinds, not ibValue's own
+	}))
+		m_newRow.reset(new ibComposerNode(*row));
+	return row.release();
 }
 
 long ibValueModelStorage::IndexOf(const ibValue& row) const
@@ -273,6 +297,14 @@ ibValue ibValueModelStorage::UnloadColumn(const ibString& column, const std::vec
 {
 	return ibColumnOver(*this, ibColumnIdNamed(*this, column), static_cast<long>(rows.size()),
 		[this, &rows](long row) { return GetViewData<ibComposerNode>(rows[static_cast<size_t>(row)]); });
+}
+
+bool ibValueModelStorage::GetListValues(std::vector<ibValue>& out) const
+{
+	const ibValueModelColumnCollection* const columns = GetColumnCollection();
+	if (columns == nullptr || columns->GetColumnCount() != 1)
+		ibBackendRuntimeException::Error(_("a list of values is asked for, and a table of several columns is none: name the column, Table.UnloadColumn(\"Name\")"));
+	return UnloadColumn(columns->GetColumnInfo(0)->GetColumnName()).GetListValues(out);
 }
 
 ibValue ibValueModelStorage::FindRow(const ibValue& value, const ibString& column)
@@ -953,6 +985,11 @@ const ibFormatString& ibValueModel::ibValueModelColumnCollection::ibValueModelCo
 {
 	static const ibTranslateString s_none;
 	return ibBackendTypeApplicationFactory::GetFormatFromColumn(s_none, GetColumnType());
+}
+
+ibValue ibValueModel::ibValueModelColumnCollection::ibValueModelColumnInfo::CreateValue() const
+{
+	return ibValueTypeDescription::AdjustValue(GetColumnType());
 }
 
 const ibFormatString& ibValueModel::ibValueModelColumnCollection::GetColumnFormat(ibModelId col) const

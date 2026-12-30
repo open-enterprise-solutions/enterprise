@@ -316,7 +316,7 @@
       "kind": "method",
       "category_keys": ["value_types", "collections", "value_table"],
       "signature": "Clone() : ValueTable",
-      "description": "A new table with the same columns — name, type, caption, width and indexing — and the same rows. Nothing is shared: a row changed or a column added in the copy leaves the original as it was. The values in the cells are copied as values, so an object or a reference a cell holds is the same one in both tables.",
+      "description": "A new table with the same columns — name, type, caption, width and indexing — and the same rows. Nothing is shared: a row changed or a column added in the copy leaves the original as it was. The values in the cells are copied as values, so an object or a reference a cell holds is the same one in both tables. To copy a table is this: there is no Copy.",
       "syntax_block": "Copy = ValueTable.Clone();",
       "parameters": "None.",
       "return_descr": "ValueTable.",

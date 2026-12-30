@@ -638,6 +638,10 @@ private:
 	// is declared, the local hour is inside it.
 	static bool IsDue(const ibJobEntry& e, std::chrono::steady_clock::time_point now);
 
+	// An ended run's session handed to `release`, which its caller lets go off every lock and off its worker: it is torn
+	// down there, behind the session's own queue. Under the run's lock — after the manager's, where both are held.
+	static void TakeSession(ibBackgroundRun& run, std::vector<std::shared_ptr<ibSessionHolder>>& release);
+
 	// Copy an ended pass's verdict onto the entry. No-op while the pass is still going. Called under m_mtx.
 	//
 	// A pass that did its work stays in m_backgroundJobs, and the tick gives its session back with every ended

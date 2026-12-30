@@ -42,6 +42,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "frmserver/mcp/mcpTool.h"
@@ -52,6 +53,8 @@
 #include "backend/appData.h"
 #include "backend/backend_type.h"   // ibBackendMetaDescriptionMemory - a property's value as its node
 #include "backend/compiler/compileCode.h"
+#include "backend/composition/dataComposer.h"
+#include "backend/composition/drivers/tableComposeDriver.h"   // ibGroupingComposeDriver - a report's lines read back
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"   // ibMaterializeSpec - what the totals' trigger names
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
@@ -61,6 +64,7 @@
 #include "backend/metaCollection/partial/accountingRegisterEnum.h"
 #include "backend/metaCollection/partial/chartOfAccounts.h"
 #include "backend/metaCollection/partial/chartOfCharacteristicTypes.h"
+#include "backend/metaCollection/partial/document.h"
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/metaCollection/partial/selector/objectSelector.h"   // ibValueSelectorRecordDataObject - what Select answers
 #include "backend/metaCollection/resource/metaResourceObject.h"
@@ -70,6 +74,7 @@
 #include "backend/query/provider/database/structure/schemaBuilder.h"
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/restructureInfo.h"
+#include "backend/session/session.h"   // a set's module runs in one
 #include "backend/system/value/valueMap.h"   // ibValueStructure - a filter of Select
 
 #include "activeMetaDataAccess.h"
@@ -97,6 +102,7 @@ struct AccountingReadings : ::testing::Test {
 	bool ready = false;
 	bool correspondence = false;   // a line names one account; the fixture below names both
 	bool flows = false;            // …and one more account, Cash: by desk, and by flow for turnovers only
+	bool ownSides = false;         // …and a figure each side of an entry has its own of
 
 	void SetUp() override
 	{
@@ -188,10 +194,24 @@ struct AccountingReadings : ::testing::Test {
 		ASSERT_NE(amount, nullptr);
 		amount->SetName(wxT("Amount"));
 		amount->GetTypeDesc().SetNumber(15, 2);
+		if (ownSides) {
+			auto* quantity = dynamic_cast<ibValueMetaObjectResource*>(cfg->CreateMetaObject(g_metaResourceCLSID, reg, false));
+			ASSERT_NE(quantity, nullptr);
+			quantity->SetName(wxT("Quantity"));
+			quantity->GetTypeDesc().SetNumber(15, 3);
+		}
 		reg->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
 		ASSERT_EQ(reg->IsCorrespondence(), correspondence);
+		if (ownSides) {   // the tick cleared as a person clears it: the two halves of the figure are made by that
+			ibDataNode params, result;
+			params.SetValue(ibT("id"), (std::int32_t)reg->GetResourceArrayObject().back()->GetMetaId());
+			params.SetValue(ibT("property"), ibString(wxT("Balance")));
+			params.SetValue(ibT("value"), false);
+			ibString why;
+			ASSERT_TRUE(ibFindMcpTool(wxT("metadata_set"))->Call(params, result, why)) << why.ToStdString();
+		}
 		ASSERT_GT(reg->GetAccountDimensionCount(), 0u);
 
 		ASSERT_NO_FATAL_FAILURE(Predefine(analytics, wxT("Counterparty"), wxT("1"), wxT("Type"), wxT("String")));
@@ -211,6 +231,14 @@ struct AccountingReadings : ::testing::Test {
 		auto both = std::make_shared<ibDataNode>();
 		both->AddField(chart->GetAccountDimensionKindsTable()->GetName(), ibDataValue::Array({ ibDataValue::Child(line), ibDataValue::Child(flow) }));
 		ASSERT_NO_FATAL_FAILURE(Predefine(chart, wxT("Cash"), wxT("30"), wxT("AccountType"), wxT("Active"), both));
+
+		// …and one of both sides whose balance is kept by two things
+		ASSERT_NO_FATAL_FAILURE(Predefine(analytics, wxT("Agreement"), wxT("3"), wxT("Type"), wxT("String")));
+		auto agreement = std::make_shared<ibDataNode>();
+		agreement->SetValue(ibT("AccountDimensionKind"), ibString(wxT("Agreement")));
+		auto byAgreement = std::make_shared<ibDataNode>();
+		byAgreement->AddField(chart->GetAccountDimensionKindsTable()->GetName(), ibDataValue::Array({ ibDataValue::Child(line), ibDataValue::Child(agreement) }));
+		ASSERT_NO_FATAL_FAILURE(Predefine(chart, wxT("Deposits"), wxT("68"), wxT("AccountType"), wxT("ActivePassive"), byAgreement));
 	}
 
 	void Apply()
@@ -245,6 +273,25 @@ struct AccountingReadings : ::testing::Test {
 		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), object->GetAppMetaId(), guid));
 	}
 
+	ibValue Account(const ibString& name) const
+	{
+		return Reference(chart, chart->FindPredefinedValue(name)->m_guid);
+	}
+
+	// A document written, its row alone: what a recorder's own field is read off.
+	ibValue NewDocument(const ibDateTime& when, const ibString& number) const
+	{
+		const auto* const written = dynamic_cast<const ibValueMetaObjectDocument*>(document);
+		const ibValue ref = Reference(document, ibGuid(ibGuid::newGuid()));
+		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
+		q.From(written->GetQueryable());
+		q.SetValue(written->GetDataReference()->GetQueryColumn(), ref);
+		q.SetValue(written->GetDocumentDate()->GetQueryColumn(), ibValue(when));
+		q.SetValue(written->GetDocumentNumber()->GetQueryColumn(), ibValue(number));
+		EXPECT_TRUE(q.Insert());
+		return ref;
+	}
+
 	// One entry on Settlements, or the account named, by the counterparty.
 	void Post(ibAccountingRecordType side, const ibString& counterparty, int amount, const ibString& account = wxT("Settlements"))
 	{
@@ -269,6 +316,13 @@ struct AccountingReadings : ::testing::Test {
 	// One entry on Cash, by its desk and its flow; an empty flow is one nobody named.
 	void PostCash(ibAccountingRecordType side, const ibString& desk, const ibString& flow, int amount)
 	{
+		PostByTwo(wxT("Cash"), side, desk, wxT("Flow"), flow, amount);
+	}
+
+	// One entry on an account kept by a counterparty and by one thing more.
+	void PostByTwo(const ibString& account, ibAccountingRecordType side, const ibString& counterparty, const ibString& secondKind,
+		const ibString& second, int amount)
+	{
 		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
 		q.From(reg->GetQueryable());
 		q.SetValue(reg->GetRegisterActive()->GetQueryColumn(), ibValue(true));
@@ -278,11 +332,11 @@ struct AccountingReadings : ::testing::Test {
 		q.SetValue(reg->GetRegisterRecordType()->GetQueryColumn(),
 			ibValue::CreateEnumObject<ibValueEnumAccountingRegisterRecordType>(side));
 		q.SetValue(reg->GetRegisterAccount()->GetQueryColumn(),
-			Reference(chart, chart->FindPredefinedValue(wxT("Cash"))->m_guid));
+			Reference(chart, chart->FindPredefinedValue(account)->m_guid));
 		unsigned int slot = 0;
-		for (const auto& [kind, value] : { std::pair(wxT("Counterparty"), desk), std::pair(wxT("Flow"), flow) }) {
+		for (const auto& [kind, value] : { std::pair(ibString(wxT("Counterparty")), counterparty), std::pair(secondKind, second) }) {
 			q.SetValue(reg->GetAccountDimensionKindSlot(/*creditSide*/ false, slot)->GetQueryColumn(),
-				Reference(analytics, analytics->FindPredefinedValue(ibString(kind))->m_guid));
+				Reference(analytics, analytics->FindPredefinedValue(kind)->m_guid));
 			q.SetValue(reg->GetAccountDimensionSlot(/*creditSide*/ false, slot++)->GetQueryColumn(), ibValue(value));
 		}
 		q.SetValue(reg->GetResourceArrayObject().front()->GetQueryColumn(), ibValue(ibNumber(amount)));
@@ -290,10 +344,10 @@ struct AccountingReadings : ::testing::Test {
 		++lines;
 	}
 
-	// One line of a correspondence register: Settlements to Settlements, from one counterparty to another.
-	void PostPair(const ibValue& recorder, const ibDateTime& at, int line, const ibString& debit, const ibString& credit, int amount)
+	// One line of a correspondence register: Settlements to Settlements, or the accounts named, from one counterparty to another.
+	void PostPair(const ibValue& recorder, const ibDateTime& at, int line, const ibString& debit, const ibString& credit, int amount,
+		const ibString& accountDr = wxT("Settlements"), const ibString& accountCr = wxT("Settlements"))
 	{
-		const ibValue settlements = Reference(chart, chart->FindPredefinedValue(ibString(wxT("Settlements")))->m_guid);
 		const ibValue counterparty = Reference(analytics, analytics->FindPredefinedValue(ibString(wxT("Counterparty")))->m_guid);
 		ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
 		q.From(reg->GetQueryable());
@@ -301,8 +355,8 @@ struct AccountingReadings : ::testing::Test {
 		q.SetValue(reg->GetRegisterPeriod()->GetQueryColumn(), ibValue(at));
 		q.SetValue(reg->GetRegisterRecorder()->GetQueryColumn(), recorder);
 		q.SetValue(reg->GetRegisterLineNumber()->GetQueryColumn(), ibValue(ibNumber(line)));
-		q.SetValue(reg->GetRegisterAccount()->GetQueryColumn(), settlements);
-		q.SetValue(reg->GetRegisterAccountCr()->GetQueryColumn(), settlements);
+		q.SetValue(reg->GetRegisterAccount()->GetQueryColumn(), Account(accountDr));
+		q.SetValue(reg->GetRegisterAccountCr()->GetQueryColumn(), Account(accountCr));
 		for (const bool creditSide : { false, true }) {
 			q.SetValue(reg->GetAccountDimensionKindSlot(creditSide, 0)->GetQueryColumn(), counterparty);
 			q.SetValue(reg->GetAccountDimensionSlot(creditSide, 0)->GetQueryColumn(), ibValue(creditSide ? credit : debit));
@@ -385,6 +439,59 @@ struct AccountingCorrespondence : AccountingReadings {
 	AccountingCorrespondence() { correspondence = true; }
 };
 
+// A SET WRITTEN BY ITS OWN VERB, its module's BeforeWrite run: what the handler makes of the lines is what is stored.
+struct AccountingSetWritten : AccountingReadings {
+	std::shared_ptr<ibSession> session;
+
+	void TearDown() override
+	{
+		if (session != nullptr)
+			session->ClearRoot();   // its runtime let go before the application closes
+		session.reset();
+		AccountingReadings::TearDown();
+	}
+
+	bool OpenSession(const ibString& moduleOfTheSet)
+	{
+		const_cast<ibValueMetaObjectModule*>(reg->GetObjectModule())->SetModuleText(moduleOfTheSet);
+		session = std::make_shared<ibSession>(wxT("ledger"), ibSessionKind::Workspace);
+		ibSessionScope bound(session.get());
+		try {
+			return session->CreateRoot(cfg.get()) != nullptr && session->CompileRoot();
+		}
+		catch (const ibBackendException& err) {
+			ADD_FAILURE() << err.GetErrorDescription().ToStdString();
+			return false;
+		}
+	}
+
+	// One document's set: Settlements, a debit and a credit of so much, neither saying whose.
+	std::string WriteSet(int debit, int credit)
+	{
+		const ibValuePtr<ibValueRecordSetObject> set = reg->CreateRecordSetObjectValue();
+		set->SetKeyValue(reg->GetRegisterRecorder()->GetColumnId(), NewDocument(ibDateTime(2026, 3, 10, 12, 0, 0), wxT("S-1")));
+		for (const auto& [side, amount] : { std::pair(eDebit, debit), std::pair(eCredit, credit) }) {
+			const ibValuePtr<ibValueModelCursor::ibValueModelReturnLine> line(set->GetRowAt(set->GetItem(set->AppendRow())));
+			line->SetValueByMetaId(reg->GetRegisterPeriod()->GetAppMetaId(), ibValue(ibDateTime(2026, 3, 10, 12, 0, 0)));
+			line->SetValueByMetaId(reg->GetRegisterRecordType()->GetAppMetaId(), ibValue::CreateEnumObject<ibValueEnumAccountingRegisterRecordType>(side));
+			line->SetValueByMetaId(reg->GetRegisterAccount()->GetAppMetaId(), Account(wxT("Settlements")));
+			line->SetValueByMetaId(reg->GetResourceArrayObject().front()->GetAppMetaId(), ibValue(ibNumber(amount)));
+		}
+		try {
+			set->WriteRecordSet(/*replace*/ true, /*clearTable*/ false);
+		}
+		catch (const ibCoreException& err) {
+			return err.GetErrorDescription().ToStdString();
+		}
+		return std::string();
+	}
+};
+
+// …and one figure more, which the two sides of an entry do not share.
+struct AccountingOwnSides : AccountingReadings {
+	AccountingOwnSides() { correspondence = true; ownSides = true; }
+};
+
 // …and one more account, a breakdown of which keeps turnovers only.
 struct AccountingFlows : AccountingReadings {
 	AccountingFlows() { flows = true; }
@@ -396,6 +503,110 @@ ibString Day(const ibValue& period)
 }
 
 } // namespace
+
+// ⭐ A MODULE'S QUERIES ARE HELD TO THE APPLICATION AS THE MODULE IS WRITTEN: a text whole in quotes that names what is not there compiled clean
+// and failed only when the line ran. One put together of parts, a table given as a parameter and a caption are nobody's to refuse.
+TEST_F(AccountingReadings, WritingAModuleNamesItsQueriesTheApplicationRefuses)
+{
+	if (!ready) return;
+	const ibMcpTool* const write = ibFindMcpTool(wxT("module_write"));
+	ASSERT_NE(write, nullptr);
+	ibDataNode params, result;
+	params.SetValue(ibT("id"), (std::int32_t)reg->GetObjectModule()->GetMetaId());
+	params.SetValue(ibT("text"), ibString(
+		wxT("Function Good(at) {\n")
+		wxT("\tq = new Query(\"SELECT B.Account AS Account, B.AmountBalance AS Amount FROM AccountingRegister.Ledger.Balance(&At) AS B\");\n")
+		wxT("\tq.Text = \"SELECT G.Item AS Item FROM &Goods AS G\";\n")
+		wxT("\tq.Text = \"SELECT B.Nothing\" + \" FROM AccountingRegister.Ledger.Balance(&At) AS B\";\n")
+		wxT("\treturn q;\n}\n")
+		wxT("Function Bad(at) {\n")
+		wxT("\tq = new Query(\"SELECT B.Nothing AS Amount FROM AccountingRegister.Ledger.Balance(&At) AS B\");\n")
+		wxT("\tq.Text = \"SELECT L.Amount FROM AccountingRegister.Leger AS L\";\n")
+		wxT("\treturn q;\n}\n")));
+	ibString why;
+	ASSERT_TRUE(write->Call(params, result, why)) << why.ToStdString();
+	const auto refused = result.FindField(ibT("queriesRefused"));
+	ASSERT_TRUE(refused && refused->Kind() == ibDataKind::Array);
+	ASSERT_EQ(refused->AsArray().size(), 2u);
+	EXPECT_EQ(refused->AsArray()[0].AsChild()->GetValue<std::int64_t>(ibT("line")), 8);
+	EXPECT_EQ(refused->AsArray()[1].AsChild()->GetValue<std::int64_t>(ibT("line")), 9);
+}
+
+// ⭐ THE TURNOVERS OF AN ACCOUNT NAMED IN THE BRACKETS ALONE. No account among what is read, and the rows are folded without one: the fold
+// asked for what the corresponding side moved, which the rows hold only where a query reads it - "Column unknown" (2026-12-30).
+TEST_F(AccountingOwnSides, TurnoversOfAnAccountTheQueryDoesNotNameAreOneRow)
+{
+	if (!ready) return;
+	PostPair(NewDocument(ibDateTime(2026, 3, 10, 12, 0, 0), wxT("O-1")), ibDateTime(2026, 3, 10, 12, 0, 0), 1, wxT("North"), wxT("South"), 100, wxT("Settlements"), wxT("Advances"));
+	PostPair(NewDocument(ibDateTime(2026, 4, 10, 12, 0, 0), wxT("O-2")), ibDateTime(2026, 4, 10, 12, 0, 0), 1, wxT("North"), wxT("South"), 30, wxT("Settlements"), wxT("Advances"));
+	const auto expect = [this](const ibString& select, const ibString& periodicity, size_t rows, int sum) {
+		const std::vector<std::map<ibString, ibValue>> got = Rows(wxT("SELECT ") + select + wxT(" AS Figure FROM AccountingRegister.Ledger.Turnovers(, , ") + periodicity
+			+ wxT(", Account = VALUE(ChartOfAccounts.Accounts.Settlements)) AS T"), { wxT("Figure") });
+		ASSERT_EQ(got.size(), rows) << select.ToStdString();
+		ibNumber whole(0);
+		for (const std::map<ibString, ibValue>& row : got)
+			whole += row.at(wxT("Figure")).GetNumber();
+		EXPECT_EQ(0, whole.Compare(ibNumber(sum))) << select.ToStdString() << ": " << whole.ToString();
+	};
+	expect(wxT("SUM(T.AmountTurnoverDr)"), wxT(""), 1u, 130);
+	expect(wxT("T.AmountTurnoverDr"), wxT(""), 1u, 130);
+	expect(wxT("SUM(T.AmountTurnoverDr)"), wxT("Month"), 1u, 130);
+	expect(wxT("SUM(T.QuantityCorrTurnover)"), wxT(""), 1u, 0);   // read, it is there
+	EXPECT_EQ(Rows(wxT("SELECT T.CorrAccount AS Against, SUM(T.AmountTurnover) AS Figure FROM AccountingRegister.Ledger.Turnovers() AS T GROUP BY T.CorrAccount"),
+		{ wxT("Against"), wxT("Figure") }).size(), 2u);
+}
+
+// ⭐ WHAT A BeforeWrite HANDLER MAKES OF THE LINES IS COMPLETED AND WEIGHED AS EVERYBODY'S. Both were done before the handler ran: an
+// entry it sent to another account kept no kind in the slot - another key than the same empty analytics written by a document -
+// and a set it put out of balance was stored (2026-12-30).
+TEST_F(AccountingSetWritten, TheLinesAHandlerChangedKeepTheKindsOfTheirAccounts)
+{
+	if (!ready) return;
+	ASSERT_TRUE(OpenSession(
+		wxT("Procedure BeforeWrite(Cancel, Replacing)\n{\n")
+		wxT("\tforeach (line In ThisObject) {\n\t\tline.AccountDimension.Clear();\n\t\tline.Account = ChartsOfAccounts.Accounts.Advances;\n\t}\n}\n")));
+	ibSessionScope bound(session.get());
+	ASSERT_EQ(WriteSet(100, 100), std::string());
+	const std::vector<std::map<ibString, ibValue>> rows = Rows(
+		wxT("SELECT R.Account.Code AS Code, R.AccountDimension1Kind AS Kind FROM AccountingRegister.Ledger.RecordsWithAccountDimensions() AS R"), { wxT("Code"), wxT("Kind") });
+	ASSERT_EQ(rows.size(), 2u);
+	for (const std::map<ibString, ibValue>& row : rows) {
+		EXPECT_EQ(row.at(wxT("Code")).GetString(), wxT("62"));
+		EXPECT_FALSE(row.at(wxT("Kind")).IsEmpty()) << "the account's kind stands in its slot, whoever named the account";
+	}
+}
+
+TEST_F(AccountingSetWritten, ASetAHandlerPutOutOfBalanceIsRefused)
+{
+	if (!ready) return;
+	ASSERT_TRUE(OpenSession(
+		wxT("Procedure BeforeWrite(Cancel, Replacing)\n{\n\tThisObject[0].Amount = 200;\n}\n")));
+	ibSessionScope bound(session.get());
+	EXPECT_NE(WriteSet(100, 100), std::string());
+	EXPECT_TRUE(Rows(wxT("SELECT R.Amount AS Amount FROM AccountingRegister.Ledger AS R"), { wxT("Amount") }).empty());
+}
+
+// THE INDEX BY AN ANALYTIC KNOWS THE ACCOUNT: the value, the unit, the account, the period. "60 with this counterparty" is asked
+// of every slot, one OR the other, and a slot left empty by most accounts sent the engine to the account's own index - every
+// counterparty's rows for one's (2026-12-30). A dimension of the register is asked across accounts, and its index has none.
+TEST_F(AccountingReadings, TotalsIndexByAnAnalyticNamesTheAccount)
+{
+	if (!ready) return;
+	const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
+	size_t found = 0;
+	for (const ibSchemaTable& table : snapshot.Tables())
+		for (const ibSchemaIndex& index : table.m_indexes)
+			for (unsigned int slot = 0; slot < reg->GetAccountDimensionCount(); slot++) {
+				const std::shared_ptr<const ibBackendQueryColumn> value = reg->GetAccountDimensionSlot(/*creditSide*/ false, slot)->GetQueryColumn();
+				if (!index.m_name.Contains(ibT("Totals_CL")) || index.m_columns.front() != value)
+					continue;
+				found++;
+				ASSERT_EQ(index.m_columns.size(), 4u) << index.m_name;
+				EXPECT_EQ(index.m_columns[2], reg->GetRegisterAccount()->GetQueryColumn()) << index.m_name;
+				EXPECT_EQ(index.m_columns[3]->GetPhysicalName(), table.m_materialize.m_periodColumn) << index.m_name;
+			}
+	EXPECT_GE(found, reg->GetAccountDimensionCount());
+}
 
 TEST_F(AccountingReadings, AnExpandedBalanceIsMadeAtTheLevelItIsAskedAt)
 {
@@ -862,6 +1073,126 @@ TEST_F(AccountingCorrespondence, DrCrTurnovers_ComputedRowsByRecorder_OneRowPerD
 	EXPECT_EQ(amountOn[wxT("2026-03-12")], 50);
 }
 
+// ⭐ A FIGURE IS READ WITHOUT ITS ACCOUNT, whatever the periodicity, and every field together: the account of the line's other
+// side was still asked for where nothing had read it, and by line so was the line's number - the server refused the statement
+// (2026-12-30).
+TEST_F(AccountingCorrespondence, Turnovers_AFigureAloneOrEveryField_AreRead)
+{
+	if (!ready) return;
+	const ibValue first = Reference(document, ibGuid(ibGuid::newGuid())), second = Reference(document, ibGuid(ibGuid::newGuid()));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 1, wxT("Buyer"), wxT("Seller"), 100));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 2, wxT("Buyer"), wxT("Seller"), 30));
+	ASSERT_NO_FATAL_FAILURE(PostPair(second, ibDateTime(2026, 3, 12, 9, 0, 0),  1, wxT("Buyer"), wxT("Seller"), 50));
+	using ibLines = std::multiset<std::string>;
+	const auto told = [&](const ibString& fields, const ibString& cut, const std::vector<ibString>& outputs) {
+		ibLines rows;
+		try {
+			for (const std::map<ibString, ibValue>& row : Rows(wxT("SELECT ") + fields + wxT(" FROM AccountingRegister.Ledger.Turnovers") + cut + wxT(" AS T"), outputs)) {
+				ibString line;
+				for (const ibString& output : outputs)
+					line << (line.IsEmpty() ? wxT("") : wxT(" ")) << row.at(output).GetString();
+				if (!row.at(outputs.back()).GetNumber().IsZero())   // the credit's side of a line, read with every field
+					rows.insert(line.ToStdString());
+			}
+		}
+		catch (const ibCoreException& refused) {
+			rows.insert(refused.GetErrorDescription().BeforeFirst(wxT('\n')).ToStdString());
+		}
+		return rows;
+	};
+	const std::vector<ibString> figure = { wxT("X") };
+	EXPECT_EQ(told(wxT("T.AmountTurnoverDr AS X"), wxT("()"), figure), (ibLines{ "180" }));
+	EXPECT_EQ(told(wxT("T.AmountTurnoverDr AS X"), wxT("(, , Recorder)"), figure), (ibLines{ "130", "50" }));
+	EXPECT_EQ(told(wxT("T.AmountTurnoverDr AS X"), wxT("(, , Record)"), figure), (ibLines{ "100", "30", "50" }));
+	EXPECT_EQ(told(wxT("*"), wxT("(, , Record)"), { wxT("LineNumber"), wxT("AmountTurnoverDr") }), (ibLines{ "1 100", "2 30", "1 50" }));
+}
+
+// ⭐ BY LINE, AN ACCOUNT'S RUNNING BALANCE IS READ WITH NO MORE THAN THE ACCOUNT: named without an analytic, the line's number was
+// asked of rows that do not carry it, and the server refused the statement (2026-12-30).
+TEST_F(AccountingCorrespondence, BalanceAndTurnovers_ByRecordWithTheAccountAlone_RunsLineByLine)
+{
+	if (!ready) return;
+	const ibValue first = Reference(document, ibGuid(ibGuid::newGuid())), second = Reference(document, ibGuid(ibGuid::newGuid()));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 1, wxT("Buyer"), wxT("Seller"), 100, wxT("Settlements"), wxT("Advances")));
+	ASSERT_NO_FATAL_FAILURE(PostPair(first,  ibDateTime(2026, 3, 10, 12, 0, 0), 2, wxT("Other"), wxT("Seller"), 30, wxT("Settlements"), wxT("Advances")));
+	ASSERT_NO_FATAL_FAILURE(PostPair(second, ibDateTime(2026, 3, 12, 9, 0, 0),  1, wxT("Buyer"), wxT("Seller"), 50, wxT("Settlements"), wxT("Advances")));
+	std::multiset<std::string> told;
+	for (const std::map<ibString, ibValue>& row : Rows(
+			wxT("SELECT B.Account AS A, B.AmountClosingBalance AS C FROM AccountingRegister.Ledger.BalanceAndTurnovers(, , Record) AS B"), { wxT("A"), wxT("C") }))
+		told.insert(((row.at(wxT("A")).CompareValueEQ(Account(wxT("Settlements"))) ? wxT("Settlements ") : wxT("Advances ")) + row.at(wxT("C")).GetString()).ToStdString());
+	EXPECT_EQ(told, (std::multiset<std::string>{ "Advances -100", "Advances -130", "Advances -180", "Settlements 100", "Settlements 130", "Settlements 180" }));
+}
+
+// ⭐ AN ACCOUNT NOTHING MOVED IN THE INTERVAL IS A ROW BY DOCUMENT TOO, with what it stands at - whatever the query reads. With its
+// account not read it was none: the card of a till with 20 000 in it and no entry of the month was an empty page (2026-12-30).
+TEST_F(AccountingCorrespondence, BalanceAndTurnovers_ByRecorder_AnAccountNothingMovedIsARow)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(PostPair(Reference(document, ibGuid(ibGuid::newGuid())), ibDateTime(2026, 3, 10, 12, 0, 0), 1,
+		wxT("Buyer"), wxT("Seller"), 100, wxT("Settlements"), wxT("Advances")));
+	const std::map<ibString, ibValue> april = { { wxT("From"), ibValue(ibDateTime(2026, 4, 1)) }, { wxT("To"), ibValue(ibDateTime(2026, 4, 30)) },
+		{ wxT("Account"), Account(wxT("Settlements")) } };
+	for (const wxChar* cut : { wxT("Recorder"), wxT("Record") })
+		for (const wxChar* read : { wxT(", B.Account AS A"), wxT("") }) {
+			const std::vector<std::map<ibString, ibValue>> rows = Rows(ibString(wxT("SELECT B.AmountOpeningBalance AS O, B.AmountClosingBalance AS C")) + read
+				+ wxT(" FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, &To, ") + cut + wxT(", , Account = &Account) AS B"), { wxT("O"), wxT("C") }, april);
+			ASSERT_EQ(rows.size(), 1u) << cut << read;
+			EXPECT_EQ(rows.front().at(wxT("O")).GetString().ToStdString() + " " + rows.front().at(wxT("C")).GetString().ToStdString(), "100 100") << cut << read;
+		}
+}
+
+// ⭐ A FIELD IS ITS TABLE'S. A reading computed in memory gives its account under the field the register keeps the debit's by,
+// and joined with the register in a nested query - as a report reads its author's - it answered for both: an entry was read as
+// debiting the account it credits, its analytic empty (2026-12-30).
+TEST_F(AccountingCorrespondence, AReadingJoinedWithItsRegisterInANestedQuery_KeepsEachAccountItsOwn)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(PostPair(Reference(document, ibGuid(ibGuid::newGuid())), ibDateTime(2026, 3, 10, 12, 0, 0), 1,
+		wxT("Buyer"), wxT("Seller"), 100, wxT("Settlements"), wxT("Advances")));
+	const std::vector<ibString> outputs = { wxT("Mine"), wxT("Dr"), wxT("Who") };
+	for (const ibString& tables : {
+			ibString(wxT("Balance(, Account IN HIERARCHY (&Account)) AS B INNER JOIN AccountingRegister.Ledger AS R ON R.AccountCr = B.Account")),
+			ibString(wxT("BalanceAndTurnovers(, , Record, , Account IN HIERARCHY (&Account)) AS B "
+				"INNER JOIN AccountingRegister.Ledger AS R ON R.Recorder = B.Recorder AND R.LineNumber = B.LineNumber")) }) {
+		const ibString read = wxT("SELECT B.Account AS Mine, R.AccountDr AS Dr, R.AccountDimensionDr1 AS Who FROM AccountingRegister.Ledger.") + tables;
+		for (const ibString& text : { read, wxT("SELECT Mine, Dr, Who FROM (") + read + wxT(") AS Q") }) {
+			const std::vector<std::map<ibString, ibValue>> rows = Rows(text, outputs, { { wxT("Account"), Account(wxT("Advances")) } });
+			ASSERT_EQ(rows.size(), 1u) << text;
+			EXPECT_TRUE(rows.front().at(wxT("Mine")).CompareValueEQ(Account(wxT("Advances")))) << text;
+			EXPECT_TRUE(rows.front().at(wxT("Dr")).CompareValueEQ(Account(wxT("Settlements")))) << text;
+			EXPECT_EQ(rows.front().at(wxT("Who")).GetString().ToStdString(), "Buyer") << text;
+		}
+	}
+}
+
+// ⭐ A BALANCE IS KEPT APART BY ITS OWN TABLE'S KEYS, not by what is read beside it: the recorder's number, a field of the entry
+// joined, its analytic - each made an opening a value of it, and the interval opened with their sum (2026-12-30).
+TEST_F(AccountingCorrespondence, TotalsOfABalanceByRecorder_AreKeyedByItsOwnTableAlone)
+{
+	if (!ready) return;
+	const ibValue before = NewDocument(ibDateTime(2026, 3, 10, 12, 0, 0), wxT("A-1"));
+	const ibValue second = NewDocument(ibDateTime(2026, 3, 11, 12, 0, 0), wxT("A-2"));
+	const ibValue third  = NewDocument(ibDateTime(2026, 3, 12, 12, 0, 0), wxT("A-3"));
+	ASSERT_NO_FATAL_FAILURE(PostPair(before, ibDateTime(2026, 3, 10, 12, 0, 0), 1, wxT("Buyer"), wxT("Seller"), 100, wxT("Settlements"), wxT("Advances")));
+	ASSERT_NO_FATAL_FAILURE(PostPair(second, ibDateTime(2026, 3, 11, 12, 0, 0), 1, wxT("Buyer"), wxT("Seller"), 30, wxT("Settlements"), wxT("Advances")));
+	ASSERT_NO_FATAL_FAILURE(PostPair(third,  ibDateTime(2026, 3, 12, 12, 0, 0), 1, wxT("Seller"), wxT("Buyer"), 50, wxT("Advances"), wxT("Settlements")));
+	const std::map<ibString, ibValue> interval = { { wxT("From"), ibValue(ibDateTime(2026, 3, 11)) }, { wxT("Account"), Account(wxT("Settlements")) } };
+	const ibString line = wxT(" AS R ON R.Recorder = B.Recorder AND R.LineNumber = B.LineNumber");
+	const ibString entry = wxT(" LEFT JOIN AccountingRegister.Ledger") + line, byKind = wxT(" LEFT JOIN AccountingRegister.Ledger.RecordsWithAccountDimensions()") + line;
+	for (const auto& [beside, cut, joined] : {
+			std::tuple(ibString(), ibString(wxT("Recorder")), ibString()), std::tuple(ibString(), ibString(wxT("Record")), ibString()),
+			std::tuple(ibString(wxT(", B.Recorder.Number AS Beside")), ibString(wxT("Recorder")), ibString()),
+			std::tuple(ibString(wxT(", R.Amount AS Beside")), ibString(wxT("Record")), entry),
+			std::tuple(ibString(wxT(", R.AccountDimensionDr1 AS Beside")), ibString(wxT("Record")), byKind),
+			std::tuple(ibString(wxT(", B.Account AS Mine, R.AccountDimensionDr1 AS Beside")), ibString(wxT("Record")), byKind) }) {
+		const std::vector<std::string> told = Tree(wxT("SELECT B.AmountOpeningBalance AS O, B.AmountClosingBalance AS C, B.Period AS P, B.Recorder AS D") + beside
+			+ wxT(" FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, , ") + cut + wxT(", , Account IN HIERARCHY (&Account)) AS B") + joined
+			+ wxT(" TOTALS SUM(O), SUM(C) BY OVERALL"), { wxT("O"), wxT("C") }, interval);
+		ASSERT_FALSE(told.empty()) << beside;
+		EXPECT_EQ(told.front(), " 100 80") << cut << beside;
+	}
+}
+
 // ONE KEY IS ONE ROW, whatever sides its entries stand on, and one that comes to nothing is none - by the server and in
 // memory alike (#711): code that books an entry a row booked one of zero for a counterparty paid in full.
 TEST_F(AccountingReadings, Balance_BothSidesOfAKeyAreOneRow)
@@ -884,6 +1215,29 @@ TEST_F(AccountingReadings, Balance_BothSidesOfAKeyAreOneRow)
 	for (size_t i = 0; i < outputs.size(); ++i) {
 		EXPECT_EQ(read.front().at(outputs[i]).GetString().ToStdString(), expected[i]) << outputs[i];
 		EXPECT_EQ(table.GetCell(0, table.ColumnIdByName(outputs[i])).GetString().ToStdString(), expected[i]) << outputs[i];
+	}
+}
+
+// ⭐ ASKED BY A KIND, an account of both sides folds a row that stands on ALL it is kept by, and keeps the two sides of one that
+// does not: a counterparty owed by one agreement and owing by another is both at once. Which accounts are which is asked
+// of the chart once a statement (JoinFullAnalytics).
+TEST_F(AccountingFlows, Balance_ByOneKind_FoldsOnlyWhatIsKeptByItAlone)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit,  wxT("One"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("One"), 40));
+	ASSERT_NO_FATAL_FAILURE(PostByTwo(wxT("Deposits"), ibAccountingRecordType::eDebit,  wxT("One"), wxT("Agreement"), wxT("A"), 300));
+	ASSERT_NO_FATAL_FAILURE(PostByTwo(wxT("Deposits"), ibAccountingRecordType::eCredit, wxT("One"), wxT("Agreement"), wxT("B"), 70));
+	const std::map<ibString, ibValue> kind = { { ibString(wxT("Kind")),
+		Reference(analytics, analytics->FindPredefinedValue(ibString(wxT("Counterparty")))->m_guid) } };
+	const std::vector<std::map<ibString, ibValue>> read = Rows(wxT("SELECT L.Account.Code AS Code, L.AmountBalanceDr AS Dr, L.AmountBalanceCr AS Cr ")
+		wxT("FROM AccountingRegister.Ledger.Balance(, , &Kind, ) AS L ORDER BY Code"), { wxT("Code"), wxT("Dr"), wxT("Cr") }, kind);
+	ASSERT_EQ(read.size(), 2u);
+	const std::vector<std::vector<std::string>> expected = { { "60", "60", "0" }, { "68", "300", "70" } };
+	for (size_t i = 0; i < read.size(); ++i) {
+		EXPECT_EQ(read[i].at(wxT("Code")).GetString().Trim().ToStdString(), expected[i][0]);
+		EXPECT_EQ(read[i].at(wxT("Dr")).GetString().ToStdString(), expected[i][1]) << expected[i][0];
+		EXPECT_EQ(read[i].at(wxT("Cr")).GetString().ToStdString(), expected[i][2]) << expected[i][0];
 	}
 }
 
@@ -989,6 +1343,104 @@ TEST_F(AccountingReadings, AReportsBalanceIsOfTheFieldsItPicks)
 	EXPECT_EQ(sides(wxT("T.Dr AS Dr, T.Cr AS Cr"), false), (ibLines{ "0/40", "100/0" }));
 }
 
+// ⭐ A LEVEL'S FILTER HIDES A HEADING BY WHAT THE HEADING HAS - its key, the key above, a resource -, and what is hidden still
+// counts above. By a field of the records it hides nothing: "is filled" on one hid every heading of the level (2026-12-30).
+TEST_F(AccountingReadings, AReportsLevelIsFilteredByWhatItsHeadingsHave)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT(""), 40));
+	// The headings by the counterparty that are written, each with its balance; the account's own among them.
+	const auto headings = [&](const std::vector<ibString>& keys, const ibString& path, ibComparisonKind comparison, const ibValue& value = ibValue()) {
+		const ibSourceMetaDataScope application(cfg.get());
+		ibDataDBComposer composer;
+		composer.SetMetaData(cfg.get());
+		composer.FromText(wxT("SELECT L.Account AS Account, L.AccountDimension1Kind AS Kind, L.AccountDimension1 AS Who, L.AmountBalance AS B "
+			"FROM AccountingRegister.Ledger.Balance() AS L"));
+		composer.Resource(wxT("SUM"), wxT("B"));
+		composer.Resource({ ibString(), wxT("SUM(B) * 2"), wxT("Twice") });
+		composer.CommonSelected() = { ibSelectedFieldDescription::Field(wxT("B")) };
+		ibLevelDescription account, counterparty;
+		account.m_settings.m_group.Append(wxT("Account"));
+		for (const ibString& key : keys)
+			counterparty.m_settings.m_group.Append(key);
+		counterparty.m_settings.m_filter.Append(path, comparison, ibStoreValue(value));
+		ibDataComposer::Output& output = composer.Outputs().front();
+		output.m_rowGroups = { account, counterparty };
+		ibGroupingComposeDriver lines;
+		output.m_driver = &lines;
+		EXPECT_TRUE(composer.Run());
+		std::multiset<std::string> told;
+		const auto cell = [&lines](const ibComposedNode& line, const ibString& name) {
+			for (size_t i = 0; i < lines.Columns().size(); ++i)
+				if (lines.Columns()[i].m_name.IsSameAs(name, false))
+					return line.m_values[i].GetString();
+			return ibString();
+		};
+		for (const ibComposedNode& line : lines.Lines())
+			if (line.m_level > 0)
+				told.insert(((line.m_level == 1 ? ibString(wxT("the account")) : cell(line, wxT("Who"))) + wxT(" ") + cell(line, wxT("B"))).ToStdString());
+		return told;
+	};
+	using ibLines = std::multiset<std::string>;
+	const ibLines both = { "the account 140", "Owes us 100", " 40" }, one = { "the account 140", "Owes us 100" };
+	const std::vector<ibString> who = { wxT("Who") }, whoByKind = { wxT("Kind"), wxT("Who") };
+	EXPECT_EQ(headings(who, wxT("Who"), ibComparisonKind_Filled), one) << "its key";
+	EXPECT_EQ(headings(who, wxT("B"), ibComparisonKind_Greater, ibValue(50)), one) << "a resource";
+	EXPECT_EQ(headings(who, wxT("Twice"), ibComparisonKind_Greater, ibValue(100)), one) << "a resource over a formula, by its name";
+	EXPECT_EQ(headings(who, wxT("Account"), ibComparisonKind_Filled), both) << "the key above";
+	EXPECT_EQ(headings(who, wxT("Account"), ibComparisonKind_NotFilled), (ibLines{ "the account 140" })) << "...which hides as well";
+	EXPECT_EQ(headings(who, wxT("Kind"), ibComparisonKind_Filled), both) << "a field of the records";
+	EXPECT_EQ(headings(whoByKind, wxT("Kind"), ibComparisonKind_Filled), both) << "...made a key";
+	EXPECT_EQ(headings(whoByKind, wxT("Kind"), ibComparisonKind_NotFilled), (ibLines{ "the account 140" }));
+}
+
+// ⭐ …AND A RULE MARKS A HEADING BY THE SAME: "is not filled" on a field of the records marked every heading and the grand total
+// (2026-12-30). By the output's ladder, and by the reader's grouping where it stands in the ladder's place.
+TEST_F(AccountingReadings, AReportsRuleMarksAHeadingByWhatItHas)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT(""), 40));
+	// The rungs of the headings a rule marks, the grand total's 0.
+	const auto marked = [&](const ibString& path, ibComparisonKind comparison, bool byReader) {
+		const ibSourceMetaDataScope application(cfg.get());
+		ibDataDBComposer composer;
+		composer.SetMetaData(cfg.get());
+		composer.FromText(wxT("SELECT L.Account AS Account, L.AccountDimension1Kind AS Kind, L.AccountDimension1 AS Who, L.AmountBalance AS B "
+			"FROM AccountingRegister.Ledger.Balance() AS L"));
+		composer.Resource(wxT("SUM"), wxT("B"));
+		composer.CommonSelected() = { ibSelectedFieldDescription::Field(wxT("B")) };
+		ibDataComposer::Output& output = composer.Outputs().front();
+		for (const wxChar* key : { wxT("Account"), wxT("Who") }) {
+			if (byReader)
+				composer.UserSettings().m_group.Append(key);
+			else
+				output.m_rowGroups.emplace_back().m_settings.m_group.Append(key);
+		}
+		if (byReader)
+			composer.UserSettings().m_selected = composer.CommonSelected();   // a reader's setting is a whole one
+		ibConditionalAppearanceRuleDescription rule;
+		rule.m_condition.Append(path, comparison, ibDataNode());
+		rule.m_appearance.Say(ibAppearanceParameter::Text, true, ibStoreValue(ibValue(ibString(wxT("marked")))));
+		output.m_settings.m_conditionalAppearance.m_rules.push_back(rule);
+		ibGroupingComposeDriver lines;
+		output.m_driver = &lines;
+		EXPECT_TRUE(composer.Run());
+		std::multiset<int> rungs;
+		for (const ibComposedNode& line : lines.Lines())
+			if (line.m_isHeading && !line.m_texts.empty())
+				rungs.insert(line.m_level);
+		return rungs;
+	};
+	for (const bool byReader : { false, true }) {
+		EXPECT_EQ(marked(wxT("Kind"), ibComparisonKind_NotFilled, byReader), std::multiset<int>()) << byReader;
+		EXPECT_EQ(marked(wxT("Who"), ibComparisonKind_NotFilled, byReader), (std::multiset<int>{ 2 })) << byReader << ": the one with no name";
+		EXPECT_EQ(marked(wxT("Account"), ibComparisonKind_Filled, byReader), (std::multiset<int>{ 1, 2, 2 })) << byReader;
+		EXPECT_EQ(marked(wxT("B"), ibComparisonKind_Filled, byReader), (std::multiset<int>{ 0, 1, 2, 2 })) << byReader;
+	}
+}
+
 // ⭐ A BREAKDOWN KEPT FOR TURNOVERS ONLY: its values report turnovers and no balance, "no flow named" among them, and the
 // balance stands in rows with no value of it. By document those are read in memory, and an entry with no flow named was
 // taken there for a balance's own: a desk that ended at 75 closed at 5 (2026-12-29).
@@ -1057,7 +1509,7 @@ TEST_F(AccountingFlows, ABalanceKeptAlongNoValueIsTheParentsInTotals)
 			"FROM AccountingRegister.Ledger.BalanceAndTurnovers") + ibString(cut) + wxT(" AS L") + by), expected) << ibString(cut);
 	EXPECT_EQ(headings(wxT("SELECT L.AccountDimension1 AS A, L.AccountDimension2 AS F, L.Recorder AS R, SUM(L.AmountTurnoverDr) AS D, SUM(L.AmountClosingBalance) AS C")
 		+ byRecorder + wxT(") AS L GROUP BY L.AccountDimension1, L.AccountDimension2, L.Recorder") + by),
-		(ibHeadings{ ". Acme NULL 7 7", ". Main NULL 105 75", ".. Acme  7 7", ".. Main  5 NULL", ".. Main Sales 100 NULL", ".. Main Wages 0 NULL" }));
+		expected) << "a desk nothing moved is a row by document too, with what it stands at";
 
 	EXPECT_EQ(headings(wxT("SELECT 1 AS A, T.Who AS F, 0 AS D, B.AmountClosingBalance AS C, B.Period AS P, B.AccountDimension1 AS Desk "
 		"FROM AccountingRegister.Ledger.BalanceAndTurnovers(&From, &To, Month) AS B LEFT JOIN "

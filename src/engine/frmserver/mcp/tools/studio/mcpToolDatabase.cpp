@@ -33,6 +33,8 @@
 #include "backend/metaCollection/partial/dataReport.h"              // …and a report with no composer
 #include "backend/metaCollection/metaSectionObject.h"                // …and an object no section leads to
 #include "backend/metaCollection/partial/commonObject.h"             // …and a register the save would refuse
+#include "backend/metaCollection/partial/accountingRegister.h"       // …and a dimension two accounts share that one of them does not keep
+#include "backend/metaCollection/dimension/metaDimensionObject.h"
 #include "core/fileSystem.h"                  // ibPathOf - the unload's size
 
 #include <filesystem>
@@ -205,51 +207,11 @@ public:
 		if (application == nullptr)
 			return false;
 
-		// ⭐⭐ THE REASON IS NOT IN THE RETURN VALUE — it is in the LEDGER.
-		//
-		// SaveApplication answers false and fills `refusal` with what IT knows, but the objects
-		// that actually refused say so into the restructure ledger (and through the message pane,
-		// which is the same text arriving somewhere a tool cannot read). So a real, specific
-		// refusal — "the Warehouse attribute has no type", say — reached the person's window while
-		// the caller here got a sentence that named nothing.
-		//
-		// 🛑 AND THAT IS HOW A WRITE GOES MISSING. An assistant that cannot see WHY the save failed
-		// reads a vague refusal as a hiccup, carries on, and everything downstream is reasoning
-		// about an application the database never received — a chart of accounts was lost exactly
-		// this way (2026-08-31).
-		//
-		// ⚠ AND THE LEDGER IS ONLY THE HALF THAT CAN BE READ FROM HERE. The rest is said through
-		// the studio's MESSAGE PANE — a chart of accounts with no chart of characteristic types
-		// says it there — and no tool exposes that pane, so from this side it does not exist. What
-		// is harvested below is therefore everything available, not everything said.
-		//
-		// Harvested with the same three lines metadata_list already uses for its readiness probe —
-		// clear, act, read — so there is one way of asking "what was said about this", not two.
-		ibRestructureInfo& ledger = ibMetaDataApplicationBase::GetRestructureInfo();
-		ledger.Clear();
-
-		if (!application->SaveApplication(refusal)) {
-
-			ibString said;
-			for (const ibRestructureInfo::Entry& entry : ledger) {
-				if (entry.type != ibRestructure::error && entry.type != ibRestructure::warning)
-					continue;
-				if (!said.IsEmpty())
-					said += ibT("\n");
-				said += entry.descr;
-			}
-
-			ledger.Clear();
-
-			// The ledger's account first when there is one: it names the object and the fault,
-			// where the returned sentence names the step. Both when both exist.
-			if (!said.IsEmpty())
-				refusal = refusal.IsEmpty() ? said : said + ibT("\n") + refusal;
-
+		// 🛑 THE REFUSAL NAMES THE OBJECT AND THE FAULT (the engine reads them out of the ledger). An assistant that
+		// cannot see WHY a save failed reads it as a hiccup, carries on, and reasons about an application the
+		// database never received — a chart of accounts was lost exactly this way (2026-08-31).
+		if (!application->SaveApplication(refusal))
 			return false;
-		}
-
-		ledger.Clear();
 
 		result.AddField(ibT("saved"), ibDataValue::Bool(true));
 		// ⭐ AND THE NOTE SAYS WHAT IS NOW OUTSTANDING, which is the useful half of a save. It said
@@ -435,6 +397,9 @@ MCP_TOOL_REGISTER_STUDIO(ibMcpToolDatabaseUnload);
 // app_apply
 //---------------------------------------------------------------------------
 
+// The shared modules app_check complains of, by name - defined beside its audit, below.
+static std::vector<ibDataValue> GetBrokenModules(ibMetaData* metaData);
+
 class ibMcpToolAppApply : public ibMcpTool {
 public:
 
@@ -581,6 +546,13 @@ public:
 		result.AddField(ibT("applied"), ibDataValue::Bool(applied));
 
 		if (applied) {
+			// AN APPLICATION WHOSE SHARED MODULE DOES NOT COMPILE OPENS FOR NOBODY: applied without a word, it was found out by the
+			// next session, refused at its start (2026-12-30).
+			if (std::vector<ibDataValue> broken = GetBrokenModules(application); !broken.empty()) {
+				result.AddField(ibT("doesNotCompile"), ibDataValue::Array(std::move(broken)));
+				result.SetValue(ibT("warning"), ibMcpText("The base holds it now, and no session will open: a shared module does not "
+					"compile. Correct it (module_write) and apply again."));
+			}
 			if (!decisionReached)
 				result.SetValue(ibT("note"), ibMcpText("Nothing to apply: the base already holds this application. "
 					"Nothing was written."));
@@ -610,7 +582,8 @@ public:
 		// ⭐ THE DOOR, NAMED (#646). An apply that never reached its decision most often found the base held, and the
 		// holder is usually the application started from here, standing at a breakpoint - or a window of the assistant's
 		// own, opened by client_call and left open: five of them held the base and nothing said so (2026-12-26).
-		if (!decisionReached)
+		// …not when an object refused: that is the application's own, whoever holds the base.
+		if (!decisionReached && !ibMetaDataApplicationBase::GetRestructureInfo().HasErrors())
 			refusal += ibMcpText(" If an application started from here holds the base, app_stop ends it. A window you opened with "
 				"client_call holds it too: its logout {Client} closes one, session_list shows who is left.");
 
@@ -1040,6 +1013,18 @@ public:
 					complain(object, ibMcpText("no type - metadata_set_type says what it may hold; a "
 						  "field with no type is one nothing can be written into"));
 
+				// ⭐ ONE VALUE FOR TWO ACCOUNTS, OF WHICH ONE KEEPS THE KIND. A currency kept as one value of the line is a key of
+				// both accounts' balances: income booked against a currency account had a balance in dollars and, once closed, two
+				// that undo each other - 1 400 on each side of the expanded pair (2026-12-30).
+				const ibValueMetaObjectDimension* dimension = nullptr;
+				const ibValueMetaObjectAccountingRegister* ledger = nullptr;
+				if (object->ConvertToValue(dimension) && dimension->IsBalanceDimension() && dimension->GetAccountingKind().IsOk()
+					&& object->GetParent() != nullptr && object->GetParent()->ConvertToValue(ledger) && ledger->IsCorrespondence())
+					complain(object, ibString::Format(ibMcpText("kept as one value for both accounts of a line while it belongs to an "
+						"accounting kind - an account that does not keep the kind gets a balance by it. metadata_set `Balance` to "
+						"false keeps it per side, %sDr and %sCr, and the side whose account does not keep the kind is emptied"),
+						dimension->GetName(), dimension->GetName()));
+
 				continue;
 			}
 
@@ -1130,3 +1115,13 @@ public:
 };
 
 MCP_AUDIT_REGISTER(ibMcpAuditSharedModules);
+
+static std::vector<ibDataValue> GetBrokenModules(ibMetaData* metaData)
+{
+	std::vector<ibDataValue> broken;
+	ibMcpAuditSharedModules().Check(metaData, ibMcpAudit::ibComplain(
+		[&broken](const ibValueMetaObject* module, const ibString& what, const ibDataValue&) {
+			broken.push_back(ibDataValue::String((module != nullptr ? module->GetName() + ibT(": ") : ibString()) + what));
+		}));
+	return broken;
+}

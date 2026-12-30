@@ -27,6 +27,9 @@ reproduced by pasting its text into `New Query`.
   other parameters are named as in the query, and one nobody declared is declared by being named; one that somebody
   has filled in stays when nothing names it any more, until it is removed. Each expression runs once a report, before
   the query; one that cannot be worked out refuses the report under the parameter's name.
+- **A form of its own may ask for one.** Fields above the sheet - a period, an account - hand their values over in their
+  handlers, `Object.Main.SetParameter("From", Begins)`, and `Refresh()` composes. The value is the reader's setting, the
+  one the settings window shows; a parameter the report works out itself is refused.
 - **Composing is a read, and it runs like one.** It is rented a background run with a connection of its
   own: the window stays live and says it is busy, and a form that closes cancels it, so a report nobody
   waits for stops holding a connection.

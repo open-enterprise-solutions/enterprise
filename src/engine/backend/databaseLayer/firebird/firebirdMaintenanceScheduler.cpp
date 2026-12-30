@@ -26,6 +26,7 @@
 // is swept within fifteen minutes, visibly.
 static constexpr int       kSweepEverySeconds = 15 * 60;
 static constexpr long long kSweepBacklog      = 5000;
+static constexpr int       kUncountedEverySeconds = 5 * 60;
 static constexpr int kBackupWindowStart  = 2;               // 02:00 local
 static constexpr int kBackupWindowEnd    = 5;               // 05:00 local
 static constexpr int kBackupEveryDays    = 7;
@@ -75,6 +76,18 @@ void ibFirebirdMaintenanceJob::Register(ibApplicationInstance* const application
 		statistics.m_body     = &ibFirebirdMaintenanceJob::RunStatistics;
 		statistics.m_schedule = ibJobScheduleDescription::Nightly(kBackupWindowStart, kBackupWindowEnd);
 		(void)jobs->Register(std::move(statistics));
+	}
+
+	{
+		// …and by day the indexes of the tables that have got their first rows since: a list of names where there are none, a
+		// few milliseconds where there are.
+		ibJobDescription uncounted;
+		uncounted.m_name     = ibT("firebird.statistics.uncounted");
+		uncounted.m_key      = ibGuid(ibT("6d1a8f30-0000-4a00-9e00-000000000005"));
+		uncounted.m_origin   = ibJobOrigin::Platform;
+		uncounted.m_body     = &ibFirebirdMaintenanceJob::RunUncountedStatistics;
+		uncounted.m_schedule = ibJobScheduleDescription::EverySeconds(kUncountedEverySeconds);
+		(void)jobs->Register(std::move(uncounted));
 	}
 }
 
@@ -143,5 +156,13 @@ bool ibFirebirdMaintenanceJob::RunStatistics(ibSession* session)
 	std::shared_ptr<ibDatabaseLayer> keepAlive;
 	if (ibDatabaseLayerFirebird* const fb = DriverOf(session, keepAlive))
 		fb->RunStatisticsNow([run = session->RunState()] { return ibRunCancelled(run); });
+	return false;
+}
+
+bool ibFirebirdMaintenanceJob::RunUncountedStatistics(ibSession* session)
+{
+	std::shared_ptr<ibDatabaseLayer> keepAlive;
+	if (ibDatabaseLayerFirebird* const fb = DriverOf(session, keepAlive))
+		fb->RunStatisticsNow([run = session->RunState()] { return ibRunCancelled(run); }, ibDatabaseLayerFirebird::ibIndexes::Uncounted);
 	return false;
 }

@@ -197,6 +197,37 @@ TEST_F(LambdaRecorderCES, ALocalComputedBeforeTheReturnIsNotMistakenForACapture)
 		<< "`, which the pushdown would look for among the CAPTURED values, where it is not";
 }
 
+// 🛑 WHAT THE READER DOES NOT KNOW IS REFUSED, NEVER STEPPED OVER (2026-12-30): a choice read by its last answer let a role's
+// restriction give the rows it forbids. A choice and a sign are the query's own CASE and minus; any other jump, a second
+// return, a write to a value from outside is answered in memory.
+TEST_F(LambdaRecorderCES, AChoiceIsACaseAndASignIsASubtraction)
+{
+	auto e = Record(wxT("{ return -x.Qty < -10; }"));
+	ASSERT_TRUE(e != nullptr);
+	ASSERT_EQ(e->m_lhs->m_kind, ibQueryAstExprKind::Arith);
+	EXPECT_EQ(e->m_lhs->m_arith, ibQueryArithOp::Sub);
+	EXPECT_EQ(e->m_lhs->m_rhs->m_kind, ibQueryAstExprKind::Column);
+
+	e = Record(wxT("{ return ?(x.Qty > 10, x.Price, 0) > 100 && x.Code == \"A\"; }"));
+	ASSERT_TRUE(e != nullptr);
+	ASSERT_EQ(e->m_kind, ibQueryAstExprKind::Logical);
+	const ibQueryAstExprPtr choice = e->m_lhs->m_lhs;
+	ASSERT_EQ(choice->m_kind, ibQueryAstExprKind::Case);
+	ASSERT_EQ(choice->m_cases.size(), 1u);
+	EXPECT_EQ(choice->m_cases.front().first->m_kind, ibQueryAstExprKind::Compare);
+	EXPECT_EQ(choice->m_cases.front().second->m_kind, ibQueryAstExprKind::Column);
+	ASSERT_TRUE(choice->m_else != nullptr);
+	EXPECT_EQ(choice->m_else->m_kind, ibQueryAstExprKind::Literal);
+	EXPECT_TRUE(Record(wxT("{ return ?(x.Qty > 10, ?(x.Qty > 20, 1, 2), 3) == 2 || x.Qty == 1; }")) != nullptr);
+}
+
+TEST_F(LambdaRecorderCES, ABodyThatBranchesOrWritesOutsideIsNoQuery)
+{
+	EXPECT_TRUE(Record(wxT("{ if (x.Qty > 10) { return true; } return false; }")) == nullptr);
+	EXPECT_TRUE(Record(wxT("{ var t = false; if (x.Qty > 10) { t = true; } return t; }")) == nullptr);
+	EXPECT_TRUE(Record(wxT("{ limit = limit + 1; return x.Qty > 10; }"), wxT("x"), wxT("limit")) == nullptr);
+}
+
 TEST_F(LambdaRecorderCES, Bail_NoReturn)
 {
 	EXPECT_TRUE(Record(wxT("{ x.Price > 100; }")) == nullptr);

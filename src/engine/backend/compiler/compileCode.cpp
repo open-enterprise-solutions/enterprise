@@ -34,6 +34,39 @@ static ibString SimilarGlobalNames(const ibString& name)
 	return ibSimilarNames(name, names);
 }
 
+// And the words of the language SPELLED SIMILAR TO IT, of those the syntax has (2026-12-30).
+static ibString SimilarKeywords(const ibTranslateCode& translateCode, const ibString& name, std::initializer_list<int> keywords)
+{
+	std::vector<ibString> words;
+	for (const int keyword : keywords) {
+		const ibString& word = s_listKeyWord[keyword].m_strKeyWord;
+		if (translateCode.IsKeyWord(word) != ibNOT_FOUND)
+			words.push_back(word);
+	}
+	return ibSimilarNames(name, words);
+}
+
+// What a call found nowhere is refused with: its name, and what it is spelled similar to - a global function, else a word
+// a bracket follows (`ElsIf (c) {` is a call of ElsIf to a reader).
+static ibString GetUnknownCallDesc(const ibTranslateCode& translateCode, const ibString& name)
+{
+	if (const ibString functions = SimilarGlobalNames(name); !functions.IsEmpty())
+		return ibString::Format(_("%s - a global function with a similar name: %s"), name, functions);
+	if (const ibString words = SimilarKeywords(translateCode, name, { KEY_ELSEIF, KEY_WHILE, KEY_FOR, KEY_FOREACH }); !words.IsEmpty())
+		return ibString::Format(_("%s - a word of the language with a similar name: %s"), name, words);
+	return name;
+}
+
+// On its line the lexem is followed by a word or a constant, and by no sign between them.
+static bool HasWordAfter(const ibTranslateCode& translateCode, int at)
+{
+	if (at + 1 >= static_cast<int>(translateCode.GetLexCount()))
+		return false;
+	const ibLexem& after = translateCode.GetLexAt(at + 1);
+	return (after.m_lexType == IDENTIFIER || after.m_lexType == CONSTANT || after.m_lexType == KEYWORD)
+		&& after.GetLine() == translateCode.GetLexAt(at).GetLine();
+}
+
 #pragma warning(push)
 #pragma warning(disable : 4018)
 
@@ -1339,9 +1372,7 @@ bool ibCompileCode::PushCallFunction(const std::shared_ptr<ibCallFunction>& call
 			return true;
 		}
 		m_numCurrentCompile = callFunction->m_numError;
-		const ibString similarNames = SimilarGlobalNames(callFunction->m_strRealName);   // there is no such function in the module
-		Refuse(ibScriptError_CallFunction, similarNames.IsEmpty() ? callFunction->m_strRealName
-			: ibString::Format(_("%s - a global function with a similar name: %s"), callFunction->m_strRealName, similarNames));
+		Refuse(ibScriptError_CallFunction, GetUnknownCallDesc(m_translateCode, callFunction->m_strRealName));   // there is no such function in the module
 		return false;
 	}
 
@@ -2155,6 +2186,19 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 
 		if (KEYWORD == lex.m_lexType) {
 
+			// A WORD OF THE LANGUAGE READ AS A NAME - assigned to (`in = 5`), or asked for a member (`Group.Clear()`): no statement
+			// goes on so. A word that ends a block ended it here, and the text was refused as the end of the program, lines on;
+			// one that opens a statement was refused for what that statement lacks (`from = 1` - 2026-12-30). (The word is the
+			// next lexem - PreviewGetLexem stepped back - so what follows it is the one after.)
+			if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
+				const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
+				if (after.m_lexType == DELIMITER && (after.m_numData == ibT('=') || after.m_numData == ibT('.') || after.m_numData == ibT('['))) {
+					GetLexem();   // onto the word, so the report points at it
+					Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
+					return false;
+				}
+			}
+
 			switch (lex.m_numData)
 			{
 			case KEY_VAR: // setting variables and arrays
@@ -2328,18 +2372,14 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 				break;
 			}
 			default:
-				// A WORD OF THE LANGUAGE ASSIGNED TO is a variable named by it (`in = 5`): no bracket that ends a
-				// block is followed by '='. Taken for one, it ended the block and was refused as the end of the
-				// program two lines on. (The word is the next lexem - PreviewGetLexem stepped back - so '=' is the one
-				// after it.) …AND ONE CALLED is a procedure named by it (`Take(line);`), except the brackets a
-				// parenthesis may follow.
+				// …AND ONE CALLED is a procedure named by it (`Take(line);`), except the brackets a parenthesis may follow.
 				if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
 					const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
 					const bool called = after.m_lexType == DELIMITER && after.m_numData == ibT('(')
 						&& lex.m_numData != KEY_ELSE && lex.m_numData != KEY_ELSEIF
 						&& lex.m_numData != KEY_WHILE && lex.m_numData != KEY_EXCEPT;
-					if (called || (after.m_lexType == DELIMITER && after.m_numData == ibT('='))) {
-						GetLexem();   // onto the word, so the report points at it
+					if (called) {
+						GetLexem();   // onto the word, as above
 						Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
 						return false;
 					}
@@ -2423,6 +2463,22 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						return false;
 					}
 					m_cByteCode->m_listCode.emplace_back(std::move(code));
+				}
+				else if (HasWordAfter(m_translateCode, m_numCurrentCompile)) {
+					// TWO WORDS SIDE BY SIDE ARE NO STATEMENT: a call without its brackets, a word of the language misspelled, or
+					// another language's (`ElsIf c Then`, `throw x`) - refused by the '=' they lack, which named none of them
+					// (2026-12-30). What is spelled similar is named; else the words a statement opens with.
+					std::shared_ptr<ibCompileContext::ibFunction> function;
+					if (m_rootContext->FindFunction(nextLexem.m_strData, function, true)) {
+						ExpectDelimiter('(');
+						continue;   // a tolerant compile reads on, from the word after
+					}
+					const ibString similarKeywords = SimilarKeywords(m_translateCode, nextLexem.m_valData.GetString(), {
+						KEY_IF, KEY_ELSEIF, KEY_ELSE, KEY_ENDIF, KEY_WHILE, KEY_FOR, KEY_FOREACH, KEY_ENDDO, KEY_TRY, KEY_EXCEPT, KEY_ENDTRY,
+						KEY_RAISE, KEY_RETURN, KEY_BREAK, KEY_CONTINUE, KEY_VAR, KEY_ENDPROCEDURE, KEY_ENDFUNCTION });
+					Refuse(ibScriptError_Keyword, !similarKeywords.IsEmpty() ? similarKeywords
+						: ibString(ibT("If, While, For, Foreach, Try, Raise, Return, Var")));
+					continue;
 				}
 				else { //function and method calls, expression assignments are processed here
 
@@ -2800,6 +2856,14 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 			StampSource(code);
 			const int numConst = GetConstString(strRealName);
 			if (IsNextDelimiter('=') && numPrevSet == 1) {
+				// Refused here where the scope's own value says it is read only - a tabular section, `Documents` -: names take no
+				// notice of case, and `goods = New Array()` in a document with a section Goods was met only when it ran.
+				const auto scope = m_binds.m_listContextValue.find(foundedVar->m_strContext);
+				if (scope != m_binds.m_listContextValue.end() && scope->second.m_value != nullptr) {
+					const long place = scope->second.m_value->FindProp(strRealName);
+					if (place != ibNOT_FOUND && !scope->second.m_value->IsPropWritable(place))
+						Refuse(ibScriptError_PropNotWritable, strRealName);
+				}
 				ExpectDelimiter('='); numIsSet = 0;
 				code.m_numOper = OPER_SET_SCOPE;
 				code.m_param1 = context->GetVariable(foundedVar->m_strContext, true, false, true);//scope-provider binding
@@ -2823,6 +2887,11 @@ ibParamUnit ibCompileCode::GetCurrentIdentifier(ibCompileContext* context, int& 
 			const long getOp = isExtern ? OPER_GET_EXTERN : OPER_GET_CONTEXT;
 			const long setOp = isExtern ? OPER_SET_EXTERN : OPER_SET_CONTEXT;
 			if (IsNextDelimiter('=') && numPrevSet == 1) {
+				// A name bound to ANOTHER module - a shared module, `Data` - is that one's to give: `money = 5` beside a shared module
+				// Money was met only when it ran, and in a shared module by an application that did not start. Its own it may
+				// give anew (a restriction's `Source = Source.Where(...)`).
+				if (std::shared_ptr<ibCompileContext::ibVariable> own; !m_rootContext->FindVariable(strRealName, own))
+					Refuse(ibScriptError_PropNotWritable, strRealName);
 				ExpectDelimiter('='); numIsSet = 0;
 				code.m_numOper = setOp;
 				code.m_param1 = context->GetVariable(strRealName, true, false);//handle slot
@@ -3238,6 +3307,16 @@ bool ibCompileCode::CompileFor(ibCompileContext* context)
 
 	ExpectKeyword(KEY_FOR);
 
+	// `For Each row In rows` - the walk as other languages say it: "Symbol expected '='" named nothing (2026-12-30).
+	if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
+		const ibLexem& each = m_translateCode.GetLexAt(m_numCurrentCompile + 1);
+		const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
+		if (each.m_lexType == IDENTIFIER && each.m_valData.GetString().IsSameAs(ibT("Each"), false) && after.m_lexType == IDENTIFIER) {
+			Refuse(ibScriptError_ForCountsWithTo);
+			return false;
+		}
+	}
+
 	if (GetCodeStyle() == CODE_CES)
 		ExpectDelimiter(ibT('('));
 
@@ -3602,9 +3681,7 @@ ibParamUnit ibCompileCode::GetCallFunction(ibCompileContext* context, const ibSt
 	}
 
 	if (IsExpressionOnly()) {
-		const ibString similarNames = SimilarGlobalNames(strRealName);
-		Refuse(ibScriptError_CallFunction, similarNames.IsEmpty() ? strRealName
-			: ibString::Format(_("%s - a global function with a similar name: %s"), strRealName, similarNames));
+		Refuse(ibScriptError_CallFunction, GetUnknownCallDesc(m_translateCode, strRealName));
 		return ibParamUnit();
 	}
 
@@ -3944,6 +4021,14 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 		}
 	}
 	else {
+		// A word of the language where a value stands is a name taken by it (`x = Group;`, `Message(Group.Count())`): what
+		// goes on after it is a sign. Before another word it is the next part of the statement, and the value is missing.
+		if (lex.m_lexType == KEYWORD && m_numCurrentCompile + 1 < m_translateCode.GetLexCount()
+			&& m_translateCode.GetLexAt(m_numCurrentCompile + 1).m_lexType == DELIMITER) {
+			Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
+			return ibParamUnit();
+		}
+
 		m_numCurrentCompile--;
 		// …and the same here: the token that could not start an expression, named. An identifier
 		// carries its own text; a delimiter is the character itself.

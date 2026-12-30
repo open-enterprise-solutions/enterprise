@@ -406,7 +406,12 @@ bool CheckCode(const ibString& text, ibString& refusal)
 // share of the time script ran — the sum of every line's own. Under a line are the queries it ran — how long, how much
 // of it in the database and how much in memory — and the statements the database got, with their plans; the platform's
 // own work, done for no line, is a line of no module (`platform`).
-void DescribeProfile(const ibProfileData& measured, std::size_t limit, ibDataNode& into)
+//
+// A statement longer than `textLength` is said by its beginning and its length: a report's is tens of thousands of characters,
+// and a measurement of one posting answered with hundreds of thousands of them, its figures lost among them (2026-12-30).
+constexpr std::size_t s_statementGlance = 400;
+
+void DescribeProfile(const ibProfileData& measured, std::size_t limit, std::size_t textLength, ibDataNode& into)
 {
 	using ibRow = ibProfileData::ibProfileRow;
 
@@ -449,7 +454,10 @@ void DescribeProfile(const ibProfileData& measured, std::size_t limit, ibDataNod
 		for (std::size_t i = 0; i < statements.size() && i < limit; i++) {
 			const ibQueryDebugData::ibStatement& statement = statements[i];
 			std::shared_ptr<ibDataNode> node = std::make_shared<ibDataNode>();
-			node->SetValue(ibT("text"), statement.m_text);
+			const std::size_t characters = statement.m_text.length();
+			node->SetValue(ibT("text"), characters > textLength ? statement.m_text.Left(textLength) + ibT("...") : statement.m_text);
+			if (characters > textLength)
+				node->AddField(ibT("characters"), ibDataValue::UInt(characters));
 			if (!statement.m_plan.IsEmpty())
 				node->SetValue(ibT("plan"), statement.m_plan);
 			node->SetValue(ibT("dbms"), statement.m_dbms);
@@ -659,7 +667,7 @@ void DescribeRun(const ibJobRunByteCodeState& state, ibDataNode& into)
 	// …AND WHAT IT MEASURED, when asked to (code_run {profile}) and finished.
 	if (state.m_profile) {
 		std::shared_ptr<ibDataNode> profile = std::make_shared<ibDataNode>();
-		DescribeProfile(*state.m_profile, 50, *profile);
+		DescribeProfile(*state.m_profile, 50, s_statementGlance, *profile);
 		into.AddField(ibT("profile"), ibDataValue::Child(profile));
 	}
 }
@@ -1230,7 +1238,8 @@ public:
 			"sent again). A connection the pool opened is a statement `CONNECT`, a wait while every connection was "
 			"busy `WAIT FOR A FREE CONNECTION`, under the line or query that asked. The platform's own work, done "
 			"for no line - posting's writes, say - is a line marked `platform`. profile_read reads the same "
-			"measurement again, narrowed.\n"
+			"measurement again, narrowed; a long statement is said here by its beginning (`characters` - its length), and "
+			"there whole, for a `procedure` or a `query`.\n"
 			"The clock is the wall's: a line the application stood on - at a breakpoint, or waiting for the "
 			"person to answer a question - is given the wait. A debugged application runs slower than a free one, "
 			"evenly: read the shares rather than the absolute figures.");
@@ -1261,7 +1270,7 @@ public:
 		}
 
 		const std::int64_t limit = ArgLimit().Whole(params);
-		DescribeProfile(measured, limit > 0 ? (std::size_t)limit : 50, result);
+		DescribeProfile(measured, limit > 0 ? (std::size_t)limit : 50, s_statementGlance, result);
 		if (ArgShow().Flag(params))
 			ShowProfile(measured);
 		return true;
@@ -1310,7 +1319,8 @@ public:
 		const ibProfileData narrowed = Narrowed(*last, ArgCall().Text(params), ArgModule().Text(params),
 			ArgProcedure().Text(params), ArgQuery().Text(params));
 		const std::int64_t limit = ArgLimit().Whole(params);
-		DescribeProfile(narrowed, limit > 0 ? (std::size_t)limit : 50, result);
+		const bool looksInto = ArgProcedure().Given(params) || ArgQuery().Given(params);
+		DescribeProfile(narrowed, limit > 0 ? (std::size_t)limit : 50, looksInto ? ibString::npos : s_statementGlance, result);
 		if (ArgShow().Flag(params))
 			ShowProfile(narrowed);
 		return true;

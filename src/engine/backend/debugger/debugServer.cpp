@@ -269,7 +269,7 @@ bool ibDebuggerServer::CreateServer(const ibString& hostName, unsigned short sta
 
 		while (m_socketConnectionThread != nullptr) {
 
-			if (m_bUseDebug || m_socketConnectionThread->m_acceptConnection)
+			if (m_bUseDebug)
 				break;
 
 			if (std::chrono::steady_clock::now() >= deadline) {
@@ -1068,7 +1068,6 @@ std::shared_ptr<ibDebugCommandQueue> ibDebuggerServer::ibDebuggerServerConnectio
 		return nullptr;
 	m_socket = socket;
 	m_commandQueue = std::make_shared<ibDebugCommandQueue>();
-	m_acceptConnection = true;
 	return m_commandQueue;
 }
 
@@ -1139,8 +1138,7 @@ void ibDebuggerServer::ibDebuggerServerConnection::Disconnect()
 ibDebuggerServer::ibDebuggerServerConnection::ibDebuggerServerConnection(const ibString& strHostName, unsigned short numHostPort) :
 	m_waitConnection(false),
 	m_connectionType(ConnectionType::ConnectionType_Unknown),
-	m_strHostName(strHostName), m_numHostPort(numHostPort),
-	m_acceptConnection(false)
+	m_strHostName(strHostName), m_numHostPort(numHostPort)
 {
 }
 
@@ -1225,10 +1223,15 @@ void ibDebuggerServer::ibDebuggerServerConnection::EntryClient()
 			// Connection lost (client disconnected, process killed, malformed packet, etc.) — release any bytecode
 			// thread blocked in DoDebugLoop and disable further breakpoint traps. Without this the debuggee main
 			// thread stays parked in the CV wait forever, preventing the debuggee from shutting down.
-			if (ms_debugServer != nullptr)
+			//
+			// ⭐ THE WAIT ENDS WITH THE STUDIO THAT WAS WAITED FOR, the one whose session it was. A studio of another base
+			// scans the same ports: it asks, hears whose runtime this is and goes - and the runtime waited for nobody
+			// from then on, so its own studio came to a port it could only watch (2026-12-30, three studios side by side).
+			if (ms_debugServer != nullptr) {
+				if (ms_debugServer->m_bUseDebug)
+					m_waitConnection = false;
 				ms_debugServer->ResetDebugger();
-
-			m_waitConnection = false;
+			}
 			m_connectionType = ConnectionType::ConnectionType_Unknown;
 			leftBy = ibT("the slot emptied - Disconnect let the studio go");
 		}
@@ -1305,7 +1308,6 @@ void ibDebuggerServer::ibDebuggerServerConnection::EntryClient()
 	}
 
 	m_waitConnection = false;
-	m_acceptConnection = false;
 
 	m_connectionType = ConnectionType::ConnectionType_Unknown;
 }
@@ -1342,6 +1344,7 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		commandChannel_VerifyConnection.w_stringZ(active != nullptr ? active->GetApplicationMD5() : ibString());
 		commandChannel_VerifyConnection.w_stringZ(debugServer->GetApplicationInstance()->GetUserName());
 		commandChannel_VerifyConnection.w_stringZ(debugServer->GetApplicationInstance()->GetComputerName());
+		commandChannel_VerifyConnection.w_stringZ(debugServer->GetApplicationInstance()->ResolveLockFile());   // which base, of several copies
 		SendCommand(commandChannel_VerifyConnection.pointer(), commandChannel_VerifyConnection.size());
 	}
 	else if (commandFromClient == CommandId_SetConnectionType) {
@@ -2175,6 +2178,7 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		ms_debugServer->m_profile.reset();   // nobody is left to take it
 		ms_debugServer->WakeAllDebugSessions();
 
+		m_waitConnection = false;   // its own studio let it go
 		ibDebuggerServerConnection::Disconnect();
 
 		// …and a process that lives for the debugger goes when it is let go (CommandId_Destroy says why).

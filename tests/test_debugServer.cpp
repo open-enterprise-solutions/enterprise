@@ -34,6 +34,9 @@ public:
 		return server.m_socketConnectionThread != nullptr && server.m_socketConnectionThread->IsConnected();
 	}
 
+	// It was launched by a studio, and stands for it.
+	static void WaitConnection(ibDebuggerServer& server) { server.m_socketConnectionThread->WaitConnection(); }
+
 	// The port it listens on — 0 while it is not up yet.
 	static std::uint16_t GetHttpPort(const ibDebuggerServer& server) {
 		const ibDebuggerServer::ibDebuggerServerConnection* thread = server.m_socketConnectionThread.get();
@@ -81,6 +84,33 @@ struct StudioSocket {
 };
 
 } // namespace
+
+// A RUNTIME A STUDIO LAUNCHED WAITS FOR THAT STUDIO. Another one, of another base, scans the same ports and may knock
+// first: it hears whose runtime this is and goes. The runtime waits on - it used to wait for nobody from then on, so
+// the studio that launched it came to a port it could only watch (2026-12-30).
+TEST_F(DebugServerFix, AStudioOfAnotherBase_Leaves_TheRuntimeStillWaitsForItsOwn)
+{
+	auto server = ibStandaloneDebuggerServer::Make();
+	ASSERT_TRUE(server->CreateServer(wxT("127.0.0.1"), 0, false));
+	ASSERT_TRUE(Within(5s, [&]() { return ibStandaloneDebuggerServer::GetHttpPort(*server) != 0; }));
+	ibStandaloneDebuggerServer::WaitConnection(*server);
+	const std::uint16_t port = ibStandaloneDebuggerServer::GetHttpPort(*server);
+
+	ibIoThreads threads;
+	{
+		StudioSocket stranger(threads, port);
+		ASSERT_TRUE(Within(5s, [&]() { return ibStandaloneDebuggerServer::IsConnected(*server); }));
+		ibWriterMemory writer;
+		writer.w_u16(CommandId_SetConnectionType);
+		writer.w_u16(static_cast<std::uint16_t>(ConnectionType::ConnectionType_Unknown));
+		stranger.m_socketClient->Send(writer.pointer(), writer.size());
+		ASSERT_TRUE(Within(5s, [&]() { return !ibStandaloneDebuggerServer::IsConnected(*server); }));
+	}
+	std::this_thread::sleep_for(200ms);   // the runtime's thread sees the slot emptied on its next turn
+
+	EXPECT_FALSE(server->AllowDebugging()) << "still standing for its studio";
+	server->ShutdownServer();
+}
 
 // The port belongs to its connection object, and its own thread takes it down: ShutdownServer asks the thread to
 // stop, and the thread, waiting in a bounded interval, stops the port and ends. Repeated real lifecycles keep

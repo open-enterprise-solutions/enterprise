@@ -814,6 +814,18 @@ bool ibMetaDataApplicationStorage::DeleteRootTree(const ibClassId& clsid)
 //*      the three application verbs — see the note in metadataApplication.h                   *
 //**************************************************************************************************
 
+// ⭐ WHY IT WAS NOT SAVED — in the words of the objects that refused, which are in the ledger; the step has none of its own.
+// Said here for both doors: the save's tool gathered the ledger itself and the apply answered "Failed to save the
+// application." alone, with advice about a base somebody holds (2026-12-30: a register with no recorder).
+static ibString GetSaveRefusal()
+{
+	ibString said;
+	for (const ibRestructureInfo::Entry& entry : ibMetaDataApplicationBase::GetRestructureInfo())
+		if (entry.type == ibRestructure::error)
+			said += (said.IsEmpty() ? ibString() : ibString(ibT("\n"))) + entry.descr;
+	return said.IsEmpty() ? ibString(_("Failed to save the application.")) : said;
+}
+
 bool ibMetaDataApplicationBase::SaveApplication(ibString& refusal)
 {
 	if (!IsEditable()) {
@@ -839,7 +851,7 @@ bool ibMetaDataApplicationBase::SaveApplication(ibString& refusal)
 		// plain save does not publish it. Chasing a stale row from here was solving a problem the key
 		// already solves, and it cost the two things above.
 		if (!SaveDatabase(defaultFlag)) {
-			refusal = _("Failed to save the application.");
+			refusal = GetSaveRefusal();
 			return false;
 		}
 	}
@@ -891,7 +903,7 @@ bool ibMetaDataApplicationBase::ApplyApplication(ibString& refusal,
 		// showed was empty. The consent point guarded nothing, and `app_apply {confirm: false}` —
 		// documented as the only way to see the DDL in advance — could not work by construction.
 		if (!SaveDatabase(defaultFlag)) {
-			refusal = _("Failed to save the application.");
+			refusal = GetSaveRefusal();
 			return false;
 		}
 

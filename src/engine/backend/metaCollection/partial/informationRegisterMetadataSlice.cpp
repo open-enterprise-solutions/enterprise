@@ -181,8 +181,8 @@ static ibQueryRelPtr BuildSliceIR(const ibValueMetaObjectInformationRegister* me
 	const bool last = (end == ibSliceEnd::Last);
 	const ibString     aggregateFn = last ? ibT("MAX") : ibT("MIN");
 
-	// ⭐⭐ A SLICE STOPS WHERE A BALANCE STOPS, so it reads its boundary the same way: a bare date,
-	// a moment naming a document, or a Boundary saying which side of that position is meant. One
+	// ⭐⭐ A SLICE TAKES IN ITS DATE - what was set on that day holds on it - where a balance stands before it (ibReadBalanceBound):
+	// a bare date, a moment naming a document, or a Boundary saying which side of that position is meant. One
 	// function for every entrance (ibReadRegisterBound), so `SliceLast(date)` and
 	// `SliceLast(Boundary(moment, Excluding))` differ only in what they mean, never in how they
 	// are read.

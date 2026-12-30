@@ -113,22 +113,32 @@ TEST(ValueArray, ConstructFromVector) {
 }
 
 TEST(ValueArray, SumNumeric) {
-    ibValueArray a;
-    a.Add(ibValue(ibNumber(10)));
-    a.Add(ibValue(ibNumber(20)));
-    a.Add(ibValue(ibNumber(30)));
-    EXPECT_EQ(a.Sum().GetInteger(), 60);
+    const ibValuePtr<ibValueArray> a(new ibValueArray());   // counted: the sequence it is walked by holds it
+    a->Add(ibValue(ibNumber(10)));
+    a->Add(ibValue(ibNumber(20)));
+    a->Add(ibValue(ibNumber(30)));
+    ibValue sum;
+    a->CallAsFunc(a->FindMethod(wxT("Sum")), sum, nullptr, 0);
+    EXPECT_EQ(sum.GetInteger(), 60);
+
+    // A cell that holds nothing is no term, wherever it stands (2026-12-30).
+    a->Insert(0, ibValue());
+    a->CallAsFunc(a->FindMethod(wxT("Sum")), sum, nullptr, 0);
+    EXPECT_EQ(sum.GetInteger(), 60);
+    a->CallAsFunc(a->FindMethod(wxT("Average")), sum, nullptr, 0);
+    EXPECT_EQ(sum.GetInteger(), 20);
 }
 
 // Text is joined, as the script's '+' joins it. Sum kept only the first element (operator+ left a
 // string as it was), so "1","2","3" answered "1".
 TEST(ValueArray, SumOfText_JoinsIt) {
-    ibValueArray a;
-    a.Add(ibValue(ibString(wxT("1"))));
-    a.Add(ibValue(ibString(wxT("2"))));
-    a.Add(ibValue(ibString(wxT("twelve"))));
+    const ibValuePtr<ibValueArray> a(new ibValueArray());   // counted: the sequence it is walked by holds it
+    a->Add(ibValue(ibString(wxT("1"))));
+    a->Add(ibValue(ibString(wxT("2"))));
+    a->Add(ibValue(ibString(wxT("twelve"))));
 
-    const ibValue sum = a.Sum();
+    ibValue sum;
+    a->CallAsFunc(a->FindMethod(wxT("Sum")), sum, nullptr, 0);
     EXPECT_EQ(sum.GetType(), ibValueTypes::TYPE_STRING);
     EXPECT_EQ(sum.GetString(), wxT("12twelve"));
 }

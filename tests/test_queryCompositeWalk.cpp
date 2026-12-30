@@ -592,6 +592,25 @@ TEST_F(QueryCompositeWalk, GroupAndFilterByAFieldOfACompositeReferenceOverAJoin)
 		Keys(wxT("SELECT T.Key AS Key") + joined + wxT(" WHERE T.Doc.Ref REFS Document.Receipt")));
 }
 
+// …and SORTED by over the join, through a reference of ONE type: the key's leaf is joined and grouped by as a column, and the
+// sort stayed a walk that named nothing grouped by - it was left out, and the rows came back by the next key alone. The
+// key itself, and a field walked on to from a key.
+TEST_F(QueryCompositeWalk, AGroupedJoinOrdersByAFieldReachedThroughAReference)
+{
+	Build(ibPeriodicity::eNonPeriodic);
+	NewDocument(docA, ibDateTime(2026, 5, 2), wxT("A-1"));
+	NewDocument(docA, ibDateTime(2026, 4, 2), wxT("A-2"));
+	NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-3"));
+	const ibString joined = wxT(" FROM Document.Invoice AS D INNER JOIN Document.Invoice AS E ON D.Ref = E.Ref");
+	const std::vector<ibString> down{ wxT("A-3"), wxT("A-2"), wxT("A-1") };
+	EXPECT_EQ(down, Column(wxT("SELECT D.Ref.Number AS N, COUNT(*) AS C") + joined
+		+ wxT(" GROUP BY D.Ref.Number, D.Ref.Date ORDER BY D.Ref.Number DESC, C"), wxT("N")));
+	EXPECT_EQ(down, Column(wxT("SELECT D.Ref.Number AS N, MAX(D.Date) AS M") + joined
+		+ wxT(" GROUP BY D.Ref.Number ORDER BY N DESC, M"), wxT("N")));
+	EXPECT_EQ(down, Column(wxT("SELECT D.Ref AS R, D.Ref.Number AS N, COUNT(*) AS C") + joined
+		+ wxT(" GROUP BY D.Ref ORDER BY D.Ref.Date"), wxT("N")));
+}
+
 // ⭐ A NESTED SOURCE IS THE SERVER'S, on one of two roads — never read into memory and handed over. Every composition
 // reads its source as a nested query (dataComposer.cpp), so these are the roads every report starts on. The rows are
 // the same on every road; the statements are what tell them apart.
@@ -1090,6 +1109,65 @@ TEST_F(QueryCompositeWalk, TotalsOverBalancesFoldedByRecorderTakeTheFirstAndTheL
 		+ from + wxT(" GROUP BY B.Doc, B.Recorder")));
 	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder AS R, SUM(B.AmountOpeningBalance) ROLE OPENING AS O, "
 		"SUM(B.AmountClosingBalance) ROLE CLOSING AS C") + from + wxT(" GROUP BY B.Doc, B.Recorder")));
+}
+
+// AN INNER JOIN BY ANY CONDITION — `ON A.x = B.y OR A.x = B.z` — is every pair the condition holds for (2026-12-30); an outer
+// one still takes a key, and says so.
+TEST_F(QueryCompositeWalk, AnInnerJoinTakesAnyCondition)
+{
+	BuildSettlements();
+	NewDocument(docA, ibDateTime(2026, 3, 1), wxT("N-1"));
+	NewDocument(docA, ibDateTime(2026, 3, 2), wxT("N-2"));
+	NewDocument(docB, ibDateTime(2026, 3, 9), wxT("N-1"));   // by the number
+	NewDocument(docB, ibDateTime(2026, 3, 2), wxT("N-7"));   // by the date
+	NewDocument(docB, ibDateTime(2026, 3, 8), wxT("N-8"));   // by neither
+	const ibString text = wxT("SELECT A.Number + \"/\" + B.Number AS P FROM Document.Invoice AS A %s JOIN Document.Receipt AS B "
+		"ON A.Number = B.Number OR A.Date = B.Date ORDER BY P");
+	EXPECT_EQ((std::vector<ibString>{ wxT("N-1/N-1"), wxT("N-2/N-7") }), Column(ibString::Format(text, wxT("INNER")), wxT("P")));
+	EXPECT_ANY_THROW(Column(ibString::Format(text, wxT("LEFT")), wxT("P")));
+}
+
+// ⭐ WHAT KEEPS A BALANCE APART COMES UP WITH IT, however many queries stand over the one that reads it: a key read only to
+// join by, a field the author's query puts out and its reader does not name. A field read beside a table's balance is no key of it,
+// and a balance the query says itself is kept apart by the fields it reads, never by a figure (2026-12-30).
+TEST_F(QueryCompositeWalk, WhatKeepsABalanceApartComesUpThroughEveryQueryOverIt)
+{
+	BuildSettlements();
+	const ibValue first  = NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"));
+	const ibValue second = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-2"));
+	int number = 0;
+	const auto settle = [&](int day, const ibValue& doc, int amount) {
+		Settle(NewDocument(docA, ibDateTime(2026, 3, day), ibString::Format(wxT("A-%d"), ++number)), 1, doc, amount, wxT("Acme"), ibDateTime(2026, 3, day));
+	};
+	settle(3, first, 10); settle(3, second, 20);     // before the interval: 30
+	settle(5, first, 1);  settle(6, second, 2);  settle(7, first, 4);
+	const std::map<ibString, ibValue> interval = {
+		{ wxT("From"), ibValue(ibDateTime(2026, 3, 4)) }, { wxT("To"), ibValue(ibDateTime(2026, 3, 31)) } };
+	const auto overall = [&](const ibString& nested, const ibString& beside) {
+		ibString told;
+		for (const wxChar* column : { wxT("O"), wxT("C") }) {
+			const std::vector<ibString> read = Column(wxT("SELECT T.O AS O, T.C AS C") + beside + wxT(" FROM (") + nested
+				+ wxT(") AS T TOTALS SUM(O), SUM(C) BY OVERALL"), column, interval, ibSelectKind::ibSelectKind_ByGroups);
+			told << (read.empty() ? ibString() : read.front()) << wxT(" ");
+		}
+		return told;
+	};
+	const ibString figures = wxT(", B.Recorder AS R, B.AmountOpeningBalance AS O, B.AmountClosingBalance AS C");
+	const ibString table = wxT("AccumulationRegister.Settlements.BalanceAndTurnovers(&From, &To, Recorder) AS B");
+	const ibString expected = wxT("30 37 ");
+	// …the key its reader does not name, and a walk from the moment beside it, which is no key
+	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder.Number AS N") + figures + wxT(" FROM ") + table, ibString()));
+	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder.Number AS N") + figures + wxT(" FROM ") + table, wxT(", T.N AS N")));
+	// …the key read to join by, another table's field put out for it
+	const ibString joined = wxT("SELECT G.Number AS N") + figures + wxT(" FROM Document.Receipt AS G INNER JOIN ") + table + wxT(" ON B.Doc = G.Ref");
+	EXPECT_EQ(expected, overall(joined, ibString()));
+	EXPECT_EQ(expected, overall(joined, wxT(", T.N AS N")));
+	EXPECT_EQ(expected, overall(wxT("SELECT Q.N AS N, Q.R AS R, Q.O AS O, Q.C AS C FROM (") + joined + wxT(") AS Q"), ibString()));
+	// …and a balance said by the query, its key without a word: the figure beside it is none
+	const ibString said = wxT("SELECT B.Doc.Number AS N, B.Period ROLE PERIOD 1 AS P, B.Recorder ROLE PERIOD 2 AS R, B.AmountReceipt + 0 AS A, "
+		"B.AmountOpeningBalance + 0 ROLE OPENING AS O, B.AmountClosingBalance + 0 ROLE CLOSING AS C FROM ") + table;
+	EXPECT_EQ(expected, overall(said, ibString()));
+	EXPECT_EQ(expected, overall(said, wxT(", T.A AS A")));
 }
 
 // The door's own rule, asked of the door: a sort's walk is grouped by only where it goes on from a key. The query

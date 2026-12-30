@@ -22,6 +22,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "frmserver/mcp/mcpTool.h"
+#include "mcpToolQuery.h"
 
 #include "backend/metadataApplication.h"
 #include "backend/query/queryConstructorModel.h"
@@ -334,6 +335,49 @@ MCP_TOOL_REGISTER(ibMcpToolQueryFields);
 //
 
 
+ibMcpQueryRefusal ibMcpCheckQuery(const ibString& text, const ibMetaData* metaData, ibQueryPackage& package)
+{
+	ibMcpQueryRefusal refused;
+	try {
+		ibQueryParser parser;
+		// The engine's door: the core parser's refusal is raised as the engine's, so the syntax handler below reads its span.
+		try { package = parser.ParsePackage(text); }
+		catch (const ibQueryRefusal& refusal) { ibBackendQuerySyntaxException::Raise(refusal); }
+
+		// AGAINST THIS APPLICATION, and said so explicitly. A query in a
+		// module sets no scope of its own and still means the tree it lives in;
+		// here the tree is named, because a tool is not standing inside one.
+		const ibSourceMetaDataScope resolveAgainst(metaData);
+		ibQueryLowering::CheckNames(package, std::map<ibString, ibValue>());
+	}
+	// ⚠ TWO DIFFERENT FAILURES, TWO VARIETIES, TOLD APART BY WHICH ARRIVED. The
+	// lowering raises a NAME refusal (the text reads and this application refuses it:
+	// a name that is not there, or a rule the names break); the lexer and parser raise
+	// a SYNTAX one. Both carry the span, which is the whole value of this branch of the
+	// family existing.
+	//
+	// 🛑 IT USED TO GUESS FROM THE POSITION: 0:0 meant a name, anything else a typo.
+	// That held only while an unresolved source had nowhere to point, and the moment
+	// the parser began recording a source's span (2026-09-02) the guess inverted —
+	// telling an author to hunt for a typo in a query that parses perfectly. The
+	// repair the old comment here asked for is the one that was made.
+	catch (const ibBackendQueryNameException& e) {
+		refused = { ibT("names"), e.GetErrorDescription(), (std::int32_t)e.GetLine(), (std::int32_t)e.GetColumn() };
+	}
+	catch (const ibBackendQuerySourceException& e) {
+		refused = { ibT("syntax"), e.GetErrorDescription(), (std::int32_t)e.GetLine(), (std::int32_t)e.GetColumn() };
+	}
+	catch (const ibBackendQueryException& e) {
+		// Parsed, but names something that is not there. query_sources and
+		// query_fields are where the right names come from.
+		refused = { ibT("names"), e.GetErrorDescription() };
+	}
+	catch (const ibCoreException& e) {
+		refused = { ibT("engine"), e.GetErrorDescription() };
+	}
+	return refused;
+}
+
 //---------------------------------------------------------------------------
 // query_check
 //---------------------------------------------------------------------------
@@ -350,9 +394,10 @@ public:
 	ibString GetDescription() const override
 	{
 		return ibMcpText("Read a query the way the engine will: parse it, then resolve every name in it "
-			"against this application. ALWAYS ASK THIS BEFORE PUTTING A QUERY IN A MODULE - "
-			"a query lives inside a string, so script_check answers 'ok' for a module whose "
-			"query names a table that does not exist.\n"
+			"against this application. A query lives inside a string, so script_check answers 'ok' for a "
+			"module whose query names a table that does not exist; module_write and module_patch hold every "
+			"query written whole to this same check (`queriesRefused`), and one put together of parts is "
+			"asked here, as it comes out.\n"
 			"It also answers `composer`: whether a COMPOSER could read this query. That is a "
 			"narrower question than `ok`, because a composer reads its query as a nested source "
 			"rather than running it as a statement, and a nested source does not carry every word "
@@ -385,60 +430,10 @@ public:
 			return false;
 		}
 
-		ibString complaint;
-		ibString stage;
-		std::int32_t      line = 0;
-		std::int32_t      column = 0;
-
-		// Kept beyond the try: the composer verdict below is read off the AST that was just
-		// parsed, rather than off the text — a JOIN inside a string literal is not a join.
+		// Kept: the composer verdict below is read off the AST that was just parsed, rather than off the text — a JOIN
+		// inside a string literal is not a join.
 		ibQueryPackage package;
-
-		try {
-			ibQueryParser parser;
-			// The engine's door: the core parser's refusal is raised as the engine's, so the syntax handler below reads its span.
-			try { package = parser.ParsePackage(text); }
-			catch (const ibQueryRefusal& refusal) { ibBackendQuerySyntaxException::Raise(refusal); }
-
-			// AGAINST THIS APPLICATION, and said so explicitly. A query in a
-			// module sets no scope of its own and still means the tree it lives in;
-			// here the tree is named, because a tool is not standing inside one.
-			const ibSourceMetaDataScope resolveAgainst(activeMetaData);
-			ibQueryLowering::CheckNames(package, std::map<ibString, ibValue>());
-		}
-		// ⚠ TWO DIFFERENT FAILURES, TWO VARIETIES, TOLD APART BY WHICH ARRIVED. The
-		// lowering raises a NAME refusal (the text reads and this application refuses it:
-		// a name that is not there, or a rule the names break); the lexer and parser raise
-		// a SYNTAX one. Both carry the span, which is the whole value of this branch of the
-		// family existing.
-		//
-		// 🛑 IT USED TO GUESS FROM THE POSITION: 0:0 meant a name, anything else a typo.
-		// That held only while an unresolved source had nowhere to point, and the moment
-		// the parser began recording a source's span (2026-09-02) the guess inverted —
-		// telling an author to hunt for a typo in a query that parses perfectly. The
-		// repair the old comment here asked for is the one that was made.
-		catch (const ibBackendQueryNameException& e) {
-			stage = ibT("names");
-			complaint = e.GetErrorDescription();
-			line = (std::int32_t)e.GetLine();
-			column = (std::int32_t)e.GetColumn();
-		}
-		catch (const ibBackendQuerySourceException& e) {
-			stage = ibT("syntax");
-			complaint = e.GetErrorDescription();
-			line = (std::int32_t)e.GetLine();
-			column = (std::int32_t)e.GetColumn();
-		}
-		catch (const ibBackendQueryException& e) {
-			// Parsed, but names something that is not there. query_sources and
-			// query_fields are where the right names come from.
-			stage = ibT("names");
-			complaint = e.GetErrorDescription();
-		}
-		catch (const ibCoreException& e) {
-			stage = ibT("engine");
-			complaint = e.GetErrorDescription();
-		}
+		const auto [stage, complaint, line, column] = ibMcpCheckQuery(text, activeMetaData, package);
 
 		result.AddField(ibT("ok"), ibDataValue::Bool(complaint.IsEmpty()));
 

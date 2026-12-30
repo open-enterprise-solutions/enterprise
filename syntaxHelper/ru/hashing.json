@@ -115,7 +115,7 @@
       ],
       "signature": "DataHashing.HashFunction",
       "description": "Хеш-функция, для которой построен объект, значением HashFunction — только чтение. Был ли задан ключ, в нём не видно: HMAC-SHA256 отвечает HashFunction.SHA256.",
-      "syntax_block": "Function = Hashing.HashFunction;",
+      "syntax_block": "Kind = Hashing.HashFunction;",
       "parameters": "",
       "return_descr": "HashFunction.",
       "example": "if (Hashing.HashFunction == HashFunction.MD5) { Message(\"MD5 - for a checksum only\"); }",

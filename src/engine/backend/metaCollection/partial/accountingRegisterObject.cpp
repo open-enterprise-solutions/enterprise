@@ -69,6 +69,7 @@ enum dimensionFunc
 	eDimensionKind,
 	eDimensionClear,
 	eDimensionDelete,
+	eDimensionInsert,
 };
 
 } // namespace
@@ -79,6 +80,7 @@ void ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::FillMem
 	helper.AppendFunc(ibT("Kind"), 1, ibT("Kind(number)"));
 	helper.AppendFunc(ibT("Clear"), ibT("Clear()"));
 	helper.AppendFunc(ibT("Delete"), 1, ibT("Delete(kind)"));
+	helper.AppendFunc(ibT("Insert"), 2, ibT("Insert(kind, value : any)"));   // a map's word for `[kind] = value`
 }
 
 bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::CallAsFunc(
@@ -113,6 +115,9 @@ bool ibValueRecordSetObjectAccountingRegister::ibValueAccountDimensions::CallAsF
 		if (lSizeArray > 0 && paParams[0] != nullptr)
 			Delete(*paParams[0]);
 		return true;
+
+	case dimensionFunc::eDimensionInsert:
+		return SetAt(*paParams[0], *paParams[1]);
 	}
 
 	return false;
@@ -988,20 +993,21 @@ void ibValueRecordSetObjectAccountingRegister::ApplyAccountDimensionKinds()
 	}
 }
 
-bool ibValueRecordSetObjectAccountingRegister::WriteRecordSet(bool replace, bool clearTable)
+// ⭐ AFTER THE BeforeWrite HANDLERS, WHOSE LINES THESE ARE TOO. It was done before them: an entry a handler gave another
+// account went to the base with no kind in its slots - an empty analytics of it was another key than everybody's, and
+// two halves of one balance never met - and a set a handler put out of balance was stored as it was (2026-12-30).
+bool ibValueRecordSetObjectAccountingRegister::SaveData(bool replace, bool clearTable)
 {
 	// ⭐ A LOAD IS WRITTEN AS IT IS GIVEN (DataExchange.Load, #352): its lines are neither completed by their accounts
 	// nor weighed — the accounts may come after them, and the balance is the other base's.
 	if (m_dataExchange->IsLoad())
-		return ibValueRecordSetObject::WriteRecordSet(replace, clearTable);
+		return ibValueRecordSetObject::SaveData(replace, clearTable);
 	// THE ANALYTICS FIRST, THE KINDS OF ACCOUNTING NEXT — every slot the account declares holds its kind and a value
 	// of it, and the balance below must not weigh a figure this account does not keep, nor the base store one.
 	ApplyAccountDimensionKinds();
 	ApplyAccountingKinds();
-	// BEFORE the write, not inside it: a set that does not balance is not a posting, and the cheapest
-	// place to say so is before a transaction has been opened for it.
 	CheckDoubleEntry();
-	return ibValueRecordSetObject::WriteRecordSet(replace, clearTable);
+	return ibValueRecordSetObject::SaveData(replace, clearTable);
 }
 
 bool ibValueRecordSetObjectAccountingRegister::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)

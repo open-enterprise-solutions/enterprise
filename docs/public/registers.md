@@ -49,6 +49,17 @@ posting check and a script all ask the same reading.
   condition)` folds by the kinds listed; its condition names register dimensions in a `Structure` and account
   dimensions in a `Map` keyed by the kind (`Condition.Insert(Kind, Value)`) - the value sits in whichever slot that
   account keeps the kind in, so it has no column name of its own.
+- **An account asked with its subaccounts is one row.** `Balance(&At, Account IN HIERARCHY (&Group))` answers for the
+  account named, everything under it folded in. The subaccounts themselves are read by a condition outside:
+  `Balance(&At) AS B WHERE B.Account IN HIERARCHY (&Group)` - what closing a period needs.
+- **An entry is one line with both accounts, its analytics written by kind** after the account:
+  `r.AccountDimensionDr[Kinds.Counterparties] = Counterparty`. A movement of a register of balances says its kind by the
+  verb, `AddReceipt()` and `AddExpense()`.
+- **A dimension of an accounting kind is kept per side.** A currency is a debit account's or a credit account's: with the
+  dimension's `Balance` off the line has `CurrencyDr` and `CurrencyCr`, and the side whose account does not keep the kind is
+  emptied as the line is written. With `Balance` on it is one value of the whole line, a key of both accounts: an income
+  account booked against a currency one has a balance in that currency and, once closed, two that undo each other - the
+  expanded pair shows both. An application's check (`app_check`) names such a dimension.
 - **Periodicity is a reading's parameter, not the register's.** One register answers by day, month or
   quarter: `BalanceAndTurnovers` takes the begin, the end, the periodicity and a filter, and reports the
   opening, receipt, expense, turnover and closing per period.

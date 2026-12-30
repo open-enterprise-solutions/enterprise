@@ -117,6 +117,28 @@
       "reviewed": false
     },
     {
+      "id": "cls.TabularSection.Sort",
+      "name_local": "Sort",
+      "name_en": "Sort",
+      "kind": "procedure",
+      "category_keys": [
+        "global_context",
+        "application_runtime"
+      ],
+      "signature": "Sort(column : string, ascending : boolean = True)",
+      "description": "Упорядочивает строки по ОДНОЙ колонке — сами строки переставляются, LineNumber идёт за ними, и в этом порядке объект записывается. Текст идёт в порядке Юникода, строки с равными значениями сохраняют прежний порядок. Колонка, которой нет, вызывает ошибку, и ничего не двигается. Только у табличной части объекта.",
+      "syntax_block": "Object.Goods.Sort(column);\nObject.Goods.Sort(column, False);",
+      "parameters": "column — имя реквизита.\nascending — True (по умолчанию) по возрастанию, False по убыванию.",
+      "return_descr": "",
+      "example": "Object.Goods.Sort(\"Amount\", False);   // сначала наибольшие",
+      "availability": "Клиент, Сервер",
+      "see_also": [
+        "cls.TabularSection.Move",
+        "cls.ValueTable.Sort"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "cls.TabularSection.Count",
       "name_local": "Count",
       "name_en": "Count",

@@ -47,6 +47,7 @@ public:
 	static bool RunSweep(ibSession* session);
 	static bool RunBackupRestore(ibSession* session);
 	static bool RunStatistics(ibSession* session);
+	static bool RunUncountedStatistics(ibSession* session);
 };
 
 #endif // __FIREBIRD_MAINTENANCE_SCHEDULER_H__

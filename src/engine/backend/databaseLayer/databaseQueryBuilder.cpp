@@ -12,6 +12,8 @@
 #include "backend/session/session.h"   // ibQueryResult hears its reader's cancel (ibSession::RunState)
 #include "core/diagnostics/debugTrace.h"  // ibDebugTraceEnabled — the parameters' values, only when asked for
 
+#include <set>   // ibNamedColumns
+
 // ⭐ THE BASE IN MEMORY'S EXECUTOR — where the dialect says the base computes in memory (ibSqlFeatures::m_inMemory), the
 // base IS ibDatabaseLayerMemory, and its interpreter is handed the IR as it is; none for a base that speaks SQL.
 static ibQueryInterpreter* ibInterpreterOf(const std::shared_ptr<ibDatabaseLayer>& conn)
@@ -360,9 +362,17 @@ static ibQueryResult ibRunRendered(const std::shared_ptr<ibDatabaseLayer>& conn,
 	// ⚠ THE TEXT ONLY, NEVER THE BINDINGS. Parameters are `?` here and their values stay in the bind
 	// plan: a statement is structure, a value may be somebody's name or password, and this message
 	// ends up in logs and in bug reports.
+	//
+	// ⭐ WHOLE WHILE IT CAN BE READ. A report's is tens of thousands of characters, and the one line a person needs stood
+	// before them all; a long one goes to the journal, and the driver quotes the place it complains of (2026-12-30).
 	catch (const ibDatabaseLayerException& err) {
+		constexpr size_t readable = 2000;
+		if (rendered.m_sql.length() > readable)
+			ibJournalError(ibT("query.sql"), ibT("%s   %s"), err.GetErrorDescription(), rendered.m_sql);
 		ibDatabaseLayerException::Throw(err.GetKind(), err.GetDriverErrorCode(), err.GetSqlState(),
-			ibString::Format(_("%s\nThe statement was: %s"), err.GetErrorDescription(), rendered.m_sql));
+			rendered.m_sql.length() > readable
+				? ibString::Format(_("%s\nThe statement, %u characters long, is in the journal (query.sql)."), err.GetErrorDescription(), static_cast<unsigned int>(rendered.m_sql.length()))
+				: ibString::Format(_("%s\nThe statement was: %s"), err.GetErrorDescription(), rendered.m_sql));
 	}
 }
 
@@ -1294,6 +1304,193 @@ static void CollectDeclared(const ibQueryRelPtr& rel, std::vector<ibQueryCte>& o
 	});
 }
 
+// ⭐ A DERIVED TABLE IS WRITTEN WITH THE COLUMNS ITS READER NAMES. A register's reading publishes every figure it can work out
+// and hands each of them up level by level; a query that asks one balance named two of fifteen, and the server compiled the
+// other thirteen five levels deep - 63 000 characters for one number of one contract, read at every posting (2026-12-29).
+// What names them is the select itself, so no source has to know what is read of it. The rows are the same with or without a
+// column: where they are not - DISTINCT, UNION, ROLLUP, `SELECT *` - the table stays whole.
+
+// The columns a select names, each with the table it says; none said - a column of any.
+struct ibNamedColumns
+{
+	std::set<std::pair<ibString, ibString>> m_columns;
+
+	void Append(const ibQueryExprPtr& expr)
+	{
+		ibQueryForEachExpr(expr, [this](const ibQueryExpr& e) {
+			if (e.m_kind == ibQueryExprKind::Column)
+				m_columns.emplace(e.m_qualifier.Upper(), e.m_name.Upper());
+		});
+	}
+
+	bool HasColumn(const ibString& table, const ibString& column) const
+	{
+		const ibString of = table.Upper(), name = column.Upper();
+		for (const ibString& said : { of, ibString() })
+			if (m_columns.count({ said, name }) || m_columns.count({ said, ibString(ibT("*")) }))
+				return true;
+		return false;
+	}
+};
+
+// One SELECT of a chain, the nodes RenderSelect flattens, down to what it stands over.
+struct ibSelectChain
+{
+	std::vector<ibQueryRelPtr> m_nodes;
+	ibQueryRelPtr              m_source;       // Scan / Join / Subquery; null - a select of no table
+	size_t                     m_select = 0;   // …which of them holds the select list; past the last - `SELECT *`
+
+	explicit ibSelectChain(ibQueryRelPtr rel)
+	{
+		for (; rel != nullptr; rel = rel->m_input) {
+			if (rel->m_kind == ibQueryRelKind::Scan || rel->m_kind == ibQueryRelKind::Join || rel->m_kind == ibQueryRelKind::Subquery) {
+				m_source = rel;
+				break;
+			}
+			m_nodes.push_back(rel);
+		}
+		while (m_select < m_nodes.size() && m_nodes[m_select]->m_projection.empty())
+			m_select++;
+	}
+};
+
+// Every member of a UNION ALL, whose columns are one another's by place; false - a UNION, which compares whole rows.
+static bool GetUnionMembers(const ibQueryRelPtr& select, std::vector<ibSelectChain>& members)
+{
+	if (select != nullptr && select->m_kind == ibQueryRelKind::Union)
+		return false;
+	if (select != nullptr && select->m_kind == ibQueryRelKind::UnionAll)
+		return GetUnionMembers(select->m_input, members) && GetUnionMembers(select->m_right, members);
+	members.emplace_back(select);
+	return true;
+}
+
+// Which items of the select under `table` are read, by place; empty - all of them.
+static std::vector<bool> GetReadItems(const ibQueryRelPtr& select, const ibString& table, const ibNamedColumns& columns)
+{
+	std::vector<ibSelectChain> members;
+	if (!GetUnionMembers(select, members) || members.front().m_select == members.front().m_nodes.size())
+		return {};
+
+	const std::vector<ibQueryProjItem>& named = members.front().m_nodes[members.front().m_select]->m_projection;
+	std::vector<bool> read(named.size(), false);
+	for (size_t i = 0; i < named.size(); i++) {
+		const bool column = named[i].m_expr != nullptr && named[i].m_expr->m_kind == ibQueryExprKind::Column;
+		const ibString& name = named[i].m_alias.empty() && column ? named[i].m_expr->m_name : named[i].m_alias;
+		if (name.empty() || name == ibT("*"))
+			return {};
+		read[i] = columns.HasColumn(table, name);
+	}
+
+	const auto folds = [](const ibQueryProjItem& item) {
+		bool found = false;
+		ibQueryForEachExpr(item.m_expr, [&found](const ibQueryExpr& e) { found = found || ibIsAggregate(e); });
+		return found;
+	};
+	for (const ibSelectChain& member : members) {
+		if (member.m_select == member.m_nodes.size() || member.m_nodes[member.m_select]->m_projection.size() != read.size())
+			return {};
+		// …and what the member names of its own list: what it sorts by and judges its groups by
+		const std::vector<ibQueryProjItem>& items = member.m_nodes[member.m_select]->m_projection;
+		ibNamedColumns own;
+		std::vector<ibQueryExprPtr> keys;   // …a key that is an item is written by its place (RenderSelect)
+		for (const ibQueryRelPtr& node : member.m_nodes) {
+			if (node->m_kind == ibQueryRelKind::Distinct || node->m_rollup)
+				return {};
+			own.Append(node->m_having);
+			for (const ibQuerySortKey& key : node->m_sortKeys) {
+				own.Append(key.m_expr);
+				keys.push_back(key.m_expr);
+			}
+		}
+		for (size_t i = 0; i < items.size(); i++)
+			if (own.HasColumn(ibString(), items[i].m_alias) || std::find(keys.begin(), keys.end(), items[i].m_expr) != keys.end())
+				read[i] = true;
+		// Folded into one row by its aggregates alone: without one it would be the rows themselves
+		const auto isRead = [&](const ibQueryProjItem& item) { return bool(read[&item - items.data()]); };
+		if (const auto fold = std::find_if(items.begin(), items.end(), folds); fold != items.end()
+		    && std::none_of(items.begin(), items.end(), [&](const ibQueryProjItem& item) { return isRead(item) && folds(item); }))
+			read[fold - items.begin()] = true;
+	}
+	if (std::find(read.begin(), read.end(), true) == read.end())
+		read.front() = true;   // a select list is never empty
+	return std::find(read.begin(), read.end(), false) == read.end() ? std::vector<bool>() : read;
+}
+
+static ibQueryRelPtr RemoveUnreadItems(const ibQueryRelPtr& select, const std::vector<bool>& read = {});
+
+// …the same of each table a FROM stands on.
+static ibQueryRelPtr RemoveUnreadItems(const ibQueryRelPtr& source, const ibNamedColumns& columns)
+{
+	if (source == nullptr || (source->m_kind != ibQueryRelKind::Join && source->m_kind != ibQueryRelKind::Subquery))
+		return source;
+	const bool join = source->m_kind == ibQueryRelKind::Join;
+	const ibQueryRelPtr input = join ? RemoveUnreadItems(source->m_input, columns)
+		: RemoveUnreadItems(source->m_input, GetReadItems(source->m_input, source->m_alias, columns));
+	const ibQueryRelPtr right = join ? RemoveUnreadItems(source->m_right, columns) : source->m_right;
+	if (input == source->m_input && right == source->m_right)
+		return source;
+	const auto made = std::make_shared<ibQueryRel>(*source);
+	made->m_input = input;
+	made->m_right = right;
+	return made;
+}
+
+// The select without the items not in `read` (empty - with all of them), and its tables without what it does not name. A tree is
+// shared by whoever built it, so what changes is a node of its own.
+static ibQueryRelPtr RemoveUnreadItems(const ibQueryRelPtr& select, const std::vector<bool>& read)
+{
+	if (select == nullptr)
+		return select;
+	if (select->m_kind == ibQueryRelKind::Union || select->m_kind == ibQueryRelKind::UnionAll) {
+		const auto made = std::make_shared<ibQueryRel>(*select);
+		made->m_input = RemoveUnreadItems(select->m_input, read);
+		made->m_right = RemoveUnreadItems(select->m_right, read);
+		return made;
+	}
+
+	const ibSelectChain chain(select);
+	std::vector<ibQueryProjItem> items;
+	if (chain.m_select < chain.m_nodes.size())
+		for (const ibQueryProjItem& item : chain.m_nodes[chain.m_select]->m_projection)
+			if (read.empty() || read[&item - chain.m_nodes[chain.m_select]->m_projection.data()])
+				items.push_back(item);
+
+	ibNamedColumns columns;
+	if (items.empty())
+		columns.m_columns.emplace(ibString(), ibString(ibT("*")));
+	for (const ibQueryProjItem& item : items)
+		columns.Append(item.m_expr);
+	for (const ibQueryRelPtr& node : chain.m_nodes) {
+		columns.Append(node->m_predicate);
+		columns.Append(node->m_having);
+		for (const ibQueryExprPtr& key : node->m_groupKeys)
+			columns.Append(key);
+		for (const ibQuerySortKey& key : node->m_sortKeys)
+			columns.Append(key.m_expr);
+	}
+	const std::function<void(const ibQueryRelPtr&)> joined = [&](const ibQueryRelPtr& source) {
+		if (source == nullptr || source->m_kind != ibQueryRelKind::Join)
+			return;
+		columns.Append(source->m_joinPredicate);
+		joined(source->m_input);
+		joined(source->m_right);
+	};
+	joined(chain.m_source);
+
+	ibQueryRelPtr made = RemoveUnreadItems(chain.m_source, columns);
+	if (made == chain.m_source && read.empty())
+		return select;
+	for (size_t i = chain.m_nodes.size(); i-- > 0; ) {
+		const auto node = std::make_shared<ibQueryRel>(*chain.m_nodes[i]);
+		node->m_input = made;
+		if (i == chain.m_select)
+			node->m_projection = items;
+		made = node;
+	}
+	return made;
+}
+
 ibRenderedQuery ibQueryRenderer::Render(const ibQueryIR& ir)
 {
 	m_out = ibRenderedQuery{};
@@ -1338,7 +1535,7 @@ ibRenderedQuery ibQueryRenderer::Render(const ibQueryIR& ir)
 	if (!with.IsEmpty())
 		with += ibT(" ");
 
-	m_out.m_sql = with + RenderSelect(ir.m_root);
+	m_out.m_sql = with + RenderSelect(RemoveUnreadItems(ir.m_root));
 	// Pessimistic row lock — appended to the TOP-level SELECT only (subqueries render through
 	// RenderSelect above and must NOT carry it). The dialect owns the clause + its emptiness.
 	if (ir.m_lockForUpdate && !m_dialect.m_rowLockSuffix.empty()) {

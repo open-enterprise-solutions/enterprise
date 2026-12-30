@@ -1552,7 +1552,7 @@ class ibValueRecordSetObjectAccountingRegister : public ibValueRecordSetObject {
 	// resources only (a quantity legitimately differs between the sides). Off-balance accounts are
 	// exempt: that circuit exists precisely to stay OUT of the balance, so it is a separator and its
 	// entries have no counterpart by definition.
-	virtual bool WriteRecordSet(bool replace, bool clearTable) override;
+	virtual bool SaveData(bool replace = true, bool clearTable = true) override;
 
 private:
 

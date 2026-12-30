@@ -351,6 +351,27 @@ TEST_F(DeskguiLayout, AColumnsBestHasItsTablesRows)
 	column.Detach(table);
 }
 
+// AN APOSTROPHE IS A LETTER: one text's opened a quotation that stood for every text after it, and the breaks of the next
+// were not seen until another apostrophe came - a Ukrainian blank was drawn wrong at every second showing (2026-12-30).
+TEST(DeskguiSheetText, TheLinesOfATextAreItsBreaksWhateverStandsInIt)
+{
+	const auto lines = [](const char* text) {
+		wxArrayString cut;
+		ibGrid::ParseLines(wxString::FromUTF8(text), cut);
+		std::vector<std::string> said;
+		for (const wxString& line : cut)
+			said.push_back(line.utf8_string());
+		return said;
+	};
+	const std::vector<std::string> two = { "Appendix 1", "to the order" };
+	EXPECT_EQ(lines("Appendix 1\nto the order"), two);
+	EXPECT_EQ(lines("the owner's name").size(), 1u);
+	EXPECT_EQ(lines("Appendix 1\nto the order"), two) << "after a text with an apostrophe";
+	EXPECT_EQ(lines("it's\nhere"), (std::vector<std::string>{ "it's", "here" }));
+	EXPECT_EQ(lines("one\n\nthree\n"), (std::vector<std::string>{ "one", "", "three" })) << "a break at the end opens no line";
+	EXPECT_TRUE(lines("").empty());
+}
+
 // The fork counted every row in a grid's width too (gridext.cpp, until 2026-12-04): a sheet of a few hundred rows asked
 // a width of tens of thousands of pixels, and the studio stood still selecting it.
 // The one column of a list with no header is nobody's to drag. Each window reckoned it by hand, and the type picker, which

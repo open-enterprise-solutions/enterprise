@@ -811,6 +811,11 @@ void ibValueModelTableBox::OnRowChanged(const ibDataViewItem& item, ibModelId co
 
 void ibValueModelTableBox::AttachModelView()
 {
+	// The table is its attribute's NOW: code gives the attribute another one while the form is open, and nothing tells the
+	// box. An attribute's own value alone: what is walked off an object is the object's, as the form was opened on it.
+	if (!m_propertySource->IsEmptyProperty() && !m_propertySource->GetValueAsSourceDesc().IsDotWalk())
+		CreateModel();
+
 	if (m_viewModel == m_tableModel)
 		return;
 
@@ -823,6 +828,7 @@ void ibValueModelTableBox::AttachModelView()
 		m_tableCurrentLine.Reset();
 		ForgetAllRows();
 		m_drillItem = ibDataViewItem();
+		m_rowsVersion++;
 	}
 
 	ibDataViewModel* dataView = m_tableModel != nullptr ? m_tableModel->GetDataViewModel() : nullptr;
@@ -2431,6 +2437,9 @@ bool ibValueModelTableBox::SetPropVal(const long lPropNum, const ibValue& varPro
 	bool refreshColumn = false;
 	switch (m_members.GetPropData(lPropNum, this, &ibValueModelTableBox::FillControlMembers)) {
 	case eTableValue:
+		// Into the attribute it is bound to, as a field's is: the table shows what the attribute holds (AttachModelView).
+		if (m_formOwner != nullptr && !m_propertySource->IsEmptyProperty())
+			m_formOwner->SetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), varPropVal);
 		m_tableModel = varPropVal.ConvertToType<ibValueModel>();
 		m_tableCurrentLine.Reset();
 		refreshColumn = true;

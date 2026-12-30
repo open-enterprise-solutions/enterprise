@@ -8501,31 +8501,15 @@ void ibGrid::MaskTextLine(wxDC& dc, const wxString& line, int maxWidth, wxArrayS
 void ibGrid::ParseLines(const wxString& value, wxArrayString& lines)
 {
 	lines.Empty();
+	if (value.IsEmpty())
+		return;
 
-	if (!value.IsEmpty()) {
-
-		static wxString strRaw;
-		static bool bInQuote = false;
-
-		for (const auto& c : value.ToStdWstring()) {
-			strRaw += c;
-			if (c == wxT('\'')) {
-				bInQuote = !bInQuote;
-			}
-			else if (c == wxT('\n') && !bInQuote) {
-
-				if (!strRaw.IsEmpty())
-					lines.Add(strRaw);
-
-				strRaw.Clear();
-			}
-		}
-
-		if (!strRaw.IsEmpty())
-			lines.Add(strRaw);
-
-		strRaw.Clear();
-	}
+	// THE BREAKS IN THE TEXT AND NOTHING ELSE OF IT. An apostrophe opened a quotation here, kept from one cell to the next:
+	// after «ім'я» the lines of the next cell were measured as one and drawn over each other (2026-12-30).
+	wxString text;
+	if (!value.EndsWith(wxT("\n"), &text))   // a break at the end opens no line
+		text = value;
+	lines = wxSplit(text, '\n', '\0');
 }
 
 void ibGrid::GetTextBoxSize(const wxDC& dc,

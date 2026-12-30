@@ -46,32 +46,16 @@
 // See docs/private/query-language-arc.md §23.5 (L4-2) and the naming canon notes.
 
 #include "backend/compiler/value.h"
+#include "backend/compiler/procUnitLINQ.h"   // ibLinqSource — what a pipeline offers it
 #include "backend/query/dataQueryBuilder.h"   // ibDataQueryBuilder (accumulated, by value)
 
+#include <functional>
 #include <memory>
 
 class ibBackendQueryable;
 class ibQueryableSourceDescriptor;
-enum class ibQueryLockModeAst;   // core/query/queryAST.h — the block's `lock` and the query's LOCK hold alike
 
-// ⭐⭐ THE PIPELINE SURFACE, DECLARED ONCE FOR BOTH VENDORS OF IT. A LINQ chain has two carriers —
-// this one (a DB-backed source and every fold over it) and `ibValueQuery` (the RAM pipeline tail in
-// procUnitLINQ.cpp) — and only the second one used to name its operations, so `q.Where(…).` offered
-// the full list while `Data.Catalogs.Goods.` offered NOTHING. Same verbs, same dispatch, two answers:
-// the second road, not a missing feature. It lives in this header because it is the one both
-// carriers already include.
-//
-// Name and help only, and no dispatch number: a pipeline op is invoked through OPER_CALL_LINQ by
-// ENUM ID off the operand, never through CallAsFunc — a method number here would be a promise
-// neither value keeps. The list comes from the same table the emitter resolves against, so a new op
-// appears here by itself.
-inline void ibBindLinqMethods(ibValue::ibMemberTable& helper, const ibValue*)
-{
-	for (const ibValue::ibLinqMethodInfo& info : ibValue::GetLinqMethodTable())
-		helper.AppendFunc(ibString(info.name), ibString(info.helper));
-}
-
-class BACKEND_API ibValueQueryable : public ibValueDynamicMembers
+class BACKEND_API ibValueQueryable : public ibValueDynamicMembers, public ibLinqSource
 {
 	enum helperAlias {
 		eTable   // a table living in this one; its data is its position in m_children
@@ -137,7 +121,7 @@ public:
 	const ibString&                           GetSourceName() const { return m_sourceName; }
 
 	// RLS semi-join — the inner's ACCUMULATED WHERE (its own .Where() folds, incl. dot-walk + captured
-	// runtime Params). Lets `restrict s in Source join a in Data.Registers.X.Where(…) on …` render as a
+	// runtime Params). Lets `restrict s in Source join a in Data.InformationRegisters.X.Where(…) on …` render as a
 	// correlated EXISTS that carries the inner register's conditions (see valueQueryable.cpp Join). The base
 	// table is GetQueryable(); the correlation keys come from the ON.
 	ibQueryPredicatePtr GetWherePredicate() const { return m_builder.GetWherePredicate(); }
@@ -159,14 +143,14 @@ public:
 	std::shared_ptr<const ibBackendQueryable> AsSource() const;
 
 	// L4-2 JOIN unification (Layer 2) — the RAM-side entry. When `.Join()` is dispatched
-	// on a NON-queryable receiver (a value table) but the inner argument IS a real DB
-	// queryable, wrap the receiver as a computed leaf and run it through JoinPushDown (the
+	// on a NON-queryable receiver (a value table) and this, a real DB queryable, is the inner
+	// argument, wrap the receiver as a computed leaf and run it through JoinPushDown (the
 	// composer reads both into a base in memory, the table only for the keys the receiver
 	// holds). Returns
 	// true when handled; false -> the caller stays on the RAM hash-join (ibValueJoinState),
 	// always correct. Called from the base LINQ dispatch (procUnitLINQ.cpp, case Join), so
 	// BOTH receiver kinds (queryable / RAM table) reach the one L3 join executor.
-	static bool TryJoinThroughL3(ibValue& receiver, ibValue& ret, ibValue** args, long n);
+	virtual bool DispatchLinqJoin(ibValue& receiver, ibValue& ret, ibValue** args, long n) override;
 
 	virtual bool IsEmpty() const override { return m_queryable == nullptr; }
 
@@ -190,24 +174,24 @@ public:
 	// versioned for it. `from`/`to` bound the predicate, `rowSlot` says which cell the row arrives
 	// in, `resultSlot` which cell its answer lands in.
 	//
-	// `frame` is the RUNNING frame the loop is in — how a cell the predicate reads but does not
-	// compute (a variable from around the query) is turned into the value it holds. Without it such
-	// a predicate can only be refused, which is correct but slower.
+	// `cell` is the interpreter's own read of an operand, by its frame and its place — how what the predicate
+	// reads but does not compute is turned into the value it holds: a variable of the procedure, of the module,
+	// a name of the application's (`Enumerations`, `ChartsOfAccounts`).
 	//
 	// Refusing is ordinary and costs nothing: the loop filters exactly as it would have. True means
 	// this value has NARROWED ITSELF and will hand out fewer rows.
-	bool NarrowByInstructions(const struct ibByteCode& byteCode, long from, long to,
+	virtual bool NarrowByInstructions(const struct ibByteCode& byteCode, long from, long to,
 		const struct ibParamRunUnit& rowSlot, const struct ibParamRunUnit& resultSlot,
-		const struct ibRunContext* frame);
+		const std::function<const ibValue&(long frame, long slot)>& cell) override;
 
 	// ⭐⭐ …AND HOLD THIS SOURCE'S RECORDS, keyed by that predicate — the block's `lock` (OPER_LINQ_LOCK). The
 	// tree is read the same way; here a predicate that does not read is REFUSED, never stepped round: a lock
 	// that quietly covered more, or less, than the `where` before it says is a lock nobody can reason about.
 	// `from == to` — no `where`: the table is held whole. Raises as the query's LOCK does: outside a
 	// transaction, on a source that is no table of the base, on a condition no key can hold.
-	void LockByInstructions(const struct ibByteCode& byteCode, long from, long to,
-		const struct ibParamRunUnit& rowSlot, const struct ibParamRunUnit& resultSlot,
-		ibQueryLockModeAst mode, const struct ibRunContext* frame);
+	virtual void LockByInstructions(const struct ibByteCode& byteCode, long from, long to,
+		const struct ibParamRunUnit& rowSlot, const struct ibParamRunUnit& resultSlot, bool shared,
+		const std::function<const ibValue&(long frame, long slot)>& cell) override;
 
 	// Foreach — stream the selection as row references (no materialised Array).
 	virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;

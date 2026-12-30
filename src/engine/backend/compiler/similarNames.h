@@ -3,8 +3,9 @@
 
 // ⭐ THE NAMES SPELLED SIMILAR TO ONE ASKED FOR, as a list for a refusal - empty when none is. Similar: one name holds
 // the other (`StrFind` holds `Find`), or they differ by one letter - two from six letters on (`StrSplt`), as two in a
-// short name is another word. Upper and lower case are one, as the language reads names. Up to three, in the order
-// they are handed.
+// short name is another word. Upper and lower case are one, as the language reads names. Up to three, the closest
+// first: `Month` was answered with AddMonth, BegOfMonth and EndOfMonth, the first three in the table, and GetMonth,
+// the one that was meant, stood fourth (2026-12-29).
 //
 // One rule, asked where a name was not found: by the compiler of the functions a call can reach, and by the
 // interpreter of a value's members, for one the value does not have (2026-11-19, an assistant writing a demo base:
@@ -17,6 +18,7 @@
 #include "backend/compiler/value.h"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 inline ibString ibSimilarNames(const ibString& name, const std::vector<ibString>& names)
@@ -41,20 +43,21 @@ inline ibString ibSimilarNames(const ibString& name, const std::vector<ibString>
 		return row[b.Len()];
 	};
 
-	ibString found;
-	int count = 0;
+	std::vector<std::pair<size_t, ibString>> similar;   // how far each is from the name asked for
 	for (const ibString& one : names) {
-		if (count >= 3)
-			break;
 		const ibString candidate = one.Upper();
 		if (candidate == asked)
 			continue;   // the name itself is no suggestion: a refusal offering it is the one it refused
 		const bool holds = candidate.Len() >= 3 && (asked.Contains(candidate) || candidate.Contains(asked));
-		if (holds || distance(asked, candidate) <= (asked.Len() >= 6 ? 2u : 1u)) {
-			found += (found.IsEmpty() ? ibString() : ibString(ibT(", "))) + one;
-			count++;
-		}
+		const size_t apart = distance(asked, candidate);
+		if (holds || apart <= (asked.Len() >= 6 ? 2u : 1u))
+			similar.emplace_back(apart, one);
 	}
+	std::stable_sort(similar.begin(), similar.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+
+	ibString found;
+	for (size_t i = 0; i < similar.size() && i < 3; i++)
+		found += (found.IsEmpty() ? ibString() : ibString(ibT(", "))) + similar[i].second;
 	return found;
 }
 

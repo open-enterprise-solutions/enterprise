@@ -94,6 +94,15 @@ ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(cons
 ibFormPtr<ibBackendValueForm> ibValueMetaObjectFormBase::CreateAndBuildForm(const ibFormRequest& request, const ibValueMetaObjectFormBase* creator, const ibFormType& form_id,
 	ibBackendControlFrame* ownerControl, ibSourceDataObject* srcObject)
 {
+	const ibSourcePtr<ibSourceDataObject> sourceGuard(srcObject);   // held across the build
+
+	// ⭐ THE ONE ALREADY OPEN UNDER THIS KEY IS THE FORM ASKED FOR — its window holds it, this is one more reference. Asked here,
+	// where every form is made, of an object and of none alike. A form of no source is told by itself: its owner's key is one
+	// for all the owner opened.
+	ibBackendValueForm* const opened = ibBackendValueForm::FindFormByUniqueKey(ownerControl, srcObject, request.m_formGuid);
+	if (opened != nullptr && (srcObject != nullptr || opened->GetFormMetaObject() == creator))
+		return ibFormPtr<ibBackendValueForm>(opened);
+
 	// HELD FROM THE START — the studio cache's form, or a new one born owned. A form that fails below goes with
 	// this holder (a cached one only loses this reference; the cache keeps its own).
 	ibFormPtr<ibBackendValueForm> result;

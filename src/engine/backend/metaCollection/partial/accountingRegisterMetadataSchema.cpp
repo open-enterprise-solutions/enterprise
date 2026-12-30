@@ -204,7 +204,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 		// here: the same slot holds a counterparty on one account and an item on another, so a key made
 		// of values alone would merge two different breakdowns into one row. Storing the kind is also
 		// what lets a READING drop a turnovers-only cut later — it can see what it is dropping.
-		std::vector<std::shared_ptr<const ibBackendQueryColumn>> cuts;   // what a reading may narrow by — the indexes below
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> breakdown, cuts;   // what a reading may narrow by — the indexes below
 		for (unsigned int idx = 0; idx < GetAccountDimensionCount(); idx++) {
 			const ibValueMetaObjectAttributeBase* kindSlot = GetAccountDimensionKindSlot(creditSide, idx);
 			const ibValueMetaObjectAttributeBase* slot     = GetAccountDimensionSlot(creditSide, idx);
@@ -214,7 +214,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 			t.Add(slot->GetQueryColumn());
 			keyCols.push_back(kindSlot->GetQueryColumn());
 			keyCols.push_back(slot->GetQueryColumn());
-			cuts.push_back(slot->GetQueryColumn());   // the value names its kind: a reading narrows by the value
+			breakdown.push_back(slot->GetQueryColumn());   // the value names its kind: a reading narrows by the value
 		}
 
 		// ⭐⭐ A NON-BALANCE DIMENSION KEYS EACH SIDE BY ITS OWN HALF. Balanced, it holds one value for the
@@ -282,6 +282,7 @@ void ibValueMetaObjectAccountingRegister::ContributeTables(ibSchemaSnapshot& out
 			readCols.push_back(unitCol);
 			ibDeclareLookupIndex(t, totalsName + ibT("_DL"), readCols, /*closing*/ periodCol);
 		}
+		ibRegDeclareCutIndexes(t, totalsName, breakdown, unitCol, periodCol, account->GetQueryColumn());
 		ibRegDeclareCutIndexes(t, totalsName, cuts, unitCol, periodCol);
 
 		// A SIDE IS DECLARED WHOLE — table, columns, triggers and all — or not at all: the credit side

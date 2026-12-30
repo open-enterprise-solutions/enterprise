@@ -1185,6 +1185,11 @@ class ibValueRecordSetObjectAccumulationRegister : public ibValueRecordSetObject
 		m_members.Bind(this, &ibValueRecordSetObjectAccumulationRegister::FillMembers);
 	}
 
+	//get metaData from object
+	virtual const ibValueMetaObjectAccumulationRegister* GetMetaObject() const {
+		return static_cast<const ibValueMetaObjectAccumulationRegister*>(m_metaObject);
+	}
+
 	// WriteRecordSet / DeleteRecordSet inherited from
 	// ibValueRecordSetObject (Phase B template-method).
 

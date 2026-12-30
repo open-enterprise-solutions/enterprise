@@ -184,9 +184,32 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   copy — is no longer filled. Code that made a document and set its fields itself ran a filling it never asked for,
   and failed inside it. Defaults a `Filling` handler gave a new object: a person's go in the form (`BeforeOpen`), code
   sets its own; a list's filter still fills the new object by itself.
+- **A balance at a date is the balance BEFORE it.** `Balance(&At)` and the manager's `Balance(at)` leave out what moved at
+  that very moment, for a date and a `PointInTime` alike: a document asking at its own moment does not see itself, and a
+  balance at the first of the month is the opening one. A balance with that moment in it is asked by
+  `new Boundary(at, BoundaryKind.Including)` — code that asked at the end of a day needs it. Turnovers keep both
+  their ends, a slice keeps its date.
+- **A base by action period is shared by the schedule.** A result lying across the edge of the base period was shared by
+  calendar days; where the register is bound to a schedule, it is shared by the days the schedule gives: a salary of
+  11 000 for a September of 22 work days, its base from the 8th on, gives 8 500 and gave 8 433.33. A result wholly inside
+  the base period counts whole, as it did.
+- **What a `BeforeWrite` handler makes of an accounting register's entries is weighed and completed.** The debit against the
+  credit, the kinds of the accounts' analytics and the figures an account does not keep were seen to before the handlers
+  ran: an entry a handler changed was stored out of balance, and an analytics it left empty was another key than the same
+  one of a document. A handler that relied on writing an unbalanced set is refused now.
+- **`<Resource>ActionPeriod` of `ScheduleData` is the norm of the month a record is for.** It was the schedule over the
+  record's own days, so a salary from the 9th on read 17 beside 17 and the month's 22 were in no column. What was worked
+  is `<Resource>ActualActionPeriod`, as it was. A query that took the record's own days from the first column: take them
+  from the second.
 
 ## Application
 
+- **A calculation register finds its schedule by an attribute too.** The calendar of an employee may stand in an attribute of the
+  register: as a dimension it was part of what displacement compares, so a leave under one calendar cut nothing of a salary
+  under another.
+- **A command on a form's object asks to write it first.** An object changed or not written yet is named - "has changes that are not
+  written. Write it and go on?" - and the command runs on what is written: a printed form of a new document failed inside,
+  and one of a changed document printed the old one.
 - **A console for the application clusters.** `appcluster-console` adds a base to a cluster while it runs — a Firebird one
   in a folder or a PostgreSQL one on its server, made there when there is none — changes it, checks it and takes it out;
   starts and stops its servers, and the cluster itself; shows who works in it and ends a session; adds the cluster's
@@ -434,6 +457,14 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Script language
 
+- **A register of balances takes a receipt and an expense by name**: `RegisterRecords.Stock.AddReceipt()` and `AddExpense()` are
+  `Add()` with the record's `RecordType` already set. A register of turnovers has no such kind and refuses them.
+- **The analytics of a ledger's line are put in as into any map**: `line.AccountDimensionDr.Insert(Kind, Value)`, beside
+  `line.AccountDimensionDr[Kind] = Value`.
+- **A name that is only read is refused where it is assigned.** Names take no notice of case, so `documents = 1` in a module is the
+  managers' `Documents`, and `goods = New Array()` in a document with a section *Goods* is that section: the first went nowhere
+  without a word, the second was met only when the line ran. Declare a variable of that name with `Var`, or take another.
+- **A refusal names the closest names first**: `Month` offers `GetMonth`.
 - **A register's record set takes one record out before it is written.** `Delete(record | index)` on the set of
   every register kind, the shape a value table's `Delete` has: posting code that fills a record as a template and then
   keeps only what it split from it no longer goes through `Unload` and `Load`. `Delete` of a value table, a tabular
@@ -1240,6 +1271,57 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 
 ## Fixes
 
+- **A heading of a report is hidden and marked by what it has**: its keys, the keys of the levels above and the resources, a formula among
+  them by its name. A field of the records under it answered as an empty one: a level filtered by such a field being filled lost every
+  heading, and a conditional appearance on one being not filled painted them all, the grand total too. The settings window offers
+  a grouping's filter these fields alone, `report_filter` refuses another and says what to do; one already set hides nothing, and the
+  report's audit names it.
+- **The audit names a currency kept as one value for both accounts of a ledger's line.** A dimension of an accounting kind with `Balance`
+  on is a key of an account that does not keep the kind, and its expanded balance shows two sides that undo each other: keep it per side.
+- **A posting that reads balances is forty per cent faster on Firebird.** The engine kept two megabytes of the statements it had compiled, for
+  each connection, and a posting asks a dozen different ones between two of the same: the balance of an account was compiled anew for
+  every document. It keeps eight now (`MaxStatementCacheSize` in `_fb/firebird.conf`); the memory the program takes is the same.
+- **An account's balance with one contract does not grow with the other contracts.** The totals were read for the whole account and the
+  contract picked out of them; the index by an analytic knows the account now, and the server reads the contract's own rows - 68 pages for
+  7237 on an account of two hundred contracts. A base created by this release has the index; one created before keeps its own.
+- **A query is sent with the columns it reads.** A register's reading works out every figure it has - a balance has fifteen - and each
+  level of it handed all of them to the next; what nobody reads is not written into the statement now, for any source on any database.
+- **An account's balance by its analytics is read twice as fast.** A chart that lets an account keep up to three kinds had the server
+  ask again, for every record and every kind, whether the account keeps it; the accounts are joined once now. A balance by one
+  contract took 190 ms and takes 94 on a debug build, and the query is a third shorter.
+- **A contract keeps to its own counterparty.** A field narrowed by another was emptied whenever that other one changed, so a
+  document filled by code - the contract first, then the counterparty it is of - was written without the contract, and nothing said
+  so. It is emptied when it belongs to somebody else, and left when it is the new one's own.
+- **A nested query that joins a register's reading with the register gives each account its own.** `FROM (SELECT B.Account AS Mine, R.AccountDr
+  AS Dr FROM …Ledger.Balance(, Account IN HIERARCHY (&Account)) AS B INNER JOIN …Ledger AS R ON …)` answered the balance's account under both
+  names, with nothing said; a report's query is always nested.
+- **A ledger's readings are answered whatever is asked of them.** `Turnovers()` with neither account named and `BalanceAndTurnovers(, , Record)`
+  without an analytic were refused by the database: "Column unknown". A dimension of the register that is a string, a number or a date
+  was left out of the key the same way.
+- **The studio runs and stops the application of its own base alone.** A copy of a base is the same application, and a studio open on
+  the test copy took the working base's application beside it for its own: what an assistant ran, committed or stopped went there.
+- **A report's form gives it a parameter by code**: `Object.Main.SetParameter("From", Begins)`, the verb a dynamic list has. The value is
+  the reader's setting, the one the settings window shows; a parameter the report works out itself is refused.
+- **`Any`, `Count`, `First`, `Last` and `Single` take a condition**: `lines.Any(l => l.Quantity > 5)` is `Where` and the verb, on every
+  collection. A LINQ block that selects nothing answers a table with its columns; a sum leaves out what is empty of a type;
+  `where` takes a choice (`? :`) and a minus to the base.
+- **An array, a list or a table of one column is the `IN` of a condition alike**, in a query and in LINQ; a table of several columns is refused.
+- **An `INNER JOIN` takes any condition**: with an `OR` in it the two sources were refused, or joined by nothing.
+- **A balance read through queries of queries stays by what keeps it apart.** The keys of a balance came up one level only, so a report
+  over a nested reading added the balances of two warehouses as if they were moments of one.
+- **A statement the server refuses is shown where it broke**: the text around the place it names, and the whole of a long one in the
+  journal. An assistant's `app_apply` names the modules that do not compile.
+- **An assistant writes a date as text wherever a value is asked for**: a report's filter and its parameters, `compose_run`, `value_pack`, a
+  choice parameter. A filter took the text as a string, compared the date with it and showed nothing. A measurement's long statements
+  are said by their beginning, and whole by `profile_read` for a procedure or a query.
+- **A LINQ block's `where` goes to the base whatever its value is.** A condition that named the application's
+  `Enumerations.Kind.Sale`, `ChartsOfAccounts` or a variable of the module was worked out here, row by row, and the table read
+  whole for it, with nothing said; a value of the procedure's own went to the base. `lock` refused such a condition.
+- **A field takes no name another field of the object has**: an attribute, a standard attribute and a tabular section are all
+  `Object.Name`, and two of one name left a query and a module reading one of them.
+- **A change of a module alone does not ask for the base to itself**: the types of a family were compared in the order they were
+  read, so an application with a characteristic's many types looked changed when nothing was.
+- **The reference's `Raise` is written as the compiler reads it**: `Raise("text")`. Its own example did not compile.
 - **A form's idle handler takes its interval with the fraction, and says why it was not attached.** `AttachIdleHandler("Check",
   0.5, true)` read the interval as a whole number, so 0.5 was 0, nothing was attached and nobody was told. It is seconds with
   the fraction now; the server looks for what is due once a second, so it runs at the first look after that. An interval not
@@ -2601,7 +2683,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **Dividing is twice as fast**, and so is other arithmetic whose fraction does not end; `Format` works a pattern out once,
   not at every call.
 - **Firebird keeps the statistics of its indexes**: a nightly job, `firebird.statistics`, counts them; they stood at zero in
-  every base, and the server chose how to read without them.
+  every base, and the server chose how to read without them. The tables of a new base are counted within five minutes of their
+  first rows (`firebird.statistics.uncounted`), not on the first night.
 - **`Write(False)` of a register's record set adds its lines after those stored.** It gave the first of them the number of
   the last one stored: the write was refused as a duplicate, or, in a set read before, that line was lost.
 - **`FindRows`, `Find`, `Total` and `UnloadColumn` of a tabular section take `LineNumber`** as they take its columns: it is a field
@@ -2800,5 +2883,22 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   conditions joined by `OR` are worked out there too: they ran out of the stack, and the program ended.
 - **The least and the greatest of dates come back from a nested query on SQLite**, where they were read as an empty date, and a whole number
   computed there is shown without its `.0`.
+- **An update of the application is quick where the tables did not change**: every register's totals had their triggers taken down
+  and put back by any update, a changed line of a module among them. They are now touched only where a register's own columns change.
+- **A report's columns an assistant added print across at once**, and the application stops counting as changed: the output stayed a
+  grouping until it was read from the base again, and every update found the report changed over nothing.
+- **A new document has its date as it is made**, by a person from a list, a section or a form and by code alike. Its field stood
+  empty until the document was written. One posted in real time still takes the moment of its posting.
+- **A server stops cleanly right after a background read**: its session could be let go a moment after its base, and the stop ended in
+  an access violation, about once in two hundred.
+- **A sheet says how far it is filled**: `SpreadsheetDocument.TableHeight` and `TableWidth`.
+- **An event handler of a constant sees what is being written**: `Source.Value`. After a dot the record had no value at all.
+- **An object just made is answered with what the corpus says of its kind**, whatever it is called: a register - with its own modules, an event
+  handler - with the rules of many objects at once. Two entries are new: a register's own module, and a value reckoned once a session.
+- **An assistant is told of a parameter a report does not have** as it writes the module that hands it over.
+- **A page of many links or fields scrolls without a hitch on Windows**: a section's page and a form longer than its window moved
+  every link and field by itself and painted each anew at every notch of the wheel.
+- **A field that would hold less is refused by name everywhere** - of a constant, a section, a register, an object - and the changes
+  of a tabular section are listed under its owner: `Invoice.Goods`, not `Goods`.
 - **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
   thousand goods with a rule by their type spent a third of its opening on it.

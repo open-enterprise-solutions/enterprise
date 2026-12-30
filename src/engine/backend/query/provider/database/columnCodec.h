@@ -1,6 +1,9 @@
 #ifndef __COLUMN_CODEC_H__
 #define __COLUMN_CODEC_H__
 
+// 🛑 It writes a value into its fields and reads it back, and says nothing else of a value: how two of them stand to each other is
+// theirs (`<`, `==` of ibValue, a reference's in reference.cpp).
+
 // The VALUE codec — an ibValue spread across a column's physical fields and reassembled from a cursor.
 // It lives with the providers because a value is assembled with the metadata (a reference is rebuilt by
 // its class's ctor, an enumeration by its metaobject), and in query/ the metadata is the provider's alone

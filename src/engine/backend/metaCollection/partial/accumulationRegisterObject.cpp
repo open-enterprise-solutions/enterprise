@@ -20,6 +20,8 @@
 enum func
 {
 	eAdd = 0,
+	eAddReceipt,
+	eAddExpense,
 	eCount,
 	eClear,
 	eWriteRecordSet,
@@ -38,6 +40,10 @@ enum func
 void ibValueRecordSetObjectAccumulationRegister::FillMembers(ibMemberTable& helper) const
 {
 	helper.AppendFunc(ibT("Add"), ibT("Add()"));
+	// The verb says the kind of the movement, as AddDebit / AddCredit say the side of a posting: it is not forgotten, and a
+	// movement of no kind is not written.
+	helper.AppendFunc(ibT("AddReceipt"), ibT("AddReceipt()"));
+	helper.AppendFunc(ibT("AddExpense"), ibT("AddExpense()"));
 	helper.AppendFunc(ibT("Count"), ibT("Count()"));
 	helper.AppendFunc(ibT("Clear"), ibT("Clear()"));
 	helper.AppendFunc(ibT("Write"), 1, ibT("Write(replace : boolean)"));
@@ -66,12 +72,38 @@ bool ibValueRecordSetObjectAccumulationRegister::GetPropVal(const long lPropNum,
 	return ibValueRecordSetObject::GetPropVal(lPropNum, pvarPropVal);
 }
 
+namespace {
+
+// A new movement of the kind the verb says. A register of turnovers has no such kind - its rows only add up - and an expense
+// written there would add to what it was to take away.
+ibValue AppendMovementLine(ibValueRecordSetObjectAccumulationRegister* recordSet, ibRecordType recordType)
+{
+	const ibValueMetaObjectAccumulationRegister* const meta = recordSet->GetMetaObject();
+	if (meta->GetRegisterType() != ibRegisterType::eBalances)
+		ibBackendRuntimeException::Error(_("register \"%s\" keeps turnovers: a movement there is neither a receipt nor an expense - use Add(), and a sum to take away with a minus"),
+			meta->GetSynonym());
+
+	ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine* const line =
+		new ibValueRecordSetObject::ibValueRecordSetObjectRegisterReturnLine(recordSet, recordSet->GetItem(recordSet->AppendRow()));
+	line->SetValueByMetaId(meta->GetRegisterRecordType()->GetAppMetaId(),
+		ibValue::CreateEnumObject<ibValueEnumAccumulationRegisterRecordType>(recordType));
+	return line;
+}
+
+} // namespace
+
 bool ibValueRecordSetObjectAccumulationRegister::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
 {
 	switch (m_members.GetMethodData(lMethodNum, this, &ibValueRecordSetObjectAccumulationRegister::FillMembers))
 	{
 	case func::eAdd:
 		pvarRetValue = new ibValueRecordSetObjectRegisterReturnLine(this, GetItem(AppendRow()));
+		return true;
+	case func::eAddReceipt:
+		pvarRetValue = AppendMovementLine(this, ibRecordType::eReceipt);
+		return true;
+	case func::eAddExpense:
+		pvarRetValue = AppendMovementLine(this, ibRecordType::eExpense);
 		return true;
 	case func::eCount:
 		pvarRetValue = (unsigned int)GetRowCount();

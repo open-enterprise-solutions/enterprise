@@ -25,6 +25,7 @@
 // ---------------------------------------------------------------------------
 
 #include <functional>   // std::function — the "it changed" callback a host installs
+#include <optional>     // …and the fields it narrows the pick to, where it does
 
 #include "deskgui/univ/panel.h"
 #include "deskgui/univ/aui/auibar.h"
@@ -33,8 +34,8 @@
 #include "frmclient/backend/backend_composition.h"   // ibFilterDescription — what is edited here; its literals, restored
 #include "deskgui/univ/dataview/dataview.h"
 #include "frmclient/win/dlgs/settings/filterTreeModel.h"   // ibFilterTreeModel + ibFilterPath — a row IS a path
+#include "frmclient/win/dlgs/settings/settingsFieldTree.h"   // ibSettingsPlainField — a field that may be picked
 
-class ibSettingsFieldTree;
 class ibMetaData;
 
 class ibFilterEditor : public ibPanel {
@@ -50,6 +51,10 @@ public:
 
 	// The available fields changed (the query was edited) — re-fill the left pane.
 	void ReloadFields();
+
+	// THE FIELDS THAT MAY BE PICKED, where not every one of the source may — a grouping's filter hides by what its
+	// headings have; none, every field. A line written already stays, whatever it names.
+	void SetFields(std::optional<std::vector<ibSettingsPlainField>> fields);
 
 	// ⭐ VIEW ONLY — the conditions stay readable, none of them can be touched. Lives HERE, in the
 	// shared editor, so the composer's world and the list's world get one answer rather than two:
@@ -147,6 +152,7 @@ private:
 
 	ibFilterDescription* m_filter = nullptr;
 	ibSettingsFieldTree* m_fieldSource = nullptr;
+	std::optional<std::vector<ibSettingsPlainField>> m_fields;   // see SetFields
 
 	// THE STUDIO'S WINDOW BY DEFAULT — see SetAuthoring. An "inaccessible" line has to be visible
 	// somewhere, and this is the only place it can be authored.

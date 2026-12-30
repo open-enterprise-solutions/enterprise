@@ -931,6 +931,28 @@ TEST(McpSearch, ATopicHeadedByTheWords_ComesBeforeWhatAnEntryNamedForThemBrought
 	EXPECT_TRUE(bar);
 }
 
+// An accountant's words find what the corpus calls otherwise: 'chess board' was its chess sheet, and a balance sheet by the
+// codes of its lines had no recipe, only a blank to fill in (2026-12-30).
+TEST(McpSearch, AnAccountantsWords_FindTheReportTheyMean)
+{
+	const ibMcpTool* patterns = ibFindMcpTool(ibT("pattern_read"));
+	ASSERT_NE(patterns, nullptr);
+
+	const auto speaks = [patterns](const ibChar* words, const ibChar* pattern, const ibChar* heading) {
+		std::vector<ibDataValue> places;
+		patterns->FindInside(words, places);
+		for (const ibDataValue& place : places) {
+			const auto hit = place.AsChild();
+			if (hit && hit->GetValue<ibString>(ibT("pattern")) == ibString(pattern)
+				&& hit->GetValue<ibString>(ibT("topic")).Contains(heading))
+				return true;
+		}
+		return false;
+	};
+	EXPECT_TRUE(speaks(ibT("chess board"), ibT("ledger-reports"), ibT("")));
+	EXPECT_TRUE(speaks(ibT("balance sheet line codes"), ibT("regulated-forms"), ibT("BY LINE CODES")));
+}
+
 //---------------------------------------------------------------------------
 // the caller's own clipboard
 //---------------------------------------------------------------------------

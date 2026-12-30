@@ -705,7 +705,7 @@ void FoldOracle(int accountType, double& debit, double& credit)
 }
 
 // What the projected CASE computes (FoldedPairOnServer), in the same order of tests the relation declares.
-// `apFolds` — the row stands on one set of the account's analytics (FullAnalyticsOnServer).
+// `apFolds` — the row stands on one set of the account's analytics (JoinFullAnalytics).
 void FoldAsProjected(int accountType, double& debit, double& credit, bool apFolds = true)
 {
     const double dr = debit, cr = credit;

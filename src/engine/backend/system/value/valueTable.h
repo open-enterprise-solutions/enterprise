@@ -324,9 +324,6 @@ public:
 	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
 	virtual void OnChildChanged() override;
 
-	// A new row's columns, each empty as its type makes it (NewRow copies the row made once).
-	virtual void DescribeNewRow(ibNewRowColumns& columns) const override;
-
 	// Serialize the column collection: one child node per column (id / name / caption / width + type-desc).
 	virtual bool ReadProperty(const ibDataNode& node) override;
 	virtual bool WriteProperty(ibDataNode& node) const override;

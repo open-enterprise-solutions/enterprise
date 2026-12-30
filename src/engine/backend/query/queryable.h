@@ -1,6 +1,11 @@
 #ifndef __QUERYABLE_H__
 #define __QUERYABLE_H__
 
+// 🛑 A QUERY KNOWS SOURCES AND COLUMNS. "Is it a register?", "is that a list, a row of a table?" asked in this folder by casting a
+// metaobject or a value is asked of the wrong one: the SOURCE says it, by a virtual here, its PROVIDER
+// (ResolveReferenceType — what refers to its rows, if anything), or the VALUE (ibValue::GetListValues). A cast to a class of
+// metadata outside query/provider means that answer is missing — add it where it belongs (docs/writing-code.md section 7).
+
 // ibBackendQueryable — the data-navigation interface L3 (ibDataQueryBuilder)
 // reads a metaobject through. ONE contract, implemented by the two queryable
 // metaobject families:

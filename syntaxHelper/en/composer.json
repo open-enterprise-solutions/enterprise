@@ -102,6 +102,31 @@
       "reviewed": false
     },
     {
+      "id": "cls.DataComposition.SetParameter",
+      "name_local": "SetParameter",
+      "name_en": "SetParameter",
+      "kind": "procedure",
+      "category_keys": [
+        "value_types",
+        "runtime",
+        "composer"
+      ],
+      "signature": "SetParameter(name : string, value : any)",
+      "description": "Gives a parameter of the report's query (`&Name` in its text) the value its reader chose - what the settings window would keep for them; the next Refresh or Compose reads it. So a report's form may have fields of its own above the sheet: a period, an account. A name the report has no parameter for is refused, and so is a parameter the report works out itself.",
+      "syntax_block": "Object.Main.SetParameter(name, value);",
+      "parameters": "name — the parameter's name as the query writes it after `&`, case ignored.\nvalue — its value.",
+      "return_descr": "",
+      "example": "Procedure PeriodOnChange(Control) {\n    Object.Main.SetParameter(\"From\", Begins);\n    Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n    Object.Main.Refresh();\n}",
+      "example_ves": "Procedure PeriodOnChange(Control)\n    Object.Main.SetParameter(\"From\", Begins);\n    Object.Main.SetParameter(\"To\", EndOfDay(Ends));\n    Object.Main.Refresh();\nEndProcedure",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.DataComposition.Refresh",
+        "cls.DataComposition.Compose",
+        "cls.DynamicList.SetParameter"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "cls.DataComposition.Refresh",
       "name_local": "Refresh",
       "name_en": "Refresh",
@@ -749,7 +774,7 @@
       "syntax_block": "List.SetParameter(name, value);",
       "parameters": "name — the parameter's name as the query writes it after `&`, case ignored.\nvalue — its value.",
       "return_descr": "",
-      "example": "List.SetParameter(\"CurrentItem\", Items.CurrentData.Item);   // the list follows the current line",
+      "example": "List.SetParameter(\"CurrentItem\", Controls.Items.CurrentRow.Item);   // the list follows the current line",
       "availability": "Client, Server",
       "see_also": ["cls.DynamicList", "cls.DataComposer.SetParameter"],
       "reviewed": false

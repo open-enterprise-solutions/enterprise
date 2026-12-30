@@ -9,6 +9,7 @@
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 
 #include "core/query/queryLexer.h"
+#include "core/core_exception.h"   // ibCoreException - what a refusal says
 
 namespace {
 
@@ -171,6 +172,19 @@ TEST(QueryL4Lexer, DoubleDashIsNotAComment)
 	EXPECT_TRUE(t[2].IsOp(ibT("-")));
 	EXPECT_TRUE(t[3].IsOp(ibT("-")));
 	EXPECT_EQ(t[4].m_kind, ibQueryTokenKind::Ident);
+}
+
+TEST(QueryL4Lexer, ATextInSingleQuotes_IsRefusedWithTheQuotesOfAString)
+{
+	// Other dialects write a string so; here it is a date, and "'714' is not a valid date" named no way out (2026-12-30).
+	try {
+		Lex(wxT("SELECT Ref FROM ChartOfAccounts.Main WHERE Code IN ('714')"));
+		FAIL() << "read as a date";
+	}
+	catch (const ibCoreException& refused) {
+		EXPECT_TRUE(refused.GetErrorDescription().Contains(wxT("a string is written in double ones")))
+			<< refused.GetErrorDescription().ToStdString();
+	}
 }
 
 // NOTE: non-ASCII metaobject / attribute identifiers are

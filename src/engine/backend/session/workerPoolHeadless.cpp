@@ -8,6 +8,7 @@
 #include "backend/backend_exception.h" // ibBackendException
 #include "core/diagnostics/journal.h"
 
+#include <algorithm>
 #include <chrono>
 #include <new>
 #include <stdexcept>
@@ -82,6 +83,18 @@ void JoinWorkers(std::vector<std::thread> workers)
 		if (worker.joinable())
 			worker.join();
 	}
+}
+
+// A thread the system has ended by itself: a process on its way out ends every other thread before the libraries' own
+// destructors run. Such a worker never comes out of its loop, and never counts itself out. Elsewhere the threads live on
+// till the last of those destructors.
+bool IsEnded(std::thread& worker)
+{
+#ifdef __IBMSW__
+	return worker.joinable() && ::WaitForSingleObject(worker.native_handle(), 0) == WAIT_OBJECT_0;
+#else
+	return false;
+#endif
 }
 
 // Moves the handles `wanted` picks out of `workers`.
@@ -857,10 +870,18 @@ void ibWorkerPoolHeadless::Stop()
 	// that difference cost a full-memory dump (2026-08-03: main parked
 	// here while a worker sat in the Firebird sweep poll, which was
 	// passing nullptr for its cancel token).
+	//
+	// …AND A WORKER THE SYSTEM HAS ENDED IS WAITED FOR NO MORE: a program that returned without stopping its host waited
+	// here for threads that were gone already, nine hours of it (2026-12-30).
 	{
 		std::unique_lock<std::mutex> lk(m_stopMtx);
 		while (!m_stopCv.wait_for(lk, kStopWaitReport, [this, leave]() {
-			return m_aliveWorkers.load(std::memory_order_acquire) <= leave;
+			if (m_aliveWorkers.load(std::memory_order_acquire) <= leave)
+				return true;
+			std::lock_guard<std::mutex> workers(m_workersMtx);
+			// …none held is none to come: the count and the handle are written under this one lock (TrySpawnWorker), and an
+			// earlier Stop took the handles of the ended.
+			return std::all_of(m_workers.begin(), m_workers.end(), [](ibWorker& worker) { return IsEnded(worker.thread); });
 		})) {
 			ibJournalWarning(ibT("session.worker"),ibT("worker pool: still waiting on %lu worker(s) after stop"),
 			             (unsigned long)m_aliveWorkers.load(std::memory_order_acquire));

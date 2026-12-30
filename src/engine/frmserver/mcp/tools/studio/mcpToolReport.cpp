@@ -39,7 +39,10 @@
 #include "backend/system/value/valueFont.h"          // …a font
 #include "core/description/spreadsheetDescription.h"             // …said against the report's own (ibDefaultSpreadsheetFont())
 #include "backend/composition/drivers/compositionDriver.h"    // …as the parts it changes (ibCompositionFont)
+#include "backend/composition/dataComposer.h"      // the fields a condition names (AppendFilterFields)
+#include "backend/system/value/valueType.h"          // ibValueTypeDescription - may the parameter hold this value
 #include "backend/system/value/valueSpreadsheet.h"   // …and an alignment, the sheet's own enumeration
+#include "backend/system/value/composition/valueComposerSettings.h"   // …and how a grouping unfolds, the settings' own (GroupKind)
 #include "backend/metaCollection/metaTemplateObject.h"
 #include "backend/system/valuePredefined.h"       // ibMaterializePredefinedValue — a named item made live
 #include "backend/objCtor.h"                      // ibCtorMetaValueType — a type looked up by name
@@ -269,6 +272,25 @@ const ibArg& ArgGroupByMany()
 			"three, where a level each would nest them and repeat the row. Use this whenever the "
 			"extra fields are FACTS OF the thing already grouped rather than groupings of their own; "
 			"a level each is right only when each one genuinely subdivides the one above it."));
+	return s_a;
+}
+
+// ⭐ HOW THE FIELD UNFOLDS — the settings' own column Kind, in the words of its enumeration (GroupKind), read off it. It was
+// the other thing a level holds that no verb could say: accounts as a tree took report_get, a number put into the node
+// and report_set (2026-12-30).
+const ibArg& ArgKind()
+{
+	static const std::vector<ibString> s_kinds = [] {
+		const ibValue kinds = ibValue::CreateObject(g_enumGroupKindCLSID);
+		std::vector<ibString> words;
+		for (long i = 0; i < kinds.GetNProps(); i++)
+			words.push_back(kinds.GetPropName(i));
+		return words;
+	}();
+	static const ibArg s_a(ibT("kind"), ibArg::Kind::Text,
+		ibMcpText("How a field that has a hierarchy - an account, a goods item in folders - is grouped: Elements (the default) "
+			"- by its values alone; Hierarchy - every value under its parents, each parent a heading with its total: a chart "
+			"of accounts as a tree; HierarchyOnly - the parents without the values under them."), false, s_kinds);
 	return s_a;
 }
 
@@ -512,9 +534,15 @@ std::vector<ibQueryConstructorField> FieldsOf(const ibCompositionDescription& co
 // the one mistake that survives everything: it stores, it saves, and it produces
 // an empty report at the moment somebody runs it. So it is refused HERE, with the
 // list of what the query does offer — which is the answer the caller needs next.
+//
+// `held` - what the settings asked about have beside the query's fields: a heading its resources, by the names they answer to
+// (ibHeadingFieldsOf). A formula is no field of the query, and a level could not be filtered by one (2026-12-30).
 bool PathIsOffered(const ibCompositionDescription& composition,
-	const ibString& path, ibString& refusal)
+	const ibString& path, ibString& refusal, const std::vector<ibString>& held = {})
 {
+	if (std::any_of(held.begin(), held.end(), [&path](const ibString& field) { return field.IsSameAs(path, false); }))
+		return true;
+
 	ibString fault;
 	const std::vector<ibQueryConstructorField> fields = FieldsOf(composition, fault);
 
@@ -568,7 +596,9 @@ bool PathIsOffered(const ibCompositionDescription& composition,
 // composer is valid, the calls all succeeded, and the emptiness appears in front of a user.
 //
 // So every report_* verb answers with this. Not a refusal - the state is legitimate WHILE
-// building, one call at a time - but never silent, and phrased as the next thing to do.
+// building, one call at a time - but never silent, and phrased as the next thing to do: what is
+// not there yet, and the verb that puts it there, in a line. It is read after every step of a
+// build, and three sentences of reasons repeated themselves through all of them (2026-12-30).
 // ⭐⭐ AND THE SAME QUESTION IS ASKED OF A WHOLE APPLICATION (app_check), which is why the
 // complaints are computed apart from the way they are said. One list of what a composition lacks:
 // the report verbs answer it after every change, the audit asks it of every composer there is, and
@@ -635,19 +665,30 @@ std::vector<ibString> UnprintedFields(const ibCompositionDescription& compositio
 	return unprinted;
 }
 
+// ⭐ THE FIELDS A CONDITION NAMES THAT A HEADING HAS NO VALUE OF - of what it has (ibHeadingFieldsOf, which the walk asks):
+// nothing is hidden by one.
+std::vector<ibString> UnheldFields(const std::vector<ibString>& held, const std::vector<ibFilterNodeDescription>& condition)
+{
+	std::vector<ibString> named, unheld;
+	for (const ibFilterNodeDescription& line : condition)
+		ibDataComposer::AppendFilterFields(named, line);
+	for (const ibString& path : named)
+		if (std::none_of(held.begin(), held.end(), [&path](const ibString& field) { return field.IsSameAs(path, false); }))
+			unheld.push_back(path);
+	return unheld;
+}
+
 void ComposerComplaints(const ibCompositionDescription& composition,
 	std::vector<ibString>& missing)
 {
 	const auto say = [&missing](const ibString& what) { missing.push_back(what); };
 
 	if (composition.m_query.IsEmpty())
-		say(ibMcpText("no query - report_query says what this composes over"));
+		say(ibMcpText("no query: report_query"));
 
 	for (size_t index = 0; index < composition.m_variants.size(); index++) {
 		if (composition.m_variants[index].m_name.IsEmpty()) {
-			say(ibString::Format(
-				ibMcpText("variant %i has no name - report_variant names it, and the application will "
-				  "not save while it is nameless"), (int)index + 1));
+			say(ibString::Format(ibMcpText("variant %i has no name, and nameless is not saved: report_variant"), (int)index + 1));
 			break;
 		}
 	}
@@ -664,11 +705,10 @@ void ComposerComplaints(const ibCompositionDescription& composition,
 		anySelected = true;
 
 	if (!anyOutput)
-		say(ibMcpText("no output - report_output adds one, and a composer without one produces nothing"));
+		say(ibMcpText("no output, so nothing is produced: report_output"));
 
 	if (!anySelected)
-		say(ibMcpText("nothing is SHOWN - report_select says which fields become columns, in their order; "
-			  "grouping and totalling alone compose headings with no figures under them"));
+		say(ibMcpText("no field is shown, headings alone: report_select"));
 
 	// 🛑 SELECTED, AND PRINTED ON NO LINE. An asset grouped by the asset, its department, start and life selected and no
 	// detail records: the headings printed the cost, and half the report stood on no line at all - built so here again
@@ -690,6 +730,19 @@ void ComposerComplaints(const ibCompositionDescription& composition,
 				output.m_name, names));
 		}
 	}
+
+	// A FILTER ITS LEVEL CANNOT ANSWER - set in the window, or left behind by a key taken out of the level.
+	for (const ibVariantDescription& variant : composition.m_variants)
+		for (const ibOutputDescription& output : variant.m_settings.m_structure)
+			for (const std::vector<ibLevelDescription>* axis : { &output.m_rowGroups, &output.m_columnGroups })
+				for (const ibLevelDescription& level : *axis) {
+					if (level.IsDetailRecords())
+						continue;   // the records have every field
+					for (const ibString& path : UnheldFields(ibHeadingFieldsOf(output, &level, composition.m_resources), level.m_settings.m_filter.m_nodes))
+						say(ibString::Format(ibMcpText("output '%s': the level by %s is filtered by %s, which its headings have no "
+							"value of, so none is hidden: report_level `groupByAll` with both, or report_filter `remove`"),
+							output.m_name, level.m_settings.m_group.m_lines.front().m_path, path));
+				}
 }
 
 void ibMcpSayComposerComplaints(const ibCompositionDescription& composition, ibDataNode& result)
@@ -709,9 +762,6 @@ void ibMcpSayComposerComplaints(const ibCompositionDescription& composition, ibD
 		missing.push_back(ibDataValue::String(one));
 
 	result.AddField(ibT("incomplete"), ibDataValue::Array(missing));
-	result.SetValue(ibT("nextStep"),
-		ibMcpText("The lines above are what this composer still lacks to produce a report somebody can "
-		  "read."));
 }
 
 ibVariantDescription* VariantOf(ibCompositionDescription& composition,
@@ -819,6 +869,11 @@ bool ReadValueForPath(const ibCompositionDescription& composition, const ibStrin
 			refusal = ibString::Format(ibMcpText("'%s' holds references, and none of them declares '%s'. "
 				"predefined_list shows a catalog's predefined items, metadata_tree an enumeration's members, and "
 				"'EmptyRef' is the empty reference."), path, text);
+			return false;
+		}
+		if (!field.m_type.ContainType(g_valueStringCLSID) && field.m_type.ContainType(g_valueDateCLSID)) {
+			refusal = ibString::Format(ibMcpText("'%s' holds a date, and '%s' is not one. A date is written '2025-01-31' or "
+				"'2025-01-31 18:00:00'."), path, text);
 			return false;
 		}
 	}
@@ -936,6 +991,36 @@ ibSettingsDescription* SettingsOf(ibVariantDescription& variant, const ibDataNod
 	return &node->m_settings;
 }
 
+// ⭐ WHAT THE HEADINGS OF THESE SETTINGS HAVE (ibHeadingFieldsOf) - where they are a level's that groups; nothing for the
+// report's own and for the detail records, which any field is asked of.
+std::vector<ibString> HeadingFieldsOf(const ibCompositionDescription& composition, const ibVariantDescription& variant,
+	const ibSettingsDescription& settings)
+{
+	for (const ibOutputDescription& output : variant.m_settings.m_structure)
+		for (const std::vector<ibLevelDescription>* axis : { &output.m_rowGroups, &output.m_columnGroups })
+			for (const ibLevelDescription& level : *axis)
+				if (&level.m_settings == &settings && !level.IsDetailRecords())
+					return ibHeadingFieldsOf(output, &level, composition.m_resources);
+	return {};
+}
+
+// …AND MAY THEY BE HIDDEN BY WHAT THE CONDITION NAMES — a field of their records is refused, with what they do have.
+bool HeadingsHold(const std::vector<ibString>& held, const std::vector<ibFilterNodeDescription>& condition, ibString& refusal)
+{
+	const std::vector<ibString> unheld = held.empty() ? std::vector<ibString>() : UnheldFields(held, condition);
+	if (unheld.empty())
+		return true;
+	ibString has;
+	for (const ibString& field : held)
+		has << (has.IsEmpty() ? ibT("") : ibT(", ")) << field;
+	refusal = ibString::Format(ibMcpText("A heading of this level has no value of '%s' - its records have one each, so no "
+		"heading can be hidden by it. It has its own keys, those of the levels above it and the resources: %s. "
+		"Group the level by '%s' as well (report_level with `groupByAll`) - a field drawn from the key divides it no "
+		"further; to leave rows out of the report, filter the report itself (no `output`)."),
+		unheld.front(), has, unheld.front());
+	return false;
+}
+
 // ⭐⭐ A CONDITION AS A TREE — the filter's own shape, said and read back the same way by report_filter and
 // report_conditional_appearance (Max, 2026-09-30: "≠ X OR not filled" could not be said at all, and a rule built in
 // the window with a group read back as an EMPTY condition — its groups were skipped). An array of entries joined by
@@ -972,7 +1057,7 @@ const std::vector<std::pair<const ibChar*, ibFilterGroupKind>>& GroupWords()
 
 // THE TREE AS IT WAS SAID — every entry checked before anything is kept: a field the query does not offer, a word
 // that is no comparison, a value that is no value of the field refuse the whole call.
-bool ConditionFromTree(const ibCompositionDescription& composition, const ibDataValue& said,
+bool ConditionFromTree(const ibCompositionDescription& composition, const ibDataValue& said, const std::vector<ibString>& held,
 	std::vector<ibFilterNodeDescription>& into, ibString& refusal)
 {
 	if (said.Kind() != ibDataKind::Array) {
@@ -999,7 +1084,7 @@ bool ConditionFromTree(const ibCompositionDescription& composition, const ibData
 			}
 			std::vector<ibFilterNodeDescription> children;   // read apart — `into` does not move under `added`
 			auto lines = line.FindField(ibT("lines"));
-			if (lines && !ConditionFromTree(composition, *lines, children, refusal))
+			if (lines && !ConditionFromTree(composition, *lines, held, children, refusal))
 				return false;
 			ibFilterNodeDescription& added = ibFilterDescription::AppendGroup(into, kind->second);
 			added.m_use = on;
@@ -1013,7 +1098,7 @@ bool ConditionFromTree(const ibCompositionDescription& composition, const ibData
 			refusal = ibMcpText("A line of `condition` names its field - \"path\".");
 			return false;
 		}
-		if (!PathIsOffered(composition, path, refusal))
+		if (!PathIsOffered(composition, path, refusal, held))
 			return false;
 		auto comparisonSaid = line.FindField(ibT("comparison"));
 		const ibString word = comparisonSaid && comparisonSaid->Kind() == ibDataKind::String
@@ -1026,7 +1111,7 @@ bool ConditionFromTree(const ibCompositionDescription& composition, const ibData
 			continue;   // «filled» asks the field alone
 		auto valuePath = line.FindField(ibT("valuePath"));
 		if (valuePath && valuePath->Kind() == ibDataKind::String && !valuePath->AsString().IsEmpty()) {
-			if (!PathIsOffered(composition, valuePath->AsString(), refusal))
+			if (!PathIsOffered(composition, valuePath->AsString(), refusal, held))
 				return false;
 			added.m_right.m_path = valuePath->AsString();   // a field of the same row
 		}
@@ -1203,7 +1288,8 @@ public:
 	{
 		return ibString::Format(ibMcpText("Narrow what a report shows - a selection kept in the SETTING rather than written "
 			"into the query, so it belongs to the variant and a reader can change it. On the report by default; name an "
-			"`output` (and a `groupBy`) to narrow that node's rows only. One line: the field, how to compare (%s) and the "
+			"`output` (and a `groupBy`) to narrow that node's rows only - a heading is hidden by what it has, its keys, the keys "
+			"above it and the resources, and its rows stay in every total. One line: the field, how to compare (%s) and the "
 			"value - none for filled / notFilled; the same path again changes that line, remove:true takes it out. "
 			"Several lines, a group (or / not) or a field compared with a field: give the whole `condition` as a tree, "
 			"which replaces what was there. A REFERENCE is written by its predefined item's name - "
@@ -1237,6 +1323,7 @@ public:
 		if (settings == nullptr)
 			return false;
 		ibFilterDescription& filter = settings->m_filter;
+		const std::vector<ibString> held = HeadingFieldsOf(composition, *variant, *settings);
 
 		const ibString path = ArgLinePath().Text(params);
 		const auto tree = params.FindField(ArgCondition().Name());
@@ -1257,7 +1344,7 @@ public:
 		if (tree) {
 			// THE WHOLE TREE, checked entry by entry before it replaces anything.
 			std::vector<ibFilterNodeDescription> said;
-			if (!ConditionFromTree(composition, *tree, said, refusal))
+			if (!ConditionFromTree(composition, *tree, held, said, refusal) || !HeadingsHold(held, said, refusal))
 				return false;
 			filter.m_rootKind = ibFilterGroupKind_And;
 			nodes = std::move(said);
@@ -1278,7 +1365,7 @@ public:
 			nodes.erase(found);
 		}
 		else {
-			if (!PathIsOffered(composition, path, refusal))
+			if (!PathIsOffered(composition, path, refusal, held))
 				return false;
 
 			// THE WORD, NOT A NUMBER. A comparison spelled out is one a caller can get right from
@@ -1289,6 +1376,10 @@ public:
 
 			ibValue value;   // …none for «filled»: it asks the field alone
 			if (ibComparisonTakesValue(comparison) && !ValueForPath(composition, path, comparison, params, value, refusal))
+				return false;
+			std::vector<ibFilterNodeDescription> said;
+			ibFilterDescription::Append(said, path, comparison, ibStoreValue(value));
+			if (!HeadingsHold(held, said, refusal))
 				return false;
 
 			if (found != nodes.end()) {
@@ -1878,6 +1969,7 @@ public:
 		if (settings == nullptr)
 			return false;
 		std::vector<ibConditionalAppearanceRuleDescription>& rules = settings->m_conditionalAppearance.m_rules;
+		const std::vector<ibString> figures = ibHeadingFieldsOf(ibOutputDescription(), nullptr, composition.m_resources);   // every heading's
 
 		// THE RULE — the one `at` names, or a new one.
 		const std::int64_t at = ArgRuleAt().Given(params) ? ArgRuleAt().Whole(params) : 0;
@@ -1912,7 +2004,7 @@ public:
 			if (tree) {
 				says = true;
 				std::vector<ibFilterNodeDescription> said;
-				if (!ConditionFromTree(composition, *tree, said, refusal))
+				if (!ConditionFromTree(composition, *tree, figures, said, refusal))
 					return false;
 				rule.m_condition = ibFilterDescription();
 				rule.m_condition.m_nodes = std::move(said);
@@ -1927,7 +2019,7 @@ public:
 				rule.m_condition = ibFilterDescription();
 				const ibString path = ArgConditionPath().Text(params);
 				if (!path.IsEmpty()) {
-					if (!PathIsOffered(composition, path, refusal))
+					if (!PathIsOffered(composition, path, refusal, figures))
 						return false;
 					ibComparisonKind comparison = ibComparisonKind_Equal;
 					if (!ComparisonFromWord(ArgComparison().Text(params), comparison, refusal))
@@ -1948,9 +2040,7 @@ public:
 							continue;
 						const ibString path = one.AsString();
 						// A resource is painted by the name it answers to, as report_select shows one.
-						if (!std::any_of(composition.m_resources.begin(), composition.m_resources.end(),
-						                 [&path](const ibResourceDescription& r) { return r.AnswersTo().IsSameAs(path, false); })
-						    && !PathIsOffered(composition, path, refusal))
+						if (!PathIsOffered(composition, path, refusal, figures))
 							return false;
 						rule.m_fields.push_back(path);
 					}
@@ -2147,7 +2237,8 @@ public:
 			// 🛑 AND A VALUE OF A TYPE THE PARAMETER DOES NOT DECLARE IS REFUSED HERE, not stored. compose_run
 			// refuses it (composeRunSchema.cpp, the same question), so storing it only moved the refusal to the
 			// run: a date written as text went in as a String, every call said yes, and the report would not
-			// compose (2026-09-29).
+			// compose (2026-09-29). A text is read in the parameter's type, the declared one or its place's (ibMcpReadDeclared).
+			const ibTypeDescription type = ibParameterTypeOf(*found, ibQueryParameterTypesOfText(composition.m_query, metaData));
 			ibValue given;
 			auto packed = params.FindChild(ibMcpValueArgument().Name());
 			auto scalar = !packed ? params.FindField(ibMcpValueArgument().Name()) : std::nullopt;
@@ -2155,18 +2246,21 @@ public:
 				given = ibStoredValue(*packed, metaData);
 			else if (scalar) {
 				switch (scalar->Kind()) {
-					case ibDataKind::String: given = ibValue(scalar->AsString()); break;
+					case ibDataKind::String:
+						given = ibMcpReadDeclared(scalar->AsString(), type, metaData, given)
+							? ibMaterializePredefinedValue(given, metaData) : ibValue(scalar->AsString());
+						break;
 					case ibDataKind::Number: given = ibValue(scalar->AsNumber()); break;
 					case ibDataKind::Bool:   given = ibValue(scalar->AsBool()); break;
 					default: break;
 				}
 			}
-			if ((packed || scalar) && found->m_type.GetClsidCount() > 0 && !given.IsEmpty()
-			    && !found->m_type.ContainType(given.GetClassType())) {
+			if ((packed || scalar) && type.GetClsidCount() > 0 && !given.IsEmpty()
+			    && !ibValueTypeDescription::AllowValue(type, given.GetClassType(), metaData)) {
 				refusal = ibString::Format(
-					ibMcpText("'%s' holds a value of the type it declares, and this is not one. A date is not "
-						"written as text here: make it with value_pack {type, value} and send what it answers "
-						"under `packed`."), name);
+					ibMcpText("'%s' holds a value of its type - the one it declares, or its place in the query says -, and this is not one. A date is written "
+						"'2025-01-31' or '2025-01-31 18:00:00'; a reference or an enumeration's member is made with "
+						"value_pack {type, value} - send what it answers under `packed`."), name);
 				return false;
 			}
 			if (packed)
@@ -3063,6 +3157,7 @@ public:
 			"a level each only when every one of them genuinely subdivides the one above it.\n"
 			"`periods` groups a date by months, days, quarters - one heading per period, with the empty ones "
 			"between `periodsFrom` and `periodsTo` shown too.\n"
+			"`kind`: Hierarchy groups by a hierarchy - accounts, folders of goods - every parent a heading over its own.\n"
 			"No field at all is a DETAIL level: the records themselves, showing what report_select selects. That is "
 			"where a register read by `Recorder` / `Record` puts its documents and line numbers - the periodicity "
 			"already made each row one document's record, so they are selected onto the detail level, not grouped "
@@ -3075,7 +3170,7 @@ public:
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
 		static const std::vector<ibMcpArgument> s_arguments =
-			{ ArgId(), ArgOutput(), ArgGroupBy(), ArgGroupByMany(), ArgPeriods(), ArgPeriodsFrom(), ArgPeriodsTo(),
+			{ ArgId(), ArgOutput(), ArgGroupBy(), ArgGroupByMany(), ArgKind(), ArgPeriods(), ArgPeriodsFrom(), ArgPeriodsTo(),
 			  ArgColumns(), ArgUse(), ArgVariant(), ArgRemove() };
 		return s_arguments;
 	}
@@ -3197,6 +3292,10 @@ public:
 		ibLevelDescription level;
 
 		if (wanted.empty()) {
+			if (ArgKind().Given(params)) {
+				refusal = ibMcpText("`kind` says how a FIELD unfolds: name it with `groupBy`.");
+				return false;
+			}
 			// A DETAIL LEVEL groups by nothing on purpose: it is the rows. Said by
 			// its KIND rather than by an empty grouping, so "nothing yet" and
 			// "nothing, deliberately" stay different things.
@@ -3211,8 +3310,19 @@ public:
 			// field in a level of its own is what turned an asset's three facts into three nested
 			// headings repeating the same row.
 			level.m_kind = ibCompositionLevelKind::Grouping;
+			ibQueryDimUnfold kind = ibQueryDimUnfold::Elements;
+			if (ArgKind().Given(params)) {
+				ibValue kinds = ibValue::CreateObject(g_enumGroupKindCLSID), said;
+				const long place = kinds.FindProp(ArgKind().Text(params));
+				if (place == ibNOT_FOUND || !kinds.GetPropVal(place, said)) {
+					refusal = ibString::Format(ibMcpText("'%s' is not a kind of grouping: Elements, Hierarchy or HierarchyOnly."),
+						ArgKind().Text(params));
+					return false;
+				}
+				kind = said.ConvertToEnumValue<ibQueryDimUnfold>();
+			}
 			for (const ibString& one : wanted)
-				level.m_settings.m_group.Append(one, ibQueryDimUnfold::Elements);
+				level.m_settings.m_group.Append(one, kind);
 		}
 
 		// …BY PERIODS, the unit in the platform's own spelling (ibPeriodUnits) — the word the query and the
@@ -3244,6 +3354,10 @@ public:
 		}
 
 		levels.push_back(level);
+		// An output with columns is a TABLE, as the settings window makes it: left a grouping, it was printed down the page
+		// until it was read back, and read back a table - so the application never came equal to the one its base held.
+		if (columns)
+			output->m_kind = ibCompositionOutputKind::Table;
 
 		composer->SetTemplateDesc(composition);
 		activeMetaData->Modify(true);

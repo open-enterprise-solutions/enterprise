@@ -118,86 +118,14 @@ bool ibValueArray::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibVa
 		}
 		return true;
 	}
-	case enSum:
-		pvarRetValue = (lSizeArray > 0 && paParams[0] != nullptr)
-			? SumWithSelector(*paParams[0])
-			: Sum();
-		return true;
-	case enMin:
-		pvarRetValue = (lSizeArray > 0 && paParams[0] != nullptr)
-			? MinWithSelector(*paParams[0])
-			: Min();
-		return true;
-	case enMax:
-		pvarRetValue = (lSizeArray > 0 && paParams[0] != nullptr)
-			? MaxWithSelector(*paParams[0])
-			: Max();
-		return true;
-	case enAverage:
-		pvarRetValue = (lSizeArray > 0 && paParams[0] != nullptr)
-			? AverageWithSelector(*paParams[0])
-			: Average();
-		return true;
+	// …the sequence's own, one body for a collection and a pipeline.
+	case enSum:     DispatchLinqMethod(ibLinqMethod::Sum, pvarRetValue, paParams, lSizeArray);     return true;
+	case enMin:     DispatchLinqMethod(ibLinqMethod::Min, pvarRetValue, paParams, lSizeArray);     return true;
+	case enMax:     DispatchLinqMethod(ibLinqMethod::Max, pvarRetValue, paParams, lSizeArray);     return true;
+	case enAverage: DispatchLinqMethod(ibLinqMethod::Average, pvarRetValue, paParams, lSizeArray); return true;
 	}
 
 	return ibValueCollection::CallAsFunc(lMethodNum, pvarRetValue, paParams, lSizeArray);
-}
-
-// Selector-lambda aggregation variants. Each element is projected
-// through λ(x), result accumulates as in the no-selector overload.
-// Empty array → TYPE_EMPTY. Throws via InvokeLambdaWithArg if
-// `selector` isn't a lambda value.
-
-ibValue ibValueArray::SumWithSelector(ibValue& selector) const
-{
-	if (m_listValue.empty()) return ibValue();
-	ibValue acc, projected;
-	bool first = true;
-	for (const auto& v : m_listValue) {
-		ibValue elem = v;   // CallLambdaWithArg expects mutable ref
-		if (!InvokeLambdaWithArg(selector, elem, projected))
-			ibBackendRuntimeException::Error(_("Sum(selector): expected a function value as selector"));
-		if (first) { acc = projected; first = false; }
-		else       { acc = acc + projected; }
-	}
-	return acc;
-}
-
-ibValue ibValueArray::MinWithSelector(ibValue& selector) const
-{
-	if (m_listValue.empty()) return ibValue();
-	ibValue best, projected;
-	bool first = true;
-	for (const auto& v : m_listValue) {
-		ibValue elem = v;
-		if (!InvokeLambdaWithArg(selector, elem, projected))
-			ibBackendRuntimeException::Error(_("Min(selector): expected a function value as selector"));
-		if (first || projected < best) { best = projected; first = false; }
-	}
-	return best;
-}
-
-ibValue ibValueArray::MaxWithSelector(ibValue& selector) const
-{
-	if (m_listValue.empty()) return ibValue();
-	ibValue best, projected;
-	bool first = true;
-	for (const auto& v : m_listValue) {
-		ibValue elem = v;
-		if (!InvokeLambdaWithArg(selector, elem, projected))
-			ibBackendRuntimeException::Error(_("Max(selector): expected a function value as selector"));
-		if (first || best < projected) { best = projected; first = false; }
-	}
-	return best;
-}
-
-ibValue ibValueArray::AverageWithSelector(ibValue& selector) const
-{
-	if (m_listValue.empty()) return ibValue();
-	const ibNumber count(static_cast<int64_t>(m_listValue.size()));
-	const ibValue total = SumWithSelector(selector);
-	// No display trim — see no-selector Average() comment.
-	return ibValue(total.GetNumber() / count);
 }
 
 // LINQ virtual-dispatch override — see header. Intercepted ops
@@ -273,25 +201,6 @@ void ibValueArray::DispatchLinqMethod(ibLinqMethod method, ibValue& ret,
 		{
 			SetTypeBoolean(ret, !m_listValue.empty());
 			return;
-		}
-		// The aggregates joined the pipeline vocabulary, so `arr.Sum()` now emits
-		// OPER_CALL_LINQ and arrives HERE rather than at the method table below.
-		// Answered from the vector directly, the way Count and First are: the base
-		// implementation would build an iterator to walk a sequence we are already
-		// holding. Same functions the method entries call, so the two roads cannot
-		// drift apart.
-		case M::Sum:
-		case M::Min:
-		case M::Max:
-		case M::Average:
-		{
-			const bool bSelector = (n >= 1 && args != nullptr && args[0] != nullptr);
-			switch (method) {
-				case M::Sum:     CopyValue(ret, bSelector ? SumWithSelector(*args[0])     : Sum());     return;
-				case M::Min:     CopyValue(ret, bSelector ? MinWithSelector(*args[0])     : Min());     return;
-				case M::Max:     CopyValue(ret, bSelector ? MaxWithSelector(*args[0])     : Max());     return;
-				default:         CopyValue(ret, bSelector ? AverageWithSelector(*args[0]) : Average()); return;
-			}
 		}
 		default:
 			// Fall through to base impl — handles Where/Select/OrderBy/

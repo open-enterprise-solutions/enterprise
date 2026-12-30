@@ -82,6 +82,12 @@ public:
 	static bool IsLinked(const ibChoiceTypeLinkDescription& link, const ibChoiceParameterLinksDescription& params,
 		const ibSourceDescription& edited);
 
+	// ⭐ …AND IS `value` CHOSEN WITHIN WHAT STANDS THERE NOW — a contract whose owner is the counterparty just written is no
+	// contract with somebody else, and it is not emptied (Max, 2026-12-29: "only somebody else's; keep its own"). A document
+	// filled contract first and counterparty after lost the contract without a word. `holder` reads the links' sources.
+	static bool IsChosenWithin(const ibChoiceHolder& holder, const ibChoiceTypeLinkDescription& link,
+		const ibChoiceParameterLinksDescription& params, const ibSourceDescription& edited, const ibValue& value);
+
 	// ⭐⭐ A VALUE WAS WRITTEN INTO ONE OF THIS SOURCE'S FIELDS — and every field chosen WITHIN the old
 	// one is now a contract with the previous counterparty. They are emptied, to the empty value of
 	// their own type, unless their row says to keep them (Max, 2026-09-23: "clear it, of course — set

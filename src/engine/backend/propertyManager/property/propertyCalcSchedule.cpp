@@ -115,9 +115,12 @@ void ibPropertyCalcSchedule::GetScheduleFieldList(const ibCalcScheduleDescriptio
 			}
 		}
 	};
-	// A DIMENSION FOR A DIMENSION — what a record is kept by answers for what the schedule is kept by; an attribute
-	// of the record is not one of its keys and links nothing (Max, 2026-09-17).
+	// A DIMENSION, AND AN ATTRIBUTE AFTER IT (Max, 2026-12-30). A dimension is part of what displacement compares: with
+	// the calendar in one, a leave written under last month's calendar cut nothing of a salary under the new one. Kept in
+	// an attribute, it says whose days are counted and nothing about who displaces whom.
 	for (const ibValueMetaObjectDimension* field : calculation->GetDimensionArrayObject())
+		add(field);
+	for (const ibValueMetaObjectAttributeBase* field : calculation->GetAttributeArrayObject())
 		add(field);
 }
 

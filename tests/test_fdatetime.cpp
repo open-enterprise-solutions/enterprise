@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 #include "backend/backend_core.h"   // ibDateTime, and the ibString its text is
+#include "core/localization/locale.h"   // ibSetProcessLocale
 #include "deskgui/dateconv.h"   // DateTimeToWxDateTime / WxDateTimeToDateTime — a date across to wx and back
 
 #include <wx/datetime.h>
@@ -327,6 +328,7 @@ TEST(DateTime, ATextSpellsAReadingByItsDigits)
 // names the language says - the ones MonthName and its kin give, not the C library's.
 TEST(DateTime, AFormatWritesTheDigitsAndTheLanguagesNames)
 {
+	ibSetProcessLocale(ibT("en_US"));   // the names are English here, whatever language a test before this one left the process in
 	const ibDateTime date(2026, 10, 13, 15, 30, 45, 7);   // a Tuesday, the 286th day
 	EXPECT_EQ(ibString(wxT("2026-10-13 15:30:45.007")), date.Format(wxT("%Y-%m-%d %H:%M:%S.%l")));
 	EXPECT_EQ(ibString(wxT("20261013T153045")), date.Format(wxT("%Y%m%dT%H%M%S")));

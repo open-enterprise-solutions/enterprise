@@ -113,6 +113,7 @@ public:
 	virtual bool OnLoadMetaObject(ibMetaData* metaData);
 	virtual bool OnSaveMetaObject(int flags);
 	virtual bool OnDeleteMetaObject();
+	virtual bool OnRenameMetaObject(const ibString& newName) override;
 
 	//for studio
 	virtual bool OnReloadMetaObject();

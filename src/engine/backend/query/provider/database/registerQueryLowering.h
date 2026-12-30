@@ -85,6 +85,18 @@ inline ibRegBound ibReadRegisterBound(const ibValue& given)
 	return bound;
 }
 
+// ⭐ …AND A BALANCE'S IS WHAT STOOD BEFORE THE POSITION, unless a Boundary says which side of it is meant: at a bare date, or at
+// a document's own PointInTime(), what is registered at it is not in yet - so a document asks what there was before it, and
+// one posted again does not count itself (Max, 2026-12-30). Turnovers take in both their ends and a slice its date.
+inline ibRegBound ibReadBalanceBound(const ibValue& given)
+{
+	ibRegBound bound = ibReadRegisterBound(given);
+	ibValueBoundary* boundary = nullptr;
+	if (!given.ConvertToValue(boundary))
+		bound.m_excluding = true;
+	return bound;
+}
+
 // --- the granularity a reading was asked to fold by ------------------------------------------------
 // ⭐⭐ THE UNIT VOCABULARY, WRITTEN ONCE.
 //
@@ -1801,16 +1813,26 @@ inline bool ibRegSplitIntoKey(ibSchemaTable& t, const ibValueMetaObjectRegisterT
 // three organisations: the selection 0.60 → 0.41 s and half the reads with this index; without it the cost
 // grows with the number of organisations, with it only with the organisation's own rows).
 //
+// `account` - for the values of an account's breakdown, whose reading names the account too: a kind stands in whichever slot
+// the account keeps it in, so "361 with this contract" is asked of every slot, one OR the other. A slot most accounts leave
+// empty tells few values apart, the engine took it for a bad index and read the account whole beside it, a contract's
+// balance growing with everybody else's: 7237 pages for 59 rows. With the account in it the index of an empty slot is as
+// good as the account's own - 68 pages, 0.2 ms for 10 (measured 2026-12-30, Firebird).
+//
 // Named after the cut's column (its id), so a cut added or removed leaves every other index as it is. Paid when
 // a totals ROW is made, not on each movement's update of one.
 inline void ibRegDeclareCutIndexes(ibSchemaTable& t, const ibString& totalsName,
                                    const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cuts,
                                    const std::shared_ptr<const ibBackendQueryColumn>& unitCol,
-                                   const std::shared_ptr<const ibBackendQueryColumn>& periodCol)
+                                   const std::shared_ptr<const ibBackendQueryColumn>& periodCol,
+                                   const std::shared_ptr<const ibBackendQueryColumn>& account = nullptr)
 {
-	for (const std::shared_ptr<const ibBackendQueryColumn>& cut : cuts)
-		ibDeclareLookupIndex(t, ibPhysicalName(totalsName + ibT("_CL"), ibAppMetaId(cut->GetColumnId())), { cut, unitCol },
-		                     /*closing*/ periodCol);
+	for (const std::shared_ptr<const ibBackendQueryColumn>& cut : cuts) {
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> fields{ cut, unitCol };
+		if (account != nullptr)
+			fields.push_back(account);
+		ibDeclareLookupIndex(t, ibPhysicalName(totalsName + ibT("_CL"), ibAppMetaId(cut->GetColumnId())), fields, /*closing*/ periodCol);
+	}
 }
 
 // ⭐⭐ THE MOVEMENT IS IN FORCE — the delta's guard, and the ONE place that meaning belongs. Filtering

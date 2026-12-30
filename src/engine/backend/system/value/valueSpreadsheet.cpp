@@ -770,6 +770,8 @@ enum
 {
 	eFixedLeft,
 	eFixedTop,
+	eTableHeight,
+	eTableWidth,
 	eAreas,
 	eParameters,
 	eReadOnly,
@@ -815,6 +817,9 @@ void ibValueSpreadsheetDocument_BindNames(ibValue::ibMemberTable& helper, const 
 	//freeze row/col
 	helper.AppendProp(ibT("FixedLeft"), eFixedLeft);
 	helper.AppendProp(ibT("FixedTop"), eFixedTop);
+	// how far it is filled, in rows and columns
+	helper.AppendProp(ibT("TableHeight"), true, false, eTableHeight);
+	helper.AppendProp(ibT("TableWidth"), true, false, eTableWidth);
 	helper.AppendProp(ibT("Areas"), eAreas);
 	helper.AppendProp(ibT("Parameters"), eParameters);
 	helper.AppendProp(ibT("ReadOnly"), eReadOnly);
@@ -872,6 +877,8 @@ bool ibValueSpreadsheetDocument::SetPropVal(const long lPropNum, const ibValue& 
 	case eFixedTop:
 		m_spreadsheetDoc->SetRowFreeze(varPropVal.GetInteger());
 		return true;
+	case eTableHeight:
+	case eTableWidth:
 	case eAreas:
 		return false;
 	case eParameters:
@@ -964,6 +971,12 @@ bool ibValueSpreadsheetDocument::GetPropVal(const long lPropNum, ibValue& pvarPr
 		return true;
 	case eFixedTop:
 		pvarPropVal = m_spreadsheetDoc->GetRowFreeze();
+		return true;
+	case eTableHeight:
+		pvarPropVal = m_spreadsheetDoc->GetNumberRows();
+		return true;
+	case eTableWidth:
+		pvarPropVal = m_spreadsheetDoc->GetNumberCols();
 		return true;
 	case eAreas:
 		pvarPropVal = new ibValueSpreadsheetDocumentAreaCollection(m_spreadsheetDoc);

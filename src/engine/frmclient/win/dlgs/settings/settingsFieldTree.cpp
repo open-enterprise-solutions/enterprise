@@ -192,7 +192,7 @@ const ibMetaData* ibSettingsFieldTree::GetMetaData() const
 // REFERENCE field gets a [+] and expands into its target's fields — exactly like advpropSource's
 // picker. Only a source that cannot describe itself falls back to flat fields (and even those get a
 // [+] when their type is a reference).
-void ibSettingsFieldTree::Populate(ibTreeCtrl* tree) const
+void ibSettingsFieldTree::Populate(ibTreeCtrl* tree, const std::vector<ibSettingsPlainField>& fields) const
 {
 	if (tree == nullptr)
 		return;
@@ -217,7 +217,7 @@ void ibSettingsFieldTree::Populate(ibTreeCtrl* tree) const
 	tree->AssignImageList(imgs);
 
 	// Flat fields — the ones the server described.
-	for (const ibSettingsPlainField& field : m_plain) {
+	for (const ibSettingsPlainField& field : fields) {
 		if (!field.m_available)
 			continue;   // known, so a line on it is recognised — and not offered
 		ibSourceFieldNode* data = new ibSourceFieldNode();
@@ -226,7 +226,8 @@ void ibSettingsFieldTree::Populate(ibTreeCtrl* tree) const
 		// Same two questions as the explorer path above: a condition holds VALUES, and a branch walks
 		// into what a value may be.
 		data->m_type     = field.m_type;
-		data->m_refTypes = ibValueReferenceDataObject::ConvertToMetaIds(field.m_type.GetClsidList(), GetMetaData());
+		if (field.m_unfolds)
+			data->m_refTypes = ibValueReferenceDataObject::ConvertToMetaIds(field.m_type.GetClsidList(), GetMetaData());
 		// ⭐ A RESOURCE WEARS THE RESOURCE PICTURE HERE TOO. The question was asked on the explorer
 		// road above and NOT on this one — and this is the road a composition over a QUERY takes, so
 		// on every report standing on author's text a resource looked like a plain field (Max,
@@ -391,7 +392,8 @@ ibValueCompositionField* ibSettingsFieldTree::FieldAt(const ibTreeCtrl* tree, co
 // where every other value choice happens: the Select button of the cell. What
 // opens is this form — the same tree the tab shows on the left, because there is
 // only one answer to "which fields does this source have".
-ibValueCompositionField* ibSettingsFieldTree::ChooseField(wxWindow* parent, const wxString& currentPath) const
+ibValueCompositionField* ibSettingsFieldTree::ChooseField(wxWindow* parent, const wxString& currentPath,
+	const std::vector<ibSettingsPlainField>& fields) const
 {
 	ibDialog dlg(parent, wxID_ANY, _("Select field"),
 		wxDefaultPosition, wxSize(320, 420),
@@ -399,7 +401,7 @@ ibValueCompositionField* ibSettingsFieldTree::ChooseField(wxWindow* parent, cons
 
 	ibTreeCtrl* tree = new ibTreeCtrl(&dlg, wxID_ANY, wxDefaultPosition, wxDefaultSize,
 		wxTR_HAS_BUTTONS | wxTR_SINGLE | wxTR_HIDE_ROOT | wxTR_LINES_AT_ROOT | wxTR_NO_LINES | wxTR_TWIST_BUTTONS);
-	Populate(tree);
+	Populate(tree, fields);
 	// References expand by the SAME rule the tabs use — a deep path
 	// (Supplier.Region.Country) has to be reachable from here too, or the picker
 	// would be a worse door than the tree beside it.

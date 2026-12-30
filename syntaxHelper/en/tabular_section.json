@@ -117,6 +117,28 @@
       "reviewed": false
     },
     {
+      "id": "cls.TabularSection.Sort",
+      "name_local": "Sort",
+      "name_en": "Sort",
+      "kind": "procedure",
+      "category_keys": [
+        "global_context",
+        "application_runtime"
+      ],
+      "signature": "Sort(column : string, ascending : boolean = True)",
+      "description": "Puts the rows in the order of ONE column — the rows themselves move and LineNumber follows, so that is the order the object is written in. Strings come in Unicode's order, rows with equal values keep the order they had. A column that is not there raises and nothing moves. The object's section only.",
+      "syntax_block": "Object.Goods.Sort(column);\nObject.Goods.Sort(column, False);",
+      "parameters": "column — the attribute's name.\nascending — True (the default) for ascending, False for descending.",
+      "return_descr": "",
+      "example": "Object.Goods.Sort(\"Amount\", False);   // largest first",
+      "availability": "Client, Server",
+      "see_also": [
+        "cls.TabularSection.Move",
+        "cls.ValueTable.Sort"
+      ],
+      "reviewed": false
+    },
+    {
       "id": "cls.TabularSection.Count",
       "name_local": "Count",
       "name_en": "Count",

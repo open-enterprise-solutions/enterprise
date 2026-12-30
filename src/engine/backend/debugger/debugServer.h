@@ -77,13 +77,6 @@ class BACKEND_API ibDebuggerServer {
 		ibString m_strHostName;
 		unsigned short m_numHostPort;
 
-		// The port's thread sets true in Accept; main thread polls this
-		// in CreateServer's wait loop. Plain bool was being kept in a
-		// register on the main thread → wait loop never observed the
-		// flip and the server hung until something else flushed cache
-		// (e.g. studio closing rewrote enough memory).
-		std::atomic<bool> m_acceptConnection;
-
 		// Worker thread sets true once StartServer has answered — the port up,
 		// or none free in the diapason. Used by
 		// CreateServer(wait=false) to make the manifest-write path

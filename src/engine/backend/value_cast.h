@@ -60,4 +60,11 @@ static inline T* CastValue(const U& ptr) {
 	return CastValue<T>(ptr.GetRef());
 };
 
+// The argument of a call at `index`; null where it was left out: `GetForm("Name", , id)` hands over an empty value in its
+// place, not a shorter array.
+template <typename T, typename U>
+static inline T* CastValue(U** paParams, const long lSizeArray, const long index) {
+	return lSizeArray > index && !paParams[index]->IsEmpty() ? CastValue<T>(paParams[index]) : nullptr;
+};
+
 #endif

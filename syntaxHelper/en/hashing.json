@@ -115,7 +115,7 @@
       ],
       "signature": "DataHashing.HashFunction",
       "description": "The hash function the object was built for, as a member of HashFunction - read-only. Whether a key was given is not part of it: an HMAC-SHA256 answers HashFunction.SHA256.",
-      "syntax_block": "Function = Hashing.HashFunction;",
+      "syntax_block": "Kind = Hashing.HashFunction;",
       "parameters": "",
       "return_descr": "HashFunction.",
       "example": "if (Hashing.HashFunction == HashFunction.MD5) { Message(\"MD5 - for a checksum only\"); }",

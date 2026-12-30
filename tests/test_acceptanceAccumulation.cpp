@@ -8,10 +8,9 @@
 // same door the record set uses. A line stored inactive is not an unposted document:
 // unposting deletes the document's lines.
 //
-// A bare date is still Including on the platform, and a BalanceAndTurnovers opening
-// still includes the point the period starts on. The accountant's answer excludes
-// that point. That behaviour change is a separate platform change and is not made
-// here; both cases stay known gaps until it lands.
+// A BalanceAndTurnovers opening still includes the point the period starts on. The
+// accountant's answer excludes that point. That behaviour change is a separate platform
+// change and is not made here; the case stays a known gap until it lands.
 // =============================================================================
 
 #include <gtest/gtest.h>
@@ -64,6 +63,8 @@
 #include "backend/query/queryable.h"      // ibSourceMetaDataScope — the application a LOCK's names resolve in
 #include "backend/query/queryLowering.h"  // ExecutePackage — the LOCK run as a script runs it
 #include "backend/query/queryTempStore.h" // a running query's store — the LOCK's holder with no transaction open
+#include "backend/compiler/procUnit.h"    // ibProcUnit — a block run as a module runs it
+#include "backend/system/value/valueMap.h"         // ibValueStructure — whose fields stand in for the application's names
 #include "backend/compiler/byteCode.h"    // ibByteCode — a block's `lock` with no where reads none of it
 #include "core/clsid.h"
 #include "core/query/queryParser.h"
@@ -608,9 +609,8 @@ TEST_F(AcceptanceAccumulation, TheBalanceAtMidnightLeavesOutTheDayThatStarts)
 	}
 }
 
-// Disabled, not skipped on a mismatch: a known gap — a bare date is still Including, and the
-// accountant wants the balance before that point. Enabled by the change that closes it.
-TEST_F(AcceptanceAccumulation, DISABLED_ABareDateIsTheBalanceBeforeThatPoint)
+// A balance at a bare date is what stood before it (Max, 2026-12-30: ibReadBalanceBound).
+TEST_F(AcceptanceAccumulation, ABareDateIsTheBalanceBeforeThatPoint)
 {
 	if (!ready) return;
 	PostOpening();
@@ -1288,9 +1288,47 @@ TEST_F(AcceptanceAccumulation, ABlocksLockFindsItsSourceInTheSourcesApplication)
 
 	const ibValuePtr<ibValueQueryable> stock(new ibValueQueryable(reg->GetQueryable(), ibT("AccumulationRegister.Stock")));
 	ses_query->BeginTransaction();
-	EXPECT_NO_THROW(stock->LockByInstructions(ibByteCode(), 0, 0, {}, {}, ibQueryLockModeAst::Exclusive, nullptr))
+	EXPECT_NO_THROW(stock->LockByInstructions(ibByteCode(), 0, 0, {}, {}, /*shared*/ false, nullptr))
 		<< "no where: the table whole, held by the transaction";
 	ses_query->RollBack();
+}
+
+// A BLOCK'S `where` GOES TO THE BASE WHATEVER FRAME ITS VALUE STANDS IN — the procedure's, the module's, a name of the
+// application's. A value from around the procedure was left to the loop without a word: `where r.Kind == Enumerations.Kind.Sale`
+// read a register whole (2026-12-29).
+TEST_F(AcceptanceAccumulation, ABlocksWhereReadsAValueOfTheModule)
+{
+	if (!ready) return;
+	PostOpening();
+	struct StyleGuard {
+		const short m_was = ibCompileCode::GetCodeStyle();
+		StyleGuard() { ibCompileCode::SetCodeStyle(CODE_CES); }
+		~StyleGuard() { ibCompileCode::SetCodeStyle(m_was); }
+	} ces;
+	const auto session = std::make_shared<ibSession>(ibT("block-where"), ibSessionKind::Service);
+	ibSessionScope bound(session.get());
+
+	const ibValuePtr<ibValueQueryable> stock(new ibValueQueryable(reg->GetQueryable(), ibT("AccumulationRegister.Stock")));
+	const ibValuePtr<ibValueStructure> limits(new ibValueStructure());
+	limits->Insert(ibValue(ibString(ibT("Least"))), ibValue(ibNumber(10)));
+
+	const auto read = [&](const wchar_t* least) {
+		ibCompileCode code(ibT("test"), ibT("memory"), false);
+		code.AddContextVariable(ibT("Stock"), ibValue(static_cast<ibValue*>(stock)), false);
+		code.AddContextVariable(ibT("Limits"), ibValue(static_cast<ibValue*>(limits)), true);   // …its fields are names of the scope
+		code.Load(ibString(ibT("var ofModule = 10;\nfunction Read() {\n\tvar own = 10;\n\tvar found = from r in Stock where r.Quantity > "))
+			+ least + ibT(" select r.Quantity;\n\treturn found.Count();\n}\nRead();\n"));
+		EXPECT_TRUE(code.Compile()) << least;
+		return MeasureSent([&] {
+			const auto run = std::make_shared<ibProcUnit>();
+			ibByteBinder binder = code.CreateBinder();
+			run->Execute(code.m_cByteCode, binder);
+		});
+	};
+	const SentToDatabase own = read(L"own"), ofModule = read(L"ofModule"), ofScope = read(L"Least");
+	EXPECT_LT(own.m_rows, posted.size()) << "the rows it keeps, not every one\n" << own;
+	EXPECT_EQ(ofModule.m_rows, own.m_rows) << ofModule;
+	EXPECT_EQ(ofScope.m_rows, own.m_rows) << ofScope;
 }
 
 // ⭐ A REGISTER'S READING IS READ UNDER THE REGISTER'S RIGHTS. A balance is the register's rows folded: a role that may

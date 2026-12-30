@@ -33,12 +33,11 @@
 #include "procUnitLambda.h"   // ibValueFunction full def + AsFunction / AsIterator
 #include "core/fiber/fiber.h"  // StackLow — a pipeline entered with no stack left refuses, it does not fault
 
+#include "procUnitLINQ.h"                    // ibLinqSource — what a pipeline offers; the verbs named after the dot
 #include "backend/query/queryException.h"   // ibBackendQueryLinqException — the pipeline refuses in its own variety
 #include "backend/query/queryRamTable.h"   // ibQueryRamTable — …filled first, then loaded into it (TableOfRows)
 
 #include "system/value/valueTable.h"  // ibValueModelTable — what a query ANSWERS with: columns and rows
-#include "system/value/valueQueryable.h"  // ibValueQueryable::TryJoinThroughL3 — RAM-receiver join push-down (Layer 2)
-#include "core/query/queryAST.h"           // ibQueryLockModeAst — `lock` and `lock shared` (ibLinqLock)
 
 #include <algorithm>
 #include <cstdint>         // SIZE_MAX — a window that takes every row
@@ -1630,9 +1629,8 @@ private:
 // comment that it drives name resolution AND IntelliSense; it simply had no reader on this side.
 //
 // The surface is the same for every query — a pipeline tail is a pipeline tail — so it is a SHARED
-// helper built once (ibValueStaticMembers), not a table per value. It is declared in
-// system/value/valueQueryable.h because the DB-backed carrier answers with the SAME list: one
-// binder, both ends of the chain.
+// helper built once (ibValueStaticMembers), not a table per value. It is declared
+// in procUnitLINQ.h because the DB-backed carrier answers with the SAME list: one binder, both ends of the chain.
 class ibValueQuery : public ibValueStaticMembers<&ibBindLinqMethods> {
 	public:
 	ibValueQuery() : ibValueStaticMembers(ibValueTypes::TYPE_VALUE) {}
@@ -1855,7 +1853,8 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 			// Layer 2 — RAM receiver ⋈ a DB queryable argument: wrap the receiver as a leaf
 			// and run it through the L3 door (the table read only for the receiver's keys),
 			// instead of the RAM hash-join below. Falls through on any other shape.
-			if (ibValueQueryable::TryJoinThroughL3(*self, ret, args, n))
+			if (ibLinqSource* inner = nullptr; n >= 1 && args != nullptr && args[0] != nullptr
+				&& args[0]->ConvertToValue(inner) && inner->DispatchLinqJoin(*self, ret, args, n))
 				break;
 			if (n < 4 || args == nullptr || args[0] == nullptr || args[1] == nullptr
 				|| args[2] == nullptr || args[3] == nullptr)
@@ -1952,15 +1951,19 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 		case M::Last:          // drain, return final or throw if empty
 		case M::LastOrDefault: // drain, return final or empty
 		{
-			ibValue current;
+			// Kept as it is given: a step that finds no more may have passed others over in `current` on its way (2026-12-30).
+			ibValue current, last;
 			bool any = false;
-			while (upstream->MoveNext(current)) any = true;
+			while (upstream->MoveNext(current)) {
+				last = current;
+				any = true;
+			}
 			if (!any && method == M::Last)
 				ibBackendQueryLinqException::Error(_("Last() on empty sequence"));
 			// Always write ret — empty default for OrDefault path,
 			// real value for any() path. CopyValue with TYPE_EMPTY
 			// source resets dst (otherwise caller's slot keeps stale value).
-			CopyValue(ret, any ? current : ibValue());
+			CopyValue(ret, last);
 			break;
 		}
 		case M::Single:           // exactly one; throw if 0 or >1
@@ -2058,12 +2061,10 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 			break;
 		}
 		// AGGREGATES OVER THE STREAM — one pass, nothing materialised. Each takes an
-		// OPTIONAL selector, exactly as the concrete collections' own Sum/Min/Max/
-		// Average do (ibValueArray::SumWithSelector and friends): `Sum()` totals the
+		// OPTIONAL selector: `Sum()` totals the
 		// elements, `Sum(fn)` totals fn(element), `Sum("Amount")` totals each row's cell of
 		// that column (the row answers - ibValueModelReturnLine). An EMPTY sequence answers Empty
-		// rather than zero — the same answer the Array versions give, and the honest
-		// one, because "nothing to add up" is not the same statement as "adds up to
+		// rather than zero — the honest answer, because "nothing to add up" is not the same statement as "adds up to
 		// nothing".
 		case M::Sum:
 		case M::Min:
@@ -2090,6 +2091,10 @@ static void ibValueLinqDispatchImpl(ibValue* self, ibValue::ibLinqMethod method,
 					current.DispatchLinqMethod(method, projected, args, n);
 					pTerm = &projected;
 				}
+				// A CELL THAT HOLDS NOTHING IS NO TERM, wherever it stands, as a query's SUM reads it: first of the rows it made the
+				// whole total empty, last it was passed over, and an average counted it (2026-12-30).
+				if (pTerm->GetType() == ibValueTypes::TYPE_NULL || pTerm->GetType() == ibValueTypes::TYPE_EMPTY)
+					continue;
 				if (seen == 0) {
 					acc = *pTerm;
 				}
@@ -2180,6 +2185,23 @@ void ibValue::DispatchLinqMethod(ibLinqMethod method, ibValue& ret,
 	ibValueLinqDispatchImpl(this, method, ret, args, n);
 }
 
+// ⭐ `Any(fn)`, `First(fn)`, `Count(fn)` ARE `Where(fn)` AND THE VERB: a verb that ends a sequence takes the condition its elements
+// are chosen by. Handed over with the verb it was read by none of them, and `Items.Any(fn)` was True of every table
+// with a row in it (2026-12-30).
+void ibLinqCall(ibValue& receiver, ibValue::ibLinqMethod method, ibValue& ret, ibValue** args, long n)
+{
+	using M = ibValue::ibLinqMethod;
+	const bool chooses = method == M::Count || method == M::Any || method == M::First || method == M::FirstOrDefault
+		|| method == M::Last || method == M::LastOrDefault || method == M::Single || method == M::SingleOrDefault;
+	if (!chooses || n != 1 || args[0] == nullptr || AsFunction(args[0]) == nullptr) {
+		receiver.DispatchLinqMethod(method, ret, args, n);
+		return;
+	}
+	ibValue chosen;
+	receiver.DispatchLinqMethod(M::Where, chosen, args, n);
+	chosen.DispatchLinqMethod(method, ret, args, 0);
+}
+
 // Single source of truth for LINQ method metadata. Order matches
 // ibLinqMethod enum (the switch in ibValueLinqDispatchImpl reads enum
 // values directly, but consumers that walk the table — autocomplete,
@@ -2197,10 +2219,10 @@ const std::vector<ibValue::ibLinqMethodInfo>& ibValue::GetLinqMethodTable() {
 	static const std::vector<ibLinqMethodInfo> table = {
 		{ M::Where,              ibT("Where"),              ibT("Filter elements by a predicate fn(elem) -> bool") },
 		{ M::Select,             ibT("Select"),             ibT("Project each element through fn(elem) -> newElem") },
-		{ M::Count,              ibT("Count"),              ibT("Return total element count (drains the sequence)") },
+		{ M::Count,              ibT("Count"),              ibT("Return total element count (drains the sequence); Count(fn) - of those fn(elem) holds for") },
 		{ M::ToArray,            ibT("ToArray"),            ibT("Materialise the pipeline into an Array") },
-		{ M::First,              ibT("First"),              ibT("Return the first element; throws if empty") },
-		{ M::Any,                ibT("Any"),                ibT("True iff the sequence has at least one element") },
+		{ M::First,              ibT("First"),              ibT("Return the first element; throws if empty. First(fn) - the first fn(elem) holds for") },
+		{ M::Any,                ibT("Any"),                ibT("True iff the sequence has at least one element; Any(fn) - one fn(elem) holds for") },
 		{ M::Distinct,           ibT("Distinct"),           ibT("Filter duplicates (uses ibValue equality)") },
 		{ M::OrderBy,            ibT("OrderBy"),            ibT("Sort ascending by fn(elem) -> key") },
 		{ M::OrderByDescending,  ibT("OrderByDescending"),  ibT("Sort descending by fn(elem) -> key") },
@@ -2418,7 +2440,7 @@ void ibLinqWindow(ibValue& scratch, const ibValue* skip, const ibValue* take)
 	LinqResultIn(scratch).KeepWindow(skip, take);
 }
 
-void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer)
+void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer, const ibString& names)
 {
 	ibValueLinqRows& kept = LinqResultIn(scratch);
 	if (ordering == LINQ_ORDER_REVERSED)     kept.ReverseRows();   // no keys involved
@@ -2437,7 +2459,14 @@ void ibLinqResult(ibValue& out, ibValue& scratch, int ordering, int answer)
 	// end, with the size known — not grown a row at a time through a script method call.
 	//
 	// ⭐⭐ A TABLE WHEN THE ROWS HAVE COLUMNS: a `select { … }` names them, a `group` is Key and Values.
-	const std::vector<ibString> columns = ColumnsOf(kept);
+	// Without a row the names are the projection's still: the answer was an Array on the day nothing was found, and the
+	// caller's `Total("Amount")` failed that day (2026-12-30).
+	std::vector<ibString> columns = ColumnsOf(kept);
+	if (columns.empty() && kept.Count() == 0) {
+		const ibValueLinqShape shape(names);
+		for (long i = 0; i < shape.Count(); ++i)
+			columns.push_back(shape.NameAt(i));
+	}
 	if (!columns.empty()) {
 		out = TableOfRows(kept, columns);
 		return;
@@ -2537,16 +2566,15 @@ void ibLinqField(ibValue& row, const ibValue& value, long ordinal)
 }
 
 void ibLinqLock(const ibValue& source, const ibByteCode& byteCode, long whereFrom, long whereTo,
-	const ibParamRunUnit& rowSlot, bool shared, const ibRunContext* frame)
+	const ibParamRunUnit& rowSlot, bool shared, const std::function<const ibValue&(long, long)>& cell)
 {
-	ibValueQueryable* const queryable = dynamic_cast<ibValueQueryable*>(source.GetRef());
-	if (queryable == nullptr)
+	ibLinqSource* table = nullptr;
+	if (!source.ConvertToValue(table))
 		ibBackendQueryLinqException::Error(_("lock holds tables of the base, and this query reads %s"),
 			source.GetClassName());
 	// The where's answer is the cell the OPER_IF its range ends at asks.
-	queryable->LockByInstructions(byteCode, whereFrom, whereTo, rowSlot,
-		whereFrom < whereTo ? byteCode.m_listCode[whereTo].m_param1 : ibParamRunUnit{},
-		shared ? ibQueryLockModeAst::Shared : ibQueryLockModeAst::Exclusive, frame);
+	table->LockByInstructions(byteCode, whereFrom, whereTo, rowSlot,
+		whereFrom < whereTo ? byteCode.m_listCode[whereTo].m_param1 : ibParamRunUnit{}, shared, cell);
 }
 
 void ibLinqGroupedSample(ibValue& out, const ibValue& key, const ibValue* row)

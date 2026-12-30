@@ -12,11 +12,11 @@
       "category_keys": ["value_types", "collections", "value_tree"],
       "signature": "New ValueTree()",
       "description": "Rows held in memory that stand under one another — a tree of values. Its columns are declared as a table's are (Columns.AddColumn); its rows stand in levels: the tree's Rows are its top rows, and every row has Rows of its own — the rows under it. A row knows the row it stands under (Parent) and how deep it is (Level). A row is put under another by that row's Rows.Add, never by assigning Parent.\n\nForeach over Rows walks one level, in order; Foreach over the tree itself walks EVERY row, top rows and the rows under them alike. A form shows a tree as a tree: a row with rows under it opens. Its commands are a table's, kept to the levels — Add puts a row where a person stands (inside a row that has rows under it, beside one that has none), Add child puts it under the selected row, Copy keeps the copy under the same row, Delete takes the rows under it too, Move up and Move down move a row among the rows of its level, and a sort orders each level in itself.",
-      "syntax_block": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nGroup = Tree.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach (Row In Tree) {\n    Message(Row.Name + \" \" + String(Row.Level()));\n}",
-      "syntax_block_ves": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nGroup = Tree.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach Row In Tree Do\n    Message(Row.Name + \" \" + String(Row.Level()));\nEndDo;",
+      "syntax_block": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nSection = Tree.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach (Row In Tree) {\n    Message(Row.Name + \" \" + String(Row.Level()));\n}",
+      "syntax_block_ves": "Tree = New ValueTree();\nTree.Columns.AddColumn(\"Name\", New TypeDescription(\"String\"));\n\nSection = Tree.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();\nItem.Name = \"Paper\";\n\nForeach Row In Tree Do\n    Message(Row.Name + \" \" + String(Row.Level()));\nEndDo;",
       "parameters": "None.",
       "return_descr": "ValueTree — empty, with no columns.",
-      "example": "Goods = New ValueTree();\nGoods.Columns.AddColumn(\"Name\");\nGroup = Goods.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();\nItem.Name = \"Paper\";\nMessage(Group.Rows.Count());   // 1",
+      "example": "Goods = New ValueTree();\nGoods.Columns.AddColumn(\"Name\");\nSection = Goods.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();\nItem.Name = \"Paper\";\nMessage(Section.Rows.Count());   // 1",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Columns", "cls.ValueTree.Rows", "cls.ValueTree.Row", "cls.ValueTable"],
       "reviewed": false
@@ -81,7 +81,7 @@
       "syntax_block": "Row = ValueTree.Rows.Add();\nChild = Row.Rows.Add();",
       "parameters": "",
       "return_descr": "The new row (ValueTreeRow).",
-      "example": "Group = Tree.Rows.Add();\nGroup.Name = \"Stationery\";\nItem = Group.Rows.Add();   // under Stationery",
+      "example": "Section = Tree.Rows.Add();\nSection.Name = \"Stationery\";\nItem = Section.Rows.Add();   // under Stationery",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.Insert", "cls.ValueTree.Row.Rows"],
       "reviewed": false
@@ -113,7 +113,7 @@
       "syntax_block": "Number = ValueTree.Rows.Count();",
       "parameters": "",
       "return_descr": "Number.",
-      "example": "Message(Group.Rows.Count());",
+      "example": "Message(Section.Rows.Count());",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows", "cls.ValueTree.Rows.Index"],
       "reviewed": false
@@ -129,7 +129,7 @@
       "syntax_block": "Number = ValueTree.Rows.Index(row);",
       "parameters": "row — a row of the tree.",
       "return_descr": "Number; -1 when the row is not one of these.",
-      "example": "Message(Tree.Rows.Index(Item));   // -1: Item stands under Group",
+      "example": "Message(Tree.Rows.Index(Item));   // -1: Item stands under Section",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.Count", "cls.ValueTree.Rows.Insert"],
       "reviewed": false
@@ -145,7 +145,7 @@
       "syntax_block": "ValueTree.Rows.Delete(row);\nValueTree.Rows.Delete(0);",
       "parameters": "row — a row of this level, or its index among them.",
       "return_descr": "",
-      "example": "Tree.Rows.Delete(Group);   // Group, and Paper under it",
+      "example": "Tree.Rows.Delete(Section);   // Section, and Paper under it",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.Clear", "cls.ValueTree.Rows.Index"],
       "reviewed": false
@@ -161,7 +161,7 @@
       "syntax_block": "ValueTree.Rows.Clear();",
       "parameters": "",
       "return_descr": "",
-      "example": "Group.Rows.Clear();   // Group stays, with nothing under it",
+      "example": "Section.Rows.Clear();   // Section stays, with nothing under it",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.Delete"],
       "reviewed": false
@@ -177,7 +177,7 @@
       "syntax_block": "Row = ValueTree.Rows.Find(value, column);",
       "parameters": "value — what the field must equal.\ncolumn — the column's name; not given — every column.",
       "return_descr": "The row, or Undefined.",
-      "example": "Row = Tree.Rows.Find(\"Paper\", \"Item\");   // Undefined: Paper stands under Group\nRow = Group.Rows.Find(\"Paper\", \"Item\");",
+      "example": "Row = Tree.Rows.Find(\"Paper\", \"Item\");   // Undefined: Paper stands under Section\nRow = Section.Rows.Find(\"Paper\", \"Item\");",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.FindRows", "cls.ValueTable.Find"],
       "reviewed": false
@@ -193,7 +193,7 @@
       "syntax_block": "Rows = ValueTree.Rows.FindRows(New Structure(\"Warehouse, Item\", Warehouse, Item));",
       "parameters": "filter — a Structure of column = value.\ndeep — True: the rows under these are searched as well; not given — this level only.",
       "return_descr": "Array of rows.",
-      "example": "Rows = Group.Rows.FindRows(New Structure(\"Item\", \"Paper\"));\nMessage(Rows.Count());   // the rows right under Group\nRows = Tree.Rows.FindRows(New Structure(\"Item\", \"Paper\"), True);   // wherever in the tree",
+      "example": "Rows = Section.Rows.FindRows(New Structure(\"Item\", \"Paper\"));\nMessage(Rows.Count());   // the rows right under Section\nRows = Tree.Rows.FindRows(New Structure(\"Item\", \"Paper\"), True);   // wherever in the tree",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.Find", "cls.ValueTable.FindRows"],
       "reviewed": false
@@ -209,7 +209,7 @@
       "syntax_block": "Sum = ValueTree.Rows.Total(column);",
       "parameters": "column — the column's name.",
       "return_descr": "Number.",
-      "example": "Message(Group.Rows.Total(\"Amount\"));   // the rows right under Group",
+      "example": "Message(Section.Rows.Total(\"Amount\"));   // the rows right under Section",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows.UnloadColumn", "cls.ValueTable.Total"],
       "reviewed": false
@@ -241,7 +241,7 @@
       "syntax_block": "ValueTree.Rows.Sort(column);\nValueTree.Rows.Sort(column, False);",
       "parameters": "column — the column's name.\nascending — True (the default) ascending, False descending.",
       "return_descr": "",
-      "example": "Group.Rows.Sort(\"Item\");   // the rows under Group by name; the top level stays as it was",
+      "example": "Section.Rows.Sort(\"Item\");   // the rows under Section by name; the top level stays as it was",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTable.Sort", "kw.OrderBy"],
       "reviewed": false
@@ -257,7 +257,7 @@
       "syntax_block": "ValueTree.Rows.Move(row, offset);",
       "parameters": "row — a row of this level, or its index.\noffset — how many places down; negative — up.",
       "return_descr": "",
-      "example": "Group.Rows.Move(Row, -1);   // one place up among the rows under Group",
+      "example": "Section.Rows.Move(Row, -1);   // one place up among the rows under Section",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTable.Move"],
       "reviewed": false
@@ -273,7 +273,7 @@
       "syntax_block": "Row = ValueTree.Rows.Add();\nRow.Name = \"Paper\";\nParent = Row.Parent;",
       "parameters": "",
       "return_descr": "",
-      "example": "Item = Group.Rows[0];\nItem.Amount = Item.Amount + 1;   // the tree's row is changed",
+      "example": "Item = Section.Rows[0];\nItem.Amount = Item.Amount + 1;   // the tree's row is changed",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Row.Rows", "cls.ValueTree.Row.Parent", "cls.ValueTree.Row.Level", "cls.ValueTreeRow"],
       "reviewed": false
@@ -289,7 +289,7 @@
       "syntax_block": "Child = Row.Rows.Add();",
       "parameters": "",
       "return_descr": "The rows under the row (ValueTreeRows).",
-      "example": "Foreach (Item In Group.Rows) {\n    Message(Item.Name);\n}",
+      "example": "Foreach (Item In Section.Rows) {\n    Message(Item.Name);\n}",
       "availability": "Client, Server",
       "see_also": ["cls.ValueTree.Rows", "cls.ValueTreeRows"],
       "reviewed": false

@@ -274,6 +274,12 @@ ibParamUnit ibCompileCode::CompileLinqExpression(ibCompileContext* context)
 		c.m_param2 = data.m_resultArray;
 		c.m_param3.m_numIndex = rowsThemselves ? LINQ_RESULT_TABLE : LINQ_RESULT_ROWS;
 		c.m_param3.m_numArray = data.m_hasOrderBy ? LINQ_ORDER_BY_KEYS : LINQ_ORDER_NONE;   // each key its own way (KEEP)
+		if (!rowsThemselves) {   // the columns, for an answer without rows; plus one, 0 = not stamped
+			ibString names;
+			for (const ibString& column : data.m_columns)
+				names << (names.IsEmpty() ? ibT("") : ibT("\n")) << column;
+			c.m_param4.m_numIndex = names.IsEmpty() ? 0 : GetConstString(names) + 1;
+		}
 		m_cByteCode->m_listCode.emplace_back(std::move(c));
 	}
 	if (rowsThemselves)
@@ -571,7 +577,7 @@ bool IsLinqVerbSetYield(long verb)
 // 🛑 AND THE TWO THAT STAY WHERE THEY ARE, WHICH IS A DECISION AND NOT A GAP.
 //
 // `Join` has a road no loop can match: a RAM receiver joined with a DATABASE argument is pushed
-// whole to the server (`ibValueQueryable::TryJoinThroughL3`, valueQueryable.cpp) and the composer
+// whole to the server (`ibValueQueryable::DispatchLinqJoin`, valueQueryable.cpp) and the composer
 // promotes the in-memory side to a temp table there. Compiled as a loop it would stream the inner
 // source into memory to build a hash — correct, and slower than what already happens. It is the
 // same reason `Count` and `Any` are left alone below: the door answers better than the loop would.

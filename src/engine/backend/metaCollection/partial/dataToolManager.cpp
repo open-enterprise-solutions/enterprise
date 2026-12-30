@@ -37,9 +37,9 @@ bool ibValueManagerDataObjectDataTool::CallAsFunc(const long lMethodNum, ibValue
 		return true;
 	case eGetForm:
 	{
-		ibValueGuid* guidVal = lSizeArray > 2 ? paParams[2]->ConvertToType<ibValueGuid>() : nullptr;
+		ibValueGuid* guidVal = CastValue<ibValueGuid>(paParams, lSizeArray, 2);
 		pvarRetValue = m_metaObject->GetObjectForm(ibFormRequest(paParams[0]->GetString(), guidVal ? ((ibGuid)*guidVal) : ibGuid()),
-			lSizeArray > 1 ? paParams[1]->ConvertToType<ibBackendControlFrame>() : nullptr);
+			CastValue<ibBackendControlFrame>(paParams, lSizeArray, 1));
 		return true;
 	}
 	case eGetTemplate:

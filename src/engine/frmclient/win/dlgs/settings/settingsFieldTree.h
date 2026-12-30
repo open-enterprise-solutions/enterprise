@@ -48,6 +48,8 @@ struct ibSettingsPlainField {
 	// HOW IT IS DRAWN — the column's picture as the server names it (ibBackendPicture::SendPicture: its id, or a file's
 	// PNG), where the desktop's tree walks a source's explorer; none on a flat list, drawn with the attribute picture.
 	ibDataValue       m_picture;
+	// WHETHER ITS REFERENCE OPENS onto the fields of what it points at. A heading has its key and not what is behind it.
+	bool              m_unfolds = true;
 };
 
 // THE FIELDS AS THE SERVER DESCRIBES THEM — children Name, Presentation, Id, Type, Available, Picture (ibDialogListSettings
@@ -91,8 +93,9 @@ public:
 	const ibMetaData* GetMetaData() const;
 
 	// FILL a tree control. REBUILT, not built once: changing the query changes which
-	// fields exist, and this runs again to say so.
-	void Populate(ibTreeCtrl* tree) const;
+	// fields exist, and this runs again to say so. With `fields` - of these alone.
+	void Populate(ibTreeCtrl* tree) const { Populate(tree, m_plain); }
+	void Populate(ibTreeCtrl* tree, const std::vector<ibSettingsPlainField>& fields) const;
 
 	// Walk a dotted technical path down the tree, loading each reference on the way — the node, or an
 	// invalid id when the path names nothing here. SelectByPath lands the cursor on it.
@@ -125,8 +128,9 @@ public:
 
 	// THE PICKER — the same tree as a form. A field is a VALUE, so choosing one is
 	// choosing a value, and it happens where every other value choice happens: the
-	// Select button of the cell. Returns null when the user closed without picking.
-	ibValueCompositionField* ChooseField(wxWindow* parent, const wxString& currentPath = wxEmptyString) const;
+	// Select button of the cell. Returns null when the user closed without picking. With `fields` - among these alone.
+	ibValueCompositionField* ChooseField(wxWindow* parent, const wxString& currentPath = wxEmptyString) const { return ChooseField(parent, currentPath, m_plain); }
+	ibValueCompositionField* ChooseField(wxWindow* parent, const wxString& currentPath, const std::vector<ibSettingsPlainField>& fields) const;
 
 private:
 

@@ -209,6 +209,20 @@ struct ConstantWriteFix : ::testing::Test {
 
 } // namespace
 
+// …and from outside of its module the record answers for the value as an event handler asks it, `Source.Value` (2026-12-30).
+TEST_F(ConstantWriteFix, TheRecordShowsItsValueAfterADot)
+{
+	ibSessionScope bound(session.get());
+	ASSERT_EQ(Set(wxT("five")), std::string());
+	const ibValuePtr<ibValueRecordDataObjectConstant> record = rate->CreateRecordDataObjectValue();
+	ASSERT_TRUE(record);
+	const long value = record->FindProp(wxT("Value"));
+	ASSERT_NE(value, wxNOT_FOUND);
+	ibValue seen;
+	ASSERT_TRUE(record->GetPropVal(value, seen));
+	EXPECT_EQ(seen.GetString().ToStdString(), "five");
+}
+
 TEST_F(ConstantWriteFix, BeforeWrite_MeetsTheValueBeingWritten)
 {
 	ibSessionScope bound(session.get());

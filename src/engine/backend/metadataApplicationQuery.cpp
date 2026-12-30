@@ -205,6 +205,13 @@ bool ibMetaDataApplicationStorage::OnSaveDatabase(int flags)
 			? m_applicationMetadata->BuildSchemaSnapshot()
 			: ibSchemaSnapshot();
 
+		// The totals' triggers and views are laid out by the format too, and the differ leaves alone the ones whose
+		// declaration did not change: brought up, the base has them taken down here, and the differ puts back what it misses.
+		if (formatVersion != kBaseFormatVersion)
+			for (const ibSchemaTable& table : baseline.Tables())
+				if (table.m_derived)
+					ibDropMaterialization(db_query, table.m_materialize.ToRenderSpec(table.m_name));
+
 		const int structRet = m_structureBuilder.OnSave(hasBaseline ? &baseline : nullptr, target);
 
 		// Extract what the builder changed into this metadata's ledger (so the apply-change dialog shows it

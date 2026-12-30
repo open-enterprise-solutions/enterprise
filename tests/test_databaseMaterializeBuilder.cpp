@@ -25,6 +25,7 @@
 #include "backend/databaseLayer/databaseMaterializeBuilder.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/query/queryException.h"   // the READ half refuses a running form with no grain
+#include "core/utils/md5.hpp"                // ibMD5 — the digest the bundle's text is pinned by
 
 namespace {
 
@@ -398,6 +399,26 @@ TEST(MaterializeRenderer, FirebirdRendersAMergeDelta) {
     EXPECT_FALSE(text.Contains(wxT("{")));
 }
 #endif  // OES_USE_FIREBIRD
+
+// THE TEXT IS WHAT A BASE STORES: an update leaves a bundle standing while its declaration stays (ibApplyMaterialization),
+// so a text changed here reaches a base that stands only when the base's format is brought up, which takes every bundle
+// down (ibMetaDataApplicationStorage::OnSaveDatabase). Red — raise kBaseFormatVersion with its step
+// (docs/private/format-freeze.md) and write the new digest down.
+TEST(MaterializeRenderer, TheTextIsTheBasesFormat) {
+    Fixture f;
+    f.spec.m_guard = wxT("{row}.wh IS NOT NULL");
+    f.spec.m_views.front().m_withMovements = true;
+    const auto digest = [&f](const ibMaterializationDialect& maintenance, const ibDialectDictionary& dialect) {
+        return ibMD5::ComputeMd5(RenderMaterialization(f.spec, &maintenance, dialect).CreateText()).ToStdString();
+    };
+    EXPECT_EQ(digest(Sqlite(), SqliteQ()), "e024f0a39ca56bf1819787b9497b8189");
+#ifdef OES_USE_POSTGRESQL
+    EXPECT_EQ(digest(ibDatabaseLayerPostgres::MaterializationDialect(), ibDatabaseLayerPostgres::Dialect()), "fa933d61fda3500572b9f3c7e0ef25c6");
+#endif
+#ifdef OES_USE_FIREBIRD
+    EXPECT_EQ(digest(ibDatabaseLayerFirebird::MaterializationDialect(), ibDatabaseLayerFirebird::Dialect()), "a06f9789a0d4c3cd13938f418023b621");
+#endif
+}
 
 // No placeholder survives rendering on the always-built engine either — an unreplaced
 // {row} / {table} would reach the server verbatim and fail at apply time.

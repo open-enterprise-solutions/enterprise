@@ -2686,7 +2686,8 @@ std::vector<ibDiagnostic> ibCheckMembers(const ibString& text, const ibValueMeta
 			const ibClassId clsid = receiver.m_value.GetClassType();
 			const ibValueModuleManager::ibValueModuleUnit* sharedModule = nullptr;
 			if ((!receiver.m_value.ConvertToValue(sharedModule)
-					&& !(member && (IsManager(clsid) || IsObject(clsid) || IsReference(clsid) || IsTabularSection(clsid))))
+					&& !(member && (IsManager(clsid) || IsObject(clsid) || IsReference(clsid) || IsTabularSection(clsid)
+						|| ibValue::GetVTById(clsid) == ibValueTypes::TYPE_ENUM)))   // …or an enumeration of the platform's: `StatusMessage.Error`
 				|| (call ? receiver.m_value.FindMethod(name) : receiver.m_value.FindProp(name)) != ibNOT_FOUND) {
 				judged = false;
 				break;

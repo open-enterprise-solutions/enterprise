@@ -1256,6 +1256,10 @@ bool ibMcpReadDeclared(const ibString& said, const ibTypeDescription& typeDesc, 
 		value = ibValue(new ibValuePredefined(clsid_appMetaId(clsid), item->GetGuid(), prefix + member));
 		return true;
 	}
+	if (ibDateTime date; typeDesc.ContainType(g_valueDateCLSID) && !typeDesc.ContainType(g_valueStringCLSID) && date.FromString(said)) {
+		value = ibValue(date);
+		return true;
+	}
 	return false;
 }
 

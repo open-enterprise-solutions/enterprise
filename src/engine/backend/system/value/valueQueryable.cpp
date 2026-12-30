@@ -355,8 +355,10 @@ std::shared_ptr<const ibBackendQueryColumn> ibValueQueryable::RowReferenceColumn
 {
 	if (m_queryable == nullptr)
 		return nullptr;
+	// The row is its reference where the source is one that is referred to. Any other's is a record, though a single column
+	// keys it: taken for its key, a row of prices by months was a date, and `p.Index` was not found (2026-12-30).
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> pk = m_queryable->GetPrimaryKeyColumns();
-	return pk.size() == 1 ? pk.front() : nullptr;   // composite key (register) = no single row reference
+	return pk.size() == 1 && m_queryable->GetProvider().ResolveReferenceType(m_queryable) != 0 ? pk.front() : nullptr;
 }
 
 ibDataQueryResult ibValueQueryable::ExecuteAccumulated() const
@@ -548,19 +550,15 @@ bool ibValueQueryable::JoinPushDown(ibValue& ret, ibValue** args, long n)
 	return true;
 }
 
-bool ibValueQueryable::TryJoinThroughL3(ibValue& receiver, ibValue& ret, ibValue** args, long n)
+bool ibValueQueryable::DispatchLinqJoin(ibValue& receiver, ibValue& ret, ibValue** args, long n)
 {
-	// Layer 2 — the RAM-receiver entry, dispatched from the base LINQ switch when `.Join()`
-	// is called on a value table (a non-queryable receiver). It is worth routing to L3 ONLY
-	// when the INNER argument is a REAL DB queryable: that table is read only for the keys the
-	// RAM receiver holds. (A RAM ⋈ RAM join gains nothing from it -> stay on the RAM
-	// hash-join.)
-	if (n < 4 || args == nullptr || args[0] == nullptr)
+	// Layer 2 — the RAM-receiver entry, offered by the base LINQ switch when `.Join()` is called on a value table (a
+	// non-queryable receiver) and this is the INNER argument. It is worth routing to L3 ONLY when this is a REAL DB
+	// queryable: that table is read only for the keys the RAM receiver holds. (A RAM ⋈ RAM join gains nothing from it
+	// -> stay on the RAM hash-join.)
+	if (n < 4 || args == nullptr || m_queryable == nullptr)
 		return false;
-	ibValueQueryable* innerQV = nullptr;
-	if (!args[0]->ConvertToValue(innerQV) || innerQV->GetQueryable() == nullptr)
-		return false;
-	if (!innerQV->GetQueryable()->GetProvider().CanJoinOn(nullptr /* the base's statement */))
+	if (!m_queryable->GetProvider().CanJoinOn(nullptr /* the base's statement */))
 		return false;   // inner not a table of this base (computed, or another connection's) -> nothing to narrow -> RAM hash-join
 
 	// The receiver must be a value table we can wrap as a computed leaf (an arbitrary RAM
@@ -573,7 +571,7 @@ bool ibValueQueryable::TryJoinThroughL3(ibValue& receiver, ibValue& ret, ibValue
 	// RAM table is the OUTER (computed) leaf, the inner DB queryable is args[0]. The composer
 	// joins them in a base in memory, the inner read for the outer's keys. leftKey / rightKey /
 	// projection map 1:1 onto JoinPushDown's outer / inner / result-selector.
-	ibValueQueryable wrapped(std::make_shared<ibTempTableQueryable>(ibValue(&receiver), innerQV->GetQueryable()->GetMetaData()),
+	ibValueQueryable wrapped(std::make_shared<ibTempTableQueryable>(ibValue(&receiver), m_queryable->GetMetaData()),
 	                         ibT("Join"));   // its references are read in the application of the side it joins
 	return wrapped.JoinPushDown(ret, args, n);
 }
@@ -790,44 +788,36 @@ void ibValueQueryable::DispatchLinqMethod(ibLinqMethod method, ibValue& ret, ibV
 
 namespace {
 
-// …AND A LOOP'S: the value is read where the compiler put it — this frame, this cell (queryAST.h,
-// m_capturedFrame / m_capturedSlot) — and goes to the lowering as the lambda's do, a parameter by the
-// Param's name. The tree is the core's and holds constants as the text writes them, so a run's value
+// …AND A LOOP'S: the value is read where the compiler put it — its frame, its cell (queryAST.h,
+// m_capturedFrame / m_capturedSlot) — by the interpreter's own read, and goes to the lowering as the lambda's do, a
+// parameter by the Param's name. The tree is the core's and holds constants as the text writes them, so a run's value
 // (a reference among them) is not put in it.
 //
-// False = something is not readable from here, and the caller leaves the filter to the loop. A member the value
-// does not have is the refusal the loop's first row would make, made here (ResolveMembers).
-bool CollectCaptured(const ibQueryAstExpr& e, const ibRunContext* frame, std::map<ibString, ibValue>& out)
+// A value of a frame AROUND the loop's is read like any other: a condition that named the module's variable or the
+// application's `Enumerations.Kind.Sale` was left to the loop without a word, and a register was read whole for one kind
+// of its records (2026-12-29). A cell that is not there and a member the value does not have are the refusal the loop's
+// first row would make, made here (ResolveMembers).
+void CollectCaptured(const ibQueryAstExpr& e, const std::function<const ibValue&(long, long)>& cell, std::map<ibString, ibValue>& out)
 {
 	if (e.m_kind == ibQueryAstExprKind::Param) {
-		if (frame == nullptr || frame->m_pRefLocVars == nullptr)
-			return false;
-		if (e.m_capturedFrame != 0)
-			return false;                       // an outer frame: not this loop's business
-		if (e.m_capturedSlot < 0 || e.m_capturedSlot >= frame->GetLocalCount())
-			return false;
-		const ibValue* const cell = frame->m_pRefLocVars[e.m_capturedSlot];
-		if (cell == nullptr)
-			return false;
-		ibValue v = *cell;
+		ibValue v = cell(e.m_capturedFrame, e.m_capturedSlot);
 		ResolveMembers(v, e.m_path);
 		out.emplace(e.m_paramName, v);
-		return true;
+		return;
 	}
 	const ibQueryAstExprPtr* children[] = { &e.m_arg, &e.m_lhs, &e.m_rhs, &e.m_low, &e.m_high, &e.m_else };
 	for (const ibQueryAstExprPtr* c : children)
-		if (*c && !CollectCaptured(**c, frame, out)) return false;
+		if (*c) CollectCaptured(**c, cell, out);
 	for (const ibQueryAstExprPtr& i : e.m_list)
-		if (i && !CollectCaptured(*i, frame, out)) return false;
+		if (i) CollectCaptured(*i, cell, out);
 	for (const ibQueryAstExprPtr& i : e.m_args)
-		if (i && !CollectCaptured(*i, frame, out)) return false;
-	return true;
+		if (i) CollectCaptured(*i, cell, out);
 }
 
 } // namespace
 
 bool ibValueQueryable::NarrowByInstructions(const ibByteCode& byteCode, long from, long to,
-	const ibParamRunUnit& rowSlot, const ibParamRunUnit& resultSlot, const ibRunContext* frame)
+	const ibParamRunUnit& rowSlot, const ibParamRunUnit& resultSlot, const std::function<const ibValue&(long, long)>& cell)
 {
 	if (m_queryable == nullptr)
 		return false;
@@ -849,8 +839,7 @@ bool ibValueQueryable::NarrowByInstructions(const ibByteCode& byteCode, long fro
 
 	// A capture is read where the compiler put it, and handed to the lowering as a parameter.
 	std::map<ibString, ibValue> captured;
-	if (!CollectCaptured(*ast, frame, captured))
-		return false;
+	CollectCaptured(*ast, cell, captured);
 
 	const ibQueryPredicatePtr pred =
 		ibQueryLowering::LowerLambdaPredicate(m_queryable, *ast, captured);
@@ -867,13 +856,14 @@ bool ibValueQueryable::NarrowByInstructions(const ibByteCode& byteCode, long fro
 }
 
 void ibValueQueryable::LockByInstructions(const ibByteCode& byteCode, long from, long to,
-	const ibParamRunUnit& rowSlot, const ibParamRunUnit& resultSlot, ibQueryLockModeAst mode, const ibRunContext* frame)
+	const ibParamRunUnit& rowSlot, const ibParamRunUnit& resultSlot, bool shared,
+	const std::function<const ibValue&(long, long)>& cell)
 {
 	// ⭐⭐ THE BLOCK'S `lock` IS THE PACKAGE'S LOCK — `LOCK <this source> WHERE <the where before it>`, run as one, so
 	// the table, its keys and the transaction that keeps them are told by the one step (queryLock.cpp). The source
 	// is named as a query names it; a value table handed in (`From`) has no such name, and no table of the base.
 	ibQueryAstLock lock;
-	lock.m_mode = mode;
+	lock.m_mode = shared ? ibQueryLockModeAst::Shared : ibQueryLockModeAst::Exclusive;
 	lock.m_select = std::make_shared<ibQuerySelect>();
 	ibQuerySelect& held = *lock.m_select;
 	held.m_from.m_name = ibStringTokenize(m_sourceName, ibT("."));
@@ -888,9 +878,7 @@ void ibValueQueryable::LockByInstructions(const ibByteCode& byteCode, long from,
 		if (!held.m_where)
 			ibBackendRuntimeException::Error(_("lock is keyed by the where before it, and that where does not read as a query's condition: %s"),
 				refused.IsEmpty() ? ibString(ibT("(no reason)")) : refused);
-		if (!CollectCaptured(*held.m_where, frame, captured))
-			ibBackendRuntimeException::Error(_("lock is keyed by the where before it, and a value that where reads is not "
-				"a plain variable of this procedure"));
+		CollectCaptured(*held.m_where, cell, captured);
 	}
 
 	// The package finds the source by its name in the application in scope, and a block opens none: a New Query
@@ -1023,7 +1011,7 @@ void ibValueQueryDecorator::DispatchLinqMethod(ibLinqMethod method, ibValue& ret
 		//   lambda; its Compare AST splits into left key (vs source) + right key (vs inner) + op.
 		// Join(inner, leftKey, rightKey [, opString]) — the explicit LINQ form: separate key selectors,
 		//   op as a string 4th arg.
-		// inner is a FULL classic ibValueQueryable (Data.Catalogs.X / Data.Registers.Y — its own
+		// inner is a FULL classic ibValueQueryable (Data.Catalogs.X / Data.InformationRegisters.Y — its own
 		// Where/folds ride along) OR a computed value table (a pre-selected set: "execute a query
 		// then join its data"), read in a base in memory. The query still pages.
 		if (n < 2 || args == nullptr || args[0] == nullptr || args[1] == nullptr)
