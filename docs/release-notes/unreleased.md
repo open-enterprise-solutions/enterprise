@@ -22,3 +22,6 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **A reference reached through a reference of several types comes back whichever kind it is.** `Batch.Basis` was read by the
   type of the first document's `Basis`: when that one is narrower than another's, the other's values came back empty in the
   table a query is unloaded to, rows and totals alike, and a report lost its headings without a word.
+- **A platform built on a Mac finds a text in a set of texts again.** With the C++ library of the current macOS SDK a set looked its texts
+  up in another order than it kept them in and missed some: a query that reads ten fields or more through a join was refused with
+  "Column unknown".
