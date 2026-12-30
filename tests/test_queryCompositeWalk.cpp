@@ -124,6 +124,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	bool withOpened = false;
 	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> basisOf;   // …what either document is based on, either of them, when a test asks for it (withBasis)
 	bool withBasis = false;
+	bool invoiceOnReceipt = false;   // …the invoice on a receipt alone
 	ibValueMetaObjectRecordDataRef* contracts = nullptr;
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
@@ -241,7 +242,8 @@ struct QueryCompositeWalk : ::testing::Test {
 				auto* basis = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, doc, false));
 				ASSERT_NE(basis, nullptr);
 				basis->SetName(wxT("Basis"));
-				basis->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
+				if (doc == docB || !invoiceOnReceipt)
+					basis->GetTypeDesc().AppendMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
 				basis->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
 				basisOf[doc] = basis;
 			}
@@ -1937,4 +1939,23 @@ TEST_F(QueryCompositeWalk, AWalkThroughTwoCompositesJoinsATableOnceAHop)
 	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT(""), wxT("A-1"), wxT("B-1") }), found);
 	EXPECT_EQ(4u, joins(wxT("Basis.Contract.Counterparty"))) << "only the invoice has a contract";
 	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT("Acme"), wxT(""), wxT("") }), found);
+}
+
+// A field the walk's end has in one kind of basis only is found whichever document is asked first: an invoice is based on
+// a receipt alone, a receipt has no contract, and the walk was refused for it though a receipt's basis may be an invoice.
+TEST_F(QueryCompositeWalk, AWalkGoesOnWhereOneOfTheTypesCarriesAllOfIt)
+{
+	withBasis = true;
+	invoiceOnReceipt = true;
+	BuildSettlements();
+	const ibValue none;
+	const ibValue order   = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1"), NewContract(wxT("Acme")));
+	const ibValue payment = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"), none, none, none, order);
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"), none, none, none, payment);
+	Settle(order, 1, order, 1);
+	Settle(order, 2, payment, 2);
+	Settle(order, 3, invoice, 3);
+	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT("Acme"), wxT("") }),
+		Column(wxT("SELECT T.Doc.Basis.Contract.Counterparty AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Amount"), wxT("N")));
+	EXPECT_ANY_THROW(Column(wxT("SELECT T.Doc.Basis.Nothing AS N FROM AccumulationRegister.Settlements AS T"), wxT("N")));
 }

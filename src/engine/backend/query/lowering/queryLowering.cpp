@@ -1139,6 +1139,30 @@ std::shared_ptr<const ibBackendQueryColumn> ResolveColumnSingle(const std::vecto
 //  joined over rows keyed by column id — `T.Account.Code, T.CorrAccount.Code` both landed in one cell (2026-09-16).
 //  Every walk is the statement's now, on a base in memory too, and SQL qualifies each join by its own alias.)
 
+// Whether the rest of a walk, `path` from its segment `k`, goes through on this table: the field is there, and one of the
+// tables it refers to carries what follows. A table once asked of a segment is not asked again (`refused`): a reference to
+// any document of forty has forty tables behind every hop.
+static bool WalkGoesThrough(const std::shared_ptr<const ibBackendQueryable>& table, const std::vector<ibString>& path, size_t k,
+	std::set<std::pair<size_t, const ibBackendQueryable*>>& refused)
+{
+	if (table == nullptr || refused.count({ k, table.get() }) > 0)
+		return false;
+	if (const std::shared_ptr<const ibBackendQueryColumn> col = table->ResolveColumnByName(path[k])) {
+		if (k + 1 == path.size())
+			return true;
+		if (const std::shared_ptr<const ibBackendQueryable> single = table->GetProvider().ResolveReferenceTarget(table, col)) {
+			if (WalkGoesThrough(single, path, k + 1, refused))
+				return true;
+		}
+		else
+			for (const std::shared_ptr<const ibBackendQueryable>& target : table->GetProvider().ResolveReferenceTargets(table, col))
+				if (WalkGoesThrough(target, path, k + 1, refused))
+					return true;
+	}
+	refused.insert({ k, table.get() });
+	return false;
+}
+
 // A reference dot-walk path (Producer.Name | b.Producer.Name) -> the chain of columns SelectPath
 // wants. An alias prefix selects the starting source; otherwise the walk starts on the source that
 // owns the first segment (primary first).
@@ -1337,12 +1361,21 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolvePath(const std::
 				//
 				// A name NO alternative carries still falls through to the ordinary refusal on the
 				// next turn of the loop, which is the honest answer — nothing to walk into.
+				//
+				// And of those, one the WHOLE walk goes through on: in `Batch.Basis.Opened` the first document that
+				// has a Basis may allow only kinds with no Opened there, and another allows one that has it.
 				next = targets.front();
+				bool carries = false;
+				std::set<std::pair<size_t, const ibBackendQueryable*>> refused;
 				for (const std::shared_ptr<const ibBackendQueryable>& target : targets) {
-					if (target != nullptr && target->ResolveColumnByName(path[k + 1]) != nullptr) {
+					if (target == nullptr || target->ResolveColumnByName(path[k + 1]) == nullptr)
+						continue;
+					const bool whole = WalkGoesThrough(target, path, k + 1, refused);
+					if (whole || !carries)
 						next = target;
+					carries = true;
+					if (whole)
 						break;
-					}
 				}
 
 				composite = path[k];   // so a refusal one segment on names the FIELD, not a stand-in
