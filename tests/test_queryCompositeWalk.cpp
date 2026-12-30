@@ -1743,3 +1743,24 @@ TEST_F(QueryCompositeWalk, AListOverAQueryComparingJoinedFieldsKeepsEachRowsKey)
 		}
 	}
 }
+
+// ⭐ A CONDITION COMPUTED THROUGH A WALK OVER GROUPED ROWS READS ITS OWN FIELD. The rows go a level down twice there, for the
+// condition and for the walk, and the second level made up a name the first had given to the summed figure: the CASE compared
+// the figure with the dates.
+TEST_F(QueryCompositeWalk, AConditionComputedThroughAWalkOverGroupedRowsReadsItsField)
+{
+	BuildSettlements();
+	const ibValue early = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1"));
+	const ibValue late  = NewDocument(docB, ibDateTime(2026, 3, 20), wxT("B-1"));
+	Settle(early, 1, early, 100);
+	Settle(early, 2, late, 7);
+
+	const auto found = [this](const wxChar* group) {
+		return Column(ibString(wxT("SELECT N.D.Number AS Who, N.A AS A FROM (SELECT T.Doc AS D, SUM(T.AmountBalance) AS A "
+			"FROM AccumulationRegister.Settlements.Balance(&At, ) AS T GROUP BY T.Doc) AS N "
+			"WHERE CASE WHEN N.D.Date > &From AND N.D.Date <= &At THEN 4 ELSE 1 END IN (")) + group + wxT(")"), wxT("Who"),
+			{ { wxT("At"), ibValue(ibDateTime(2026, 4, 1)) }, { wxT("From"), ibValue(ibDateTime(2026, 3, 10)) } });
+	};
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1") }), found(wxT("4")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), found(wxT("1, 3")));
+}

@@ -1246,7 +1246,16 @@ struct ibRowsOneLevelDown
 			taken = taken || carried.second.CmpNoCase(named) == 0;
 		}
 		if (name.IsEmpty()) {
-			name = !taken ? named : ibString::Format(ibT("q_carried%d"), m_seq++);
+			// ⭐ A NAME MADE UP IS NOBODY ELSE'S: rows read a level down again publish the names made up for the level above
+			// (`q_carried0`), and a walk carried under one of them was read as the figure that had it.
+			const auto isTaken = [this](const ibString& candidate) {
+				return std::any_of(m_carried.begin(), m_carried.end(),
+				                   [&candidate](const auto& carried) { return carried.second.CmpNoCase(candidate) == 0; });
+			};
+			if (!taken)
+				name = named;
+			else
+				do name = ibString::Format(ibT("q_carried%d"), m_seq++); while (isTaken(name));
 			ibQueryProjection down;
 			down.m_expr  = std::make_shared<ibQueryAstExpr>(e);   // the node as written; its children go with it
 			down.m_alias = name;
