@@ -18,7 +18,7 @@ CI. Then **[writing-code.md](writing-code.md)**, how the code itself is written.
 
 Outside this folder: [the user's guide](https://open-es.github.io/guide/)
 (installing, first steps, the studio, metadata, forms, the language — in English, Russian and Ukrainian),
-[README.md](../README.md) (what OES is, quick start, platforms, tests and CI),
+[readme.md](../readme.md) (what OES is, quick start, platforms, tests and CI),
 [CONTRIBUTING.md](../CONTRIBUTING.md) (what sending a pull request means),
 [SECURITY.md](../SECURITY.md) (reporting a vulnerability; what protects a base),
 [NOTICE.md](../NOTICE.md) (third-party components and their licenses) and

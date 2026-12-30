@@ -1358,6 +1358,12 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 		SendCommand(commandChannel.pointer(), commandChannel.size());
 		m_connectionType = ConnectionType::ConnectionType_Debugger;
 	}
+	// NOTHING IS DONE FOR A STUDIO THAT DOES NOT DEBUG THIS APPLICATION: one going round the ports asks who is here, and what it
+	// meant for its own application came along - a report read, a code to run (2026-12-30).
+	else if (m_connectionType != ConnectionType::ConnectionType_Debugger) {
+		ibJournalWarning(ibT("debugger"), ibT("debug server: command %d of a studio that does not debug this application is not carried out"),
+			static_cast<int>(commandFromClient));
+	}
 	else if (commandFromClient == CommandId_SetArrayBreakpoint) {
 		// full-replace semantics: the stale breakpoints go, so a reconnect cannot accumulate duplicates — read whole
 		// first, and put in place of the old under the lock at once

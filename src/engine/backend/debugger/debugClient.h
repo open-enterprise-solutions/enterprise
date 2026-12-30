@@ -156,6 +156,8 @@ class BACKEND_API ibDebuggerClient {
 
 		// A socket in the slot, and not gone.
 		bool IsConnected() const;
+		// The one that is debugged: attached to, not only asked who it is.
+		bool IsDebugged() const { return ConnectionType::ConnectionType_Debugger == m_connectionType && IsConnected(); }
 
 		const ibString& GetHostName() const { return m_hostName; }
 		unsigned short GetPort() const { return m_port; }
@@ -464,7 +466,7 @@ public:
 		// ANY of them. It answered for the FIRST debugger connection in the list, so with two applications
 		// attached the answer was whichever one happened to come first.
 		for (auto connection : m_listConnection) {
-			if (ConnectionType::ConnectionType_Debugger == connection->GetConnectionType() && connection->IsConnected())
+			if (connection->IsDebugged())
 				return true;
 		}
 
@@ -566,8 +568,12 @@ protected:
 			m_activeSocket->SendCommand(pointer, length);
 		}
 		else {
+			// TO WHAT IS DEBUGGED, and to nobody else: every two seconds the ports are gone round and each program there asked who
+			// it is, and a command met on that short connection was carried out by another application - a composition asked of
+			// one base was read in the base open beside it, and its answer taken for the next question's (2026-12-30).
 			for (auto connection : m_listConnection) {
-				connection->SendCommand(pointer, length);
+				if (connection->IsDebugged())
+					connection->SendCommand(pointer, length);
 			}
 		}
 	}

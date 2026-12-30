@@ -112,6 +112,40 @@ TEST_F(DebugServerFix, AStudioOfAnotherBase_Leaves_TheRuntimeStillWaitsForItsOwn
 	server->ShutdownServer();
 }
 
+// A STUDIO THAT ONLY ASKED WHO IS HERE IS DONE NOTHING FOR: going round the ports it carried its commands to every application it
+// met, and one asked of a report in another base answered in the place of its own (2026-12-30).
+TEST_F(DebugServerFix, ACommandOfAStudioThatDoesNotDebug_IsNotCarriedOut)
+{
+	auto server = ibStandaloneDebuggerServer::Make();
+	ASSERT_TRUE(server->CreateServer(wxT("127.0.0.1"), 0, false));
+	ASSERT_TRUE(Within(5s, [&]() { return ibStandaloneDebuggerServer::GetHttpPort(*server) != 0; }));
+
+	std::atomic<int> profiles{ 0 };
+	ibIoThreads threads;
+	ibWebSocketClient studio(threads, nullptr, nullptr, [&profiles](std::string message) {
+		ibReaderMemory reader(message.data(), static_cast<int>(message.size()));
+		if (reader.r_u16() == CommandId_ProfileStop)
+			++profiles;
+	}, nullptr);
+	studio.Open("127.0.0.1", ibStandaloneDebuggerServer::GetHttpPort(*server), "/debugger");
+	ASSERT_TRUE(Within(5s, [&]() { return ibStandaloneDebuggerServer::IsConnected(*server); }));
+
+	const auto send = [&studio](std::uint16_t command) {
+		ibWriterMemory writer;
+		writer.w_u16(command);
+		studio.Send(writer.pointer(), writer.size());
+	};
+	send(CommandId_ProfileStop);
+	EXPECT_FALSE(Within(400ms, [&]() { return profiles.load() != 0; }));
+
+	send(CommandId_StartSession);
+	send(CommandId_ProfileStop);
+	EXPECT_TRUE(Within(5s, [&]() { return profiles.load() == 1; })) << "the one that debugs it is answered";
+
+	studio.Close();
+	server->ShutdownServer();
+}
+
 // The port belongs to its connection object, and its own thread takes it down: ShutdownServer asks the thread to
 // stop, and the thread, waiting in a bounded interval, stops the port and ends. Repeated real lifecycles keep
 // shutdown bounded — on macOS the wx listener's teardown once raced two CFRunLoop source operations here.

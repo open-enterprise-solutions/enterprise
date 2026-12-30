@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/open-enterprise-solutions/enterprise?include_prereleases&sort=semver)](https://github.com/open-enterprise-solutions/enterprise/releases)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
-![Platforms: Windows x64, Linux x64, macOS arm64](https://img.shields.io/badge/platforms-Windows%20x64%20%C2%B7%20Linux%20x64%20%C2%B7%20macOS%20arm64-lightgrey)
+![Platforms: Windows x64, Linux x64 and arm64, macOS arm64](https://img.shields.io/badge/platforms-Windows%20x64%20%C2%B7%20Linux%20x64%2Farm64%20%C2%B7%20macOS%20arm64-lightgrey)
 
 OES is a source-available platform for building line-of-business applications — stock, accounting,
 payroll, sales, whatever a business keeps books on — written in C++20. You describe the business
@@ -22,8 +22,8 @@ doors the developer uses.
 
 ![The studio: a document's form laid out, its elements, attributes and commands, and the property inspector](docs/images/studio-form-designer.png)
 
-**Status: [2.0.0-preview.1](docs/release-notes/v2.0.0-preview.1.md)** — the first release after the alpha, on the
-road to beta: the database format may still change, and nothing migrates from 1.x.
+**Status: [2.0.0-preview.2](docs/release-notes/v2.0.0-preview.2.md)** — the second preview of the 2.0 line, on the road to
+beta: the database format may still change, and nothing migrates from 1.x or from the first preview.
 
 **Contents:** [Try it](#try-it) · [What you build with it](#what-you-build-with-it) ·
 [A first look at the code](#a-first-look-at-the-code) · [Key features](#key-features) ·
@@ -35,10 +35,9 @@ road to beta: the database format may still change, and nothing migrates from 1.
 ## Try it
 
 1. Download the [latest release](https://github.com/open-enterprise-solutions/enterprise/releases/latest):
-   Windows x64 (`.zip`), Linux x64 (`.tar.gz`) or macOS arm64 (`.dmg`, unsigned — the
+   Windows x64 (`.zip`), Linux x64 or arm64 (`.tar.gz`), or macOS arm64 (`.dmg`, unsigned — the
    [installation page](https://open-es.github.io/guide/installation/) says how to open it).
-2. Unpack it and run `launcher`: **Add** a base, choose **File (local database)**, then press **Studio (GUI)**
-   (**Designer** in 2.0.0-preview.1).
+2. Unpack it and run `launcher`: **Add** a base, choose **File (local database)**, then press **Studio (GUI)**.
 3. Follow [First steps](https://open-es.github.io/guide/first-steps/): a small stock
    application, built in about fifteen minutes.
 
@@ -110,7 +109,7 @@ builds this application from an empty base.
   and it has two executors: a renderer that spells it in the DBMS's own SQL, and a base in memory that runs it over
   rows held in the process, for the sources no single database can read together. One translation feeds both, so the
   answer does not depend on where a query ran.
-- **Report composer** — groupings, totals, cross tables, drill-down from a cell to the records
+- **Report composer** — over a query or a table a function makes: groupings, totals, cross tables, drill-down from a cell to the records
   behind it, parameters, and the user's own saved settings and variants. Output
   to a spreadsheet document that prints, and exports to **Excel (`.xlsx`, read and write)**,
   **Word (`.docx`, write)** and **PDF (write)**. Barcodes and QR codes, twenty types, are the platform's own.
@@ -137,10 +136,10 @@ builds this application from an empty base.
   job runs once across a cluster; the platform's own housekeeping (totals folding and verification,
   Firebird sweep and backup) runs on the same manager.
 - **AI access over MCP** — an assistant's port in the studio and in the workspace, the tools in
-  the engine (one MCP server per client, on the file base's or the application server's side), about 150
-  tools across the platform: read and edit metadata and modules; apply the application with a rehearsal; run code on the
+  the engine (one MCP server per client, on the file base's or the application server's side); an assistant from outside, a
+  claude.ai connector among them, signs in as one of the base's users. About 150 tools across the platform: read and edit metadata and modules; apply the application with a rehearsal; run code on the
   application; ask the data questions and compose reports; drive the debugger; read and write the
-  registration journal. Protected by a token, listening on loopback by default; every call is
+  registration journal. Protected by a token, listening on the person's own machine; every call is
   journalled.
 - **Application server** — `appserver` serves one base of the server folder (Firebird and PostgreSQL
   bases side by side in one `server.conf`) for the cluster that starts it: the base's connections,
@@ -246,7 +245,7 @@ The full description, directory by directory: [ARCHITECTURE.md](docs/ARCHITECTUR
 | OS | Architecture | Toolchain | Release package | CI |
 |---|---|---|---|---|
 | Windows 10 / 11 | x64 (x86 builds from source) | MSVC, Visual Studio 2022 (v143) | `.zip` | build + tests |
-| Linux — Ubuntu 22.04, Debian 12 or newer | x64 | GCC | `.tar.gz` | build + tests, sanitizers |
+| Linux — Ubuntu 22.04, Debian 12 or newer | x64, arm64 | GCC | `.tar.gz` | x64: build + tests, sanitizers; arm64: the nightly build |
 | macOS 14 or newer | arm64 (Apple Silicon) | Apple Clang | `.dmg` | build + tests |
 
 A package holds everything its programs need — the Firebird engine for file bases, the PostgreSQL client and
