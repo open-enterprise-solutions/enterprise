@@ -79,6 +79,7 @@
 
 #include "activeMetaDataAccess.h"
 #include "queryAnswer.h"
+#include "queryRoad.h"   // MeasureSent - the statements a reading sent
 
 namespace {
 
@@ -1622,4 +1623,32 @@ TEST_F(AccountingWages, ABalanceOverPassiveAccountsIsACredit)
 	for (const auto& row : Ask(wxT("SELECT L.AccountDimension1 AS Who, L.AmountBalanceDr AS Dr, L.AmountBalanceCr AS Cr FROM AccountingRegister.Ledger.Balance() AS L")))
 		if (row.first == wxT("Overpaid"))
 			ExpectSides(row.second, 50, 0, "over accounts of different sides");
+}
+
+// ⭐ WHETHER A ROW HAS ITS WHOLE BREAKDOWN IS ASKED ONCE A READING. Written out in every balance the reading folds, the
+// question stood in the statement a hundred times over, each a read of the chart's kinds: beside another read of the
+// register it passed the 256 tables Firebird lets a statement read.
+TEST_F(AccountingReadings, ByKind_WhetherTheBreakdownIsWhole_IsAskedOnce)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+	const std::map<ibString, ibValue> kind = { { wxT("Kind"),
+		Reference(analytics, analytics->FindPredefinedValue(ibString(wxT("Counterparty")))->m_guid) } };
+	const ibString kindsTable = chart->GetAccountDimensionKindsTable()->GetQueryable()->GetQueryTableName();
+
+	for (const auto& [figures, reading] : {
+		std::pair(ibString(wxT("L.AmountBalanceDr AS Dr, L.AmountBalanceCr AS Cr, L.AmountBalance AS Net")), ibString(wxT("Balance(, , &Kind, )"))),
+		std::pair(ibString(wxT("L.AmountClosingBalanceDr AS Dr, L.AmountClosingBalanceCr AS Cr, L.AmountOpeningBalance AS Net")),
+		          ibString(wxT("BalanceAndTurnovers(, , , , , &Kind)"))) }) {
+		SCOPED_TRACE(reading.ToStdString());
+		std::vector<std::map<ibString, ibValue>> rows;
+		const SentToDatabase sent = MeasureSent([&] { rows = Rows(wxT("SELECT L.Account.Code AS Code, L.AccountDimension1 AS Who, ") + figures
+			+ wxT(" FROM AccountingRegister.Ledger.") + reading + wxT(" AS L ORDER BY Who"), { wxT("Who"), wxT("Dr"), wxT("Cr") }, kind); });
+		ASSERT_EQ(rows.size(), 2u);
+		ExpectSides({ rows[0].at(wxT("Dr")).GetNumber(), rows[0].at(wxT("Cr")).GetNumber() }, 100, 0, "the one who owes");
+		ExpectSides({ rows[1].at(wxT("Dr")).GetNumber(), rows[1].at(wxT("Cr")).GetNumber() }, 0, 40, "the one who is owed");
+		EXPECT_GT(Mentions(sent, kindsTable), 0u) << sent;
+		EXPECT_LE(Mentions(sent, kindsTable), 4u) << sent;
+	}
 }
