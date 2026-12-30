@@ -101,6 +101,7 @@ struct AccountingReadings : ::testing::Test {
 	int lines = 0;
 	bool ready = false;
 	bool correspondence = false;   // a line names one account; the fixture below names both
+	bool wages = false;            // …and two of the credit side, Wages and Bonuses, by employee
 	bool flows = false;            // …and one more account, Cash: by desk, and by flow for turnovers only
 	bool ownSides = false;         // …and a figure each side of an entry has its own of
 
@@ -222,6 +223,9 @@ struct AccountingReadings : ::testing::Test {
 		sections->AddField(chart->GetAccountDimensionKindsTable()->GetName(), ibDataValue::Array({ ibDataValue::Child(line) }));
 		ASSERT_NO_FATAL_FAILURE(Predefine(chart, wxT("Settlements"), wxT("60"), wxT("AccountType"), wxT("ActivePassive"), sections));
 		ASSERT_NO_FATAL_FAILURE(Predefine(chart, wxT("Advances"), wxT("62"), wxT("AccountType"), wxT("ActivePassive"), sections));
+		if (wages)
+			for (const auto& [name, code] : { std::pair(wxT("Wages"), wxT("66")), std::pair(wxT("Bonuses"), wxT("67")) })
+				ASSERT_NO_FATAL_FAILURE(Predefine(chart, name, code, wxT("AccountType"), wxT("Passive"), sections));
 		if (!flows)
 			return;
 		ASSERT_NO_FATAL_FAILURE(Predefine(analytics, wxT("Flow"), wxT("2"), wxT("Type"), wxT("String")));
@@ -495,6 +499,11 @@ struct AccountingOwnSides : AccountingReadings {
 // …and one more account, a breakdown of which keeps turnovers only.
 struct AccountingFlows : AccountingReadings {
 	AccountingFlows() { flows = true; }
+};
+
+// …and accounts of the credit side alone.
+struct AccountingWages : AccountingReadings {
+	AccountingWages() { wages = true; }
 };
 
 ibString Day(const ibValue& period)
@@ -1573,4 +1582,44 @@ TEST_F(AccountingReadings, AChartsSelectGivesTheAccountsUnderTheParent)
 	EXPECT_EQ(select({ ibValue(), fieldIs(chart->GetDataCode()->GetName(), ibValue(ibString(wxT("01.1.1")))) }), 1);
 
 	EXPECT_THROW(select({ ibValue(), fieldIs(wxT("NoSuchField"), ibValue(ibNumber(1))) }), ibCoreException);
+}
+
+// ⭐ A BALANCE OVER ACCOUNTS OF ONE SIDE STANDS ON THAT SIDE, the account named or not: an employee overpaid is a credit
+// below zero among the wages owed. It went to the debit, on the side of its net, and the wages lost him.
+TEST_F(AccountingWages, ABalanceOverPassiveAccountsIsACredit)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("Owed"), 100, wxT("Wages")));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("Owed"), 30, wxT("Bonuses")));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Overpaid"), 45, wxT("Wages")));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Settled"), 20, wxT("Wages")));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("Settled"), 20, wxT("Bonuses")));
+
+	const ibString both = wxT("Account IN (VALUE(ChartOfAccounts.Accounts.Wages), VALUE(ChartOfAccounts.Accounts.Bonuses))");
+	const auto sides = [&](const ibString& debit, const ibString& credit, const ibString& reading) {
+		SCOPED_TRACE(reading.ToStdString());
+		std::map<ibString, Sides> named;
+		for (const auto& row : Ask(wxT("SELECT L.AccountDimension1 AS Who, L.") + debit + wxT(" AS Dr, L.") + credit
+			+ wxT(" AS Cr FROM AccountingRegister.Ledger.") + reading + wxT(" AS L")))
+			named[row.first] = row.second;
+		EXPECT_EQ(named.size(), 2u) << "Settled comes to nothing over the two";
+		ExpectSides(named[wxT("Owed")], 0, 130, "the one owed");
+		ExpectSides(named[wxT("Overpaid")], 0, -45, "the one overpaid");
+	};
+	sides(wxT("AmountBalanceDr"), wxT("AmountBalanceCr"), wxT("Balance(, ") + both + wxT(")"));
+
+	// …by document, worked out in memory.
+	std::vector<std::string> told;
+	for (const std::map<ibString, ibValue>& row : Rows(wxT("SELECT L.AccountDimension1 AS Who, L.Recorder AS R, L.AmountClosingBalanceDr AS Dr, "
+		"L.AmountClosingBalanceCr AS Cr FROM AccountingRegister.Ledger.BalanceAndTurnovers(, , Recorder, , ") + both + wxT(") AS L"),
+		{ wxT("Who"), wxT("Dr"), wxT("Cr") }))
+		if (row.at(wxT("Who")).GetString() == wxT("Overpaid"))
+			told.push_back((row.at(wxT("Dr")).GetString() + wxT(" ") + row.at(wxT("Cr")).GetString()).ToStdString());
+	EXPECT_EQ(told, std::vector<std::string>{ "0 -45" });
+
+	// An account of both sides among them, and no side is theirs: the net's own.
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Overpaid"), 5));
+	for (const auto& row : Ask(wxT("SELECT L.AccountDimension1 AS Who, L.AmountBalanceDr AS Dr, L.AmountBalanceCr AS Cr FROM AccountingRegister.Ledger.Balance() AS L")))
+		if (row.first == wxT("Overpaid"))
+			ExpectSides(row.second, 50, 0, "over accounts of different sides");
 }

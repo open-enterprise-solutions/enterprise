@@ -6736,6 +6736,10 @@ namespace {
 // It stands ON the reading by account: the account decides which figures its rows keep and which of its analytics hold a
 // balance. Its rows are added up, and a folded pair is made of their net, on the side the net stands on — no one account
 // says the side here. An expanded pair is the sum of what its keys were split into, as at any level.
+//
+// ⭐ …BUT ACCOUNTS THAT ALL SAY ONE SIDE SAY IT TOGETHER: a balance over passive accounts alone is a credit, below zero
+// where more was paid than was owed, as each of them says it (FoldSideByAccountType) — and over active ones a debit. Put on
+// the side of its net it left the credit the query read: an employee overpaid was no longer among the wages owed.
 class ibAcctFoldedQueryable : public ibAcctTotalsQueryable
 {
 public:
@@ -6813,7 +6817,7 @@ ibAcctFoldedQueryable::ibLayout ibAcctFoldedQueryable::Layout() const
 ibQueryRelPtr ibAcctFoldedQueryable::GetSourceRelation(const ibString& alias) const
 {
 	const ibString of = alias + ibT("_t"), sums = alias + ibT("_s");
-	const ibQueryRelPtr read = CanReadOnServer() ? m_byAccount->GetSourceRelation(of) : nullptr;
+	ibQueryRelPtr read = CanReadOnServer() ? m_byAccount->GetSourceRelation(of) : nullptr;
 	if (read == nullptr)
 		return nullptr;
 
@@ -6840,6 +6844,33 @@ ibQueryRelPtr ibAcctFoldedQueryable::GetSourceRelation(const ibString& alias) co
 			taken.push_back({ ibCol(of, name), name });
 			projection.push_back({ ibCol(sums, name), name });
 		}
+
+	// The side a key's accounts say together: how many of its rows say another one.
+	const ibString otherThanDebit = alias + ibT("_nd"), otherThanCredit = alias + ibT("_nc"), chartAlias = alias + ibT("_tc");
+	const ibValueMetaObjectChartOfAccounts* chart = m_reg->GetChartOfAccounts();
+	const std::shared_ptr<const ibBackendQueryColumn> account = m_byAccount->NavigationSource()->ResolveColumnByName(PublishedAccountName(m_reg, m_shape));
+	const bool sided = (!layout.m_opening.empty() || !layout.m_closing.empty())
+		&& chart != nullptr && chart->GetAccountType() != nullptr && account != nullptr;
+	if (sided) {
+		read = ibJoin(read, ibScan(chart->GetQueryable()->GetQueryTableName(), chartAlias),
+			ibRegSameValueIR(account, of, chart->GetDataReference()->GetQueryColumn(), chartAlias), ibQueryJoinType::Left);
+		const ibQueryExprPtr accountType = ibCol(chartAlias, ibRegValueField(chart->GetAccountType()));
+		for (const auto& [name, type] : { std::pair(otherThanDebit, ibAccountType::eActive), std::pair(otherThanCredit, ibAccountType::ePassive) }) {
+			taken.push_back({ ibCase({ { ibBinOp(ibQueryBinOp::Eq, accountType, ibConst(ibValue(static_cast<int>(type)))), ibRegTypedZero() } },
+				ibCast(ibConst(ibValue(1)), ibTypeNumber(18, 6))), name });
+			added.push_back(name);
+		}
+	}
+	const auto pairOf = [&](const ibQueryExprPtr& net) {
+		auto pair = ExpandedPairOnServer(net);
+		if (!sided)
+			return pair;
+		const ibQueryExprPtr zero = ibRegTypedZero();
+		const ibQueryExprPtr debit  = ibBinOp(ibQueryBinOp::Eq, ibCol(sums, otherThanDebit), zero);
+		const ibQueryExprPtr credit = ibBinOp(ibQueryBinOp::Eq, ibCol(sums, otherThanCredit), zero);
+		return std::pair(ibCase({ { debit, net }, { credit, zero } }, pair.first),
+		                 ibCase({ { credit, ibBinOp(ibQueryBinOp::Sub, zero, net) }, { debit, zero } }, pair.second));
+	};
 	// A row with nothing to report is no row, as in the reading by account.
 	ibQueryExprPtr anyFigure;
 	for (const ibString& name : layout.m_turnovers)
@@ -6847,7 +6878,7 @@ ibQueryRelPtr ibAcctFoldedQueryable::GetSourceRelation(const ibString& alias) co
 	for (const std::vector<ibEdge>* edges : { &layout.m_opening, &layout.m_closing })
 		for (const ibEdge& edge : *edges) {
 			const ibQueryExprPtr net = ibCol(sums, fieldOf(edge.m_net));
-			const auto pair = ExpandedPairOnServer(net);
+			const auto pair = pairOf(net);
 			projection.push_back({ FigureWhereKept(ibIsNull(net, true), pair.first),  fieldOf(edge.m_debit) });
 			projection.push_back({ FigureWhereKept(ibIsNull(net, true), pair.second), fieldOf(edge.m_credit) });
 			anyFigure = OrNonZero(anyFigure, net);
@@ -6940,13 +6971,14 @@ ibQueryRamTable ibAcctFoldedQueryable::ComputeRows(const std::vector<ibQueryCond
 		nonZero = nonZero || (counts && sum.m_value != ibNumber());
 	};
 	const bool expanded = ReadsExpandedBalance(m_reg, m_shape, m_read);
-	const auto putEdges = [&](const std::vector<ibEdge>& edges, const std::vector<ibSum>& sums) {
+	const auto putEdges = [&](const std::vector<ibEdge>& edges, const std::vector<ibSum>& sums, int side) {   // the type its accounts share
 		size_t at = 0;
 		for (const ibEdge& edge : edges) {
 			const ibSum& net = sums[at++];
 			ibSum debit = net, credit = net;
-			debit.m_value  = net.m_value > ibNumber() ? net.m_value : ibNumber();
-			credit.m_value = net.m_value < ibNumber() ? -net.m_value : ibNumber();
+			const bool onDebit = side == ibAccountType::eActive || (side != ibAccountType::ePassive && net.m_value > ibNumber());
+			debit.m_value  = onDebit ? net.m_value : ibNumber();
+			credit.m_value = onDebit ? ibNumber() : -net.m_value;
 			putSum(edge.m_net, net, true);
 			putSum(edge.m_debit, debit, false);
 			putSum(edge.m_credit, credit, false);
@@ -6955,9 +6987,15 @@ ibQueryRamTable ibAcctFoldedQueryable::ComputeRows(const std::vector<ibQueryCond
 		}
 	};
 
+	ibAcctTypeCache accountTypes;
 	for (auto& [key, rows] : groups) {
 		const auto before = [](const ibAtMoment& a, const ibAtMoment& b) { return MomentBefore(a.m_moment, a.m_boundary, b.m_moment, b.m_boundary); };
 		std::stable_sort(rows.begin(), rows.end(), before);
+
+		int side = AccountTypeOf(read.GetCell(rows.front().m_row, accountId), accountTypes);
+		for (const ibAtMoment& at : rows)
+			if (AccountTypeOf(read.GetCell(at.m_row, accountId), accountTypes) != side)
+				side = ibAccountType::eActivePassive;   // no one side: the net's own
 
 		// Every account enters with what its first row opens with, and holds from there what its last row closed with.
 		std::vector<ibSum> held(closingIds.size());
@@ -6997,8 +7035,8 @@ ibQueryRamTable ibAcctFoldedQueryable::ComputeRows(const std::vector<ibQueryCond
 				put(layout.m_moments[i]->GetName(), rows[from].m_moment[i]);
 			for (size_t f = 0; f < turnovers.size(); ++f)
 				putSum(layout.m_turnovers[f], turnovers[f], true);
-			putEdges(layout.m_opening, opening);
-			putEdges(layout.m_closing, held);
+			putEdges(layout.m_opening, opening, side);
+			putEdges(layout.m_closing, held, side);
 			if (nonZero && (rows[from].m_boundary == 0 || m_withBoundaries || (!moved && from == 0)))
 				table.AppendRow(ids, cells);
 			if (openingIds.empty())

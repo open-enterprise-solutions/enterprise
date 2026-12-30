@@ -2916,3 +2916,6 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   any of thirty kinds of document, joined every table again for each kind that led to it: a thousand joins, and Firebird
   answered "Too many Contexts of Relation/Procedure/Views. Maximum allowed is 256". The tables of each step add up now
   instead of multiplying.
+- **A balance over passive accounts is a credit though the query does not name the account**, and over active ones a debit, below
+  zero where it stands the other way. It was put on the side of its net: read by employee over the accounts of wages, one
+  overpaid stood on the debit, and the credit the query read lost him.
