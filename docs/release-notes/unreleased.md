@@ -2802,3 +2802,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   computed there is shown without its `.0`.
 - **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
   thousand goods with a rule by their type spent a third of its opening on it.
+- **A field read through two references of many types reads each table once.** `Batch.Basis.Counterparty`, where the basis is
+  any of thirty kinds of document, joined every table again for each kind that led to it: a thousand joins, and Firebird
+  answered "Too many Contexts of Relation/Procedure/Views. Maximum allowed is 256". The tables of each step add up now
+  instead of multiplying.
