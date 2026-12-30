@@ -14,8 +14,6 @@
 // ibSash
 // ----------------------------------------------------------------------------
 
-wxDEFINE_EVENT(ibEVT_SASH_DRAGGED, ibSashEvent);
-
 wxBEGIN_EVENT_TABLE(ibSash, ibWindow)
     EVT_PAINT(ibSash::OnPaint)
     EVT_LEFT_DOWN(ibSash::OnLeftDown)
@@ -54,7 +52,6 @@ void ibSash::OnPaint(wxPaintEvent& WXUNUSED(event))
 void ibSash::OnLeftDown(wxMouseEvent& event)
 {
     m_grabbed = GetAlong(event.GetPosition());
-    m_moved = false;
     SettleShares();
     CaptureMouse();
 }
@@ -102,33 +99,18 @@ void ibSash::MoveBy(int distance)
 
     m_item1->SetProportion(share);
     m_item2->SetProportion(shares - share);
-    m_moved = true;
     m_sizer.Layout();
 }
 
 void ibSash::OnLeftUp(wxMouseEvent& WXUNUSED(event))
 {
     if ( HasCapture() )
-    {
         ReleaseMouse();
-        EndDrag();
-    }
 }
 
 void ibSash::OnMouseCaptureLost(wxMouseCaptureLostEvent& WXUNUSED(event))
 {
-    EndDrag();
-}
-
-void ibSash::EndDrag()
-{
-    if ( !m_moved )
-        return;
-    m_moved = false;
-
-    ibSashEvent event(ibEVT_SASH_DRAGGED, GetId(), &m_sizer);
-    event.SetEventObject(this);
-    ProcessWindowEvent(event);
+    // it stands where it was moved to; wx asks that the loss be handled
 }
 
 // ----------------------------------------------------------------------------

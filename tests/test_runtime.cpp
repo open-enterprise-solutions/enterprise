@@ -6372,18 +6372,18 @@ TEST_F(TileForm, ASheetGivenToTheAttributeOfAnOpenFormIsTheOneShown) {
 	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Source")), ibValue(ibString(ibT("Shown")))));
 
 	const auto version = [&] { return Number(State(*box), ibProtocol::ibForm::ibSpreadsheet::Version); };
-	const auto held = [&] { ibValue value; EXPECT_TRUE(box->GetControlValue(value)); return value.GetRef(); };
+	const auto held = [&] { ibValue value; EXPECT_TRUE(box->GetControlValue(value)); return value; };
 	const int opened = version();
-	EXPECT_EQ(held(), first.GetRef());
+	EXPECT_EQ(held().GetRef(), first.GetRef());
 	EXPECT_EQ(version(), opened);
 
 	ASSERT_TRUE(shown->SetValueByPath({}, second));
 	EXPECT_NE(version(), opened);
-	EXPECT_EQ(held(), second.GetRef());
+	EXPECT_EQ(held().GetRef(), second.GetRef());
 
 	ASSERT_TRUE(box->SetPropVal(box->FindProp(ibT("Value")), third));
 	(void)version();
-	EXPECT_EQ(held(), third.GetRef()) << "written into the attribute, as a field's is";
+	EXPECT_EQ(held().GetRef(), third.GetRef()) << "written into the attribute, as a field's is";
 }
 
 // A SHEET THE MODULE COMPOSES FOR ITS PAPER WHILE IT IS ON SHOW: the box's State says the document's print parameters

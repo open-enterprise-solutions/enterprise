@@ -11,6 +11,7 @@
 #include "system/systemManager.h"
 #include "backend/session/session.h"       // GetCompileState — the code style lives there
 #include "core/fiber/fiber.h"              // StackLow — expression nesting is native recursion
+#include "core/stringTokenizer.h"   // ibJoin
 
 // A CLASS ID AS A CONSTANT — how OPER_NEW and OPER_SET_TYPE carry one: an operand is an int and an id 64 bits, so the
 // id is a number in the const pool and the operand its index (byteCode.h, ibParamRunUnit). The interpreter reads it
@@ -34,16 +35,16 @@ static ibString SimilarGlobalNames(const ibString& name)
 	return ibSimilarNames(name, names);
 }
 
-// And the words of the language SPELLED SIMILAR TO IT, of those the syntax has (2026-12-30).
-static ibString SimilarKeywords(const ibTranslateCode& translateCode, const ibString& name, std::initializer_list<int> keywords)
+// The words of these the syntax has, spelled as the language does.
+static std::vector<ibString> GetKeywords(const ibTranslateCode& translateCode, std::initializer_list<int> keywords)
 {
 	std::vector<ibString> words;
 	for (const int keyword : keywords) {
-		const ibString& word = s_listKeyWord[keyword].m_strKeyWord;
+		const ibString word = ibTranslateCode::GetKeyWord(keyword);
 		if (translateCode.IsKeyWord(word) != ibNOT_FOUND)
 			words.push_back(word);
 	}
-	return ibSimilarNames(name, words);
+	return words;
 }
 
 // What a call found nowhere is refused with: its name, and what it is spelled similar to - a global function, else a word
@@ -52,19 +53,9 @@ static ibString GetUnknownCallDesc(const ibTranslateCode& translateCode, const i
 {
 	if (const ibString functions = SimilarGlobalNames(name); !functions.IsEmpty())
 		return ibString::Format(_("%s - a global function with a similar name: %s"), name, functions);
-	if (const ibString words = SimilarKeywords(translateCode, name, { KEY_ELSEIF, KEY_WHILE, KEY_FOR, KEY_FOREACH }); !words.IsEmpty())
+	if (const ibString words = ibSimilarNames(name, GetKeywords(translateCode, { KEY_ELSEIF, KEY_WHILE, KEY_FOR, KEY_FOREACH })); !words.IsEmpty())
 		return ibString::Format(_("%s - a word of the language with a similar name: %s"), name, words);
 	return name;
-}
-
-// On its line the lexem is followed by a word or a constant, and by no sign between them.
-static bool HasWordAfter(const ibTranslateCode& translateCode, int at)
-{
-	if (at + 1 >= static_cast<int>(translateCode.GetLexCount()))
-		return false;
-	const ibLexem& after = translateCode.GetLexAt(at + 1);
-	return (after.m_lexType == IDENTIFIER || after.m_lexType == CONSTANT || after.m_lexType == KEYWORD)
-		&& after.GetLine() == translateCode.GetLexAt(at).GetLine();
 }
 
 #pragma warning(push)
@@ -555,12 +546,7 @@ bool ibCompileCode::IsNextKeyword(int k)
 
 bool ibCompileCode::IsDelimiter(const ibChar& c)
 {
-	if (m_numCurrentCompile + 1 < m_translateCode.GetLexCount()) {
-		const ibLexem& lex = m_translateCode.GetLexAt(m_numCurrentCompile);
-		if (lex.m_lexType == DELIMITER && c == lex.m_numData)
-			return true;
-	}
-	return false;
+	return m_translateCode.IsDelimiter(m_numCurrentCompile, c);
 }
 
 /**
@@ -573,12 +559,7 @@ bool ibCompileCode::IsDelimiter(const ibChar& c)
 
 bool ibCompileCode::IsNextDelimiter(const ibChar& c)
 {
-	if (m_numCurrentCompile + 1 < m_translateCode.GetLexCount()) {
-		const ibLexem& lex = m_translateCode.GetLexAt(m_numCurrentCompile + 1);
-		if (lex.m_lexType == DELIMITER && c == lex.m_numData)
-			return true;
-	}
-	return false;
+	return m_translateCode.IsDelimiter(m_numCurrentCompile + 1, c);
 }
 
 /**
@@ -2188,16 +2169,13 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 
 			// A WORD OF THE LANGUAGE READ AS A NAME - assigned to (`in = 5`), or asked for a member (`Group.Clear()`): no statement
 			// goes on so. A word that ends a block ended it here, and the text was refused as the end of the program, lines on;
-			// one that opens a statement was refused for what that statement lacks (`from = 1` - 2026-12-30). (The word is the
-			// next lexem - PreviewGetLexem stepped back - so what follows it is the one after.)
-			if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
-				const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
-				if (after.m_lexType == DELIMITER && (after.m_numData == ibT('=') || after.m_numData == ibT('.') || after.m_numData == ibT('['))) {
-					GetLexem();   // onto the word, so the report points at it
-					Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
-					return false;
-				}
+			// one that opens a statement was refused for what that statement lacks (`from = 1` - 2026-12-30).
+			(void)GetLexem();   // onto the word: the report points at it
+			if (IsNextDelimiter('=') || IsNextDelimiter('.') || IsNextDelimiter('[')) {
+				Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
+				return false;
 			}
+			m_numCurrentCompile--;// step back
 
 			switch (lex.m_numData)
 			{
@@ -2373,17 +2351,12 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 			}
 			default:
 				// …AND ONE CALLED is a procedure named by it (`Take(line);`), except the brackets a parenthesis may follow.
-				if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
-					const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
-					const bool called = after.m_lexType == DELIMITER && after.m_numData == ibT('(')
-						&& lex.m_numData != KEY_ELSE && lex.m_numData != KEY_ELSEIF
-						&& lex.m_numData != KEY_WHILE && lex.m_numData != KEY_EXCEPT;
-					if (called) {
-						GetLexem();   // onto the word, as above
-						Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
-						return false;
-					}
+				(void)GetLexem();   // onto the word, as above
+				if (IsNextDelimiter('(') && !IsKeyword(KEY_ELSE) && !IsKeyword(KEY_ELSEIF) && !IsKeyword(KEY_WHILE) && !IsKeyword(KEY_EXCEPT)) {
+					Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
+					return false;
 				}
+				m_numCurrentCompile--;// step back
 				return true;	// means the operator bracket ending this block has been encountered (for example, ENDIF, ENDDO, ENDFUNCTION, etc.)
 			}
 		}
@@ -2464,7 +2437,8 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 					}
 					m_cByteCode->m_listCode.emplace_back(std::move(code));
 				}
-				else if (HasWordAfter(m_translateCode, m_numCurrentCompile)) {
+				else if (!IsNextDelimiter(';') && PreviewGetLexem().m_lexType != DELIMITER && PreviewGetLexem().m_lexType != ENDPROGRAM
+					&& PreviewGetLexem().GetLine() == nextLexem.GetLine()) {
 					// TWO WORDS SIDE BY SIDE ARE NO STATEMENT: a call without its brackets, a word of the language misspelled, or
 					// another language's (`ElsIf c Then`, `throw x`) - refused by the '=' they lack, which named none of them
 					// (2026-12-30). What is spelled similar is named; else the words a statement opens with.
@@ -2473,11 +2447,11 @@ bool ibCompileCode::CompileBlock(ibCompileContext* context)
 						ExpectDelimiter('(');
 						continue;   // a tolerant compile reads on, from the word after
 					}
-					const ibString similarKeywords = SimilarKeywords(m_translateCode, nextLexem.m_valData.GetString(), {
+					const std::vector<ibString> words = GetKeywords(m_translateCode, {
 						KEY_IF, KEY_ELSEIF, KEY_ELSE, KEY_ENDIF, KEY_WHILE, KEY_FOR, KEY_FOREACH, KEY_ENDDO, KEY_TRY, KEY_EXCEPT, KEY_ENDTRY,
 						KEY_RAISE, KEY_RETURN, KEY_BREAK, KEY_CONTINUE, KEY_VAR, KEY_ENDPROCEDURE, KEY_ENDFUNCTION });
-					Refuse(ibScriptError_Keyword, !similarKeywords.IsEmpty() ? similarKeywords
-						: ibString(ibT("If, While, For, Foreach, Try, Raise, Return, Var")));
+					const ibString similarWords = ibSimilarNames(nextLexem.m_valData.GetString(), words);
+					Refuse(ibScriptError_Keyword, !similarWords.IsEmpty() ? similarWords : ibJoin(words, ibT(',')));
 					continue;
 				}
 				else { //function and method calls, expression assignments are processed here
@@ -3307,18 +3281,17 @@ bool ibCompileCode::CompileFor(ibCompileContext* context)
 
 	ExpectKeyword(KEY_FOR);
 
-	// `For Each row In rows` - the walk as other languages say it: "Symbol expected '='" named nothing (2026-12-30).
-	if (m_numCurrentCompile + 2 < m_translateCode.GetLexCount()) {
-		const ibLexem& each = m_translateCode.GetLexAt(m_numCurrentCompile + 1);
-		const ibLexem& after = m_translateCode.GetLexAt(m_numCurrentCompile + 2);
-		if (each.m_lexType == IDENTIFIER && each.m_valData.GetString().IsSameAs(ibT("Each"), false) && after.m_lexType == IDENTIFIER) {
+	// What is no count - `For Each row In rows`, the walk as other languages say it - is told how each loop is written:
+	// "Symbol expected '='" named nothing (2026-12-30).
+	const auto expectCount = [this](const ibChar& c) {
+		if (IsNextDelimiter(c))
+			ExpectDelimiter(c);
+		else
 			Refuse(ibScriptError_ForCountsWithTo);
-			return false;
-		}
-	}
+	};
 
 	if (GetCodeStyle() == CODE_CES)
-		ExpectDelimiter(ibT('('));
+		expectCount(ibT('('));
 
 	const ibString& strRealName = ExpectIdentifier(true);
 	const ibString& strName = stringUtils::MakeUpper(strRealName);
@@ -3333,7 +3306,7 @@ bool ibCompileCode::CompileFor(ibCompileContext* context)
 		}
 	}
 
-	ExpectDelimiter('=');
+	expectCount('=');
 	ibParamUnit variable2 = GetExpression(context);
 
 	ibByteUnit code0;
@@ -3421,19 +3394,14 @@ int ibCompileCode::FindForeachHeaderEnd(int at) const
 	if (at < 0)
 		return ibNOT_FOUND;
 
-	const auto isDelim = [&](size_t i, ibChar c) {
-		return i < m_translateCode.GetLexCount() && m_translateCode.GetLexAt(i).m_lexType == DELIMITER
-			&& (ibChar)m_translateCode.GetLexAt(i).m_numData == c;
-	};
-
 	int depth = 0;
 	for (size_t i = (size_t)at + 1; i < m_translateCode.GetLexCount(); ++i) {
 
 		if (m_translateCode.GetLexAt(i).m_lexType == ENDPROGRAM)
 			break;
 
-		if (isDelim(i, ibT('(')) || isDelim(i, ibT('['))) { ++depth; continue; }
-		if (isDelim(i, ibT(')')) || isDelim(i, ibT(']'))) {
+		if (m_translateCode.IsDelimiter(i, ibT('(')) || m_translateCode.IsDelimiter(i, ibT('['))) { ++depth; continue; }
+		if (m_translateCode.IsDelimiter(i, ibT(')')) || m_translateCode.IsDelimiter(i, ibT(']'))) {
 			// The header's own closer is the first one the source did not open.
 			if (depth == 0)
 				return GetCodeStyle() == CODE_CES ? (int)i : ibNOT_FOUND;
@@ -4023,8 +3991,7 @@ ibParamUnit ibCompileCode::GetExpression(ibCompileContext* context, int nPriorit
 	else {
 		// A word of the language where a value stands is a name taken by it (`x = Group;`, `Message(Group.Count())`): what
 		// goes on after it is a sign. Before another word it is the next part of the statement, and the value is missing.
-		if (lex.m_lexType == KEYWORD && m_numCurrentCompile + 1 < m_translateCode.GetLexCount()
-			&& m_translateCode.GetLexAt(m_numCurrentCompile + 1).m_lexType == DELIMITER) {
+		if (lex.m_lexType == KEYWORD && (IsNextDelimiter(';') || PreviewGetLexem().m_lexType == DELIMITER)) {
 			Refuse(ibScriptError_KeywordAsName, lex.m_valData.GetString());
 			return ibParamUnit();
 		}

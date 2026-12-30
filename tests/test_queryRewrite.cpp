@@ -298,6 +298,16 @@ TEST(QueryRewrite, PassDown_OverAFoldAFigureGoesToHavingAndAKeyToWhere)
 	EXPECT_EQ(inner.m_where->m_lhs->m_path.back(), wxT("Code"));
 }
 
+// A question put to a figure is computed by no HAVING: the condition stays with the reader (2026-12-30).
+TEST(QueryRewrite, PassDown_KeepsAConditionOverACastOfAFigure)
+{
+	auto sel = ParseAndRewrite(wxT("SELECT T.Code FROM (SELECT P.Code AS Code, CAST(SUM(P.Price) AS Number(15, 2)) AS Total FROM Catalog.Products AS P ")
+		wxT("GROUP BY P.Code) AS T WHERE T.Total > 100"));
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	EXPECT_TRUE(sel->m_where != nullptr);
+	EXPECT_TRUE(sel->m_from.m_subquery->m_having == nullptr);
+}
+
 // …and it goes on down, through every nested query that only passes its fields on.
 TEST(QueryRewrite, PassDown_ReachesTheQueryNestedUnderTheNext)
 {

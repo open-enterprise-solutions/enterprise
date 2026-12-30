@@ -26,6 +26,9 @@
 
 namespace {
 
+// The share of the room of what stretches, until the person moves the bar beside it.
+constexpr int kShareEven = 1000;
+
 // THE VIEW A CALL IS OF — a form by its key; a view that is no form (no key), by the tab it is drawn in.
 void SetViewOf(ibProtocolNode& params, const wxString& formKey, long long tabId)
 {
@@ -119,7 +122,7 @@ bool IsLayoutChanged(const ibProtocolNode& view, const ibProtocolNode& patch)
 		return true;
 
 	static const char* const kLayoutState[] = { ibProtocol::ibForm::ibState::Visible, ibProtocol::ibForm::ibState::Stretch,
-		ibProtocol::ibForm::ibState::Share,
+		ibProtocol::ibForm::ibState::Resizable,
 		ibProtocol::ibForm::ibState::Caption, ibProtocol::ibForm::ibState::Title, ibProtocol::ibForm::ibState::Representation };
 	const ibProtocolNode state = patch.FindChild(ibProtocol::ibForm::ibState::State);
 	const std::vector<ibProtocolNode> removed = state.GetList(ibProtocol::ibNode::Removed);
@@ -189,7 +192,6 @@ ibVisualHostClient::ibVisualHostClient(ibFrontendMainFrame& frame, wxWindow* par
 	// every window above, this one among them, before the tab stops it (wxWS_EX_BLOCK_EVENTS). So an author's key goes
 	// over a standard one a control knows — a table's Insert (Max, 2026-11-30: "the author's key overrides").
 	Bind(wxEVT_CHAR_HOOK, &ibVisualHostClient::OnCharHook, this);
-	Bind(ibEVT_SASH_DRAGGED, &ibVisualHostClient::OnSashDragged, this);
 }
 
 ibVisualHostClient::~ibVisualHostClient()
@@ -786,11 +788,10 @@ bool ibVisualHostClient::PlaceChildren(const ibProtocolNode& holder)
 	const auto stretchOf = [](const ibProtocolNode& child) {
 		return static_cast<int>(child.FindChild(ibProtocol::ibForm::ibState::State).GetInt(ibProtocol::ibForm::ibState::Stretch));
 	};
-	// …and its share of the room along it: the person's to set where the server says one, but in a row that wraps — its lines
-	// share theirs apart
-	const bool resizable = along != 0 && !ibIsLayoutWrapped(holder);
-	const auto shareOf = [](const ibProtocolNode& child) {
-		return static_cast<int>(child.FindChild(ibProtocol::ibForm::ibState::State).GetInt(ibProtocol::ibForm::ibState::Share));
+	// …and whether the person sizes it along the holder (ibRESIZABLE), but in a row that wraps — its lines share theirs apart
+	const bool sized = along != 0 && !ibIsLayoutWrapped(holder);
+	const auto isResizable = [sized](const ibProtocolNode& child) {
+		return sized && child.FindChild(ibProtocol::ibForm::ibState::State).GetBool(ibProtocol::ibForm::ibState::Resizable);
 	};
 	// A ROW OF SINGLE LINES IS LINED UP BY ITS MIDDLE: a flag and a text are lower than a field, and at the top they stood
 	// above its words. Beside what is taller than a line — a layout, what takes the height — each stands at the top.
@@ -824,12 +825,14 @@ bool ibVisualHostClient::PlaceChildren(const ibProtocolNode& holder)
 		// A box gives a share of its room along it and the whole of it across, a grid the whole cell. The gap is the holder's,
 		// round a layout as round a control.
 		const int stretch = stretchOf(child);
-		const int share = resizable ? shareOf(child) : 0;
-		const int proportion = along == 0 || (stretch & along) == 0 ? 0 : share != 0 ? share : ibProtocol::ibForm::ibState::kShareEven;
+		const bool resizable = isResizable(child);
+		// …an even share, until the person moves the bar beside it: theirs then, as long as the form is open
+		const bool shared = resizable && (item->GetFlag() & ibRESIZABLE) != 0;
+		const int proportion = along == 0 || (stretch & along) == 0 ? 0 : shared ? item->GetProportion() : kShareEven;
 		const bool expand = along != 0 ? (stretch & ~along & wxBOTH) != 0 : stretch != 0;
 		const int border = kept ? 0 : gap;
 		const int sides = first == nullptr ? wxALL : (item != first ? before : 0) | (item != last ? after : 0);
-		const int flag = (expand ? wxEXPAND : lined ? wxALIGN_CENTRE_VERTICAL : 0) | (border != 0 ? sides : 0) | (share != 0 ? ibRESIZABLE : 0);
+		const int flag = (expand ? wxEXPAND : lined ? wxALIGN_CENTRE_VERTICAL : 0) | (border != 0 ? sides : 0) | (resizable ? ibRESIZABLE : 0);
 		if (item->GetProportion() != proportion || item->GetFlag() != flag || item->GetBorder() != border) {
 			item->SetProportion(proportion);
 			item->SetFlag(flag);
@@ -853,31 +856,6 @@ void ibVisualHostClient::LayoutChildren(const ibProtocolNode& holder)
 		if (wxWindow* const window = sizer != nullptr ? sizer->GetContainingWindow() : nullptr)
 			window->Layout();
 	}
-}
-
-void ibVisualHostClient::OnSashDragged(ibSashEvent& event)
-{
-	std::vector<std::pair<long long, int>> shares;
-	for (const auto& [id, control] : m_controls) {
-		wxSizerItem* const item = control->GetSizerItem();
-		if (item != nullptr && (item->GetFlag() & ibRESIZABLE) != 0 && event.GetSizer()->GetChildren().Find(item) != nullptr)
-			shares.emplace_back(id, item->GetProportion());
-	}
-	// Said once the bar is done with the mouse: what is said may draw the form anew, the bar with it.
-	CallAfter([this, shares]() {
-		for (const auto& [id, share] : shares) {
-			const auto found = m_controls.find(id);
-			if (found == m_controls.end())
-				continue;
-			// The studio's: the share the control's property in the form, as a column's width is (ibValueModelTableBox::
-			// OnHeaderEndResize) — its properties asked for first, a control nobody has picked out yet has none here.
-			ibValueFrame* const control = found->second;
-			if (!IsStudioHost())
-				control->OnResized(share);
-			else if (control->Fetch())
-				ibPropertyGate::SetValue(control, control->GetProperty(ibProtocol::ibForm::ibState::Share), ibDataValue::UInt(static_cast<std::uint64_t>(share)));
-		}
-	});
 }
 
 void ibVisualHostClient::AlignLabels()

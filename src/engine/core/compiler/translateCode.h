@@ -343,6 +343,10 @@ public:
 	void ClearLexem() { m_listLexem.resize(0); } // resetting and free data to reuse an object
 	size_t GetLexCount() const { return m_listLexem.size(); } // token count after Translate
 	const ibLexem& GetLexAt(size_t index) const { return m_listLexem.at(index); } // out of range throws
+	// ...and whether this sign stands there; past the end none does
+	bool IsDelimiter(size_t index, const ibChar& c) const {
+		return index < m_listLexem.size() && m_listLexem[index].m_lexType == DELIMITER && c == m_listLexem[index].m_numData;
+	}
 
 	// HAS IT BEEN LEXED. The question a caller actually asks — the editor asks it before patching,
 	// because a patch has no baseline without a full pass first. Comparing GetLexCount() with

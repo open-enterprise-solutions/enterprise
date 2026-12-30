@@ -356,10 +356,9 @@ drawn empty.
 
 From protocol 10 the server decides a control's place in its layout: its `State` carries `Stretch`, the axes it takes
 the room along — 4 across, 8 down, 12 both, 0 its own size. The client lays it out by that and works out nothing.
-One that takes it both ways carries its `Share` as well — of the room along its row or column, 1000 an even one, which is
-also what a control that stretches with no `Share` has. Between two that have one, in a row or a column that does not wrap,
-the client puts a bar the person moves: the two get their shares anew, their sum kept, and the server is told the share of
-each that shares the room there — `Resize {Share}`, held as any state event.
+One that takes it both ways says `Resizable` as well. Between two such, in a row or a column that does not wrap, the client
+puts a bar the person moves: the one gains what the other loses. They open with even shares; the shares are the client's own,
+kept as long as the form is open, and the server is told nothing of them.
 
 A command bar's entry (a form's, a table's) says in `Checked` whether it is drawn pressed — the mode its command turns
 on and off is on. A press still only sends the command: the form's code sets the entry's `Checked`, and the next frame

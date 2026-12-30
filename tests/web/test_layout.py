@@ -272,17 +272,17 @@ PLACES = """(controls) => controls.map((control) => {
 
 
 class ASash(PageTest):
-    """Between two controls that have a share of the room (State's Share) stands a sash, in the gap between them: dragged, the
-    one gains what the other loses, and the server is told both shares - with the next call, as a column's width is."""
+    """Between two controls the person sizes (State's Resizable) stands a sash, in the gap between them: dragged, the one gains
+    what the other loses, for as long as the form is open."""
 
-    def shared(self, share=1000, table_share=1000, least=None, between=(), orient=COLUMN):
+    def shared(self, least=None, between=(), orient=COLUMN):
         # A group that takes the room both ways, and the form's table after it.
         node = laid(510, VERTICAL, captioned(511, 'Organization'), stretch=ROOM, accent=STRONG)
-        node['State']['Share'] = share
+        node['State']['Resizable'] = True
         if least is not None:
             node['NodeChildren'].append(placed(button(512, 'A', f'0,{least}')))
         page = self.start({'tabs': [{'title': 'Form', 'controls': [node, *between],
-                                     'node': {'Orient': orient}, 'table': table(share=table_share)}]})
+                                     'node': {'Orient': orient}, 'table': table()}]})
         page.wait_for_selector('oes-table .tabulator-row')
         page.wait_for_timeout(100)
         self.pair = page.locator('oes-layout[data-control="510"], oes-table')
@@ -318,22 +318,15 @@ class ASash(PageTest):
         self.assertLess(abs(after[0] - before[0] - 80), 2, (before, after))
         self.assertLess(abs(after[1] - before[1] + 80), 2, (before, after))
 
-    def test_the_server_is_told_both_shares_their_sum_kept(self):
+    def test_moved_it_stays_there_as_the_form_is_drawn_again(self):
         page = self.shared()
         self.drag(0, 80)
-        self.assertEqual(self.sent(15), [], 'it waits for the next call')
+        moved = self.pair.evaluate_all(HEIGHTS)
         page.locator('oes-table .tabulator-row').nth(1).dblclick()
         page.wait_for_timeout(200)
-        said = page.evaluate('window.fake.calls.flatMap((call) => call.params.Pending ?? []).filter((one) => one.Event === 15)')
-        self.assertEqual([one['Control'] for one in said], [510, 1], said)
-        shares = [one['Args']['Share'] for one in said]
-        self.assertEqual(sum(shares), 2000, shares)
-        self.assertGreater(shares[0], 1100, shares)
-
-    def test_the_shares_the_server_says_are_how_it_opens(self):
-        self.shared(share=1500, table_share=500)
-        group, rows = self.pair.evaluate_all(HEIGHTS)
-        self.assertGreater(group, 1.5 * rows, (group, rows))
+        self.assertEqual(self.sent(15), [], 'the server is not told')
+        after = self.pair.evaluate_all(HEIGHTS)
+        self.assertLess(max(abs(one - other) for one, other in zip(moved, after)), 2, (moved, after))
 
     def test_neither_is_made_smaller_than_what_it_holds(self):
         self.shared(least=200)
@@ -345,15 +338,15 @@ class ASash(PageTest):
         self.drag(0, 600)
         self.assertGreater(self.pair.evaluate_all(HEIGHTS)[1], 88)   # 5.5rem, its frame's least
 
-    def three(self, *shares, least=0):
-        # Three groups that take the room both ways, the second with something tall in it; the form's table has none.
+    def three(self, least=0):
+        # Three groups that take the room both ways, the second with something tall in it; the form's table does not.
         panes = [laid(530 + place, VERTICAL, captioned(540 + place, 'A'),
                       *([placed(button(550, 'B', f'0,{least}'))] if place == 1 and least else []), stretch=ROOM, accent=STRONG)
                  for place in range(3)]
-        for pane, share in zip(panes, shares):
-            pane['State']['Share'] = share
+        for pane in panes:
+            pane['State']['Resizable'] = True
         page = self.start({'tabs': [{'title': 'Form', 'controls': [laid(520, HORIZONTAL if least == 0 else VERTICAL, *panes, stretch=ROOM)],
-                                     'table': table(share=0, node={'MaximumSize': '-1,90'})}]})
+                                     'table': table(resizable=False, node={'MaximumSize': '-1,90'})}]})
         page.wait_for_selector('oes-table .tabulator-row')
         page.wait_for_timeout(100)
         self.pair = page.locator('oes-layout[data-control="520"] > oes-layout')
@@ -363,7 +356,7 @@ class ASash(PageTest):
     def test_what_is_not_beside_it_stays_as_it_is(self):
         # The second stands at its least, with more room than its share: the shares are what the rooms are as the sash is
         # taken, and the first is not moved (2026-12-28).
-        self.three(1000, 100, 1000, least=160)
+        self.three(least=260)
         first, second, third = self.pair.evaluate_all(HEIGHTS)
         self.drag(0, 40)
         after = self.pair.evaluate_all(HEIGHTS)
@@ -372,20 +365,11 @@ class ASash(PageTest):
         self.assertLess(abs(after[2] - third + 40), 2, (third, after))
 
     def test_dragged_against_one_at_its_least_nothing_moves(self):
-        self.three(1000, 100, 1000, least=160)
+        self.three(least=260)
         before = self.pair.evaluate_all(HEIGHTS)
         self.drag(0, -60)
         after = self.pair.evaluate_all(HEIGHTS)
         self.assertLess(max(abs(one - other) for one, other in zip(before, after)), 2, (before, after))
-
-    def test_the_share_of_each_there_is_told(self):
-        page = self.three(1000, 1000, 1000)
-        self.drag(50, 0)
-        page.locator('oes-table .tabulator-row').nth(1).dblclick()
-        page.wait_for_timeout(200)
-        said = page.evaluate('window.fake.calls.flatMap((call) => call.params.Pending ?? []).filter((one) => one.Event === 15)')
-        self.assertEqual([one['Control'] for one in said], [530, 531, 532], said)
-        self.assertEqual(sum(one['Args']['Share'] for one in said), 3000, said)
 
     def test_what_stands_between_the_two_stays_with_the_second(self):
         page = self.shared(between=[placed(button(520, 'Fill'))])

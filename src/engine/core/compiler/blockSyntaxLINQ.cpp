@@ -595,7 +595,7 @@ bool ibLinqBlock::Parse(const ibString& text, ibLinqBlock& block, ibString& refu
 		return ibString(source.Mid(from, to > from ? to - from : 0)).Trim(true).Trim(false);
 	};
 	const auto isDelimiter = [&](size_t i, ibChar c) {
-		return i < end && lexer.GetLexAt(i).m_lexType == DELIMITER && lexer.GetLexAt(i).m_numData == (int)c;
+		return i < end && lexer.IsDelimiter(i, c);
 	};
 	// ⭐ THE QUERY WORD AT A TOKEN - including one the lexer took for a NAME because a dot stood before
 	// it: `On g. Equals c.` reads as `g.Equals`, and the compiler stops right there. A dot with a SPACE

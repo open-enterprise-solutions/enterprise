@@ -3157,13 +3157,6 @@ ibValueRecordDataObjectRecorderRef::ibValueRecordDataObjectRecorderRef(
 
 ibValueRecordDataObjectRecorderRef::~ibValueRecordDataObjectRecorderRef() = default;
 
-void ibValueRecordDataObjectRecorderRef::PrepareEmptyObject()
-{
-	ibValueRecordDataObjectRef::PrepareEmptyObject();
-	const ibValueMetaObjectAttributePredefined* const date = GetMetaObject()->GetDocumentDate();
-	SetObjectValue(date->GetAppMetaId(), date->AdjustValue(ibValueSystemFunction::CurrentDate()));
-}
-
 void ibValueRecordDataObjectRecorderRef::InitRegisterRecords()
 {
 	ibASSERT(!m_registerRecords);
@@ -3184,7 +3177,14 @@ bool ibValueRecordDataObjectRecorderRef::InitializeObject(const ibGuid& copyGuid
 	// …and the other list, bound beside it: the sets of registrations this document writes.
 	ibRecorderRegister* sequenceSet = m_sequenceRecords;
 	BindExportVariable(ibT("Sequences"), sequenceSet);
-	return ibValueRecordDataObjectRef::InitializeObject(copyGuid);
+	if (!ibValueRecordDataObjectRef::InitializeObject(copyGuid))
+		return false;
+	// A new document is dated last, as its write would date it: its module, and its Filling below, had their say first and
+	// may take the date of the basis for an empty one.
+	const ibAppMetaId date = GetMetaObject()->GetDocumentDate()->GetAppMetaId();
+	if (m_newObject && GetObjectValue(date).IsEmpty())
+		SetObjectValue(date, ibValueSystemFunction::CurrentDate());
+	return true;
 }
 
 bool ibValueRecordDataObjectRecorderRef::InitializeObject(ibValueRecordDataObjectRef* source, bool generate)
@@ -3194,7 +3194,12 @@ bool ibValueRecordDataObjectRecorderRef::InitializeObject(ibValueRecordDataObjec
 	BindExportVariable(ibT("RegisterRecords"), recordSet);
 	ibRecorderRegister* sequenceSet = m_sequenceRecords;
 	BindExportVariable(ibT("Sequences"), sequenceSet);
-	return ibValueRecordDataObjectRef::InitializeObject(source, generate);
+	if (!ibValueRecordDataObjectRef::InitializeObject(source, generate))
+		return false;
+	const ibAppMetaId date = GetMetaObject()->GetDocumentDate()->GetAppMetaId();
+	if (m_newObject && GetObjectValue(date).IsEmpty())
+		SetObjectValue(date, ibValueSystemFunction::CurrentDate());
+	return true;
 }
 
 bool ibValueRecordDataObjectRecorderRef::WriteObject(ibDocumentWriteMode writeMode, ibDocumentPostingMode postingMode)

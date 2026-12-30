@@ -142,9 +142,9 @@
 		form(tab) {
 			this.forms.set(`form${tab.id}`, tab);
 			const table = tab.table;
-			// The axes it takes as the server decides them (Stretch, wx's numbers): a table, Auto, both - and its share of the
+			// The axes it takes as the server decides them (Stretch, wx's numbers): a table, Auto, both - and whether the person sizes it in its
 			// room, even until a person sets it.
-			const state = { ViewMode: table.viewMode, Version: table.version ?? 1, Stretch: 12, Share: table.share ?? 1000 };
+			const state = { ViewMode: table.viewMode, Version: table.version ?? 1, Stretch: 12, Resizable: table.resizable ?? true };
 			// Only a row and a column the server moved to, each said once and never the client's own said back (tableBox.cpp,
 			// m_clientRow) - the row again with a new Version, whose rows are handed out under other handles.
 			if (table.currentRow !== undefined && (table.currentRow !== table.clientRow || state.Version !== table.clientVersion)) {

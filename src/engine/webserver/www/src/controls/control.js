@@ -382,7 +382,7 @@ const both = horizontal | vertical;
 // The form's ordinary gap — Single: half of it a side, in pixels, as the thin client's (kGapSingle).
 const single = 5;
 
-// The share of the room of what stretches and has none of its own (ibProtocol::ibForm::ibState::kShareEven).
+// The share of the room of what stretches, until the person moves the sash beside it (the thin client's kShareEven).
 const shareEven = 1000;
 
 // A gap a layout says (ibProtocol::ibForm::ibProperty::ibSpacing).
@@ -406,10 +406,11 @@ export function placeChildren(parent, holder) {
 	const gap = plain ? 0 : gapRound(holder);
 	const children = holder.NodeChildren ?? [];
 	const controls = controlsIn(parent);
-	// …and the share of it, the person's to set where the server says one, but in a row that wraps — its lines share theirs
-	// apart
+	// …and the share of it of one the person sizes: even, until they move the sash beside it — theirs then, as long as the form
+	// is open. Not in a row that wraps — its lines share theirs apart
 	const resizable = along !== 0 && !(holder.NodeType === 'Layout' && holder.Grouping === LayoutGrouping.HorizontalWrap);
-	const shareOf = (/** @type {number} */ index) => resizable ? controls[index]?.state(children[index]).Share ?? 0 : 0;
+	const shareOf = (/** @type {number} */ index) =>
+		resizable && controls[index]?.state(children[index]).Resizable ? shareNow(controls[index]) || shareEven : 0;
 	// the axes each takes, as the server decided them (ibValueFrame::GetStretch) — not worked out here
 	const stretchOf = (/** @type {number} */ index) => controls[index]?.state(children[index]).Stretch ?? 0;
 	// A ROW OF SINGLE LINES IS LINED UP BY ITS MIDDLE: a flag and a text are lower than a field. Beside what is taller than
@@ -446,9 +447,8 @@ const sashAtLeast = 4;
 const placedSashes = new WeakMap();
 
 /**
- * ⭐ A SASH BETWEEN EACH TWO THAT HAVE A SHARE of the room along their holder, in the gap after the first: dragged, the one
- * gains what the other loses, their shares' sum kept — so what else stands there stays as it is — and the shares are told
- * the server (Resize), which keeps them with how the person arranged the form. The thin client's is ibSash (ibBoxSizer).
+ * ⭐ A SASH BETWEEN EACH TWO THE PERSON SIZES along their holder, in the gap after the first: dragged, the one gains what the
+ * other loses, their shares' sum kept — so what else stands there stays as it is. The thin client's is ibSash (ibBoxSizer).
  * @param {HTMLElement} parent
  * @param {Control[]} shared in their order
  * @param {number} along
@@ -462,7 +462,7 @@ function placeSashes(parent, shared, along, distance, plain) {
 	const thickness = Math.max(distance, sashAtLeast);
 	const placed = new Set();
 	for (let place = 1; place < shared.length; place++) {
-		const edge = spare.shift() ?? sash(direction, () => dragShares(edge, direction), () => sendShares(edge));
+		const edge = spare.shift() ?? sash(direction, () => dragShares(edge, direction));
 		placedSashes.set(edge, { shared, place });
 		edge.style.flexBasis = `${thickness}px`;
 		edge.style.margin = along === horizontal ? `0 ${-((plain ? distance : 0) + thickness) / 2}px`
@@ -535,12 +535,6 @@ function settleShares(shared, sizes) {
 	const now = sizes.map((size) => shares * size / room);
 	if (now.some((share, index) => Math.abs(share - shareNow(shared[index])) > 2 * shares / room))
 		shared.forEach((control, index) => giveShare(control, Math.max(1, Math.round(now[index]))));
-}
-
-/** @param {Element} edge a sash let go of */
-function sendShares(edge) {
-	for (const control of placedSashes.get(edge)?.shared ?? [])
-		control.send(EventKind.Resize, { Share: shareNow(control) });
 }
 
 /**

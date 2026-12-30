@@ -389,6 +389,7 @@ bool InnerIsFlattenable(const ibQuerySelect& inner, const ibQuerySelect& outer)
 }
 
 bool NamesASource(const ibQuerySelect& select, const ibString& segment);   // below, with the naming
+bool MentionsTheValueAsked(const ibQueryAstExprPtr& e);                    // below, with what is asked of a value
 
 // FROM (SELECT … FROM X WHERE p) AS s  +  outer clauses  ->  FROM X, outer names
 // substituted to the inner paths, WHEREs AND-merged. Children are already rewritten
@@ -622,6 +623,8 @@ bool IsKnownBeforeRows(const ibQueryAstExprPtr& e)
 //     output or another branch's field holds is not known here;
 //   * a constant output (`"Sales" AS Kind`, a UNION's `NULL`) takes a comparison with a value alone, and only while both
 //     are given: every other test reads a field, and a NULL compared by itself answers as no row would;
+//   * a figure a question is put to (`CAST(SUM(Qty) AS Number(15, 2)) AS Total`) keeps the term outside: no HAVING computes it,
+//     and the refusal told its author to filter outside, where the term was;
 //   * a branch that folds whole, with no GROUP BY (`SELECT "Sales" AS Kind, SUM(Qty) AS Total`), gives its one row
 //     however few it reads: it takes a test of a figure, which is one on that row, and nothing else.
 //
@@ -759,7 +762,7 @@ void PassConditionsDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 		const auto movable = [&](const ibQueryAstExprPtr& term) {
 			if (!term || ibQueryMentionsAggregate(term))
 				return false;
-			bool nested = false, named = false, foreign = false, walks = false, computed = false;
+			bool nested = false, named = false, foreign = false, walks = false, computed = false, asked = false;
 			std::vector<bool> figure(branches.size());
 			WalkInSubqueries(term, [&nested](ibQuerySelect&) { nested = true; });
 			WalkColumns(term, [&](ibQueryAstExpr& col) {
@@ -771,10 +774,11 @@ void PassConditionsDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 					figure[b]   = figure[b] || ibQueryMentionsAggregate(output);
 					walks       = walks || col.m_path.size() > head + 1;
 					computed    = computed || (output && output->m_kind != ibQueryAstExprKind::Column);
+					asked       = asked || (ibQueryMentionsAggregate(output) && MentionsTheValueAsked(output));
 				}
 				(everyBranch ? named : foreign) = true;
 			});
-			if (nested || !named || foreign)
+			if (nested || !named || foreign || asked)
 				return false;
 			for (size_t b = 0; b < branches.size(); ++b)
 				if ((foldsWhole[b] && !figure[b]) || !constantsCompared(term, b))

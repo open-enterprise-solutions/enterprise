@@ -18,8 +18,7 @@ constexpr int ibRESIZABLE = 0x10000;
 // ----------------------------------------------------------------------------
 // ibSash: the bar between two resizable items of a form's row or column (ibBoxSizer makes it, and places it as it lays
 // them out). Moved, it gives the two their shares anew - their proportions, their sum kept, so what else is in the row
-// stays as it is - neither under its least, laid out as it goes; let go of, it says so (ibEVT_SASH_DRAGGED, to the
-// windows it is on): the shares of the sizer's resizable items are the person's now
+// stays as it is - neither under its least, laid out as it goes
 // ----------------------------------------------------------------------------
 
 class DESKGUI_API ibSash : public ibWindow
@@ -53,37 +52,16 @@ private:
     // moved among them would move what is not beside it
     void SettleShares();
     void MoveBy(int distance);
-    void EndDrag();
 
     wxSizer& m_sizer;
     const wxOrientation m_orient;
     wxSizerItem* m_item1 = nullptr;
     wxSizerItem* m_item2 = nullptr;
-    int m_grabbed = 0;       // where on it the mouse took it
-    bool m_moved = false;    // …and whether it has gone anywhere since
+    int m_grabbed = 0;    // where on it the mouse took it
 
     wxDECLARE_EVENT_TABLE();
     wxDECLARE_NO_COPY_CLASS(ibSash);
 };
-
-// …let go of: the sizer whose resizable items have their proportions anew
-class DESKGUI_API ibSashEvent : public wxNotifyEvent
-{
-public:
-    explicit ibSashEvent(wxEventType type = wxEVT_NULL, int winid = 0, wxSizer* sizer = nullptr)
-        : wxNotifyEvent(type, winid), m_sizer(sizer)
-    {
-    }
-
-    wxSizer* GetSizer() const { return m_sizer; }
-
-    virtual wxEvent* Clone() const override { return new ibSashEvent(*this); }
-
-private:
-    wxSizer* m_sizer;
-};
-
-wxDECLARE_EXPORTED_EVENT(DESKGUI_API, ibEVT_SASH_DRAGGED, ibSashEvent);
 
 // ----------------------------------------------------------------------------
 // ibBoxSizer: a form's row or column (frmclient: the form's content, a page, a layout - ibStaticBoxSizer<ibBoxSizer>) -

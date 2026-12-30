@@ -2347,8 +2347,9 @@ ibQueryExprPtr ibMetaIRBuilder::BuildConditionExpr(const std::shared_ptr<const i
 	// a characteristic's value, and Firebird refused any pattern not in Latin letters (#869). A column of several types
 	// none of which is a string has nothing LIKE could compare, and is refused; a column of one type is its one field, as
 	// it always was. Asked of every column, not only of one of several kinds: a characteristic's value whose types are
-	// all references is one kind, and its pattern was then read as a reference ("is neither a reference nor a GUID").
-	if (op == ibQueryBinOp::Like && !c.m_col->IsRawColumn()) {
+	// all references is one kind, and its pattern was then read as a reference ("is neither a reference nor a GUID"). A computed
+	// output is one field that says no kind, compared as it is: `CASE WHEN L.Account.Code LIKE "3%"` was refused (2026-12-30).
+	if (op == ibQueryBinOp::Like && !c.m_col->IsRawColumn() && !IsComputedColumn(c.m_col)) {
 		const std::vector<ibColumnSlot> layout = DescribeColumnLayout(*c.m_col);
 		const auto text = std::find_if(layout.begin(), layout.end(),
 			[](const ibColumnSlot& slot) { return slot.m_role == ibColumnRole::String; });

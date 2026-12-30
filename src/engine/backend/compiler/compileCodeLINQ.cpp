@@ -476,14 +476,9 @@ void FindLinqChain(const ibTranslateCode& translateCode, size_t at, std::vector<
 {
 	out.clear();
 
-	const auto isDelim = [&](size_t i, ibChar c) {
-		return i < translateCode.GetLexCount() && translateCode.GetLexAt(i).m_lexType == DELIMITER
-			&& (ibChar)translateCode.GetLexAt(i).m_numData == c;
-	};
-
 	size_t p = at;
 
-	while (isDelim(p, ibT('.'))) {
+	while (translateCode.IsDelimiter(p, ibT('.'))) {
 		const size_t nameAt = p + 1;
 		if (nameAt >= translateCode.GetLexCount())
 			return;
@@ -497,7 +492,7 @@ void FindLinqChain(const ibTranslateCode& translateCode, size_t at, std::vector<
 		if (verb < 0)
 			return;
 
-		if (!isDelim(nameAt + 1, ibT('(')))
+		if (!translateCode.IsDelimiter(nameAt + 1, ibT('(')))
 			return;
 
 		// Balanced parentheses. A close-paren inside a string is a CONSTANT lexeme, not a
@@ -629,24 +624,20 @@ bool IsFoldableLambdaBody(const ibTranslateCode& translateCode, size_t brace, bo
 {
 	singleReturn = false;
 
-	const auto isDelim = [&](size_t i, ibChar c) {
-		return i < translateCode.GetLexCount() && translateCode.GetLexAt(i).m_lexType == DELIMITER
-			&& (ibChar)translateCode.GetLexAt(i).m_numData == c;
-	};
 	const auto isKey = [&](size_t i, long key) {
 		return i < translateCode.GetLexCount() && translateCode.GetLexAt(i).m_lexType == KEYWORD && translateCode.GetLexAt(i).m_numData == key;
 	};
 
-	if (!isDelim(brace, ibT('{')))
+	if (!translateCode.IsDelimiter(brace, ibT('{')))
 		return false;                        // the braces dialect folds; the other never reaches here
 
 	size_t end = 0, firstSemi = 0, semis = 0;
 	for (size_t i = brace + 1, depth = 0; i < translateCode.GetLexCount(); ++i) {
 		if (translateCode.GetLexAt(i).m_lexType == ENDPROGRAM)
 			break;
-		if (isDelim(i, ibT('{')) || isDelim(i, ibT('(')) || isDelim(i, ibT('['))) { ++depth; continue; }
-		if (isDelim(i, ibT(')')) || isDelim(i, ibT(']'))) { if (depth > 0) --depth; continue; }
-		if (isDelim(i, ibT('}'))) {
+		if (translateCode.IsDelimiter(i, ibT('{')) || translateCode.IsDelimiter(i, ibT('(')) || translateCode.IsDelimiter(i, ibT('['))) { ++depth; continue; }
+		if (translateCode.IsDelimiter(i, ibT(')')) || translateCode.IsDelimiter(i, ibT(']'))) { if (depth > 0) --depth; continue; }
+		if (translateCode.IsDelimiter(i, ibT('}'))) {
 			if (depth == 0) { end = i; break; }
 			--depth;
 			continue;
@@ -655,7 +646,7 @@ bool IsFoldableLambdaBody(const ibTranslateCode& translateCode, size_t brace, bo
 			return false;                    // see above — these would mean the caller's loop
 		if (isKey(i, KEY_FUNCTION))
 			return false;                    // see above — a lambda made here would take the loop's one cell
-		if (depth == 0 && isDelim(i, ibT(';'))) {
+		if (depth == 0 && translateCode.IsDelimiter(i, ibT(';'))) {
 			if (semis++ == 0) firstSemi = i;
 		}
 	}
@@ -673,16 +664,11 @@ bool IsFoldableLambdaBody(const ibTranslateCode& translateCode, size_t brace, bo
 // to fold, which is what the dispatcher road is for.
 bool IsLinqLambdaHere(const ibTranslateCode& translateCode, size_t at)
 {
-	const auto isDelim = [&](size_t i, ibChar c) {
-		return i < translateCode.GetLexCount() && translateCode.GetLexAt(i).m_lexType == DELIMITER
-			&& (ibChar)translateCode.GetLexAt(i).m_numData == c;
-	};
-
 	if (!(at + 3 < translateCode.GetLexCount()
 		&& translateCode.GetLexAt(at).m_lexType == KEYWORD && translateCode.GetLexAt(at).m_numData == KEY_FUNCTION
-		&& isDelim(at + 1, ibT('('))
+		&& translateCode.IsDelimiter(at + 1, ibT('('))
 		&& translateCode.GetLexAt(at + 2).m_lexType == IDENTIFIER
-		&& isDelim(at + 3, ibT(')'))))
+		&& translateCode.IsDelimiter(at + 3, ibT(')'))))
 		return false;
 
 	bool singleReturn = false;              // the fold reads the body itself; here only "can it"
@@ -695,16 +681,11 @@ bool IsLinqLambdaHere(const ibTranslateCode& translateCode, size_t at)
 // first comma that is not inside brackets of its own.
 bool IsAggregateBodyInline(const ibTranslateCode& translateCode, const ibLinqChainLink& tail)
 {
-	const auto isDelim = [&](size_t i, ibChar c) {
-		return i < translateCode.GetLexCount() && translateCode.GetLexAt(i).m_lexType == DELIMITER
-			&& (ibChar)translateCode.GetLexAt(i).m_numData == c;
-	};
-
 	size_t comma = 0;
 	for (size_t i = tail.m_numLexArg, depth = 0; i < tail.m_numLexClose && i < translateCode.GetLexCount(); ++i) {
-		if (isDelim(i, ibT('(')) || isDelim(i, ibT('['))) { ++depth; continue; }
-		if (isDelim(i, ibT(')')) || isDelim(i, ibT(']'))) { if (depth > 0) --depth; continue; }
-		if (depth == 0 && isDelim(i, ibT(','))) { comma = i; break; }
+		if (translateCode.IsDelimiter(i, ibT('(')) || translateCode.IsDelimiter(i, ibT('['))) { ++depth; continue; }
+		if (translateCode.IsDelimiter(i, ibT(')')) || translateCode.IsDelimiter(i, ibT(']'))) { if (depth > 0) --depth; continue; }
+		if (depth == 0 && translateCode.IsDelimiter(i, ibT(','))) { comma = i; break; }
 	}
 	if (comma == 0)
 		return false;                        // one argument only — not this verb's shape
@@ -712,11 +693,11 @@ bool IsAggregateBodyInline(const ibTranslateCode& translateCode, const ibLinqCha
 	const size_t f = comma + 1;
 	if (!(f + 6 < translateCode.GetLexCount()
 		&& translateCode.GetLexAt(f).m_lexType == KEYWORD && translateCode.GetLexAt(f).m_numData == KEY_FUNCTION
-		&& isDelim(f + 1, ibT('('))
+		&& translateCode.IsDelimiter(f + 1, ibT('('))
 		&& translateCode.GetLexAt(f + 2).m_lexType == IDENTIFIER
-		&& isDelim(f + 3, ibT(','))
+		&& translateCode.IsDelimiter(f + 3, ibT(','))
 		&& translateCode.GetLexAt(f + 4).m_lexType == IDENTIFIER
-		&& isDelim(f + 5, ibT(')'))))
+		&& translateCode.IsDelimiter(f + 5, ibT(')'))))
 		return false;
 
 	bool singleReturn = false;              // the fold reads the body itself; here only "can it"
@@ -748,11 +729,6 @@ bool IsLinqVerbFoldedIntoForeach(long verb)
 bool IsLinqChainInline(const ibTranslateCode& translateCode,
 	const std::vector<ibLinqChainLink>& links, size_t count)
 {
-	const auto isDelim = [&](size_t i, ibChar c) {
-		return i < translateCode.GetLexCount() && translateCode.GetLexAt(i).m_lexType == DELIMITER
-			&& (ibChar)translateCode.GetLexAt(i).m_numData == c;
-	};
-
 	for (size_t i = 0; i < count; ++i) {
 		if (!IsLinqVerbCompiled(links[i].m_numVerb))
 			return false;
@@ -765,7 +741,7 @@ bool IsLinqChainInline(const ibTranslateCode& translateCode,
 			|| translateCode.GetLexAt(a).m_lexType != KEYWORD
 			|| translateCode.GetLexAt(a).m_numData != KEY_FUNCTION)
 			return false;
-		if (!isDelim(a + 1, ibT('(')) || a + 2 >= translateCode.GetLexCount()
+		if (!translateCode.IsDelimiter(a + 1, ibT('(')) || a + 2 >= translateCode.GetLexCount()
 			|| translateCode.GetLexAt(a + 2).m_lexType != IDENTIFIER)
 			return false;                    // a first parameter, named
 
@@ -775,12 +751,12 @@ bool IsLinqChainInline(const ibTranslateCode& translateCode,
 		// cell.
 		const size_t body = IsLinqVerbIndexed(links[i].m_numVerb) ? a + 6 : a + 4;
 		if (IsLinqVerbIndexed(links[i].m_numVerb)) {
-			if (!isDelim(a + 3, ibT(',')) || a + 4 >= translateCode.GetLexCount()
+			if (!translateCode.IsDelimiter(a + 3, ibT(',')) || a + 4 >= translateCode.GetLexCount()
 				|| translateCode.GetLexAt(a + 4).m_lexType != IDENTIFIER
-				|| !isDelim(a + 5, ibT(')')))
+				|| !translateCode.IsDelimiter(a + 5, ibT(')')))
 				return false;                // exactly two parameters, both named
 		}
-		else if (!isDelim(a + 3, ibT(')')))
+		else if (!translateCode.IsDelimiter(a + 3, ibT(')')))
 			return false;                    // exactly one parameter, named
 
 		bool singleReturn = false;           // decided again at emit time, from the same tokens

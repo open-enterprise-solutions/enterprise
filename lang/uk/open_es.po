@@ -17407,14 +17407,6 @@ msgstr "Розтягувати по вертикалі"
 msgid "Whether the control takes the height there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid down does, a layout does in a row and in a column where something in it does; a field, a button and a static keep their own height. No: its own height. Yes: the height there is, shared evenly with the others under it that stretch."
 msgstr "Чи займає елемент усю висоту, яка є. Авто (за замовчуванням): як заведено для його виду - таблиця, табличний документ, текстове поле, HTML, діаграма і сторінки займають, вертикальна лінія займає, компонування займає в рядку, а в колонці - якщо займає щось у ньому; поле, кнопка й оформлення зберігають свою висоту. Ні: своя висота. Так: уся висота, яка є, порівну з тими під ним, що теж розтягуються."
 
-#: src/engine/frmserver/visualView/ctrl/sizerItem.h:64
-msgid "Share"
-msgstr "Частка місця"
-
-#: src/engine/frmserver/visualView/ctrl/sizerItem.h:65
-msgid "The control's share of the room it takes with the others beside it, as the bar between them was left. 0 (the default): the room is shared evenly."
-msgstr "Частка місця, яку елемент займає поруч з іншими, — так, як залишили смугу між ними. 0 (за замовчуванням): місце ділиться порівну."
-
 #: src/engine/frmserver/visualView/ctrl/layout.h:103
 msgid "Horizontal spacing"
 msgstr "Інтервал по горизонталі"

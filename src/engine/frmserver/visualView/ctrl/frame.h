@@ -461,7 +461,7 @@ public:
 	static inline std::vector<ibString> GetAllowedUserProperty() {
 		return {
 			ibT("Title"), ibT("Tooltip"), ibT("Visible"), ibT("Orient"),
-			ibT("MinimumSize"), ibT("MaximumSize"), ibT("Width"), ibT("HorizontalStretch"), ibT("VerticalStretch"), ibT("Share"),
+			ibT("MinimumSize"), ibT("MaximumSize"), ibT("Width"), ibT("HorizontalStretch"), ibT("VerticalStretch"),
 			ibT("Font"), ibT("ForegroundColour"), ibT("BackgroundColour"),
 		};
 	}

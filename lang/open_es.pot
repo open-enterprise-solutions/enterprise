@@ -17478,14 +17478,6 @@ msgstr ""
 msgid "Whether the control takes the height there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid down does, a layout does in a row and in a column where something in it does; a field, a button and a static keep their own height. No: its own height. Yes: the height there is, shared evenly with the others under it that stretch."
 msgstr ""
 
-#: src/engine/frmserver/visualView/ctrl/sizerItem.h:64
-msgid "Share"
-msgstr ""
-
-#: src/engine/frmserver/visualView/ctrl/sizerItem.h:65
-msgid "The control's share of the room it takes with the others beside it, as the bar between them was left. 0 (the default): the room is shared evenly."
-msgstr ""
-
 #: src/engine/frmserver/visualView/ctrl/layout.h:103
 msgid "Horizontal spacing"
 msgstr ""

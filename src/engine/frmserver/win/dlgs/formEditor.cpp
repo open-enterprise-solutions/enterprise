@@ -24,8 +24,7 @@ void AppendControl(ibDataNode& controls, ibValueFrame* control)
 	described.SetValue(ibProtocol::ibRequest::ibFormEditor::Control, control->GetControlId());
 	for (const ibString& name : ibValueFrame::GetAllowedUserProperty()) {
 		ibProperty* const property = control->GetProperty(name);
-		// …but its share of the room: the bar beside it sets that, no number typed here (ibSizerItem)
-		if (property != nullptr && name != ibProtocol::ibForm::ibState::Share)
+		if (property != nullptr)
 			ibPropertyInspector::AppendProperty(described, property);
 	}
 

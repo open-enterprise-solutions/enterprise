@@ -410,12 +410,7 @@ void ibParseCode::ExpectDelimiter(const ibChar& c)
  */
 bool ibParseCode::IsNextDelimiter(const ibChar& c)
 {
-	if (m_cursor + 1 < m_listLexem.size()) {
-		const ibLexem& lex = m_listLexem[m_cursor + 1];
-		if (lex.m_lexType == DELIMITER && c == lex.m_numData)
-			return true;
-	}
-	return false;
+	return IsDelimiter(m_cursor + 1, c);
 }
 
 /**

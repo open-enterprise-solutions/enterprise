@@ -4,7 +4,6 @@
 #include "frmserver/frmserver.h"
 #include "backend/propertyManager/propertyObject.h"             // ibPropertyObject — what it is
 #include "backend/propertyManager/property/propertyEnum.h"      // ibPropertyEnum — the stretch
-#include "backend/propertyManager/property/propertyNumber.h"    // ibPropertyUInteger — the share
 #include "frmserver/visualView/controlEnum.h"                   // ibValueEnumStretch
 
 class ibValueFrame;
@@ -40,19 +39,12 @@ class FRMSERVER_API ibSizerItem : public ibPropertyObject {
 	// The axes its control takes the room along (ibValueFrame::GetStretch): Yes and No as they say, Auto its control's
 	// kind's (GetAutoStretch).
 	int GetStretch(int along) const;
-	// Its share of the room in its row or column, against the others there that have one: the person moves the bar between two
-	// of them, as in a splitter. For a control that takes the room both ways — a table, a sheet, a layout with one in it; none
-	// (0) for one that takes it one way, a field stretched across: its row is not a pane.
-	int GetShare() const;
+	// Whether the person sizes it against the next such one in its row or column, by the bar between the two: it takes the room
+	// both ways — a table, a sheet, a layout with one in it; one that takes it one way, a field stretched across, is no pane.
+	bool IsResizable() const;
 
 	// What a client lays its control out by, into the control's State: the two above.
 	void OnUpdate(ibDataNode& state) const;
-	// The bar beside its control let go of, the share now that one: the person's, kept with how they arranged the form.
-	void OnResized(int share);
-
-protected:
-
-	virtual void OnPropertyRefresh() override;
 
 private:
 
@@ -65,9 +57,6 @@ private:
 	ibPropertyEnum<ibValueEnumStretch>* m_propertyVerticalStretch = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumStretch>>(m_categorySizerItem, ibT("VerticalStretch"), _("Stretch vertically"),
 		_("Whether the control takes the height there is. Auto (the default): as its kind does - a table, a sheet, a text area, an HTML view, a chart and pages do, a line laid down does, a layout does in a row and in a column where something in it does; a field, a button and a static keep their own height. No: its own height. Yes: the height there is, shared evenly with the others under it that stretch."),
 		ibStretch_Auto);
-	// Shown where there is one (OnPropertyRefresh).
-	ibPropertyUInteger* m_propertyShare = ibPropertyObject::CreateProperty<ibPropertyUInteger>(m_categorySizerItem, ibT("Share"), _("Share"),
-		_("The control's share of the room it takes with the others beside it, as the bar between them was left. 0 (the default): the room is shared evenly."), 0);
 };
 
 #endif

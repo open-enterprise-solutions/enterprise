@@ -397,25 +397,19 @@ TEST(FormLayout, AShareIsWhatTakesTheRoomBothWaysHas)
 	ASSERT_TRUE(field != nullptr && text != nullptr);
 	ASSERT_TRUE(Set(field, ibT("HorizontalStretch"), ibVariant(static_cast<int>(ibStretch_Yes))));
 
-	EXPECT_EQ(field->GetSizerItem()->GetShare(), 0);
-	EXPECT_EQ(fields->GetSizerItem()->GetShare(), 0);
-	EXPECT_EQ(text->GetSizerItem()->GetShare(), ibProtocol::ibForm::ibState::kShareEven);   // even until the bar is moved
-	EXPECT_EQ(pane->GetSizerItem()->GetShare(), ibProtocol::ibForm::ibState::kShareEven);
+	EXPECT_FALSE(field->GetSizerItem()->IsResizable());
+	EXPECT_FALSE(fields->GetSizerItem()->IsResizable());
+	EXPECT_TRUE(text->GetSizerItem()->IsResizable());
+	EXPECT_TRUE(pane->GetSizerItem()->IsResizable());
 
-	// …moved, its own, which is written to every client and saved with the form
-	ASSERT_TRUE(Set(pane, ibT("Share"), ibVariant(1500)));
+	// …said to the client, which puts the bar and keeps where the person left it: a control has no property for that
+	EXPECT_EQ(pane->GetProperty(ibString(ibT("Share"))), nullptr);
 	ibDataNode state;
 	pane->OnUpdate(state, nullptr);
-	EXPECT_EQ(state.GetValue<std::int32_t>(ibProtocol::ibForm::ibState::Share), 1500);
-	ibDataNode saved;
-	ASSERT_TRUE(pane->WriteData(saved));
-	LayoutUnderTest loaded;
-	ASSERT_TRUE(loaded.IsOk());
-	ASSERT_TRUE(loaded.m_frame->ReadData(saved));
-	EXPECT_EQ(loaded.m_frame->GetProperty(ibString(ibT("Share")))->GetValue().GetUInteger(), 1500u);
+	EXPECT_TRUE(state.Has(ibProtocol::ibForm::ibState::Resizable));
 	ibDataNode none;
 	fields->OnUpdate(none, nullptr);
-	EXPECT_FALSE(none.Has(ibProtocol::ibForm::ibState::Share));
+	EXPECT_FALSE(none.Has(ibProtocol::ibForm::ibState::Resizable));
 }
 
 TEST(FormLayout, AGridsCellIsALayoutsBothWays)

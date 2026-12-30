@@ -69,13 +69,11 @@ function sashBetween(before, after, direction, atLeast) {
 }
 
 /**
- * The sash itself. Taken, it answers what is told how far it is dragged, in pixels right or down; let go of where it was
- * dragged to, it says so.
+ * The sash itself. Taken, it answers what is told how far it is dragged, in pixels right or down.
  * @param {'horizontal' | 'vertical'} direction the way the panes follow each other
  * @param {() => (moved: number) => void} taken
- * @param {() => void} [left]
  */
-export function sash(direction, taken, left) {
+export function sash(direction, taken) {
 	const edge = document.createElement('div');
 	edge.className = `sash ${direction}`;
 	edge.setAttribute('role', 'separator');
@@ -87,18 +85,10 @@ export function sash(direction, taken, left) {
 		edge.setPointerCapture(event.pointerId);
 		const from = place(event);
 		const give = taken();
-		let dragged = false;
 		/** @param {PointerEvent} moved */
-		const drag = (moved) => {
-			dragged = true;
-			give(place(moved) - from);
-		};
+		const drag = (moved) => give(place(moved) - from);
 		edge.addEventListener('pointermove', drag);
-		edge.addEventListener('lostpointercapture', () => {
-			edge.removeEventListener('pointermove', drag);
-			if (dragged)
-				left?.();
-		}, { once: true });
+		edge.addEventListener('lostpointercapture', () => edge.removeEventListener('pointermove', drag), { once: true });
 	});
 	return edge;
 }

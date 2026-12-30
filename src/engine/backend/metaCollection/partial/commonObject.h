@@ -2771,9 +2771,6 @@ protected:
 	// construction. See documentObject.cpp Document ctors.
 	void InitRegisterRecords();
 
-	// …dated as it is made, as its write would date it (WriteObject).
-	virtual void PrepareEmptyObject() override;
-
 public:
 	virtual ~ibValueRecordDataObjectRecorderRef();
 

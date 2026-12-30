@@ -1,9 +1,7 @@
 #include "frame.h"   // ibValueFrame — the control it answers as; sizerItem.h with it
 #include "core/serialize/dataBuilder.h"   // ibDataNode (control -> node)
-#include "frmserver/settings/formSettings.h"   // ibSaveFormSettings — a share the person has set
 #include "form.h"
 
-#include <algorithm>   // std::max — a share is one at least
 
 //**********************************************************************************
 //*                          the place, as its control                             *
@@ -37,7 +35,6 @@ bool ibSizerItem::ReadData(const ibDataNode& node)
 {
 	m_propertyHorizontalStretch->SetNodeValue(node.GetProperty(m_propertyHorizontalStretch->GetName()));
 	m_propertyVerticalStretch->SetNodeValue(node.GetProperty(m_propertyVerticalStretch->GetName()));
-	m_propertyShare->SetNodeValue(node.GetProperty(m_propertyShare->GetName()));
 	return true;
 }
 
@@ -45,7 +42,6 @@ bool ibSizerItem::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyHorizontalStretch->GetName(), m_propertyHorizontalStretch->GetNodeValue());
 	node.SetProperty(m_propertyVerticalStretch->GetName(), m_propertyVerticalStretch->GetNodeValue());
-	node.SetProperty(m_propertyShare->GetName(), m_propertyShare->GetNodeValue());
 	return true;
 }
 
@@ -73,31 +69,16 @@ int ibSizerItem::GetStretch(int along) const
 	return axis(horizontal, ibOrientation_Horizontal) | axis(vertical, ibOrientation_Vertical);
 }
 
-int ibSizerItem::GetShare() const
+bool ibSizerItem::IsResizable() const
 {
 	// Each axis asked along itself: a layout fills its holder across whatever it holds.
-	if ((GetStretch(ibOrientation_Horizontal) & ibOrientation_Horizontal) == 0 || (GetStretch(ibOrientation_Vertical) & ibOrientation_Vertical) == 0)
-		return 0;
-	const unsigned int share = m_propertyShare->GetValueAsUInteger();
-	return share != 0 ? static_cast<int>(share) : ibProtocol::ibForm::ibState::kShareEven;
+	return (GetStretch(ibOrientation_Horizontal) & ibOrientation_Horizontal) != 0 && (GetStretch(ibOrientation_Vertical) & ibOrientation_Vertical) != 0;
 }
 
 void ibSizerItem::OnUpdate(ibDataNode& state) const
 {
 	const ibValueFrame* const holder = m_control->GetParent();
 	state.SetValue(ibProtocol::ibForm::ibState::Stretch, GetStretch(holder != nullptr ? holder->GetOrient() : 0));
-	if (const int share = GetShare())
-		state.SetValue(ibProtocol::ibForm::ibState::Share, share);
-}
-
-void ibSizerItem::OnResized(int share)
-{
-	m_propertyShare->SetValue(static_cast<unsigned int>(std::max(share, 1)));
-	ibSaveFormSettings(m_control->GetOwnerForm(), m_control, m_propertyShare);
-}
-
-void ibSizerItem::OnPropertyRefresh()
-{
-	ibPropertyObject::OnPropertyRefresh();
-	HideProperty(m_propertyShare, GetShare() == 0);
+	if (IsResizable())
+		state.SetValue(ibProtocol::ibForm::ibState::Resizable, true);
 }

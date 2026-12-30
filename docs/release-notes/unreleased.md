@@ -1280,7 +1280,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   on is a key of an account that does not keep the kind, and its expanded balance shows two sides that undo each other: keep it per side.
 - **A posting that reads balances is forty per cent faster on Firebird.** The engine kept two megabytes of the statements it had compiled, for
   each connection, and a posting asks a dozen different ones between two of the same: the balance of an account was compiled anew for
-  every document. It keeps eight now (`MaxStatementCacheSize` in `_fb/firebird.conf`); the memory the program takes is the same.
+  every document. It keeps thirty-two now (`MaxStatementCacheSize` in
+  `_fb/firebird.conf`): a fifth less processor time over eight on a whole set of books, for some forty megabytes; each connection has its own.
 - **An account's balance with one contract does not grow with the other contracts.** The totals were read for the whole account and the
   contract picked out of them; the index by an analytic knows the account now, and the server reads the contract's own rows - 68 pages for
   7237 on an account of two hundred contracts. A base created by this release has the index; one created before keeps its own.
@@ -2841,8 +2842,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   *Cancel search* - is greyed when the action is, as the platform's own button always was.
 - **A bar between two tables**: a table, a spreadsheet, pages and a group that holds one of them, standing one beside or under
   another, have a bar between them, in both clients: drag it to give the one what the other loses. It is placed by itself,
-  nothing to switch on in the form. Each user's own is kept with how they arranged the form; in the Studio it is the
-  control's `Share`.
+  nothing to switch on in the form. A form opens with the room shared evenly, and the bar stays where
+  it is left as long as the form is open.
 - **A filter compares with a list, and says no**: *In list*, *In group from list* and their denials *Not in list*, *Not in group*,
   *Not in group from list*, in a list's and a report's settings, in both clients. The values of a list are edited in a window of
   their own, a line a value, each chosen or typed as the field is; a choice that gives several gives a line to each. A list is kept as a
@@ -2888,7 +2889,8 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
 - **A report's columns an assistant added print across at once**, and the application stops counting as changed: the output stayed a
   grouping until it was read from the base again, and every update found the report changed over nothing.
 - **A new document has its date as it is made**, by a person from a list, a section or a form and by code alike. Its field stood
-  empty until the document was written. One posted in real time still takes the moment of its posting.
+  empty until the document was written. Its `Filling` still sees the date empty and may set its own, the basis' one. One posted in
+  real time still takes the moment of its posting.
 - **A server stops cleanly right after a background read**: its session could be let go a moment after its base, and the stop ended in
   an access violation, about once in two hundred.
 - **A sheet says how far it is filled**: `SpreadsheetDocument.TableHeight` and `TableWidth`.
@@ -2904,6 +2906,12 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   thousand goods with a rule by their type spent a third of its opening on it.
 - **A condition computed through a reference over a grouped nested query compares the field it names.** `WHERE CASE WHEN T.Document.Date > &From
   … END IN (…)` over a balance summed by document compared the summed figure with the dates: refused by Firebird, a wrong answer elsewhere.
+- **`LIKE` stands in a `CASE` over a field reached through a reference**: `CASE WHEN L.AccountDr.Code LIKE "3%" THEN L.Amount ELSE 0 END`,
+  inside a `SUM` too. It was refused as a field that holds no string.
+- **A condition round a nested query's `CAST` of a figure is answered**: `FROM (SELECT …, CAST(SUM(L.Amount) AS Number(15, 2)) AS Total …) AS N
+  WHERE N.Total > 100`. It was moved into the nested query, where nothing computes it, and refused with the advice to write it outside.
+- **A `For` that does not count is told how each loop is written**, whatever stands in place of its `=`: `for (row in rows)` as well as
+  `for each row in rows`.
 - **A nested query grouped by a `CAST` or another value worked out over its rows may take a recorder without its period.** It was
   refused: "no column 'q_moment0'".
 - **A figure a statement computes and a constant written with a CAST are stacked by a union as the figures they are.** Over grouped nested

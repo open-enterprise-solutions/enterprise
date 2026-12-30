@@ -194,10 +194,6 @@ bool ibValueFrame::SaveNode(ibDataNode& node) const
 
 bool ibValueFrame::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
-	if (event == ibProtocol::ibEvent::ibKind::Resize && m_sizerItem != nullptr && args.Has(ibProtocol::ibEvent::Share)) {
-		m_sizerItem->OnResized(args.GetValue<std::int32_t>(ibProtocol::ibEvent::Share));
-		return true;
-	}
 	if ((event != ibProtocol::ibEvent::ibKind::Command && event != ibProtocol::ibEvent::ibKind::Search) || !HasCommandBar())
 		return false;
 	// The studio's test form previews the form, it does not run it — a command pressed there is not executed (the

@@ -149,15 +149,12 @@ TEST_F(DeskguiLayout, ABarMovedGivesTheOneWhatTheOtherLoses)
 	row->SetDimension(wxPoint(0, 0), wxSize(600, 100));
 	ASSERT_EQ(Sashes(m_frame).size(), 2u);
 
-	const wxSizer* said = nullptr;
-	m_frame->Bind(ibEVT_SASH_DRAGGED, [&said](ibSashEvent& event) { said = event.GetSizer(); });
 	Drag(Sashes(m_frame).front(), wxPoint(60, 0));
 
 	EXPECT_EQ(items[0]->GetRect().width, 260);
 	EXPECT_EQ(items[1]->GetRect().width, 140);
 	EXPECT_EQ(items[2]->GetRect().width, 200) << "what is not beside the bar stays as it is";
 	EXPECT_EQ(items[0]->GetProportion() + items[1]->GetProportion(), 2000);
-	EXPECT_EQ(said, row);
 
 	// …and no further than the other's least
 	Drag(Sashes(m_frame).front(), wxPoint(500, 0));

@@ -860,4 +860,15 @@ TEST_F(ComputedServerFix, Like_AColumnOfSeveralTypesComparesItsString)
 	const ibString named = likeOf(name, ibValue(ibString(wxT("Пар%"))));
 	EXPECT_EQ(ReferenceSetFix::CountOf(named, fieldOf(*name, ibColumnRole::String)), 1) << named;
 	EXPECT_EQ(ReferenceSetFix::CountOf(named, wxT(" = ")), 0) << "no tag to ask: " << named;
+
+	// …and so is a computed output, which says no kind: a walk's leaf read a level down, `CASE WHEN L.Account.Code LIKE "3%"`,
+	// was refused as holding no string (2026-12-30).
+	struct ComputedCol final : public TypedCol {
+		using TypedCol::TypedCol;
+		Kind GetColumnKind() const override { return Kind::Computed; }
+	};
+	const auto carried = std::make_shared<ComputedCol>(wxT("carried"), 355, ibTypeDescription(g_valueStringCLSID));
+	const ibString read = likeOf(carried, ibValue(ibString(wxT("3%"))));
+	EXPECT_EQ(ReferenceSetFix::CountOf(read, wxT("LIKE")), 1) << read;
+	EXPECT_EQ(ReferenceSetFix::CountOf(read, wxT(" = ")), 0) << "no tag to ask: " << read;
 }
