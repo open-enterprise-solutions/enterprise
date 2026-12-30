@@ -6073,7 +6073,7 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 	// and the wrapper stands over those rows, published as the statement names them. (No ORDER BY reaches here:
 	// the parser keeps it to a statement.)
 	if (!overRow.empty() && (sel.m_distinct || GroupsOverRow(sel, overRow))) {
-		const auto rows = std::make_shared<ibStatementRowsQueryable>(sel, params, innerSchema, ibSourceMetaDataScope::Get());
+		const auto rows = std::make_shared<ibStatementRowsQueryable>(read, params, innerSchema, ibSourceMetaDataScope::Get());   // with the moments carried, as the schema has them
 		ibDataQueryBuilder over;
 		over.From(rows);
 		std::vector<ibSubqueryOutput> published;

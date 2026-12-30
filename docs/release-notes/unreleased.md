@@ -2802,3 +2802,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   computed there is shown without its `.0`.
 - **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
   thousand goods with a rule by their type spent a third of its opening on it.
+- **A nested query grouped by a `CAST` or another value worked out over its rows may take a recorder without its period.** It was
+  refused: "no column 'q_moment0'".
