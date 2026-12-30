@@ -15,3 +15,10 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 ## Metadata
 
 ## Fixes
+
+- **A walk through two references of several types finds a field any of them has.** `Batch.Basis.Opened`, both references
+  to any document, was refused with "none of the types 'Basis' may hold has it" when the first document that has a `Basis`
+  allows no document with `Opened` there, though another does.
+- **A reference reached through a reference of several types comes back whichever kind it is.** `Batch.Basis` was read by the
+  type of the first document's `Basis`: when that one is narrower than another's, the other's values came back empty in the
+  table a query is unloaded to, rows and totals alike, and a report lost its headings without a word.
