@@ -246,6 +246,26 @@ TEST_P(QueryFoldOverCast, AFoldOverACastWithNoGroupingIsTheWholesFold) {
 	EXPECT_TRUE(IsNumber(rows[0].at(wxT("Hi")), ibNumber(3)));
 }
 
+// ⭐ A FIGURE A STATEMENT COMPUTES BESIDE ONE KEPT UNDER A TAG IS THE SAME FIGURE. A union lined up in memory took from a later
+// branch the field of the role alone: a sum is one field and a cast constant a tag and a value, and neither found the other's -
+// the reserve of a warehouse beside its stock came back empty, and so did the stock.
+TEST_P(QueryFoldOverCast, AUnionOfAComputedFigureAndACastConstantKeepsBoth) {
+	const std::vector<std::map<ibString, ibValue>> rows =
+		Rows(wxT("SELECT A.S AS S, CAST(0 AS Number) AS R FROM (SELECT S.Posted AS P, SUM(S.Number) AS S FROM Document.Sale AS S GROUP BY S.Posted) AS A "
+		         "UNION ALL SELECT 7, B.S FROM (SELECT S.Posted AS P, SUM(S.Number) AS S FROM Document.Sale AS S GROUP BY S.Posted) AS B"),
+		     { wxT("S"), wxT("R") });
+	ASSERT_EQ(rows.size(), 4u);
+	ibNumber first(0), second(0);
+	for (const std::map<ibString, ibValue>& row : rows) {
+		EXPECT_EQ(row.at(wxT("S")).GetType(), ibValueTypes::TYPE_NUMBER);
+		EXPECT_EQ(row.at(wxT("R")).GetType(), ibValueTypes::TYPE_NUMBER);
+		first += row.at(wxT("S")).GetNumber();
+		second += row.at(wxT("R")).GetNumber();
+	}
+	EXPECT_TRUE(IsNumber(ibValue(first), ibNumber(20)));
+	EXPECT_TRUE(IsNumber(ibValue(second), ibNumber(6)));
+}
+
 // Over a nested query with UNION ALL, computed in memory: the fold over the cast came back empty in every row.
 TEST_P(QueryFoldOverCast, AFoldOverACastOfANestedUnionIsFilled) {
 	const std::vector<std::map<ibString, ibValue>> rows =
