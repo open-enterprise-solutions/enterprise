@@ -18,7 +18,7 @@
       "syntax_block": "List = FullTextSearch.CreateList(\"front wheel\", 20);\nList.FirstPart();",
       "parameters": "",
       "return_descr": "",
-      "example": "List = FullTextSearch.CreateList(\"front wheel\", 20);\nList.FirstPart();\nfor (i = 0; i < List.Count(); i++) {\n    Message(List.Get(i).Presentation);\n}",
+      "example": "List = FullTextSearch.CreateList(\"front wheel\", 20);\nList.FirstPart();\nfor (i = 0 To List.Count() - 1) {\n    Message(List.Get(i).Presentation);\n}",
       "availability": "Сервер",
       "see_also": [
         "cls.FullTextSearch.GetFullTextSearchMode",
@@ -48,7 +48,7 @@
       "syntax_block": "Mode = FullTextSearch.GetFullTextSearchMode();",
       "parameters": "",
       "return_descr": "FullTextSearchMode.",
-      "example": "if (FullTextSearch.GetFullTextSearchMode() = FullTextSearchMode.Disable) {\n    Message(\"Full-text search is off\");\n}",
+      "example": "if (FullTextSearch.GetFullTextSearchMode() == FullTextSearchMode.Disable) {\n    Message(\"Full-text search is off\");\n}",
       "availability": "Сервер",
       "see_also": [
         "cls.FullTextSearch",
@@ -216,7 +216,7 @@
       "syntax_block": "List = FullTextSearch.CreateList(\"wheel\");",
       "parameters": "",
       "return_descr": "",
-      "example": "List = FullTextSearch.CreateList(\"wheel\", 10);\nList.FirstPart();\nwhile (true) {\n    for (i = 0; i < List.Count(); i++) {\n        Message(List.Get(i).Presentation);\n    }\n    if (List.StartIndex() + List.Count() >= List.TotalCount()) {\n        break;\n    }\n    List.NextPart();\n}",
+      "example": "List = FullTextSearch.CreateList(\"wheel\", 10);\nList.FirstPart();\nwhile (true) {\n    for (i = 0 To List.Count() - 1) {\n        Message(List.Get(i).Presentation);\n    }\n    if (List.StartIndex() + List.Count() >= List.TotalCount()) {\n        break;\n    }\n    List.NextPart();\n}",
       "availability": "Сервер",
       "see_also": [
         "cls.FullTextSearchList.FirstPart",
@@ -382,7 +382,7 @@
       "syntax_block": "Item = List.Get(index);",
       "parameters": "index — від 0 до Count() - 1.",
       "return_descr": "FullTextSearchItem.",
-      "example": "Item = List.Get(0);\nOpenValue(Item.Value);",
+      "example": "Item = List.Get(0);\nMessage(Item.Value);",
       "availability": "Сервер",
       "see_also": [
         "cls.FullTextSearchList",
@@ -585,7 +585,7 @@
       "syntax_block": "FullTextSearch.SetFullTextSearchMode(FullTextSearchMode.Enable);",
       "parameters": "",
       "return_descr": "",
-      "example": "Message(FullTextSearch.GetFullTextSearchMode() = FullTextSearchMode.Enable);",
+      "example": "Message(FullTextSearch.GetFullTextSearchMode() == FullTextSearchMode.Enable);",
       "availability": "Сервер",
       "see_also": [
         "enum.FullTextSearchMode.Enable",
