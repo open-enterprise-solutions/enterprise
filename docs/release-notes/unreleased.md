@@ -2802,3 +2802,5 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   computed there is shown without its `.0`.
 - **A list coloured by its rules opens faster**: what a rule compares with is read once for the list, not once a row - a list of two
   thousand goods with a rule by their type spent a third of its opening on it.
+- **`Turnovers` of an accounting register answers a query that names neither the account nor the correspondent.** Over a register
+  with correspondence it was refused by the database: "Column unknown", for the correspondent the query had not asked for.

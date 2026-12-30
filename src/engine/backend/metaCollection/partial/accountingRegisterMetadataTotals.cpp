@@ -6766,8 +6766,11 @@ ibAcctFoldedQueryable::ibLayout ibAcctFoldedQueryable::Layout() const
 				figures.insert(name);
 			}
 	}
+	// The correspondent stands in the shape of the turnovers always, and in the rows only where the query reads it.
+	const bool correspondentLeft = m_shape == ibAcctShape::Turnovers && !ReadsCorrespondent(m_reg, m_kindsCr, m_read);
 	for (const std::shared_ptr<const ibBackendQueryColumn>& column : NavigationSource()->GetQueryColumns())
-		if (column != nullptr && !column->IsSyntheticColumn() && !figures.contains(column->GetName()))
+		if (column != nullptr && !column->IsSyntheticColumn() && !figures.contains(column->GetName())
+		    && !(correspondentLeft && column->GetName() == ibValueMetaObjectAccountingRegister::CorrAccountColumnName()))
 			(column->GetBalanceRole() == ibBalanceRole::Moment ? layout.m_moments : layout.m_keys).push_back(column);
 	std::stable_sort(layout.m_moments.begin(), layout.m_moments.end(),
 		[](const auto& a, const auto& b) { return a->GetPeriodRank() < b->GetPeriodRank(); });
