@@ -459,7 +459,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	}
 
 	// The rows a query text gives, as a script reads them: New Query(text).Execute().Unload().
-	long Count(const ibString& text) const {
+	ibValuePtr<ibValueModelTable> Table(const ibString& text) const {
 		// A query resolves its sources in the application it runs on behalf of.
 		const ibSourceMetaDataScope application(cfg.get());
 		ibValuePtr<ibValueQueryExec> query(new ibValueQueryExec());
@@ -471,16 +471,34 @@ struct QueryCompositeWalk : ::testing::Test {
 		ibValueQueryResult* rows = nullptr;
 		if (!result.ConvertToValue(rows) || rows == nullptr) {
 			ADD_FAILURE() << "Execute answered no QueryResult";
-			return -1;
+			return nullptr;
 		}
 		ibValue unloaded;
 		EXPECT_TRUE(rows->CallAsFunc(rows->FindMethod(wxT("Unload")), unloaded, nullptr, 0));
 		ibValueModelTable* table = nullptr;
 		if (!unloaded.ConvertToValue(table) || table == nullptr) {
 			ADD_FAILURE() << "Unload answered no table";
-			return -1;
+			return nullptr;
 		}
-		return table->GetRowCount();
+		return ibValuePtr<ibValueModelTable>(table);
+	}
+
+	long Count(const ibString& text) const {
+		const ibValuePtr<ibValueModelTable> table = Table(text);
+		return table != nullptr ? table->GetRowCount() : -1;
+	}
+
+	// …and one column of them, off the table.
+	std::vector<ibString> Unloaded(const ibString& text, const ibString& column) const {
+		std::vector<ibString> cells;
+		const ibValuePtr<ibValueModelTable> table = Table(text);
+		for (long i = 0; table != nullptr && i < table->GetRowCount(); ++i) {
+			ibValue row, cell;
+			EXPECT_TRUE(table->GetAt(ibValue(ibNumber(static_cast<int>(i))), row));
+			EXPECT_TRUE(row.GetPropVal(row.FindProp(column), cell));
+			cells.push_back(cell.GetString());
+		}
+		return cells;
 	}
 
 	// The Key column of the rows a query text gives, in their order, as a script walks them:
@@ -1958,4 +1976,21 @@ TEST_F(QueryCompositeWalk, AWalkGoesOnWhereOneOfTheTypesCarriesAllOfIt)
 	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT("Acme"), wxT("") }),
 		Column(wxT("SELECT T.Doc.Basis.Contract.Counterparty AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Amount"), wxT("N")));
 	EXPECT_ANY_THROW(Column(wxT("SELECT T.Doc.Basis.Nothing AS N FROM AccumulationRegister.Settlements AS T"), wxT("N")));
+}
+
+// …and what it ends on is of every type the kinds hold there: an invoice's basis is a receipt alone, a receipt's may be an
+// invoice, and a table with a column of the invoice's type kept nothing of the receipt's basis.
+TEST_F(QueryCompositeWalk, AWalkEndsOnAValueOfAnyTypeItsKindsHold)
+{
+	withBasis = true;
+	invoiceOnReceipt = true;
+	BuildSettlements();
+	const ibValue none;
+	const ibValue order   = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1"));
+	const ibValue payment = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"), none, none, none, order);
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"), none, none, none, payment);
+	Settle(order, 1, payment, 1);
+	Settle(order, 2, invoice, 2);
+	EXPECT_EQ((std::vector<ibString>{ order.GetString(), payment.GetString() }),
+		Unloaded(wxT("SELECT T.Doc.Basis AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Amount"), wxT("N")));
 }

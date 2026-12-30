@@ -145,6 +145,31 @@ public:
 private:
 	std::shared_ptr<const ibBackendQueryable> m_target;
 };
+
+// The field a walk through a reference of several types ends on, of every type the walk's ends hold: the field of the type
+// that stands for the rest, its id included, read and laid out by its own type. A row brings the value of its own kind's
+// field, and typed as another kind's alone it came back empty.
+class ibWalkLeafColumn final : public ibAliasColumn
+{
+public:
+	ibWalkLeafColumn(const std::shared_ptr<const ibBackendQueryColumn>& leaf, const ibTypeDescription& type)
+		: ibAliasColumn(leaf), m_type(type) {}
+	ibQueryId          GetColumnId()      const override { return Origin()->GetColumnId(); }
+	ibTypeDescription& GetTypeDesc()      const override { return m_type; }
+	ibTypeDescription& GetTypeValueDesc() const override { return m_type; }
+	std::vector<ibColumnSlot> DescribeLayout() const override { return ibBackendQueryColumn::DescribeLayout(); }
+	bool ReadValue(const ibString& fieldName, const ibMetaData* metaData, ibValue& retValue, ibQueryResult& result, bool createData = false) const override {
+		return ibBackendQueryColumn::ReadValue(fieldName, metaData, retValue, result, createData);
+	}
+	void BindValue(ibQueryStatement& statement, const ibMetaData* metaData, const ibValue& value, int& position) const override {
+		ibBackendQueryColumn::BindValue(statement, metaData, value, position);
+	}
+	ibValue CreateValue() const override                        { return ibBackendQueryColumn::CreateValue(); }
+	ibValue AdjustValue() const override                        { return ibBackendQueryColumn::AdjustValue(); }
+	ibValue AdjustValue(const ibValue& varValue) const override { return ibBackendQueryColumn::AdjustValue(varValue); }
+private:
+	mutable ibTypeDescription m_type;
+};
 } // namespace
 
 // The query a thread is lowering, for the fields its CASTs narrowed (ibCastLeafScope) — null outside every door.
@@ -177,6 +202,30 @@ std::shared_ptr<const ibBackendQueryColumn> CastLeaf(const std::shared_ptr<const
 	std::shared_ptr<const ibBackendQueryColumn>& slot = t_castLeafScope->m_leaves[{ target, leaf }];
 	if (slot == nullptr)
 		slot = std::make_shared<ibCastLeafColumn>(target, leaf);
+	return slot;
+}
+
+std::shared_ptr<const ibBackendQueryColumn> WalkLeaf(const std::shared_ptr<const ibBackendQueryColumn>& leaf,
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& ends)
+{
+	if (leaf == nullptr)
+		return leaf;
+	ibTypeDescription type = leaf->GetTypeValueDesc();
+	const unsigned int own = type.GetClsidCount();
+	for (const std::shared_ptr<const ibBackendQueryColumn>& end : ends) {
+		if (end->GetColumnKind() != ibBackendQueryColumn::Kind::Composite)
+			return leaf;   // a field that reads itself is of one type wherever it stands
+		for (const ibClassId& clsid : end->GetTypeValueDesc().GetClsidList())
+			if (!type.ContainType(clsid))
+				type.AppendMetaType(clsid, end->GetTypeValueDesc().GetTypeData());
+	}
+	if (type.GetClsidCount() == own)
+		return leaf;
+	if (t_castLeafScope == nullptr)
+		return std::make_shared<ibWalkLeafColumn>(leaf, type);
+	std::shared_ptr<const ibBackendQueryColumn>& slot = t_castLeafScope->m_ends[{ leaf, type.GetClsidList() }];
+	if (slot == nullptr)
+		slot = std::make_shared<ibWalkLeafColumn>(leaf, type);
 	return slot;
 }
 
@@ -1163,6 +1212,24 @@ static bool WalkGoesThrough(const std::shared_ptr<const ibBackendQueryable>& tab
 	return false;
 }
 
+// …and every field the walk ends on, one of each table it reaches: the kinds need not hold the same types in it.
+static void WalkEnds(const std::shared_ptr<const ibBackendQueryable>& table, const std::vector<ibString>& path, size_t k,
+	std::set<std::pair<size_t, const ibBackendQueryable*>>& walked, std::vector<std::shared_ptr<const ibBackendQueryColumn>>& ends)
+{
+	if (table == nullptr || !walked.insert({ k, table.get() }).second)
+		return;
+	const std::shared_ptr<const ibBackendQueryColumn> col = table->ResolveColumnByName(path[k]);
+	if (col == nullptr)
+		return;
+	if (k + 1 == path.size())
+		ends.push_back(col);
+	else if (const std::shared_ptr<const ibBackendQueryable> single = table->GetProvider().ResolveReferenceTarget(table, col))
+		WalkEnds(single, path, k + 1, walked, ends);
+	else
+		for (const std::shared_ptr<const ibBackendQueryable>& target : table->GetProvider().ResolveReferenceTargets(table, col))
+			WalkEnds(target, path, k + 1, walked, ends);
+}
+
 // A reference dot-walk path (Producer.Name | b.Producer.Name) -> the chain of columns SelectPath
 // wants. An alias prefix selects the starting source; otherwise the walk starts on the source that
 // owns the first segment (primary first).
@@ -1305,6 +1372,9 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolvePath(const std::
 
 	// The segment just walked through, when it held SEVERAL types — see the absent leaf below.
 	ibString composite;
+	const std::shared_ptr<const ibBackendQueryable> start = cur;
+	const size_t first = i;
+	bool forked = false;
 
 	for (size_t k = i; k < path.size(); ++k) {
 		std::shared_ptr<const ibBackendQueryColumn> col = cur->ResolveColumnByName(path[k]);
@@ -1379,9 +1449,16 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolvePath(const std::
 				}
 
 				composite = path[k];   // so a refusal one segment on names the FIELD, not a stand-in
+				forked = true;
 			}
 			cur = next;
 		}
+	}
+	if (forked) {
+		std::set<std::pair<size_t, const ibBackendQueryable*>> walked;
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> ends;
+		WalkEnds(start, path, first, walked, ends);
+		cols.back() = WalkLeaf(cols.back(), ends);
 	}
 	return cols;
 }
