@@ -2912,3 +2912,7 @@ Since [v2.0.0-preview.1](v2.0.0-preview.1.md).
   `Result.Unload()` was refused over Firebird with "request synchronization error"; both now read the same rows.
 - **A field that is a date in one kind of document and a date and time in another is read through a reference to either.**
   Firebird refused the query: "Datatypes are not comparable in expression COALESCE". The date is read as the moment its day begins.
+- **A field read through two references of many types reads each table once.** `Batch.Basis.Counterparty`, where the basis is
+  any of thirty kinds of document, joined every table again for each kind that led to it: a thousand joins, and Firebird
+  answered "Too many Contexts of Relation/Procedure/Views. Maximum allowed is 256". The tables of each step add up now
+  instead of multiplying.

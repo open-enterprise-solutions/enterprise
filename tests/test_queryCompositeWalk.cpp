@@ -122,6 +122,8 @@ struct QueryCompositeWalk : ::testing::Test {
 	bool withItem = false;
 	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> openedOf;   // …when it was opened: DocA keeps the moment, DocB the day alone (withOpened)
 	bool withOpened = false;
+	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> basisOf;   // …what either document is based on, either of them, when a test asks for it (withBasis)
+	bool withBasis = false;
 	ibValueMetaObjectRecordDataRef* contracts = nullptr;
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
@@ -234,6 +236,15 @@ struct QueryCompositeWalk : ::testing::Test {
 					? ibDateFractions::ibDateFractions_DateTime : ibDateFractions::ibDateFractions_Date), text);
 				openedOf[doc] = opened;
 			}
+		if (withBasis)
+			for (ibValueMetaObjectRecordDataRecorderRef* doc : { docA, docB }) {
+				auto* basis = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, doc, false));
+				ASSERT_NE(basis, nullptr);
+				basis->SetName(wxT("Basis"));
+				basis->GetTypeDesc().SetDefaultMetaType(reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
+				basis->GetTypeDesc().AppendMetaType(reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
+				basisOf[doc] = basis;
+			}
 		settled = dynamic_cast<ibValueMetaObjectDimension*>(cfg->CreateMetaObject(g_metaDimensionCLSID, settlements, false));
 		auto* amount = dynamic_cast<ibValueMetaObjectResource*>(cfg->CreateMetaObject(g_metaResourceCLSID, settlements, false));
 		ASSERT_NE(settled, nullptr);
@@ -332,7 +343,7 @@ struct QueryCompositeWalk : ::testing::Test {
 
 	// A document row: its reference, its date and its number, through the door a write stands on.
 	ibValue NewDocument(ibValueMetaObjectRecordDataRecorderRef* doc, const ibDateTime& date, const ibString& number,
-	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue(), const ibValue& opened = ibValue()) {
+	                    const ibValue& contract = ibValue(), const ibValue& amount = ibValue(), const ibValue& opened = ibValue(), const ibValue& basis = ibValue()) {
 		const ibValue ref(ibValueReferenceDataObject::Create(cfg.get(), doc->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 		ibDataQueryBuilder q;
 		q.From(doc->GetQueryable());
@@ -345,6 +356,8 @@ struct QueryCompositeWalk : ::testing::Test {
 			q.SetValue(amountOf.at(doc)->GetQueryColumn(), amount);
 		if (!opened.IsEmpty())
 			q.SetValue(openedOf.at(doc)->GetQueryColumn(), opened);
+		if (!basis.IsEmpty())
+			q.SetValue(basisOf.at(doc)->GetQueryColumn(), basis);
 		EXPECT_TRUE(q.Insert()) << number;
 		return ref;
 	}
@@ -1892,4 +1905,36 @@ TEST_F(QueryCompositeWalk, AWalkToADayOfOneKindAndAMomentOfAnotherReadsMoments)
 		EXPECT_EQ(wxT("2026-02-03 14:30:00"), found[0]) << text;
 		EXPECT_EQ(wxT("2026-02-04 00:00:00"), found[1]) << text;
 	}
+}
+
+// ⭐ A TABLE A WALK REACHES IS JOINED ONCE A HOP, however many tables of the hop before lead to it. Joined for each of
+// them apart, the tables of two composite hops multiplied: `Batch.Basis.Counterparty` over thirty kinds of document was a
+// thousand joins, and Firebird reads no statement of more than 256 tables.
+TEST_F(QueryCompositeWalk, AWalkThroughTwoCompositesJoinsATableOnceAHop)
+{
+	withBasis = true;
+	BuildSettlements();
+	const ibValue none;
+	const ibValue order   = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1"), NewContract(wxT("Acme")));
+	const ibValue payment = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"), none, none, none, order);
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"), none, none, none, payment);
+	const ibValue refund  = NewDocument(docB, ibDateTime(2026, 3, 4), wxT("B-2"), none, none, none, invoice);
+	Settle(order, 1, order, 1);
+	Settle(order, 2, payment, 2);
+	Settle(order, 3, invoice, 3);
+	Settle(order, 4, refund, 4);
+
+	std::vector<ibString> found;
+	const auto joins = [&](const wxChar* walk) {
+		return Mentions(MeasureSent([&] { found = Column(ibString(wxT("SELECT T.Doc.")) + walk
+			+ wxT(" AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Amount"), wxT("N")); }), wxT("JOIN"));
+	};
+	EXPECT_EQ(2u, joins(wxT("Number"))) << "a table for either kind of document";
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("B-1"), wxT("A-2"), wxT("B-2") }), found);
+	EXPECT_EQ(4u, joins(wxT("Basis.Number")));
+	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT("A-1"), wxT("B-1"), wxT("A-2") }), found);
+	EXPECT_EQ(6u, joins(wxT("Basis.Basis.Number")));
+	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT(""), wxT("A-1"), wxT("B-1") }), found);
+	EXPECT_EQ(4u, joins(wxT("Basis.Contract.Counterparty"))) << "only the invoice has a contract";
+	EXPECT_EQ((std::vector<ibString>{ wxT(""), wxT("Acme"), wxT(""), wxT("") }), found);
 }

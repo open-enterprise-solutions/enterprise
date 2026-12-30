@@ -3505,13 +3505,27 @@ public:
 	ibString AddLeftJoin(const std::shared_ptr<const ibBackendQueryable>& target, const ibString& leftQual,
 	                     const std::shared_ptr<const ibBackendQueryColumn>& leftCol)
 	{
-		const ibString leftField = WalkFieldOf(leftCol);
-		const ibString key = target->GetQueryTableName() + ibT("|") + leftQual + ibT("|") + leftField;
+		return AddLeftJoin(target, { WalkedFrom{ leftQual, WalkFieldOf(leftCol) } });
+	}
+
+	// …and from SEVERAL tables of which a row reached at most one (LeafOccurrences): the key it is matched by is
+	// whichever of them holds one.
+	struct WalkedFrom { ibString m_qual, m_field; };
+	ibString AddLeftJoin(const std::shared_ptr<const ibBackendQueryable>& target, const std::vector<WalkedFrom>& from)
+	{
+		ibString key = target->GetQueryTableName();
+		std::vector<ibQueryExprPtr> held;
+		held.reserve(from.size());
+		for (const WalkedFrom& f : from) {
+			key += ibT("|") + f.m_qual + ibT("|") + f.m_field;
+			held.push_back(ibCol(f.m_qual, f.m_field));
+		}
 		const auto it = m_joinAlias.find(key);
 		if (it != m_joinAlias.end())
 			return it->second;
 		const ibString alias = ibString::Format(ibT("dw%d"), m_aliasSeq++);
-		m_joins.emplace_back(ibScan(target->GetQueryTableName(), alias), SelfReferenceMatch(target, alias, ibCol(leftQual, leftField)));
+		m_joins.emplace_back(ibScan(target->GetQueryTableName(), alias),
+			SelfReferenceMatch(target, alias, held.size() == 1 ? held.front() : ibFunc(ibT("COALESCE"), held)));
 		m_joinAlias[key] = alias;
 		return alias;
 	}
@@ -3532,11 +3546,16 @@ public:
 
 	// ⭐⭐ WHERE A WALK'S LEAF STANDS, IN EVERY TABLE IT REACHES — the one walker the composite forms ask.
 	//
-	// Recursively from the root: a SINGLE-target reference → one LEFT JOIN, continue; a COMPOSITE reference →
-	// FORK, one LEFT JOIN + the rest of the walk per target type that has the next segment (a REGISTER's
-	// Recorder is a composite of MANY document types, and a field pulled through it often exists on one — no
-	// point in fifteen joins for it). Each segment is re-resolved BY NAME per branch: the path columns were
-	// resolved against the representative type at lowering. `sawComposite` says whether the walk forked at all.
+	// Hop by hop from the root: a SINGLE-target reference → one LEFT JOIN, continue; a COMPOSITE reference → one
+	// LEFT JOIN per target type that has the next segment (a REGISTER's Recorder is a composite of MANY document
+	// types, and a field pulled through it often exists on one — no point in fifteen joins for it). Each segment is
+	// re-resolved BY NAME per table: the path columns were resolved against the representative type at lowering.
+	// `sawComposite` says whether the walk forked at all.
+	//
+	// ⭐ A TABLE IS JOINED ONCE A HOP, however many tables of the hop before lead to it: a row stands in one of them at
+	// most, so the reference it holds is the one that is there (AddLeftJoin). Joined for each of them apart, the tables
+	// of two composite hops MULTIPLIED — `Batch.Basis.Counterparty` over thirty kinds of document was a thousand joins,
+	// and Firebird refuses a statement of more than 256 tables. Now they add up.
 	//
 	// It stood written out twice — the scalar leaf below and the object leaf of a read's projection — and a third
 	// reader (a sort by a leaf of several fields) was about to copy it again.
@@ -3545,38 +3564,47 @@ public:
 	{
 		sawComposite = false;
 		std::vector<LeafOccurrence> out;
-		if (path.empty()) return out;
-		std::function<void(const ibString&, const std::shared_ptr<const ibBackendQueryable>&, size_t)> walk =
-			[&](const ibString& ownerQual, const std::shared_ptr<const ibBackendQueryable>& ownerQ, size_t seg) {
-				if (ownerQ == nullptr) return;
-				std::shared_ptr<const ibBackendQueryColumn> col = ownerQ->ResolveColumnByName(path[seg]->GetName());
-				if (col == nullptr) return;                           // this branch's type lacks the attribute — skip
-				if (seg + 1 == path.size()) {                         // LEAF (NULL on a non-matching join)
-					out.push_back(LeafOccurrence{ ownerQual, col, ownerQ });
-					return;
+		if (path.empty() || m_root == nullptr) return out;
+
+		struct Reached { ibString m_alias; std::shared_ptr<const ibBackendQueryable> m_q; };
+		struct Hop     { std::shared_ptr<const ibBackendQueryable> m_target; std::vector<WalkedFrom> m_from; };
+		std::vector<Reached> reached{ Reached{ m_rootTable, m_root } };
+		for (size_t seg = 0; seg + 1 < path.size(); ++seg) {
+			std::vector<Hop> hops;   // in the order the tables are first met
+			for (const Reached& at : reached) {
+				const std::shared_ptr<const ibBackendQueryColumn> col = at.m_q->ResolveColumnByName(path[seg]->GetName());
+				if (col == nullptr) continue;                     // this table lacks the attribute — skip
+				std::vector<std::shared_ptr<const ibBackendQueryable>> targets;
+				if (const std::shared_ptr<const ibBackendQueryable> single = at.m_q->GetProvider().ResolveReferenceTarget(at.m_q, col))
+					targets.push_back(single);
+				else {
+					sawComposite = true;
+					for (const std::shared_ptr<const ibBackendQueryable>& tq : at.m_q->GetProvider().ResolveReferenceTargets(at.m_q, col))
+						if (tq->ResolveColumnByName(path[seg + 1]->GetName()) != nullptr
+						    && WalkEnters(tq, path[seg + 1]))     // a CAST names the one type the walk goes into
+							targets.push_back(tq);
 				}
-				if (const std::shared_ptr<const ibBackendQueryable> single = ownerQ->GetProvider().ResolveReferenceTarget(ownerQ, col)) {
-					const ibString f = SelfReferenceField(single);
-					if (f.empty()) return;
-					walk(AddLeftJoin(single, ownerQual, col), single, seg + 1);
-					return;
+				for (const std::shared_ptr<const ibBackendQueryable>& target : targets) {
+					if (SelfReferenceField(target).empty()) continue;
+					auto hop = std::find_if(hops.begin(), hops.end(), [&target](const Hop& h) {
+						return h.m_target->GetQueryTableName() == target->GetQueryTableName(); });
+					if (hop == hops.end())
+						hop = hops.insert(hops.end(), Hop{ target, {} });
+					hop->m_from.push_back(WalkedFrom{ at.m_alias, WalkFieldOf(col) });
 				}
-				sawComposite = true;
-				for (const std::shared_ptr<const ibBackendQueryable>& tq : ownerQ->GetProvider().ResolveReferenceTargets(ownerQ, col)) {
-					if (tq->ResolveColumnByName(path[seg + 1]->GetName()) == nullptr) continue;
-					if (!WalkEnters(tq, path[seg + 1])) continue;   // a CAST names the one type the walk goes into
-					const ibString f = SelfReferenceField(tq);
-					if (f.empty()) continue;
-					walk(AddLeftJoin(tq, ownerQual, col), tq, seg + 1);
-				}
-			};
-		walk(m_rootTable, m_root, 0);
+			}
+			reached.clear();
+			for (const Hop& hop : hops)
+				reached.push_back(Reached{ AddLeftJoin(hop.m_target, hop.m_from), hop.m_target });
+		}
+		for (const Reached& at : reached)                         // LEAF (NULL on a non-matching join)
+			if (std::shared_ptr<const ibBackendQueryColumn> col = at.m_q->ResolveColumnByName(path.back()->GetName()))
+				out.push_back(LeafOccurrence{ at.m_alias, col, at.m_q });
 		return out;
 	}
 
 	// A dot-walk path with a COMPOSITE (multi-type) reference at ANY segment, as ONE scalar SQL expression.
-	// Recursively walk from the root table: a SINGLE-target ref → one LEFT JOIN, continue; a COMPOSITE ref →
-	// FORK, one LEFT JOIN + recursive tail per target type. Each branch contributes its RAW leaf field (NULL on
+	// The walk is LeafOccurrences'. Each table it reaches contributes its RAW leaf field (NULL on
 	// a non-matching join); the whole is COALESCE(branch1, …[, <typed-empty>]) so a row reads its one matched
 	// branch's value. Each segment is re-resolved BY NAME per branch (the path columns were resolved against
 	// the representative type at lowering). Returns nullptr for a PURE single-target path (the caller keeps
