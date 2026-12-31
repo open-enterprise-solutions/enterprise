@@ -759,13 +759,28 @@ void ibVisualEditorNotebook::ibVisualEditor::SetMainAttribute(ibFormAttributeVal
 		ibProtocol::ibView::ibFormDesigner::Attribute, entry != nullptr ? entry->GetId() : 0), answer);
 }
 
-void ibVisualEditorNotebook::ibVisualEditor::AddColumn(ibFormAttributeValue* entry)
+void ibVisualEditorNotebook::ibVisualEditor::AddColumn(long long attributeId, const std::vector<ibSourceHop>& path)
 {
-	if (entry == nullptr || !IsEditable())
+	if (attributeId == 0 || !IsEditable())
 		return;
+	ibProtocolNode request = EntryRequest(ibProtocol::ibView::ibFormDesigner::ibRequest::Attribute,
+		ibProtocol::ibView::ibFormDesigner::ibCommand::AddColumn, ibProtocol::ibView::ibFormDesigner::Attribute, attributeId);
+	// …the section's row — its hops, as a row's path is sent.
+	if (path.size() > 1)
+		WritePath(request, path);
 	ibProtocolNode answer;
-	Execute(EntryRequest(ibProtocol::ibView::ibFormDesigner::ibRequest::Attribute, ibProtocol::ibView::ibFormDesigner::ibCommand::AddColumn,
-		ibProtocol::ibView::ibFormDesigner::Attribute, entry->GetId()), answer);
+	Execute(request, answer);
+}
+
+void ibVisualEditorNotebook::ibVisualEditor::RemoveColumn(long long attributeId, long long columnId)
+{
+	if (attributeId == 0 || columnId == 0 || !IsEditable())
+		return;
+	ibProtocolNode request = EntryRequest(ibProtocol::ibView::ibFormDesigner::ibRequest::Attribute,
+		ibProtocol::ibView::ibFormDesigner::ibCommand::Remove, ibProtocol::ibView::ibFormDesigner::Attribute, attributeId);
+	request.SetValue(ibProtocol::ibView::ibFormDesigner::Column, columnId);
+	ibProtocolNode answer;
+	Execute(request, answer);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
