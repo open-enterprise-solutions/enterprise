@@ -7,6 +7,10 @@ it as **Open Enterprise Solutions** (<https://github.com/open-enterprise-solutio
 the copyright and grants the licenses: the noncommercial one in [LICENSE.md](LICENSE.md) and
 the commercial ones.
 
+The copyright is registered in Ukraine: certificate No. 153498 of 9 December 2026, issued by the
+Ukrainian National Office for Intellectual Property and Innovations for the computer program
+"OES Enterprise (Open Enterprise Solutions)". It names Maksym Korniienko as the author.
+
 File headers name him **Maxim Kornienko** (an earlier transliteration of the same name), and
 most of his commits are signed **nouverbe**; both are him.
 
@@ -14,8 +18,6 @@ Open Enterprise Solutions is not yet registered as a company. Once it is, he may
 rights to it, and the grants received under [CONTRIBUTING.md](CONTRIBUTING.md) go with them.
 Everyone else's work is contributed under that grant, in return for the platform free for
 noncommercial use and for evaluation.
-
-The copyright holders agreed to the change of terms recorded below.
 
 ## Contributors
 
