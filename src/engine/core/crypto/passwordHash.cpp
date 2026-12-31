@@ -62,38 +62,44 @@ void FillRandom(uint8_t* buf, size_t len)
 		buf[i] = uint8_t(rd());
 }
 
-void HmacSha256(const uint8_t* key, size_t keyLen,
-                const uint8_t* msg, size_t msgLen,
-                uint8_t out[ibSHA256::DIGEST_SIZE])
-{
-	uint8_t k[ibSHA256::BLOCK_SIZE] = {};
-	if (keyLen > ibSHA256::BLOCK_SIZE) {
-		ibSHA256::Hash(key, keyLen, k);
-	} else {
-		memcpy(k, key, keyLen);
+// HMAC-SHA256 under one key. The two blocks the key makes are hashed once, here:
+// every message starts from a copy of these states, not from the key again.
+class ibKeyedHmac {
+public:
+	ibKeyedHmac(const uint8_t* key, size_t keyLen)
+	{
+		uint8_t k[ibSHA256::BLOCK_SIZE] = {};
+		if (keyLen > ibSHA256::BLOCK_SIZE)
+			ibSHA256::Hash(key, keyLen, k);
+		else if (keyLen > 0)
+			memcpy(k, key, keyLen);
+
+		uint8_t ipad[ibSHA256::BLOCK_SIZE];
+		uint8_t opad[ibSHA256::BLOCK_SIZE];
+		for (size_t i = 0; i < ibSHA256::BLOCK_SIZE; ++i) {
+			ipad[i] = k[i] ^ 0x36;
+			opad[i] = k[i] ^ 0x5c;
+		}
+		m_inner.Update(ipad, ibSHA256::BLOCK_SIZE);
+		m_outer.Update(opad, ibSHA256::BLOCK_SIZE);
 	}
 
-	uint8_t ipad[ibSHA256::BLOCK_SIZE];
-	uint8_t opad[ibSHA256::BLOCK_SIZE];
-	for (size_t i = 0; i < ibSHA256::BLOCK_SIZE; ++i) {
-		ipad[i] = k[i] ^ 0x36;
-		opad[i] = k[i] ^ 0x5c;
+	void Sign(const uint8_t* msg, size_t msgLen, uint8_t out[ibSHA256::DIGEST_SIZE]) const
+	{
+		uint8_t digest[ibSHA256::DIGEST_SIZE];
+		ibSHA256 inner = m_inner;
+		inner.Update(msg, msgLen);
+		inner.Final(digest);
+
+		ibSHA256 outer = m_outer;
+		outer.Update(digest, ibSHA256::DIGEST_SIZE);
+		outer.Final(out);
 	}
 
-	uint8_t inner[ibSHA256::DIGEST_SIZE];
-	{
-		ibSHA256 h;
-		h.Update(ipad, ibSHA256::BLOCK_SIZE);
-		h.Update(msg, msgLen);
-		h.Final(inner);
-	}
-	{
-		ibSHA256 h;
-		h.Update(opad, ibSHA256::BLOCK_SIZE);
-		h.Update(inner, ibSHA256::DIGEST_SIZE);
-		h.Final(out);
-	}
-}
+private:
+	ibSHA256 m_inner;
+	ibSHA256 m_outer;
+};
 
 void Pbkdf2HmacSha256(const uint8_t* password, size_t passwordLen,
                      const uint8_t* salt, size_t saltLen,
@@ -102,6 +108,7 @@ void Pbkdf2HmacSha256(const uint8_t* password, size_t passwordLen,
 {
 	const size_t hlen = ibSHA256::DIGEST_SIZE;
 	const uint32_t blockCount = uint32_t((keyLen + hlen - 1) / hlen);
+	const ibKeyedHmac hmac(password, passwordLen);
 
 	std::vector<uint8_t> block(saltLen + 4);
 	memcpy(block.data(), salt, saltLen);
@@ -115,11 +122,11 @@ void Pbkdf2HmacSha256(const uint8_t* password, size_t passwordLen,
 		block[saltLen + 2] = uint8_t(i >> 8);
 		block[saltLen + 3] = uint8_t(i);
 
-		HmacSha256(password, passwordLen, block.data(), block.size(), U);
+		hmac.Sign(block.data(), block.size(), U);
 		memcpy(T, U, hlen);
 
 		for (uint32_t j = 1; j < iterations; ++j) {
-			HmacSha256(password, passwordLen, U, hlen, U);
+			hmac.Sign(U, hlen, U);
 			for (size_t k = 0; k < hlen; ++k)
 				T[k] ^= U[k];
 		}
