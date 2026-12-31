@@ -16,7 +16,7 @@ Ownership stays with the licensor.
 |---|---|---|
 | Study it, teach from it, build it, use it noncommercially | free | free |
 | Try it in a business, to decide whether to use it | free | free |
-| Run a business on it, or implement it for your customers | **free** | with a commercial license, priced by the number of workplaces; on a pre-release build, free for six more months |
+| Run a business on it, or implement it for your customers | **free** | with a commercial license, priced by the number of users working at the same time; on a pre-release build, free for six more months |
 | What you build on it — applications, extensions, integrations | yours | yours |
 | Make a rival platform out of it, take a part of it into another product, put it out under your own brand, host it for others to build on | a license of its own | a license of its own |
 
@@ -49,8 +49,9 @@ it. The platform as you build it yourself from these sources — as published or
 be used for noncommercial and evaluation purposes: to study it, or to decide whether to use
 it, for example. Write to the licensor to obtain a license.
 
-**Its price goes by the number of workplaces.** A shop where two people work needs two; a holding
-where a thousand work needs a thousand. A small business pays as a small one. And until the
+**Its price goes by the number of workplaces: the users who work at the same time**, not all who are
+registered. A shop where two work at once needs two; a holding where a thousand do needs a
+thousand. A small business pays as a small one. And until the
 release nobody pays anything, and the release is announced in advance: use it, and do not worry
 about it.
 

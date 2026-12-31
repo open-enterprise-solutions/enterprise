@@ -551,7 +551,8 @@ for — forking it to ship a rival platform or lifting a piece of it (the query 
 composition and reporting engine, the metadata layer) into a product of your own.
 
 **A commercial license is for a build we release** — we answer for it, and it carries the
-license check. Its price goes by the number of workplaces. The platform as you build it yourself
+license check. Its price goes by the number of workplaces, the users who work at the same time.
+The platform as you build it yourself
 may be used for noncommercial and evaluation purposes: to study it, or to decide whether to use
 it, for example. Until the release, for commercial ones too.
 
