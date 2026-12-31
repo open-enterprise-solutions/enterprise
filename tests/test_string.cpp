@@ -15,6 +15,7 @@
 #include <atomic>
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -234,6 +235,23 @@ TEST(IbString, OrderIsTheOneASortPutsWordsIn) {
     EXPECT_EQ(0, composed.Cmp(ibString(ibT("\u00E9"))));
     const std::map<ibString, int> keys{ { composed, 1 }, { decomposed, 2 } };
     EXPECT_EQ(2u, keys.size());
+}
+
+// A set finds every text put in it. In the order of words "J1_A" stands before "J10_A", by the characters after it: a
+// look-up by one order among keys laid by the other misses.
+TEST(IbString, ASetFindsEveryTextInIt) {
+    const ibString words[] = { ibString(wxT("J1_A")), ibString(wxT("J10_A")), ibString(wxT("J2_A")), ibString(wxT("J20_A")),
+        ibString(wxT("J1A")), ibString(wxT("j1_a")), ibString(wxT("j10_a")) };
+    std::set<ibString> texts;
+    std::set<std::pair<ibString, ibString>> pairs;
+    for (const ibString& word : words) {
+        texts.emplace(word);
+        pairs.emplace(ibString(wxT("t")), word);
+    }
+    for (const ibString& word : words) {
+        EXPECT_EQ(1u, texts.count(word)) << word.ToStdString();
+        EXPECT_EQ(1u, pairs.count({ ibString(wxT("t")), word })) << word.ToStdString();
+    }
 }
 
 TEST(IbString, ClearEmpties) {
