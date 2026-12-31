@@ -16,6 +16,10 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Fixes
 
+- **A command may close its own form and then go on.** A button's command that closed its form and then asked the
+  person something, or showed a message, could take the process down: the question has the client draw a frame, the
+  closed tab went with it, and its form and button were freed while the press was still running. The form is now let
+  go once its event has been handled.
 - **A walk through two references of several types finds a field any of them has.** `Batch.Basis.Opened`, both references
   to any document, was refused with "none of the types 'Basis' may hold has it" when the first document that has a `Basis`
   allows no document with `Opened` there, though another does.
