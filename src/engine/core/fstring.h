@@ -557,6 +557,15 @@ template <class T> struct less<pair<ibString, T>> {
 };
 }
 
+// …and libc++ is told so. It takes std::less<T> for the type's own < whoever wrote it, and a set there looked a text up in
+// the order of words among keys laid by their characters: "J1_A" beside "J10_A" was in the set and was not found.
+#if __has_include(<__type_traits/make_transparent.h>)
+_LIBCPP_BEGIN_NAMESPACE_STD
+template <> struct __make_transparent<ibString, less<ibString>> { using type = less<ibString>; };
+template <class T> struct __make_transparent<pair<ibString, T>, less<pair<ibString, T>>> { using type = less<pair<ibString, T>>; };
+_LIBCPP_END_NAMESPACE_STD
+#endif
+
 // --- ibString::Format -------------------------------------------------------
 
 namespace ibFStringFormat {
