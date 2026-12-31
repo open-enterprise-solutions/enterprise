@@ -417,6 +417,10 @@ public:
 std::shared_ptr<const ibBackendQueryColumn> CastLeaf(const std::shared_ptr<const ibBackendQueryable>& target,
                                                      const std::shared_ptr<const ibBackendQueryColumn>& leaf);
 std::shared_ptr<const ibBackendQueryable>   CastTarget(const std::shared_ptr<const ibBackendQueryColumn>& next);
+// …and the field an ordinary walk through several types ends on: `leaf`, holding the types of all the `ends` it may be read
+// from (`leaf` itself when it holds them already).
+std::shared_ptr<const ibBackendQueryColumn> WalkLeaf(const std::shared_ptr<const ibBackendQueryColumn>& leaf,
+                                                     const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& ends);
 bool                                        WalkEnters(const std::shared_ptr<const ibBackendQueryable>& target,
                                                        const std::shared_ptr<const ibBackendQueryColumn>& next);
 
@@ -484,9 +488,13 @@ public:
 private:
 	friend std::shared_ptr<const ibBackendQueryColumn> CastLeaf(const std::shared_ptr<const ibBackendQueryable>& target,
 	                                                            const std::shared_ptr<const ibBackendQueryColumn>& leaf);   // reads and fills the open scope's leaves
+	friend std::shared_ptr<const ibBackendQueryColumn> WalkLeaf(const std::shared_ptr<const ibBackendQueryColumn>& leaf,
+	                                                            const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& ends);
 
 	std::map<std::pair<std::shared_ptr<const ibBackendQueryable>, std::shared_ptr<const ibBackendQueryColumn>>,
 	         std::shared_ptr<const ibBackendQueryColumn>> m_leaves;
+	std::map<std::pair<std::shared_ptr<const ibBackendQueryColumn>, std::vector<ibClassId>>,
+	         std::shared_ptr<const ibBackendQueryColumn>> m_ends;   // …and the ones a walk of several types ends on (WalkLeaf)
 	bool                                                    m_outermost = false;
 };
 
