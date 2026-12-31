@@ -125,8 +125,8 @@ public:
 	void SetWhen(const ibDateTime& when) {
 		SetValueByMetaId(GetMetaObject()->GetDocumentDate()->GetAppMetaId(), ibValue(when));
 	}
-	ibString TakeNumber() {
-		EXPECT_TRUE(GenerateUniqueIdentifier(wxEmptyString));
+	ibString TakeNumber(const ibString& prefix) {
+		EXPECT_TRUE(GenerateUniqueIdentifier(prefix));
 		ibValue number;
 		EXPECT_TRUE(GetValueByMetaId(GetMetaObject()->GetDocumentNumber()->GetAppMetaId(), number));
 		return number.GetString();
@@ -188,18 +188,19 @@ struct NumberSeries : ::testing::Test {
 		const int width = doc->GetDocumentNumber()->GetTypeDesc().GetLength();
 		return ibString::Format(wxT("%0*d"), width, n);
 	}
-	void Plant(const ibDateTime& when, int n) {
+	void Plant(const ibDateTime& when, const ibString& number) {
 		ibDatabaseQueryBuilder insert;
 		ASSERT_GE(insert.Execute(ibInsert(table, {
-			{ numberField, ibConst(ibValue(Padded(n))) },
+			{ numberField, ibConst(ibValue(number)) },
 			{ dateField,   ibConst(ibValue(when)) },
 		})), 1);
 	}
-	ibString Next(const ibDateTime& when) {
+	void Plant(const ibDateTime& when, int n) { Plant(when, Padded(n)); }
+	ibString Next(const ibDateTime& when, const ibString& prefix = ibEmptyString) {
 		NumberProbe probe(doc);
 		probe.Prepare();
 		probe.SetWhen(when);
-		return probe.TakeNumber();
+		return probe.TakeNumber(prefix);
 	}
 };
 
@@ -252,4 +253,44 @@ TEST_F(NumberSeries, BackToOneSeriesSkipsTheNumbersTheYearTook)
 	EXPECT_EQ(Padded(5), Next(ibDateTime(2026, 4, 1)));
 	Plant(ibDateTime(2026, 4, 1), 5);
 	EXPECT_EQ(Padded(6), Next(ibDateTime(2026, 5, 1)));
+}
+
+// Rows brought in from elsewhere are padded to a width of their own, and as text the shorter of two codes may
+// stand above the longer. The series goes on from the greatest NUMBER, whether its counter is made anew…
+TEST_F(NumberSeries, ANewCounterGoesOnFromTheGreatestNumberNotTheGreatestText)
+{
+	const ibDateTime day(2026, 3, 1);
+	const int width = doc->GetDocumentNumber()->GetTypeDesc().GetLength();
+	const auto code = [&](int n) { return ibT("A-") + ibString::Format(wxT("%0*d"), width - 2, n); };
+	Plant(day, ibString::Format(wxT("A-%0*d"), width - 3, 67));   // one digit narrower than this document writes
+	Plant(day, code(68));
+	Plant(day, code(69));
+	EXPECT_EQ(code(70), Next(day, ibT("A-")));
+}
+
+// …or has fallen behind its rows: it is set right once, and does not come back to a number already taken.
+TEST_F(NumberSeries, ACounterBehindCodesOfAnotherWidthIsSetRightOnce)
+{
+	const ibDateTime day(2026, 3, 1);
+	const int width = doc->GetDocumentNumber()->GetTypeDesc().GetLength();
+	const auto code = [&](int n) { return ibT("A-") + ibString::Format(wxT("%0*d"), width - 2, n); };
+	Plant(day, ibString::Format(wxT("A-%0*d"), width - 3, 67));
+	EXPECT_EQ(code(68), Next(day, ibT("A-")));
+	Plant(day, code(68));
+	Plant(day, code(69));   // typed by hand, past the counter
+	Plant(day, code(70));
+	EXPECT_EQ(code(71), Next(day, ibT("A-")));
+	Plant(day, code(71));
+	EXPECT_EQ(code(72), Next(day, ibT("A-")));
+}
+
+// A longer prefix, and a code that is no number, belong to no count of the shorter prefix.
+TEST_F(NumberSeries, CodesOfALongerPrefixAreNotCounted)
+{
+	const ibDateTime day(2026, 3, 1);
+	const int width = doc->GetDocumentNumber()->GetTypeDesc().GetLength();
+	Plant(day, 5);
+	Plant(day, ibT("A-") + ibString::Format(wxT("%0*d"), width - 2, 900));
+	Plant(day, ibT("copy"));
+	EXPECT_EQ(Padded(6), Next(day));
 }
