@@ -51,7 +51,8 @@ it, for example. Write to the licensor to obtain a license.
 
 **Its price goes by the number of workplaces.** A shop where two people work needs two; a holding
 where a thousand work needs a thousand. A small business pays as a small one. And until the
-release nobody pays anything: use it, and do not worry about it.
+release nobody pays anything, and the release is announced in advance: use it, and do not worry
+about it.
 
 **The platform under your own brand is a license of its own.** An implementer can take the
 platform to its own customers under its own name. It implements, it builds the platform
@@ -102,7 +103,7 @@ platform rather than private copies of it ([below](#one-platform-not-a-field-of-
 if you write to the licensor, in a line, that you use it commercially, you will hear when the
 release comes.
 
-**When the release comes.** From the day version 2.0.0 is published, pre-release builds may be
+**When the release comes.** It is announced in advance. From the day version 2.0.0 is published, pre-release builds may be
 used commercially for six more months: the window to decide on what terms you go on, and to
 move. After it, commercial use needs a license, as for any release. Fixes go into release
 versions; a pre-release build gets none after the release.

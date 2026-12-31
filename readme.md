@@ -27,10 +27,10 @@ doors the developer uses.
 beta: the database format may still change, and nothing migrates from 1.x or from the first preview.
 
 **License: free for commercial use today.** Run a business on it, implement it for your customers — until version
-2.0.0, and on a pre-release build for six months after it. From then on commercial use takes a license, priced by
-the number of workplaces: a shop of two pays for two. Study, noncommercial use and evaluation stay free. What you
-build on the platform is yours. The code is source-available, not open source: a rival platform is not to be made
-out of it. [At a glance](LICENSE.md#at-a-glance).
+2.0.0, and on a pre-release build for six months after it; the release is announced in advance. From then on
+commercial use takes a license, priced by the number of workplaces: a shop of two pays for two. Study,
+noncommercial use and evaluation stay free. What you build on the platform is yours. The code is source-available,
+not open source: a rival platform is not to be made out of it. [At a glance](LICENSE.md#at-a-glance).
 
 **Contents:** [Try it](#try-it) · [What you build with it](#what-you-build-with-it) ·
 [A first look at the code](#a-first-look-at-the-code) · [Key features](#key-features) ·
