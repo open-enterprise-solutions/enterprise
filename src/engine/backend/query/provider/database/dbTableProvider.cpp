@@ -3706,7 +3706,7 @@ public:
 	}
 
 	// ⭐⭐ …AND A LEAF OF SEVERAL FIELDS, READ BACK AS ITSELF. Each kind's leaf brings its FULL field spread, and the
-	// spreads merge PER SUFFIX of the first kind's (the type the lowering resolved the path against) with COALESCE:
+	// spreads merge PER SUFFIX with COALESCE:
 	// a row matches at most one kind, so exactly one of them is non-null. The merged spread reads back under a
 	// prefix like any other (ReadValue). A kind whose leaf lacks a suffix contributes nothing to it.
 	//
@@ -3730,14 +3730,20 @@ public:
 		for (const LeafOccurrence& o : occs)
 			occSlots.push_back(DescribeColumnLayout(*o.m_col));
 
+		// Every role any kind has, the first kind's first: what the leaf is read back by holds the types of them all (WalkLeaf).
+		std::vector<ibColumnRole> roles;
+		for (const std::vector<ibColumnSlot>& slots : occSlots)
+			for (const ibColumnSlot& s : slots)
+				if (std::find(roles.begin(), roles.end(), s.m_role) == roles.end())
+					roles.push_back(s.m_role);
+
 		std::vector<SpreadField> merged;
-		for (const ibColumnSlot& rep : occSlots.front()) {
+		for (const ibColumnRole& role : roles) {
 			std::vector<HeldField> held;
 			for (size_t oi = 0; oi < occs.size(); ++oi)
 				for (const ibColumnSlot& s : occSlots[oi])
-					if (s.m_role == rep.m_role) { held.push_back(HeldField{ occs[oi].m_alias, s }); break; }
-			if (held.empty()) continue;
-			merged.push_back(SpreadField{ rep.m_role, WhicheverHeld(held) });
+					if (s.m_role == role) { held.push_back(HeldField{ occs[oi].m_alias, s }); break; }
+			merged.push_back(SpreadField{ role, WhicheverHeld(held) });
 		}
 		return merged;
 	}
