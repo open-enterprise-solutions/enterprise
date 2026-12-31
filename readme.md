@@ -3,6 +3,7 @@
 [![CI](https://github.com/open-enterprise-solutions/enterprise/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/open-enterprise-solutions/enterprise/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/open-enterprise-solutions/enterprise?include_prereleases&sort=semver)](https://github.com/open-enterprise-solutions/enterprise/releases)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
+[![Commercial use: free until 2.0.0](https://img.shields.io/badge/commercial%20use-free%20until%202.0.0-brightgreen)](LICENSE.md#before-the-release-commercial-use-too)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C)
 ![Platforms: Windows x64, Linux x64 and arm64, macOS arm64](https://img.shields.io/badge/platforms-Windows%20x64%20%C2%B7%20Linux%20x64%2Farm64%20%C2%B7%20macOS%20arm64-lightgrey)
 
@@ -24,6 +25,12 @@ doors the developer uses.
 
 **Status: [2.0.0-preview.2](docs/release-notes/v2.0.0-preview.2.md)** — the second preview of the 2.0 line, on the road to
 beta: the database format may still change, and nothing migrates from 1.x or from the first preview.
+
+**License: free for commercial use today.** Run a business on it, implement it for your customers — until version
+2.0.0, and on a pre-release build for six months after it. From then on commercial use takes a license, priced by
+the number of workplaces: a shop of two pays for two. Study, noncommercial use and evaluation stay free. What you
+build on the platform is yours. The code is source-available, not open source: a rival platform is not to be made
+out of it. [At a glance](LICENSE.md#at-a-glance).
 
 **Contents:** [Try it](#try-it) · [What you build with it](#what-you-build-with-it) ·
 [A first look at the code](#a-first-look-at-the-code) · [Key features](#key-features) ·
@@ -485,7 +492,7 @@ enterprise/
 | Build (Windows) | MSBuild / Visual Studio 2022 (toolset v143) |
 | Build (cross-platform) | CMake ≥ 3.20 — `CMakeLists.txt` at repo root (Windows / macOS / Linux) |
 | Tests | Google Test, run in CI (GitHub Actions) |
-| License | PolyForm Noncommercial 1.0.0 — source-available, not open source |
+| License | PolyForm Noncommercial 1.0.0 — source-available, not open source; commercial use free until 2.0.0 ([at a glance](LICENSE.md#at-a-glance)) |
 
 Every third-party component, its version and its license: [NOTICE.md](NOTICE.md) and [docs/BUILD.md](docs/BUILD.md).
 
@@ -544,9 +551,9 @@ for — forking it to ship a rival platform or lifting a piece of it (the query 
 composition and reporting engine, the metadata layer) into a product of your own.
 
 **A commercial license is for a build we release** — we answer for it, and it carries the
-license check. The platform as you build it yourself may be used for noncommercial and
-evaluation purposes: to study it, or to decide whether to use it, for example. Until the
-release, for commercial ones too.
+license check. Its price goes by the number of workplaces. The platform as you build it yourself
+may be used for noncommercial and evaluation purposes: to study it, or to decide whether to use
+it, for example. Until the release, for commercial ones too.
 
 **Under your own brand** — an implementer that takes the platform to its customers under its
 own name, builds it itself and licenses it to them on its own terms — the platform is licensed

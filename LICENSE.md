@@ -10,6 +10,20 @@ Licensor: Maksym Korniienko, acting as Open Enterprise Solutions —
 The source is published so that it can be read, studied, built and experimented with.
 Ownership stays with the licensor.
 
+## At a glance
+
+| What you do | Now, before version 2.0.0 | After version 2.0.0 |
+|---|---|---|
+| Study it, teach from it, build it, use it noncommercially | free | free |
+| Try it in a business, to decide whether to use it | free | free |
+| Run a business on it, or implement it for your customers | **free** | with a commercial license, priced by the number of workplaces; on a pre-release build, free for six more months |
+| What you build on it — applications, extensions, integrations | yours | yours |
+| Make a rival platform out of it, take a part of it into another product, put it out under your own brand, host it for others to build on | a license of its own | a license of its own |
+
+This is a summary. The terms themselves follow.
+
+## The terms
+
 **Noncommercial use is free, and it is meant to be used.** Clone it, build it, break it,
 change it, run it on your own machine, write configurations for it, teach a course from it,
 write a thesis about it, port it somewhere, publish what you learned. You owe nobody a
@@ -34,6 +48,10 @@ check. How a build made elsewhere was put together, nobody can say, so nobody ca
 it. The platform as you build it yourself from these sources — as published or modified — may
 be used for noncommercial and evaluation purposes: to study it, or to decide whether to use
 it, for example. Write to the licensor to obtain a license.
+
+**Its price goes by the number of workplaces.** A shop where two people work needs two; a holding
+where a thousand work needs a thousand. A small business pays as a small one. And until the
+release nobody pays anything: use it, and do not worry about it.
 
 **The platform under your own brand is a license of its own.** An implementer can take the
 platform to its own customers under its own name. It implements, it builds the platform
