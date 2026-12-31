@@ -111,7 +111,7 @@ class FRMSERVER_API ibFormAttributeValue :
 		ibSourceDataType GetSourceDataType() const; // table (List type) / attribute
 		bool IsTypeProperty(const ibProperty* prop) const { return prop == m_propertyType; }
 		void SetAttributeName(const ibString& name) { m_propertyName->SetValue(name); }
-		void SetMainAttribute(bool main) { m_isMain = main; }
+		void SetMainAttribute(bool main) { m_isMain = main; DropRememberValue(); }
 		void SetAddedByModule(bool added) { m_isAddedByModule = added; }
 		ibValueForm* GetOwnerForm() const { return m_ownerForm; }
 		void SetOwnerForm(ibValueForm* ownerForm) { m_ownerForm = ownerForm; }
@@ -129,6 +129,22 @@ class FRMSERVER_API ibFormAttributeValue :
 		ibFormAttributeFillCheck GetFillCheck() const {
 			return static_cast<ibFormAttributeFillCheck>(m_propertyFillCheck->GetValueAsInteger());
 		}
+		// ⭐ WHETHER THE FORM KEEPS THIS VALUE FOR THE NEXT OPEN — written as the form closes, laid back before it opens
+		// (frmserver/settings/formSettings.h). Never for the main attribute (the record the form shows is not a
+		// person's choice) nor for a list (a table or a dynamic list has no form a value travels in): the property is
+		// hidden there, and asked here, so a value set before the attribute became one of them is not obeyed.
+		bool IsRememberValue() const {
+			return m_propertyRememberValue->GetValueAsBoolean() && CanRememberValue();
+		}
+		bool CanRememberValue() const { return !m_isMain && GetSourceDataType() != ibSourceDataType_table; }
+		virtual void OnPropertyRefresh() override;
+		// ⭐ AND IT IS REFUSED, NOT TAKEN AND IGNORED: switching it on where it cannot be kept is vetoed with the
+		// attribute's name (any road: the inspector, an assistant's form_set, a script). And when the attribute becomes
+		// one it cannot be kept on — made main, its Type turned into a list — the flag goes off (DropRememberValue).
+		virtual bool OnPropertyChanging(ibProperty* property, const ibVariant& newValue) override;
+		virtual ibString GetPropertyRefusal(ibProperty* property, const ibVariant& newValue) const override;
+		bool RefusesChange(const ibProperty* property, const ibVariant& newValue) const;
+		void DropRememberValue();
 
 	protected:
 
@@ -148,6 +164,9 @@ class FRMSERVER_API ibFormAttributeValue :
 		ibPropertyList* m_propertyFillCheck = ibPropertyObject::CreateProperty<ibPropertyList>(m_categoryCommon, ibT("FillCheck"), _("Fill check"),
 			_("Whether the attribute must be filled. Show error: ThisForm.CheckFilling() reports it when empty and answers False. Checked only when code calls CheckFilling() - the form does not check on its own."),
 			&ibFormAttribute::FillFillCheck, 0);
+		ibPropertyBoolean* m_propertyRememberValue = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryCommon, ibT("RememberValue"), _("Remember value"),
+			_("Keep the value for the next time this person opens the form: it is written when the form closes and comes back before BeforeOpen. The form's OnSaveData and OnRestoreData see it in their Data structure. Not for the main attribute or a list."),
+			false);
 	};
 
 public:
@@ -182,6 +201,9 @@ public:
 	// to the property's REAL owner (attribute / value — each reacts to its own), and on the
 	// attribute's Type change re-materialise the value + re-accumulate.
 	virtual void OnPropertyChanged(ibProperty* property, const ibVariant& oldValue, const ibVariant& newValue) override;
+	// The inspector asks the holder (it is what is selected): the attribute's own veto, and its reason, are asked here.
+	virtual bool OnPropertyChanging(ibProperty* property, const ibVariant& newValue) override;
+	virtual ibString GetPropertyRefusal(ibProperty* property, const ibVariant& newValue) const override;
 	// A nested value (a value-table column-info) changed — the holder is the frontend end of the attach
 	// chain, so it re-renders the bound control live.
 	virtual void OnChildChanged() override;
@@ -214,6 +236,7 @@ public:
 	// asks of its filling — read by the form's own pass (ibValueForm::CheckFilling).
 	bool     IsAddedByModule() const { return m_attribute->IsAddedByModule(); }
 	ibFormAttributeFillCheck GetFillCheck() const { return m_attribute->GetFillCheck(); }
+	bool     IsRememberValue() const { return m_attribute->IsRememberValue(); }
 
 	// The value this entry manages — kept in sync with the attribute's Type on every get/set
 	// via AdjustValue (it carries the metadata): a value whose type still matches is kept; a
