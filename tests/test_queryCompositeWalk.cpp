@@ -1786,6 +1786,26 @@ TEST_F(QueryCompositeWalk, AWindowReadsAFieldOfAReference)
 		wxT("FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date DESC"), wxT("S")));
 }
 
+// A SHARE OF THE WHOLE — a window among the operands of a value: of a register, over its groups, inside a CASE, kept apart by a field of
+// a reference. It was refused as "unsupported expression in a computed column" (2026-12-31).
+TEST_F(QueryCompositeWalk, AWindowIsAnOperandLikeAnyOther)
+{
+	FillSettlements();
+	const auto told = [&](const ibString& value, const ibString& source, const ibString& order) {
+		return Column(wxT("SELECT ") + value + wxT(" AS S FROM ") + source + wxT(" ORDER BY ") + order, wxT("S"));
+	};
+	const ibString moved = wxT("AccumulationRegister.Settlements AS T");
+	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("10"), wxT("7") }),
+		told(wxT("T.Amount * 22 / SUM(T.Amount) OVER ()"), moved, wxT("T.Doc.Date")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("0"), wxT("1"), wxT("0") }),
+		told(wxT("CASE WHEN RANK() OVER (ORDER BY T.Amount DESC) = 1 THEN 1 ELSE 0 END"), moved, wxT("T.Doc.Date")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("10"), wxT("10"), wxT("10") }),
+		told(wxT("T.Amount * 10 / SUM(T.Amount) OVER (PARTITION BY T.Doc.Number)"), moved, wxT("T.Doc.Date")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("7"), wxT("10") }),
+		told(wxT("G.A * 22 / SUM(G.A) OVER ()"),
+			wxT("(SELECT T.Doc AS D, SUM(T.Amount) AS A FROM AccumulationRegister.Settlements AS T GROUP BY T.Doc) AS G"), wxT("G.A")));
+}
+
 // ⭐ A PERIODICITY THE READER GIVES (docs/private/query-builder.md § 4.4): described, the table has every column it may
 // have; run, a column the value given leaves out is empty and the query answers — Month has no document, nothing at all
 // has no period.

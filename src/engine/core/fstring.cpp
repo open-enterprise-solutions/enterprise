@@ -649,6 +649,50 @@ match:
 	return false;
 }
 
+bool ibString::MatchesLike(const ibString& patternText) const
+{
+	const ibString lowerText = Lower(), lowerPattern = patternText.Lower();
+	const std::u16string_view text = lowerText.View(), pattern = lowerPattern.View();
+	// Whether `c` may stand at one place of the pattern, and where the next place begins.
+	const auto holds = [pattern](size_t at, ibChar c, size_t& next) {
+		next = at + 1;
+		if (pattern[at] == ibT('_')) return true;
+		if (pattern[at] != ibT('[')) return pattern[at] == c;
+		const bool out = next < pattern.size() && pattern[next] == ibT('^');
+		size_t from = out ? next + 1 : next;
+		const size_t end = pattern.find(ibT(']'), from);
+		if (end == npos || end == from) return c == ibT('[');
+		next = end + 1;
+		bool in = false;
+		while (from < end) {
+			const bool range = from + 2 < end && pattern[from + 1] == ibT('-');
+			in = in || (c >= pattern[from] && c <= pattern[range ? from + 2 : from]);
+			from += range ? 3 : 1;
+		}
+		return in != out;
+	};
+	// The last run met swallows one character more whenever what follows it does not fit.
+	size_t at = 0, place = 0, run = npos, swallowed = 0, next = 0;
+	while (at < text.size()) {
+		if (place < pattern.size() && pattern[place] == ibT('%')) {
+			run = ++place;
+			swallowed = at;
+		}
+		else if (place < pattern.size() && holds(place, text[at], next)) {
+			place = next;
+			++at;
+		}
+		else if (run != npos) {
+			place = run;
+			at = ++swallowed;
+		}
+		else
+			return false;
+	}
+	while (place < pattern.size() && pattern[place] == ibT('%')) ++place;
+	return place == pattern.size();
+}
+
 // --- case ------------------------------------------------------------------------------------
 
 ibString ibString::Lower() const { ibString r(c_str(), Len()); r.MakeLower(); return r; }

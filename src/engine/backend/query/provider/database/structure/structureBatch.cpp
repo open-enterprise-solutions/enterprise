@@ -175,16 +175,24 @@ void ibStructureBatch::DropTable(const std::vector<std::shared_ptr<const ibBacke
 // the tags beside their own columns the period's `_TYPE` stood between the date and the recorder, so a list
 // ordered by period, recorder and line was not the index's leading fields, and Firebird sorted a million
 // movements for every page of the register's list: 1100 ms a page, 235 ms walked by the index (2026-10-01).
+//
+// ⭐ …AND THE KEY OF THE FIRST COLUMN BEFORE ALL, whatever that column is sorted by: a reference of several types is sorted by
+// the type first (ColumnSortFields), and a join meets the index on the key alone — a register's lines by their recorder.
 static std::vector<ibString> IndexFields(const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& columns)
 {
 	std::vector<ibString> fields;
+	const auto append = [&fields](const ibString& field) {
+		if (!field.empty() && std::find(fields.begin(), fields.end(), field) == fields.end())
+			fields.push_back(field);
+	};
+	if (!columns.empty())
+		append(FirstValueSlot(*columns.front()).m_name);
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns)
 		for (const ibString& f : ColumnSortFields(*col))
-			fields.push_back(f);
+			append(f);
 	for (const std::shared_ptr<const ibBackendQueryColumn>& col : columns)
 		for (const ibString& f : ColumnFieldNames(*col))
-			if (std::find(fields.begin(), fields.end(), f) == fields.end())
-				fields.push_back(f);
+			append(f);
 	return fields;
 }
 

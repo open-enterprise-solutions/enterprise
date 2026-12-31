@@ -72,6 +72,10 @@ BACKEND_API ibString ibSqlAliasOf(const ibString& declaredName, const ibString& 
 // projection and the read of one output cannot disagree about which kind it is.
 BACKEND_API bool ibIsPlainScalarType(const ibTypeDescription& type);
 
+// …AND IS THIS A REFERENCE OF ONE TYPE, every one its rows hold: neither several nor a FAMILY (`DocumentRef`, `AnyRef`), one type
+// in the declaration and a range of them in the rows, none of which carries the family's own id.
+BACKEND_API bool ibIsOneReferenceType(const ibTypeDescription& type);
+
 // DOES ITS VALUE GO UNDER A TAG — kept in a field of its own (Discriminator), or, of a reference kept as its key alone (a tabular
 // line's `Ref`), the same in every row and said by the column's one type. Such columns stand beside each other in the branches of a
 // union and the arms of a CASE; what each gives a field of the spread is one answer too (FieldInRole, dbTableProvider.cpp).
@@ -151,10 +155,13 @@ BACKEND_API std::vector<ibString> ColumnValueFields(const ibBackendQueryColumn& 
 // Give the role alongside the name and the question is answerable where it is asked.
 BACKEND_API std::vector<ibColumnSlot> ColumnValueSlots(const ibBackendQueryColumn& col);
 
-// ⭐ WHAT A COLUMN IS SORTED ON, in order: its value fields, and a reference's _RTRef after its key (an
-// empty key of one type orders apart from an empty key of another). One answer for the ORDER BY a read
-// writes and for the fields an index is built over — an index whose leading fields are not the order's
-// own is one the engine cannot walk, and every page of a list sorts the whole table instead.
+// ⭐ WHAT A COLUMN IS SORTED ON, in order: its value fields, and a reference's _RTRef beside its key. References of
+// SEVERAL types stand by the type, then by the key — documents of one instant are the receipts, then the payments, as
+// they are compared (DecomposeOrdered) and as two references are in memory. Of ONE type the key comes first: the type
+// is the same in every row, and an index over the pair is met on the key alone (IndexFields, structureBatch.cpp).
+//
+// One answer for the ORDER BY a read writes and for the fields an index is built over — an index whose leading fields
+// are not the order's own is one the engine cannot walk, and every page of a list sorts the whole table instead.
 BACKEND_API std::vector<ibString> ColumnSortFields(const ibBackendQueryColumn& col);
 
 // The column's FIRST value slot — the field a scalar comparison / sort / anchor rides. Empty name

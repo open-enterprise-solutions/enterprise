@@ -354,7 +354,8 @@ const ibSchemaIndex* FindIndex(const std::vector<ibSchemaIndex>& indexes, const 
 // The model id survives a type change. The index does not: it stands on the physical fields, and
 // no engine alters a column an index references — Firebird answers "column ... is referenced in
 // index" and rolls the apply back. A different layout is a different index, so the differ drops
-// it before the column and puts it back after.
+// it before the column and puts it back after. (…and the same fields in another order: a recorder that was of one kind of
+// document and is of two is sorted by the kind first — ColumnSortFields.)
 bool SameIndex(const ibSchemaIndex& a, const ibSchemaIndex& b)
 {
 	if (a.m_unique != b.m_unique)             return false;
@@ -374,6 +375,8 @@ bool SameIndex(const ibSchemaIndex& a, const ibSchemaIndex& b)
 		for (size_t f = 0; f < was.size(); ++f)
 			if (was[f].m_name != now[f].m_name || !ibSameFieldType(was[f].m_type, now[f].m_type))
 				return false;
+		if (ColumnSortFields(*left) != ColumnSortFields(*right))
+			return false;
 	}
 	return true;
 }

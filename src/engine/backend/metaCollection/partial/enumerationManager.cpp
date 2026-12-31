@@ -5,6 +5,7 @@
 
 #include "enumerationManager.h"
 #include "backend/metaData.h"
+#include "backend/system/value/valueArray.h"   // ibValueArray — what a walk goes through
 
 #include "commonObject.h"
 #include "reference/reference.h"
@@ -63,6 +64,16 @@ bool ibValueManagerDataObjectEnumeration::GetPropVal(const long lPropNum, ibValu
 
 	pvarPropVal = ibValueReferenceDataObject::Create(m_metaObject, valueObject->GetGuid());
 	return true;
+}
+
+// ⭐ AN ENUMERATION IS WALKED BY ITS OWN NAME: `foreach (rate In Enumerations.VatRates)`. Its values are the application's and not
+// rows of the base, which are walked through Data - and were sent there by the refusal, where an enumeration has nothing.
+std::shared_ptr<ibValueIteratorState> ibValueManagerDataObjectEnumeration::CreateIterator()
+{
+	std::vector<ibValue> values;
+	for (const auto object : m_metaObject->GetEnumObjectArray())
+		values.push_back(ibValueReferenceDataObject::Create(m_metaObject, object->GetGuid()));
+	return ibValuePtr<ibValueArray>(new ibValueArray(values))->CreateIterator();
 }
 
 bool ibValueManagerDataObjectEnumeration::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)

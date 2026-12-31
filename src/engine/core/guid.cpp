@@ -38,6 +38,8 @@ THE SOFTWARE.
 #endif
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <iomanip>
 #include <string_view>
 
@@ -296,6 +298,9 @@ void ibGuid::zeroify() noexcept
 }
 
 namespace {
+// The first eight bytes in the order they weigh; the rest weigh as they lie.
+constexpr unsigned char kValueOrder[8] = { 3, 2, 1, 0, 5, 4, 7, 6 };
+
 // Compare two guids by their VALUE order — "is this guid greater or smaller". A GUID's first three fields
 // (Data1 / Data2 / Data3) are stored little-endian, so a plain memcmp weighs their LOW byte first and gives a
 // meaningless order. Compare byte-wise in the field-normalized (big-endian) sequence [3,2,1,0, 5,4, 7,6, 8..15]
@@ -304,9 +309,8 @@ namespace {
 // differing byte (Data1 usually decides in the first compare); the fixed Data4 tail rides one memcmp.
 inline int guidValueCompare(const std::array<unsigned char, 16>& x, const std::array<unsigned char, 16>& y)
 {
-	static const unsigned char idx[8] = { 3, 2, 1, 0, 5, 4, 7, 6 };
 	for (int i = 0; i < 8; ++i) {
-		const unsigned char a = x[idx[i]], b = y[idx[i]];
+		const unsigned char a = x[kValueOrder[i]], b = y[kValueOrder[i]];
 		if (a != b) return a < b ? -1 : 1;
 	}
 	return std::memcmp(&x[8], &y[8], 8);   // Data4 (node) is already in byte order
@@ -339,31 +343,29 @@ void ibGuid::swap(ibGuid& other) noexcept
 	_bytes.swap(other._bytes);
 }
 
-// Platform entropy source. newGuid returns the STORAGE form (ibGuidImpl): it flows implicitly into an
-// ibGuid. Each body builds the canonical big-endian byte array and lets ibGuid -> ibGuidImpl (the
-// field-swap in operator ibGuidImpl) produce native-endian fields. ibGuid stays a primitive: it mints
+// Platform entropy source. Each body builds the canonical big-endian byte array. ibGuid stays a primitive: it mints
 // guids, it does not know metaIds — a reference key is a pure guid, its type is the _RTRef column.
 
 #ifdef GUID_LIBUUID
 // linux (libuuid); works anywhere libuuid is available
-ibGuidImpl ibGuid::newGuid(short /*version*/)
+static std::array<unsigned char, 16> RandomGuid()
 {
 	std::array<unsigned char, 16> data;
 	static_assert(std::is_same_v<unsigned char[16], uuid_t>, "Wrong type!");
 	uuid_generate(data.data());
-	return ibGuid{ std::move(data) };
+	return data;
 }
 #endif
 
 #ifdef GUID_CFUUID
 // mac / ios
-ibGuidImpl ibGuid::newGuid(short /*version*/)
+static std::array<unsigned char, 16> RandomGuid()
 {
 	auto newId = CFUUIDCreate(nullptr);
 	auto bytes = CFUUIDGetUUIDBytes(newId);
 	CFRelease(newId);
 
-	std::array<unsigned char, 16> byteArray =
+	return
 	{ {
 		bytes.byte0,
 		bytes.byte1,
@@ -382,21 +384,17 @@ ibGuidImpl ibGuid::newGuid(short /*version*/)
 		bytes.byte14,
 		bytes.byte15
 	} };
-	return ibGuid{ std::move(byteArray) };
 }
 #endif
 
 #ifdef GUID_WINDOWS
 // windows
-ibGuidImpl ibGuid::newGuid(short version)
+static std::array<unsigned char, 16> RandomGuid()
 {
 	GUID newId = { 0 };
-	if (version == GUID_TIME_BASED)
-		::UuidCreateSequential(&newId);
-	else if (version == GUID_RANDOM)
-		::UuidCreate(&newId);
+	::UuidCreate(&newId);
 
-	std::array<unsigned char, 16> bytes =
+	return
 	{
 		(unsigned char)((newId.Data1 >> 24) & 0xFF),
 		(unsigned char)((newId.Data1 >> 16) & 0xFF),
@@ -418,10 +416,36 @@ ibGuidImpl ibGuid::newGuid(short version)
 		(unsigned char)newId.Data4[6],
 		(unsigned char)newId.Data4[7]
 	};
-	ibGuid guid(std::move(bytes));       // explicit array ctor
-	return guid;                          // ibGuid -> ibGuidImpl via operator ibGuidImpl (field-swap)
 }
 #endif
+
+// newGuid returns the STORAGE form (ibGuidImpl), the field-swap in operator ibGuidImpl: it flows implicitly into an ibGuid.
+//
+// ⭐ GUID_TIME_BASED — ONE AFTER ANOTHER IN THE ORDER THEY WERE MADE, by the order guids are compared and stored in
+// (kValueOrder). It is the key of a new object: documents of one kind entered at one second stand by their keys, and a random
+// key made which of them came first a matter of luck — two receipts, both dated the start of the day, were taken in either
+// order (2026-12-31). The milliseconds since 1970 lead, then a number that parts those of one millisecond:
+// each is above the last this process made, whatever the clock does. The rest is random, as in any other. (Version 8 of
+// RFC 9562 — a layout of one's own: the time does not lie in it as text would show it.)
+ibGuidImpl ibGuid::newGuid(short version)
+{
+	std::array<unsigned char, 16> bytes = RandomGuid();
+	if (version == GUID_TIME_BASED) {
+		static std::atomic<std::uint64_t> s_last{ 0 };
+		const std::uint64_t now = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+			std::chrono::system_clock::now().time_since_epoch()).count()) << 12;
+		std::uint64_t last = s_last.load(std::memory_order_relaxed), made;
+		do {
+			made = now > last ? now : last + 1;
+		} while (!s_last.compare_exchange_weak(last, made, std::memory_order_relaxed));
+
+		for (int i = 0; i < 6; ++i)
+			bytes[kValueOrder[i]] = static_cast<unsigned char>(made >> (52 - 8 * i));
+		bytes[kValueOrder[6]] = static_cast<unsigned char>(made >> 4);
+		bytes[kValueOrder[7]] = static_cast<unsigned char>(0x80 | (made & 0x0F));   // the version's four bits above the last of the number
+	}
+	return ibGuid{ std::move(bytes) };
+}
 
 #ifdef GUID_WINDOWS
 #pragma comment( lib, "rpcrt4.lib" )

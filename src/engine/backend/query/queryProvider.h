@@ -163,12 +163,6 @@ public:
 	// provider has none.
 	virtual bool ResolveQueryConstant(const std::shared_ptr<const ibBackendQueryable>& /*queryable*/,
 	                                  const ibString& /*member*/, ibValue& /*out*/) const { return false; }
-	// …and what a sort by that COLUMN sorts by — its target's order column (ibBackendQueryable::GetSortColumn). A
-	// reference of SEVERAL kinds sorts by the one every kind has under one name, which a walk through it finds in
-	// each. Null for a column that is no reference, or whose kind has no order of its own. Asked of the two above,
-	// so every provider answers it alike. (Body in queryProvider.cpp, beside this header.)
-	std::shared_ptr<const ibBackendQueryColumn> ResolveReferenceSortColumn(const std::shared_ptr<const ibBackendQueryable>& queryable,
-	                                                                       const std::shared_ptr<const ibBackendQueryColumn>& refColumn) const;
 
 	// ⭐⭐ A FLAT LIST IS WHOLE, AND ITS REFERENCES ARE MADE — the event, raised by the one door every RAM
 	// road ends at (the RAM-backed ibDataQueryResult), of the provider of the source it was read from. It
@@ -176,6 +170,18 @@ public:
 	// are read from — by the provider of OUR base (ibDbTableProvider), which every other provider's rows
 	// were made out of too; so that is the default.
 	virtual void ReadReferences() const { ibDbTableProviderInstance().ReadReferences(); }
+
+	// WHAT A SORT BY A REFERENCE COLUMN SORTS BY — its target's order column (ibBackendQueryable::GetSortColumn). A
+	// reference of SEVERAL kinds sorts by the one every kind has under one name, which a walk through it finds in
+	// each. Null for a column that is no reference, or whose kind has no order of its own. Asked of
+	// ResolveReferenceTarget(s), so every provider answers it alike. (Body in queryProvider.cpp, beside this header.)
+	std::shared_ptr<const ibBackendQueryColumn> ResolveReferenceSortColumn(const std::shared_ptr<const ibBackendQueryable>& queryable,
+	                                                                       const std::shared_ptr<const ibBackendQueryColumn>& refColumn) const;
+	// …AND WHERE THAT LIES: `{order}` in the source's own row, `{refColumn, order}` through the reference. Empty for a
+	// column that is no reference, or whose kind has no order of its own. One answer for a sort by it, for its least and
+	// greatest, and for an ordered comparison, so no two of them put references in two orders.
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolveReferenceOrderPath(const std::shared_ptr<const ibBackendQueryable>& queryable,
+	                                                                                   const std::shared_ptr<const ibBackendQueryColumn>& refColumn) const;
 };
 
 #endif

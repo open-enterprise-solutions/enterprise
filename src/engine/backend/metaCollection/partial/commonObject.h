@@ -424,6 +424,12 @@ public:
 	// element — the same order the server gives the fields.
 	bool ReadValue(const ibString& fieldName, const class ibMetaData* metaData,
 	               class ibValue& retValue, class ibQueryResult& result, bool createData = false) const override;
+	// …a reference brought to it is what its kind's order holds of it, told by the reference itself; one that stands nowhere
+	// in the order — an empty one, an object that is gone — stays the reference it is.
+	ibValue AdjustValue(const ibValue& varValue) const override;
+	// …and is compared with such an array: a value a part, bound into the part's fields.
+	void BindValue(class ibQueryStatement& statement, const class ibMetaData* metaData,
+	               const class ibValue& value, int& position) const override;
 	const class ibMetaData* GetMetaData() const override;   // its kind's
 
 private:

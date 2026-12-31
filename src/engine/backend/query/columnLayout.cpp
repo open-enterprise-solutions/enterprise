@@ -1,5 +1,7 @@
 #include "backend/query/columnLayout.h"
 
+#include <utility>   // std::exchange
+
 // What a field may never be compared on — computed or composite values, no column of their own:
 #include "backend/system/value/valueBinaryData.h"                  // g_valueBinaryDataCLSID
 #include "backend/system/value/valueType.h"                        // g_valueTypeDescriptionCLSID
@@ -95,6 +97,12 @@ bool ibIsPlainScalarType(const ibTypeDescription& type)
 	return type.GetClsidCount() == 1
 		&& (type.ContainType(ibValueTypes::TYPE_NUMBER) || type.ContainType(ibValueTypes::TYPE_STRING)
 		    || type.ContainType(ibValueTypes::TYPE_DATE) || type.ContainType(ibValueTypes::TYPE_BOOLEAN));
+}
+
+bool ibIsOneReferenceType(const ibTypeDescription& type)
+{
+	return type.GetClsidCount() == 1 && type.ContainKind(ibClassKind_Reference)
+		&& clsid_admitted_max(type.GetFirstClsid()) == type.GetFirstClsid();
 }
 
 bool ibReadsBackAsItself(const ibTypeDescription& type)
@@ -206,11 +214,21 @@ std::vector<ibString> ColumnValueFields(const ibBackendQueryColumn& col)
 
 std::vector<ibString> ColumnSortFields(const ibBackendQueryColumn& col)
 {
-	std::vector<ibString> out = ColumnValueFields(col);
-	if (out.empty())   // no value field of its own — a journal's document type: sorted on the fields it lies in
-		return ColumnFieldNames(col);
-	if (FirstValueSlot(col).m_role == ibColumnRole::ReferenceId)
-		out.push_back(col.GetPhysicalName() + ibFieldSuffix(ibColumnRole::ReferenceType));
+	std::vector<ibString> out;
+	ibString oneType;   // the type field of a reference of one type: it follows the key
+	for (const ibColumnSlot& slot : DescribeColumnLayout(col)) {
+		if (slot.m_role == ibColumnRole::Discriminator)
+			continue;
+		if (slot.m_role == ibColumnRole::ReferenceType && !slot.m_severalTypes) {
+			oneType = slot.m_name;
+			continue;
+		}
+		out.push_back(slot.m_name);
+		if (slot.m_role == ibColumnRole::ReferenceId && !oneType.empty())
+			out.push_back(std::exchange(oneType, ibString()));
+	}
+	if (!oneType.empty())   // no key beside it — a journal's document type
+		out.push_back(oneType);
 	return out;
 }
 

@@ -1895,3 +1895,16 @@ TEST(QueryL4Parser, RoleSaysWhatAFieldIsInABalance)
 	// A period's number is a whole number from 1, below the band a source orders its own periods in.
 	EXPECT_THROW(Parse(wxT("SELECT T.Day ROLE PERIOD 0 AS Day FROM Catalog.X AS T")), ibQueryRefusal);
 }
+
+// The word another dialect asks "who has none" by is refused where it stands, with what to write instead.
+TEST(QueryL4Parser, ExistsIsRefusedWithTheWayOut)
+{
+	try {
+		Parse(wxT("SELECT O.Ref FROM Document.Order AS O WHERE NOT EXISTS (SELECT T.Ref FROM Document.Sale AS T)"));
+		FAIL() << "it was read";
+	}
+	catch (const ibQueryRefusal& refusal) {
+		EXPECT_NE(std::string(refusal.what()).find("LEFT JOIN"), std::string::npos) << refusal.what();
+	}
+	EXPECT_NO_THROW(Parse(wxT("SELECT T.Exists FROM Catalog.X AS T WHERE T.Exists = TRUE")));   // a field of the name is a field
+}

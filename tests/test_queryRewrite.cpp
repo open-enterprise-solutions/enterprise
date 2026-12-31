@@ -727,6 +727,27 @@ TEST(QueryRewrite, AWalkInACaseCondition_ReadsTheRowsOneLevelDown)
 	EXPECT_EQ(sel->m_groupBy[0]->m_path.front(), wxT("q_rows"));       // the grouping stays up, over the rows
 }
 
+TEST(QueryRewrite, AWalkFromAKeyInsideAnExpression_IsGroupedByBesideItsKey)
+{
+	// The key covers what it walks into; read one level down, the walk is a field the key no longer says.
+	auto sel = ParseAndRewrite(
+		wxT("SELECT A.Employee AS Employee, CASE WHEN Employee.Position = \"Manager\" THEN 1 ELSE 0 END AS M, SUM(A.Result) AS S ")
+		wxT("FROM CalculationRegister.Accrual AS A GROUP BY A.Employee"));
+	ASSERT_TRUE(sel->m_from.m_subquery != nullptr);
+	ASSERT_EQ(sel->m_groupBy.size(), 2u);
+	EXPECT_EQ(ibRenderQueryExpr(*sel->m_groupBy[1]), ibRenderQueryExpr(*sel->m_projections[1].m_expr->m_cases.front().first->m_lhs));
+
+	// …once, however many times it is read; and one folded, or walked from no key, is no key.
+	sel = ParseAndRewrite(
+		wxT("SELECT A.Employee AS Employee, A.Employee.Position AS P, CASE WHEN A.Employee.Position = \"Manager\" THEN 1 ")
+		wxT("WHEN A.Employee.Position = \"Clerk\" THEN 2 ELSE 0 END AS M FROM CalculationRegister.Accrual AS A GROUP BY A.Employee"));
+	EXPECT_EQ(sel->m_groupBy.size(), 2u);
+	sel = ParseAndRewrite(
+		wxT("SELECT A.Kind AS Kind, SUM(CASE WHEN A.Kind.Name = \"Manager\" THEN A.Result ELSE 0 END) AS M ")
+		wxT("FROM CalculationRegister.Accrual AS A GROUP BY A.Kind"));
+	EXPECT_EQ(sel->m_groupBy.size(), 1u);
+}
+
 TEST(QueryRewrite, AWalkInAConditionProjectedAsAValue_ReadsTheRowsOneLevelDown)
 {
 	auto sel = ParseAndRewrite(wxT("SELECT T.Item.Price > 10 AS Dear FROM Document.Sale.Goods AS T"));

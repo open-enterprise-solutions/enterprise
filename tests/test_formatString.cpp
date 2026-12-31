@@ -308,6 +308,18 @@ TEST(FormatString, ANumberIsPresentedInDigitGroups)
 
 // The door Parse and Render go through, and the one format_string edits by: Set reads a value as Parse
 // does, Get answers it as Render writes it, Clear takes it out — absent, not empty.
+// ZEROS AFTER THE POINT SAY NOTHING where no count of them is asked for: what a multiplication leaves behind is no part of the value.
+TEST(FormatString, ANumberIsWrittenWithoutTheZerosThatSayNothing)
+{
+	const auto product = [](const ibChar* a, const ibChar* b) { return ibValue(ibNumber(ibString(a)) * ibNumber(ibString(b))); };
+	EXPECT_EQ(wxT("3"), ibFormatString().Apply(product(ibT("1.5"), ibT("2"))));
+	EXPECT_EQ(wxT("-0.3"), ibFormatString().Apply(product(ibT("-0.15"), ibT("2"))));
+	EXPECT_EQ(wxT("100"), ibFormatString().Apply(product(ibT("12.5"), ibT("8"))));
+	EXPECT_EQ(wxT("3.00"), ibFormatString::Parse(wxT("NFD=2")).Apply(product(ibT("1.5"), ibT("2")))) << "a count asked for is given";
+	EXPECT_EQ(NoBreak(wxT("246 913 578 024 691 357 802 469 135 781")),
+		ibFormatString().Apply(product(ibT("123456789012345678901234567890.5"), ibT("2"))));
+}
+
 TEST(FormatString, OneCodeAtATime)
 {
 	ibFormatString format;

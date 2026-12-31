@@ -77,6 +77,7 @@ struct ibSqlFeatures
 	bool m_recursiveCte      = false;
 	bool m_recursiveCteUnion = false;
 	bool m_fullOuterJoin = false;
+	bool m_similarTo     = false;   // x SIMILAR TO '...' ESCAPE '...' — what a LIKE with a class of characters is asked by
 	// NOT EXISTS (…) runs as an ANTI-JOIN — one pass over each side — and not as a probe of the inner per outer row.
 	// Firebird 5 has none: SubQueryConversion makes IN / EXISTS a hash semi-join and leaves NOT EXISTS per row, and a
 	// LEFT JOIN … IS NULL is not hashed either (MEASURED 2026-11-14, 45 389 rows against 5: neither answered in minutes).

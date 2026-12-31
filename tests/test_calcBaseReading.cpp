@@ -625,3 +625,22 @@ TEST_F(CalcBaseReading, EveryRecordOfManyPortionsFindsItsOwnBase)
 	EXPECT_EQ(rows, people + 1) << "each of the bonuses, and Anna's";
 	EXPECT_EQ(own, people) << "Anna's holds 0 of a base of 100; every other holds its own";
 }
+
+// THE REGISTER'S TABLES ARE THOSE ITS OPTIONS GIVE IT NOW: recalculation switched on in the studio, after the register had run,
+// has its marks to read without the studio being started again - and switched off it has none.
+TEST_F(CalcBaseReading, TheMarksAreATableFromTheMomentTheOptionIsSwitched)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto read = [] {
+		return ibQueryLowering::ExecutePackage(ibQueryParser().ParsePackage(
+			wxT("SELECT M.CalculationType AS Kind FROM CalculationRegister.Accrual.Recalculation AS M")), {});
+	};
+	EXPECT_NO_THROW(read());
+	ASSERT_TRUE(reg->GetProperty(ibT("UseRecalculation"))->SetNodeValue(ibDataValue::Bool(false)));
+	ASSERT_TRUE(reg->OnReloadMetaObject());
+	EXPECT_ANY_THROW(read());
+	ASSERT_TRUE(reg->GetProperty(ibT("UseRecalculation"))->SetNodeValue(ibDataValue::Bool(true)));
+	ASSERT_TRUE(reg->OnReloadMetaObject());
+	EXPECT_NO_THROW(read());
+}

@@ -26,6 +26,8 @@ class ibValueManagerDataObjectEnumeration :
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;        //setting attribute
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal);                   //attribute value
 
+	virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;              //its values, in their order
+
 protected:
 	const ibValueMetaObjectEnumeration* m_metaObject;
 private:

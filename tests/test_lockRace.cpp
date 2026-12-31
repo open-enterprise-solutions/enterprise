@@ -8,12 +8,14 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <mutex>
 #include <chrono>
 #include <filesystem>
 #include <map>
 #include <memory>
 #include <set>
 #include <thread>
+#include <vector>
 
 #include "backend/appData.h"
 #include "backend/appHost.h"
@@ -547,6 +549,42 @@ TEST_F(LockRace, Release_MostOfARegion_TheRestStillHeld)
 	}
 }
 
+// …and one of several a transaction holds, let go between two others: the file is written there and nowhere else, and
+// another process reads the rest as it was (2026-12-31).
+TEST_F(LockRace, Release_OneOfSeveral_TheOthersStillHeld)
+{
+	const ibString table = ibString(ibNewUniqueGuid);
+	const auto keysFrom = [&table](int first) {
+		std::vector<ibLockItem> keys;
+		for (int n = first; n < first + 20; ++n) {
+			ibLockItem item = StockKey({ { ibT("Product"), ibValue(ibNumber(n)) } }, ibLockMode::Exclusive);
+			item.namespaceName = table;
+			keys.push_back(std::move(item));
+		}
+		return keys;
+	};
+	ibSingleLockHolder writer(ibT("writer"));
+	ibSingleLockHolder other(ibT("other"));
+	ibApplicationInstanceScope bound(App());
+	std::vector<ibLockHandle> held;
+	for (int n = 0; n < 3; ++n)
+		held.push_back(Mine()->Acquire(keysFrom(n * 20), {}, &writer));
+
+	held[1].Release();
+	const auto rowsLeft = [&] {
+		std::size_t rows = 0;
+		for (const ibLockSnapshotRow& row : Peer()->GetSnapshot())
+			rows += row.namespaceName == table ? 1 : 0;
+		return rows;
+	};
+	EXPECT_EQ(rowsLeft(), 40u);
+	for (int n = 0; n < 60; ++n)
+		EXPECT_EQ(TryAcquire(App(), Peer(), &other, keysFrom(n).front(), {}).kind,
+		          n >= 20 && n < 40 ? OutcomeKind::Granted : OutcomeKind::Conflict) << n;
+	held.clear();
+	EXPECT_EQ(rowsLeft(), 0u);
+}
+
 TEST_F(LockRace, Acquire_KeysOfOneTable_ConflictWhenTheyMeet)
 {
 	ibSingleLockHolder left(ibT("left"));
@@ -622,6 +660,49 @@ TEST_F(LockRace, Acquire_WaitingForEachOther_IsADeadlock)
 	}
 	waiter.join();
 	EXPECT_EQ(rightWaited.kind, OutcomeKind::Granted) << rightWaited.error;
+}
+
+// ⭐ THOSE WAITING FOR ONE KEY GET IT IN THE ORDER THEY CAME (2026-12-31): a release woke them all and the quickest took
+// it, so of sixteen people posting over the same items one waited thirteen seconds.
+TEST_F(LockRace, Acquire_ManyWaiting_AreServedInTheirOrder)
+{
+	const ibLockItem item = Item(ibT("queue"), ibLockMode::Exclusive);
+	ibSingleLockHolder holder(ibT("holder"));
+	Outcome held = TryAcquire(App(), Mine(), &holder, item, {});
+	ASSERT_EQ(held.kind, OutcomeKind::Granted) << held.error;
+
+	ibLockOptions patient;
+	patient.timeoutMs = 20000;
+	constexpr int kWaiting = 8;
+	std::mutex served_mtx;
+	std::vector<int> served;
+	std::vector<std::thread> waiting;
+	for (int n = 0; n < kWaiting; ++n) {
+		waiting.emplace_back([&, n] {
+			ibSingleLockHolder mine(ibString::Format(ibT("waiter %d"), n));
+			Outcome got = TryAcquire(App(), Mine(), &mine, item, patient);
+			{
+				std::lock_guard<std::mutex> lock(served_mtx);
+				served.push_back(got.kind == OutcomeKind::Granted ? n : -1);
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			ibApplicationInstanceScope bound(App());
+			got.handle.Release();
+		});
+		std::this_thread::sleep_for(std::chrono::milliseconds(60));   // it waits by now
+	}
+
+	// …while one that asks for another key, and one that will not wait, stand behind nobody
+	ibSingleLockHolder other(ibT("other"));
+	EXPECT_EQ(TryAcquire(App(), Mine(), &other, Item(ibT("queue-free"), ibLockMode::Exclusive), patient).kind, OutcomeKind::Granted);
+	EXPECT_EQ(TryAcquire(App(), Mine(), &other, item, {}).kind, OutcomeKind::Conflict);
+	{
+		ibApplicationInstanceScope bound(App());
+		held.handle.Release();
+	}
+	for (std::thread& one : waiting)
+		one.join();
+	EXPECT_EQ(served, (std::vector<int>{ 0, 1, 2, 3, 4, 5, 6, 7 }));
 }
 
 } // namespace

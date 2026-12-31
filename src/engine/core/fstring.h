@@ -268,6 +268,9 @@ public:
 	CORE_API ibString AfterLast(ibChar c) const;
 	// Shell-style mask — `*` any run, `?` one character — ported from wxString::Matches.
 	CORE_API bool Matches(const ibString& mask) const;
+	// A query's LIKE — `%` any run, `_` one character, `[0-9ab]` one of a class, `[^0-9]` one out of it — with the case
+	// aside. A `[` nothing closes, and an empty `[]`, are themselves; what means something is itself in a class: `100[%]`.
+	CORE_API bool MatchesLike(const ibString& pattern) const;
 
 	// --- case: per-char loop ported from wxString::MakeLower/MakeUpper. ---
 	CORE_API ibString Lower() const;

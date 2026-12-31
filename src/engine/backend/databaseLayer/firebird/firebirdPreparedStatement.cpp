@@ -97,7 +97,9 @@ ibPreparedStatementFirebird* ibPreparedStatementFirebird::CreateStatement(ibInte
 
 		pTransaction = 0L;
 
-		int nReturn = pInterface->GetIscStartTransaction()(status, &pTransaction, 1, &pDatabase, 0, NULL);
+		static const std::string byDefault;
+		const std::string& mode = Queries.size() == 1 ? ibDatabaseLayerFirebird::GetReadingMode(Queries.front()) : byDefault;
+		int nReturn = pInterface->GetIscStartTransaction()(status, &pTransaction, 1, &pDatabase, mode.size(), mode.c_str());
 		pStatement = new ibPreparedStatementFirebird(pInterface, pDatabase, pTransaction);
 		if (nReturn != 0)
 		{
@@ -114,6 +116,7 @@ ibPreparedStatementFirebird* ibPreparedStatementFirebird::CreateStatement(ibInte
 		}
 
 		pStatement->SetManageTransaction(true);
+		pStatement->SetReadOnly(!mode.empty());
 	}
 	else
 	{
@@ -320,7 +323,10 @@ ibDatabaseResultSet* ibPreparedStatementFirebird::RunQueryWithResults()
 		// It is not free: an open transaction holds metadata, which is a real cost for concurrent DDL.
 		// But it was NOT the cause of the restructuring refusals (measured — the refusals survived the
 		// change), so the cost stays until something makes the statement's own lifetime shorter.
-		if (m_bManageTransaction)
+		//
+		// …AND A NEW ONE FOR EACH RUN, so that it sees what is committed by then: a snapshot is of its beginning. A reading's
+		// own transaction sees that by itself, and goes on.
+		if (m_bManageTransaction && !m_bReadOnly)
 		{
 			int nReturn = m_pInterface->GetIscCommitTransaction()(m_Status, &m_pTransaction);
 			if (nReturn != 0)

@@ -141,6 +141,7 @@ const ibDialectDictionary& ibDatabaseLayerFirebird::Dialect()
 		d.m_features.m_grouping = false;
 		d.m_features.m_cte    = true;                 // WITH … AS (…) — FB 2.1+
 		d.m_features.m_recursiveCte = true;           // WITH RECURSIVE — FB 2.1+, recursive part by UNION ALL only
+		d.m_features.m_similarTo = true;
 		// m_multiRowValues stays FALSE — Firebird has no multi-row VALUES at any version. A batched
 		// INSERT is rendered as INSERT … SELECT … UNION ALL SELECT … instead (see RenderDML)…
 		// …except where the rows reach L2 as one batch: there they go as ONE one-row INSERT prepared once
@@ -239,8 +240,14 @@ const ibDialectDictionary& ibDatabaseLayerFirebird::Dialect()
 
 		// DATEADD(<n> <unit> TO <date>) is Firebird's own spelling, and it is calendar-aware for the
 		// month-shaped units — adding a month to the 31st lands on the last day of a shorter one.
+		//
+		// ⭐ …AND THE EMPTY DATE MOVED BACK IS THE EMPTY DATE: it is the first day there is, and Firebird refused the whole
+		// query for one row whose date was never filled ("value exceeds the range for valid dates", 2026-12-31). The COUNT is
+		// held to what there is between the first day and the date - never the date, whose own type (a day, a moment) is the
+		// answer's: a day compared with a moment was refused, "Datatypes are not comparable". A NULL date answers NULL.
 		auto addOf = [](const ibString& unit, const ibString& factor) {
-			return ibT("DATEADD((") + factor + ibT(") ") + unit + ibT(" TO {expr})");
+			return ibT("DATEADD(MAXVALUE(") + factor + ibT(", -DATEDIFF(") + unit + ibT(" FROM DATE '0001-01-01' TO {expr})) ")
+				+ unit + ibT(" TO {expr})");
 		};
 		d.m_dateAdd = {
 			{ ibTotalsPeriod::Second,   addOf(ibT("SECOND"), ibT("{count}"))     },
@@ -724,7 +731,9 @@ bool ibDatabaseLayerFirebird::Open()
 		// at 32 KB pages the same 256 would have doubled every attachment.
 		// 2048 was 32 MB per attachment, committed whole at the attach and
 		// hardly touched: 1108 of the 1367 MB a server of 60 people held
-		// (2026-10-31). Set via DPB so the
+		// (2026-10-31). Sixteen people posting without a pause post 3% more
+		// with 32 MB, for 700 MB more: what the engine reads again it reads
+		// from the system's cache (2026-12-31). Set via DPB so the
 		// driver owns the policy and firebird.conf becomes a fallback for
 		// engine-level settings only (ServerMode, which has no DPB
 		// equivalent). Encoded as 4-byte little-endian integer per the
@@ -1188,6 +1197,39 @@ bool ibDatabaseLayerFirebird::IsOpen()
 	return (m_pDatabase != 0);
 }
 
+// Read-only mode: read + read_committed + read_consistency (FB 4+).
+// read_consistency makes every statement in this TX see a stable
+// snapshot of committed data without holding the snapshot for the
+// entire TX (vs isc_tpb_concurrency which does). No write-intent
+// locks are acquired, so SELECT-heavy paths don't conflict with
+// concurrent writers. Lock timeout is irrelevant for a read-only TX
+// but kept for symmetry — engine ignores it when no locks taken.
+static const std::string isc_tpb_readOnlyMode = {
+	isc_tpb_version3, isc_tpb_read, isc_tpb_wait, isc_tpb_read_committed, (char)isc_tpb_read_consistency,
+	(char)isc_tpb_lock_timeout, 4, 30, 0, 0, 0
+};
+
+// ⭐ A READING WITH NO TRANSACTION OPEN ASKS FOR ONE THAT ONLY READS (2026-12-31). It took Firebird's default - a snapshot that
+// may write - and took it twice, once to be prepared in and once more to run in. Beginning and ending such a transaction
+// writes the pages the base counts its transactions on, and with a cache to each connection every other one reads them
+// again: sixteen people who only looked at lists and documents made the server write 200 MB a second.
+const std::string& ibDatabaseLayerFirebird::GetReadingMode(const ibString& sql)
+{
+	static const std::string byDefault;
+	const auto beginsWith = [&sql](const ibString& word) {
+		std::size_t at = 0;
+		while (at < sql.size() && (sql[at] == ' ' || sql[at] == '\t' || sql[at] == '\r' || sql[at] == '\n'))
+			++at;
+		return sql.size() > at + word.size() && sql.Mid(at, word.size()).IsSameAs(word, false)
+			&& (sql[at + word.size()] == ' ' || sql[at + word.size()] == '\t' || sql[at + word.size()] == '\r' || sql[at + word.size()] == '\n');
+	};
+	// …but one that locks the rows it reads writes them.
+	const ibString& locks = Dialect().m_rowLockSuffix;
+	const bool reads = (beginsWith(ibT("SELECT")) || beginsWith(ibT("WITH")))
+		&& !(sql.size() > locks.size() && sql.Mid(sql.size() - locks.size()).IsSameAs(locks, false));
+	return reads ? isc_tpb_readOnlyMode : byDefault;
+}
+
 // transaction support
 void ibDatabaseLayerFirebird::DoBeginTransaction(const ibTxOptions& opts)
 {
@@ -1227,17 +1269,7 @@ void ibDatabaseLayerFirebird::DoBeginTransaction(const ibTxOptions& opts)
 	static const std::string isc_tpb_nowaitMode = {
 		isc_tpb_version3, isc_tpb_write, isc_tpb_nowait, isc_tpb_read_committed, isc_tpb_no_rec_version
 	};
-	// Read-only mode: read + read_committed + read_consistency (FB 4+).
-	// read_consistency makes every statement in this TX see a stable
-	// snapshot of committed data without holding the snapshot for the
-	// entire TX (vs isc_tpb_concurrency which does). No write-intent
-	// locks are acquired, so SELECT-heavy paths don't conflict with
-	// concurrent writers. Lock timeout is irrelevant for a read-only TX
-	// but kept for symmetry — engine ignores it when no locks taken.
-	static const std::string isc_tpb_readOnlyMode = {
-		isc_tpb_version3, isc_tpb_read, isc_tpb_wait, isc_tpb_read_committed, (char)isc_tpb_read_consistency,
-		(char)isc_tpb_lock_timeout, 4, 30, 0, 0, 0
-	};
+	// (Read-only mode — isc_tpb_readOnlyMode above, a reading's of its own too.)
 	// Snapshot mode: concurrency — ONE committed state for the whole transaction, not per statement.
 	// This is the mode the table above calls ISOLATION_REPEATABLE_READ, and until 2026-08-22 it was
 	// only ever a line in that comment; a report asking for consistent figures had nothing to ask
@@ -1627,11 +1659,7 @@ ibDatabaseResultSet* ibDatabaseLayerFirebird::DoRunQueryWithResults(const ibStri
 			{
 				bManageTransaction = true;
 
-				std::string tpbBuffer;
-				{
-					//tpbBuffer.push_back(isc_tpb_lock_timeout);
-					//tpbBuffer.push_back(60);
-				}
+				const std::string& tpbBuffer = GetReadingMode(QueryArray.back());
 
 				isc_db_handle pDatabase = m_pDatabase;
 				int nReturn = m_pInterface->GetIscStartTransaction()(*(ISC_STATUS_ARRAY*)m_pStatus, &pQueryTransaction, 1, &pDatabase, tpbBuffer.size(), tpbBuffer.data());

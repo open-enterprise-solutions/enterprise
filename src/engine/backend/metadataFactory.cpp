@@ -3,6 +3,8 @@
 #include "core/diagnostics/debugTrace.h"   // ibDebugTraceEnabled — class-registration tracing is opt-in
 #include "backend/query/queryableFactory.h"   // ibMetaQueryableFactory — the per-application source factory (complete here)
 
+#include <algorithm>
+
 // The image's studio infrastructure (compile cache + its module-manager) is built by the owner metadata's
 // CreateStudioCache() — each kind decides (studio-only, nullptr otherwise). Dropping the image later releases
 // the manager (RAII → DestroyMainModule), so there's no separate teardown to mirror.
@@ -296,22 +298,32 @@ ibCtorAbstractType* ibMetaData::GetAvailableCtor(const ibClassId& clsid) const
 	return ibValue::GetAvailableCtor(clsid);
 }
 
+namespace {
+
+// THE TYPES AS A LIST SHOWS THEM: by their metaobjects' names, the last one first, and one metaobject's by their kinds. A
+// name is taken out of its property, so each is taken once: asked at every comparison, the sort was 2% of a server's
+// processor with thirty-two people at it (2026-12-31).
+void SortByName(std::vector<ibCtorMetaValueType*>& types)
+{
+	std::vector<std::pair<ibString, ibCtorMetaValueType*>> named;
+	named.reserve(types.size());
+	for (ibCtorMetaValueType* type : types)
+		named.emplace_back(type->GetMetaObject()->GetName(), type);
+	std::sort(named.begin(), named.end(), [](const auto& a, const auto& b) {
+		if (a.first != b.first)
+			return a.first > b.first;
+		return a.second->GetMetaTypeCtor() > b.second->GetMetaTypeCtor();
+	});
+	std::transform(named.begin(), named.end(), types.begin(), [](const auto& entry) { return entry.second; });
+}
+
+} // namespace
+
 std::vector<ibCtorMetaValueType*> ibMetaData::GetListCtorsByType() const
 {
 	std::vector<ibCtorMetaValueType*> retVector;
 	if (m_image) m_image->ForEachCtor([&](ibCtorMetaValueType* t) { retVector.push_back(t); });
-	std::sort(retVector.begin(), retVector.end(), [](const ibCtorMetaValueType* a, const ibCtorMetaValueType* b) {
-		const ibValueMetaObject* ma = a->GetMetaObject(); const ibValueMetaObject* mb = b->GetMetaObject();
-		// Lexicographic strict-weak-ordering — name first, metaType as tiebreak. The
-		// old `name > name && metaType > metaType` conjunction is NOT a valid ordering
-		// (breaks antisymmetry/transitivity) → UB in std::sort / MSVC debug "invalid
-		// comparator" assert. Direction preserved (descending).
-		if (ma->GetName() != mb->GetName())
-			return ma->GetName() > mb->GetName();
-		return a->GetMetaTypeCtor() > b->GetMetaTypeCtor();
-		}
-	);
-
+	SortByName(retVector);
 	return retVector;
 }
 
@@ -327,14 +339,7 @@ std::vector<ibCtorMetaValueType*> ibMetaData::GetListCtorsByType(const ibClassId
 		if (refType == t->GetMetaTypeCtor() && clsid_metaclass(t->GetClassType()) == metaclass)
 			retVector.push_back(t);
 	});
-	std::sort(retVector.begin(), retVector.end(), [](const ibCtorMetaValueType* a, const ibCtorMetaValueType* b) {
-		const ibValueMetaObject* ma = a->GetMetaObject(); const ibValueMetaObject* mb = b->GetMetaObject();
-		// Lexicographic strict-weak-ordering (see GetListCtorsByType() above).
-		if (ma->GetName() != mb->GetName())
-			return ma->GetName() > mb->GetName();
-		return a->GetMetaTypeCtor() > b->GetMetaTypeCtor();
-		}
-	);
+	SortByName(retVector);
 	return retVector;
 }
 
@@ -344,13 +349,6 @@ std::vector<ibCtorMetaValueType*> ibMetaData::GetListCtorsByType(ibCtorObjectMet
 	if (m_image) m_image->ForEachCtor([&](ibCtorMetaValueType* t) {
 		if (refType == t->GetMetaTypeCtor()) retVector.push_back(t);
 	});
-	std::sort(retVector.begin(), retVector.end(), [](const ibCtorMetaValueType* a, const ibCtorMetaValueType* b) {
-		const ibValueMetaObject* ma = a->GetMetaObject(); const ibValueMetaObject* mb = b->GetMetaObject();
-		// Lexicographic strict-weak-ordering (see GetListCtorsByType() above).
-		if (ma->GetName() != mb->GetName())
-			return ma->GetName() > mb->GetName();
-		return a->GetMetaTypeCtor() > b->GetMetaTypeCtor();
-		}
-	);
+	SortByName(retVector);
 	return retVector;
 }

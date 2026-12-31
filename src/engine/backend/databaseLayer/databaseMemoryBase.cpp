@@ -17,6 +17,7 @@ const ibDialectDictionary& ibDatabaseLayerMemory::Dialect()
 		d.m_features.m_window            = true;
 		d.m_features.m_cte               = true;
 		d.m_features.m_recursiveCte      = true;
+		d.m_features.m_similarTo         = true;   // its LIKE reads a class itself (ibString::MatchesLike)
 		d.m_features.m_recursiveCteUnion = true;
 		d.m_features.m_fullOuterJoin     = true;
 		d.m_features.m_rollup            = true;

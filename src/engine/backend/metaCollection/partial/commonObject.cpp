@@ -178,7 +178,8 @@ namespace {
 
 // THE ORDER EVERY METATYPE FALLS BACK ON — its rows' own IDENTITY. Both sides belong to one metatype by
 // the time it is asked (the reference checks), so the guid alone tells them apart, and two equal guids
-// ARE the same row.
+// ARE the same row. But two documents may be of two types: those stand by the type first, as their stored
+// references are sorted (ColumnSortFields).
 //
 // ⚠ FILE-LOCAL, not a member: it needs nothing but what a data object already hands out, and every
 // caller is in this file. A protected helper on the base would have put it in a WIDE header for three
@@ -187,6 +188,9 @@ int ibCompareByIdentity(const ibValueDataObject* lhs, const ibValueDataObject* r
 {
 	if (lhs == nullptr || rhs == nullptr)
 		return 0;
+	if (const ibValueMetaObjectGenericData* const here = lhs->GetMetaObject(), * const there = rhs->GetMetaObject();
+		here != there && here != nullptr && there != nullptr && here->GetAppMetaId() != there->GetAppMetaId())
+		return here->GetAppMetaId().GetValue() < there->GetAppMetaId().GetValue() ? -1 : 1;
 	// THE GUID AS IT LIES — the raw guid of the key each side hands out by reference. When GetGuid built
 	// an ibUniqueKey BY VALUE, this asked for four of them per comparison, on the path every sort of read
 	// references takes (the payroll sheet's sort before output: 15 s -> 30 s, MEASURED 2026-09-12, Debug).
@@ -205,14 +209,16 @@ int ibCompareByIdentity(const ibValueDataObject* lhs, const ibValueDataObject* r
 // what they say, which hold the fields of their kind's template. A row read and not found holds none: it is a
 // class of its own, before the others and among its own by identity — settled by identity against a value instead,
 // three rows could order themselves in a circle.
-int ibCompareByAttribute(const ibValueMetaObjectAttributePredefined* attribute,
-	const ibValueDataObject* lhs, const ibValueDataObject* rhs)
+//
+// Each side by the field of its own metatype: they are one but for two documents of different kinds.
+int ibCompareByAttribute(const ibValueMetaObjectAttributePredefined* attribute, const ibValueDataObject* lhs,
+	const ibValueMetaObjectAttributePredefined* attributeThere, const ibValueDataObject* rhs)
 {
-	if (lhs == nullptr || rhs == nullptr || attribute == nullptr)
+	if (lhs == nullptr || rhs == nullptr || attribute == nullptr || attributeThere == nullptr)
 		return ibCompareByIdentity(lhs, rhs);
 	ibValue here, there;
 	const bool hasHere = lhs->GetValueByMetaId(attribute->GetAppMetaId(), here);
-	const bool hasThere = rhs->GetValueByMetaId(attribute->GetAppMetaId(), there);
+	const bool hasThere = rhs->GetValueByMetaId(attributeThere->GetAppMetaId(), there);
 	if (hasHere != hasThere)
 		return hasHere ? 1 : -1;   // the one with nothing to say first
 	if (!hasHere)
@@ -658,7 +664,7 @@ bool ibValueMetaObjectRecordDataEnumRef::GenerateDataDesc(ibDataDescParameter& o
 int ibValueMetaObjectRecordDataEnumRef::CompareDataValues(const ibValueDataObject* lhs,
 	const ibValueDataObject* rhs) const
 {
-	return ibCompareByAttribute(GetDataOrder(), lhs, rhs);
+	return ibCompareByAttribute(GetDataOrder(), lhs, GetDataOrder(), rhs);
 }
 
 
@@ -1019,7 +1025,12 @@ bool ibValueMetaObjectRecordDataRecorderRef::GenerateDataDesc(const ibValueDataO
 int ibValueMetaObjectRecordDataRecorderRef::CompareDataValues(const ibValueDataObject* lhs,
 	const ibValueDataObject* rhs) const
 {
-	return ibCompareByAttribute(GetDocumentDate(), lhs, rhs);
+	// The other may be a document of another kind, with a date of its own.
+	const ibValueMetaObjectRecordDataRecorderRef* there = this;
+	if (const ibValueMetaObjectGenericData* const kind = rhs != nullptr ? rhs->GetMetaObject() : nullptr; kind != nullptr && kind != this)
+		if (!kind->ConvertToValue(there))
+			there = nullptr;
+	return ibCompareByAttribute(GetDocumentDate(), lhs, there != nullptr ? there->GetDocumentDate() : nullptr, rhs);
 }
 
 
@@ -1118,7 +1129,7 @@ bool ibValueMetaObjectRecordDataHierarchyMutableRef::GenerateDataDesc(const ibVa
 int ibValueMetaObjectRecordDataHierarchyMutableRef::CompareDataValues(const ibValueDataObject* lhs,
 	const ibValueDataObject* rhs) const
 {
-	return ibCompareByAttribute(GetDataPresentationAttribute(), lhs, rhs);
+	return ibCompareByAttribute(GetDataPresentationAttribute(), lhs, GetDataPresentationAttribute(), rhs);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1735,7 +1746,7 @@ ibValueRecordDataObject::ibValueRecordDataObject(const ibGuid& objGuid, bool new
 }
 
 ibValueRecordDataObject::ibValueRecordDataObject(const ibValueRecordDataObject& source) :
-	ibValueModuleDataObject(nullptr, ibNewUniqueGuid, true)
+	ibValueModuleDataObject(nullptr, ibGuid::newGuid(GUID_TIME_BASED), true)
 {
 	m_members.Bind(this, &ibValueRecordDataObject::FillDataAttributes);
 	m_members.Bind(this, &ibValueRecordDataObject::FillDataTables);
@@ -2231,8 +2242,9 @@ ibValuePtr<ibValueRecordDataObject> ibValueRecordDataObjectExt::CopyObjectValue(
 
 ibValueRecordDataObjectRef::ibValueRecordDataObjectRef(const ibValueMetaObjectRecordDataMutableRef* metaObject, const ibGuid& objGuid) :
 	// A new object mints a PLAIN unique guid (pure identity — the type is carried by _RTRef / the metaObject,
-	// never baked into the key). An existing object keeps its stored guid.
-	ibValueRecordDataObject(objGuid.isValid() ? objGuid : ibGuid(ibGuid::newGuid(GUID_RANDOM)),
+	// never baked into the key), above those made before it: of one second, what was entered first stands first.
+	// An existing object keeps its stored guid.
+	ibValueRecordDataObject(objGuid.isValid() ? objGuid : ibGuid(ibGuid::newGuid(GUID_TIME_BASED)),
 		!objGuid.isValid()),
 	m_objModified(false),
 	m_metaObject(metaObject),

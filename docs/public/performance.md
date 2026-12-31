@@ -1,7 +1,7 @@
 # Performance
 
-**What.** Measured times of one base of a payroll's size: what a person waits for, what several people working at once
-carry, and where it stops growing.
+**What.** Measured times of two bases, one of a payroll's size and one of a company's books: what a person waits for, what
+several people working at once carry, and where it stops growing.
 
 **Why.** Whether a base of your size will do is asked before an application is built. The figures say it for a known base on
 a known machine, and the script side of them can be repeated on yours.
@@ -102,6 +102,44 @@ beside the postings every 1.5.
 | 100, beside two posting payrolls without a pause | 4 ms | 43 ms | 236 ms | 713 MB |
 
 Nobody was refused. With no pause between their actions, eight clients take 528 calls a second.
+
+## A company's books, everybody at once
+
+A second base: an accounting application in which a year was lived, measured on the same laptop on 2026-12-31, Release x64. An
+application cluster with one server holds it as a Firebird file; the people are programs that speak the client's protocol,
+open a list, copy a document and post it, and wait for every answer. They ran on the laptop too.
+
+People who pause for three seconds between their steps, as people do - 48 reading, 16 posting:
+
+| What is waited for | Median | 95 % within |
+|---|---:|---:|
+| a list | 15-17 ms | 80-125 ms |
+| a document opened | 17-18 ms | 38-45 ms |
+| a report opened | 42-56 ms | 97-135 ms |
+| a payment posted | 31-36 ms | 61-83 ms |
+| a receipt of goods posted | 59-63 ms | 142-163 ms |
+| a sale posted, its goods taken out of their lots | 74-87 ms | 152-180 ms |
+
+And with no pause at all, which is what the server can do:
+
+| At once | Posted a minute | Lists and documents opened a minute |
+|---|---:|---:|
+| 1 posts receipts, sales and payments in turn | 720 | |
+| 8 | 2 668 | |
+| 16 | 2 528-2 720 | |
+| 16 post payments | 3 544-3 860 | |
+| 16 post payments, 16 read | 1 725-1 836 | 3 900-3 990 |
+| 16 post sales of different goods | 1 371-1 693 | |
+| 16 post sales of the same two goods | 760 | |
+
+- **Sixteen busy people take all eight cores.** More of them post no more, each waits longer.
+- **A lot of goods is a queue.** A sale holds the lots it takes from until it is written, so that nobody sells them twice; the
+  sales of the same goods go one after another, the others side by side. With readers taking the processor beside them the
+  queue moves slower still: 16 posting receipts, sales and payments over the ten goods this base has post 684 documents a
+  minute beside 16 readers, where without them they post 2 600.
+- **A server's memory is its connections'**, some 30 MB each. `Connections = 16` in the base's `infobase.conf` instead of 32 served
+  the 64 people above as fast with 746 MB instead of 1 036, and posted 15 % less with nobody pausing.
+- **A ledger of 190 000 entries**: a year's trial balance with its dimensions in 18-43 ms, a month closed in 7.6 s on average.
 
 ## What keeps it fast
 

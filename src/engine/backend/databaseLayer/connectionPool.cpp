@@ -151,7 +151,7 @@ ibDatabaseConnectionHolder* ibConnectionPool::FindBoundHolder(const std::shared_
 		if (e.conn == conn) {
 			if (e.txHolder)    return e.txHolder;
 			if (e.scopeHolder) return e.scopeHolder;
-			return nullptr;
+			return e.remembered;
 		}
 	}
 	return nullptr;
@@ -191,7 +191,7 @@ void ibConnectionPool::ReleaseTx(ibDatabaseConnectionHolder* holder)
 			e.startedAt = {};
 			e.lastUsed  = std::chrono::steady_clock::now();
 			// Available again iff nothing else still holds the entry.
-			if (!e.inUse && e.scopeHolder == nullptr)
+			if (e.IsFree())
 				m_cv.notify_one();
 			return;
 		}
@@ -214,15 +214,23 @@ void ibConnectionPool::ReleaseAll(ibDatabaseConnectionHolder* holder)
 {
 	if (holder == nullptr) return;
 
-	// Capture every conn keyed on this holder before clearing the
+	// Take every conn keyed on this holder before clearing the
 	// reservations — we'll close statements/result sets after dropping
 	// the pool lock so driver calls don't run under m_mutex.
+	//
+	// ⭐ TAKEN AS A CALLER TAKES ONE, and given back when all of it is closed. Let go with the reservations, it was the next
+	// person's at once, and the closing below closed the statement they had just begun: a server fell as two people left
+	// and sixteen came (2026-12-31).
 	std::vector<std::shared_ptr<ibDatabaseLayer>> conns;
 	{
 		std::lock_guard<std::mutex> lock(m_mutex);
 		for (auto& e : m_entries) {
-			if ((e.txHolder == holder || e.scopeHolder == holder) && e.conn)
-				conns.push_back(e.conn);
+			if ((e.txHolder == holder || e.scopeHolder == holder || e.remembered == holder) && e.conn) {
+				++e.inUse;
+				conns.push_back(WrapHandout(e.conn));
+			}
+			if (e.remembered == holder)
+				e.remembered = nullptr;
 		}
 	}
 
@@ -323,9 +331,9 @@ std::shared_ptr<ibDatabaseLayer> ibDatabaseConnectionHolder::EnsureConnection(
 {
 	auto* pool = GetPool();
 	if (pool == nullptr) return nullptr;
-	// 1. TX-pinned > 2. scope-bound > 3. fresh Checkout + bind as scope.
+	// 1. TX-pinned > 2. scope-bound or remembered > 3. fresh Checkout + remember.
 	// Single entry point — replaced the old read-only GetConnection.
-	// Auto-bind ensures multi-statement runtime paths share one conn:
+	// Remembering ensures multi-statement runtime paths share one conn:
 	// without it, every call would Checkout a new conn and live result
 	// sets on a previously-Acquired conn would leak (entry returned to
 	// pool while busy → next Checkout skips → grows pool → deadlocks).
@@ -336,7 +344,7 @@ std::shared_ptr<ibDatabaseLayer> ibDatabaseConnectionHolder::EnsureConnection(
 	if (auto scope = pool->GetScopeConn(this)) return scope;
 	auto conn = pool->Checkout(wait > std::chrono::milliseconds::zero()
 		? wait : std::chrono::milliseconds(ibConnectionPool::kCheckoutTimeout));
-	if (conn) pool->BindScopeHolder(this, conn);
+	if (conn) pool->RememberHolder(this, conn);
 	return conn;
 }
 
@@ -388,7 +396,7 @@ void ibConnectionPool::UnbindScopeHolder(ibDatabaseConnectionHolder* holder)
 	for (auto& e : m_entries) {
 		if (e.scopeHolder == holder) {
 			e.scopeHolder = nullptr;
-			if (!e.inUse && e.txHolder == nullptr)
+			if (e.IsFree())
 				m_cv.notify_one();
 			return;
 		}
@@ -396,7 +404,7 @@ void ibConnectionPool::UnbindScopeHolder(ibDatabaseConnectionHolder* holder)
 }
 
 std::shared_ptr<ibDatabaseLayer> ibConnectionPool::GetScopeConn(
-	ibDatabaseConnectionHolder* holder) const
+	ibDatabaseConnectionHolder* holder)
 {
 	if (holder == nullptr) return nullptr;
 	std::lock_guard<std::mutex> lock(m_mutex);
@@ -404,7 +412,26 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::GetScopeConn(
 		if (e.scopeHolder == holder)
 			return e.conn;
 	}
+	for (auto& e : m_entries) {
+		if (e.remembered == holder && e.conn) {
+			++e.inUse;
+			return WrapHandout(e.conn);
+		}
+	}
 	return nullptr;
+}
+
+void ibConnectionPool::RememberHolder(ibDatabaseConnectionHolder* holder,
+                                      const std::shared_ptr<ibDatabaseLayer>& conn)
+{
+	if (holder == nullptr || !conn) return;
+	std::lock_guard<std::mutex> lock(m_mutex);
+	for (auto& e : m_entries) {
+		if (e.conn == conn) {
+			e.remembered = holder;
+			return;
+		}
+	}
 }
 
 std::shared_ptr<ibDatabaseLayer> ibConnectionPool::GetDatabaseLayer()
@@ -544,11 +571,6 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::millise
 		// Linear scan for an available entry — small N (m_maxSize is
 		// typically low double-digits). Walk from back to front so the
 		// hottest (most recently parked) entry is served first.
-		// `conn->IsBusy()` is the safety net for callers that obtained
-		// the layer via bare db_query (no scope, no reservation) and
-		// then created a stmt / result set: while those live, no
-		// other thread can take the conn — driver-side cursors would
-		// race otherwise.
 		// ⭐⭐ AND NOT ONE THAT STILL HAS A TRANSACTION OPEN. `txHolder` says the pool KNOWS about a
 		// transaction; it says nothing about one opened straight on the layer (bare db_query, a path
 		// that returned without closing, a refused commit before it was made to roll back). Handing
@@ -560,10 +582,9 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::millise
 		// A conn in that state is not idle, whatever the bookkeeping says. Leave it where it is: the
 		// owner will finish it, or the reaper will drop it — but nobody else gets to inherit it.
 		for (auto it = m_entries.rbegin(); it != m_entries.rend(); ++it) {
-			if (it->txHolder == nullptr && it->scopeHolder == nullptr
-			    && !it->inUse && it->conn && !it->conn->IsBusy()
-			    && !it->conn->IsActiveTransaction()) {
-				it->inUse    = true;
+			if (it->IsFree() && !it->conn->IsActiveTransaction()) {
+				it->inUse      = 1;
+				it->remembered = nullptr;   // the taker's now, whoever it was remembered for
 				it->lastUsed = std::chrono::steady_clock::now();
 				return WrapHandout(it->conn);
 			}
@@ -581,7 +602,7 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::Checkout(std::chrono::millise
 			sp->m_pool = this;
 			ibConnectionEntry e;
 			e.conn     = sp;
-			e.inUse    = true;
+			e.inUse    = 1;
 			e.lastUsed = std::chrono::steady_clock::now();
 			m_entries.push_back(std::move(e));
 			return WrapHandout(std::move(sp));
@@ -612,16 +633,13 @@ void ibConnectionPool::ReapStaleLocked(std::vector<std::shared_ptr<ibDatabaseLay
 	const auto now = std::chrono::steady_clock::now();
 	std::size_t idleCount = 0;
 	for (const auto& e : m_entries) {
-		if (e.txHolder == nullptr && e.scopeHolder == nullptr
-		    && !e.inUse && e.conn && !e.conn->IsBusy())
+		if (e.IsFree())
 			++idleCount;
 	}
 	if (idleCount <= m_minIdle) return;
 
 	for (auto it = m_entries.begin(); it != m_entries.end() && idleCount > m_minIdle; ) {
-		const bool reapable = (it->txHolder == nullptr)
-			&& (it->scopeHolder == nullptr) && !it->inUse
-			&& it->conn && it->conn != m_source && !it->conn->IsBusy()
+		const bool reapable = it->IsFree() && it->conn != m_source
 			&& (now - it->lastUsed >= kIdleTimeout);
 		if (!reapable) { ++it; continue; }
 		it->conn->m_pool = nullptr;
@@ -644,7 +662,7 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::WrapHandout(
 {
 	// Hand-out shared_ptr has its OWN control block (constructed here
 	// via the (raw, deleter) ctor). On drop the deleter clears the
-	// entry's inUse flag so it's available for the next Checkout. The
+	// entry's inUse count down so it's available for the next Checkout. The
 	// closure captures `sp` by value — that strong ref keeps the layer
 	// alive even if Shutdown ran while the hand-out was outstanding.
 	// The raw pointer is NEVER deleted by the hand-out itself; the
@@ -658,11 +676,11 @@ std::shared_ptr<ibDatabaseLayer> ibConnectionPool::WrapHandout(
 			if (m_shutdown) return;   // sp drops with the lambda
 			for (auto& e : m_entries) {
 				if (e.conn == sp) {
-					e.inUse    = false;
+					--e.inUse;
 					e.lastUsed = std::chrono::steady_clock::now();
 					// Wake one Checkout waiter only if the entry is now
-					// fully available (no TX, no scope binding).
-					if (e.txHolder == nullptr && e.scopeHolder == nullptr)
+					// fully available.
+					if (e.IsFree())
 						m_cv.notify_one();
 					return;
 				}
@@ -688,8 +706,7 @@ std::size_t ibConnectionPool::IdleSize() const
 	std::lock_guard<std::mutex> lock(m_mutex);
 	std::size_t idle = 0;
 	for (const auto& e : m_entries) {
-		if (e.txHolder == nullptr && e.scopeHolder == nullptr
-		    && !e.inUse && e.conn && !e.conn->IsBusy())
+		if (e.IsFree())
 			++idle;
 	}
 	return idle;

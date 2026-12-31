@@ -428,33 +428,15 @@ ibDataQueryBuilder& ibDataQueryBuilder::WhereCompare(const std::vector<std::shar
 	return Where(path, op, value);   // identical now (one m_op) — kept as a named alias for ordered/LIKE callers
 }
 
-// ⭐ WHAT A REFERENCE IS ORDERED BY, AND WHERE THAT LIES — the column its kind is ordered by (the provider's
-// ResolveReferenceSortColumn) and the way to it: `{order}` in the source's own row, `{col, by}` through the reference.
-// Empty — one source of several, or a kind with no order of its own: the reference stands for itself. One answer for
-// a sort by it (OrderBy) and for its least and greatest (Aggregate), so the two cannot put references in two orders.
-//
-// THE SOURCE'S OWN REFERENCE is ordered by its own fields, where they lie — a document by its moment, the date and
-// the reference in its own row. Walked like a foreign one, it joined the table to itself.
-// ⚠ BY THE SOURCE'S OWN ORDER, not its kind's: a journal's reference is of the documents it lists, and their order
-// lies in their tables — `fld1202_D` asked of the journal's row (2026-11-24). Of a document the two are the same
-// column's; a source with no order of its own keeps its kind's.
-// ⚠ …AND ONLY WHERE THAT ORDER LIES IN THE ROW. A declaration that does not publish its inner order — a catalog read
-// one level down for its totals, `q_sub0` of its reference alone — was sorted by the catalog's column it never wrote
-// (`-206 Column unknown FLD2588_S`, #744): it walks to it, as a foreign reference does.
+// WHAT A REFERENCE IS ORDERED BY, AND WHERE THAT LIES — the provider's answer (ResolveReferenceOrderPath), for a sort by it
+// (OrderBy) and for its least and greatest (Aggregate). Empty for one source of several: the reference stands for itself.
 static std::vector<std::shared_ptr<const ibBackendQueryColumn>> ReferenceOrderPath(const ibDataQuerySpec& spec,
 	const std::shared_ptr<const ibBackendQueryColumn>& col)
 {
 	const bool oneSource = spec.m_root == nullptr || spec.m_root->m_kind == ibQueryNode::Kind::Source;
 	if (col == nullptr || !oneSource || spec.m_queryable == nullptr)
 		return {};
-	const std::shared_ptr<const ibBackendQueryColumn> by = spec.m_queryable->GetProvider().ResolveReferenceSortColumn(spec.m_queryable, col);
-	if (by == nullptr || by == col)
-		return {};
-	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys = spec.m_queryable->GetPrimaryKeyColumns();
-	const std::shared_ptr<const ibBackendQueryColumn> own = spec.m_queryable->GetSortColumn();
-	if (keys.size() == 1 && keys.front() == col && (own != nullptr || spec.m_queryable->ContainColumn(by)))
-		return { own != nullptr ? own : by };
-	return { col, by };
+	return spec.m_queryable->GetProvider().ResolveReferenceOrderPath(spec.m_queryable, col);
 }
 
 // ⭐⭐ A SORT BY A REFERENCE IS A SORT BY WHAT ITS KIND IS ORDERED BY — the engine's own knowledge, so no caller

@@ -297,20 +297,6 @@ ibDataQuerySpec WithSubtreesResolved(const ibDataQuerySpec& spec, const std::vec
 	return out;
 }
 
-// SQL LIKE on a string cell — case-insensitive, '%' = any run, '_' = one char (no escape handling). The one reading
-// of a LIKE over rows in memory, and the database's own (ibQueryRenderer asks it with the case aside too).
-bool RamLike(const ibString& s, const ibString& pat)
-{
-	const ibString S = s.Lower(), P = pat.Lower();
-	std::function<bool(size_t, size_t)> m = [&](size_t si, size_t pi) -> bool {
-		if (pi == P.size()) return si == S.size();
-		if (P[pi] == '%')   return m(si, pi + 1) || (si < S.size() && m(si + 1, pi));
-		if (si < S.size() && (P[pi] == '_' || P[pi] == S[si])) return m(si + 1, pi + 1);
-		return false;
-	};
-	return m(0, 0);
-}
-
 // SQL three-valued (Kleene) logic: a comparison with a NULL operand is UNKNOWN, and a
 // WHERE keeps a row ONLY on a definite TRUE. This is what makes the RAM filter agree with
 // the database — e.g. NOT(col = x) DROPS a NULL-col row (it does not keep it), and the same
@@ -355,7 +341,7 @@ RamTri MatchRamCondition(const ibValue& cell, const ibQueryCondition& c, const i
 		case ibQueryFilterOp::Greater:      res = cell.CompareValueGT(value) > 0; break;   // three-way int -> '>'
 		case ibQueryFilterOp::GreaterEqual: res = cell.CompareValueGE(value); break;
 		// …and a LIKE read as every other LIKE over rows in memory is: the case aside.
-		case ibQueryFilterOp::Like:         res = RamLike(cell.GetPString(), value.GetPString()); break;   // a number as SQL casts one
+		case ibQueryFilterOp::Like:         res = cell.GetPString().MatchesLike(value.GetPString()); break;   // a number as SQL casts one
 		case ibQueryFilterOp::In:           break;   // unreachable — returned above; listed to keep the switch exhaustive
 	}
 	return res ? RamTri::True : RamTri::False;
@@ -1508,11 +1494,12 @@ void GatherWalkKeys(const std::shared_ptr<const ibBackendQueryable>& owner, cons
 		const std::shared_ptr<const ibBackendQueryColumn> next = target->ResolveColumnByName(path[seg + 1]->GetName());
 		if (next != nullptr)
 			at->m_named.push_back(next);
-		if (seg + 2 >= path.size())
+		if (next == nullptr || seg + 2 >= path.size())
 			continue;   // the next segment is the field the walk reads
-		if (next == nullptr || own.empty())
-			continue;
-		GatherWalkKeys(target, MaterialiseLeafToRam(target, from, {}, { targetKey, next }, &own), next, path, seg + 1, from, wanted);
+		// …through no rows too, where every reference here is empty: the statement names the tables further on whatever the rows
+		// hold, and was refused for a table nobody had copied (2026-12-31).
+		GatherWalkKeys(target, own.empty() ? ibQueryRamTable() : MaterialiseLeafToRam(target, from, {}, { targetKey, next }, &own),
+			next, path, seg + 1, from, wanted);
 	}
 }
 
@@ -1858,6 +1845,12 @@ ibDataQuerySpec ibQueryComposer::OverMemorySpace(const ibDataQuerySpec& given)
 		for (const std::shared_ptr<const ibBackendQueryColumn>& key : source->GetPrimaryKeyColumns())
 			if (key != nullptr && std::find(cols.begin(), cols.end(), key) == cols.end())
 				cols.push_back(key);
+		// …and where nobody names a field of it — `SELECT COUNT(*)` over a join whose outputs are constants — any one: its rows
+		// are counted all the same, and a copy of no column is none.
+		if (cols.empty())
+			for (const std::shared_ptr<const ibBackendQueryColumn>& col : source->GetQueryColumns())
+				if (cols.empty() && col != nullptr && !col->IsSyntheticColumn())
+					cols.push_back(col);
 		rows[s] = MaterialiseLeafToRam(source, from, own[s], cols, nullptr, spec.m_with, restriction);
 	}
 	// …and the statement over the copies declares nothing: what it reads is the copies, and each declaration went with the

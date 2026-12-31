@@ -463,3 +463,21 @@ TEST(IbString, SharedAcrossThreads) {
     EXPECT_EQ(wrong.load(), 0);
     EXPECT_TRUE(shared == wxT("one text, many threads, each writing to its own copy"));
 }
+
+// A query's LIKE over a row in memory.
+TEST(IbString, MatchesLikeReadsRunsPlacesAndClasses)
+{
+	EXPECT_TRUE(ibString(ibT("0001")).MatchesLike(ibT("[0-9][0-9][0-9][0-9]")));
+	EXPECT_FALSE(ibString(ibT("00A1")).MatchesLike(ibT("[0-9][0-9][0-9][0-9]")));
+	EXPECT_TRUE(ibString(ibT("00A1")).MatchesLike(ibT("%[^0-9]%")));
+	EXPECT_FALSE(ibString(ibT("0011")).MatchesLike(ibT("%[^0-9]%")));
+	EXPECT_TRUE(ibString(ibT("Milk")).MatchesLike(ibT("[k-m]%K")));                  // the case aside, in a class too
+	EXPECT_TRUE(ibString(ibT("100%")).MatchesLike(ibT("100[%]")));
+	EXPECT_FALSE(ibString(ibT("1000")).MatchesLike(ibT("100[%]")));
+	EXPECT_TRUE(ibString(ibT("a[b")).MatchesLike(ibT("a[b")));                       // nothing closes it
+	EXPECT_TRUE(ibString(ibT("5*7")).MatchesLike(ibT("5*7")));
+	EXPECT_FALSE(ibString(ibT("5+7")).MatchesLike(ibT("5*7")));                      // no mask of a file's name
+	EXPECT_TRUE(ibString(ibT("aXbXc")).MatchesLike(ibT("a%b%c")));
+	EXPECT_TRUE(ibString(ibT("")).MatchesLike(ibT("%")));
+	EXPECT_FALSE(ibString(ibT("")).MatchesLike(ibT("_")));
+}

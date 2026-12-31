@@ -107,3 +107,44 @@ TEST_F(FirebirdDates, ADateIsItsDayAndATimeIsItsTimeOfDay)
 	EXPECT_TRUE(rs->IsFieldNull(3));
 	layer->CloseResultSet(rs);
 }
+
+// A DATE MOVED KEEPS ITS OWN TYPE - a day stays a day, and stands in one CASE and one comparison with another day - and the empty date
+// moved back is the empty date, not a refusal. Held by a comparison with the first moment, a day was refused: "Datatypes are not
+// comparable in expression MAXVALUE" (2026-12-31).
+TEST_F(FirebirdDates, ADateMovedIsOfItsOwnTypeAndNeverBeforeTheFirstDay)
+{
+	layer->RunQuery(wxT("INSERT INTO stamps (id, d, stamp) VALUES (1, DATE '2026-03-31', TIMESTAMP '2026-03-31 10:30:15')"));
+	layer->RunQuery(wxT("INSERT INTO stamps (id, d, stamp) VALUES (2, DATE '0001-01-01', TIMESTAMP '0001-01-01 00:00:00')"));
+	layer->RunQuery(wxT("INSERT INTO stamps (id, d, stamp) VALUES (3, NULL, NULL)"));
+	layer->Commit();
+	const auto moved = [this](ibTotalsPeriod unit, const ibString& field, int count) {
+		ibString text = layer->GetDialect().m_dateAdd.at(unit);
+		text.Replace(wxT("{expr}"), field);
+		text.Replace(wxT("{count}"), ibString::Format(wxT("(CAST(%d AS INTEGER))"), count));
+		return text;
+	};
+	const auto read = [this](const ibString& expr, int id) {
+		ibDatabaseResultSet* rs = layer->RunQueryWithResults(ibString::Format(wxT("SELECT %s FROM stamps WHERE id = %d"), expr, id));
+		EXPECT_NE(rs, nullptr) << expr.ToStdString();
+		ibDateTime value;
+		if (rs != nullptr) {
+			EXPECT_TRUE(rs->Next());
+			value = rs->GetResultDate(1);
+			layer->CloseResultSet(rs);
+		}
+		return value;
+	};
+	EXPECT_EQ(read(moved(ibTotalsPeriod::Month, wxT("d"), -1), 1), ibDateTime(2026, 2, 28));
+	EXPECT_EQ(read(moved(ibTotalsPeriod::Day, wxT("d"), 1), 1), ibDateTime(2026, 4, 1));
+	EXPECT_EQ(read(moved(ibTotalsPeriod::Quarter, wxT("stamp"), -1), 1), ibDateTime(2025, 12, 31, 10, 30, 15));
+	EXPECT_EQ(read(moved(ibTotalsPeriod::Second, wxT("stamp"), -16), 1), ibDateTime(2026, 3, 31, 10, 29, 59));
+	// …a day beside a day, in a CASE and in a comparison.
+	EXPECT_EQ(read(wxT("CASE WHEN ") + moved(ibTotalsPeriod::Month, wxT("d"), 1) + wxT(" > d THEN d ELSE ") + moved(ibTotalsPeriod::Day, wxT("d"), 1) + wxT(" END"), 1), ibDateTime(2026, 3, 31));
+	for (const ibTotalsPeriod unit : { ibTotalsPeriod::Day, ibTotalsPeriod::Week, ibTotalsPeriod::Month, ibTotalsPeriod::Quarter, ibTotalsPeriod::HalfYear, ibTotalsPeriod::Year }) {
+		EXPECT_TRUE(read(moved(unit, wxT("d"), -1), 2).IsEmpty()) << static_cast<int>(unit);
+		EXPECT_TRUE(read(moved(unit, wxT("stamp"), -1), 2).IsEmpty()) << static_cast<int>(unit);
+		EXPECT_TRUE(read(moved(unit, wxT("d"), 1), 3).IsEmpty()) << static_cast<int>(unit);
+	}
+	for (const ibTotalsPeriod unit : { ibTotalsPeriod::Second, ibTotalsPeriod::Minute, ibTotalsPeriod::Hour })
+		EXPECT_TRUE(read(moved(unit, wxT("stamp"), -1), 2).IsEmpty()) << static_cast<int>(unit);
+}

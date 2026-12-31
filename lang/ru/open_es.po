@@ -2329,6 +2329,10 @@ msgstr "Рекурсивный вызов модулей!"
 msgid "it is nested deeper than the stack allows - split it into steps"
 msgstr "вложенность глубже, чем позволяет стек - разбейте выражение на шаги"
 
+#: src/engine/core/query/queryParser.cpp
+msgid "there is no EXISTS: whether something is among others is asked by <field> IN (SELECT ...), and what has none - by LEFT JOIN (SELECT ...) AS T ON ... WHERE T.<field> IS NULL"
+msgstr "слова EXISTS нет: есть ли что-то среди других, спрашивают через <поле> IN (SELECT ...), а у чего ничего нет — через LEFT JOIN (SELECT ...) AS T ON ... WHERE T.<поле> IS NULL"
+
 #: src/engine/backend/compiler/compileCode.cpp:3600
 #, c-format
 msgid "it is nested deeper than %d levels - split it into steps"
@@ -3057,6 +3061,10 @@ msgstr "Для ExecuteReturning нужен список колонок RETURNING
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:866
 msgid "This database cannot walk a hierarchy itself (WITH RECURSIVE): the subtree has to be read and passed as a list"
 msgstr "Эта СУБД не умеет сама обходить иерархию (WITH RECURSIVE): поддерево нужно прочитать и передать списком"
+
+#: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp
+msgid "This database compares no class of characters in LIKE ([0-9], [^A-Z])"
+msgstr "Эта СУБД не сравнивает класс символов в LIKE ([0-9], [^A-Z])"
 
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:880
 msgid "This database cannot read a named query (WITH ...): write it as a nested source instead"

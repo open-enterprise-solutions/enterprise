@@ -423,6 +423,15 @@ ibQueryAstExprPtr ibBuildFilterCondition(ibDataComposer& composer, const ibFilte
 	                       || item.m_comparison == ibComparisonKind_InListHierarchy);
 	const bool isIn = (item.m_comparison == ibComparisonKind_In || isHierarchy);
 
+	// …and a NULL is equal to nothing: a line asking for it asks which rows have no value (a heading opened from a sheet).
+	if ((item.m_comparison == ibComparisonKind_Equal || item.m_comparison == ibComparisonKind_NotEqual)
+	    && !item.m_right.IsField() && ibStoredValue(item.m_right.m_value, composer.GetMetaData()).IsNull()) {
+		ibQueryAstExprPtr none = ibQueryAstExpr::Make(ibQueryAstExprKind::IsNull);
+		none->m_lhs     = ibBuildFilterSide(composer, item.m_left);
+		none->m_negated = item.m_comparison == ibComparisonKind_NotEqual;
+		return none;
+	}
+
 	ibQueryAstExprPtr e = ibQueryAstExpr::Make(isLike ? ibQueryAstExprKind::Like
 	                                            : isIn ? ibQueryAstExprKind::In
 	                                                   : ibQueryAstExprKind::Compare);
@@ -1600,10 +1609,16 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 	// THE COMPOSITION'S OWN FILTER FIRST, then the output's. Both exclude; the first excludes for
 	// every output there is, so no output can see more than it admits.
 	bool wrote = false;
-	auto appendFilters = [&text, &wrote](const std::vector<FilterItem>& filters) {
+	auto appendFilters = [this, &text, &wrote](const std::vector<FilterItem>& filters) {
 		for (const FilterItem& f : filters) {
 			text += (wrote ? ibT(" AND ") : ibT(" WHERE "));
-			text += f.m_path + ibT(" ") + f.m_op + ibT(" &") + f.m_param;
+			// ⭐ A HEADING OF NO VALUE HOLDS THE ROWS THAT HAVE NONE — a NULL key, what a walk that reached nothing is filed
+			// under — and those are found by IS NULL: a NULL is equal to nothing.
+			const auto held = m_params.find(f.m_param);
+			if (f.m_op == ibT("=") && held != m_params.end() && held->second.IsNull())
+				text += f.m_path + ibT(" IS NULL");
+			else
+				text += f.m_path + ibT(" ") + f.m_op + ibT(" &") + f.m_param;
 			wrote = true;
 		}
 	};

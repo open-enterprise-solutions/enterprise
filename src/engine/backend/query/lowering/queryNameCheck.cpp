@@ -1006,7 +1006,10 @@ int ibQueryLowering::PruneUnresolved(ibQueryPackage& package, const std::map<ibS
 void ibQueryLowering::CheckNames(const ibQueryPackage& package, const std::map<ibString, ibValue>& set)
 {
 	const ibCastLeafScope castLeaves;   // one query's narrowed fields (ibCastLeafScope) — at every door
-	const std::map<ibString, ibValue> params = WithEveryParameter(ibRenderQueryPackage(package), set);
+	std::map<ibString, ibValue> params = WithEveryParameter(ibRenderQueryPackage(package), set);
+	for (const ibQueryAstStatement& statement : package.m_statements)
+		if (statement.m_select)
+			SetSwitches(*statement.m_select, set, params);
 	for (const ibQueryAstStatement& statement : package.m_statements) {
 		if (statement.m_select)
 			CheckSelectNames(*statement.m_select, params);

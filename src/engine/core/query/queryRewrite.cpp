@@ -337,6 +337,23 @@ void WalkInSubqueries(const ibQueryAstExprPtr& e, const std::function<void(ibQue
 	ibQueryForEachChild(*e, [&fn](const ibQueryAstExprPtr& child) { WalkInSubqueries(child, fn); });   // the one walk — see WalkColumns
 }
 
+// …and off every expression of a select, whichever clause it stands in. The WHERE and the HAVING were asked by themselves, and
+// `CASE WHEN Ref IN (SELECT …)` among the fields kept a select nobody had rewritten: a comparison of two walks in it was refused,
+// and a `SELECT ALLOWED` was not handed to it (2026-12-31).
+void WalkInSubqueries(ibQuerySelect& s, const std::function<void(ibQuerySelect&)>& fn)
+{
+	for (const ibQueryProjection& p : s.m_projections)
+		WalkInSubqueries(p.m_expr, fn);
+	for (const ibQueryAstJoin& j : s.m_joins)
+		WalkInSubqueries(j.m_on, fn);
+	WalkInSubqueries(s.m_where, fn);
+	for (const ibQueryAstExprPtr& g : s.m_groupBy)
+		WalkInSubqueries(g, fn);
+	WalkInSubqueries(s.m_having, fn);
+	for (const ibQueryOrderItem& o : s.m_orderBy)
+		WalkInSubqueries(o.m_expr, fn);
+}
+
 struct NoCaseLess
 {
 	bool operator()(const ibString& a, const ibString& b) const { return a.CmpNoCase(b) < 0; }
@@ -1176,16 +1193,21 @@ bool ComputesWhereItCannot(const ibQuerySelect& s, const ibQueryAstExprPtr& term
 	}
 }
 
-// …and the same comparison inside a VALUE, outside a fold: a CASE's WHEN, a condition asked for its value. The lowering
-// builds it as a WHERE term (ComputedComparison) and refuses it over a JOIN the same way. `CASE WHEN ISNULL(S.Shelf,
-// &None) = &None THEN …` over a LEFT JOIN was refused with "name the fields" in a query that named them (#750).
+// …and the same comparison inside a VALUE: a CASE's WHEN, a condition asked for its value. The lowering builds it as a WHERE
+// term (ComputedComparison) and refuses it over a JOIN the same way. IN A FOLD TOO: a fold of an expression over a join stays
+// (ComputesOverItsRows), but not of one the lowering refuses — `MAX(CASE WHEN F.Name = P.Name THEN 1 ELSE 0 END)` was told to
+// name the fields it named (2026-12-30). `CASE WHEN ISNULL(S.Shelf,
+// &None) = &None THEN …` over a LEFT JOIN was refused with "name the fields" in a query that named them (#750). IN, LIKE and
+// BETWEEN compute their left side as the comparison does.
 bool ComparesWhereItCannot(const ibQuerySelect& s, const ibQueryAstExprPtr& e)
 {
 	if (!e)
 		return false;
-	if (e->m_kind == ibQueryAstExprKind::Func && !e->m_over && ibIsAggregateKeyword(e->m_func))
-		return false;   // a fold of an expression over a join stays — see ComputesOverItsRows
 	if (e->m_kind == ibQueryAstExprKind::Compare && ComputesWhereItCannot(s, e))
+		return true;
+	const bool fieldOperator = e->m_kind == ibQueryAstExprKind::In || e->m_kind == ibQueryAstExprKind::Like
+	                           || e->m_kind == ibQueryAstExprKind::Between;
+	if (fieldOperator && !s.m_joins.empty() && e->m_lhs && IsComputedAst(*e->m_lhs))
 		return true;
 	bool found = false;
 	ibQueryForEachOperand(*e, [&s, &found](const ibQueryAstExprPtr& child) {
@@ -1208,8 +1230,32 @@ bool IsFoldOverTheValueAsked(const ibQueryAstExpr& e)
 bool FoldsTheValueAsked(const ibQueryAstExprPtr& e) { return HoldsAFold(e, IsFoldOverTheValueAsked); }
 
 // Does the statement hold an expression — outside its WHERE — that only its rows one level down can compute?
+// A WINDOW AMONG THE OPERANDS OF A VALUE — a share of the whole, `Amount * 100 / SUM(Amount) OVER (PARTITION BY Buyer)`:
+// the window is a field of the rows, and the value is computed over it one level up. A window standing alone is the
+// field already.
+bool IsWindowedCall(const ibQueryAstExpr& e)
+{
+	return e.m_kind == ibQueryAstExprKind::Func && (e.m_over || ibIsRankingKeyword(e.m_func));
+}
+bool ComputesOverAWindow(const ibQueryAstExprPtr& e)
+{
+	if (!e || IsWindowedCall(*e))
+		return false;
+	bool found = false;
+	ibQueryForEachOperand(*e, [&found](const ibQueryAstExprPtr& child) {
+		found = found || (child && (IsWindowedCall(*child) || ComputesOverAWindow(child)));
+	});
+	return found;
+}
+
 bool ComputesOverItsRows(const ibQuerySelect& s)
 {
+	// …of a statement that folds nothing: over the figures of its groups a window has no level to go down to.
+	if (s.m_groupBy.empty() && std::none_of(s.m_projections.begin(), s.m_projections.end(),
+	                                        [](const ibQueryProjection& p) { return ibQueryMentionsAggregate(p.m_expr); })
+	    && std::any_of(s.m_projections.begin(), s.m_projections.end(),
+	                   [](const ibQueryProjection& p) { return ComputesOverAWindow(p.m_expr); }))
+		return true;
 	// (A fold of an expression over a join stays: the join is read as a composite, a source the whole translation
 	// folds over. It went down while a join was stitched in memory, which folds fields — 2026-11-19, query 9 of the
 	// million rows: the balance and the slice copied twice and read back as values between.)
@@ -1238,6 +1284,7 @@ struct ibRowsOneLevelDown
 	ibString                                   m_alias;     // what the statement calls them
 	std::vector<std::pair<ibString, ibString>> m_carried;   // (the expression as written, the name it is read by)
 	int                                        m_seq = 0;
+	std::set<const ibQueryAstExpr*>            m_composites;   // the folds whose argument goes down whole (FoldsOfComposites)
 
 	// Carries `e` down WHOLE and turns it, where it stands, into the field of the rows it is read back as.
 	void Carry(ibQueryAstExpr& e, const ibString& named = ibString())
@@ -1275,15 +1322,39 @@ struct ibRowsOneLevelDown
 	}
 };
 
+// ⭐ A FOLD OF A CHOICE AMONG REFERENCES (`MAX(CASE WHEN … THEN A.Item ELSE A.Folder END)`, an ISNULL of them) folds a value of several
+// fields, and a fold is computed of one: MAX came back as Undefined, COUNT(DISTINCT …) as 0, with nothing said (2026-12-31).
+// One level down the choice is a column of the rows, folded as a column is.
+std::set<const ibQueryAstExpr*> FoldsOfComposites(const ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
+{
+	std::set<const ibQueryAstExpr*> folds;
+	const std::function<void(const ibQueryAstExprPtr&)> look = [&](const ibQueryAstExprPtr& e) {
+		if (!e)
+			return;
+		if (e->m_kind == ibQueryAstExprKind::Func && !e->m_over && ibIsAggregateKeyword(e->m_func)) {
+			if (e->m_arg && e->m_arg->m_kind == ibQueryAstExprKind::Case && asks.m_isComposite && asks.m_isComposite(s, *e->m_arg))
+				folds.insert(e.get());
+			return;
+		}
+		ibQueryForEachOperand(*e, look);
+	};
+	for (const ibQueryProjection& p : s.m_projections)
+		look(p.m_expr);
+	look(s.m_having);
+	for (const ibQueryOrderItem& o : s.m_orderBy)
+		look(o.m_expr);
+	return folds;
+}
+
 // Every field a clause of the statement reads becomes the field of the rows it was carried as. `outputs` are the
 // statement's own output names, which GROUP BY, HAVING, ORDER BY and TOTALS may name: those stay, read as the
 // statement's outputs as they were. What a fold over a question put to the value folds goes down whole: a field below,
-// its fold stays up (IsFoldOverTheValueAsked).
+// its fold stays up (IsFoldOverTheValueAsked), and so does what a fold of a choice among references folds (FoldsOfComposites).
 void OntoRows(ibRowsOneLevelDown& rows, const ibQueryAstExprPtr& e, const std::vector<ibString>* outputs)
 {
 	if (!e)
 		return;
-	if (IsFoldOverTheValueAsked(*e)) {
+	if (IsFoldOverTheValueAsked(*e) || rows.m_composites.count(e.get()) > 0) {
 		rows.Carry(*e->m_arg);
 		return;
 	}
@@ -1295,7 +1366,12 @@ void OntoRows(ibRowsOneLevelDown& rows, const ibQueryAstExprPtr& e, const std::v
 			rows.Carry(*e);
 		return;
 	}
-	ibQueryForEachOperand(*e, [&rows, outputs](const ibQueryAstExprPtr& child) { OntoRows(rows, child, outputs); });
+	ibQueryForEachOperand(*e, [&rows, outputs](const ibQueryAstExprPtr& child) {
+		if (child && IsWindowedCall(*child))
+			rows.Carry(*child);   // an operand of a value (ComputesOverAWindow): computed where the rows are, read as their field
+		else
+			OntoRows(rows, child, outputs);
+	});
 	if (e->m_over) {   // a window's fields, which no walk of children reaches (a clone owns its window — CloneExpr)
 		for (const ibQueryAstExprPtr& p : e->m_over->m_partitionBy)
 			OntoRows(rows, p, outputs);
@@ -1350,6 +1426,38 @@ void CarryTheFieldOfAWalk(ibRowsOneLevelDown& rows, const ibQuerySelect& s, ibQu
 	walk.m_path = carried.m_path;
 }
 
+// The fields a grouped statement reads outside every fold by walking on from one of its keys: `B.Account.Code` under
+// `GROUP BY B.Account`. The nodes are the statement's own, so whoever carries them down finds them here as they became.
+std::vector<ibQueryAstExprPtr> WalksOnFromAKey(const ibQuerySelect& s)
+{
+	std::vector<ibString> computed;   // the keys that are expressions, in the text they are matched by
+	for (const ibQueryAstExprPtr& key : s.m_groupBy)
+		if (key && IsComputedAst(*key))
+			computed.push_back(ibRenderQueryExpr(*key));
+	std::vector<ibQueryAstExprPtr> folded, free, out;
+	for (const ibQueryProjection& p : s.m_projections)
+		ibQueryCollectFoldedAndFree(p.m_expr, false, folded, free, &computed);
+	ibQueryCollectFoldedAndFree(s.m_having, false, folded, free, &computed);
+
+	const auto walksOn = [&s](const ibQueryAstExpr& walk, const ibQueryAstExpr& key) {
+		if (key.m_kind != ibQueryAstExprKind::Column || key.m_arg || key.m_path.empty() || walk.m_arg)
+			return false;
+		const size_t keyField  = key.m_path.size() > 1 && NamesASource(s, key.m_path.front()) ? 1 : 0;
+		const size_t walkField = walk.m_path.size() > 1 && NamesASource(s, walk.m_path.front()) ? 1 : 0;
+		if (keyField == 1 && walkField == 1 && !key.m_path.front().IsSameAs(walk.m_path.front(), false))
+			return false;   // …of another source
+		const size_t length = key.m_path.size() - keyField;
+		return walk.m_path.size() - walkField > length
+			&& std::equal(key.m_path.begin() + keyField, key.m_path.end(), walk.m_path.begin() + walkField,
+			              [](const ibString& one, const ibString& other) { return one.IsSameAs(other, false); });
+	};
+	for (const ibQueryAstExprPtr& read : free)
+		if (std::any_of(s.m_groupBy.begin(), s.m_groupBy.end(),
+		                [&](const ibQueryAstExprPtr& key) { return key && walksOn(*read, *key); }))
+			out.push_back(read);
+	return out;
+}
+
 // Does an expression read one of the statement's OUTPUTS rather than a field of its sources?
 bool ReadsAnOutput(const ibQueryAstExprPtr& e, const std::vector<ibString>& outputs)
 {
@@ -1388,7 +1496,8 @@ void ReadRowsOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	std::vector<ibQueryAstExprPtr> kept, lifted;
 	for (const ibQueryAstExprPtr& term : terms)
 		(NeedsTheRows(term) || ComputesWhereItCannot(s, term) ? lifted : kept).push_back(term);
-	const bool computes = ComputesOverItsRows(s);
+	const std::set<const ibQueryAstExpr*> composites = FoldsOfComposites(s, asks);
+	const bool computes = !composites.empty() || ComputesOverItsRows(s);
 	if (lifted.empty() && !computes)
 		return;
 
@@ -1409,6 +1518,7 @@ void ReadRowsOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	inner->m_joins   = s.m_joins;
 	inner->m_where   = ibQueryFoldAnd(kept);
 	ibRowsOneLevelDown rows{ *inner, ibT("q_rows") };
+	rows.m_composites = composites;
 
 	// The outputs keep their names — written down before the fields under them move — and a plain field goes down
 	// under that very name, so a clause naming it either way reads the same field.
@@ -1418,6 +1528,7 @@ void ReadRowsOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 			p.m_alias = ibQueryOutputName(p);
 		outputs.push_back(p.m_alias);
 	}
+	const std::vector<ibQueryAstExprPtr> walks = WalksOnFromAKey(s);   // …while the keys still stand as written
 	for (ibQueryProjection& p : s.m_projections) {
 		if (p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Column)
 			rows.Carry(*p.m_expr, p.m_alias);
@@ -1429,6 +1540,16 @@ void ReadRowsOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	for (const ibQueryAstExprPtr& g : s.m_groupBy)
 		OntoRows(rows, g, &outputs);
 	OntoRows(rows, s.m_having, &outputs);
+	// ⭐ A KEY COVERS WHAT IT WALKS INTO, and one level up the walk is a field of its own, which the key no longer says:
+	// `SUBSTRING(B.Account.Code, 1, 2)` under `GROUP BY B.Account` was refused as "'q_carried0' is neither grouped nor
+	// aggregated". So it is grouped by beside its key — one value a key, and the groups are the same ones.
+	for (const ibQueryAstExprPtr& walk : walks) {
+		const ibString spelled = ibRenderQueryExpr(*walk);
+		if (walk->m_path.front().IsSameAs(rows.m_alias, false)
+		    && std::none_of(s.m_groupBy.begin(), s.m_groupBy.end(),
+		                    [&spelled](const ibQueryAstExprPtr& key) { return key && ibRenderQueryExpr(*key) == spelled; }))
+			s.m_groupBy.push_back(ibQueryColumnCopy(*walk));
+	}
 	// A SORT BY AN EXPRESSION goes down WHOLE where the rows are not grouped: read back as a field it is sorted by one,
 	// and a computed source is sorted by fields only — its fields carried apart, the expression over them was refused.
 	const bool groups = s.m_distinct || !s.m_groupBy.empty()
@@ -1453,6 +1574,15 @@ void ReadRowsOneLevelDown(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 		for (const ibQueryTotalDim& d : split.m_levels)
 			for (const ibQueryTotalField& f : d.m_fields)
 				OntoRows(rows, f.m_expr, &outputs);
+
+	// …AND ROWS NOBODY READS A FIELD OF ARE ROWS ALL THE SAME: a join asked for constants alone, or for its count, publishes
+	// one of its own, or the level below had no column to be read by (2026-12-31).
+	if (inner->m_projections.empty()) {
+		ibQueryAstExpr one;
+		one.m_kind    = ibQueryAstExprKind::Literal;
+		one.m_literal = ibVariant(ibNumber(1));
+		rows.Carry(one);
+	}
 
 	// …and the rows are asked the same question: a sort carried down whole may itself read through a walk, and is then
 	// computed one level further down. Below that only fields are carried, so it asks once more at most.
@@ -1936,7 +2066,7 @@ void ReorderInnerJoins(ibQuerySelect& s)
 }
 
 // ⭐ ALLOWED IS SAID ONCE, FOR THE WHOLE STATEMENT (2026-11-24): every read nested in it is read under it — a FROM's
-// or a JOIN's nested query, a union's branch, an IN (SELECT …) in the WHERE or the HAVING. Handed down HERE, on the
+// or a JOIN's nested query, a union's branch, an IN (SELECT …) wherever it stands. Handed down HERE, on the
 // clone every lowering reads, so no road of them is told apart: each read its own word, and a refused table inside
 // `SELECT ALLOWED … WHERE x IN (SELECT … FROM it)` refused the whole query. A nested query that says it where the outer
 // does not keeps it as said.
@@ -1948,8 +2078,7 @@ void PassAllowedDown(ibQuerySelect& s)
 		if (j.m_source.m_subquery) allowed(*j.m_source.m_subquery);
 	for (const std::shared_ptr<ibQuerySelect>& u : s.m_unions)
 		allowed(*u);
-	WalkInSubqueries(s.m_where, allowed);
-	WalkInSubqueries(s.m_having, allowed);
+	WalkInSubqueries(s, allowed);
 }
 
 void RewriteSelectInPlace(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
@@ -1967,6 +2096,7 @@ void RewriteSelectInPlace(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 		if (j.m_source.m_subquery) nested(*j.m_source.m_subquery);
 	for (const std::shared_ptr<ibQuerySelect>& u : s.m_unions)
 		nested(*u);
+	WalkInSubqueries(s, nested);   // IN (SELECT …) — own scope
 
 	// Before every rule over its own clauses: each of them reads the field as the question it is.
 	SpellPresentationFields(s);
@@ -1974,16 +2104,12 @@ void RewriteSelectInPlace(ibQuerySelect& s, const ibQueryRewrite::ibAsks& asks)
 	// Before the WHERE is normalized, so what an INNER join's ON filtered is normalized with it.
 	MoveJoinFiltersToWhere(s);
 
-	if (s.m_where) {
+	if (s.m_where)
 		s.m_where = NormalizeNeg(CaseComparedWithTrue(s.m_where));
-		WalkInSubqueries(s.m_where, nested);   // IN (SELECT …) — own scope
-	}
 	// A HAVING is a condition tree like any other and gets the same normalization — it can now be
 	// MOVED into WHERE, and arriving there un-normalized would deny it the flat-AND road.
-	if (s.m_having) {
+	if (s.m_having)
 		s.m_having = NormalizeNeg(s.m_having);
-		WalkInSubqueries(s.m_having, nested);
-	}
 
 	// ⭐ OUTSIDE THE WHERE BRANCH, because the rule is about BOTH filters. Standing inside it, a
 	// query carrying only a HAVING was never sorted at all — so `GROUP BY Goods HAVING Goods = &G`

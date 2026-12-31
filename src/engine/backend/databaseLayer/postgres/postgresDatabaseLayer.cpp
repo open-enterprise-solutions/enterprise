@@ -29,6 +29,7 @@ const ibDialectDictionary& ibDatabaseLayerPostgres::Dialect()
 		d.m_features.m_window        = true;
 		d.m_features.m_cte           = true;
 		d.m_features.m_recursiveCte      = true;
+		d.m_features.m_similarTo = true;
 		d.m_features.m_recursiveCteUnion = true;   // UNION in the recursive part — a loop in a parent chain ends
 		d.m_features.m_fullOuterJoin = true;
 		d.m_features.m_antiJoin      = true;   // NOT EXISTS is planned as an anti-join (since 8.4)
@@ -96,8 +97,13 @@ const ibDialectDictionary& ibDatabaseLayerPostgres::Dialect()
 			{ ibTotalsPeriod::Year,     endOf(ibTotalsPeriod::Year,     ibT("year"))   },
 		};
 
-		auto addOf = [](const ibString& step) {
-			return ibT("({expr} + ({count}) * INTERVAL '1 ") + step + ibT("')");
+		// The empty date moved back is the empty date, the first day there is: past it stand the years before our era, which no
+		// date here holds. GREATEST passes over a NULL, so the first day is said only where there is a date.
+		auto movedBy = [](const ibString& step) {
+			return ibT("GREATEST({expr} + ") + step + ibT(", CASE WHEN {expr} IS NOT NULL THEN TIMESTAMP '0001-01-01 00:00:00' END)");
+		};
+		auto addOf = [&movedBy](const ibString& step) {
+			return movedBy(ibT("({count}) * INTERVAL '1 ") + step + ibT("'"));
 		};
 		d.m_dateAdd = {
 			{ ibTotalsPeriod::Second,   addOf(ibT("second")) },
@@ -106,8 +112,8 @@ const ibDialectDictionary& ibDatabaseLayerPostgres::Dialect()
 			{ ibTotalsPeriod::Day,      addOf(ibT("day"))    },
 			{ ibTotalsPeriod::Week,     addOf(ibT("week"))   },
 			{ ibTotalsPeriod::Month,    addOf(ibT("month"))  },
-			{ ibTotalsPeriod::Quarter,  ibT("({expr} + (({count}) * 3) * INTERVAL '1 month')") },
-			{ ibTotalsPeriod::HalfYear, ibT("({expr} + (({count}) * 6) * INTERVAL '1 month')") },
+			{ ibTotalsPeriod::Quarter,  movedBy(ibT("(({count}) * 3) * INTERVAL '1 month'")) },
+			{ ibTotalsPeriod::HalfYear, movedBy(ibT("(({count}) * 6) * INTERVAL '1 month'")) },
 			{ ibTotalsPeriod::Year,     addOf(ibT("year"))   },
 		};
 

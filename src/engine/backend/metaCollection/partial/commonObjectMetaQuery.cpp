@@ -201,6 +201,54 @@ bool ibBackendColumnSortOrder::ReadValue(const ibString& /*fieldName*/, const ib
 	return true;
 }
 
+ibValue ibBackendColumnSortOrder::AdjustValue(const ibValue& varValue) const
+{
+	ibValueReferenceDataObject* reference = nullptr;
+	if (!varValue.ConvertToValue(reference) || reference == nullptr)
+		return varValue;
+	// By the parts of its OWN kind: a payment past which receipts are asked for has a date of its own.
+	if (reference->GetMetaObjectRef() != m_owner) {
+		const std::shared_ptr<const ibBackendQueryable> kind = reference->GetMetaObjectRef()->GetQueryable();
+		const std::shared_ptr<const ibBackendQueryColumn> order = kind != nullptr ? kind->GetSortColumn() : nullptr;
+		return order != nullptr ? order->AdjustValue(varValue) : varValue;
+	}
+	std::vector<ibValue> held;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& part : m_parts()) {
+		if (part == nullptr) continue;
+		ibValue value;
+		if (!reference->GetValueByMetaId(part->GetColumnId(), value))
+			return varValue;
+		held.push_back(value);
+	}
+	return ibValue(new ibValueArray(held));
+}
+
+void ibBackendColumnSortOrder::BindValue(ibQueryStatement& statement, const ibMetaData* metaData,
+	const ibValue& value, int& position) const
+{
+	ibValueArray* order = nullptr;
+	value.ConvertToValue(order);
+	size_t at = 0;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& part : m_parts()) {
+		if (part == nullptr) continue;
+		const std::vector<ibColumnSlot> slots = DescribeColumnLayout(*part);
+		ibQueryStatement capture(ibQueryStatement::Kind::Delete, ibString(), ColumnFieldNames(*part));
+		int first = 1;
+		ibColumnCodec::WriteValue(*part, metaData, order != nullptr && at < order->Values().size() ? order->Values()[at] : ibValue(), &capture, first);
+		++at;
+		const std::vector<ibQueryExprPtr>& bound = capture.CapturedValues();
+		for (size_t i = 0; i < slots.size(); ++i) {
+			if (slots[i].m_role == ibColumnRole::Discriminator)
+				continue;   // as the layout leaves it out
+			const ibQueryExprPtr given = i < bound.size() ? bound[i] : nullptr;
+			if (given != nullptr && given->m_blob.GetDataLen() > 0)
+				statement.SetParamBlob(position++, given->m_blob.GetData(), static_cast<long>(given->m_blob.GetDataLen()));
+			else
+				ibBindParam(&statement, position++, given != nullptr ? given->m_const : ibValue());
+		}
+	}
+}
+
 const ibMetaData* ibBackendColumnSortOrder::GetMetaData() const { return m_owner->GetMetaData(); }
 
 // ⭐ AN ENUMERATION IS ORDERED AS ITS AUTHOR DECLARED, then by the reference.
@@ -337,8 +385,8 @@ bool ibRecorderQueryable::ibBackendColumnPointInTime::ReadValue(const ibString& 
 //
 // A BARE DATE is a legitimate right-hand side — a moment orders with one (ibValuePointInTime::
 // CompareValueLS) — and means the instant ITSELF, before any record standing in it. That falls out of
-// the encoding rather than being special-cased: an empty reference binds type 0, which sorts ahead of
-// every real metatype, so `>= <date>` takes the whole day and `<= <date>` stops before it.
+// the encoding rather than being special-cased: an empty reference binds the empty key and the type 0, which sort ahead of
+// every real one, so `>= <date>` takes the whole instant and `<= <date>` stops before it.
 void ibRecorderQueryable::ibBackendColumnPointInTime::BindValue(ibQueryStatement& statement,
 	const ibMetaData* /*metaData*/, const ibValue& value, int& position) const
 {
@@ -368,8 +416,8 @@ void ibRecorderQueryable::ibBackendColumnPointInTime::BindValue(ibQueryStatement
 		case ibColumnRole::Date:          statement.SetParamDate(position++, date); break;
 		case ibColumnRole::ReferenceType: statement.SetParamNumber(position++, refClsid); break;
 		case ibColumnRole::ReferenceId:
-			if (refKey) statement.SetParamBlob(position++, &*refKey, sizeof(ibReference));
-			else        statement.SetParamNull(position++);
+			if (!refKey) refKey = ibReference{ ibGuidImpl{} };
+			statement.SetParamBlob(position++, &*refKey, sizeof(ibReference));
 			break;
 		// The layout is the date's slots and the reference's, and those are the roles they have.
 		// Anything else would be a field this column does not know it has, so it binds nothing

@@ -36,6 +36,10 @@ A base's group: `Kind` (the driver that opens it: `firebird` or `postgresql`), `
 side by side, 1 when absent), and `Id` — assigned by the cluster at its first start and written back.
 Firebird and PostgreSQL bases stand side by side in one folder.
 
+**How many connections a base takes** is said in its own `infobase.conf`: `Connections`, 32 unless said. A Firebird server's memory
+is mostly theirs, some 30 MB each under load: 64 people who pause between their steps were served as fast over sixteen, with 746 MB
+instead of 1 036; with nobody pausing sixteen did 15 % less ([performance.md](performance.md)).
+
 ## Adding a base
 
 1. Open `appcluster-console`. On the cluster's own machine it finds the cluster by the server folder. From another

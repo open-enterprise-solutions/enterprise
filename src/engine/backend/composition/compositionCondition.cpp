@@ -41,13 +41,8 @@ bool ibCompositionCompare(const ibValue& cell, const ibString& op, const ibValue
 	if (op == ibT(">="))                           return cell >= value;
 	if (op == ibT("<"))                            return cell <  value;
 	if (op == ibT("<="))                           return cell <= value;
-	if (op.CmpNoCase(ibT("LIKE")) == 0) {
-		// …as the database's LIKE reads it: a number by its digits, not its presentation.
-		ibString pattern = value.GetPString();
-		pattern.Replace(ibT("%"), ibT("*"));
-		pattern.Replace(ibT("_"), ibT("?"));
-		return cell.GetPString().Lower().Matches(pattern.Lower());
-	}
+	if (op.CmpNoCase(ibT("LIKE")) == 0)
+		return cell.GetPString().MatchesLike(value.GetPString());   // a number by its digits, not its presentation
 	return true;   // unknown operator → do not hide anything over a line nobody can read
 }
 

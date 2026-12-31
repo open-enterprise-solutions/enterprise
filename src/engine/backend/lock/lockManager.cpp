@@ -47,7 +47,17 @@ struct HeldConflict {
 	ibString   computer;
 	ibDateTime since;
 	int        slot = -1;
+	std::size_t item = 0;   // which of the asked
 };
+
+// Whether two keys of one table stand in each other's way: they meet, and one of them is Exclusive. Keys of the same
+// fields — every write of one table — meet only as one text: two integers and a compare that parts at the first value,
+// where Overlap read both texts.
+bool AreAtOdds(ibLockMode mode, std::uint64_t fields, const ibString& key, ibLockMode otherMode, std::uint64_t otherFields, const ibString& otherKey)
+{
+	return (mode == ibLockMode::Exclusive || otherMode == ibLockMode::Exclusive)
+		&& (fields == otherFields ? otherKey.IsSameAs(key, false) : ibLockKey::Overlap(key, otherKey));
+}
 
 // WHO HOLDS A LOCK, in the words a person finds them by: the user, else the program on its computer ("Application
 // Workspace on OFFICE-7") - a session nobody logged into has no user, and "another session" left the reader nothing
@@ -139,21 +149,41 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 		fieldsOf.push_back(ibLockKey::FieldsHash(keyDatas.back()));
 	}
 
-	// The owner's slot while it waits, and its wait forgotten however this ends.
+	// The owner's slot while it waits and its place among the waiting, both forgotten however this ends.
 	int waiting = -1;
+	std::optional<std::list<ibWaiting>::iterator> place;
 	struct ibWaitEnds {
-		ibLockManager& m_manager;
-		const int&     m_slot;
+		ibLockManager&                                       m_manager;
+		const int&                                           m_slot;
+		const std::optional<std::list<ibWaiting>::iterator>& m_place;
 		~ibWaitEnds() {
-			if (m_slot < 0)
+			if (m_slot < 0 && !m_place)
 				return;
 			try {
 				std::lock_guard<std::recursive_mutex> serialised(m_manager.m_mtx);
-				m_manager.File().SetWaitsFor(m_slot, -1);
+				if (m_place)
+					m_manager.m_waiting.erase(*m_place);
+				if (m_slot >= 0)
+					m_manager.File().SetWaitsFor(m_slot, -1);
 			}
 			catch (...) {}
 		}
-	} const waitEnds{ *this, waiting };
+	} const waitEnds{ *this, waiting, place };
+	const auto waitFor = [&](std::size_t n) {   // under m_mtx: the place is kept from the first wait to the last
+		ibWaiting mine{ items[n].namespaceName, keyDatas[n], fieldsOf[n], items[n].lockMode };
+		if (place)
+			**place = std::move(mine);
+		else
+			place = m_waiting.insert(m_waiting.end(), std::move(mine));
+	};
+	const auto waitedForBefore = [&]() -> std::optional<std::size_t> {   // …and the asked key somebody before it waits for
+		for (auto it = m_waiting.begin(); it != m_waiting.end() && !(place && it == *place); ++it)
+			for (std::size_t n = 0; n < items.size(); ++n)
+				if (it->m_namespace == items[n].namespaceName
+				    && AreAtOdds(items[n].lockMode, fieldsOf[n], keyDatas[n], it->m_mode, it->m_fieldsHash, it->m_keyData))
+					return n;
+		return std::nullopt;
+	};
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(opts.timeoutMs > 0 ? opts.timeoutMs : 0);
 	constexpr std::chrono::milliseconds kAskAgain{ 200 };   // how late a held lock is asked for again at most
 
@@ -168,11 +198,21 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 		std::uint64_t releasesSeen = 0;
 		ibLockFile* file = nullptr;
 		{
-			std::lock_guard<std::recursive_mutex> serialised(m_mtx);
+			std::unique_lock<std::recursive_mutex> serialised(m_mtx);
 			file = &File();
 
 			const auto known = m_owners.find(owner);
 			const bool first = known == m_owners.end();
+			// Its turn has not come (m_waiting). With no time left it is asked for all the same: granted, or refused by name.
+			if (first && std::chrono::steady_clock::now() < deadline) {
+				if (const std::optional<std::size_t> n = waitedForBefore()) {
+					waitFor(*n);
+					const std::uint64_t seen = m_releaseCount;
+					m_releaseWake.wait_until(serialised, std::min(deadline, std::chrono::steady_clock::now() + kAskAgain),
+						[this, seen] { return m_releaseCount != seen; });
+					continue;
+				}
+			}
 			const int slot = first ? file->TakeSlot(ownerGuid, ownerName, ownerComputer) : known->second.first;
 
 			std::vector<ibGuid> acquired;
@@ -195,14 +235,10 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 									owns[n] = row;
 								return;
 							}
-							// Keys of the same fields — every write of one table — meet only as one text: two integers and
-							// a compare that parts at the first value, where Overlap read both texts.
-							if ((row.m_mode == ibLockMode::Exclusive || item.lockMode == ibLockMode::Exclusive)
-							    && (row.m_fieldsHash == fields ? row.m_keyData.IsSameAs(keyData, false)
-							                                   : ibLockKey::Overlap(keyData, row.m_keyData))) {
+							if (AreAtOdds(item.lockMode, fields, keyData, row.m_mode, row.m_fieldsHash, row.m_keyData)) {
 								const ibLockFile::ibOwner holder = file->ReadSlot(row.m_slot);
 								throw HeldConflict{ item.objectName.IsEmpty() ? item.namespaceName : item.objectName,
-								                    holder.m_user, row.m_owner.str(), holder.m_computer, row.m_since, row.m_slot };
+								                    holder.m_user, row.m_owner.str(), holder.m_computer, row.m_since, row.m_slot, n };
 							}
 						});
 					}
@@ -249,6 +285,8 @@ ibLockHandle ibLockManager::Acquire(const std::vector<ibLockItem>& items,
 				heldHere     = m_owners.contains(conflict.session);
 				ownSlot      = first ? -1 : slot;
 				releasesSeen = m_releaseCount;
+				if (std::chrono::steady_clock::now() < deadline)
+					waitFor(conflict.item);
 			}
 			catch (...) {
 				if (first)
@@ -419,7 +457,11 @@ void ibLockManager::OnSessionEnd(const ibGuid& sessionGuid)
 
 void ibLockManager::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 {
-	std::lock_guard<std::recursive_mutex> serialised(m_mtx);
+	// ⭐ NOBODY'S LOCKS ARE WAITED FOR HERE: the thread that sweeps is the one every session of the process is kept alive by
+	// (ibSessionRegistry::ThreadBody), and ten seconds of its silence are the end of them all. The next pass looks again.
+	const std::unique_lock<std::recursive_mutex> serialised(m_mtx, std::try_to_lock);
+	if (!serialised.owns_lock())
+		return;
 
 	// ⭐ ONLY WHEN SOMEBODY LEFT THE LIST, and was not seen off by this process (m_ended): on a base a service is called on
 	// somebody leaves it every tick. A row whose owner is not live appears only when a session leaves it: a session

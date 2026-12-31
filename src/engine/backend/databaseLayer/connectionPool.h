@@ -6,8 +6,8 @@
 // The pool owns the master connection (passed to Init as a shared_ptr)
 // plus up to maxSize-1 clones created lazily on demand. Every check-out
 // hands the caller a shared_ptr<ibDatabaseLayer> with a custom deleter
-// that does NOT actually destroy the layer — instead it flips the
-// owning entry's inUse flag back to false so the entry becomes
+// that does NOT actually destroy the layer — instead it counts the
+// owning entry's inUse down, and with the last hand-out the entry is
 // available for the next Checkout. Because the layer object is always
 // reachable through the entry's pool-held shared_ptr (or, post-
 // Shutdown, the closure-captured `sp`), the first-shared_ptr-wins
@@ -98,7 +98,7 @@ public:
 	//   ibConnectionScope scope = ibConnectionPool::GetFreeConnection();
 	//
 	// On dtor the scope-binding for the holder is cleared and the
-	// entry's inUse flag flips back.
+	// entry's inUse is counted down.
 	static ibConnectionScope GetFreeConnection();
 
 	// Lifecycle probe — true after Init has set up a master conn and
@@ -110,7 +110,7 @@ public:
 	// Diagnostics — current pool sizing. LiveSize counts every entry
 	// the pool knows about (idle + borrowed + tx-pinned + scope-bound);
 	// IdleSize counts entries available for an immediate Checkout
-	// (txHolder == nullptr && scopeHolder == nullptr && !inUse).
+	// (ibConnectionEntry::IsFree).
 	// MaxSize / MinIdle return the configured caps. Used by /admin
 	// diagnostics and load tests; cheap (single mutex acquire + linear
 	// scan over a small vector).
@@ -172,7 +172,7 @@ private:
 		std::chrono::milliseconds wait = kCheckoutTimeout);
 
 	// Symmetric counterpart to Checkout — drops the caller's
-	// shared_ptr (its deleter clears entry.inUse). Most callers just
+	// shared_ptr (its deleter counts entry.inUse down). Most callers just
 	// let the shared_ptr drop on scope exit; kept for symmetry.
 	void Return(std::shared_ptr<ibDatabaseLayer> conn);
 
@@ -199,8 +199,15 @@ private:
 	void BindScopeHolder(ibDatabaseConnectionHolder* holder,
 	                     std::shared_ptr<ibDatabaseLayer> conn);
 	void UnbindScopeHolder(ibDatabaseConnectionHolder* holder);
+	// …or the one remembered for it (RememberHolder), handed out anew: nobody else takes it while the caller has it.
 	std::shared_ptr<ibDatabaseLayer> GetScopeConn(
-	                     ibDatabaseConnectionHolder* holder) const;
+	                     ibDatabaseConnectionHolder* holder);
+
+	// The connection a holder asked for by itself (EnsureConnection), with no scope to let it go: remembered, so
+	// that what lives on it - a transaction, a statement, a cursor - is found again by the next call, and holding
+	// nothing. With nothing living on it and nobody running on it, it is free like any other.
+	void RememberHolder(ibDatabaseConnectionHolder* holder,
+	                    const std::shared_ptr<ibDatabaseLayer>& conn);
 
 	// Reverse lookup — given a conn, return the holder bound to it
 	// (txHolder if pinned, otherwise scopeHolder). Used by
@@ -221,7 +228,7 @@ private:
 
 	// Wrap a pool-owned shared_ptr as a hand-out for a caller. The
 	// returned shared_ptr has its own control block whose custom
-	// deleter clears entry.inUse when the caller drops it. The lambda
+	// deleter counts entry.inUse down when the caller drops it. The lambda
 	// captures `sp` by value so the layer stays alive for the
 	// hand-out's whole life (covers post-Shutdown drops).
 	std::shared_ptr<ibDatabaseLayer> WrapHandout(
@@ -259,9 +266,10 @@ private:
 	// Single connection registry — every conn the pool knows about
 	// lives here. Three logical states are encoded by the entry's flags:
 	//
-	//   txHolder == nullptr && scopeHolder == nullptr && !inUse
-	//                                  →  IDLE (available for Checkout)
-	//   txHolder == nullptr && scopeHolder == nullptr &&  inUse
+	//   txHolder == nullptr && scopeHolder == nullptr && inUse == 0
+	//                                  →  IDLE (available for Checkout),
+	//                                      remembered for a holder or not
+	//   txHolder == nullptr && scopeHolder == nullptr && inUse != 0
 	//                                  →  BORROWED (handed out, no
 	//                                      holder reservation yet)
 	//   txHolder != nullptr            →  RESERVED for active TX;
@@ -279,10 +287,21 @@ private:
 		std::shared_ptr<ibDatabaseLayer>      conn;
 		ibDatabaseConnectionHolder*           txHolder    = nullptr;
 		ibDatabaseConnectionHolder*           scopeHolder = nullptr;
+		ibDatabaseConnectionHolder*           remembered  = nullptr;   // RememberHolder: whose it was, holding nothing
 		std::chrono::steady_clock::time_point lastUsed;
 		std::chrono::steady_clock::time_point startedAt;  // when txHolder was set
-		bool                                  inUse   = false;
-		bool                                  noWait  = false;
+		std::size_t                           inUse   = 0;     // hand-outs alive
+
+		// Nobody holds it, nobody runs on it and nothing lives on it.
+		//
+		// `conn->IsBusy()` is the safety net for callers that obtained
+		// the layer via bare db_query (no scope, no reservation) and
+		// then created a stmt / result set: while those live, no
+		// other thread can take the conn — driver-side cursors would
+		// race otherwise.
+		bool IsFree() const {
+			return txHolder == nullptr && scopeHolder == nullptr && inUse == 0 && conn && !conn->IsBusy();
+		}
 	};
 	std::vector<ibConnectionEntry>  m_entries;
 	static constexpr std::chrono::seconds kIdleTimeout { 60 };

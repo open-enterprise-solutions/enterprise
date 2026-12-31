@@ -9,6 +9,7 @@
 // =============================================================================
 
 #include <gtest/gtest.h>
+#include <cstring>
 #include <wx/string.h>   // wxT, wxString - the engine's headers include no wx
 #include "core/guid.h"
 #include "backend/backend_exception.h"
@@ -28,6 +29,18 @@ TEST(Guid, DefaultIsInvalidNil) {
 
 TEST(Guid, TwoNewGuidsDiffer) {
     EXPECT_NE(ibGuid(ibGuid::newGuid()), ibGuid(ibGuid::newGuid()));
+}
+
+// The keys of new objects: the documents of one second stand in the order they were entered (2026-12-31).
+TEST(Guid, TimeBasedOnesStandInTheOrderTheyWereMade) {
+    ibGuid last = ibGuid::newGuid(GUID_TIME_BASED);
+    for (int i = 0; i < 100000; ++i) {   // many of one millisecond, and past the count of one
+        const ibGuid next = ibGuid::newGuid(GUID_TIME_BASED);
+        ASSERT_TRUE(last < next) << last.str() << " " << next.str();
+        const ibGuidImpl was = last, is = next;   // …and as a database compares the bytes it keeps
+        ASSERT_LT(std::memcmp(&was, &is, sizeof(was)), 0);
+        last = next;
+    }
 }
 
 TEST(Guid, ResetMakesInvalid) {

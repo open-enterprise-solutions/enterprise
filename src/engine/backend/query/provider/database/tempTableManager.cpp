@@ -283,7 +283,16 @@ std::unique_ptr<ibTempTableManager> ibTempTableManager::Materialise(ibDatabaseCo
 			int position = 1;
 			for (std::size_t c = 0; c < laid.size(); ++c) {
 				const int first = position;
-				laid[c]->BindValue(batch, metaData, rows.GetCell(r, laid[c]->GetColumnId()), position);
+				const ibValue cell = rows.GetCell(r, laid[c]->GetColumnId());
+				if (cell.IsNull()) {
+					// A NULL IS NULL IN THE COPY. A column writes its empty value for one, as a stored row holds no NULL — and what an
+					// outer join had not found, what a walk had not reached, came back from the copy as 0, "" and False: a condition
+					// carried down answered otherwise than where it was written (2026-12-31).
+					for (int field = 0; field < fieldsOf[c]; ++field)
+						batch.SetParamNull(position++);
+					continue;
+				}
+				laid[c]->BindValue(batch, metaData, cell, position);
 				// ONE VALUE PER FIELD, EXACTLY — the bind is positional: a column that binds another number of values
 				// than it declares fields moves every value after it into somebody else's field (the register writes
 				// keep the same rule, dbTableProvider.cpp).

@@ -211,15 +211,12 @@ std::shared_ptr<const ibBackendQueryColumn> WalkLeaf(const std::shared_ptr<const
 	if (leaf == nullptr)
 		return leaf;
 	ibTypeDescription type = leaf->GetTypeValueDesc();
-	const unsigned int own = type.GetClsidCount();
 	for (const std::shared_ptr<const ibBackendQueryColumn>& end : ends) {
 		if (end->GetColumnKind() != ibBackendQueryColumn::Kind::Composite)
 			return leaf;   // a field that reads itself is of one type wherever it stands
-		for (const ibClassId& clsid : end->GetTypeValueDesc().GetClsidList())
-			if (!type.ContainType(clsid))
-				type.AppendMetaType(clsid, end->GetTypeValueDesc().GetTypeData());
+		type = type.Union(end->GetTypeValueDesc());
 	}
-	if (type.GetClsidCount() == own)
+	if (type == leaf->GetTypeValueDesc())
 		return leaf;
 	if (t_castLeafScope == nullptr)
 		return std::make_shared<ibWalkLeafColumn>(leaf, type);
@@ -1776,6 +1773,41 @@ std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::
 	return every;
 }
 
+// ⭐ …AND ONE THAT STANDS AS A CONDITION BY ITSELF — `&Any OR Warehouse = &Warehouse` — is a switch, and while nobody has set it the
+// other side is the whole condition: False beside an OR, True beside an AND or alone. Empty, it was refused as "not set" in a
+// text that is only being written (module_write, the constructor), where nobody could have set it (2026-12-31).
+void SetSwitches(const ibQuerySelect& select, const std::map<ibString, ibValue>& given, std::map<ibString, ibValue>& every)
+{
+	const std::function<void(const ibQueryAstExprPtr&, bool)> look = [&](const ibQueryAstExprPtr& e, bool neutral) {
+		if (!e)
+			return;
+		if (e->m_kind == ibQueryAstExprKind::Logical) {
+			look(e->m_lhs, !e->m_isOr);
+			look(e->m_rhs, !e->m_isOr);
+		}
+		else if (e->m_kind == ibQueryAstExprKind::Not)
+			look(e->m_lhs, !neutral);
+		else if (e->m_kind == ibQueryAstExprKind::Param && FindParam(given, e->m_paramName) == nullptr)
+			for (auto& [name, value] : every)
+				if (name.IsSameAs(e->m_paramName, false))
+					value = ibValue(neutral);
+	};
+	ibQueryForEachSelect(select, [&look](const ibQuerySelect& s) {
+		look(s.m_where, true);
+		look(s.m_having, true);
+		const auto ofTable = [&look](const ibQuerySource& source) {
+			for (const ibQueryAstExprPtr& arg : source.m_args)
+				if (arg && arg->m_kind != ibQueryAstExprKind::Param)   // a parameter alone in a table's brackets is its moment, its period
+					look(arg, true);
+		};
+		ofTable(s.m_from);
+		for (const ibQueryAstJoin& join : s.m_joins) {
+			look(join.m_on, true);
+			ofTable(join.m_source);
+		}
+	});
+}
+
 // ⭐ …AND A PARAMETER THE SELECT READS AS A TABLE — `FROM &Goods` — IS ANSWERED BY AN EMPTY TABLE OF THE FIELDS READ OF IT.
 // Which columns the table has is known when it is handed in; which of them the query reads, its text says already, and that
 // is all there is to describe. A field may hold anything until the query says what: `CAST(T.Quantity AS Number(15, 2))`.
@@ -1787,6 +1819,7 @@ std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::
 std::map<ibString, ibValue> WithEveryParameter(const ibQuerySelect& select, const std::map<ibString, ibValue>& params)
 {
 	std::map<ibString, ibValue> every = WithEveryParameter(ibRenderQuery(select), params);
+	SetSwitches(select, params, every);
 	std::map<ibString, std::vector<ibString>, ibNoCaseLess> tables;   // by the parameter, every reading of it together
 
 	ibQueryForEachSelect(select, [&every, &tables](const ibQuerySelect& reader) {
@@ -2165,6 +2198,29 @@ bool NamesAField(const ibQueryAstExpr& e)
 	return found;
 }
 
+// ⭐⭐ AN ORDERED COMPARISON IS MADE IN THE ORDER A SORT BY ITS FIELD TAKES. Compared by the key alone, a table walked by portions —
+// `SELECT FIRST 100 … WHERE Ref > &Last ORDER BY Ref` — passed over most of its rows with nothing said: 35 sales of 202, 8
+// items of 21 (2026-12-31). Where the order lies the field's provider says; what it holds of the value given, the order's own
+// column (AdjustValue). A value that has no place in it — an empty reference, an object that is gone — is compared as it is.
+void CompareAsSorted(const std::vector<ibSourceBinding>& sources, const ibQueryAstExpr& field, bool allowDotWalk,
+	std::vector<std::shared_ptr<const ibBackendQueryColumn>>& cols, ibValue& value)
+{
+	if (field.m_path.empty())
+		return;   // no field of a source
+	const std::shared_ptr<const ibBackendQueryable> owner = cols.empty() ? nullptr : OwnerOfPathLeaf(sources, field, cols);
+	if (owner == nullptr)
+		return;
+	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> order = owner->GetProvider().ResolveReferenceOrderPath(owner, cols.back());
+	if (order.empty() || (order.size() > 1 && !allowDotWalk))
+		return;
+	const ibValue placed = owner->GetProvider().ResolveReferenceSortColumn(owner, cols.back())->AdjustValue(value);
+	if (placed.GetClassType() == value.GetClassType())
+		return;
+	value = placed;
+	cols.pop_back();
+	cols.insert(cols.end(), order.begin(), order.end());
+}
+
 // ⭐ A COMPARISON OVER COMPUTED SIDES — built here once for both WHERE roads, the flat AND list and
 // the predicate tree. The left side is an expression when it computes (`Qty * Price > 100`), and BOTH
 // sides are when the right one reads a field: `WHERE ActionPeriod < RegistrationPeriod` compares two
@@ -2421,6 +2477,18 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 	// ⭐ A FOLD STANDING WHERE A FIELD IS READ — `SUM(x) BETWEEN …`, `IN (…)`, `LIKE …` in a HAVING — is the figure the
 	// groups publish (OutputRef), compared as a computed side is (ComputedComparison). Built ONCE however many values it
 	// is compared with: each build declares a fold of its own.
+	// ⭐ …AND SO IS A VALUE COMPUTED WHERE IT STANDS: `CASE WHEN SUBSTRING(Code, 1, 2) IN ("92", "95") THEN …`. The comparison
+	// and IS NULL (#1007) took it, and IN, LIKE and BETWEEN beside them refused it as "not a field". (In a WHERE the rewrite
+	// has read it one level down before it gets here.) A constant is one that reads no row: `&Text LIKE "%x%"`.
+	const auto figureOf = [&]() -> ibQueryColumnExprPtr {
+		const bool folds = t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs);
+		const bool constant = IsConstantSide(*e.m_lhs);
+		if (!folds && !constant && !IsComputedExprAst(*e.m_lhs))
+			return nullptr;
+		if (!folds && !constant)
+			GateComputedExpr(sources, *e.m_lhs);
+		return BuildColumnExprFromAst(sources, *e.m_lhs, params);
+	};
 	const auto figureLeaf = [](const ibQueryColumnExprPtr& figure, ibQueryFilterOp op, const ibValue& value) {
 		ibQueryCondition c;
 		c.m_expr  = figure;
@@ -2526,8 +2594,10 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		if (ComparesComputed(e)
 		    || (t_aggregateSink != nullptr && (ibQueryMentionsAggregate(e.m_lhs) || ibQueryMentionsAggregate(e.m_rhs))))
 			return ibQueryPredicate::Leaf(ComputedComparison(sources, e, params));
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveWhereTarget(sources, *e.m_lhs, allowDotWalk);
-		const ibValue val = EvalValue(*e.m_rhs, params);
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveWhereTarget(sources, *e.m_lhs, allowDotWalk);
+		ibValue val = EvalValue(*e.m_rhs, params);
+		if (e.m_cmp != ibQueryCompareOp::Eq && e.m_cmp != ibQueryCompareOp::Ne)
+			CompareAsSorted(sources, *e.m_lhs, allowDotWalk, cols, val);
 		switch (e.m_cmp) {
 		case ibQueryCompareOp::Eq: return ibQueryPredicate::Leaf(CondEq(cols, val));
 		case ibQueryCompareOp::Ne: return ibQueryPredicate::Leaf(CondEq(cols, val, /*notEqual*/true));
@@ -2541,8 +2611,8 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 
 	case ibQueryAstExprKind::Like: {
 		ibQueryPredicatePtr like;
-		if (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs))
-			like = figureLeaf(BuildColumnExprFromAst(sources, *e.m_lhs, params), ibQueryFilterOp::Like, EvalValue(*e.m_rhs, params));
+		if (const ibQueryColumnExprPtr figure = figureOf())
+			like = figureLeaf(figure, ibQueryFilterOp::Like, EvalValue(*e.m_rhs, params));
 		else
 			like = ibQueryPredicate::Leaf(CondOp(ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk), ibQueryFilterOp::Like,
 				EvalValue(*e.m_rhs, params)));
@@ -2551,15 +2621,19 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 
 	case ibQueryAstExprKind::Between: {
 		ibQueryPredicatePtr lo, hi;
-		if (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs)) {
-			const ibQueryColumnExprPtr figure = BuildColumnExprFromAst(sources, *e.m_lhs, params);
+		if (const ibQueryColumnExprPtr figure = figureOf()) {
 			lo = figureLeaf(figure, ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params));
 			hi = figureLeaf(figure, ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params));
 		}
 		else {
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
-			lo = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params)));
-			hi = ibQueryPredicate::Leaf(CondOp(cols, ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params)));
+			const auto end = [&](ibQueryFilterOp op, ibValue value) {
+				std::vector<std::shared_ptr<const ibBackendQueryColumn>> compared = cols;
+				CompareAsSorted(sources, *e.m_lhs, allowDotWalk, compared, value);
+				return ibQueryPredicate::Leaf(CondOp(compared, op, value));
+			};
+			lo = end(ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params));
+			hi = end(ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params));
 		}
 		ibQueryPredicatePtr between = ibQueryPredicate::Compose(ibQueryPredicateKind::And, lo, hi);
 		return e.m_negated ? ibQueryPredicate::Not(between) : between;
@@ -2620,16 +2694,16 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		// col IN (a, b, …)  ->  Or(col=a, col=b, …); NOT IN -> Not of that. Empty list = a vacuous
 		// FALSE (Or of nothing); the door tree treats a null child as no-constraint, so guard it.
 		// The leaf may be a reference dot-walk (every Eq shares the path -> one join, prefix deduped).
-		// …or a FOLD, where a sink is armed (figureLeaf above): it has no columns, and the values are compared with the figure.
-		const bool overFold = t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs);
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = overFold
+		// …or a FIGURE (figureOf above): it has no columns, and the values are compared with it.
+		const ibQueryColumnExprPtr figure = figureOf();
+		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = figure != nullptr
 			? std::vector<std::shared_ptr<const ibBackendQueryColumn>>{} : ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
 
 		// Collect the IN values: either the literal list, or — for IN (subquery) — the (uncorrelated)
 		// inner SELECT's single output column, materialised eagerly into a value list.
 		std::vector<ibValue> values;
 		if (e.m_unfold != ibQueryDimUnfold::Elements) {
-			if (overFold)
+			if (figure != nullptr)
 				ThrowQueryException(e.m_line, e.m_col, _("IN HIERARCHY needs a field whose own source is known - a reference column of a source this query reads"));
 			// ⭐⭐ THE WORD LEAVES AS WHOEVER ANSWERS IT NEEDS IT (ibHierarchyAnswer).
 			const std::vector<ibValue> named = EvalHierarchyValues(e.m_list, params);
@@ -2708,8 +2782,7 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		}
 
 		// The figure equal to one of the values — the empty set matches nothing, as below.
-		if (overFold) {
-			const ibQueryColumnExprPtr figure = BuildColumnExprFromAst(sources, *e.m_lhs, params);
+		if (figure != nullptr) {
 			std::vector<ibQueryPredicatePtr> any;
 			any.reserve(values.size());
 			for (const ibValue& v : values)
@@ -2760,7 +2833,8 @@ ibQueryPredicatePtr BuildWherePredicate(const std::vector<ibSourceBinding>& sour
 		// that will attach the finished expression to the result.
 		// ⭐ …OR A VALUE COMPUTED WHERE IT STANDS: `ISNULL(ISNULL(a, b), c)` asks the inner one. Refused as "not a field",
 		// it was refused in a selection too, in a query that names its fields (#1007).
-		if (e.m_lhs && (IsComputedExprAst(*e.m_lhs) || (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs))))
+		if (e.m_lhs && (IsComputedExprAst(*e.m_lhs) || IsConstantSide(*e.m_lhs)
+		    || (t_aggregateSink != nullptr && ibQueryMentionsAggregate(e.m_lhs))))
 			return ibQueryPredicate::NullExpr(BuildColumnExprFromAst(sources, *e.m_lhs, params), e.m_negated);
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
 		return ibQueryPredicate::Null(cols.back(), e.m_negated, cols);   // m_negated = IS NOT NULL; path = dot-walk
@@ -2884,23 +2958,24 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ResolveFieldOperand(con
 // table the reference may point into that has all their fields — a kind without one holds nothing equal to a value.
 // The set is read the way an `IN (SELECT …)` is read (BuildWherePredicate) and handed on as the reference's own IN.
 //
-// ⭐ …AND AN EMPTY VALUE IS ASKED THE OTHER WAY ROUND. Through a walk, "the field is empty" holds also for a row whose
-// reference points at a kind with no such field, or at nothing — the join's NULL. That is everything EXCEPT the rows
-// whose referenced row has the field FILLED: `NOT IN` the references of those, which is exact, and is how the group of
-// "no warehouse" — nearly the whole register — stops being a join of every row (6.5 s, 2026-10-05).
+// ⭐ …AND IS NULL IS ASKED THE OTHER WAY ROUND. It holds for a row whose reference points at a kind with no such field, or
+// at nothing — the join's NULL. That is everything EXCEPT the rows whose referenced row has the field: `NOT IN` the
+// references of those, which is exact, and is how the group of rows no warehouse is known for — nearly the whole
+// register — stops being a join of every row (6.5 s, 2026-10-05). An empty value is a value like any other: it is what
+// the referenced row holds, and a row that reached none has no value to compare (2026-12-31).
 //
 // ⭐ OVER A JOIN THE SAME, of whichever source the walk starts on: the catalog it leads to was joined LAST, and every table
 // before it was read whole to be filtered by it — four registers joined for a department said by its code took 8.6 s, by
-// the reference 0.6 (2026-12-23). Not the empty value there: a row an outer join left without its table has no reference
+// the reference 0.6 (2026-12-23). Not IS NULL there: a row an outer join left without its table has no reference
 // at all, and NOT IN says nothing of it — that one stays the walk.
 //
-// One hop deep, equality only.
+// One hop deep, an equality or IS NULL.
 struct ibReferenceTest {
 	std::shared_ptr<const ibBackendQueryable>   m_owner;   // the source the walk starts on
 	std::shared_ptr<const ibBackendQueryColumn> m_hop;     // its reference
 	std::shared_ptr<const ibBackendQueryColumn> m_field;   // the field of the referenced row
 	ibValue                                     m_value;
-	bool                                        m_empty;   // the value is the field's empty one — asked as NOT IN the filled
+	bool                                        m_isNull;  // IS NULL is asked, not a value — NOT IN the rows that have the field
 };
 
 static void Conjuncts(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>& out)
@@ -2916,8 +2991,11 @@ static void Conjuncts(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>
 static std::optional<ibReferenceTest> TestThroughReference(const std::vector<ibSourceBinding>& sources,
                                                            const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params)
 {
-	if (e.m_kind != ibQueryAstExprKind::Compare || e.m_cmp != ibQueryCompareOp::Eq || !e.m_lhs || !e.m_rhs
-	    || e.m_lhs->m_kind != ibQueryAstExprKind::Column || ComparesComputed(e) || KnownBeforeRows(e, params).has_value())
+	const bool isNull = e.m_kind == ibQueryAstExprKind::IsNull && !e.m_negated;
+	if (!isNull && (e.m_kind != ibQueryAstExprKind::Compare || e.m_cmp != ibQueryCompareOp::Eq || !e.m_rhs))
+		return std::nullopt;
+	if (!e.m_lhs || e.m_lhs->m_kind != ibQueryAstExprKind::Column
+	    || (!isNull && (ComparesComputed(e) || KnownBeforeRows(e, params).has_value())))
 		return std::nullopt;
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolvePath(sources, *e.m_lhs);
 	if (cols.size() != 2 || cols[0] == nullptr || cols[1] == nullptr)
@@ -2925,22 +3003,21 @@ static std::optional<ibReferenceTest> TestThroughReference(const std::vector<ibS
 	std::shared_ptr<const ibBackendQueryable> owner = RootForPath(sources, *e.m_lhs);
 	if (owner == nullptr || owner->GetProvider().IsComputedInRam())
 		return std::nullopt;
+	if (isNull)
+		return ibReferenceTest{ owner, cols[0], cols[1], ibValue(), true };
 	ibValue value = EvalValue(*e.m_rhs, params);
-	// A NULL is the key of a group whose reference reaches no such field (a fold's COALESCE of nothing); through a walk
-	// it compares as the field's empty value, and is asked as that.
+	// A NULL handed in as the value compares as a stored column compares it: as the field's empty value.
 	if (value.IsNull())
 		value = ibValueTypeDescription::AdjustValue(cols[1]->GetTypeDesc(), owner->GetMetaData());
 	if (value.IsNull())
 		return std::nullopt;
-	return ibReferenceTest{ owner, cols[0], cols[1], value, value.IsEmpty() };
+	return ibReferenceTest{ owner, cols[0], cols[1], value, false };
 }
 
-// The references of the rows that pass every test, in every table the reference points into — `filled`: of the rows
-// whose field is NOT the (empty) value. A kind without one of the fields holds nothing equal to a value, and nothing
-// filled either. False when a table is not one the server can read for them — and then the walk stays as written.
+// The references of the rows that pass every test, in every table the reference points into — for an IS NULL, of the rows
+// that have the field. A kind without one of the fields holds nothing equal to a value, and has no field either. False when a table is not one the server can read for them — and then the walk stays as written.
 // `most` (0 = all): read no further than one past it, which is all the caller needs to know that it is too many.
-static bool ReferencesPassing(const std::vector<ibReferenceTest>& tests, std::vector<ibValue>& out, bool filled = false,
-                              size_t most = 0)
+static bool ReferencesPassing(const std::vector<ibReferenceTest>& tests, std::vector<ibValue>& out, size_t most = 0)
 {
 	std::shared_ptr<const ibBackendQueryable>   owner = tests.front().m_owner;
 	std::shared_ptr<const ibBackendQueryColumn> hop   = tests.front().m_hop;
@@ -2962,7 +3039,7 @@ static bool ReferencesPassing(const std::vector<ibReferenceTest>& tests, std::ve
 			fields.push_back(field);
 		}
 		if (fields.size() != tests.size())
-			continue;   // a kind without one of the fields holds nothing equal to a value, and nothing filled
+			continue;   // a kind without one of the fields holds nothing equal to a value
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> key = target->GetPrimaryKeyColumns();
 		if (target->GetProvider().IsComputedInRam() || key.size() != 1 || key.front() == nullptr)
 			return false;
@@ -2979,7 +3056,8 @@ static bool ReferencesPassing(const std::vector<ibReferenceTest>& tests, std::ve
 		ibDataQueryBuilder q;
 		q.From(read.first).Select(key, ibEmptyString).Distinct({ key });
 		for (size_t i = 0; i < tests.size(); ++i)
-			q.Where(CondEq({ read.second[i] }, tests[i].m_value, /*notEqual*/ filled));
+			tests[i].m_isNull ? q.Where(ibQueryPredicate::Null(read.second[i], /*negated*/ true))
+			                  : q.Where(CondEq({ read.second[i] }, tests[i].m_value));
 		ibReadPageRequest page;   // the whole set — or one past `most`
 		if (most != 0)
 			page.m_count = static_cast<int>(most + 1 - out.size());
@@ -3006,7 +3084,7 @@ static ibQueryPredicatePtr ReferenceIn(const std::shared_ptr<const ibBackendQuer
 }
 
 // The top-level conjuncts of a WHERE, with the equalities through one reference asked as conditions on the reference
-// itself (appended to `asked`): the values TOGETHER as one IN, each empty one as NOT IN the filled. The rest go to
+// itself (appended to `asked`): the values TOGETHER as one IN, each IS NULL as NOT IN those that have it. The rest go to
 // `rest`, to be lowered as before. False — nothing was asked, and the WHERE is lowered whole. `spelled` — how many times
 // the statement writes the condition, each time binding its values anew.
 static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, const ibQueryAstExprPtr& where,
@@ -3019,7 +3097,7 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 	std::vector<Group> groups;
 	for (size_t i = 0; i < parts.size(); ++i) {
 		std::optional<ibReferenceTest> test = TestThroughReference(sources, *parts[i], params);
-		if (!test || (test->m_empty && sources.size() > 1))
+		if (!test || (test->m_isNull && sources.size() > 1))
 			continue;
 		auto group = std::find_if(groups.begin(), groups.end(), [&test](const Group& g) {
 			return g.m_tests.front().m_owner == test->m_owner && g.m_tests.front().m_hop == test->m_hop; });
@@ -3057,24 +3135,24 @@ static bool AskThroughReferences(const std::vector<ibSourceBinding>& sources, co
 		std::vector<ibReferenceTest> values;
 		std::vector<size_t>          valueParts;
 		for (size_t k = 0; k < g.m_tests.size(); ++k) {
-			if (!g.m_tests[k].m_empty) {
+			if (!g.m_tests[k].m_isNull) {
 				values.push_back(g.m_tests[k]);
 				valueParts.push_back(g.m_parts[k]);
 				continue;
 			}
-			std::vector<ibValue> filled;
-			if (!ReferencesPassing({ g.m_tests[k] }, filled, /*filled*/ true, room()) || !fits(hop, filled.size()))
+			std::vector<ibValue> having;
+			if (!ReferencesPassing({ g.m_tests[k] }, having, room()) || !fits(hop, having.size()))
 				continue;
-			ibJournalInfo(ibT("query.road"), ibT("SERVER: '%s.%s' is empty - asked as NOT IN the %u reference(s) it is filled in"),
-				hop->GetName(), g.m_tests[k].m_field->GetName(), static_cast<unsigned>(filled.size()));
+			ibJournalInfo(ibT("query.road"), ibT("SERVER: '%s.%s' IS NULL - asked as NOT IN the %u reference(s) that have it"),
+				hop->GetName(), g.m_tests[k].m_field->GetName(), static_cast<unsigned>(having.size()));
 			ibQueryProfiler::AddPlanStep(ibString::Format(_("The filter by %s: the references that pass it are found first, and the rows are read by them"),
 				hop->GetName() + ibT(".") + g.m_tests[k].m_field->GetName()));
-			if (!filled.empty())   // filled nowhere — empty everywhere, and the condition asks nothing
-				asked.push_back(ibQueryPredicate::Not(ReferenceIn(hop, std::move(filled))));
+			if (!having.empty())   // nowhere — NULL everywhere, and the condition asks nothing
+				asked.push_back(ibQueryPredicate::Not(ReferenceIn(hop, std::move(having))));
 			taken[g.m_parts[k]] = true;
 		}
 		std::vector<ibValue> refs;
-		if (values.empty() || !ReferencesPassing(values, refs, /*filled*/ false, room()) || !fits(hop, refs.size()))
+		if (values.empty() || !ReferencesPassing(values, refs, room()) || !fits(hop, refs.size()))
 			continue;
 		ibJournalInfo(ibT("query.road"), ibT("SERVER: %u condition(s) through '%s' asked of the tables it points into - %u reference(s)"),
 			static_cast<unsigned>(values.size()), hop->GetName(), static_cast<unsigned>(refs.size()));
@@ -3144,8 +3222,10 @@ void LowerFlatWhere(ibDataQueryBuilder& b, const std::vector<ibSourceBinding>& s
 			b.Where(ComputedComparison(sources, e, params));
 			return;
 		}
-		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveWhereTarget(sources, *e.m_lhs, allowDotWalk);
-		const ibValue val = EvalValue(*e.m_rhs, params);
+		std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveWhereTarget(sources, *e.m_lhs, allowDotWalk);
+		ibValue val = EvalValue(*e.m_rhs, params);
+		if (e.m_cmp != ibQueryCompareOp::Eq && e.m_cmp != ibQueryCompareOp::Ne)
+			CompareAsSorted(sources, *e.m_lhs, allowDotWalk, cols, val);
 		const bool walk = cols.size() > 1;
 		switch (e.m_cmp) {
 		case ibQueryCompareOp::Eq: walk ? b.Where(cols, ibQueryFilterOp::Equal,    val)
@@ -3170,14 +3250,14 @@ void LowerFlatWhere(ibDataQueryBuilder& b, const std::vector<ibSourceBinding>& s
 
 	case ibQueryAstExprKind::Between: {
 		const std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols = ResolveFieldOperand(sources, *e.m_lhs, allowDotWalk);
-		const ibValue lo = EvalValue(*e.m_low, params), hi = EvalValue(*e.m_high, params);
-		if (cols.size() > 1) {
-			b.WhereCompare(cols, ibQueryFilterOp::GreaterEqual, lo);
-			b.WhereCompare(cols, ibQueryFilterOp::LessEqual,    hi);
-		} else {
-			b.WhereCompare(cols[0], ibQueryFilterOp::GreaterEqual, lo);
-			b.WhereCompare(cols[0], ibQueryFilterOp::LessEqual,    hi);
-		}
+		const auto end = [&](ibQueryFilterOp op, ibValue value) {
+			std::vector<std::shared_ptr<const ibBackendQueryColumn>> compared = cols;
+			CompareAsSorted(sources, *e.m_lhs, allowDotWalk, compared, value);
+			if (compared.size() > 1) b.WhereCompare(compared, op, value);
+			else                     b.WhereCompare(compared[0], op, value);
+		};
+		end(ibQueryFilterOp::GreaterEqual, EvalValue(*e.m_low,  params));
+		end(ibQueryFilterOp::LessEqual,    EvalValue(*e.m_high, params));
 		return;
 	}
 
@@ -3219,8 +3299,9 @@ bool IsFlatAndWhere(const ibQueryAstExpr& e)
 		};
 		return !(isValueTypeCall(e.m_lhs) || isValueTypeCall(e.m_rhs));
 	}
-	case ibQueryAstExprKind::Like:    return !e.m_negated;
-	case ibQueryAstExprKind::Between: return !e.m_negated;
+	// …of a FIELD: a constant on the left is the tree's to compare (BuildWherePredicate, figureOf).
+	case ibQueryAstExprKind::Like:
+	case ibQueryAstExprKind::Between: return !e.m_negated && !IsConstantSide(*e.m_lhs);
 	// `x REFS Document.Order` is a predicate of its own — the flat road carries conditions, not kinds,
 	// so it goes with Not / In / IsNull down the road that has one.
 	default:                       return false;   // Not / In / IsNull / Refs
@@ -3670,51 +3751,6 @@ static ibTypeDescription UnboundedString()
 	return ibTypeDescription(g_valueStringCLSID, ibTypeDescription::ibTypeData(static_cast<unsigned short>(0)));
 }
 
-// THE TYPE THAT HOLDS EVERY VALUE OF TWO — the classes of both, what a column whose rows come from either
-// answers with (a CASE's arms, so ISNULL's two values; a union's branches). NULL is a type of its own (`NULL AS X`) and
-// adds none: `NULL AS CorrAccount` is how a branch says it has no such field. A number keeps the most whole digits and the
-// most decimals of the two, and no limit on either side is no limit; a string the longer length, no limit winning, fixed
-// only when both are; a date its time when either has it. Taking one side's qualifiers instead narrows the other's values to
-// them: `ISNULL(Quantity, 0)` took the literal's Number(10, 0) and read 3.4 as 3 (#833).
-static ibTypeDescription WiderOf(const ibTypeDescription& a, const ibTypeDescription& b)
-{
-	const auto isNull = [](const ibTypeDescription& type) { return type.GetClsidCount() == 1 && type.ContainType(g_valueNullCLSID); };
-	if (isNull(a) && b.GetClsidCount() > 0)
-		return b;
-	if (isNull(b) && a.GetClsidCount() > 0)
-		return a;
-	std::vector<ibClassId> classes = a.GetClsidList();
-	for (const ibClassId& clsid : b.GetClsidList())
-		if (!a.ContainType(clsid))
-			classes.push_back(clsid);
-	// A class only one of them has keeps that one's qualifiers.
-	const auto of = [](ibValueTypes type, const ibTypeDescription& one, const ibTypeDescription& other) -> const ibTypeDescription& {
-		return one.ContainType(type) || !other.ContainType(type) ? one : other;
-	};
-
-	const ibQualifierNumber& na = of(ibValueTypes::TYPE_NUMBER, a, b).GetNumberQualifier();
-	const ibQualifierNumber& nb = of(ibValueTypes::TYPE_NUMBER, b, a).GetNumberQualifier();
-	ibQualifierNumber number(0, 0, na.m_nonNegative && nb.m_nonNegative);
-	if (na.m_precision > 0 && nb.m_precision > 0) {
-		const int scale = std::max(na.m_scale, nb.m_scale);
-		const int whole = std::max(na.m_precision - na.m_scale, nb.m_precision - nb.m_scale);
-		const int precision = std::min(whole + scale, static_cast<int>(ibQualifierNumber::kMaxPrecision));
-		number = ibQualifierNumber(static_cast<unsigned char>(precision), static_cast<char>(scale), number.m_nonNegative);
-	}
-
-	const ibQualifierString& sa = of(ibValueTypes::TYPE_STRING, a, b).GetStringQualifier();
-	const ibQualifierString& sb = of(ibValueTypes::TYPE_STRING, b, a).GetStringQualifier();
-	const ibQualifierString string(sa.m_length == 0 || sb.m_length == 0 ? 0 : std::max(sa.m_length, sb.m_length),
-		sa.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed && sb.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed
-			? ibAllowedLength::ibAllowedLength_Fixed : ibAllowedLength::ibAllowedLength_Variable);
-
-	const ibDateFractions da = of(ibValueTypes::TYPE_DATE, a, b).GetDateQualifier().m_dateTime;
-	const ibDateFractions db = of(ibValueTypes::TYPE_DATE, b, a).GetDateQualifier().m_dateTime;
-	const ibQualifierDate date(da == db ? da : ibDateFractions::ibDateFractions_DateTime);
-
-	return ibTypeDescription(classes, number, date, string);
-}
-
 // ⭐ THE TYPE THAT HOLDS A VALUE — its class's, with the qualifiers wide enough for the value itself. A class alone is a
 // String(10) and a Number(10, 0): a column of a literal or a parameter cut a text to ten characters, read 1.75 as 2 and
 // 12345678901234 as -9999999999, with nothing said (#1031).
@@ -3734,7 +3770,7 @@ ibTypeDescription TypeOfValue(const ibValue& value)
 		const size_t end = point == ibString::npos ? text.length() : text.find_last_not_of(ibT('0')) + 1;
 		const size_t whole = std::min(point, text.length()), scale = end > whole ? end - whole - 1 : 0;
 		return whole + scale > static_cast<size_t>(ibQualifierNumber::kMaxPrecision) ? UnboundedNumber()
-			: WiderOf(type, ibTypeDescription(g_valueNumberCLSID,
+			: type.Union(ibTypeDescription(g_valueNumberCLSID,
 				ibTypeDescription::ibTypeData(static_cast<unsigned char>(whole + scale), static_cast<unsigned char>(scale))));
 	}
 	return type;
@@ -3831,7 +3867,7 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 	}
 
 	case ibQueryAstExprKind::Case: {
-		// The arms ARE the output: it holds the values of them all (WiderOf); one that nothing types leaves it untyped. Arms of
+		// The arms ARE the output: it holds the values of them all (Union); one that nothing types leaves it untyped. Arms of
 		// two types were left untyped as well, and a union read in memory took that for a branch that gives no value: typed by
 		// the next one alone, it lost every value of the CASE (2026-12-29).
 		ibTypeDescription held;
@@ -3841,7 +3877,7 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 				return;
 			const ibTypeDescription t = TypeOfExpr(sources, *arm, params);
 			typed = typed && t.GetClsidCount() > 0;
-			held = WiderOf(held, t);
+			held = held.Union(t);
 		};
 		for (const std::pair<ibQueryAstExprPtr, ibQueryAstExprPtr>& c : e.m_cases)
 			fold(c.second);
@@ -3889,9 +3925,12 @@ static ibTypeDescription TypeOfExpr(const std::vector<ibSourceBinding>& sources,
 		case ibQueryScalarFn::DateDiff:
 			return number;
 		case ibQueryScalarFn::BeginOfPeriod:
+			return dateOfFirst();
+		// …but the end of a day and a day moved by hours have a time, whatever they are taken of: of a field kept without one the
+		// answer was cut to midnight as it was put into a table (2026-12-31).
 		case ibQueryScalarFn::EndOfPeriod:
 		case ibQueryScalarFn::DateAdd:
-			return dateOfFirst();
+			return ibTypeDescription(g_valueDateCLSID, ibTypeDescription::ibTypeData(ibDateFractions::ibDateFractions_DateTime));
 		case ibQueryScalarFn::DateTime:
 			return date;
 		// As many characters as it is asked for, where that is said by a constant; else as many as the text it is cut from.
@@ -5623,7 +5662,8 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 		// with an EMPTY path and the resolver indexed into it (Max, 2026-09-05: a debug break in
 		// `ResolvePath`, `vector subscript out of range`) — so the guard is here, where the kind is
 		// known, and ResolvePath below also refuses an empty path in words rather than dying on it.
-		if (g && IsComputedExprAst(*g)) {
+		// (A constant is such a key too, the same in every row: `SELECT "Goods" AS Section … GROUP BY "Goods"`.)
+		if (g && (IsComputedExprAst(*g) || IsConstantSide(*g))) {
 			// …and grouped ONCE. A projection that computes the same expression has already grouped by
 			// it (the aggregate branch above sends a computed projection through GroupByExpr), so the
 			// key is added here only when the author grouped by something they did not also select.
@@ -6037,7 +6077,7 @@ static std::shared_ptr<const ibBackendQueryable> StackUnion(const ibQuerySelect&
 				branchNumber, static_cast<unsigned int>(width), static_cast<unsigned int>(outSchema.size())));
 
 		// ⭐ A COLUMN HOLDS THE VALUES OF EVERY BRANCH — one type, folded branch by branch as a CASE folds its arms
-		// (WiderOf): a branch that gives no value adds nothing, the first that gives one types a column left untyped.
+		// (Union): a branch that gives no value adds nothing, the first that gives one types a column left untyped.
 		// `NULL AS CorrAccount` in the first branch, the accounts in the next: read as the first branch's, a reader over the
 		// union — a report's nested source — met a column of no type, and grouped by it, put every row under one empty key while
 		// the values themselves came through (#738). `SUM(0)` in the first branch is a whole number, the next branch's sums have
@@ -6052,7 +6092,7 @@ static std::shared_ptr<const ibBackendQueryable> StackUnion(const ibQuerySelect&
 		for (const std::shared_ptr<const ibBackendQueryColumn>& c : bn->GetQueryColumns()) {
 			if (c == nullptr) continue;
 			if (at < outSchema.size())
-				outSchema[at].m_type = WiderOf(outSchema[at].m_type, c->GetTypeDesc());
+				outSchema[at].m_type = outSchema[at].m_type.Union(c->GetTypeDesc());
 			++at;
 		}
 
@@ -6310,6 +6350,17 @@ std::shared_ptr<ibSubqueryQueryable> WrapSelectAsQueryable(const ibQuerySelect& 
 	wrapped->SetComputedOverRow(std::move(overRow));
 	owner.push_back(wrapped);
 	return wrapped;
+}
+
+// Whether what an expression of a select not bound yet (RewriteAsks) answers with takes several fields: a reference, a value of one
+// of several types.
+bool IsComposite(const ibQuerySelect& sel, const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params)
+{
+	std::vector<ibSourceBinding> sources;
+	if (!BuildCheckSources(sel, params, sources, /*reportMissing*/false, /*tolerateOpaque*/true))
+		return false;
+	const ibTypeDescription type = TypeOfExpr(sources, e, params);
+	return type.GetClsidCount() > 0 && !ibIsPlainScalarType(type);
 }
 
 // ⭐ THE STARS OF A SELECT NOT BOUND YET (RewriteAsks), `*` as every source's fields: its sources are built as a run builds

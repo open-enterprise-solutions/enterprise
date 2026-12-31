@@ -75,7 +75,7 @@ int ibValuePointInTime::CompareValueLS(const ibVariant& cParam) const
 	if (m_reference.IsEmpty())
 		return 0;
 
-	return m_reference.CompareValueLS(otherRef);  // references order by their type, then by what they say (reference.cpp)
+	return m_reference.CompareValueLS(otherRef);  // of one date, documents stand by their type, then by their key (reference.cpp)
 }
 
 bool ibValuePointInTime::CompareValueEQ(const ibVariant& cParam) const

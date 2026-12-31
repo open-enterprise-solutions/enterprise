@@ -26,7 +26,7 @@ static ibQueryInterpreter* ibInterpreterOf(const std::shared_ptr<ibDatabaseLayer
 // Values travel through bind calls, never through the SQL text — so injection
 // is impossible regardless of the value's content.
 // --------------------------------------------------------------------------
-static void ibBindParam(ibPreparedStatement* stmt, int pos, const ibValue& v)
+void ibBindParam(ibPreparedStatement* stmt, int pos, const ibValue& v)
 {
 	switch (v.GetType()) {
 	case TYPE_BOOLEAN: stmt->SetParamBool(pos, v.GetBoolean());   break;
@@ -380,9 +380,16 @@ static ibQueryResult ibRunRendered(const std::shared_ptr<ibDatabaseLayer>& conn,
 // ibDatabaseQueryBuilder — construction
 // ==========================================================================
 
-ibDatabaseQueryBuilder::ibDatabaseQueryBuilder() : m_scope() {}
+ibDatabaseQueryBuilder::ibDatabaseQueryBuilder() = default;
 
-ibDatabaseQueryBuilder::ibDatabaseQueryBuilder(ibDatabaseConnectionHolder* holder) : m_scope(holder) {}
+ibDatabaseQueryBuilder::ibDatabaseQueryBuilder(ibDatabaseConnectionHolder* holder) : m_holder(holder) {}
+
+ibConnectionScope& ibDatabaseQueryBuilder::Scope()
+{
+	if (!m_scope)
+		m_scope.emplace(m_holder);
+	return *m_scope;
+}
 
 // ==========================================================================
 // Fluent DQL construction
@@ -660,7 +667,7 @@ ibQueryResult ibDatabaseQueryBuilder::Execute(const std::vector<ibValue>& extern
 
 ibQueryResult ibDatabaseQueryBuilder::ExecuteIR(const ibQueryIR& ir, const std::vector<ibValue>& externalParams)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
@@ -671,7 +678,7 @@ ibQueryResult ibDatabaseQueryBuilder::ExecuteIR(const ibQueryIR& ir, const std::
 		ibMemoryTable rows = interpreter->Execute(ir, externalParams);
 		const std::uint64_t statement = ibMeasuredRead(clock, conn,
 			[&] { return ibQueryRenderer(conn->GetDialect()).Render(ir); }, externalParams);
-		return ibQueryResult(conn, std::move(rows), ibCancelOfReader(m_scope), statement);
+		return ibQueryResult(conn, std::move(rows), ibCancelOfReader(Scope()), statement);
 	}
 
 	const ibDialectDictionary& dialect = conn->GetDialect();
@@ -681,7 +688,7 @@ ibQueryResult ibDatabaseQueryBuilder::ExecuteIR(const ibQueryIR& ir, const std::
 
 	// The generated SQL contains only "?"/"$n" placeholders + identifiers +
 	// keywords — no user data, no '%'. Safe through the vararg PrepareStatement.
-	return ibRunRendered(conn, ibCancelOfReader(m_scope), rendered, externalParams);
+	return ibRunRendered(conn, ibCancelOfReader(Scope()), rendered, externalParams);
 }
 
 // ⭐ ONE STATEMENT, RUN ONCE PER SET OF VALUES — a set of keys longer than one statement carries, cut into
@@ -694,7 +701,7 @@ ibQueryResult ibDatabaseQueryBuilder::ExecuteIR(const std::vector<ibQueryIR>& ru
 	if (runs.size() == 1)
 		return ExecuteIR(runs.front(), externalParams);
 
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
@@ -713,7 +720,7 @@ ibQueryResult ibDatabaseQueryBuilder::ExecuteIR(const std::vector<ibQueryIR>& ru
 		}
 		const std::uint64_t statement = ibMeasuredRead(clock, conn,
 			[&] { return ibQueryRenderer(conn->GetDialect()).Render(runs.front()); }, externalParams);
-		return ibQueryResult(conn, std::move(all), ibCancelOfReader(m_scope), statement);
+		return ibQueryResult(conn, std::move(all), ibCancelOfReader(Scope()), statement);
 	}
 
 	const ibDialectDictionary& dialect = conn->GetDialect();
@@ -726,12 +733,12 @@ ibQueryResult ibDatabaseQueryBuilder::ExecuteIR(const std::vector<ibQueryIR>& ru
 	all->m_again    = dialect.m_features.m_batchByReexecution;
 	all->m_prepared = all->m_rendered.front().m_sql;
 	const ibRenderedQuery& first = all->m_rendered.front();   // lives on in `all`, which the cursor keeps
-	return ibRunRendered(conn, ibCancelOfReader(m_scope), first, externalParams, std::move(all));
+	return ibRunRendered(conn, ibCancelOfReader(Scope()), first, externalParams, std::move(all));
 }
 
 ibRenderedQuery ibDatabaseQueryBuilder::Render(const ibQueryIR& ir)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
@@ -743,41 +750,41 @@ ibRenderedQuery ibDatabaseQueryBuilder::Render(const ibQueryIR& ir)
 ibQueryResult ibDatabaseQueryBuilder::ExecuteRendered(const ibRenderedQuery& rendered,
                                                       const std::vector<ibValue>& externalParams)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
 
-	return ibRunRendered(conn, ibCancelOfReader(m_scope), rendered, externalParams);
+	return ibRunRendered(conn, ibCancelOfReader(Scope()), rendered, externalParams);
 }
 
 bool ibDatabaseQueryBuilder::TableExists(const ibString& table)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	return conn ? conn->TableExists(table) : false;
 }
 
 std::vector<ibString> ibDatabaseQueryBuilder::GetColumns(const ibString& table)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	return conn ? conn->GetColumns(table) : std::vector<ibString>();
 }
 
 bool ibDatabaseQueryBuilder::IsOpen()
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	return conn ? conn->IsOpen() : false;
 }
 
 bool ibDatabaseQueryBuilder::IsActiveTransaction()
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	return conn ? conn->IsActiveTransaction() : false;
 }
 
 int ibDatabaseQueryBuilder::Execute(const ibDdlStatement& ddl)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
@@ -879,7 +886,7 @@ static int ibRunInsertPerRow(const std::shared_ptr<ibDatabaseLayer>& conn, const
 
 int ibDatabaseQueryBuilder::Execute(const ibDmlStatement& dml, const std::vector<ibValue>& externalParams)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
@@ -917,7 +924,7 @@ int ibDatabaseQueryBuilder::Execute(const ibDmlStatement& dml, const std::vector
 ibQueryResult ibDatabaseQueryBuilder::ExecuteReturning(const ibDmlStatement& dml,
                                                        const std::vector<ibValue>& externalParams)
 {
-	std::shared_ptr<ibDatabaseLayer> conn = m_scope.shared();
+	std::shared_ptr<ibDatabaseLayer> conn = Scope().shared();
 	if (!conn)
 		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection,
 			_("Query layer could not obtain a database connection from the holder."));
@@ -931,14 +938,14 @@ ibQueryResult ibDatabaseQueryBuilder::ExecuteReturning(const ibDmlStatement& dml
 		ibMemoryTable rows = interpreter->ExecuteReturning(dml, externalParams);
 		const std::uint64_t statement = ibMeasuredRead(clock, conn,
 			[&] { return ibQueryRenderer(conn->GetDialect()).RenderDML(dml); }, externalParams);
-		return ibQueryResult(conn, std::move(rows), ibCancelOfReader(m_scope), statement);
+		return ibQueryResult(conn, std::move(rows), ibCancelOfReader(Scope()), statement);
 	}
 
 	ibQueryRenderer renderer(conn->GetDialect());
 
 	// Same door as a SELECT from here on: a RETURNING write yields a cursor, so it runs
 	// through the shared rendered-statement helper and comes back as an ibQueryResult.
-	return ibRunRendered(conn, ibCancelOfReader(m_scope), renderer.RenderDML(dml), externalParams);
+	return ibRunRendered(conn, ibCancelOfReader(Scope()), renderer.RenderDML(dml), externalParams);
 }
 
 // ==========================================================================
@@ -1502,6 +1509,12 @@ ibRenderedQuery ibQueryRenderer::Render(const ibQueryIR& ir)
 	CollectDeclared(ir.m_root, declared);
 	for (const ibQueryCte& cte : ir.m_with)
 		CollectDeclared(cte.m_query, declared);
+	// A QUERY HANDED ALONG IS KNOWN BY WHAT IT READS AND CALLED BY ITS PLACE. Its name says which walk it is, so that two
+	// conditions share one - and it is made of the values the walk starts from. Written out, it gave the same question a text
+	// of its own for every value, and the server prepared each anew: half of a month's closing (2026-12-30).
+	m_handedAlong.clear();
+	for (size_t i = ir.m_with.size(); i < declared.size(); ++i)
+		m_handedAlong.emplace(declared[i].m_name, ibString::Format(ibT("q_t%u"), static_cast<unsigned>(m_handedAlong.size() + 1)));
 	const bool recursive = std::any_of(declared.begin(), declared.end(), [](const ibQueryCte& c) { return c.m_recursive; });
 	if (recursive && !m_dialect.m_features.m_recursiveCte)
 		ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
@@ -1521,7 +1534,7 @@ ibRenderedQuery ibQueryRenderer::Render(const ibQueryIR& ir)
 			ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
 				_("This database cannot read a named query (WITH ...): write it as a nested source instead"));
 		with += with.IsEmpty() ? ibT("WITH ") : ibT(", ");
-		with += QuoteIdent(cte.m_name);
+		with += QuoteIdent(RelationName(cte.m_name));
 		for (size_t i = 0; i < cte.m_columns.size(); ++i)
 			with += (i == 0 ? ibT(" (") : ibT(", ")) + QuoteIdent(cte.m_columns[i]);
 		if (!cte.m_columns.empty())
@@ -1744,6 +1757,38 @@ ibString ibQueryRenderer::RenderSelect(const ibQueryRelPtr& root)
 	return sql;
 }
 
+// A LIKE's pattern as SIMILAR TO reads it, and whether it holds a class at all — without one LIKE itself asks. What means
+// more there than here is escaped by '~'. (What a class is — ibString::MatchesLike.)
+static bool AsSimilarTo(const ibString& like, ibString& similar)
+{
+	const auto itself = [&similar](ibChar c) {
+		if (ibString(ibT("~[]()|^-+*%_?{}")).find(c) != ibString::npos)
+			similar += ibT('~');
+		similar += c;
+	};
+	bool classes = false;
+	for (size_t i = 0; i < like.length(); ++i) {
+		const size_t from = i + 1 < like.length() && like[i + 1] == ibT('^') ? i + 2 : i + 1;
+		const size_t end  = like[i] == ibT('[') ? like.find(ibT(']'), from) : ibString::npos;
+		if (like[i] == ibT('%') || like[i] == ibT('_'))
+			similar += like[i];
+		else if (end == ibString::npos || end == from)
+			itself(like[i]);
+		else {
+			classes = true;
+			similar += from == i + 1 ? ibT("[") : ibT("[^");
+			for (size_t at = from; at < end; ++at)
+				if (at > from && at + 1 < end && like[at] == ibT('-'))
+					similar += like[at];   // a range
+				else
+					itself(like[at]);
+			similar += ibT(']');
+			i = end;
+		}
+	}
+	return classes;
+}
+
 ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 {
 	if (!expr) return ibString();
@@ -1776,11 +1821,10 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 		// ⭐ A REMAINDER IS THE DIALECT'S TEMPLATE, not a sign between two operands (ibDialectDictionary::m_modulo): `%` was
 		// written for every engine, Firebird has none and refused the statement, and the engines that have one do not agree
 		// on a fraction. A constant operand is pinned as a compared one is — a fraction bound by the column it faces lost
-		// its scale. Each operand is rendered per occurrence (FillRepeated), every {lhs} before every {rhs}.
-		if (expr->m_binOp == ibQueryBinOp::Mod) {
-			const ibString half = FillRepeated(m_dialect.m_modulo, ibT("{lhs}"), ibPinnedConst(expr->m_lhs, m_dialect));
-			return FillRepeated(half, ibT("{rhs}"), ibPinnedConst(expr->m_rhs, m_dialect));
-		}
+		// its scale. Each operand is rendered per occurrence (FillRepeated).
+		if (expr->m_binOp == ibQueryBinOp::Mod)
+			return FillRepeated(m_dialect.m_modulo, { { ibT("{lhs}"), ibPinnedConst(expr->m_lhs, m_dialect) },
+				{ ibT("{rhs}"), ibPinnedConst(expr->m_rhs, m_dialect) } });
 		// RenderExpr has a side effect (appends to the bind plan), so the lhs
 		// MUST be rendered before the rhs to keep the plan in SQL-text /
 		// placeholder order. operator+ does NOT sequence its operands (MSVC
@@ -1793,12 +1837,23 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 		const bool compares = expr->m_binOp == ibQueryBinOp::Eq || expr->m_binOp == ibQueryBinOp::Ne
 			|| expr->m_binOp == ibQueryBinOp::Lt || expr->m_binOp == ibQueryBinOp::Le || expr->m_binOp == ibQueryBinOp::Gt
 			|| expr->m_binOp == ibQueryBinOp::Ge || expr->m_binOp == ibQueryBinOp::Like;
+		// A CLASS OF CHARACTERS ([0-9]) is no LIKE's: the server's own looked for the brackets and found nothing, and nobody
+		// said so (2026-12-30). SIMILAR TO asks it.
+		ibString pattern;
+		const bool similar = expr->m_binOp == ibQueryBinOp::Like && expr->m_rhs && expr->m_rhs->m_kind == ibQueryExprKind::Const
+			&& expr->m_rhs->m_const.GetType() == ibValueTypes::TYPE_STRING && AsSimilarTo(expr->m_rhs->m_const.GetPString(), pattern);
+		if (similar && !m_dialect.m_features.m_similarTo)
+			ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
+				_("This database compares no class of characters in LIKE ([0-9], [^A-Z])"));
+		const ibQueryExprPtr asked = similar ? ibConst(ibValue(pattern)) : expr->m_rhs;
 		const ibString lhs = RenderExpr(compares ? ibPinnedConst(expr->m_lhs, m_dialect) : expr->m_lhs);
-		const ibString rhs = RenderExpr(compares ? ibPinnedConst(expr->m_rhs, m_dialect) : expr->m_rhs);
-		// ⭐ …AND A LIKE IS ASKED WITH THE CASE ASIDE — "мол" finds "Молоко", as the rows in memory are compared (RamLike,
-		// ibCompositionCompare): both sides upper-cased, which every dialect spells alike. A bare LIKE answered by the
+		const ibString rhs = RenderExpr(compares ? ibPinnedConst(asked, m_dialect) : asked);
+		// ⭐ …AND A LIKE IS ASKED WITH THE CASE ASIDE — "мол" finds "Молоко", as the rows in memory are compared
+		// (ibString::MatchesLike): both sides upper-cased, which every dialect spells alike. A bare LIKE answered by the
 		// base's own collation, and a filter's «contains» or a search typed into a list found in a value table what it did
 		// not find in a list (2026-11-15).
+		if (similar)
+			return ibT("(UPPER(") + lhs + ibT(") SIMILAR TO UPPER(") + rhs + ibT(") ESCAPE '~')");
 		if (expr->m_binOp == ibQueryBinOp::Like)
 			return ibT("(UPPER(") + lhs + ibT(") LIKE UPPER(") + rhs + ibT("))");
 		return ibT("(") + lhs + ibT(" ") + BinOpText(expr->m_binOp) + ibT(" ") + rhs + ibT(")");
@@ -1910,14 +1965,12 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 				_("The database engine cannot compute this calendar operation for that unit"));
 		// Each placeholder is rendered per OCCURRENCE (FillRepeated says why), and left to right, so a
 		// template naming its operand twice binds twice and the plan stays in statement order.
-		if (expr->m_kind == ibQueryExprKind::DateDiff) {
-			const ibString half = FillRepeated(it->second, ibT("{from}"), expr->m_lhs);
-			return FillRepeated(half, ibT("{to}"), expr->m_rhs);
-		}
-		const ibString filled = FillRepeated(it->second, ibT("{expr}"), expr->m_lhs);
-		if (expr->m_kind != ibQueryExprKind::DateAdd)
-			return filled;
-		return expr->m_args.empty() ? filled : FillRepeated(filled, ibT("{count}"), expr->m_args.front());
+		if (expr->m_kind == ibQueryExprKind::DateDiff)
+			return FillRepeated(it->second, { { ibT("{from}"), expr->m_lhs }, { ibT("{to}"), expr->m_rhs } });
+		std::vector<std::pair<ibString, ibQueryExprPtr>> operands{ { ibT("{expr}"), expr->m_lhs } };
+		if (expr->m_kind == ibQueryExprKind::DateAdd && !expr->m_args.empty())
+			operands.push_back({ ibT("{count}"), expr->m_args.front() });
+		return FillRepeated(it->second, operands);
 	}
 
 	case ibQueryExprKind::DatePart: {
@@ -1925,7 +1978,7 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 		if (it == m_dialect.m_datePart.end())
 			ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
 				_("The database engine cannot read this part out of a date"));
-		return FillRepeated(it->second, ibT("{expr}"), expr->m_lhs);
+		return FillRepeated(it->second, { { ibT("{expr}"), expr->m_lhs } });
 	}
 
 	case ibQueryExprKind::Substring: {
@@ -1944,9 +1997,9 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 				out.Replace(key, ibString::Format(ibT("%d"), arg->m_const.GetNumber().ToInt()));
 				return out;
 			}
-			return FillRepeated(tpl, key, arg);
+			return FillRepeated(tpl, { { key, arg } });
 		};
-		ibString out = FillRepeated(m_dialect.m_substring, ibT("{expr}"), expr->m_lhs);
+		ibString out = FillRepeated(m_dialect.m_substring, { { ibT("{expr}"), expr->m_lhs } });
 		out = expr->m_args.size() > 0 ? fill(out, ibT("{from}"), expr->m_args[0])
 		                              : (out.Replace(ibT("{from}"), ibT("1")), out);
 		out = expr->m_args.size() > 1 ? fill(out, ibT("{len}"), expr->m_args[1])
@@ -1967,7 +2020,7 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 			// nothing — the failure would surface months later, far from here.
 			ibBackendQueryException::Throw(ibBackendQueryException::Kind::UnsupportedNode,
 				_("The database engine cannot truncate a period to this unit"));
-		return FillRepeated(it->second, ibT("{expr}"), expr->m_lhs);
+		return FillRepeated(it->second, { { ibT("{expr}"), expr->m_lhs } });
 	}
 	}
 
@@ -1986,15 +2039,28 @@ ibString ibQueryRenderer::RenderExpr(const ibQueryExprPtr& expr)
 // So each occurrence is rendered on its own. RenderExpr appends to the bind plan as it goes, and the
 // occurrences are filled LEFT TO RIGHT, so the plan comes out in statement order — the invariant
 // every other multi-operand node here keeps.
-ibString ibQueryRenderer::FillRepeated(const ibString& tpl, const ibString& key, const ibQueryExprPtr& operand)
+//
+// ⭐ …ALL THE OPERANDS IN ONE WALK OF THE TEXT. Filled one placeholder after another, two bound operands were planned in the order
+// the caller named them and spelled in the dialect's: Firebird's `DATEADD(({count}) DAY TO {expr})` of a constant date bound
+// the date into the count and was refused, and PostgreSQL's DATEDIFF, which writes {to} first, took one date for the other
+// with nothing said (2026-12-31).
+ibString ibQueryRenderer::FillRepeated(const ibString& tpl, const std::vector<std::pair<ibString, ibQueryExprPtr>>& operands)
 {
-	ibString out = tpl;
-	for (size_t at = out.find(key); at != ibString::npos; at = out.find(key, at)) {
-		const ibString rendered = RenderExpr(operand);
-		out = out.Left(at) + rendered + out.Mid(at + key.length());
-		at += rendered.length();
+	ibString out;
+	for (size_t from = 0; ; ) {
+		size_t at = ibString::npos;
+		const std::pair<ibString, ibQueryExprPtr>* next = nullptr;
+		for (const std::pair<ibString, ibQueryExprPtr>& operand : operands)
+			if (const size_t found = tpl.find(operand.first, from); found < at) {
+				at = found;
+				next = &operand;
+			}
+		if (next == nullptr)
+			return out + tpl.Mid(from);
+		out += tpl.Mid(from, at - from);
+		out += RenderExpr(next->second);
+		from = at + next->first.length();
 	}
-	return out;
 }
 
 ibString ibQueryRenderer::RenderOver(const ibQueryWindow& window)
@@ -2037,6 +2103,12 @@ ibString ibQueryRenderer::QuoteIdent(const ibString& name) const
 ibString ibQueryRenderer::AliasIdent(const ibString& alias) const
 {
 	return QuoteIdent(ibDialectDictionary::BoundedName(alias, m_dialect.m_maxAliasLength));
+}
+
+ibString ibQueryRenderer::RelationName(const ibString& name) const
+{
+	const auto handed = m_handedAlong.find(name);
+	return handed == m_handedAlong.end() ? name : handed->second;
 }
 
 // A table named without an alias — a FROM, the target of an UPDATE or a DELETE — as `table` (QuoteIdent) and its
@@ -2090,10 +2162,12 @@ ibString ibQueryRenderer::RenderSource(const ibQueryRelPtr& rel)
 	if (rel == nullptr) return ibString();
 
 	switch (rel->m_kind) {
-	case ibQueryRelKind::Scan:
+	case ibQueryRelKind::Scan: {
+		const ibString name = RelationName(rel->m_table);
 		return rel->m_alias.empty()
-			? ibTableAsReferenced(QuoteIdent(rel->m_table), AliasIdent(rel->m_table))
-			: QuoteIdent(rel->m_table) + ibT(" AS ") + AliasIdent(rel->m_alias);
+			? ibTableAsReferenced(QuoteIdent(name), AliasIdent(name))
+			: QuoteIdent(name) + ibT(" AS ") + AliasIdent(rel->m_alias);
+	}
 	case ibQueryRelKind::Subquery:
 		// ( SELECT ... ) AS alias — the inner relation renders its own SELECT, its
 		// bind params landing in the plan at the FROM position (before the WHERE).

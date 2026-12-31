@@ -37,7 +37,9 @@
 #include <cstdint>
 #include <deque>           // ibQueryResult — its fields, found once per result
 #include <functional>      // ibQueryForEachExpr — what is told each expression
+#include <map>             // ibQueryRenderer::m_handedAlong
 #include <memory>
+#include <optional>        // ibDatabaseQueryBuilder — the connection it takes when something runs
 #include <vector>
 
 enum class ibRunState : uint8_t;   // backend/compiler/procUnitState.h — the run whose cancel a read hears
@@ -46,6 +48,9 @@ class ibDatabaseResultSet;
 class ibResultSetMetaData;
 struct ibMemoryTable;               // databaseQueryInterpreter.h — the rows the interpreter gives
 class ibDatabaseResultSetMemory;    // …and the cursor over them
+
+// A plain value bound at its place, by the kind it is; one of no kind a field holds — NULL.
+void ibBindParam(class ibPreparedStatement* stmt, int pos, const ibValue& v);
 
 // ==========================================================================
 // Query IR — the universal, structured query L2-1 accepts. Plain data (tagged
@@ -1125,15 +1130,16 @@ private:
 
 	ibString RenderSelect(const ibQueryRelPtr& root);  // flatten a relation chain into one SELECT (appends binds)
 	ibString RenderExpr(const ibQueryExprPtr& expr);
-	// Fill EVERY occurrence of a template placeholder, rendering the operand once PER occurrence — a
-	// dialect template may name its operand several times, and a bound operand has to bind as often
-	// as it is spelled. See the body for what a single render cost.
-	ibString FillRepeated(const ibString& tpl, const ibString& key, const ibQueryExprPtr& operand);
+	// Fill EVERY occurrence of a template's placeholders, rendering the operand once PER occurrence, in the
+	// order they stand in the text — a dialect template may name its operand several times and its operands in
+	// any order, and each binds where it is spelled. See the body for what either cost.
+	ibString FillRepeated(const ibString& tpl, const std::vector<std::pair<ibString, ibQueryExprPtr>>& operands);
 	ibString RenderOver(const ibQueryWindow& window);  // renders the operands, spells the clause via ibRenderOverClause
 	ibString RenderSource(const ibQueryRelPtr& rel);   // FROM source: Scan / Join-tree / Subquery (recursive)
 	ibString RenderPlaceholder();              // spells the next placeholder, bumps the counter
 	ibString QuoteIdent(const ibString& name) const;
 	ibString AliasIdent(const ibString& alias) const;   // a relation alias, within the dialect's m_maxAliasLength
+	ibString RelationName(const ibString& name) const;  // what this text calls a relation (m_handedAlong)
 	static ibString BinOpText(ibQueryBinOp op);
 	static ibString JoinTypeText(ibQueryJoinType type);
 
@@ -1146,6 +1152,7 @@ private:
 	                                           // a reference member would dangle. The dictionary is small + copyable.
 	ibRenderedQuery            m_out;          // accumulates during a Render() call
 	int                        m_paramPos = 0; // running 1-based placeholder count
+	std::map<ibString, ibString> m_handedAlong; // a query a condition handed along (ibQueryExpr::m_with): its name -> its place in the text
 
 };
 
@@ -1462,9 +1469,9 @@ public:
 	                                             const std::vector<ibValue>& externalParams = {});
 
 	// --- transaction verbs ------------------------------------------------
-	void BeginTransaction(const ibDbTxOptions& opts = ibDbTxOptions()) { m_scope.SafeBeginTransaction(opts); }
-	void Commit()   { m_scope.SafeCommitTransaction(); }
-	void RollBack() { m_scope.SafeRollBackTransaction(); }
+	void BeginTransaction(const ibDbTxOptions& opts = ibDbTxOptions()) { Scope().SafeBeginTransaction(opts); }
+	void Commit()   { Scope().SafeCommitTransaction(); }
+	void RollBack() { Scope().SafeRollBackTransaction(); }
 
 	// --- connection / schema introspection --------------------------------
 	// Predicates that delegate to the borrowed connection, so a DAO can stay on this one L2-1 door
@@ -1477,6 +1484,12 @@ public:
 	bool          IsActiveTransaction();
 
 private:
+	// ⭐ THE CONNECTION IS TAKEN BY THE FIRST STATEMENT THAT RUNS, not by the builder: one that only builds a tree
+	// (Build) asks the pool for nothing. A builder that took it on being made held a second connection beside the one
+	// its session was reading on, and forty people entering a server at once each waited for a second one of
+	// thirty-two until the pool gave up on them (2026-12-31).
+	ibConnectionScope& Scope();
+
 	// fluent state — assembled into an ibQueryIR by Build()
 	ibString                    m_table;
 	ibQueryRelPtr               m_source;       // pre-built FROM tree (Join/Subquery); null = ibScan(m_table)
@@ -1491,7 +1504,8 @@ private:
 	std::vector<ibQueryExprPtr>  m_groupKeys;    // .GroupBy()
 	ibQueryExprPtr               m_having;        // .Having()
 
-	ibConnectionScope m_scope;
+	ibDatabaseConnectionHolder*      m_holder = nullptr;   // whose connection it runs on; null - the calling thread's
+	std::optional<ibConnectionScope> m_scope;              // …once something ran (Scope)
 };
 
 // ==========================================================================

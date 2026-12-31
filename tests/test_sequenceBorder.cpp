@@ -38,9 +38,12 @@
 #include "backend/restructureInfo.h"
 #include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/query/columnLayout.h"
+#include "backend/query/dataQueryBuilder.h"
+#include "backend/query/queryable.h"            // ibSourceMetaDataScope - the application a query resolves its names in
 #include "backend/query/provider/database/columnCodec.h"
 #include "backend/system/value/valuePointInTime.h"
 #include "backend/system/value/valueBoundary.h"
+#include "backend/system/value/valueQuery.h"    // ibValueQueryExec - a query's text, run
 
 #include "activeMetaDataAccess.h"
 
@@ -55,6 +58,7 @@ struct SequenceBorderFix : ::testing::Test {
 
 	std::unique_ptr<ibMetaDataApplicationFile> cfg;
 	ibValueMetaObject*          document = nullptr;
+	ibValueMetaObject*          payment  = nullptr;   // another kind of document, for one instant of two kinds
 	ibValueMetaObjectSequence*  seq      = nullptr;
 	int                         line     = 0;
 	bool                        keyed    = true;   // one dimension, "the warehouse"; off, the sequence is one border
@@ -76,8 +80,11 @@ struct SequenceBorderFix : ::testing::Test {
 		ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
 		ASSERT_NE(root, nullptr);
 		document = cfg->CreateMetaObject(g_metaDocumentCLSID, root, /*runObject*/ false);
+		payment = cfg->CreateMetaObject(g_metaDocumentCLSID, root, /*runObject*/ false);
 		seq = dynamic_cast<ibValueMetaObjectSequence*>(cfg->CreateMetaObject(g_metaSequenceCLSID, root, false));
 		ASSERT_NE(document, nullptr);
+		ASSERT_NE(payment, nullptr);
+		seq->SetName(wxT("Timing"));
 		ASSERT_NE(seq, nullptr);
 
 		// One dimension - "the warehouse" - held as a string, and the document as the recorder: what binding
@@ -86,9 +93,11 @@ struct SequenceBorderFix : ::testing::Test {
 			ibValueMetaObject* dimension = cfg->CreateMetaObject(g_metaDimensionCLSID, seq, false);
 			ASSERT_NE(dimension, nullptr);
 			ASSERT_EQ(seq->GetDimensionArrayObject().size(), 1u);
+			dimension->SetName(wxT("House"));
 			seq->GetDimensionArrayObject().front()->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
 		}
-		seq->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(reference_to_clsid(document->GetAppMetaId(), clsid_metaclass(document->GetClassType())));
+		for (ibValueMetaObject* const one : { document, payment })
+			seq->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(reference_to_clsid(one->GetAppMetaId(), clsid_metaclass(one->GetClassType())));
 		ASSERT_TRUE(seq->HasBorders()) << "the borders' holder is numbered with the sequence";
 
 		// ⭐ RUN IT. A reference read back from a row is created through the application's TYPE registry,
@@ -153,8 +162,9 @@ struct SequenceBorderFix : ::testing::Test {
 			out.push_back(ibDmlAssign{ fields[i], (i < consts.size() && consts[i]) ? consts[i] : ibConst(ibValue()) });
 	}
 
-	ibValue NewDocument() const {
-		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), document->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
+	ibValue NewDocument() const { return NewOf(document); }
+	ibValue NewOf(const ibValueMetaObject* kind) const {
+		return ibValue(ibValueReferenceDataObject::Create(cfg.get(), kind->GetAppMetaId(), ibGuid(ibGuid::newGuid())));
 	}
 	static ibValue Moment(const ibDateTime& when, const ibValue& recorder) {
 		return ibValue(new ibValuePointInTime(when, recorder));
@@ -185,6 +195,23 @@ struct SequenceBorderFix : ::testing::Test {
 		}
 		ibDatabaseQueryBuilder drop;
 		ASSERT_GE(drop.Execute(ibDelete(seq->GetQueryable()->GetQueryTableName(), where)), 0);
+	}
+
+	// How many rows a query's text answers with.
+	size_t RowsOf(const ibString& text) const {
+		const ibSourceMetaDataScope application(cfg.get());
+		const ibValuePtr<ibValueQueryExec> query(new ibValueQueryExec());
+		ibValue said(text), result, selected, more;
+		ibValue* init[] = { &said };
+		EXPECT_TRUE(query->Init(init, 1)) << text;
+		EXPECT_TRUE(query->CallAsFunc(query->FindMethod(wxT("Execute")), result, nullptr, 0)) << text;
+		ibValueQueryResult* read = nullptr;
+		ibValueQuerySelect* rows = nullptr;
+		if (!result.ConvertToValue(read) || !read->CallAsFunc(read->FindMethod(wxT("Select")), selected, nullptr, 0) || !selected.ConvertToValue(rows))
+			return 0;
+		size_t count = 0;
+		while (rows->CallAsFunc(rows->FindMethod(wxT("Next")), more, nullptr, 0) && more.GetBoolean()) ++count;
+		return count;
 	}
 
 	ibValue Border(const ibString& warehouse) const {
@@ -243,6 +270,69 @@ TEST_F(SequenceBorderFix, PostingAgainTheDocumentTheBorderStandsOnKeepsTheBorder
 	EXPECT_TRUE(Same(Border(wxT("kitchen")), Moment(kDay2, r2))) << "cleared: back to the registration before";
 	Post(r3, kDay3, wxT("kitchen"));
 	EXPECT_TRUE(Same(Border(wxT("kitchen")), Moment(kDay3, r3))) << "written again: forward onto it";
+}
+
+// 🛑 DOCUMENTS OF TWO KINDS IN ONE INSTANT HAVE ONE ORDER, whoever is asked: the base that sorts them, the base that is asked for
+// those past a moment, one moment's column against another's, two moments in memory - and the border, which walks to the last. The
+// kind led in some of them and the key in others, and a border stopped short of the end with nothing said (2026-12-31). It is the
+// kind that leads, then the key.
+TEST_F(SequenceBorderFix, TwoKindsOfOneInstantStandInOneOrder) {
+	for (int round = 0; round < 4; ++round) {   // keys are random: one round could agree by chance
+		const ibString house = wxString::Format(wxT("house %d"), round);
+		for (int n = 0; n < 3; ++n) {
+			Post(NewOf(document), kDay1, house);
+			Post(NewOf(payment), kDay1, house);
+		}
+		const auto read = [&](const ibQueryPredicatePtr& past) {
+			ibDataQueryBuilder q;
+			q.From(seq->GetQueryable());
+			q.Where(Dimension(), ibValue(house));
+			if (past) q.Where(past);
+			q.OrderBy(seq->GetMomentColumn(), /*ascending*/ true);
+			std::vector<ibValue> moments;
+			ibDataQueryResult rows = q.Execute(ibReadPageRequest{});
+			while (rows.Next()) moments.push_back(rows.GetValue(seq->GetMomentColumn()));
+			return moments;
+		};
+		const std::vector<ibValue> sorted = read(nullptr);
+		ASSERT_EQ(sorted.size(), 6u);
+		std::vector<ibClassId> kinds;
+		for (const ibValue& moment : sorted) {
+			ibValuePointInTime* point = nullptr;
+			ASSERT_TRUE(moment.ConvertToValue(point));
+			kinds.push_back(point->m_reference.GetClassType());
+		}
+		EXPECT_TRUE(std::is_sorted(kinds.begin(), kinds.end())) << "round " << round;
+		for (size_t i = 0; i < sorted.size(); ++i) {
+			for (size_t j = 0; j < sorted.size(); ++j)
+				EXPECT_EQ(sorted[i].CompareValueLS(sorted[j]) < 0, i < j) << "in memory, round " << round << ": " << i << " and " << j;
+			ibQueryCondition past;
+			past.m_col = seq->GetMomentColumn();
+			past.m_op = ibQueryFilterOp::Greater;
+			past.m_value = sorted[i];
+			EXPECT_EQ(read(ibQueryPredicate::Leaf(past)).size(), sorted.size() - i - 1) << "past the moment, round " << round << ": " << i;
+		}
+
+		// …and posted again in that order they bring the border to the last of them.
+		for (const ibValue& moment : sorted) {
+			ibValuePointInTime* point = nullptr;
+			ASSERT_TRUE(moment.ConvertToValue(point));
+			const ibValue recorder = point->m_reference;
+			Clear(recorder);
+			Post(recorder, kDay1, house);
+			EXPECT_TRUE(Same(Border(house), moment)) << "round " << round;
+		}
+
+		// …one moment's column against another's: the third posted again, the three after it stand past the border by a join to it.
+		ibValuePointInTime* third = nullptr;
+		ASSERT_TRUE(sorted[2].ConvertToValue(third));
+		const ibValue recorder = third->m_reference;
+		Clear(recorder);
+		Post(recorder, kDay1, house);
+		EXPECT_TRUE(Same(Border(house), sorted[2])) << "round " << round;
+		EXPECT_EQ(RowsOf(wxT("SELECT S.Recorder AS R FROM Sequence.Timing AS S INNER JOIN Sequence.Timing.Borders AS B ON B.House = S.House "
+			"WHERE S.PointInTime > B.PointInTime AND S.House = \"") + house + wxT("\"")), 3u) << "round " << round;
+	}
 }
 
 // A retreat with nothing before it is the one case where the border really goes away.

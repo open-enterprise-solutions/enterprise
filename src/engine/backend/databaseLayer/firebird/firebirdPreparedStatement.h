@@ -46,6 +46,7 @@ public:
 	static ibPreparedStatementFirebird* CreateStatement(ibInterfaceFirebird* pInterface, isc_db_handle pDatabase, isc_tr_handle pTransaction, const ibString& strSQL);
 
 	void SetManageTransaction(bool bManageTransaction) { m_bManageTransaction = bManageTransaction; }
+	void SetReadOnly(bool bReadOnly) { m_bReadOnly = bReadOnly; }
 
 private:
 
@@ -55,6 +56,7 @@ private:
 
 
 	bool m_bManageTransaction;
+	bool m_bReadOnly = false;   // the transaction it manages only reads (ibDatabaseLayerFirebird::GetReadingMode)
 
 	isc_tr_handle m_pTransaction;
 	isc_db_handle m_pDatabase;

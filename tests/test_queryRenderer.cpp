@@ -1086,6 +1086,47 @@ TEST(QueryRenderer, WithRecursive_OneDeclarationPerWalk)
 	EXPECT_EQ(sql.find("q_t1 AS (", first + 1), std::string::npos) << sql;
 }
 
+// THE TEXT SAYS THE PLACE OF A WALK, NOT WHERE IT STARTS: its name is made of the values it is asked from, and written out
+// it gave one question a text of its own for every value - the server prepared each anew.
+TEST(QueryRenderer, WithRecursive_TheTextIsTheSameWhateverItStartsFrom)
+{
+	const auto asked = [](const ibString& name, const ibString& root) {
+		ibQueryIR ir(ibFilter(ibScan(wxT("Document5")),
+			ibBinOp(ibQueryBinOp::Or,
+				InSubtreeOf(name + wxT("a"), wxT("item_RRRef"), root, false),
+				InSubtreeOf(name + wxT("b"), wxT("other_RRRef"), root, false))));
+		return ibQueryRenderer(FbDialect()).Render(ir);
+	};
+	const ibRenderedQuery one = asked(wxT("q_t8aa2dec1"), wxT("ACC10")), other = asked(wxT("q_t3b628d7f"), wxT("ACC20"));
+	EXPECT_EQ(Sql(one), Sql(other));
+	EXPECT_EQ(Sql(one).find("8aa2dec1"), std::string::npos) << Sql(one);
+	EXPECT_NE(Sql(one).find("q_t1 AS ("), std::string::npos) << Sql(one);
+	EXPECT_NE(Sql(one).find("q_t2 AS ("), std::string::npos) << Sql(one);   // two walks stay two
+	ASSERT_EQ(one.m_params.size(), 2u);
+	EXPECT_EQ(one.m_params[0].m_value.GetString(), wxT("ACC10"));
+	EXPECT_EQ(other.m_params[0].m_value.GetString(), wxT("ACC20"));
+}
+
+// A CLASS OF CHARACTERS IS NO LIKE'S: the server looked for the brackets and answered nothing.
+TEST(QueryRenderer, LikeWithAClass_IsAskedBySimilarTo)
+{
+	const auto asked = [](const ibString& pattern) {
+		return ibQueryIR(ibFilter(ibScan(wxT("Reference9")), ibBinOp(ibQueryBinOp::Like, ibCol(wxT("code_S")), ibConst(ibValue(pattern)))));
+	};
+	const ibRenderedQuery digits = ibQueryRenderer(FbDialect()).Render(asked(wxT("[0-9][^A-C]+%")));
+	EXPECT_NE(Sql(digits).find("SIMILAR TO UPPER("), std::string::npos) << Sql(digits);
+	EXPECT_NE(Sql(digits).find("ESCAPE '~'"), std::string::npos) << Sql(digits);
+	ASSERT_EQ(digits.m_params.size(), 1u);
+	EXPECT_EQ(digits.m_params[0].m_value.GetString(), wxT("[0-9][^A-C]~+%"));   // what means more there than here is escaped
+
+	const std::string plain = Sql(ibQueryRenderer(FbDialect()).Render(asked(wxT("A[%"))));   // nothing closes it: itself
+	EXPECT_EQ(plain.find("SIMILAR"), std::string::npos) << plain;
+
+	ibDialectDictionary bare;
+	ibQueryIR ir = asked(wxT("[0-9]"));
+	EXPECT_THROW(ibQueryRenderer(bare).Render(ir), ibBackendQueryException);
+}
+
 // AN ENGINE THAT CANNOT WALK A TREE IS REFUSED, not handed text it would reject — the tier that builds the
 // condition asks first (ibCanWalkTree) and reads the subtree itself there.
 TEST(QueryRenderer, WithRecursive_RefusedWhereTheEngineCannotWalk)
@@ -1099,4 +1140,24 @@ TEST(QueryRenderer, WithRecursive_RefusedWhereTheEngineCannotWalk)
 	EXPECT_TRUE(PgDialect().m_features.m_recursiveCte);
 	EXPECT_TRUE(FbDialect().m_features.m_recursiveCte);
 	EXPECT_TRUE(SqliteDialect().m_features.m_recursiveCte);
+}
+
+// A TEMPLATE'S OPERANDS ARE BOUND WHERE ITS TEXT NAMES THEM, whatever order the dialect spells them in. Filled one after another, a date
+// was bound into Firebird's count, and PostgreSQL's DATEDIFF, which writes the second date first, took one for the other (2026-12-31).
+TEST(QueryRenderer, ATemplatesOperandsAreBoundWhereItsTextNamesThem)
+{
+	const auto bound = [](const ibDialectDictionary& dialect, const ibQueryExprPtr& expr) {
+		ibQueryIR ir(ibProject(ibScan(wxT("T")), { ibQueryProjItem{ expr, wxT("x") } }));
+		std::vector<int> order;
+		for (const ibQueryParam& param : ibQueryRenderer(dialect).Render(ir).m_params)
+			order.push_back(param.m_externalIndex);
+		return order;
+	};
+	const ibQueryExprPtr moved = ibDateAdd(ibParam(0), ibTotalsPeriod::Day, ibParam(1));
+	const ibQueryExprPtr between = ibDateDiff(ibParam(0), ibParam(1), ibTotalsPeriod::Day);
+	EXPECT_EQ(bound(FbDialect(), moved), (std::vector<int>{ 1, 0, 0 }));   // the count, held to what the date has before it, and the date
+	EXPECT_EQ(bound(PgDialect(), moved), (std::vector<int>{ 0, 1, 0 }));
+	EXPECT_EQ(bound(SqliteDialect(), moved), (std::vector<int>{ 0, 1 }));
+	EXPECT_EQ(bound(FbDialect(), between), (std::vector<int>{ 0, 1 }));
+	EXPECT_EQ(bound(PgDialect(), between), (std::vector<int>{ 1, 0 }));
 }

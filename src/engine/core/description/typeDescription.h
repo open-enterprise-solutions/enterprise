@@ -444,6 +444,10 @@ struct ibTypeDescription {
 		return false;
 	}
 
+	// THE TYPE THAT HOLDS EVERY VALUE OF BOTH — the classes of the two, each qualifier as wide as either asks: what a column
+	// answers with whose rows come from either (a CASE's arms, a union's branches). NULL adds no class of its own.
+	CORE_API ibTypeDescription Union(const ibTypeDescription& other) const;
+
 	bool EqualType(const ibClassId& clsid, const ibTypeDescription& rhs) const {
 				if (clsid == g_valueNumberCLSID) {
 			bool result = GetPrecision() == rhs.GetPrecision() &&

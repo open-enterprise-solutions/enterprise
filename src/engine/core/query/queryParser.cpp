@@ -1538,6 +1538,13 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 	if (ibFiber::StackLow())
 		ThrowQueryException(tk, _("it is nested deeper than the stack allows"));
 
+	// The word another dialect asks "who has none" by. Read as a field's name, it was refused at the bracket after it, about
+	// a text after the query (2026-12-30).
+	if (tk.m_kind == ibQueryTokenKind::Ident && tk.m_text.IsSameAs(ibT("EXISTS"), false)
+	    && Peek().m_kind == ibQueryTokenKind::Punct && Peek().m_text == ibT("("))
+		ThrowQueryException(tk, _("there is no EXISTS: whether something is among others is asked by <field> IN (SELECT ...), "
+			"and what has none - by LEFT JOIN (SELECT ...) AS T ON ... WHERE T.<field> IS NULL"));
+
 	// ⭐ A LEADING MINUS — `-Quantity`, `SELECT -Amount AS Refund`, `ORDER BY -Total`. It is how a
 	// person writes "the other direction", and the grammar simply had no place for it: the parser
 	// looked for a column, a literal or a parameter and answered "expected a column, literal, or

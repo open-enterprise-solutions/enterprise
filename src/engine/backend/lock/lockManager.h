@@ -32,6 +32,7 @@
 
 #include <condition_variable>
 #include <cstdint>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -171,6 +172,18 @@ private:
 	// (ibLockFile::WaitForRelease). Counted, so a release between a refused attempt and the sleep is not slept through.
 	std::uint64_t                m_releaseCount = 0;
 	std::condition_variable_any  m_releaseWake;
+
+	// ⭐ WHO WAITS HERE, IN THE ORDER THEY CAME (under m_mtx), each for the key it stopped at. A release wakes every
+	// waiter, and the key went to whichever was quickest: of sixteen people posting over the same items one waited
+	// thirteen seconds (2026-12-31). So an owner that holds nothing lets those waiting for its key before it go first;
+	// one that holds something does not — whoever waits may be waiting for it.
+	struct ibWaiting {
+		ibString      m_namespace;
+		ibString      m_keyData;
+		std::uint64_t m_fieldsHash = 0;
+		ibLockMode    m_mode       = ibLockMode::Shared;
+	};
+	std::list<ibWaiting>         m_waiting;
 
 	// The live sessions the last SweepOrphans left the file to (under m_mtx); none - it has not swept yet.
 	std::optional<std::vector<ibGuid>> m_sweptLive;

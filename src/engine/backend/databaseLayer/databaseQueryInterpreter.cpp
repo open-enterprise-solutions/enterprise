@@ -595,33 +595,6 @@ ibMemoryCell Compare(ibQueryBinOp op, const ibMemoryCell& a, const ibMemoryCell&
 	return TriCell(CompareTri(op, a, b));
 }
 
-// LIKE with the case aside — '%' any run, '_' one character, no escape — as the renderer asks it (UPPER on both
-// sides) and as a condition over rows in memory reads it (RamLike).
-bool Like(const ibString& text, const ibString& pattern)
-{
-	const ibString s = text.Lower(), p = pattern.Lower();
-	size_t si = 0, pi = 0, star = ibString::npos, mark = 0;
-	while (si < s.length()) {
-		if (pi < p.length() && p[pi] != ibT('%') && (p[pi] == ibT('_') || p[pi] == s[si])) {
-			++si;
-			++pi;
-		}
-		else if (pi < p.length() && p[pi] == ibT('%')) {
-			star = pi++;
-			mark = si;
-		}
-		else if (star != ibString::npos) {
-			pi = star + 1;
-			si = ++mark;
-		}
-		else
-			return false;
-	}
-	while (pi < p.length() && p[pi] == ibT('%'))
-		++pi;
-	return pi == p.length();
-}
-
 // The text a date is held as where a base keeps it as text (SQLite's TIMESTAMP) — what a concatenation, a CAST and a
 // string read of the result set give.
 const ibChar* const kDateText = ibT("%Y-%m-%d %H:%M:%S");
@@ -1846,7 +1819,7 @@ ibMemoryCell Statement::Eval(const ibQueryExprPtr& ptr, const Scope& s)
 		case ibQueryBinOp::Like:
 			if (a.IsNull() || b.IsNull())
 				return NullCell();
-			return BoolCell(Like(TextOf(a), TextOf(b)));
+			return BoolCell(TextOf(a).MatchesLike(TextOf(b)));
 		default:
 			break;
 		}
@@ -1921,7 +1894,7 @@ ibMemoryCell Statement::Eval(const ibQueryExprPtr& ptr, const Scope& s)
 			return NullCell();
 		long steps = 0;
 		NumberOf(count).ToInt(steps);
-		return ibMemoryCell::Of(date.AddPeriods(e.m_periodUnit, steps));
+		return ibMemoryCell::Of(std::max(date.AddPeriods(e.m_periodUnit, steps), ibDateTime()));   // no date stands before the first day
 	}
 
 	case ibQueryExprKind::DateDiff: {

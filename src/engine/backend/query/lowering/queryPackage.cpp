@@ -79,6 +79,10 @@ ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params)
 		try { return WithStarsSpelled(select, params); }
 		catch (const ibCoreException&) { return nullptr; }   // a source nobody can name: refused where it is read
 	};
+	asks.m_isComposite = [&params](const ibQuerySelect& select, const ibQueryAstExpr& e) {
+		try { return IsComposite(select, e, params); }
+		catch (const ibCoreException&) { return false; }   // no source, no value yet: said where it is needed
+	};
 	if (ibQueryProfiler::IsRunning())
 		asks.m_tell = &ibQueryProfiler::AddPlanStep;
 	return asks;

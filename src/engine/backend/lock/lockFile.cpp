@@ -531,9 +531,15 @@ void ibLockFile::WriteRegion(int region, ibCachedRegion& cached)
 		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be read"), m_file.GetPath()));
 	if (cached.m_goneBytes > 0 && cached.m_goneBytes * 2 > cached.m_bytes.size())
 		cached.Compact();
+	// ⭐ MANY BYTES IN PLACE — a release of a transaction's rows: one write from the first of them to the last. Written on to
+	// the end of the region, each release of a transaction that held many was a write of all it still held: a run of 572
+	// documents took 18 seconds to let them go after its commit, 5 GB for 80 MB of keys, with every lock of the base
+	// waiting - and the registry's thread among them, so its sessions were held for dead and swept out (2026-12-31).
+	std::size_t markedFrom = 0, markedTo = 0;
 	if (cached.m_marks.size() > 8) {
-		// Many bytes in place — a release of a transaction's rows: one write from the first of them on.
-		cached.m_bytesAt = *std::min_element(cached.m_marks.begin(), cached.m_marks.end());
+		const auto [first, last] = std::minmax_element(cached.m_marks.begin(), cached.m_marks.end());
+		markedFrom = *first;
+		markedTo   = std::min(*last + 1, cached.m_bytesAt);   // …what is new after them is written below
 		cached.m_marks.clear();
 	}
 
@@ -553,12 +559,15 @@ void ibLockFile::WriteRegion(int region, ibCachedRegion& cached)
 		header.end    += capacity;
 		cached.m_bytesAt = 0;   // a new room: all of it written
 		cached.m_marks.clear();
+		markedFrom = markedTo = 0;
 		if (!m_file.WriteAt(0, &header, sizeof(header)))
 			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 	}
 	for (const std::size_t mark : cached.m_marks)
 		if (!m_file.WriteAt(entry.offset + mark, cached.m_bytes.data() + mark, 1))
 			ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
+	if (markedTo > markedFrom && !m_file.WriteAt(entry.offset + markedFrom, cached.m_bytes.data() + markedFrom, markedTo - markedFrom))
+		ibBackendLockException::Throw(ibBackendLockException::Kind::LockFile, ibBackendLockException::Format(_("The lock file %s cannot be written"), m_file.GetPath()));
 	const std::size_t from = cached.m_bytesAt;
 	entry.used       = static_cast<std::uint32_t>(cached.m_bytes.size());
 	entry.generation = entry.generation != 0 ? entry.generation + 1 : FirstGeneration();

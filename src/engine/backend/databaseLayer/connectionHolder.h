@@ -41,10 +41,17 @@ public:
 	// Resolution chain:
 	//   1. TX-pinned conn (BeginTransaction not yet committed/rollbacked)
 	//   2. Scope-bound conn (live ibConnectionScope on this holder)
-	//   3. Fresh Checkout from pool, bound as scope to this holder so
-	//      subsequent EnsureConnection calls return the same conn while
-	//      the holder is alive. Released when the holder drops via
-	//      ReleaseAll (holder dtor).
+	//   3. The one a previous call was given, while it is still nobody
+	//      else's; else a fresh Checkout from the pool, remembered for
+	//      this holder. It is the caller's while the returned pointer
+	//      lives, and this holder's while a transaction, a statement or
+	//      a cursor lives on it — then it goes back to the pool.
+	//
+	// ⭐ REMEMBERED, NOT HELD (2026-12-31). It used to be bound to the
+	// holder for the holder's life, and a session that once asked anything
+	// this way — "is the base open", before a register's reading — kept a
+	// connection until its user left: the thirty-third user of a server
+	// waited half a minute and was refused, with every connection idle.
 	//
 	//   if (auto conn = ibSession::Current()->EnsureConnection()) {
 	//       conn->RunQuery(...);

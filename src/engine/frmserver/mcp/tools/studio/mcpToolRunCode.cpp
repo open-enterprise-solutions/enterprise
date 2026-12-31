@@ -202,7 +202,9 @@ const ibArg& ArgProfile()
 			  "the slowest first, and the same added up by procedure; each with its own time (`selfMs`), its time "
 			  "with what it called (`totalMs`) and its `percent` of the time script ran. Under a line are the "
 			  "queries it ran (`queries`: `source`, `count`, `totalMs`, `databaseMs`, `memoryMs`, `plan` - what the "
-			  "platform did with the query before the database saw it, none where it ran as written - `statements`) "
+			  "platform did with the query before the database saw it, none where it ran as written - `statements`; the "
+			  "rows are drawn once the query has returned, so what they took is in no total of it: it is the `fetchMs` "
+			  "of its statements, and often the most of the line) "
 			  "and what it sent the database outside a query (`statements`: the `text` as sent, its `plan`, the "
 			  "`dbms`, `count`, `rows`, `runMs`, `fetchMs`, and its slowest run - `slowestMs` and the `values` it "
 			  "was sent with, as SQL writes them, in the order of its placeholders); a connection the pool opened is "
@@ -449,6 +451,10 @@ void DescribeProfile(const ibProfileData& measured, std::size_t limit, std::size
 			? (ibNumber(static_cast<long long>(microseconds)) * ibNumber(100) / ibNumber(static_cast<long long>(spent))).Round(1)
 			: ibNumber());
 	};
+	// A statement that joins a table for every kind of a reference: a hundred of them behind one dot, and nothing in the module's
+	// text says so. Named where the time is told (2026-12-31: half of what posting a sale took).
+	constexpr std::size_t c_manyJoins = 30;
+	bool wide = false;
 	const auto statementsOf = [&](const std::vector<ibQueryDebugData::ibStatement>& statements) {
 		std::vector<ibDataValue> written;
 		for (std::size_t i = 0; i < statements.size() && i < limit; i++) {
@@ -458,6 +464,13 @@ void DescribeProfile(const ibProfileData& measured, std::size_t limit, std::size
 			node->SetValue(ibT("text"), characters > textLength ? statement.m_text.Left(textLength) + ibT("...") : statement.m_text);
 			if (characters > textLength)
 				node->AddField(ibT("characters"), ibDataValue::UInt(characters));
+			std::size_t joins = 0;
+			for (std::size_t at = statement.m_text.find(ibT(" JOIN ")); at != ibString::npos; at = statement.m_text.find(ibT(" JOIN "), at + 1))
+				++joins;
+			if (joins >= c_manyJoins) {
+				node->AddField(ibT("joins"), ibDataValue::UInt(joins));
+				wide = true;
+			}
 			if (!statement.m_plan.IsEmpty())
 				node->SetValue(ibT("plan"), statement.m_plan);
 			node->SetValue(ibT("dbms"), statement.m_dbms);
@@ -556,6 +569,13 @@ void DescribeProfile(const ibProfileData& measured, std::size_t limit, std::size
 	if (cut)
 		into.SetValue(ibT("note"), ibString::Format(ibMcpText("The slowest %zu of each list, of %zu lines measured; "
 			"profile_read narrows the measurement to a call, a module, a procedure or a query."), limit, every.size()));
+	if (wide)
+		into.SetValue(ibT("joinsNote"),
+			ibMcpText("A statement marked `joins` joins that many tables. A query of a few sources comes to it by a dot after a "
+			  "reference of many kinds - `B.Lot.Date`, `Recorder.Date`, ORDER BY such a reference - which joins a table for every "
+			  "kind it may hold. Take the field where it lies already: the movement's own Period, a sequence that keeps the "
+			  "moment of every paper; or CAST the reference to the kind it is; or give the field the kinds "
+			  "that can stand there, not \"any\". pattern_read {name: \"query-craft\"}."));
 }
 
 // What profile_read narrows a measurement to: the lines of one call, of one module, of one procedure, and those that ran

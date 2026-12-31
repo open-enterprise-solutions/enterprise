@@ -542,6 +542,74 @@ TEST_F(AccountingReadings, WritingAModuleNamesItsQueriesTheApplicationRefuses)
 	EXPECT_EQ(refused->AsArray()[1].AsChild()->GetValue<std::int64_t>(ibT("line")), 9);
 }
 
+// ⭐ …AND THE QUERIES IT EXECUTES IN A LOOP: the line itself, and the call of a routine that executes one. A loop over what the text
+// lists, a query before the loop, and a routine whose answer is kept are none of these.
+TEST_F(AccountingReadings, WritingAModuleNamesTheQueriesItExecutesInALoop)
+{
+	if (!ready) return;
+	const ibMcpTool* const write = ibFindMcpTool(wxT("module_write"));
+	ASSERT_NE(write, nullptr);
+	ibDataNode params, result;
+	params.SetValue(ibT("id"), (std::int32_t)reg->GetObjectModule()->GetMetaId());
+	params.SetValue(ibT("text"), ibString(
+		wxT("Function Stands(at) {\n")
+		wxT("\tq = new Query(\"SELECT 1 AS One\");\n")
+		wxT("\treturn q.Execute();\n}\n")
+		wxT("Function Whole(at) {\n\treturn Stands(at);\n}\n")
+		wxT("Function Kept(at) Cached {\n\treturn Stands(at);\n}\n")
+		wxT("Procedure Walk(lines) {\n")                              // 11
+		wxT("\tq = new Query(\"SELECT 1 AS One\");\n")
+		wxT("\tbefore = q.Execute();\n")
+		wxT("\tforeach (line In lines) {\n")                         // 14
+		wxT("\t\tone = q.Execute();\n")                              // 15 - itself
+		wxT("\t\tif (line > 0) {\n")
+		wxT("\t\t\ttwo = Whole(line);\n")                            // 17 - through a routine that calls one
+		wxT("\t\t}\n")
+		wxT("\t\tthree = Kept(line);\n")
+		wxT("\t}\n")
+		wxT("\tforeach (name In StrSplit(\"a,b\", \",\")) {\n\t\tfour = Stands(name);\n\t}\n")
+		wxT("\tfor (n = 1 To 4) {\n\t\tfive = Stands(n);\n\t}\n")
+		wxT("}\n")));
+	ibString why;
+	ASSERT_TRUE(write->Call(params, result, why)) << why.ToStdString();
+	const auto asked = result.FindField(ibT("queriesInLoops"));
+	ASSERT_TRUE(asked && asked->Kind() == ibDataKind::Array);
+	ASSERT_EQ(asked->AsArray().size(), 2u);
+	const auto at = [&](size_t idx) { return asked->AsArray()[idx].AsChild(); };
+	EXPECT_EQ(at(0)->GetValue<std::int64_t>(ibT("line")), 15);
+	EXPECT_EQ(at(0)->GetValue<std::int64_t>(ibT("loop")), 14);
+	EXPECT_EQ(at(1)->GetValue<std::int64_t>(ibT("line")), 17);
+	EXPECT_EQ(at(1)->GetValue<ibString>(ibT("through")), ibString(ibT("Whole")));
+}
+
+// A shared module's name taken for a variable compiles and raises as the line runs: told of as the module is written - given a value or
+// walked into, and not where the name is declared.
+TEST_F(AccountingReadings, WritingAModuleNamesASharedModuleTakenForAVariable)
+{
+	if (!ready) return;
+	const ibMcpTool* const write = ibFindMcpTool(wxT("module_write"));
+	ASSERT_NE(write, nullptr);
+	ibValueMetaObject* const papers = cfg->CreateMetaObject(g_metaSharedModuleCLSID, cfg->GetRootMetaObject(), false);
+	ASSERT_NE(papers, nullptr);
+	papers->SetName(wxT("Papers"));
+	ibDataNode params, result;
+	params.SetValue(ibT("id"), (std::int32_t)reg->GetObjectModule()->GetMetaId());
+	params.SetValue(ibT("text"), ibString(
+		wxT("Procedure Lay(lines) {\n")
+		wxT("\tpapers = 1;\n")                                // 2
+		wxT("\tforeach (papers In lines) {\n\t}\n")          // 3
+		wxT("\tif (papers == 1) {\n\t\tother = papers;\n\t}\n}\n")
+		wxT("Procedure Take(papers) {\n\tpapers = 2;\n}\n")
+		wxT("Procedure Hold() {\n\tvar papers;\n\tpapers = 3;\n}\n")));
+	ibString why;
+	ASSERT_TRUE(write->Call(params, result, why)) << why.ToStdString();
+	const auto taken = result.FindField(ibT("namesTaken"));
+	ASSERT_TRUE(taken && taken->Kind() == ibDataKind::Array);
+	ASSERT_EQ(taken->AsArray().size(), 2u);
+	EXPECT_EQ(taken->AsArray()[0].AsChild()->GetValue<std::int64_t>(ibT("line")), 2);
+	EXPECT_EQ(taken->AsArray()[1].AsChild()->GetValue<std::int64_t>(ibT("line")), 3);
+}
+
 // ⭐ THE TURNOVERS OF AN ACCOUNT NAMED IN THE BRACKETS ALONE. No account among what is read, and the rows are folded without one: the fold
 // asked for what the corresponding side moved, which the rows hold only where a query reads it - "Column unknown" (2026-12-30).
 TEST_F(AccountingOwnSides, TurnoversOfAnAccountTheQueryDoesNotNameAreOneRow)

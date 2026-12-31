@@ -80,6 +80,10 @@ public:
 	static ibString TranslateErrorCodeToString(ibInterfaceFirebird* pInterface, int nCode, void* status);
 	static bool IsAvailable();
 
+	// The transaction (its parameter buffer) a statement is run in when none is open: a reading's own, that only reads and
+	// sees at each run what is committed by then; empty - Firebird's default, a snapshot that may write.
+	static const std::string& GetReadingMode(const ibString& sql);
+
 	void SetServer(const ibString& strServer) { m_strServer = strServer; }
 	void SetDatabase(const ibString& strDatabase) { m_strDatabase = strDatabase; }
 	void SetUser(const ibString& strUser) { m_strUser = strUser; }

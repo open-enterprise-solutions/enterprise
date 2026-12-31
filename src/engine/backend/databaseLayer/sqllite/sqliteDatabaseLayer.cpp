@@ -90,9 +90,10 @@ const ibDialectDictionary& ibDatabaseLayerSQLite::Dialect()
 		d.m_periodEnd[ibTotalsPeriod::HalfYear] = ibT("strftime('%Y-%m-%d %H:%M:%S', datetime(") + d.m_periodTrunc[ibTotalsPeriod::HalfYear] + ibT(", '+6 months', '-1 second'))");
 
 		// datetime(x, '<n> months') takes the sign with the number, so one template serves both
-		// directions — `|| ' months'` on a negative count reads as '-3 months', which is what it means.
+		// directions — `|| ' months'` on a negative count reads as '-3 months', which is what it means. The empty date moved
+		// back is the empty date, the first day there is (MAX of two is NULL where either is).
 		auto addOf = [](const ibString& step, const ibString& factor) {
-			return ibT("strftime('%Y-%m-%d %H:%M:%S', datetime({expr}, (") + factor + ibT(") || ' ") + step + ibT("'))");
+			return ibT("MAX(strftime('%Y-%m-%d %H:%M:%S', datetime({expr}, (") + factor + ibT(") || ' ") + step + ibT("')), '0001-01-01 00:00:00')");
 		};
 		d.m_dateAdd = {
 			{ ibTotalsPeriod::Second,   addOf(ibT("seconds"), ibT("{count}")) },

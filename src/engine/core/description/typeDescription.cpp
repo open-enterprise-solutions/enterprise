@@ -55,6 +55,53 @@ ibNumber ibTypeDescription::Adjust(const ibNumber& value) const   { return GetNu
 ibDateTime ibTypeDescription::Adjust(const ibDateTime& value) const { return GetDateQualifier().Adjust(value); }
 ibString ibTypeDescription::Adjust(const ibString& value) const   { return GetStringQualifier().Adjust(value); }
 
+// NULL is a type of its own (`NULL AS X`) and adds none: `NULL AS CorrAccount` is how a branch says it has no such field. A
+// number keeps the most whole digits and the most decimals of the two, and no limit on either side is no limit; a string the
+// longer length, no limit winning, fixed only when both are; a date its time when either has it. Taking one side's qualifiers
+// instead narrows the other's values to them: `ISNULL(Quantity, 0)` took the literal's Number(10, 0) and read 3.4 as 3 (#833).
+//
+// ⭐ ONE ANSWER FOR EVERY PLACE THAT PUTS TWO TOGETHER: the spread of a CASE and the twin of a union took the first one's
+// qualifiers of their own accord, and 8137.5 beside a whole number was read a level down as 8138 (2026-12-31).
+ibTypeDescription ibTypeDescription::Union(const ibTypeDescription& other) const
+{
+	const auto isNull = [](const ibTypeDescription& type) { return type.GetClsidCount() == 1 && type.ContainType(g_valueNullCLSID); };
+	if (isNull(*this) && other.GetClsidCount() > 0)
+		return other;
+	if (isNull(other) && GetClsidCount() > 0)
+		return *this;
+	std::vector<ibClassId> classes = GetClsidList();
+	for (const ibClassId& clsid : other.GetClsidList())
+		if (!ContainType(clsid))
+			classes.push_back(clsid);
+	// A class only one of them has keeps that one's qualifiers.
+	const auto of = [](ibValueTypes type, const ibTypeDescription& one, const ibTypeDescription& another) -> const ibTypeDescription& {
+		return one.ContainType(type) || !another.ContainType(type) ? one : another;
+	};
+
+	const ibQualifierNumber& numberHere  = of(ibValueTypes::TYPE_NUMBER, *this, other).GetNumberQualifier();
+	const ibQualifierNumber& numberThere = of(ibValueTypes::TYPE_NUMBER, other, *this).GetNumberQualifier();
+	ibQualifierNumber number(0, 0, numberHere.m_nonNegative && numberThere.m_nonNegative);
+	if (numberHere.m_precision > 0 && numberThere.m_precision > 0) {
+		const int scale = std::max(numberHere.m_scale, numberThere.m_scale);
+		const int whole = std::max(numberHere.m_precision - numberHere.m_scale, numberThere.m_precision - numberThere.m_scale);
+		const int precision = std::min(whole + scale, static_cast<int>(ibQualifierNumber::kMaxPrecision));
+		number = ibQualifierNumber(static_cast<unsigned char>(precision), static_cast<char>(scale), number.m_nonNegative);
+	}
+
+	const ibQualifierString& stringHere  = of(ibValueTypes::TYPE_STRING, *this, other).GetStringQualifier();
+	const ibQualifierString& stringThere = of(ibValueTypes::TYPE_STRING, other, *this).GetStringQualifier();
+	const ibQualifierString string(
+		stringHere.m_length == 0 || stringThere.m_length == 0 ? 0 : std::max(stringHere.m_length, stringThere.m_length),
+		stringHere.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed && stringThere.m_allowedLength == ibAllowedLength::ibAllowedLength_Fixed
+			? ibAllowedLength::ibAllowedLength_Fixed : ibAllowedLength::ibAllowedLength_Variable);
+
+	const ibDateFractions dateHere  = of(ibValueTypes::TYPE_DATE, *this, other).GetDateQualifier().m_dateTime;
+	const ibDateFractions dateThere = of(ibValueTypes::TYPE_DATE, other, *this).GetDateQualifier().m_dateTime;
+	const ibQualifierDate date(dateHere == dateThere ? dateHere : ibDateFractions::ibDateFractions_DateTime);
+
+	return ibTypeDescription(classes, number, date, string);
+}
+
 ////////////////////////////////////////////////////////////////////////
 
 namespace {

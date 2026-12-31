@@ -324,6 +324,24 @@ TEST(QueryDescribing, AnUnsetParameterInAConditionTheTableConsumesIsNotAMistake)
 	EXPECT_THROW(ibQueryLowering::CheckNames(wrong, {}), ibBackendException);
 }
 
+// A parameter that stands as a condition by itself is a switch, and nobody has set it while the query is being written: the other
+// side of it is the whole condition, and is still checked.
+TEST(QueryDescribing, ASwitchNobodyHasSetLeavesTheOtherSide)
+{
+	ConsumingBalance balance;
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&balance);
+	const ibSourceMetaDataScope scope(&cfg);
+	ibQueryParser parser;
+	const ibString from = wxT("SELECT B.Item AS Item FROM AccumulationRegister.Stock.Balance(&At, ");
+	for (const wxChar* rest : { wxT("&Any OR Warehouse = &Warehouse) AS B"), wxT("Warehouse = &Warehouse) AS B WHERE &Any OR B.Item = &Item"),
+			wxT("Warehouse = &Warehouse) AS B WHERE NOT &Any AND B.Item = &Item"), wxT("Warehouse = &Warehouse) AS B WHERE &Any") })
+		EXPECT_NO_THROW(ibQueryLowering::CheckNames(parser.ParsePackage(from + rest), {})) << ibString(rest);
+	for (const wxChar* rest : { wxT("Warehouse = &Warehouse) AS B WHERE &Any OR B.Nowhere = &Item"), wxT("Warehouse = &Warehouse) AS B WHERE &Any AND B.Nowhere = &Item") })
+		EXPECT_THROW(ibQueryLowering::CheckNames(parser.ParsePackage(from + rest), {}), ibBackendException) << ibString(rest);
+}
+
 TEST(QueryDescribing, AConditionAskedForItsValueIsABooleanOutput)
 {
 	// The language reads a condition where a value stands; the run refused it in three places —

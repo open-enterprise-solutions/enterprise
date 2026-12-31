@@ -353,6 +353,29 @@ bool ibValueMetaObjectCalculationRegister::OnDeleteMetaObject()
 
 bool ibValueMetaObjectCalculationRegister::OnReloadMetaObject()
 {
+	// Which tables it offers is decided by its properties, and they change after it has run: the answer is taken again, as
+	// the accounting register takes it. A register that began to keep a recalculation had no `Recalculation` to read till
+	// the studio was started again (2026-12-30). A deleted one offers nothing.
+	if (m_metaData != nullptr) {
+		m_metaData->UnregisterSource(&m_factSource);
+		m_metaData->UnregisterSource(&m_scheduleDataSource);
+		m_metaData->UnregisterSource(&m_recalculationSource);
+		for (ibCalcBaseSourceDescriptor& source : m_baseSources)
+			m_metaData->UnregisterSource(&source);
+		m_baseSources.clear();
+
+		if (IsUseActionPeriod() && !IsDeleted())
+			m_metaData->RegisterSource(&m_factSource);
+		if (IsUseActionPeriod() && GetScheduleDesc().IsOk() && !IsDeleted())
+			m_metaData->RegisterSource(&m_scheduleDataSource);
+		if (HasRecalculation() && !IsDeleted())
+			m_metaData->RegisterSource(&m_recalculationSource);
+		const ibValueMetaObjectChartOfCalculationTypes* chart = GetChartOfCalculationTypes();
+		if (chart != nullptr && chart->GetBaseDependence() != ibBaseDependence::eBaseNone && !IsDeleted())
+			for (const ibValueMetaObjectCalculationRegister* base : GetRelatedRegisters())
+				m_metaData->RegisterSource(&m_baseSources.emplace_back(this, base));
+	}
+
 	if (auto* cc = m_metaData->GetCompileCache()) {
 
 		ibValueRecordSetObjectCalculationRegister* recordSet = nullptr;

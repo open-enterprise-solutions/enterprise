@@ -69,6 +69,7 @@ struct ibColumnSlot {
 	ibColumnRole m_role    = ibColumnRole::Raw;
 	ibColumnType m_type;                       // canonical type for DDL (MapType -> dialect SQL)
 	bool         m_notNull = false;
+	bool         m_severalTypes = false;       // a ReferenceType's: the rows hold references of several types (ColumnSortFields)
 };
 
 // ibFieldTypes — the persisted VARIANT TAG stored in a composite column's _TYPE field: which of

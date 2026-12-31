@@ -94,6 +94,7 @@ std::vector<ibValue> EvalHierarchyValues(const std::vector<ibQueryAstExprPtr>& o
 const ibValue* FindParam(const std::map<ibString, ibValue>& params, const ibString& name);
 std::map<ibString, ibValue> WithEveryParameter(const ibString& text, const std::map<ibString, ibValue>& params);
 std::map<ibString, ibValue> WithEveryParameter(const ibQuerySelect& select, const std::map<ibString, ibValue>& params);
+void SetSwitches(const ibQuerySelect& select, const std::map<ibString, ibValue>& given, std::map<ibString, ibValue>& every);
 ibQueryableSourceDescriptor* FindDescriptor(const ibQuerySource& source);
 size_t FilterSlotOf(const std::vector<ibQuerySourceParameter>& declared);
 std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src, const std::map<ibString, ibValue>& params,
@@ -105,6 +106,7 @@ bool IsComputedExprAst(const ibQueryAstExpr& e);
 ibString OutputNameFor(const ibQuerySelect& select, const ibQueryProjection& p, int idx);
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources);
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::map<ibString, ibValue>& params);
+bool IsComposite(const ibQuerySelect& sel, const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);
 ibQuerySelectPtr WithFilterPlaced(const ibQuerySelect& sel);
 ibQuerySelectPtr WithEveryColumn(const ibQuerySelect& sel);
 ibQuerySelectPtr WithAutoDecided(const ibQuerySelect& sel);

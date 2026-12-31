@@ -25,23 +25,29 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   are also members, `Data.Platform.Journal.Events` (the whole journal). A source's readings and tabular
   sections are its members, with the same arguments: `Data.AccumulationRegisters.Stock.Balance(At)`,
   `Data.Documents.Sale.Goods`.
-- **References.** `Product.Manufacturer.Name` follows the reference and joins by itself. `REFS` tests a
+- **References.** `Product.Manufacturer.Name` follows the reference and joins by itself. A walk that reaches nothing - an empty
+  reference, an object that is gone, a kind with no such field - is `NULL`, selected, compared, folded and grouped alike;
+  `ISNULL(Product.Manufacturer.Name, "")` gives it a value. `REFS` tests a
   reference's kind; `VALUE(Catalog.Units.Piece)` names a predefined value; `IN HIERARCHY` takes groups
   - parameters and `VALUE(…)`, one or several - and everything under them. A sort by a reference, its `MIN` and its `MAX` go by its kind's order: a document
-  by its moment, an account by its code, a catalog by what it is presented by.
+  by its moment, an account by its code, a catalog by what it is presented by. `>`, `<` and `BETWEEN` take the same order, so a table is
+  walked by portions: `SELECT FIRST 100 … WHERE Ref > &Last ORDER BY Ref`. Documents of one second stand by their kind, and within a kind the one entered first stands first - everywhere alike.
+  A dot after a reference joins a table for every kind it may hold: give a field the kinds that can stand there, not "any".
 - **Joins.** `INNER`, `LEFT`, `RIGHT`, `FULL`, on any condition; two sources with no condition are
   multiplied. `UNION` and `UNION ALL` stack selects of the same width, the columns named by the first and
   holding the values of every one of them; the `ORDER BY`
   after the last sorts them all, by anything the first selects and by a field of a reference it selects.
 - **Expressions.** `CASE`, whose arms may be of different kinds, `NULL` and `UNDEFINED` among them, `CAST` (a narrowing - a composite to one kind, a number to a precision - not
-  a conversion), `ISNULL`, `LIKE`, `BETWEEN`, `IN` a list or a subquery, several fields at once too
+  a conversion), `ISNULL`, `LIKE` (`%` any run, `_` one character, `[0-9]` one of a class, `[^0-9]` one out of it, the case aside), `BETWEEN`, `IN` a list or a subquery, several fields at once too
   (`(Item, Warehouse) IN (SELECT …)`); date parts `YEAR` … `SECOND`,
-  `BEGINOFPERIOD`, `ENDOFPERIOD`, `DATEADD`, `DATEDIFF`, `DATETIME`; `SUBSTRING`, `VALUETYPE`, `TYPE`,
+  `BEGINOFPERIOD`, `ENDOFPERIOD`, `DATEADD` (the empty date moved back stays the empty date), `DATEDIFF`, `DATETIME` - a field kept
+  without its time is the moment its day begins, so the end of its day is 23:59:59; `SUBSTRING`, `VALUETYPE`, `TYPE`,
   `PRESENTATION`, `REFPRESENTATION`.
 - **Grouping and windows.** `SUM`, `COUNT`, `MIN`, `MAX`, `AVG`, over `DISTINCT` values too; `GROUP BY`;
   `HAVING`, which takes the conditions `WHERE` takes, over the groups' figures (`SUM(A) + SUM(B) <> 0`);
   `DISTINCT`; `FIRST n` (the row limit; `TOP n` is read too); window functions over
-  `OVER (PARTITION BY … ORDER BY … ROWS | RANGE)`, `ROW_NUMBER`, `RANK`, `DENSE_RANK`.
+  `OVER (PARTITION BY … ORDER BY … ROWS | RANGE)`, `ROW_NUMBER`, `RANK`, `DENSE_RANK`, alone or inside a value:
+  `Amount * 100 / SUM(Amount) OVER (PARTITION BY Buyer)` is a row's share of its buyer's whole.
 - **Totals.** `TOTALS SUM(Amount) BY Product HIERARCHY, (Partner, Contract), Period PERIODS(Month, &From,
   &To)` turns the result into a tree of subtotals: `OVERALL` for the grand total, a bracketed level keyed
   by several fields, a level that fills its calendar, and `SPLIT` to fold the same rows several ways

@@ -580,7 +580,8 @@ int CompareTypes(const ibClassMetaclass lc, const ibValueMetaObjectRecordDataRef
 // ⭐⭐ FOUR QUESTIONS, ASKED IN ORDER, AND ONLY ONE OF THEM MAY ANSWER "THE SAME":
 //
 //   1. is the other side a reference AT ALL      → if not, they are ordered by KIND and never equal;
-//   2. do they name ONE metatype                 → if not, by the kind of reference, the family, the metaId;
+//   2. do they name ONE metatype, or two kinds   → if not, by the kind of reference, the family, the metaId;
+//      of document
 //   3. do they name ONE row                      → the same reference;
 //   4. otherwise the metatype's own order over what is in hand — an enumeration's `Order`, a document's moment,
 //      a catalog's presentation — and the guid where nothing is.
@@ -639,8 +640,12 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 	// 2. TWO METATYPES HAVE NO COMMON ORDER — they are told apart by the TYPE, and that question belongs
 	// to nobody's metaobject: the kind of reference first, then the family, then the metaId (CompareTypes).
 	// (`m_metaObject` is complete in this TU, so `GetMetaId()` resolves.)
+	//
+	// ⭐ BUT DOCUMENTS HAVE ONE: THEIR MOMENT (Max, 2026-12-31: "references are compared by the principle of the moment, not in
+	// some way of their own") — the date, then the type, then the key, as the base sorts them (ColumnSortFields). Told apart
+	// by the type before the date, a payment stood after every receipt in memory and among them in the base.
 	const int byType = CompareTypes(m_metaclass, m_metaObject, rhs->m_metaclass, rhs->m_metaObject);
-	if (byType != 0)
+	if (byType != 0 && !(m_metaclass == rhs->m_metaclass && m_metaclass == clsid_metaclass(g_metaDocumentCLSID)))
 		return byType;
 
 	// 3. ONE METATYPE AND ONE GUID ARE ONE ROW — whatever that metatype orders by, so it is not asked.
@@ -650,7 +655,7 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 	// of a report were read in a batch, the sort and the fold over 126 thousand rows paid for that on
 	// every comparison (MEASURED 2026-09-12: the sort before the payroll sheet's output 15 s -> 30 s, Debug).
 	if (m_objGuid.GetGuid() == rhs->m_objGuid.GetGuid())
-		return 0;
+		return byType;   // …and the empty references of two kinds of document are two
 
 	// 4. WITHIN ONE METATYPE, THE METATYPE DECIDES. Everything a comparison can know about the DATA is
 	// the metaobject's own business: an enumeration follows the sequence its author declared, a document its
@@ -677,6 +682,8 @@ int ibValueReferenceDataObject::CompareValueLS(const ibVariant& cParam) const
 		return toldHere ? 1 : -1;   // the raw one first
 	if (toldHere && m_metaObject != nullptr)
 		return m_metaObject->CompareDataValues(this, rhs);
+	if (byType != 0)
+		return byType;
 
 	return m_objGuid.GetGuid() < rhs->m_objGuid.GetGuid() ? -1 : 1;   // the guids differ — step 3 settled the equal ones
 }

@@ -164,7 +164,8 @@ public:
 
 	// Ordering primitive (three-way) — the base virtual GT/GE/LE and operator< all derive from this, so this
 	// ONE method tunes all four for references. Orders by the TYPE first — catalogs, documents, enumerations —
-	// then, within one type, by what its rows are ordered by (CompareDataValues), the GUID settling the rest.
+	// then, within one type, by what its rows are ordered by (CompareDataValues), the GUID settling the rest. Documents are
+	// one type here, whatever their kinds: a moment is a moment.
 	// The type is NEEDED now the guid is pure: without it two references with the same guid but a
 	// different target type order-equal — and EVERY empty reference has an all-zero guid, so type is the ONLY
 	// thing telling an empty ref of type A from one of type B. Keeping LS==0 in lockstep with CompareValueEQ

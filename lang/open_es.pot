@@ -2329,6 +2329,10 @@ msgstr ""
 msgid "it is nested deeper than the stack allows - split it into steps"
 msgstr ""
 
+#: src/engine/core/query/queryParser.cpp
+msgid "there is no EXISTS: whether something is among others is asked by <field> IN (SELECT ...), and what has none - by LEFT JOIN (SELECT ...) AS T ON ... WHERE T.<field> IS NULL"
+msgstr ""
+
 #: src/engine/backend/compiler/compileCode.cpp:3600
 #, c-format
 msgid "it is nested deeper than %d levels - split it into steps"
@@ -3034,6 +3038,10 @@ msgstr ""
 
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:866
 msgid "This database cannot walk a hierarchy itself (WITH RECURSIVE): the subtree has to be read and passed as a list"
+msgstr ""
+
+#: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp
+msgid "This database compares no class of characters in LIKE ([0-9], [^A-Z])"
 msgstr ""
 
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:880

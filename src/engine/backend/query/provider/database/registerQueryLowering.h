@@ -33,8 +33,6 @@
 #include "backend/system/value/valueBoundary.h"       // ibValueBoundary — the position AND which side of it
 #include "core/stringUtils.h"             // IsSameAs — the one case-insensitive name comparison
 #include "backend/query/queryableFactory.h"  // ibQuerySourceParameter — what a virtual table DECLARES it takes
-#include "backend/session/session.h"         // ses_query — the session's channel; ibRequireOpenBase asks it
-#include "backend/session/sessionException.h"   // ibBackendSessionException — no base open to read
 #include "backend/query/queryException.h"       // a filter or a periodicity naming nothing; a condition a reading cannot hold
 
 // --- the boundary a reading was asked to stand at --------------------------------------------------
@@ -374,7 +372,8 @@ inline ibString ibRegColumnCaptionOf(const ibString& ofWhat, const ibString& cap
 // The recorder's fields carrying a boundary's document, decomposed by the WRITE codec — the same
 // decomposition the rows were stored through, so the comparison rides exactly the fields the index is
 // built on. The discriminator is dropped: it says what KIND of value this is, which is the same for
-// every recorder and would only make the tuple one constant longer.
+// every recorder and would only make the tuple one constant longer. The type, then the key: documents of one instant stand by
+// their kind first, as the rows are sorted (ColumnSortFields).
 template <typename TReg>
 inline std::vector<std::pair<ibString, ibQueryExprPtr>> ibRegRecorderTuple(
 	const TReg* reg, const std::vector<ibColumnSlot>& slots, const ibValue& recorder)
@@ -1084,8 +1083,9 @@ inline void ibRegFlatLeaves(const ibQueryPredicatePtr& predicate,
 
 // A composite predicate (column <op> value) as IR, each per-field value bound as a Const —
 // the structured form of the compare predicate. The TYPE tag (and a reference's _RTRef) always
-// compare '='; the value fields use `op`. `qualifier` optionally qualifies the columns (table.col)
-// for a join.
+// compare '='; the value fields use `op`. An ORDERED comparison of a reference is of its pair — an earlier type, or the same
+// type and an earlier key: with the type held equal, "no later than this document" passed over the documents of every other
+// kind at its instant (2026-12-31). `qualifier` optionally qualifies the columns (table.col) for a join.
 //
 // ⭐ NAME THE COLUMN, GET ITS WHOLE FIELD SET. The spread is the COLUMN's own — `ColumnFieldNames`
 // asks it, the codec writes through it — so a caller says "this resource" and never lists fields.
@@ -1115,12 +1115,21 @@ inline ibQueryExprPtr ibRegCompositeIR(const std::shared_ptr<const ibBackendQuer
 	ibColumnCodec::WriteValue(*a, metaData, v, &capture, pos);
 	const std::vector<ibQueryExprPtr>& consts = capture.CapturedValues();
 
+	const auto compare = [&](ibQueryBinOp how, size_t i) {
+		return ibBinOp(how, qualifier.empty() ? ibCol(fields[i]) : ibCol(qualifier, fields[i]),
+			(i < consts.size() && consts[i]) ? consts[i] : ibConst(ibValue()));
+	};
+	const bool less = op == ibQueryBinOp::Lt || op == ibQueryBinOp::Le;
+	const bool ordered = less || op == ibQueryBinOp::Gt || op == ibQueryBinOp::Ge;
+
 	ibQueryExprPtr pred;
 	for (size_t i = 0; i < slots.size(); ++i) {
-		ibQueryExprPtr c = (i < consts.size() && consts[i]) ? consts[i] : ibConst(ibValue());
-		const bool tag = !ibIsValueRole(slots[i].m_role);
-		ibQueryExprPtr col = qualifier.empty() ? ibCol(fields[i]) : ibCol(qualifier, fields[i]);
-		ibQueryExprPtr term = ibBinOp(tag ? ibQueryBinOp::Eq : op, col, c);
+		if (ordered && slots[i].m_role == ibColumnRole::ReferenceType)
+			continue;   // compared with the key it stands before
+		ibQueryExprPtr term = compare(ibIsValueRole(slots[i].m_role) ? op : ibQueryBinOp::Eq, i);
+		if (ordered && slots[i].m_role == ibColumnRole::ReferenceId)
+			term = ibBinOp(ibQueryBinOp::Or, compare(less ? ibQueryBinOp::Lt : ibQueryBinOp::Gt, i - 1),
+				ibBinOp(ibQueryBinOp::And, compare(ibQueryBinOp::Eq, i - 1), term));
 		pred = pred ? ibBinOp(ibQueryBinOp::And, pred, term) : term;
 	}
 	return pred;
@@ -1387,11 +1396,7 @@ inline ibString ibRegPhysicalOf(const std::shared_ptr<const ibBackendQueryable>&
 //
 // It raises rather than returning: a manager call that reaches this has been asked for DATA, and an
 // empty table would be indistinguishable from a register that genuinely holds none.
-inline void ibRequireOpenBase()
-{
-	if (ses_query == nullptr || !ses_query->IsOpen())
-		ibBackendSessionException::Throw(ibBackendSessionException::Kind::NoConnection, _("Database is not open!"));
-}
+void ibRequireOpenBase();   // dbTableProvider.cpp
 
 // ==================================================================================================
 //  THE CALL — reading a virtual table's arguments, and DECLARING them

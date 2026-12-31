@@ -33,6 +33,11 @@
 #include "backend/metadataSerialization.h"   // ibDeserializeValue — a declared item's code
 #include "backend/metadataApplication.h"
 
+#include <algorithm>
+#include <map>
+#include <set>
+#include <utility>
+
 namespace {
 
 // A module's text as its words, in the application's syntax: what the two looks below read.
@@ -47,6 +52,7 @@ struct ibModuleWords {
 	const ibLexem& GetAt(size_t at) const { return m_lexem.GetLexAt(at); }
 	bool IsSign(size_t at, ibChar sign) const { return at < GetCount() && GetAt(at).m_lexType == DELIMITER && GetAt(at).m_numData == sign; }
 	bool IsText(size_t at) const { return at < GetCount() && GetAt(at).m_lexType == CONSTANT && GetAt(at).m_valData.GetType() == ibValueTypes::TYPE_STRING; }
+	bool IsKey(size_t at, int key) const { return at < GetCount() && GetAt(at).m_lexType == KEYWORD && GetAt(at).m_numData == key; }
 	bool IsName(size_t at, const ibString& name) const { return at < GetCount() && GetAt(at).m_lexType == IDENTIFIER && GetAt(at).m_valData.GetString().IsSameAs(name, false); }
 	ibTranslateCode m_lexem;
 };
@@ -142,6 +148,165 @@ std::vector<ibDataValue> GetStrayParameters(const ibModuleWords& words, const ib
 	return stray;
 }
 
+// ⭐ A SHARED MODULE'S NAME TAKEN FOR A VARIABLE - `papers = new Array();` beside a module Papers - compiles, and raises as the line runs
+// in words about types: the name is the module's wherever nothing of that name is declared. A parameter and a `var` are declared.
+std::vector<ibDataValue> GetTakenNames(const ibModuleWords& words, const ibMetaData* metaData)
+{
+	std::vector<ibDataValue> taken;
+	std::set<ibString> declared;
+	for (size_t at = 0; at < words.GetCount(); ++at) {
+		if (words.IsKey(at, KEY_FUNCTION) || words.IsKey(at, KEY_PROCEDURE)) {
+			declared.clear();
+			for (++at; at < words.GetCount() && !words.IsSign(at, ibT(')')); ++at)
+				if (words.GetAt(at).m_lexType == IDENTIFIER)
+					declared.insert(words.GetAt(at).m_valData.GetString().Lower());
+			continue;
+		}
+		if (words.IsKey(at, KEY_VAR)) {
+			for (++at; at < words.GetCount() && !words.IsSign(at, ibT(';')) && !words.IsSign(at, ibT('=')); ++at)
+				if (words.GetAt(at).m_lexType == IDENTIFIER)
+					declared.insert(words.GetAt(at).m_valData.GetString().Lower());
+			continue;
+		}
+		if (words.GetAt(at).m_lexType != IDENTIFIER)
+			continue;
+		const bool begins = at == 0 || words.IsSign(at - 1, ibT(';')) || words.IsSign(at - 1, ibT('{')) || words.IsSign(at - 1, ibT('}'))
+			|| words.IsKey(at - 1, KEY_THEN) || words.IsKey(at - 1, KEY_DO) || words.IsKey(at - 1, KEY_ELSE) || words.IsKey(at - 1, KEY_TRY) || words.IsKey(at - 1, KEY_EXCEPT);
+		const bool given = begins && words.IsSign(at + 1, ibT('=')) && !words.IsSign(at + 2, ibT('='));
+		const size_t loop = at > 0 && words.IsSign(at - 1, ibT('(')) ? 2 : 1;   // the word that opens a loop, before its bracket
+		const bool walked = at >= loop && (words.IsKey(at - loop, KEY_FOREACH) || words.IsKey(at - loop, KEY_FOR));
+		if (!given && !walked)
+			continue;
+		const ibString name = words.GetAt(at).m_valData.GetString();
+		if (declared.count(name.Lower()) > 0 || metaData->GetRootMetaObject()->FindAnyObjectByFilter<ibValueMetaObjectSharedModule>(name) == nullptr)
+			continue;
+		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("line"), ibDataValue::Int((std::int64_t)words.GetAt(at).GetLine()));
+		entry->SetValue(ibT("name"), name);
+		taken.push_back(ibDataValue::Child(entry));
+	}
+	return taken;
+}
+
+// Whether a query is executed at this word: `….Execute(`, `….ExecuteBatch(`.
+bool IsExecuted(const ibModuleWords& words, size_t at)
+{
+	return at > 0 && words.IsSign(at - 1, ibT('.')) && words.IsSign(at + 1, ibT('('))
+		&& (words.IsName(at, ibT("Execute")) || words.IsName(at, ibT("ExecuteBatch")));
+}
+
+// The routines of a text that ask the base: those that execute a query, and those that call one of them. One whose answer is
+// kept (`Cached`) asks once, and is none of these.
+std::set<ibString> GetAskingRoutines(const ibModuleWords& words)
+{
+	std::map<ibString, std::set<ibString>> calls;
+	std::set<ibString> asking, kept;
+	ibString routine;
+	for (size_t at = 0; at < words.GetCount(); ++at) {
+		if (words.IsKey(at, KEY_FUNCTION) || words.IsKey(at, KEY_PROCEDURE)) {
+			routine = at + 1 < words.GetCount() ? words.GetAt(at + 1).m_valData.GetString().Lower() : ibString();
+			++at;   // its own name is no call
+		}
+		else if (words.IsKey(at, KEY_CACHED))
+			kept.insert(routine);
+		else if (IsExecuted(words, at))
+			asking.insert(routine);
+		else if (words.GetAt(at).m_lexType == IDENTIFIER && words.IsSign(at + 1, ibT('(')) && (at == 0 || !words.IsSign(at - 1, ibT('.'))))
+			calls[routine].insert(words.GetAt(at).m_valData.GetString().Lower());
+	}
+	for (bool grew = true; grew; ) {
+		grew = false;
+		for (const auto& [name, called] : calls) {
+			if (asking.count(name) == 0 && std::any_of(called.begin(), called.end(),
+				[&](const ibString& one) { return asking.count(one) > 0 && kept.count(one) == 0; }))
+				grew = asking.insert(name).second;
+		}
+	}
+	for (const ibString& name : kept)
+		asking.erase(name);
+	return asking;
+}
+
+// The words a loop repeats, from its opening to its end. Empty for one over what the text itself lists - a count to a number,
+// a string split - which does not grow with the data.
+std::pair<size_t, size_t> GetLoopBody(const ibModuleWords& words, size_t at)
+{
+	const bool braces = ibCompileCode::GetCodeStyle() == CODE_CES;
+	const auto opens = [&](size_t word) { return braces ? words.IsSign(word, ibT('{')) : words.IsKey(word, KEY_DO); };
+	const auto closes = [&](size_t word) { return braces ? words.IsSign(word, ibT('}')) : words.IsKey(word, KEY_ENDDO); };
+	size_t from = at + 1;
+	bool listed = false;
+	for (; from < words.GetCount() && !opens(from); ++from) {
+		if (words.IsSign(from, ibT(';')) || closes(from))
+			return { 0, 0 };   // a body of one statement
+		const bool counted = words.IsKey(from, KEY_TO) && from + 1 < words.GetCount() && words.GetAt(from + 1).m_lexType == CONSTANT
+			&& (words.IsSign(from + 2, ibT(')')) || opens(from + 2));
+		listed = listed || counted || (words.IsName(from, ibT("StrSplit")) && words.IsText(from + 2));
+	}
+	size_t to = from;
+	for (int depth = 0; to < words.GetCount(); ++to) {
+		if (opens(to))
+			++depth;
+		else if (closes(to) && --depth == 0)
+			break;
+	}
+	return listed ? std::pair<size_t, size_t>(0, 0) : std::pair<size_t, size_t>(from, to);
+}
+
+// ⭐ A QUERY EXECUTED IN A LOOP asks the base once for every turn of it: a thousand lines are a thousand readings, and a closing
+// of a thousand costs took eight seconds where one query took a sixth of one (Max, 2026-12-31). Told of as the module is
+// written: the line that executes it, or the call of a routine - of this module, of a shared one - that does.
+std::vector<ibDataValue> GetQueriesInLoops(const ibModuleWords& words, const ibMetaData* metaData)
+{
+	const std::set<ibString> own = GetAskingRoutines(words);
+	std::map<ibString, std::set<ibString>> shared;
+	const auto isAsking = [&](const ibString& moduleName, const ibString& routine) {
+		const ibString key = moduleName.Lower();
+		if (shared.count(key) == 0) {
+			const ibValueMetaObjectSharedModule* const module =
+				metaData->GetRootMetaObject()->FindAnyObjectByFilter<ibValueMetaObjectSharedModule>(moduleName);
+			shared[key] = module != nullptr ? GetAskingRoutines(ibModuleWords(module->GetModuleText())) : std::set<ibString>();
+		}
+		return shared[key].count(routine.Lower()) > 0;
+	};
+
+	std::map<size_t, std::pair<size_t, ibString>> found;   // the word that asks: the loop it stands in, and through which routine
+	for (size_t at = 0; at < words.GetCount(); ++at) {
+		if (!words.IsKey(at, KEY_FOR) && !words.IsKey(at, KEY_FOREACH) && !words.IsKey(at, KEY_WHILE))
+			continue;
+		const std::pair<size_t, size_t> body = GetLoopBody(words, at);
+		for (size_t word = body.first; word < body.second; ++word) {
+			if (IsExecuted(words, word)) {
+				found.emplace(word, std::make_pair(at, ibString()));
+				continue;
+			}
+			if (words.GetAt(word).m_lexType != IDENTIFIER || !words.IsSign(word + 1, ibT('(')))
+				continue;
+			const ibString routine = words.GetAt(word).m_valData.GetString();
+			if (!words.IsSign(word - 1, ibT('.'))) {
+				if (own.count(routine.Lower()) > 0)
+					found.emplace(word, std::make_pair(at, routine));
+			}
+			else if (word >= 2 && words.GetAt(word - 2).m_lexType == IDENTIFIER && !words.IsSign(word - 3, ibT('.'))) {
+				const ibString moduleName = words.GetAt(word - 2).m_valData.GetString();
+				if (isAsking(moduleName, routine))
+					found.emplace(word, std::make_pair(at, moduleName + ibT(".") + routine));
+			}
+		}
+	}
+
+	std::vector<ibDataValue> asked;
+	for (const auto& [word, place] : found) {
+		std::shared_ptr<ibDataNode> entry = std::make_shared<ibDataNode>();
+		entry->AddField(ibT("line"), ibDataValue::Int((std::int64_t)words.GetAt(word).GetLine()));
+		entry->AddField(ibT("loop"), ibDataValue::Int((std::int64_t)words.GetAt(place.first).GetLine()));
+		if (!place.second.IsEmpty())
+			entry->SetValue(ibT("through"), place.second);
+		asked.push_back(ibDataValue::Child(entry));
+	}
+	return asked;
+}
+
 // ⭐⭐ THE ONE WAY A MODULE IS WRITTEN — store the text, mark the application, compile it WHERE IT
 // LIVES, and answer with what came of it.
 //
@@ -225,6 +390,12 @@ bool ibMcpWriteModule(ibValueMetaObjectModuleBase* module, const ibString& text,
 		result.SetValue(ibT("parametersUnknownNote"),
 			ibMcpText("Each of these lines raises when it runs: the composition has no parameter of that name. `itHas` lists those it has."));
 	}
+	if (std::vector<ibDataValue> taken = GetTakenNames(words, module->GetMetaData()); !taken.empty()) {
+		result.AddField(ibT("namesTaken"), ibDataValue::Array(std::move(taken)));
+		result.SetValue(ibT("namesTakenNote"),
+			ibMcpText("Each of these lines raises when it runs: the name is a shared module's of this application, whatever the case "
+			  "of its letters, and what is given goes to the module and not to a variable. Call the variable otherwise."));
+	}
 	if (std::vector<ibDataValue> quoted = GetQuotedCodes(words, module->GetMetaData()); !quoted.empty()) {
 		result.AddField(ibT("namedByCode"), ibDataValue::Array(std::move(quoted)));
 		result.SetValue(ibT("namedByCodeNote"),
@@ -234,6 +405,16 @@ bool ibMcpWriteModule(ibValueMetaObjectModuleBase* module, const ibString& text,
 			  "the function's parameter; where `predefined` is not said, none is declared: predefined_add. A section of accounts "
 			  "is asked by hierarchy, not by the first digits. pattern_read {name: \"predefined\"} has the whole of it. Only a "
 			  "code a person typed or a file brought is looked up by code."));
+	}
+
+	if (std::vector<ibDataValue> asked = GetQueriesInLoops(words, module->GetMetaData()); !asked.empty()) {
+		result.AddField(ibT("queriesInLoops"), ibDataValue::Array(std::move(asked)));
+		result.SetValue(ibT("queriesInLoopsNote"),
+			ibMcpText("Each of these lines asks the base once for every turn of its loop. Ask BEFORE the loop: one query that joins "
+			  "what the loop walks, sources of one shape by UNION ALL, several readings as one batch (`ExecuteBatch`) with a "
+			  "temporary table they share - and in the loop take the row's part of the result. Where the loop only fills a "
+			  "record set, the query can make its rows whole (`Load`). A loop over a handful that does not grow with the data "
+			  "may stay. pattern_read {name: \"asking-once\"}."));
 	}
 
 	// ⭐ WHAT IT TAKES FOR THE TEXT TO RUN, said where the text was written. An application runs what the

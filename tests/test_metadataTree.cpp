@@ -269,6 +269,34 @@ TEST(RecordSelection, StandardAttributesAreMembers) {
 		ExpectSelectionMember(chart, name, true);
 }
 
+// An enumeration is walked by its own name: its values, in the order they stand in.
+TEST(EnumerationManager, AWalkGivesTheValuesInTheirOrder) {
+	ibMetaDataApplicationFile cfg;
+	auto* enumeration = dynamic_cast<ibValueMetaObjectEnumeration*>(cfg.CreateMetaObject(g_metaEnumerationCLSID, cfg.GetRootMetaObject(), false));
+	ASSERT_NE(enumeration, nullptr);
+	enumeration->SetName(wxT("Modifiers"));
+	std::vector<ibGuid> made;
+	for (const wxChar* name : { wxT("Retail"), wxT("Trade"), wxT("Own") }) {
+		ibValueMetaObject* const value = cfg.CreateMetaObject(g_metaEnumCLSID, enumeration, false);
+		ASSERT_NE(value, nullptr);
+		value->SetName(name);
+		made.push_back(value->GetGuid());
+	}
+
+	const ibValueMetaObjectGenericData& data = *enumeration;
+	ibValue manager = data.CreateManagerDataObjectValue();
+	const std::shared_ptr<ibValueIteratorState> walk = manager.CreateIterator();
+	ASSERT_TRUE(walk);
+	std::vector<ibGuid> walked;
+	ibValue current;
+	while (walk->MoveNext(current)) {
+		ibValueReferenceDataObject* reference = nullptr;
+		ASSERT_TRUE(current.ConvertToValue(reference));
+		walked.push_back(reference->GetGuid());
+	}
+	EXPECT_EQ(walked, made);
+}
+
 // Enumerations.X.EmptyRef() was "Aggregate object field not found". Catalog,
 // document and chart managers already return the empty reference of their
 // type. An enumeration value is a reference too, so the manager answers the

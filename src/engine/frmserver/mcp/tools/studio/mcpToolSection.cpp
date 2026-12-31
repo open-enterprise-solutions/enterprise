@@ -274,7 +274,7 @@ public:
 
 		std::vector<ibDataValue> done;
 		std::vector<ibDataValue> failed;
-		bool changed = false;
+		bool changed = false, documentCame = false;
 
 		for (const ibAppMetaId& id : wanted) {
 
@@ -313,6 +313,7 @@ public:
 			}
 
 			object->SetInterface(section->GetAppMetaId(), !remove);
+			documentCame = documentCame || (!remove && object->GetClassType() == g_metaDocumentCLSID);
 
 			done.push_back(ibDataValue::String(object->GetName()));
 			changed = true;
@@ -327,6 +328,28 @@ public:
 
 		if (!failed.empty())
 			result.AddField(ibT("refused"), ibDataValue::Array(failed));
+
+		// ⭐ SEVERAL KINDS OF DOCUMENT AND NO ONE LIST OF THEM — said as a document comes in, which is when somebody is
+		// thinking of who works in this section. The corpus had an article on journals all along, and an application of 175
+		// documents was built without one: nothing said the word to somebody who had not asked for it (2026-12-31).
+		if (documentCame) {
+			std::vector<ibDataValue> documents;
+			bool journal = false;
+			for (const ibValueMetaObject* object : metaData->GetAnyArrayObject<ibValueMetaObject>({ g_metaDocumentCLSID, g_metaDocumentJournalCLSID })) {
+				if (!object->IsSetInterface(section->GetAppMetaId()))
+					continue;
+				if (object->GetClassType() == g_metaDocumentJournalCLSID)
+					journal = true;
+				else
+					documents.push_back(ibDataValue::String(object->GetName()));
+			}
+			if (!journal && documents.size() > 1) {
+				result.AddField(ibT("documents"), ibDataValue::Array(documents));
+				result.SetValue(ibT("documentsNote"), ibMcpText("These documents stand in this section each in a list of its own, "
+					"and no journal of it shows them together. Where one person works with several of them in the order of time, "
+					"make one: `pattern_read document-journals`."));
+			}
+		}
 
 		if (!changed && failed.empty())
 			result.SetValue(ibT("note"),

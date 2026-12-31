@@ -301,11 +301,12 @@ static ibQueryRelPtr BuildSliceIR(const ibValueMetaObjectInformationRegister* me
 	// first: never an error, never the same one twice, and wrong in a way nobody would question.
 	//
 	// So the record taken is the one NO OTHER STANDS PAST: by the recorder, in the direction the slice reads (the greatest
-	// for a last slice, the least for a first) and by the same key a moment compares references with, the reference id —
+	// for a last slice, the least for a first) as a moment compares references: by the type, then by the reference id —
 	// and by the line within one document.
 	if (const ibString recorderId = RecorderIdField(meta); !recorderId.IsEmpty()) {
 		const ibQueryBinOp past = last ? ibQueryBinOp::Gt : ibQueryBinOp::Lt;
 		const ibString line = ibRegValueField(meta->GetRegisterLineNumber());
+		const ibString recorderType = ibRegFieldOfRole(meta->GetRegisterRecorder()->GetQueryColumn(), ibColumnRole::ReferenceType);
 		const auto compare = [](ibQueryBinOp op, const ibString& f) {
 			return ibBinOp(op, ibCol(ibT("R"), f), ibCol(ibT("T2"), f));
 		};
@@ -315,11 +316,13 @@ static ibQueryRelPtr BuildSliceIR(const ibValueMetaObjectInformationRegister* me
 		// (measured 2026-12-23).
 		// It answers with the line — a field, which types itself where a constant is a bare parameter Firebird refuses.
 		const ibQueryExprPtr itsLine = ibCol(ibT("R"), line);
+		const ibQueryExprPtr ofOneType = compare(ibQueryBinOp::Eq, recorderType);
 		ibDatabaseQueryBuilder other;
 		other.From(candidates(ibT("R")))
 		     .Where(sameKey(ibT("R"), ibT("T2")))
 		     .Where(ibIsNull(ibCase({
-		            { compare(past, recorderId), itsLine },
+		            { compare(past, recorderType), itsLine },
+		            { ibBinOp(ibQueryBinOp::And, ofOneType, compare(past, recorderId)), itsLine },
 		            { ibBinOp(ibQueryBinOp::And, compare(ibQueryBinOp::Eq, recorderId), compare(past, line)), itsLine } }),
 		            /*negated*/ true))
 		     .Project({ ibQueryProjItem{ ibCol(ibT("R"), recorderId), ibString() } });

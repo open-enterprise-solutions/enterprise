@@ -19,6 +19,7 @@
 //   * a column of a constant, a parameter or a text made in the query holds its value whole (#1031);
 //   * a field after CAST(… AS T) is T's, whatever the other sources hold (#734);
 //   * over a LEFT JOIN, a CASE comparing a scalar call (#750) and a walk inside a CASE (#742) are answered;
+//   * a fold of a CASE comparing two fields of a join is answered over its rows;
 //   * a CASE of a string and a reference reads each as it is, selected and grouped by (#750);
 //   * a CASE among a CASE's arms answers with its own, and ISNULL asks a computed value: ISNULL(ISNULL(a, b), c) (#1007);
 //   * a grouped sort walking on from a key stays a walk from it beside a key computed through a walk (#741);
@@ -486,6 +487,23 @@ TEST_F(QueryRunFix, AFigureMayBeACaseOverFolds) {
 	EXPECT_EQ(overall.front().at(wxT("Y")).GetInteger(), 1);
 }
 
+// A CONSTANT IS TAKEN WHEREVER A COMPUTED VALUE IS: grouped by, and on the left of LIKE, BETWEEN, IN and IS NULL.
+TEST_F(QueryRunFix, AConstantStandsWhereAComputedValueDoes) {
+	const ibString sales = wxT("SELECT S.Number AS N FROM Document.Sale AS S WHERE ");
+	EXPECT_EQ(RowsOf(wxT("SELECT \"Goods\" AS K, SUM(S.Number) AS Q FROM Document.Sale AS S GROUP BY \"Goods\"")), 1);
+	EXPECT_EQ(RowsOf(wxT("SELECT \"Goods\" AS K, S.Number AS N, SUM(S.Number) AS Q FROM Document.Sale AS S GROUP BY \"Goods\", S.Number")), 3);
+	EXPECT_EQ(RowsOf(sales + wxT("\"abc\" LIKE \"a%\"")), 3);
+	EXPECT_EQ(RowsOf(sales + wxT("\"abc\" NOT LIKE \"a%\"")), 0);
+	EXPECT_EQ(RowsOf(sales + wxT("&P BETWEEN 1 AND 9"), { { wxT("P"), ibValue(ibNumber(5)) } }), 3);
+	EXPECT_EQ(RowsOf(sales + wxT("&P IN (1, 2)"), { { wxT("P"), ibValue(ibNumber(5)) } }), 0);
+	EXPECT_EQ(RowsOf(sales + wxT("\"a\" IS NULL OR S.Number = 2")), 1);
+	EXPECT_EQ(RowsOf(wxT("SELECT ISNULL(\"a\", S.Number) AS K FROM Document.Sale AS S")), 3);
+	// …and rows none of whose fields anybody names are rows all the same.
+	const ibString joined = wxT("(SELECT CASE WHEN 1 = 2 THEN 1 ELSE 0 END AS Y FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON A.Ref = B.Ref) AS T");
+	EXPECT_EQ(RowsOf(wxT("SELECT T.Y AS Y FROM ") + joined + wxT(" WHERE T.Y = 0")), 3);
+	EXPECT_EQ(RowsOf(wxT("SELECT COUNT(*) AS N FROM ") + joined + wxT(" WHERE T.Y = 1 HAVING COUNT(*) = 0")), 1);
+}
+
 // HAVING says what a WHERE says, over the groups' figures (#873: only `AGG(field) <op> value` was taken; a sum of folds
 // was refused about a field named '', an OR as "HAVING must compare an aggregate function to a value"). The three sales
 // are three groups by their reference, each summing its own number — 1, 2, 3 — and a fold the condition alone asks for
@@ -568,6 +586,20 @@ TEST_F(QueryRunFix, ACaseComparingAScalarCallOverAJoinIsAnswered) {
 		"GROUP BY CASE WHEN ISNULL(B.Number, 0) = 2 THEN 0 ELSE B.Number END")), { wxT("M"), wxT("Q") }))
 		sums[row.at(wxT("M")).GetInteger()] = row.at(wxT("Q")).GetInteger();
 	EXPECT_EQ(sums, (std::map<int, int>{ { 0, 2 }, { 1, 1 }, { 3, 3 } }));
+}
+
+// …AND SO IS A FOLD OF A CASE THAT COMPARES TWO FIELDS OF THE JOIN: MAX(CASE WHEN B.Number = A.Number THEN …) was told to
+// name the fields it named.
+TEST_F(QueryRunFix, AFoldOfACaseComparingFieldsOfAJoinIsAnswered) {
+	const ibSourceMetaDataScope application(cfg.get());
+	std::map<int, std::pair<int, int>> read;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT(
+		"SELECT A.Number AS N, MAX(CASE WHEN B.Number = A.Number THEN B.Number ELSE 0 END) AS Own, "
+		"SUM(CASE WHEN B.Number > A.Number THEN 1 ELSE 0 END) AS Above "
+		"FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON B.Number >= A.Number GROUP BY A.Number")),
+		{ wxT("N"), wxT("Own"), wxT("Above") }))
+		read[row.at(wxT("N")).GetInteger()] = { row.at(wxT("Own")).GetInteger(), row.at(wxT("Above")).GetInteger() };
+	EXPECT_EQ(read, (std::map<int, std::pair<int, int>>{ { 1, { 1, 2 } }, { 2, { 2, 1 } }, { 3, { 3, 0 } } }));
 }
 
 // A CASE whose arms answer with values of different types - a placeholder string where a reference is missing - holds
@@ -858,6 +890,53 @@ TEST_F(QueryRunFix, ASortWalkingOnFromAKeyBesideAKeyComputedThroughAWalk) {
 	         ibValue::CreateEnumObject<ibValueEnumQuerySelectKind>(ibSelectKind::ibSelectKind_ByGroups)))
 		headed.insert(row.at(wxT("Q")).GetInteger());
 	EXPECT_EQ(headed, (std::set<int>{ 1, 2, 3 }));
+}
+
+// A CASE's condition takes a value computed where it stands on the left of IN, LIKE and BETWEEN as it does on the left of a
+// comparison - over one table, over a join, over a walk and beside a grouping ("'SUBSTRING(…)' is not a field, and this
+// condition reads one").
+TEST_F(QueryRunFix, ACaseAsksInLikeAndBetweenOfAComputedValue) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto marked = [&](const ibString& condition, const ibString& from, const ibString& tail = ibString()) {
+		std::set<int> out;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT("SELECT S.Number AS N, CASE WHEN ") + condition
+		         + wxT(" THEN 1 ELSE 0 END AS M FROM ") + from + tail), { wxT("N"), wxT("M") }))
+			if (row.at(wxT("M")).GetInteger() == 1)
+				out.insert(row.at(wxT("N")).GetInteger());
+		return out;
+	};
+	const ibString one    = wxT("Document.Sale AS S");
+	const ibString joined = wxT("Document.Sale AS S LEFT JOIN Document.Sale AS B ON S.Ref = B.Ref");
+	const std::set<int> last = { 2, 3 };
+	for (const ibString& from : { one, joined }) {
+		EXPECT_EQ(marked(wxT("S.Number + 1 IN (3, 4)"), from), last) << from;
+		EXPECT_EQ(marked(wxT("S.Number + 1 NOT IN (2)"), from), last) << from;
+		EXPECT_EQ(marked(wxT("S.Number + 1 BETWEEN 3 AND 9"), from), last) << from;
+		EXPECT_EQ(marked(wxT("CASE WHEN S.Number > 1 THEN \"big\" ELSE \"small\" END LIKE \"b%\""), from), last) << from;
+	}
+	EXPECT_EQ(marked(wxT("S.Ref.Number + 1 IN (3, 4)"), one), last) << "through a walk";
+	EXPECT_EQ(marked(wxT("S.Number + 1 IN (3, 4)"), one, wxT(" GROUP BY S.Number")), last) << "grouped";
+	EXPECT_EQ(marked(wxT("S.Number + 1 IN (SELECT B.Number FROM Document.Sale AS B)"), one), (std::set<int>{ 1, 2 })) << "a select's values";
+}
+
+// A key covers what it walks into, inside an expression as well as standing alone: a CASE, a function and a HAVING read
+// `S.Ref.Number` under `GROUP BY S.Ref`, and the groups stay the ones the key makes ("'q_carried0' is neither grouped nor
+// aggregated").
+TEST_F(QueryRunFix, AnExpressionWalksOnFromTheKeyItIsGroupedBy) {
+	const ibSourceMetaDataScope application(cfg.get());
+	std::map<int, ibString> sizes;
+	for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT(
+	         "SELECT S.Ref AS R, S.Ref.Number AS N, CASE WHEN S.Ref.Number > 1 THEN \"big\" ELSE \"small\" END AS K, SUM(S.Number) AS Q "
+	         "FROM Document.Sale AS S GROUP BY S.Ref")), { wxT("N"), wxT("K"), wxT("Q") })) {
+		EXPECT_EQ(row.at(wxT("Q")).GetInteger(), row.at(wxT("N")).GetInteger());
+		sizes[row.at(wxT("N")).GetInteger()] = row.at(wxT("K")).GetString();
+	}
+	EXPECT_EQ(sizes, (std::map<int, ibString>{ { 1, wxT("small") }, { 2, wxT("big") }, { 3, wxT("big") } }));
+
+	const std::vector<std::map<ibString, ibValue>> days = Walked(Executed(wxT(
+		"SELECT S.Ref AS R, BEGINOFPERIOD(S.Ref.Date, Day) AS D, COUNT(*) AS Q FROM Document.Sale AS S GROUP BY S.Ref "
+		"HAVING CASE WHEN S.Ref.Number > 1 THEN 1 ELSE 0 END = 1 AND COUNT(*) = 1")), { wxT("Q") });
+	EXPECT_EQ(days.size(), 2u);
 }
 
 // A union whose first branch leaves a column NULL - `NULL AS R`, "this branch has none" - is typed by the branch that
@@ -1412,6 +1491,8 @@ struct QueryGoodsFix : QueryRunFix {
 	ibValueMetaObjectAttribute*                     kind = nullptr;
 	ibValueMetaObjectAttribute*                     good[2] = { nullptr, nullptr };    // the sale's, the receipt's
 	ibValueMetaObjectAttribute*                     basis = nullptr;
+	ibValueMetaObjectAttribute*                     price = nullptr;    // the sale's: its number and a half
+	ibValueMetaObjectAttribute*                     day = nullptr;      // …and its date, kept without the time
 	std::map<ibString, ibValue>                     item;      // a good by its name
 	std::map<ibString, ibValue>                     paper;     // a document by its name
 
@@ -1436,6 +1517,10 @@ struct QueryGoodsFix : QueryRunFix {
 		const ibCtorMetaAnyKind* anyDocument = ib_find_meta_any_kind(wxT("Document"), ibCtorObjectMetaType_Reference);
 		ASSERT_NE(anyDocument, nullptr);
 		basis = Attribute(sale, wxT("Basis"), anyDocument->GetClassType());
+		price = Attribute(sale, wxT("Price"), g_valueNumberCLSID);
+		price->GetTypeDesc().SetNumber(15, 2);
+		day = Attribute(sale, wxT("Day"), g_valueDateCLSID);
+		day->GetTypeDesc().SetDate(ibDateFractions_Date);
 	}
 	void SetUp() override {
 		QueryRunFix::SetUp();
@@ -1476,6 +1561,10 @@ struct QueryGoodsFix : QueryRunFix {
 		q.SetValue(good[doc == sale ? 0 : 1]->GetQueryColumn(), of);
 		if (doc == sale && on.GetType() != ibValueTypes::TYPE_EMPTY)
 			q.SetValue(basis->GetQueryColumn(), on);
+		if (doc == sale) {
+			q.SetValue(price->GetQueryColumn(), ibValue(ibNumber(number) + ibNumber(0.5)));
+			q.SetValue(day->GetQueryColumn(), ibValue(ibDateTime(2025, 8, number)));
+		}
 		EXPECT_TRUE(q.Insert()) << name;
 		paper[name] = ref;
 	}
@@ -1551,6 +1640,23 @@ TEST_F(QueryGoodsFix, InHierarchyTakesEveryValueKnownBeforeTheRead) {
 	EXPECT_EQ(under(wxT("&A, &B")), ibString(wxT("Coffee Cups Drinks Mug Tea")));
 	EXPECT_EQ(under(wxT("VALUE(Catalog.Goods.EmptyRef)")), ibString());
 	EXPECT_EQ(under(wxT("VALUE(Catalog.Goods.EmptyRef), &B")), ibString(wxT("Cups Mug")));
+}
+
+// …and NOT of it keeps what stands nowhere in the walk, the row named by nobody among them - the walk taken first and its
+// rows named (BuildNot): asked of a row at a time, it was walked anew for each (2026-12-31).
+TEST_F(QueryGoodsFix, NotInHierarchyKeepsWhatStandsNowhereInIt) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::map<ibString, ibValue> given = { { wxT("A"), item[wxT("Drinks")] }, { wxT("B"), item[wxT("Cups")] } };
+	const auto told = [&](const ibString& where) {
+		return Told(wxT("SELECT G.Description AS D FROM Catalog.Goods AS G WHERE ") + where + wxT(" ORDER BY D"), given);
+	};
+	EXPECT_EQ(told(wxT("NOT G.Ref IN HIERARCHY (&A)")), ibString(wxT("Cups Mug")));
+	EXPECT_EQ(told(wxT("G.Ref NOT IN HIERARCHY (&B)")), ibString(wxT("Coffee Drinks Tea")));
+	EXPECT_EQ(told(wxT("NOT G.Parent IN HIERARCHY (&A)")), ibString(wxT("Cups Drinks Mug")));
+	EXPECT_EQ(told(wxT("NOT (G.Ref IN HIERARCHY (&A) OR G.Ref IN HIERARCHY (&B))")), ibString());
+	EXPECT_EQ(told(wxT("G.Ref IN HIERARCHY (&A) AND NOT G.Ref IN HIERARCHYONLY (&A)")), ibString(wxT("Drinks")));
+	// …beside a field reached through a reference, which has a road of its own
+	EXPECT_EQ(told(wxT("G.Parent.Description = \"Drinks\" AND NOT G.Ref IN HIERARCHY (&B)")), ibString(wxT("Coffee Tea")));
 }
 
 // TOTALS BY a reference in its HIERARCHY hold every row of a grouped statement, as they do of a plain one: several
@@ -1771,6 +1877,224 @@ TEST_F(QueryGoodsFix, UndefinedComesBackAsUndefined) {
 	EXPECT_EQ(Told(wxT("SELECT T.N AS D FROM ") + of + wxT(" WHERE T.C = UNDEFINED ORDER BY D")), ibString(wxT("21 23")));
 	EXPECT_EQ(Told(wxT("SELECT T.N AS D FROM ") + of + wxT(" INNER JOIN Catalog.Goods AS G ON G.Ref = T.C")), ibString(wxT("22")));
 	EXPECT_EQ(Told(wxT("SELECT COUNT(T.N) AS D FROM ") + of + wxT(" GROUP BY T.C ORDER BY D")), ibString(wxT("1 2")));
+}
+
+// A CASE answers with what its arms give though none of them is a field: references handed in as parameters, a cut text beside a
+// reference, a number beside a text - selected, read a level down, grouped by, folded and compared with (Null, a letter of the
+// key, that number's text, and no row at all, with nothing said).
+TEST_F(QueryGoodsFix, ACaseHoldsWhatItsArmsGiveThoughNoneIsAField) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::map<ibString, ibValue> given = { { wxT("Tea"), item[wxT("Tea")] }, { wxT("Mug"), item[wxT("Mug")] }, { wxT("Paper"), paper[wxT("R1")] } };
+	const auto told = [&](const ibString& expr) {
+		ibString out;
+		for (const ibString& text : { wxT("SELECT S.Number AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20 ORDER BY N"),
+				wxT("SELECT T.N AS N, T.D AS D FROM (SELECT S.Number AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20) AS T ORDER BY N"),
+				wxT("SELECT SUM(S.Number) AS N, ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number > 20 GROUP BY S.Number, ") + expr + wxT(" ORDER BY N") }) {
+			out << (out.IsEmpty() ? wxT("") : wxT("| "));
+			for (const std::map<ibString, ibValue>& row : Walked(Executed(text, given), { wxT("D") })) {
+				const ibValue& value = row.at(wxT("D"));
+				out << (value.IsNull() ? ibString(wxT("null")) : value.GetString()) << (IsReference(value.GetClassType()) ? wxT("* ") : wxT(" "));
+			}
+		}
+		return out.ToStdString();
+	};
+	const auto three = [](const ibString& rows) { return (rows + wxT("| ") + rows + wxT("| ") + rows).ToStdString(); };
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN &Tea ELSE &Mug END")), three(wxT("Mug* Tea* Mug* ")));
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN &Tea END")), three(wxT("null Tea* null ")));
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN \"none\" ELSE &Mug END")), three(wxT("Mug* none Mug* ")));
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN SUBSTRING(\"none\", 1, 2) ELSE S.Good END")), three(wxT("Coffee* no Mug* ")));
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN \"none\" ELSE 5 END")), three(wxT("5 none 5 ")));
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN S.Number + 1 ELSE \"none\" END")), three(wxT("none 23 none ")));
+	EXPECT_EQ(told(wxT("CASE WHEN S.Number = 22 THEN S.Number + 1 ELSE 0 END")), three(wxT("0 23 0 "))) << "one type is the field it is";
+
+	const auto rows = [&](const ibString& condition) {
+		return Walked(Executed(wxT("SELECT S.Number AS N FROM Document.Sale AS S WHERE S.Number > 20 AND ") + condition, given), { wxT("N") }).size();
+	};
+	EXPECT_EQ(rows(wxT("CASE WHEN S.Number = 22 THEN &Tea ELSE &Mug END = &Mug")), 2u);
+	EXPECT_EQ(rows(wxT("CASE WHEN S.Number = 22 THEN &Tea ELSE &Mug END <> &Mug")), 1u);
+	EXPECT_EQ(rows(wxT("CASE WHEN S.Number = 22 THEN &Tea ELSE &Paper END = &Paper")), 2u) << "of two kinds";
+
+	// …and a fold folds it as it folds a column that holds it: by the order of its kind, which is the description.
+	const auto folded = [&](const ibString& fold) {
+		const std::vector<std::map<ibString, ibValue>> one = Walked(Executed(wxT("SELECT ") + fold + wxT(" AS X FROM Document.Sale AS S WHERE S.Number > 20"), given), { wxT("X") });
+		return one.size() == 1 ? one[0].at(wxT("X")).GetString().ToStdString() : std::string("no one row");
+	};
+	EXPECT_EQ(folded(wxT("MAX(CASE WHEN S.Number = 22 THEN &Tea ELSE &Mug END)")), "Tea");
+	EXPECT_EQ(folded(wxT("MIN(CASE WHEN S.Number = 22 THEN &Tea ELSE &Mug END)")), "Mug");
+	EXPECT_EQ(folded(wxT("MIN(CASE WHEN S.Number = 22 THEN &Tea ELSE S.Good END)")), "Coffee");
+	EXPECT_EQ(folded(wxT("MAX(ISNULL(S.Good, &Tea))")), "Mug");
+	EXPECT_EQ(folded(wxT("COUNT(DISTINCT CASE WHEN S.Number = 22 THEN &Tea ELSE &Mug END)")), "2");
+	EXPECT_EQ(folded(wxT("COUNT(DISTINCT CASE WHEN S.Number = 22 THEN S.Good END)")), "1");
+	EXPECT_EQ(folded(wxT("MAX(CASE WHEN S.Number = 22 THEN S.Number ELSE 0 END)")), "22") << "a number is folded where it stands";
+}
+
+// A TABLE IS WALKED BY PORTIONS PAST THE LAST REFERENCE - `SELECT FIRST n … WHERE Ref > &Last ORDER BY Ref` - and every row is met
+// once: the comparison stands in the order the sort takes, the kind's. By a column of its own, through a reference another table
+// holds, and backwards. By the key alone most of the rows were passed over with nothing said.
+TEST_F(QueryGoodsFix, PortionsPastAReferenceMeetEveryRowOnce) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto walked = [&](const ibString& select, const ibString& from, const ibString& field, bool back = false) {
+		std::vector<std::string> met;
+		ibValue last;
+		for (int turn = 0; turn < 40; ++turn) {
+			const std::vector<std::map<ibString, ibValue>> portion = Walked(Executed(wxT("SELECT FIRST 2 ") + select + wxT(" AS R FROM ") + from
+				+ (last.IsEmpty() ? wxT("") : wxT(" WHERE ") + field + (back ? wxT(" < ") : wxT(" > ")) + wxT("&Last")) + wxT(" ORDER BY ") + field
+				+ (back ? wxT(" DESC") : wxT("")), { { wxT("Last"), last } }), { wxT("R") });
+			if (portion.empty())
+				break;
+			for (const std::map<ibString, ibValue>& row : portion)
+				met.push_back(row.at(wxT("R")).GetString().ToStdString());
+			last = portion.back().at(wxT("R"));
+		}
+		return met;
+	};
+	const auto whole = [&](const ibString& from, bool back = false) {
+		std::vector<std::string> all;
+		for (const std::map<ibString, ibValue>& row : Walked(Executed(wxT("SELECT G.Ref AS R FROM ") + from + wxT(" AS G ORDER BY G.Ref") + (back ? wxT(" DESC") : wxT(""))), { wxT("R") }))
+			all.push_back(row.at(wxT("R")).GetString().ToStdString());
+		return all;
+	};
+	EXPECT_GT(whole(wxT("Catalog.Goods")).size(), 3u);
+	EXPECT_EQ(walked(wxT("G.Ref"), wxT("Catalog.Goods AS G"), wxT("G.Ref")), whole(wxT("Catalog.Goods")));
+	EXPECT_EQ(walked(wxT("G.Ref"), wxT("Catalog.Goods AS G"), wxT("G.Ref"), true), whole(wxT("Catalog.Goods"), true));
+	EXPECT_EQ(walked(wxT("G.Ref"), wxT("Document.Sale AS G"), wxT("G.Ref")), whole(wxT("Document.Sale")));
+
+	// …through a reference: the goods sold, each once, past the last one met, and what names none first of all.
+	EXPECT_EQ(walked(wxT("DISTINCT S.Good"), wxT("Document.Sale AS S"), wxT("S.Good")), (std::vector<std::string>{ "", "Coffee", "Mug" }));
+	EXPECT_EQ(Walked(Executed(wxT("SELECT S.Number AS N FROM Document.Sale AS S WHERE S.Number > 20 AND S.Good BETWEEN &From AND &To"),
+		{ { wxT("From"), item[wxT("Coffee")] }, { wxT("To"), item[wxT("Mug")] } }), { wxT("N") }).size(), 3u);
+	EXPECT_EQ(Walked(Executed(wxT("SELECT S.Number AS N FROM Document.Sale AS S LEFT JOIN Catalog.Goods AS G ON G.Ref = S.Good WHERE S.Number > 20 AND S.Good > &From"),
+		{ { wxT("From"), item[wxT("Coffee")] } }), { wxT("N") }).size(), 1u) << "over a join";
+}
+
+// DOCUMENTS ARE COMPARED BY THEIR MOMENT, whatever kinds they are — the date, then the kind, then the key — in memory as the base
+// sorts them.
+// The kind led in memory: every sale stood before every receipt, whenever each was made (2026-12-31).
+TEST_F(QueryGoodsFix, DocumentsOfTwoKindsAreComparedByTheirMoment) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const std::vector<ibValue> byDate = { paper[wxT("R1")], paper[wxT("S1")], paper[wxT("S2")], paper[wxT("S3")] };
+	for (const ibValue& one : byDate)
+		EXPECT_FALSE(one.GetString().IsEmpty());   // told what it says, its date with it: a comparison asks a session's batch, and there is none here
+	for (size_t i = 0; i < byDate.size(); ++i)
+		for (size_t j = 0; j < byDate.size(); ++j)
+			EXPECT_EQ(byDate[i].CompareValueLS(byDate[j]) < 0, i < j) << i << " and " << j;
+
+	const std::vector<std::map<ibString, ibValue>> sorted = Walked(Executed(wxT("SELECT S.Basis AS B FROM Document.Sale AS S "
+		"WHERE S.Number > 21 ORDER BY S.Basis")), { wxT("B") });
+	ASSERT_EQ(sorted.size(), 2u);
+	EXPECT_TRUE(sorted[0].at(wxT("B")).CompareValueEQ(paper[wxT("R1")]));
+	EXPECT_TRUE(sorted[1].at(wxT("B")).CompareValueEQ(paper[wxT("S1")]));
+}
+
+// A WALK THAT REACHED NOTHING IS NULL, WHOEVER READS IT: selected, compared, folded, grouped by, asked by ISNULL, beside a join, a level
+// down and over rows handed in. A selection padded it with the field's empty value and the others did not: one field was `= ""`
+// and IS NULL at once (2026-12-31).
+TEST_F(QueryGoodsFix, AWalkThatReachedNothingIsNullWhoeverReadsIt) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString from = wxT(" FROM Catalog.Goods AS G"), roots = wxT(" WHERE G.Parent = VALUE(Catalog.Goods.EmptyRef)");
+	EXPECT_EQ(Told(wxT("SELECT G.Parent.Description AS D") + from + roots), ibString(wxT("NULL NULL")));
+	EXPECT_EQ(Told(wxT("SELECT G.Parent.Description AS D") + from + wxT(" LEFT JOIN Catalog.Goods AS J ON J.Ref = G.Ref") + roots), ibString(wxT("NULL NULL")));
+	EXPECT_EQ(Told(wxT("SELECT T.D AS D FROM (SELECT G.Parent.Description AS D") + from + roots + wxT(") AS T")), ibString(wxT("NULL NULL")));
+	EXPECT_EQ(Told(wxT("SELECT ISNULL(G.Parent.Description, \"none\") AS D") + from + roots), ibString(wxT("none none")));
+	EXPECT_EQ(Told(wxT("SELECT CASE WHEN G.Parent.Description = \"\" THEN \"empty\" ELSE \"other\" END AS D") + from + roots), ibString(wxT("other other")));
+	EXPECT_EQ(Told(wxT("SELECT G.Parent.Description AS D") + from + roots + wxT(" GROUP BY G.Parent.Description")), ibString(wxT("NULL")));
+	EXPECT_EQ(Told(wxT("SELECT MAX(G.Parent.Description) AS D") + from + roots), ibString(wxT("NULL")));
+	EXPECT_EQ(RowsOf(wxT("SELECT G.Ref AS R") + from + roots + wxT(" AND G.Parent.Description = \"\"")), 0);
+	EXPECT_EQ(RowsOf(wxT("SELECT G.Ref AS R") + from + roots + wxT(" AND G.Parent.Description IS NULL")), 2);
+	// …and in rows copied into the base in memory, where a NULL was written as the field's empty value: a condition carried a level down
+	// under a grouping found no row it finds without one.
+	const ibString unknown = wxT(" WHERE CASE WHEN J.Parent.Description = \"x\" THEN 1 WHEN NOT (J.Parent.Description = \"x\") THEN 2 ELSE 3 END = 3");
+	const ibString beside = wxT(" LEFT JOIN Catalog.Goods AS J ON J.Ref = G.Ref");
+	EXPECT_EQ(RowsOf(wxT("SELECT G.Ref AS R") + from + beside + unknown), 2);
+	EXPECT_EQ(RowsOf(wxT("SELECT G.Ref AS R, COUNT(*) AS N") + from + beside + unknown + wxT(" GROUP BY G.Ref")), 2);
+	// …of a kind that has no such field, and of no document at all: the sales by what they are based on.
+	EXPECT_EQ(Told(wxT("SELECT S.Basis.Price AS D FROM Document.Sale AS S WHERE S.Number > 20 ORDER BY S.Number")), ibString(wxT("NULL NULL 21.5")));
+
+	// Rows handed in, whose every reference is empty: the tables further on are named by the statement all the same.
+	ibValue table;
+	ibValue answer = Executed(wxT("SELECT G.Ref AS Ref, G.Parent AS Parent") + from + roots);
+	ASSERT_TRUE(answer.CallAsFunc(answer.FindMethod(wxT("Unload")), table, nullptr, 0));
+	EXPECT_EQ(Told(wxT("SELECT T.Parent.Parent.Description AS D FROM &T AS T"), { { wxT("T"), table } }), ibString(wxT("NULL NULL")));
+}
+
+// A LIST'S HEADING OF NO VALUE OPENS ONTO THE ROWS THAT HAVE NONE, and the one of an empty value onto those that hold it: the scope of a
+// NULL key is IS NULL, through one reference and in a filter's line alike.
+TEST_F(QueryGoodsFix, AHeadingOfNoValueHoldsTheRowsThatHaveNone) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto opened = [&](const ibValue& key, bool asLine) {
+		ibDataDBComposer composer;
+		composer.SetMetaData(cfg.get());
+		composer.FromText(wxT("SELECT G.Ref AS Ref, G.Parent AS Parent FROM Catalog.Goods AS G"), { wxT("Ref") });
+		composer.Select(wxT("Ref"));
+		if (asLine)
+			composer.UserSettings().m_filter.Append(wxT("Parent.Description"), ibComparisonKind_Equal, ibStoreValue(key));
+		else
+			composer.ScopeTo(wxT("Parent.Description"), wxT("="), key);
+		std::vector<ibQueryLowering::ibQueryOutputColumn> schema;
+		bool hasTotals = false;
+		ibDataQueryResult rows = composer.Execute(schema, hasTotals);
+		int count = 0;
+		while (rows.Next())
+			++count;
+		return count;
+	};
+	for (const bool asLine : { false, true }) {
+		EXPECT_EQ(opened(ibValue(ibValueTypes::TYPE_NULL), asLine), 2) << asLine;
+		EXPECT_EQ(opened(ibValue(ibString()), asLine), 0) << asLine;
+	}
+}
+
+// A VALUE KEEPS ITS DECIMALS BESIDE A WHOLE NUMBER, whichever stands first and however far down it is read: 8137.5 beside a count of
+// days came up from a nested query as 8138 (2026-12-31). …And a day beside a moment, its time.
+TEST_F(QueryGoodsFix, AValueKeepsItsDecimalsBesideAWholeNumber) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString sold = wxT(" FROM Document.Sale AS S WHERE S.Number > 20"), prices = wxT("21.5 22.5 23.5");
+	for (const ibString& expr : { ibString(wxT("CASE WHEN S.Number = 0 THEN S.Number ELSE S.Price END")), ibString(wxT("ISNULL(S.Price, S.Number)")),
+			ibString(wxT("CASE WHEN S.Number = 0 THEN 1 ELSE S.Price END")) }) {
+		EXPECT_EQ(Told(wxT("SELECT ") + expr + wxT(" AS D") + sold + wxT(" ORDER BY D")), prices) << expr;
+		EXPECT_EQ(Told(wxT("SELECT T.D AS D FROM (SELECT ") + expr + wxT(" AS D") + sold + wxT(") AS T ORDER BY D")), prices) << expr;
+		EXPECT_EQ(Told(wxT("SELECT ") + expr + wxT(" AS D INTO Kept") + sold + wxT("; SELECT K.D AS D FROM Kept AS K ORDER BY D")), prices) << expr;
+	}
+	EXPECT_EQ(Told(wxT("SELECT T.D AS D FROM (SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number = 21 "
+		"UNION ALL SELECT S.Price FROM Document.Sale AS S WHERE S.Number > 21) AS T ORDER BY D")), ibString(wxT("21 22.5 23.5")));
+}
+
+// A SELECT INSIDE AN EXPRESSION IS READ BY THE SAME RULES WHEREVER IT STANDS: a comparison of two walks in `IN (SELECT …)` was answered
+// in a WHERE and refused in a CASE among the fields.
+TEST_F(QueryGoodsFix, ASelectInsideAnExpressionIsReadAlikeInEveryClause) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString in = wxT("S.Ref IN (SELECT Z.Ref FROM Document.Sale AS Z WHERE Z.Good.Parent.Description > Z.Good.Description)");   // Drinks > Coffee, Cups < Mug
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 20 AND ") + in + wxT(" ORDER BY D")), ibString(wxT("21 22")));
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS N, CASE WHEN ") + in + wxT(" THEN 1 ELSE 2 END AS D FROM Document.Sale AS S WHERE S.Number > 20 ORDER BY N")),
+		ibString(wxT("1 1 2")));
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 20 ORDER BY CASE WHEN ") + in + wxT(" THEN 2 ELSE 1 END, D")),
+		ibString(wxT("23 21 22")));
+}
+
+// A DAY IN AN EXPRESSION IS THE MOMENT IT BEGINS: its end is the last second of it, and it stands in a CASE beside a date and time.
+// The end came out as the beginning, and what happened that day was out of it; Firebird refused the CASE (2026-12-31).
+TEST_F(QueryGoodsFix, ADayInAnExpressionIsTheMomentItBegins) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto one = [&](const ibString& expr) {
+		const std::vector<std::map<ibString, ibValue>> rows = Walked(Executed(wxT("SELECT ") + expr + wxT(" AS D FROM Document.Sale AS S WHERE S.Number = 21")), { wxT("D") });
+		return rows.size() == 1 ? rows[0].at(wxT("D")).GetDate() : ibDateTime();
+	};
+	EXPECT_EQ(one(wxT("ENDOFPERIOD(S.Day, Day)")), ibDateTime(2025, 8, 21, 23, 59, 59));
+	EXPECT_EQ(one(wxT("ENDOFPERIOD(DATEADD(S.Day, Day, 1), Day)")), ibDateTime(2025, 8, 22, 23, 59, 59));
+	// …and its answer says it has a time: a table's column of the field's own type cut it to midnight.
+	for (const wxChar* moved : { wxT("ENDOFPERIOD(S.Day, Day)"), wxT("DATEADD(S.Day, Hour, 5)") }) {
+		std::vector<ibQueryLowering::ibQueryOutputColumn> described;
+		ibQueryLowering::DescribeOutput(*ibQueryParser().Parse(ibString(wxT("SELECT ")) + moved + wxT(" AS D FROM Document.Sale AS S")), {}, described);
+		ASSERT_EQ(described.size(), 1u);
+		EXPECT_EQ(described[0].m_type.GetDateFraction(), ibDateFractions::ibDateFractions_DateTime);
+	}
+	EXPECT_EQ(one(wxT("CASE WHEN S.Number = 0 THEN S.Day ELSE S.Date END")), ibDateTime(2025, 8, 21, 12, 0, 0));
+	EXPECT_EQ(one(wxT("ISNULL(S.Day, S.Date)")), ibDateTime(2025, 8, 21));
+	EXPECT_EQ(RowsOf(wxT("SELECT S.Ref AS R FROM Document.Sale AS S WHERE S.Number > 20 AND S.Date <= ENDOFPERIOD(S.Day, Day)")), 3);
+	// A constant moved, and the empty date moved back: the first day there is, and no refusal of the whole query.
+	EXPECT_EQ(one(wxT("DATEADD(DATETIME(2026, 3, 1), Month, 1)")), ibDateTime(2026, 4, 1));
+	EXPECT_EQ(one(wxT("DATEADD(DATETIME(1, 1, 1), Day, -1)")), ibDateTime());
+	EXPECT_EQ(one(wxT("DATEADD(DATETIME(1, 1, 1), Month, 1)")), ibDateTime(1, 2, 1));
 }
 
 // THE REFERENCE ITSELF IS A FIELD OF ANY REFERENCE, whichever document the row holds (#1034); a column of a temporary table filled

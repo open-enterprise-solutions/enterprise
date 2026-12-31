@@ -1953,6 +1953,10 @@ void ibNumber::ToString(const Format& fmt, ibString& out) const
 			if (rest * 2 >= divisor) ++magnitude;   // half away from zero, on the magnitude
 			fracCount = static_cast<size_t>(fmt.fracDigits);
 		}
+		// …and with no count asked for, zeros after the point say nothing, as in the plain text (AppendDecimal): 1.5 * 2 is 3.
+		if (fmt.fracDigits < 0)
+			for (; fracCount > 0 && magnitude % 10 == 0; --fracCount)
+				magnitude /= 10;
 
 		ibChar digits[24];
 		ibChar* const end = digits + 24;
@@ -2108,7 +2112,9 @@ void ibNumber::ToString(const Format& fmt, ibString& out) const
 				fracDigitsEmit = static_cast<size_t>(allowed) - fracLeadingEmit;
 			}
 		}
-		// Trim trailing zeros from fraction.
+	}
+	// Trim trailing zeros from fraction, where no count of them is asked for or the digits are capped.
+	if (hasFraction && (fmt.precision >= 0 || fmt.fracDigits < 0)) {
 		while (fracDigitsEmit > 0 && fracStart[fracDigitsEmit - 1] == ibT('0')) --fracDigitsEmit;
 		if (fracDigitsEmit == 0 && fracLeadingEmit == 0) hasFraction = false;
 	}

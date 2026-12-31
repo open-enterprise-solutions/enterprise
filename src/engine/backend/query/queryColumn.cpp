@@ -207,6 +207,7 @@ std::vector<ibColumnSlot> ibBackendQueryColumn::DescribeLayout() const
 	// no type at all.
 	if (any || moment || td.ContainKind(ibClassKind_Reference)) {
 		slots.push_back(makeSlot(ibColumnRole::ReferenceType, ibTypeBigInt(),                 true));
+		slots.back().m_severalTypes = !ibIsOneReferenceType(td);
 		slots.push_back(makeSlot(ibColumnRole::ReferenceId,   ibTypeBinary(reference_size_t), false));
 	}
 

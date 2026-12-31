@@ -169,3 +169,56 @@ TEST_F(FirebirdQuickTransaction, AFailureBeforeTheLastStatementOfABatchRollsTheB
 	ExpectNoTransactionLeftOpen(20);
 	EXPECT_EQ(CountRows(), 3);   // 1, then 20 and 21 — the batch's 5 was rolled back with it
 }
+
+// A reading outside a transaction takes one, that only reads: it took two that might write, and each is written into the
+// pages the base counts its transactions on - as it begins and as it ends (2026-12-31).
+TEST_F(FirebirdQuickTransaction, AReadingTakesOneTransaction)
+{
+	const auto ask = [this](const ibString& sql) {
+		ibPreparedStatement* statement = layer->PrepareStatement(ibT("%s"), sql);
+		ibDatabaseResultSet* rs = statement->RunQueryWithResults();
+		const long long said = rs->Next() ? rs->GetResultLong(1) : -1;
+		layer->CloseResultSet(rs);
+		layer->CloseStatement(statement);
+		return said;
+	};
+	const ibString transaction = ibT("SELECT CURRENT_TRANSACTION FROM RDB$DATABASE");
+	const ibString written = ibT("SELECT S.MON$PAGE_WRITES FROM MON$IO_STATS S JOIN MON$ATTACHMENTS A ON A.MON$STAT_ID = S.MON$STAT_ID "
+		"WHERE A.MON$ATTACHMENT_ID = CURRENT_CONNECTION");
+	const long long first = ask(transaction);
+	EXPECT_EQ(ask(transaction), first + 1);
+
+	const long long before = ask(written);
+	for (int i = 0; i < 100; ++i)
+		ask(ibT("SELECT COUNT(*) FROM T"));
+	EXPECT_LE(ask(written) - before, 2 * 100 + 4);
+}
+
+// …and a statement prepared once sees at each run what is committed by then.
+TEST_F(FirebirdQuickTransaction, AReadingPreparedOnceSeesWhatIsCommittedSince)
+{
+	ibPreparedStatement* statement = layer->PrepareStatement(ibT("SELECT COUNT(*) FROM T"));
+	const auto count = [&] {
+		ibDatabaseResultSet* rs = statement->RunQueryWithResults();
+		const int rows = rs->Next() ? rs->GetResultInt(1) : -1;
+		layer->CloseResultSet(rs);
+		return rows;
+	};
+	EXPECT_EQ(count(), 1);
+	layer->RunQuery(ibT("INSERT INTO T (A) VALUES (2)"));
+	EXPECT_EQ(count(), 2);
+	layer->CloseStatement(statement);
+}
+
+// One that locks what it reads writes, and is run as anything that writes is.
+TEST_F(FirebirdQuickTransaction, AReadingThatLocksIsNotReadOnly)
+{
+	EXPECT_FALSE(ibDatabaseLayerFirebird::GetReadingMode(ibT("SELECT A FROM T")).empty());
+	EXPECT_FALSE(ibDatabaseLayerFirebird::GetReadingMode(ibT("\n WITH q AS (SELECT A FROM T) SELECT * FROM q")).empty());
+	EXPECT_TRUE(ibDatabaseLayerFirebird::GetReadingMode(ibT("SELECT A FROM T WITH LOCK")).empty());
+	EXPECT_TRUE(ibDatabaseLayerFirebird::GetReadingMode(ibT("INSERT INTO T (A) SELECT A FROM T")).empty());
+	EXPECT_TRUE(ibDatabaseLayerFirebird::GetReadingMode(ibT("SELECTED")).empty());
+	ibDatabaseResultSet* rs = nullptr;
+	EXPECT_NO_THROW(rs = layer->RunQueryWithResults(ibT("SELECT A FROM T WITH LOCK")));
+	layer->CloseResultSet(rs);
+}

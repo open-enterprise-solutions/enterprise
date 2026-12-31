@@ -54,8 +54,13 @@ void ibVariantAttribute::DoSetFromMetaId(const ibAppMetaId& id)
 
 void ibVariantAttribute::DoSetFromTypeId(const ibTypeDescription& td)
 {
-	m_typeDesc = td;
-	m_object_version = 0;   // a new declaration is refreshed as a new value is — its barriers derived again
+	// ⭐ THE SAME DECLARATION IS NO NEW ONE. A field bound to a source is given its leaf's type each time it is asked for its
+	// own (ibVariantSource::RefreshTypeFromSource), a cell at a time, and opening the same barriers over again took 6% of a
+	// loaded server's processor (2026-12-31).
+	if (!(td == m_typeDesc)) {
+		m_typeDesc = td;
+		m_object_version = 0;   // refreshed as a new value is — its barriers derived again
+	}
 	RefreshTypeDesc();
 }
 

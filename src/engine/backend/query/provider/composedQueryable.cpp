@@ -8,22 +8,14 @@
 
 namespace {
 
-// `own` with the classes `branches` add to it — null when they add none.
+// The type that holds the values of `own` and of every branch — null when `own` does.
 std::shared_ptr<ibTypeDescription> Widened(const ibTypeDescription& own,
 	const std::vector<std::shared_ptr<const ibBackendQueryColumn>>& branches, ibTypeDescription& (ibBackendQueryColumn::*typeOf)() const)
 {
-	std::shared_ptr<ibTypeDescription> type;
-	for (const std::shared_ptr<const ibBackendQueryColumn>& branch : branches) {
-		const ibTypeDescription& theirs = ((*branch).*typeOf)();
-		for (const ibClassId& clsid : theirs.GetClsidList()) {
-			if ((type != nullptr ? *type : own).ContainType(clsid))
-				continue;
-			if (type == nullptr)
-				type = std::make_shared<ibTypeDescription>(own);
-			type->AppendMetaType(clsid, theirs.GetTypeData());
-		}
-	}
-	return type;
+	ibTypeDescription type = own;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& branch : branches)
+		type = type.Union(((*branch).*typeOf)());
+	return type == own ? nullptr : std::make_shared<ibTypeDescription>(type);
 }
 
 } // namespace
