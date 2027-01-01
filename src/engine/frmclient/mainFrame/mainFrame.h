@@ -160,7 +160,8 @@ public:
 	ibProtocolNode GetRequest() const;
 	// AN ANSWER THAT LEAVES ITS WINDOW OPEN — a window that acts more than once before it closes (the saved settings'
 	// shelf) answers the question pending with each act: the server does it and asks again, and that question is the
-	// one pending then — for the window still open, never put to the person anew. False — refused, and the person told.
+	// one pending then — for the window still open, never put to the person anew. What the act asks them meanwhile — a file to
+	// choose, a quick choice — is put up over the window. False — refused, and the person told.
 	bool Respond(const ibProtocolNode& response);
 	// A VALUE OF THE SERVER'S TYPE CHOSEN FOR A CELL OF THE WINDOW ASKING — the window answers its question with the act
 	// (a list's settings: Act Choose), the server opens the value's quick choice or its choice form (a dialog over this

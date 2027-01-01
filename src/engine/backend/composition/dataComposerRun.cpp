@@ -388,12 +388,7 @@ bool ibDataDBComposer::RunOutputPass(const Output& output, ibCompositionDriver& 
 					// ⭐ …AND A NAMED ONE WHOSE NAME A PERSON TITLED (#737): `MAX(Ms) AS MaxMs` beside `SUM(Ms)` was
 					// headed by its argument, two figures under one heading, the title set on `MaxMs` unused. Left
 					// untitled, its argument heads it still.
-					bool byName = !resource.m_alias.IsEmpty() && resource.m_func.IsEmpty();
-					if (!byName && !resource.m_alias.IsEmpty())
-						if (const ibSelectDescription* select = ibSelectOfPath(Selects(), resource.m_alias))
-							if (const ibFieldDescription* said = select->Find(ibNameFromPath(resource.m_alias)))
-								byName = said->m_useTitle;
-					info.m_titles[i] = TitleForPath(byName ? resource.m_alias : resource.m_path);
+					info.m_titles[i] = TitleForPath(ibTitlePathOf(Selects(), resource));
 				}
 				++measure;
 				break;

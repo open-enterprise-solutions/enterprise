@@ -36,7 +36,6 @@ bool ibValueGridBox::SetControlValue(const ibValue& varControlVal)
 	// The sheet on show follows the model it was given — the sheet is the model's — and its version
 	// moves, so a client drops the sheet it holds and fetches the new one.
 	m_gridDocument->SetSpreadsheetDocument(model->GetSpreadsheetDocument());
-	m_composedSettings.reset();   // …composed elsewhere, if at all: nothing to say it is outdated against
 
 	return true;
 }
@@ -113,9 +112,7 @@ void ibValueGridBox::OnUpdate(ibDataNode& state, ibVisualHost* host)
 	state.SetValue(ibProtocol::ibForm::ibSpreadsheet::Version, m_gridDocument->GetVersion());
 	// …and what it says of itself. A report's is OUTDATED when the setting it was composed with is not the one that composes
 	// now — asked each time, never kept.
-	const bool outdated = m_composedSettings.has_value() && m_spreadsheetModel != nullptr
-		&& !(*m_composedSettings == m_spreadsheetModel->GetModelComposer().GetCurrentSettingsDesc());
-	ibWriteSpreadsheetState(m_gridDocument->GetSpreadsheet(), state, outdated
+	ibWriteSpreadsheetState(m_gridDocument->GetSpreadsheet(), state, m_spreadsheetModel->IsOutdated()
 		? ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Outdated : ibProtocol::ibForm::ibSpreadsheet::ibComposeState::Composed);
 
 	// ⚠ THE SHEET ITSELF IS NOT IN THE FRAME — the client fetches it by its Version, off the thread its window draws on,

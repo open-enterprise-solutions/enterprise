@@ -6,6 +6,7 @@
 #include "frmserver/visualView/ctrl/form.h"                 // ibValueForm::GetMetaObject — …reached through the grid's form
 #include "backend/backend_localization.h"                  // a title read in the reader's language
 #include "core/query/queryPeriodUnits.h"                   // ibReadPeriodUnit — the word a period grouping says
+#include "backend/composition/dataComposer.h"               // …the setting in force
 #include "backend/backend_composition.h"                   // ibStoreValue — a context value packed into its condition
 #include "backend/choiceRequest.h"                         // ibMenuItem — the fields offered, as the click's submenu
 
@@ -76,38 +77,23 @@ void ibDropPinnedLevels(std::vector<ibLevelDescription>& levels,
 	}
 }
 
-// ⭐⭐ WHAT THE READER IS LOOKING AT — SECTION BY SECTION, AND `IsOk` ASKED OF THE PART. A reader who
-// set only a filter has user settings that "are ok" and no structure at all: taken whole, that would
-// hand the detail a report with no outputs, which composes nothing. Each part falls back to the
-// author's variant on its own, which is the rule a run follows.
-ibSettingsDescription ibSettingsInForce(const ibValueDataComposition& composition,
-	const ibCompositionDescription& desc)
+// ⭐ WHAT THE PROGRAM FIXED GOES WITH THE FIGURE (ibValueDataComposition::GetFixedSettingsDesc): a detail shows nothing the report did
+// not. In the detail's own setting its conditions are applied and not offered, and its values are the parameters' declared ones.
+void ibKeepFixedSettings(const ibSettingsDescription& fixed, ibSettingsDescription& narrowed, ibCompositionDescription& desc)
 {
-	ibSettingsDescription basis = desc.GetCompositionSettingsDesc();
-	const ibSettingsDescription& reader = composition.GetUserSettingsDesc();
-
-	if (reader.m_filter.IsOk())      basis.m_filter    = reader.m_filter;
-	if (reader.m_sort.IsOk())        basis.m_sort      = reader.m_sort;
-	if (!reader.m_structure.empty()) basis.m_structure = reader.m_structure;
-	if (!reader.m_selected.empty())  basis.m_selected  = reader.m_selected;
-	return basis;
-}
-
-// 🛑 A CONTEXT MUST **AND**, WHICH THE ROOT DOES NOT ALWAYS DO. A filter whose root joins with OR
-// would take the cell's context as an ALTERNATIVE to the reader's conditions — a detail showing MORE
-// than the report it was opened from, which is the one thing it can never be. So an OR root is
-// pushed down into a group of its own and the root becomes an AND: the same filter, said in a way
-// the context can be added to.
-void ibForceAndRoot(ibFilterDescription& filter)
-{
-	if (filter.m_rootKind != ibFilterGroupKind_And && filter.IsOk()) {
-		ibFilterNodeDescription kept;
-		kept.m_kind      = ibFilterNodeKind_Group;
-		kept.m_groupKind = filter.m_rootKind;
-		kept.m_children  = filter.m_nodes;
-		filter.m_nodes.assign(1, kept);
+	ibFilterDescription conditions;
+	conditions.Append(fixed.m_filter);
+	for (ibFilterNodeDescription& node : conditions.m_nodes)
+		node.m_display = ibFilterDisplayMode_Inaccessible;
+	narrowed.m_filter.Append(conditions.m_nodes);
+	for (const ibParameterDescription& stated : fixed.m_parameters) {
+		std::erase_if(narrowed.m_parameters, [&stated](const ibParameterDescription& given) { return given.m_name.IsSameAs(stated.m_name, false); });
+		for (ibParameterDescription& parameter : desc.m_parameters)
+			if (parameter.m_name.IsSameAs(stated.m_name, false)) {
+				parameter.m_value = stated.m_value;
+				parameter.m_userSettable = false;
+			}
 	}
-	filter.m_rootKind = ibFilterGroupKind_And;
 }
 
 // ⭐⭐ A PERIOD HEADING STANDS FOR ITS WHOLE PERIOD, not for the moment it begins. What a heading of a
@@ -277,23 +263,22 @@ void ibValueGridBox::ShowCellDetail(int row, int col, const ibString& byPath)
 	// click can ask, and they differ by one thing only — whether the reader said what to break the
 	// figure down BY. With neither a context nor a field there is nothing to narrow, and the detail
 	// is then honestly the same report over the same data.
-	if (!context.empty() || !byPath.IsEmpty()) {
-		ibSettingsDescription narrowed = ibSettingsInForce(*composition, detailDesc);
-
-		ibForceAndRoot(narrowed.m_filter);
-		ibAppendContextConditions(narrowed.m_filter, context, narrowed.m_structure, *composition, detailDesc);
-
-		if (!byPath.IsEmpty()) {
-			narrowed.m_structure = ibStructureByField(byPath);
-		}
-		else {
-			for (ibOutputDescription& output : narrowed.m_structure) {
-				ibDropPinnedLevels(output.m_rowGroups, context);
-				ibDropPinnedLevels(output.m_columnGroups, context);
-			}
-		}
-		detailDesc.GetCompositionSettingsDesc() = narrowed;
+	//
+	// WHAT THE READER IS LOOKING AT is the setting in force, whole - the period they gave it as much as their filter. It was put
+	// together here part by part, without the values of the parameters, and a detail of March opened on the default period.
+	ibSettingsDescription narrowed = composition->GetModelComposer().GetCurrentSettingsDesc();
+	ibFilterDescription inForce;   // …its conditions all to hold beside those that come, whatever they are joined by
+	inForce.Append(narrowed.m_filter);
+	narrowed.m_filter = inForce;
+	ibKeepFixedSettings(composition->GetFixedSettingsDesc(), narrowed, detailDesc);
+	ibAppendContextConditions(narrowed.m_filter, context, narrowed.m_structure, *composition, detailDesc);
+	if (!byPath.IsEmpty())
+		narrowed.m_structure = ibStructureByField(byPath);
+	for (ibOutputDescription& output : narrowed.m_structure) {
+		ibDropPinnedLevels(output.m_rowGroups, context);
+		ibDropPinnedLevels(output.m_columnGroups, context);
 	}
+	detailDesc.GetCompositionSettingsDesc() = narrowed;
 
 	// …over the report this grid stands in — the form's own object (ibValueForm::GetMetaObject). ⭐ NAMED AFTER IT: a detail
 	// is that report's figure broken down, so its window says whose it is (Max, 2026-09-30).

@@ -131,8 +131,8 @@ void ibDataDBComposer::RefreshSourceFields()
 				columns.push_back(column);
 		}
 
-		const ibQueryableFactory* const factory = m_metaData != nullptr
-			? m_metaData->GetSourceFactory() : ibApplicationInstance::GetQueryableFactory();
+		const ibSourceMetaDataScope application(m_metaData);
+		const ibQueryableFactory* const factory = ibSourceMetaDataScope::GetFactory();
 		for (const Source& source : m_sources) {
 			ibQueryableSourceDescriptor* const descriptor = factory != nullptr
 				? factory->FindDescriptor(source.m_namespace, source.m_name) : nullptr;
@@ -1451,10 +1451,8 @@ ibString ibDataDBComposer::RenderTextFor(const std::vector<const Output*>& outpu
 		const std::shared_ptr<const ibBackendQueryable> direct = dit != m_directSources.end() ? dit->second : nullptr;
 		const ibQueryableSourceDescriptor* descriptor = nullptr;
 		if (dit == m_directSources.end()) {
-			// Resolve through THIS query's OWN application factory (per-application sources); no application → the global base.
-			ibQueryableFactory* factory = m_metaData != nullptr ? m_metaData->GetSourceFactory() : nullptr;
-			if (factory == nullptr)
-				factory = ibApplicationInstance::GetQueryableFactory();
+			const ibSourceMetaDataScope application(m_metaData);
+			const ibQueryableFactory* const factory = ibSourceMetaDataScope::GetFactory();
 			if (factory == nullptr)
 				ibBackendException::Error(_("Composer: the query engine is not available (no application data)"));
 			descriptor = factory->FindDescriptor(s0.m_namespace, s0.m_name);
@@ -1735,9 +1733,10 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 			// One store, because the first is what the second would have been written as.
 			// (And *this* is the tier that says TOTALS — it is the query's keyword. Everything above
 			//  says resource; the two words used to meet in the middle of one function.)
-			text += resource->m_func.IsEmpty()
-				? resource->m_path
-				: resource->m_func + ibT("(") + resource->m_path + ibT(")");
+			// …in brackets where it has an area of its own: OVER after them is the whole expression's (below).
+			const bool whole = resource->m_func.IsEmpty() && !resource->m_scope.IsEmpty();
+			text += !resource->m_func.IsEmpty() ? resource->m_func + ibT("(") + resource->m_path + ibT(")")
+				: whole ? ibT("(") + resource->m_path + ibT(")") : resource->m_path;
 			// ⭐ AND THE NAME IT WAS GIVEN, through the language rather than beside it. The query text
 			// is the one seam between the composition and the engine (the composer is a tier ABOVE
 			// this text), so a resource's name travels the way a level's does — as `AS name`. Nothing
@@ -1747,7 +1746,7 @@ void ibDataDBComposer::AppendSettingsClauses(ibString& text, const std::vector<c
 			// grouping": it names a level of this very report, and the engine folds the figure there
 			// instead of at every heading.
 			if (!resource->m_scope.IsEmpty())
-				text += ibT(" OVER ") + resource->m_scope;
+				text += ibT(" OVER ") + (resource->m_scope.Contains(ibT(",")) ? ibT("(") + resource->m_scope + ibT(")") : resource->m_scope);
 			if (!resource->m_alias.IsEmpty())
 				text += ibT(" AS ") + resource->m_alias;
 		}

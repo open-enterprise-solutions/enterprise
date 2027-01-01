@@ -186,6 +186,16 @@ ibValuePtr<ibValueModelTree> ibValueModelTree::Clone() const
 	return copy;
 }
 
+bool ibValueModelTree::DoDeserialize(const ibDataNode& node)
+{
+	if (!ibValueModelTableBase::DoDeserialize(node))
+		return false;
+	for (long row = 0; row < GetRowCount(); ++row)
+		if (const ibComposerNode& read = *Storage().GetNode(row); !read.IsEmptyValue(eCellKey))
+			m_lastKey = std::max(m_lastKey, read.GetTableValue(eCellKey).GetUInteger());
+	return true;
+}
+
 ibPicture ibValueModelTree::GetIconGroup()
 {
 	return ibBackendPicture::GetPicture(g_picHierarchyCLSID);

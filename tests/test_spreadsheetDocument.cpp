@@ -1736,8 +1736,8 @@ TEST(SpreadsheetDocument, GridLinesAndHeaders_AScriptSaysThemOnTheDocument)
 	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
 	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
 	ASSERT_NE(nullptr, document);
-	auto doc = MakeDocument();
-	document->SetSpreadsheetDocument(doc);
+	const std::shared_ptr<ibSpreadsheetObject> doc = document->GetSpreadsheetDocument();
+	*doc = std::move(*MakeDocument());
 	auto notifier = doc->AddNotifier<ibCountingNotifier>();
 	ibCountingNotifier* counter = static_cast<ibCountingNotifier*>(notifier.get());
 
@@ -1790,8 +1790,8 @@ TEST(SpreadsheetDocument, PrintParameters_AScriptSaysThemOnTheDocument)
 	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
 	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
 	ASSERT_NE(nullptr, document);
-	auto doc = MakeDocument();
-	document->SetSpreadsheetDocument(doc);
+	const std::shared_ptr<ibSpreadsheetObject> doc = document->GetSpreadsheetDocument();
+	*doc = std::move(*MakeDocument());
 
 	const long printScale = sheet.FindProp(wxT("PrintScale"));
 	const long percent = sheet.FindProp(wxT("PrintScalePercent"));
@@ -1930,13 +1930,15 @@ void Write(const std::shared_ptr<ibSpreadsheetObject>& doc, const ibString& file
 	ibValue sheet = ibValue::CreateObject(wxT("SpreadsheetDocument"));
 	ibValueSpreadsheetDocument* const document = sheet.ConvertToType<ibValueSpreadsheetDocument>();
 	ASSERT_NE(nullptr, document);
-	document->SetSpreadsheetDocument(doc);
+	const std::shared_ptr<ibSpreadsheetObject> written = document->GetSpreadsheetDocument();
+	*written = std::move(*doc);   // …and given back below: whoever asked looks at it after
 	const long method = sheet.FindMethod(wxT("Write"));
 	ASSERT_NE(ibNOT_FOUND, method);
 	ASSERT_FALSE(sheet.HasRetVal(method)) << "Write is a procedure";
 	ibValue name(fileName);
 	ibValue* params[] = { &name };
 	ASSERT_TRUE(sheet.CallAsProc(method, params, 1));
+	*doc = std::move(*written);
 }
 
 } // namespace

@@ -26,6 +26,7 @@
 
 #include "activeMetaDataAccess.h"
 #include "backend/appData.h"
+#include "backend/backend_composition.h"   // a report's schema as the text of a file
 #include "backend/backend_exception.h"
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/value.h"
@@ -43,7 +44,9 @@
 #include "backend/session/session.h"
 #include "backend/session/sessionHolder.h"
 #include "backend/session/sessionRegistry.h"
+#include "backend/settings/settingsCustom.h"
 #include "backend/system/value/valueGuid.h"
+#include "backend/system/value/valueMap.h"   // ibValueStructure
 #include "backend/userInfo.h"
 
 namespace {
@@ -532,4 +535,54 @@ TEST_F(CreateWithGivenIdFix, Delete_AReferenceThatReadTheObject_NoLongerFindsIt)
 	ASSERT_EQ(RowsUnder(order, kKnownId), 0);
 
 	EXPECT_NE(Get(ref, wxT("Number")).GetString(), ibString(wxT("ORD-1"))) << "the reference still reads the deleted row";
+}
+
+// THE WHOLE COMPOSITION OF A REPORT GOES THROUGH A FILE and is the same one; a file of something else is refused, whatever it holds.
+TEST_F(CreateWithGivenIdFix, ACompositionGoesThroughAFile)
+{
+	ibSessionScope bound(session.get());
+	ibCompositionDescription composition;
+	composition.m_query = wxT("SELECT R.Item AS Item, R.Amount AS Amount FROM AccumulationRegister.Sales.Turnovers(&From, &To) AS R");
+	composition.m_parameters.emplace_back().m_name = wxT("From");
+	composition.GetCompositionSettingsDesc().m_filter.Append(wxT("Item"), ibComparisonKind_Equal, ibStoreValue(ibValue(ibString(wxT("Tea")))));
+	composition.m_variants.emplace_back().m_name = wxT("ByManager");
+
+	const ibString text = ibWriteCompositionText(composition, cfg.get());
+	EXPECT_TRUE(text.StartsWith(wxT("{"))) << "JSON, as any text of a value is: " << text;
+	EXPECT_TRUE(ibReadCompositionText(text) == composition) << text;
+	for (const ibString& other : { ibString(wxT("{}")), ibString(wxT("not JSON")), ibString(wxT("\"Tea\"")) })
+		EXPECT_THROW(ibReadCompositionText(other), ibCoreException) << other;
+}
+
+// WHATEVER A PROGRAM KEEPS UNDER A NAME COMES BACK AS IT WAS, a reference as well, by itself and in a structure: its type is the
+// application's, and it is the application that makes it again. The object gone, the reference is still that reference.
+TEST_F(CreateWithGivenIdFix, KeptUnderAName_AReferenceIsGivenBack)
+{
+	ibSessionScope bound(session.get());
+	db->RunQuery(wxT("%s"), wxT("CREATE TABLE sys_settings (entryKey TEXT PRIMARY KEY, category INTEGER, objectKey TEXT, settingKey TEXT DEFAULT '', ")
+		wxT("userKey TEXT DEFAULT '', changed TEXT, dataSize INTEGER, binaryData BLOB)"));
+
+	ibValue document = Call(Manager(order), wxT("CreateDocument"), { GuidValue(kKnownId) });
+	Set(document, wxT("Number"), ibValue(ibString(wxT("ORD-1"))));
+	Set(document, wxT("Date"), ibValue(ibDateTime(2025, 7, 1, 10, 0, 0)));
+	ASSERT_EQ(Refusal([&] { Call(document, wxT("Write")); }), std::string());
+	const ibValue ref = RefOf(order, kKnownId);
+
+	const ibValuePtr<ibValueStructure> chosen(new ibValueStructure());
+	chosen->Insert(ibString(wxT("Basis")), ref);
+	chosen->Insert(ibString(wxT("Copies")), ibValue(2));
+	ibSaveCustomSettings(wxT("Printing"), chosen);
+	ibSaveCustomSettings(wxT("Last order"), ref);
+
+	const ibValue restored = ibRestoreCustomSettings(wxT("Printing"));
+	EXPECT_TRUE(Get(restored, wxT("Basis")) == ref);
+	EXPECT_EQ(Get(Get(restored, wxT("Basis")), wxT("Number")).GetString(), ibString(wxT("ORD-1"))) << "it reads its object, as any reference does";
+	EXPECT_EQ(Get(restored, wxT("Copies")).GetInteger(), 2);
+	EXPECT_TRUE(ibRestoreCustomSettings(wxT("Last order")) == ref);
+
+	ASSERT_EQ(Refusal([&] { Call(Call(ref, wxT("GetObject")), wxT("Delete")); }), std::string());
+	EXPECT_TRUE(ibRestoreCustomSettings(wxT("Last order")) == ref) << "the object is gone, and which one it was is still known";
+
+	ibSaveCustomSettings(wxT("Last order"), ibValue());
+	EXPECT_EQ(ibRestoreCustomSettings(wxT("Last order")).GetType(), ibValueTypes::TYPE_EMPTY);
 }

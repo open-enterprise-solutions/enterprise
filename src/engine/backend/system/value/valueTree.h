@@ -115,6 +115,10 @@ public:
 
 	static ibPicture GetIconGroup();
 
+protected:
+
+	virtual bool DoDeserialize(const ibDataNode& node) override;   // …and the keys go on after the last one read
+
 private:
 
 	enum Prop { enColumns = 0, enRows };

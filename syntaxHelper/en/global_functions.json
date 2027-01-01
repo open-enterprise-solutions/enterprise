@@ -194,6 +194,22 @@
       "reviewed": true
     },
     {
+      "id": "fn.Abs",
+      "name_local": "Abs",
+      "name_en": "Abs",
+      "kind": "system_function",
+      "category_keys": ["global_context", "global_functions"],
+      "signature": "Abs(num : number)",
+      "description": "The absolute value of a number: the number itself, without its sign.",
+      "syntax_block": "Abs(num : number)",
+      "parameters": "num — a number.",
+      "return_descr": "Number — the absolute value.",
+      "example": "Message(Abs(-5));   // 5",
+      "availability": "Client, Server",
+      "see_also": ["fn.Round", "fn.Max"],
+      "reviewed": false
+    },
+    {
       "id": "fn.Sqrt",
       "name_local": "Sqrt",
       "name_en": "Sqrt",
@@ -2308,8 +2324,40 @@
       "return_descr": "The background job that was started.",
       "example": "args = New Array();\nargs.Add(BegOfMonth(WorkingDate()));\njob = RunBackground(\"RecalculateTotals\", args);",
       "availability": "Client, Server",
-      "see_also": ["fn.RunJob", "fn.RunScheduledJobs", "cls.BackgroundJobs", "cls.BackgroundJob"],
+      "see_also": ["fn.RunJob", "fn.RunScheduledJobs", "cls.BackgroundJobs", "cls.BackgroundJob", "fn.TestingMode"],
       "reviewed": true
+    },
+    {
+      "id": "fn.SaveSettings",
+      "name_local": "SaveSettings",
+      "name_en": "SaveSettings",
+      "kind": "system_function",
+      "category_keys": ["global_context", "global_functions"],
+      "signature": "SaveSettings(name : string, value : any)",
+      "description": "Keeps a value for the current user under a name: a date a form opened with, a structure of answers, a report's setting. The same name again replaces it; Undefined takes it away. A value that cannot be packed - a form, a running job - is refused. Two names that differ in a letter's case are two settings.",
+      "syntax_block": "SaveSettings(name : string, value : any)",
+      "parameters": "name - what it is kept under.\nvalue - the value; Undefined removes it.",
+      "return_descr": "",
+      "example": "SaveSettings(\"SalesForm.Period\", New Structure(\"From, To\", Begins, Ends));",
+      "availability": "Client, Server",
+      "see_also": ["fn.RestoreSettings", "cls.CompositionSettings"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.RestoreSettings",
+      "name_local": "RestoreSettings",
+      "name_en": "RestoreSettings",
+      "kind": "system_function",
+      "category_keys": ["global_context", "global_functions"],
+      "signature": "RestoreSettings(name : string)",
+      "description": "What the current user has kept under a name (SaveSettings), or Undefined when nothing is.",
+      "syntax_block": "RestoreSettings(name : string)",
+      "parameters": "name - what it was kept under.",
+      "return_descr": "The value, or Undefined.",
+      "example": "Period = RestoreSettings(\"SalesForm.Period\");\nIf (Period != Undefined) {\n    Begins = Period.From;\n}",
+      "availability": "Client, Server",
+      "see_also": ["fn.SaveSettings", "cls.DataComposition.Settings"],
+      "reviewed": false
     }
   ]
 }

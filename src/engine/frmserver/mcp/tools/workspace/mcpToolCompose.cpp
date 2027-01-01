@@ -356,7 +356,7 @@ public:
 			"120 thousand rows: 17 s of the person's 52 went into writing the document and none of them "
 			"showed here, and a fold of 166 thousand nodes did not come back within this call at all "
 			"while the document took 30 s. To time what a person waits for, compose into a document "
-			"from code_run - `r = Reports.X.Create(); d = new SpreadsheetDocument(); r.Main.Compose(d);` "
+			"from code_run - `r = Reports.X.Create(); d = new SpreadsheetDocument(); r.Main.Compose(new CompositionSpreadsheetOutput(d));` "
 			"- and read the journal line `composer: output '...' done - pass N ms, driver end M ms` "
 			"(journal_read).\n"
 			  "\n"

@@ -286,6 +286,9 @@ public:
 	void FillMembers(ibMemberTable& helper) const;
 	virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray) override;
 	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
+	// Filter, Sort, Grouping — its setting's parts as tables, the ones a form shows — and Settings, the setting whole.
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
 
 private:
 	
@@ -309,7 +312,11 @@ private:
 
 	// ITS FILTER, SORT AND GROUPING AS TABLES — offered among its fields, so a form shows them where a person wants
 	// them; each reads and writes this list's setting.
-	ibValueModelSettingsTables<ibValueDynamicListFilter, ibValueDynamicListSort, ibValueDynamicListGrouping> m_settingsTables;
+	using ibSettingsTables = ibValueModelSettingsTables<ibValueDynamicListFilter, ibValueDynamicListSort, ibValueDynamicListGrouping>;
+	ibSettingsTables m_settingsTables;
+	// …and the setting whole, as a script holds it: made the first time it is asked for.
+	class ibValueDynamicListSettings;
+	mutable ibValueHoldPtr<class ibValueCompositionSettings> m_settingsValue;
 
 	// WHAT THE ARBITRARY QUERY PRODUCES, and what went wrong if it produces nothing. Rebuilt on every
 	// RebuildSource — which is what makes the pickers follow the text: change the query, and the

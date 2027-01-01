@@ -118,6 +118,13 @@ export class Questions {
 			this.lasting[own].asked = id;
 			const lasting = this.lasting[own].window;
 			this.asked = id;
+			// Another composition, read from a file: the window over it is another one.
+			if (request.Loaded === true) {
+				this.lasting.splice(own, 1);
+				this.withdraw(lasting.dialog);
+				this.settings(request);
+				return;
+			}
 			this.shown = lasting.dialog;
 			lasting.ask(request);
 			return;

@@ -6,6 +6,9 @@
 #include "backend/compiler/valueSerialization.h"    // ibReadNodeType — whose value is in this node
 #include "backend/metadataSerialization.h"          // ibDeserializeValue — a stored value through the application
 #include "backend/system/valuePredefined.h"   // the declared value this tier vends
+#include "backend/system/systemManager.h"     // JSONString, JSONValue — the text of a composition
+#include "backend/system/value/composition/valueCompositionSettings.h"   // ibValueCompositionSchema — what is written and read
+#include "backend/system/value/valueDataComposition.h"                   // …of a report over the composition
 
 #include <algorithm>                               // std::any_of — is this value one the field admits?
 
@@ -48,7 +51,7 @@ void ibStoreValue(ibDataNode& stored, const ibValue& value)
 	stored = ibDataNode();
 	if (value.GetType() == ibValueTypes::TYPE_EMPTY)
 		return;
-	value.Serialize(stored);
+	ibSerializeValue(value, stored);   // a value with no packed form is refused now, as it is set, and not by whoever opens the report
 	switch (value.GetType()) {
 	case ibValueTypes::TYPE_NULL:
 	case ibValueTypes::TYPE_BOOLEAN:
@@ -66,6 +69,22 @@ ibDataNode ibStoreValue(const ibValue& value)
 	ibDataNode stored;
 	ibStoreValue(stored, value);
 	return stored;
+}
+
+ibString ibWriteCompositionText(const ibCompositionDescription& composition, const ibMetaData* metaData)
+{
+	ibCompositionDescription written = composition;
+	const ibValuePtr<ibValueDataComposition> report(new ibValueDataComposition(written, metaData));
+	return ibValueSystemFunction::JSONString(ibValue(new ibValueCompositionSchema(report)));
+}
+
+ibCompositionDescription ibReadCompositionText(const ibString& text)
+{
+	const ibValue read = ibValueSystemFunction::JSONValue(text);
+	ibValueCompositionSchema* schema = nullptr;
+	if (!read.ConvertToValue(schema) || schema == nullptr)
+		ibBackendRuntimeException::Error(_("This file holds no report schema"));
+	return schema->GetCompositionDesc();
 }
 
 // ===========================================================================

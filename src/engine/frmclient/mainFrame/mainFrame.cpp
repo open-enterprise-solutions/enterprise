@@ -1617,24 +1617,12 @@ bool ibFrontendMainFrame::ChooseValue(ibControlFrame* owner, const ibTypeDescrip
 		return Call(ibProtocol::ibMethod::Event, params, answer);
 	}
 
+	// Its quick choice asked on the way, or its choice form opened: either way the window's question comes back, with the value
+	// when it was chosen at once.
 	if (!Respond(act))
 		return false;
-
-	// Its quick choice asked on the way — put up and answered — or its choice form opened: either way the window's
-	// question comes back, with the value when it was chosen at once.
-	for (;;) {
-		const ibProtocolNode asked = GetRequest();
-		if (!asked.IsNode() || m_exitGranted)
-			return true;
-		if (IsSettingsRequest(asked)) {
-			TakeChosen(asked);
-			return true;
-		}
-		ibProtocolNode response;
-		ShowRequest(asked, response);
-		if (!Respond(response))
-			return true;
-	}
+	TakeChosen(GetRequest());
+	return true;
 }
 
 ibProtocolNode ibFrontendMainFrame::GetRequest() const
@@ -1648,21 +1636,35 @@ bool ibFrontendMainFrame::Respond(const ibProtocolNode& response)
 	if (!request.IsNode())
 		return false;
 
-	const wxString id = request.GetString(ibProtocol::ibRequest::Id);
-	ibProtocolNode params, next;
-	params.SetValue(ibProtocol::ibRequest::Id, id).SetValue(ibProtocol::ibRequest::Response, response);
-	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
-	ibString error;
-	if (!m_communicator->Call(ibProtocol::ibMethod::Respond, params, next, refusal, error)) {
-		Refused(refusal, error);
-		return false;
-	}
-	Draw(next);
+	// A WINDOW UP ANSWERS ALONG THE WAY, and is asked again: by its own kind of question the pending one is known to be its.
+	const bool along = !m_asking.empty() && m_asking.back() == request.GetString(ibProtocol::ibRequest::Id);
+	ibProtocolNode asked = request, answer = response;
+	for (;;) {
+		ibProtocolNode params, next;
+		params.SetValue(ibProtocol::ibRequest::Id, asked.GetString(ibProtocol::ibRequest::Id))
+			.SetValue(ibProtocol::ibRequest::Response, answer);
+		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+		ibString error;
+		if (!m_communicator->Call(ibProtocol::ibMethod::Respond, params, next, refusal, error)) {
+			Refused(refusal, error);
+			return false;
+		}
+		Draw(next);
+		if (!along)
+			return true;
 
-	// …a window up answering along the way is asked again: the question pending now is its own.
-	if (!m_asking.empty() && m_asking.back() == id)
-		m_asking.back() = GetRequest().GetString(ibProtocol::ibRequest::Id);
-	return true;
+		asked = GetRequest();
+		m_asking.back() = asked.GetString(ibProtocol::ibRequest::Id);
+		if (!asked.IsNode() || m_exitGranted
+			|| asked.GetInt(ibProtocol::ibRequest::Kind) == request.GetInt(ibProtocol::ibRequest::Kind))
+			return true;
+		// Another is the act's own, to the person: put up over the window.
+		answer = ibProtocolNode();
+		ShowRequest(asked, answer);
+		asked = GetRequest();   // …a window that answered along the way too was asked again
+		if (!asked.IsNode())
+			return true;   // the server asks no more
+	}
 }
 
 void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolNode& response)

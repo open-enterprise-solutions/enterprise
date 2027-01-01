@@ -377,8 +377,9 @@ const ibArg& ArgPaths()
 const ibArg& ArgOver()
 {
 	static const ibArg s_a(ibT("over"), ibArg::Kind::Text,
-		ibMcpText("The grouping it is computed over. Omit for the ladder - one figure per heading, "
-			  "following whatever the reader regrouped."));
+		ibMcpText("The grouping it is computed over, or OVERALL - the whole report. Omit for the ladder - one figure per heading, "
+			  "following whatever the reader regrouped. Of an expression it is the whole's; a share names it after its own call: "
+			  "SUM(Amount) * 100 / SUM(Amount) OVER Product."));
 	return s_a;
 }
 

@@ -11,6 +11,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **A command a role may not use does not run.** The right *Use* of a shared command was declared and asked by nobody: a section
   showed the command and a button ran it, whatever the role said. Now it is refused, by its name, on every road, and a section does
   not list what may not be opened. A role that relied on it has to be given the right.
+- **`Compose` of a report takes an output, and not the sheet itself**: `report.Compose(New CompositionSpreadsheetOutput(sheet))`.
+  `report.Compose(sheet)` is refused, with the spelling that takes its place.
 
 ## Application
 
@@ -35,6 +37,32 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   it - is read, compared and sorted by in a query, as a document's and a sequence's are.
 - **A refused reading of a register's balance, turnovers or slice names the register**, as people know it; it named the table in the base,
   `AccumulationRegister1435_Balance`.
+- **A report is built and arranged from code**, whole. `New CompositionSchema` takes the query by `SetQueryText`, which reads its fields
+  and its parameters at once and refuses one that does not hold up; its `Fields`, `Parameters`, `Resources` (a field folded, or a
+  formula over folds) and `Variants` are lines that are added, found, walked and changed. A variant, a report and every node of a
+  structure have `Settings` - Structure, SelectedFields, Filter, Sort, ConditionalAppearance, Parameters, OutputParameters - and
+  what stands under a node is the Structure of its Settings. What a thing is, is said by an enumeration: CompositionNodeKind,
+  GroupPeriod, AggregateKind, FilterNodeKind, SelectedFieldKind, BalanceRole, ShowMode beside those there were. Until now code could
+  compose a report as it stood and give it parameters.
+- **A report is composed to an output, and the output is given the target**: `report.Compose(New CompositionTableOutput(table))`
+  fills a value table with the figures the sheet would print - a value tree with all of its lines by groups, an array with every
+  output. Given none it makes one, `Table`, as the report is: any grouping makes a tree, the detail records alone are a table.
+  `Compose` answers whether the report ran, and `IsEmpty()` of the output whether anything was found. A cross table
+  has a column for every value. For a mailing's own text, a check, a further calculation.
+- **What the program fixed in a report stands whatever setting is in force**: `report.FixedSettings.Filter` and
+  `report.FixedSettings.Parameters`. A condition code added to `Settings` went away with the next variant the reader picked.
+- **A cell's details open on the reader's parameters.** They opened on the author's: the details of a figure of March, the period
+  having been given by the reader, showed the default period and did not add up to it.
+- **A search in a table whose filter is joined by "or" narrows it** - what was searched for was one more alternative, and rows that did not
+  match stayed.
+- **A resource has a title and an appearance in code**, on its own line: `margin.Title`, `margin.Appearance.Format`. A formula could be
+  headed by nothing but its name, and printed every digit it had.
+- **A report's heading calls a field what its columns call it**: a condition set from code was headed by the field's name in the query.
+- **A list is arranged from code** by the same lines - `Filter`, `Sort` and `Grouping`, or `Settings`, which holds them - and reads its
+  rows again at each change.
+- **`Abs(number)`** - the number without its sign.
+- **A setting is a value**: `Settings` of a report or a list, taken whole and given back, and `Schema` of a report. `SaveSettings(name,
+  value)` keeps any value for the person under a name, `RestoreSettings(name)` answers it.
 
 ## Forms
 
@@ -54,6 +82,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   asks the same rows several ways. Beside a figure stand *Computed over* and *By order*: a share, a running total, a place and a row's
   number are picked with the mouse. In an expression a function picked from the list leaves the caret inside its brackets, so the field
   picked next is its argument; the words of a window are in the list as well, and a share in per cent is written from it.
+- **A report's schema is kept in a file**: *Save to file* and *Load from file* over the schema's window in the studio, and at the
+  foot of a report's settings in the application, where the settings on show go with it. It is the text `JSONString(schema)` writes,
+  so a file made by any of them opens in the others.
 
 ## Metadata
 
@@ -193,3 +224,21 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   under the rights of whoever asks, and a source under the rights of whoever runs it.
 - **A report whose parameter is worked out by an expression is composed by the code of a module**, as it is from its window. In a form's
   code, a background job or a mailing it was refused: *Outer frame not bound*.
+- **A value table and a value tree are written down with their rows**, as an array is: given to a report's parameter, copied for `Val`, sent to a
+  background job, turned into JSON. Each of those was refused, and a report took the table and failed as it was composed.
+- **A condition added by code compares with 0, `False` and `""`.** `Filter.Add("Amount", ComparisonKind.Greater, 0)` took the zero for a value
+  not given.
+- **A share in a report's resource is a share.** In `SUM(Amount) * 100 / SUM(Amount) OVER Product` the level was the whole figure's, and every
+  line showed 100. `OVER` belongs to the call it stands after, as in a selection; a whole figure takes a level after brackets round it:
+  `(SUM(Accrued) - SUM(Deducted)) OVER Employee` (an older text without them means something else now). `OVER OVERALL` is the whole report:
+  the constructor and the composer offer it in *Computed over*.
+- **A resource computed over a level is folded by the database** with the report's other figures. A share, a level's total beside each line
+  (*Computed over*) brought every record to the application: over two million accruals a report took 2.3 seconds without a share and 22 with
+  one, and takes 2.3 with it now.
+- **A resource is computed over a level whose field is not selected.** The report was refused: "no such grouping". A share in per cent was
+  divided by zero on the report's own line.
+- **A report composed by code is shown.** `Object.Main.Refresh()` from the form's own module composed the report, and the window went on
+  showing the sheet before it.
+- **A report's heading says a group of conditions**, `(this Or that)` in one line; it named the conditions standing alone, and a report run
+  by a group was headed as one with no condition.
+- **The first variant's own values of the parameters are in force** as soon as the report is opened, not once somebody has picked the variant.

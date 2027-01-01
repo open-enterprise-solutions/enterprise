@@ -111,7 +111,7 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 		// The progress the client shows (Composing): the sheet on show is composed until this run is delivered — or till
 		// another Compose puts its own word in place of this one, or another sheet takes its place.
 		const std::shared_ptr<void> composing = std::make_shared<bool>(true);
-		m_gridDocument->GetSpreadsheetDocument()->SetComposing(composing);
+		model->GetSpreadsheetDocument()->SetComposing(composing);
 
 		ibValuePtr<ibValueSpreadsheetModel> keepModel(model);   // the run outlives this call
 		// 🛑 THE CONTROL IS NOT KEPT ALIVE BY THE RUN, and must not be: a form closes when its reader
@@ -126,12 +126,12 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 		const auto work = [self, alive, keepModel, session, composing = std::weak_ptr<void>(composing)]() {
 			ibString failure;
 			bool cancelled = false;
+			std::shared_ptr<ibSpreadsheetObject> composed;
 			ibSettingsDescription composedWith;
 			try {
-				// THE MODEL FILLS ITS OWN SHEET — this control asked for data, not for a document.
-				keepModel->Compose();
-				// …and the setting it filled it by, read after the run resolved its composition (the author's variants
-				// reach the composer there): what the sheet is outdated against (ComposeState).
+				composed = keepModel->ComposeSheet();
+				// …and the setting it was built by, read after the run resolved its composition (the author's variants
+				// reach the composer there): what the sheet is outdated against (IsOutdated).
 				composedWith = keepModel->GetModelComposer().GetCurrentSettingsDesc();
 			}
 			catch (const ibBackendInterruptException&) {
@@ -145,7 +145,7 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 
 			// BACK ON THE SESSION'S OWN THREAD to deliver it — the box is the session's, and so is the
 			// person a refusal is said to.
-			std::function<void()> deliver = [self, alive, keepModel, failure, cancelled, composedWith, composing]() {
+			std::function<void()> deliver = [self, alive, keepModel, failure, cancelled, composed, composedWith, composing]() {
 				if (!*alive)
 					return;   // the form closed while the report was being built
 				if (composing.expired())
@@ -153,7 +153,7 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 				// 🛑 WHY IT WAS NOT COMPOSED IS SAID OVER THE SHEET, where the wheel turned: in the log's panel, which may not be
 				// open, it read as "the button does nothing" (Max, 2026-08-20), and in a window of its own it stood over the
 				// whole program (Max, 2026-12-29). None: it was composed — or stopped, which is no refusal.
-				self->m_gridDocument->GetSpreadsheetDocument()->SetComposeError(failure);
+				keepModel->GetSpreadsheetDocument()->SetComposeError(failure);
 				// Its ComposeState says so, whatever came of the run — the next frame draws the box anew.
 				ibFormVisualDocument* const document = self->GetVisualDocument();
 				if (ibFormVisualEditView* const host = document != nullptr ? document->GetFirstView() : nullptr)
@@ -162,12 +162,9 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 				if (cancelled)
 					return;   // the sheet on show stays what it was; the run that replaced this one delivers its own
 
-				// The composer swapped the sheet it holds, so the box shows it, and its version moves. Refused, it holds the one
-				// before, and that stays on show as it was.
-				if (failure.IsEmpty()) {
-					self->m_gridDocument->SetSpreadsheetDocument(keepModel->GetSpreadsheetDocument());
-					self->m_composedSettings = composedWith;
-				}
+				// THE MODEL FILLS ITS OWN SHEET, here, and the box is told by it. Refused, the one before stays on show as it was.
+				if (failure.IsEmpty())
+					keepModel->TakeSheet(composed, composedWith);
 				// …and the client is told: nobody asked for this frame, so nobody would see it until they asked for another.
 				if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
 					frame->RefreshFrame();
@@ -195,11 +192,11 @@ void ibValueGridBox::CallAsAction(const ibActionId& lNumAction, ibBackendValueFo
 			model->SubmitFetchAsync(work);
 		}
 		catch (const ibBackendInterruptException&) {
-			m_gridDocument->GetSpreadsheetDocument()->SetComposing(nullptr);
+			model->GetSpreadsheetDocument()->SetComposing(nullptr);
 			throw;   // stopped, not refused: whoever stopped the session is the one to hear it
 		}
 		catch (const ibCoreException& error) {
-			m_gridDocument->GetSpreadsheetDocument()->SetComposeError(error.GetErrorDescription());
+			model->GetSpreadsheetDocument()->SetComposeError(error.GetErrorDescription());
 		}
 		break;
 	}

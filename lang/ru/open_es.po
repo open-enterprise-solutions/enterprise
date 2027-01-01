@@ -15281,6 +15281,24 @@ msgstr "имя уровня итогов"
 msgid "Only a testing session works under roles named to it"
 msgstr "Под названными ролями работает только сеанс тестирования"
 
+msgid "A variant is given as one of the schema's Variants, not as %s: report.Schema.Variants.Find(\"Name\")"
+msgstr "Вариант задаётся одним из Variants схемы, а не как %s: report.Schema.Variants.Find(\"Name\")"
+
+msgid "SetTable is given a ValueTable or a ValueTree, and SetOutput an Array for every output of the report: this is %s"
+msgstr "SetTable принимает ValueTable или ValueTree, а SetOutput — Array для всех выводов отчёта: это %s"
+
+msgid "%s does not write into %s"
+msgstr "%s не пишет в %s"
+
+msgid "The report has no document to be printed into: give one by SetDocument"
+msgstr "Отчёту не в какой документ печататься: дайте его через SetDocument"
+
+msgid "The report has %d outputs, and a table takes one: SetOutput gives an Array for all of them"
+msgstr "У отчёта выводов: %d, а таблица принимает один: SetOutput даёт массив (Array) для всех"
+
+msgid "Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
+msgstr "Compose получает вывод, а вывод - свою цель: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
 msgstr "имя итогового поля"
@@ -18421,10 +18439,67 @@ msgstr "«Запустить» поднимет его, если он не ра�
 msgid "Get"
 msgstr "Получить"
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Part"
+msgstr "Часть"
+
 #: src/engine/backend/metaCollection/metaCommandObject.cpp
 #, c-format
 msgid "running command '%s'"
 msgstr "выполнение команды '%s'"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "Icon"
+msgstr "Иконка"
+
+#: src/engine/backend/settings/settingsCustom.cpp
+msgid "Settings are kept under a name: say it"
+msgstr "Настройка хранится под именем: назовите его"
+
+#: src/engine/backend/settings/settingsCustom.cpp
+#, c-format
+msgid "The settings '%s' were not saved"
+msgstr "Настройка '%s' не сохранена"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "The line has been deleted from the setting"
+msgstr "Строка удалена из настройки"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "No line can be added here: this one has no lines under it"
+msgstr "Сюда строку добавить нельзя: под этой строкой строк не бывает"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "The line does not stand among these lines"
+msgstr "Строка не стоит среди этих строк"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "The line cannot be deleted: the report needs it"
+msgstr "Строку нельзя удалить: она нужна отчёту"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+#, c-format
+msgid "'%s' of this line does not take the value '%s' of the type %s"
+msgstr "'%s' этой строки не принимает значение '%s' типа %s"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "For the user"
+msgstr "Для пользователя"
+
+#: src/engine/backend/system/value/composition/valueCompositionSettings.cpp
+#, c-format
+msgid "Settings are given as CompositionSettings, not as %s"
+msgstr "Настройка задаётся значением CompositionSettings, а не %s"
+
+#: src/engine/backend/system/value/valueDataComposition.cpp
+#, c-format
+msgid "The report has no variant '%s'; it has: %s"
+msgstr "В отчёте нет варианта '%s'; есть: %s"
+
+#: src/engine/backend/system/value/valueDataComposition.cpp
+#, c-format
+msgid "A schema is given as CompositionSchema, not as %s"
+msgstr "Схема задаётся значением CompositionSchema, а не %s"
 
 
 #: src/engine/backend/system/value/composition/valueComposerSettings.cpp
@@ -18434,6 +18509,82 @@ msgstr "С"
 #: src/engine/backend/system/value/composition/valueComposerSettings.cpp
 msgid "To"
 msgstr "По"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.h
+msgid "Half-year"
+msgstr "Полугодие"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A table groups down and across: what stands in it is added to its Rows and its Columns"
+msgstr "Таблица группирует вниз и поперёк: то, что в ней стоит, добавляется в её Rows и Columns"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+#, c-format
+msgid "What to add is said by CompositionNodeKind, not by %s"
+msgstr "Что добавить, говорит CompositionNodeKind, а не %s"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A table stands at the top of a structure, and groups by its Rows and its Columns"
+msgstr "Таблица стоит на самом верху структуры и группирует по своим Rows и Columns"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "The detail records are grouped by nothing"
+msgstr "Детальные записи ни по чему не группируются"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A grouping is said by the field it groups by"
+msgstr "У группировки называют поле, по которому она группирует"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Under a grouping stands one: a second beside it is another node at the top of the structure"
+msgstr "Под группировкой стоит одна: вторая рядом — это ещё один узел на самом верху структуры"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Only a table has Rows and Columns: what stands under a grouping is the Structure of its Settings"
+msgstr "Rows и Columns есть только у таблицы: то, что стоит под группировкой, — это Structure её Settings"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Over"
+msgstr "По группировке"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+#, c-format
+msgid "How a resource folds is said by AggregateKind, not by %s"
+msgstr "Как сворачивается ресурс, говорит AggregateKind, а не %s"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Period number"
+msgstr "Номер периода"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A variant is chosen by its name, and this one has none"
+msgstr "Вариант выбирают по имени, а у этого его нет"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+#, c-format
+msgid "There is a variant '%s' already"
+msgstr "Вариант '%s' уже есть"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Sum"
+msgstr "Сумма"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Average"
+msgstr "Среднее"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Minimum"
+msgstr "Минимум"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Maximum"
+msgstr "Максимум"
+
+#: src/engine/backend/system/value/composition/valueCompositionSettings.cpp
+#, c-format
+msgid "'%s' does not take the value '%s' of the type %s"
+msgstr "'%s' не принимает значение '%s' типа %s"
 
 #~ msgid "Client (GUI)"
 #~ msgstr "Клиент (GUI)"
@@ -21031,6 +21182,10 @@ msgstr ""
 "«%s»: есть незаписанные изменения, а команда выполняется по записанному.\n"
 "Записать и продолжить?"
 
+#: src/engine/docViewScenarios.cpp
+msgid "Save to file..."
+msgstr "Сохранить в файл..."
+
 
 #: src/engine/docViewScenarios.cpp
 msgid "Testing"
@@ -21056,6 +21211,30 @@ msgstr "«%s» нет среди полей группировки"
 #: src/engine/queryConstructor.cpp
 msgid "Choose the fields to group by first: a grouping is made of them"
 msgstr "Сначала выберите поля группировки: группировки составляются из них"
+
+#: src/engine/queryConstructor.cpp
+msgid "Load from file..."
+msgstr "Загрузить из файла..."
+
+#: src/engine/queryConstructor.cpp
+msgid "Report schemas"
+msgstr "Схемы отчётов"
+
+#: src/engine/queryConstructor.cpp
+msgid "Report schema"
+msgstr "Схема отчёта"
+
+#: src/engine/queryConstructor.cpp
+msgid "Save the report schema"
+msgstr "Сохранение схемы отчёта"
+
+#: src/engine/queryConstructor.cpp
+msgid "Load a report schema"
+msgstr "Загрузка схемы отчёта"
+
+#: src/engine/queryConstructor.cpp
+msgid "This file holds no report schema"
+msgstr "В этом файле нет схемы отчёта"
 
 #: src/engine/queryConstructor.cpp
 msgid "RANK needs the field its place is measured by: RANK(Field DESC)"
@@ -21102,3 +21281,8 @@ msgstr "Нет соединения с базой: пробовать не на 
 #: src/engine/sessionSnapshot.cpp
 msgid "Application Testing"
 msgstr "Тестирование приложения"
+
+
+#: src/engine/fileKind.cpp
+msgid "Scenario files"
+msgstr "Файлы сценариев"

@@ -1024,6 +1024,15 @@ ibString ibTitleForPath(const std::vector<ibSelectDescription>& selects, const i
 	return !caption.IsEmpty() ? caption : ibTitleFromName(leaf);
 }
 
+const ibString& ibTitlePathOf(const std::vector<ibSelectDescription>& selects, const ibResourceDescription& resource)
+{
+	if (resource.m_alias.IsEmpty())
+		return resource.m_path;
+	const ibSelectDescription* const select = ibSelectOfPath(selects, resource.m_alias);
+	const ibFieldDescription* const said = select != nullptr ? select->Find(ibNameFromPath(resource.m_alias)) : nullptr;
+	return resource.m_func.IsEmpty() || (said != nullptr && said->m_useTitle) ? resource.m_alias : resource.m_path;
+}
+
 ibBalanceRole ibRoleForPath(const std::vector<ibSelectDescription>& selects, const ibString& path, ibBalanceRole fromSource)
 {
 	if (const ibSelectDescription* select = ibSelectOfPath(selects, path))

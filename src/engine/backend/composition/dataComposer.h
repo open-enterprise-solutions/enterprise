@@ -172,27 +172,9 @@ public:
 	// 🛑 IT HAD TWO SPELLINGS FOR A FEW HOURS — `GetRunningSettings()` with `GetCurrentSettingsDesc()`
 	// as a one-line alias, and both were called: the frontend through one, the composition value
 	// through the other. Two names for one question is the very shape this arc spent a day deleting.
-	// BY VALUE — it is assembled from the four answers below and is not a stored object of its own.
-	// Every caller already takes a copy (the settings window edits one and hands it back).
-	ibSettingsDescription GetCurrentSettingsDesc() const {
-		ibSettingsDescription current;
-		current.m_filter    = GetCurrentFilterDesc();
-		current.m_sort      = GetCurrentSortDesc();
-		current.m_group     = GetCurrentGroupDesc();
-		current.m_structure = GetCurrentStructure();
-		current.m_selected  = GetCurrentSelectedDesc();
-		// ⭐ …AND THE VALUES THE READER FILLED IN. Assembled from the parts like everything else here:
-		// left out, a value chosen on the Parameters page was written into the setting, handed back on
-		// OK — and then the window reopened on a setting assembled WITHOUT it, so it read as never
-		// saved (Max, 2026-08-29: "I press OK and it does not keep the value; I reopen and it is
-		// empty"). No fallback beside it: what the reader put there is theirs, and where they put
-		// nothing the author's declaration answers at the run, per name.
-		current.m_parameters = m_userSettings.m_parameters;
-		// …and the other settings, assembled like the rest — left out, the theme a person picked would be written
-		// into the setting on OK and gone from the window the next time it opened.
-		current.m_outputParameters = GetCurrentOutputParametersDesc();
-		current.m_conditionalAppearance = GetCurrentConditionalAppearanceDesc();
-		return current;
+	// The setting itself, whole: each part below is its part. Whoever edits one takes a copy (the settings window hands it back).
+	const ibSettingsDescription& GetCurrentSettingsDesc() const {
+		return ReaderHasSetting() ? m_userSettings : m_variants.front().m_settings;
 	}
 
 	// ⭐ THE READER PRESSED OK — their setting becomes what composes, and the zeroth is dropped
@@ -263,36 +245,18 @@ public:
 	// nobody has touched does not; only ClearUserSettings() takes it away again.
 	bool ReaderHasSetting() const { return m_readerHasSetting; }
 
-	const ibFilterDescription& GetCurrentFilterDesc() const {
-		return ReaderHasSetting() ? m_userSettings.m_filter : m_variants.front().m_settings.m_filter;
-	}
-	const ibSortDescription& GetCurrentSortDesc() const {
-		return ReaderHasSetting() ? m_userSettings.m_sort : m_variants.front().m_settings.m_sort;
-	}
-	const ibGroupDescription& GetCurrentGroupDesc() const {
-		return ReaderHasSetting() ? m_userSettings.m_group : m_variants.front().m_settings.m_group;
-	}
-	const std::vector<ibOutputDescription>& GetCurrentStructure() const {
-		return ReaderHasSetting() ? m_userSettings.m_structure
-		                          : m_variants.front().m_settings.m_structure;
-	}
+	const ibFilterDescription& GetCurrentFilterDesc() const { return GetCurrentSettingsDesc().m_filter; }
+	const ibSortDescription& GetCurrentSortDesc() const { return GetCurrentSettingsDesc().m_sort; }
+	const ibGroupDescription& GetCurrentGroupDesc() const { return GetCurrentSettingsDesc().m_group; }
+	const std::vector<ibOutputDescription>& GetCurrentStructure() const { return GetCurrentSettingsDesc().m_structure; }
 	// ⭐ …AND THE FIELDS THE READER CHOSE, asked the same way as its four neighbours: theirs when
 	// they said anything, the zeroth variant's when they did not. Answered PER PART, because that is
 	// the rule the whole section follows — a person who chose columns said nothing about the sort.
-	const std::vector<ibSelectedFieldDescription>& GetCurrentSelectedDesc() const {
-		return ReaderHasSetting() ? m_userSettings.m_selected
-		                          : m_variants.front().m_settings.m_selected;
-	}
+	const std::vector<ibSelectedFieldDescription>& GetCurrentSelectedDesc() const { return GetCurrentSettingsDesc().m_selected; }
 	// …AND HOW THE REPORT BEHAVES — the other settings, the same way again.
-	const ibOutputParametersDescription& GetCurrentOutputParametersDesc() const {
-		return ReaderHasSetting() ? m_userSettings.m_outputParameters
-		                          : m_variants.front().m_settings.m_outputParameters;
-	}
+	const ibOutputParametersDescription& GetCurrentOutputParametersDesc() const { return GetCurrentSettingsDesc().m_outputParameters; }
 	// …AND WHAT STANDS OUT, WHEN — the conditional appearance, the same way again.
-	const ibConditionalAppearanceDescription& GetCurrentConditionalAppearanceDesc() const {
-		return ReaderHasSetting() ? m_userSettings.m_conditionalAppearance
-		                          : m_variants.front().m_settings.m_conditionalAppearance;
-	}
+	const ibConditionalAppearanceDescription& GetCurrentConditionalAppearanceDesc() const { return GetCurrentSettingsDesc().m_conditionalAppearance; }
 
 	// ⭐⭐ WHAT AN OTHER SETTING IS IN FORCE — inherited the way a sort is (Max, 2026-09-29): the node's own where it
 	// ticked the parameter, else the output's, else the setting in force. Empty = nobody said anything, and the
@@ -332,13 +296,11 @@ public:
 	// Nothing is loaded while the structure is empty (a composer nobody structured keeps its one output).
 	void ApplyAvailableStructure();
 
-	// ⭐⭐ …AND WHAT THE READER PUT IN THE PARAMETERS. Not "theirs or the author's" wholesale, like the
-	// four above: a parameter is answered ONE AT A TIME, because the author declares every parameter
-	// and the reader fills in only the ones offered to them ("For user"). So this is what they filled
-	// in, and the caller asks it BY NAME beside the author's own value (Max, 2026-08-29).
-	const std::vector<ibParameterDescription>& GetUserParameters() const {
-		return m_userSettings.m_parameters;
-	}
+	// ⭐⭐ …AND THE VALUES THE SETTING IN FORCE GIVES THE PARAMETERS — the reader's, or the zeroth variant's while they have none:
+	// a variant has values of its own (Max, 2026-12-31), and the first one's were passed over until somebody picked it by name.
+	// Answered ONE AT A TIME, unlike the parts above: the author declares every parameter, a setting fills in some, and the
+	// caller asks BY NAME beside the declared value (Max, 2026-08-29).
+	const std::vector<ibParameterDescription>& GetCurrentParameters() const { return GetCurrentSettingsDesc().m_parameters; }
 
 	// The three of them as one — what a SETTINGS WINDOW opens on. A reader who has set nothing opens
 	// on the zeroth (and is meant to: "I open the user settings, I expect to see the author's, I see
@@ -1412,6 +1374,9 @@ public:
 	// True iff a verbatim author query was installed via FromText. The dynamic list reads this to advertise
 	// the CustomQuery feature.
 	bool HasCustomText() const { return !m_sourceText.IsEmpty(); }
+
+	// THE FIELDS THE SOURCE GIVES, as it was read last — null where it was not. The list is replaced, never changed.
+	std::shared_ptr<const std::vector<ibQueryConstructorField>> GetSourceFields() const { return m_sourceFields; }
 
 	// THE NAME AN AUTHOR'S QUERY ANSWERS TO once the settings are written over it — the alias of the
 	// nested source in `SELECT * FROM (<their query>) AS AuthorQuery WHERE …`. Exposed because a host

@@ -21,6 +21,7 @@ enum
 	enMax,
 	enMin,
 	enSqrt,
+	enAbs,
 	//--- Strings:
 	enStrLen,
 	enIsBlankString,
@@ -148,7 +149,10 @@ enum
 	enStrStartsWith,
 	enStrEndsWith,
 	//--- A number in words: at the END, for the same reason.
-	enNumberInWords
+	enNumberInWords,
+	//--- A value kept under a name, and read back: at the END, for the same reason.
+	enSaveSettings,
+	enRestoreSettings
 };
 
 void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
@@ -167,6 +171,7 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("Max"), -1, ibT("Max(num : number, ...)"));
 	helper.AppendFunc(ibT("Min"), -1, ibT("Min(num : number, ...)"));
 	helper.AppendFunc(ibT("Sqrt"), 1, ibT("Sqrt(num : number)"));
+	helper.AppendFunc(ibT("Abs"), 1, ibT("Abs(num : number)"));
 	//--- Strings:
 	helper.AppendFunc(ibT("StrLen"), 1, ibT("StrLen(str : string)"));
 	helper.AppendFunc(ibT("IsBlankString"), 1, ibT("IsBlankString(str : string)"));
@@ -294,6 +299,8 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("StrStartsWith"), 2, ibT("StrStartsWith(str : string, start : string)"));
 	helper.AppendFunc(ibT("StrEndsWith"), 2, ibT("StrEndsWith(str : string, end : string)"));
 	helper.AppendFunc(ibT("NumberInWords"), 3, ibT("NumberInWords(number : number, format = \"\" : string, subject = \"\" : string)"));
+	helper.AppendProc(ibT("SaveSettings"), 2, ibT("SaveSettings(name : string, value : any)"));
+	helper.AppendFunc(ibT("RestoreSettings"), 1, ibT("RestoreSettings(name : string)"));
 };
 
 #include "backend/compiler/enumUnit.h"
@@ -343,6 +350,7 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enMax: pvarRetValue = Max(paParams, lSizeArray); return true;
 		case enMin: pvarRetValue = Min(paParams, lSizeArray); return true;
 		case enSqrt: pvarRetValue = Sqrt(*paParams[0]); return true;
+		case enAbs: pvarRetValue = Abs(*paParams[0]); return true;
 			//--- Strings:  
 		case enStrLen: pvarRetValue = StrLen(*paParams[0]); return true;
 		case enIsBlankString: pvarRetValue = IsBlankString(*paParams[0]); return true;
@@ -438,6 +446,7 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enRaise: Raise(paParams[0]->GetString()); return true;
 		case enErrorDescription: pvarRetValue = ErrorDescription(); return true;
 		case enIsEmptyValue: pvarRetValue = IsEmptyValue(*paParams[0]); return true;
+		case enRestoreSettings: pvarRetValue = RestoreSettings(paParams[0]->GetString()); return true;
 		case enIsNull: pvarRetValue = IsNull(*paParams[0]); return true;
 		case enValueIsFilled: pvarRetValue = ValueIsFilled(*paParams[0]); return true;
 		case enRunScheduledJobs: pvarRetValue = RunScheduledJobs(); return true;
@@ -573,6 +582,7 @@ bool ibValueSystemFunction::CallAsProc(const long lMethodNum, ibValue** paParams
 		case enBeginTransaction: BeginTransaction(); return true;
 		case enCommitTransaction: CommitTransaction(); return true;
 		case enRollBackTransaction: RollBackTransaction(); return true;
+		case enSaveSettings: SaveSettings(paParams[0]->GetString(), *paParams[1]); return true;
 			//--- A value's properties filled from another's: a procedure, so it is called here, never as a function.
 		case enFillPropertyValues:
 			FillPropertyValues(*paParams[0], *paParams[1],
@@ -596,6 +606,7 @@ bool ibValueSystemFunction::CallAsProc(const long lMethodNum, ibValue** paParams
 		case enMessage:
 		case enWriteJournalEvent:
 		case enSetSingleUserMode:
+		case enSaveSettings:
 		case enBeginTransaction:
 		case enCommitTransaction:
 		case enRollBackTransaction:

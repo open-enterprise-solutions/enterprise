@@ -18,6 +18,7 @@
 #include "backend/system/value/valueArray.h"         // StrConcat — the parts it joins
 #include "backend/appData.h"
 #include "backend/session/session.h"
+#include "backend/settings/settingsCustom.h"         // SaveSettings, RestoreSettings
 #include "backend/backend_localization.h"            // Tstr — the language a caption is read in
 
 #include "systemManagerEnum.h"
@@ -167,6 +168,11 @@ ibValue ibValueSystemFunction::Sqrt(const ibValue& cValue)
 	if (fNumber.IsSign())
 		ibBackendRuntimeException::Error(_("Incorrect argument value for built-in function (Sqrt)"));
 	return ibValue(fNumber.Sqrt());
+}
+
+ibValue ibValueSystemFunction::Abs(const ibValue& cValue)
+{
+	return ibValue(cValue.GetNumber().Abs());
 }
 
 //--- Strings:
@@ -893,6 +899,16 @@ ibString ibValueSystemFunction::ErrorDescription()
 bool ibValueSystemFunction::IsEmptyValue(const ibValue& cData)
 {
 	return cData.IsEmpty();
+}
+
+void ibValueSystemFunction::SaveSettings(const ibString& strName, const ibValue& cData)
+{
+	ibSaveCustomSettings(strName, cData);
+}
+
+ibValue ibValueSystemFunction::RestoreSettings(const ibString& strName)
+{
+	return ibRestoreCustomSettings(strName);
 }
 
 // SQL / explicit NULL test (TYPE_NULL only). Distinct from IsEmptyValue / ValueIsFilled: an EMPTY

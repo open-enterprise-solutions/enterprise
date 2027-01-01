@@ -264,6 +264,16 @@ struct ibFilterDescription {
 		m_nodes.insert(m_nodes.end(), nodes.begin(), nodes.end());
 	}
 
+	// …the other filter whole: joined by anything but And itself, its lines come as one group.
+	void Append(const ibFilterDescription& filter) {
+		std::vector<ibFilterNodeDescription> nodes = filter.m_nodes;
+		if (filter.IsOk() && filter.m_rootKind != ibFilterGroupKind_And) {
+			nodes.clear();
+			AppendGroup(nodes, filter.m_rootKind).m_children = filter.m_nodes;
+		}
+		Append(nodes);
+	}
+
 	// …AND A GROUP, which is the same act with children instead of sides.
 	static ibFilterNodeDescription& AppendGroup(std::vector<ibFilterNodeDescription>& into,
 		ibFilterGroupKind kind = ibFilterGroupKind_And) {
@@ -892,6 +902,9 @@ CORE_API const ibSelectDescription* ibSelectOfPath(const std::vector<ibSelectDes
 // of the name read out loud.
 CORE_API ibString ibTitleForPath(const std::vector<ibSelectDescription>& selects, const ibString& path,
                                     const ibString& caption = ibString());
+// …AND WHOSE TITLE HEADS A RESOURCE — the field's it folds; its own name's, where its text is a formula over no one field, or
+// somebody has titled the name (#737: `MAX(Ms) AS MaxMs` beside `SUM(Ms)`).
+CORE_API const ibString& ibTitlePathOf(const std::vector<ibSelectDescription>& selects, const ibResourceDescription& resource);
 
 // ⭐ …AND THE ROLE IN FORCE FOR A PATH — what a person said in its entry, else what the source says
 // (`fromSource`). One function for the composer's render and the Fields page, for the reason the title has one.

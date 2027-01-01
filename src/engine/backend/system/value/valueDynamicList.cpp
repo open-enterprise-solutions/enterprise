@@ -12,6 +12,7 @@
 #include "backend/metaCollection/metaGroups.h"         // ibMetaTypeCaption — the caption names the source's kind
 #include "backend/metaCollection/partial/reference/reference.h"   // ibValueReferenceDataObject — GetItemKey row guid
 #include "core/serialize/dataBuilder.h"            // ibDataNode (object-level save/load)
+#include "backend/system/value/composition/valueCompositionSettings.h"   // Settings — the setting as a value
 #include "backend/backend_composition.h"             // ibBackendCompositionDescriptionMemory — read against its application
 #include "backend/metadataApplication.h"              // ibMetaDataApplicationBase (GetSourceMetaData)
 #include "core/picturePredefined.h"                // g_picRowFolderCLSID — what a grouping's heading wears
@@ -164,6 +165,26 @@ public:
 class ibValueDynamicListGrouping : public ibValueModelGrouping {
 public:
 	explicit ibValueDynamicListGrouping(ibValueModel* owner) : ibValueModelGrouping(owner) {}
+};
+
+// …AND THE SETTING WHOLE: the three above, and what stands out. A list has no structure and gives its parameters by SetParameter.
+class ibValueDynamicList::ibValueDynamicListSettings : public ibValueCompositionSettings {
+public:
+
+	virtual bool HasPart(Part part) const override {
+		return part == eFilter || part == eSort || part == eGrouping || part == eConditionalAppearance;
+	}
+	virtual ibValue GetPart(Part part) override {
+		return part == eFilter ? m_tables.GetFilter() : part == eSort ? m_tables.GetSort() : part == eGrouping ? m_tables.GetGrouping()
+			: ibValueCompositionSettings::GetPart(part);
+	}
+
+	ibValueDynamicListSettings(ibValueDynamicList* list, const ibSettingsTables& tables)
+		: ibValueCompositionSettings(list, ibSettingsHolder::Create(list)), m_tables(tables) {}
+
+private:
+
+	const ibSettingsTables& m_tables;   // the list's, which holds this
 };
 
 namespace {
@@ -819,16 +840,19 @@ const ibMetaData* ibValueDynamicList::GetSourceMetaData() const
 
 // --- settings surface -------------------------------------------------------
 
-// ⚠ NO Filter / Order / Group / Settings HERE FOR NOW. They vended the runtime wrapper that went
-// under the knife on 2026-08-23 (composition/listFilter.h) — a half-built second model of what the
-// list already is. What the list IS lives in its description (GetCompositionDesc); the script
-// surface over it is rebuilt over the settled structure, in
-// system/value/composition/valueComposerSettings.h. Offering a property that hands out nothing would
-// be worse than not offering it: a script would set a filter and be told nothing went wrong.
+// WHAT A SCRIPT ARRANGES A LIST BY is its setting's parts, the tables a form shows (valueComposerSettings.h): they keep
+// nothing of their own, so a line a script adds and one a person adds are the same line.
 enum Func {
 	enRefresh,
 	enGetMetadata,
 	enSetParameter,
+};
+
+enum Prop {
+	enFilter = 1,
+	enSort,
+	enGrouping,
+	enSettings,
 };
 
 void ibValueDynamicList::FillMembers(ibMemberTable& helper) const
@@ -836,6 +860,46 @@ void ibValueDynamicList::FillMembers(ibMemberTable& helper) const
 	helper.AppendProc(ibT("Refresh"), ibT("Refresh()"));
 	helper.AppendFunc(ibT("GetMetadata"), ibT("GetMetadata()"));
 	helper.AppendProc(ibT("SetParameter"), 2, ibT("SetParameter(name : string, value)"));
+
+	helper.AppendProp(ibT("Filter"), true, false, Prop::enFilter);
+	helper.AppendProp(ibT("Sort"), true, false, Prop::enSort);
+	helper.AppendProp(ibT("Grouping"), true, false, Prop::enGrouping);
+	helper.AppendProp(ibT("Settings"), Prop::enSettings);
+}
+
+bool ibValueDynamicList::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	switch (m_members.GetPropData(lPropNum))
+	{
+	case Prop::enFilter:
+		pvarPropVal = m_settingsTables.GetFilter();
+		return true;
+	case Prop::enSort:
+		pvarPropVal = m_settingsTables.GetSort();
+		return true;
+	case Prop::enGrouping:
+		pvarPropVal = m_settingsTables.GetGrouping();
+		return true;
+	case Prop::enSettings:
+		if (m_settingsValue == nullptr)
+			m_settingsValue = ibValueHoldPtr<ibValueCompositionSettings>(new ibValueDynamicListSettings(this, m_settingsTables));
+		pvarPropVal = m_settingsValue;
+		return true;
+	}
+	return false;
+}
+
+// The setting taken whole, as the settings window gives one — or, Undefined, given up: the author's is in force again.
+bool ibValueDynamicList::SetPropVal(const long lPropNum, const ibValue& varPropVal)
+{
+	if (m_members.GetPropData(lPropNum) != Prop::enSettings)
+		return false;
+	if (varPropVal.GetType() == ibValueTypes::TYPE_EMPTY)
+		m_composer.ClearUserSettings();
+	else
+		m_composer.SetUserSettingsDesc(ibValueCompositionSettings::GetSettingsDesc(varPropVal));
+	RefetchAll();
+	return true;
 }
 
 bool ibValueDynamicList::CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray)

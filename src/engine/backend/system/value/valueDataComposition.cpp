@@ -17,6 +17,9 @@
 #include "backend/metadataApplication.h"             // ibMetaDataApplicationBase (GetSourceMetaData)
 #include "backend/composition/drivers/spreadsheetComposeDriver.h"   // the OUTPUT — composition → document
 #include "backend/system/value/composition/valueComposerSettings.h"   // ibValueEnumComparisonKind — a condition's word
+#include "backend/system/value/composition/valueComposerStructure.h"    // …and what only a report has: its structure, resources, parameters
+#include "backend/system/value/composition/valueCompositionOutput.h"    // what Compose is given
+#include "backend/system/value/composition/valueCompositionSettings.h"  // Settings, Schema — each whole, as a value
 #include "backend/system/value/composition/valueComposerField.h"      // a declared value becomes runtime here
 #include "backend/system/value/valueSpreadsheet.h"   // ibValueSpreadsheetDocument — the script-side document
 #include "backend/value_cast.h"                      // CastValue — the script argument to its type
@@ -75,12 +78,8 @@ ibValueDataComposition::ibValueDataComposition(const std::shared_ptr<const ibBac
 
 	// The sheet exists from the start — a control bound to a composition that has never been run
 	// still has something to show, and it is the object it will stay subscribed to.
-	// The script surface — Refresh / Compose. It used to arrive with the model base that is gone;
-	// bound here, or CallAsProc dispatches on indices nothing ever registered.
-	//
-	// ⚠ FILTER / ORDER / GROUP / SETTINGS ARE NOT THERE ANY MORE. They handed out the runtime wrapper
-	// that went under the knife on 2026-08-23; what a composition IS lives in its description, and a
-	// script surface over it comes back once that structure has settled.
+	// The script surface. It used to arrive with the model base that is gone; bound here, or CallAsProc dispatches on
+	// indices nothing ever registered.
 	m_members.Bind(this, &ibValueDataComposition::FillMembers);
 
 	// THERE IS ALWAYS A VARIANT, from the first moment — a composition built from script or
@@ -152,6 +151,19 @@ void ibValueDataComposition::SetQueryText(const ibString& text)
 	//
 	// The verb for the second act already exists and is public: ApplySource(). Nothing new was
 	// added here — one call was moved out to the caller that always made it anyway.
+}
+
+void ibValueDataComposition::ApplyQueryText(const ibString& text)
+{
+	const ibCompositionDescription before = GetCompositionDesc();
+	SetQueryText(text);
+	ApplySource();
+	if (m_queryError.IsEmpty())
+		return;
+	const ibString refused = m_queryError;
+	SetCompositionDesc(before);
+	ApplySource();
+	ibBackendRuntimeException::Error(refused);
 }
 
 // RUNNING IS ASKING — see the header. Nothing to do when the composer already stands on this very
@@ -367,6 +379,13 @@ void ibValueDataComposition::RefreshComposerSettings()
 // is — ibDataComposer::SetUserSettingsDesc. It goes in one direction only: nobody reads them back
 // out of the composer, because the description is what they are.
 
+void ibValueDataComposition::ApplyCompositionDesc(const ibCompositionDescription& desc)
+{
+	SetCompositionDesc(desc);
+	EnsureVariant();
+	ApplySource();
+}
+
 void ibValueDataComposition::EnsureVariant()
 {
 	// ⭐⭐ THERE IS ALWAYS ONE, AND FOR A LIST THAT ONE IS ALL THERE IS (Max, 2026-08-23): a variant
@@ -478,22 +497,20 @@ bool ibValueDataComposition::GetResourceAt(size_t idx, ibString& func, ibString&
 // sheet, so filling it IS what puts the report on screen — nothing is installed afterwards and the
 // control is never re-pointed (Max, 2026-08-20).
 //
-// 🛑 IT BUILDS INTO A DOCUMENT OF ITS OWN FIRST, then swaps. Writing into the shown one would fire
-// its notifiers from a worker thread — that is GUI touched off the UI thread — and would show the
-// report half-drawn while it is built. The swap is one move, on a handle: the backend document
-// carries a refcount of its own (std::shared_ptr), parallel to the value refcount, so the old sheet
-// lives exactly as long as somebody still holds it.
+// 🛑 IT BUILDS INTO A DOCUMENT OF ITS OWN FIRST (ComposeSheet), and that one is moved in whole. Written straight into the shown
+// one, it would be told of cell by cell, from whatever thread the run is on, and seen half-drawn while it is built.
 bool ibValueDataComposition::Compose()
 {
-	std::shared_ptr<ibSpreadsheetObject> composed(std::make_shared<ibSpreadsheetObject>());
-	if (!Compose(composed.get()))
-		return false;
+	const std::shared_ptr<ibSpreadsheetObject> composed = ComposeSheet();
+	TakeSheet(composed, GetModelComposer().GetCurrentSettingsDesc());
+	return composed != nullptr;
+}
 
-	// ⭐⭐ AND THE FINISHED SHEET BECOMES THE ONE THIS MODEL HOLDS — the whole document, not its
-	// description: the drill-down parameters and the read-only mode live on the OBJECT, so publishing
-	// a description alone leaves every cell bound to a name nothing answers to.
-	m_spreadsheetDoc = composed;
-	return true;
+std::shared_ptr<ibSpreadsheetObject> ibValueDataComposition::ComposeSheet()
+{
+	const std::shared_ptr<ibSpreadsheetObject> composed = std::make_shared<ibSpreadsheetObject>();
+	ibSpreadsheetComposeDriver sheet(composed.get());
+	return Compose(sheet) ? composed : nullptr;
 }
 
 void ibValueDataComposition::PrepareRun()
@@ -514,17 +531,26 @@ void ibValueDataComposition::PrepareRun()
 		ibBackendRuntimeException::Error(m_queryError);
 
 	// THE PARAMETERS ARE SETTLED FIRST: expressions evaluated once, values handed to the composer, and only then the read.
-	ibEvaluateParameters(GetModelComposer(), Parameters(), GetQueryText());
+	// …the ones the program fixed over whatever a setting gives.
+	ibEvaluateParameters(GetModelComposer(), Parameters(), GetQueryText(), m_fixedSettings.m_parameters);
 }
 
-// …AND THE ONE ROUTINE BOTH ENTRANCES USE. The script hands over a document it owns
-// (`Compose(Document)`); the model's own verb hands over a fresh one and installs it. Nothing here
-// knows which of the two it is — and no finished sheet is ever copied afterwards.
-bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
+// …AND THE ONE ROUTINE BOTH ENTRANCES USE. A script's output hands over the document it was given
+// (ibValueCompositionSpreadsheetOutput); the model's own verb hands over a fresh one and installs it. Nothing
+// here knows which of the two it is — and no finished sheet is ever copied afterwards.
+bool ibValueDataComposition::Compose(ibSpreadsheetComposeDriver& sheet)
 {
-	if (target == nullptr)
-		return false;
+	ibDataComposer& composer = PrepareComposer();   // …first: it works the parameters out
+	return ibComposeSpreadsheet(composer, sheet, GetSourceCaption(), Parameters());
+}
 
+bool ibValueDataComposition::Compose(std::vector<std::shared_ptr<ibComposedDriverBase>>& outputs)
+{
+	return ibComposeOutputs(PrepareComposer(), outputs);
+}
+
+ibDataComposer& ibValueDataComposition::PrepareComposer()
+{
 	if (m_fetchThread.load() != std::this_thread::get_id())
 		PrepareRun();   // …else this is the rented read, and SubmitFetchAsync did it before it rented
 	ibDataComposer& composer = GetModelComposer();
@@ -588,14 +614,51 @@ bool ibValueDataComposition::Compose(ibSpreadsheetObject* target)
 		composer.ApplyAvailableStructure();
 	}
 
-	return ibComposeSpreadsheet(composer, *target, GetSourceCaption(), Parameters(), GetSourceMetaData());
+	// …and the conditions the program fixed, over them all.
+	ibFilterDescription fixed;
+	fixed.Append(m_fixedSettings.m_filter);
+	composer.ClearScope();
+	for (const ibFilterNodeDescription& condition : fixed.m_nodes)
+		composer.ScopeTo(condition);
+
+	return composer;
+}
+
+namespace {
+
+// The pointers do not outlive the call that handed the drivers over: an output holding a dangling one would be read on the next
+// compose. On EVERY way out: a run that is cancelled or refused leaves by a throw, and it left them dangling.
+struct ibDriverRelease {
+	ibDataComposer& m_composer;
+	~ibDriverRelease() {
+		for (ibDataComposer::Output& output : m_composer.Outputs())
+			output.m_driver = nullptr;
+	}
+};
+
+} // namespace
+
+bool ibComposeOutputs(ibDataComposer& composer, std::vector<std::shared_ptr<ibComposedDriverBase>>& outputs)
+{
+	outputs.clear();
+	const ibDriverRelease release{ composer };
+	for (ibDataComposer::Output& output : composer.Outputs()) {
+		// ⭐⭐ THE RIGHT ONE FOR ITS SHAPE. A grouping's columns are the schema's; a cross-table's are made by its column dimension's
+		// VALUES and are not known until they arrive. The composer states which; nothing here infers it from what arrives.
+		if (output.Kind() == ibCompositionOutputKind::Table)
+			outputs.push_back(std::make_shared<ibCrossComposeDriver>());
+		else
+			outputs.push_back(std::make_shared<ibGroupingComposeDriver>());
+		output.m_driver = outputs.back().get();
+	}
+	return composer.Run();
 }
 
 // ⭐⭐ THE SHEET A COMPOSER FILLS — one heading, one layout, whoever asked for the sheet (valueDataComposition.h).
-bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target, const ibString& caption,
-	const std::vector<ibParameterDescription>& parameters, const ibMetaData* metaData)
+bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetComposeDriver& driver, const ibString& caption,
+	const std::vector<ibParameterDescription>& parameters)
 {
-	ibSpreadsheetComposeDriver driver(&target);
+	const ibMetaData* const metaData = composer.GetMetaData();
 
 	// THE HEADING SAYS WHAT WAS ASKED. A report without its conditions cannot be defended a week
 	// later, and the conditions are not a second store — they are the filters the composition
@@ -629,33 +692,45 @@ bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target,
 	// report run with conditions printed a heading that said there were none, which is the one thing
 	// a heading exists to prevent (2026-08-24).
 	const std::vector<ibFilterNodeDescription> noConditions;
-	const std::vector<ibFilterNodeDescription>& conditions = shows(ibOutputParameter::ShowFilter, true)
-		? composer.GetCurrentFilterDesc().m_nodes : noConditions;
-	for (const ibFilterNodeDescription& node : conditions) {
-		if (!node.m_use || node.m_kind != ibFilterNodeKind_Condition)
-			continue;   // a line switched off was not asked for; a group is not one condition
+	const std::vector<ibFilterNodeDescription> conditions = shows(ibOutputParameter::ShowFilter, true)
+		? composer.GetScopedFilterDesc().m_nodes : noConditions;
+	const std::function<ibString(const ibFilterNodeDescription&)> textOfNode = [&](const ibFilterNodeDescription& node) -> ibString {
 		// ⭐ THE LINE'S OWN LABEL WINS, AND THIS IS WHAT IT IS FOR. `m_presentation` is the wording a
 		// person typed for the condition; it round-tripped through the file and the window and was
 		// consulted by nothing at all (audit, 2026-08-24). A heading is exactly where somebody's own
 		// phrasing of a condition belongs.
-		if (!node.m_presentation.IsEmpty()) {
-			driver.AddHeaderLine(ibBackendLocalization::GetTranslateGetRawLocText(node.m_presentation));
-			continue;
+		if (!node.m_presentation.IsEmpty())
+			return ibBackendLocalization::GetTranslateGetRawLocText(node.m_presentation);
+		// ⭐ A GROUP IS ONE LINE, its conditions joined by its word: left out, a report run with "this OR that" was headed as one
+		// with no condition at all (2026-12-31).
+		if (node.m_kind == ibFilterNodeKind_Group) {
+			const auto word = [](ibFilterGroupKind kind) { return ibValue::CreateEnumObject<ibValueEnumFilterGroupKind>(kind).GetString(); };
+			const ibString joint = ibT(" ") + word(node.m_groupKind == ibFilterGroupKind_Or ? ibFilterGroupKind_Or : ibFilterGroupKind_And) + ibT(" ");
+			ibString text;
+			for (const ibFilterNodeDescription& child : node.m_children)
+				if (const ibString said = child.m_use ? textOfNode(child) : ibString(); !said.IsEmpty())
+					text += (text.IsEmpty() ? ibString() : joint) + said;
+			if (text.IsEmpty())
+				return text;   // nothing in it is asked
+			return (node.m_groupKind == ibFilterGroupKind_Not ? word(ibFilterGroupKind_Not) + ibT(" ") : ibString()) + ibT("(") + text + ibT(")");
 		}
 		// …and generated otherwise. A SIDE READS AS ITS OWN TEXT — a field as its presentation, a
 		// value as its value: the same rule the settings window prints a line by
 		// (ibFilterTreeModel::GetValueByRow), so a heading and the window a person set it in cannot
 		// word one condition two ways. A presentation is kept in every language it was written in and
 		// read in the reader's, as the title above is — a heading line is text, not a cell PutArea reads.
-		auto side = [metaData](const ibFilterOperandDescription& operand) {
+		// …and a field with no wording of its own is called what the columns call it.
+		const auto side = [&composer, metaData](const ibFilterOperandDescription& operand) {
 			return operand.IsField()
-				? (operand.m_presentation.IsEmpty() ? operand.m_path : ibBackendLocalization::GetTranslateGetRawLocText(operand.m_presentation))
+				? ibBackendLocalization::GetTranslateGetRawLocText(operand.m_presentation.IsEmpty() ? composer.TitleForPath(operand.m_path) : operand.m_presentation)
 				: ibStoredValue(operand.m_value, metaData).GetString();
 		};
-		driver.AddHeaderLine(side(node.m_left) + ibT(" ")
-			+ ibValue::CreateEnumObject<ibValueEnumComparisonKind>(node.m_comparison).GetString()
-			+ ibT(" ") + side(node.m_right));
-	}
+		return side(node.m_left) + ibT(" ") + ibValue::CreateEnumObject<ibValueEnumComparisonKind>(node.m_comparison).GetString()
+			+ (ibComparisonTakesValue(node.m_comparison) ? ibT(" ") + side(node.m_right) : ibString());
+	};
+	for (const ibFilterNodeDescription& node : conditions)
+		if (const ibString said = node.m_use ? textOfNode(node) : ibString(); !said.IsEmpty())   // a line switched off was not asked for
+			driver.AddHeaderLine(said);
 
 	// ⭐ EVERY OUTPUT PRINTS, one after another, onto the SAME sheet (Max: "you load the outputs and
 	// then run once, and it fills the drivers"). Running the first one only is what made a second
@@ -667,17 +742,7 @@ bool ibComposeSpreadsheet(ibDataComposer& composer, ibSpreadsheetObject& target,
 	for (ibDataComposer::Output& output : composer.Outputs())
 		output.m_driver = &driver;
 
-	// The pointers do not outlive this call — the driver is a stack object, and an output holding a
-	// dangling one would be read on the next compose. On EVERY way out: a run that is cancelled or refused
-	// leaves by a throw, and it left them dangling.
-	struct ibDriverRelease {
-		ibDataComposer& m_composer;
-		~ibDriverRelease() {
-			for (ibDataComposer::Output& output : m_composer.Outputs())
-				output.m_driver = nullptr;
-		}
-	} release{ composer };
-
+	const ibDriverRelease release{ composer };
 	return composer.Run();
 }
 
@@ -874,12 +939,14 @@ ibString ibValueDataComposition::GetSourceCaption() const
 	// else its name: a name is still the report's word, the class name is nobody's (2026-11-03).
 	const ibCompositionDescription& desc = GetCompositionDesc();
 	if (!desc.m_variants.empty()) {
-		const ibString caption = ibVariantCaption(desc.m_variants.front());
+		// …the one in force; the first, where the setting is nobody's.
+		const ibVariantDescription* const inForce = GetVariant();
+		const ibString caption = ibVariantCaption(inForce != nullptr ? *inForce : desc.m_variants.front());
 		if (!caption.IsEmpty())
 			return caption;
 	}
 
-	return GetClassName();
+	return ibString();   // one nobody named has no heading: the class's name stood there, on the person's sheet
 }
 
 const ibMetaData* ibValueDataComposition::GetMetaData() const
@@ -903,17 +970,172 @@ const ibMetaData* ibValueDataComposition::GetSourceMetaData() const
 
 // --- settings surface -------------------------------------------------------
 
-// ⚠ NO Filter / Order / Group / Settings HERE FOR NOW — see ibValueDynamicList::FillMembers. The
-// runtime wrapper they vended is gone; what a composition IS lives in its description, and the
-// script surface over it is rebuilt over the settled structure.
+// THE SETTING OF A REPORT IN FORCE. Nothing is read again at a change of it: the sheet on show stays the one that was built, and
+// the next Compose runs by the setting in force then.
+class ibValueDataComposition::ibReportSettings : public ibSettingsHolder {
+public:
+
+	virtual ibDataComposer& GetSettingsComposer() const override { return m_report->GetModelComposer(); }
+	virtual const ibSettingsDescription* GetSettingsDesc() const override { return &GetSettingsComposer().GetCurrentSettingsDesc(); }
+	virtual ibSettingsDescription* UserSettings() override { return &GetSettingsComposer().UserSettings(); }
+	virtual void RefetchAll() override {}
+	virtual const ibUniqueKey& GetSourceGuid() const override { return m_report->GetSourceGuid(); }
+	virtual const ibCompositionDescription* GetSchemaDesc() const override { return &m_report->GetCompositionDesc(); }
+
+	explicit ibReportSettings(ibValueDataComposition* report) : m_report(report) {}
+
+protected:
+
+	ibValueDataComposition* m_report;   // it holds the setting this is held by
+};
+
+// WHAT THE PROGRAM FIXED — kept by the report itself, so no setting put in force takes it away.
+class ibValueDataComposition::ibReportFixedSettings : public ibReportSettings {
+public:
+
+	virtual const ibSettingsDescription* GetSettingsDesc() const override { return &m_report->m_fixedSettings; }
+	virtual ibSettingsDescription* UserSettings() override { return &m_report->m_fixedSettings; }
+
+	using ibReportSettings::ibReportSettings;
+};
+
+// …AND ITS PARTS: what narrows a report. How it is arranged and shown is the setting's in force - there is one of it.
+class ibValueDataComposition::ibValueReportFixedSettings : public ibValueCompositionSettings {
+public:
+
+	virtual bool HasPart(Part part) const override { return part == eFilter || part == eParameters; }
+
+	explicit ibValueReportFixedSettings(ibValueDataComposition* report)
+		: ibValueCompositionSettings(report, std::make_shared<ibReportFixedSettings>(report)) {}
+};
+
+ibValueCompositionSettings& ibValueDataComposition::GetSettings()
+{
+	if (m_settingsValue == nullptr) {
+		m_settingsValue = ibValueHoldPtr<ibValueCompositionSettings>(new ibValueCompositionSettings(this, std::make_shared<ibReportSettings>(this)));
+	}
+	return *m_settingsValue;
+}
+
+ibValueCompositionSchema& ibValueDataComposition::GetSchema()
+{
+	if (m_schemaValue == nullptr)
+		m_schemaValue = ibValueHoldPtr<ibValueCompositionSchema>(new ibValueCompositionSchema(this));
+	return *m_schemaValue;
+}
+
+const ibVariantDescription* ibValueDataComposition::GetVariant() const
+{
+	const ibSettingsDescription& inForce = m_composer.GetCurrentSettingsDesc();
+	const std::vector<ibVariantDescription>& variants = GetCompositionDesc().m_variants;
+	const auto found = std::find_if(variants.begin(), variants.end(),
+		[&inForce](const ibVariantDescription& variant) { return variant.m_settings == inForce; });
+	return found != variants.end() ? &*found : nullptr;
+}
+
+void ibValueDataComposition::SetVariant(const ibString& name)
+{
+	const std::vector<ibVariantDescription>& variants = GetCompositionDesc().m_variants;
+	const auto chosen = std::find_if(variants.begin(), variants.end(),
+		[&name](const ibVariantDescription& variant) { return variant.m_name.IsSameAs(name, false); });
+	if (chosen == variants.end()) {
+		ibString known;
+		for (const ibVariantDescription& variant : variants)
+			known += (known.IsEmpty() ? ibString() : ibString(ibT(", "))) + variant.m_name;
+		ibBackendRuntimeException::Error(_("The report has no variant '%s'; it has: %s"), name, known);
+	}
+	m_composer.SetUserSettingsDesc(chosen->m_settings);
+}
+
+bool ibValueDataComposition::Init(ibValue** paParams, const long lSizeArray)
+{
+	ibValueCompositionSchema* schema = nullptr;
+	if (lSizeArray < 1 || paParams[0]->IsEmpty())
+		return true;
+	if (paParams[0]->ConvertToValue(schema) && schema != nullptr)
+		ApplyCompositionDesc(ibCompositionDescription(schema->GetCompositionDesc()));
+	else
+		ApplyQueryText(paParams[0]->GetString());
+	return true;
+}
+
+bool ibValueDataComposition::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	const std::int64_t prop = m_members.GetPropData(lPropNum);
+	if (prop == enSchema) {
+		GetSchema();
+		pvarPropVal = m_schemaValue;
+		return true;
+	}
+
+	// ARRANGING IS ASKING — the variants reach the composer when the source is built (EnsureSourceBuilt).
+	EnsureSourceBuilt();
+	switch (prop) {
+	case enSettings:
+		GetSettings();
+		pvarPropVal = m_settingsValue;
+		return true;
+	case enFixedSettings:
+		if (m_fixedSettingsValue == nullptr)
+			m_fixedSettingsValue = ibValueHoldPtr<ibValueCompositionSettings>(new ibValueReportFixedSettings(this));
+		pvarPropVal = m_fixedSettingsValue;
+		return true;
+	case enVariant:
+		if (const ibVariantDescription* const variant = GetVariant())
+			pvarPropVal = GetSchema().GetPart(ibValueCompositionSchema::eVariants).ConvertToType<ibValueModelVariants>()
+				->GetVariant(variant - GetCompositionDesc().m_variants.data());
+		return true;   // …a setting of nobody's: Undefined
+	}
+	return false;
+}
+
+bool ibValueDataComposition::SetPropVal(const long lPropNum, const ibValue& varPropVal)
+{
+	switch (m_members.GetPropData(lPropNum)) {
+	case enSchema: {
+		ibValueCompositionSchema* schema = nullptr;
+		if (!varPropVal.ConvertToValue(schema) || schema == nullptr)
+			ibBackendRuntimeException::Error(_("A schema is given as CompositionSchema, not as %s"), varPropVal.GetClassName());
+		ApplyCompositionDesc(ibCompositionDescription(schema->GetCompositionDesc()));   // a copy first: it may be this report's own
+		return true;
+	}
+	case enSettings:
+		EnsureSourceBuilt();
+		if (varPropVal.GetType() == ibValueTypes::TYPE_EMPTY)
+			m_composer.ClearUserSettings();   // given up: the author's is in force again
+		else
+			SetUserSettingsDesc(ibValueCompositionSettings::GetSettingsDesc(varPropVal));
+		return true;
+	case enFixedSettings: {
+		// Taken of it: the parts there are (ibValueReportFixedSettings).
+		const ibSettingsDescription given = ibValueCompositionSettings::GetSettingsDesc(varPropVal);
+		m_fixedSettings.m_filter     = given.m_filter;
+		m_fixedSettings.m_parameters = given.m_parameters;
+		return true;
+	}
+	case enVariant:
+		EnsureSourceBuilt();
+		SetVariant(ibValueModelVariants::GetVariantName(varPropVal));
+		return true;
+	}
+	return false;
+}
+
 void ibValueDataComposition::FillMembers(ibMemberTable& helper) const
 {
+	helper.AppendConstructor(1, ibT("DataComposition(schema : CompositionSchema | string)"));
+
+	helper.AppendProp(ibT("Schema"), enSchema);
+	helper.AppendProp(ibT("Settings"), enSettings);
+	helper.AppendProp(ibT("Variant"), enVariant);
+	helper.AppendProp(ibT("FixedSettings"), enFixedSettings);
+
 	helper.AppendProc(ibT("Refresh"), ibT("Refresh()"));
-	// 🛑 ONE PARAMETER, SAID IN THE NUMBER AND NOT ONLY IN THE HELP TEXT. The two-argument AppendProc
-	// takes the second string as the text a person reads and declares NO parameters, so the documented
-	// call `composition.Compose(document)` was refused by the language before it reached CallAsProc:
-	// "Too many parameters passed to 'Compose'" (found 2026-09-12, composing a report from a script).
-	helper.AppendProc(ibT("Compose"), 1, ibT("Compose(Document)"));
+	// 🛑 ONE PARAMETER, SAID IN THE NUMBER AND NOT ONLY IN THE HELP TEXT. The two-argument form takes the
+	// second string as the text a person reads and declares NO parameters, so the documented call was
+	// refused by the language before it reached the report: "Too many parameters passed to 'Compose'"
+	// (found 2026-09-12, composing a report from a script).
+	helper.AppendFunc(ibT("Compose"), 1, ibT("Compose(output : CompositionSpreadsheetOutput | CompositionTableOutput)"));
 	helper.AppendProc(ibT("SetParameter"), 2, ibT("SetParameter(name : string, value)"));
 }
 
@@ -924,24 +1146,23 @@ bool ibValueDataComposition::CallAsProc(const long lMethodNum, ibValue** paParam
 		RefreshComposerSettings();
 		Compose();
 		return true;
-	case 1: {  // Compose(Document)
-		if (lSizeArray < 1 || paParams[0] == nullptr)
-			return false;
-		// The argument is the script's spreadsheet document; the C++ document under it is what
-		// the driver writes into, and it is the same object the grid on the form is showing.
-		ibValueSpreadsheetDocument* value = CastValue<ibValueSpreadsheetDocument>(paParams[0]);
-		if (value == nullptr)
-			return false;
-		// Done, whatever it put there: a report that found nothing to show is an empty report, not a call that
-		// failed (Compose answers whether any output was read).
-		Compose(value->GetSpreadsheetDocument().get());
-		return true;
-	}
 	case 2:
 		SetParameter(paParams[0]->GetString(), *paParams[1]);
 		return true;
 	}
 	return false;
+}
+
+// ⭐ AN OUTPUT, AND IT HOLDS THE TARGET (Max, 2027-01-01): what a report is written into is no business of the report's. THREE
+// ANSWERS, AND NONE STANDS FOR ANOTHER: a refusal is raised; False — the report had no output to run; True — it ran, and
+// whether it found anything is the output's to say (IsEmpty).
+bool ibValueDataComposition::CallAsFunc(const long /*lMethodNum*/, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
+{
+	ibValueCompositionOutput* output = nullptr;
+	if (lSizeArray < 1 || !paParams[0]->ConvertToValue(output) || output == nullptr)
+		ibBackendRuntimeException::Error(_("Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"));
+	pvarRetValue = output->Compose(*this);
+	return true;
 }
 
 // ⭐ A PARAMETER OF THE REPORT, GIVEN BY THE FORM IT STANDS ON — a period typed into the form's own two fields, as a list is given
@@ -950,24 +1171,7 @@ bool ibValueDataComposition::CallAsProc(const long lMethodNum, ibValue** paParam
 void ibValueDataComposition::SetParameter(const ibString& name, const ibValue& value)
 {
 	RefreshComposerSettings();
-	const std::vector<ibParameterDescription>& declared = GetCompositionDesc().m_parameters;
-	const auto named = [&name](const ibParameterDescription& parameter) { return parameter.m_name.IsSameAs(name, false); };
-	const auto author = std::find_if(declared.begin(), declared.end(), named);
-	if (author == declared.end()) {
-		ibString known;
-		for (const ibParameterDescription& parameter : declared)
-			known += (known.IsEmpty() ? ibString() : ibString(ibT(", "))) + parameter.m_name;
-		ibBackendRuntimeException::Error(_("The report has no parameter '%s'; it has: %s"), name, known);
-	}
-	if (!author->m_expression.IsEmpty())
-		ibBackendRuntimeException::Error(_("The report works its parameter '%s' out itself: %s"), author->m_name, author->m_expression);
-
-	ibSettingsDescription settings = GetModelComposer().GetCurrentSettingsDesc();
-	auto given = std::find_if(settings.m_parameters.begin(), settings.m_parameters.end(), named);
-	if (given == settings.m_parameters.end())
-		given = settings.m_parameters.insert(settings.m_parameters.end(), *author);
-	ibStoreValue(given->m_value, value);
-	GetModelComposer().SetUserSettingsDesc(settings);
+	GetSettings().GetPart(ibValueCompositionSettings::eParameters).ConvertToType<ibValueModelParameterValues>()->SetParameter(name, value);
 }
 
 // --- ibPropertyObject -------------------------------------------------------

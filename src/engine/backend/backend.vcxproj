@@ -67,6 +67,7 @@
     <ClInclude Include="settings\settingsComposer.h" />
     <ClInclude Include="settings\settingsDownload.h" />
     <ClInclude Include="settings\settingsPrint.h" />
+    <ClInclude Include="settings\settingsCustom.h" />
     <ClInclude Include="temp\tempStorage.h" />
     <ClInclude Include="sheetFormat\sheetFormat.h" />
     <ClInclude Include="sheetFormat\sheetFormatXlsx.h" />
@@ -311,6 +312,9 @@
     <ClInclude Include="composition\compositionCondition.h" />
     <ClInclude Include="system\value\composition\valueComposerField.h" />
     <ClInclude Include="system\value\composition\valueComposerSettings.h" />
+    <ClInclude Include="system\value\composition\valueComposerStructure.h" />
+    <ClInclude Include="system\value\composition\valueCompositionOutput.h" />
+    <ClInclude Include="system\value\composition\valueCompositionSettings.h" />
     <ClInclude Include="system\value\valueComposer.h" />
     <ClInclude Include="system\value\valueQuery.h" />
     <ClInclude Include="system\value\valueQueryable.h" />
@@ -502,6 +506,7 @@
     <ClCompile Include="settings\settingsComposer.cpp" />
     <ClCompile Include="settings\settingsDownload.cpp" />
     <ClCompile Include="settings\settingsPrint.cpp" />
+    <ClCompile Include="settings\settingsCustom.cpp" />
     <ClCompile Include="temp\tempStorage.cpp" />
     <ClCompile Include="sheetFormat\sheetFormat.cpp" />
     <ClCompile Include="sheetFormat\sheetFormatNative.cpp" />
@@ -815,12 +820,16 @@
     <ClCompile Include="composition\dataComposerRun.cpp" />
     <ClCompile Include="composition\drivers\compositionColumnLayout.cpp" />
     <ClCompile Include="composition\drivers\spreadsheetComposeDriver.cpp" />
+    <ClCompile Include="composition\drivers\tableComposeDriver.cpp" />
     <ClCompile Include="composition\ramComposer.cpp" />
     <ClCompile Include="composition\composeEvaluate.cpp" />
     <ClCompile Include="composition\composeRunSchema.cpp" />
     <ClCompile Include="composition\compositionCondition.cpp" />
     <ClCompile Include="system\value\composition\valueComposerField.cpp" />
     <ClCompile Include="system\value\composition\valueComposerSettings.cpp" />
+    <ClCompile Include="system\value\composition\valueComposerStructure.cpp" />
+    <ClCompile Include="system\value\composition\valueCompositionOutput.cpp" />
+    <ClCompile Include="system\value\composition\valueCompositionSettings.cpp" />
     <ClCompile Include="system\value\valueComposer.cpp" />
     <ClCompile Include="system\value\valueQuery.cpp" />
     <ClCompile Include="system\value\valueQueryable.cpp" />

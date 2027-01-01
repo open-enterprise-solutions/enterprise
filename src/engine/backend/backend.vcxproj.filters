@@ -984,6 +984,9 @@
     <ClInclude Include="settings\settingsPrint.h">
       <Filter>settings</Filter>
     </ClInclude>
+    <ClInclude Include="settings\settingsCustom.h">
+      <Filter>settings</Filter>
+    </ClInclude>
     <ClInclude Include="temp\tempStorage.h">
       <Filter>temp</Filter>
     </ClInclude>
@@ -2360,6 +2363,9 @@
     <ClCompile Include="settings\settingsPrint.cpp">
       <Filter>settings</Filter>
     </ClCompile>
+    <ClCompile Include="settings\settingsCustom.cpp">
+      <Filter>settings</Filter>
+    </ClCompile>
     <ClCompile Include="temp\tempStorage.cpp">
       <Filter>temp</Filter>
     </ClCompile>
@@ -2736,6 +2742,9 @@
     <ClCompile Include="composition\drivers\spreadsheetComposeDriver.cpp">
       <Filter>composition\drivers</Filter>
     </ClCompile>
+    <ClCompile Include="composition\drivers\tableComposeDriver.cpp">
+      <Filter>composition\drivers</Filter>
+    </ClCompile>
     <ClCompile Include="composition\ramComposer.cpp">
       <Filter>composition</Filter>
     </ClCompile>
@@ -3041,6 +3050,15 @@
     <ClCompile Include="system\value\composition\valueComposerSettings.cpp">
       <Filter>system\value\composition</Filter>
     </ClCompile>
+    <ClCompile Include="system\value\composition\valueComposerStructure.cpp">
+      <Filter>system\value\composition</Filter>
+    </ClCompile>
+    <ClCompile Include="system\value\composition\valueCompositionOutput.cpp">
+      <Filter>system\value\composition</Filter>
+    </ClCompile>
+    <ClCompile Include="system\value\composition\valueCompositionSettings.cpp">
+      <Filter>system\value\composition</Filter>
+    </ClCompile>
     <ClCompile Include="system\value\valueBackgroundJob.cpp">
       <Filter>system\value</Filter>
     </ClCompile>
@@ -3072,6 +3090,15 @@
       <Filter>system\value\composition</Filter>
     </ClInclude>
     <ClInclude Include="system\value\composition\valueComposerSettings.h">
+      <Filter>system\value\composition</Filter>
+    </ClInclude>
+    <ClInclude Include="system\value\composition\valueComposerStructure.h">
+      <Filter>system\value\composition</Filter>
+    </ClInclude>
+    <ClInclude Include="system\value\composition\valueCompositionOutput.h">
+      <Filter>system\value\composition</Filter>
+    </ClInclude>
+    <ClInclude Include="system\value\composition\valueCompositionSettings.h">
       <Filter>system\value\composition</Filter>
     </ClInclude>
     <ClInclude Include="system\value\valueBackgroundJob.h">

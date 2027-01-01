@@ -31,7 +31,7 @@ bool ibDialogListSettings::ShowUserSettings(ibValueModel* model, const ibMetaDat
 	// ⭐⭐ TAKE THE SETTING IN FORCE — a COPY of it: the reader's own if they have set one, the author's if they have not
 	// (GetCurrentSettingsDesc answers exactly that).
 	ibSettingsDescription edited = model->GetModelComposer().GetCurrentSettingsDesc();
-	if (!ibRequestSettings(SettingsRequest(model, metaData), edited, metaData))
+	if (ibRequestSettings(SettingsRequest(model, metaData), edited, metaData) != ibSettingsAnswer::Accepted)
 		return false;   // …and Cancel leaves the composer exactly as it was: the copy is dropped
 
 	// …AND ON OK IT BECOMES THE COMPOSER'S USER SECTION, which is what the next open will hand back. Then the model

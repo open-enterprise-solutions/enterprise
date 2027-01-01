@@ -38,6 +38,11 @@ public:
 	static bool ReadNode(const class ibDataValue& value, ibTemplateDescription& templateDesc, const class ibMetaData* metaData = nullptr);
 };
 
+// ⭐ A COMPOSITION AS THE TEXT A FILE KEEPS (ibFileKind::Composition) — what JSONString writes of a CompositionSchema — and such a text
+// read: one that holds none is refused, in words for the person whose file it is.
+BACKEND_API ibString ibWriteCompositionText(const ibCompositionDescription& composition, const class ibMetaData* metaData);
+BACKEND_API ibCompositionDescription ibReadCompositionText(const ibString& text);
+
 // ⭐ WHAT A PERSON READS OF A VARIANT — the synonym IN THE APPLICATION'S LANGUAGE, else the name. The synonym
 // is written down as a translated text (`en = '…'; ru = '…'; uk = '…';`), which is a FORM of storage and not a
 // caption: handed straight to a menu it put that whole line in front of the reader (2026-09-16). Every reader of

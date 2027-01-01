@@ -877,7 +877,16 @@ private:
 	// (NO COPY HELD HERE ANY MORE. The window edits the description it was handed, in place — the
 	//  CALLER decides whether that is a clone, and therefore what Cancel drops. A copy of its own
 	//  would have been a third store beside the caller's and the object's.)
-	void BuildAround();   // the frame around whichever panel a ctor built
+	void BuildAround();   // the frame around the panel
+	void CreatePanel();   // …over the composition as it now is, in place of the one before
+	// THE WHOLE COMPOSITION IN A FILE — the reader's window alone: the server writes and reads it (ibProtocol::ibRequest::ibListSettings::ibAct),
+	// and what was read is shown until OK takes it.
+	void SaveToFile();
+	void LoadFromFile();
+
+	ibCompositionDescription& m_composition;
+	ibSettingsDescription* const m_settings;   // the reader's; null — the author's window, over the composition itself
+	const class ibMetaData* const m_metaData;
 	ibComposerSettingsPanel* m_panel = nullptr;
 };
 

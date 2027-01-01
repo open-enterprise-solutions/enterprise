@@ -23,18 +23,6 @@ class BACKEND_API ibValueSpreadsheetDocument : public ibValueSpreadsheetModel {
 	// A hand-filled sheet IS already the result: there is nothing to produce.
 	virtual bool Compose() override { return true; }
 
-	// ⭐ THE VALUE SHOWS *THIS* DOCUMENT — the whole of it, in one move. A document is not just its
-	// description: the drill-down PARAMETERS (the values behind the cells) and the edit mode live on
-	// the object, so handing over the description alone leaves cells bound to names nothing answers
-	// to — the report looks right and stops opening anything (2026-08-20).
-	//
-	// Which is what a composition needs: it builds into a document of its own (off the UI thread, so
-	// the shown one is not being written to while it is painted) and then this puts that document in
-	// place, complete.
-	void SetSpreadsheetDocument(const std::shared_ptr<ibSpreadsheetObject>& doc) {
-		if (doc) m_spreadsheetDoc = doc;
-	}
-
 	ibSpreadsheetDescription& GetSpreadsheetDesc() { return m_spreadsheetDoc->GetSpreadsheetDesc(); }
 	const ibSpreadsheetDescription& GetSpreadsheetDesc() const { return m_spreadsheetDoc->GetSpreadsheetDesc(); }
 

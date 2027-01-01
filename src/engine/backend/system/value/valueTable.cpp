@@ -299,6 +299,7 @@ bool ibValueModelTable::GetAt(const ibValue& varKeyValue, ibValue& pvarValue)
 
 #include "core/serialize/dataBuilder.h"   // ibDataNode — column collection round-trip
 #include "core/description/typeDescription.h"         // ibTypeDescriptionMemory — column type node round-trip
+#include "backend/metadataSerialization.h"   // ibDeserializeValue — a cell read back through the application
 #include "backend/metadataApplication.h"   // ibMetaDataApplicationBase : ibMetaData — GetActiveMetaData() base cast
 
 const ibMetaData* ibValueModelTableBase::GetSourceMetaData() const
@@ -393,13 +394,18 @@ bool ibValueModelTableBase::WriteProperty(ibDataNode& node) const
 	// by design: nobody declared it, so nobody can have kept anything for it.
 	node.SetValue(ibT("Guid"), m_guid.GetGuid());
 
+	return m_tableColumnCollection->WriteProperty(node);
+}
+
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::WriteProperty(ibDataNode& node) const
+{
 	// One child node per column; the column-info serializes ITSELF through the unified property mechanism
 	// (its own WriteProperty — Name / Caption / Type / Indexing via each property's GetNodeValue, + id / width). No
 	// hand-rolled field writing / ibTypeDescriptionMemory here — the same path ibFormAttribute uses.
-	for (auto& col : m_tableColumnCollection->m_listColumnInfo) {
+	for (auto& col : m_listColumnInfo) {
 		if (col == nullptr)
 			continue;
-		ibDataNode& colNode = node.AddChild(GetSourceClassType(), col->GetColumnId());
+		ibDataNode& colNode = node.AddChild(m_ownerTable->GetSourceClassType(), col->GetColumnId());
 		col->WriteProperty(colNode);
 	}
 	return true;
@@ -413,18 +419,59 @@ bool ibValueModelTableBase::ReadProperty(const ibDataNode& node)
 	const ibGuid stored = node.GetValue<ibGuid>(ibT("Guid"));
 	if (stored.isValid())
 		m_guid = stored;
+	return m_tableColumnCollection->ReadProperty(node);
+}
 
+bool ibValueModelTableBase::ibValueModelTableColumnCollection::ReadProperty(const ibDataNode& node)
+{
 	// Rebuild the column collection from the serialized child nodes. Clear first so a re-read stays
 	// idempotent; add an empty column, then let it read ITSELF back through its property serialization (no
 	// rows exist yet, so AddColumn's per-row cell-fill is a no-op).
-	m_tableColumnCollection->m_listColumnInfo.clear();
+	m_listColumnInfo.clear();
 	for (const ibDataNode& colNode : node.Children()) {
-		if (m_tableColumnCollection->AddColumn(ibEmptyString, ibTypeDescription(), ibEmptyString) != nullptr)
-			m_tableColumnCollection->m_listColumnInfo.back()->ReadProperty(colNode);
+		if (AddColumn(ibEmptyString, ibTypeDescription(), ibEmptyString) != nullptr)
+			m_listColumnInfo.back()->ReadProperty(colNode);
 	}
 	// The columns were emptied and each read its name and type AFTER it was added — so the rows' names and the
 	// empty row are forgotten once, here, over what the table now is.
-	OnColumnsChanged();
+	m_ownerTable->OnColumnsChanged();
+	return true;
+}
+
+namespace {
+// Where the columns and the rows stand in the packed form.
+const ibChar* const kPackedColumns = ibT("Columns");
+const ibChar* const kPackedRows    = ibT("Rows");
+} // namespace
+
+// ⭐ A ROW IS ITS CELLS, each under its number — and a tree's row has two more, its key and its parent's, by which the tree stands
+// together again. False — a cell has no packed form, and then neither has the table.
+bool ibValueModelTableBase::DoSerialize(ibDataNode& node) const
+{
+	m_tableColumnCollection->WriteProperty(node.Child(kPackedColumns));
+	ibDataNode& rows = node.Child(kPackedRows);
+	for (long row = 0; row < GetRowCount(); ++row) {
+		ibDataNode& cells = rows.AddChild(GetSourceClassType(), row);
+		for (const auto& [column, value] : Storage().GetNode(row)->GetTableValues())
+			if (!value.Serialize(cells.AddChild(value.GetClassType(), column)))
+				return false;
+	}
+	return true;
+}
+
+bool ibValueModelTableBase::DoDeserialize(const ibDataNode& node)
+{
+	const std::optional<ibDataNode> columns = node.FindChild(kPackedColumns), rows = node.FindChild(kPackedRows);
+	if (!columns || !rows)
+		return false;
+	ibValueModelStorage::Clear();
+	m_tableColumnCollection->ReadProperty(*columns);
+	for (const ibDataNode& row : rows->Children()) {
+		std::vector<std::pair<ibModelId, ibValue>> cells;
+		for (const ibDataNode& cell : row.Children())
+			cells.emplace_back(cell.GetMetaId(), ibDeserializeValue(cell));
+		AppendRow(cells);
+	}
 	return true;
 }
 

@@ -80,9 +80,11 @@ public:
 	virtual void OnGroupEnd(const ibCompositionLine& line, const std::vector<ibValue>& values) override;
 	virtual void OnOutputEnd(bool totals) override;
 
-	// How many rows the walk printed under the heading — 0 means the composition produced nothing,
-	// which is a legitimate answer and NOT an error (the caller decides what to say).
+	// How many lines the walk printed under the heading, the totals among them.
 	int GetRowsWritten() const { return m_rowsWritten; }
+	// WAS NO LINE WRITTEN — a heading and a total over nothing are printed all the same (ibIsFiguresAlone). A
+	// legitimate answer and not an error: the caller decides what to say.
+	bool IsEmpty() const { return m_isEmpty; }
 
 private:
 	// ⭐⭐ A COLUMN'S WIDTH BELONGS TO THE SHEET, NOT TO THE OUTPUT. Outputs share one sheet, so
@@ -228,6 +230,8 @@ private:
 	std::vector<ibString>       m_headerLines;
 	int                         m_columnCount = 0;
 	int                         m_rowsWritten = 0;
+	bool                        m_isEmpty = true;
+	bool                        m_figuresAlone = false;
 	// HAS ANYTHING BEEN PRINTED YET? The first section clears the document; the ones after it print
 	// below, because a composition's outputs share one sheet.
 	bool                        m_started = false;

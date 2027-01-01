@@ -19,9 +19,11 @@ const ibFileKindRow s_kinds[] = {
 	{ ibFileKind::Application, ibT("oap"), ibTRANSLATE("Application files") },
 	{ ibFileKind::Tool,        ibT("otl"), ibTRANSLATE("Tool files")        },
 	{ ibFileKind::Report,      ibT("orp"), ibTRANSLATE("Report files")      },
+	{ ibFileKind::Scenario,    ibT("osc"), ibTRANSLATE("Scenario files")    },
 	{ ibFileKind::Table,       ibT("oxl"), ibTRANSLATE("Table files")       },
 	{ ibFileKind::Log,         ibT("olg"), ibTRANSLATE("Log files")         },
 	{ ibFileKind::Save,        ibT("osv"), ibTRANSLATE("Data files")        },
+	{ ibFileKind::Composition, ibT("ocs"), ibTRANSLATE("Report schemas")    },
 };
 
 // WHAT A FILE IS TO EVERYONE ELSE, row by row — ibContentTypeOf (fileKind.h). A text says it is UTF-8.
@@ -81,6 +83,21 @@ ibString ibFileExtension(ibFileKind kind)
 ibString ibFileExtension(const ibString& path)
 {
 	return ibTextOf(ibPathOf(path).extension()).Mid(1).Lower();
+}
+
+ibString ibFileName(ibFileKind kind, const ibString& title)
+{
+	// The same on every system: a file made here is carried to another.
+	static const ibString s_forbidden = ibT("\\/:*?\"<>|");
+	ibString name;
+	const size_t length = title.length();
+	for (size_t i = 0; i < length; ++i) {
+		if (title[i] >= ibT(' ') && s_forbidden.find(title[i]) == ibString::npos)
+			name += title[i];
+		else if (i > 0 && i + 1 < length && title[i - 1] != ibT(' ') && title[i + 1] != ibT(' '))
+			name += ibT('_');   // between two letters it parts them; beside a space it goes
+	}
+	return name + ibT('.') + ibFileExtension(kind);
 }
 
 ibString ibFileMask(ibFileKind kind)

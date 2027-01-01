@@ -3,9 +3,11 @@
 #include "backend/appData.h"                        // the session's user + GetSettingsStorage
 #include "backend/composition/dataComposer.h"       // the settings themselves
 #include "backend/backend_composition.h"         // ibBackendSettingsDescriptionMemory — the pair that writes them
+#include "core/crypto/dataHash.h"                // a name's digest — its address
 #include "core/serialize/dataBuilder.h"          // ibDataNode
 
 #include <algorithm>
+#include <array>
 
 namespace {
 // THE NODE'S OWN FIELD NAMES — spelled once. A setting written under one spelling
@@ -36,6 +38,18 @@ ibSettingsKey ibUserSettingsKey(ibSettingsCategory category, const ibGuid& objec
 	// it is. A base with no users at all yields an invalid one, which the storage reads as "shared
 	// by everybody" — the right answer for a base with one person.
 	return ibSettingsKey(category, objectKey, id, ibGuid(info.m_strUserGuid));
+}
+
+ibSettingsKey ibUserSettingsKey(ibSettingsCategory category, const ibString& name)
+{
+	ibDataHash digest(ibDataHash::Function::MD5);
+	const std::string text = name.ToUtf8();
+	digest.Append(text.data(), text.size());
+	const ibMemoryBuffer sum = digest.GetSum();
+
+	std::array<unsigned char, 16> bytes{};
+	std::copy_n(static_cast<const unsigned char*>(sum.GetData()), std::min(bytes.size(), sum.GetDataLen()), bytes.begin());
+	return ibUserSettingsKey(category, ibGuid(bytes));
 }
 
 ibGuid ibSaveComposerSettings(ibSettingsCategory category, const ibGuid& objectKey,

@@ -228,6 +228,10 @@ public:
 			return none;
 		}
 
+		// The columns written down, each by itself, and read back in place of those it has.
+		bool WriteProperty(ibDataNode& node) const;
+		bool ReadProperty(const ibDataNode& node);
+
 		void FillMembers(ibMemberTable& helper) const;   // bound in ctor (was PrepareNames)
 
 		//WORK AS AN AGGREGATE OBJECT
@@ -404,13 +408,18 @@ public:
 	// (MoveRow / SortRows are NOT here — they live on ibValueModelStorage: ordering rows is something every
 	//  table that owns its rows can do, and the script's Sort() reaches the very same one.)
 
+	// What a new row takes from the row it is added under (AppendRow's context): the grouping values of the group a
+	// person is inside; a tree's — that row for its parent. Asked too by whoever fills the table from elsewhere, before the
+	// row goes in.
+	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context);
+
 protected:
 
 	ibValueModelTableBase();
 
-	// What a new row takes from the row it is added under (AppendRow's context): the grouping values of the group a
-	// person is inside.
-	virtual void InheritRow(ibComposerNode& row, ibComposerNode& context);
+	// A table and a tree travel with their rows, as an array does (tabularModel.h).
+	virtual bool DoSerialize(ibDataNode& node) const override;
+	virtual bool DoDeserialize(const ibDataNode& node) override;
 
 	// The columns declared again in `copy` — name, type, caption, width, index — each paired with its twin there: what a
 	// Clone copies the cells of the rows by, a table's and a tree's.

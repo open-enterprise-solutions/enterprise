@@ -45,6 +45,7 @@ public:
 	static ibValue Max(ibValue** paParams, const long lSizeArray);
 	static ibValue Min(ibValue** paParams, const long lSizeArray);
 	static ibValue Sqrt(const ibValue& cValue);
+	static ibValue Abs(const ibValue& cValue);
 
 	//--- Strings:
 	static int StrLen(const ibValue& cValue);
@@ -210,6 +211,11 @@ public:
 	static void BeginTransaction();
 	static void CommitTransaction();
 	static void RollBackTransaction();
+
+	//--- Settings:
+	// A value of the person's own under a name, and what is kept there (settings/settingsCustom.h).
+	static void SaveSettings(const ibString& strName, const ibValue& cData);
+	static ibValue RestoreSettings(const ibString& strName);
 
 	//--- Jobs:
 	// The tick. Launches every job that is due and returns how many were launched;

@@ -40,6 +40,7 @@
 //   composer.Run();
 
 #include "backend/composition/drivers/compositionDriver.h"   // a DRIVER needs the contract, not the composer
+#include "core/query/queryLexer.h"                           // IsIdentifier — the name a table's column goes by
 #include "core/formatString.h"                               // how a column writes its values — ibComposedColumn::m_format
 
 #include <algorithm>
@@ -84,7 +85,27 @@ struct ibComposedColumn
 	ibQueryId m_id   = 0;
 	bool     m_hasId = false;   // …because 0 is a value
 	ibFormatString m_format;    // how its values are written (ibCompositionOutputInfo::FormatOf)
+	ibString m_field;           // what a row of the output's table reads it by (ibComposedTable): a name of its own there
+	ibTypeDescription m_type;   // what it holds; empty - anything
+	ibQueryLowering::ibColumnRole m_role = ibQueryLowering::ibColumnRole::Detail;   // a field, the key of a level or a figure
+	bool     m_across = false;  // the key of a level that reads across: its values are columns
 };
+
+// THE OUTPUT AS ONE TABLE - its columns, and its lines in the order the report prints them, each line's values standing under the
+// columns one for one. The keys of the levels above a line are in it: a line says whom it is about by itself.
+struct ibComposedTable
+{
+	std::vector<ibComposedColumn> m_columns;
+	std::vector<ibComposedNode>   m_lines;
+	bool                          m_figuresAlone = false;   // ibIsFiguresAlone
+
+	// The line over everything, which says again what the others do.
+	bool IsTotal(const ibComposedNode& line) const { return line.m_isHeading && line.m_level == 0 && !m_figuresAlone; }
+};
+
+// FIGURES ALONE ARE SHOWN, no field and no key — the line over everything is then the report itself. Of any other it says again what the
+// lines under it do, and stands over none of them as well: it is no line of its own, in a table and on a sheet alike.
+BACKEND_API bool ibIsFiguresAlone(const ibCompositionOutputInfo& info);
 
 // The shared beginning: an output opens, its schema is recorded, open headings are tracked.
 class BACKEND_API ibComposedDriverBase : public ibCompositionDriver
@@ -94,9 +115,14 @@ public:
 	// exactly that row, and a driver that declines it gets a tree with no root.
 	bool WantsGrandTotal() const override { return true; }
 
+	// Each shape lays its own table.
+	virtual ibComposedTable GetTable() const = 0;
+
 	const ibString&                      Name()    const { return m_name; }
 	const std::vector<ibComposedColumn>& Columns() const { return m_columns; }
 	bool                                 Totals()  const { return m_totals; }
+	// Was it read at all: an output that declares nothing is passed over by the run.
+	bool                                 HasBegun() const { return m_begun; }
 
 	// WHAT A VALUE SAYS IN ITS COLUMN, and what a node's cell does — as the report's sheet writes them
 	// (ibSpreadsheetComposeDriver::ColumnText).
@@ -111,6 +137,8 @@ public:
 	void OnOutputBegin(const ibCompositionOutputInfo& info) override
 	{
 		m_name = info.m_name;
+		m_begun = true;
+		m_figuresAlone = ibIsFiguresAlone(info);
 		m_shown = info.m_shown;
 		m_columns.clear();
 		m_columns.reserve(info.m_schema.size());
@@ -131,6 +159,17 @@ public:
 			c.m_alias = oc.m_alias;
 			if (oc.m_col != nullptr) { c.m_id = oc.m_col->GetColumnId(); c.m_hasId = true; }
 			c.m_format = info.FormatOf(i);
+			c.m_type   = oc.GetTypeDesc();
+			c.m_role   = oc.m_role;
+			c.m_across = info.AxisOf(oc) == ibCompositionAxis::Columns;
+			// A figure is read by the name the query gives it - the resource's, or its field's; a formula has no other. A field, by
+			// its path in one word, as an author would write it.
+			c.m_field  = c.m_name;
+			c.m_field.Replace(ibT("."), ibString());
+			if (oc.m_role == ibQueryLowering::ibColumnRole::Measure || !ibQueryLexer::IsIdentifier(c.m_field))
+				c.m_field = oc.m_name;
+			if (std::any_of(m_columns.begin(), m_columns.end(), [&c](const ibComposedColumn& other) { return other.m_field.IsSameAs(c.m_field, false); }))
+				c.m_field << m_columns.size() + 1;
 			m_columns.push_back(std::move(c));
 		}
 		m_open.clear();
@@ -166,6 +205,8 @@ protected:
 		return n;
 	}
 
+	bool IsFiguresAlone() const { return m_figuresAlone; }
+
 	void Push(const std::vector<ibValue>& values) { m_open.push_back(ShownValues(values)); }
 	// Guarded: a walk closing more than it opened would take the stack negative and every address
 	// after it would be wrong — silently, which is the failure worth spending a branch on.
@@ -187,6 +228,8 @@ private:
 	}
 
 	ibString                          m_name;
+	bool                              m_begun = false;
+	bool                              m_figuresAlone = false;
 	std::vector<bool>                 m_shown;   // per schema column (ibCompositionOutputInfo::m_shown)
 	std::vector<ibComposedColumn>     m_columns;
 	bool                              m_totals = false;
@@ -202,6 +245,8 @@ class BACKEND_API ibGroupingComposeDriver : public ibComposedDriverBase
 {
 public:
 	const std::vector<ibComposedNode>& Lines() const { return m_lines; }
+
+	ibComposedTable GetTable() const override { return { Columns(), m_lines, IsFiguresAlone() }; }
 
 	void OnOutputBegin(const ibCompositionOutputInfo& info) override
 	{
@@ -250,6 +295,9 @@ public:
 	{
 		return static_cast<std::size_t>(std::upper_bound(m_axisRows.begin(), m_axisRows.end(), rows) - m_axisRows.begin());
 	}
+
+	// The rows, and after their own figures - what each adds up to - a column for every value the columns were made of.
+	ibComposedTable GetTable() const override;
 
 	void OnOutputBegin(const ibCompositionOutputInfo& info) override
 	{

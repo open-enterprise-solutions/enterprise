@@ -1,4 +1,5 @@
 #include "backend/composition/drivers/spreadsheetComposeDriver.h"
+#include "backend/composition/drivers/tableComposeDriver.h"   // ibIsFiguresAlone
 #include "backend/system/value/valueSpreadsheetDetails.h"   // what a cell is stamped with — value + its links
 #include "backend/session/session.h"                        // ibSession::RunState — the lines hear a cancel
 #include "core/composition/compositionTheme.h"              // ibCompositionTheme — what the tints and the grid are
@@ -123,6 +124,7 @@ void ibSpreadsheetComposeDriver::OnOutputBegin(const ibCompositionOutputInfo& in
 	m_columnTotalAttrs.clear();
 	m_crossGrandTotalAttr.reset();
 	m_crossHasAttr = false;
+	m_figuresAlone = ibIsFiguresAlone(info);
 	m_rowLevels = info.m_rowLevels;
 	m_colLevels = 0;
 	m_measureAt.clear();
@@ -213,6 +215,7 @@ void ibSpreadsheetComposeDriver::OnOutputBegin(const ibCompositionOutputInfo& in
 // seam say which, and the seam is what OnOutputBegin was told.
 void ibSpreadsheetComposeDriver::OnGroupBegin(const ibCompositionLine& line, const std::vector<ibValue>& values)
 {
+	m_isEmpty = m_isEmpty && line.m_level == 0 && !m_figuresAlone;
 	if (!m_cross) {
 		PrintRow(line, values);   // the ordinary report, printed as it arrives
 		return;
@@ -272,6 +275,7 @@ void ibSpreadsheetComposeDriver::OnGroupEnd(const ibCompositionLine& line, const
 // grouping. Empty ones are skipped — a record is identified by what it says, not by its blanks.
 void ibSpreadsheetComposeDriver::OnRow(const ibCompositionLine& line, const std::vector<ibValue>& values)
 {
+	m_isEmpty = false;
 	if (!m_cross) {
 		PrintRow(line, values);
 		return;

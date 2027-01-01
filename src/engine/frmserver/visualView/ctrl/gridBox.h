@@ -8,7 +8,6 @@
 #include "frmserver/visualView/ctrl/typeControl.h"                // ⚠ the Source property needs its owner to BE a source factory
 
 #include <memory>   // the alive token the compose hop carries back
-#include <optional> // the setting the sheet on show was composed with
 #include <vector>
 
 struct ibMenuItem;   // choiceRequest.h — what a click on a cell offers is put to the person as a popup menu
@@ -200,23 +199,16 @@ private:
 	// the one the destructor runs on.
 	std::shared_ptr<bool> m_aliveToken = std::make_shared<bool>(true);
 
-	// ⭐ THE SHEET ON SHOW is the document's — the model's own, as it was when it was last handed over: re-pointed
-	// only on the session's thread, when a model is installed (SetControlValue) and when a compose is delivered. A
-	// compose builds into a document of its own off-thread and swaps it into the model there; reading the model's
-	// handle while that happens would race the swap. So the sheet a client fetches is the document's, and it stays
-	// what it was until the run that replaced it is delivered — as the desktop's window document held it.
+	// ⭐ THE SHEET ON SHOW is the model's, one for as long as the model is: pointed at when a model is installed
+	// (SetControlValue) and never after. What a compose built off this thread the model takes on the session's own
+	// (ibValueSpreadsheetModel::TakeSheet), and the document hears it from the sheet.
 	//
 	// The document and its view live as long as the box — held side by side so nothing is cast to find them; the
 	// view is what the form's active control hands on (GetControlView: Save as, the formats it offers).
 	class ibSheetGridBoxDocument* m_gridDocument = nullptr;
 	class ibSheetGridBoxView*     m_gridView = nullptr;
 
-	// (Whether it is composed now is the sheet's to say — ibSpreadsheetObject::IsComposing.)
-	//
-	// The setting the sheet on show was COMPOSED with — none while no compose was delivered here (the model's sheet
-	// as it came). Asked against what composes now, it says whether the sheet is OUTDATED: the reader changed the setting
-	// (OK in the settings window, a variant, the shelf, a script's Sort) and the report waits for Compose, as a report does.
-	std::optional<ibSettingsDescription> m_composedSettings;
+	// (Whether it is composed now is the sheet's to say — ibSpreadsheetObject::IsComposing; whether it is outdated, the model's.)
 
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 	ibPropertySource*   m_propertySource = ibPropertyObject::CreateProperty<ibPropertySource>(m_categoryData, ibT("Source"), _("Source"),

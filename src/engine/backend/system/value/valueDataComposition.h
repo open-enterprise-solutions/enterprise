@@ -10,6 +10,7 @@
 #include "backend/propertyManager/property/propertyString.h"         // ibPropertyString — the query text
 #include "backend/query/queryLowering.h"              // ibQueryLowering::ibQueryOutputColumn — what the query produces
 #include "backend/query/queryConstructorModel.h"      // ibQueryConstructorField — what a window offers to pick from
+#include "backend/system/value/composition/valueComposerSettings.h"   // ibValueModelSettings — its parts, as a script holds them
 
 #include <atomic>   // the rented read says WHICH THREAD it is on — see m_fetchThread
 #include <thread>   // …by its std::thread::id
@@ -60,8 +61,11 @@ constexpr ibClassId g_valueDataCompositionCLSID = value_to_clsid("VL_DCMPN");
 // structure already applied. The report's own Compose writes its sheet through it, and so does the sheet an assistant
 // asks for as a file (compose_run's `file`): one heading and one layout. `caption` — the title when the settings name
 // none; `parameters` — the ones a reader may set say what they ran with, as the composer holds it.
-BACKEND_API bool ibComposeSpreadsheet(ibDataComposer& composer, class ibSpreadsheetObject& target, const ibString& caption,
-	const std::vector<ibParameterDescription>& parameters, const class ibMetaData* metaData);
+BACKEND_API bool ibComposeSpreadsheet(ibDataComposer& composer, class ibSpreadsheetComposeDriver& sheet, const ibString& caption,
+	const std::vector<ibParameterDescription>& parameters);
+// ⭐ …OR INTO TABLES — a driver for every output of the composer, of the shape that output has, and all of them read. A script's
+// CompositionTableOutput is filled by it, and an assistant's compose_run answers from it.
+BACKEND_API bool ibComposeOutputs(ibDataComposer& composer, std::vector<std::shared_ptr<class ibComposedDriverBase>>& outputs);
 
 // ⭐ ibCompositionHolder LAST — ibValue stays the FIRST base (offset 0), which every runtime
 // value's layout is read through. The composer VALUE is the third holder of a composition, beside
@@ -129,6 +133,8 @@ public:
 	// Re-apply source + query onto the composer (the query constructor calls this
 	// after editing the text — SetValue does not fire OnPropertyChanged).
 	void ApplySource() { RebuildSource(); }
+	// …and a composition taken whole, and read at once: a schema a script gives, one a person loads from a file.
+	void ApplyCompositionDesc(const ibCompositionDescription& desc);
 
 	// ⭐ ARRANGING IS ASKING TOO. Reading a description stores what a composition IS and works out
 	// nothing, so before the first Compose the composer had never been shown the query - and the
@@ -139,6 +145,12 @@ public:
 	// ARRANGES the composition is the same question, so it is public and asked there too. It does
 	// nothing when the composer already stands on this very text.
 	void EnsureSourceBuilt();
+	// …and it is read anew at the next question, as a list reads its rows (RefetchAll): the schema was written into.
+	void RefetchSource() { m_sourceBuiltFor.Clear(); }
+
+	// THE QUERY SAID AND READ AT ONCE — its fields and its parameters are there. One that does not hold up is refused in the engine's
+	// words, and nothing is changed.
+	void ApplyQueryText(const ibString& text);
 
 	// The source's DESCRIPTOR (holder) — the composer reaches the source's command
 	// interface through it and stays metadata-blind itself.
@@ -220,6 +232,12 @@ public:
 	// table is subscribed to the control's events, the control learns it has data now — the same way
 	// an ordinary table notifies when it changes").
 	virtual bool Compose() override;
+	virtual std::shared_ptr<ibSpreadsheetObject> ComposeSheet() override;
+	// …AND ONTO A SHEET OR INTO TABLES SOMEBODY ELSE HOLDS — what an output a script hands over asks for
+	// (ibValueCompositionOutput). Nothing outside decides HOW it composes, not even the settings: they are on the composer by
+	// then. Whether any output was read.
+	bool Compose(class ibSpreadsheetComposeDriver& sheet);
+	bool Compose(std::vector<std::shared_ptr<class ibComposedDriverBase>>& outputs);
 
 	// --- the store the settings are driven into -------------------------------
 	//
@@ -384,6 +402,10 @@ public:
 	const ibSettingsDescription& GetUserSettingsDesc() const { return m_composer.GetUserSettingsDesc(); }
 	void SetUserSettingsDesc(const ibSettingsDescription& settings) { m_composer.SetUserSettingsDesc(settings); }
 
+	// ⭐ WHAT THE PROGRAM FIXED - conditions every row meets and values of the parameters, whichever setting is in force: another
+	// variant chosen, the reader's settings accepted, they stand (Max, 2027-01-01). A script's `FixedSettings`.
+	const ibSettingsDescription& GetFixedSettingsDesc() const { return m_fixedSettings; }
+
 	// (⛔ NO SAVED-SETTINGS ADDRESS HERE. It stood here as `m_settingsOwner` and it
 	//  was the wrong storey: what a person arranges belongs to the CONTROL they
 	//  arranged it on, and the control is what knows its own guid, its own form and
@@ -394,27 +416,41 @@ public:
 	//  made at runtime is already there. A COMMIT exists only on the interface side, and it is a copy
 	//  that goes back into the property and replaces the one that was there.)
 
-	// --- script member surface (Filter/Order/Group/Settings + Refresh) -------
+	// --- script member surface --------------------------------------------------
+	//
+	// ⭐ A REPORT IS BUILT AND ARRANGED FROM CODE BY THE SAME DESCRIPTION A WINDOW EDITS: its Schema, the Settings in force, the
+	// Variant they are of, and the FixedSettings of the program. The parts of each are tables over the description
+	// (valueCompositionSettings.h) and keep nothing of their own.
 	void FillMembers(ibMemberTable& helper) const;
+	virtual bool Init(ibValue** paParams, const long lSizeArray) override;   // New DataComposition(query)
 	virtual bool CallAsProc(const long lMethodNum, ibValue** paParams, const long lSizeArray) override;
+	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;   // Compose
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;
 
 	// The verb of the script, as the dynamic list has it.
 	void SetParameter(const ibString& name, const ibValue& value);
 
 private:
 
-	// ⭐⭐ THE COMPOSING BODY — PRIVATE, AND THAT IS THE WHOLE OF IT (Max, 2026-08-24: "this is now
-	// just the composer's internal body, the composer decides in there"). Reading, laying out and
-	// writing the sheet is one routine; where the result LANDS is the only thing that varies, so
-	// the two public doors are both this call with a different target:
-	//
-	//   Compose()               — into the sheet this model holds, and publish it (the box's command)
-	//   CallAsProc "Compose(Doc)" — into the document the script handed over
-	//
-	// Nothing outside decides HOW it composes. Not even the settings: they are already on the
-	// composer by the time this runs, put there when the source was built or when somebody accepted
-	// the settings window. A target is a place to write, not an instruction.
-	bool Compose(class ibSpreadsheetObject* target);
+	class ibReportSettings;   // the setting in force, as the parts of it are read and written (ibSettingsHolder)
+	class ibReportFixedSettings;        // …and what the program fixed
+	class ibValueReportFixedSettings;   // …which has fewer parts
+
+	enum Prop { enSchema = 1, enSettings, enVariant, enFixedSettings };
+
+	// THE SETTING IN FORCE AND THE SCHEMA, as a script holds them — made the first time one is asked for (ibValueModelSettingsTables
+	// says why) and held from then on.
+	class ibValueCompositionSettings& GetSettings();
+	class ibValueCompositionSchema& GetSchema();
+	mutable ibValueHoldPtr<class ibValueCompositionSettings> m_settingsValue;
+	ibValueHoldPtr<class ibValueCompositionSettings>         m_fixedSettingsValue;
+	ibSettingsDescription                                    m_fixedSettings;
+	mutable ibValueHoldPtr<class ibValueCompositionSchema>   m_schemaValue;
+
+	// THE VARIANT WHOSE SETTING IS IN FORCE — null where the setting is nobody's; and one put in force, by its name.
+	const ibVariantDescription* GetVariant() const;
+	void SetVariant(const ibString& name);
 
 	// Rebuild the columns + composer from the current source and query text.
 	void RebuildSource();
@@ -435,6 +471,8 @@ private:
 	// refusal raised, the parameters worked out. An expression calls the application's code, and the rented thread has a
 	// connection and no runtime (ibJobTenancy::Tenant).
 	void PrepareRun();
+	// …and the composer brought to what is in force — the schema's resources, the structure, what the program fixed: ready to be read.
+	ibDataComposer& PrepareComposer();
 
 	// DROP the filter / sort / grouping lines whose field the composition no longer
 	// has — by RESOLUTION after every rebuild, never by chasing the change.

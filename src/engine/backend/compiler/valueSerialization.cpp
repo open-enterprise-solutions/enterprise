@@ -30,8 +30,8 @@
 //                                 walk continues by itself, one class at a time.
 //
 // The default below knows the PRIMITIVES and nothing else, which is all the base
-// can honestly claim. A mutable value — a form, an open object, a lambda —
-// overrides nothing and is refused by IsTransferable before any of this runs.
+// can honestly claim. A mutable value — a form, a lambda — overrides nothing and
+// has no packed form, which is what DoSerialize answers.
 ////////////////////////////////////////////////////////////////////////////
 
 // The two field names now live in value.h (kValueFieldClsid / kValueFieldData): more than this
@@ -97,11 +97,6 @@ ibValue ibValue::CloneValue() const
 
 bool ibValue::Serialize(ibDataNode& node) const
 {
-	// THE GATE, not a second opinion: IsTransferable already answers "may this
-	// value leave its session", and packing asks precisely that.
-	if (!IsTransferable())
-		return false;
-
 	// THE TYPE AS TEXT. The node has codecs for wxString / bool / std::int32_t / ibNumber /
 	// wxDateTime / guid / blob — and none for a 64-bit id. Text costs a few bytes
 	// in the binary provider and makes the JSON dump readable, which is half the

@@ -11473,6 +11473,10 @@ msgid "REFS takes a type: <Kind>.<Name>, as CAST does, or a family of them (Cata
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:1196
+msgid "IN HIERARCHY takes &parameters and VALUE(...): the values have to be in hand to walk down to what is subordinate to them"
+msgstr ""
+
+#: src/engine/core/query/queryParser.cpp:1196
 msgid "IN HIERARCHY takes one &parameter: the values have to be in hand to walk down to what is subordinate to them"
 msgstr ""
 
@@ -15291,6 +15295,24 @@ msgstr ""
 msgid "Only a testing session works under roles named to it"
 msgstr ""
 
+msgid "A variant is given as one of the schema's Variants, not as %s: report.Schema.Variants.Find(\"Name\")"
+msgstr ""
+
+msgid "SetTable is given a ValueTable or a ValueTree, and SetOutput an Array for every output of the report: this is %s"
+msgstr ""
+
+msgid "%s does not write into %s"
+msgstr ""
+
+msgid "The report has no document to be printed into: give one by SetDocument"
+msgstr ""
+
+msgid "The report has %d outputs, and a table takes one: SetOutput gives an Array for all of them"
+msgstr ""
+
+msgid "Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
+msgstr ""
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
 msgstr ""
@@ -17358,6 +17380,10 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:74
 msgid "Pages"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/frame.h
+msgid "Chart"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/frame.cpp:137
@@ -20563,9 +20589,76 @@ msgstr ""
 msgid "Get"
 msgstr ""
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Part"
+msgstr ""
+
 #: src/engine/backend/metaCollection/metaCommandObject.cpp
 #, c-format
 msgid "running command '%s'"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "Icon"
+msgstr ""
+
+#: src/engine/backend/settings/settingsCustom.cpp
+msgid "Settings are kept under a name: say it"
+msgstr ""
+
+#: src/engine/backend/settings/settingsCustom.cpp
+#, c-format
+msgid "The settings '%s' were not saved"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "The line has been deleted from the setting"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "No line can be added here: this one has no lines under it"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "The line does not stand among these lines"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "The line cannot be deleted: the report needs it"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+#, c-format
+msgid "'%s' of this line does not take the value '%s' of the type %s"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "For the user"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueCompositionSettings.cpp
+#, c-format
+msgid "Settings are given as CompositionSettings, not as %s"
+msgstr ""
+
+#: src/engine/backend/system/value/valueDataComposition.cpp
+#, c-format
+msgid "The report has no variant '%s'; it has: %s"
+msgstr ""
+
+#: src/engine/backend/system/value/valueDataComposition.cpp
+#, c-format
+msgid "A schema is given as CompositionSchema, not as %s"
+msgstr ""
+
+#: src/engine/backend/composition/composeEvaluate.cpp
+#, c-format
+msgid "Parameter '%s' is worked out from '&%s', and there is no such parameter"
+msgstr ""
+
+#: src/engine/backend/composition/composeEvaluate.cpp
+#, c-format
+msgid "Parameter '%s' is worked out from '&%s', which is worked out from it"
 msgstr ""
 
 #: src/engine/backend/composition/composeEvaluate.cpp
@@ -20601,6 +20694,86 @@ msgstr ""
 msgid "To"
 msgstr ""
 
+#: src/engine/backend/system/value/composition/valueComposerSettings.h
+msgid "Half-year"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A table groups down and across: what stands in it is added to its Rows and its Columns"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+#, c-format
+msgid "What to add is said by CompositionNodeKind, not by %s"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A table stands at the top of a structure, and groups by its Rows and its Columns"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "The detail records are grouped by nothing"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A grouping is said by the field it groups by"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Under a grouping stands one: a second beside it is another node at the top of the structure"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Only a table has Rows and Columns: what stands under a grouping is the Structure of its Settings"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Over"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+#, c-format
+msgid "How a resource folds is said by AggregateKind, not by %s"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Period number"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "A variant is chosen by its name, and this one has none"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+#, c-format
+msgid "There is a variant '%s' already"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Sum"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Average"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Minimum"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.h
+msgid "Maximum"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueCompositionSettings.cpp
+#, c-format
+msgid "'%s' does not take the value '%s' of the type %s"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Save to file..."
+msgstr ""
+
 #: src/engine/docViewScenarios.cpp
 msgid "Testing"
 msgstr ""
@@ -20624,6 +20797,30 @@ msgstr ""
 
 #: src/engine/queryConstructor.cpp
 msgid "Choose the fields to group by first: a grouping is made of them"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Load from file..."
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Report schemas"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Report schema"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Save the report schema"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Load a report schema"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "This file holds no report schema"
 msgstr ""
 
 #: src/engine/queryConstructor.cpp
@@ -20670,4 +20867,9 @@ msgstr ""
 
 #: src/engine/sessionSnapshot.cpp
 msgid "Application Testing"
+msgstr ""
+
+
+#: src/engine/fileKind.cpp
+msgid "Scenario files"
 msgstr ""

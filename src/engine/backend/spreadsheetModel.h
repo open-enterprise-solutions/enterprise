@@ -7,6 +7,7 @@
 #include "backend/composition/dataComposer.h"   // L5 — every sheet model has one; a drawn document's is empty
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 // ⭐ THE VERBS A MODEL MAY OFFER, named once so the store and whoever runs them cannot disagree.
@@ -77,6 +78,19 @@ public:
 	//   * a hand-filled DOCUMENT already IS the result — nothing to produce.
 	virtual bool Compose() = 0;
 
+	// …IN TWO STEPS, for a run in the background: the sheet is BUILT wherever the run is, and TAKEN on the thread of the session
+	// the model belongs to, with the setting it was built by. ⭐ The sheet the model holds is one for as long as the model lives:
+	// what was composed is moved into it, and whoever shows it is told by the sheet itself (Max, 2026-08-20: the control is
+	// never re-pointed). Null - nothing was built: a drawn document is its own result.
+	virtual std::shared_ptr<ibSpreadsheetObject> ComposeSheet() { return nullptr; }
+	void TakeSheet(const std::shared_ptr<ibSpreadsheetObject>& composed, const ibSettingsDescription& settings) {
+		if (composed != nullptr)
+			*m_spreadsheetDoc = std::move(*composed);
+		m_composedSettings = settings;
+	}
+	// The setting was changed since - by the reader, a variant, a script - and the sheet waits for Compose.
+	bool IsOutdated() const { return m_composedSettings.has_value() && !(*m_composedSettings == m_composer.GetCurrentSettingsDesc()); }
+
 	// ⭐⭐ EVERY SHEET MODEL HAS A COMPOSER — a drawn document's is simply EMPTY (Max, 2026-08-23:
 	// "just let the spreadsheet document have an empty composer, and that is all").
 	//
@@ -122,6 +136,11 @@ protected:
 	// …and the composer that fills it. EMPTY on a drawn document — no source, no query, nothing set
 	// — which is the honest description of a sheet somebody typed by hand.
 	ibDataDBComposer m_composer;
+
+private:
+
+	// The setting the sheet was composed by - none while nothing was composed into it.
+	std::optional<ibSettingsDescription> m_composedSettings;
 };
 
 // ⚠ NO WRAPPER CLASS. Both things that show a sheet derive this base DIRECTLY — the composer and the

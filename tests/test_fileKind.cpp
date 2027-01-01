@@ -43,3 +43,14 @@ TEST(FileKind, AnAttachmentNamesItsFileForEveryReader)
 		"attachment; filename=\"__________ _1_.pdf\"; "
 		"filename*=UTF-8''%D0%9E%D1%82%D1%87%D1%91%D1%82%20%221%22.pdf");
 }
+
+// A title becomes the name of a file: what a disk takes in none is a line below, the rest stays as a person wrote it.
+TEST(FileKind, ATitleIsNamedAsAFileOfItsKind)
+{
+	EXPECT_EQ(ibString(ibT("Sales.ocs")), ibFileName(ibFileKind::Composition, ibT("Sales")));
+	EXPECT_EQ(ibString(ibT("Report sales by day.osc")), ibFileName(ibFileKind::Scenario, ibT("Report: sales \"by day\"")));
+	EXPECT_EQ(ibString(ibT("Income_outcome.ocs")), ibFileName(ibFileKind::Composition, ibT("Income/outcome")));
+	ibFileKind kind = ibFileKind::Application;
+	EXPECT_TRUE(ibFileKindOf(ibT("Sales.ocs"), kind));
+	EXPECT_EQ(ibFileKind::Composition, kind);
+}

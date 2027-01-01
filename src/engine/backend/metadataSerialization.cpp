@@ -47,7 +47,7 @@ void ibSerializeValue(const ibValue& value, ibDataNode& node)
 {
 	// Writing needs nothing from the application — a value knows its own type
 	// and its own contents. A refusal here is IsTransferable saying no (a form,
-	// an open object, a lambda) or a type with no packed form at all.
+	// a lambda) or a type with no packed form at all.
 	if (!value.Serialize(node))
 		ibBackendRuntimeException::Error(_("The value '%s' cannot be serialized"),
 			value.GetClassName());

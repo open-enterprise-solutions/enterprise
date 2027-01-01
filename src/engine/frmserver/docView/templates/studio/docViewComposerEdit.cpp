@@ -7,6 +7,7 @@
 #include "backend/query/queryConstructorModel.h"         // ibQueryFieldsOfText — the fields its query offers
 #include "backend/query/queryableFactory.h"              // a list's main table — its descriptor
 #include "backend/srcDataObject.h"                       // …which describes itself (ibSourceExplorer)
+#include "backend/backend_composition.h"                 // ibWriteCompositionText / ibReadCompositionText — what its file holds
 #include "core/description/compositionDescription.h"     // ibCompositionDescriptionMemory — the node form
 #include "core/serialize/dataBuilder.h"
 #include "frmserver/client/clientFrame.h"                // ibClientFrame::ChooseValue — a cell's value, chosen by the frame
@@ -221,6 +222,25 @@ bool ibFetchComposerRequest(const ibDataNode& request, ibDataNode& response, con
 			ibCheckExpression(request.GetValue<ibString>(ibProtocol::ibView::ibComposer::Text), metaData);
 		if (!refused.empty())
 			response.SetValue(ibProtocol::ibView::ibComposer::Error, refused.front().m_message);
+		return true;
+	}
+	// ⭐ A SCHEMA'S FILE IS THE TEXT CODE WRITES AND READS, so one kept by the window opens in a script and the other way round.
+	case ibProtocol::ibView::ibComposer::ibRequest::Save: {
+		const auto held = request.FindChild(ibProtocol::ibView::ibComposer::Composition);
+		ibCompositionDescription composition;
+		if (!held || !ibCompositionDescriptionMemory::ReadNode(*held, composition))
+			return false;
+		response.SetValue(ibProtocol::ibView::ibComposer::Text, ibWriteCompositionText(composition, metaData));
+		return true;
+	}
+	case ibProtocol::ibView::ibComposer::ibRequest::Load: {
+		try {
+			ibCompositionDescriptionMemory::WriteNode(response.Child(ibProtocol::ibView::ibComposer::Composition),
+				ibReadCompositionText(request.GetValue<ibString>(ibProtocol::ibView::ibComposer::Text)));
+		}
+		catch (const ibCoreException& error) {   // …no JSON, or none of a schema's
+			response.SetValue(ibProtocol::ibView::ibComposer::Error, error.GetErrorDescription());
+		}
 		return true;
 	}
 	default:

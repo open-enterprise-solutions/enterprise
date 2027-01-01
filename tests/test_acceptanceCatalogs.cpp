@@ -54,6 +54,7 @@
 #include "backend/moduleManager/moduleManager.h"   // ibValueModuleManager::ibValueDataUnit — Data.Platform.Journal.Events
 #include "backend/session/session.h"                 // ibSessionScope - a list read as a person reads it
 #include "backend/system/value/valueDynamicList.h" // ibValueDynamicList — a list over the catalog, read a level at a time
+#include "backend/system/value/composition/valueCompositionSettings.h"
 #include "backend/system/value/valueMap.h"         // ibValueStructure — the fields a Select narrows by
 #include "backend/system/value/valueQuery.h"       // ibValueQueryExec — a query's text, run as a script runs it
 #include "backend/system/value/valueQueryable.h"   // ibValueQueryable — what it hands out
@@ -782,6 +783,64 @@ TEST_F(AcceptanceCatalogs, TheAuthorsSettingsOfAListStandOverWhatItWasOpenedWith
 	EXPECT_EQ(2u, filter.m_nodes[0].m_children.size());
 	EXPECT_EQ(folder, filter.m_nodes[1].m_left.m_path);
 	EXPECT_EQ(0u, list->GetCompositionDesc().m_variants.front().m_settings.m_filter.m_nodes.size() - 2u) << "the author's own are as they were";
+}
+
+// A SCRIPT ARRANGES A LIST BY THE LINES ITS SETTINGS WINDOW SHOWS: a condition added is the reader's, over the author's, and the list
+// reads by it; the setting is taken whole, given up and given back.
+TEST_F(AcceptanceCatalogs, AScriptArrangesAListByTheLinesOfItsSetting)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValuePtr<ibValueDynamicList> list(new ibValueDynamicList(goods->GetQueryable()));
+	const auto read = [](const ibValue& of, const wxChar* name) {
+		ibValue owner = of, value;
+		EXPECT_TRUE(owner.GetPropVal(owner.FindProp(name), value)) << ibString(name);
+		return value;
+	};
+	const auto call = [](const ibValue& of, const wxChar* method, std::vector<ibValue> given) {
+		ibValue owner = of, answer;
+		std::vector<ibValue*> arguments;
+		for (ibValue& one : given)
+			arguments.push_back(&one);
+		EXPECT_TRUE(owner.CallAsFunc(owner.FindMethod(method), answer, arguments.data(), static_cast<long>(arguments.size()))) << ibString(method);
+		return answer;
+	};
+	const auto rows = [&list] {
+		ibDataViewItemArray level;
+		list->RunComposerPage(ibDataViewItem(), ibDataViewItem(), 100, ibFetchDirection::Reset, level);
+		return level.size();
+	};
+	const size_t all = rows();
+	ASSERT_GT(all, 1u);
+
+	const ibString name = goods->GetDataPresentationAttribute()->GetName();
+	const ibValue filter = read(list, wxT("Filter")), one = goodsRef.begin()->second;
+	const ibValue line = call(filter, wxT("Add"), { ibString(wxT("Ref")), ibValue(), one });
+	EXPECT_EQ(rows(), 1u);
+	EXPECT_TRUE(list->GetModelComposer().ReaderHasSetting());
+	EXPECT_TRUE(read(line, wxT("RightValue")) == one);
+	// The setting whole is the list's as it stands, its Filter the very table above; kept, it is a copy.
+	const ibValue settings = read(list, wxT("Settings"));
+	EXPECT_EQ(call(read(settings, wxT("Filter")), wxT("Count"), {}).GetInteger(), 1);
+	EXPECT_EQ(ibValue(settings).FindProp(wxT("Structure")), wxNOT_FOUND) << "a list has none";
+	ibValue given = settings;
+	ibValue* const from[] = { &given };
+	const ibValuePtr<ibValueCompositionSettings> kept(new ibValueCompositionSettings());
+	ASSERT_TRUE(kept->Init(const_cast<ibValue**>(from), 1));
+
+	ibValue held = line;
+	ASSERT_TRUE(held.SetPropVal(held.FindProp(wxT("Use")), ibValue(false)));
+	EXPECT_EQ(rows(), all) << "a line switched off is not asked";
+	call(read(list, wxT("Sort")), wxT("Add"), { ibString(name), ibValue() });
+	EXPECT_EQ(call(read(list, wxT("Sort")), wxT("Count"), {}).GetInteger(), 1);
+
+	ibValue owner = list;
+	ASSERT_TRUE(owner.SetPropVal(owner.FindProp(wxT("Settings")), ibValue()));
+	EXPECT_FALSE(list->GetModelComposer().ReaderHasSetting()) << "given up: the author's is in force again";
+	EXPECT_EQ(call(filter, wxT("Count"), {}).GetInteger(), 0) << "the table a script holds shows what is in force";
+	ASSERT_TRUE(owner.SetPropVal(owner.FindProp(wxT("Settings")), kept));
+	EXPECT_EQ(rows(), 1u);
+	EXPECT_THROW(owner.SetPropVal(owner.FindProp(wxT("Settings")), ibValue(5)), ibCoreException);
 }
 
 // A FOLDER OF A RUNG THAT UNFOLDS A TREE LIES UNDER THE RUNGS ABOVE IT. A list is opened along the line it stands on

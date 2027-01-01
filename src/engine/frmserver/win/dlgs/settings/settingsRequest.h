@@ -132,10 +132,18 @@ struct ibListSettingsChoosing {
 	ibListSettingsChoice* m_choice = nullptr;
 };
 
-// The window, asked with `question` (its Kind, and what the door tells it) and `edited` — the setting it edits. True: OK,
-// with `edited` the setting given back, read and taken by the schema. False: cancelled, or nobody to ask — `edited` as
-// it was.
-FRMSERVER_API bool ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited, const ibMetaData* metaData);
+// WHAT THE WINDOW ENDED WITH — or, a report's, what it asks of the door on the way: the composition put into a file (Save, with the
+// setting as it stands), or taken from one (Load). The door does it and asks again.
+enum class ibSettingsAnswer {
+	Cancelled,   // …or nobody to ask: `edited` as it was
+	Accepted,
+	Save,
+	Load,
+};
+
+// The window, asked with `question` (its Kind, and what the door tells it) and `edited` — the setting it edits: accepted, it is the
+// one given back, read and taken by the schema.
+FRMSERVER_API ibSettingsAnswer ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited, const ibMetaData* metaData);
 
 // THE FIELD PICKER over a cell holding a field (ibProtocol::ibRequest::ibKind::FieldChoice) — the settings window's tree,
 // alone, over the fields of the model `table` shows the setting of (a dynamic list's filter, sort, grouping:

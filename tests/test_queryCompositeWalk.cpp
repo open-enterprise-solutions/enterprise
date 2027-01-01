@@ -19,6 +19,8 @@
 #include "backend/backend_composition.h"   // ibStoreValue / ibStoredValue — a value as a report keeps it
 #include "backend/compiler/compileCode.h"
 #include "backend/compiler/value.h"
+#include "backend/composition/dataComposer.h"
+#include "backend/composition/drivers/tableComposeDriver.h"   // ibGroupingComposeDriver - a report's lines read back
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
@@ -1269,6 +1271,108 @@ TEST_F(QueryCompositeWalk, TotalsOverBalancesFoldedByRecorderTakeTheFirstAndTheL
 		+ from + wxT(" GROUP BY B.Doc, B.Recorder")));
 	EXPECT_EQ(expected, overall(wxT("SELECT B.Doc AS D, B.Recorder AS R, SUM(B.AmountOpeningBalance) ROLE OPENING AS O, "
 		"SUM(B.AmountClosingBalance) ROLE CLOSING AS C") + from + wxT(" GROUP BY B.Doc, B.Recorder")));
+}
+
+// ⭐ A FIGURE OVER ONE LEVEL IS THE SAME WHOEVER FOLDS IT: the server with the rest of the figures, or the detail rows here - where an
+// average beside it sends them, which groups do not add up to. Every node with its own figure and its area's.
+TEST_F(QueryCompositeWalk, AFigureOverALevelIsTheSameFoldedByTheServer)
+{
+	BuildSettlements();
+	const ibValue first = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1")), second = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"));
+	const ibValue by = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"));
+	int line = 0;
+	for (const auto& [who, doc, amount] : std::vector<std::tuple<ibString, ibValue, int>>{ { wxT("Acme"), first, 10 }, { wxT("Acme"), first, 5 },
+			{ wxT("Acme"), second, 25 }, { wxT("Bolt"), first, 7 }, { wxT("Bolt"), second, 3 }, { wxT("Bolt"), second, 0 } })
+		Settle(by, ++line, doc, amount, who);
+	const auto figures = [&](const ibString& more) {
+		const ibString text = wxT("SELECT S.Counterparty AS Who, S.Doc AS Doc, S.Amount AS X FROM AccumulationRegister.Settlements AS S "
+			"TOTALS SUM(X) AS Own, SUM(X) OVER Who AS Whole, COUNT(X) OVER Who AS Lines, MAX(X) OVER Who AS Most, "
+			"SUM(X) * 100 / SUM(X) OVER Who AS Share, SUM(X) * 100 / SUM(X) OVER OVERALL AS Part") + more + wxT(" BY Who, Doc");
+		ibString told;
+		for (const wxChar* column : { wxT("Own"), wxT("Whole"), wxT("Lines"), wxT("Most"), wxT("Share"), wxT("Part") })
+			for (const ibString& one : Column(text, column, {}, ibSelectKind::ibSelectKind_ByGroups, 2))
+				told << one << wxT(" ");
+		return told;
+	};
+	// …and a second figure over one field does not count what is not there.
+	EXPECT_EQ((std::vector<ibString>{ wxT("2"), wxT("1") }), Column(wxT("SELECT S.Counterparty AS Who, CASE WHEN S.Amount > 6 THEN S.Amount END AS X "
+		"FROM AccumulationRegister.Settlements AS S TOTALS SUM(X) AS Own, COUNT(X) AS Lines BY Who"), wxT("Lines"), {},
+		ibSelectKind::ibSelectKind_ByGroups));
+	const ibString server = figures(wxEmptyString);
+	EXPECT_EQ(server, figures(wxT(", AVG(X) AS Mean")));
+	EXPECT_NE(server.Find(wxT("40")), wxNOT_FOUND) << server.ToStdString();
+	// …a share is of its level, and of the whole.
+	EXPECT_NE(server.Find(wxT("100 37.5 62.5 ")), wxNOT_FOUND) << server.ToStdString();
+	EXPECT_NE(server.Find(wxT("80 30 50 ")), wxNOT_FOUND) << server.ToStdString();
+	// …a level whose field is not selected is the level all the same, as a report writes it.
+	EXPECT_EQ((std::vector<ibString>{ wxT("40"), wxT("10") }), Column(wxT("SELECT S.Amount AS X FROM AccumulationRegister.Settlements AS S "
+		"TOTALS SUM(X) AS Own, SUM(X) OVER Counterparty AS Whole BY Counterparty, Doc"), wxT("Whole"), {}, ibSelectKind::ibSelectKind_ByGroups));
+}
+
+// ⭐ …AND A REPORT OF SUCH FIGURES READS ITS GROUPS, NOT ITS RECORDS: the figure over a level is folded where the rest are, so a share
+// costs no more than the sum it is made of. It brought every record here (2027-01-01: 2.3 s without a share, 22 s with one, of two million; 2.3 s now).
+TEST_F(QueryCompositeWalk, AReportWithAShareReadsItsGroups)
+{
+	BuildSettlements();
+	const ibValue first = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1")), second = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"));
+	const ibValue by = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"));
+	int line = 0;
+	for (const auto& [who, doc, amount, day] : std::vector<std::tuple<ibString, ibValue, int, int>>{
+			{ wxT("Acme"), first, 10, 1 }, { wxT("Acme"), first, 5, 1 }, { wxT("Acme"), second, 25, 2 },
+			{ wxT("Bolt"), first, 7, 1 }, { wxT("Bolt"), second, 3, 2 }, { wxT("Bolt"), second, 0, 2 } })
+		Settle(by, ++line, doc, amount, who, ibDateTime(2026, 3, day));
+	// Every line of the report with its figures; `sent` is what it took to read them.
+	const auto report = [&](const ibGroupLineDescription& under, bool withDistinct, SentToDatabase& sent) {
+		const ibSourceMetaDataScope application(cfg.get());
+		ibDataDBComposer composer;
+		composer.SetMetaData(cfg.get());
+		composer.FromText(wxT("SELECT S.Counterparty AS Who, S.Doc AS Doc, S.Period AS Day, S.Amount AS X FROM AccumulationRegister.Settlements AS S"));
+		composer.Resource(wxT("SUM"), wxT("X"));
+		composer.Resource({ wxT("SUM"), wxT("X"), wxT("Whole"), wxT("Who") });
+		composer.Resource({ wxT("COUNT"), wxT("X"), wxT("Lines"), wxT("Who") });
+		composer.Resource({ wxT("MIN"), wxT("X"), wxT("Least"), wxT("Who") });
+		composer.Resource({ wxT("MAX"), wxT("X"), wxT("Most"), wxT("Who") });
+		composer.Resource({ ibString(), wxT("SUM(X) * 100 / SUM(X) OVER Who"), wxT("Share") });
+		composer.Resource({ ibString(), wxT("SUM(X) * 100 / SUM(X) OVER OVERALL"), wxT("Part") });
+		composer.Resource({ ibString(), wxT("COUNT(*)"), wxT("Records") });
+		if (withDistinct)
+			composer.Resource({ ibString(), wxT("COUNT(DISTINCT X)"), wxT("Kinds") });
+		for (const wxChar* name : { wxT("X"), wxT("Whole"), wxT("Lines"), wxT("Least"), wxT("Most"), wxT("Share"), wxT("Part"), wxT("Records"), wxT("Kinds") })
+			if (withDistinct || !ibString(wxT("Kinds")).IsSameAs(name))
+				composer.CommonSelected().push_back(ibSelectedFieldDescription::Field(name));
+		ibLevelDescription outer, inner;
+		outer.m_settings.m_group.Append(wxT("Who"));
+		inner.m_settings.m_group.m_lines.push_back(under);
+		ibDataComposer::Output& output = composer.Outputs().front();
+		output.m_rowGroups = { outer, inner };
+		ibGroupingComposeDriver lines;
+		output.m_driver = &lines;
+		sent = MeasureSent([&] { EXPECT_TRUE(composer.Run()); });
+		std::multiset<std::string> told;
+		for (const ibComposedNode& node : lines.Lines()) {
+			ibString figures = ibString::Format(wxT("%d:"), node.m_level);
+			for (size_t i = 2; i < 10; ++i)   // after the two levels' own, in the order the resources stand
+				figures << wxT(" ") << node.m_values[i].GetString();
+			told.insert(figures.ToStdString());
+		}
+		return told;
+	};
+	ibGroupLineDescription document, month;
+	document.m_path = wxT("Doc");
+	month.m_path = wxT("Day");
+	month.m_periods.m_unit = wxT("DAY");
+	for (const ibGroupLineDescription& under : { document, month }) {
+		SentToDatabase server, memory;
+		const std::multiset<std::string> folded = report(under, /*withDistinct*/ false, server);
+		EXPECT_EQ(folded, report(under, /*withDistinct*/ true, memory)) << under.m_path;
+		EXPECT_EQ(folded.size(), 7u) << "the report's own line, two counterparties and two lines under each: " << under.m_path;
+		EXPECT_EQ(folded.count("1: 40 40 3 5 25 100 80 3"), 1u) << under.m_path;
+		EXPECT_EQ(folded.count("2: 25 40 3 5 25 62.5 50 1"), 1u) << under.m_path;
+		// (…and beside the documents' groups, the three documents they are shown by.)
+		const std::uint64_t shown = under.m_path == document.m_path ? 3 : 0;
+		EXPECT_EQ(server.m_rows, 4u + shown) << under.m_path << "\n" << server;
+		EXPECT_EQ(memory.m_rows, 6u) << "the different ones are told from the records, or this compares the server with itself: " << under.m_path << "\n" << memory;
+	}
 }
 
 // AN INNER JOIN BY ANY CONDITION — `ON A.x = B.y OR A.x = B.z` — is every pair the condition holds for (2026-12-30); an outer

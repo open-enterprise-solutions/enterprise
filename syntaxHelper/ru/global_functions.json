@@ -194,6 +194,22 @@
       "reviewed": true
     },
     {
+      "id": "fn.Abs",
+      "name_local": "Abs",
+      "name_en": "Abs",
+      "kind": "system_function",
+      "category_keys": ["global_context", "global_functions"],
+      "signature": "Abs(num : number)",
+      "description": "Модуль числа: само число без знака.",
+      "syntax_block": "Abs(num : number)",
+      "parameters": "num — число.",
+      "return_descr": "Число — модуль.",
+      "example": "Message(Abs(-5));   // 5",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.Round", "fn.Max"],
+      "reviewed": false
+    },
+    {
       "id": "fn.Sqrt",
       "name_local": "Sqrt",
       "name_en": "Sqrt",
@@ -2305,6 +2321,38 @@
       "example": "Scan = Base64Value(Answer.document);\nScan.Write(GetTempDir() + \"scan.pdf\");",
       "availability": "Клиент, Сервер",
       "see_also": ["fn.Base64String", "cls.BinaryData"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.SaveSettings",
+      "name_local": "SaveSettings",
+      "name_en": "SaveSettings",
+      "kind": "system_function",
+      "category_keys": ["global_context", "global_functions"],
+      "signature": "SaveSettings(name : string, value : any)",
+      "description": "Сохраняет значение для текущего пользователя под именем: дату, с которой открывали форму, структуру ответов, настройку отчёта. То же имя ещё раз заменяет его; Undefined убирает. Значение, которое нельзя упаковать, - форма, идущее задание - отказывается. Два имени, различающиеся регистром буквы, - две настройки.",
+      "syntax_block": "SaveSettings(name : string, value : any)",
+      "parameters": "name - под каким именем хранится.\nvalue - значение; Undefined убирает его.",
+      "return_descr": "",
+      "example": "SaveSettings(\"SalesForm.Period\", New Structure(\"From, To\", Begins, Ends));",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.RestoreSettings", "cls.CompositionSettings"],
+      "reviewed": false
+    },
+    {
+      "id": "fn.RestoreSettings",
+      "name_local": "RestoreSettings",
+      "name_en": "RestoreSettings",
+      "kind": "system_function",
+      "category_keys": ["global_context", "global_functions"],
+      "signature": "RestoreSettings(name : string)",
+      "description": "То, что текущий пользователь сохранил под именем (SaveSettings), или Undefined, если ничего нет.",
+      "syntax_block": "RestoreSettings(name : string)",
+      "parameters": "name - под каким именем хранилось.",
+      "return_descr": "Значение или Undefined.",
+      "example": "Period = RestoreSettings(\"SalesForm.Period\");\nIf (Period != Undefined) {\n    Begins = Period.From;\n}",
+      "availability": "Клиент, Сервер",
+      "see_also": ["fn.SaveSettings", "cls.DataComposition.Settings"],
       "reviewed": false
     }
   ]

@@ -845,6 +845,9 @@ namespace ibProtocol {
 				              // like any other, in the studio its declared values (ibPredefinedSelector); what is chosen
 				              // comes back in the window's question as Chosen (Choice, and Value with its Presentation
 				              // beside {t, v}), whenever it is
+				Save   = 3,   // a report's alone — the whole composition put into a file of the person's, Settings — as the window has
+				              // them now — its default ones
+				Load   = 4,   // …and read from one: asked again as it was, or with Loaded (ibComposerSettings)
 			};
 
 		}
@@ -888,6 +891,8 @@ namespace ibProtocol {
 		namespace ibComposerSettings {
 
 			inline constexpr const char* Composition = "Composition";
+			inline constexpr const char* Loaded      = "Loaded";   // the composition, and the setting beside it, are a file's, read just
+			                                                       // now: the window shows them in place of its own, and OK takes them
 
 		}
 
@@ -1255,6 +1260,9 @@ namespace ibProtocol {
 				Check  = 29,   // {Text} — a parameter's expression compiled, not run: Error — why it does not compile;
 				               // none — it does (the desktop panel's CheckExpression). Past the query constructor's
 				               // (ibQueryConstructor::ibRequest, 24–27): the same tab answers both
+				Save   = 30,   // {Composition} — the schema as the text a file keeps: Text, what JSONString writes of a
+				               // CompositionSchema
+				Load   = 31,   // {Text} — such a text read: Composition, or Error — why it is none
 			};
 
 		}

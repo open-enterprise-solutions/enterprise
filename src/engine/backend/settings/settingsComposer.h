@@ -59,6 +59,10 @@ class ibMetaData;
 // "shared by everybody" — right for one person.
 BACKEND_API ibSettingsKey ibUserSettingsKey(ibSettingsCategory category, const ibGuid& objectKey,
                                             const ibGuid& id = ibNullGuid, const ibUserInfo* user = nullptr);
+// …of what is kept under a NAME, not beside an object: the storage addresses by a guid, so the name's digest is
+// one, and the same text comes back to the same row in every process. The name as written: two that differ in a
+// letter's case are two rows, as two texts are.
+BACKEND_API ibSettingsKey ibUserSettingsKey(ibSettingsCategory category, const ibString& name);
 
 // SAVE what the composer is composing on. `id` empty = a NEW entry and a new
 // identity is minted; a given id REWRITES that entry, which is what both "save

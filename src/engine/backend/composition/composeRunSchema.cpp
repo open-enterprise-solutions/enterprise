@@ -11,7 +11,8 @@
 #include "backend/backend_composition.h"
 #include "backend/metadataApplication.h"
 #include "backend/composition/dataComposer.h"                 // ibDataDBComposer - the composer this builds
-#include "backend/composition/drivers/tableComposeDriver.h"   // ...and the two readers of its walk
+#include "backend/composition/drivers/spreadsheetComposeDriver.h"   // ...and the readers of its walk: onto a sheet
+#include "backend/composition/drivers/tableComposeDriver.h"   // ...and into tables
 #include "backend/appData.h"                                  // GetJobManager - who lends the thread
 #include "backend/job/jobManager.h"                           // ...and the rented read itself
 #include "backend/system/value/valueDataComposition.h"        // ibComposeSpreadsheet - the composer onto a sheet
@@ -334,25 +335,9 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	//  also leaves out what this base does not use.)
 	composer.ApplyAvailableStructure();
 
-	// ⭐⭐ A DRIVER PER OUTPUT, AND THE RIGHT ONE FOR ITS SHAPE. A grouping's columns are the schema's;
-	// a cross-table's are made by its column dimension's VALUES and are not known until they arrive.
-	// The composer's own `Output::m_driver` is per output precisely so the two can differ. It comes
-	// AFTER the structure: resizing the outputs would drop the pointers.
-	//
-	// A FILE NEEDS NONE OF THEM: the sheet's own driver takes every output (ibComposeSpreadsheet).
-	std::vector<std::unique_ptr<ibComposedDriverBase>> drivers;
-	std::vector<ibDataComposer::Output>& outputs = composer.Outputs();
-	if (format == nullptr) {
-		drivers.reserve(outputs.size());
-		for (ibDataComposer::Output& output : outputs) {
-			// The composer states it; nothing here infers it from the shape of what arrives.
-			const bool cross = output.Kind() == ibCompositionOutputKind::Table;
-			drivers.push_back(cross
-				? std::unique_ptr<ibComposedDriverBase>(new ibCrossComposeDriver())
-				: std::unique_ptr<ibComposedDriverBase>(new ibGroupingComposeDriver()));
-			output.m_driver = drivers.back().get();
-		}
-	}
+	// A FILE IS THE SHEET'S; read as data, every output has a table of its own shape (ibComposeOutputs), one for one with the composer's.
+	std::vector<std::shared_ptr<ibComposedDriverBase>> drivers;
+	const std::vector<ibDataComposer::Output>& outputs = composer.Outputs();
 
 	// ⭐⭐ READ IT ON A RENTED SESSION, so the person at this application keeps working. A report can
 	// read for a long time and they did not ask for it - so what is borrowed is a thread and a
@@ -371,11 +356,12 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	bool     composed = false;
 	ibString failed;
 	ibSpreadsheetObject sheet;
+	ibSpreadsheetComposeDriver onSheet(&sheet);
 	const ibString title = request.GetValue<ibString>(kComposeTitle);
 	auto work = [&]() {
 		composed = format != nullptr
-			? ibComposeSpreadsheet(composer, sheet, title, description.m_parameters, activeMetaData)
-			: composer.Run();
+			? ibComposeSpreadsheet(composer, onSheet, title, description.m_parameters)
+			: ibComposeOutputs(composer, drivers);
 	};
 
 	std::shared_ptr<ibBackgroundRun> rented;
@@ -402,11 +388,6 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 		try                                      { work(); }
 		catch (const ibCoreException& thrown) { failed = thrown.GetErrorDescription(); }
 	}
-
-	// The pointers do not outlive this call - the drivers are locals, and an output holding a
-	// dangling one would be read on the next compose.
-	for (ibDataComposer::Output& output : outputs)
-		output.m_driver = nullptr;
 
 	// ⭐ THE ENGINE'S OWN WORDS WHEN IT HAS ANY. "did not compose" says a report failed; "parameter
 	// '&Period' is not set" says WHICH INPUT is missing, and only one of those can be acted on.
@@ -441,7 +422,7 @@ bool ibComposeRunSchema::Run(const ibDataNode& request, ibDataNode& result, ibSt
 	tables.reserve(drivers.size());
 	std::size_t leftOut = 0;   // rows past kAnsweredLines, over every output
 	for (size_t i = 0; i < drivers.size(); ++i) {
-		const std::unique_ptr<ibComposedDriverBase>& driver = drivers[i];
+		const std::shared_ptr<ibComposedDriverBase>& driver = drivers[i];
 		std::shared_ptr<ibDataNode> table = std::make_shared<ibDataNode>();
 		if (!driver->Name().IsEmpty())
 			table->SetValue(ibT("name"), driver->Name());

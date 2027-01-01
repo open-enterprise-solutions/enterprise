@@ -15,6 +15,12 @@ class ibComposerEditView : public ibMetaView {
 	class ibComposerTabEditor* m_composerPanel = nullptr;
 	ibCompositionDescription m_composition;   // what the panel edits in place — the view's, built once
 	ibMetaData m_metaData;                    // the tab's application: the fields of a text are asked of it
+
+	// THE SCHEMA AS A FILE — the text JSONString writes of it: kept where the person says, and read back in place of what the
+	// tab holds. The server writes and reads it (ibComposer::ibRequest Save, Load): only it knows the kinds the text names.
+	void SaveToFile();
+	void LoadFromFile();
+	void CreatePanel(bool readOnly);   // …over the composition as it now is, in place of the one before
 public:
 	ibComposerEditView() : ibMetaView() {}
 

@@ -23,6 +23,7 @@
 //   oxl   table           a spreadsheet document
 //   olg   log             the platform's own journal
 //   osv   save            a data dump — the base written out, restorable elsewhere
+//   ocs   composition     a report's schema, as the text a script writes of it (JSONString)
 //
 // "Application", not "schema": what travels in that file includes MODULE CODE,
 // and no reading of the word schema covers code. `schema` also already means
@@ -50,9 +51,11 @@ enum class ibFileKind {
 	Application,   // .oap
 	Tool,          // .otl
 	Report,        // .orp
+	Scenario,      // .osc
 	Table,         // .oxl
 	Log,           // .olg
 	Save,          // .osv
+	Composition,   // .ocs
 };
 
 // The extension, without the dot ("oap").
@@ -60,6 +63,9 @@ CORE_API ibString ibFileExtension(ibFileKind kind);
 // …and a path's, the same way: without the dot, in lower case ("report.ORP" → "orp"), empty when the name has none.
 // The EXTENSION, not the tail of the name: "report.orp.bak" is a backup of a report, not a report.
 CORE_API ibString ibFileExtension(const ibString& path);
+
+// A title as the name of a file of that kind: what a disk takes in no name is a line below.
+CORE_API ibString ibFileName(ibFileKind kind, const ibString& title);
 
 // The mask a template matches a path against: "*.oap".
 CORE_API ibString ibFileMask(ibFileKind kind);

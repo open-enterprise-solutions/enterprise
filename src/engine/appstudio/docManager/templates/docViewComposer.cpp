@@ -6,6 +6,13 @@
 #include "frmclient/mainFrame/mainFrame.h"
 #include "frmclient/win/dlgs/settings/composer/composerSettings.h"
 
+#include "core/fileKind.h"
+#include "deskgui/artProvider.h"
+#include "deskgui/univ/aui/auibar.h"
+#include "deskgui/univ/messageDialog.h"
+
+#include <wx/ffile.h>
+#include <wx/filedlg.h>
 #include <wx/sizer.h>
 
 // ----------------------------------------------------------------------------
@@ -85,18 +92,86 @@ void ibComposerEditView::Build(const ibProtocolNode& view)
 	ibReadProtocolNode(view.FindChild(ibProtocol::ibView::ibComposer::Composition), composition);
 	ibCompositionDescriptionMemory::ReadNode(composition, m_composition);
 
-	m_composerPanel = new ibComposerTabEditor(m_viewFrame, m_composition, &m_metaData,
-		dynamic_cast<const ibTabDocument*>(GetDocument()));
-	m_composerPanel->SetReadOnly(view.FindChild(ibProtocol::ibView::State).GetBool(ibProtocol::ibView::ibComposer::ReadOnly));
-	m_composerPanel->Remember();
+	const bool readOnly = view.FindChild(ibProtocol::ibView::State).GetBool(ibProtocol::ibView::ibComposer::ReadOnly);
 
 	wxSizer* sizer = m_viewFrame->GetSizer();
 	if (sizer == nullptr) {
 		sizer = new wxBoxSizer(wxVERTICAL);
 		m_viewFrame->SetSizer(sizer);
 	}
-	sizer->Add(m_composerPanel, 1, wxEXPAND);
+	ibAuiToolBar* const toolbar = new ibAuiToolBar(m_viewFrame, wxID_ANY, wxDefaultPosition, wxDefaultSize, ibAUI_TB_HORZ_TEXT);
+	const auto add = [toolbar](int id, const wxString& label, const wxArtID& art) {
+		toolbar->AddTool(id, label, wxArtProvider::GetBitmapBundle(art, wxART_FRONTEND, wxSize(16, 16)), label);
+	};
+	add(wxID_OPEN, _("Load from file..."), wxART_FILE_OPEN);
+	add(wxID_SAVEAS, _("Save to file..."), wxART_FILE_SAVE);
+	toolbar->EnableTool(wxID_OPEN, !readOnly);
+	toolbar->Realize();
+	toolbar->Bind(wxEVT_MENU, [this](wxCommandEvent&) { LoadFromFile(); }, wxID_OPEN);
+	toolbar->Bind(wxEVT_MENU, [this](wxCommandEvent&) { SaveToFile(); }, wxID_SAVEAS);
+	sizer->Add(toolbar, 0, wxEXPAND);
+
+	CreatePanel(readOnly);
+	m_composerPanel->Remember();
+}
+
+void ibComposerEditView::CreatePanel(bool readOnly)
+{
+	if (m_composerPanel != nullptr)
+		m_composerPanel->Destroy();
+	m_composerPanel = new ibComposerTabEditor(m_viewFrame, m_composition, &m_metaData,
+		dynamic_cast<const ibTabDocument*>(GetDocument()));
+	m_composerPanel->SetReadOnly(readOnly);
+	m_viewFrame->GetSizer()->Add(m_composerPanel, 1, wxEXPAND);
 	m_viewFrame->Layout();
+}
+
+void ibComposerEditView::SaveToFile()
+{
+	if (m_composerPanel == nullptr || !m_composerPanel->Commit())
+		return;
+	wxFileDialog dialog(m_viewFrame, _("Save the report schema"), wxString(),
+		ibFileName(ibFileKind::Composition, GetDocument()->GetTitle()), ibFileFilter(ibFileKind::Composition), wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+	if (dialog.ShowModal() != wxID_OK)
+		return;
+	ibDataNode composition;
+	ibCompositionDescriptionMemory::WriteNode(composition, m_composition);
+	ibProtocolNode request, answer;
+	request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Save));
+	ibWriteProtocolNode(composition, request.Child(ibProtocol::ibView::ibComposer::Composition));
+	if (!m_metaData.Fetch(request, answer))
+		return;   // …the person has been told why
+	wxFFile file(dialog.GetPath(), wxT("wb"));
+	if (file.IsOpened())
+		file.Write(answer.GetString(ibProtocol::ibView::ibComposer::Text).ToWxString(), wxConvUTF8);
+}
+
+void ibComposerEditView::LoadFromFile()
+{
+	wxFileDialog dialog(m_viewFrame, _("Load a report schema"), wxString(), wxString(),
+		ibFileFilter(ibFileKind::Composition).ToWxString() + wxT("|JSON (*.json)|*.json"), wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+	if (m_composerPanel == nullptr || m_composerPanel->IsReadOnly() || dialog.ShowModal() != wxID_OK)
+		return;
+	wxString text;
+	wxFFile file(dialog.GetPath(), wxT("rb"));
+	if (!file.IsOpened() || !file.ReadAll(&text, wxConvUTF8))
+		return;
+	ibProtocolNode request, answer;
+	request.SetValue(ibProtocol::ibView::ibComposer::Kind, static_cast<long long>(ibProtocol::ibView::ibComposer::ibRequest::Load))
+		.SetValue(ibProtocol::ibView::ibComposer::Text, ibString(text));
+	if (!m_metaData.Fetch(request, answer))
+		return;
+	const wxString refused = answer.GetString(ibProtocol::ibView::ibComposer::Error).ToWxString();
+	if (!refused.IsEmpty()) {
+		ibMessageBox(refused, _("Report schema"), wxOK | wxICON_WARNING, m_viewFrame);
+		return;
+	}
+	ibDataNode composition;
+	ibReadProtocolNode(answer.FindChild(ibProtocol::ibView::ibComposer::Composition), composition);
+	m_composition = ibCompositionDescription();
+	ibCompositionDescriptionMemory::ReadNode(composition, m_composition);
+	CreatePanel(/*readOnly*/false);
+	m_composerPanel->Send();
 }
 
 bool ibComposerEditView::Commit()

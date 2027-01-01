@@ -1037,6 +1037,11 @@ wa-dialog::part(footer) {
 	padding: 0 0.75rem 0.75rem;
 }
 
+/* A settings window's own buttons stand on the other side from OK. */
+.composer-settings > [slot='footer']:nth-of-type(2) {
+	margin-inline-end: auto;
+}
+
 /* …and sized by its bottom right corner, the grip drawn there: what fills it grows with it by --oes-dialog-grown, how
    much taller it was made than it came up — each its own, a dialog opened over another starts at none. */
 wa-dialog {

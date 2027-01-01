@@ -154,7 +154,7 @@ void ibEvaluateParameters(ibDataComposer& composer,
 			// ⭐ AND HERE THE STORED NODE BECOMES A RUNTIME VALUE. The schema holds what was written; the
 			// composer is running by now, with every metaobject in place, which is the moment a reference
 			// can be built truthfully — and the only moment it should be built at all.
-			const ibParameterDescription* const theirs = find(composer.GetUserParameters(), parameter.m_name);
+			const ibParameterDescription* const theirs = find(composer.GetCurrentParameters(), parameter.m_name);
 			value = ibStoredValue(ours != nullptr ? ours->m_value : theirs != nullptr ? theirs->m_value : parameter.m_value, metaData);
 		}
 		else {
