@@ -544,10 +544,12 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	ibString GetFileName() const;
-	ibString GetFullName() const;
-
 	ibString GetModuleName() const;
 	ibString GetDocPath() const { return m_metaGuid.GetGuid().str(); }
+
+	// Its kind and its name, under its owner's full name: `Document.Sale`, `Document.Sale.Form.List` - for an object and its
+	// section as a query names it (ibValueMetaObjectTableData).
+	virtual ibString GetFullName() const;
 
 	// Resolve a child's clsid against THIS owner: returns the canonical clsid the owner hosts
 	// (possibly remapped) or 0 if it does not host this child. ibClassId is UNSIGNED, so 0 — not
@@ -607,6 +609,12 @@ public:
 	virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;        //setting attribute
 	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;                   //attribute value
 
+	// AS A VALUE it is written by the road its application is (BuildDataNode, below): `JSONString(Metadata.Documents.Sale)`
+	// is what its file holds. It is not read back as one — a part of an application comes in with the application.
+	virtual bool DoSerialize(class ibDataNode& node) const override {
+		return BuildDataNode(node);
+	}
+
 	//support icons
 	virtual ibPicture GetIcon() const override { return ibPicture(); }
 	static ibPicture GetIconGroup() { return ibPicture(); }
@@ -620,7 +628,9 @@ public:
 	//   BuildDataNode - SaveNode(this) + OnSaveMetaObject + children recursed.
 	//   DeleteSubtree - purge IsDeleted descendants (detach).
 	bool ApplyDataNode(const ibDataNode& node);
+	//                   Const - the writing alone, which changes nothing: a description, a value.
 	bool BuildDataNode(ibDataNode& node, int flags = defaultFlag);
+	bool BuildDataNode(ibDataNode& node) const;
 	bool DeleteSubtree();
 
 	// Node form, SEPARATE per direction (no flag): LoadNode reads a genuinely CONST node

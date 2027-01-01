@@ -82,6 +82,12 @@ writer.Close();
 - **Nothing outside the document is read.** An external entity, an external DTD or a parameter
   entity is refused: it is not read, and it is not left out quietly.
 
+## A value of the platform as XML
+
+`XMLString(value)` writes a value of the platform with its type - a document with its tabular sections, a structure, a value
+table - and `XMLValue(text)` reads it back: the twins of `JSONString` and `JSONValue`, with the same rules
+([json.md](json.md#a-value-of-the-platform-as-text)).
+
 ## Where it stops
 
 - One text node is held whole in memory; the rest of a file is read a piece at a time.

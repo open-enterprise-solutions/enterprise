@@ -68,6 +68,8 @@ BACKEND_API std::vector<ibString> ibListMetaObjectNames(const ibMetaData* metaDa
 // application's numbers are what they always were, a package's carry its number above them.
 BACKEND_API ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData,
 	const ibString& kind, const ibString& name);
+// …by its full name, as it gives it (ibValueMetaObject::GetFullName): `Document.Sale`, `Document.Sale.Goods`.
+BACKEND_API ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData, const ibString& fullName);
 BACKEND_API ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibAppMetaId& id);
 
 // THE OBJECT AS A NODE — its properties, its attributes with their types, its

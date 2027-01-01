@@ -248,9 +248,7 @@ TEST_F(FileProvider, Read_FileOutsideTheExport_Refuses)
 	EXPECT_THROW(Provider().Read(outside, loaded, stamp), ibCoreException);
 
 	ibDataNode upward = files;
-	manifest = Text(upward, ibT("application.json"));
-	manifest.Replace(ibT("\"Catalog/Goods\""), ibT("\"..\""));
-	SetText(upward, ibT("application.json"), manifest);
+	SetText(upward, ibT("NodeFolders.txt"), ibT("..\n"));
 	EXPECT_THROW(Provider().Read(upward, loaded, stamp), ibCoreException);
 }
 
@@ -273,11 +271,29 @@ TEST_F(FileProvider, Read_FolderNamedTwice_Refuses)
 	root.AddChild(1, 1).SetValue("Name", ibString("Goods"));
 	ibDataNode files, loaded;
 	ASSERT_TRUE(Provider().Write(root, files));
-	ibString manifest = Text(files, ibT("application.json"));
-	manifest.Replace(ibT("\"Catalog/Goods\""), ibT("\"Catalog/Goods\", \"Catalog/Goods\""));
-	SetText(files, ibT("application.json"), manifest);
+	ASSERT_TRUE(Text(files, ibT("NodeFolders.txt")).EndsWith(ibT("/Goods\n")));
+	SetText(files, ibT("NodeFolders.txt"), Text(files, ibT("NodeFolders.txt")) + Text(files, ibT("NodeFolders.txt")));
 	ibFormatStamp stamp(kApplicationFormatVersion);
 	EXPECT_THROW(Provider().Read(files, loaded, stamp), ibCoreException);
+}
+
+// Two people who each added a part, in bases that count alike: the two are named, and neither is taken for the other.
+TEST_F(FileProvider, Read_OneNumberGivenTwice_Refuses)
+{
+	ibDataNode root;
+	root.AddChild(1, 7).SetValue("Name", ibString("Goods"));
+	root.AddChild(1, 7).SetValue("Name", ibString("Customers"));
+	ibDataNode files, loaded;
+	ASSERT_TRUE(Provider().Write(root, files));
+	ibFormatStamp stamp(kApplicationFormatVersion);
+	try {
+		Provider().Read(files, loaded, stamp);
+		FAIL() << "read";
+	}
+	catch (const ibCoreException& refused) {
+		EXPECT_NE(refused.GetErrorDescription().Find(ibT("Goods")), ibNOT_FOUND);
+		EXPECT_NE(refused.GetErrorDescription().Find(ibT("Customers")), ibNOT_FOUND);
+	}
 }
 
 // ⭐ A NEWER FORMAT IS REFUSED — its nodes may say what this platform does not know (ibFormatStamp::Check)…
@@ -372,6 +388,41 @@ TEST_F(FileProvider, Publish_RemovedPart_Disappears)
 	ASSERT_TRUE(Provider().Write(root, files));
 	ASSERT_TRUE(ibFileProvider::Publish(files, Directory()));
 	EXPECT_FALSE(fs::exists(m_folder / "application/Catalog"));
+}
+
+// ⭐ ONLY WHAT DIFFERS IS WRITTEN: a repository tells what changed by the files that did. A file that stays keeps the time it was
+// written at, one that differs or is new is written, one that is gone is taken away with the folder it leaves empty.
+TEST_F(FileProvider, Publish_WhatStaysIsNotWritten)
+{
+	const auto application = [](const ibString& kept, const ibString& changed, const ibString& third) {
+		ibDataNode root;
+		auto&& goods = root.AddChild(1, 1);
+		goods.SetValue("Name", ibString("Goods"));
+		goods.SetValue("Module", kept);
+		auto&& units = root.AddChild(1, 2);
+		units.SetValue("Name", ibString("Units"));
+		units.SetValue("Module", changed);
+		root.AddChild(1, 3).SetValue("Name", third);
+		return root;
+	};
+	ibDataNode files;
+	ASSERT_TRUE(Provider().Write(application("one\n", "two\n", "Prices"), files));
+	ASSERT_TRUE(ibFileProvider::Publish(files, Directory()));
+	const fs::path catalogs = m_folder / "application/Catalog";
+	const auto long_ago = fs::last_write_time(catalogs / "Goods/Module.txt") - std::chrono::hours(1);
+	for (const char* file : { "Goods/Module.txt", "Goods/node.json", "Units/Module.txt" })
+		fs::last_write_time(catalogs / file, long_ago);
+
+	ASSERT_TRUE(Provider().Write(application("one\n", "three\n", "Stores"), files));
+	ASSERT_TRUE(ibFileProvider::Publish(files, Directory()));
+	EXPECT_EQ(Files(files), Snapshot());
+	EXPECT_EQ(long_ago, fs::last_write_time(catalogs / "Goods/Module.txt"));
+	EXPECT_EQ(long_ago, fs::last_write_time(catalogs / "Goods/node.json"));
+	EXPECT_NE(long_ago, fs::last_write_time(catalogs / "Units/Module.txt"));
+	EXPECT_TRUE(fs::exists(catalogs / "Stores/node.json"));
+	EXPECT_FALSE(fs::exists(catalogs / "Prices"));
+	for (const auto& entry : fs::directory_iterator(m_folder))
+		EXPECT_EQ("application", entry.path().filename().string());   // nothing is left beside it
 }
 
 TEST_F(FileProvider, Publish_NoExport_Refuses)

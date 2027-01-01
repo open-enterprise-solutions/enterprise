@@ -5,6 +5,7 @@
 #include "metaObjectMetadataEnum.h"
 
 #include "metaModuleObject.h"
+#include "backend/propertyManager/property/propertyPicture.h"   // ibPropertyExternalPicture — the logo and the icon
 #include "core/description/homePageDescription.h"   // ibHomePageDescription — the start-page workspace
 
 //*****************************************************************************************
@@ -87,6 +88,17 @@ public:
 	void SetLanguage(const ibAppMetaId& id) { m_propertyDefLanguage->SetValue(id); }
 	ibAppMetaId GetLanguage() const { return m_propertyDefLanguage->GetValueAsInteger(); }
 
+	// What the application says of itself, in the language in force: shown in the window About, told to a script.
+	ibString GetBriefInformation() const { return m_propertyBriefInformation->GetValueAsTranslateString(); }
+	ibString GetDetailedInformation() const { return m_propertyDetailedInformation->GetValueAsTranslateString(); }
+	ibString GetCopyright() const { return m_propertyCopyright->GetValueAsTranslateString(); }
+	ibString GetVendorInformationAddress() const { return m_propertyVendorInformationAddress->GetValueAsTranslateString(); }
+	ibString GetApplicationInformationAddress() const { return m_propertyApplicationInformationAddress->GetValueAsTranslateString(); }
+	// …and what it is seen by: the picture it starts with, and the one its window stands under - as they are kept, each
+	// window makes its own size of them. Empty - the platform's.
+	ibPicture GetLogoPicture() const { return ibBackendPicture::GetServerPicture(m_propertyLogo->GetValueAsPictureDesc()); }
+	ibPicture GetIconPicture() const { return ibBackendPicture::GetServerPicture(m_propertyIcon->GetValueAsPictureDesc()); }
+
 	// The start-page workspace — the forms every session opens FIRST, and how they are split.
 	// Read by the runtime composite (frontend ibHomePageDocument), written by the studio's
 	// workspace editor. It is plain state on the root, not a property: the inspector has no
@@ -104,7 +116,7 @@ public:
 	ibValueMetaObjectApplication();
 	virtual ~ibValueMetaObjectApplication();
 
-	virtual ibString GetFullName() const { return applicationDefaultName; }
+	virtual ibString GetFullName() const override { return applicationDefaultName; }
 	virtual ibString GetModuleName() const { return applicationDefaultName; }
 
 	//support icons
@@ -201,6 +213,15 @@ private:
 	ibPropertyCategory* m_propertyPresetValues = ibPropertyObject::CreatePropertyCategory(ibT("PresetValues"), _("Preset values"));
 	ibPropertyList* m_propertyDefRole = ibPropertyObject::CreateProperty<ibPropertyList>(m_propertyPresetValues, ibT("DefaultRole"), _("Default role"), _("The role meant for users who have none of their own. Saved with the application, but no session reads it yet: a user without roles gets each right's own default."), &ibValueMetaObjectApplication::FillRoleList);
 	ibPropertyList* m_propertyDefLanguage = ibPropertyObject::CreateProperty<ibPropertyList>(m_propertyPresetValues, ibT("DefaultLanguage"), _("Default language"), _("The application's own language: captions written without naming a language go into it, and a user with no language of their own sees it."), &ibValueMetaObjectApplication::FillLanguageList);
+
+	ibPropertyCategory* m_categoryInformation = ibPropertyObject::CreatePropertyCategory(ibT("Information"), _("Information"));
+	ibPropertyTString* m_propertyBriefInformation = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryInformation, ibT("BriefInformation"), _("Brief information"), _("What the application is, in a line: shown under its name in the window About. One text per declared language."), ibEmptyString);
+	ibPropertyTString* m_propertyDetailedInformation = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryInformation, ibT("DetailedInformation"), _("Detailed information"), _("What the application does and whom it is for, in a few lines: shown in the window About. One text per declared language."), ibEmptyString);
+	ibPropertyTString* m_propertyCopyright = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryInformation, ibT("Copyright"), _("Copyright"), _("Whose the application is and since when - its author's or its vendor's, not the platform's. Shown in the window About."), ibEmptyString);
+	ibPropertyTString* m_propertyVendorInformationAddress = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryInformation, ibT("VendorInformationAddress"), _("Vendor information address"), _("The web address of whoever makes the application, https://... : a link in the window About."), ibEmptyString);
+	ibPropertyTString* m_propertyApplicationInformationAddress = ibPropertyObject::CreateProperty<ibPropertyTString>(m_categoryInformation, ibT("ApplicationInformationAddress"), _("Application information address"), _("The web address where the application is told of - its page, its manual, https://... : a link in the window About."), ibEmptyString);
+	ibPropertyExternalPicture* m_propertyLogo = ibPropertyObject::CreateProperty<ibPropertyExternalPicture>(m_categoryInformation, ibT("Logo"), _("Logo"), _("The picture shown while the application starts, in place of the platform's own - an SVG or a PNG, some 430 by 240 points. Empty: the platform's."));
+	ibPropertyExternalPicture* m_propertyIcon = ibPropertyObject::CreateProperty<ibPropertyExternalPicture>(m_categoryInformation, ibT("Icon"), _("Icon"), _("The picture the application's window stands under - in its title, on the taskbar, on the browser's tab: a square one, best an SVG. Empty: the platform's."));
 
 	ibPropertyCategory* m_compatibilityCategory = ibPropertyObject::CreatePropertyCategory(ibT("Compatibility"), _("Compatibility"));
 	ibPropertyEnum<ibValueEnumVersion>* m_propertyVersion = ibPropertyObject::CreateProperty<ibPropertyEnum<ibValueEnumVersion>>(m_compatibilityCategory, ibT("Version"), _("Version"), _("The compatibility version: which platform behaviour the application asks for. Don't use compatibility (the default) runs the current behaviour. Saved with the application and reported by the tools; no behaviour is switched by it yet."), version_oes_last);

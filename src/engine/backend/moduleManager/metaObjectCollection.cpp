@@ -7,10 +7,11 @@
 #include "backend/metaCollection/metaObject.h"   // ibValueMetaObject::GetName
 #include "backend/backend_exception.h"
 
-// Count and Get, and nothing more: the objects are the application's.
+// Count, Get and Find, and nothing that changes the list: the objects are the application's.
 void ibValueMetaObjectCollection_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
 {
 	ibValueMetaObjectCollection::FillCollection(helper, ibT("Get(index | name)"));
+	helper.AppendFunc(ibT("Find"), 1, ibT("Find(name : string)"));
 }
 
 ibValueMetaObjectCollection::ibValueMetaObjectCollection(ibMetaData* metaData)
@@ -56,3 +57,23 @@ bool ibValueMetaObjectCollection::GetAt(const ibValue& varKeyValue, ibValue& pva
 	pvarValue = ElementValue(m_listValue[at]);
 	return true;
 }
+
+bool ibValueMetaObjectCollection::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
+{
+	if (lMethodNum != enFind)
+		return ibValueCollection::CallAsFunc(lMethodNum, pvarRetValue, paParams, lSizeArray);
+	const long at = FindProp(paParams[0]->GetString());
+	pvarRetValue = at != ibNOT_FOUND ? ElementValue(m_listValue[at]) : ibValue();
+	return true;
+}
+
+ibValue ibValueMetaObjectCollection::ElementValue(ibValueMetaObject* const& object) const
+{
+	return object != nullptr ? ibValue(object) : ibValue();
+}
+
+//**********************************************************************
+//*                       Runtime register                             *
+//**********************************************************************
+
+SYSTEM_TYPE_REGISTER(ibValueMetaObjectCollection, "MetadataCollection", system_to_clsid("MG_MDCOL"));

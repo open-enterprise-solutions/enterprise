@@ -71,12 +71,10 @@ protected:
 		if (request.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File).IsEmpty()) {
 			if (!m_save)
 				return true;
-			ibTempStorage* const storage = ibApplicationInstance::GetTempStorage(GetSession()->GetApplicationInstance());
-			const ibString id = storage->Create(GetSession()->Identity().m_guid, ibT("Coffee.png"));
 			ibTempFile chosen;
-			if (id.IsEmpty() || !chosen.Create(id) || !chosen.Write(m_chosen.data(), m_chosen.size()))
+			if (!chosen.Create(ibT("Coffee.png")) || !chosen.Write(m_chosen.data(), m_chosen.size()))
 				return false;
-			response.SetValue(ibProtocol::ibRequest::ibFile::File, id);
+			response.SetValue(ibProtocol::ibRequest::ibFile::File, chosen.GetId());
 			return true;
 		}
 		const ibTempFile file(request.GetValue<ibString>(ibProtocol::ibRequest::ibFile::File));

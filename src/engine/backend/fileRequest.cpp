@@ -18,18 +18,14 @@ bool ibRequestSaveFile(const ibMemoryBuffer& bytes, const ibString& name)
 
 	// THE FILE FIRST, THEN THE QUESTION — the server cannot write where the person chose, so the client takes the
 	// session's file down (the studio's Save database file goes the same way).
-	ibSession* const session = frame->GetSession();
-	ibTempStorage* const storage = session != nullptr
-		? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr;
-	const ibString id = storage != nullptr ? storage->Create(session->Identity().m_guid, name) : ibString();
 	ibTempFile file;
-	if (id.IsEmpty() || !file.Create(id) || !file.Write(bytes.GetData(), bytes.GetDataLen()))
+	if (!file.Create(name) || !file.Write(bytes.GetData(), bytes.GetDataLen()))
 		ibBackendRuntimeException::Error(_("SaveFile: the file '%s' could not be put into the session's temporary storage"), name);
 
 	ibDataNode request;
 	request.SetValue(ibProtocol::ibRequest::Kind, static_cast<std::int32_t>(ibProtocol::ibRequest::ibKind::File));
 	request.SetValue(ibProtocol::ibRequest::ibFile::Caption, ibString(_("Save file")));
-	request.SetValue(ibProtocol::ibRequest::ibFile::File, id);
+	request.SetValue(ibProtocol::ibRequest::ibFile::File, file.GetId());
 	request.SetValue(ibProtocol::ibRequest::ibFile::Name, name);
 
 	// Cancelled, or not taken down — answered with no Done.
@@ -65,13 +61,9 @@ bool ibRequestLoadFile(const ibString& filter, ibMemoryBuffer& bytes, ibString& 
 		return false;
 
 	const ibTempFile file(id);
-	if (!file.IsOpened())
+	if (!file.ReadAll(bytes))
 		ibBackendRuntimeException::Error(_("LoadFile: the file chosen did not come into the session's temporary storage"));
 	name = file.GetName();
-	bytes = ibMemoryBuffer();
-	ibMemoryBuffer part;
-	for (int index = 0; file.ReadPart(index, part); ++index)
-		bytes.AppendData(part.GetData(), part.GetDataLen());
 
 	const ibSession* const session = frame->GetSession();
 	if (ibTempStorage* const storage = session != nullptr ? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr)

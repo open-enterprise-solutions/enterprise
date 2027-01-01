@@ -156,6 +156,8 @@ class BACKEND_API ibValueModuleManager :
 		virtual bool SetPropVal(const long lPropNum, const ibValue& varPropVal) override;        //setting attribute
 		virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;                   //attribute value
 
+		virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override;
+
 	private:
 		ibMetaData* m_metaData;
 	};

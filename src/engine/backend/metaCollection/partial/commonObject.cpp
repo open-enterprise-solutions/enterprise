@@ -144,6 +144,43 @@ ibValue ibValueMetaObjectGenericData::GetTemplate(const ibString& strTemplateNam
 //*                           ibValueMetaObjectRecordData				*
 //***********************************************************************
 
+#include "backend/moduleManager/metaObjectCollection.h"   // ibValueMetaObjectCollection - what an object consists of, to a script
+
+namespace {
+
+// What a record and a register consist of, to a script - the number each of their members carries (FillFieldMembers).
+enum {
+	enDimensions,
+	enResources,
+	enAttributes,
+	enTabularSections,
+};
+
+} // namespace
+
+ibValueMetaObjectRecordData::ibValueMetaObjectRecordData() : ibValueMetaObjectGenericData()
+{
+	m_members.Bind(this, &ibValueMetaObjectRecordData::FillFieldMembers);
+}
+
+void ibValueMetaObjectRecordData::FillFieldMembers(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Attributes"), true, false, enAttributes);
+	helper.AppendProp(ibT("TabularSections"), true, false, enTabularSections);
+}
+
+bool ibValueMetaObjectRecordData::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	switch (m_members.GetPropData(lPropNum, this, &ibValueMetaObjectRecordData::FillFieldMembers)) {
+	case enAttributes:
+		pvarPropVal = new ibValueMetaObjectCollection(GetAttributeArrayObject(), GetMetaData());
+		return true;
+	case enTabularSections:
+		pvarPropVal = new ibValueMetaObjectCollection(GetGenericTableArrayObject(), GetMetaData());
+		return true;
+	}
+	return ibValueMetaObjectGenericData::GetPropVal(lPropNum, pvarPropVal);
+}
 
 //***********************************************************************
 //*                           read & save events                        *
@@ -526,11 +563,25 @@ ibValue ibValueMetaObjectRecordDataRef::GenerateIdentifier(const ibNumber& count
 
 ibValueMetaObjectRecordDataEnumRef::ibValueMetaObjectRecordDataEnumRef() : ibValueMetaObjectRecordDataRef()
 {
+	m_members.Bind(this, &ibValueMetaObjectRecordDataEnumRef::FillValueMembers);
 }
 
 ibValueMetaObjectRecordDataEnumRef::~ibValueMetaObjectRecordDataEnumRef()
 {
 	//wxDELETE((*m_propertyAttributeOrder));
+}
+
+void ibValueMetaObjectRecordDataEnumRef::FillValueMembers(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Values"), true, false, 0);
+}
+
+bool ibValueMetaObjectRecordDataEnumRef::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (m_members.GetPropData(lPropNum, this, &ibValueMetaObjectRecordDataEnumRef::FillValueMembers) == ibNOT_FOUND)
+		return ibValueMetaObjectRecordDataRef::GetPropVal(lPropNum, pvarPropVal);
+	pvarPropVal = new ibValueMetaObjectCollection(GetEnumObjectArray(), GetMetaData());
+	return true;
 }
 
 //***************************************************************************
@@ -1381,6 +1432,7 @@ ibValuePtr<ibValueRecordDataObjectRef> ibValueMetaObjectRecordDataHierarchyMutab
 
 ibValueMetaObjectRegisterData::ibValueMetaObjectRegisterData() : ibValueMetaObjectGenericData()
 {
+	m_members.Bind(this, &ibValueMetaObjectRegisterData::FillFieldMembers);
 }
 
 ibValueMetaObjectRegisterData::~ibValueMetaObjectRegisterData()
@@ -1389,6 +1441,29 @@ ibValueMetaObjectRegisterData::~ibValueMetaObjectRegisterData()
 	//wxDELETE((*m_propertyAttributePeriod));
 	//wxDELETE((*m_propertyAttributeRecorder));
 	//wxDELETE((*m_propertyAttributeLineNumber));
+}
+
+void ibValueMetaObjectRegisterData::FillFieldMembers(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Dimensions"), true, false, enDimensions);
+	helper.AppendProp(ibT("Resources"), true, false, enResources);
+	helper.AppendProp(ibT("Attributes"), true, false, enAttributes);
+}
+
+bool ibValueMetaObjectRegisterData::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	switch (m_members.GetPropData(lPropNum, this, &ibValueMetaObjectRegisterData::FillFieldMembers)) {
+	case enDimensions:
+		pvarPropVal = new ibValueMetaObjectCollection(GetDimensionArrayObject(), GetMetaData());
+		return true;
+	case enResources:
+		pvarPropVal = new ibValueMetaObjectCollection(GetResourceArrayObject(), GetMetaData());
+		return true;
+	case enAttributes:
+		pvarPropVal = new ibValueMetaObjectCollection(GetAttributeArrayObject(), GetMetaData());
+		return true;
+	}
+	return ibValueMetaObjectGenericData::GetPropVal(lPropNum, pvarPropVal);
 }
 
 //***************************************************************************
@@ -2546,6 +2621,73 @@ void ibValueRecordDataObjectRef::PrepareEmptyObject()
 		SetObjectValue(object->GetAppMetaId(), new ibValueTabularSectionDataObjectRef(this, object));
 	}
 	m_objModified = false;   // nobody has put anything in it: a new one closed untouched has nothing to save
+}
+
+namespace {
+// Where an object's guid, its attributes and its sections stand in its packed form.
+const ibChar* const kPackedGuid       = ibT("Guid");
+const ibChar* const kPackedAttributes = ibT("Attributes");
+const ibChar* const kPackedSections   = ibT("TabularSections");
+} // namespace
+
+bool ibValueRecordDataObjectRef::DoSerialize(ibDataNode& node) const
+{
+	node.SetValue(kPackedGuid, m_objGuid.GetGuid());
+	ibDataNode& attributes = node.Child(kPackedAttributes);
+	for (const auto object : m_metaObject->GetGenericAttributeArrayObject()) {
+		// Its reference is its guid, and its version this base's own.
+		const ibAppMetaId id = object->GetAppMetaId();
+		if (!object->IsDeleted() && !m_metaObject->IsDataReference(id) && !m_metaObject->IsDataVersion(id))
+			ibSerializeValue(GetObjectValue(id), attributes.Child(object->GetName()));
+	}
+	ibDataNode& sections = node.Child(kPackedSections);
+	const auto sectionOf = [this](const ibValueMetaObject& object, ibValueTabularSectionDataObjectBase*& section) {
+		ibValueModel* const table = GetTableByMetaId(object.GetAppMetaId());
+		return table != nullptr && table->ConvertToValue(section);
+	};
+	for (const auto object : m_metaObject->GetGenericTableArrayObject())
+		if (ibValueTabularSectionDataObjectBase* section = nullptr; !object->IsDeleted() && sectionOf(*object, section))
+			ibSerializeValue(section->SaveDataToTable(), sections.Child(object->GetName()));
+	return true;
+}
+
+bool ibValueRecordDataObjectRef::DoDeserialize(const ibDataNode& node)
+{
+	const ibGuid guid = node.GetValue<ibGuid>(kPackedGuid);
+	if (!guid.isValid())
+		return false;
+	m_objGuid = guid;
+	m_reference_impl = std::make_unique<ibReference>(guid);
+	m_newObject = !ReadData(guid);
+	if (!m_newObject)
+		CaptureLoadedDataVersion();   // …as any object read from the base: written over by somebody since, it is refused
+
+	const ibMetaData* const metaData = m_metaObject->GetMetaData();
+	const auto refuse = [this](const ibString& name) {
+		ibBackendRuntimeException::Error(_("'%s' has no '%s', which the text says of it"), m_metaObject->GetFullName(), name);
+	};
+	if (const auto attributes = node.FindChild(kPackedAttributes))
+		for (const auto& [name, packed] : attributes->Fields()) {
+			const ibValueMetaObjectAttributeBase* const attribute = m_metaObject->FindAnyAttributeObjectByFilter(name);
+			if (attribute == nullptr)
+				refuse(name);
+			SetObjectValue(attribute->GetAppMetaId(), attribute->AdjustValue(ibDeserializeValue(*packed.AsChild(), metaData)));
+		}
+	if (const auto sections = node.FindChild(kPackedSections))
+		for (const auto& [name, packed] : sections->Fields()) {
+			const ibValueMetaObjectTableData* const table = m_metaObject->FindTableObjectByFilter(name);
+			ibValueModel* const held = table != nullptr ? GetTableByMetaId(table->GetAppMetaId()) : nullptr;
+			ibValueTabularSectionDataObjectBase* section = nullptr;
+			if (held == nullptr || !held->ConvertToValue(section))
+				refuse(name);
+			ibValue rows = ibDeserializeValue(*packed.AsChild(), metaData);
+			ibValueModel* model = nullptr;
+			section->Clear(false);
+			if (!rows.ConvertToValue(model) || !section->LoadDataFromTable(model))
+				return false;
+		}
+	m_objModified = true;
+	return true;
 }
 
 void ibValueRecordDataObjectRef::PrepareEmptyObject(const ibValueRecordDataObjectRef* source)

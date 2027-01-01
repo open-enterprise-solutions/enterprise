@@ -4335,6 +4335,50 @@ msgstr ""
 msgid "The dialect the application's modules are written in. CES (the default for new applications): braces and semicolons. VES: the legacy word-based dialect, kept for migrated applications."
 msgstr ""
 
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Brief information"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "What the application is, in a line: shown under its name in the window About. One text per declared language."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Detailed information"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "What the application does and whom it is for, in a few lines: shown in the window About. One text per declared language."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Copyright"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Whose the application is and since when - its author's or its vendor's, not the platform's. Shown in the window About."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Vendor information address"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "The web address of whoever makes the application, https://... : a link in the window About."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Application information address"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "The web address where the application is told of - its page, its manual, https://... : a link in the window About."
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/about.cpp:122
+msgid "Vendor"
+msgstr ""
+
 #: src/engine/backend/metaCollection/metaObjectMetadata.h:208
 #: src/engine/frmserver/client/clientFrameStudio.cpp:78
 #: src/engine/frmserver/client/clientFrameWorkspace.cpp:50
@@ -7281,6 +7325,10 @@ msgstr ""
 
 #: src/engine/backend/moduleManager/moduleManagerDataUnit.cpp:253
 msgid "Data.From: the argument must be a value table"
+msgstr ""
+
+#: src/engine/backend/moduleManager/moduleManagerMetadataUnit.cpp
+msgid "Metadata.FindByType takes a type, as TypeOf(value) answers it"
 msgstr ""
 
 #: src/engine/backend/moduleManager/moduleManagerDataUnit.cpp:51
@@ -15313,6 +15361,9 @@ msgstr ""
 msgid "Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
 msgstr ""
 
+msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
+msgstr ""
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
 msgstr ""
@@ -20593,13 +20644,34 @@ msgstr ""
 msgid "Part"
 msgstr ""
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Deleted"
+msgstr ""
+
 #: src/engine/backend/metaCollection/metaCommandObject.cpp
 #, c-format
 msgid "running command '%s'"
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "Logo"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "The picture shown while the application starts, in place of the platform's own - an SVG or a PNG, some 430 by 240 points. Empty: the platform's."
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
 msgid "Icon"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "The picture the application's window stands under - in its title, on the taskbar, on the browser's tab: a square one, best an SVG. Empty: the platform's."
+msgstr ""
+
+#: src/engine/backend/metaCollection/partial/commonObject.cpp
+#, c-format
+msgid "'%s' has no '%s', which the text says of it"
 msgstr ""
 
 #: src/engine/backend/settings/settingsCustom.cpp

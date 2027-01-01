@@ -23,21 +23,17 @@ ibMemoryBuffer ReadTempFile(const ibString& id, ibProtocol::ibRefusal& refusal, 
 {
 	ibMemoryBuffer bytes;
 	const ibTempFile file(id);
-	if (!file.IsOpened()) {
+	if (!file.ReadAll(bytes)) {
 		refusal = ibProtocol::ibRefusal::NotFound;
 		error = ibT("no such file");
-		return bytes;
 	}
-	ibMemoryBuffer part;
-	for (int index = 0; file.ReadPart(index, part); ++index)
-		bytes.AppendData(part.GetData(), part.GetDataLen());
 	return bytes;
 }
 
 bool WriteTempFile(const ibString& id, const ibMemoryBuffer& bytes, ibProtocol::ibRefusal& refusal, ibString& error)
 {
 	ibTempFile file;
-	if (!file.Create(id, true)) {
+	if (!file.Open(id, ibTempFile::write)) {
 		refusal = ibProtocol::ibRefusal::NotFound;
 		error = ibT("no such file");
 		return false;

@@ -64,6 +64,21 @@ bool ibPropertyPredefinedType::GetProtocolValue(ibDataNode& row, ibReader reader
 //*							ibValueMetaObjectCompositeData				        *
 //***********************************************************************
 
+#include "backend/moduleManager/metaObjectCollection.h"   // ibValueMetaObjectCollection - the attributes to a script
+
+void ibValueMetaObjectCompositeData::FillPredefinedMembers(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("PredefinedAttributes"), true, false, 0);
+}
+
+bool ibValueMetaObjectCompositeData::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (m_members.GetPropData(lPropNum, this, &ibValueMetaObjectCompositeData::FillPredefinedMembers) == ibNOT_FOUND)
+		return ibValueMetaObject::GetPropVal(lPropNum, pvarPropVal);
+	pvarPropVal = new ibValueMetaObjectCollection(GetPredefinedAttributeArrayObject(), GetMetaData());
+	return true;
+}
+
 const ibCtorMetaValueType* ibValueMetaObjectCompositeData::GetTypeCtor(const ibCtorObjectMetaType& refType) const
 {
 	return m_metaData->GetTypeCtor(this, refType);

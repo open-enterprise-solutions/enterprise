@@ -164,9 +164,13 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 	ibValueMetaObjectAttributeBase(const ibString& name = ibEmptyString, const ibString& synonym = ibEmptyString, const ibString& comment = ibEmptyString) :
 		ibValueMetaObject(name, synonym, comment)
 	{
+		m_members.Bind(this, &ibValueMetaObjectAttributeBase::FillTypeMembers);
 	}
 
-#pragma region value_factory 
+	//attributes
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
+#pragma region value_factory
 
 	//get data selector 
 	virtual ibSelectorDataType GetFilterDataType() const;
@@ -269,6 +273,9 @@ class BACKEND_API ibValueMetaObjectAttributeBase :
 	virtual bool OnAfterRunMetaObject(int flags);
 
 protected:
+
+	void FillTypeMembers(ibMemberTable& helper) const;   // Type, of a field that has no property for it; bound in ctor
+
 	ibValue m_defValue;
 
 private:

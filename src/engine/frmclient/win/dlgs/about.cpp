@@ -39,6 +39,32 @@ void AddFact(wxWindow* parent, wxFlexGridSizer* grid, wxString& facts, const wxS
 	facts << label << wxT(": ") << shown << wxT("\n");
 }
 
+// AN ADDRESS THE APPLICATION GIVES: a link where it is one of the web, else the text it is — whoever wrote the application
+// wrote it, and what the system would start by it is not started from here.
+void AddAddress(wxWindow* parent, wxFlexGridSizer* grid, const wxString& label, const wxString& address)
+{
+	if (address.IsEmpty())
+		return;
+	grid->Add(new ibStaticText(parent, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+	ibStaticText* text = new ibStaticText(parent, wxID_ANY, address);
+	const wxString scheme = address.BeforeFirst(wxT(':')).Lower();
+	if (scheme == wxT("https") || scheme == wxT("http")) {
+		text->SetHyperlink();
+		text->Bind(wxEVT_BUTTON, [address](wxCommandEvent&) { wxLaunchDefaultBrowser(address); });
+	}
+	grid->Add(text, 0, wxALIGN_CENTER_VERTICAL);
+}
+
+// …AND ITS WORDS, wrapped to the window; none — no line.
+void AddWords(wxWindow* parent, wxSizer* sizer, const wxString& words, int gap)
+{
+	if (words.IsEmpty())
+		return;
+	ibStaticText* text = new ibStaticText(parent, wxID_ANY, words);
+	text->Wrap(parent->FromDIP(440));
+	sizer->Add(text, 0, wxTOP, gap);
+}
+
 } // namespace
 
 ibDialogAbout::ibDialogAbout(wxWindow* parent, const ibProtocolNode& shown, int id)
@@ -82,6 +108,25 @@ ibDialogAbout::ibDialogAbout(wxWindow* parent, const ibProtocolNode& shown, int 
 	root->Add(head, 0, wxEXPAND | wxALL, pad * 2);
 
 	root->Add(new ibStaticLine(this, wxID_ANY), 0, wxEXPAND | wxLEFT | wxRIGHT, pad * 2);
+
+	// --- The application worked in, as it tells of itself; it says nothing — no block ---
+	const wxString application = shown.GetString(ibProtocol::ibSchema::ibAbout::Application);
+	if (!application.IsEmpty()) {
+		wxBoxSizer* told = new wxBoxSizer(wxVERTICAL);
+		ibStaticText* caption = new ibStaticText(this, wxID_ANY, application);
+		caption->SetFont(font.Bold());
+		told->Add(caption);
+		AddWords(this, told, shown.GetString(ibProtocol::ibSchema::ibAbout::BriefInformation), gap);
+		AddWords(this, told, shown.GetString(ibProtocol::ibSchema::ibAbout::DetailedInformation), pad);
+		AddWords(this, told, shown.GetString(ibProtocol::ibSchema::ibAbout::Copyright), pad);
+		wxFlexGridSizer* addresses = new wxFlexGridSizer(0, 2, gap, pad * 2);
+		AddAddress(this, addresses, _("Vendor"), shown.GetString(ibProtocol::ibSchema::ibAbout::VendorInformationAddress));
+		AddAddress(this, addresses, _("Application"), shown.GetString(ibProtocol::ibSchema::ibAbout::ApplicationInformationAddress));
+		told->Add(addresses, 0, wxTOP, pad);
+		root->Add(told, 0, wxEXPAND | wxALL, pad * 2);
+
+		root->Add(new ibStaticLine(this, wxID_ANY), 0, wxEXPAND | wxLEFT | wxRIGHT, pad * 2);
+	}
 
 	// --- The facts: the base (none, no row), the connection, the person, the language, this computer, the plugins
 	// loaded (a row only when there are any) ---

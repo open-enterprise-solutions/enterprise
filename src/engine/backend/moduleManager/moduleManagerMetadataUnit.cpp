@@ -6,24 +6,11 @@
 #include "moduleManager.h"
 #include "metaObjectCollection.h"
 #include "backend/metaData.h"
+#include "backend/metaCollection/metaIntrospect.h"   // ibFindMetaObject, ibFindMetaObjectById - the two searches
+#include "backend/system/value/valueType.h"          // ibValueType - what FindByType takes
+#include "backend/backend_exception.h"
 
 #include <iterator>   // std::size — the table of kinds
-
-// Metadata.Catalogs, … — the metaobjects of one kind themselves (metaObjectCollection.h).
-class ibValueMetadataCollection : public ibValueMetaObjectCollection {
-public:
-
-	ibValueMetadataCollection() : ibValueMetaObjectCollection(nullptr) {}
-	ibValueMetadataCollection(const ibClassId& clsid, ibMetaData* metaData) : ibValueMetaObjectCollection(metaData) {
-		m_listValue = m_metaData->GetAnyArrayObject(clsid);
-	}
-
-protected:
-
-	virtual ibValue ElementValue(ibValueMetaObject* const& object) const override {
-		return object != nullptr ? ibValue(object) : ibValue();
-	}
-};
 
 namespace {
 
@@ -55,15 +42,23 @@ constexpr ibMetadataKind s_metadataKinds[] = {
 	{ ibT("Sequences"),                   g_metaSequenceCLSID },
 };
 
-// …and after the kinds, what a script asks of the application itself — its name, its caption in the session's language and
-// its version - the compatibility version, a number (ibMetaData::GetVersion). Numbered after the kinds, in this order.
+// …and after the kinds, what a script asks of the application itself — its name, its caption in the session's language,
+// its version - the compatibility version, a number (ibMetaData::GetVersion) - and what it says of itself, each by the
+// root's property of that name. Numbered after the kinds, in this order.
 enum ibMetadataOwn {
 	ibMetadataName,
 	ibMetadataSynonym,
 	ibMetadataVersion,
 };
 
-constexpr const ibChar* s_metadataOwn[] = { ibT("Name"), ibT("Synonym"), ibT("Version") };
+constexpr const ibChar* s_metadataOwn[] = { ibT("Name"), ibT("Synonym"), ibT("Version"), ibT("BriefInformation"),
+	ibT("DetailedInformation"), ibT("Copyright"), ibT("VendorInformationAddress"), ibT("ApplicationInformationAddress") };
+
+// The searches over the whole application, in the order the binder appends them.
+enum {
+	enFindByType,
+	enFindByFullName,
+};
 
 } // namespace
 
@@ -84,6 +79,9 @@ void ibValueModuleManager::ibValueMetadataUnit::FillMembers(ibMemberTable& helpe
 		helper.AppendProp(kind.m_name, true, false, static_cast<std::int64_t>(kind.m_clsid));
 	for (const ibChar* own : s_metadataOwn)
 		helper.AppendProp(own, true, false, static_cast<std::int64_t>(ibNOT_FOUND));
+
+	helper.AppendFunc(ibT("FindByType"), 1, ibT("FindByType(type : type)"));
+	helper.AppendFunc(ibT("FindByFullName"), 1, ibT("FindByFullName(fullName : string)"));
 }
 
 //****************************************************************************
@@ -100,13 +98,14 @@ bool ibValueModuleManager::ibValueMetadataUnit::GetPropVal(const long lPropNum, 
 	if (lPropNum < 0)
 		return false;
 	if (lPropNum < (long)std::size(s_metadataKinds)) {
-		pvarPropVal = new ibValueMetadataCollection(s_metadataKinds[lPropNum].m_clsid, m_metaData);
+		pvarPropVal = new ibValueMetaObjectCollection(m_metaData->GetAnyArrayObject(s_metadataKinds[lPropNum].m_clsid), m_metaData);
 		return true;
 	}
 	const ibValueMetaObject* const root = m_metaData->GetRootMetaObject();
-	if (root == nullptr)
+	const std::size_t own = lPropNum - std::size(s_metadataKinds);
+	if (root == nullptr || own >= std::size(s_metadataOwn))
 		return false;
-	switch (static_cast<ibMetadataOwn>(lPropNum - (long)std::size(s_metadataKinds))) {
+	switch (own) {
 	case ibMetadataName:
 		pvarPropVal = root->GetName();
 		return true;
@@ -117,11 +116,37 @@ bool ibValueModuleManager::ibValueMetadataUnit::GetPropVal(const long lPropNum, 
 		pvarPropVal = m_metaData->GetVersion();
 		return true;
 	}
-	return false;
+	// The root of an external report has no such words, and says nothing.
+	if (const ibProperty* const property = root->GetProperty(s_metadataOwn[own]))
+		return property->GetDataValue(pvarPropVal);
+	pvarPropVal = ibString();
+	return true;
 }
 
-//**********************************************************************
-//*                       Runtime register                             *
-//**********************************************************************
+//****************************************************************************
+//*                              Override method                             *
+//****************************************************************************
 
-SYSTEM_TYPE_REGISTER(ibValueMetadataCollection, "MetadataCollection", system_to_clsid("MG_MDCOL"));
+// The metaobject a type is of - a reference's, a record set's, a section's - and the one a full name says; Undefined for a
+// type of no object, a Number, and for a name nothing has.
+bool ibValueModuleManager::ibValueMetadataUnit::CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray)
+{
+	ibValueMetaObject* object = nullptr;
+	switch (lMethodNum) {
+	case enFindByType: {
+		ibValueType* type = nullptr;
+		if (!paParams[0]->ConvertToValue(type))
+			ibBackendRuntimeException::Error(_("Metadata.FindByType takes a type, as TypeOf(value) answers it"));
+		if (IsMetaValue(type->GetOwnerTypeClass()))
+			object = ibFindMetaObjectById(m_metaData, clsid_appMetaId(type->GetOwnerTypeClass()));
+		break;
+	}
+	case enFindByFullName:
+		object = ibFindMetaObject(m_metaData, paParams[0]->GetString());
+		break;
+	default:
+		return false;
+	}
+	pvarRetValue = object != nullptr ? ibValue(object) : ibValue();
+	return true;
+}

@@ -60,7 +60,7 @@ bool ibTextFileDocument::OnCreate(const ibString& path, long flags)
 bool ibTextFileDocument::DoSaveDocument(const ibString& filename)
 {
 	ibTempFile file;
-	if (!file.Create(filename, true) || !file.Write(m_text))
+	if (!file.Open(filename, ibTempFile::write) || !file.Write(m_text))
 		return false;
 
 	return true;

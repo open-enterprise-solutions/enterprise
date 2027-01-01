@@ -5,7 +5,9 @@
 #include "core/fileSystem.h"
 #include "core/fiber/fiber.h"
 #include "core/localization/dictionary.h"   // _() — the refusals' words
+#include "core/stringTokenizer.h"
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -17,12 +19,13 @@ namespace {
 namespace fs = std::filesystem;
 
 // The file a node's own entries are written in, in its folder; the root's is the manifest at the top.
-const ibString kNodeFile = ibT("node.json");
-const ibString kManifest = ibT("application.json");
+const ibString kNodeFile = ibFileProvider::kNodeFile;
+const ibString kManifest = ibFileProvider::kManifest;
 
 // The keys the layout adds to a node's JSON — structural, as ibJsonProvider's own are (`Node…`): the folders its
 // children are in, a value kept in a file beside it, and on the root what the directory is.
-const ibString kNodeFolders = ibT("NodeFolders");
+const ibString kNodeFolders = ibT("NodeFolders");       // …a text of its own, a folder a line: two people add their own
+const ibString kFoldersFile = ibFileProvider::kFoldersFile;
 const ibString kNodeFile_   = ibT("NodeFile");
 const ibString kNodeFormat  = ibT("NodeFormat");
 const ibString kNodeVersion  = ibT("NodeVersion");    // the stamp (ibFormatStamp, core/build.h): the application's format…
@@ -137,12 +140,15 @@ ibMemoryBuffer ReadFile(const fs::path& path, const ibString& name)
 {
 	if (!fs::is_regular_file(path))
 		Refuse(ibString::Format(_("'%s' is missing or is not a file"), name));
+	const size_t size = static_cast<size_t>(fs::file_size(path));
+	ibMemoryBuffer buffer(size);
 	std::ifstream input(path, std::ios::binary);
-	const std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-	if (!input && !input.eof())
+	if (size != 0) {
+		input.read(static_cast<char*>(buffer.GetWriteBuf(size)), static_cast<std::streamsize>(size));
+		buffer.UngetWriteBuf(static_cast<size_t>(input.gcount()));
+	}
+	if (!input || buffer.GetDataLen() != size)
 		Refuse(ibString::Format(_("'%s' could not be read"), name));
-	ibMemoryBuffer buffer;
-	buffer.AppendData(bytes.data(), bytes.size());
 	return buffer;
 }
 
@@ -174,12 +180,10 @@ public:
 
 		unsigned index = 0;
 		for (const auto& [name, value] : node.Fields()) {
-			shown.AddField(name, Aside(value, IsFileName(name) ? name : ibString(),
-				ibString::Format(ibT("field-%u"), index), folder, names, depth + 1));
-			++index;
+			shown.AddField(name, Aside(value, { nullptr, &name, "field-%u", index++ }, folder, names, depth + 1));
 		}
 
-		std::vector<ibDataValue> folders;
+		ibString folders;
 		unsigned position = 0;
 		for (const ibDataNode& child : node.Children()) {
 			const ibString name = FolderOf(child, position++);
@@ -187,10 +191,10 @@ public:
 				Refuse(ibString::Format(_("two parts of the application are named '%s' - a name told apart only by case "
 					"is the same folder"), Join(folder, name)));
 			WriteNode(child, Join(folder, name), depth + 1);
-			folders.push_back(ibDataValue::String(name));
+			folders << name << ibT("\n");
 		}
-		if (!folders.empty())
-			shown.AddField(kNodeFolders, ibDataValue::Array(std::move(folders)));
+		if (!folders.IsEmpty())
+			shown.AddField(kNodeFolders, Aside(ibDataValue::String(folders), { nullptr, &kNodeFolders, "folders", 0 }, folder, names, depth + 1));
 		return shown;
 	}
 
@@ -210,20 +214,45 @@ public:
 	ibDataNode m_files;
 
 private:
+	// WHERE A VALUE STANDS IN ITS NODE — by its own name or place, in the value it is a part of. ⭐ Its file is named by the whole
+	// way to it, and the way is written out for a value set aside and for no other: written for every value there is, it was
+	// half of laying an application out (2026-12-31).
+	struct ibWay {
+		const ibWay*    m_within;   // null — the node's own field
+		const ibString* m_name;     // null — a part with a place alone
+		const char*     m_place;    // …and how that is written
+		unsigned        m_index;
+
+		ibString Placed() const {
+			const ibString own = ibString::Format(ibString(m_place), m_index);
+			return m_within != nullptr ? m_within->Placed() + ibT(".") + own : own;
+		}
+		// Empty where a name on the way cannot be a file's.
+		ibString Named() const {
+			if (m_name != nullptr && !IsFileName(*m_name))
+				return ibString();
+			const ibString own = m_name != nullptr ? *m_name : ibString::Format(ibString(m_place), m_index);
+			if (m_within == nullptr)
+				return own;
+			const ibString within = m_within->Named();
+			return within.IsEmpty() ? ibString() : within + ibT(".") + own;
+		}
+	};
+
 	// A value with what is set aside replaced by the file it is in (`{"NodeFile": …}`). The file is named by the names
-	// on the way to it, a dot between (`named`, empty where one cannot be a file's); where that is not one, or is taken,
-	// by the places on the way (`placed`), which no two values share.
-	ibDataValue Aside(const ibDataValue& value, const ibString& named, const ibString& placed, const ibString& folder,
-		ibNameSet& names, unsigned depth)
+	// on the way to it, a dot between; where that is not one, or is taken, by the places on the way, which no two
+	// values share.
+	ibDataValue Aside(const ibDataValue& value, const ibWay& way, const ibString& folder, ibNameSet& names, unsigned depth)
 	{
 		CheckDepth(depth);
 		const bool text = value.Kind() == ibDataKind::String
 			&& (value.AsString().Contains(ibT("\n")) || value.AsString().Contains(ibT("\r")));
 		if (text || value.Kind() == ibDataKind::Binary) {
 			const ibString extension = text ? ibT(".txt") : ibT(".bin");
+			const ibString named = way.Named();
 			ibString file = named.IsEmpty() ? ibString() : named + extension;
 			if (file.IsEmpty() || !names.insert(file).second) {
-				file = placed + extension;
+				file = way.Placed() + extension;
 				if (!names.insert(file).second)
 					Refuse(ibString::Format(_("two parts of '%s' are named '%s'"), folder, file));
 			}
@@ -233,22 +262,18 @@ private:
 			return ibDataValue::Child(std::make_shared<ibDataNode>(kept));
 		}
 		if (value.Kind() == ibDataKind::Child)
-			return ibDataValue::Child(std::make_shared<ibDataNode>(AsideNode(*value.AsChild(), named, placed, folder, names, depth)));
+			return ibDataValue::Child(std::make_shared<ibDataNode>(AsideNode(*value.AsChild(), way, folder, names, depth)));
 		if (value.Kind() == ibDataKind::Array) {
 			std::vector<ibDataValue> items;
-			for (const ibDataValue& item : value.AsArray()) {
-				const ibString at = ibString::Format(ibT("%u"), static_cast<unsigned>(items.size()));
-				items.push_back(Aside(item, named.IsEmpty() ? ibString() : named + ibT(".") + at, placed + ibT(".") + at,
-					folder, names, depth + 1));
-			}
+			for (const ibDataValue& item : value.AsArray())
+				items.push_back(Aside(item, { &way, nullptr, "%u", static_cast<unsigned>(items.size()) }, folder, names, depth + 1));
 			return ibDataValue::Array(std::move(items));
 		}
 		return value;
 	}
 
 	// …a sub-node of a value, the same way down: its fields by their names, its own children by their places.
-	ibDataNode AsideNode(const ibDataNode& node, const ibString& named, const ibString& placed, const ibString& folder,
-		ibNameSet& names, unsigned depth)
+	ibDataNode AsideNode(const ibDataNode& node, const ibWay& way, const ibString& folder, ibNameSet& names, unsigned depth)
 	{
 		CheckDepth(depth);
 		ibDataNode aside(node.GetClsid(), node.GetMetaId());
@@ -256,15 +281,11 @@ private:
 			aside.SetRawData(node.RawData());
 		unsigned index = 0;
 		for (const auto& [name, value] : node.Fields()) {
-			aside.AddField(name, Aside(value, named.IsEmpty() || !IsFileName(name) ? ibString() : named + ibT(".") + name,
-				placed + ibString::Format(ibT(".%u"), index), folder, names, depth + 1));
-			++index;
+			aside.AddField(name, Aside(value, { &way, &name, "%u", index++ }, folder, names, depth + 1));
 		}
 		unsigned position = 0;
 		for (const ibDataNode& child : node.Children()) {
-			const ibString at = ibString::Format(ibT("item-%u"), position++);
-			aside.AddChild(AsideNode(child, named.IsEmpty() ? ibString() : named + ibT(".") + at, placed + ibT(".") + at,
-				folder, names, depth + 1));
+			aside.AddChild(AsideNode(child, { &way, nullptr, "item-%u", position++ }, folder, names, depth + 1));
 		}
 		return aside;
 	}
@@ -320,12 +341,13 @@ public:
 		std::vector<ibString> folders;
 		for (const auto& [name, value] : shown.Fields()) {
 			if (name == kNodeFolders) {
-				if (value.Kind() != ibDataKind::Array)
+				const ibDataValue listed = Restored(value, folder, path, depth + 1);
+				if (listed.Kind() != ibDataKind::String)
 					Refuse(ibString::Format(_("'%s': %s must hold a list"), path, kNodeFolders));
-				for (const ibDataValue& item : value.AsArray()) {
-					if (item.Kind() != ibDataKind::String || !IsFolderName(item.AsString()))
-						Refuse(ibString::Format(_("'%s': '%s' names no folder"), path, item.Kind() == ibDataKind::String ? item.AsString() : ibString()));
-					folders.push_back(item.AsString());
+				for (const ibString& child : ibStringTokenize(listed.AsString(), ibT("\r\n"))) {
+					if (!IsFolderName(child))
+						Refuse(ibString::Format(_("'%s': '%s' names no folder"), path, child));
+					folders.push_back(child);
 				}
 				continue;
 			}
@@ -435,6 +457,19 @@ void CheckTypes(const ibDataNode& node)
 		CheckTypes(child);
 }
 
+// One number given to two parts: each is referred to by it, and the two would answer to one name in every reference.
+void CheckNumbers(const ibDataNode& node, std::map<int, ibString>& names)
+{
+	const auto name = node.FindField("Name");
+	const ibString called = name && name->Kind() == ibDataKind::String ? name->AsString() : ibString();
+	if (node.GetMetaId() != 0)
+		if (const auto [first, added] = names.emplace(node.GetMetaId(), called); !added)
+			Refuse(ibString::Format(_("'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"),
+				first->second, called, node.GetMetaId()));
+	for (const ibDataNode& child : node.Children())
+		CheckNumbers(child, names);
+}
+
 } // namespace
 
 bool ibFileProvider::Write(const ibDataNode& root, ibDataNode& files) const
@@ -477,6 +512,8 @@ bool ibFileProvider::Read(const ibDataNode& files, ibDataNode& root, ibFormatSta
 	ibDataNode read = reading.ReadNode(ibString(), kManifest, 0);
 	const ibFormatStamp written = CheckFormat(read);
 	CheckTypes(read);
+	std::map<int, ibString> numbered;
+	CheckNumbers(read, numbered);
 	read.RemoveField(kNodeFormat);
 	read.RemoveField(kNodeVersion);
 	read.RemoveField(kNodePlatform);
@@ -507,6 +544,23 @@ bool ibFileProvider::Collect(const ibString& directory, ibDataNode& files)
 	return true;
 }
 
+namespace {
+
+// The folders `file` leaves empty, from its own up to `root` and not that one: an empty one is no part of an export.
+void RemoveEmptied(const fs::path& file, const fs::path& root)
+{
+	std::error_code error;
+	for (fs::path folder = file.parent_path(); folder != root && folder.has_relative_path(); folder = folder.parent_path())
+		if (!fs::remove(folder, error))   // no directory with anything in it is removed so
+			return;
+}
+
+} // namespace
+
+// ⭐ ONLY WHAT DIFFERS IS TOUCHED. The whole set was written anew and put in the place of the old: a repository's every look
+// at an application of 47 769 files took a minute of writing, and every file of it was a new one to Git (2026-12-31). What
+// differs is written beside the directory first, whatever can fail with it, and then moved in; a move refused undoes the ones
+// before it.
 bool ibFileProvider::Publish(const ibDataNode& files, const ibString& directory)
 {
 	if (!files.Has(kManifest))
@@ -517,6 +571,7 @@ bool ibFileProvider::Publish(const ibDataNode& files, const ibString& directory)
 	stage += ibPathOf(ibString(ibT(".stage-")) + ibGuid(ibGuid::newGuid()).str());
 	fs::path backup = stage;
 	backup += ibPathOf(ibT(".previous"));
+	std::map<ibString, ibMemoryBuffer, ibNoCaseLess> standing;   // the export that is there, by its paths
 	try {
 		if (target.filename().empty() || target.filename() == "." || target.filename() == ".."
 			|| fs::is_symlink(fs::symlink_status(target)))
@@ -528,9 +583,8 @@ bool ibFileProvider::Publish(const ibDataNode& files, const ibString& directory)
 				Refuse(_("the directory holds files and no export - choose a directory of its own"));
 			ibDataNode previous;
 			Collect(directory, previous);
-			ibNameSet named;
 			for (const auto& [path, bytes] : previous.Fields())
-				named.insert(path);
+				standing.emplace(path, bytes.AsBinary());
 			for (const auto& entry : fs::recursive_directory_iterator(target)) {
 				const ibString name = PathText(entry.path().lexically_relative(target));
 				bool known = false;
@@ -538,32 +592,57 @@ bool ibFileProvider::Publish(const ibDataNode& files, const ibString& directory)
 					known = false;
 				else if (entry.is_directory()) {
 					const ibString prefix = name + ibT("/");
-					const auto found = named.lower_bound(prefix);
-					known = found != named.end() && found->Left(prefix.length()).CmpNoCase(prefix) == 0;
+					const auto found = standing.lower_bound(prefix);
+					known = found != standing.end() && found->first.Left(prefix.length()).CmpNoCase(prefix) == 0;
 				}
 				else
-					known = named.contains(name);
+					known = standing.contains(name);
 				if (!known)
 					Refuse(ibString::Format(_("the directory holds '%s', which is no part of an export - choose a directory "
 						"of its own"), name));
 			}
 		}
-		fs::create_directories(stage);
-		for (const auto& [path, bytes] : files.Fields())
-			WriteFile(Path(stage, path), bytes.AsBinary(), path);
-		if (fs::exists(target))
-			fs::rename(target, backup);
-		try {
-			fs::rename(stage, target);
+		std::vector<ibString> written;
+		for (const auto& [path, bytes] : files.Fields()) {
+			const ibMemoryBuffer said = bytes.AsBinary();
+			const auto stands = standing.find(path);
+			const bool same = stands != standing.end() && stands->first == path && stands->second.GetDataLen() == said.GetDataLen()
+				&& (said.GetDataLen() == 0 || std::memcmp(stands->second.GetData(), said.GetData(), said.GetDataLen()) == 0);
+			if (same)
+				standing.erase(stands);   // stays as it is; what is left there at the end goes
+			else {
+				WriteFile(Path(stage, path), said, path);
+				written.push_back(path);
+			}
 		}
-		catch (const fs::filesystem_error&) {
-			if (fs::exists(backup))
-				fs::rename(backup, target);
+
+		std::vector<std::pair<fs::path, fs::path>> moved;   // from where, to where
+		const auto move = [&moved](const fs::path& from, const fs::path& to) {
+			fs::create_directories(to.parent_path());
+			fs::rename(from, to);
+			moved.emplace_back(from, to);
+		};
+		try {
+			fs::create_directories(target);
+			for (const auto& [path, bytes] : standing)
+				move(Path(target, path), Path(backup, path));
+			for (const ibString& path : written)
+				move(Path(stage, path), Path(target, path));
+		}
+		catch (const std::exception&) {
+			std::error_code error;
+			for (auto back = moved.rbegin(); back != moved.rend(); ++back) {
+				fs::rename(back->second, back->first, error);
+				RemoveEmptied(back->second, target);
+			}
 			throw;
 		}
+		for (const auto& [path, bytes] : standing)
+			RemoveEmptied(Path(target, path), target);
 		// The new export is in place. A backup that cannot be removed is left for the person to look at; it does not
 		// turn the export into a failure.
 		std::error_code error;
+		fs::remove_all(stage, error);
 		fs::remove_all(backup, error);
 		return true;
 	}

@@ -58,28 +58,33 @@ bool ibValueMetaObject::SaveNode(ibDataNode& node) const
 	node.SetProperty(m_propertySynonym->GetName(), m_propertySynonym->GetNodeValue());
 	node.SetProperty(m_propertyComment->GetName(), m_propertyComment->GetNodeValue());
 
-	// interface / roles → fields (opaque sub-structures; become Child later)
+	// interface / roles → fields (opaque sub-structures; become Child later). ⭐ A SET THAT NAMES NOTHING IS NOT WRITTEN: every
+	// attribute carried four empty ones, and an application kept as files was 40 508 of them among 47 769 (2026-12-31).
+	const auto setWhereSaid = [&node](const ibString& tag, const ibWriterMemory& writer) {
+		if (writer.size() > 0)
+			node.SetValue(tag, writer.buffer());
+	};
 	ibWriterMemory interfaceWriter;
 	if (!SaveInterface(interfaceWriter))
 		return false;
-	node.SetValue(kTagInterface, interfaceWriter.buffer());
+	setWhereSaid(kTagInterface, interfaceWriter);
 
 	ibWriterMemory roleWriter;
 	if (!SaveRole(roleWriter))
 		return false;
-	node.SetValue(kTagRoles, roleWriter.buffer());
+	setWhereSaid(kTagRoles, roleWriter);
 
 	// composition — its own field, beside interface and roles rather than inside either
 	ibWriterMemory compositionWriter;
 	if (!SaveComposition(compositionWriter))
 		return false;
-	node.SetValue(kTagComposition, compositionWriter.buffer());
+	setWhereSaid(kTagComposition, compositionWriter);
 
 	// feature options — the switches this object belongs to, beside the other two sets
 	ibWriterMemory featureOptionWriter;
 	if (!SaveFeatureOptions(featureOptionWriter))
 		return false;
-	node.SetValue(kTagFeatureOptions, featureOptionWriter.buffer());
+	setWhereSaid(kTagFeatureOptions, featureOptionWriter);
 
 	if (!WriteData(node))
 		return false;
@@ -115,31 +120,13 @@ bool ibValueMetaObject::LoadNode(const ibDataNode& node)
 	m_propertySynonym->SetNodeValue(node.GetProperty(m_propertySynonym->GetName()));
 	m_propertyComment->SetNodeValue(node.GetProperty(m_propertyComment->GetName()));
 
-	// interface / roles ← fields
-	ibMemoryBuffer interfaceBuf = node.GetValue<ibMemoryBuffer>(kTagInterface);
-	if (interfaceBuf.GetDataLen()) {
-		ibReaderMemory reader(interfaceBuf);
-		if (!LoadInterface(reader))
-			return false;
-	}
-	ibMemoryBuffer roleBuf = node.GetValue<ibMemoryBuffer>(kTagRoles);
-	if (roleBuf.GetDataLen()) {
-		ibReaderMemory reader(roleBuf);
-		if (!LoadRole(reader))
-			return false;
-	}
-	ibMemoryBuffer compositionBuf = node.GetValue<ibMemoryBuffer>(kTagComposition);
-	if (compositionBuf.GetDataLen()) {
-		ibReaderMemory reader(compositionBuf);
-		if (!LoadComposition(reader))
-			return false;
-	}
-	ibMemoryBuffer featureOptionBuf = node.GetValue<ibMemoryBuffer>(kTagFeatureOptions);
-	if (featureOptionBuf.GetDataLen()) {
-		ibReaderMemory reader(featureOptionBuf);
-		if (!LoadFeatureOptions(reader))
-			return false;
-	}
+	// interface / roles ← fields. One not written names nothing, and is read so: an object read over (an undo) lets go of what it had.
+	ibReaderMemory interfaceReader(node.GetValue<ibMemoryBuffer>(kTagInterface));
+	ibReaderMemory roleReader(node.GetValue<ibMemoryBuffer>(kTagRoles));
+	ibReaderMemory compositionReader(node.GetValue<ibMemoryBuffer>(kTagComposition));
+	ibReaderMemory featureOptionReader(node.GetValue<ibMemoryBuffer>(kTagFeatureOptions));
+	if (!LoadInterface(interfaceReader) || !LoadRole(roleReader) || !LoadComposition(compositionReader) || !LoadFeatureOptions(featureOptionReader))
+		return false;
 
 	return ReadData(node);
 }
@@ -165,28 +152,42 @@ bool ibValueMetaObject::WriteData(ibDataNode& node) const
 // lifecycle event (OnSaveMetaObject); SaveNode owns the field serialization.
 bool ibValueMetaObject::BuildDataNode(ibDataNode& node, int flags)
 {
+	// The event first, of the whole tree: it may refuse, and what it sets is written.
+	const std::function<bool(ibValueMetaObject&)> onSave = [flags, &onSave](ibValueMetaObject& object) {
+		if (!object.OnSaveMetaObject(flags))
+			return false;
+		for (unsigned int idx = 0; idx < object.GetChildCount(); idx++) {
+			ibValueMetaObject* const child = object.GetChild(idx);
+			if (object.FilterChild(child->GetClassType()) && !child->IsDeleted() && !onSave(*child))
+				return false;
+		}
+		return true;
+	};
+	if ((flags & saveToFileFlag) == 0 && !onSave(*this))
+		return false;
+	return std::as_const(*this).BuildDataNode(node);
+}
+
+bool ibValueMetaObject::BuildDataNode(ibDataNode& node) const
+{
 	// The node's identity is THIS object's own — so a builder root fills itself from
 	// any root object (application / data tool / report), with no hardcoded
 	// clsid at the call site. Children already get theirs via AddChild below.
 	node.SetClsid(GetClassType());
 	node.SetMetaId(GetMetaId());
 
-	const bool saveToFile = (flags & saveToFileFlag) != 0;
-
 	if (!SaveNode(node))
-		return false;
-	if (!saveToFile && !OnSaveMetaObject(flags))
 		return false;
 
 	// children (filtered + non-deleted, recursive)
 	for (unsigned int idx = 0; idx < GetChildCount(); idx++) {
-		ibValueMetaObject* child = GetChild(idx);
+		const ibValueMetaObject* const child = GetChild(idx);
 		if (!FilterChild(child->GetClassType()))
 			continue;
 		if (child->IsDeleted())
 			continue;
 		ibDataNode& childNode = node.AddChild(child->GetClassType(), child->GetMetaId());
-		if (!child->BuildDataNode(childNode, flags))
+		if (!child->BuildDataNode(childNode))
 			return false;
 	}
 	return true;

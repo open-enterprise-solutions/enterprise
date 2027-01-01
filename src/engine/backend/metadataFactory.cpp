@@ -66,35 +66,29 @@ ibCtorMetaValueType* ibMetaImage::FindCtor(const ibValueMetaObject* metaValue, i
 
 ibValue ibMetaData::CreateObject(const ibClassId& clsid, ibValue** paParams, const long lSizeArray) const
 {
-	const ibCtorMetaValueType* typeCtor = GetTypeCtor(clsid);
+	// An application's own type and one of the value registry's, by one road.
+	const ibCtorAbstractType* const typeCtor = GetAvailableCtor(clsid);
+	if (typeCtor == nullptr)
+		ibBackendException::Error(_("Object '%s' is not exist"), clsid_to_string(clsid));
 
-	if (typeCtor != nullptr) {
+	// Owned from the moment it exists — see ibValue::CreateObject. A refusal throws, and the owner
+	// lets it go.
+	//
+	// ⚠ WHAT THE CTOR MAKES IS THE ANSWER, WHATEVER IT IS — an object, a manager, a reference, and for a
+	// characteristic the value its chart makes, which for a chart of several types is the empty value and
+	// holds no object at all. `IsReference()` stood here, the old pointer's null check carried into a value
+	// (2026-09-21), and it asked the wrong thing: the empty cell of a characteristic column (an account's
+	// analytics) asserted in Debug and was thrown away in Release (2026-09-26, two dumps from a ledger's
+	// list). Init() asks the held object, and a value that holds none has nothing to initialise.
+	ibValue newObject = typeCtor->CreateObject();
 
-		// Owned from the moment it exists — see ibValue::CreateObject. A refusal throws, and the owner
-		// lets it go.
-		//
-		// ⚠ WHAT THE CTOR MAKES IS THE ANSWER, WHATEVER IT IS — an object, a manager, a reference, and for a
-		// characteristic the value its chart makes, which for a chart of several types is the empty value and
-		// holds no object at all. `IsReference()` stood here, the old pointer's null check carried into a value
-		// (2026-09-21), and it asked the wrong thing: the empty cell of a characteristic column (an account's
-		// analytics) asserted in Debug and was thrown away in Release (2026-09-26, two dumps from a ledger's
-		// list). Init() asks the held object, and a value that holds none has nothing to initialise.
-		ibValue newObject = typeCtor->CreateObject();
+	// ⭐ GIVEN NOTHING, IT IS THE EMPTY VALUE OF THE TYPE, as its class makes it — what a field of it starts with and is cleared to.
+	// Initialising a value with nothing is `New`'s, which goes by the value registry: `New Guid` is an identifier just made.
+	if (lSizeArray > 0 && !newObject.Init(paParams, lSizeArray))
+		ibBackendException::Error(_("Error initializing object '%s'"), typeCtor->GetClassName());
 
-		bool succes = true;
-		if (lSizeArray > 0)
-			succes = newObject.Init(paParams, lSizeArray);
-		else
-			succes = newObject.Init();
-
-		if (!succes)
-			ibBackendException::Error(_("Error initializing object '%s'"), typeCtor->GetClassName());
-
-		// Name surface builds lazily on first GetPMethods() — no eager populate.
-		return newObject;
-	}
-
-	return ibValue::CreateObject(clsid, paParams, lSizeArray);
+	// Name surface builds lazily on first GetPMethods() — no eager populate.
+	return newObject;
 }
 
 void ibMetaData::RegisterCtor(ibCtorMetaValueType* typeCtor)

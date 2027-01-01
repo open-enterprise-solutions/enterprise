@@ -846,12 +846,9 @@ bool ibClientFrame::DoCommand(ibDocCommand command, const ibString& name)
 			return false;
 		// …and A NEW FILE OF THE SESSION'S TEMPORARY STORAGE, of the name the client chose — written as its name says
 		// (OnSaveDocument), and taken down by the client by its id, the tab's File.
-		ibSession* const session = ibSession::Current();
-		ibTempStorage* const storage = session != nullptr
-			? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr;
-		const ibString file = storage != nullptr && !name.IsEmpty() ? storage->Create(session->Identity().m_guid, name) : ibString();
+		ibTempFile file;
 		ibDocument* const saved = GetSaveAsDocument(m_activeTab);
-		if (file.IsEmpty() || !saved->OnSaveDocument(file))
+		if (!file.Create(name) || !saved->OnSaveDocument(file.GetId()))
 			return false;
 		saved->SetTitle(name);
 		return true;

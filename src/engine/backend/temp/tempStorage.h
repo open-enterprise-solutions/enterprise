@@ -87,21 +87,26 @@ private:
 class BACKEND_API ibTempFile {
 public:
 
+	// wxFile's: `write` — its content anew.
+	enum OpenMode { read, write };
+
 	ibTempFile() = default;
 	explicit ibTempFile(const ibString& id) { Open(id); }
 
-	// For reading. False: the current session has no such file.
-	bool Open(const ibString& id);
-	// For writing, its content anew. False: the current session has no such file — its id comes first
-	// (ibTempStorage::Create) — or it has content and `overwrite` is not set.
-	bool Create(const ibString& id, bool overwrite = false);
+	// A NEW ONE of the current session, under that name, for writing. False: no name was given, or it could not be made.
+	bool Create(const ibString& name);
+	// The one of that id. False: the current session has no such file.
+	bool Open(const ibString& id, OpenMode mode = read);
 	bool IsOpened() const { return m_storage != nullptr; }
 
-	// The name it was made under.
+	// What the client and the next request know it by; and the name it was made under.
+	const ibString& GetId() const { return m_id; }
 	ibString GetName() const;
 
 	// The whole content as UTF-8 text — for a document that holds its text whole anyway. False: the bytes are not UTF-8.
 	bool ReadAll(ibString* str);
+	// …and its bytes, for one that is read up front: an application's file, a report's, a picture. False: not opened.
+	bool ReadAll(ibMemoryBuffer& data) const;
 	// The content part `index`, from 0. False past the last.
 	bool ReadPart(int index, ibMemoryBuffer& data) const;
 
@@ -115,7 +120,7 @@ private:
 	ibTempStorage* m_storage = nullptr;
 	ibGuid         m_session;
 	ibString       m_id;
-	int            m_written = 0;   // content parts written since Create
+	int            m_written = 0;   // content parts written since it was opened
 };
 
 // A TEMPORARY FILE READ AS A STREAM — one part in memory at a time, the next fetched when this one is read.

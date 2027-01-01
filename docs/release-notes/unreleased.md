@@ -16,6 +16,14 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Application
 
+- **An application says whose it is.** Its root has *Brief information*, *Detailed information*, *Copyright*, *Vendor information
+  address* and *Application information address*, each in every language of the application. The window About shows them, on the
+  desktop and in the browser, over the facts of the session; what is empty is not shown, and an address is a link when it is one
+  of the web. A module reads them by the same names: `Metadata.Copyright`.
+- **An application starts under its own logo and stands under its own icon.** The root has two pictures more, *Logo* and *Icon*:
+  the first is shown while the application starts, in place of the platform's, the second is in the window's title, on the taskbar
+  and on the browser's tab. An SVG is drawn sharp at every size. Empty, the platform's stay.
+
 ## Script language
 
 - `LIKE` knows a class of characters: `[0-9]`, `[^A-Z]`. It used to look for the brackets and find nothing.
@@ -63,6 +71,15 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **`Abs(number)`** - the number without its sign.
 - **A setting is a value**: `Settings` of a report or a list, taken whole and given back, and `Schema` of a report. `SaveSettings(name,
   value)` keeps any value for the person under a name, `RestoreSettings(name)` answers it.
+- **An object is written as text and read back.** `JSONString(document)` and `XMLString(document)` write a document, an item of a
+  catalog, any object of the base, with its tabular sections; `JSONValue(text)` answers the object of the same identity - the one that
+  stands in the base, with what the text says over it, or a new one - and `Write()` keeps it. An object of the metadata is written by the
+  same functions, as its file is.
+- **An object tells a module what it consists of.** `Metadata.Documents.Sale.Attributes`, `.PredefinedAttributes` and
+  `.TabularSections`, a register's `.Dimensions` and `.Resources`, an enumeration's `.Values`: each a list walked with Foreach, read by
+  name and asked with `Find(name)`, which answers Undefined for a name that is not there. A field says its `Type`, and every object its
+  `FullName`, the name a query's `FROM` takes, a section's too. `Metadata.FindByType(TypeOf(value))` and
+  `Metadata.FindByFullName("Document.Sale.Goods")` find an object. Until now an object told only its own properties.
 
 ## Forms
 
@@ -242,3 +259,10 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **A report's heading says a group of conditions**, `(this Or that)` in one line; it named the conditions standing alone, and a report run
   by a group was headed as one with no condition.
 - **The first variant's own values of the parameters are in force** as soon as the report is opened, not once somebody has picked the variant.
+- **A report or a data tool that is a page of an object is not told it stands in no section.**
+- **An application kept as files is a sixth of the files it was.** Every object wrote four empty binary files beside itself — its
+  sections, roles, shared attributes and options, naming nothing. A set that names nothing is not written; an application of a
+  hundred documents is 7 676 files instead of 47 769. An export into a folder that already holds one writes what differs and
+  leaves the rest, so Git sees the files that changed.
+- **The syntax helper names a type's members** with its article (`syntax_get`), a line each: `Array` said what an array is and not that an
+  element is taken out by `Remove`.

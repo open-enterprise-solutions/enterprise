@@ -26,6 +26,7 @@
 #include "backend/metaCollection/metaIntrospect.h"          // ibListMetaObjectNames / ibFindMetaObject — the shared road
 #include "backend/metadataApplication.h"                    // activeMetaData — the open application
 #include "backend/metaCollection/metaPictureObject.h"       // ibValueMetaObjectPicture — an application's own picture
+#include "backend/system/value/valuePicture.h"               // ibValuePicture — a picture, given to a property and read off it
 
 // The metatype's own name, resolved through ibResolveMetaKind like every other kind.
 static const ibChar* const kPictureKind = ibT("Picture");
@@ -33,25 +34,6 @@ static const ibChar* const kPictureKind = ibT("Picture");
 #include <vector>
 
 namespace {
-
-// THE OBJECT'S PICTURE PROPERTY, asked of the properties rather than assumed by name.
-//
-// A command calls it "Picture" and so does a section, but the question being asked is "which of
-// your properties HOLDS a picture" - and the property answers that by being one. Matching on the
-// name would break on the first object that spells it differently and would silently match a
-// string property that happened to be called Picture.
-ibPropertyPicture* PictureProperty(ibPropertyObject* object)
-{
-	if (object == nullptr)
-		return nullptr;
-
-	for (unsigned int idx = 0; idx < object->GetPropertyCount(); idx++) {
-		if (ibPropertyPicture* picture = dynamic_cast<ibPropertyPicture*>(object->GetProperty(idx)))
-			return picture;
-	}
-
-	return nullptr;
-}
 
 using ibArg = ibMcpTool::ibMcpArgument;
 
@@ -69,6 +51,13 @@ const ibArg& ArgId()
 {
 	static const ibArg s_a(ibT("id"), ibArg::Kind::Whole,
 		ibMcpText("The object to give a picture to."));
+	return s_a;
+}
+
+const ibArg& ArgProperty()
+{
+	static const ibArg s_a(ibT("property"), ibArg::Kind::Text,
+		ibMcpText("The property that holds it - default `Picture`, as every object calls its own. The application has two: `Logo` and `Icon`."));
 	return s_a;
 }
 
@@ -381,6 +370,9 @@ public:
 			"A Picture object of the application (a COMMON picture, metadata_create {kind: \"Picture\"}) is "
 			"given its image the same way, with `data` or `svg` - it then appears in picture_list -> "
 			"application, and other objects take it through `application`.\n"
+			"The application itself (the root of metadata_tree) has two, said by `property`: Logo, shown while it "
+			"starts and before anybody signs in, and Icon, which its window stands under. Both take `data` or `svg`; "
+			"draw a logo large - `width` 860, `height` 480 - since it is shown some 430 by 240 points.\n"
 			"The same picture can also be given through `value` of metadata_set or form_set in its OWN shape, "
 			"as metadata_properties / form_control read it - that is the road for a control on a form, and "
 			"picture_from_svg draws one in that shape.");
@@ -393,7 +385,7 @@ public:
 		// this list, so the server — which refuses any argument a tool did not declare — turned it away
 		// before Call ever saw it: the only route that takes an image from the caller could not be used at
 		// all ("needs a `name`" / "takes no argument called 'name'").
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgEngine(), ArgApplication(), ArgData(),
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgProperty(), ArgEngine(), ArgApplication(), ArgData(),
 			ArgSvg(), ArgWidth(), ArgHeight(), ArgName() };
 		return s_arguments;
 	}
@@ -425,23 +417,16 @@ public:
 			return false;
 		}
 
-		// ⭐ AN APPLICATION'S OWN PICTURE IS FILLED HERE TOO. It holds no reference - it IS the image that
-		// commands, sections and controls refer to by its Guid - so of the four sources only the two that
-		// bring an image in apply. Without this road a shared picture could be declared over MCP and never
-		// given anything to show (#190): picture_set refused it, and its Picture property is a structure no
-		// caller assembles by hand.
-		ibValueMetaObjectPicture* declared = nullptr;
-		if (object->ConvertToValue(declared))
-			return SetHeldImage(declared, params, result, refusal);
-
-		ibPropertyPicture* property = PictureProperty(object);
-
 		// ⚠ NO PICTURE OF ITS OWN IS A REFUSAL. Setting nothing and answering true is how a caller
 		// comes to believe an icon was assigned to something that cannot show one.
-		if (property == nullptr) {
+		const ibString named = ArgProperty().Text(params);
+		ibProperty* const property = object->GetProperty(named.IsEmpty() ? ibString(ibT("Picture")) : named);
+		ibValue held;
+		ibValuePicture* shown = nullptr;
+		if (property == nullptr || !property->GetDataValue(held) || !held.ConvertToValue(shown)) {
 			refusal = ibString::Format(
-				ibMcpText("'%s' has no picture of its own - commands, command groups, sections and the "
-					"application's Picture objects do. Nothing was set."),
+				ibMcpText("'%s' has no such picture - commands, command groups, sections and the application's Picture "
+					"objects have one, and the application itself a `property` Logo and an Icon. Nothing was set."),
 				object->GetName());
 			return false;
 		}
@@ -490,7 +475,15 @@ public:
 			description = ibPictureDescription(external);
 		}
 
-		property->SetValue(description);
+		// ⭐ GIVEN AS A VALUE, AND THE PROPERTY TAKES IT OR NOT: one that holds the image itself - the application's Picture objects, which
+		// commands, sections and controls refer to by their Guid, its Logo and its Icon - takes an image alone (#190).
+		if (!property->SetDataValue(ibValue::CreateObjectValue<ibValuePicture>(description))) {
+			refusal = ibString::Format(
+				ibMcpText("The %s of '%s' is the image itself rather than the name of one, so it takes `data` "
+					"(base64 PNG bytes) or `svg`, each with a `name`. Nothing was set."),
+				property->GetName(), object->GetName());
+			return false;
+		}
 		activeMetaData->Modify(true);
 
 		result.SetValue(ibT("object"), object->GetName());
@@ -498,59 +491,10 @@ public:
 
 		// WHAT IT ENDED UP BEING, read back off the property rather than repeated from the
 		// argument: the same read a form does, so a value that did not take says so here.
-		// ⭐ SAID BY THE DESCRIPTION ITSELF — ibPictureDescriptionMemory::WriteNode, the one that
-		// writes a picture to a file. The two facts spelled here by hand (which of the three
-		// sources, and whether it is empty) were a reading of the tag; the description says the tag
-		// AND what it points at, which is the half a caller needs to ask for the same picture again.
-		const ibPictureDescription& stored = property->GetValueAsPictureDesc();
-
-		ibDataValue described;
-		if (!ibPictureDescriptionMemory::WriteNode(described, stored)) {
-			refusal = ibMcpText("The picture was set, but could not be read back to confirm it.");
-			return false;
-		}
+		ibDataValue described = property->GetNodeValue();
 		ibMcpPictureIdAsText(described);   // the id crosses this door as digits — see mcpTool.h
 		result.AddField(ibT("picture"), described);
-		result.AddField(ibT("empty"), ibDataValue::Bool(stored.IsEmptyPicture()));
-
-		return true;
-	}
-
-private:
-
-	// THE IMAGE A PICTURE OBJECT HOLDS, from `data` or `svg`. An engine picture or another application
-	// one is refused rather than copied: the first is shown by naming it, the second already is a shared
-	// picture, and a copy of either would be a second image kept under a new name.
-	static bool SetHeldImage(ibValueMetaObjectPicture* object,
-		const ibDataNode& params, ibDataNode& result, ibString& refusal)
-	{
-		if (ArgData().Text(params).IsEmpty() && ArgSvg().Text(params).IsEmpty()) {
-			refusal = ibString::Format(
-				ibMcpText("'%s' is a picture of the application: it holds an image of its own rather than "
-					"naming one, so it takes `data` (base64 PNG bytes) or `svg`, each with a `name`. Nothing was set."),
-				object->GetName());
-			return false;
-		}
-
-		ibExternalPictureDescription external;
-		if (!ImageGiven(params, external, refusal))
-			return false;
-
-		object->SetValue(external);
-		activeMetaData->Modify(true);
-
-		result.SetValue(ibT("object"), object->GetName());
-		result.AddField(ibT("set"), ibDataValue::Bool(true));
-
-		// READ BACK OFF THE PROPERTY, in the shape it reads in - {Name, Buffer, Width, Height}, which is also
-		// what picture_to_svg takes for one of these.
-		ibDataValue described;
-		if (!ibExternalPictureDescriptionMemory::WriteNode(described, object->GetValueAsPictureDesc())) {
-			refusal = ibMcpText("The picture was set, but could not be read back to confirm it.");
-			return false;
-		}
-		result.AddField(ibT("picture"), described);
-		result.AddField(ibT("empty"), ibDataValue::Bool(object->IsEmptyPicture()));
+		result.AddField(ibT("empty"), ibDataValue::Bool(property->IsEmptyProperty()));
 		result.SetValue(ibT("guid"), ibGuid(object->GetGuid()));
 
 		return true;

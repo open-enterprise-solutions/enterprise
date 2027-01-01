@@ -4348,6 +4348,50 @@ msgstr "Версия совместимости: какое поведение �
 msgid "The dialect the application's modules are written in. CES (the default for new applications): braces and semicolons. VES: the legacy word-based dialect, kept for migrated applications."
 msgstr "Диалект, на котором написаны модули приложения. CES (по умолчанию для новых приложений): фигурные скобки и точки с запятой. VES: устаревший диалект на ключевых словах, сохранён для перенесённых приложений."
 
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Brief information"
+msgstr "Краткая информация"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "What the application is, in a line: shown under its name in the window About. One text per declared language."
+msgstr "Что это за приложение, одной строкой: показывается под его названием в окне «О программе». Отдельный текст для каждого объявленного языка."
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Detailed information"
+msgstr "Подробная информация"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "What the application does and whom it is for, in a few lines: shown in the window About. One text per declared language."
+msgstr "Что делает приложение и для кого оно, несколькими строками: показывается в окне «О программе». Отдельный текст для каждого объявленного языка."
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Copyright"
+msgstr "Авторские права"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Whose the application is and since when - its author's or its vendor's, not the platform's. Shown in the window About."
+msgstr "Кому принадлежит приложение и с какого года: его автору или поставщику, а не платформе. Показывается в окне «О программе»."
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Vendor information address"
+msgstr "Адрес информации о поставщике"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "The web address of whoever makes the application, https://... : a link in the window About."
+msgstr "Веб-адрес того, кто делает приложение, https://... : ссылка в окне «О программе»."
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "Application information address"
+msgstr "Адрес информации о приложении"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h:212
+msgid "The web address where the application is told of - its page, its manual, https://... : a link in the window About."
+msgstr "Веб-адрес, где рассказывают о приложении: его страница, руководство, https://... : ссылка в окне «О программе»."
+
+#: src/engine/frmclient/win/dlgs/about.cpp:122
+msgid "Vendor"
+msgstr "Поставщик"
+
 #: src/engine/backend/metaCollection/metaObjectMetadata.h:208
 #: src/engine/frmserver/client/clientFrameStudio.cpp:78
 #: src/engine/frmserver/client/clientFrameWorkspace.cpp:50
@@ -7289,6 +7333,10 @@ msgstr "Data.From: требуется таблица значений или и�
 #: src/engine/backend/moduleManager/moduleManagerDataUnit.cpp:253
 msgid "Data.From: the argument must be a value table"
 msgstr "Data.From: аргумент должен быть таблицей значений"
+
+#: src/engine/backend/moduleManager/moduleManagerMetadataUnit.cpp
+msgid "Metadata.FindByType takes a type, as TypeOf(value) answers it"
+msgstr "Metadata.FindByType принимает тип, как его отвечает TypeOf(значение)"
 
 #: src/engine/backend/moduleManager/moduleManagerDataUnit.cpp:51
 #, c-format
@@ -15299,6 +15347,9 @@ msgstr "У отчёта выводов: %d, а таблица принимает
 msgid "Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
 msgstr "Compose получает вывод, а вывод - свою цель: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
 
+msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
+msgstr "'%s' и '%s' имеют один номер, %d: на часть ссылаются по нему, и двум он принадлежать не может"
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
 msgstr "имя итогового поля"
@@ -18443,14 +18494,35 @@ msgstr "Получить"
 msgid "Part"
 msgstr "Часть"
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Deleted"
+msgstr "Удалено"
+
 #: src/engine/backend/metaCollection/metaCommandObject.cpp
 #, c-format
 msgid "running command '%s'"
 msgstr "выполнение команды '%s'"
 
 #: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "Logo"
+msgstr "Логотип"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "The picture shown while the application starts, in place of the platform's own - an SVG or a PNG, some 430 by 240 points. Empty: the platform's."
+msgstr "Картинка, которую показывают при запуске приложения вместо картинки платформы, - SVG или PNG, примерно 430 на 240 точек. Пусто - картинка платформы."
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
 msgid "Icon"
 msgstr "Иконка"
+
+#: src/engine/backend/metaCollection/metaObjectMetadata.h
+msgid "The picture the application's window stands under - in its title, on the taskbar, on the browser's tab: a square one, best an SVG. Empty: the platform's."
+msgstr "Картинка окна приложения - в его заголовке, на панели задач, на вкладке браузера: квадратная, лучше SVG. Пусто - картинка платформы."
+
+#: src/engine/backend/metaCollection/partial/commonObject.cpp
+#, c-format
+msgid "'%s' has no '%s', which the text says of it"
+msgstr "У '%s' нет '%s', о котором говорит текст"
 
 #: src/engine/backend/settings/settingsCustom.cpp
 msgid "Settings are kept under a name: say it"

@@ -576,7 +576,7 @@ void ibDocument::OnChangeFilename(bool notifyViews)
 bool ibDocument::DoSaveDocument(const ibString& file)
 {
     ibTempFile temp;
-    if ( !temp.Create(file, true) )
+    if ( !temp.Open(file, ibTempFile::write) )
     {
         ibJournalError(ibT("docview"), _("File \"%s\" could not be opened for writing."), file);
         return false;

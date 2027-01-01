@@ -106,6 +106,9 @@ export class Session extends EventTarget {
 			{ Mode: this.mode, Protocol: protocol, ...(platform !== '' ? { Platform: platform } : {}) });
 		this.client = answer.Client;
 		this.locale = answer.Locale ?? '';
+		// What the application is seen by, its own: the picture it starts with and its tab's — bytes, or none.
+		this.logo = answer.Logo;
+		this.icon = answer.Icon;
 		return answer.Users ?? [];
 	}
 

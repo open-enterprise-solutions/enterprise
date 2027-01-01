@@ -82,6 +82,9 @@ public:
 	// A tabular section a form binds a table to may belong to a feature option, and its fields with it.
 	virtual bool IsFeatureOptionAllowed() const override { return true; }
 
+	// As a query names it: its owner's and its own - `Document.Sale.Goods`, no kind between them.
+	virtual ibString GetFullName() const override;
+
 	ibItemMode GetTableUse() const { return m_propertyUse->GetValueAsEnum(); }
 
 	ibValueMetaObjectAttributePredefined* GetLineNumber() const { return m_propertyLineNumber->GetMetaObject(); }
@@ -194,6 +197,9 @@ public:
 	*/
 	virtual void OnPropertyRefresh() override;
 
+	//attributes
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
 protected:
 
 	//get default attributes
@@ -205,6 +211,8 @@ protected:
 
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
+
+	void FillFieldMembers(ibMemberTable& helper) const;   // Attributes; bound in ctor
 
 private:
 

@@ -27,6 +27,23 @@ export function showSplash(stage) {
 	/** @type {HTMLElement} */ (element.querySelector('.stage')).textContent = stage;
 }
 
+/**
+ * The application's own pictures in place of the platform's, known once the base is reached: its logo on the splash and
+ * its icon on the browser's tab; '' — it has none, and the platform's stays.
+ * @param {string} logo
+ * @param {string} icon
+ */
+export function showBrand(logo, icon) {
+	if (logo !== '') {
+		const image = /** @type {HTMLImageElement} */ (splash().querySelector('img'));
+		image.removeAttribute('width');
+		image.removeAttribute('height');
+		image.src = logo;
+	}
+	if (icon !== '')
+		/** @type {HTMLLinkElement} */ (document.querySelector('link[rel="icon"]')).href = icon;
+}
+
 /** The splash gone, once the components drawn under it are ready to be seen: no raw element shows as it fades. */
 export async function hideSplash() {
 	const element = splash();

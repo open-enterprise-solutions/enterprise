@@ -81,6 +81,24 @@ ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData, const ibString& kind, 
 	return metaData->FindAnyObjectByFilter<ibValueMetaObject>(name, clsid, true);
 }
 
+ibValueMetaObject* ibFindMetaObject(ibMetaData* metaData, const ibString& fullName)
+{
+	// By its kind and name, then down: the child whose own full name is the one asked for, or begins it.
+	const ibString rest = fullName.AfterFirst(ibT('.'));
+	ibValueMetaObject* object = ibFindMetaObject(metaData, fullName.BeforeFirst(ibT('.')), rest.BeforeFirst(ibT('.')));
+	while (object != nullptr && !stringUtils::IsSameAs(object->GetFullName(), fullName)) {
+		ibValueMetaObject* below = nullptr;
+		for (unsigned int at = 0; at < object->GetChildCount() && below == nullptr; ++at) {
+			ibValueMetaObject* const child = object->GetChild(at);
+			const ibString name = child->GetFullName();
+			if (child->IsAllowed() && (stringUtils::IsSameAs(name, fullName) || stringUtils::IsSameAs(name + ibT("."), fullName.Left(name.length() + 1))))
+				below = child;
+		}
+		object = below;
+	}
+	return object;
+}
+
 ibValueMetaObject* ibFindMetaObjectById(ibMetaData* metaData, const ibAppMetaId& id)
 {
 	if (metaData == nullptr || !metaData->IsOpen())

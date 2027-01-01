@@ -133,13 +133,16 @@ class BACKEND_API ibValueMetaObjectRecordData
 	: public ibValueMetaObjectGenericData {
 	public:
 
+	ibValueMetaObjectRecordData();
+
 	// EVERY STORED KIND MAY GO INTO A SECTION — catalogs and documents, data tools and
 	// reports here, and the register families on their own line (ibValueMetaObjectRegisterData),
 	// which does not pass through this one. Given once per line instead of being spelled out as a
 	// branch per metatype in the editor.
 	virtual bool IsInterfaceAllowed() const override { return true; }
 
-public:
+	//attributes
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 	virtual ibClassId ResolveChild(const ibClassId& clsid) const {
 		if (clsid == g_metaAttributeCLSID)
@@ -305,6 +308,8 @@ protected:
 	//get default form 
 	virtual ibFormPtr<ibBackendValueForm> GetFormByCommandType(ibInterfaceCommandType cmdType = ibInterfaceCommandType::ibInterfaceCommandType_Default,
 		const ibFormRequest& request = ibFormRequest()) const;
+
+	void FillFieldMembers(ibMemberTable& helper) const;   // Attributes, TabularSections; bound in ctor
 };
 
 enum ibObjectMode {
@@ -362,6 +367,10 @@ class BACKEND_API ibValueMetaObjectRecordDataExt : public ibValueMetaObjectRecor
 
 	//get command section
 	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Service; }
+
+	// A PAGE OF THE OBJECTS ITS LEADING ATTRIBUTE HOLDS IS REACHED FROM THEM — a section may list it, and nothing is lost when none
+	// does (the "in no section" audits ask this).
+	virtual bool IsInterfaceRequired() const override { return GetLeadingAttributeArrayObject().empty(); }
 
 protected:
 
@@ -775,7 +784,7 @@ protected:
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 	ibPropertyCategory* m_categoryPresentation = ibPropertyObject::CreatePropertyCategory(ibT("Presentation"), _("Presentation"));
 	ibPropertyBoolean* m_propertyQuickChoice = ibPropertyObject::CreateProperty<ibPropertyBoolean>(m_categoryPresentation, ibT("QuickChoice"), _("Quick choice"), _("How an input field of this type is filled. On: typing in the field offers a drop-down of the matching items, and the item is picked there - meant for short lists of a few dozen items. Off (the default): the field opens the list form to choose from."), false);
-	ibPropertyPredefined<>* m_propertyAttributeReference = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateSpecialType(ibT("Ref"), _("Ref"), _("The reference to the object - its identity. Every link to it from other objects, tabular sections and registers stores this value; it never changes, whatever is renamed or edited in the object."), ibValue::GetIdByVT(ibValueTypes::TYPE_EMPTY)));
+	ibPropertyPredefined<>* m_propertyAttributeReference = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateSpecialType(ibT("Ref"), _("Ref"), _("The reference to the object - its identity. Every link to it from other objects, tabular sections and registers stores this value; it never changes, whatever is renamed or edited in the object."), g_valueUndefinedCLSID));
 
 	// ⭐⭐ NO SOURCE DESCRIPTOR HERE — "a reference" is a base to MIX INTO, not a readable source.
 	//
@@ -836,6 +845,9 @@ protected:
 	virtual ~ibValueMetaObjectRecordDataEnumRef();
 
 public:
+
+	//attributes
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 	ibValueMetaObjectAttributePredefined* GetDataOrder() const { return m_propertyAttributeOrder->GetMetaObject(); }
 	bool IsDataOrder(const ibAppMetaId& id) const { return id == (*m_propertyAttributeOrder)->GetAppMetaId(); }
@@ -934,6 +946,8 @@ protected:
 	//load & save metaData from DB
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
+
+	void FillValueMembers(ibMemberTable& helper) const;   // Values; bound in ctor
 
 private:
 
@@ -1729,6 +1743,9 @@ protected:
 	virtual ~ibValueMetaObjectRegisterData();
 public:
 
+	//attributes
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
+
 	// The metaobject VENDS its main queryable; it does NOT navigate itself.
 	// ibRegisterDataQueryable (a friend) owns the navigation, from this register's
 	// primitives (FindAnyAttributeObjectByFilter / GetPhysicalTableName / HasRecorder /
@@ -2023,6 +2040,8 @@ protected:
 	//load & save metaData from DB
 	virtual bool ReadData(const ibDataNode& node) override;
 	virtual bool WriteData(ibDataNode& node) const override;
+
+	void FillFieldMembers(ibMemberTable& helper) const;   // Dimensions, Resources, Attributes; bound in ctor
 
 protected:
 
@@ -2454,6 +2473,12 @@ protected:
 	virtual bool ReadData(const ibGuid& srcGuid);
 	virtual bool SaveData();
 	virtual bool DeleteData();
+
+	// ⭐ AS TEXT, BY THE ROAD EVERY VALUE TAKES (ibSerializeValue): its guid, its attributes by name, its sections as tables —
+	// `JSONString(document)`, and `JSONValue(text).Write()` in this base or another of the same application. Read back it is
+	// the object of that guid: the one standing here, with what the text says over it, or a new one written under it.
+	virtual bool DoSerialize(class ibDataNode& node) const override;
+	virtual bool DoDeserialize(const class ibDataNode& node) override;
 
 	// WHICH SHAPE THIS RECORD IS. A plain reference object has only one, so it answers ITEM and
 	// every field applies to it; a hierarchical one answers what it actually is. A FACT about the

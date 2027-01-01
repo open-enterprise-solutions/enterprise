@@ -35,6 +35,29 @@ Two ways to read:
 - **Token by token**: `Read()`, `CurrentValueType`, `CurrentValue`, `Skip()`. `ReadValue()` in the
   middle of a walk takes the one value the reader stands on, or the value that follows a property name.
 
+## A value of the platform as text
+
+An exchange decides itself what a customer is in the other system; that is what the writer above is for. Inside the platform
+nothing has to be decided: `JSONString(value)` writes a value with its type, `JSONValue(text)` reads the same value back.
+`XMLString` and `XMLValue` are the same two in XML.
+
+```
+text = JSONString(order);             // a document whole: its attributes by name, its tabular sections
+SaveToArchive(order.Ref, text);
+
+order = JSONValue(text);              // …the document of that identifier, as the text says it
+order.Write();
+```
+
+- **What is written**: numbers, strings, dates, references, arrays, structures, maps; a value table and a value tree with their
+  rows; an object of the base with its sections; a report's schema and its setting ([reports.md](reports.md)).
+- **An object read back is the object of that identifier**: the one standing in this base, with what the text says over it, or a
+  new one where there is none. So it goes to another base of the same application. Nothing is kept until `Write()`, which runs the
+  handlers and asks the rights as any write; one changed by somebody since it was read is refused.
+- **An attribute or a section the application does not have is refused by its name**, not passed over.
+- **An object of the metadata** is written as its file is, and is not read back as a value.
+- **What has no written form is refused**: a form, a query's selection, a record set, a function.
+
 ## What it guarantees
 
 - **Numbers are exact.** `0.1 + 0.2` read from JSON is `0.3`, and a 30-digit integer arrives whole.
@@ -46,9 +69,9 @@ Two ways to read:
 - **The writer keeps the document well-formed.** A value inside an object needs its name first, an
   end closes what is open, and `Close()` refuses while anything is still open. `WriteValue` is all
   or nothing: a value that cannot be written leaves nothing half-written behind.
-- **What has no JSON form is refused, not guessed**: a reference, a value table, an enumeration
-  member. What stands for it in the other system (a code, a name, a Guid) is decided by the
-  exchange.
+- **What has no JSON form is refused by the writer, not guessed**: a reference, a value table, an
+  enumeration member. What stands for it in the other system (a code, a name, a Guid) is decided
+  by the exchange.
 - **Dates go out as ISO 8601** (`2026-09-26T03:04:05`). An empty date goes out as `null`. Nothing is
   read back as a date: JSON has no date type, and which strings are dates is the exchange's
   knowledge.

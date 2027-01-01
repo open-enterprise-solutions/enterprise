@@ -24,6 +24,7 @@
 #include "frmserver/mcp/mcpServer.h"      // the person's assistant server
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaFormObject.h"   // ibBackendCommandItem::Execute
+#include "backend/metaCollection/metaObjectMetadata.h"   // the application's root - its logo and its icon
 #include "backend/rpc/rpcMessage.h"
 #include "core/serialize/dataBuilder.h"
 #include "backend/session/session.h"
@@ -1458,6 +1459,20 @@ bool ibClientHost::Call(ibProtocol::ibMethod method, const ibDataNode& params, i
 						const ibSessionScope working(client->instance->ShareSession().get());
 						for (const ibUserInfo::Brief& user : ibUserInfo::ListAll())
 							names.push_back(ibDataValue::String(user.m_strUserName));
+
+						// …and what the application is seen by, before a person is in: its own splash and its window's picture.
+						// The studio is the platform's window and shows the platform's.
+						// ⚠ THE BASE'S, held while it is read: the session has an application of its own only once somebody is let in
+						// (ibSession::GetMetaData), and asked here it had none, so no picture was ever sent.
+						ibMetaDataApplicationBase* const active = mode == static_cast<std::int32_t>(ibProtocol::ibLogin::ibMode::Workspace)
+							? ibApplicationInstance::GetActiveMetaData(m_applicationInstance) : nullptr;
+						const auto held = active != nullptr ? active->shared_from_this() : nullptr;
+						if (const ibValueMetaObjectApplication* const root = held != nullptr ? active->GetRootMetaObject() : nullptr) {
+							if (const ibPicture logo = root->GetLogoPicture(); logo.IsOk())
+								result.SetValue(ibProtocol::ibLogin::Logo, logo.GetData());
+							if (const ibPicture icon = root->GetIconPicture(); icon.IsOk())
+								result.SetValue(ibProtocol::ibLogin::Icon, icon.GetData());
+						}
 					}
 					{
 						std::lock_guard<std::mutex> lock(m_mutex);

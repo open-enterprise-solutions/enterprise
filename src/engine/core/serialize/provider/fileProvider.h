@@ -29,6 +29,11 @@ public:
 	static bool Publish(const ibDataNode& files, const ibString& directory);
 	static bool Collect(const ibString& directory, ibDataNode& files);
 
+	// THE NAMES OF THE LAYOUT: the root's file, a node's in its folder, and the folders its children are in, a line each.
+	static constexpr const ibChar* kManifest    = ibT("application.json");
+	static constexpr const ibChar* kNodeFile    = ibT("node.json");
+	static constexpr const ibChar* kFoldersFile = ibT("NodeFolders.txt");
+
 private:
 	std::function<ibString(ibClassId)>       m_resolveType;
 	std::function<ibClassId(const ibString&)> m_lookupType;

@@ -375,7 +375,8 @@ public:
 	ibString GetDescription() const override
 	{
 		return ibMcpText("One entry of the SYNTAX HELPER in full: signature, parameters, what it returns, "
-			"both syntax forms, worked examples, and which runtimes it is valid in. Ids come from "
+			"both syntax forms, worked examples, and which runtimes it is valid in; of a type - its "
+			"`members` too, a line each. Ids come from "
 			"syntax_search - the language ones (`kw.`, `fn.`, `cls.`, `guide.`) - and a name from its "
 			"`types` answers with what that type offers. An object of the application has no "
 			"article here; it is read with metadata_get.");
@@ -478,6 +479,17 @@ public:
 		// the class of mistake that costs a run to discover.
 		if (!entry->availability.IsEmpty())
 			result.SetValue(ibT("availability"), entry->availability);
+
+		// ⭐ WHAT THE TYPE OFFERS, a line each: an article of a class says what the class is, and its members have articles of their own
+		// under its id (`cls.Array.Remove`). Not named here, they were found by nobody who did not know them: an assistant read
+		// `cls.Array`, saw no verb that takes an element away, and copied one out of finished code (2026-12-31).
+		std::vector<ibDataValue> members;
+		const ibString prefix = entry->id + ibT(".");
+		for (const ibHelpEntry* member : corpus->AllEntries())
+			if (member != nullptr && member->id.StartsWith(prefix) && member->id.find(ibT('.'), prefix.length()) == ibString::npos)
+				members.push_back(Brief(*member));
+		if (!members.empty())
+			result.AddField(ibT("members"), ibDataValue::Array(members));
 
 		std::vector<ibDataValue> related;
 		for (const ibString& seeAlso : entry->seeAlso)

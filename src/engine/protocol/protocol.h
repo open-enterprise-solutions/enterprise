@@ -196,8 +196,8 @@ namespace ibProtocol {
 	}
 
 	// THE CONNECT, THE LOGIN, and what every call names. connect {[Mode][, Protocol][, Platform]} → Client, Protocol,
-	// Platform, Users, Locale: the client and its session, anonymous — asked nothing but its login and its logout until a
-	// person is let in — and the names the login window offers, read in it. Mode: ibMode, Workspace when absent; Protocol:
+	// Platform, Users, Locale[, Logo][, Icon]: the client and its session, anonymous — asked nothing but its login and its
+	// logout until a person is let in — and the names the login window offers, read in it. Mode: ibMode, Workspace when absent; Protocol:
 	// the newest version the client speaks, 1 when absent — answered with the one both speak; Platform: the platform's
 	// version with its build (GetPlatformVersion, core/build.h) — another is refused (Failed), and the client compares the
 	// server's the same; the browser's page names its web server's, and one that names none is compared by nobody.
@@ -227,6 +227,10 @@ namespace ibProtocol {
 		inline constexpr const char* Locale        = "Locale";    // connect's and the login's answer: the language the
 		                                                          // client's own words are said in - the base's
 		                                                          // (core/localization/dictionary.h)
+		inline constexpr const char* Logo          = "Logo";      // connect's answer to a workspace: the application's own
+		                                                          // picture to start with, in place of the platform's splash,
+		inline constexpr const char* Icon          = "Icon";      // …and the one its window stands under - their bytes, as
+		                                                          // ibPicture's Picture; absent where it has none
 		inline constexpr const char* FullName      = "FullName";  // …and the person the session is, as the client greets
 		                                                          // them: the user's full name, else their name; empty in a
 		                                                          // base with no users
@@ -1087,7 +1091,10 @@ namespace ibProtocol {
 
 		// Both modes': Build, Picture, Database, Program, User, UserLocale, Locale and Plugins (Name, Version). Locale is
 		// the platform's language — the base's, else the process's; UserLocale the one the session is spoken to in — its
-		// user's, else that one (ibSession::GetLocale).
+		// user's, else that one (ibSession::GetLocale). And what the application says of itself, each word only when it is
+		// filled: Application — its caption, there while any other is, — BriefInformation, DetailedInformation, Copyright,
+		// VendorInformationAddress and ApplicationInformationAddress. The application wrote them, so a client opens an address
+		// of http or https alone and shows any other as the text it is.
 		namespace ibAbout {
 
 			inline constexpr const char* Build       = "Build";
@@ -1100,6 +1107,13 @@ namespace ibProtocol {
 			inline constexpr const char* Plugins     = "Plugins";
 			inline constexpr const char* Name        = "Name";
 			inline constexpr const char* Version     = "Version";
+
+			inline constexpr const char* Application                   = "Application";
+			inline constexpr const char* BriefInformation              = "BriefInformation";
+			inline constexpr const char* DetailedInformation           = "DetailedInformation";
+			inline constexpr const char* Copyright                     = "Copyright";
+			inline constexpr const char* VendorInformationAddress      = "VendorInformationAddress";
+			inline constexpr const char* ApplicationInformationAddress = "ApplicationInformationAddress";
 
 		}
 

@@ -2084,6 +2084,21 @@ input[type="color"].none::-moz-color-swatch {
 	margin-top: 0.25rem;
 }
 
+.about .told {
+	padding: 0.75rem 0;
+	border-bottom: 1px solid var(--oes-border);
+}
+
+.about .words {
+	margin-top: 0.25rem;
+	white-space: pre-line;
+}
+
+.about .address {
+	margin-top: 0.25rem;
+	overflow-wrap: anywhere;
+}
+
 .about dl {
 	display: grid;
 	grid-template-columns: auto 1fr;

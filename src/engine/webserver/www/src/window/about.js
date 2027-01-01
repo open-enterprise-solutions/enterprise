@@ -39,6 +39,19 @@ export async function showAbout(session) {
 		paragraph('purpose', _('Business applications from metadata and a language of their own')));
 	head.append(logo, title);
 
+	// The application worked in, as it tells of itself; it says nothing — no block.
+	const told = document.createElement('div');
+	told.className = 'told';
+	if (answer.Application) {
+		told.append(paragraph('caption', answer.Application));
+		for (const words of [answer.BriefInformation, answer.DetailedInformation, answer.Copyright])
+			if (words)
+				told.append(paragraph('words', words));
+		for (const [label, address] of [[_('Vendor'), answer.VendorInformationAddress], [_('Application'), answer.ApplicationInformationAddress]])
+			if (address)
+				told.append(addressLine(label, address));
+	}
+
 	// The facts — a dash for one that is empty; the base by its address here, not by where it lies on the server; the
 	// plugins only when any are loaded.
 	const plugins = (answer.Plugins?.NodeChildren ?? [])
@@ -70,7 +83,7 @@ export async function showAbout(session) {
 		paragraph('origins', _('Grown from wxFormBuilder (the form editor) and the ideas of 2C (the interpreter)')),
 		paragraph('licence', '© 2026 Open Enterprise Solutions · PolyForm Noncommercial 1.0.0'), link);
 
-	dialog.append(head, info, credits);
+	dialog.append(head, ...(answer.Application ? [told] : []), info, credits);
 
 	const copy = document.createElement('wa-button');
 	copy.slot = 'footer';
@@ -89,6 +102,27 @@ export async function showAbout(session) {
 	dialog.append(copy, ok);
 	dialog.addEventListener('wa-after-hide', () => dialog.remove());
 	showWhenDrawn(dialog);
+}
+
+/**
+ * An address the application gives: a link where it is one of the web, else the text it is — whoever wrote the
+ * application wrote it, and a script is not to be run by a click on it.
+ * @param {string} label
+ * @param {string} address
+ */
+function addressLine(label, address) {
+	const line = paragraph('address', `${label}: `);
+	if (/^https?:/i.test(address)) {
+		const link = document.createElement('a');
+		link.href = address;
+		link.target = '_blank';
+		link.rel = 'noopener';
+		link.textContent = address;
+		line.append(link);
+	}
+	else
+		line.append(address);
+	return line;
 }
 
 /**

@@ -125,15 +125,14 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 		// THE PLACE IS ASKED FIRST, then the dump is written into a file of the session's and taken down there: the server
 		// cannot write where the person chose. Dumped first and asked after, the person sat through the dump unasked and
 		// took it for a hang (Max, 2026-12-17), and a dump cancelled then had been made for nothing.
-		ibTempStorage* const storage = ibApplicationInstance::GetTempStorage(applicationInstance);
 		const ibString name = ibT("database.") + ibFileExtension(ibFileKind::Save);
-		const ibString id = storage != nullptr ? storage->Create(session.Identity().m_guid, name) : ibString();
-		if (id.IsEmpty()) {
+		ibTempFile made;
+		if (!made.Create(name)) {
 			refusal = ibProtocol::ibRefusal::Failed;
 			error = ibT("no file to dump the base into");
 			return nullptr;
 		}
-		return [applicationInstance, id, name]() {
+		return [applicationInstance, id = made.GetId(), name]() {
 			ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 			ibString place;
 			if (frame == nullptr || !RequestPlace(frame, _("Save database file"), name, place))
@@ -142,7 +141,7 @@ std::function<void()> ibSchemaDatabase::Command(const ibSession& session, std::i
 			ibString failure;
 			try {
 				ibTempFile file;
-				if (file.Create(id, true)) {
+				if (file.Open(id, ibTempFile::write)) {
 					ibTempFileWriter writer(file);
 					std::ostream stream(&writer);
 					if (applicationInstance->SaveDatabase(stream) && writer.Finish()) {

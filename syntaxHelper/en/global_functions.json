@@ -2128,12 +2128,12 @@
         "global_functions"
       ],
       "signature": "JSONString(value : any)",
-      "description": "Turns a runtime value into text (JSON). Printing a value answers what it LOOKS like; this answers what it IS MADE OF, so a structure survives being written down: a selection, a record set, a document object, an array. Use it where the value exists - beside the line that built it - to see what is inside it, to store it, to compare two of them, or to send one somewhere. What can be written grows with the types: whatever learns to pack itself is covered the day it does.",
+      "description": "Turns a runtime value into text (JSON). Printing a value answers what it LOOKS like; this answers what it IS MADE OF, so a value survives being written down: a document or a catalog's item with its tabular sections, a reference, an array, a structure, a value table and a value tree with their rows, a report's schema and its setting. Use it where the value exists - beside the line that built it - to see what is inside it, to store it, to compare two of them, or to send one somewhere. What can be written grows with the types: whatever learns to pack itself is covered the day it does.\n\nAN OBJECT OF THE BASE is written as its identifier, its attributes by name and its tabular sections as tables; `JSONValue(text)` answers the object and `Write()` keeps it, in this base or in another of the same application. AN OBJECT OF THE METADATA - `JSONString(Metadata.Documents.Sale)` - is written as its file in a repository is; it is not read back as a value. A form, a query's selection, a record set, a function are refused by their type's name.",
       "syntax_block": "JSONString(value : any)",
       "parameters": "value - any value this application can hold.",
-      "return_descr": "The value as JSON text. Raises when the value cannot travel (IsTransferable) or when no application is open - the types a reference names live in the application's own registry.",
-      "example": "Selection = Query.Execute().Select();\nwhile (Selection.Next()) {\n\tMessage(JSONString(Selection));\n}",
-      "example_ves": "Selection = Query.Execute().Select();\nWhile Selection.Next() Do\n\tMessage(JSONString(Selection));\nEndDo;",
+      "return_descr": "The value as JSON text. Raises when the value has no written form or when no application is open - the types a reference names live in the application's own registry.",
+      "example": "Text = JSONString(Order);          // the document whole, its lines too\nSame = JSONValue(Text);\nSame.Write();",
+      "example_ves": "Text = JSONString(Order);          // the document whole, its lines too\nSame = JSONValue(Text);\nSame.Write();",
       "availability": "Client, Server",
       "see_also": [
         "fn.JSONValue"
@@ -2150,7 +2150,7 @@
         "global_functions"
       ],
       "signature": "JSONValue(json : string)",
-      "description": "Reads text written by JSONString back into a runtime value - and, with it, BUILDS a value from JSON that was written by hand or arrived from outside. That is the only way to construct one without script: text in, value out. NOT every writing survives the return trip: the JSON view is a rendering, so a date is an ISO string and some shapes flatten. Where a value has to come back exactly as it left, keep the binary form.",
+      "description": "Reads text written by JSONString back into a runtime value - and, with it, BUILDS a value from JSON that was written by hand or arrived from outside. That is the only way to construct one without script: text in, value out. NOT every writing survives the return trip: the JSON view is a rendering, so a date is an ISO string and some shapes flatten. Where a value has to come back exactly as it left, keep the binary form.\n\nThe text of an object of the base gives the object of that identifier: the one standing in this base, with what the text says written over it, or, where there is none, a new one. Nothing is kept until its `Write()`. An attribute or a section the text names and this application does not have is refused by its name.",
       "syntax_block": "JSONValue(json : string)",
       "parameters": "json - text as JSONString writes it.",
       "return_descr": "The value the text describes. Raises when the text is not JSON a value can be read from, when it names a type this application does not have, or when no application is open.",
@@ -2171,7 +2171,7 @@
         "global_functions"
       ],
       "signature": "XMLString(value : any)",
-      "description": "A value as XML - the twin of `JSONString`, with XML where that one has JSON. The value is packed the way the platform stores it (its type, then its contents: a number exact, a date to the millisecond, a string, a reference by its GUID, an enumeration's value, a Guid as its text, BinaryData, a structure or an array with what it holds), and that packed form is written as an XML document. Its type is said the way XML Schema says one: `xsi:type` - `xs:decimal`, `xs:string`, `xs:boolean`, `xs:dateTime` for the primitives, the type's name for the rest (its number where no name reads back as it) - and `xsi:nil=\"true\"` for Null; a primitive is its text - inside the document, `<Node xsi:type=\"xs:decimal\">5</Node>`. A date outside the years 1 to 9999 has no text that reads back and is refused. Unlike the JSON view every kind is kept, and `XMLValue` reads the value back as it went, a reference or an application's enumeration value inside a structure, an array or a container included.\n\nThe text is a whole document, not the inside of one element. A value that cannot be packed - a form, an open object, a type - is refused: `The value 'Type' cannot be serialized`. Needs an application open.",
+      "description": "A value as XML - the twin of `JSONString`, with XML where that one has JSON. The value is packed the way the platform stores it (its type, then its contents: a number exact, a date to the millisecond, a string, a reference by its GUID, an enumeration's value, a Guid as its text, BinaryData, a structure, an array, a value table or a value tree with what it holds, an object of the base with its attributes and its tabular sections), and that packed form is written as an XML document. Its type is said the way XML Schema says one: `xsi:type` - `xs:decimal`, `xs:string`, `xs:boolean`, `xs:dateTime` for the primitives, the type's name for the rest (its number where no name reads back as it) - and `xsi:nil=\"true\"` for Null; a primitive is its text - inside the document, `<Node xsi:type=\"xs:decimal\">5</Node>`. A date outside the years 1 to 9999 has no text that reads back and is refused. Unlike the JSON view every kind is kept, and `XMLValue` reads the value back as it went, a reference or an application's enumeration value inside a structure, an array or a container included.\n\nThe text is a whole document, not the inside of one element. A value that cannot be packed - a form, a query's selection, a record set - is refused by its type: `The value 'QuerySelect' cannot be serialized`. Needs an application open.",
       "syntax_block": "XMLString(value : any)",
       "parameters": "value - the value to write.",
       "return_descr": "String.",
@@ -2179,7 +2179,8 @@
       "availability": "Client, Server",
       "see_also": [
         "fn.XMLValue",
-        "cls.XMLWriter"
+        "cls.XMLWriter",
+        "fn.JSONString"
       ],
       "reviewed": false
     },

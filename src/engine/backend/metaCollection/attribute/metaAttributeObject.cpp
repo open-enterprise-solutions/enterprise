@@ -74,6 +74,24 @@ ibString ibValueMetaObjectAttributeBase::GetMask() const
 	return ibString();
 }
 
+#include "backend/system/value/valueType.h"   // ibValueTypeDescription - what a field holds, to a script
+
+void ibValueMetaObjectAttributeBase::FillTypeMembers(ibMemberTable& helper) const
+{
+	if (GetProperty(ibT("Type")) == nullptr)
+		helper.AppendProp(ibT("Type"), true, false, 0);
+}
+
+// A field's Type is what the FIELD says it holds: a shared attribute's copy keeps a property of that name and answers with
+// its declaration's.
+bool ibValueMetaObjectAttributeBase::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (!stringUtils::IsSameAs(GetPropName(lPropNum), ibT("Type")))
+		return ibValueMetaObject::GetPropVal(lPropNum, pvarPropVal);
+	pvarPropVal = ibValue::CreateObjectValue<ibValueTypeDescription>(GetTypeDesc());
+	return true;
+}
+
 // The field itself, or the object it stands in, may belong to a part of the system this base does not use —
 // and so may every object its type can hold, which takes the field with them.
 bool ibValueMetaObjectAttributeBase::IsAvailable() const

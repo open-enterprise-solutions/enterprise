@@ -13,7 +13,7 @@ import { Connection } from './protocol/connection.js';
 import { Mode, Session } from './protocol/session.js';
 import { Pictures } from './protocol/pictures.js';
 import { logIn } from './window/login.js';
-import { hideSplash, showSplash } from './window/splash.js';
+import { hideSplash, showBrand, showSplash } from './window/splash.js';
 import { ClientWindow } from './window/window.js';
 import { moveDialogs } from './window/dialogMove.js';
 import { applyKeptTheme } from './window/theme.js';
@@ -56,6 +56,7 @@ async function start() {
 		// The client and its session, anonymous, and the base's language before a word of the login is said: it comes with
 		// the names its login window offers.
 		const users = await session.connect();
+		showBrand(pictures.url(session.logo), pictures.url(session.icon));
 		await readDictionary(session.locale);
 		showSplash(_('Logging in'));
 		await logIn(root, session, publication, users);

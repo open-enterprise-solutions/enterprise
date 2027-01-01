@@ -14,6 +14,7 @@
 
 #include "backend/objCtor.h"
 #include "backend/metaCollection/partial/commonObject.h"
+#include "backend/moduleManager/metaObjectCollection.h"   // ibValueMetaObjectCollection - the attributes to a script
 
 //***********************************************************************
 //*                  ibTabularSourceDescriptor                          *
@@ -103,13 +104,35 @@ ibTypeDescription ibValueMetaObjectTableData::GetTypeDesc() const
 
 ////////////////////////////////////////////////////////////////////////////
 
+ibString ibValueMetaObjectTableData::GetFullName() const
+{
+	const ibValueMetaObject* const parent = GetParent();
+	return parent != nullptr ? parent->GetFullName() + ibT(".") + GetName() : GetName();
+}
+
+////////////////////////////////////////////////////////////////////////////
+
 ibValueMetaObjectTableData::ibValueMetaObjectTableData() : ibValueMetaObjectCompositeData()
 {
+	m_members.Bind(this, &ibValueMetaObjectTableData::FillFieldMembers);
 }
 
 ibValueMetaObjectTableData::~ibValueMetaObjectTableData()
 {
 	//wxDELETE(m_numberLine);
+}
+
+void ibValueMetaObjectTableData::FillFieldMembers(ibMemberTable& helper) const
+{
+	helper.AppendProp(ibT("Attributes"), true, false, 0);
+}
+
+bool ibValueMetaObjectTableData::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
+{
+	if (m_members.GetPropData(lPropNum, this, &ibValueMetaObjectTableData::FillFieldMembers) == ibNOT_FOUND)
+		return ibValueMetaObjectCompositeData::GetPropVal(lPropNum, pvarPropVal);
+	pvarPropVal = new ibValueMetaObjectCollection(GetAttributeArrayObject(), GetMetaData());
+	return true;
 }
 
 // The per-type byte path now rides the builder: the binary provider decodes the

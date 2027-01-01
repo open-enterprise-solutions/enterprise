@@ -97,7 +97,7 @@ private:
 // is `FROM Journal.Events`, all of it; `Data.From("Journal.Events", Begin, End)` reads it with its arguments. ONE CLASS,
 // TWO LEVELS: with no namespace it holds the namespaces (`Journal`), with one the names of its sources (`Events`). It
 // holds NAMES and makes a source when one is read, through the road Data.From takes (QueryableNamed): reads nothing.
-// Count and Get(index | name), as the metaobject collections beside it.
+// Count, Get(index | name) and Find(name), as the metaobject collections beside it.
 class ibValuePlatformSourceCollection : public ibValueCollection<ibString, &ibValueMetaObjectCollection_BindNames> {
 public:
 
@@ -145,6 +145,14 @@ public:
 		if (at == ibNOT_FOUND)
 			ibBackendRuntimeException::Error(_("Key '%s' not found!"), varKeyValue.GetString());
 		pvarValue = ElementValue(m_listValue[at]);
+		return true;
+	}
+
+	virtual bool CallAsFunc(const long lMethodNum, ibValue& pvarRetValue, ibValue** paParams, const long lSizeArray) override {
+		if (lMethodNum != ibValueMetaObjectCollection::enFind)
+			return ibValueCollection::CallAsFunc(lMethodNum, pvarRetValue, paParams, lSizeArray);
+		const long at = FindProp(paParams[0]->GetString());
+		pvarRetValue = at != ibNOT_FOUND ? ElementValue(m_listValue[at]) : ibValue();
 		return true;
 	}
 

@@ -299,7 +299,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			return nullptr;
 		}
 		ibTempFile file;
-		if (!file.Create(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File), true)) {
+		if (!file.Open(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File), ibTempFile::write)) {
 			refusal = ibProtocol::ibRefusal::NotFound;
 			error = ibT("no such file");
 			return nullptr;
@@ -334,15 +334,12 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			}
 		}
 		const ibTempFile file(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File));
-		if (!file.IsOpened()) {
+		ibMemoryBuffer bytes;
+		if (!file.ReadAll(bytes)) {
 			refusal = ibProtocol::ibRefusal::NotFound;
 			error = ibT("no such file");
 			return nullptr;
 		}
-		ibMemoryBuffer bytes;
-		ibMemoryBuffer part;
-		for (int index = 0; file.ReadPart(index, part); ++index)
-			bytes.AppendData(part.GetData(), part.GetDataLen());
 		// The shell, the read, the announcement and the cleanup of a bad payload are all the door's.
 		return [metaData, clsid, parent, bytes]() {
 			ibReaderMemory reader(bytes);
@@ -484,15 +481,12 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 		if (application == nullptr)
 			return nullptr;
 		const ibTempFile file(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File));
-		if (!file.IsOpened()) {
+		ibMemoryBuffer bytes;
+		if (!file.ReadAll(bytes)) {
 			refusal = ibProtocol::ibRefusal::NotFound;
 			error = ibT("no such file");
 			return nullptr;
 		}
-		ibMemoryBuffer bytes;
-		ibMemoryBuffer part;
-		for (int index = 0; file.ReadPart(index, part); ++index)
-			bytes.AppendData(part.GetData(), part.GetDataLen());
 		// Read as the desktop's LoadApplicationFromFile reads its file (LoadApplicationFromBuffer) — or, LoadFiles, as the files of a
 		// directory the client read out of it, one node (ibFileProvider::Collect); a file that is no application leaves
 		// the one there as it was, and the person is told.
@@ -551,7 +545,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			return nullptr;
 		}
 		ibTempFile file;
-		if (!file.Create(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File), true)) {
+		if (!file.Open(args.GetValue<ibString>(ibProtocol::ibSchema::ibMetaData::File), ibTempFile::write)) {
 			refusal = ibProtocol::ibRefusal::NotFound;
 			error = ibT("no such file");
 			return nullptr;

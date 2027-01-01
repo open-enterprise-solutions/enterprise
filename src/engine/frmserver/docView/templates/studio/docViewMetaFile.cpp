@@ -74,13 +74,8 @@ bool ibMetadataFileDocument::DoOpenDocument(const ibString& filename)
 	// A FILE OF THE SESSION'S — the one the client uploaded (File → Open), as an external file's is
 	// (ibDataToolEditDocument): the server opens no path of its own disk on a client's word.
 	const ibTempFile temp(filename);
-	if (!temp.IsOpened())
-		return false;
 	ibMemoryBuffer bytes;
-	ibMemoryBuffer part;
-	for (int index = 0; temp.ReadPart(index, part); ++index)
-		bytes.AppendData(part.GetData(), part.GetDataLen());
-	if (!m_metaData->LoadApplicationFromBuffer(bytes))
+	if (!temp.ReadAll(bytes) || !m_metaData->LoadApplicationFromBuffer(bytes))
 		return false;
 	SetTitle(temp.GetName());
 	SetFilename(temp.GetName(), true);

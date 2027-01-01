@@ -277,17 +277,9 @@ bool ibMetaDataDataTool::LoadFromFile(const ibString& strFileName)
 
 bool ibMetaDataDataTool::LoadFromTempFile(const ibString& id)
 {
-	// The parts read in order, whole — as the disk's file is read up front.
 	const ibTempFile file(id);
-	if (!file.IsOpened())
-		return false;
-
 	ibMemoryBuffer tempBuffer;
-	ibMemoryBuffer part;
-	for (int index = 0; file.ReadPart(index, part); ++index)
-		tempBuffer.AppendData(part.GetData(), part.GetDataLen());
-
-	return LoadFromBuffer(tempBuffer, file.GetName());
+	return file.ReadAll(tempBuffer) && LoadFromBuffer(tempBuffer, file.GetName());
 }
 
 bool ibMetaDataDataTool::LoadFromBuffer(const ibMemoryBuffer& buffer, const ibString& fullPath)
@@ -375,7 +367,7 @@ bool ibMetaDataDataTool::SaveToTempFile(const ibString& id)
 {
 	// The file, made anew of the name it was given — written as the disk's file is, whole.
 	ibTempFile file;
-	if (!file.Create(id, true))
+	if (!file.Open(id, ibTempFile::write))
 		return false;
 
 	ibWriterMemory writerData;

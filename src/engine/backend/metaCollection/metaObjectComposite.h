@@ -134,9 +134,13 @@ class BACKEND_API ibValueMetaObjectCompositeData
 		const ibString& synonym = ibEmptyString,
 		const ibString& comment = ibEmptyString
 	) : ibValueMetaObject(strName, synonym, comment) {
+		m_members.Bind(this, &ibValueMetaObjectCompositeData::FillPredefinedMembers);
 	}
 
 	virtual ~ibValueMetaObjectCompositeData() {}
+
+	//attributes
+	virtual bool GetPropVal(const long lPropNum, ibValue& pvarPropVal) override;
 
 	// guid to id — read back into a list (a default form, a composer): nothing found is the list's own none,
 	// ibNOT_FOUND, as a slot never set holds it; 0 would read back as a value the slot never had.
@@ -334,6 +338,8 @@ protected:
 		return FillArrayObjectByFilter<ibValueMetaObjectAttributeBase>(
 			array, { g_metaSharedAttributeColumnCLSID });
 	}
+
+	void FillPredefinedMembers(ibMemberTable& helper) const;   // PredefinedAttributes; bound in ctor
 
 	// THE PREDEFINED ATTRIBUTES' PLACE in the inspector (ibPropertyPredefined) - Ref, Code, Description, Date, Period, … -
 	// under the object's Context, apart from its name and caption, which they read as part of. Made here, before any

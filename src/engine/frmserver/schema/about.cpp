@@ -2,7 +2,8 @@
 
 #include "backend/appData.h"
 #include "backend/backend_core.h"   // GetBuildId, OES_VERSION_* (core/build.h)
-#include "backend/metaCollection/metaObject.h"   // g_metaApplicationMetadataCLSID — the application's picture
+#include "backend/metaCollection/metaObjectMetadata.h"   // the application's root: its picture's class, what it says of itself
+#include "backend/metadataApplication.h"
 #include "backend/plugin/pluginManager.h"
 #include "core/serialize/dataBuilder.h"
 #include "backend/session/session.h"
@@ -30,6 +31,23 @@ void ibSchemaAbout::Build(const ibSession& session, const ibDataNode& /*args*/, 
 		result.SetValue(ibProtocol::ibSchema::ibAbout::Database, applicationInstance->GetFile());
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Program, applicationInstance->GetRunModeDescr());
 	result.SetValue(ibProtocol::ibSchema::ibAbout::Locale, applicationInstance->GetLocale());
+
+	// What the application says of itself — the words it has filled, under its caption.
+	const ibMetaDataApplicationBase* const metaData = session.GetMetaData();
+	if (const ibValueMetaObjectApplication* const root = metaData != nullptr ? metaData->GetRootMetaObject() : nullptr) {
+		const std::pair<const char*, ibString> said[] = {
+			{ ibProtocol::ibSchema::ibAbout::BriefInformation,              root->GetBriefInformation() },
+			{ ibProtocol::ibSchema::ibAbout::DetailedInformation,           root->GetDetailedInformation() },
+			{ ibProtocol::ibSchema::ibAbout::Copyright,                     root->GetCopyright() },
+			{ ibProtocol::ibSchema::ibAbout::VendorInformationAddress,      root->GetVendorInformationAddress() },
+			{ ibProtocol::ibSchema::ibAbout::ApplicationInformationAddress, root->GetApplicationInformationAddress() },
+		};
+		for (const auto& [word, text] : said)
+			if (!text.IsEmpty()) {
+				result.SetValue(ibProtocol::ibSchema::ibAbout::Application, root->GetSynonym());
+				result.SetValue(word, text);
+			}
+	}
 
 	// The plugins the process loaded — the dialog showed its block only when there were any.
 	ibDataNode& plugins = result.Child(ibProtocol::ibSchema::ibAbout::Plugins);

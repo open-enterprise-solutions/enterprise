@@ -19,7 +19,7 @@ bool ibSheetFormatReadTempFile(const ibString& id, ibSpreadsheetObject& document
 bool ibSheetFormatWriteTempFile(const ibString& id, const ibSpreadsheetObject& document)
 {
 	ibTempFile file;
-	if (!file.Create(id, true))
+	if (!file.Open(id, ibTempFile::write))
 		return false;
 	const ibSheetFormat* const format = ibSheetFormatFor(file.GetName());
 	if (format == nullptr || !format->CanWrite())

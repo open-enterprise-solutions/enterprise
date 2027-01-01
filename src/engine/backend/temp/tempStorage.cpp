@@ -251,34 +251,28 @@ void ibTempStorage::SweepOrphans(const std::vector<ibGuid>& liveSessionGuids)
 //								ibTempFile
 ///////////////////////////////////////////////////////////////////////////////
 
-bool ibTempFile::Open(const ibString& id)
+bool ibTempFile::Create(const ibString& name)
+{
+	const ibSession* const session = ibSession::Current();
+	ibTempStorage* const storage = session != nullptr
+		? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr;
+	return storage != nullptr && Open(storage->Create(session->Identity().m_guid, name));
+}
+
+bool ibTempFile::Open(const ibString& id, OpenMode mode)
 {
 	m_storage = nullptr;
 	ibSession* const session = ibSession::Current();
 	ibTempStorage* const storage = session != nullptr
 		? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr;
-	if (storage == nullptr || storage->GetName(session->Identity().m_guid, id).IsEmpty())
+	if (storage == nullptr || storage->GetName(session->Identity().m_guid, id).IsEmpty()
+		|| (mode == write && !storage->Clear(session->Identity().m_guid, id)))
 		return false;
 
 	m_storage = storage;
 	m_session = session->Identity().m_guid;
 	m_id = id;
 	m_written = 0;
-	return true;
-}
-
-bool ibTempFile::Create(const ibString& id, bool overwrite)
-{
-	if (!Open(id))
-		return false;
-	if (!overwrite && m_storage->PartCount(m_session, m_id) != 0) {
-		m_storage = nullptr;
-		return false;
-	}
-	if (!m_storage->Clear(m_session, m_id)) {
-		m_storage = nullptr;
-		return false;
-	}
 	return true;
 }
 
@@ -294,13 +288,17 @@ bool ibTempFile::ReadPart(int index, ibMemoryBuffer& data) const
 
 bool ibTempFile::ReadAll(ibString* str)
 {
-	if (m_storage == nullptr || str == nullptr)
-		return false;
+	ibMemoryBuffer content;
+	return str != nullptr && ReadAll(content) && ibCodePage::Of(ibCodePage::kUtf8).Decode(content, *str);
+}
 
-	ibMemoryBuffer content, part;
+bool ibTempFile::ReadAll(ibMemoryBuffer& data) const
+{
+	data = ibMemoryBuffer();
+	ibMemoryBuffer part;
 	for (int index = 0; ReadPart(index, part); ++index)
-		content.AppendData(part.GetData(), part.GetDataLen());
-	return ibCodePage::Of(ibCodePage::kUtf8).Decode(content, *str);
+		data.AppendData(part.GetData(), part.GetDataLen());
+	return m_storage != nullptr;
 }
 
 bool ibTempFile::Write(const ibString& str)

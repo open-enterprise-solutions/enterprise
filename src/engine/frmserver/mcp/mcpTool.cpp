@@ -2962,8 +2962,8 @@ bool ibMcpSetProperty(ibProperty* property, const ibDataNode& params,
 		// a shape to assemble by hand (#190).
 		if (dynamic_cast<const ibPropertyExternalPicture*>(property) != nullptr) {
 			refusal = refused + ibT(' ') + ibString::Format(
-				ibMcpText("'%s' is the image itself: picture_set takes it, with `data` (base64 PNG bytes) or "
-				  "`svg`, and a `name`."), name);
+				ibMcpText("'%s' is the image itself: picture_set takes it - `property` says it is this one - with "
+				  "`data` (base64 PNG bytes) or `svg`, and a `name`."), name);
 			return false;
 		}
 

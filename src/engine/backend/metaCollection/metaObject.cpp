@@ -318,25 +318,12 @@ ibString ibValueMetaObject::GetModuleName() const
 
 ibString ibValueMetaObject::GetFullName() const
 {
-	ibString strFullName;
+	// A module is called by its name alone: an object has one of each. So is the application.
+	const bool byName = g_metaModuleCLSID == GetClassType() || g_metaManagerCLSID == GetClassType() || g_metaApplicationMetadataCLSID == GetClassType();
+	const ibString strOwnName = byName ? GetName() : GetClassName() + ibT(".") + GetName();
 
-	ibValueMetaObject* parent = GetParent();
-
-	if (parent != nullptr && g_metaModuleCLSID != GetClassType() && g_metaManagerCLSID != GetClassType())
-		strFullName = strFullName + GetClassName() + '.' + GetName();
-	else
-		strFullName = GetName();
-
-	while (parent != nullptr) {
-		if (g_metaApplicationMetadataCLSID != parent->GetClassType()) {
-			strFullName = parent->GetClassName() + '.' +
-				parent->GetName() + '.' +
-				strFullName;
-		}
-		parent = parent->GetParent();
-	}
-
-	return strFullName;
+	const ibValueMetaObject* const parent = GetParent();
+	return parent == nullptr || g_metaApplicationMetadataCLSID == parent->GetClassType() ? strOwnName : parent->GetFullName() + ibT(".") + strOwnName;
 }
 
 ibString ibValueMetaObject::GetFileName() const
@@ -353,6 +340,7 @@ ibString ibValueMetaObject::GetFileName() const
 void ibValueMetaObject::FillMembers(ibMemberTable& helper) const
 {
 	ibAppendPropertyMembers(helper, *this, false);
+	helper.AppendProp(ibT("FullName"), true, false, GetPropertyCount());   // the member past the properties
 }
 
 bool ibValueMetaObject::SetPropVal(const long lPropNum, const ibValue& varPropVal)
@@ -375,6 +363,10 @@ bool ibValueMetaObject::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 {
 	const ibProperty* property = GetProperty(lPropNum);
 	if (property != nullptr) return property->GetDataValue(pvarPropVal);
+	if (lPropNum == (long)GetPropertyCount()) {
+		pvarPropVal = GetFullName();
+		return true;
+	}
 	return false;
 }
 

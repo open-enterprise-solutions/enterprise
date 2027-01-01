@@ -177,9 +177,7 @@ public:
 
 		ibDocManager* const manager = docManager;
 		ibSession* const session = ibSession::Current();
-		ibTempStorage* const storage = session != nullptr
-			? ibApplicationInstance::GetTempStorage(session->GetApplicationInstance()) : nullptr;
-		if (manager == nullptr || storage == nullptr) {
+		if (manager == nullptr || session == nullptr) {
 			refusal = ibMcpText("There is no window to open it in.");
 			return false;
 		}
@@ -200,12 +198,12 @@ public:
 				return false;
 			}
 			// The protocol's upload: a file of the session's temporary storage under the name…
-			const ibString id = storage->Create(session->Identity().m_guid, file);
 			ibTempFile temp;
-			if (id.IsEmpty() || !temp.Create(id) || !temp.Write(bytes.GetData(), bytes.GetDataLen())) {
+			if (!temp.Create(file) || !temp.Write(bytes.GetData(), bytes.GetDataLen())) {
 				refusal = ibString::Format(ibMcpText("'%s' could not be handed over."), file);
 				return false;
 			}
+			const ibString id = temp.GetId();
 			// …and its open: the document the name says. The application's runs it and is gone once it has
 			// (ibDataToolFileDocument::DoOpenDocument) — its form stays, in front of the person. One with no
 			// default form runs its module and shows nothing, and the answer says which it was.
@@ -251,8 +249,8 @@ public:
 			fresh->SetDocumentName(temp->GetDocumentName());
 			// …named as Save as names one (ibClientFrame::DoCommand): written into a file of the temporary storage
 			// under the name. A Save writes there from now on, with no dialog asking where.
-			const ibString id = fresh->OnNewDocument() ? storage->Create(session->Identity().m_guid, file) : ibString();
-			if (id.IsEmpty() || !fresh->OnSaveDocument(id)) {
+			ibTempFile written;
+			if (!fresh->OnNewDocument() || !written.Create(file) || !fresh->OnSaveDocument(written.GetId())) {
 				fresh->DeleteAllViews();
 				refusal = ibString::Format(ibMcpText("A new %s could not be made as '%s'."), TKind::Word(), file);
 				return false;
@@ -318,10 +316,7 @@ public:
 		// …whose bytes the client takes down; here they go back in the answer.
 		const ibTempFile temp(document->GetFilename());
 		ibMemoryBuffer bytes;
-		ibMemoryBuffer part;
-		for (int index = 0; temp.ReadPart(index, part); ++index)
-			bytes.AppendData(part.GetData(), part.GetDataLen());
-		if (bytes.GetDataLen() == 0) {
+		if (!temp.ReadAll(bytes) || bytes.GetDataLen() == 0) {
 			refusal = ibString::Format(ibMcpText("'%s' was saved, and its file could not be read back."), file);
 			return false;
 		}

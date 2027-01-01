@@ -75,6 +75,14 @@ bool ibValueMetaObjectApplication::ReadData(const ibDataNode& node)
 	m_propertyModuleSession->SetNodeValue(node.GetProperty(m_propertyModuleSession->GetName()));
 	m_propertySyntax->SetNodeValue(node.GetProperty(m_propertySyntax->GetName()));
 
+	m_propertyBriefInformation->SetNodeValue(node.GetProperty(m_propertyBriefInformation->GetName()));
+	m_propertyDetailedInformation->SetNodeValue(node.GetProperty(m_propertyDetailedInformation->GetName()));
+	m_propertyCopyright->SetNodeValue(node.GetProperty(m_propertyCopyright->GetName()));
+	m_propertyVendorInformationAddress->SetNodeValue(node.GetProperty(m_propertyVendorInformationAddress->GetName()));
+	m_propertyApplicationInformationAddress->SetNodeValue(node.GetProperty(m_propertyApplicationInformationAddress->GetName()));
+	m_propertyLogo->SetNodeValue(node.GetProperty(m_propertyLogo->GetName()));
+	m_propertyIcon->SetNodeValue(node.GetProperty(m_propertyIcon->GetName()));
+
 	m_homePage.ReadNode(node.GetProperty(ibT("HomePage")));
 
 	return true;
@@ -89,6 +97,14 @@ bool ibValueMetaObjectApplication::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyModuleApplication->GetName(), m_propertyModuleApplication->GetNodeValue());
 	node.SetProperty(m_propertyModuleSession->GetName(), m_propertyModuleSession->GetNodeValue());
 	node.SetProperty(m_propertySyntax->GetName(), m_propertySyntax->GetNodeValue());
+
+	node.SetProperty(m_propertyBriefInformation->GetName(), m_propertyBriefInformation->GetNodeValue());
+	node.SetProperty(m_propertyDetailedInformation->GetName(), m_propertyDetailedInformation->GetNodeValue());
+	node.SetProperty(m_propertyCopyright->GetName(), m_propertyCopyright->GetNodeValue());
+	node.SetProperty(m_propertyVendorInformationAddress->GetName(), m_propertyVendorInformationAddress->GetNodeValue());
+	node.SetProperty(m_propertyApplicationInformationAddress->GetName(), m_propertyApplicationInformationAddress->GetNodeValue());
+	node.SetProperty(m_propertyLogo->GetName(), m_propertyLogo->GetNodeValue());
+	node.SetProperty(m_propertyIcon->GetName(), m_propertyIcon->GetNodeValue());
 
 	ibDataValue homePageValue;
 	if (m_homePage.WriteNode(homePageValue))
