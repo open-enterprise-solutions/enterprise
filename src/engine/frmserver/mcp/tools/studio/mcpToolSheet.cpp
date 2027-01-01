@@ -424,6 +424,17 @@ const ibArg& ArgReadOnly()
 	return s_a;
 }
 
+// How a value put into the cell is written: the format string Format() takes, as a field's Format is.
+const ibArg& ArgFormat()
+{
+	static const ibArg s_a(ibT("format"), ibArg::Kind::Text,
+		ibMcpText("How a parameter's value put into the cell is written - the format string Format() takes: "
+			  "`NFD=2` for money, `NFD=3` for a quantity, `DF=dd.MM.yyyy` for a date; per language as "
+			  "`en = 'DF=MM/dd/yyyy'; uk = 'DF=dd.MM.yyyy'`. Read by a parameter cell and by each [Name] of a "
+			  "template cell; a text cell ignores it. An empty string removes it."));
+	return s_a;
+}
+
 const ibArg& ArgAcrossSelection()
 {
 	static const ibArg s_a(ibT("acrossSelection"), ibArg::Kind::Flag,
@@ -935,7 +946,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgFontFace(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ArgAcrossSelection(), ibMcpMetaDataArgument() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgCells(), ArgRow(), ArgCol(), ArgValue(), ArgParameter(), ArgDetails(), ArgFill(), ArgAlign(), ArgUnderline(), ArgColSpan(), ArgRowSpan(), ArgItalic(), ArgBold(), ArgFontSize(), ArgFontFace(), ArgValign(), ArgVertical(), ArgBackground(), ArgColour(), ArgBorder(), ArgBorderWidth(), ArgFit(), ArgReadOnly(), ArgAcrossSelection(), ArgFormat(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
@@ -1239,6 +1250,8 @@ public:
 			cell->m_isReadOnly = ArgReadOnly().Flag(params);
 		if (params.Has(ArgAcrossSelection().Name()))
 			style.m_acrossSelection = ArgAcrossSelection().Flag(params);
+		if (params.Has(ArgFormat().Name()))
+			cell->m_format = ArgFormat().Text(params);
 
 		sheet->SetTemplateDesc(desc);
 		sheet->GetMetaData()->Modify(true);
@@ -1288,6 +1301,8 @@ public:
 			result.SetValue(ibT("fontFace"), cell->m_style->m_font.m_faceName);
 		if (cell->m_style->m_acrossSelection)
 			result.AddField(ibT("acrossSelection"), ibDataValue::Bool(true));
+		if (!cell->m_format.IsEmpty())
+			result.SetValue(ibT("format"), cell->m_format);
 
 		return true;
 	}

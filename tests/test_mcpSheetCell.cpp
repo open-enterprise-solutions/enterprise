@@ -157,4 +157,45 @@ TEST_F(McpSheetCell, FontFace_IsWrittenSaidBackAndReadAndAnEmptyOneIsTheSheetsOw
 	}
 	EXPECT_TRUE(FontOf(sheet).m_faceName.IsEmpty());
 	EXPECT_EQ(FontOf(sheet).GetPointSize(), 14);
+
+	// A FORMAT (#730) is the cell's: written, said back, read by sheet_get; an empty one takes it away.
+	const auto cellFormat = [sheet]() {
+		const ibSpreadsheetDescription desc = sheet->GetTemplateDesc().GetSpreadsheetDesc();
+		const ibSpreadsheetCellDescription* cell = desc.GetCell(1, 2);
+		return cell != nullptr ? cell->m_format : ibString();
+	};
+	{
+		ibDataNode params, result;
+		params.AddField(ibT("id"), ibDataValue::Int(id));
+		params.AddField(ibT("row"), ibDataValue::Int(2));
+		params.AddField(ibT("col"), ibDataValue::Int(3));
+		params.SetValue(ibT("format"), ibString(wxT("NFD=2")));
+		ibString refusal;
+		ASSERT_TRUE(CallTool(wxT("sheet_cell"), params, result, refusal)) << refusal.ToStdString();
+		EXPECT_EQ(result.GetValue<ibString>(ibT("format")), ibString(wxT("NFD=2")));
+	}
+	EXPECT_EQ(cellFormat(), ibString(wxT("NFD=2")));
+	EXPECT_EQ(FontOf(sheet).GetPointSize(), 14) << "the format leaves the rest of the cell";
+	{
+		ibDataNode params, result;
+		params.AddField(ibT("id"), ibDataValue::Int(id));
+		ibString refusal;
+		ASSERT_TRUE(CallTool(wxT("sheet_get"), params, result, refusal)) << refusal.ToStdString();
+		const auto cells = result.FindField(ibT("cells"));
+		ASSERT_TRUE(cells.has_value());
+		ASSERT_EQ(cells->AsArray().size(), 1u);
+		const auto cell = cells->AsArray()[0].AsChild();
+		ASSERT_TRUE(cell);
+		EXPECT_EQ(cell->GetValue<ibString>(ibT("format")), ibString(wxT("NFD=2")));
+	}
+	{
+		ibDataNode params, result;
+		params.AddField(ibT("id"), ibDataValue::Int(id));
+		params.AddField(ibT("row"), ibDataValue::Int(2));
+		params.AddField(ibT("col"), ibDataValue::Int(3));
+		params.SetValue(ibT("format"), ibString());
+		ibString refusal;
+		ASSERT_TRUE(CallTool(wxT("sheet_cell"), params, result, refusal)) << refusal.ToStdString();
+	}
+	EXPECT_TRUE(cellFormat().IsEmpty());
 }

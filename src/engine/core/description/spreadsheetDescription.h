@@ -257,6 +257,7 @@ struct ibSpreadsheetCellDescription {
 		m_fillSetType = rhs->m_fillSetType;
 		m_value = rhs->m_value;
 		m_details = rhs->m_details;
+		m_format = rhs->m_format;
 	}
 
 	ibSpreadsheetCellDescription& operator =(const ibSpreadsheetCellDescription& rhs) {
@@ -284,7 +285,8 @@ struct ibSpreadsheetCellDescription {
 			&& m_row_size == rhs.m_row_size && m_col_size == rhs.m_col_size
 			&& m_isReadOnly == rhs.m_isReadOnly
 			&& m_fillSetType == rhs.m_fillSetType
-			&& m_details == rhs.m_details;
+			&& m_details == rhs.m_details
+			&& m_format == rhs.m_format;
 	}
 
 	unsigned int m_row, m_col;
@@ -297,6 +299,11 @@ struct ibSpreadsheetCellDescription {
 	// composed the VALUE itself. A composed cell had both — a name made for it alone and a line in the sheet's parameters
 	// filed under that name, 200 bytes a cell beside the value (2026-12-29).
 	std::variant<ibString, ibVariant> m_details;
+	// HOW A VALUE PUT INTO THE CELL IS WRITTEN — the format string `Format()` reads (`NFD=2`, `DF=dd.MM.yyyy`), in every
+	// language it is declared in, as a field's Format is. Read where a parameter's value meets the cell
+	// (ibSpreadsheetObject::ComputeStringValueFromParameters); empty: the value's own text. What the cell holds, not how
+	// it looks — a style shared by several cells does not carry it (m_style).
+	ibString m_format;
 };
 
 class CORE_API ibSpreadsheetCellDescriptionMemory {
@@ -1503,6 +1510,20 @@ struct ibSpreadsheetDescription {
 		if (cell != nullptr)
 			return cell->GetParameter();
 		return ibString();
+	}
+
+	// How a value put into the cell is written (ibSpreadsheetCellDescription::m_format) — empty for a cell nobody made.
+	ibString GetCellFormat(int row, int col) const {
+		const ibSpreadsheetCellDescription* cell = GetCell(row, col);
+		if (cell != nullptr)
+			return cell->m_format;
+		return ibString();
+	}
+
+	void SetCellFormat(int row, int col, const ibString& format) {
+		ibSpreadsheetCellDescription* cell = GetOrCreateCell(row, col);
+		if (cell != nullptr)
+			cell->m_format = format;
 	}
 
 	// The whole cell at once, from a description of one — found once instead of once per thing it says.
