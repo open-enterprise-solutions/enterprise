@@ -28,8 +28,8 @@
       "class_id": 184659229667888836,
       "category_keys": ["value_types", "type_description"],
       "signature": "New TypeDescription(types : string | Array | Type [, number : QualifierNumber [, date : QualifierDate [, string : QualifierString]]])",
-      "description": "Which types a place holds — a column, a field, a parameter — and how each is limited: the digits of a number, the part of a date kept, the length of a string. A value table's column is declared with one (`Columns.AddColumn(\"Amount\", New TypeDescription(\"Number\"))`), and AdjustValue brings any value to it.\n\nThe types come first: a text of names separated by commas (`\"Number, String\"`, `\"CatalogRef.Goods\"`), an Array of Type values, or one Type. A name that is no type refuses the whole description (\"Error initializing object 'TypeDescription'\"). \"Any\" names nothing, and a description of nothing limits nothing.\n\nThe qualifiers follow, each in its fixed place — number, date, string — and one NOT GIVEN LIMITS NOTHING: a number unrounded, a date with its time, a string of any length. A place is skipped with an empty argument: `New TypeDescription(\"String\", , , New QualifierString(50))`. A qualifier shapes its own kind only — a string's length means nothing to a number.\n\nWithout arguments the description is empty: it names no type, ValueIsFilled answers False, and AdjustValue hands any value back as it came. String(description) lists its types by name — \"Number, String\"; an empty one gives \"\".",
-      "syntax_block": "Desc = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nDesc = New TypeDescription(\"Number, String\");\nDesc = New TypeDescription(\"String\", , , New QualifierString(50));",
+      "description": "Which types a place holds — a column, a field, a parameter — and how each is limited: the digits of a number, the part of a date kept, the length of a string. A value table's column is declared with one (`Columns.AddColumn(\"Amount\", New TypeDescription(\"Number\"))`), and AdjustValue brings any value to it.\n\nThe types come first: a text of names separated by commas (`\"Number, String\"`, `\"CatalogRef.Goods\"`), an Array of Type values, or one Type. A name that is no type refuses the whole description (\"Error initializing object 'TypeDescription'\"). \"Any\" names nothing, and a description of nothing limits nothing.\n\nThe qualifiers follow, one of each kind at most, and one NOT GIVEN LIMITS NOTHING: a number unrounded, a date with its time, a string of any length. Each says itself what it limits, so its place does not matter: `New TypeDescription(\"String\", New QualifierString(50))`. An argument that is no qualifier, or a second of the same kind, is refused. A qualifier shapes its own kind only — a string's length means nothing to a number.\n\nWithout arguments the description is empty: it names no type, ValueIsFilled answers False, and AdjustValue hands any value back as it came. String(description) lists its types by name — \"Number, String\"; an empty one gives \"\".",
+      "syntax_block": "Desc = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nDesc = New TypeDescription(\"Number, String\");\nDesc = New TypeDescription(\"String\", New QualifierString(50));",
       "parameters": "types — a text of type names separated by commas, an Array of Type, or a Type.\nnumber — a QualifierNumber; left out, a number is not limited.\ndate — a QualifierDate; left out, a date keeps its time.\nstring — a QualifierString; left out, a string has any length.",
       "return_descr": "TypeDescription.",
       "example": "Money = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nTable = New ValueTable();\nTable.Columns.AddColumn(\"Amount\", Money);\nMessage(Money.AdjustValue(10.555));   // 10.56",
@@ -116,7 +116,7 @@
       "syntax_block": "Q = New QualifierDate(DateFractions.Date);",
       "parameters": "fractions — a member of DateFractions; left out, DateTime.",
       "return_descr": "QualifierDate.",
-      "example": "Day = New TypeDescription(\"Date\", , New QualifierDate(DateFractions.Date));\nMessage(Day.AdjustValue(Date(2026, 3, 4, 10, 20, 30)));   // 04.03.2026 00:00:00",
+      "example": "Day = New TypeDescription(\"Date\", New QualifierDate(DateFractions.Date));\nMessage(Day.AdjustValue(Date(2026, 3, 4, 10, 20, 30)));   // 04.03.2026 00:00:00",
       "availability": "Client, Server",
       "see_also": ["enum.DateFractions", "cls.TypeDescription", "cls.QualifierNumber", "cls.QualifierString"],
       "reviewed": false
@@ -134,7 +134,7 @@
       "syntax_block": "Q = New QualifierString(50);\nQ = New QualifierString(5, AllowedLength.Fixed);",
       "parameters": "length — the most characters, 0 to 65535; 0 is no limit.\nallowedLength — a member of AllowedLength; left out or empty, Variable.",
       "return_descr": "QualifierString.",
-      "example": "Code = New TypeDescription(\"String\", , , New QualifierString(5, AllowedLength.Fixed));\nMessage(\"[\" + Code.AdjustValue(\"ab\") + \"]\");        // [ab   ]\nMessage(\"[\" + Code.AdjustValue(\"abcdefg\") + \"]\");   // [abcde]",
+      "example": "Code = New TypeDescription(\"String\", New QualifierString(5, AllowedLength.Fixed));\nMessage(\"[\" + Code.AdjustValue(\"ab\") + \"]\");        // [ab   ]\nMessage(\"[\" + Code.AdjustValue(\"abcdefg\") + \"]\");   // [abcde]",
       "availability": "Client, Server",
       "see_also": ["enum.AllowedLength", "cls.TypeDescription", "cls.QualifierNumber", "cls.QualifierDate"],
       "reviewed": false

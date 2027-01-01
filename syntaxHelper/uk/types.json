@@ -28,8 +28,8 @@
       "class_id": 184659229667888836,
       "category_keys": ["value_types", "type_description"],
       "signature": "New TypeDescription(types : string | Array | Type [, number : QualifierNumber [, date : QualifierDate [, string : QualifierString]]])",
-      "description": "Які типи зберігає місце — колонка, поле, параметр — і як обмежений кожен: розрядність числа, частина дати, довжина рядка. Колонка таблиці значень оголошується з ним (`Columns.AddColumn(\"Amount\", New TypeDescription(\"Number\"))`), а AdjustValue зводить до нього будь-яке значення.\n\nСпочатку типи: текст із назв через кому (`\"Number, String\"`, `\"CatalogRef.Goods\"`), масив значень Type або один Type. Назва, що не є типом, скасовує весь опис (\"Error initializing object 'TypeDescription'\"). \"Any\" не називає нічого, а опис, що не називає нічого, нічого не обмежує.\n\nДалі кваліфікатори, кожен на своєму місці — число, дата, рядок, — і НЕ ПЕРЕДАНИЙ НІЧОГО НЕ ОБМЕЖУЄ: число без округлення, дата з часом, рядок будь-якої довжини. Місце пропускається порожнім аргументом: `New TypeDescription(\"String\", , , New QualifierString(50))`. Кваліфікатор формує лише свій вид значень — довжина рядка для числа нічого не означає.\n\nБез аргументів опис порожній: не називає жодного типу, ValueIsFilled відповідає False, а AdjustValue повертає будь-яке значення як є. String(опис) перелічує його типи за назвою — \"Number, String\"; порожній дає \"\".",
-      "syntax_block": "Desc = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nDesc = New TypeDescription(\"Number, String\");\nDesc = New TypeDescription(\"String\", , , New QualifierString(50));",
+      "description": "Які типи зберігає місце — колонка, поле, параметр — і як обмежений кожен: розрядність числа, частина дати, довжина рядка. Колонка таблиці значень оголошується з ним (`Columns.AddColumn(\"Amount\", New TypeDescription(\"Number\"))`), а AdjustValue зводить до нього будь-яке значення.\n\nСпочатку типи: текст із назв через кому (`\"Number, String\"`, `\"CatalogRef.Goods\"`), масив значень Type або один Type. Назва, що не є типом, скасовує весь опис (\"Error initializing object 'TypeDescription'\"). \"Any\" не називає нічого, а опис, що не називає нічого, нічого не обмежує.\n\nДалі кваліфікатори, не більше одного кожного виду, і НЕ ПЕРЕДАНИЙ НІЧОГО НЕ ОБМЕЖУЄ: число без округлення, дата з часом, рядок будь-якої довжини. Кожен сам каже, що він обмежує, тож місце не має значення: `New TypeDescription(\"String\", New QualifierString(50))`. Аргумент, що не є кваліфікатором, або другий того самого виду отримує відмову. Кваліфікатор формує лише свій вид значень — довжина рядка для числа нічого не означає.\n\nБез аргументів опис порожній: не називає жодного типу, ValueIsFilled відповідає False, а AdjustValue повертає будь-яке значення як є. String(опис) перелічує його типи за назвою — \"Number, String\"; порожній дає \"\".",
+      "syntax_block": "Desc = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nDesc = New TypeDescription(\"Number, String\");\nDesc = New TypeDescription(\"String\", New QualifierString(50));",
       "parameters": "types — текст із назв типів через кому, масив Type або Type.\nnumber — QualifierNumber; якщо пропущено, число не обмежене.\ndate — QualifierDate; якщо пропущено, дата зберігає час.\nstring — QualifierString; якщо пропущено, рядок будь-якої довжини.",
       "return_descr": "TypeDescription.",
       "example": "Money = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nTable = New ValueTable();\nTable.Columns.AddColumn(\"Amount\", Money);\nMessage(Money.AdjustValue(10.555));   // 10.56",
@@ -116,7 +116,7 @@
       "syntax_block": "Q = New QualifierDate(DateFractions.Date);",
       "parameters": "fractions — член DateFractions; якщо пропущено — DateTime.",
       "return_descr": "QualifierDate.",
-      "example": "Day = New TypeDescription(\"Date\", , New QualifierDate(DateFractions.Date));\nMessage(Day.AdjustValue(Date(2026, 3, 4, 10, 20, 30)));   // 04.03.2026 00:00:00",
+      "example": "Day = New TypeDescription(\"Date\", New QualifierDate(DateFractions.Date));\nMessage(Day.AdjustValue(Date(2026, 3, 4, 10, 20, 30)));   // 04.03.2026 00:00:00",
       "availability": "Клієнт, Сервер",
       "see_also": ["enum.DateFractions", "cls.TypeDescription", "cls.QualifierNumber", "cls.QualifierString"],
       "reviewed": false
@@ -134,7 +134,7 @@
       "syntax_block": "Q = New QualifierString(50);\nQ = New QualifierString(5, AllowedLength.Fixed);",
       "parameters": "length — найбільша кількість символів, від 0 до 65535; 0 — без обмеження.\nallowedLength — член AllowedLength; якщо пропущено або порожньо — Variable.",
       "return_descr": "QualifierString.",
-      "example": "Code = New TypeDescription(\"String\", , , New QualifierString(5, AllowedLength.Fixed));\nMessage(\"[\" + Code.AdjustValue(\"ab\") + \"]\");        // [ab   ]\nMessage(\"[\" + Code.AdjustValue(\"abcdefg\") + \"]\");   // [abcde]",
+      "example": "Code = New TypeDescription(\"String\", New QualifierString(5, AllowedLength.Fixed));\nMessage(\"[\" + Code.AdjustValue(\"ab\") + \"]\");        // [ab   ]\nMessage(\"[\" + Code.AdjustValue(\"abcdefg\") + \"]\");   // [abcde]",
       "availability": "Клієнт, Сервер",
       "see_also": ["enum.AllowedLength", "cls.TypeDescription", "cls.QualifierNumber", "cls.QualifierDate"],
       "reviewed": false

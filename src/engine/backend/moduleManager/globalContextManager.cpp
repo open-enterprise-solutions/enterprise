@@ -174,7 +174,7 @@ void ibValueGlobalContextManager::FillMembers(ibMemberTable& helper) const
 	// Whether a part of the application is used in this base — `FeatureOptions.<Name>.Get()`. Each
 	// option IS a constant, so the manager a name yields is the constant's own (metaFeatureOptionObject.h).
 	append(ibT("FeatureOptions"));
-	// Work running on its own, found again — `BackgroundJobs.GetBackgroundJobs(…)`, `FindByUUID(…)`; started by
+	// Work running on its own, found again — `BackgroundJobs.GetBackgroundJobs(…)`, `FindByGuid(…)`; started by
 	// RunBackground. Not metadata: the jobs are the base's, whatever the application declares.
 	append(ibT("BackgroundJobs"));
 }

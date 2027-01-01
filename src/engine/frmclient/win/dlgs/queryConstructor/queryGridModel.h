@@ -125,24 +125,24 @@ private:
 //
 // ⚠ THE MAP IS REBUILT ON EVERY FILL and never stored in the AST: the AST holds the hidden node's
 // levels and the visible nodes, and this is only how they are laid out on screen.
-struct ibTotalsRow {
+struct ibQueryNodeRow {
 	int  m_node  = wxNOT_FOUND;   // wxNOT_FOUND = the hidden node; otherwise an index into m_totalsSplits
 	int  m_level = wxNOT_FOUND;   // wxNOT_FOUND = this row IS the node's header (the SPLIT line)
 
 	bool IsNodeHeader() const { return m_level == wxNOT_FOUND; }
 	bool IsLevel()      const { return m_level != wxNOT_FOUND; }
 	bool OnHiddenNode() const { return m_node == wxNOT_FOUND; }
-	bool operator==(const ibTotalsRow& o) const { return m_node == o.m_node && m_level == o.m_level; }
+	bool operator==(const ibQueryNodeRow& o) const { return m_node == o.m_node && m_level == o.m_level; }
 };
 
 // ONE ROW OF THE TOTALS TREE. Pooled by the model and never dropped while it lives: the view may
 // still be painting a row when the ladder changes underneath it, and a row freed mid-paint is a
 // crash whose stack blames the paint. (Same rule, same reason, as the composer's structure tree.)
-class ibQueryTotalsNode : public ibDataViewObject {
+class ibQueryNodeItem : public ibDataViewObject {
 public:
-	ibQueryTotalsNode(const ibTotalsRow& at, ibQueryTotalsNode* parent) : m_at(at), m_parent(parent) {}
+	ibQueryNodeItem(const ibQueryNodeRow& at, ibQueryNodeItem* parent) : m_at(at), m_parent(parent) {}
 
-	const ibTotalsRow& At() const { return m_at; }
+	const ibQueryNodeRow& At() const { return m_at; }
 
 	void SetHasChild(bool hasChild) { m_hasChild = hasChild; }
 	virtual bool IsContainer() const override { return m_hasChild; }
@@ -152,13 +152,13 @@ public:
 	}
 
 private:
-	ibTotalsRow        m_at;
-	ibQueryTotalsNode* m_parent = nullptr;   // owned by the model, outlives this row
+	ibQueryNodeRow        m_at;
+	ibQueryNodeItem* m_parent = nullptr;   // owned by the model, outlives this row
 	bool               m_hasChild = false;
 };
 
 ////////////////////////////////////////////////////////////////////////////
-// THE TOTALS AS A TREE — a separator is a NODE, its groupings are its CHILDREN.
+// THE TOTALS AS A TREE — a separator is a NODE, its groupings are its CHILDREN. And the query's own groupings: each is a node with its fields.
 ////////////////////////////////////////////////////////////////////////////
 //
 // A node has always been there: the levels of `m_totalsBy` hang on the hidden one every report has,
@@ -168,15 +168,15 @@ private:
 //
 // ⚠ THE AST STAYS FLAT-ISH AND STAYS THE ONLY COPY: the hidden node's levels on the select, the
 // visible nodes beside them. This is a READING of that, rebuilt whenever the tab refills.
-class ibQueryTotalsTreeModel : public ibDataViewModel
+class ibQueryNodeTreeModel : public ibDataViewModel
 {
 public:
 	// Column 0 belongs to the fork. The tree hangs off column 1, so the FIELD lives there: a
 	// separator says SPLIT where a level says its field, and the two read as one list.
 	enum { kColField = 1, kColKind, kColAlias };
 
-	using Reader   = std::function<wxString(const ibTotalsRow& at, unsigned int col)>;
-	using Writer   = std::function<bool(const ibTotalsRow& at, unsigned int col, const wxString& text)>;
+	using Reader   = std::function<wxString(const ibQueryNodeRow& at, unsigned int col)>;
+	using Writer   = std::function<bool(const ibQueryNodeRow& at, unsigned int col, const wxString& text)>;
 	// How many levels hang on a node (wxNOT_FOUND = the hidden one), and how many nodes there are.
 	using LevelsOf = std::function<int(int node)>;
 	using NodeCount = std::function<int()>;
@@ -185,30 +185,31 @@ public:
 	void SetWriter(Writer writer)        { m_writer = std::move(writer); }
 	void SetLevelsOf(LevelsOf levels)    { m_levelsOf = std::move(levels); }
 	void SetNodeCount(NodeCount count)   { m_nodeCount = std::move(count); }
+	int  GetNodeCount() const            { return m_nodeCount ? m_nodeCount() : 0; }
 	void SetOnChanged(std::function<void()> onChanged) { m_onChanged = std::move(onChanged); }
 
 	// A PICTURE PER ROW — the same question the flat grids answer, asked the same way. The field
 	// grids draw the path's own icon so a row reads as the kind of thing it is; a separator answers
 	// with none, which is right: it is not a field.
-	using IconReader = std::function<wxIcon(const ibTotalsRow& at)>;
+	using IconReader = std::function<wxIcon(const ibQueryNodeRow& at)>;
 	void SetIconColumn(unsigned int column, const wxIcon& icon) { m_iconColumn = column; m_icon = icon; }
 	void SetIconReader(IconReader reader) { m_iconReader = std::move(reader); }
 
 	// RE-READ THE LADDER. Rows are pooled by coordinate, so a selection survives a rebuild.
 	void Rebuild() { Cleared(); }
 
-	ibDataViewItem ItemFor(const ibTotalsRow& at, ibQueryTotalsNode* parent) const
+	ibDataViewItem ItemFor(const ibQueryNodeRow& at, ibQueryNodeItem* parent) const
 	{
-		for (const std::unique_ptr<ibQueryTotalsNode>& node : m_pool)
+		for (const std::unique_ptr<ibQueryNodeItem>& node : m_pool)
 			if (node->At() == at)
 				return ibDataViewItem(node.get());
-		return ibDataViewItem(m_pool.emplace_back(std::make_unique<ibQueryTotalsNode>(at, parent)).get());
+		return ibDataViewItem(m_pool.emplace_back(std::make_unique<ibQueryNodeItem>(at, parent)).get());
 	}
 
-	static ibTotalsRow AtOf(const ibDataViewItem& item)
+	static ibQueryNodeRow AtOf(const ibDataViewItem& item)
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
-		return node != nullptr ? node->At() : ibTotalsRow();
+		const ibQueryNodeItem* node = static_cast<ibQueryNodeItem*>(item.GetId());
+		return node != nullptr ? node->At() : ibQueryNodeRow();
 	}
 
 	// ⭐⭐ THE SHAPE. At the top: the hidden node's levels, then one row per separator. Under a
@@ -220,38 +221,38 @@ public:
 	unsigned int GetFirstFetch(const ibDataViewItem& parent, const ibDataViewItem& /*anchor*/,
 		int /*count*/, ibDataViewItemArray& array) const override
 	{
-		const int nodes = m_nodeCount ? m_nodeCount() : 0;
+		const int nodes = GetNodeCount();
 		unsigned int added = 0;
 
 		if (!parent.IsOk()) {
 			const int hidden = m_levelsOf ? m_levelsOf(wxNOT_FOUND) : 0;
 			for (int level = 0; level < hidden; ++level)
-				array.Add(ItemFor(ibTotalsRow{ wxNOT_FOUND, level }, nullptr)), ++added;
+				array.Add(ItemFor(ibQueryNodeRow{ wxNOT_FOUND, level }, nullptr)), ++added;
 			for (int node = 0; node < nodes; ++node) {
-				const ibDataViewItem item = ItemFor(ibTotalsRow{ node, wxNOT_FOUND }, nullptr);
+				const ibDataViewItem item = ItemFor(ibQueryNodeRow{ node, wxNOT_FOUND }, nullptr);
 				// A SEPARATOR IS ALWAYS A CONTAINER, even with nothing on it yet: it was added to be
 				// filled, and a node that stops being expandable the moment it empties would take its
 				// own expander away while somebody is still using it.
-				static_cast<ibQueryTotalsNode*>(item.GetId())->SetHasChild(true);
+				static_cast<ibQueryNodeItem*>(item.GetId())->SetHasChild(true);
 				array.Add(item), ++added;
 			}
 			return added;
 		}
 
-		const ibTotalsRow at = AtOf(parent);
+		const ibQueryNodeRow at = AtOf(parent);
 		if (!at.IsNodeHeader())
 			return 0;
 
-		ibQueryTotalsNode* head = static_cast<ibQueryTotalsNode*>(parent.GetId());
+		ibQueryNodeItem* head = static_cast<ibQueryNodeItem*>(parent.GetId());
 		const int mine = m_levelsOf ? m_levelsOf(at.m_node) : 0;
 		for (int level = 0; level < mine; ++level)
-			array.Add(ItemFor(ibTotalsRow{ at.m_node, level }, head)), ++added;
+			array.Add(ItemFor(ibQueryNodeRow{ at.m_node, level }, head)), ++added;
 		return added;
 	}
 
 	ibDataViewItem GetParent(const ibDataViewItem& item) const override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
+		const ibQueryNodeItem* node = static_cast<ibQueryNodeItem*>(item.GetId());
 		return node != nullptr ? node->GetParentItem() : ibDataViewItem();
 	}
 
@@ -270,7 +271,7 @@ public:
 
 	void GetValue(ibVariant& variant, const ibDataViewItem& item, ibModelId col) const override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
+		const ibQueryNodeItem* node = static_cast<ibQueryNodeItem*>(item.GetId());
 		if (node == nullptr || !m_reader)
 			return;
 
@@ -283,26 +284,9 @@ public:
 		variant = text;
 	}
 
-	// ⭐⭐ WHAT A SEPARATOR HAS NO ANSWER FOR IS NOT OFFERED. A node is not keyed by a value, so it
-	// unfolds nothing — there is no Elements / Hierarchy to choose between, and a cell that opens for
-	// editing and then refuses every value says "you may set this" and then goes back on it. Its
-	// FIELD cell is what it is (`SPLIT`), and only its NAME is editable.
-	//
-	// Refusing in the writer is not enough on its own: the refusal comes after a person has typed.
-	// Disabled, the cell never opens, which is the same answer given a moment earlier.
-	bool IsEnabled(const ibDataViewItem& item, ibModelId col) const override
-	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
-		if (node == nullptr)
-			return false;
-		if (node->At().IsNodeHeader())
-			return col == kColAlias;
-		return true;
-	}
-
 	bool SetValue(const ibVariant& variant, const ibDataViewItem& item, ibModelId col) override
 	{
-		const ibQueryTotalsNode* node = static_cast<ibQueryTotalsNode*>(item.GetId());
+		const ibQueryNodeItem* node = static_cast<ibQueryNodeItem*>(item.GetId());
 		if (node == nullptr || !m_writer || !m_writer(node->At(), col, variant.GetString()))
 			return false;
 		if (m_onChanged)
@@ -319,7 +303,7 @@ private:
 	unsigned int m_iconColumn = 0;   // 0 is the fork's reserved column — never a real one
 	wxIcon       m_icon;             // the column-wide fallback
 	IconReader   m_iconReader;       // per row, because the rows differ in kind
-	mutable std::vector<std::unique_ptr<ibQueryTotalsNode>> m_pool;
+	mutable std::vector<std::unique_ptr<ibQueryNodeItem>> m_pool;
 };
 
 #endif // __QUERY_GRID_MODEL_H__

@@ -18,6 +18,8 @@
 #include "deskgui/univ/menu.h"
 #include "deskgui/univ/panel.h"
 #include "deskgui/univ/messageDialog.h"
+#include "core/picturePredefined.h"           // the picture of a grouping
+#include "frmclient/backend/backend_picture.h"
 
 using namespace queryctor;
 
@@ -269,6 +271,132 @@ void ibDialogQueryConstructor::AddTool(ibAuiToolBar* bar, const wxString& label,
 	// …AND THE BAR REMEMBERS ITS VERBS. That is what lets the right-click offer the same ones without
 	// a second list written by hand — see AttachContextMenu.
 	m_barVerbs[bar].push_back({ label, bitmap, verb });
+}
+
+// The mark that says "this drag came from this grid", and the coordinate behind it.
+static const wxChar* const kNodeDragMark = wxT("#totals-move:");
+
+static ibQueryNodeRow ParseNodeDrag(const wxString& text)
+{
+	ibQueryNodeRow at;
+	wxString rest = text.Mid(wxString(kNodeDragMark).length());
+	const wxString node = rest.BeforeFirst(wxT(':'));
+	const wxString level = rest.AfterFirst(wxT(':'));
+	long value = 0;
+	if (node.ToLong(&value))  at.m_node  = static_cast<int>(value);
+	if (level.ToLong(&value)) at.m_level = static_cast<int>(value);
+	return at;
+}
+
+// ⭐ A FIELD IS HUNG ON A NODE WITH THE MOUSE, in both trees of this window - the totals' separators and the query's groupings: one of the fields
+// on the left (`add`), or a row of the tree itself carried to another node (`move`).
+void ibDialogQueryConstructor::AllowNodeDrop(ibDataViewCtrl* tree, const std::function<void(int node)>& add,
+	const std::function<void(const ibQueryNodeRow& from, const ibQueryNodeRow& onto)>& move)
+{
+	// ⭐⭐ DROPPED ON A SEPARATOR, IT LANDS ON THAT SEPARATOR. The drop carries WHERE it happened, so
+	// the row under the cursor decides which node the field is hung on — pick the separator with the
+	// mouse and the field goes into it, exactly as dragging onto a folder puts a file in the folder
+	// (Max, 2026-08-27).
+	//
+	// Done by moving the CARET to the row that was dropped on, and then adding as the toolbar does:
+	// "add to the node the caret is on" is one rule, and the drop is one more way of saying where the
+	// caret should be. A second road into "which node" would be a second thing to keep in step.
+	tree->SetDropTarget(new ibCallbackDropTarget(
+		[tree, add, move](wxCoord x, wxCoord y, const wxString& text) -> bool {
+			ibDataViewItem      target;
+			ibDataViewColumn*   column = nullptr;
+			tree->HitTest(wxPoint(x, y), target, column);
+
+			// ⭐⭐ A ROW OF THIS GRID, DRAGGED WITHIN IT — the payload says so and carries WHERE IT
+			// CAME FROM. Everything else dropped here is a FIELD from the tree on the left, which is
+			// the case this target has always served; the two are told apart by the mark, not by
+			// guessing at the text.
+			if (text.StartsWith(kNodeDragMark)) {
+				const ibQueryNodeRow from = ParseNodeDrag(text);
+				const ibQueryNodeRow onto = target.IsOk() ? ibQueryNodeTreeModel::AtOf(target) : ibQueryNodeRow();
+				move(from, onto);
+				return true;
+			}
+
+			// A FIELD FROM THE TREE — into the node the pointer was over: a separator's own row means
+			// that separator, an ordinary row means the node THAT row hangs on, and empty space means
+			// the common ladder. Named outright rather than through the caret, which does not follow
+			// a drop in time to be asked.
+			const ibQueryNodeRow onto = target.IsOk() ? ibQueryNodeTreeModel::AtOf(target) : ibQueryNodeRow();
+			add(onto.m_node);
+			return true;
+		}));
+
+	// ⭐ AND THE GRID IS A DRAG SOURCE, so a grouping can be carried onto a separator with the mouse
+	// — the same two moves the arrows make, aimed with the pointer instead. The payload is the row's
+	// COORDINATE (which node, which level), because that is what the drop needs and nothing else.
+	//
+	// ⚠ A SEPARATOR IS NOT DRAGGED THIS WAY. Its place among the nodes is what the arrows set; a
+	// node dropped INTO another node would have to mean something (nesting) that this shape does not
+	// have.
+#if wxUSE_DRAG_AND_DROP && wxUSE_UNICODE
+	// ⚠ THE GRID'S OWN DRAG, NOT A TEXT DROP TARGET. Once a dataview is a drag SOURCE it handles the
+	// drop itself and reports it through its own events — a `wxDropTarget` set on the window is not
+	// what gets asked, so a drag begun here simply went nowhere (seen live, 2026-08-27: the row
+	// followed the pointer and nothing happened when it was let go). The text target stays for
+	// fields dragged in from the tree, which is a drop from OUTSIDE this control.
+	tree->EnableDragSource(wxDF_UNICODETEXT);
+	tree->EnableDropTarget(wxDF_UNICODETEXT);
+
+	tree->Bind(ibEVT_DATAVIEW_ITEM_BEGIN_DRAG, [this](ibDataViewEvent& event) {
+		const ibQueryNodeRow at = ibQueryNodeTreeModel::AtOf(event.GetItem());
+		if (!CanEdit() || !at.IsLevel()) {
+			event.Veto();   // a separator keeps its place — the arrows set that
+			return;
+		}
+		event.SetDataObject(new wxTextDataObject(
+			wxString::Format(wxT("%s%d:%d"), kNodeDragMark, at.m_node, at.m_level)));
+		event.SetDragFlags(wxDrag_AllowMove);
+	});
+
+	tree->Bind(ibEVT_DATAVIEW_ITEM_DROP_POSSIBLE, [](ibDataViewEvent& event) {
+		if (event.GetDataFormat() != wxDF_UNICODETEXT) {
+			event.Veto();
+			return;
+		}
+		// ⚠ COPY, NOT MOVE — and this is what the crossed-out cursor was about. The field tree starts
+		// its drag as `wxDrag_CopyOnly` (OnFieldTreeBeginDrag), so asking for a MOVE effect is asking
+		// the source for something it refused to allow, and the system forbids the drop outright: the
+		// pointer says "not here" over a grid that was perfectly willing to take it (Max, 2026-08-27).
+		//
+		// The effect changes nothing about what happens on our side: a level dragged within the grid
+		// is removed from its old node by the handler itself, whatever the drag was labelled.
+		event.SetDropEffect(wxDragCopy);
+	});
+
+	tree->Bind(ibEVT_DATAVIEW_ITEM_DROP, [add, move](ibDataViewEvent& event) {
+		if (event.GetDataFormat() != wxDF_UNICODETEXT) {
+			event.Veto();
+			return;
+		}
+		wxTextDataObject carried;
+		carried.SetData(wxDF_UNICODETEXT, event.GetDataSize(), event.GetDataBuffer());
+		const wxString text = carried.GetText();
+
+		// WHERE IT LANDED — the row under the pointer. Dropped on nothing at all, it is the common
+		// ladder, which is what dragging a grouping out of a separator means.
+		const ibDataViewItem target = event.GetItem();
+		const ibQueryNodeRow    onto   = target.IsOk() ? ibQueryNodeTreeModel::AtOf(target) : ibQueryNodeRow();
+
+		// ⭐⭐ BOTH DROPS ARRIVE HERE, and they are told apart by the MARK the payload carries.
+		//
+		// 🛑 THEY DID NOT USED TO. Fields dragged from the tree came through a `wxDropTarget` set on
+		// the window — until this grid became a drag SOURCE, at which point the control took the drop
+		// over and that target stopped being asked at all. Dragging a field in silently stopped
+		// working while double-clicking still added it, which is exactly the shape of "the mouse does
+		// not work" (Max, 2026-08-27). One handler, two payloads: our own rows carry the mark, and
+		// anything else is a field from the tree.
+		if (text.StartsWith(kNodeDragMark))
+			move(ParseNodeDrag(text), onto);
+		else
+			add(onto.m_node);
+	});
+#endif
 }
 
 // THE RIGHT-CLICK OFFERS WHAT THE TOOLBAR OFFERS — the same verbs, in the same order, from the SAME
@@ -771,8 +899,12 @@ wxWindow* ibDialogQueryConstructor::BuildTablesPage(wxWindow* parent)
 	toTables->AddStretchSpacer();
 	AddMoveButton(middlePane, toTables, ArrowRight(), _("Add the selected table"),
 		[this](wxCommandEvent& e) { OnAddTable(e); });
+	AddMoveButton(middlePane, toTables, ArrowAllRight(), _("Add all of the tables of this kind"),
+		[this](wxCommandEvent&) { AddAllTables(); });
 	AddMoveButton(middlePane, toTables, ArrowLeft(), _("Remove the selected table"),
 		[this](wxCommandEvent& e) { OnRemoveTable(e); });
+	AddMoveButton(middlePane, toTables, ArrowAllLeft(), _("Remove all of the tables"),
+		[this](wxCommandEvent&) { RemoveAllTables(); });
 	toTables->AddStretchSpacer();
 	middleRow->Add(toTables, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -834,8 +966,12 @@ wxWindow* ibDialogQueryConstructor::BuildTablesPage(wxWindow* parent)
 	toFields->AddStretchSpacer();
 	AddMoveButton(rightPane, toFields, ArrowRight(), _("Add the selected field"),
 		[this](wxCommandEvent& e) { OnAddField(e); });
+	AddMoveButton(rightPane, toFields, ArrowAllRight(), _("Add all of the fields"),
+		[this](wxCommandEvent&) { AddAll(m_tables, [this] { wxCommandEvent e; OnAddField(e); }); });
 	AddMoveButton(rightPane, toFields, ArrowLeft(), _("Remove the selected field"),
 		[this](wxCommandEvent& e) { OnRemoveField(e); });
+	AddMoveButton(rightPane, toFields, ArrowAllLeft(), _("Remove all of the fields"),
+		[this](wxCommandEvent&) { RemoveAllFields(); });
 	toFields->AddStretchSpacer();
 	rightRow->Add(toFields, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -1186,28 +1322,56 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 	keysMove->AddStretchSpacer();
 	AddMoveButton(keysPane, keysMove, ArrowRight(), _("Group by the selected field"),
 		[this](wxCommandEvent& e) { OnAddGrouping(e); });
+	AddMoveButton(keysPane, keysMove, ArrowAllRight(), _("Group by all of the fields"),
+		[this](wxCommandEvent&) { AddAll(m_groupingSource, [this] { wxCommandEvent e; OnAddGrouping(e); }); });
 	AddMoveButton(keysPane, keysMove, ArrowLeft(), _("Remove the grouping field"),
 		[this](wxCommandEvent& e) { OnRemoveGrouping(e); });
+	AddMoveButton(keysPane, keysMove, ArrowAllLeft(), _("Remove all of the groupings"),
+		[this](wxCommandEvent&) { RemoveAllGroupings(); });
 	keysMove->AddStretchSpacer();
 	keysRow->Add(keysMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
+	// ⭐ ONE TREE: THE QUERY'S GROUPINGS, AND THE FIELDS OF EACH. Each is a node, one alone as well, with its own fields under it -
+	// the details, a subtotal, and the total of them all, which has none. (They stood in two lists, the second of them written as text: what it
+	// was for nobody could tell, nor put a field into it with the mouse - Max, 2027-01-01.)
 	wxBoxSizer* keys = new wxBoxSizer(wxVERTICAL);
-	keys->Add(new ibStaticText(keysPane, wxID_ANY, _("Grouping fields")), 0, wxALL, FromDIP(3));
+	ibAuiToolBar* keysBar = MakeToolBar(keysPane);
+	AddTool(keysBar, _("Add a grouping"), wxART_ADD,    [this](wxCommandEvent& e) { OnAddGroupingSet(e); });
+	AddTool(keysBar, _("Delete"),         wxART_DELETE, [this](wxCommandEvent& e) { OnRemoveGrouping(e); });
+	keysBar->Realize();
+	keys->Add(keysBar, 0, wxEXPAND);
+	m_groupingModel = new ibQueryNodeTreeModel();
+	m_groupingModel->SetNodeCount([this]() -> int {
+		const ibQuerySelectPtr select = Current();
+		return select == nullptr || select->m_groupBy.empty() ? 0 : static_cast<int>(std::max<size_t>(1, select->m_groupingSets.size()));
+	});
+	m_groupingModel->SetLevelsOf([this](int node) -> int {
+		const ibQuerySelectPtr select = Current();
+		if (select == nullptr || node == wxNOT_FOUND)
+			return 0;
+		if (select->m_groupingSets.empty())
+			return static_cast<int>(select->m_groupBy.size());
+		return static_cast<size_t>(node) < select->m_groupingSets.size() ? static_cast<int>(select->m_groupingSets[node].size()) : 0;
+	});
+	m_groupingModel->SetReader([this](const ibQueryNodeRow& at, unsigned int) -> wxString {
+		const ibQuerySelectPtr select = Current();
+		if (select == nullptr)
+			return wxEmptyString;
+		if (!at.IsNodeHeader()) {
+			const ibQueryAstExprPtr key = GroupingKeyAt(at);
+			return key ? wxString(ibRenderQueryExpr(*key)) : wxString();
+		}
+		const bool isTotal = static_cast<size_t>(at.m_node) < select->m_groupingSets.size() && select->m_groupingSets[at.m_node].empty();
+		return isTotal ? _("Grand total") : wxString::Format(_("Grouping %d"), at.m_node + 1);
+	});
 	// EDITED IN PLACE, like every other grid here. A grouping key is an expression; typing over it
 	// goes through the engine's parser, and what the parser says is what the user is shown.
-	m_groupingModel = new ibQueryGridModel();
-	m_groupingModel->SetReader([this](unsigned int row, unsigned int) -> wxString {
-		const ibQuerySelectPtr select = Current();
-		if (select == nullptr || row >= select->m_groupBy.size() || !select->m_groupBy[row])
-			return wxEmptyString;
-		return ibRenderQueryExpr(*select->m_groupBy[row]);
-	});
-	m_groupingModel->SetWriter([this](unsigned int row, unsigned int, const wxString& text) -> bool {
-		const ibQuerySelectPtr select = Current();
-		if (!CanEdit() || select == nullptr || row >= select->m_groupBy.size())
+	m_groupingModel->SetWriter([this](const ibQueryNodeRow& at, unsigned int, const wxString& text) -> bool {
+		const ibQueryAstExprPtr key = GroupingKeyAt(at);
+		if (!CanEdit() || !key)
 			return false;
 		try {
 			ibQueryParser parser;
-			select->m_groupBy[row] = parser.ParseExpression(text);
+			*key = *parser.ParseExpression(text);   // the one key, in every grouping that has it
 		}
 		catch (const ibCoreException& error) {
 			ShowEngineError(error.GetErrorDescription());
@@ -1215,74 +1379,19 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 		}
 		return true;
 	});
-	m_grouping = MakeGrid(keysPane, m_groupingModel.get(), [this] { FillAll(); });
+	m_grouping = MakeTreeGrid(keysPane, m_groupingModel.get(), [this] { FillAll(); });
+	AttachContextMenu(m_grouping, keysBar);
 	m_groupingModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
-	m_groupingModel->SetIconReader([this](unsigned int row) -> wxIcon {
-		const ibQuerySelectPtr select = Current();
-		return select != nullptr && row < select->m_groupBy.size()
-			? IconOfExpr(select->m_groupBy[row]) : wxNullIcon;
+	m_groupingModel->SetIconReader([this](const ibQueryNodeRow& at) -> wxIcon {
+		return at.IsNodeHeader() ? ibBackendPicture::GetPictureAsIcon(g_picHierarchyCLSID) : IconOfExpr(GroupingKeyAt(at));
 	});
-	m_grouping->GetRootColumnGroup()->AppendColumn(IconColumn(_("Grouping field"), kGridCol1, FromDIP(300)));
-	m_grouping->SetDropTarget(new ibCallbackDropTarget([this] { wxCommandEvent e; OnAddGrouping(e); }));
+	m_grouping->GetRootColumnGroup()->AppendColumn(IconColumn(_("Grouping"), kGridCol1, FromDIP(520)));
+	m_grouping->SetViewMode(ibDataViewTree);
+	m_grouping->SetExpanderColumn(m_grouping->GetColumn(0));
+	AllowNodeDrop(m_grouping, [this](int node) { AddGroupingFieldsTo(node); },
+		[this](const ibQueryNodeRow& from, const ibQueryNodeRow& onto) { MoveGroupingFieldTo(from, onto); });
 	keys->Add(m_grouping, 1, wxEXPAND | wxALL, FromDIP(3));
 	keysRow->Add(keys, 1, wxEXPAND);
-
-	// …AND THE SAME ROWS GROUPED SEVERAL WAYS AT ONCE — the details, the subtotals and the total of one query, a line each. None
-	// is the ordinary case: one grouping, by every field beside it.
-	wxBoxSizer* sets = new wxBoxSizer(wxVERTICAL);
-	ibAuiToolBar* setsBar = MakeToolBar(keysPane);
-	AddTool(setsBar, _("Add a grouping"), wxART_ADD,    [this](wxCommandEvent& e) { OnAddGroupingSet(e); });
-	AddTool(setsBar, _("Delete"),         wxART_DELETE, [this](wxCommandEvent& e) { OnRemoveGroupingSet(e); });
-	setsBar->Realize();
-	sets->Add(setsBar, 0, wxEXPAND);
-	m_groupingSetModel = new ibQueryGridModel();
-	m_groupingSetModel->SetReader([this](unsigned int row, unsigned int) -> wxString {
-		const ibQuerySelectPtr select = Current();
-		if (select == nullptr || row >= select->m_groupingSets.size())
-			return wxEmptyString;
-		std::vector<wxString> fields;
-		for (const size_t key : select->m_groupingSets[row])
-			fields.push_back(ibRenderQueryExpr(*select->m_groupBy[key]));
-		return fields.empty() ? wxString(ibQueryKeywordText(ibQueryKeyword::Overall)) : ibJoinLevelFields(fields);
-	});
-	m_groupingSetModel->SetWriter([this](unsigned int row, unsigned int, const wxString& text) -> bool {
-		const ibQuerySelectPtr select = Current();
-		if (!CanEdit() || select == nullptr || row >= select->m_groupingSets.size())
-			return false;
-		std::vector<size_t> set;
-		if (!text.IsSameAs(ibQueryKeywordText(ibQueryKeyword::Overall), false))
-			for (const wxString& field : ibSplitLevelFields(text)) {
-				const auto key = std::find_if(select->m_groupBy.begin(), select->m_groupBy.end(),
-					[&field](const ibQueryAstExprPtr& known) { return ibRenderQueryExpr(*known).IsSameAs(field, false); });
-				if (key == select->m_groupBy.end()) {
-					ShowEngineError(ibString::Format(_("'%s' is not one of the grouping fields"), field));
-					return false;
-				}
-				set.push_back(static_cast<size_t>(key - select->m_groupBy.begin()));
-			}
-		select->m_groupingSets[row] = std::move(set);
-		return true;
-	});
-	m_groupingSets = MakeGrid(keysPane, m_groupingSetModel.get(), [this] { FillAll(); });
-	AttachContextMenu(m_groupingSets, setsBar);
-	const auto keyTexts = [this] {
-		wxArrayString fields;
-		if (const ibQuerySelectPtr select = Current())
-			for (const ibQueryAstExprPtr& key : select->m_groupBy)
-				fields.Add(ibRenderQueryExpr(*key));
-		return fields;
-	};
-	m_groupingSets->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Groupings"),
-		new ibExpressionCellRenderer([keyTexts] {
-				wxArrayString fields = keyTexts();
-				fields.Insert(ibQueryKeywordText(ibQueryKeyword::Overall), 0);
-				return fields;
-			},
-			[this, keyTexts](wxString& text) { return PickFields(keyTexts(), text); },
-			m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
-		kGridCol1, FromDIP(260), wxAlignment::wxALIGN_LEFT));
-	sets->Add(m_groupingSets, 1, wxEXPAND | wxALL, FromDIP(3));
-	keysRow->Add(sets, 1, wxEXPAND);
 	keysPane->SetSizer(keysRow);
 
 	// The aggregates are PROJECTIONS whose expression is an aggregate call — the same list the
@@ -1294,8 +1403,12 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 	aggMove->AddStretchSpacer();
 	AddMoveButton(aggPane, aggMove, ArrowRight(), _("Sum the selected field"),
 		[this](wxCommandEvent& e) { OnAddAggregate(e); });
+	AddMoveButton(aggPane, aggMove, ArrowAllRight(), _("Sum all of the numbers"),
+		[this](wxCommandEvent&) { AddAllAggregates(); });
 	AddMoveButton(aggPane, aggMove, ArrowLeft(), _("Remove the aggregate field"),
 		[this](wxCommandEvent& e) { OnRemoveAggregate(e); });
+	AddMoveButton(aggPane, aggMove, ArrowAllLeft(), _("Remove all of the aggregate fields"),
+		[this](wxCommandEvent&) { RemoveAllAggregates(); });
 	aggMove->AddStretchSpacer();
 	aggRow->Add(aggMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 	wxBoxSizer* agg = new wxBoxSizer(wxVERTICAL);
@@ -1511,7 +1624,7 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 	aggRow->Add(agg, 1, wxEXPAND);
 	aggPane->SetSizer(aggRow);
 
-	rightSplit->SplitHorizontally(keysPane, aggPane, FromDIP(230));
+	rightSplit->SplitHorizontally(keysPane, aggPane, FromDIP(300));
 	splitter->SplitVertically(leftPane, rightSplit, FromDIP(280));
 
 	wxBoxSizer* pageSizer = new wxBoxSizer(wxVERTICAL);
@@ -1556,6 +1669,8 @@ wxWindow* ibDialogQueryConstructor::BuildConditionsPage(wxWindow* parent)
 		[this](wxCommandEvent&) { AddConditionsForSelectedFields(); });
 	AddMoveButton(rightPane, move, ArrowLeft(), _("Delete the condition"),
 		[this](wxCommandEvent& e) { OnRemoveCondition(e); });
+	AddMoveButton(rightPane, move, ArrowAllLeft(), _("Delete all of the conditions"),
+		[this](wxCommandEvent&) { RemoveAll([](ibQuerySelect& select) { select.m_where = nullptr; }); });
 	move->AddStretchSpacer();
 	rightRow->Add(move, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -1665,8 +1780,12 @@ wxWindow* ibDialogQueryConstructor::BuildIndexPage(wxWindow* parent)
 	move->AddStretchSpacer();
 	AddMoveButton(rightPane, move, ArrowRight(), _("Index by the selected field"),
 		[this](wxCommandEvent& e) { OnAddIndexField(e); });
+	AddMoveButton(rightPane, move, ArrowAllRight(), _("Index by all of the fields"),
+		[this](wxCommandEvent&) { AddAll(m_indexSource, [this] { wxCommandEvent e; OnAddIndexField(e); }); });
 	AddMoveButton(rightPane, move, ArrowLeft(), _("Remove the indexed field"),
 		[this](wxCommandEvent& e) { OnRemoveIndexField(e); });
+	AddMoveButton(rightPane, move, ArrowAllLeft(), _("Remove all of the indexed fields"),
+		[this](wxCommandEvent&) { RemoveAll([](ibQuerySelect& select) { select.m_indexBy.clear(); }); });
 	move->AddStretchSpacer();
 	rightRow->Add(move, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -1741,8 +1860,12 @@ wxWindow* ibDialogQueryConstructor::BuildOrderPage(wxWindow* parent)
 	move->AddStretchSpacer();
 	AddMoveButton(rightPane, move, ArrowRight(), _("Order by the selected field"),
 		[this](wxCommandEvent& e) { OnAddOrder(e); });
+	AddMoveButton(rightPane, move, ArrowAllRight(), _("Order by all of the fields"),
+		[this](wxCommandEvent&) { AddAll(m_orderSource, [this] { wxCommandEvent e; OnAddOrder(e); }); });
 	AddMoveButton(rightPane, move, ArrowLeft(), _("Remove the ordering field"),
 		[this](wxCommandEvent& e) { OnRemoveOrder(e); });
+	AddMoveButton(rightPane, move, ArrowAllLeft(), _("Remove all of the ordering fields"),
+		[this](wxCommandEvent&) { RemoveAll([](ibQuerySelect& select) { select.m_orderBy.clear(); }); });
 	move->AddStretchSpacer();
 	rightRow->Add(move, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -1855,6 +1978,8 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 		[this](wxCommandEvent& e) { OnAddTotalsDimension(e); });
 	AddMoveButton(dimPane, dimMove, ArrowLeft(), _("Remove the grouping level"),
 		[this](wxCommandEvent& e) { OnRemoveTotalsLine(e); });
+	AddMoveButton(dimPane, dimMove, ArrowAllLeft(), _("Remove all of the grouping levels"),
+		[this](wxCommandEvent&) { RemoveAll([this](ibQuerySelect& select) { select.m_totalsBy.clear(); select.m_totalsSplits.clear(); DropTotalsIfLevelless(select); }); });
 	dimMove->AddStretchSpacer();
 	dimRow->Add(dimMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -1874,7 +1999,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 	dims->Add(dimBar, 0, wxEXPAND);
 
 	// THREE COLUMNS, all typed into: the field, how it unfolds, and the name the level answers to.
-	m_totalsDimensionModel = new ibQueryTotalsTreeModel();
+	m_totalsDimensionModel = new ibQueryNodeTreeModel();
 	// HOW MANY ROWS HANG WHERE — the tree asks these two and builds itself; the dialog answers out of
 	// the AST, so there is no second copy of the ladder anywhere.
 	m_totalsDimensionModel->SetNodeCount([this]() -> int {
@@ -1886,7 +2011,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 			LevelsOfNode(Current(), node);
 		return levels != nullptr ? static_cast<int>(levels->size()) : 0;
 	});
-	m_totalsDimensionModel->SetReader([this](const ibTotalsRow& at, unsigned int col) -> wxString {
+	m_totalsDimensionModel->SetReader([this](const ibQueryNodeRow& at, unsigned int col) -> wxString {
 		const ibQuerySelectPtr select = Current();
 		if (select == nullptr)
 			return wxEmptyString;
@@ -1934,7 +2059,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 		// where the result will in fact have a name.
 		return ibQueryDimensionName(dim);
 	});
-	m_totalsDimensionModel->SetWriter([this](const ibTotalsRow& at, unsigned int col, const wxString& text) -> bool {
+	m_totalsDimensionModel->SetWriter([this](const ibQueryNodeRow& at, unsigned int col, const wxString& text) -> bool {
 		const ibQuerySelectPtr select = Current();
 		if (!CanEdit() || select == nullptr)
 			return false;
@@ -2102,7 +2227,7 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 	// The picture and the choice renderer are back: neither was ever the cause, and taking them out
 	// cost a working cell for a guess. (Sorry, Max — that one was mine.)
 	m_totalsDimensionModel->SetIconColumn(kGridCol1, ibValue::GetIconGroup());
-	m_totalsDimensionModel->SetIconReader([this](const ibTotalsRow& at) -> wxIcon {
+	m_totalsDimensionModel->SetIconReader([this](const ibQueryNodeRow& at) -> wxIcon {
 		// A SEPARATOR IS NOT A FIELD, so it carries no field picture — what it is is said in the cell
 		// itself (`SPLIT`), and borrowing a field's icon would draw it as one more grouping.
 		if (!at.IsLevel())
@@ -2146,110 +2271,8 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 	// it is the SAME write, through the same model.
 	// (No handler on the activation here. The control opens an editable cell BY ITSELF — that is
 	// what it was doing before, and what a handler that consumed the event took away. See MakeGrid.)
-	// ⭐⭐ DROPPED ON A SEPARATOR, IT LANDS ON THAT SEPARATOR. The drop carries WHERE it happened, so
-	// the row under the cursor decides which node the field is hung on — pick the separator with the
-	// mouse and the field goes into it, exactly as dragging onto a folder puts a file in the folder
-	// (Max, 2026-08-27).
-	//
-	// Done by moving the CARET to the row that was dropped on, and then adding as the toolbar does:
-	// "add to the node the caret is on" is one rule, and the drop is one more way of saying where the
-	// caret should be. A second road into "which node" would be a second thing to keep in step.
-	m_totalsDimensions->SetDropTarget(new ibCallbackDropTarget(
-		[this](wxCoord x, wxCoord y, const wxString& text) -> bool {
-			ibDataViewItem      target;
-			ibDataViewColumn*   column = nullptr;
-			m_totalsDimensions->HitTest(wxPoint(x, y), target, column);
-
-			// ⭐⭐ A ROW OF THIS GRID, DRAGGED WITHIN IT — the payload says so and carries WHERE IT
-			// CAME FROM. Everything else dropped here is a FIELD from the tree on the left, which is
-			// the case this target has always served; the two are told apart by the mark, not by
-			// guessing at the text.
-			if (text.StartsWith(kTotalsDragMark)) {
-				const ibTotalsRow from = ParseTotalsDrag(text);
-				const ibTotalsRow onto = target.IsOk() ? ibQueryTotalsTreeModel::AtOf(target) : ibTotalsRow();
-				MoveTotalsLevelTo(from, onto);
-				return true;
-			}
-
-			// A FIELD FROM THE TREE — into the node the pointer was over: a separator's own row means
-			// that separator, an ordinary row means the node THAT row hangs on, and empty space means
-			// the common ladder. Named outright rather than through the caret, which does not follow
-			// a drop in time to be asked.
-			const ibTotalsRow onto = target.IsOk() ? ibQueryTotalsTreeModel::AtOf(target) : ibTotalsRow();
-			AddTotalsFieldsTo(onto.m_node);
-			return true;
-		}));
-
-	// ⭐ AND THE GRID IS A DRAG SOURCE, so a grouping can be carried onto a separator with the mouse
-	// — the same two moves the arrows make, aimed with the pointer instead. The payload is the row's
-	// COORDINATE (which node, which level), because that is what the drop needs and nothing else.
-	//
-	// ⚠ A SEPARATOR IS NOT DRAGGED THIS WAY. Its place among the nodes is what the arrows set; a
-	// node dropped INTO another node would have to mean something (nesting) that this shape does not
-	// have.
-#if wxUSE_DRAG_AND_DROP && wxUSE_UNICODE
-	// ⚠ THE GRID'S OWN DRAG, NOT A TEXT DROP TARGET. Once a dataview is a drag SOURCE it handles the
-	// drop itself and reports it through its own events — a `wxDropTarget` set on the window is not
-	// what gets asked, so a drag begun here simply went nowhere (seen live, 2026-08-27: the row
-	// followed the pointer and nothing happened when it was let go). The text target stays for
-	// fields dragged in from the tree, which is a drop from OUTSIDE this control.
-	m_totalsDimensions->EnableDragSource(wxDF_UNICODETEXT);
-	m_totalsDimensions->EnableDropTarget(wxDF_UNICODETEXT);
-
-	m_totalsDimensions->Bind(ibEVT_DATAVIEW_ITEM_BEGIN_DRAG, [this](ibDataViewEvent& event) {
-		const ibTotalsRow at = ibQueryTotalsTreeModel::AtOf(event.GetItem());
-		if (!CanEdit() || !at.IsLevel()) {
-			event.Veto();   // a separator keeps its place — the arrows set that
-			return;
-		}
-		event.SetDataObject(new wxTextDataObject(
-			wxString::Format(wxT("%s%d:%d"), kTotalsDragMark, at.m_node, at.m_level)));
-		event.SetDragFlags(wxDrag_AllowMove);
-	});
-
-	m_totalsDimensions->Bind(ibEVT_DATAVIEW_ITEM_DROP_POSSIBLE, [](ibDataViewEvent& event) {
-		if (event.GetDataFormat() != wxDF_UNICODETEXT) {
-			event.Veto();
-			return;
-		}
-		// ⚠ COPY, NOT MOVE — and this is what the crossed-out cursor was about. The field tree starts
-		// its drag as `wxDrag_CopyOnly` (OnFieldTreeBeginDrag), so asking for a MOVE effect is asking
-		// the source for something it refused to allow, and the system forbids the drop outright: the
-		// pointer says "not here" over a grid that was perfectly willing to take it (Max, 2026-08-27).
-		//
-		// The effect changes nothing about what happens on our side: a level dragged within the grid
-		// is removed from its old node by the handler itself, whatever the drag was labelled.
-		event.SetDropEffect(wxDragCopy);
-	});
-
-	m_totalsDimensions->Bind(ibEVT_DATAVIEW_ITEM_DROP, [this](ibDataViewEvent& event) {
-		if (event.GetDataFormat() != wxDF_UNICODETEXT) {
-			event.Veto();
-			return;
-		}
-		wxTextDataObject carried;
-		carried.SetData(wxDF_UNICODETEXT, event.GetDataSize(), event.GetDataBuffer());
-		const wxString text = carried.GetText();
-
-		// WHERE IT LANDED — the row under the pointer. Dropped on nothing at all, it is the common
-		// ladder, which is what dragging a grouping out of a separator means.
-		const ibDataViewItem target = event.GetItem();
-		const ibTotalsRow    onto   = target.IsOk() ? ibQueryTotalsTreeModel::AtOf(target) : ibTotalsRow();
-
-		// ⭐⭐ BOTH DROPS ARRIVE HERE, and they are told apart by the MARK the payload carries.
-		//
-		// 🛑 THEY DID NOT USED TO. Fields dragged from the tree came through a `wxDropTarget` set on
-		// the window — until this grid became a drag SOURCE, at which point the control took the drop
-		// over and that target stopped being asked at all. Dragging a field in silently stopped
-		// working while double-clicking still added it, which is exactly the shape of "the mouse does
-		// not work" (Max, 2026-08-27). One handler, two payloads: our own rows carry the mark, and
-		// anything else is a field from the tree.
-		if (text.StartsWith(kTotalsDragMark))
-			MoveTotalsLevelTo(ParseTotalsDrag(text), onto);
-		else
-			AddTotalsFieldsTo(onto.m_node);
-	});
-#endif
+	AllowNodeDrop(m_totalsDimensions, [this](int node) { AddTotalsFieldsTo(node); },
+		[this](const ibQueryNodeRow& from, const ibQueryNodeRow& onto) { MoveTotalsLevelTo(from, onto); });
 	dims->Add(m_totalsDimensions, 1, wxEXPAND | wxALL, FromDIP(3));
 
 	// GRAND TOTALS — stated, and stated truly. Our totals tree HAS a root and the root IS the grand
@@ -2363,8 +2386,12 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 	aggMove->AddStretchSpacer();
 	AddMoveButton(aggPane, aggMove, ArrowRight(), _("Total the selected field"),
 		[this](wxCommandEvent& e) { OnAddTotalsAggregate(e); });
+	AddMoveButton(aggPane, aggMove, ArrowAllRight(), _("Total all of the numbers"),
+		[this](wxCommandEvent&) { AddAllTotalsAggregates(); });
 	AddMoveButton(aggPane, aggMove, ArrowLeft(), _("Remove the totals field"),
 		[this](wxCommandEvent& e) { OnRemoveTotalsAggregate(e); });
+	AddMoveButton(aggPane, aggMove, ArrowAllLeft(), _("Remove all of the totals fields"),
+		[this](wxCommandEvent&) { RemoveAll([](ibQuerySelect& select) { select.m_totalsAggregates.clear(); if (select.m_totalsBy.empty()) select.m_hasTotals = false; }); });
 	aggMove->AddStretchSpacer();
 	aggRow->Add(aggMove, 0, wxALIGN_CENTER_VERTICAL | wxLEFT | wxRIGHT, FromDIP(3));
 
@@ -2672,10 +2699,12 @@ wxWindow* ibDialogQueryConstructor::BuildUnionsPage(wxWindow* parent)
 	});
 	// THE OUTPUT FIELDS WEAR THEIR PICTURES, like the field list on every other tab: these rows are
 	// the union's result columns, and the first branch's projections are what they are made of.
+	// One with no picture of its own, an expression or a table's own field, wears the one every other list here falls back on.
 	m_unionFieldModel->SetIconReader([this](unsigned int row) -> wxIcon {
 		const ibQuerySelectPtr select = Current();
-		return select != nullptr && row < select->m_projections.size()
+		const wxIcon icon = select != nullptr && row < select->m_projections.size()
 			? IconOfExpr(select->m_projections[row].m_expr) : wxNullIcon;
+		return icon.IsOk() ? icon : wxIcon(ibValue::GetIconGroup());
 	});
 	// A REFUSED RENAME IS TOLD, not left on the verdict line at the far edge of the window: the eyes
 	// are on the cell, and the cell is about to put its old text back.

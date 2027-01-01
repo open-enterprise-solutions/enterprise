@@ -160,9 +160,12 @@ public:
 	// The module's text, fetched from its tab — and handed back to it ({Change {Text}}) when it differs from what the
 	// server holds.
 	bool LoadModule();
-	// …from an answer already fetched — a form's tab opens its form and its module in one (Text).
+	// …from an answer already fetched — a form's tab opens its form and its module in one (Text). Over a text that stands in it already the
+	// caret and the scroll stay where they are, and the same text is left as it is.
 	bool LoadModule(const ibProtocolNode& answer);
 	bool SaveModule();
+	// Typed since it was loaded, or handed back last.
+	bool HasUnsavedText() const { return GetText() != m_moduleText; }
 	// …with the edit that moved its lines (OnPatchModule) — {Change {Text, Line, Offset, AtLineStart}}: where the text
 	// arrives, the server's debugger moves its breakpoints.
 	bool SaveModule(int line, int linesAdded, bool atLineStart);

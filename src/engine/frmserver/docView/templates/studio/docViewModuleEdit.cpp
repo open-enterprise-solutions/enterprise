@@ -53,10 +53,13 @@ void ibModuleTextView::OnDraw(ibDataNode& frame)
 	// The module's address the debugger knows it by — its breakpoints' key, the place a runtime stops at.
 	state.SetValue(ibProtocol::ibView::ibModule::Module, creator->GetDocPath());
 	// ⭐ THE TEXT RIDES THE FRAME THAT OPENS THE TAB — once: the client draws the module without asking for it (fetch).
-	// But for a form's editor, which reads its Code page's text when the page is shown.
-	if (!m_textDrawn && GetViewKind() != ibProtocol::ibView::ibKind::FormDesigner) {
-		state.SetValue(ibProtocol::ibView::ibModule::Text, creator->GetModuleText());
-		m_textDrawn = true;
+	// But for a form's editor, which is handed it with its form (Fetch).
+	// …AND AGAIN, WHEN SOMEBODY ELSE WROTE THE MODULE SINCE: an assistant, another window. The tab kept the text it was opened with, and the
+	// person's next key handed that one back over theirs (2027-01-01).
+	if (m_clientText.has_value() ? *m_clientText != creator->GetModuleText()
+			: GetViewKind() != ibProtocol::ibView::ibKind::FormDesigner) {
+		m_clientText = creator->GetModuleText();
+		state.SetValue(ibProtocol::ibView::ibModule::Text, *m_clientText);
 	}
 }
 
@@ -636,7 +639,8 @@ bool ibModuleTextView::Fetch(const ibDataNode& request, ibDataNode& response)
 	}
 	default:
 		// Only the text — whether it takes typing is the view's State, drawn with the frame.
-		response.SetValue(ibProtocol::ibView::ibModule::Text, creator->GetModuleText());
+		m_clientText = creator->GetModuleText();
+		response.SetValue(ibProtocol::ibView::ibModule::Text, *m_clientText);
 		return true;
 	}
 }
@@ -673,6 +677,7 @@ bool ibModuleTextView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ib
 		// Where the desktop's editor wrote on save (ibCodeEditorStudio::SaveModule) — the metaobject's text — and the
 		// application modified (ibMetaDocument::Modify).
 		creator->SetModuleText(args.GetValue<ibString>(ibProtocol::ibView::ibModule::Text));
+		m_clientText = creator->GetModuleText();
 		// …AND THE EDIT THAT MOVED ITS LINES, where the text arrives: the breakpoints move in the debugger's one map, as
 		// the desktop's editor moved them in it (OnPatchModule) — the editor keeps none of its own.
 		if (args.FindField(ibProtocol::ibView::ibModule::Offset) && debugClient != nullptr)

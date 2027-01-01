@@ -109,8 +109,11 @@ TEST_F(GitServiceTest, WhoeverWaitsIsCalledMeanwhile) {
 	int called = 0;
 	const ibGitService g(m_dir, [&called]() { ++called; });
 	ASSERT_TRUE(Init(g));
-	EXPECT_GT(called, 0);
 	EXPECT_FALSE(g.CurrentBranch().empty());
+	// A git that takes its time: one that is done at once has nobody waiting for it, and calls nobody.
+	called = 0;
+	ASSERT_TRUE(g.Run({ wxT("-c"), wxT("alias.slow=!sleep 1"), wxT("slow") }).ok);
+	EXPECT_GT(called, 0);
 }
 
 } // namespace

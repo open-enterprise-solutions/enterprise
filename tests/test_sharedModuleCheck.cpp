@@ -26,6 +26,8 @@
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h"
+#include "frmserver/docView/templates/studio/docViewModuleEdit.h"   // the tab a module is edited in
+#include "protocol/protocol.h"
 
 namespace {
 
@@ -405,4 +407,59 @@ TEST_F(SharedModuleCheck, AMemberTheReceiverHasNotGotIsReported)
 		EXPECT_EQ(missing.m_diagnostics[i].m_line, static_cast<unsigned int>(i + 2));
 		EXPECT_TRUE(missing.m_diagnostics[i].m_message.Contains(said[i])) << missing.m_diagnostics[i].m_message.ToStdString();
 	}
+}
+
+// ⭐ A TAB SHOWS THE MODULE AS IT IS, whoever wrote it. It was handed its text once, as it was opened: what an assistant wrote since stood in the
+// application and not before the person, whose next key handed the old text back over it (2027-01-01).
+TEST_F(SharedModuleCheck, AnOpenTabIsDrawnTheTextSomebodyElseWrote)
+{
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	ASSERT_NE(registry, nullptr);
+	ibSessionHolder holder = registry->MintUnlisted(
+		std::make_shared<ibSession>(wxT("module-tab"), ibSessionKind::Studio));
+	ibSession* const session = holder.Get();
+	ASSERT_NE(session, nullptr);
+	ibSessionScope scope(session);
+	registry->NotifyAuthenticated(session);
+	struct Leave {
+		ibSessionRegistry* m_registry;
+		ibSession* m_session;
+		~Leave() { m_registry->NotifyDisconnect(m_session); }
+	} leave{ registry, session };
+
+	ibMetaDataApplicationBase* const cfg = session->GetMetaData();
+	ASSERT_NE(cfg, nullptr);
+	auto* const module = dynamic_cast<ibValueMetaObjectModuleBase*>(
+		cfg->CreateMetaObject(g_metaSharedModuleCLSID, cfg->GetRootMetaObject(), false));
+	ASSERT_NE(module, nullptr);
+	module->SetModuleText(wxT("// mine"));
+
+	ibModuleTextDocument* const document = new ibModuleTextDocument();
+	document->SetMetaObject(module);
+	ibModuleTextView* const view = new ibModuleTextView();
+	view->SetDocument(document);
+	struct Close {
+		ibDocument* m_document;
+		~Close() { m_document->DeleteAllViews(); }   // …and it goes with the last of them
+	} close{ document };
+	namespace ibModule = ibProtocol::ibView::ibModule;
+	const auto drawn = [view]() -> std::optional<ibString> {
+		ibDataNode frame;
+		view->OnDraw(frame);
+		const ibDataNode& state = frame.Child(ibProtocol::ibView::State);
+		return state.Has(ibModule::Text) ? std::optional<ibString>(state.GetValue<ibString>(ibModule::Text)) : std::nullopt;
+	};
+	EXPECT_EQ(drawn(), ibString(ibT("// mine")));
+	EXPECT_EQ(drawn(), std::nullopt) << "said once";
+
+	module->SetModuleText(wxT("// an assistant's"));
+	EXPECT_EQ(drawn(), ibString(ibT("// an assistant's")));
+	EXPECT_EQ(drawn(), std::nullopt);
+
+	// What the tab itself hands over comes back to nobody.
+	ibDataNode args;
+	args.SetValue(ibModule::Text, ibString(ibT("// typed")));
+	ASSERT_TRUE(view->OnClientEvent(ibProtocol::ibEvent::ibKind::Change, args));
+	EXPECT_EQ(module->GetModuleText(), ibString(ibT("// typed")));
+	EXPECT_EQ(drawn(), std::nullopt);
 }

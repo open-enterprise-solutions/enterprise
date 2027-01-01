@@ -2085,6 +2085,52 @@ TEST_F(QueryCompositeWalk, AWindowIsOfTheRowsTheConditionKeptAndSortsThem)
 	EXPECT_EQ((Rows{ wxT("r"), wxT("f"), wxT("i") }), Column(wxT("SELECT T.Counterparty AS Who") + one + wxT("RECORDAUTONUMBER(T.Amount DESC) DESC"), wxT("Who")));
 }
 
+// ⭐ A WINDOW STANDS IN NO CONDITION, and the check says so as the run does: it called the query good, and the run said that a column was expected.
+// A condition given in the place of the periodicity is told which place is its (2027-01-01).
+TEST_F(QueryCompositeWalk, AWindowInAConditionIsRefusedByTheCheckAndTheRunAlike)
+{
+	FillSettlements();
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto checked = [](const ibString& text) {
+		try { ibQueryLowering::CheckNames(ibQueryParser().ParsePackage(text), {}); }
+		catch (const ibCoreException& refusal) { return ibString(refusal.GetErrorDescription()); }
+		return ibString();
+	};
+	const ibString from = wxT("SELECT T.Counterparty AS Who FROM AccumulationRegister.Settlements AS T ");
+	for (const wxChar* rest : { wxT("WHERE RANK(T.Amount DESC) OVER T.Counterparty <= 3"), wxT("WHERE T.Amount > 0 AND SUM(T.Amount) OVER OVERALL > 1"),
+			wxT("GROUP BY T.Counterparty, RANK(T.Amount)") }) {
+		EXPECT_TRUE(checked(from + rest).Contains(wxT("WHERE T.Place <= 3"))) << rest << wxT(" -> ") << checked(from + rest);
+		EXPECT_THROW(Column(from + rest, wxT("Who")), ibCoreException) << rest;
+	}
+	// …said as it is told to be, it is read.
+	EXPECT_EQ((std::vector<ibString>{ wxT("10") }), Column(wxT("SELECT Q.S AS S FROM (SELECT T.Amount AS S, RANK(T.Amount DESC) AS Place ")
+		wxT("FROM AccumulationRegister.Settlements AS T) AS Q WHERE Q.Place = 1"), wxT("S")));
+
+	const ibString early = checked(wxT("SELECT T.AmountTurnover AS S FROM AccumulationRegister.Settlements.Turnovers(, , Counterparty = &Who) AS T"));
+	EXPECT_TRUE(early.Contains(wxT("Periodicity")) && early.Contains(wxT("4"))) << early;
+}
+
+// ⭐ TOTALS NAMES THE RESULT, and the check reads a name there as the run does: the figure and the level of a field selected under another name
+// ran, and the constructor stood red over them (2027-01-01).
+TEST_F(QueryCompositeWalk, TotalsOfAFieldSelectedUnderAnotherNameAreCheckedAsTheyRun)
+{
+	FillSettlements();
+	const ibSourceMetaDataScope application(cfg.get());
+	const auto checked = [](const ibString& text) {
+		try { ibQueryLowering::CheckNames(ibQueryParser().ParsePackage(text), {}); }
+		catch (const ibCoreException& refusal) { return ibString(refusal.GetErrorDescription()); }
+		return ibString();
+	};
+	const ibString from = wxT("SELECT T.Counterparty AS Who, T.Amount AS Sold FROM AccumulationRegister.Settlements AS T ");
+	for (const wxChar* totals : { wxT("TOTALS SUM(Sold) BY OVERALL"), wxT("TOTALS SUM(Sold) AS Sold BY Who"), wxT("TOTALS SUM(T.Amount) BY T.Counterparty") }) {
+		EXPECT_EQ(ibString(), checked(from + totals)) << totals;
+		EXPECT_NO_THROW(Column(from + totals, wxT("Sold"))) << totals;
+	}
+	// …and what neither the result nor a table has is refused still.
+	EXPECT_NE(ibString(), checked(from + wxT("TOTALS SUM(Nothing) BY OVERALL")));
+	EXPECT_NE(ibString(), checked(from + wxT("TOTALS SUM(Sold) BY Nobody")));
+}
+
 // ⭐ WHAT A WINDOW COMPUTED IS A NUMBER WHEREVER IT IS READ: in arithmetic of a link, over a temporary table and over a nested query.
 // The column had no type, so a temporary table kept it as a value of any, and the arithmetic read a field that held nothing.
 TEST_F(QueryCompositeWalk, AWindowsColumnIsComputedOverInALink)

@@ -347,9 +347,16 @@ bool ibCodeEditor::LoadModule()
 
 bool ibCodeEditor::LoadModule(const ibProtocolNode& answer)
 {
+	const wxString text = answer.GetString(ibProtocol::ibView::ibModule::Text);
+	if (m_initialized && text == m_moduleText)
+		return true;
+	const int shown = GetFirstVisibleLine(), line = GetCurrentLine(), column = GetColumn(GetCurrentPos());
+
+	// Loaded, not typed: taken for the person's edit, the emptied editor was handed back as the module - nothing in it.
+	m_initialized = false;
 	ClearAll();
 
-	m_moduleText = answer.GetString(ibProtocol::ibView::ibModule::Text);
+	m_moduleText = text;
 
 	if (IsEditable()) {
 		SetText(m_moduleText); m_initialized = true;
@@ -370,7 +377,9 @@ bool ibCodeEditor::LoadModule(const ibProtocolNode& answer)
 
 	EmptyUndoBuffer();
 
-	m_fp.RecalcFoldLevel();
+	m_fp.RecalcFoldLevel();   // ahead of the caret: its lines are styled as it is put there, and the levels with them
+	GotoPos(FindColumn(line, column));
+	SetFirstVisibleLine(shown);
 	RefreshEditor();
 	return true;
 }

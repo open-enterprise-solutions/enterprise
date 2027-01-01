@@ -97,6 +97,7 @@ ibPrintout* ibModuleEditView::OnCreatePrintout()
 }
 
 #include "deskgui/artProvider.h"
+#include "deskgui/univ/messageDialog.h"
 
 void ibModuleEditView::OnCreateToolbar(ibAuiToolBar* toolbar)
 {
@@ -241,6 +242,17 @@ void ibModuleEditDocument::DrawView(const ibProtocolNode& view, const ibProtocol
 	// Its breakpoints, drawn once the address they are kept by is known.
 	if (docPathChanged)
 		codeEditor->RefreshBreakpoint();
+
+	// …and its text, where somebody else has written it since (ibModuleTextView::OnDraw). A person who typed here meanwhile is asked whose
+	// stays, once the drawing is over: the question is a window of its own.
+	if (patch.FindChild(ibProtocol::ibView::State).Has(ibProtocol::ibView::ibModule::Text))
+		codeEditor->CallAfter([codeEditor, state, title = GetTitle()]() {
+			if (codeEditor->HasUnsavedText() && ibMessageBox(
+					_("Somebody else has changed this module while you were typing in it. Show their text in place of yours?"),
+					title, wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION, codeEditor) != wxYES)
+				return;
+			codeEditor->LoadModule(state);
+		});
 }
 
 void ibModuleEditDocument::SetCurrentLine(int lineBreakpoint, bool setBreakpoint)

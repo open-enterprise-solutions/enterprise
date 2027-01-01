@@ -24,6 +24,7 @@
 #include "frmserver/mcp/mcpTool.h"
 #include "frmserver/mcp/tools/mcpToolQuery.h"   // ibMcpCheckQuery — a query's text held to the application
 
+#include "backend/backend_mainFrame.h"       // the window, drawn again over what was written
 #include "backend/metaCollection/metaIntrospect.h"
 #include "backend/compiler/scriptCheck.h"   // ibCheckModule — the verdict the studio's Syntax gives
 #include "backend/compiler/compileCode.h"   // ibTranslateCode, in the application's syntax — the words of a text
@@ -329,6 +330,9 @@ bool ibMcpWriteModule(ibValueMetaObjectModuleBase* module, const ibString& text,
 
 	module->SetModuleText(text);
 	module->GetMetaData()->Modify(true);
+	// …and the tab it may be open in shows it: nobody asked for a frame, so nobody would see it until they asked for another.
+	if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
+		frame->RefreshFrame();
 
 	// CHECKED WHERE IT LIVES, not as a loose string: the module sees its owner's attributes and
 	// every exported name in the application, so this is the same verdict the studio's Syntax

@@ -1921,3 +1921,20 @@ TEST(QueryL4Parser, ExistsIsRefusedWithTheWayOut)
 	}
 	EXPECT_NO_THROW(Parse(wxT("SELECT T.Exists FROM Catalog.X AS T WHERE T.Exists = TRUE")));   // a field of the name is a field
 }
+
+// A word of another dialect is refused with the one this language has for it: whoever writes by habit has it at hand (2027-01-01).
+TEST(QueryL4Parser, AnotherDialectsWordIsToldWhatItIsCalledHere)
+{
+	const auto refused = [](const wxChar* text) {
+		try { Parse(text); }
+		catch (const ibQueryRefusal& refusal) { return ibString(refusal.GetErrorDescription()); }
+		return ibString();
+	};
+	EXPECT_TRUE(refused(wxT("SELECT ROW_NUMBER() AS N FROM Catalog.X")).Contains(wxT("RECORDAUTONUMBER(Field)")));
+	EXPECT_TRUE(refused(wxT("SELECT A, SUM(B) AS S FROM Catalog.X GROUP BY ROLLUP(A, C)")).Contains(wxT("GROUPING SETS")));
+	EXPECT_TRUE(refused(wxT("SELECT A FROM Catalog.X LIMIT 5")).Contains(wxT("SELECT FIRST 10")));
+	EXPECT_TRUE(refused(wxT("SELECT COALESCE(A, 0) AS A FROM Catalog.X")).Contains(wxT("ISNULL(Field, 0)")));
+	// …and one nobody knows is not given advice about something else.
+	EXPECT_FALSE(refused(wxT("SELECT SOMETHING(A) AS A FROM Catalog.X")).IsEmpty());
+	EXPECT_FALSE(refused(wxT("SELECT SOMETHING(A) AS A FROM Catalog.X")).Contains(wxT("RECORDAUTONUMBER")));
+}

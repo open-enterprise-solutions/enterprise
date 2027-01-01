@@ -169,10 +169,10 @@ void ibBackgroundRun::Activity(const ibString& activity)
 		session->SetActivity(activity);
 }
 
-ibGuid ibBackgroundRun::UUID() const
+ibGuid ibBackgroundRun::Guid() const
 {
 	std::lock_guard<std::mutex> lk(m_mtx);
-	return m_uuid;
+	return m_guid;
 }
 
 ibBackgroundRequest ibBackgroundRun::Request() const
@@ -512,8 +512,8 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 		std::lock_guard<std::mutex> lk(run->m_mtx);
 		run->m_holder = std::move(holder);
 		// Its session's id: a listed session's is the guid of its identity, and a rented one has no identity at all - it
-		// is minted under a guid of its own (#646: Identity() left a rented run's UUID empty).
-		run->m_uuid   = ibGuid(session->GetId());
+		// is minted under a guid of its own (#646: Identity() left a rented run's guid empty).
+		run->m_guid   = ibGuid(session->GetId());
 	}
 	launch->m_run     = run;
 	launch->m_session = session;
@@ -773,13 +773,13 @@ std::vector<std::shared_ptr<ibBackgroundRun>> ibJobManager::GetBackgroundJobs() 
 	return jobs;
 }
 
-std::shared_ptr<ibBackgroundRun> ibJobManager::FindBackgroundJob(const ibGuid& uuid) const
+std::shared_ptr<ibBackgroundRun> ibJobManager::FindBackgroundJob(const ibGuid& guid) const
 {
-	if (!uuid.isValid())
+	if (!guid.isValid())
 		return nullptr;   // a run whose session never came up has no name to be found by
 	std::lock_guard<std::mutex> lk(m_mtx);
 	for (const std::shared_ptr<ibBackgroundRun>& run : m_backgroundJobs)
-		if (run->m_tenancy != ibJobTenancy::Tenant && run->UUID() == uuid)
+		if (run->m_tenancy != ibJobTenancy::Tenant && run->Guid() == guid)
 			return run;
 	return nullptr;
 }

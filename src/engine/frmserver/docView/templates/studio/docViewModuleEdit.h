@@ -10,6 +10,8 @@
 
 #include "frmserver/docView/docView.h"
 
+#include <optional>
+
 // The module's text, drawn by the client's code editor (the tab's Kind) — the syntax it is written in, and whether it
 // takes typing.
 class FRMSERVER_API ibModuleTextView : public ibMetaView {
@@ -31,8 +33,9 @@ public:
 
 private:
 
-	// Whether the text rode a frame already (OnDraw) — once, in the frame that opens the tab.
-	bool m_textDrawn = false;
+	// THE TEXT THE CLIENT HAS — drawn to it, or handed by it; none — the tab is not open there yet. Another in the metaobject is drawn
+	// again (OnDraw).
+	std::optional<ibString> m_clientText;
 };
 
 // Its document — the module metaobject's (ibMetaDocument::GetMetaObject); nothing of its own to hold. Saved and closed

@@ -271,6 +271,27 @@ void RefuseUngrouped(const ibQuerySelect& ast, const std::vector<ibSourceBinding
 		first->m_kind == ibQueryAstExprKind::Column ? first->m_path.back() : ibRenderQueryExpr(*first)));
 }
 
+// ⭐ A WINDOW IS COMPUTED OVER THE ROWS THE CONDITIONS HAVE LEFT, so it stands in none of them, nor among what the query is grouped by. The check
+// called such a query good, and run it said that a column was expected (2027-01-01). Said by both, as RefuseUngrouped is.
+void RefuseWindowsInConditions(const ibQuerySelect& ast)
+{
+	const std::function<void(const ibQueryAstExprPtr&)> walk = [&walk](const ibQueryAstExprPtr& e) {
+		if (!e)
+			return;
+		if (e->m_kind == ibQueryAstExprKind::Func && (e->m_over || ibIsRankingKeyword(e->m_func)))
+			ThrowQueryException(e->m_line, e->m_col, ibString::Format(
+				_("'%s' is computed over the rows the conditions have left, and stands in none of them. Name it in a query inside this one and compare that field: SELECT ... FROM (SELECT ..., %s AS Place FROM ...) AS T WHERE T.Place <= 3"),
+				ibRenderQueryExpr(*e), ibRenderQueryExpr(*e)));
+		ibQueryForEachOperand(*e, [&walk](const ibQueryAstExprPtr& child) { walk(child); });
+	};
+	walk(ast.m_where);
+	walk(ast.m_having);
+	for (const ibQueryAstJoin& join : ast.m_joins)
+		walk(join.m_on);
+	for (const ibQueryAstExprPtr& key : ast.m_groupBy)
+		walk(key);
+}
+
 // ⭐⭐ A STRING OF UNLIMITED LENGTH IS COMPARED ONLY CAST TO A LENGTH — `CAST(Comment AS String(100))`, its first
 // hundred characters, and the language says so for every engine alike (Max, 2026-11-10). Its column is a text of no
 // size (ibCanonicalKind::Text), a text blob on Firebird that is neither sorted nor grouped there, so a bare one stands
@@ -540,19 +561,50 @@ void CheckTotalsScopeNames(const ibQuerySelect& ast)
 	}
 }
 
+ibOutputNames OutputNamesOf(const ibQuerySelect& ast)
+{
+	ibOutputNames outputs;
+	int idx = 0;
+	for (const ibQueryProjection& p : ast.m_projections)
+		if (!p.m_star && p.m_expr)
+			outputs[OutputNameFor(ast, p, idx++)] = &p;
+	return outputs;
+}
+
+// A NAME IS THE RESULT'S FIELD FIRST. The LEADING segment — `BY Posted`, `BY Parent.Description` —
+// is looked up among the output names and replaced by the path that field was SELECTed by, so the
+// walk continues from there: `Parent` standing for `Catalog1.Parent` makes the second one
+// `Catalog1.Parent.Description`, which is what the sources can answer.
+//
+// Left alone: a name no projection claims (it is a source field, resolved as always), and a field
+// SELECTed as anything but a plain column — an expression has no path to walk INTO, so
+// `BY <computed>` stays exactly the expression it was and a dot after it is a real error rather
+// than a silently different reading.
+ibQueryAstExprPtr ThroughOutputName(const ibOutputNames& outputs, const ibQueryAstExprPtr& expr)
+{
+	if (!expr || expr->m_kind != ibQueryAstExprKind::Column || expr->m_path.empty())
+		return expr;
+	const auto it = outputs.find(expr->m_path.front());
+	if (it == outputs.end() || !it->second->m_expr)
+		return expr;
+	const ibQueryAstExprPtr& stands = it->second->m_expr;
+	if (expr->m_path.size() == 1)
+		return stands;                                          // the field itself
+	if (stands->m_kind != ibQueryAstExprKind::Column)
+		return expr;                                            // nothing to walk into
+	ibQueryAstExprPtr walked = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+	walked->m_path = stands->m_path;
+	walked->m_path.insert(walked->m_path.end(), expr->m_path.begin() + 1, expr->m_path.end());
+	walked->m_line = expr->m_line; walked->m_col = expr->m_col;   // the diagnostics point at what was WRITTEN
+	return walked;
+}
+
 void CheckTotalsNameSelectedFields(const ibQuerySelect& ast)
 {
 	if (ast.m_totalsAggregates.empty() || ast.m_selectAll)
 		return;
 
-	std::map<ibString, const ibQueryProjection*, ibNoCaseLess> byOutputName;
-	{
-		int idx = 0;
-		for (const ibQueryProjection& p : ast.m_projections) {
-			if (p.m_star || !p.m_expr) continue;
-			byOutputName[OutputNameFor(ast, p, idx++)] = &p;
-		}
-	}
+	const ibOutputNames byOutputName = OutputNamesOf(ast);
 
 	auto claimed = [&ast, &byOutputName](const ibQueryAstExprPtr& expr) -> bool {
 		if (!expr)
@@ -735,6 +787,7 @@ void CheckSelectNames(const ibQuerySelect& astAsTyped, const std::map<ibString, 
 
 	CheckJoinsAreConsistent(ast, sources);
 	CheckUnlimitedStringsAreCast(ast, sources);
+	RefuseWindowsInConditions(ast);
 
 	// TWO LISTS, because one clause may legitimately name something the tables do not have.
 	//
@@ -755,8 +808,17 @@ void CheckSelectNames(const ibQuerySelect& astAsTyped, const std::map<ibString, 
 	CollectColumns(ast.m_having, strict);
 	for (const ibQueryAstExprPtr& key : ast.m_groupBy)
 		CollectColumns(key, strict);
+	// TOTALS NAMES THE RESULT FIRST, and is judged by what the run reads it as: `TOTALS SUM(Quantity)` of a field selected AS Quantity was
+	// looked for in the tables, and refused by the check alone.
+	std::vector<ibQueryAstExprPtr> totalled;
 	for (const ibQueryTotalAggregate& aggregate : ast.m_totalsAggregates)
-		CollectColumns(aggregate.m_expr, strict);
+		CollectColumns(aggregate.m_expr, totalled);
+	for (const ibQueryTotalDim& dim : ast.m_totalsBy)
+		for (const ibQueryTotalField& field : dim.m_fields)
+			CollectColumns(field.m_expr, totalled);
+	const ibOutputNames outputNames = OutputNamesOf(ast);
+	for (const ibQueryAstExprPtr& column : totalled)
+		CollectColumns(ThroughOutputName(outputNames, column), strict);
 	// …and the aggregates answer one question the resolver cannot: whether the RESULT has a column
 	// for the figure. Asked here so the dialog's verdict and the run agree.
 	//
@@ -770,9 +832,6 @@ void CheckSelectNames(const ibQuerySelect& astAsTyped, const std::map<ibString, 
 	const ibQuerySelectPtr asRun = ibQueryRewrite::Rewrite(astAsWritten);
 	CheckTotalsNameSelectedFields(asRun ? *asRun : ast);
 	CheckTotalsScopeNames(ast);   // …and that every OVER names a grouping this query declares
-	for (const ibQueryTotalDim& dim : ast.m_totalsBy)
-		for (const ibQueryTotalField& field : dim.m_fields)
-			CollectColumns(field.m_expr, strict);
 	for (const ibQueryAstJoin& join : ast.m_joins)
 		CollectColumns(join.m_on, strict);
 	for (const ibQueryOrderItem& item : ast.m_orderBy)

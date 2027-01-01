@@ -102,6 +102,7 @@ private:
 	// any code after a call is logically unreachable, mirroring the codebase's "Error(); return false;"
 	// idiom. Named for what it DOES: "Fail" reads like a status the caller might inspect.
 	void   ThrowQueryException(const ibQueryToken& at, const ibString& msg) const;
+	void   RefuseRest() const;   // the text goes on where the query has ended
 
 	// --- productions -----------------------------------------------------
 	ibQueryAstStatement           ParseStatement();         // one package statement: a DROP, a LOCK or a full SELECT

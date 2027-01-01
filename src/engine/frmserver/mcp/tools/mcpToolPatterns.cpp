@@ -8230,7 +8230,9 @@ const std::vector<ibMcpPattern>& Patterns()
 
 	{ ibT("query-windows"),
 	  ibMcpText("What a row is among the others - its share of the whole, its place in its group, its number, a running total: a window "
-		"(SUM ... OVER Item, RANK, RECORDAUTONUMBER) instead of a loop that keeps a sum. And the same rows grouped several ways."),
+		"(SUM ... OVER Item, RANK, RECORDAUTONUMBER) instead of a loop that keeps a sum. And the same rows grouped several ways. "
+		"Asked for as: the share of each customer in the total, the top 3 items per customer, the best of each, ABC, a running total by day, "
+		"subtotals and the grand total in one query."),
 	  ibMcpText(		"WHAT A ROW IS AMONG THE OTHERS IS ASKED OF THE QUERY, NOT COUNTED IN A LOOP: its share of the whole, its place in its group,\n"
 		"the figure up to it. A fold (`GROUP BY`) leaves one row of many; a WINDOW leaves every row and puts the fold beside it.\n"
 		"\n"

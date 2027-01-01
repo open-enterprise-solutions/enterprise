@@ -83,6 +83,34 @@ TEST(TypeQualifiers, AQualifierTakesItsArguments)
 	EXPECT_EQ(string->m_qString.m_length, 3);
 }
 
+// ⭐ A QUALIFIER SAYS ITSELF WHAT IT LIMITS (#1064): given in another's place it was lost without a word - and the 64-bit build fell over it.
+TEST(TypeQualifiers, AQualifierIsTakenWhereverItStands)
+{
+	const ibString text = wxT("abcdefghijklmnopqrstuvwxyz");
+	ibValue types(ibString(wxT("String, Number"))), nothing;
+	ibValue length(new ibValueQualifierString(3)), digits(new ibValueQualifierNumber(5, 2));
+	const auto described = [](std::vector<ibValue*> given) {
+		ibValuePtr<ibValueTypeDescription> description(new ibValueTypeDescription());
+		EXPECT_TRUE(description->Init(given.data(), static_cast<long>(given.size())));
+		return description->m_typeDesc;
+	};
+	for (const ibTypeDescription& type : { described({ &types, &length, &digits }), described({ &types, &digits, &length }),
+			described({ &types, &digits, &nothing, &length }) }) {
+		EXPECT_EQ(type.GetLength(), 3);
+		EXPECT_EQ(type.GetPrecision(), 5);
+		EXPECT_EQ(type.GetScale(), 2);
+	}
+	EXPECT_EQ(described({ &types, &length }).GetPrecision(), 0) << "what is left out limits nothing";
+
+	// …and what is none, or a second of its kind, is refused by its place.
+	ibValue twenty(20), another(new ibValueQualifierString(7));
+	for (ibValue* wrong : { &twenty, &another }) {
+		ibValuePtr<ibValueTypeDescription> description(new ibValueTypeDescription());
+		ibValue* given[] = { &types, &length, wrong };
+		EXPECT_THROW(description->Init(given, 3), ibBackendException);
+	}
+}
+
 TEST(TypeQualifiers, AQualifierGivenNothingLimitsNothing)
 {
 	ibValuePtr<ibValueQualifierNumber> number(new ibValueQualifierNumber());

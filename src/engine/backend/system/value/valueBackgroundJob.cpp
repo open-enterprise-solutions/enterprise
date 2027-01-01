@@ -35,7 +35,7 @@ enum Prop {
 	enKey,
 	enDescription,
 	enMethodName,
-	enUUID,
+	enGuid,
 };
 
 // The member of BackgroundJobState a run stands at.
@@ -63,7 +63,7 @@ void ibValueBackgroundJob_BindNames(ibValue::ibMemberTable& helper, const ibValu
 	helper.AppendProp(ibT("Key"), true, false, ibNOT_FOUND);
 	helper.AppendProp(ibT("Description"), true, false, ibNOT_FOUND);
 	helper.AppendProp(ibT("MethodName"), true, false, ibNOT_FOUND);
-	helper.AppendProp(ibT("UUID"), true, false, ibNOT_FOUND);
+	helper.AppendProp(ibT("Guid"), true, false, ibNOT_FOUND);
 }
 
 ibValueBackgroundJob::ibValueBackgroundJob()
@@ -165,8 +165,8 @@ bool ibValueBackgroundJob::GetPropVal(const long lPropNum, ibValue& pvarPropVal)
 	case enMethodName:
 		pvarPropVal = m_run->Request().m_method;
 		return true;
-	case enUUID:
-		pvarPropVal = new ibValueGuid(m_run->UUID());
+	case enGuid:
+		pvarPropVal = new ibValueGuid(m_run->Guid());
 		return true;
 	}
 	return false;
@@ -180,7 +180,7 @@ namespace {
 
 enum ManagerMethod {
 	enGetBackgroundJobs = 0,
-	enFindByUUID,
+	enFindByGuid,
 };
 
 ibJobManager* RunningJobManager()
@@ -191,16 +191,16 @@ ibJobManager* RunningJobManager()
 	return manager;
 }
 
-// A UUID as a script hands it over: a UUID value, or its text. Anything else is named, not read as "none".
-ibGuid UUIDOf(const ibValue& value, const ibString& verb)
+// A guid as a script hands it over: a guid value, or its text. Anything else is named, not read as "none".
+ibGuid GuidOf(const ibValue& value, const ibString& verb)
 {
-	ibValueGuid* uuid = nullptr;
-	if (value.ConvertToValue(uuid) && uuid != nullptr)
-		return *uuid;
+	ibValueGuid* guid = nullptr;
+	if (value.ConvertToValue(guid) && guid != nullptr)
+		return *guid;
 	ibGuid parsed;
 	if (value.GetType() == ibValueTypes::TYPE_STRING && ibGuid::parse(value.GetString(), parsed))
 		return parsed;
-	ibBackendRuntimeException::Error(_("%s: '%s' is not a UUID"), verb, value.GetString());
+	ibBackendRuntimeException::Error(_("%s: '%s' is not a GUID"), verb, value.GetString());
 	return ibGuid();
 }
 
@@ -214,13 +214,13 @@ struct ibRunFilterField {
 };
 
 // …against one job, by the property's number. Begin and End are bounds — begun at or after, ended at or
-// before — and the UUID is taken as a UUID or its text; every other property is equal-to.
+// before — and the guid is taken as a guid or its text; every other property is equal-to.
 bool Matches(ibValueBackgroundJob& job, const ibRunFilterField& field)
 {
 	const ibBackgroundRun& run = *job.GetRun();
 	switch (field.m_prop) {
-	case enUUID:
-		return run.UUID() == UUIDOf(field.m_wanted, ibT("GetBackgroundJobs"));
+	case enGuid:
+		return run.Guid() == GuidOf(field.m_wanted, ibT("GetBackgroundJobs"));
 	case enBegin:
 		return run.Begin() >= field.m_wanted.GetDate();
 	case enEnd: {
@@ -237,7 +237,7 @@ bool Matches(ibValueBackgroundJob& job, const ibRunFilterField& field)
 void ibValueBackgroundJobsManager_BindNames(ibValue::ibMemberTable& helper, const ibValue* /*ctx*/)
 {
 	helper.AppendFunc(ibT("GetBackgroundJobs"), 1, ibT("GetBackgroundJobs(filter : Structure)"));
-	helper.AppendFunc(ibT("FindByUUID"), 1, ibT("FindByUUID(uuid : UUID)"));
+	helper.AppendFunc(ibT("FindByGuid"), 1, ibT("FindByGuid(guid : Guid)"));
 }
 
 ibValueBackgroundJobsManager::ibValueBackgroundJobsManager()
@@ -265,8 +265,8 @@ bool ibValueBackgroundJobsManager::CallAsFunc(const long lMethodNum, ibValue& pv
 				const long prop = probe->FindProp(name);
 				if (prop == ibNOT_FOUND)
 					ibBackendRuntimeException::Error(_("GetBackgroundJobs: a background job has no property '%s' to filter by"), name);
-				if (prop == enUUID)
-					UUIDOf(entry.value, ibT("GetBackgroundJobs"));   // refused here, whether or not any job is held
+				if (prop == enGuid)
+					GuidOf(entry.value, ibT("GetBackgroundJobs"));   // refused here, whether or not any job is held
 				fields.push_back({ prop, entry.value });
 			}
 		}
@@ -280,13 +280,13 @@ bool ibValueBackgroundJobsManager::CallAsFunc(const long lMethodNum, ibValue& pv
 		pvarRetValue = found;
 		return true;
 	}
-	case enFindByUUID:
+	case enFindByGuid:
 	{
 		if (lSizeArray < 1)
-			ibBackendRuntimeException::Error(_("FindByUUID: no UUID given"));
+			ibBackendRuntimeException::Error(_("FindByGuid: no GUID given"));
 		// Not found is an answer — Undefined — not an error: a job that ended a long time ago is let go.
 		const std::shared_ptr<ibBackgroundRun> run =
-			RunningJobManager()->FindBackgroundJob(UUIDOf(*paParams[0], ibT("FindByUUID")));
+			RunningJobManager()->FindBackgroundJob(GuidOf(*paParams[0], ibT("FindByGuid")));
 		pvarRetValue = run != nullptr ? ibValue(new ibValueBackgroundJob(run)) : ibValue();
 		return true;
 	}

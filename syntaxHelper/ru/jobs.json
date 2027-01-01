@@ -321,12 +321,12 @@
       "syntax_block": "Jobs = BackgroundJobs.GetBackgroundJobs(Filter);",
       "parameters": "",
       "return_descr": "",
-      "example": "Job = RunBackground(\"Exchange.Upload\", New Array(), \"upload\", \"Выгрузка на склад\");\nId = Job.UUID;\n// …позже или из другого сеанса\nJob = BackgroundJobs.FindByUUID(Id);",
+      "example": "Job = RunBackground(\"Exchange.Upload\", New Array(), \"upload\", \"Выгрузка на склад\");\nId = Job.Guid;\n// …позже или из другого сеанса\nJob = BackgroundJobs.FindByGuid(Id);",
       "availability": "Сервер",
       "see_also": [
         "cls.BackgroundJob",
         "cls.BackgroundJobs.GetBackgroundJobs",
-        "cls.BackgroundJobs.FindByUUID",
+        "cls.BackgroundJobs.FindByGuid",
         "fn.RunBackground"
       ],
       "reviewed": false
@@ -342,7 +342,7 @@
         "jobs"
       ],
       "signature": "BackgroundJobs.GetBackgroundJobs([filter : Structure])",
-      "description": "Запуски, от старых к новым, Массивом BackgroundJob. Отбор называет свойства BackgroundJob: State, Key, Description, MethodName и UUID сравниваются на равенство; Begin оставляет запуски, начатые не раньше него, End — закончившиеся не позже него. Имя, которое не является свойством BackgroundJob, отвергается с указанием этого имени.",
+      "description": "Запуски, от старых к новым, Массивом BackgroundJob. Отбор называет свойства BackgroundJob: State, Key, Description, MethodName и Guid сравниваются на равенство; Begin оставляет запуски, начатые не раньше него, End — закончившиеся не позже него. Имя, которое не является свойством BackgroundJob, отвергается с указанием этого имени.",
       "syntax_block": "Jobs = BackgroundJobs.GetBackgroundJobs(Filter);",
       "parameters": "filter — Структура из свойств выше; если не указан — все запуски.",
       "return_descr": "Массив BackgroundJob.",
@@ -355,25 +355,25 @@
       "reviewed": false
     },
     {
-      "id": "cls.BackgroundJobs.FindByUUID",
-      "name_local": "FindByUUID",
-      "name_en": "FindByUUID",
+      "id": "cls.BackgroundJobs.FindByGuid",
+      "name_local": "FindByGuid",
+      "name_en": "FindByGuid",
       "kind": "method",
       "category_keys": [
         "global_context",
         "runtime",
         "jobs"
       ],
-      "signature": "BackgroundJobs.FindByUUID(uuid : UUID | string)",
-      "description": "Запуск с этим UUID или Undefined — давно закончившийся запуск отпускается. Значение, которое не является UUID, отвергается.",
-      "syntax_block": "Job = BackgroundJobs.FindByUUID(Id);",
-      "parameters": "uuid — UUID или его текст.",
+      "signature": "BackgroundJobs.FindByGuid(guid : Guid | string)",
+      "description": "Запуск с этим Guid или Undefined — давно закончившийся запуск отпускается. Значение, которое не является Guid, отвергается.",
+      "syntax_block": "Job = BackgroundJobs.FindByGuid(Id);",
+      "parameters": "guid — Guid или его текст.",
       "return_descr": "BackgroundJob или Undefined.",
-      "example": "Job = BackgroundJobs.FindByUUID(Id);\nif (Job != Undefined && Job.State == BackgroundJobState.Active) { Job.Cancel(); }",
+      "example": "Job = BackgroundJobs.FindByGuid(Id);\nif (Job != Undefined && Job.State == BackgroundJobState.Active) { Job.Cancel(); }",
       "availability": "Сервер",
       "see_also": [
         "cls.BackgroundJobs",
-        "cls.BackgroundJob.UUID"
+        "cls.BackgroundJob.Guid"
       ],
       "reviewed": false
     },
@@ -536,25 +536,25 @@
       "reviewed": false
     },
     {
-      "id": "cls.BackgroundJob.UUID",
-      "name_local": "UUID",
-      "name_en": "UUID",
+      "id": "cls.BackgroundJob.Guid",
+      "name_local": "Guid",
+      "name_en": "Guid",
       "kind": "property",
       "category_keys": [
         "global_context",
         "runtime",
         "jobs"
       ],
-      "signature": "BackgroundJob.UUID",
-      "description": "Имя запуска — имя его сеанса, строка в «Активных пользователях»; по нему спрашивают BackgroundJobs.FindByUUID. Только чтение.",
-      "syntax_block": "Id = Job.UUID;",
+      "signature": "BackgroundJob.Guid",
+      "description": "Имя запуска — имя его сеанса, строка в «Активных пользователях»; по нему спрашивают BackgroundJobs.FindByGuid. Только чтение.",
+      "syntax_block": "Id = Job.Guid;",
       "parameters": "",
-      "return_descr": "UUID.",
-      "example": "Id = Job.UUID;",
+      "return_descr": "Guid.",
+      "example": "Id = Job.Guid;",
       "availability": "Сервер",
       "see_also": [
         "cls.BackgroundJob",
-        "cls.BackgroundJobs.FindByUUID"
+        "cls.BackgroundJobs.FindByGuid"
       ],
       "reviewed": false
     },

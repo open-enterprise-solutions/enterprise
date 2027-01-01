@@ -80,6 +80,7 @@ const wxChar* const kProbeRow = wxT("linqRow");
 // The two arrows between panes - drawn by code point, since a source literal carries ASCII only.
 const wxString kArrowIn  = wxString(wxUniChar(0x203A));
 const wxString kArrowOut = wxString(wxUniChar(0x2039));
+const wxString kArrowAllOut = wxString(wxUniChar(0x00AB));
 
 } // namespace
 
@@ -193,18 +194,20 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 		list->SelectRow(target);
 		ShowResult();
 	};
-	// THE ARROWS BETWEEN PANES, as the query constructor has them: in, and back out.
-	const auto arrows = [&](wxWindow* page, std::function<void()> in, std::function<void()> out) {
+	// THE ARROWS BETWEEN PANES, as the query constructor has them: in, back out, and everything of `list` out at once.
+	const auto arrows = [&](wxWindow* page, std::function<void()> in, ibDataViewListCtrl*& list) {
 		wxBoxSizer* column = new wxBoxSizer(wxVERTICAL);
 		column->AddStretchSpacer();
 		ibButton* forward = new ibButton(page, wxID_ANY, kArrowIn, wxDefaultPosition, FromDIP(wxSize(28, 24)), wxBU_EXACTFIT);
 		forward->Bind(wxEVT_BUTTON, [in](wxCommandEvent&) { in(); });
 		column->Add(forward, wxSizerFlags().Border(wxBOTTOM, gap));
-		if (out) {
-			ibButton* back = new ibButton(page, wxID_ANY, kArrowOut, wxDefaultPosition, FromDIP(wxSize(28, 24)), wxBU_EXACTFIT);
-			back->Bind(wxEVT_BUTTON, [out](wxCommandEvent&) { out(); });
-			column->Add(back);
-		}
+		ibButton* back = new ibButton(page, wxID_ANY, kArrowOut, wxDefaultPosition, FromDIP(wxSize(28, 24)), wxBU_EXACTFIT);
+		back->Bind(wxEVT_BUTTON, [&list, removeSelected](wxCommandEvent&) { removeSelected(list); });
+		column->Add(back, wxSizerFlags().Border(wxBOTTOM, gap));
+		ibButton* all = new ibButton(page, wxID_ANY, kArrowAllOut, wxDefaultPosition, FromDIP(wxSize(28, 24)), wxBU_EXACTFIT);
+		all->SetToolTip(_("Remove everything"));
+		all->Bind(wxEVT_BUTTON, [&list, this](wxCommandEvent&) { list->DeleteAllItems(); ShowResult(); });
+		column->Add(all);
 		column->AddStretchSpacer();
 		return column;
 	};
@@ -226,7 +229,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 
 		ibTreeCtrl* tree = MakeSourceTree(page);
 		row->Add(pane(page, _("Available tables"), nullptr, tree), wxSizerFlags(3).Expand().Border(wxALL, gap));
-		row->Add(arrows(page, [this] { AddSelectedAsSource(false); }, [this, removeSelected] { removeSelected(m_sources); }),
+		row->Add(arrows(page, [this] { AddSelectedAsSource(false); }, m_sources),
 			wxSizerFlags().Expand());
 
 		m_sources = makeList(page);
@@ -240,7 +243,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 		AddTool(sourceBar, _("Delete"), wxART_DELETE, [this, removeSelected] { removeSelected(m_sources); });
 		row->Add(pane(page, _("Tables"), sourceBar, m_sources), wxSizerFlags(4).Expand().Border(wxALL, gap));
 
-		row->Add(arrows(page, [this] { AddSelectedAsField(); }, [this, removeSelected] { removeSelected(m_fields); }),
+		row->Add(arrows(page, [this] { AddSelectedAsField(); }, m_fields),
 			wxSizerFlags().Expand());
 
 		m_fields = makeList(page);
@@ -280,7 +283,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 
 		ibTreeCtrl* tree = MakeSourceTree(page);
 		row->Add(pane(page, _("Available tables"), nullptr, tree), wxSizerFlags(3).Expand().Border(wxALL, gap));
-		row->Add(arrows(page, [this] { AddSelectedToCondition(); }, [this, removeSelected] { removeSelected(m_conditions); }),
+		row->Add(arrows(page, [this] { AddSelectedToCondition(); }, m_conditions),
 			wxSizerFlags().Expand());
 
 		m_conditions = makeList(page);
@@ -318,7 +321,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 
 		// THE KEYS: rows with the same keys become one row of the answer, and every key is its column.
 		wxBoxSizer* keyRow = new wxBoxSizer(wxHORIZONTAL);
-		keyRow->Add(arrows(page, [this] { AddSelectedAsGroupKey(); }, [this, removeSelected] { removeSelected(m_groupKeys); }),
+		keyRow->Add(arrows(page, [this] { AddSelectedAsGroupKey(); }, m_groupKeys),
 			wxSizerFlags().Expand());
 		m_groupKeys = makeList(page);
 		m_groupKeys->AppendTextColumn(_("Column"), wxDATAVIEW_CELL_EDITABLE, FromDIP(110));
@@ -333,7 +336,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 
 		// THE TOTALS: what each group makes of its rows - a sum, a count, the smallest, the largest, the mean.
 		wxBoxSizer* totalRow = new wxBoxSizer(wxHORIZONTAL);
-		totalRow->Add(arrows(page, [this] { AddSelectedAsTotal(); }, [this, removeSelected] { removeSelected(m_totals); }),
+		totalRow->Add(arrows(page, [this] { AddSelectedAsTotal(); }, m_totals),
 			wxSizerFlags().Expand());
 		m_totals = makeList(page);
 		m_totals->AppendTextColumn(_("Column"), wxDATAVIEW_CELL_EDITABLE, FromDIP(110));
@@ -399,7 +402,7 @@ ibDialogLinqConstructor::ibDialogLinqConstructor(wxWindow* parent, const wxStrin
 
 		ibTreeCtrl* tree = MakeSourceTree(page);
 		row->Add(pane(page, _("Available tables"), nullptr, tree), wxSizerFlags(3).Expand().Border(wxALL, gap));
-		row->Add(arrows(page, [this] { AddSelectedToOrder(); }, [this, removeSelected] { removeSelected(m_order); }),
+		row->Add(arrows(page, [this] { AddSelectedToOrder(); }, m_order),
 			wxSizerFlags().Expand());
 
 		m_order = makeList(page);

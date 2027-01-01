@@ -310,10 +310,10 @@ public:
 	void     Activity(const ibString& activity);
 
 	// ITS ONE NAME — its session's, sys_session.session: what Active Users shows, what the journal is stamped
-	// with, BackgroundJob.UUID and what BackgroundJobs.FindByUUID and code_status are asked with. Taken when
+	// with, BackgroundJob.Guid and what BackgroundJobs.FindByGuid and code_status are asked with. Taken when
 	// the session is made and kept after it goes (SessionGuid below empties then); empty only for a run whose
 	// session never came up.
-	ibGuid              UUID()    const;
+	ibGuid              Guid()    const;
 	ibBackgroundRequest Request() const;
 
 	// When it was created and when it ended (empty while it runs) — wall clock.
@@ -369,7 +369,7 @@ private:
 	// Set by the run's own interrupt arm — the run stopped because somebody asked, not because it broke.
 	std::atomic<bool>        m_cancelled { false };
 
-	ibGuid                   m_uuid;
+	ibGuid                   m_guid;
 	ibBackgroundRequest      m_request;
 	ibDateTime               m_begin = ibDateTime::Now();
 	ibDateTime               m_end;
@@ -507,10 +507,10 @@ public:
 	// THE RUNS THIS MANAGER STARTED — background runs and scheduled passes alike, whoever started them,
 	// oldest first: the active ones, and the last kKeptBackgroundJobs that ended (m_backgroundJobs). A snapshot by
 	// value. Not the rented ones (ibJobTenancy::Tenant): a read done for a form is the form's, not the
-	// application's list. BackgroundJobs.GetBackgroundJobs and FindByUUID, and code_status, read from here.
+	// application's list. BackgroundJobs.GetBackgroundJobs and FindByGuid, and code_status, read from here.
 	std::vector<std::shared_ptr<ibBackgroundRun>> GetBackgroundJobs() const;
-	// …one of them by its name (ibBackgroundRun::UUID); null when it is not held, or no longer.
-	std::shared_ptr<ibBackgroundRun>              FindBackgroundJob(const ibGuid& uuid) const;
+	// …one of them by its name (ibBackgroundRun::Guid); null when it is not held, or no longer.
+	std::shared_ptr<ibBackgroundRun>              FindBackgroundJob(const ibGuid& guid) const;
 
 	// ⭐ THE POLICY ON ENDED RUNS — how many are still answered for once they ended. An ended run is the only
 	// record of how it went (its session and its row are gone), so it is kept rather than recomputed; but only

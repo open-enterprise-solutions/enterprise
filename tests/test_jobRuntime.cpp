@@ -229,7 +229,7 @@ TEST_F(JobRuntimeFix, ABackgroundJobThatIsCancelledIsCancelledNotFailed)
 // Background — held, found, and one per key
 // --------------------------------------------------------------------------
 
-TEST_F(JobRuntimeFix, ARentedRunIsNotListedNorFoundByItsUUID)
+TEST_F(JobRuntimeFix, ARentedRunIsNotListedNorFoundByItsGuid)
 {
 	if (!ready) GTEST_SKIP();
 	ibJobManager manager(ib::AppDataCtorToken{});
@@ -242,8 +242,8 @@ TEST_F(JobRuntimeFix, ARentedRunIsNotListedNorFoundByItsUUID)
 		}, Request(wxT("rented")));
 
 	// EXPECT, not ASSERT: leaving here before `release` left the run spinning, and the test hung instead of failing.
-	EXPECT_TRUE(run->UUID().isValid()) << "a run whose session came up is named by it";
-	EXPECT_EQ(manager.FindBackgroundJob(run->UUID()), nullptr)
+	EXPECT_TRUE(run->Guid().isValid()) << "a run whose session came up is named by it";
+	EXPECT_EQ(manager.FindBackgroundJob(run->Guid()), nullptr)
 		<< "a read rented for a form is the form's business, not the application's list";
 	EXPECT_TRUE(manager.GetBackgroundJobs().empty());
 

@@ -37,7 +37,7 @@ namespace {
 // a caller holding only a token had to be handed the session anyway (Max, 2026-09-06: *"it returns
 // you the id of the background job that started, and you track it"* — one id).
 //
-// ⚠ THE NAME OUTLIVES THE SESSION: the run takes it when its session is made (ibBackgroundRun::UUID). A
+// ⚠ THE NAME OUTLIVES THE SESSION: the run takes it when its session is made (ibBackgroundRun::Guid). A
 // finished run has let its session go, so `SessionGuid()` would answer nothing and status-after-completion
 // would break; the name stays as long as the run is held.
 //
@@ -51,11 +51,11 @@ namespace {
 // code_status / code_cancel ask the application's manager, the one that started the run.
 std::shared_ptr<ibBackgroundRun> Recall(const ibString& session)
 {
-	ibGuid uuid;
+	ibGuid guid;
 	ibJobManager* const jobs = ibApplicationInstance::GetJobManager();
-	if (jobs == nullptr || !ibGuid::parse(session, uuid))
+	if (jobs == nullptr || !ibGuid::parse(session, guid))
 		return nullptr;
-	return jobs->FindBackgroundJob(uuid);
+	return jobs->FindBackgroundJob(guid);
 }
 
 // What a run has to say about itself, in one shape, so all three requests answer alike.
@@ -415,7 +415,7 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 		return false;
 	}
 
-	Describe(*run, run->UUID().str(), state);
+	Describe(*run, run->Guid().str(), state);
 	return true;
 }
 

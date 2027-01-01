@@ -679,6 +679,22 @@ TEST(QueryAggregateTypes, AnUnknownTypeOffersEverything)
 	EXPECT_TRUE(Offers(allowed, ibQueryKeyword::Count));
 }
 
+TEST(QueryAggregateTypes, OfSeveralTypesASumNeedsANumberAmongThem)
+{
+	// A register kept by several documents has a field of all of them: counted, ranked, never added up. It was offered SUM first, as
+	// a number is, and the DBMS was the one to refuse it.
+	ibTypeDescription type = TypeOf(ibValueTypes::TYPE_DATE);
+	type.AppendMetaType(ibValueTypes::TYPE_STRING);
+	EXPECT_FALSE(Offers(ibQueryAggregatesFor(type), ibQueryKeyword::Sum));
+	EXPECT_FALSE(Offers(ibQueryAggregatesFor(type), ibQueryKeyword::Avg));
+	EXPECT_TRUE(Offers(ibQueryAggregatesFor(type), ibQueryKeyword::Min));
+	EXPECT_TRUE(Offers(ibQueryAggregatesFor(type), ibQueryKeyword::Max));
+
+	type.AppendMetaType(ibValueTypes::TYPE_NUMBER);
+	EXPECT_TRUE(Offers(ibQueryAggregatesFor(type), ibQueryKeyword::Sum));
+	EXPECT_TRUE(Offers(ibQueryAggregatesFor(type), ibQueryKeyword::Avg));
+}
+
 TEST(QueryAggregateTypes, CountIsAlwaysThere)
 {
 	// A cell whose list is empty is a cell nobody can fill. Counting asks nothing of the type, so it

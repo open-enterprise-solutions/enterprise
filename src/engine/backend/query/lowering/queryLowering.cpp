@@ -751,6 +751,14 @@ std::shared_ptr<const ibBackendQueryable> ResolveSource(const ibQuerySource& src
 			argVals.push_back(ibValue());
 			continue;
 		}
+		// A CONDITION A PLACE TOO EARLY — `Turnovers(&From, &To, Item = &Item)`, where the third is the periodicity: told which place is its.
+		if (i < declared.size() && src.m_args[i]->m_kind != ibQueryAstExprKind::Column && isPredicate(*src.m_args[i])) {
+			const auto slot = std::find_if(declared.begin(), declared.end(), [](const ibQuerySourceParameter& one) { return one.m_condition; });
+			if (slot != declared.end())
+				ThrowQueryException(src.m_args[i]->m_line, src.m_args[i]->m_col, ibString::Format(
+					_("'%s' stands where '%s' takes its %s. A condition is argument %d: what goes before it may be left out between the commas"),
+					ibRenderQueryExpr(*src.m_args[i]), ns + ibT(".") + name, declared[i].m_name, static_cast<int>(slot - declared.begin()) + 1));
+		}
 
 		// ⭐ A CLOSED SET IS NAMED, NOT QUOTED. `Turnovers(, , Hour, )` — the periodicity is a MEMBER
 		// of the set the source declared, and a member is written the way every name in this language
@@ -5361,6 +5369,7 @@ bool PopulateBuilder(const ibQuerySelect& ast, const std::map<ibString, ibValue>
 	if (aggregate)
 		RefuseUngrouped(ast, sources);
 	CheckUnlimitedStringsAreCast(ast, sources);
+	RefuseWindowsInConditions(ast);
 
 	// projections -> output schema (+ door select for dot-walk / aggregates / explicit projection)
 	outSchema.clear();
@@ -8230,46 +8239,12 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 	// It used to be built AFTER the dimension loop and served the aggregates alone, so a dimension
 	// could only ever be a source path — and the constructor compensated by writing source paths into
 	// the Totals tab, which is a shim standing in for a missing resolution.
-	std::map<ibString, const ibQueryProjection*, ibNoCaseLess> selectByName;
-	{
-		int idx = 0;
-		for (const ibQueryProjection& p : ast.m_projections) {
-			if (p.m_star || !p.m_expr) continue;
-			selectByName[OutputNameFor(ast, p, idx++)] = &p;
-		}
-	}
+	const ibOutputNames selectByName = OutputNamesOf(ast);
 
-	// A NAME IS THE RESULT'S FIELD FIRST. The LEADING segment — `BY Posted`, `BY Parent.Description` —
-	// is looked up among the output names and replaced by the path that field was SELECTed by, so the
-	// walk continues from there: `Parent` standing for `Catalog1.Parent` makes the second one
-	// `Catalog1.Parent.Description`, which is what the sources can answer.
-	//
-	// Left alone: a name no projection claims (it is a source field, resolved as always), and a field
-	// SELECTed as anything but a plain column — an expression has no path to walk INTO, so
-	// `BY <computed>` stays exactly the expression it was and a dot after it is a real error rather
-	// than a silently different reading.
 	// The aggregates must name fields the SELECT declared — the same rule the constructor's verdict
 	// asks, asked once, in the name check (CheckTotalsNameSelectedFields, queryNameCheck.cpp). Here it runs
 	// before anything is built, so a query that will not hold up says so before it reads a row.
 	CheckTotalsNameSelectedFields(ast);
-
-	auto throughAlias = [&selectByName](const ibQueryAstExprPtr& expr) -> ibQueryAstExprPtr {
-		if (!expr || expr->m_kind != ibQueryAstExprKind::Column || expr->m_path.empty())
-			return expr;
-		const auto it = selectByName.find(expr->m_path.front());
-		if (it == selectByName.end() || !it->second->m_expr)
-			return expr;
-		const ibQueryAstExprPtr& stands = it->second->m_expr;
-		if (expr->m_path.size() == 1)
-			return stands;                                          // the field itself
-		if (stands->m_kind != ibQueryAstExprKind::Column)
-			return expr;                                            // nothing to walk into
-		ibQueryAstExprPtr walked = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
-		walked->m_path = stands->m_path;
-		walked->m_path.insert(walked->m_path.end(), expr->m_path.begin() + 1, expr->m_path.end());
-		walked->m_line = expr->m_line; walked->m_col = expr->m_col;   // the diagnostics point at what was WRITTEN
-		return walked;
-	};
 
 	// BY OVERALL — the level above them all. Nothing to resolve and nothing to group by: the fold's
 	// root already holds the whole-result aggregates, so this only says to walk it as a row.
@@ -8433,7 +8408,7 @@ ibDataQueryResult ibQueryLowering::ExecuteTotals(const ibQuerySelect& astIn,
 			//
 			// I had a refusal here for a while. It was wrong: the selection says what is READ BACK,
 			// the levels say how it is CUT, and a cut may follow a line the reader never sees.
-			const ibQueryAstExprPtr        dimExpr    = throughAlias(dimField.m_expr);
+			const ibQueryAstExprPtr        dimExpr    = ThroughOutputName(selectByName, dimField.m_expr);
 			const bool                     viaAlias   = dimExpr != dimField.m_expr;
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> pathCols = ResolvePath(sources, *dimExpr);   // plain col OR dot-walk path
 			std::shared_ptr<const ibBackendQueryColumn> leaf = pathCols.back();

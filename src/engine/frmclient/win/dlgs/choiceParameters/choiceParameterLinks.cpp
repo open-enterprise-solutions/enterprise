@@ -163,9 +163,12 @@ void ibDialogChoiceParameterLinks::BuildControls()
 	wxBoxSizer* between = new wxBoxSizer(wxVERTICAL);
 	ibButton* add = new ibButton(this, wxID_ADD, wxT(">"), wxDefaultPosition, FromDIP(wxSize(32, 26)));
 	ibButton* remove = new ibButton(this, wxID_REMOVE, wxT("<"), wxDefaultPosition, FromDIP(wxSize(32, 26)));
+	ibButton* removeAll = new ibButton(this, wxID_CLEAR, wxT("<<"), wxDefaultPosition, FromDIP(wxSize(32, 26)));
+	removeAll->SetToolTip(_("Remove everything"));
 	between->AddStretchSpacer();
 	between->Add(add, wxSizerFlags().Border(wxBOTTOM, FromDIP(4)));
-	between->Add(remove, wxSizerFlags());
+	between->Add(remove, wxSizerFlags().Border(wxBOTTOM, FromDIP(4)));
+	between->Add(removeAll, wxSizerFlags());
 	between->AddStretchSpacer();
 	middle->Add(between, wxSizerFlags().Expand().Border(wxTOP, FromDIP(24)));
 
@@ -180,6 +183,12 @@ void ibDialogChoiceParameterLinks::BuildControls()
 
 	add->Bind(wxEVT_BUTTON, &ibDialogChoiceParameterLinks::OnAdd, this);
 	remove->Bind(wxEVT_BUTTON, &ibDialogChoiceParameterLinks::OnRemove, this);
+	removeAll->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+		m_params.m_rows.clear();
+		FillAvailable();
+		FillRows();
+		ShowSelection();
+	});
 	m_up->Bind(wxEVT_BUTTON, &ibDialogChoiceParameterLinks::OnMoveUp, this);
 	m_down->Bind(wxEVT_BUTTON, &ibDialogChoiceParameterLinks::OnMoveDown, this);
 

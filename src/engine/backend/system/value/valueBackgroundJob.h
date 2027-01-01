@@ -54,7 +54,7 @@ private:
 
 void ibValueBackgroundJobsManager_BindNames(ibValue::ibMemberTable& helper, const ibValue* ctx);
 
-// BackgroundJobs — where the runs are found again: listed, or one by its UUID. It starts nothing — a job is
+// BackgroundJobs — where the runs are found again: listed, or one by its guid. It starts nothing — a job is
 // started by RunBackground, under a key and a description when the caller gives them — and it lists every
 // run the job manager holds, a background job or a scheduled job's pass (ibJobManager::GetBackgroundJobs).
 //

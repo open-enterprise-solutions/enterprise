@@ -1816,8 +1816,7 @@ void ibDialogQueryConstructor::OnAddTable(wxCommandEvent&)
 		return;
 
 	// THE THING YOU ACT ON DECIDES THE SCOPE. Standing on a table moves that table; standing on the
-	// KIND above it moves every table under it. That is why there is no separate "move all" button:
-	// "all of these" is already a thing you can point at.
+	// KIND above it moves every table under it.
 	//
 	// ⚠ AND A FIELD IS A FIELD. A field row carries the path of the table it came out of (it has to —
 	// that is how a dragged field knows which table to read), and taking that path as "the thing
@@ -1831,21 +1830,43 @@ void ibDialogQueryConstructor::OnAddTable(wxCommandEvent&)
 		return;
 	}
 
-	std::vector<std::vector<ibString>> paths;
-	if (node != nullptr && !node->m_path.empty()) {
-		paths.push_back(node->m_path);
+	AddTableSources(node != nullptr && !node->m_path.empty() ? std::vector<std::vector<ibString>>{ node->m_path } : TablesUnder(item));
+	FillAll();
+}
+
+// EVERY TABLE OF THE KIND STOOD ON — or of the kind the table, or its field, stood on is of. What the query reads already it goes on reading once.
+void ibDialogQueryConstructor::AddAllTables()
+{
+	const ibQuerySelectPtr select = Current();
+	if (!CanEdit() || select == nullptr)
+		return;
+	wxTreeItemId kind = m_sourceTree->GetSelection();
+	while (kind.IsOk() && m_sourceTree->GetItemData(kind) != nullptr)   // a kind is a heading, and carries nothing
+		kind = m_sourceTree->GetItemParent(kind);
+	std::vector<std::vector<ibString>> paths = kind.IsOk() ? TablesUnder(kind) : std::vector<std::vector<ibString>>();
+	if (paths.empty()) {
+		ShowEngineError(_("Stand on a kind of tables, or on a table of it: all of that kind are added"));
+		return;
 	}
-	else {
-		wxTreeItemIdValue cookie;
-		for (wxTreeItemId child = m_sourceTree->GetFirstChild(item, cookie); child.IsOk();
-		     child = m_sourceTree->GetNextChild(item, cookie)) {
-			const ibQueryTreeNode* leaf = dynamic_cast<ibQueryTreeNode*>(m_sourceTree->GetItemData(child));
-			if (leaf != nullptr && !leaf->m_path.empty())
-				paths.push_back(leaf->m_path);
-		}
-	}
+	const std::vector<ibQuerySource*> read = CurrentSources();
+	std::erase_if(paths, [&read](const std::vector<ibString>& path) {
+		return std::any_of(read.begin(), read.end(), [&path](const ibQuerySource* source) { return source->m_name == path; }); });
 	AddTableSources(paths);
 	FillAll();
+}
+
+// The tables right under a heading of the tree of what there is to read.
+std::vector<std::vector<ibString>> ibDialogQueryConstructor::TablesUnder(const wxTreeItemId& heading) const
+{
+	std::vector<std::vector<ibString>> paths;
+	wxTreeItemIdValue cookie;
+	for (wxTreeItemId child = m_sourceTree->GetFirstChild(heading, cookie); child.IsOk();
+	     child = m_sourceTree->GetNextChild(heading, cookie)) {
+		const ibQueryTreeNode* leaf = dynamic_cast<ibQueryTreeNode*>(m_sourceTree->GetItemData(child));
+		if (leaf != nullptr && !leaf->m_path.empty())
+			paths.push_back(leaf->m_path);
+	}
+	return paths;
 }
 
 // THE ONE PLACE THAT KNOWS HOW A TABLE JOINS THE QUERY — and it is a plain function, not a command
@@ -2007,33 +2028,38 @@ void ibDialogQueryConstructor::OnRemoveTable(wxCommandEvent&)
 	if (node == nullptr || node->m_sourceIndex < 0)
 		return;
 
+	RemoveTable(*select, static_cast<size_t>(node->m_sourceIndex));
+	FillAll();
+}
+
+void ibDialogQueryConstructor::RemoveAllTables()
+{
+	RemoveAll([this](ibQuerySelect& select) {
+		for (size_t source = select.m_joins.size() + 1; source-- > 0; )
+			RemoveTable(select, source);
+	});
+}
+
+// `source` - 0 the FROM, 1 and on the joins, as CurrentSources numbers them.
+void ibDialogQueryConstructor::RemoveTable(ibQuerySelect& select, size_t source)
+{
+	if (source > select.m_joins.size())
+		return;
 	// THE NAME IT WAS KNOWN BY, read BEFORE it is erased — everything written against this table is
 	// written against that name.
-	const std::vector<ibQuerySource*> sources = CurrentSources();
-	const wxString departing = static_cast<size_t>(node->m_sourceIndex) < sources.size()
-		&& sources[static_cast<size_t>(node->m_sourceIndex)] != nullptr
-		? ibQuerySourceName(*sources[static_cast<size_t>(node->m_sourceIndex)]) : ibString();
+	const wxString departing = ibQuerySourceName(source == 0 ? select.m_from : select.m_joins[source - 1].m_source);
 
-	if (node->m_sourceIndex == 0) {
+	if (source == 0 && select.m_joins.empty())
+		select.m_from = ibQuerySource();
+	else {
 		// Removing the FROM promotes the first join into its place — a query with joins but no
 		// primary source is not a query, and silently keeping one would produce text nothing reads.
-		if (!select->m_joins.empty()) {
-			select->m_from = select->m_joins.front().m_source;
-			select->m_joins.erase(select->m_joins.begin());
-			if (m_linkModel != nullptr)
-				m_linkModel->ForgetJoin(0);   // the first join became the FROM, and every mark moves up
-		}
-		else {
-			select->m_from = ibQuerySource();
-		}
-	}
-	else {
-		const size_t index = static_cast<size_t>(node->m_sourceIndex) - 1;
-		if (index < select->m_joins.size()) {
-			select->m_joins.erase(select->m_joins.begin() + static_cast<long>(index));
-			if (m_linkModel != nullptr)
-				m_linkModel->ForgetJoin(index);
-		}
+		const size_t join = source == 0 ? 0 : source - 1;
+		if (source == 0)
+			select.m_from = select.m_joins.front().m_source;
+		select.m_joins.erase(select.m_joins.begin() + static_cast<std::ptrdiff_t>(join));
+		if (m_linkModel != nullptr)
+			m_linkModel->ForgetJoin(join);   // …and every mark after it moves up
 	}
 
 	// ⭐ AND EVERYTHING WRITTEN AGAINST IT GOES WITH IT — its fields, the conditions that named it,
@@ -2048,8 +2074,7 @@ void ibDialogQueryConstructor::OnRemoveTable(wxCommandEvent&)
 	//
 	// The two rules are different and both are wanted: REMOVAL cascades (it was asked for), and
 	// anything that breaks for its own reasons is reported, not tidied away.
-	ibQueryDropSourceReferences(*select, departing);
-	FillAll();
+	ibQueryDropSourceReferences(select, departing);
 }
 
 
@@ -2214,6 +2239,23 @@ void ibDialogQueryConstructor::OnAddFieldExpression(wxCommandEvent&)
 	FillAll();
 }
 
+// A FIELD THAT GOES OUT OF THE QUERY TAKES ITS ORDER ALONG: `ORDER BY LotDate` names it by its alias, and names nothing without it.
+static void EraseProjections(ibQuerySelect& select, const std::function<bool(const ibQueryProjection&)>& gone)
+{
+	for (size_t at = select.m_projections.size(); at-- > 0; ) {
+		if (!gone(select.m_projections[at]))
+			continue;
+		const ibString alias = select.m_projections[at].m_alias;
+		select.m_projections.erase(select.m_projections.begin() + static_cast<std::ptrdiff_t>(at));
+		if (!alias.IsEmpty())
+			std::erase_if(select.m_orderBy, [&alias](const ibQueryOrderItem& item) {
+				return item.m_expr && item.m_expr->m_kind == ibQueryAstExprKind::Column && item.m_expr->m_path.size() == 1
+					&& item.m_expr->m_path.front().IsSameAs(alias, false); });
+	}
+	if (select.m_projections.empty())
+		select.m_selectAll = true;   // a query with no named fields reads every one of them
+}
+
 void ibDialogQueryConstructor::OnRemoveField(wxCommandEvent&)
 {
 	if (!CanEdit())
@@ -2228,10 +2270,17 @@ void ibDialogQueryConstructor::OnRemoveField(wxCommandEvent&)
 	// A field that is not shown any more groups nothing: the groups are those of the fields that are left.
 	if (const ibQueryAstExprPtr& gone = select->m_projections[index].m_expr; gone != nullptr)
 		ibQueryEraseGroupKeys(*select, [field = ibRenderQueryExpr(*gone)](const ibQueryAstExprPtr& key) { return ibRenderQueryExpr(*key).IsSameAs(field, false); });
-	select->m_projections.erase(select->m_projections.begin() + index);
-	if (select->m_projections.empty())
-		select->m_selectAll = true;   // a query with no named fields reads every one of them
+	EraseProjections(*select, [chosen = &select->m_projections[index]](const ibQueryProjection& p) { return &p == chosen; });
 	FillAll();
+}
+
+void ibDialogQueryConstructor::RemoveAllFields()
+{
+	RemoveAll([](ibQuerySelect& select) {
+		select.m_groupBy.clear();
+		select.m_groupingSets.clear();
+		EraseProjections(select, [](const ibQueryProjection&) { return true; });
+	});
 }
 
 void ibDialogQueryConstructor::OnMoveField(int delta)
@@ -2377,7 +2426,59 @@ void ibDialogQueryConstructor::OnRemoveLink(wxCommandEvent&)
 //  Grouping
 // ===========================================================================
 
+// A field of a grouping, as the query keeps it: one key, whichever of the groupings read it. None - not a field's row, or no longer there.
+ibQueryAstExprPtr ibDialogQueryConstructor::GroupingKeyAt(const ibQueryNodeRow& at) const
+{
+	const ibQuerySelectPtr select = Current();
+	if (select == nullptr || !at.IsLevel())
+		return nullptr;
+	size_t key = static_cast<size_t>(at.m_level);
+	if (!select->m_groupingSets.empty()) {
+		if (static_cast<size_t>(at.m_node) >= select->m_groupingSets.size() || key >= select->m_groupingSets[at.m_node].size())
+			return nullptr;
+		key = select->m_groupingSets[at.m_node][key];
+	}
+	return key < select->m_groupBy.size() ? select->m_groupBy[key] : nullptr;
+}
+
+ibQueryNodeRow ibDialogQueryConstructor::SelectedGroupingAt() const
+{
+	const ibDataViewItem item = m_grouping != nullptr ? m_grouping->GetSelection() : ibDataViewItem();
+	return item.IsOk() ? ibQueryNodeTreeModel::AtOf(item) : ibQueryNodeRow();
+}
+
 void ibDialogQueryConstructor::OnAddGrouping(wxCommandEvent&)
+{
+	AddGroupingFieldsTo(SelectedGroupingAt().m_node);
+}
+
+// The fields that stand under a figure of `e`, one computed over a window as well.
+static void CollectSummed(const ibQueryAstExprPtr& e, bool underFigure, std::vector<wxString>& summed)
+{
+	if (!e)
+		return;
+	if (underFigure && e->m_kind == ibQueryAstExprKind::Column)
+		summed.push_back(ibRenderQueryExpr(*e));
+	const bool isFigure = e->m_kind == ibQueryAstExprKind::Func && ibIsAggregateKeyword(e->m_func);
+	ibQueryForEachOperand(*e, [&](const ibQueryAstExprPtr& child) { CollectSummed(child, underFigure || isFigure, summed); });
+}
+
+static bool IsAmong(const std::vector<wxString>& names, const wxString& name)
+{
+	return std::any_of(names.begin(), names.end(), [&name](const wxString& one) { return one.IsSameAs(name, false); });
+}
+
+// The numbers of `fields` no figure is taken of yet.
+static std::vector<wxString> NumbersLeftOf(const std::vector<ibQueryConstructorField>& fields, const std::vector<wxString>& summed)
+{
+	std::vector<wxString> numbers;
+	for (const ibQueryConstructorField& field : fields)
+		if (field.m_type.ContainType(ibValueTypes::TYPE_NUMBER) && !IsAmong(summed, field.m_name))
+			numbers.push_back(field.m_name);
+	return numbers;
+}
+
+void ibDialogQueryConstructor::AddGroupingFieldsTo(int node)
 {
 	if (!CanEdit())
 		return;
@@ -2390,28 +2491,19 @@ void ibDialogQueryConstructor::OnAddGrouping(wxCommandEvent&)
 	if (fields.empty())
 		return;
 
-	// ⚠ A FIELD THE QUERY ALREADY FOLDS IS NOT A GROUP KEY — asked of the core, the same walk
-	// CheckNames refuses by. Without this the same field could stand in both lists at once, and the
-	// query that came out grouped by the very column it summed.
-	// ASKED ONCE, not once per field: the answer is about the QUERY, and it does not change while
-	// this loop runs. (Inside the loop it walked every projection again for every field selected —
-	// picking a whole table meant a full re-walk per column of it.)
-	std::vector<wxString> foldedText;
-	for (const ibQueryAstExprPtr& folded : ibQueryAggregatedColumns(*select))
-		if (folded)
-			foldedText.push_back(ibRenderQueryExpr(*folded));
+	// ⚠ A FIELD THAT STANDS UNDER A FIGURE IS NOT A GROUP KEY: of a whole table carried over, what is left of it goes in (Max, 2027-01-01). A
+	// figure computed over a window counts as well - once the query groups, it is the group's figure that the window is of (CompleteGrouping),
+	// and the field would stand in both lists.
+	std::vector<wxString> summed;
+	for (const ibQueryProjection& projection : select->m_projections)
+		CollectSummed(projection.m_expr, false, summed);
 
-	// INTO THE GROUPING CHOSEN BESIDE IT, where there are several; the first, which has the details, until one is chosen.
+	// INTO THE GROUPING NAMED, where there are several; the first, which has the details, when none is.
 	std::vector<size_t>* set = nullptr;
-	if (!select->m_groupingSets.empty()) {
-		const long chosen = SelectedRow(m_groupingSets, m_groupingSetModel.get());
-		set = &select->m_groupingSets[chosen >= 0 && static_cast<size_t>(chosen) < select->m_groupingSets.size() ? static_cast<size_t>(chosen) : 0];
-	}
+	if (!select->m_groupingSets.empty())
+		set = &select->m_groupingSets[node >= 0 && static_cast<size_t>(node) < select->m_groupingSets.size() ? static_cast<size_t>(node) : 0];
 	for (const wxString& field : fields) {
-		bool alreadyFolded = false;
-		for (const wxString& text : foldedText)
-			if (text.IsSameAs(field, false)) { alreadyFolded = true; break; }
-		if (alreadyFolded)
+		if (IsAmong(summed, field))
 			continue;
 		const auto known = std::find_if(select->m_groupBy.begin(), select->m_groupBy.end(),
 			[&field](const ibQueryAstExprPtr& key) { return ibRenderQueryExpr(*key).IsSameAs(field, false); });
@@ -2426,26 +2518,63 @@ void ibDialogQueryConstructor::OnAddGrouping(wxCommandEvent&)
 	FillAll();
 }
 
+// A field carried from one grouping into another.
+void ibDialogQueryConstructor::MoveGroupingFieldTo(const ibQueryNodeRow& from, const ibQueryNodeRow& onto)
+{
+	const ibQuerySelectPtr select = Current();
+	if (!CanEdit() || !GroupingKeyAt(from) || onto.OnHiddenNode() || onto.m_node == from.m_node
+		|| static_cast<size_t>(onto.m_node) >= select->m_groupingSets.size())
+		return;
+	std::vector<size_t>& source = select->m_groupingSets[from.m_node], & target = select->m_groupingSets[onto.m_node];
+	const size_t key = source[from.m_level];
+	source.erase(source.begin() + from.m_level);
+	if (std::find(target.begin(), target.end(), key) == target.end())
+		target.push_back(key);
+	FillAll();
+}
+
+// WHAT IS CHOSEN GOES: a grouping whole, or a field out of one. A field no grouping has any more goes out of the query.
 void ibDialogQueryConstructor::OnRemoveGrouping(wxCommandEvent&)
 {
-	if (!CanEdit())
-		return;
-
 	const ibQuerySelectPtr select = Current();
-	if (select == nullptr)
+	const ibQueryNodeRow at = SelectedGroupingAt();
+	if (!CanEdit() || select == nullptr || at.OnHiddenNode())
 		return;
-	const long index = SelectedRow(m_grouping, m_groupingModel.get());
-	if (index < 0 || static_cast<size_t>(index) >= select->m_groupBy.size())
+	std::vector<std::vector<size_t>>& sets = select->m_groupingSets;
+	if (sets.empty() && at.IsNodeHeader()) {
+		RemoveAllGroupings();   // the only one
 		return;
-	const ibQueryAstExprPtr key = select->m_groupBy[index];
-	ibQueryEraseGroupKeys(*select, [&key](const ibQueryAstExprPtr& known) { return known == key; });
+	}
+	ibQueryAstExprPtr chosen;
+	if (sets.empty())
+		chosen = GroupingKeyAt(at);
+	else if (static_cast<size_t>(at.m_node) >= sets.size())
+		return;
+	else if (at.IsNodeHeader())
+		sets.erase(sets.begin() + at.m_node);
+	else if (static_cast<size_t>(at.m_level) < sets[at.m_node].size())
+		sets[at.m_node].erase(sets[at.m_node].begin() + at.m_level);
+
+	const auto isGone = [&](const ibQueryAstExprPtr& key) {
+		if (sets.empty())
+			return key == chosen;
+		const size_t index = static_cast<size_t>(std::find(select->m_groupBy.begin(), select->m_groupBy.end(), key) - select->m_groupBy.begin());
+		return std::none_of(sets.begin(), sets.end(), [index](const std::vector<size_t>& set) { return std::find(set.begin(), set.end(), index) != set.end(); });
+	};
+	std::vector<ibQueryAstExprPtr> gone;
+	std::copy_if(select->m_groupBy.begin(), select->m_groupBy.end(), std::back_inserter(gone), isGone);
+	ibQueryEraseGroupKeys(*select, [&gone](const ibQueryAstExprPtr& key) { return std::find(gone.begin(), gone.end(), key) != gone.end(); });
+	if (sets.size() == 1)
+		sets.clear();   // one is no several: the query groups by its fields
+
 	// A QUERY THAT STILL GROUPS HAS NO PLACE FOR THE FIELD BY ITSELF, so the field goes with its key; the last key of a query that folds
 	// nothing takes the grouping away, and every field stays.
-	if (!select->m_groupBy.empty() || ibQueryFoldsRows(*select)) {
-		const wxString field = ibRenderQueryExpr(*key);
-		std::erase_if(select->m_projections, [&field](const ibQueryProjection& p) {
-			return p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Column && ibRenderQueryExpr(*p.m_expr).IsSameAs(field, false); });
-	}
+	if (!select->m_groupBy.empty() || ibQueryFoldsRows(*select))
+		for (const ibQueryAstExprPtr& key : gone) {
+			const wxString field = ibRenderQueryExpr(*key);
+			EraseProjections(*select, [&field](const ibQueryProjection& p) {
+				return p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Column && wxString(ibRenderQueryExpr(*p.m_expr)).IsSameAs(field, false); });
+		}
 	FillAll();
 }
 
@@ -2458,6 +2587,25 @@ static void ComputeOfTheGroups(ibQueryAstExpr& call)
 		call.m_func = ibQueryKeyword::Sum;   // the counts of the groups are added up, not counted
 	call.m_arg = figure;
 	call.m_star = call.m_distinctArg = false;
+}
+
+static bool IsOfTheGroups(const ibQueryAstExpr& call)
+{
+	return call.m_over && call.m_arg && call.m_arg->m_kind == ibQueryAstExprKind::Func && !call.m_arg->m_over;
+}
+
+// …and, the query grouping no more, of its rows: the same function of the same field, over the same window.
+static void ComputeOfTheRows(ibQueryAstExpr& call)
+{
+	const std::shared_ptr<ibQueryAstWindow> window = call.m_over;
+	if (IsOfTheGroups(call)) {
+		call = ibQueryAstExpr(*call.m_arg);
+		call.m_over = window;
+	}
+	if (window)
+		for (ibQueryOrderItem& by : window->m_orderBy)
+			if (by.m_expr && by.m_expr->m_kind == ibQueryAstExprKind::Func && !by.m_expr->m_over && by.m_expr->m_arg)
+				by.m_expr = by.m_expr->m_arg;
 }
 
 // ⭐ WHAT A GROUPING STILL LACKS IS THE ENGINE'S ANSWER, not this window's: `ibQueryLowering::UngroupedProjections` is the same call
@@ -2515,15 +2663,46 @@ void ibDialogQueryConstructor::CompleteGrouping()
 	}
 }
 
+// Every row stays, its fields with it, and a window over the groups is one over the rows.
+void ibDialogQueryConstructor::RemoveAllGroupings()
+{
+	RemoveAll([](ibQuerySelect& select) {
+		select.m_groupBy.clear();
+		select.m_groupingSets.clear();
+		for (const ibQueryProjection& p : select.m_projections)
+			if (p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Func)
+				ComputeOfTheRows(*p.m_expr);
+	});
+	if (const ibQuerySelectPtr select = Current(); select != nullptr && !select->m_groupBy.empty())
+		ShowEngineError(_("The figures below are folded, so the fields beside them are grouped by: take the figures away first"));
+}
+
+void ibDialogQueryConstructor::RemoveAllAggregates()
+{
+	RemoveAll([this](ibQuerySelect& select) {
+		std::vector<const ibQueryProjection*> figures;
+		for (const size_t row : AggregateRows())
+			figures.push_back(&select.m_projections[row]);
+		EraseProjections(select, [&figures](const ibQueryProjection& p) { return std::find(figures.begin(), figures.end(), &p) != figures.end(); });
+	});
+}
+
 // ONE MORE GROUPING OF THE SAME ROWS — a field less than the last one: the details, then the subtotal, then the total. That is the
-// ladder asked for nine times in ten; its line is edited where it stands.
+// ladder asked for nine times in ten; its fields are put in and taken out with the mouse.
 void ibDialogQueryConstructor::OnAddGroupingSet(wxCommandEvent&)
 {
 	const ibQuerySelectPtr select = Current();
 	if (!CanEdit() || select == nullptr)
 		return;
+	// THE FIRST IS BY THE FIELDS THE QUERY SELECTS; what is to be summed of them is carried down to the figures.
 	if (select->m_groupBy.empty()) {
-		ShowEngineError(_("Choose the fields to group by first: a grouping is made of them"));
+		for (const ibQueryProjection& p : select->m_projections)
+			if (p.m_expr && p.m_expr->m_kind == ibQueryAstExprKind::Column)
+				select->m_groupBy.push_back(ibQueryColumnCopy(*p.m_expr));
+		if (select->m_groupBy.empty())
+			ShowEngineError(_("Choose the fields to group by first: a grouping is made of them"));
+		else
+			FillAll();
 		return;
 	}
 	if (select->m_groupingSets.empty()) {
@@ -2536,43 +2715,28 @@ void ibDialogQueryConstructor::OnAddGroupingSet(wxCommandEvent&)
 		next.pop_back();
 	select->m_groupingSets.push_back(std::move(next));
 	FillAll();
+	// …AND THE CARET GOES ON IT: the next field chosen is hung where a person has just asked for it.
+	m_grouping->Select(m_groupingModel->ItemFor(ibQueryNodeRow{ static_cast<int>(select->m_groupingSets.size()) - 1, wxNOT_FOUND }, nullptr));
 }
 
-void ibDialogQueryConstructor::OnRemoveGroupingSet(wxCommandEvent&)
-{
-	const ibQuerySelectPtr select = Current();
-	const long index = SelectedRow(m_groupingSets, m_groupingSetModel.get());
-	if (!CanEdit() || select == nullptr || index < 0 || static_cast<size_t>(index) >= select->m_groupingSets.size())
-		return;
-	select->m_groupingSets.erase(select->m_groupingSets.begin() + index);
-	if (select->m_groupingSets.size() == 1)
-		select->m_groupingSets.clear();   // one is no several: the query groups by its fields
-	FillAll();
-}
-
-// ⭐⭐ A FIGURE IS GIVEN A WINDOW, OR LOSES IT, AND THE QUERY FOLLOWS. Beside other figures the query groups, and its rows are the groups: what
-// is computed over them is the figure itself - `SUM(SUM(Amount)) OVER OVERALL`. Where it was the only one, nothing is folded any
-// more: every row stays, and the groups that were worked out for it go. Without a window it is the figure it was, and the groups
-// come back by themselves (CompleteGrouping).
+// ⭐⭐ A FIGURE IS GIVEN A WINDOW, OR LOSES IT, AND THE GROUPINGS STAY AS THEY STAND (Max, 2027-01-01: "I set what it is computed over, and my
+// groupings are reset"). Where the query groups, its rows are the groups, and what is computed over them is the figure itself -
+// `SUM(SUM(Amount)) OVER OVERALL`, beside other figures or alone; where it does not, the window is of its rows. Without one it is the figure
+// it was.
 void ibDialogQueryConstructor::SetWindow(ibQuerySelect& select, size_t projection, const std::shared_ptr<ibQueryAstWindow>& window)
 {
 	ibQueryAstExpr& call = *select.m_projections[projection].m_expr;
-	const bool wasFold = !call.m_over, folded = ibQueryFoldsRows(select);
-	if (window && wasFold) {
+	if (window && !call.m_over) {
 		ibQuerySelect others = select;
 		others.m_projections.erase(others.m_projections.begin() + static_cast<std::ptrdiff_t>(projection));
-		if (ibQueryFoldsRows(others))
+		if (!select.m_groupBy.empty() || ibQueryFoldsRows(others))
 			ComputeOfTheGroups(call);
 	}
-	else if (!window && call.m_arg && call.m_arg->m_kind == ibQueryAstExprKind::Func && !call.m_arg->m_over) {
+	else if (!window && IsOfTheGroups(call)) {
 		call = ibQueryAstExpr(*call.m_arg);
 		return;
 	}
 	call.m_over = window;
-	if (folded && !ibQueryFoldsRows(select)) {
-		select.m_groupBy.clear();
-		select.m_groupingSets.clear();
-	}
 }
 
 wxArrayString ibDialogQueryConstructor::WindowFieldChoices() const
@@ -2641,6 +2805,22 @@ bool ibDialogQueryConstructor::PickFields(const wxArrayString& offered, wxString
 
 void ibDialogQueryConstructor::OnAddAggregate(wxCommandEvent&)
 {
+	AddAggregatesOf(SelectedFieldsOf(m_groupingSource));
+}
+
+void ibDialogQueryConstructor::AddAllAggregates()
+{
+	const ibQuerySelectPtr select = Current();
+	if (select == nullptr)
+		return;
+	std::vector<wxString> summed;
+	for (const ibQueryProjection& projection : select->m_projections)
+		CollectSummed(projection.m_expr, false, summed);
+	AddAggregatesOf(NumbersLeftOf(AvailableFields(), summed));
+}
+
+void ibDialogQueryConstructor::AddAggregatesOf(const std::vector<wxString>& fields)
+{
 	if (!CanEdit())
 		return;
 
@@ -2655,7 +2835,6 @@ void ibDialogQueryConstructor::OnAddAggregate(wxCommandEvent&)
 	//
 	// The Function cell beside the row is where it is changed afterwards, out of the very same list
 	// (the engine's ibQueryAggregatesFor), so nothing is decided here that cannot be undecided in one click.
-	const std::vector<wxString> fields = SelectedFieldsOf(m_groupingSource);
 	if (fields.empty())
 		return;
 
@@ -2666,6 +2845,8 @@ void ibDialogQueryConstructor::OnAddAggregate(wxCommandEvent&)
 		if (!call)
 			continue;
 		select->m_selectAll = false;
+		// What is folded is not grouped by: it goes out of every grouping that had it.
+		ibQueryEraseGroupKeys(*select, [&field](const ibQueryAstExprPtr& key) { return wxString(ibRenderQueryExpr(*key)).IsSameAs(field, false); });
 
 		// ⭐⭐ FOLDING A FIELD ALREADY SELECTED CHANGES THAT FIELD — it does not add a second column
 		// beside it (Max, 2026-08-27). "Sum this" is a statement about the column that is there, the
@@ -2761,9 +2942,7 @@ void ibDialogQueryConstructor::OnRemoveAggregate(wxCommandEvent&)
 	if (index < 0 || static_cast<size_t>(index) >= rows.size())
 		return;
 
-	select->m_projections.erase(select->m_projections.begin() + static_cast<long>(rows[index]));
-	if (select->m_projections.empty())
-		select->m_selectAll = true;
+	EraseProjections(*select, [chosen = &select->m_projections[rows[index]]](const ibQueryProjection& p) { return &p == chosen; });
 	FillAll();
 }
 
@@ -2951,6 +3130,25 @@ void ibDialogQueryConstructor::OnMoveOrder(int delta)
 
 void ibDialogQueryConstructor::OnAddTotalsAggregate(wxCommandEvent&)
 {
+	AddTotalsAggregatesOf(SelectedFieldsOf(m_totalsSource));
+}
+
+// The numbers of the RESULT: a total is taken over it, and the tables below are for the one field it does not carry.
+void ibDialogQueryConstructor::AddAllTotalsAggregates()
+{
+	const ibQuerySelectPtr select = Current();
+	if (select == nullptr)
+		return;
+	std::vector<ibQueryConstructorField> fields = TotalsFields();
+	std::erase_if(fields, [](const ibQueryConstructorField& field) { return !field.m_source.IsEmpty(); });
+	std::vector<wxString> summed;
+	for (const ibQueryTotalAggregate& aggregate : select->m_totalsAggregates)
+		CollectSummed(aggregate.m_expr, false, summed);
+	AddTotalsAggregatesOf(NumbersLeftOf(fields, summed));
+}
+
+void ibDialogQueryConstructor::AddTotalsAggregatesOf(const std::vector<wxString>& fields)
+{
 	if (!CanEdit())
 		return;
 
@@ -2979,7 +3177,6 @@ void ibDialogQueryConstructor::OnAddTotalsAggregate(wxCommandEvent&)
 	// CHOSEN, NOT WRITTEN — the same rule as the grouping aggregates, from THIS tab's own tree. The
 	// row lands as the fold its field's type takes, and the Expression cell beside it (list, text,
 	// "...") is where it is changed. A modal for `SUM(Qty)` is a modal for the thing people do most.
-	const std::vector<wxString> fields = SelectedFieldsOf(m_totalsSource);
 	if (fields.empty())
 		return;
 
@@ -3150,7 +3347,7 @@ void ibDialogQueryConstructor::AddTotalsFieldsTo(int node)
 //
 // The node comes from what the pointer was over, never from the selection: a drop knows where it
 // landed, and asking the caret answers with wherever it happened to be standing.
-void ibDialogQueryConstructor::MoveTotalsLevelTo(const ibTotalsRow& from, const ibTotalsRow& onto)
+void ibDialogQueryConstructor::MoveTotalsLevelTo(const ibQueryNodeRow& from, const ibQueryNodeRow& onto)
 {
 	if (!CanEdit() || !from.IsLevel())
 		return;
@@ -3190,22 +3387,7 @@ void ibDialogQueryConstructor::MoveTotalsLevelTo(const ibTotalsRow& from, const 
 	FillAll();
 	if (m_totalsDimensions != nullptr && m_totalsDimensionModel != nullptr)
 		m_totalsDimensions->Select(m_totalsDimensionModel->ItemFor(
-			ibTotalsRow{ node, static_cast<int>(into->size()) - 1 }, nullptr));
-}
-
-// The mark that says "this drag came from this grid", and the coordinate behind it.
-const wxChar* const ibDialogQueryConstructor::kTotalsDragMark = wxT("#totals-move:");
-
-ibTotalsRow ibDialogQueryConstructor::ParseTotalsDrag(const wxString& text)
-{
-	ibTotalsRow at;
-	wxString rest = text.Mid(wxString(kTotalsDragMark).length());
-	const wxString node = rest.BeforeFirst(wxT(':'));
-	const wxString level = rest.AfterFirst(wxT(':'));
-	long value = 0;
-	if (node.ToLong(&value))  at.m_node  = static_cast<int>(value);
-	if (level.ToLong(&value)) at.m_level = static_cast<int>(value);
-	return at;
+			ibQueryNodeRow{ node, static_cast<int>(into->size()) - 1 }, nullptr));
 }
 
 // ⭐⭐ ADD A SEPARATOR — a visible node of the totals.
@@ -3250,7 +3432,7 @@ void ibDialogQueryConstructor::OnAddTotalsSplit(wxCommandEvent&)
 	// same row for however it happens to be laid out.
 	if (m_totalsDimensions != nullptr && m_totalsDimensionModel != nullptr) {
 		const int added = static_cast<int>(select->m_totalsSplits.size()) - 1;
-		m_totalsDimensions->Select(m_totalsDimensionModel->ItemFor(ibTotalsRow{ added, wxNOT_FOUND }, nullptr));
+		m_totalsDimensions->Select(m_totalsDimensionModel->ItemFor(ibQueryNodeRow{ added, wxNOT_FOUND }, nullptr));
 	}
 }
 
@@ -3266,7 +3448,7 @@ void ibDialogQueryConstructor::OnRemoveTotalsLine(wxCommandEvent&)
 	// THE DIMENSION LINE. The aggregates have a delete of their own now that they have a grid of
 	// their own — one verb reaching into whichever pane happened to have a selection was how a
 	// delete on one side removed a line from the other.
-	const ibTotalsRow at = SelectedTotalsAt();
+	const ibQueryNodeRow at = SelectedTotalsAt();
 	if (at.m_node == wxNOT_FOUND && at.m_level == wxNOT_FOUND)
 		return;   // nothing picked — the hidden node itself is not a row
 
@@ -3331,7 +3513,7 @@ void ibDialogQueryConstructor::OnMoveTotalsDimension(int delta)
 	if (!CanEdit())
 		return;
 	const ibQuerySelectPtr select = Current();
-	const ibTotalsRow at = SelectedTotalsAt();
+	const ibQueryNodeRow at = SelectedTotalsAt();
 	if (select == nullptr)
 		return;
 
@@ -3347,7 +3529,7 @@ void ibDialogQueryConstructor::OnMoveTotalsDimension(int delta)
 		std::swap(select->m_totalsSplits[from], select->m_totalsSplits[to]);
 		FillAll();
 		if (m_totalsDimensions != nullptr && m_totalsDimensionModel != nullptr)
-			m_totalsDimensions->Select(m_totalsDimensionModel->ItemFor(ibTotalsRow{ to, wxNOT_FOUND }, nullptr));
+			m_totalsDimensions->Select(m_totalsDimensionModel->ItemFor(ibQueryNodeRow{ to, wxNOT_FOUND }, nullptr));
 		return;
 	}
 
@@ -3370,7 +3552,7 @@ void ibDialogQueryConstructor::OnMoveTotalsDimension(int delta)
 
 	// WHERE IT ENDED UP — filled by whichever branch below did the moving, so the caret can follow it
 	// afterwards without anybody re-deriving it from row arithmetic.
-	ibTotalsRow landed = at;
+	ibQueryNodeRow landed = at;
 
 	if (delta < 0 && level > 0) {
 		std::swap((*levels)[level], (*levels)[level - 1]);
@@ -3447,7 +3629,7 @@ void ibDialogQueryConstructor::ApplyTotalsPeriods()
 	const ibQuerySelectPtr select = Current();
 	// THE LEVEL THE CARET IS ON — whichever node it hangs on. A periodicity is a property of a
 	// FIELD, so it applies to a level of a separator exactly as it does to one of the hidden node.
-	const ibTotalsRow at = SelectedTotalsAt();
+	const ibQueryNodeRow at = SelectedTotalsAt();
 	std::vector<ibQueryTotalDim>* levels = LevelsOfNode(select, at.m_node);
 	if (select == nullptr || !at.IsLevel() || levels == nullptr
 	    || static_cast<size_t>(at.m_level) >= levels->size())
@@ -3525,7 +3707,7 @@ void ibDialogQueryConstructor::OnEditTotalsDimension(wxCommandEvent&)
 	if (!CanEdit())
 		return;
 	const ibQuerySelectPtr select = Current();
-	const ibTotalsRow at = SelectedTotalsAt();
+	const ibQueryNodeRow at = SelectedTotalsAt();
 	std::vector<ibQueryTotalDim>* levels = LevelsOfNode(select, at.m_node);
 	if (select == nullptr || !at.IsLevel() || levels == nullptr
 	    || static_cast<size_t>(at.m_level) >= levels->size())

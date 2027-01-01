@@ -129,6 +129,14 @@ std::vector<ibQueryConstructorField> ibDialogQueryConstructor::TotalsFields() co
 					field.m_picture         = source.m_picture;
 					break;
 				}
+		// …and a figure answers with a number - the least and the greatest, with what they are taken of.
+		if (projection.m_expr && projection.m_expr->m_kind == ibQueryAstExprKind::Func && ibIsAggregateKeyword(projection.m_expr->m_func)) {
+			const ibQueryAstExprPtr& of = projection.m_expr->m_arg;
+			if (projection.m_expr->m_func != ibQueryKeyword::Min && projection.m_expr->m_func != ibQueryKeyword::Max)
+				field.m_type.SetDefaultMetaType(ibValueTypes::TYPE_NUMBER);
+			else if (of && of->m_kind == ibQueryAstExprKind::Column)
+				field.m_type = m_model.TypeOfPath(*select, of->m_path, m_package, m_statement);
+		}
 		out.push_back(std::move(field));
 	}
 
@@ -199,7 +207,7 @@ wxString ibDialogQueryConstructor::ChooseField(const wxString& title)
 // open cell of (FinishCellEditing). A grid added tomorrow joins both by joining this.
 std::vector<ibDataViewCtrl*> ibDialogQueryConstructor::Grids() const
 {
-	return { m_fields, m_links, m_conditions, m_grouping, m_groupingSets, m_aggregates, m_order,
+	return { m_fields, m_links, m_conditions, m_grouping, m_aggregates, m_order,
 	         m_indexFields, m_totalsAggregates, m_totalsDimensions, m_unions, m_unionFields,
 	         m_selectionLinks };
 }
@@ -1524,6 +1532,32 @@ std::vector<wxString> ibDialogQueryConstructor::SelectedFieldsOf(ibTreeCtrl* tre
 	}
 	return fields;
 }
+
+// EVERYTHING AT ONCE (Max, 2027-01-01: "I have a dozen of them, and click them off one by one"). Each table's own row is pointed at in turn,
+// and what is under it added as it is when a person points at it.
+void ibDialogQueryConstructor::AddAll(ibTreeCtrl* tree, const std::function<void()>& add)
+{
+	for (size_t table = 0; ; ++table) {
+		wxTreeItemIdValue cookie;   // found anew each time: what was added fills the tree again
+		wxTreeItemId item = tree->GetFirstChild(tree->GetRootItem(), cookie);
+		for (size_t at = 0; at < table && item.IsOk(); ++at)
+			item = tree->GetNextChild(tree->GetRootItem(), cookie);
+		if (!item.IsOk())
+			return;
+		tree->SelectItem(item);
+		add();
+	}
+}
+
+void ibDialogQueryConstructor::RemoveAll(const std::function<void(ibQuerySelect& select)>& clear)
+{
+	const ibQuerySelectPtr select = Current();
+	if (!CanEdit() || select == nullptr)
+		return;
+	clear(*select);
+	FillAll();
+}
+
 // WHICH projections the aggregate pane is about. One place decides it — the grid's model, its
 // verbs and its selection all index through here, so they cannot disagree about which projection
 // a row stands for.
@@ -1552,10 +1586,7 @@ void ibDialogQueryConstructor::FillGrouping()
 	// THE MODELS ARE THE FILL. Each reads the select on every paint, so a refresh is a row count —
 	// there is no second copy of the AST inside a control to fall out of step with it.
 	const ibQuerySelectPtr select = Current();
-	if (m_groupingModel != nullptr)
-		m_groupingModel->SetRowCount(select == nullptr ? 0u : static_cast<unsigned int>(select->m_groupBy.size()));
-	if (m_groupingSetModel != nullptr)
-		m_groupingSetModel->SetRowCount(select == nullptr ? 0u : static_cast<unsigned int>(select->m_groupingSets.size()));
+	RefreshTreeGrid(m_grouping, m_groupingModel.get());
 	if (m_aggregateModel != nullptr)
 		m_aggregateModel->SetRowCount(static_cast<unsigned int>(AggregateRows().size()));
 }
@@ -1628,22 +1659,7 @@ void ibDialogQueryConstructor::FillTotals()
 	// THE TREE RE-READS THE LADDER. A separator is a node and its groupings are its children, so the
 	// model asks the dialog how many of each there are (SetNodeCount / SetLevelsOf) rather than being
 	// handed a row count — nothing here has to know how the tree will lay them out.
-	if (m_totalsDimensionModel != nullptr) {
-		m_totalsDimensionModel->Rebuild();
-
-		// ⭐⭐ AND THE SEPARATORS STAY OPEN. A rebuild is a Cleared(), which collapses everything —
-		// so every arrow press folded the node shut and the level that had just moved went out of
-		// sight, which reads as "the arrows do not work" (Max, 2026-08-27).
-		//
-		// Opened unconditionally rather than remembered-and-restored: a separator exists to show what
-		// is hung on it, there are a handful of them, and "which ones were open" is state nobody
-		// asked to keep.
-		if (m_totalsDimensions != nullptr && select != nullptr) {
-			for (size_t node = 0; node < select->m_totalsSplits.size(); ++node)
-				m_totalsDimensions->Expand(m_totalsDimensionModel->ItemFor(
-					ibTotalsRow{ static_cast<int>(node), wxNOT_FOUND }, nullptr));
-		}
-	}
+	RefreshTreeGrid(m_totalsDimensions, m_totalsDimensionModel.get());
 	// THE BOX SAYS WHAT THE QUERY SAYS — including when the query arrived as TEXT. A query typed
 	// with `BY OVERALL` has to show its box ticked, or the tab is describing a different query.
 	if (m_grandTotals != nullptr) {
@@ -1666,7 +1682,7 @@ void ibDialogQueryConstructor::FillTotalsPeriods()
 	const ibQuerySelectPtr select = Current();
 	// THE LEVEL THE CARET IS ON, whichever node it hangs on — a separator's levels have periodicity
 	// exactly as the hidden node's do. A separator itself has none: it is not keyed by a value.
-	const ibTotalsRow at = SelectedTotalsAt();
+	const ibQueryNodeRow at = SelectedTotalsAt();
 	const std::vector<ibQueryTotalDim>* levels =
 		const_cast<ibDialogQueryConstructor*>(this)->LevelsOfNode(select, at.m_node);
 	const ibQueryTotalDim* dim = select != nullptr && at.IsLevel() && levels != nullptr
@@ -1953,14 +1969,14 @@ void ibDialogQueryConstructor::ShowEngineVerdict()
 // ⭐⭐ WHAT THE CARET IS ON, asked of the TREE. A separator is a node and its groupings are its
 // children, so the answer is a coordinate — which node, and which level of it — rather than a row
 // number that would change meaning the moment a node above collapses or expands.
-ibTotalsRow ibDialogQueryConstructor::SelectedTotalsAt() const
+ibQueryNodeRow ibDialogQueryConstructor::SelectedTotalsAt() const
 {
 	if (m_totalsDimensions == nullptr)
-		return ibTotalsRow();
+		return ibQueryNodeRow();
 	const ibDataViewItem item = m_totalsDimensions->GetSelection();
 	if (!item.IsOk())
-		return ibTotalsRow();
-	return ibQueryTotalsTreeModel::AtOf(item);
+		return ibQueryNodeRow();
+	return ibQueryNodeTreeModel::AtOf(item);
 }
 
 // WHERE A NEW GROUPING GOES — the node the caret is on, or the hidden node when nothing is picked.

@@ -129,7 +129,14 @@ bool BuildCheckSources(const ibQuerySelect& ast, const std::map<ibString, ibValu
 void CollectColumns(const ibQueryAstExprPtr& e, std::vector<ibQueryAstExprPtr>& out);
 void RefuseUngrouped(const ibQuerySelect& ast, const std::vector<ibSourceBinding>& sources);
 void CheckUnlimitedStringsAreCast(const ibQuerySelect& ast, const std::vector<ibSourceBinding>& sources);
+void RefuseWindowsInConditions(const ibQuerySelect& ast);
 void CheckTotalsNameSelectedFields(const ibQuerySelect& ast);
+
+// THE RESULT'S FIELDS BY NAME — what TOTALS is written over, for the run and for the check before it.
+using ibOutputNames = std::map<ibString, const ibQueryProjection*, ibNoCaseLess>;
+ibOutputNames OutputNamesOf(const ibQuerySelect& ast);
+// …and a path that starts with one, as what that field was SELECTed by.
+ibQueryAstExprPtr ThroughOutputName(const ibOutputNames& outputs, const ibQueryAstExprPtr& expr);
 void CheckIndexNamesOutputs(const ibQuerySelect& ast);
 
 // The package's (queryPackage.cpp), asked by the translation — a finished selection drained into a snapshot.

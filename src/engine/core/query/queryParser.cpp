@@ -217,6 +217,33 @@ void ibQueryParser::ThrowQueryException(const ibQueryToken& at, const ibString& 
 // entry
 //////////////////////////////////////////////////////////////////////
 
+// WHAT ANOTHER DIALECT CALLS BY A WORD OF ITS OWN is called so here - said with the refusal: whoever writes by habit has the word at hand,
+// and not a place in the text alone.
+static ibString WithAdvice(const ibString& refusal, const ibString& word)
+{
+	const auto isOne = [&word](std::initializer_list<const ibChar*> words) {
+		return std::any_of(words.begin(), words.end(), [&word](const ibChar* one) { return word.IsSameAs(one, false); });
+	};
+	ibString advice;
+	if (isOne({ ibT("ROW_NUMBER"), ibT("DENSE_RANK"), ibT("NTILE") }))
+		advice = _("A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)");
+	else if (isOne({ ibT("ROLLUP"), ibT("CUBE") }))
+		advice = _("The same rows grouped several ways are GROUP BY GROUPING SETS ((A, B), (A), ())");
+	else if (isOne({ ibT("LIMIT"), ibT("FETCH"), ibT("OFFSET") }))
+		advice = _("The first rows alone are SELECT FIRST 10 ...");
+	else if (isOne({ ibT("COALESCE"), ibT("NVL"), ibT("IFNULL") }))
+		advice = _("A value in place of NULL is ISNULL(Field, 0)");
+	return advice.IsEmpty() ? refusal : refusal + ibT(". ") + advice;
+}
+
+// The word itself, or the one before it: `FROM Catalog.X LIMIT 5` stops at the number, LIMIT taken for the table's name in the query.
+void ibQueryParser::RefuseRest() const
+{
+	const ibString refusal = _("unexpected text after the query");
+	const ibString advised = WithAdvice(refusal, Cur().m_text);
+	ThrowQueryException(Cur(), advised != refusal || m_pos == 0 ? advised : WithAdvice(refusal, m_toks[m_pos - 1].m_text));
+}
+
 ibQuerySelectPtr ibQueryParser::Parse(const ibString& queryText)
 {
 	ibQueryLexer lexer;
@@ -228,7 +255,7 @@ ibQuerySelectPtr ibQueryParser::Parse(const ibString& queryText)
 	AcceptPunct(ibT(';'));   // a lone trailing separator is punctuation, not a second statement
 
 	if (!Cur().IsEnd())
-		ThrowQueryException(Cur(), _("unexpected text after the query"));
+		RefuseRest();
 
 	return sel;
 }
@@ -300,7 +327,7 @@ ibQueryPackage ibQueryParser::ParsePackage(const ibString& queryText)
 	}
 
 	if (!Cur().IsEnd())
-		ThrowQueryException(Cur(), _("unexpected text after the query"));
+		RefuseRest();
 
 	return package;
 }
@@ -1683,7 +1710,7 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 		const ibQueryScalarFn fn = ibFindQueryScalarFn(tk.m_text.Upper());
 		if (fn != ibQueryScalarFn::None)
 			return ParseScalarCall(fn);
-		ThrowQueryException(tk, ibString::Format(_("'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"), tk.m_text));
+		ThrowQueryException(tk, WithAdvice(ibString::Format(_("'%s' is not a function of the query language"), tk.m_text), tk.m_text));
 	}
 
 	// column path

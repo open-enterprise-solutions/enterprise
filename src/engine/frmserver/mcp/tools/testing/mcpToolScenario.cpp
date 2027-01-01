@@ -306,6 +306,8 @@ public:
 				refusal = ibMcpText("It was not saved - journal_read with `level: error` says why.");
 				return false;
 			}
+			if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
+				frame->RefreshFrame();   // its tab says it is saved
 			info = ibScenarioInfo::Read(ibGuid(info.m_strScenarioGuid));
 		}
 		ibString data;

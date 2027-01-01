@@ -57,7 +57,7 @@
 
 // The links grid is an ibDataViewCtrl with its own model — cells edited IN PLACE.
 #include "deskgui/univ/dataview/dataview.h"
-#include "queryGridModel.h"   // ibTotalsRow — which NODE a row of the totals grid belongs to
+#include "queryGridModel.h"   // ibQueryNodeRow — which NODE a row of the totals grid belongs to
 #include "deskgui/univ/ctrl/button.h"
 #include "deskgui/univ/panel.h"
 
@@ -366,6 +366,8 @@ private:
 	// synthesising an event, and the day that handler grew a case calling back into the first verb
 	// the pair recursed until the stack ran out.)
 	void AddTableSources(const std::vector<std::vector<ibString>>& paths);
+	void AddAllTables();
+	std::vector<std::vector<ibString>> TablesUnder(const wxTreeItemId& heading) const;
 	void OnAddNestedTable(wxCommandEvent&);
 	void OnEditNestedTable(wxCommandEvent&);
 	void OnRemoveTable(wxCommandEvent&);
@@ -392,7 +394,20 @@ private:
 	void OnAddGrouping(wxCommandEvent&);
 	void OnRemoveGrouping(wxCommandEvent&);
 	void OnAddGroupingSet(wxCommandEvent&);      // one more grouping of the same rows — a subtotal beside the details
-	void OnRemoveGroupingSet(wxCommandEvent&);
+	// What the caret is on in the groupings' tree, and the field a row of it is.
+	ibQueryNodeRow SelectedGroupingAt() const;
+	ibQueryAstExprPtr GroupingKeyAt(const ibQueryNodeRow& at) const;
+	void AddGroupingFieldsTo(int node);
+	void MoveGroupingFieldTo(const ibQueryNodeRow& from, const ibQueryNodeRow& onto);
+	void RemoveTable(ibQuerySelect& select, size_t source);
+	void RemoveAllTables();
+	void RemoveAllFields();
+	void RemoveAllGroupings();
+	void RemoveAllAggregates();
+	void AddAggregatesOf(const std::vector<wxString>& fields);
+	void AddAllAggregates();
+	void AddTotalsAggregatesOf(const std::vector<wxString>& fields);
+	void AddAllTotalsAggregates();
 	void OnAddAggregate(wxCommandEvent&);
 	void OnRemoveAggregate(wxCommandEvent&);
 
@@ -438,7 +453,7 @@ private:
 	// ⭐⭐ WHAT THE CARET IS ON — a level of the hidden node, a separator, or a level hung on one.
 	// Asked of the TREE (a separator is a node and its groupings are its children), so there is no
 	// row map to keep in step with the AST.
-	ibTotalsRow SelectedTotalsAt() const;
+	ibQueryNodeRow SelectedTotalsAt() const;
 	// WHERE A NEW GROUPING GOES — the node the caret is on, or the hidden one when nothing is picked.
 	// Adding to "wherever the caret is" is what makes a separator usable with a mouse.
 	int SelectedTotalsNode() const;
@@ -448,13 +463,12 @@ private:
 	// node that had been selected BEFORE, so everything dropped went into whatever separator was last
 	// clicked (Max, 2026-08-27).
 	void AddTotalsFieldsTo(int node);
-	// ⭐ CARRIED WITH THE MOUSE — a row of this grid dragged within it. The payload is the row's
-	// COORDINATE and nothing else; the mark is what tells it from a FIELD dragged in from the tree.
-	static const wxChar* const kTotalsDragMark;
-	static ibTotalsRow ParseTotalsDrag(const wxString& text);
+	// ⭐ CARRIED WITH THE MOUSE — a field onto a node of either tree, or a row of the tree itself to another node.
+	void AllowNodeDrop(class ibDataViewCtrl* tree, const std::function<void(int node)>& add,
+		const std::function<void(const ibQueryNodeRow& from, const ibQueryNodeRow& onto)>& move);
 	// Move one level onto the node the pointer was over. Dropped on nothing = the hidden node, which
 	// is what "drag it out of the separator" means.
-	void MoveTotalsLevelTo(const ibTotalsRow& from, const ibTotalsRow& onto);
+	void MoveTotalsLevelTo(const ibQueryNodeRow& from, const ibQueryNodeRow& onto);
 	// ⭐⭐ IS THIS FIELD ALREADY REACHABLE HERE? A level is reached through the levels ABOVE it — the
 	// common ladder, then the node's own — so the same field twice on one path groups nothing: every
 	// heading would hold the single value it already stands under. Asked before a field is added or
@@ -606,6 +620,8 @@ private:
 	// is everything behind it (as dot-walk paths), a table row is every field it has. Written once,
 	// because "what you act on decides the scope" is one rule and four copies of it would drift.
 	std::vector<wxString> SelectedFieldsOf(class ibTreeCtrl* tree) const;
+	void AddAll(class ibTreeCtrl* tree, const std::function<void()>& add);
+	void RemoveAll(const std::function<void(ibQuerySelect& select)>& clear);
 	// Ask the user for one of the fields a total is taken over (TotalsFields); empty when cancelled.
 	wxString ChooseField(const wxString& title);
 	// The sources of the current select, FROM first then the joins — the order a query names them in.
@@ -724,10 +740,8 @@ private:
 	class ibDataViewCtrl* m_indexFields = nullptr;   // INDEX BY — the temp table this statement makes
 	wxObjectDataPtr<class ibQueryGridModel> m_indexModel;
 
-	class ibDataViewCtrl* m_grouping      = nullptr;   // Grouping field
-	wxObjectDataPtr<class ibQueryGridModel> m_groupingModel;
-	class ibDataViewCtrl* m_groupingSets  = nullptr;   // Groupings — one line each, the fields it goes by
-	wxObjectDataPtr<class ibQueryGridModel> m_groupingSetModel;
+	class ibDataViewCtrl* m_grouping      = nullptr;   // Grouping — a TREE: a grouping is a node, its fields are its children
+	wxObjectDataPtr<class ibQueryNodeTreeModel> m_groupingModel;
 	class ibDataViewCtrl* m_aggregates    = nullptr;   // Summed field | Function | Computed over | By order
 	wxObjectDataPtr<class ibQueryGridModel> m_aggregateModel;
 	class ibDataViewCtrl*         m_conditions     = nullptr;   // # | Arbitrary | Condition
@@ -739,7 +753,7 @@ private:
 	class ibDataViewCtrl* m_totalsAggregates = nullptr;   // Totals field | Expression
 	wxObjectDataPtr<class ibQueryGridModel> m_totalsAggregateModel;
 	class ibDataViewCtrl* m_totalsDimensions = nullptr;   // Grouping field | Totals kind | Alias
-	wxObjectDataPtr<class ibQueryTotalsTreeModel> m_totalsDimensionModel;   // a TREE: a separator is a node, its groupings are its children
+	wxObjectDataPtr<class ibQueryNodeTreeModel> m_totalsDimensionModel;   // a TREE: a separator is a node, its groupings are its children
 	ibCheckBox*  m_grandTotals = nullptr;   // what the root of a totals tree IS — see BuildTotalsPage
 	// ⭐ THE SELECTED LEVEL'S PERIODICITY, stated with a mouse. It belongs to ONE level, so it sits
 	// under the grid and follows the selection — the same place, and the same reading, a person is

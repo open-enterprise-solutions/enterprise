@@ -9033,8 +9033,8 @@ msgstr "LINQ: First() для порожньої послідовності"
 
 #: src/engine/backend/system/value/valueBackgroundJob.cpp:203
 #, c-format
-msgid "%s: '%s' is not a UUID"
-msgstr "%s: '%s' - не UUID"
+msgid "%s: '%s' is not a GUID"
+msgstr "%s: '%s' - не GUID"
 
 #: src/engine/backend/system/value/valueBackgroundJob.cpp:257
 msgid "GetBackgroundJobs: the filter must be a Structure"
@@ -9046,8 +9046,8 @@ msgid "GetBackgroundJobs: a background job has no property '%s' to filter by"
 msgstr "GetBackgroundJobs: фонове завдання не має властивості '%s' для відбору"
 
 #: src/engine/backend/system/value/valueBackgroundJob.cpp:286
-msgid "FindByUUID: no UUID given"
-msgstr "FindByUUID: UUID не вказано"
+msgid "FindByGuid: no GUID given"
+msgstr "FindByGuid: GUID не вказано"
 
 #: src/engine/backend/system/value/valueBinaryData.cpp:85
 msgid "BinaryData: the text is a string"
@@ -10113,6 +10113,11 @@ msgstr "QualifierNumber: кількість розрядів - від 0 (без 
 #, c-format
 msgid "QualifierNumber: the digits after the point are from 0 to the number of digits, not %d"
 msgstr "QualifierNumber: розрядів після крапки - від 0 до загальної кількості розрядів, а не %d"
+
+#: src/engine/backend/system/value/valueType.cpp
+#, c-format
+msgid "TypeDescription: argument %d is a qualifier - QualifierNumber, QualifierDate or QualifierString, one of each - and not '%s'"
+msgstr "TypeDescription: аргумент %d - кваліфікатор (QualifierNumber, QualifierDate або QualifierString, по одному кожного), а не '%s'"
 
 #: src/engine/backend/system/value/valueType.cpp:521
 #, c-format
@@ -21578,17 +21583,8 @@ msgid "Add a grouping"
 msgstr "Додати групування"
 
 #: src/engine/queryConstructor.cpp
-msgid "Groupings"
-msgstr "Групування"
-
-#: src/engine/queryConstructor.cpp
 msgid "By order"
 msgstr "За порядком"
-
-#: src/engine/queryConstructor.cpp
-#, c-format
-msgid "'%s' is not one of the grouping fields"
-msgstr "«%s» немає серед полів групування"
 
 #: src/engine/queryConstructor.cpp
 msgid "Choose the fields to group by first: a grouping is made of them"
@@ -21633,11 +21629,6 @@ msgstr "поля називаються одразу після OVER: SUM(Сум
 #: src/engine/queryConstructor.cpp
 msgid "expected a field after OVER, several of them in brackets, or OVERALL"
 msgstr "після OVER очікується поле, кілька полів у дужках або OVERALL"
-
-#: src/engine/queryConstructor.cpp
-#, c-format
-msgid "'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"
-msgstr "«%s» не функція мови запитів. Номер рядка - RECORDAUTONUMBER(Поле), його місце - RANK(Поле DESC)"
 
 #: src/engine/scenariosWindow.cpp
 msgid "Nothing has been run yet"
@@ -22013,3 +22004,118 @@ msgstr "Станьте на рядок вище: тут буде весь йог
 msgid "Scenarios run: %d of %d"
 msgstr "Прогнано сценаріїв: %d з %d"
 
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+#, c-format
+msgid "Grouping %d"
+msgstr "Групування %d"
+
+#: src/engine/appstudio/docManager/templates/docViewModuleEditor.cpp
+msgid "Somebody else has changed this module while you were typing in it. Show their text in place of yours?"
+msgstr "Поки ви друкували, цей модуль змінив хтось інший. Показати його текст замість вашого?"
+
+#: src/engine/core/query/queryParser.cpp
+#, c-format
+msgid "'%s' is not a function of the query language"
+msgstr "«%s» не функція мови запитів"
+
+#: src/engine/core/query/queryParser.cpp
+msgid "A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"
+msgstr "Номер рядка - RECORDAUTONUMBER(Поле), його місце - RANK(Поле DESC)"
+
+#: src/engine/core/query/queryParser.cpp
+msgid "The same rows grouped several ways are GROUP BY GROUPING SETS ((A, B), (A), ())"
+msgstr "Ті самі рядки, згруповані по-різному, - GROUP BY GROUPING SETS ((А, Б), (А), ())"
+
+#: src/engine/core/query/queryParser.cpp
+msgid "The first rows alone are SELECT FIRST 10 ..."
+msgstr "Лише перші рядки - SELECT FIRST 10 ..."
+
+#: src/engine/core/query/queryParser.cpp
+msgid "A value in place of NULL is ISNULL(Field, 0)"
+msgstr "Значення замість NULL - ISNULL(Поле, 0)"
+
+#: src/engine/backend/query/lowering/queryNameCheck.cpp
+#, c-format
+msgid "'%s' is computed over the rows the conditions have left, and stands in none of them. Name it in a query inside this one and compare that field: SELECT ... FROM (SELECT ..., %s AS Place FROM ...) AS T WHERE T.Place <= 3"
+msgstr "«%s» обчислюється по рядках, які залишили умови, і в самій умові не стоїть. Назвіть його у вкладеному запиті й порівнюйте те поле: SELECT ... FROM (SELECT ..., %s AS Place FROM ...) AS T WHERE T.Place <= 3"
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "'%s' stands where '%s' takes its %s. A condition is argument %d: what goes before it may be left out between the commas"
+msgstr "«%s» стоїть там, де «%s» приймає %s. Умова - аргумент %d: те, що перед ним, можна не вказувати між комами"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Add all of the fields"
+msgstr "Додати всі поля"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Add all of the tables of this kind"
+msgstr "Додати всі таблиці цього виду"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructorEdit.cpp
+msgid "Stand on a kind of tables, or on a table of it: all of that kind are added"
+msgstr "Станьте на вид таблиць або на одну з його таблиць: додаються всі таблиці цього виду"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the tables"
+msgstr "Прибрати всі таблиці"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the fields"
+msgstr "Прибрати всі поля"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Group by all of the fields"
+msgstr "Групувати за всіма полями"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the groupings"
+msgstr "Прибрати всі групування"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Sum all of the numbers"
+msgstr "Підсумувати всі числа"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the aggregate fields"
+msgstr "Прибрати всі агрегатні поля"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Delete all of the conditions"
+msgstr "Видалити всі умови"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Index by all of the fields"
+msgstr "Індексувати за всіма полями"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the indexed fields"
+msgstr "Прибрати всі поля індексу"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Order by all of the fields"
+msgstr "Упорядкувати за всіма полями"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the ordering fields"
+msgstr "Прибрати всі поля порядку"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the grouping levels"
+msgstr "Прибрати всі рівні групування"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Total all of the numbers"
+msgstr "Підсумки за всіма числами"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp
+msgid "Remove all of the totals fields"
+msgstr "Прибрати всі поля підсумків"
+
+#: src/engine/frmclient/win/dlgs/linqConstructor/linqConstructor.cpp
+msgid "Remove everything"
+msgstr "Прибрати все"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructorEdit.cpp
+msgid "The figures below are folded, so the fields beside them are grouped by: take the figures away first"
+msgstr "Нижче є агрегати, тому за полями поруч із ними запит групується: спершу приберіть агрегати"

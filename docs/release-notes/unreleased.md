@@ -15,6 +15,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   `SUM(Amount) OVER (Buyer ORDER BY Date)`; a row's place is `RANK(Amount DESC)` and `RANK(Amount DESC) OVER Buyer`, its number
   `RECORDAUTONUMBER()`. `PARTITION BY`, `ROWS`, `RANGE`, `ROW_NUMBER` and `DENSE_RANK` are not read any more: a query that has them
   is refused on the word, with the spelling that takes its place.
+- **A background job is named by its `Guid`**, as every other value of that type: `BackgroundJob.Guid` and `BackgroundJobs.FindByGuid(guid)` stand
+  in place of `UUID` and `FindByUUID`, and a filter of `GetBackgroundJobs` by it is written `Guid`.
 
 ## Application
 
@@ -115,6 +117,22 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Studio
 
+- **A query's groupings are one tree in the constructor**, and are made with the mouse: one grouping is its fields, several are nodes, each with its
+  own, and the one with none is the grand total. A field is dragged onto the grouping it goes into, or carried from one to another.
+  Saying what a figure is *computed over* leaves the groupings as they stand.
+- **A qualifier of a `TypeDescription` is taken by its kind, wherever it stands**: `New TypeDescription("String", New QualifierString(20))` is a
+  string of twenty. Read by its place, it was lost without a word, and the 64-bit build fell. What is no qualifier, or a second one of its kind, is
+  refused by the number of the argument (#1064).
+- **The query's check reads a name of `TOTALS` as the run does**: a total over a field selected under another name ran, and the constructor stood
+  red over it.
+- **Everything at once**: beside each single arrow of the constructors stands a double one, which carries over all there is or takes all of it
+  away.
+- **A sum is offered where there is something to add**: a reference to one of several documents was offered `SUM` first, as a number is, and the
+  DBMS was the one to refuse it.
+- **An open module shows what somebody else has written in it** - an assistant, another window. The tab kept the text it was opened with, and the
+  next key handed that one back over theirs.
+- **The query's check says what the run says** of a window in a condition, and a word of another dialect is told what it is called here: `LIMIT`,
+  `ROLLUP`, `ROW_NUMBER`, `COALESCE`.
 - **Several people develop one application** through a git repository, from a pane of the studio, *Application → Group development*:
   a shared folder or an address, and then two lists - what I have changed, with one button that puts it into the repository, and what the
   others have, with one that takes it. Whose stays is asked where both changed one place, and nowhere else. Git and the working copy are

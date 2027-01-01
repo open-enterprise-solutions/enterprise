@@ -321,12 +321,12 @@
       "syntax_block": "Jobs = BackgroundJobs.GetBackgroundJobs(Filter);",
       "parameters": "",
       "return_descr": "",
-      "example": "Job = RunBackground(\"Exchange.Upload\", New Array(), \"upload\", \"Upload to the warehouse\");\nId = Job.UUID;\n// …later, or from another session\nJob = BackgroundJobs.FindByUUID(Id);",
+      "example": "Job = RunBackground(\"Exchange.Upload\", New Array(), \"upload\", \"Upload to the warehouse\");\nId = Job.Guid;\n// …later, or from another session\nJob = BackgroundJobs.FindByGuid(Id);",
       "availability": "Server",
       "see_also": [
         "cls.BackgroundJob",
         "cls.BackgroundJobs.GetBackgroundJobs",
-        "cls.BackgroundJobs.FindByUUID",
+        "cls.BackgroundJobs.FindByGuid",
         "fn.RunBackground"
       ],
       "reviewed": false
@@ -342,7 +342,7 @@
         "jobs"
       ],
       "signature": "BackgroundJobs.GetBackgroundJobs([filter : Structure])",
-      "description": "The runs, oldest first, as an Array of BackgroundJob. The filter names BackgroundJob's properties: State, Key, Description, MethodName and UUID are equal-to; Begin keeps the runs begun at or after it, End those ended at or before it. A name that is not a property of BackgroundJob is refused with its name.",
+      "description": "The runs, oldest first, as an Array of BackgroundJob. The filter names BackgroundJob's properties: State, Key, Description, MethodName and Guid are equal-to; Begin keeps the runs begun at or after it, End those ended at or before it. A name that is not a property of BackgroundJob is refused with its name.",
       "syntax_block": "Jobs = BackgroundJobs.GetBackgroundJobs(Filter);",
       "parameters": "filter - a Structure of the properties above; left out, every run.",
       "return_descr": "Array of BackgroundJob.",
@@ -355,25 +355,25 @@
       "reviewed": false
     },
     {
-      "id": "cls.BackgroundJobs.FindByUUID",
-      "name_local": "FindByUUID",
-      "name_en": "FindByUUID",
+      "id": "cls.BackgroundJobs.FindByGuid",
+      "name_local": "FindByGuid",
+      "name_en": "FindByGuid",
       "kind": "method",
       "category_keys": [
         "global_context",
         "runtime",
         "jobs"
       ],
-      "signature": "BackgroundJobs.FindByUUID(uuid : UUID | string)",
-      "description": "The run with this UUID, or Undefined - a run that ended long ago is let go. A value that is not a UUID is refused.",
-      "syntax_block": "Job = BackgroundJobs.FindByUUID(Id);",
-      "parameters": "uuid - a UUID, or its text.",
+      "signature": "BackgroundJobs.FindByGuid(guid : Guid | string)",
+      "description": "The run with this Guid, or Undefined - a run that ended long ago is let go. A value that is not a Guid is refused.",
+      "syntax_block": "Job = BackgroundJobs.FindByGuid(Id);",
+      "parameters": "guid - a Guid, or its text.",
       "return_descr": "BackgroundJob or Undefined.",
-      "example": "Job = BackgroundJobs.FindByUUID(Id);\nif (Job != Undefined && Job.State == BackgroundJobState.Active) { Job.Cancel(); }",
+      "example": "Job = BackgroundJobs.FindByGuid(Id);\nif (Job != Undefined && Job.State == BackgroundJobState.Active) { Job.Cancel(); }",
       "availability": "Server",
       "see_also": [
         "cls.BackgroundJobs",
-        "cls.BackgroundJob.UUID"
+        "cls.BackgroundJob.Guid"
       ],
       "reviewed": false
     },
@@ -536,25 +536,25 @@
       "reviewed": false
     },
     {
-      "id": "cls.BackgroundJob.UUID",
-      "name_local": "UUID",
-      "name_en": "UUID",
+      "id": "cls.BackgroundJob.Guid",
+      "name_local": "Guid",
+      "name_en": "Guid",
       "kind": "property",
       "category_keys": [
         "global_context",
         "runtime",
         "jobs"
       ],
-      "signature": "BackgroundJob.UUID",
-      "description": "The run's name - its session's, the row Active Users shows; what BackgroundJobs.FindByUUID is asked with. Read-only.",
-      "syntax_block": "Id = Job.UUID;",
+      "signature": "BackgroundJob.Guid",
+      "description": "The run's name - its session's, the row Active Users shows; what BackgroundJobs.FindByGuid is asked with. Read-only.",
+      "syntax_block": "Id = Job.Guid;",
       "parameters": "",
-      "return_descr": "UUID.",
-      "example": "Id = Job.UUID;",
+      "return_descr": "Guid.",
+      "example": "Id = Job.Guid;",
       "availability": "Server",
       "see_also": [
         "cls.BackgroundJob",
-        "cls.BackgroundJobs.FindByUUID"
+        "cls.BackgroundJobs.FindByGuid"
       ],
       "reviewed": false
     },

@@ -367,7 +367,7 @@ bool ibJobManager::Launch(ibJobEntry& e)
 		return false;   // no session — try again on the next tick
 
 	ibSession* const session = holder.Get();
-	pass->m_uuid   = session->Identity().m_guid;
+	pass->m_guid   = session->Identity().m_guid;
 	pass->m_holder = std::move(holder);
 	pass->m_activity = activity;
 

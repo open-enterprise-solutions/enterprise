@@ -302,20 +302,38 @@ ibValueTypeDescription::~ibValueTypeDescription()
 {
 }
 
+// `given` taken as the qualifier of this kind, once: a second of the same is none.
+template <typename T>
+static bool TakeQualifier(const ibValue& given, T*& qualifier)
+{
+	return qualifier == nullptr && given.ConvertToValue(qualifier);
+}
+
 bool ibValueTypeDescription::Init(ibValue** paParams, const long lSizeArray)
 {
 	if (lSizeArray < 1)
 		return false;
 
 	// A qualifier not given limits nothing (Unqualified); the ones given override it — the same three whatever names
-	// the types.
+	// the types. EACH SAYS ITSELF WHAT IT LIMITS, so it is taken wherever it stands: read by place, a string's length given in
+	// the number's was lost without a word (#1064).
 	ibValueQualifierNumber* qNumber = nullptr;
 	ibValueQualifierDate* qDate = nullptr;
 	ibValueQualifierString* qString = nullptr;
-	const ibTypeDescription::ibTypeData qualifiers(
-		(lSizeArray > 1 && paParams[1]->ConvertToValue(qNumber) ? *qNumber : Unqualified().GetNumberQualifier()),
-		(lSizeArray > 2 && paParams[2]->ConvertToValue(qDate) ? *qDate : Unqualified().GetDateQualifier()),
-		(lSizeArray > 3 && paParams[3]->ConvertToValue(qString) ? *qString : Unqualified().GetStringQualifier()));
+	for (long i = 1; i < lSizeArray; i++) {
+		const ibValue& given = *paParams[i];
+		if (given.GetType() == ibValueTypes::TYPE_EMPTY)
+			continue;   // left out
+		if (!TakeQualifier(given, qNumber) && !TakeQualifier(given, qDate) && !TakeQualifier(given, qString))
+			ibBackendRuntimeException::Error(
+				_("TypeDescription: argument %d is a qualifier - QualifierNumber, QualifierDate or QualifierString, one of each - and not '%s'"),
+				static_cast<int>(i + 1), given.GetClassName());
+	}
+	const ibTypeDescription::ibTypeData none = Unqualified();
+	const ibQualifierNumber number = qNumber != nullptr ? qNumber->m_qNumber : none.GetNumberQualifier();
+	const ibQualifierDate date = qDate != nullptr ? qDate->m_qDate : none.GetDateQualifier();
+	const ibQualifierString string = qString != nullptr ? qString->m_qString : none.GetStringQualifier();
+	const ibTypeDescription::ibTypeData qualifiers(number, date, string);
 	m_typeDesc.SetTypeData(qualifiers);
 
 	// The types go through the description's door: Any is taken as nothing there (typeDescription.h).

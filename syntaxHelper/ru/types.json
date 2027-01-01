@@ -28,8 +28,8 @@
       "class_id": 184659229667888836,
       "category_keys": ["value_types", "type_description"],
       "signature": "New TypeDescription(types : string | Array | Type [, number : QualifierNumber [, date : QualifierDate [, string : QualifierString]]])",
-      "description": "Какие типы хранит место — колонка, поле, параметр — и как ограничен каждый: разрядность числа, часть даты, длина строки. Колонка таблицы значений объявляется с ним (`Columns.AddColumn(\"Amount\", New TypeDescription(\"Number\"))`), а AdjustValue приводит к нему любое значение.\n\nСначала типы: текст из имён через запятую (`\"Number, String\"`, `\"CatalogRef.Goods\"`), массив значений Type или один Type. Имя, которое не является типом, отменяет всё описание (\"Error initializing object 'TypeDescription'\"). \"Any\" не называет ничего, а описание, которое не называет ничего, ничего не ограничивает.\n\nЗа ними квалификаторы, каждый на своём месте — число, дата, строка, — и НЕ ПЕРЕДАННЫЙ НИЧЕГО НЕ ОГРАНИЧИВАЕТ: число без округления, дата со временем, строка любой длины. Место пропускается пустым аргументом: `New TypeDescription(\"String\", , , New QualifierString(50))`. Квалификатор формирует только свой вид значений — длина строки для числа ничего не значит.\n\nБез аргументов описание пустое: не называет ни одного типа, ValueIsFilled отвечает False, а AdjustValue возвращает любое значение как есть. String(описание) перечисляет его типы по имени — \"Number, String\"; пустое даёт \"\".",
-      "syntax_block": "Desc = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nDesc = New TypeDescription(\"Number, String\");\nDesc = New TypeDescription(\"String\", , , New QualifierString(50));",
+      "description": "Какие типы хранит место — колонка, поле, параметр — и как ограничен каждый: разрядность числа, часть даты, длина строки. Колонка таблицы значений объявляется с ним (`Columns.AddColumn(\"Amount\", New TypeDescription(\"Number\"))`), а AdjustValue приводит к нему любое значение.\n\nСначала типы: текст из имён через запятую (`\"Number, String\"`, `\"CatalogRef.Goods\"`), массив значений Type или один Type. Имя, которое не является типом, отменяет всё описание (\"Error initializing object 'TypeDescription'\"). \"Any\" не называет ничего, а описание, которое не называет ничего, ничего не ограничивает.\n\nЗа ними квалификаторы, не больше одного каждого вида, и НЕ ПЕРЕДАННЫЙ НИЧЕГО НЕ ОГРАНИЧИВАЕТ: число без округления, дата со временем, строка любой длины. Каждый сам говорит, что он ограничивает, поэтому место не имеет значения: `New TypeDescription(\"String\", New QualifierString(50))`. Аргумент, который не квалификатор, или второй того же вида получает отказ. Квалификатор формирует только свой вид значений — длина строки для числа ничего не значит.\n\nБез аргументов описание пустое: не называет ни одного типа, ValueIsFilled отвечает False, а AdjustValue возвращает любое значение как есть. String(описание) перечисляет его типы по имени — \"Number, String\"; пустое даёт \"\".",
+      "syntax_block": "Desc = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nDesc = New TypeDescription(\"Number, String\");\nDesc = New TypeDescription(\"String\", New QualifierString(50));",
       "parameters": "types — текст из имён типов через запятую, массив Type или Type.\nnumber — QualifierNumber; если опущен, число не ограничено.\ndate — QualifierDate; если опущен, дата сохраняет время.\nstring — QualifierString; если опущен, строка любой длины.",
       "return_descr": "TypeDescription.",
       "example": "Money = New TypeDescription(\"Number\", New QualifierNumber(15, 2));\nTable = New ValueTable();\nTable.Columns.AddColumn(\"Amount\", Money);\nMessage(Money.AdjustValue(10.555));   // 10.56",
@@ -116,7 +116,7 @@
       "syntax_block": "Q = New QualifierDate(DateFractions.Date);",
       "parameters": "fractions — член DateFractions; если опущен — DateTime.",
       "return_descr": "QualifierDate.",
-      "example": "Day = New TypeDescription(\"Date\", , New QualifierDate(DateFractions.Date));\nMessage(Day.AdjustValue(Date(2026, 3, 4, 10, 20, 30)));   // 04.03.2026 00:00:00",
+      "example": "Day = New TypeDescription(\"Date\", New QualifierDate(DateFractions.Date));\nMessage(Day.AdjustValue(Date(2026, 3, 4, 10, 20, 30)));   // 04.03.2026 00:00:00",
       "availability": "Клиент, Сервер",
       "see_also": ["enum.DateFractions", "cls.TypeDescription", "cls.QualifierNumber", "cls.QualifierString"],
       "reviewed": false
@@ -134,7 +134,7 @@
       "syntax_block": "Q = New QualifierString(50);\nQ = New QualifierString(5, AllowedLength.Fixed);",
       "parameters": "length — наибольшее число символов, от 0 до 65535; 0 — без ограничения.\nallowedLength — член AllowedLength; если опущен или пуст — Variable.",
       "return_descr": "QualifierString.",
-      "example": "Code = New TypeDescription(\"String\", , , New QualifierString(5, AllowedLength.Fixed));\nMessage(\"[\" + Code.AdjustValue(\"ab\") + \"]\");        // [ab   ]\nMessage(\"[\" + Code.AdjustValue(\"abcdefg\") + \"]\");   // [abcde]",
+      "example": "Code = New TypeDescription(\"String\", New QualifierString(5, AllowedLength.Fixed));\nMessage(\"[\" + Code.AdjustValue(\"ab\") + \"]\");        // [ab   ]\nMessage(\"[\" + Code.AdjustValue(\"abcdefg\") + \"]\");   // [abcde]",
       "availability": "Клиент, Сервер",
       "see_also": ["enum.AllowedLength", "cls.TypeDescription", "cls.QualifierNumber", "cls.QualifierDate"],
       "reviewed": false

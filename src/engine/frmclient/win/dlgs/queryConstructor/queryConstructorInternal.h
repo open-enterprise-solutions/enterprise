@@ -156,6 +156,8 @@ inline wxString Glyph(int codePoint) { return wxString(wxUniChar(codePoint)); }
 
 inline wxString ArrowRight() { return Glyph(0x203A); }   // the "forward" chevron
 inline wxString ArrowLeft()  { return Glyph(0x2039); }   // the "back" chevron
+inline wxString ArrowAllRight() { return Glyph(0x00BB); }   // …and all there is, each way
+inline wxString ArrowAllLeft()  { return Glyph(0x00AB); }
 // (No "field → alias" text any more: the alias has a COLUMN of its own where it is set — the
 // Unions tab's field map — instead of being glued onto the end of a field's name.)
 
@@ -413,11 +415,11 @@ inline ibDataViewCtrl* MakeGrid(wxWindow* parent, ibQueryGridModel* model, std::
 	return grid;
 }
 
-// ⭐ THE SAME GRID, OVER A TREE. The totals are the one pane in this window whose rows are NESTED —
-// a separator is a node and its groupings are its children — so it takes the tree model instead of
+// ⭐ THE SAME GRID, OVER A TREE. The totals' and the groupings' rows are NESTED — a separator, or a
+// grouping, is a node and its fields are its children — so they take the tree model instead of
 // the flat one. Everything else about it is unchanged: same row lines, same single selection, same
 // edit-on-activate.
-inline ibDataViewCtrl* MakeTreeGrid(wxWindow* parent, ibQueryTotalsTreeModel* model,
+inline ibDataViewCtrl* MakeTreeGrid(wxWindow* parent, ibQueryNodeTreeModel* model,
 	std::function<void()> onChanged)
 {
 	ibDataViewCtrl* grid = new ibDataViewCtrl(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize,
@@ -425,7 +427,28 @@ inline ibDataViewCtrl* MakeTreeGrid(wxWindow* parent, ibQueryTotalsTreeModel* mo
 	model->SetOnChanged(std::move(onChanged));
 	grid->AssociateModel(model);
 	ibDataViewEditOnActivate(grid);
+	// ⭐⭐ WHAT A NODE HAS NO ANSWER FOR IS NOT OFFERED. A separator is not keyed by a value, and a grouping is its fields: of a node's row only the
+	// NAME is a person's to write. Refusing in the writer comes after they have typed; this cell never opens. (Said by the model as
+	// disabled, the heading was drawn grey, as something switched off.)
+	grid->Bind(ibEVT_DATAVIEW_ITEM_START_EDITING, [](ibDataViewEvent& event) {
+		if (ibQueryNodeTreeModel::AtOf(event.GetItem()).IsNodeHeader() && event.GetColumn() != ibQueryNodeTreeModel::kColAlias)
+			event.Veto();
+		else
+			event.Skip();
+	});
 	return grid;
+}
+
+// THE TREE READ AGAIN, AND EVERY NODE OPEN. A rebuild is a Cleared(), which collapses everything — so every press of an arrow folded the
+// node shut, and what had just moved went out of sight (Max, 2026-08-27). Opened unconditionally: a node exists to show what is hung on
+// it, and which of a handful were open is a state nobody asked to keep.
+inline void RefreshTreeGrid(ibDataViewCtrl* grid, ibQueryNodeTreeModel* model)
+{
+	if (grid == nullptr || model == nullptr)
+		return;
+	model->Rebuild();
+	for (int node = 0; node < model->GetNodeCount(); ++node)
+		grid->Expand(model->ItemFor(ibQueryNodeRow{ node, wxNOT_FOUND }, nullptr));
 }
 
 } // namespace queryctor

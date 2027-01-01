@@ -10,19 +10,12 @@ std::vector<ibQueryKeyword> ibQueryAggregatesFor(const ibTypeDescription& type)
 	// cell a person cannot fill.
 	std::vector<ibQueryKeyword> out{ ibQueryKeyword::Count };
 
-	// UNKNOWN OR COMPOSITE: offer everything. Which type a row holds is the row's business, and
-	// narrowing here on a guess would take away a choice the query can perfectly well make.
-	if (type.GetClsidCount() != 1) {
-		out.push_back(ibQueryKeyword::Sum);
-		out.push_back(ibQueryKeyword::Min);
-		out.push_back(ibQueryKeyword::Max);
-		out.push_back(ibQueryKeyword::Avg);
-		return out;
-	}
-
-	const bool numeric = type.ContainType(ibValueTypes::TYPE_NUMBER);
-	const bool ordered = numeric || type.ContainType(ibValueTypes::TYPE_DATE)
-	                             || type.ContainType(ibValueTypes::TYPE_STRING);
+	// UNKNOWN: offer everything. COMPOSITE: which of its types a row holds is the row's business — but a sum needs A NUMBER AMONG THEM.
+	// A reference to one of several documents has none, and a sum of it was offered, passed the check and was refused by the DBMS.
+	const unsigned int kinds = type.GetClsidCount();
+	const bool numeric = kinds == 0 || type.ContainType(ibValueTypes::TYPE_NUMBER);
+	const bool ordered = kinds != 1 || numeric || type.ContainType(ibValueTypes::TYPE_DATE)
+	                                           || type.ContainType(ibValueTypes::TYPE_STRING);
 
 	if (numeric) out.push_back(ibQueryKeyword::Sum);
 	if (ordered) { out.push_back(ibQueryKeyword::Min); out.push_back(ibQueryKeyword::Max); }

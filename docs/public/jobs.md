@@ -62,7 +62,7 @@ jobs = BackgroundJobs.GetBackgroundJobs(New Structure("Key, State", "upload", Ba
   finished, failed with what was thrown, cancelled - and a run that left its body by any other path says
   that too.
 - **Runs are found again.** The active ones and the last 256 that ended: `GetBackgroundJobs`,
-  `FindByUUID`, and a scheduled job's `LastJob` - the pass in flight, or the last one that did its work.
+  `FindByGuid`, and a scheduled job's `LastJob` - the pass in flight, or the last one that did its work.
 - **An administrator tells them apart.** A background, a scheduled and a system job are three session
   kinds in the active-users list: a user waits for the first, the second comes back on its interval, the
   third is housekeeping.
