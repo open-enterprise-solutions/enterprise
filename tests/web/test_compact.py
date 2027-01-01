@@ -64,6 +64,16 @@ class Folded(PageTest):
         page.wait_for_function("document.querySelector('.current-row')?.textContent.includes('Item 2')")
         page.wait_for_function('window.fake.events(7).length === 1')
 
+    def test_a_field_with_nothing_in_it_takes_no_line_of_the_card(self):
+        columns = [{**column(number, name), 'Width': 150} for number, name in ((NAME, 'Name'), (STOCK, 'Stock'), (4, 'Price'), (5, 'Note'))]
+        page = self.start({'tabs': [tab(columns=columns)]}, before=lambda page: page.set_viewport_size({'width': 390, 'height': 780}))
+        self.row('Item 1').wait_for()
+        lines = page.evaluate("""() => [...document.querySelectorAll('oes-table .tabulator-responsive-collapse tr')]
+            .map((one) => [one.lastElementChild.textContent.trim() !== '', one.offsetHeight > 0])""")
+        self.assertTrue(lines)
+        for holds, stands in lines:
+            self.assertEqual(holds, stands)
+
 
 if __name__ == '__main__':
     unittest.main()

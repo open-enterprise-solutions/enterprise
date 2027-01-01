@@ -115,6 +115,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## The browser client
 
+- **On a phone a card shows the fields that hold something**: an empty one took a line, and two documents filled the screen. The sign-in page no
+  longer scrolls past its window.
+
 ## Studio
 
 - **A query's groupings are one tree in the constructor**, and are made with the mouse: one grouping is its fields, several are nodes, each with its

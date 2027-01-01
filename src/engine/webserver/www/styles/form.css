@@ -1908,3 +1908,8 @@ oes-spreadsheet .selection-summary {
 		min-height: 60dvh;
 	}
 }
+
+/* A row folded into a card, in a narrow window, says what it holds: a field with nothing in it takes a line there, and of an invoice half were. */
+.tabulator-responsive-collapse tr:has(> td:last-child > div:empty) {
+	display: none;
+}
