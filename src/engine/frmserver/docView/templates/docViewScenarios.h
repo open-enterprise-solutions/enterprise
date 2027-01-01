@@ -71,6 +71,8 @@ public:
 	virtual bool CanSave() const override;
 	virtual bool OnSaveModified() override;
 	virtual bool Save() override;
+	// The module it shows is its own: a metaobject's document has no file but its owner's, and the scenario is the owner.
+	virtual bool OnSaveDocument(const ibString& filename) override { return ibDocument::OnSaveDocument(filename); }
 
 	// Which of the list, by its guid; empty — of a file.
 	virtual ibString GetUniqueIdentifier() const override { return m_scenario; }

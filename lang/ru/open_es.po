@@ -19545,6 +19545,110 @@ msgid "Kept"
 msgstr "Хранится"
 
 #: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Publish"
+msgstr "Опубликовать"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The base is opened in a browser from now on: the web server of this computer serves it, the studio closed as well"
+msgstr "Теперь база открывается в браузере: её отдаёт веб-сервер этого компьютера, даже когда студия закрыта"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The base is taken off the web server"
+msgstr "База снимается с веб-сервера"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Open in the browser"
+msgstr "Открыть в браузере"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The base's page, as a person opens it"
+msgstr "Страница базы, как её открывает человек"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Copy the address"
+msgstr "Копировать адрес"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The address of the chosen line, or of the base's page"
+msgstr "Адрес выбранной строки или страницы базы"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Another address..."
+msgstr "Другой адрес..."
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "A path the application declares nothing for"
+msgstr "Путь, для которого приложение ничего не объявляет"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The base's name in the address: http://server/name/"
+msgstr "Имя базы в адресе: http://server/name/"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Name in the address:"
+msgstr "Имя в адресе:"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "What the base answers there, beside its page:"
+msgstr "Что база отвечает там, кроме своей страницы:"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+#, c-format
+msgid "Published: %s"
+msgstr "Опубликовано: %s"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The base is not published on this computer"
+msgstr "На этом компьютере база не опубликована"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The web server is running, and could not open this base: its journal says why"
+msgstr "Веб-сервер работает, но эту базу открыть не смог: причина в его журнале"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The base is published, and the web server is not running: press Publish"
+msgstr "База опубликована, но веб-сервер не работает: нажмите «Опубликовать»"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The web server has not stopped yet: it is finishing what it answers. Try again in a moment."
+msgstr "Веб-сервер ещё не остановился: он заканчивает ответы. Попробуйте ещё раз через мгновение."
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+#, c-format
+msgid "The web server did not start. Port %u may be taken by another program: choose another one. What it said is in its journal, in %s."
+msgstr "Веб-сервер не запустился. Порт %u может быть занят другой программой: выберите другой. Что он сказал - в его журнале, в %s."
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "A port is a number from 1 to 65535"
+msgstr "Порт - это число от 1 до 65535"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+#, c-format
+msgid "Another base is published as '%s': %s"
+msgstr "Под именем '%s' опубликована другая база: %s"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "The web server is started again: the browsers open in its other bases connect anew. Publish?"
+msgstr "Веб-сервер будет перезапущен: браузеры, открытые в других его базах, подключатся заново. Опубликовать?"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Take the base off the web? The browsers open in it lose their connection."
+msgstr "Снять базу с публикации? Открытые в ней браузеры потеряют соединение."
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
+msgid "Take the base off the web? The web server is started again for the other bases."
+msgstr "Снять базу с публикации? Веб-сервер будет перезапущен для других баз."
+
+#: src/engine/core/server/webConfig.cpp
+#, c-format
+msgid "The file %s cannot be written"
+msgstr "Файл %s не удаётся записать"
+
+#: src/engine/core/server/webConfig.cpp
+msgid "The name stands in the address: Latin letters, digits and . _ ~ -"
+msgstr "Имя стоит в адресе: латинские буквы, цифры и . _ ~ -"
+
+#: src/engine/appstudio/win/dlg/webAddress.cpp
 msgid "No kind of web address is known to this platform."
 msgstr "Платформе не известен ни один вид веб-адреса."
 

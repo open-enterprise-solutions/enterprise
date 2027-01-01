@@ -459,14 +459,13 @@ public:
 	static ibSessionRegistry* ForDebugThread();
 
 	// Worker (script thread) parking lifecycle. Called from
-	// ibDebuggerServer::DoDebugLoop around the CV wait. Idempotent on
-	// duplicates — a session entering the loop twice (re-entrant
-	// breakpoint, shouldn't happen) appears once in the queue.
+	// ibDebuggerServer::DoDebugLoop around the CV wait. A session told to step stays
+	// in the queue and comes back to its own place in it.
 	void EnterDebugLoop(ibSession* s);
 	void LeaveDebugLoop(ibSession* s);
 
-	// Read by ibSession::Current() on debug threads. Returns nullptr
-	// when no session is parked.
+	// The first in the queue whose run is not over: the one the studio is shown. Read by
+	// ibSession::Current() on debug threads too. Returns nullptr when no session is parked.
 	ibSessionWatch GetActiveDebugTarget() const;
 
 	// Registry-thread invariant: if the thread exits abnormally (exception

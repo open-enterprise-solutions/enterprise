@@ -26,6 +26,7 @@
 #include "backend/appData.h"
 #include "backend/backend_exception.h"
 #include "backend/compiler/compileCode.h"
+#include "backend/compiler/procUnitState.h"
 #include "backend/compiler/value.h"
 #include "backend/databaseLayer/connectionPool.h"
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
@@ -395,6 +396,35 @@ TEST_F(ScenarioFix, WhatIsWaitedForComesFromAnotherThread)
 }
 
 // ATTACHED TO THE BASE, as its users are: written under a guid, listed by name, one name - one scenario.
+// Scenarios run beside each other come to one breakpoint at once, and the studio has one place to show a stop in: it kept the last, and the
+// others stood for good, deaf to the stop of the run and to the end of their sessions (2027-01-01).
+TEST_F(ScenarioFix, OfSeveralStoppedTheFirstIsShownAndOneToldToStepKeepsItsPlace)
+{
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	ASSERT_NE(registry, nullptr);
+	const auto first = std::make_shared<ibSession>(wxT("first"), ibSessionKind::Testing), second = std::make_shared<ibSession>(wxT("second"), ibSessionKind::Testing);
+	const auto shown = [registry]() { return registry->GetActiveDebugTarget().Share(); };
+	for (const auto& stopped : { first, second }) {
+		ibSession::PUStateOf(stopped.get())->m_runState = ibRunState::Running;
+		registry->EnterDebugLoop(stopped.get());
+	}
+	EXPECT_EQ(shown(), first);
+	registry->EnterDebugLoop(first.get());
+	EXPECT_EQ(shown(), first) << "told to step, it has stopped again: the next one is not shown between its steps";
+	ibSession::PUStateOf(first.get())->m_runState = ibRunState::Idle;
+	EXPECT_EQ(shown(), second) << "its run is over, and it will stop nowhere";
+	registry->LeaveDebugLoop(first.get());
+	registry->LeaveDebugLoop(second.get());
+	EXPECT_EQ(shown(), nullptr);
+
+	// A step ends where it was told to, and is that session's alone.
+	first->Debug().m_stepContext = 2;
+	EXPECT_FALSE(first->Debug().IsStepEnd(3));
+	EXPECT_TRUE(first->Debug().IsStepEnd(2));
+	EXPECT_FALSE(second->Debug().IsStepping());
+	EXPECT_FALSE(second->Debug().IsStepEnd(1));
+}
+
 TEST_F(ScenarioFix, TheBaseKeepsTheList)
 {
 	Open(wxT("Test(\"Here\", function () {\n\tExpectTrue(True);\n});\n"));

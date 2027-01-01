@@ -125,6 +125,13 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   refused by the number of the argument (#1064).
 - **The query's check reads a name of `TOTALS` as the run does**: a total over a field selected under another name ran, and the constructor stood
   red over it.
+- **A base is published on the web with the mouse**: Administration → Web addresses has its name, its port, *Publish*, *Stop*, *Open in the
+  browser*, and below every address it may answer at - an HTTP service of the application, the assistant - whole, and switched by a tick. The
+  web server reads and writes `web.conf` by one class with the studio, and a run started for one base serves that base alone.
+- **Several sessions stopped in the debugger are shown one after another.** Scenarios run beside each other come to a breakpoint at once: the
+  studio showed the last of them, and the others stood for good. The next is shown as the one before it goes on; a step is the session's that was
+  told to make it; and a stopped session hears the end of its run - *Stop*, Active Users, the program closed.
+- **A scenario made with File → New is saved into its file.**
 - **Everything at once**: beside each single arrow of the constructors stands a double one, which carries over all there is or takes all of it
   away.
 - **A sum is offered where there is something to add**: a reference to one of several documents was offered `SUM` first, as a number is, and the

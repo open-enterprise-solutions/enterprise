@@ -323,6 +323,7 @@
     <ClCompile Include="server\clusterControl.cpp" />
     <ClCompile Include="server\clusterConnection.cpp" />
     <ClCompile Include="server\serverConfig.cpp" />
+    <ClCompile Include="server\webConfig.cpp" />
     <ClCompile Include="server\systemService.cpp" />
     <ClCompile Include="spreadsheet\sheetFormat.cpp" />
     <ClCompile Include="spreadsheet\spreadsheetObject.cpp" />
@@ -471,6 +472,7 @@
     <ClInclude Include="server\clusterControl.h" />
     <ClInclude Include="server\listener.h" />
     <ClInclude Include="server\serverConfig.h" />
+    <ClInclude Include="server\webConfig.h" />
     <ClInclude Include="server\systemService.h" />
     <ClInclude Include="settings\settingsShelf.h" />
     <ClInclude Include="spreadsheet\sheetFormat.h" />

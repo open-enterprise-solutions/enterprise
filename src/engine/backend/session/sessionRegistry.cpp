@@ -22,6 +22,7 @@
 #include "core/diagnostics/crashGuard.h"   // IsStopRequested — a failure once the process was told to stop is the stop
 #include "core/diagnostics/debugTrace.h"   // ibTraceToFile — Die's reason must survive a GUI build
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <map>
@@ -720,15 +721,9 @@ void ibSessionRegistry::EnterDebugLoop(ibSession* s)
 {
 	if (s == nullptr) return;
 	std::unique_lock<std::shared_mutex> lk(m_debugMtx);
-	// Idempotent — drop any expired or duplicate entry pointing at s
-	// before pushing. Re-entrant breakpoint shouldn't happen but we
-	// stay correct if it does.
-	for (auto it = m_debugQueue.begin(); it != m_debugQueue.end();) {
-		auto cur = it->lock();
-		if (!cur || cur.get() == s) it = m_debugQueue.erase(it);
-		else                        ++it;
-	}
-	m_debugQueue.push_back(s->weak_from_this());
+	std::erase_if(m_debugQueue, [](const std::weak_ptr<ibSession>& w) { return w.expired(); });
+	if (std::none_of(m_debugQueue.begin(), m_debugQueue.end(), [s](const std::weak_ptr<ibSession>& w) { return w.lock().get() == s; }))
+		m_debugQueue.push_back(s->weak_from_this());
 }
 
 void ibSessionRegistry::LeaveDebugLoop(ibSession* s)
@@ -746,7 +741,9 @@ ibSessionWatch ibSessionRegistry::GetActiveDebugTarget() const
 {
 	std::shared_lock<std::shared_mutex> lk(m_debugMtx);
 	for (const auto& w : m_debugQueue) {
-		if (auto sp = w.lock()) return ibSessionWatch(std::move(sp));
+		// Told to step, it may have run to its end and stopped nowhere.
+		if (auto sp = w.lock(); sp != nullptr && ibSession::PUStateOf(sp.get())->m_runState != ibRunState::Idle)
+			return ibSessionWatch(std::move(sp));
 	}
 	return ibSessionWatch();
 }

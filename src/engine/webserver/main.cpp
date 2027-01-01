@@ -55,14 +55,6 @@ namespace {
 const wchar_t* const kServiceName  = L"webserver";
 const wchar_t* const kServiceTitle = L"OES Web Server";
 
-// Where a web server started without --dir keeps its web.conf and its site — `web` in the program folder.
-ibString DefaultWebDir()
-{
-	wxFileName fn = wxFileName::DirName(ibProgramFolder());
-	fn.AppendDir(wxT("web"));
-	return fn.GetPath();
-}
-
 // A port from the command line — false, said, when it is not one.
 bool ReadPort(const wxCmdLineParser& parser, const ibString& option, std::optional<std::uint16_t>& port)
 {
@@ -118,6 +110,9 @@ bool ReadPublication(const wxCmdLineParser& parser, ibWebConfig& config)
 	}
 	if (parser.Found(wxT("name"), &value))
 		publication.m_name = value;
+	// Whoever waits for this one's address asked for it alone: the folder's own publications are its server's.
+	if (!config.m_manifest.IsEmpty())
+		config.m_publications.clear();
 	config.m_publications.push_back(publication);
 	return true;
 }
@@ -173,7 +168,7 @@ int main(int argc, char** argv)
 		ibTechJournal::EchoToStderr();
 
 	// wxCmdLineParser's own: it writes what it found into wx strings.
-	wxString folder = DefaultWebDir();
+	wxString folder = ibWebConfig::DefaultFolder();
 	parser.Found(wxT("dir"), &folder);
 
 	// INSTALLED OR REMOVED AS A SERVICE — an administrator's; nothing is served.

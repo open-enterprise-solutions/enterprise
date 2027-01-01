@@ -227,9 +227,7 @@ private:
 	ibApplicationInstance* const m_applicationInstance;
 
 	std::atomic<bool> m_bUseDebug;
-	std::atomic<bool> m_bDebugStopLine;
-
-	unsigned int m_numCurrentNumberStopContext;
+	std::atomic<bool> m_bDebugStopLine;   // Pause: whoever comes to a line first; a step is its session's (ibDebugSession)
 
 	// line -> (module, condition) of each breakpoint at it, whatever the module. An empty condition stops always; any
 	// other stops only where it is true in the frame that reaches the line (EnterDebugger).

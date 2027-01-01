@@ -33,11 +33,31 @@ A path is segments of letters, digits and `. _ ~ -`, with no slash at either end
 never `client`. Two entries never have the same path. A kind nobody registered is refused, and so is an
 entry its kind does not take.
 
+## Publishing a base
+
+**Administration → Web addresses…** in the studio opens the base on the web without a file being written by
+hand. Above is its publication on this computer:
+
+- **Publish** - the base is served under the name and the port written there, a folder's base or an
+  application server's alike. The studio writes it into `web.conf` of the `web` folder beside the program and
+  starts the web server, which goes on when the studio is closed. Pressed again, it takes the name or the
+  port changed. The server reads its folder as it starts, so it is started again each time, and the person is
+  asked first when it serves other bases too.
+- **Stop** - the base is taken off; the web server goes with its last one.
+- **Open in the browser**, **Copy the address** - the page as a person opens it, or the address of the chosen line.
+
+The line under them says how the base stands: published and at which address, or not, or published and not
+opened by the server, whose journal then says why. `web.run` beside `web.conf` names the server that
+serves the folder; taken away, it asks that server to stop.
+
+A computer that is to publish its bases after a restart has the web server as a service:
+`webserver --install` ([browser-client.md](browser-client.md)).
+
 ## Doing it
 
-- **Administration → Web addresses…** in the studio (the *Data administration* right): the list, with
-  **Add…** offering what the application declares for each kind, or another path typed by hand, and
-  **Remove**.
+- **Administration → Web addresses…** in the studio (the *Data administration* right): every address the base may
+  answer at, whole, with a tick - what the application offers is registered by it, what is registered taken
+  off. **Another address…** registers a path typed by hand.
 - Over MCP, in the studio: `address_list`, `address_register`, `address_unregister`.
 - On the wire: the client protocol's `addresses` and `serve` ([client-protocol.md](client-protocol.md#web-addresses)).
 

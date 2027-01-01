@@ -231,6 +231,7 @@ add_executable(oes_tests
     test_valueHttpSecure.cpp
     test_httpService.cpp
     test_listener.cpp
+    test_webConfig.cpp
     test_servedAddress.cpp
     test_oauthServer.cpp
     test_formSettings.cpp

@@ -35,6 +35,8 @@ public:
 	const ibString& GetFile() const { return m_strFile; }
 	// …or its address there: oes://server[:port]/<base>; empty — a file base.
 	const ibString& GetAddress() const { return m_strAddress; }
+	// …and the authorities it is trusted by, over TLS: a PEM file; empty — the platform's store.
+	const ibString& GetTrusted() const { return m_strTrusted; }
 
 private:
 

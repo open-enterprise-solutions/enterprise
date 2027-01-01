@@ -212,8 +212,7 @@ void WriteNodeAnswer(ibWriterMemory& commandChannel, bool answered, const ibStri
 
 ibDebuggerServer::ibDebuggerServer(ibApplicationInstance* applicationInstance) :
 	m_applicationInstance(applicationInstance),
-	m_bUseDebug(false), m_bDebugStopLine(false),
-	m_numCurrentNumberStopContext(0)
+	m_bUseDebug(false), m_bDebugStopLine(false)
 {
 	// One per process — owned by ibApplicationInstance. The static
 	// `ms_debugServer` is a hot-path cache (interpreter steps read it
@@ -441,6 +440,24 @@ void ibDebuggerServer::DoDebugLoop(const ibString& strDocPath, const ibString& s
 		return;
 	}
 	ibSession::ibDebugSession& dbg = sess->Debug();
+	const ibProcUnitState* const state = ibSession::PUStateOf(sess);
+
+	// Register this session in the registry's debug queue so debug-thread
+	// Current() redirects to it (front-of-queue is the active target).
+	//
+	// ⭐ THE STUDIO IS SHOWN THE FIRST OF THE QUEUE, AND THE NEXT AS IT GOES ON. It has one place to show a stop in: shown four at once,
+	// scenarios run beside each other, it kept the last, and there was nothing to let the other three go by (2027-01-01).
+	auto* const registry = ibApplicationInstance::GetSessionRegistry(GetApplicationInstance());
+	if (registry != nullptr) {
+		registry->EnterDebugLoop(sess);
+		while (registry->GetActiveDebugTarget().Share().get() != sess) {
+			if (!m_bUseDebug || ibRunCancelled(&state->m_runState)) {
+				registry->LeaveDebugLoop(sess);
+				return;
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+	}
 
 	dbg.m_runContext = runContext;
 
@@ -448,11 +465,14 @@ void ibDebuggerServer::DoDebugLoop(const ibString& strDocPath, const ibString& s
 	// from another thread and we must not deref the member twice with a concurrent null.
 	ibDebuggerServerConnection* const thread = m_socketConnectionThread.get();
 	if (thread == nullptr || !thread->IsConnected()) {
+		if (registry != nullptr)
+			registry->LeaveDebugLoop(sess);
 		ibDebuggerServer::ResetDebugger();
 		return;
 	}
 
-	m_numCurrentNumberStopContext = 0;
+	dbg.m_stepInto = false;
+	dbg.m_stepContext = 0;
 
 	if (ConnectionType::ConnectionType_Debugger == thread->GetConnectionType()) {
 
@@ -483,15 +503,6 @@ void ibDebuggerServer::DoDebugLoop(const ibString& strDocPath, const ibString& s
 	dbg.m_debugLoop = true;
 	m_bDebugStopLine = false;
 
-	// Register this session in the registry's debug queue so debug-thread
-	// Current() redirects to it (front-of-queue is the active target).
-	// Multiple sessions can be parked simultaneously — they rotate as
-	// each one resumes and is removed from the queue. Skip when the
-	// registry is gone (post-teardown debug step) — the loop below will
-	// just exit on dbg.m_debugLoop being false anyway.
-	if (auto* reg = ibApplicationInstance::GetSessionRegistry(GetApplicationInstance()))
-		reg->EnterDebugLoop(sess);
-
 	// event-driven wait: woken immediately by Continue/StepInto/StepOver/Detach/Destroy.
 	// CV/mutex live on the per-session ibDebugSession so a sibling tab's
 	// step doesn't unpark this script thread by accident.
@@ -505,7 +516,10 @@ void ibDebuggerServer::DoDebugLoop(const ibString& strDocPath, const ibString& s
 	//
 	// ⭐ THE DEBUGGER'S WORK IS DONE HERE, on this thread, between two waits (RunInParkedSession): taken under
 	// the lock, run outside it — what it runs may come back to this session's debug state.
-	while (dbg.m_debugLoop.load(std::memory_order_acquire) && m_bUseDebug.load()) {
+	//
+	// ⭐ A CANCELLED RUN STANDS NOWHERE — a scenario stopped by the person, a session ended from Active Users, a program closed: waiting for the
+	// debugger alone, it heard none of them, and the process never ended.
+	while (dbg.m_debugLoop.load(std::memory_order_acquire) && m_bUseDebug.load() && !ibRunCancelled(&state->m_runState)) {
 		std::unique_lock<std::mutex> lock(dbg.m_mutex);
 		dbg.m_cv.wait_for(lock, std::chrono::milliseconds(250), [this, &dbg]() {
 			return !dbg.m_debugLoop.load(std::memory_order_acquire) || !m_bUseDebug.load() || dbg.m_work.valid();
@@ -524,9 +538,9 @@ void ibDebuggerServer::DoDebugLoop(const ibString& strDocPath, const ibString& s
 
 	// Symmetric leave — front rotation happens automatically: the next
 	// parked session (if any) becomes the new active target for any
-	// debug-thread Current() lookup. Same tolerance as EnterDebugLoop
-	// above for the post-teardown case.
-	if (auto* reg = ibApplicationInstance::GetSessionRegistry(GetApplicationInstance()))
+	// debug-thread Current() lookup. Told to step, it keeps its place. Asked
+	// again: the registry may have gone during the pause.
+	if (auto* reg = ibApplicationInstance::GetSessionRegistry(GetApplicationInstance()); reg != nullptr && !dbg.IsStepping())
 		reg->LeaveDebugLoop(sess);
 
 	// Re-snapshot — the socket worker may have gone away during the pause.
@@ -614,19 +628,11 @@ void ibDebuggerServer::EnterDebugger(const ibProcUnitState* state, ibRunContext*
 			// goes through a built-in.
 			const bool moduleLine = byteCode.m_numLine >= 0 && !(runContext != nullptr && runContext->IsExpressionOnly());
 
-			//step into
-			if (m_bDebugStopLine && moduleLine)
+			ibSession* const session = ibSession::Current();
+
+			//pause, step into, step through
+			if (moduleLine && (m_bDebugStopLine || (session != nullptr && session->Debug().IsStepEnd(state->GetCountRunContext()))))
 			{
-				m_bDebugStopLine = false;
-				doLoop = true;
-			}
-			// step through — the run's stack is asked only while a step is pending: finding it goes
-			// through the session registry (a lock and a hash of the thread id), and this is every
-			// line of every run the debugger is attached to (stack samples 2026-09-14, Debug)
-			else if (auto* st = m_numCurrentNumberStopContext ? ibSession::GetPUState() : nullptr;
-				st && m_numCurrentNumberStopContext >= st->GetCountRunContext() && moduleLine)
-			{
-				m_numCurrentNumberStopContext = st->GetCountRunContext();
 				doLoop = true;
 			}
 			else
@@ -1915,18 +1921,19 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 	}
 	else if (commandFromClient == CommandId_StepInto) {
 		ibString sid; commandReader.r_stringZ(sid);
-		if (IsSessionParked(sid)) {
-			ms_debugServer->m_bDebugStopLine = true;
+		if (const auto session = ParkedSession(sid)) {
+			ibSession::ibDebugSession& dbg = session->Debug();
+			dbg.m_stepInto = true;
 			ms_debugServer->WakeDebugSession(sid);
 		}
 	}
 	else if (commandFromClient == CommandId_StepOver) {
 		ibString sid; commandReader.r_stringZ(sid);
-		if (IsSessionParked(sid)) {
+		if (const auto session = ParkedSession(sid)) {
 			// HOW DEEP THAT SESSION STANDS — the step runs until it is back at this depth, so the depth
 			// has to be the named session's own. See ParkedSession.
-			auto* puState = ibSession::PUStateOf(ParkedSession(sid).get());
-			ms_debugServer->m_numCurrentNumberStopContext = puState ? puState->GetCountRunContext() : 0;
+			ibSession::ibDebugSession& dbg = session->Debug();
+			dbg.m_stepContext = ibSession::PUStateOf(session.get())->GetCountRunContext();
 			ms_debugServer->WakeDebugSession(sid);
 		}
 	}
@@ -1936,10 +1943,10 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 	// Continue does, to the next breakpoint.
 	else if (commandFromClient == CommandId_StepOut) {
 		ibString sid; commandReader.r_stringZ(sid);
-		if (IsSessionParked(sid)) {
-			auto* puState = ibSession::PUStateOf(ParkedSession(sid).get());   // that session's depth — see StepOver
-			const unsigned int depth = puState ? puState->GetCountRunContext() : 0;
-			ms_debugServer->m_numCurrentNumberStopContext = depth > 1 ? depth - 1 : 0;
+		if (const auto session = ParkedSession(sid)) {
+			ibSession::ibDebugSession& dbg = session->Debug();
+			const unsigned int depth = ibSession::PUStateOf(session.get())->GetCountRunContext();   // that session's depth — see StepOver
+			dbg.m_stepContext = depth > 1 ? depth - 1 : 0;
 			ms_debugServer->WakeDebugSession(sid);
 		}
 	}

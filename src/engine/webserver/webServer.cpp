@@ -11,7 +11,6 @@
 #include <thread>
 
 #include <wx/file.h>
-#include <wx/fileconf.h>
 #include <wx/filename.h>
 #include "core/stringTokenizer.h"
 #include <wx/utils.h>   // wxGetFullHostName — the server named in an address
@@ -42,17 +41,6 @@ constexpr std::chrono::seconds kPostWait(300);
 std::string Utf8(const ibString& text)
 {
 	return std::string(text.utf8_str());
-}
-
-// A path of web.conf, made absolute against the web folder.
-ibString Beside(const ibString& folder, const ibString& path)
-{
-	if (path.IsEmpty())
-		return path;
-	wxFileName name(path);
-	if (name.IsRelative())
-		name.MakeAbsolute(folder);
-	return name.GetFullPath();
 }
 
 // A PEM file, whole; false with why.
@@ -689,89 +677,6 @@ private:
 };
 
 //*******************************************************************************************
-//*                                      The config                                         *
-//*******************************************************************************************
-
-bool ibWebConfig::Read(const ibString& folder, ibString& error)
-{
-	m_folder = folder;
-	m_root = Beside(folder, ibT("www"));
-	const ibString path = folder + ibFILE_SEP_PATH + ibT("web.conf");
-	if (!ibFileExists(path))
-		return true;
-
-	// Read as written: a Windows path keeps its backslashes.
-	wxFileConfig conf(ibEmptyString, ibEmptyString, path, ibEmptyString,
-		wxCONFIG_USE_LOCAL_FILE | wxCONFIG_USE_NO_ESCAPE_CHARACTERS);
-
-	const auto port = [&conf, &path, &error](const ibString& key, std::optional<std::uint16_t>& value) {
-		if (!conf.HasEntry(key))
-			return true;   // left as it was: HTTP on its default, HTTPS as the certificate says (below)
-		const ibString written = ibString(conf.Read(key, ibEmptyString)).Strip(ibString::both);
-		if (written.IsEmpty()) {
-			value.reset();
-			return true;
-		}
-		unsigned long number = 0;
-		if (!written.ToULong(&number) || number > 65535) {
-			error = ibString::Format(ibT("%s: %s=%s is not a port"), path, key, written);
-			return false;
-		}
-		value = static_cast<std::uint16_t>(number);
-		return true;
-	};
-
-	m_host = ibString(conf.Read(wxT("Host"), m_host)).Strip(ibString::both);
-	if (!port(ibT("HttpPort"), m_httpPort) || !port(ibT("HttpsPort"), m_httpsPort))
-		return false;
-	m_certificate = Beside(folder, ibString(conf.Read(wxT("Certificate"), ibEmptyString)).Strip(ibString::both));
-	m_privateKey = Beside(folder, ibString(conf.Read(wxT("PrivateKey"), ibEmptyString)).Strip(ibString::both));
-	// A certificate named and no HTTPS port said: HTTPS on the web's own (ibPort::WebSecure). Written empty — none.
-	if (!conf.HasEntry(wxT("HttpsPort")) && !m_certificate.IsEmpty())
-		m_httpsPort = ibPort::WebSecure.m_first;
-	const ibString root = ibString(conf.Read(wxT("Root"), ibEmptyString)).Strip(ibString::both);
-	if (!root.IsEmpty())
-		m_root = Beside(folder, root);
-	ibStringTokenizer origins(conf.Read(wxT("Origins"), ibEmptyString), ibT(","));
-	while (origins.HasMoreTokens()) {
-		const ibString origin = origins.GetNextToken().Strip(ibString::both);
-		if (!origin.IsEmpty())
-			m_origins.push_back(origin);
-	}
-	conf.Read(wxT("Workers"), &m_workers, 0L);
-	conf.Read(wxT("ServiceWorkers"), &m_serviceWorkers, m_serviceWorkers);
-	conf.Read(wxT("ServiceCalls"), &m_serviceCalls, m_serviceCalls);
-	conf.Read(wxT("ServiceWait"), &m_serviceWait, m_serviceWait);
-
-	wxString group;   // wxFileConfig's own: it writes the group's name into it
-	long cookie = 0;
-	std::vector<ibString> groups;
-	for (bool more = conf.GetFirstGroup(group, cookie); more; more = conf.GetNextGroup(group, cookie))
-		groups.push_back(group);
-	for (const ibString& name : groups) {
-		conf.SetPath(ibT("/") + name);
-		ibWebPublication publication;
-		publication.m_name = name;
-		publication.m_kind = ibString(conf.Read(wxT("Kind"), ibEmptyString)).Strip(ibString::both).Lower();
-		publication.m_directory = Beside(folder, ibString(conf.Read(wxT("Directory"), ibEmptyString)).Strip(ibString::both));
-		publication.m_locale = ibString(conf.Read(wxT("Locale"), ibEmptyString)).Strip(ibString::both);
-		conf.Read(wxT("Debug"), &publication.m_debug, false);
-		publication.m_address = ibString(conf.Read(wxT("Address"), ibEmptyString)).Strip(ibString::both);
-		const ibString trusted = ibString(conf.Read(wxT("Trusted"), ibEmptyString)).Strip(ibString::both);
-		if (!trusted.IsEmpty())
-			publication.m_trusted = Beside(folder, trusted);
-		conf.SetPath(wxT("/"));
-		if (publication.m_kind != ibT("firebird") && publication.m_kind != ibT("server")) {
-			error = ibString::Format(ibT("%s: [%s] Kind=%s - a publication is firebird (a file base) or server"),
-				path, name, publication.m_kind);
-			return false;
-		}
-		m_publications.push_back(publication);
-	}
-	return true;
-}
-
-//*******************************************************************************************
 //*                                      The server                                         *
 //*******************************************************************************************
 
@@ -1089,6 +994,19 @@ int ibWebServer::Run()
 			ibWebServerSay(ibJournalMark::Error, ibT("the manifest %s was not written"), m_config.m_manifest);
 	}
 
+	// …AND FOR WHOEVER KEEPS THE FOLDER (ibWebConfig::ReadRunFile). A run somebody waits for, or that goes with a studio, is theirs, and no
+	// server of the folder.
+	const bool ofTheFolder = m_config.m_manifest.IsEmpty() && m_config.m_owner == 0 && !origins.empty();
+	ibWebRun run;
+	run.m_pid = static_cast<long>(ibCrashGuard::CurrentPidPortable());
+	for (const auto& entry : m_bases)
+		run.m_names.push_back(entry.first);
+	if (!origins.empty())
+		run.m_url = origins.front() + ibT("/");
+	if (ofTheFolder && !m_config.WriteRunFile(run))
+		ibWebServerSay(ibJournalMark::Warning, ibT("web.run was not written in %s: a studio will not see this server"), m_config.m_folder);
+	const bool isKept = ofTheFolder && m_config.HasRunFile();
+
 	// A STUDIO'S DEBUG RUN GOES WITH THE STUDIO, closed or fallen: nobody else knows this one is there, and it holds
 	// the base and the executable's libraries from whoever comes next.
 	for (unsigned tick = 1; !ibCrashGuard::IsStopRequested(); ++tick) {
@@ -1098,6 +1016,10 @@ int ibWebServer::Run()
 			for (const auto& entry : m_served)
 				entry.second->Watch();
 		}
+		if (isKept && tick % 2 == 0 && !m_config.HasRunFile()) {
+			ibWebServerSay(ibJournalMark::Info, ibT("web.run is taken away: this server was asked to go"));
+			ibCrashGuard::MarkStopRequested();
+		}
 		if (m_config.m_owner != 0 && !ibProcessExists(m_config.m_owner)) {
 			ibWebServerSay(ibJournalMark::Info, ibT("the process %ld that started this server has ended"), m_config.m_owner);
 			ibCrashGuard::MarkStopRequested();
@@ -1105,6 +1027,8 @@ int ibWebServer::Run()
 	}
 
 	ibWebServerSay(ibJournalMark::Info, ibT("stopping"));
+	if (ibWebRun now; isKept && m_config.ReadRunFile(now) && now.m_pid == run.m_pid)
+		m_config.RemoveRunFile();
 	Stop();
 	ibWebServerSay(ibJournalMark::Info, ibT("stopped"));
 	return 0;

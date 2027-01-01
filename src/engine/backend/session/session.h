@@ -910,6 +910,14 @@ public:
 		// be taken; guarded by m_mutex.
 		std::packaged_task<void()> m_work;
 
+		// The step this session was told to make: into the next line, or on until its frame is no deeper than so many - 0, none. Kept for the
+		// whole server, a step in one session stopped whichever came to a line first.
+		std::atomic<bool>         m_stepInto{false};
+		std::atomic<unsigned int> m_stepContext{0};
+		bool IsStepping() const { return m_stepInto || m_stepContext != 0; }
+		// …and it ends on a line `depth` frames deep.
+		bool IsStepEnd(unsigned int depth) const { return m_stepInto || m_stepContext >= depth; }
+
 		// Per-session watch expressions (id -> source). Breakpoints
 		// stay process-level on ibDebuggerServer because module bytecode
 		// is shared across sessions.
