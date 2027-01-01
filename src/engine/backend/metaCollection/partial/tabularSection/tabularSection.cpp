@@ -244,12 +244,11 @@ bool ibValueTabularSectionDataObjectBase::SetValueByMetaId(const ibDataViewItem&
 bool ibValueTabularSectionDataObjectBase::GetValueByMetaId(const ibDataViewItem& item, const ibAppMetaId& id, ibValue& pvarMetaVal) const
 {
 	if (m_metaTable->IsLineNumber(id)) {
-		// The SAME number the display reads — the row's place in what is shown (DisplayNumberOf). A group
-		// header is synthetic and carries none; a row outside the filter is shown nowhere and carries none.
-		// Both answer empty rather than a bogus "0".
-		const long number = DisplayNumberOf(item);
-		if (number <= 0) { pvarMetaVal = ibValue(); return true; }
-		pvarMetaVal = ibValue(ibNumber(static_cast<int>(number)));
+		// The line's place in the section, the number it is written under. What a person reads is its place in
+		// what is shown (DisplayNumberOf), and the code of the object is not asked what a form shows: a line outside
+		// a filter had no number here (#1071). A group header stands in no section and answers empty.
+		const long index = StorageIndexOf(item);
+		pvarMetaVal = index >= 0 ? ibValue(ibNumber(static_cast<int>(index + 1))) : ibValue();
 		return true;
 	}
 
