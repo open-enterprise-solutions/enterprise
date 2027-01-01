@@ -59,10 +59,10 @@ bool ibValueRecordSetObject::SetValueByRow(const ibVariant& variant,
 // four commands on the selected line, and a set a command changed says so, or the posting would skip it.
 void ibValueRecordSetObject::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
-	commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
-	commands.emplace_back(eCopyValue,   ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
+	commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eCopyValue,   ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9")).SetRowAction(ibRowAction::Copy);
 	commands.emplace_back(eEditValue,   ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete")).SetRowAction(ibRowAction::Delete);
 }
 
 void ibValueRecordSetObject::CallAsCommand(const ibActionId& lNumAction, const ibDataViewCommandContext& ctx, ibBackendValueForm* /*srcForm*/)

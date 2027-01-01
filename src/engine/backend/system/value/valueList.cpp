@@ -145,8 +145,8 @@ bool ibValueValueList::SetValueByRow(const ibVariant& variant, const ibDataViewI
 
 void ibValueValueList::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
-	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
+	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete")).SetRowAction(ibRowAction::Delete);
 	commands.emplace_back();
 	commands.emplace_back(eMoveUpValue, ibT("MoveUp"), _("Move up"), g_picMoveUpCLSID);
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID);

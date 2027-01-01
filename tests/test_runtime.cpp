@@ -58,6 +58,9 @@
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibFormDesigner
 #include "backend/backend_mainFrame.h"               // a frame so the form can be born
 #include "framedSession.h"                            // KeyFrame, FramedSession — the frame a form is born against
+#include "backend/metaCollection/attribute/metaAttributeObject.h"            // a tabular section's column
+#include "backend/metaCollection/partial/commonObject.h"                     // …of an object, the rows of a table on a form
+#include "backend/metaCollection/partial/tabularSection/tabularSection.h"
 #include "backend/metaCollection/metaModuleObject.h" // a form module, so the bind has somewhere to live
 #include "backend/metadataApplication.h"             // the module's file name is asked of its metadata
 #include "backend/metaCollection/metaFormObject.h"  // a shared form: what a tile's form is created by
@@ -5712,6 +5715,271 @@ TEST_F(FormRuntime, ATableDeletesTheRowsPickedOut) {
 	table->CallAsAction(remove, form);
 	ASSERT_TRUE(pu.CallAsFunc(wxT("Left"), left));
 	EXPECT_EQ(left.GetString().ToStdString(), "5;");
+}
+
+// ⭐ A PERSON'S ADDITION AND DELETION ARE ASKED ABOUT BEFORE THE ROWS CHANGE (#1068). A table over `model`, its events
+// written down as they come - with the rows there were at that moment, which is what tells "before" from "after" - and
+// refused when told to. Its commands are run by their names, by the road the bar, the context menu and the keys end in.
+struct RowEventsForm : FormRuntime {
+	std::shared_ptr<FramedSession> m_session;
+	std::unique_ptr<KeyFrame>      m_frame;
+	std::unique_ptr<ibSessionScope> m_scope;
+	std::unique_ptr<ibMetaDataApplicationFile> m_cfg;
+	ibValuePtr<TableForm> m_form;
+	std::unique_ptr<ibCompileCode> m_code;
+	std::shared_ptr<ibProcUnit> m_unit;
+	ibValueModelTableBox* m_table = nullptr;
+	const short m_savedStyle = ibCompileCode::GetCodeStyle();
+
+	void SetUp() override {
+		FormRuntime::SetUp();
+		if (IsSkipped())
+			return;
+		m_session = std::make_shared<FramedSession>(wxT("form-row-events"), ibSessionKind::Workspace);
+		m_frame = std::make_unique<KeyFrame>(ibApplicationInstance::GetSessionRegistry()->MintUnlisted(m_session));
+		m_session->Attach(m_frame.get());
+		m_scope = std::make_unique<ibSessionScope>(m_session.get());
+		m_cfg = std::make_unique<ibMetaDataApplicationFile>();
+	}
+
+	void TearDown() override {
+		m_table = nullptr;
+		m_unit.reset();
+		m_code.reset();
+		m_form = ibValuePtr<TableForm>();
+		if (m_cfg) m_cfg->CloseDatabase();
+		m_cfg.reset();
+		ibCompileCode::SetCodeStyle(m_savedStyle);
+		m_scope.reset();
+		m_frame.reset();
+		m_session.reset();
+		FormRuntime::TearDown();
+	}
+
+	// The form with the table over `model`, whose column Qty the rows are told apart by.
+	void Show(const ibValue& model) {
+		m_form = new TableForm();
+		m_form->m_metaData = m_cfg.get();
+		ASSERT_TRUE(m_form->InitializeFormModule());
+		ibFormAttributeValue* const attribute = m_form->AddAttribute(ibT("Lines"), g_valueTableCLSID, ibValue());
+		ASSERT_NE(attribute, nullptr);
+		attribute->SetHeldValue(model);
+		m_table = dynamic_cast<ibValueModelTableBox*>(m_form->CreateControl(ibT("Table"), m_form));
+		ASSERT_NE(m_table, nullptr);
+		ASSERT_TRUE(m_table->SetPropVal(m_table->FindProp(ibT("Source")), ibValue(ibString(ibT("Lines")))));
+
+		ibCompileCode::SetCodeStyle(CODE_VES);
+		m_code = std::make_unique<ibCompileCode>(wxT("caller"), wxT("memory"), false);
+		m_code->AddContextVariable(wxT("Box"), ibValue(static_cast<ibValue*>(m_table)));
+		m_code->AddContextVariable(wxT("Lines"), model);
+		ASSERT_TRUE(TryCompile(*m_code,
+			wxT("var Seen public;\n")
+			wxT("var Refuse public;\n")
+			wxT("var Itself public;\n")
+			wxT("Function Rows()\n")
+			wxT("  Text = \"\";\n")
+			wxT("  ForEach Row In Lines Do\n")
+			wxT("    Text = Text + Row.Qty + \" \";\n")
+			wxT("  EndDo;\n")
+			wxT("  Return Text;\n")
+			wxT("EndFunction\n")
+			wxT("Function Picked()\n")
+			wxT("  Text = \"\";\n")
+			wxT("  ForEach Row In Box.SelectedRows Do\n")
+			wxT("    Text = Text + Row.Qty + \" \";\n")
+			wxT("  EndDo;\n")
+			wxT("  Return Text;\n")
+			wxT("EndFunction\n")
+			wxT("Procedure Listen()\n")
+			wxT("  Seen = \"\"; Refuse = False; Itself = False;\n")
+			wxT("  Box.Events.BeforeAddRow = Procedure(Control, Cancel, Clone, Folder)\n")
+			wxT("    Seen = Seen + \"add\" + ?(Clone, \" copy\", \"\") + ?(Folder, \" folder\", \"\") + \" at \" + Lines.Count() + \";\";\n")
+			wxT("    If Itself Then Lines.Add().Qty = 77; EndIf;\n")
+			wxT("    Cancel = Refuse;\n")
+			wxT("  EndProcedure;\n")
+			wxT("  Box.Events.OnAddRow = Procedure(Control, RowAdded) Seen = Seen + \"added;\"; EndProcedure;\n")
+			wxT("  Box.Events.BeforeDeleteRow = Procedure(Control, Cancel)\n")
+			wxT("    Seen = Seen + \"delete \" + Control.CurrentRow.Qty + \" of \" + Picked() + \"at \" + Lines.Count() + \";\";\n")
+			wxT("    If Itself Then Lines.Delete(Control.CurrentRow); EndIf;\n")
+			wxT("    Cancel = Refuse;\n")
+			wxT("  EndProcedure;\n")
+			wxT("  Box.Events.OnDeleteRow = Procedure(Control, RowDeleted) Seen = Seen + \"deleted;\"; EndProcedure;\n")
+			wxT("EndProcedure\n")
+			// A handler written for three parameters, as the event had.
+			wxT("Procedure ListenWithThree()\n")
+			wxT("  Box.Events.BeforeAddRow = Procedure(Control, Cancel, Clone) Seen = Seen + \"three;\"; Cancel = True; EndProcedure;\n")
+			wxT("EndProcedure\n")
+			wxT("Procedure RefuseAll() Refuse = True; EndProcedure\n")
+			wxT("Procedure DoItself(Value) Itself = Value; EndProcedure\n")
+			wxT("Procedure AddByCode() Lines.Add().Qty = 9; EndProcedure\n")
+			wxT("Procedure DeleteByCode() Lines.Delete(Lines[0]); EndProcedure\n")
+			wxT("Function Heard()\n")
+			wxT("  Text = Seen; Seen = \"\"; Return Text;\n")
+			wxT("EndFunction\n")));
+		m_unit = std::make_shared<ibProcUnit>();
+		ibString err;
+		ASSERT_TRUE(RunBound(*m_code, *m_unit, err)) << err.ToStdString();
+		Do(ibT("Listen"));
+		Fetch();
+	}
+
+	void Do(const ibString& procedure) { ASSERT_TRUE(m_unit->CallAsProc(procedure)); }
+
+	std::string Ask(const ibString& function) {
+		ibValue text;
+		EXPECT_TRUE(m_unit->CallAsFunc(function, text));
+		return text.GetString().ToStdString();
+	}
+
+	std::vector<std::int32_t> Fetch() {
+		ibDataNode request, response;
+		request.SetValue(ibProtocol::ibForm::ibTable::Count, static_cast<std::int32_t>(100));
+		EXPECT_TRUE(m_table->Fetch(request, response));
+		std::vector<std::int32_t> handles;
+		for (const ibDataNode& row : response.Children())
+			handles.push_back(static_cast<std::int32_t>(row.GetMetaId()));
+		return handles;
+	}
+
+	// The cursor put on the row at `at`, as the client says it, and the rows picked out with it.
+	void Stand(size_t at, const std::vector<size_t>& with = {}) {
+		const std::vector<std::int32_t> handles = Fetch();
+		ASSERT_LT(at, handles.size());
+		ibDataNode args;
+		args.SetValue(ibProtocol::ibEvent::Row, handles[at]);
+		std::vector<ibDataValue> list;
+		for (const size_t one : with)
+			list.push_back(ibDataValue::Int(handles[one]));
+		if (!list.empty())
+			args.AddField(ibProtocol::ibEvent::Rows, ibDataValue::Array(list));
+		ASSERT_TRUE(m_table->OnClientEvent(ibProtocol::ibEvent::ibKind::Row, args));
+	}
+
+	// The command of the table with that name, pressed in its context menu or by its key (the client sends the same).
+	void Press(const ibString& name) {
+		const auto actions = m_table->GetStandardCommands(m_form->GetTypeForm());
+		for (unsigned int idx = 0; idx < actions.GetCount(); idx++)
+			if (actions.GetNameById(actions.GetId(idx)) == name) {
+				ibDataNode args;
+				args.SetValue(ibProtocol::ibEvent::Id, static_cast<std::int32_t>(actions.GetId(idx)));
+				EXPECT_TRUE(m_table->OnClientEvent(ibProtocol::ibEvent::ibKind::Action, args));
+				return;
+			}
+		ADD_FAILURE() << "the table has no command " << name.ToStdString();
+	}
+
+	// Whatever it is over - a value table, a tabular section - a table asks the same.
+	void CheckRowEvents() {
+		// ADDED - asked with the rows there were, and added after; a copy says so.
+		Stand(1);
+		Press(ibT("Add"));
+		EXPECT_EQ(Ask(ibT("Heard")), "add at 4;added;");
+		EXPECT_EQ(Ask(ibT("Rows")), "1 2 0 3 4 ");
+		Press(ibT("Delete"));
+		EXPECT_EQ(Ask(ibT("Heard")), "delete 0 of 0 at 5;deleted;");
+		Stand(1);
+		Press(ibT("Copy"));
+		EXPECT_EQ(Ask(ibT("Heard")), "add copy at 4;added;");
+		EXPECT_EQ(Ask(ibT("Rows")), "1 2 2 3 4 ");
+
+		// DELETED - the current row is the one to be deleted, and not its neighbour.
+		Stand(2);
+		Press(ibT("Delete"));
+		EXPECT_EQ(Ask(ibT("Heard")), "delete 2 of 2 at 5;deleted;");
+		EXPECT_EQ(Ask(ibT("Rows")), "1 2 3 4 ");
+
+		// BY CODE - nobody is asked; what happened is told as ever.
+		Do(ibT("AddByCode"));
+		EXPECT_EQ(Ask(ibT("Heard")), "added;");
+		Do(ibT("DeleteByCode"));
+		EXPECT_EQ(Ask(ibT("Heard")).find("delete "), std::string::npos);
+		EXPECT_EQ(Ask(ibT("Rows")), "2 3 4 9 ");
+
+		// SEVERAL ROWS - asked once for all of them.
+		ASSERT_TRUE(ibPropertyGate::SetValue(m_table, m_table->GetProperty(ibString(ibT("SelectionMode"))),
+			ibDataValue::Int(ibTableSelectionMode_MultiRow)));
+		Stand(2, { 1, 2 });
+		Press(ibT("Delete"));
+		EXPECT_EQ(Ask(ibT("Heard")), "delete 4 of 3 4 at 4;deleted;deleted;");
+		EXPECT_EQ(Ask(ibT("Rows")), "2 9 ");
+
+		// A HANDLER THAT DOES IT ITSELF and does not refuse: the row beside it is not the one asked about.
+		Do(ibT("DoItself"), ibValue(true));
+		Stand(0);
+		Press(ibT("Delete"));
+		EXPECT_EQ(Ask(ibT("Rows")), "9 ");
+
+		// REFUSED - the rows stay as they were, and nothing is told after. The handler's own row is added: it does not ask
+		// about itself.
+		Do(ibT("RefuseAll"));
+		Ask(ibT("Heard"));
+		Press(ibT("Add"));
+		EXPECT_EQ(Ask(ibT("Heard")), "add at 1;added;") << "its own";
+		EXPECT_EQ(Ask(ibT("Rows")), "9 77 ");
+		Do(ibT("DoItself"), ibValue(false));
+		Stand(0, { 0, 1 });
+		Press(ibT("Add"));
+		Press(ibT("Copy"));
+		Press(ibT("Delete"));
+		EXPECT_EQ(Ask(ibT("Heard")), "add at 2;add copy at 2;delete 9 of 9 77 at 2;");
+		EXPECT_EQ(Ask(ibT("Rows")), "9 77 ");
+
+		Do(ibT("ListenWithThree"));
+		Press(ibT("Add"));
+		EXPECT_EQ(Ask(ibT("Heard")), "three;");
+		EXPECT_EQ(Ask(ibT("Rows")), "9 77 ");
+	}
+
+	void Do(const ibString& procedure, ibValue argument) { ASSERT_TRUE(m_unit->CallAsProc(procedure, argument)); }
+
+	template <class Model>
+	static void Fill(Model* model, ibModelId column) {
+		for (int qty = 1; qty <= 4; qty++)
+			ASSERT_TRUE(static_cast<ibValueModel*>(model)->SetValueByMetaId(model->GetItem(model->AppendRow()), column, ibValue(qty)));
+	}
+};
+
+TEST_F(RowEventsForm, AValueTableAsksBeforeItsRowsChange) {
+	const ibValuePtr<ibValueModelTable> table(new ibValueModelTable());
+	const auto* const qty = table->GetColumnCollection()->AddColumn(ibT("Qty"), ibTypeDescription(g_valueNumberCLSID), ibT("Qty"));
+	ASSERT_NE(qty, nullptr);
+	Fill(static_cast<ibValueModelTable*>(table), qty->GetColumnId());
+	ASSERT_NO_FATAL_FAILURE(Show(ibValue(static_cast<ibValue*>(static_cast<ibValueModelTable*>(table)))));
+	CheckRowEvents();
+}
+
+TEST_F(RowEventsForm, ATabularSectionAsksBeforeItsRowsChange) {
+	auto* const tool = dynamic_cast<ibValueMetaObjectRecordData*>(
+		m_cfg->CreateMetaObject(g_metaDataToolCLSID, m_cfg->GetRootMetaObject(), false));
+	ASSERT_NE(tool, nullptr);
+	tool->SetName(wxT("Invoice"));
+	ibValueMetaObject* const goods = m_cfg->CreateMetaObject(g_metaTableCLSID, tool, false);
+	ASSERT_NE(goods, nullptr);
+	goods->SetName(wxT("Goods"));
+	auto* const qty = dynamic_cast<ibValueMetaObjectAttribute*>(m_cfg->CreateMetaObject(g_metaAttributeCLSID, goods, false));
+	ASSERT_NE(qty, nullptr);
+	qty->SetName(wxT("Qty"));
+	qty->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_NUMBER);
+	ASSERT_TRUE(m_cfg->RunDatabase());
+
+	const ibValuePtr<ibValueRecordDataObject> object = tool->CreateRecordDataObjectValue();
+	auto* const lines = dynamic_cast<ibValueTabularSectionDataObjectBase*>(object->GetTableByMetaId(goods->GetAppMetaId()));
+	ASSERT_NE(lines, nullptr);
+	Fill(lines, qty->GetAppMetaId());
+	ASSERT_NO_FATAL_FAILURE(Show(ibValue(static_cast<ibValue*>(lines))));
+	CheckRowEvents();
+}
+
+// NO ROW TO COPY OR TO DELETE - nothing is asked: the handler would read a current row that is not there.
+TEST_F(RowEventsForm, NothingIsAskedOfAnEmptyTable) {
+	const ibValuePtr<ibValueModelTable> table(new ibValueModelTable());
+	table->GetColumnCollection()->AddColumn(ibT("Qty"), ibTypeDescription(g_valueNumberCLSID), ibT("Qty"));
+	ASSERT_NO_FATAL_FAILURE(Show(ibValue(static_cast<ibValue*>(static_cast<ibValueModelTable*>(table)))));
+	Press(ibT("Copy"));
+	Press(ibT("Delete"));
+	EXPECT_EQ(Ask(ibT("Heard")), "");
+	Press(ibT("Add"));
+	EXPECT_EQ(Ask(ibT("Heard")), "add at 0;added;");
 }
 
 // A FORM'S ATTRIBUTE IS ITS MEMBER THROUGH THE DOT WHEN THE FORM HAS A MODULE - `ThisForm.Debt` in the form's own module

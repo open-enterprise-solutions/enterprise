@@ -13,6 +13,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   not list what may not be opened. A role that relied on it has to be given the right.
 - **`Compose` of a report takes an output, and not the sheet itself**: `report.Compose(New CompositionSpreadsheetOutput(sheet))`.
   `report.Compose(sheet)` is refused, with the spelling that takes its place.
+- **`BeforeDeleteRow` of a table comes before the deletion, from a person's action alone.** It came when the row was gone, for a row deleted
+  by code as well, and `Cancel` only kept `OnDeleteRow` from coming. A handler that listened to deletions made by code listens to `OnDeleteRow`.
 
 ## Application
 
@@ -66,6 +68,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Forms
 
+- **A table asks its form before a person adds or deletes a row**, on the bar, in the context menu and by a key. `BeforeAddRow (Control, Cancel,
+  Clone, Folder)` was never raised: a form can open a picker in place of an empty line now, or take no line at all. `BeforeDeleteRow` can keep the
+  row, and its `CurrentRow` is the row to be deleted and not the one after it. Code adds and deletes rows without being asked. (#1068)
 - **A context menu comes over a line of a list**, not only beside the lines: in every list of the desktop's windows the right button over a
   line selected it and nothing more.
 - **The arrows left and right go along the cells of a row** on the desktop, in a table and in a list. They were taken and did

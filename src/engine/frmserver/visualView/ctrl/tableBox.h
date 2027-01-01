@@ -439,13 +439,16 @@ private:
 
 	// What the model said happened to its rows — the model's view (ibTableModelView) calls these.
 	// A row appended or inserted becomes the current line and the script hears OnAddRow; a row deleted
-	// is heard by BeforeDeleteRow / OnDeleteRow and is no longer handed out.
+	// is heard by OnDeleteRow and is no longer handed out.
 	void OnRowAdded(const ibDataViewItem& item);
 	void OnRowDeleted(const ibDataViewItem& item);
 	// …and whatever it said, the rows are others than the client read: their version goes up (see m_rowsVersion).
 	void OnRowsChanged();
 	// …but a value of one of them, which moves none: that row alone is written again (m_changedRows).
 	void OnRowChanged(const ibDataViewItem& item, ibModelId col);
+
+	// The form asked before a command adds or deletes rows - BeforeAddRow, BeforeDeleteRow. False: it refused.
+	bool CallBeforeRowAction(ibRowAction action, const struct ibDataViewCommandContext& ctx);
 
 	// The commands of the view-state band the TableBox composes — run DIRECTLY against the table and its
 	// model (no model → notifier shim).
@@ -570,8 +573,8 @@ private:
 	ibPropertyCategory* m_categoryEvent = ibPropertyObject::CreatePropertyCategory(ibT("Event"), _("Event"));
 	ibEventControl* m_eventSelection = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("Selection"), _("Selection"), _("On a double click or Enter on a row, before the platform opens, edits or chooses it. Field is the column the cursor stands on; turning standard processing off leaves the row to the handler."), std::vector<ibString>{ ibT("Control"), ibT("RowSelected"), ibT("Field"), ibT("StandardProcessing") });
 	ibEventControl* m_eventOnActivateRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("OnActivateRow"), _("Activate row"), _("When a row has become the current one: the table's CurrentRow is that row."), std::vector<ibString>{ {ibT("Control")} });
-	ibEventControl* m_eventBeforeAddRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("BeforeAddRow"), _("Before add row"), _("When row addition mode is called"), std::vector<ibString>{ ibT("Control"), ibT("Cancel"), ibT("Clone") });
-	ibEventControl* m_eventBeforeDeleteRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("BeforeDeleteRow"), _("Before delete row"), _("When row deletion is called"), std::vector<ibString>{ ibT("Control"), ibT("Cancel") });
+	ibEventControl* m_eventBeforeAddRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("BeforeAddRow"), _("Before add row"), _("When a person adds a row - by the bar, the context menu or a key - and before there is one; in a list, before the new item's form opens. Cancel = True: nothing is added. Clone: it is a copy of the current row. Folder: it is a folder or a group. A row added by code does not raise it."), std::vector<ibString>{ ibT("Control"), ibT("Cancel"), ibT("Clone"), ibT("Folder") });
+	ibEventControl* m_eventBeforeDeleteRow = ibPropertyObject::CreateEvent<ibEventControl>(m_categoryEvent, ibT("BeforeDeleteRow"), _("Before delete row"), _("When a person deletes rows, and before they are gone: CurrentRow and SelectedRows are the ones to be deleted. It comes once for all of them. Cancel = True: they stay. A row marked for deletion or deleted by code does not raise it."), std::vector<ibString>{ ibT("Control"), ibT("Cancel") });
 	// After-add / after-delete pair — fires when the MODEL says a row was added / deleted (the model's
 	// view, ibTableModelView: whatever added it — a command, the script), so script observes creation
 	// regardless of source.

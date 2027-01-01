@@ -4,6 +4,16 @@
 #include "core/description/standardCommandDescription.h"   // ibStandardCommandDescription — the action a tool runs, the schema
 #include "backend_picture.h"
 
+// What a command does to the rows of the table it is offered by - what the table asks its form before (BeforeAddRow,
+// BeforeDeleteRow). A mark of deletion is none of them: the row stays.
+enum class ibRowAction : int {
+	None = 0,
+	Add,
+	AddFolder,   // a row other rows are put in: a folder of a list, a group of conditions
+	Copy,
+	Delete,
+};
+
 struct ibCommandItem {
 	ibActionId           m_actionId = ibNOT_FOUND;   // the action's id (ibNOT_FOUND = a separator)
 	// ITS KIND — the button it is pressed on: its own id, a button by itself; another action's, an entry of that one's menu
@@ -19,6 +29,8 @@ struct ibCommandItem {
 	// (Save / Post / Mark-for-delete / Create / …); read-only actions (Refresh / Filter / Sort / open) set it
 	// false (SetModify) so they stay live. Only the view-only greying reads it (BuildCommands).
 	bool                 m_modifiesData   = true;
+	// …and which rows it adds or takes away. The numbers are each model's own, so the one listing the command says it.
+	ibRowAction          m_rowAction      = ibRowAction::None;
 	// The form's default command — the one its bar draws standing out (an object form's «… and close»). Read where the
 	// bar fills itself (BuildCommands, AutoFill); a bar's own item says it for itself (ibValueCommandBarItem::IsDefault).
 	bool                 m_default        = false;
@@ -46,6 +58,7 @@ struct ibCommandItem {
 
 	// Fluent setters — chain right after AddAction: `actions.AddAction(…, eGenerate).SetModify(false)`.
 	ibCommandItem& SetModify(bool modifies)      { m_modifiesData   = modifies; return *this; }
+	ibCommandItem& SetRowAction(ibRowAction value) { m_rowAction   = value;    return *this; }
 	ibCommandItem& SetPictureAndText(bool value) { m_pictureAndText = value;    return *this; }
 	ibCommandItem& SetCreateInForm(bool value)   { m_createInForm   = value;    return *this; }
 	ibCommandItem& SetDefault(bool value)        { m_default        = value;    return *this; }
@@ -229,6 +242,11 @@ protected:
 		bool GetModifiesDataById(const ibActionId& lNumAction) const {
 			const ibCommandItem* act = FindById(lNumAction);
 			return act != nullptr ? act->m_modifiesData : true;
+		}
+
+		ibRowAction GetRowActionById(const ibActionId& lNumAction) const {
+			const ibCommandItem* act = FindById(lNumAction);
+			return act != nullptr ? act->m_rowAction : ibRowAction::None;
 		}
 
 		ibActionId GetId(unsigned int idx) const {

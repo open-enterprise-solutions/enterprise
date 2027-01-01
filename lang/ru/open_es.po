@@ -17657,16 +17657,16 @@ msgid "Before add row"
 msgstr "Перед добавлением строки"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:448
-msgid "When row addition mode is called"
-msgstr "Когда вызывается режим добавления строк"
+msgid "When a person adds a row - by the bar, the context menu or a key - and before there is one; in a list, before the new item's form opens. Cancel = True: nothing is added. Clone: it is a copy of the current row. Folder: it is a folder or a group. A row added by code does not raise it."
+msgstr "Когда человек добавляет строку — с панели, из контекстного меню или клавишей, — и до того, как она появилась; в списке — до открытия формы нового элемента. Cancel = True: ничего не добавляется. Clone: это копия текущей строки. Folder: это папка или группа. Строка, добавленная кодом, события не вызывает."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:449
 msgid "Before delete row"
 msgstr "Перед удалением строки"
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:449
-msgid "When row deletion is called"
-msgstr "Когда вызывается удаление строки"
+msgid "When a person deletes rows, and before they are gone: CurrentRow and SelectedRows are the ones to be deleted. It comes once for all of them. Cancel = True: they stay. A row marked for deletion or deleted by code does not raise it."
+msgstr "Когда человек удаляет строки — и до того, как их не стало: CurrentRow и SelectedRows — те, что будут удалены. Приходит один раз на все строки. Cancel = True: они остаются. Пометка на удаление и удаление кодом события не вызывают."
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:453
 msgid "On add row"
