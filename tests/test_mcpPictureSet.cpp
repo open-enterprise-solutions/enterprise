@@ -176,6 +176,23 @@ TEST_F(McpPictureSet, FillsAnApplicationPictureFromDataOrSvg_AndTheApplicationKe
 	}
 	EXPECT_EQ(HeldSize(fromData), ibSize(24, 20));
 
+	// ⭐ THE APPLICATION'S OWN LOGO AND ICON are held the same way, and it has two of them: metadata_set sent a caller here
+	// for them, and here it was told the application has no picture.
+	{
+		ibDataNode params, result;
+		params.AddField(ibT("id"), ibDataValue::Int((std::int64_t)root->GetMetaId()));
+		params.SetValue(ibT("data"), base64);
+		params.SetValue(ibT("name"), ibString(wxT("Mark")));
+		ibString refusal;
+		EXPECT_FALSE(CallTool(wxT("picture_set"), params, result, refusal)) << "which of the two was not said";
+		EXPECT_TRUE(refusal.Contains(wxT("Logo")) && refusal.Contains(wxT("Icon"))) << refusal.ToStdString();
+
+		params.SetValue(ibT("property"), ibString(wxT("Logo")));
+		ASSERT_TRUE(CallTool(wxT("picture_set"), params, result, refusal)) << refusal.ToStdString();
+		EXPECT_EQ(root->GetLogoPicture().GetSize(), ibSize(24, 20));
+		EXPECT_FALSE(root->GetIconPicture().IsOk());
+	}
+
 	// It is listed as the application's own…
 	{
 		ibDataNode params, result;

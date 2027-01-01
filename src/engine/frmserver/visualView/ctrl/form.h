@@ -219,7 +219,8 @@ public:
 	// formAttribute.cpp.
 	virtual const ibMetaData* GetSourceMetaData() const override { return GetMetaData(); }
 	virtual ibClassId GetSourceClassType() const override { return GetClassType(); }
-	virtual ibString GetSourceCaption() const override { return GetCaption(); }
+	// What it is called: by the title given to it, else by what it shows, else by its own name in the application.
+	virtual ibString GetSourceCaption() const override;
 	virtual void SourceIncrRef() override { ibValue::IncrRef(); }
 	virtual void SourceDecrRef() override { ibValue::DecrRef(); }
 	virtual bool IsEmpty() const override { return false; }

@@ -1008,6 +1008,14 @@ bool ibFormAttributeValue::SetValueByPath(const std::vector<ibSourceHop>& tail, 
 //*                    the form as a source — over its own attributes (issue #259)            *
 //*********************************************************************************************
 
+ibString ibValueForm::GetSourceCaption() const
+{
+	ibString caption = GetCaption();
+	if (const ibSourceDataObject* const source = GetSourceObject(); source != nullptr && caption.IsEmpty())
+		caption = source->GetSourceCaption();   // …nobody's own: a report composed in code bears no name
+	return caption.IsEmpty() && m_metaFormObject != nullptr ? m_metaFormObject->GetSynonym() : caption;
+}
+
 // ⭐ MADE OF THE ATTRIBUTES AS THEY STAND, every time it is asked: the form adds, removes, renames and retypes them while
 // it is open (its module too), and the explorer is their reading — a copy kept beside them would be one more thing to
 // keep in step. A table-kind attribute is a table node: the rows it holds are its own to answer (ClearLinked's walk).

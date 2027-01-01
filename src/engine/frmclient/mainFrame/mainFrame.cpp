@@ -120,8 +120,6 @@ wxFileName GetOptionsFile(ibProtocol::ibLogin::ibMode mode)
 	return fileName;
 }
 
-// A file goes up in parts of at most this — what the server keeps one part as (ibTempStorage::kPartSize).
-constexpr std::size_t kUploadPartSize = 1024 * 1024;
 
 // The wx command of an edit the server asks back. wxID_NONE: none.
 int EditCommandOf(long long command)
@@ -792,8 +790,12 @@ bool ibFrontendMainFrame::Show(bool show)
 	// the login goes through or the person cancels it.
 	bool loggedIn = false;
 	bool cancelled = false;
-	std::vector<ibString> users;
-	if (m_communicator->Connect(m_mode, users, refusal, error)) {
+	ibProtocolNode connected;
+	if (m_communicator->Connect(m_mode, connected, refusal, error)) {
+		OnConnected(connected);
+		std::vector<ibString> users;
+		for (const ibProtocolNode& name : connected.GetList(ibProtocol::ibLogin::Users))
+			users.push_back(name.AsString());
 		for (bool asking = m_user.IsEmpty() && !users.empty();; asking = true) {
 			if (asking) {
 				// …asked no more once the client is going: a close nobody can refuse ended the window up (OnCloseWindow).
@@ -810,7 +812,7 @@ bool ibFrontendMainFrame::Show(bool show)
 			if (loggedIn || refusal != ibProtocol::ibRefusal::LoginRefused)
 				break;
 			ibMessageBox(error, GetTitle(), wxOK | wxICON_ERROR);
-			if (!m_communicator->Connect(m_mode, users, refusal, error))
+			if (!m_communicator->Connect(m_mode, connected, refusal, error))
 				break;
 		}
 	}
@@ -1035,15 +1037,14 @@ void ibFrontendMainFrame::Post(ibProtocol::ibMethod method, const ibProtocolNode
 	CallAfter(&ibFrontendMainFrame::CallPosted);
 }
 
-bool ibFrontendMainFrame::Hold(const ibProtocolNode& event)
+void ibFrontendMainFrame::Hold(const ibProtocolNode& event)
 {
 	// A call posted and not made yet goes first — a text committed as the focus leaves its field: the focus is held once
 	// that call is made (CallPosted).
-	if (!m_posted.empty()) {
+	if (!m_posted.empty())
 		m_posted.back().held.push_back(event);
-		return true;
-	}
-	return m_communicator->Hold(event);
+	else
+		m_communicator->Hold(event);
 }
 
 void ibFrontendMainFrame::CloseTab(long long tabId)
@@ -1970,64 +1971,35 @@ void ibFrontendMainFrame::ShowRequest(const ibProtocolNode& request, ibProtocolN
 
 bool ibFrontendMainFrame::UploadFile(const wxString& path, wxString& file)
 {
-	wxFile source(path);
-	if (!source.IsOpened())
-		return false;   // said to the person by wx's own log
+	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+	ibString id, error;
+	const bool done = m_communicator->Upload(path, id, refusal, error);
+	if (refusal != ibProtocol::ibRefusal::None)
+		Refused(refusal, error);
+	file = id;
+	return done;
+}
 
-	// In parts, as the server keeps them: the first names the file and is answered its id, each next one names the id.
-	// An empty file is its first call with nothing in it.
-	file.clear();
-	for (bool first = true;; first = false) {
-		ibMemoryBuffer part;
-		const ssize_t read = source.Read(part.GetWriteBuf(kUploadPartSize), kUploadPartSize);
-		if (read == wxInvalidOffset)
-			return false;
-		part.UngetWriteBuf(static_cast<std::size_t>(read));
-		if (read == 0 && !first)
-			return true;
-
-		ibProtocolNode params, answer;
-		if (first)
-			params.SetValue(ibProtocol::ibFile::Name, wxFileName(path).GetFullName());
-		else
-			params.SetValue(ibProtocol::ibFile::File, file);
-		params.SetValue(ibProtocol::ibFile::Data, part);
-
-		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
-		ibString error;
-		if (!m_communicator->Call(ibProtocol::ibMethod::Upload, params, answer, refusal, error)) {
-			Refused(refusal, error);
-			return false;
-		}
-		file = answer.GetString(ibProtocol::ibFile::File);
-		if (static_cast<std::size_t>(read) < kUploadPartSize)
-			return true;
+bool ibFrontendMainFrame::MakeFile(const wxString& name, wxString& file)
+{
+	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+	ibString id, error;
+	if (!m_communicator->MakeFile(name, id, refusal, error)) {
+		Refused(refusal, error);
+		return false;
 	}
+	file = id;
+	return true;
 }
 
 bool ibFrontendMainFrame::DownloadFile(const wxString& file, const wxString& path)
 {
-	wxFile target;
-	if (!target.Create(path, true))
-		return false;   // said to the person by wx's own log
-
-	// In parts, as the server keeps them — the first answer says how many; an empty file is its part 0, empty.
-	for (long long part = 0, parts = 1; part < parts; ++part) {
-		ibProtocolNode params, answer;
-		params.SetValue(ibProtocol::ibFile::File, file).SetValue(ibProtocol::ibFile::Part, part);
-
-		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
-		ibString error;
-		if (!m_communicator->Call(ibProtocol::ibMethod::Download, params, answer, refusal, error)) {
-			Refused(refusal, error);
-			return false;
-		}
-		parts = answer.GetInt(ibProtocol::ibFile::Parts);
-		const ibMemoryBuffer data = answer.GetBinary(ibProtocol::ibFile::Data);
-		if (data.GetDataLen() != 0 && target.Write(data.GetData(), data.GetDataLen()) != data.GetDataLen())
-			return false;
-	}
-	return target.Close();
+	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+	ibString error;
+	const bool done = m_communicator->Download(file, path, refusal, error);
+	if (refusal != ibProtocol::ibRefusal::None)
+		Refused(refusal, error);
+	return done;
 }
 
 void ibFrontendMainFrame::Refused(ibProtocol::ibRefusal refusal, const wxString& error)
@@ -2079,15 +2051,9 @@ void ibFrontendMainFrame::CallPosted()
 	if (posted.method == ibProtocol::ibMethod::Close)
 		m_tabsClosing.erase(posted.params.GetInt(ibProtocol::ibFrame::Tab));
 
-	// What was held while it waited, held now — after it, as it was done. A server that takes none held is called with
-	// each, before what was posted later.
-	auto next = m_posted.begin();
-	for (const ibProtocolNode& event : posted.held) {
-		if (m_communicator->Hold(event))
-			continue;
-		next = m_posted.insert(next, ibPostedCall{ ibProtocol::ibMethod::Event, event }) + 1;
-		CallAfter(&ibFrontendMainFrame::CallPosted);
-	}
+	// What was held while it waited, held now — after it, as it was done.
+	for (const ibProtocolNode& event : posted.held)
+		m_communicator->Hold(event);
 }
 
 ibTabDocument* ibFrontendMainFrame::DocumentAt(int page) const

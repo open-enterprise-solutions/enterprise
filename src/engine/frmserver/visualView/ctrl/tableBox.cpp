@@ -2286,7 +2286,12 @@ ibFormId ibValueModelTableBox::ActivateRow(const ibDataViewItem& item)
 		return ibFormId();
 	}
 
-	if (const ibValueModelTableBoxColumn* column = FindEditableColumn(item))
+	// ⭐ THE CELL THE PERSON IS ON IS THE ONE MEANT. Picked cell by cell, a cell that takes no editor opens none: the row's
+	// first that takes one was opened instead, and the cursor went there with it (Max, 2026-12-31). A row picked whole, and
+	// the Edit command, are about the row - its current cell, else its first.
+	const ibValueModelTableBoxColumn* const current = m_propertyRowSelectionMode->GetValueAsEnum() == ibDataViewSelectCell
+		? FindColumn(m_currentColumn) : nullptr;
+	if (const ibValueModelTableBoxColumn* const column = FindEditableColumn(item); column != nullptr && (current == nullptr || column == current))
 		return column->GetControlId();               // editable cell → the client opens its editor there
 
 	m_tableModel->ActivateItem(item, m_formOwner);  // none → open the row's value (a list opens its object form)

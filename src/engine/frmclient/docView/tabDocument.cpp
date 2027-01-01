@@ -190,12 +190,8 @@ void ibTabDocument::Post(ibProtocol::ibEvent::ibKind event, const ibProtocolNode
 
 void ibTabDocument::Hold(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) const
 {
-	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
-	if (frame == nullptr)
-		return;
-	const ibProtocolNode params = EventOf(event, args);
-	if (!frame->Hold(params))
-		frame->Post(ibProtocol::ibMethod::Event, params);
+	if (ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame())
+		frame->Hold(EventOf(event, args));
 }
 
 bool ibTabDocument::Call(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) const

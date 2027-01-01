@@ -106,8 +106,8 @@ ibMemoryBuffer ConnectAnswer(int protocol)
 // The client connected and let in, as a window starts it: connect, then the login.
 bool LogIn(ibCommunicator& communicator, ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error)
 {
-	std::vector<ibString> names;
-	return communicator.Connect(ibProtocol::ibLogin::ibMode::Workspace, names, refusal, error)
+	ibProtocolNode connected;
+	return communicator.Connect(ibProtocol::ibLogin::ibMode::Workspace, connected, refusal, error)
 		&& communicator.Login(wxT("user"), wxT("secret"), result, refusal, error);
 }
 
@@ -134,10 +134,10 @@ TEST(SessionFailoverClient, AServerOfAnotherBuildIsLetGo)
 		raw->answers = { connected(platform), Answer(2, ibProtocolNode()) };
 
 		ibCommunicator communicator(std::move(script));
-		std::vector<ibString> names;
+		ibProtocolNode answer;
 		ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 		ibString error;
-		EXPECT_FALSE(communicator.Connect(ibProtocol::ibLogin::ibMode::Workspace, names, refusal, error));
+		EXPECT_FALSE(communicator.Connect(ibProtocol::ibLogin::ibMode::Workspace, answer, refusal, error));
 		EXPECT_EQ(refusal, ibProtocol::ibRefusal::Failed);
 		EXPECT_NE(error.Find(GetPlatformVersion()), wxNOT_FOUND) << error;
 		if (!platform.IsEmpty())
@@ -368,13 +368,13 @@ TEST(SubscribedEventsClient, HeldEventsGoWithTheNextCall)
 	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
 
 	for (int row = 1; row <= 100; ++row)
-		EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, row)));
+		communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, row));
 	for (int focus = 0; focus < 5; ++focus)
-		EXPECT_TRUE(communicator.Hold(StateEvent(3, ibProtocol::ibEvent::ibKind::Focus)));
-	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Resize, "Width", 80, 21)));
-	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Resize, "Width", 90, 22)));
-	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Resize, "Width", 120, 21)));
-	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 500)));
+		communicator.Hold(StateEvent(3, ibProtocol::ibEvent::ibKind::Focus));
+	communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Resize, "Width", 80, 21));
+	communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Resize, "Width", 90, 22));
+	communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Resize, "Width", 120, 21));
+	communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 500));
 
 	ibProtocolNode params;
 	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, params, result, refusal, error)) << error;
@@ -422,27 +422,6 @@ TEST(FrameBesideTheWindow, IsTakenUnlessALaterOneCame)
 	EXPECT_EQ(communicator.GetFrameNumber(), 4);
 }
 
-// A server of protocol 2 would never hear a held event: the client sends it at once.
-TEST(SubscribedEventsClient, NothingHeldBelowProtocol3)
-{
-	auto script = std::make_unique<ScriptedConnection>();
-	ScriptedConnection* const raw = script.get();
-	raw->fail = { false, false, false };
-	raw->answers = { ConnectAnswer(2), LoginAnswer(), FrameAnswer(3, 2) };
-
-	ibCommunicator communicator(std::move(script));
-	ibProtocolNode result;
-	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
-	ibString error;
-	EXPECT_FALSE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
-	ASSERT_TRUE(LogIn(communicator, result, refusal, error)) << error;
-	EXPECT_FALSE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
-
-	ibProtocolNode params;
-	ASSERT_TRUE(communicator.Call(ibProtocol::ibMethod::Frame, params, result, refusal, error)) << error;
-	EXPECT_TRUE(PendingOf(raw->sent.back()).empty());
-}
-
 // A VIEW'S READS GO ON A CONNECTION OF THEIR OWN (protocol 9): the key asked once on the client's, the reads after it on
 // theirs — the window's connection carries none of them; what is held goes with whichever call comes next.
 TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
@@ -476,7 +455,7 @@ TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
 	read.SetValue(ibProtocol::ibFetch::Control, 7);
 
 	// The first read opens the connection: the key on the client's, what was held with it — then bound, then read.
-	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1)));
+	communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 1));
 	ASSERT_TRUE(communicator.Fetch(read, result, refusal, error)) << error;
 	ASSERT_EQ(raw->sent.size(), 3u);
 	EXPECT_EQ(NodeOf(raw->sent[2]).FindChild(ibProtocol::ibRpc::Params).GetInt(ibProtocol::ibFetch::Command), channelCommand);
@@ -492,7 +471,7 @@ TEST(SessionFailoverClient, TheReadsGoOnAConnectionOfTheirOwn)
 	EXPECT_TRUE(PendingOf(channelRaw->sent[1]).empty());
 
 	// The next finds it open — the client's connection is not asked; what was held since goes with the read itself.
-	EXPECT_TRUE(communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 2)));
+	communicator.Hold(StateEvent(7, ibProtocol::ibEvent::ibKind::Row, ibProtocol::ibEvent::Row, 2));
 	ASSERT_TRUE(communicator.Fetch(read, result, refusal, error)) << error;
 	EXPECT_EQ(raw->sent.size(), 3u);
 	ASSERT_EQ(channelRaw->sent.size(), 3u);

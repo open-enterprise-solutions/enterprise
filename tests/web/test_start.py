@@ -36,6 +36,18 @@ class Splash(PageTest):
         page.wait_for_function("document.querySelector('#splash img').naturalWidth > 0")
         self.assertEqual(page.evaluate("document.querySelector('#splash img').naturalWidth"), 434)
 
+    def test_an_application_with_a_logo_and_an_icon_starts_under_them(self):
+        """Known once the base is reached, before anybody is let in: the login stands under the application's own."""
+        drawing = '<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{0}"><rect width="{0}" height="{0}"/></svg>'
+        page = self.start({'users': ['Admin'], 'password': 'secret', 'logo': drawing.format(120), 'icon': drawing.format(32)}, wait=False)
+        page.wait_for_selector('form.login', timeout=15000)
+        self.assertEqual(page.evaluate("""async () => {
+            const image = document.querySelector('#splash img');
+            await image.decode();
+            return image.naturalWidth;
+        }"""), 120)
+        self.assertTrue(page.evaluate("document.querySelector('link[rel=icon]').href").startswith('blob:'))
+
 
 class Login(PageTest):
     def test_a_base_with_no_users_asks_nothing(self):

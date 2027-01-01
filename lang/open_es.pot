@@ -20945,3 +20945,9 @@ msgstr ""
 #: src/engine/fileKind.cpp
 msgid "Scenario files"
 msgstr ""
+
+
+#: src/engine/app.h
+#, c-format
+msgid "Cannot start %s - no infobase specified.\n\nProvide one of:\n  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n  --file=<folder>        (a file base)"
+msgstr ""

@@ -6,12 +6,43 @@
 #include "mainFrameWorkspace.h"
 
 #include "win/dlg/functionAll.h"
+#include "frmclient/win/picture.h"   // ibProtocolPicture — a picture from the server's bytes
+#include "core/graphics/picture.h"
+
+#include <wx/gdicmn.h>
+#include <wx/iconbndl.h>
+
+#include <algorithm>
 
 ibFrontendMainFrameWorkspace::ibFrontendMainFrameWorkspace(std::unique_ptr<ibCommunicator> communicator,
-	const wxString& user, const wxString& password,
+	ibProcessSplashScreen& splash, const wxString& user, const wxString& password,
 	const wxString& title, const wxPoint& pos, const wxSize& size)
-	: ibFrontendMainFrame(std::move(communicator), ibProtocol::ibLogin::ibMode::Workspace, user, password, title, pos, size)
+	: ibFrontendMainFrame(std::move(communicator), ibProtocol::ibLogin::ibMode::Workspace, user, password, title, pos, size),
+	m_splash(&splash)
 {
+}
+
+void ibFrontendMainFrameWorkspace::OnConnected(const ibProtocolNode& answer)
+{
+	if (const ibSize size = ibPicture(answer.GetBinary(ibProtocol::ibLogin::Logo)).GetSize();
+		size.m_width > 0 && size.m_height > 0 && m_splash != nullptr) {
+		// …as large as it was drawn, and no larger than half the screen each way: a photograph is a splash too.
+		const wxSize room = wxGetClientDisplayRect().GetSize() / 2;
+		const double scale = std::min({ 1.0, static_cast<double>(room.x) / size.m_width, static_cast<double>(room.y) / size.m_height });
+		m_splash->SetBitmap(ibProtocolPicture(answer, ibProtocol::ibLogin::Logo, wxRound(std::max(size.m_width, size.m_height) * scale)));
+	}
+
+	// The title takes the small one, the taskbar and the switch between windows the large: each drawn at its size.
+	wxIconBundle icons;
+	for (const int pixels : { 16, 24, 32, 48, 256 }) {
+		wxIcon icon;
+		if (const wxBitmap drawn = ibProtocolPicture(answer, ibProtocol::ibLogin::Icon, pixels); drawn.IsOk()) {
+			icon.CopyFromBitmap(drawn);
+			icons.AddIcon(icon);
+		}
+	}
+	if (!icons.IsEmpty())
+		SetIcons(icons);
 }
 
 void ibFrontendMainFrameWorkspace::CreateStartupPage()

@@ -715,7 +715,7 @@ ibValueXmlWriter::~ibValueXmlWriter()
 	try {
 		Release();
 	}
-	catch (const ibCoreException& error) {
+	catch ([[maybe_unused]] const ibCoreException& error) {
 		ibJournalError(ibT("xml"), ibT("%s"), error.GetErrorDescription());
 	}
 }

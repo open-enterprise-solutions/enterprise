@@ -223,6 +223,10 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 			original = dynamic_cast<ibValueMetaObjectDataTool*>(root->GetChild(idx));
 	ASSERT_NE(original, nullptr);
 
+	// A role's word is said of it, and it stands in no section: the one is carried without the other.
+	ASSERT_GT(original->GetRoleCount(), 0u);
+	ASSERT_TRUE(original->SetRight(original->GetRole(0u), ibAppMetaId(0, 77), false));
+
 	// Written to its file, as the studio's "save to file" does…
 	ASSERT_TRUE(std::make_shared<ibMetaDataDataTool>(cfg, original)->SaveToFile(ibTextOf(m_file)));
 
@@ -237,6 +241,8 @@ TEST_F(MetadataMergeIds, ADataToolReadIntoTheApplication_ItsFormHoldsTheNewIds)
 	ibReaderMemory pasted(copied.pointer(), copied.size());
 	ibValueMetaObject* const copy = cfg->PasteMetaObject(g_metaDataToolCLSID, cfg->GetRootMetaObject(), pasted);
 	ASSERT_NE(copy, nullptr);
+
+	EXPECT_TRUE(copy->CompareRights(*original)) << "the copy lost what a role says of the original";
 
 	// Every object of the copy has an id of its own: the root, the parts, the predefined children (its modules).
 	EXPECT_NE(copy->GetAppMetaId(), toolId);

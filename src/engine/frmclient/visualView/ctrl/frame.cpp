@@ -151,11 +151,11 @@ void ibValueFrame::Send(ibProtocol::ibEvent::ibKind event) const
 
 void ibValueFrame::Send(ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) const
 {
-	// WHERE THE PERSON IS, the server not subscribed to it: it waits for the next call, whatever that call is — held unless
-	// the server speaks no protocol that carries it.
-	if (ibProtocol::ibEvent::IsStateEvent(event) && !IsSubscribed(event) && m_host.Hold(m_controlId, event, args))
-		return;
-	m_host.Send(m_controlId, event, args);
+	// WHERE THE PERSON IS, the server not subscribed to it: it waits for the next call, whatever that call is.
+	if (ibProtocol::ibEvent::IsStateEvent(event) && !IsSubscribed(event))
+		m_host.Hold(m_controlId, event, args);
+	else
+		m_host.Send(m_controlId, event, args);
 }
 
 ibViewFetcher ibValueFrame::MakeFetcher() const

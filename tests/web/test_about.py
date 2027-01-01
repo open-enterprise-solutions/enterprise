@@ -51,6 +51,19 @@ class About(PageTest):
         facts = self.facts(self.show({**ANSWER, 'Plugins': {'NodeChildren': [{'Name': 'Sample', 'Version': '1.2'}]}}))
         self.assertEqual(facts[-2:], ['Plugins', 'Sample 1.2'])
 
+    def test_the_application_tells_of_itself(self):
+        page = self.show()
+        self.assertEqual(page.locator('.about .told').count(), 0)
+        page.context.close()
+        self.context = None
+        page = self.show({**ANSWER, 'Application': 'Shop', 'BriefInformation': 'Sales and stock', 'Copyright': '© 2026 Maker',
+                          'VendorInformationAddress': 'https://maker.example', 'ApplicationInformationAddress': 'javascript:alert(1)'})
+        told = page.locator('.about .told')
+        for words in ('Shop', 'Sales and stock', '© 2026 Maker', 'https://maker.example', 'javascript:alert(1)'):
+            self.assertIn(words, told.inner_text())
+        # An address of the web is a link; anything else is only read.
+        self.assertEqual(told.locator('a').evaluate_all('(all) => all.map((one) => one.getAttribute("href"))'), ['https://maker.example'])
+
     def test_says_what_it_is_built_on(self):
         credits = self.show().locator('.about .credits').inner_text()
         self.assertIn('Built on', credits)

@@ -14,8 +14,6 @@
 #include "frmclient/artProvider/splash/splashLogo.h"   // the splash's picture, the desktop's
 #include "frmclient/backend/appData.h"                 // the base it opens — read there from the command line (ibAppClient)
 #include "frmclient/backend/backend_picture.h"         // ibBackendPicture::GetImageFromSvg — the splash, a picture in the source
-#include "protocol/connectionFile.h"
-#include "protocol/connectionServer.h"
 
 #include "mainFrame/mainFrameWorkspace.h"
 
@@ -56,57 +54,26 @@ bool ibAppWorkspace::DoOnInit()
 	wxInitAllImageHandlers();
 
 	// THE SPLASH — the desktop's (enterprise/mainApp.cpp): up while the base opens and the client logs in, gone with the
-	// main window shown — or before a refusal is said, which it would stand over.
-	const auto splashDestroy = [](wxSplashScreen* shown) { shown->Destroy(); };
-	std::unique_ptr<wxSplashScreen, decltype(splashDestroy)> splash(new ibProcessSplashScreen(wxBitmap(ibBackendPicture::GetImageFromSvg(s_splashLogo_svg, s_splashLogoSize)),
+	// main window shown — or before a refusal is said, which it would stand over. The platform's picture till the base is
+	// reached, the application's own from then on, when it has one (the window's OnConnected).
+	const auto splashDestroy = [](ibProcessSplashScreen* shown) { shown->Destroy(); };
+	std::unique_ptr<ibProcessSplashScreen, decltype(splashDestroy)> splash(new ibProcessSplashScreen(wxBitmap(ibBackendPicture::GetImageFromSvg(s_splashLogo_svg, s_splashLogoSize)),
 		wxSPLASH_CENTRE_ON_SCREEN, -1, nullptr, -1, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE), splashDestroy);
 
-	std::unique_ptr<ibProtocolConnection> connection;
+	ibProtocolNode fileBase;
+	fileBase.SetValue(ibProtocol::ibFileBase::Debug, m_debugEnable);
 	ibString error;
-
-	if (!appData->m_strAddress.IsEmpty()) {
-		// An application server — over its port.
-		auto server = std::make_unique<ibProtocolConnectionServer>();
-		if (!server->Open(appData->m_strAddress, appData->m_strTrusted, error)) {
-			splash.reset();
-			ibMessageBox(error, _("OES Application Workspace - startup error"), wxOK | wxICON_ERROR);
-			return false;
-		}
-		connection = std::move(server);
-	}
-	else if (!appData->m_strFile.IsEmpty()) {
-		// A file base — opened in this process, by the library that brings the server in.
-		ibProtocolNode request;
-		request.SetValue(ibProtocol::ibFileBase::Locale, appData->m_strLocale)
-			.SetValue(ibProtocol::ibFileBase::Debug, m_debugEnable)
-			.SetValue(ibProtocol::ibFileBase::Directory, appData->m_strFile);
-		auto file = std::make_unique<ibProtocolConnectionFile>();
-		if (!file->Open(request.Write(), error)) {
-			splash.reset();
-			ibMessageBox(error + wxT("\n\n") + appData->m_strFile,
-				_("OES Application Workspace - startup error"), wxOK | wxICON_ERROR);
-			return false;
-		}
-		connection = std::move(file);
-	}
-	else {
+	std::unique_ptr<ibProtocolConnection> connection = OpenConnection(fileBase, error);
+	if (connection == nullptr) {
 		splash.reset();
-		ibMessageBox(
-			_("Cannot start appworkspace.exe - no infobase specified.\n\n"
-			  "Provide one of:\n"
-			  "  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n"
-			  "  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n"
-			  "  --file=<folder>        (a file base)"),
-			_("OES Application Workspace"),
-			wxOK | wxICON_ERROR
-		);
+		ibMessageBox(error, _("OES Application Workspace - startup error"), wxOK | wxICON_ERROR);
 		return false;
 	}
 
 	// The window holds the client from here: it logs in as it is shown, and a refused start takes it down again —
 	// the communicator with it, and a file base's connection closes the base.
 	auto* frame = new ibFrontendMainFrameWorkspace(
-		std::make_unique<ibCommunicator>(std::move(connection)), appData->m_strIBUser, appData->m_strIBPassword);
+		std::make_unique<ibCommunicator>(std::move(connection)), *splash, appData->m_strIBUser, appData->m_strIBPassword);
 	if (!frame->Show()) {
 		frame->Destroy();
 		return false;

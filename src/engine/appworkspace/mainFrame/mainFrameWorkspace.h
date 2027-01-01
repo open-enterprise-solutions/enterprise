@@ -10,14 +10,17 @@ class ibFrontendMainFrameWorkspace : public ibFrontendMainFrame {
 public:
 
 	// The window is built around a communicator, and owns it from that moment on; it logs in to the runtime as it is
-	// shown.
-	ibFrontendMainFrameWorkspace(std::unique_ptr<ibCommunicator> communicator,
+	// shown. `splash` — the one up meanwhile: it takes the application's logo once the base is reached.
+	ibFrontendMainFrameWorkspace(std::unique_ptr<ibCommunicator> communicator, ibProcessSplashScreen& splash,
 		const wxString& user, const wxString& password,
 		const wxString& title = _("OES Application Workspace"),
 		const wxPoint& pos = wxDefaultPosition,
 		const wxSize& size = wxDefaultSize);
 
 protected:
+
+	// The application's own logo on the splash, and its icon on the window.
+	virtual void OnConnected(const ibProtocolNode& answer) override;
 
 	// The section panel — the server's sections, once the start has run.
 	virtual void CreateStartupPage() override;
@@ -26,6 +29,10 @@ protected:
 
 	// The section panel on the left (mainFrameWorkspaceInterface.cpp), as the desktop's window docks it.
 	void CreateSubSystem();
+
+private:
+
+	wxWeakRef<ibProcessSplashScreen> m_splash;   // the program's; gone once the window is up
 };
 
 #endif

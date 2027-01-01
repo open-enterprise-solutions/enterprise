@@ -155,7 +155,7 @@ public:
 	void Post(ibProtocol::ibMethod method, const ibProtocolNode& params);
 	// …or a state event left for the next call to carry (ibCommunicator::Hold) — after the calls posted before it, which
 	// would carry it ahead of what was done first. False — the server takes none held: it is posted as its own call.
-	bool Hold(const ibProtocolNode& event);
+	void Hold(const ibProtocolNode& event);
 	// THE QUESTION THE SERVER'S CODE WAITS ON — none (not IsNode): it waits on nothing.
 	ibProtocolNode GetRequest() const;
 	// AN ANSWER THAT LEAVES ITS WINDOW OPEN — a window that acts more than once before it closes (the saved settings'
@@ -188,6 +188,8 @@ public:
 	// A file of the person's, up to the server in its parts — `file` the id it was given. False: not read, or refused
 	// (said to the person).
 	bool UploadFile(const wxString& path, wxString& file);
+	// …an empty one of that name, for the server to write into: what a command makes for the person is taken down from it.
+	bool MakeFile(const wxString& name, wxString& file);
 	// …and a file of the server's down to the person's `path`, in its parts. False: not written, or refused (said to the
 	// person).
 	bool DownloadFile(const wxString& file, const wxString& path);
@@ -224,6 +226,10 @@ protected:
 	// …and the workspace while no tab is open, in the client window `parent` (wx's OnCreateClient for the client): made
 	// once the login has said who the person is (m_fullName). Default: the greeting alone; the studio's adds its keys.
 	virtual ibWelcomeWindow* OnCreateWelcome(wxWindow* parent);
+
+	// The base reached, nobody let in yet: connect's answer as it came (ibProtocol::ibLogin). Default: nothing; the
+	// runtime's window takes the application's logo and icon.
+	virtual void OnConnected(const ibProtocolNode& WXUNUSED(answer)) {}
 
 	// WHAT A MODE'S FRAME CARRIES BESIDE THE BASE'S — drawn by what the patch changed in it (not IsNode: the frame sent
 	// whole). Default: nothing; the studio draws its application's tree (MetaData).
@@ -512,6 +518,18 @@ public:
 	}
 
 	virtual int FilterEvent(wxEvent& event) wxOVERRIDE { return Event_Skip; }
+
+	// Another picture in place of the one it came up with - the application's own, known once the base is reached. The
+	// window takes its size, where it stands.
+	void SetBitmap(const wxBitmap& bitmap)
+	{
+		GetSplashWindow()->SetBitmap(bitmap);
+		SetClientSize(bitmap.GetLogicalSize());
+		GetSplashWindow()->SetSize(GetClientSize());
+		CentreOnScreen();
+		Refresh();
+		Update();
+	}
 
 #ifdef __WXOSX__
 private:

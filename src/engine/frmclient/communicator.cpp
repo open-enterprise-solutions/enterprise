@@ -7,6 +7,8 @@
 #include <set>
 #include <thread>
 
+#include <wx/file.h>
+#include <wx/filename.h>
 #include <wx/scopeguard.h>   // wxMakeGuard — a call's line, however it returns
 
 #include "core/build.h"                     // GetPlatformVersion — the build a connect compares
@@ -117,6 +119,15 @@ void JournalCall(ibProtocol::ibMethod method, long long ms, long long exchanged,
 			static_cast<int>(refusal), ms, error);
 }
 
+// The client's own words in the base's language, as the server names it (core/localization/dictionary.h): the login window's, and the
+// client's once logged in. A server that names none leaves them as they are.
+void SpeakLanguageOf(const ibProtocolNode& answer)
+{
+	const ibString locale = answer.GetString(ibProtocol::ibLogin::Locale);
+	if (!locale.IsEmpty())
+		ibDictionary::SetProcessLanguage(locale);
+}
+
 long long MsSince(std::chrono::steady_clock::time_point since)
 {
 	return static_cast<long long>(
@@ -206,12 +217,12 @@ ibCommunicator::~ibCommunicator()
 	Logout();
 }
 
-bool ibCommunicator::Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibString>& names, ibProtocol::ibRefusal& refusal,
+bool ibCommunicator::Connect(ibProtocol::ibLogin::ibMode mode, ibProtocolNode& result, ibProtocol::ibRefusal& refusal,
 	ibString& error)
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 	Forget();
-	names.clear();
+	result = ibProtocolNode();
 
 	// A socket the server closed is opened again: a connect is where a client begins.
 	if (m_connection && !m_connection->IsOpen() && !m_connection->Reconnect(error)) {
@@ -223,7 +234,6 @@ bool ibCommunicator::Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibStr
 	params.SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(mode))
 		.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version)
 		.SetValue(ibProtocol::ibLogin::Platform, GetPlatformVersion());
-	ibProtocolNode result;
 	if (!CallLocked(ibProtocol::ibMethod::Connect, params, result, refusal, error)) {
 		// ⭐ TWO VERSIONS MEET HERE, at the first call. A server of 11 or later takes connect, or refuses it for a reason of
 		// its own — never as no such method and never with the socket closed under it; a server below 11 has no connect
@@ -242,11 +252,7 @@ bool ibCommunicator::Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibStr
 	// names none, and is older than the check: refused here as the server refuses, the client it made let go.
 	const ibString platform = result.GetString(ibProtocol::ibLogin::Platform);
 	if (platform != GetPlatformVersion()) {
-		ibProtocolNode gone;
-		ibProtocol::ibRefusal ignored = ibProtocol::ibRefusal::None;
-		ibString said;
-		CallLocked(ibProtocol::ibMethod::Logout, ibProtocolNode(), gone, ignored, said);
-		Forget();
+		LogoutLocked();
 		refusal = ibProtocol::ibRefusal::Failed;
 		error = platform.IsEmpty()
 			? ibString::Format(_("The server does not name its platform version: it is of an older build than the client "
@@ -256,15 +262,8 @@ bool ibCommunicator::Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibStr
 		return false;
 	}
 
-	// …and the version both speak — the older of the two.
-	m_protocol = std::max(1, static_cast<int>(result.GetInt(ibProtocol::ibLogin::Protocol, 1)));
 	m_mode = mode;
-	for (const ibProtocolNode& name : result.GetList(ibProtocol::ibLogin::Users))
-		names.push_back(name.AsString());
-	// The login window speaks the base's language, as the client does once logged in (Login).
-	const ibString locale = result.GetString(ibProtocol::ibLogin::Locale);
-	if (!locale.IsEmpty())
-		ibDictionary::SetProcessLanguage(locale);
+	SpeakLanguageOf(result);
 	return true;
 }
 
@@ -287,11 +286,7 @@ bool ibCommunicator::Login(const ibString& user, const ibString& password, ibPro
 	}
 
 	m_token = result.GetString(ibProtocol::ibLogin::Token);
-	// The client's own words in the base's language, as the server names it (core/localization/dictionary.h). A
-	// server that names none leaves them as they are.
-	const ibString locale = result.GetString(ibProtocol::ibLogin::Locale);
-	if (!locale.IsEmpty())
-		ibDictionary::SetProcessLanguage(locale);
+	SpeakLanguageOf(result);
 	m_resume = false;
 	for (const ibProtocolNode& feature : result.GetList(ibProtocol::ibLogin::Features)) {
 		if (feature.AsString() == ibProtocol::ibLogin::FeatureResume)
@@ -309,7 +304,11 @@ void ibCommunicator::Logout()
 
 	// Told nothing more of a client that is going.
 	m_connection->Listen(nullptr);
+	LogoutLocked();
+}
 
+void ibCommunicator::LogoutLocked()
+{
 	ibProtocolNode result;
 	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
 	ibString error;
@@ -338,11 +337,6 @@ void ibCommunicator::Listen(std::function<void()> changed)
 bool ibCommunicator::ListenDebug(std::function<void(const ibProtocolNode& news)> told, ibProtocol::ibRefusal& refusal,
 	ibString& error)
 {
-	if (told && m_protocol < 6) {
-		refusal = ibProtocol::ibRefusal::NotFound;
-		error = ibT("the server speaks no protocol with the debugger in it");
-		return false;
-	}
 	return ListenChannel(m_debug, ibProtocol::ibMethod::Debug, ibProtocol::ibRpc::Debug, std::move(told), refusal, error);
 }
 
@@ -356,11 +350,6 @@ bool ibCommunicator::Debug(const ibProtocolNode& params, ibProtocolNode& result,
 bool ibCommunicator::ListenMcp(std::function<void(const ibProtocolNode& news)> told, ibProtocol::ibRefusal& refusal,
 	ibString& error)
 {
-	if (told && m_protocol < 7) {
-		refusal = ibProtocol::ibRefusal::NotFound;
-		error = ibT("the server speaks no protocol with the assistant in it");
-		return false;
-	}
 	return ListenChannel(m_mcp, ibProtocol::ibMethod::Mcp, ibProtocol::ibRpc::Mcp, std::move(told), refusal, error);
 }
 
@@ -423,10 +412,7 @@ bool ibCommunicator::ListenChannel(Channel& channel, ibProtocol::ibMethod method
 	error.clear();
 	if (!told) {
 		std::lock_guard<std::mutex> lock(channel.mutex);
-		if (channel.connection)
-			channel.connection->Listen(nullptr);
-		channel.connection.reset();
-		channel.told = nullptr;
+		channel.Close();
 		return true;
 	}
 
@@ -474,8 +460,7 @@ bool ibCommunicator::BindChannel(Channel& channel, ibProtocol::ibMethod method,
 		opened->Listen(std::move(listen));
 
 	std::lock_guard<std::mutex> lock(channel.mutex);
-	if (channel.connection)
-		channel.connection->Listen(nullptr);
+	channel.Drop();
 	channel.connection = std::move(opened);
 	channel.client = GetClient();
 
@@ -484,9 +469,22 @@ bool ibCommunicator::BindChannel(Channel& channel, ibProtocol::ibMethod method,
 		.SetValue(ibProtocol::ibDebug::Channel, key.GetString(ibProtocol::ibDebug::Channel));
 	if (ChannelCallLocked(channel, method, bind, bound, refusal, error))
 		return true;
-	channel.connection->Listen(nullptr);
-	channel.connection.reset();
+	channel.Drop();
 	return false;
+}
+
+void ibCommunicator::Channel::Drop()
+{
+	if (connection)
+		connection->Listen(nullptr);
+	connection.reset();
+}
+
+void ibCommunicator::Channel::Close()
+{
+	Drop();
+	client.clear();
+	told = nullptr;
 }
 
 bool ibCommunicator::ChannelCallLocked(Channel& channel, ibProtocol::ibMethod method, const ibProtocolNode& params,
@@ -529,6 +527,73 @@ bool ibCommunicator::Call(ibProtocol::ibMethod method, const ibProtocolNode& par
 	return true;
 }
 
+bool ibCommunicator::Upload(const ibString& path, ibString& file, ibProtocol::ibRefusal& refusal, ibString& error)
+{
+	// What the server keeps one part as (ibTempStorage::kPartSize).
+	constexpr std::size_t kPartSize = 1024 * 1024;
+
+	refusal = ibProtocol::ibRefusal::None;
+	wxFile source(path);
+	if (!source.IsOpened())
+		return false;
+
+	// In parts, as the server keeps them: the first names the file and is answered its id, each next one names the id.
+	// An empty file is its first call with nothing in it.
+	file.clear();
+	for (bool first = true;; first = false) {
+		ibMemoryBuffer part;
+		const ssize_t read = source.Read(part.GetWriteBuf(kPartSize), kPartSize);
+		if (read == wxInvalidOffset)
+			return false;
+		part.UngetWriteBuf(static_cast<std::size_t>(read));
+		if (read == 0 && !first)
+			return true;
+
+		ibProtocolNode params, answer;
+		if (first)
+			params.SetValue(ibProtocol::ibFile::Name, wxFileName(path).GetFullName());
+		else
+			params.SetValue(ibProtocol::ibFile::File, file);
+		params.SetValue(ibProtocol::ibFile::Data, part);
+		if (!Call(ibProtocol::ibMethod::Upload, params, answer, refusal, error))
+			return false;
+		file = answer.GetString(ibProtocol::ibFile::File);
+		if (static_cast<std::size_t>(read) < kPartSize)
+			return true;
+	}
+}
+
+bool ibCommunicator::MakeFile(const ibString& name, ibString& file, ibProtocol::ibRefusal& refusal, ibString& error)
+{
+	ibProtocolNode params, answer;
+	params.SetValue(ibProtocol::ibFile::Name, name);
+	if (!Call(ibProtocol::ibMethod::Upload, params, answer, refusal, error))
+		return false;
+	file = answer.GetString(ibProtocol::ibFile::File);
+	return true;
+}
+
+bool ibCommunicator::Download(const ibString& file, const ibString& path, ibProtocol::ibRefusal& refusal, ibString& error)
+{
+	refusal = ibProtocol::ibRefusal::None;
+	wxFile target;
+	if (!target.Create(path, true))
+		return false;
+
+	// In parts, as the server keeps them — the first answer says how many; an empty file is its part 0, empty.
+	for (long long part = 0, parts = 1; part < parts; ++part) {
+		ibProtocolNode params, answer;
+		params.SetValue(ibProtocol::ibFile::File, file).SetValue(ibProtocol::ibFile::Part, part);
+		if (!Call(ibProtocol::ibMethod::Download, params, answer, refusal, error))
+			return false;
+		parts = answer.GetInt(ibProtocol::ibFile::Parts);
+		const ibMemoryBuffer data = answer.GetBinary(ibProtocol::ibFile::Data);
+		if (data.GetDataLen() != 0 && target.Write(data.GetData(), data.GetDataLen()) != data.GetDataLen())
+			return false;
+	}
+	return target.Close();
+}
+
 bool ibCommunicator::Frame(ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error)
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
@@ -542,19 +607,14 @@ void ibCommunicator::Take(const ibProtocolNode& answer)
 		TakeLocked(answer);
 }
 
-bool ibCommunicator::Hold(const ibProtocolNode& event)
+void ibCommunicator::Hold(const ibProtocolNode& event)
 {
-	// A server of protocol 2 or older would never hear it — and one not logged in to has nobody to tell.
-	if (m_protocol < 3)
-		return false;
-
 	// The latest of its kind in place of the one before — and at the end: it was done last.
 	ibProtocolNode held = event.Clone();
 	std::lock_guard<std::mutex> lock(m_pendingMutex);
 	std::erase_if(m_pending,
 		[&held](const ibProtocolNode& pending) { return IsSameState(pending, held); });
 	m_pending.push_back(std::move(held));
-	return true;
 }
 
 bool ibCommunicator::CallLocked(ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& result,
@@ -692,12 +752,11 @@ void ibCommunicator::TakeLocked(const ibProtocolNode& answer)
 
 	const ibProtocolNode patch = answer.FindChild(ibProtocol::ibFrame::Patch);
 	if (patch.IsNode()) {
-		// (protocol 2) when the patch makes another tab active, the views change hands first: the one held goes to its
-		// tab's place, and the new tab's own — when one was kept — comes in; a tab the client was never sent the view
-		// of is patched from the view held, as protocol 1 has it.
+		// When the patch makes another tab active, the views change hands first: the one held goes to its tab's place, and the
+		// new tab's own — when one was kept — comes in; a tab the client was never sent the view of is patched from the view held.
 		const long long was = m_frame.GetInt(ibProtocol::ibFrame::ActiveTab);
 		const long long active = patch.GetInt(ibProtocol::ibFrame::ActiveTab, was);
-		if (m_protocol >= 2 && active != was && m_frame.IsNode()) {
+		if (active != was && m_frame.IsNode()) {
 			const auto own = m_views.find(active);
 			const ibProtocolNode leaving = m_frame.FindChild(ibProtocol::ibFrame::View);
 			if (leaving.IsNode())
@@ -727,8 +786,6 @@ void ibCommunicator::TakeLocked(const ibProtocolNode& answer)
 	m_number = answer.GetInt(ibProtocol::ibFrame::Frame);
 
 	// A tab gone takes its view with it; the active tab's is the frame's own.
-	if (m_protocol < 2)
-		return;
 	std::set<long long> open;
 	for (const ibProtocolNode& tab : m_frame.FindChild(ibProtocol::ibFrame::Tabs).Children())
 		open.insert(tab.GetId());
@@ -742,16 +799,11 @@ void ibCommunicator::Forget()
 	// The debugger's connection, the assistant's and the reads' go with the client they were bound for.
 	for (Channel* const channel : { &m_debug, &m_mcp, &m_fetch }) {
 		std::lock_guard<std::mutex> lock(channel->mutex);
-		if (channel->connection)
-			channel->connection->Listen(nullptr);
-		channel->connection.reset();
-		channel->client.clear();
-		channel->told = nullptr;
+		channel->Close();
 	}
 	m_client.clear();
 	m_token.clear();
 	m_resume = false;
-	m_protocol = 1;
 	m_number = 0;
 	m_frame = ibProtocolNode();
 	m_views.clear();

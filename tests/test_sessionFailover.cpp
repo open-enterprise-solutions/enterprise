@@ -358,6 +358,40 @@ TEST_F(SessionFailover, DropAndReturnByToken)
 	EXPECT_EQ(patched.result.GetInt(ibProtocol::ibFrame::Frame), frame + 1);
 }
 
+// AN APPLICATION IS SEEN BY ITS OWN PICTURE FROM THE FIRST ANSWER, before anybody is let in: the splash is up exactly then. The
+// studio is the platform's window and is told of none. (Asked of the session, which has no application yet, nothing was ever sent.)
+TEST_F(SessionFailover, TheApplicationsLogoComesBeforeTheLogin)
+{
+	ibValueMetaObjectApplication* const root = ibApplicationInstance::GetActiveMetaData(g_base->app)->GetRootMetaObject();
+	auto* const logo = dynamic_cast<ibPropertyExternalPicture*>(root->GetProperty(wxT("Logo")));
+	ASSERT_NE(logo, nullptr);
+	struct Restore {
+		ibPropertyExternalPicture* logo;
+		~Restore() { logo->SetValue(ibExternalPictureDescription()); }
+	} restore{ logo };
+
+	int connection = 0;
+	// The size of the picture that came; none of it - none came.
+	const auto connect = [&connection](long long id, ibProtocol::ibLogin::ibMode mode) {
+		ibProtocolNode params;
+		params.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version).SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(mode));
+		const Rpc made = g_base->Call(Request(id, "connect", params), &connection);
+		EXPECT_TRUE(made.ok) << made.message;
+		const std::optional<ibDataValue> came = made.result.GetBody()->FindField(ibProtocol::ibLogin::Logo);
+		return came ? ibPicture(came->AsBinary()).GetSize() : ibSize(0, 0);
+	};
+	EXPECT_EQ(connect(220, ibProtocol::ibLogin::ibMode::Workspace), ibSize(0, 0)) << "none of its own - the platform's stays";
+
+	ibExternalPictureDescription picture;
+	picture.m_img_name = "logo.svg";
+	picture.m_img_buffer = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#0a0\"/></svg>";
+	picture.m_width = 40;
+	picture.m_height = 20;
+	logo->SetValue(picture);
+	EXPECT_EQ(connect(221, ibProtocol::ibLogin::ibMode::Workspace), ibSize(40, 20)) << "as it was drawn, not a menu's 16 by 16";
+	EXPECT_EQ(connect(222, ibProtocol::ibLogin::ibMode::Studio), ibSize(0, 0));
+}
+
 // ⭐ CONNECTED, THEN LET IN ONCE (protocol 11): connect makes the client and its session, anonymous, with the names the
 // login window offers; nothing but its login is answered for it. A refused login ends it — the ticket burnt — and a client
 // let in is not logged into again.

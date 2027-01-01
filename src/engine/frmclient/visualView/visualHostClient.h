@@ -42,8 +42,8 @@ public:
 	// What the person did with a control, to the server — after the event that said so: the answer draws the view
 	// again, and a control is not torn down inside its own handler.
 	void Send(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args);
-	// …or a state event left for the next call to carry (ibFrontendMainFrame::Hold); false — Send it.
-	bool Hold(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args);
+	// …or a state event left for the next call to carry (ibFrontendMainFrame::Hold).
+	void Hold(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args);
 
 	// A control's fetches, of the view drawn now — the form it is on, named by its key; a view that is no form, by its tab.
 	ibViewFetcher MakeFetcher(long long controlId) const;

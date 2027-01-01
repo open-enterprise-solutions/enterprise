@@ -92,7 +92,7 @@ std::unique_ptr<ibCompileModule> ParentToModuleManager(ibCompileCode& compiler, 
 	// asked about the TEXT. The reason is written down instead, because "the check knows fewer names than it should" is
 	// invisible otherwise.
 	try { context->Compile(); }
-	catch (const ibCoreException& error) {
+	catch ([[maybe_unused]] const ibCoreException& error) {
 		ibJournalInfo(ibT("compiler"),
 			ibT("script check: the module manager did not compile - %s"),
 			error.GetErrorDescription());

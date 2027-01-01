@@ -31,9 +31,10 @@ public:
 	~ibCommunicator();
 
 	// connect {Mode, Protocol} (protocol 11) — the client made, its session anonymous: its id and the protocol both speak
-	// taken, and the names the login window offers, in `names`. A connection the server closed (a socket nobody connected
-	// on in its time, or one a client went with) is opened again first: a connect is where a client begins.
-	bool Connect(ibProtocol::ibLogin::ibMode mode, std::vector<ibString>& names, ibProtocol::ibRefusal& refusal, ibString& error);
+	// taken, and the answer given back as it came: the names the login window offers (Users), the application's own logo and
+	// icon. A connection the server closed (a socket nobody connected on in its time, or one a client went with) is opened
+	// again first: a connect is where a client begins.
+	bool Connect(ibProtocol::ibLogin::ibMode mode, ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error);
 	// login {Client, User, Password} — the person let into the client connect made, once: the token when the server
 	// offers one, and the first frame; the answer given back as it came, for its events (a start may say something, or
 	// ask). Refused, the client is gone with it, and nothing of it is kept: the next try connects again.
@@ -48,16 +49,22 @@ public:
 	// frame are read from it, and so are a fetch's rows, a schema's tree, a file's part.
 	bool Call(ibProtocol::ibMethod method, const ibProtocolNode& params, ibProtocolNode& result,
 		ibProtocol::ibRefusal& refusal, ibString& error);
+	// A FILE OF THIS MACHINE, IN PARTS — put to the server, which answers the id it is called by (upload), and taken from it (download).
+	// False with why; with no refusal — a file of this machine that could not be read or written, said by wx's log.
+	bool Upload(const ibString& path, ibString& file, ibProtocol::ibRefusal& refusal, ibString& error);
+	// …an empty one of that name, for the server to write into.
+	bool MakeFile(const ibString& name, ibString& file, ibProtocol::ibRefusal& refusal, ibString& error);
+	bool Download(const ibString& file, const ibString& path, ibProtocol::ibRefusal& refusal, ibString& error);
+
 	// ⭐ frame {} BESIDE THE WINDOW — what the server said changed (Listen), on a thread of the caller's: the session may be at
 	// work that goes on and on (an assistant's edits, one after another), and a window that waited its turn for the frame
 	// stood through all of it (2026-12-26). The answer is given back and NOT taken: the frame kept is the window's (Take).
 	bool Frame(ibProtocolNode& result, ibProtocol::ibRefusal& refusal, ibString& error);
 	// …taken into the one kept, on the window's thread — unless a call answered since brought a later one.
 	void Take(const ibProtocolNode& answer);
-	// ⭐ A STATE EVENT LEFT FOR THE NEXT CALL — an event's params (protocol 3, ibProtocol::ibEvent::IsStateEvent): kept, the latest of
-	// its kind per control in place of the one before, and carried by the next call, whatever it is, as Pending, in the
-	// order done. False — the server speaks no protocol that carries it: the caller sends it as its own call.
-	bool Hold(const ibProtocolNode& event);
+	// ⭐ A STATE EVENT LEFT FOR THE NEXT CALL — an event's params (ibProtocol::ibEvent::IsStateEvent): kept, the latest of its kind per
+	// control in place of the one before, and carried by the next call, whatever it is, as Pending, in the order done.
+	void Hold(const ibProtocolNode& event);
 
 	// WHAT THE SERVER SAYS UNASKED of this client — its frame changed by itself (`changed {Client}`): `changed` is
 	// called on the connection's thread, never the window's, and the client asks for its frame. Empty — told nothing.
@@ -91,7 +98,6 @@ public:
 	// Let in — the login drew its first frame; a client connect made and nobody logged into has none.
 	bool            IsLoggedIn() const { return m_number != 0; }
 	const ibString& GetClient() const { return m_client; }
-	int             GetProtocol() const { return m_protocol; }
 
 	// The frame drawn now, and its number — the last answer's.
 	const ibProtocolNode& GetFrame() const { return m_frame; }
@@ -109,6 +115,8 @@ private:
 	// The answer's frame, whole or as a patch, taken into the one kept; an answer that is no frame leaves it. A whole one
 	// is copied out of the answer as it lies — what it carries beside the frame stays in it.
 	void TakeLocked(const ibProtocolNode& answer);
+	// The server told that this client goes, whatever it answers, and nothing of it kept.
+	void LogoutLocked();
 	// The client is gone (logged out, or its session is): nothing of it is kept.
 	void Forget();
 	// A CONNECTION OF ITS OWN (protocol 6) — the client it is bound for, its calls' ids, and who is told what comes on it.
@@ -121,6 +129,9 @@ private:
 		long long                                       lastId = 0;
 		std::function<void(const ibProtocolNode& news)> told;
 		std::unique_ptr<ibProtocolConnection>           connection;
+
+		void Drop();    // the connection let go, nothing more told of it
+		void Close();   // …and whom it was for, forgotten
 	};
 	// Each `notification` of this client told, on a connection opened and bound for it (BindChannel). Empty `told` — closed.
 	bool ListenChannel(Channel& channel, ibProtocol::ibMethod method, const char* notification,
@@ -144,7 +155,6 @@ private:
 	ibString       m_token;    // the bearer, kept here. The server stores only its hash.
 	bool           m_resume = false;   // the server listed `resume` — a dropped socket is asked for again
 	ibProtocol::ibLogin::ibMode m_mode = ibProtocol::ibLogin::ibMode::Workspace;
-	std::atomic<int> m_protocol{ 1 };   // read by Hold on the window's thread while a fetch may be in a call
 	long long      m_number = 0;
 	ibProtocolNode m_frame;
 	// (protocol 2) the view last answered for each tab NOT active now, by the tab's id — what a patch to that tab is

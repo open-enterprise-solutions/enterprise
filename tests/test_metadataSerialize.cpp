@@ -30,12 +30,16 @@
 
 #include <wx/filename.h>   // wxFileName::CreateTempFileName
 #include <wx/filefn.h>     // wxRemoveFile
+#include <wx/init.h>       // wxInitializer
 
+#include "backend/appData.h"
 #include "backend/metadataApplication.h"
+#include "backend/compiler/compileCode.h"   // ibCompileCode - the style a running application sets
 #include "backend/backend_exception.h"   // ibBackendException - a node that cannot be read is refused
 #include "backend/metaCollection/metaObject.h"   // g_metaCatalogCLSID
 #include "backend/metaCollection/metaObjectMetadata.h"   // ibValueMetaObjectApplication — the root Metadata names
 #include "backend/moduleManager/moduleManager.h"   // the Metadata global code reads
+#include "backend/system/value/valueType.h"   // ibValueType, ibValueTypeDescription - a type, and what a field holds
 #include "core/build.h"   // version_generate, version_oes_last
 #include "core/clsid.h"   // metadata_to_clsid("MD_CAT")
 
@@ -311,4 +315,141 @@ TEST(MetadataSerialize, MetadataNamesTheApplicationAndItsVersion) {
 	EXPECT_EQ(cfg.GetVersion(), read(wxT("Version")).GetUInteger());
 	EXPECT_EQ(wxString(wxT("2.0.0")), FormatVersion(version_generate(2, 0, 0)));
 	EXPECT_NE(wxNOT_FOUND, metadata.FindProp(wxT("Catalogs"))) << "the kinds are still there";
+}
+
+// …and what it says of itself: empty until somebody writes it, kept with the application, read by the same names.
+TEST(MetadataSerialize, MetadataTellsWhatTheApplicationSaysOfItself) {
+	const std::vector<std::pair<ibString, ibString>> said = {
+		{ wxT("BriefInformation"), wxT("Sales and stock") }, { wxT("DetailedInformation"), wxT("For a shop\nand its store") },
+		{ wxT("Copyright"), wxT("Maker, 2026") }, { wxT("VendorInformationAddress"), wxT("https://maker.example") },
+		{ wxT("ApplicationInformationAddress"), wxT("https://maker.example/shop") } };
+	const auto told = [&said](ibMetaDataApplicationFile& cfg) {
+		ibValue metadata(new ibValueModuleManager::ibValueMetadataUnit(&cfg));
+		std::vector<ibString> texts;
+		for (const auto& [name, text] : said) {
+			ibValue value;
+			EXPECT_TRUE(metadata.GetPropVal(metadata.FindProp(name), value)) << name.ToStdString();
+			texts.push_back(value.GetString());
+		}
+		return texts;
+	};
+	ibMetaDataApplicationFile written;
+	EXPECT_EQ(told(written), std::vector<ibString>(said.size()));
+	std::vector<ibString> expected;
+	for (const auto& [name, text] : said) {
+		ibProperty* const property = written.GetRootMetaObject()->GetProperty(name);
+		ASSERT_NE(property, nullptr) << name.ToStdString();
+		EXPECT_TRUE(property->SetDataValue(ibValue(text)));
+		expected.push_back(text);
+	}
+	ibMemoryBuffer buffer;
+	ASSERT_TRUE(written.SaveApplicationToBuffer(buffer));
+	ibMetaDataApplicationFile read;
+	ASSERT_TRUE(read.LoadApplicationFromBuffer(buffer));
+	EXPECT_EQ(told(read), expected);
+}
+
+// WHAT AN OBJECT CONSISTS OF, read by a script with no name known beforehand: the fields a kind gives every object of it, the
+// ones added to it, its sections with theirs, and the object a full name says - as a query writes it.
+TEST(MetadataSerialize, MetadataTellsWhatAnObjectConsistsOf) {
+	const wxInitializer wxInit;
+	if (!wxInit.IsOk() || !ibApplicationInstance::CreateAppDataEnv(ibRunMode::eFILE_MODE))
+		GTEST_SKIP() << "appData env unavailable headless";
+	struct Leave { ~Leave() { ibApplicationInstance::DestroyAppDataEnv(); } } leave;
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* const root = cfg.GetRootMetaObject();
+	const auto add = [&cfg](const ibClassId& clsid, ibValueMetaObject* owner, const wxChar* name) {
+		ibValueMetaObject* const object = cfg.CreateMetaObject(clsid, owner, /*runObject*/ false);
+		cfg.RenameMetaObject(object, name);
+		return object;
+	};
+	ibValueMetaObject* const sale = add(metadata_to_clsid(wxT("MD_DOC")), root, wxT("Sale"));
+	add(metadata_to_clsid(wxT("MD_ATTR")), sale, wxT("Customer"));
+	ibValueMetaObject* const goods = add(metadata_to_clsid(wxT("MD_TBLR")), sale, wxT("Goods"));
+	add(metadata_to_clsid(wxT("MD_ATTR")), goods, wxT("Price"));
+	const short style = ibCompileCode::GetCodeStyle();
+	ASSERT_TRUE(cfg.RunDatabase());            // a script reads the application that runs
+	ibCompileCode::SetCodeStyle(style);        // …which set this thread's style to its own
+
+	const auto read = [](const ibValue& from, const wxChar* name) {
+		ibValue owner = from, value;
+		EXPECT_TRUE(owner.GetPropVal(owner.FindProp(name), value)) << wxString(name).ToStdString();
+		return value;
+	};
+	const auto names = [&read](const ibValue& list) {
+		std::vector<ibString> said;
+		ibValue walked = list;
+		const std::shared_ptr<ibValueIteratorState> walk = walked.CreateIterator();
+		for (ibValue item; walk != nullptr && walk->MoveNext(item);)
+			said.push_back(read(item, wxT("Name")).GetString());
+		return said;
+	};
+	const auto call = [](const ibValue& of, const wxChar* method, const ibValue& asked) {
+		ibValue owner = of, argument = asked, answer;
+		ibValue* arguments[] = { &argument };
+		EXPECT_TRUE(owner.CallAsFunc(owner.FindMethod(method), answer, arguments, 1)) << wxString(method).ToStdString();
+		return answer;
+	};
+
+	const ibValue metadata(new ibValueModuleManager::ibValueMetadataUnit(&cfg));
+	const ibValue document = read(read(metadata, wxT("Documents")), wxT("Sale"));
+	EXPECT_EQ(names(read(document, wxT("Attributes"))), std::vector<ibString>{ wxT("Customer") });
+	EXPECT_EQ(names(read(document, wxT("TabularSections"))), std::vector<ibString>{ wxT("Goods") });
+	const std::vector<ibString> predefined = names(read(document, wxT("PredefinedAttributes")));
+	EXPECT_NE(std::find(predefined.begin(), predefined.end(), wxT("Date")), predefined.end());
+
+	const ibValue section = read(read(document, wxT("TabularSections")), wxT("Goods"));
+	EXPECT_EQ(names(read(section, wxT("Attributes"))), std::vector<ibString>{ wxT("Price") });
+	EXPECT_EQ(names(read(section, wxT("PredefinedAttributes"))), std::vector<ibString>{ wxT("LineNumber") });
+
+	EXPECT_EQ(read(document, wxT("FullName")).GetString(), ibString(wxT("Document.Sale")));
+	EXPECT_EQ(read(section, wxT("FullName")).GetString(), ibString(wxT("Document.Sale.Goods"))) << "as a query names it";
+
+	// A predefined field says its type as an added one does.
+	const ibValue date = read(read(document, wxT("PredefinedAttributes")), wxT("Date"));
+	EXPECT_NE(CastValue<ibValueTypeDescription>(read(date, wxT("Type"))), nullptr);
+
+	EXPECT_EQ(read(call(read(document, wxT("Attributes")), wxT("Find"), ibString(wxT("customer"))), wxT("Name")).GetString(), ibString(wxT("Customer")));
+	EXPECT_TRUE(call(read(document, wxT("Attributes")), wxT("Find"), ibString(wxT("Nobody"))).IsEmpty()) << "a name nothing has";
+	EXPECT_EQ(read(call(metadata, wxT("FindByFullName"), ibString(wxT("document.sale.goods"))), wxT("Name")).GetString(), ibString(wxT("Goods")));
+	EXPECT_TRUE(call(metadata, wxT("FindByFullName"), ibString(wxT("Document.Sale.Nobody"))).IsEmpty());
+	EXPECT_TRUE(call(metadata, wxT("FindByType"), ibValue(new ibValueType(ibValue(1)))).IsEmpty()) << "a Number is of no object";
+	EXPECT_EQ(read(call(metadata, wxT("FindByType"), ibValue(new ibValueType(reference_to_clsid(sale->GetAppMetaId(), clsid_metaclass(g_metaDocumentCLSID))))),
+		wxT("Name")).GetString(), ibString(wxT("Sale")));
+	cfg.CloseDatabase();
+}
+
+// …of a register its dimensions, resources and attributes, and of an enumeration its values, in the order they are written.
+TEST(MetadataSerialize, MetadataTellsWhatARegisterAndAnEnumerationConsistOf) {
+	ibMetaDataApplicationFile cfg;
+	ibValueMetaObjectApplication* const root = cfg.GetRootMetaObject();
+	const auto add = [&cfg](const ibClassId& clsid, ibValueMetaObject* owner, const wxChar* name) {
+		ibValueMetaObject* const object = cfg.CreateMetaObject(clsid, owner, /*runObject*/ false);
+		cfg.RenameMetaObject(object, name);
+		return object;
+	};
+	ibValueMetaObject* const stock = add(g_metaAccumulationRegisterCLSID, root, wxT("Stock"));
+	add(g_metaDimensionCLSID, stock, wxT("Item"));
+	add(g_metaResourceCLSID, stock, wxT("Quantity"));
+	add(g_metaAttributeCLSID, stock, wxT("Note"));
+	ibValueMetaObject* const sizes = add(g_metaEnumerationCLSID, root, wxT("Sizes"));
+	add(g_metaEnumCLSID, sizes, wxT("Small"));
+	add(g_metaEnumCLSID, sizes, wxT("Large"));
+
+	const auto names = [](ibValueMetaObject* object, const wxChar* list) {
+		ibValue owner(object), walked;
+		EXPECT_TRUE(owner.GetPropVal(owner.FindProp(list), walked)) << wxString(list).ToStdString();
+		std::vector<ibString> said;
+		const std::shared_ptr<ibValueIteratorState> walk = walked.CreateIterator();
+		for (ibValue item; walk != nullptr && walk->MoveNext(item);) {
+			ibValue name;
+			item.GetPropVal(item.FindProp(wxT("Name")), name);
+			said.push_back(name.GetString());
+		}
+		return said;
+	};
+	EXPECT_EQ(names(stock, wxT("Dimensions")), std::vector<ibString>{ wxT("Item") });
+	EXPECT_EQ(names(stock, wxT("Resources")), std::vector<ibString>{ wxT("Quantity") });
+	EXPECT_EQ(names(stock, wxT("Attributes")), std::vector<ibString>{ wxT("Note") });
+	EXPECT_EQ(names(sizes, wxT("Values")), (std::vector<ibString>{ wxT("Small"), wxT("Large") }));
 }

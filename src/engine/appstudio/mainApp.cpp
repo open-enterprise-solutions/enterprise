@@ -95,29 +95,12 @@ bool ibAppStudio::DoOnInit()
 	std::unique_ptr<wxSplashScreen, decltype(splashDestroy)> splash(new ibProcessSplashScreen(wxBitmap(ibBackendPicture::GetImageFromSvg(s_splashLogo_svg, s_splashLogoSize)),
 		wxSPLASH_CENTRE_ON_SCREEN, -1, nullptr, -1, wxDefaultPosition, wxDefaultSize, wxBORDER_SIMPLE), splashDestroy);
 
-	std::unique_ptr<ibProtocolConnection> connection;
 	ibString error;
-
-	if (!appData->m_strAddress.IsEmpty()) {
-		// An application server — over its port.
-		auto server = std::make_unique<ibProtocolConnectionServer>();
-		if (!server->Open(appData->m_strAddress, appData->m_strTrusted, error)) {
-			splash.reset();
-			ibMessageBox(error, _("OES Application Studio - startup error"), wxOK | wxICON_ERROR);
-			return false;
-		}
-		connection = std::move(server);
-	}
-	else {
-		// A file base — opened in this process, by the library that brings the server in.
-		auto file = std::make_unique<ibProtocolConnectionFile>();
-		if (!file->Open(CreateFileBaseRequest().Write(), error)) {
-			splash.reset();
-			ibMessageBox(error + wxT("\n\n") + appData->m_strFile,
-				_("OES Application Studio - startup error"), wxOK | wxICON_ERROR);
-			return false;
-		}
-		connection = std::move(file);
+	std::unique_ptr<ibProtocolConnection> connection = OpenConnection(CreateFileBaseRequest(), error);
+	if (connection == nullptr) {
+		splash.reset();
+		ibMessageBox(error, _("OES Application Studio - startup error"), wxOK | wxICON_ERROR);
+		return false;
 	}
 
 	// The window holds the client from here: it logs in as it is shown, and a refused start takes it down again —

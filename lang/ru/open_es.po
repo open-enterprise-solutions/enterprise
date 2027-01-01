@@ -21358,3 +21358,9 @@ msgstr "Тестирование приложения"
 #: src/engine/fileKind.cpp
 msgid "Scenario files"
 msgstr "Файлы сценариев"
+
+
+#: src/engine/app.h
+#, c-format
+msgid "Cannot start %s - no infobase specified.\n\nProvide one of:\n  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n  --file=<folder>        (a file base)"
+msgstr "Невозможно запустить %s - не указана информационная база.\n\nУкажите одно из:\n  --address=oes://<server>[:port]/<base>   (сервер приложений; oess:// через TLS)\n  --address=http(s)://<server>[:port]/<base>/   (публикация веб-сервера, её ссылка)\n  --file=<folder>        (файловая база)"

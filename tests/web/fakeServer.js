@@ -270,7 +270,9 @@
 			case 'connect':
 				this.connected = true;
 				return { Client: 'test', Protocol: params.Protocol, Users: this.users,
-					...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}) };
+					...(scenario.locale !== undefined ? { Locale: scenario.locale } : {}),
+					...(scenario.logo !== undefined ? { Logo: new TextEncoder().encode(scenario.logo) } : {}),
+					...(scenario.icon !== undefined ? { Icon: new TextEncoder().encode(scenario.icon) } : {}) };
 			case 'login':
 				if (this.users.length > 0 && (!params.User || params.Password !== this.password)) {
 					this.connected = false;

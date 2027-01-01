@@ -1034,6 +1034,24 @@ class CellEditor(PageTest):
         page.keyboard.press('ArrowDown')
         page.wait_for_function("document.querySelector('.current-row')?.textContent.includes('Nut')")
 
+    def test_a_cell_that_takes_no_editor_opens_none_in_another(self):
+        """Picked cell by cell, the cell the person is on is the one meant: a double click, Enter and F2 on one that is not
+        edited used to open the row's first and take the cursor there (Max, 2026-12-31). The arrows go to one that is."""
+        page = self.start({'tabs': [{'title': 'Document', 'table': {'id': 1, 'viewMode': 2, 'selection': 0,
+                                     'rows': [row(1, {'Text': 'Bolt', 'Value': {'t': 'string', 'v': 'Bolt'}}, {'Text': '5'})],
+                                     'columns': [column(NAME, 'Name'), column(STOCK, 'Stock')]}}]})
+        stock = self.row('Bolt').locator('.tabulator-cell').nth(1)
+        stock.dblclick()
+        for key in ('Enter', 'F2'):
+            page.keyboard.press(key)
+        page.wait_for_timeout(300)
+        self.assertEqual(page.locator('.tabulator-cell wa-input').count(), 0)
+        self.assertTrue(stock.evaluate("(cell) => cell.classList.contains('current-cell') || cell.querySelector('.current-cell') !== null"))
+        page.keyboard.press('ArrowLeft')
+        page.keyboard.press('F2')
+        page.wait_for_selector('.tabulator-cell wa-input.cell-editor')
+        self.assertEqual(self.edited(), 'first')
+
     def test_enter_on_a_row_opens_its_editor_and_activates_it(self):
         page = self.start({'tabs': [tab(selection=1, rows=self.ROWS)]})
         self.row('Bolt').click()

@@ -109,7 +109,7 @@ bool ibFormVisualDocument::OnCreate(const ibString& path, long flags)
 			ibFormVisualDocument::SetFilename(creator->GetFileName());
 		}
 	}
-	ibFormVisualDocument::SetTitle(m_valueForm->GetCaption());
+	ibFormVisualDocument::SetTitle(m_valueForm->GetSourceCaption());
 
 	// A page has none of its own: it stands beside its form's.
 	if (!m_page.IsOk())
@@ -452,60 +452,23 @@ bool ibFormVisualEditView::OnClientEvent(ibProtocol::ibEvent::ibKind event, cons
 
 void ibFormVisualEditView::SetCaption(const ibString& strCaption)
 {
-	const ibValueForm* handler = m_document->GetValueForm();
+	const ibValueForm* const form = m_document->GetValueForm();
+	const ibSourceDataObject* const source = form->GetSourceObject();
+	const ibValueMetaObjectGenericData* const object = source != nullptr ? source->GetSourceGenericObject() : nullptr;
+	const ibValueMetaObjectFormBase* const described = form->GetFormMetaObject();
 
-	if (m_document->IsVisualDemonstrationDoc()) {
-		if (strCaption.IsEmpty()) {
-			const ibSourceDataObject* srcObject = handler->GetSourceObject();
-			if (srcObject != nullptr) {
-				const ibValueMetaObjectFormBase* creator = handler->GetFormMetaObject();
-				const ibValueMetaObjectGenericData* genericObject = srcObject->GetSourceGenericObject();
-				if (genericObject != nullptr) {
-					m_document->SetTitle(genericObject->GetSynonym() + ibT(": ") + creator->GetSynonym());
-					m_document->SetFilename(genericObject->GetFileName(), true);
-				}
-				else if (creator != nullptr) {
-					m_document->SetTitle(creator->GetSynonym());
-					m_document->SetFilename(creator->GetFileName(), true);
-				}
-			}
-			else {
-				const ibValueMetaObjectFormBase* creator = handler->GetFormMetaObject();
-				if (creator != nullptr) {
-					m_document->SetTitle(creator->GetSynonym());
-					m_document->SetFilename(creator->GetFileName(), true);
-				}
-			}
-		}
-		else {
-			m_document->SetTitle(strCaption);
-			m_document->SetFilename(ibEmptyString, true);
-		}
-	}
-	else if (strCaption.IsEmpty()) {
-		const ibSourceDataObject* srcObject = handler->GetSourceObject();
-		if (srcObject != nullptr && !m_document->IsVisualDemonstrationDoc()) {
-			m_document->SetTitle(srcObject->GetSourceCaption());
-			const ibValueMetaObjectGenericData* genericObject = srcObject->GetSourceGenericObject();
-			if (genericObject != nullptr) {
-				m_document->SetFilename(genericObject->GetFileName(), true);
-			}
-			else {
-				m_document->SetFilename(srcObject->GetSourceCaption(), true);
-			}
-		}
-		else {
-			const ibValueMetaObjectFormBase* creator = handler->GetFormMetaObject();
-			if (creator != nullptr && !m_document->IsVisualDemonstrationDoc()) {
-				m_document->SetTitle(creator->GetSynonym());
-				m_document->SetFilename(creator->GetFileName(), true);
-			}
-		}
-	}
-	else if (m_document != nullptr && !m_document->IsVisualDemonstrationDoc()) {
-		m_document->SetTitle(strCaption);
+	// The studio's picture of a form shows nobody's data: it is named by whose form it is.
+	ibString title = form->GetSourceCaption();
+	if (strCaption.IsEmpty() && described != nullptr && m_document->IsVisualDemonstrationDoc())
+		title = object != nullptr ? object->GetSynonym() + ibT(": ") + described->GetSynonym() : described->GetSynonym();
+	m_document->SetTitle(title);
+
+	if (!strCaption.IsEmpty())
 		m_document->SetFilename(ibEmptyString, true);
-	}
+	else if (object != nullptr)
+		m_document->SetFilename(object->GetFileName(), true);
+	else
+		m_document->SetFilename(described != nullptr ? described->GetFileName() : title, true);
 }
 
 void ibFormVisualEditView::OnUpdate(ibView* /*sender*/)

@@ -565,11 +565,13 @@ TEST(MemoryBase, ASpaceIsOneExecutionsAndGoesWithIt)
 		return scope ? scope->GetTables() : std::vector<ibString>{ ibT("<no connection>") };
 	};
 	const ibConnectionPool& pool = *ibApplicationHost::GetQueryMemoryManager().GetConnectionPool();
-	const std::size_t live = pool.LiveSize();
+	// …counted of those in use: one a test before this left idle is taken first, and the count of all of them said one less.
+	const auto inUse = [&pool] { return pool.LiveSize() - pool.IdleSize(); };
+	const std::size_t before = inUse(), live = pool.LiveSize();
 	{
 		ibMemorySpace first;
 		ibMemorySpace second;
-		EXPECT_EQ(pool.LiveSize(), live + 2) << "a space each, cloned: the seed is nobody's";
+		EXPECT_EQ(inUse(), before + 2) << "a space each, cloned: the seed is nobody's";
 		{
 			ibDatabaseQueryBuilder q(first.Holder());
 			q.Execute(ibCreateTable(ibT("Left"), { Field("_A", ibTypeString(10)) }));
@@ -577,7 +579,8 @@ TEST(MemoryBase, ASpaceIsOneExecutionsAndGoesWithIt)
 		EXPECT_EQ(tables(first), (std::vector<ibString>{ ibT("Left") }));
 		EXPECT_TRUE(tables(second).empty());
 	}
-	EXPECT_EQ(pool.LiveSize(), live) << "both forgotten, with their tables";
+	EXPECT_EQ(inUse(), before);
+	EXPECT_LE(pool.LiveSize(), live) << "both forgotten, with their tables";
 	ibMemorySpace next;
 	EXPECT_TRUE(tables(next).empty());
 }

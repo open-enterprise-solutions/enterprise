@@ -41,9 +41,14 @@ bool ibPropertyExternalPicture::IsEmptyProperty() const {
 
 
 //base property for "external picture"
+// It holds the image itself: one of the engine's or of the application's is shown by naming it, and a copy would be a second image.
 bool ibPropertyExternalPicture::SetDataValue(const ibValue& varPropVal)
 {
-	return false;
+	const ibPictureDescription& given = varPropVal.ConvertToType<ibValuePicture>()->GetPictureDesc();
+	if (given.m_type != eFromFile)
+		return false;
+	SetValue(given.m_img_data);
+	return true;
 }
 
 bool ibPropertyExternalPicture::GetDataValue(ibValue& pvarPropVal) const

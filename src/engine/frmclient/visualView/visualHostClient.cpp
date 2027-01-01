@@ -342,16 +342,14 @@ void ibVisualHostClient::Send(long long controlId, ibProtocol::ibEvent::ibKind e
 	m_mainFrame.Post(ibProtocol::ibMethod::Event, EventOf(controlId, event, args));
 }
 
-bool ibVisualHostClient::Hold(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args)
+void ibVisualHostClient::Hold(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args)
 {
 	// Raised while the view is torn down — no one's, as for Send; the editor's in a studio's.
 	if (IsBeingDeleted() || IsStudioHost())
-		return true;
-	if (!m_mainFrame.Hold(EventOf(controlId, event, args)))
-		return false;
+		return;
+	m_mainFrame.Hold(EventOf(controlId, event, args));
 	// Counted as it is said: a walk through a list is the journal's own measure of what the wire was spared.
 	ibJournalInfo(wxT("event"), wxT("%d on %lld held"), static_cast<int>(event), controlId);
-	return true;
 }
 
 ibProtocolNode ibVisualHostClient::EventOf(long long controlId, ibProtocol::ibEvent::ibKind event, const ibProtocolNode& args) const

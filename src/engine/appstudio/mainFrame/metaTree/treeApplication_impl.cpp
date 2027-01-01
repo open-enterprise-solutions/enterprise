@@ -608,8 +608,8 @@ void ibMetaTreeBase::SortItem()
 	}
 }
 
-// THE COPY IS THE SERVER'S — the object's bytes written into a file uploaded empty and taken down from it, then onto the
-// clipboard as the desktop put them.
+// THE COPY IS THE SERVER'S — the object's bytes written into a temporary file of its own, made for them (MakeFile; its name is no more
+// than a label, it is known by its id), and taken down from it, then onto the clipboard as the desktop put them.
 void ibMetaTreeBase::CopyItem()
 {
 	const wxTreeItemId selection = m_metaTreeCtrl->GetSelection();
@@ -627,7 +627,7 @@ void ibMetaTreeBase::CopyItem()
 	wxString file;
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::Id, id);
-	if (frame->UploadFile(local, file)) {
+	if (frame->MakeFile(wxT("object"), file)) {
 		args.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);
 		if (Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Copy, args) && frame->DownloadFile(file, local)) {
 			wxFile read(local);
@@ -702,7 +702,7 @@ void ibMetaTreeBase::PasteItem()
 	wxRemoveFile(local);
 }
 
-// THE SERVER'S COPY AND THE SERVER'S PASTE OVER ONE FILE — uploaded empty, written by the Copy, read by the Paste where
+// THE SERVER'S COPY AND THE SERVER'S PASTE OVER ONE FILE — made there, written by the Copy, read by the Paste where
 // `target` says (the class and the object New would make there); the row it made selected, as the Paste leaves it. The
 // Paste is told whose copy it is (Id): dropped where another kind lives, it is refused.
 void ibMetaTreeBase::DuplicateItem(const wxTreeItemId& item, const wxTreeItemId& target)
@@ -717,12 +717,8 @@ void ibMetaTreeBase::DuplicateItem(const wxTreeItemId& item, const wxTreeItemId&
 	if (id == 0 || frame == nullptr || !GetPlace(target, type, parent))
 		return;
 
-	const wxString local = wxFileName::CreateTempFileName(wxT("oes"));
-	if (local.IsEmpty())
-		return;
-
 	wxString file;
-	if (frame->UploadFile(local, file)) {
+	if (frame->MakeFile(wxT("object"), file)) {
 		ibProtocolNode copy;
 		copy.SetValue(ibProtocol::ibSchema::ibMetaData::Id, id);
 		copy.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);
@@ -738,7 +734,6 @@ void ibMetaTreeBase::DuplicateItem(const wxTreeItemId& item, const wxTreeItemId&
 				SelectCreated(drawn);
 		}
 	}
-	wxRemoveFile(local);
 }
 
 // A DATA TOOL OR A REPORT FROM THE FILE IT IS KEPT IN — the desktop's Replace and Insert: the file the person picks,
@@ -798,17 +793,14 @@ void ibMetaTreeBase::UnloadItem(const wxString& extension)
 	if (saveFileDialog.ShowModal() == wxID_CANCEL)
 		return;
 
-	const wxString local = wxFileName::CreateTempFileName(wxT("oes"));
-	if (local.IsEmpty())
-		return;
 	wxString file;
-	const bool uploaded = frame->UploadFile(local, file);
-	wxRemoveFile(local);
+	if (!frame->MakeFile(wxFileName(saveFileDialog.GetPath()).GetFullName(), file))
+		return;
 
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::Id, id);
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);
-	if (uploaded && Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Unload, args))
+	if (Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Unload, args))
 		frame->DownloadFile(file, saveFileDialog.GetPath());
 }
 
@@ -1017,23 +1009,18 @@ bool ibApplicationTree::LoadApplicationFromFile(const wxString& strFileName) con
 	return Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Load, args);
 }
 
-// THE FILE IT IS WRITTEN INTO IS THE SERVER'S — a temporary one, made by uploading an empty file of this computer's
-// (the tree's Copy): the server writes the application into it, and it is taken down to where the person chose.
+// THE FILE IT IS WRITTEN INTO IS THE SERVER'S — a temporary one: the server writes the application into it, and it is taken down to where
+// the person chose.
 bool ibApplicationTree::SaveApplicationToFile(const wxString& strFileName) const
 {
 	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
-	const wxString local = frame != nullptr ? wxFileName::CreateTempFileName(wxT("oes")) : wxString();
-	if (local.IsEmpty())
-		return false;
-
 	wxString file;
-	const bool uploaded = frame->UploadFile(local, file);
-	wxRemoveFile(local);
+	if (frame == nullptr || !frame->MakeFile(wxFileName(strFileName).GetFullName(), file))
+		return false;
 
 	ibProtocolNode args;
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);
-	return uploaded
-		&& Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Unload, args)
+	return Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Unload, args)
 		&& frame->DownloadFile(file, strFileName);
 }
 
@@ -1062,7 +1049,7 @@ bool ibApplicationTree::LoadApplicationFromFiles(const wxString& directory) cons
 	return Command(ibProtocol::ibSchema::ibMetaData::ibCommand::LoadFiles, args);
 }
 
-// …and written there: the server lays the application out as files into a file uploaded empty, it is taken down, and
+// …and written there: the server lays the application out as files into a file of its own, it is taken down, and
 // its files are published into the directory the person chose (ibFileProvider::Publish).
 bool ibApplicationTree::SaveApplicationToFiles(const wxString& directory) const
 {
@@ -1074,7 +1061,7 @@ bool ibApplicationTree::SaveApplicationToFiles(const wxString& directory) const
 	wxString file;
 	ibProtocolNode args;
 	ibMemoryBuffer bytes;
-	if (frame->UploadFile(local, file)) {
+	if (frame->MakeFile(wxT("application"), file)) {
 		args.SetValue(ibProtocol::ibSchema::ibMetaData::File, file);
 		if (Command(ibProtocol::ibSchema::ibMetaData::ibCommand::UnloadFiles, args) && frame->DownloadFile(file, local)) {
 			wxFile in(local);
