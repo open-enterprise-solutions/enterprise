@@ -143,6 +143,9 @@
     <ClCompile Include="client\clientFrameStudio.cpp" />
     <ClCompile Include="client\propertyInspector.cpp" />
     <ClCompile Include="client\clientFrameWorkspace.cpp" />
+    <ClCompile Include="client\clientFrameTesting.cpp" />
+    <ClCompile Include="client\clientFrameScenario.cpp" />
+    <ClCompile Include="client\scenarioRuns.cpp" />
     <ClCompile Include="client\clientHost.cpp" />
     <ClCompile Include="client\clientInstance.cpp" />
     <ClCompile Include="client\clientMenu.cpp" />
@@ -154,6 +157,8 @@
     <ClCompile Include="docView\docManager.cpp" />
     <ClCompile Include="docView\docManagerStudio.cpp" />
     <ClCompile Include="docView\docManagerWorkspace.cpp" />
+    <ClCompile Include="docView\docManagerTesting.cpp" />
+    <ClCompile Include="docView\templates\docViewScenarios.cpp" />
     <ClCompile Include="docView\docView.cpp" />
     <ClCompile Include="docView\templates\docViewAuditLog.cpp" />
     <ClCompile Include="docView\templates\docViewDataToolFile.cpp" />
@@ -217,6 +222,7 @@
     <ClCompile Include="mcp\tools\studio\mcpToolReport.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolRoles.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolRunCode.cpp" />
+    <ClCompile Include="mcp\tools\testing\mcpToolScenario.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSchema.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolScript.cpp" />
     <ClCompile Include="mcp\tools\studio\mcpToolSection.cpp" />
@@ -248,6 +254,7 @@
     <ClCompile Include="schema\studio\webAddress.cpp" />
     <ClCompile Include="schema\workspace\allFunctions.cpp" />
     <ClCompile Include="schema\workspace\debugging.cpp" />
+    <ClCompile Include="schema\testing\scenarios.cpp" />
     <ClCompile Include="schema\workspace\sections.cpp" />
     <ClCompile Include="settings\formSettings.cpp" />
     <ClCompile Include="visualView\controlEnum.cpp" />
@@ -347,6 +354,9 @@
     <ClInclude Include="client\clientFrameStudio.h" />
     <ClInclude Include="client\propertyInspector.h" />
     <ClInclude Include="client\clientFrameWorkspace.h" />
+    <ClInclude Include="client\clientFrameTesting.h" />
+    <ClInclude Include="client\clientFrameScenario.h" />
+    <ClInclude Include="client\scenarioRuns.h" />
     <ClInclude Include="client\clientHost.h" />
     <ClInclude Include="client\clientHostCtorToken.h" />
     <ClInclude Include="client\clientInstance.h" />
@@ -360,6 +370,8 @@
     <ClInclude Include="docView\docManager.h" />
     <ClInclude Include="docView\docManagerStudio.h" />
     <ClInclude Include="docView\docManagerWorkspace.h" />
+    <ClInclude Include="docView\docManagerTesting.h" />
+    <ClInclude Include="docView\templates\docViewScenarios.h" />
     <ClInclude Include="docView\docView.h" />
     <ClInclude Include="docView\templates\docViewAuditLog.h" />
     <ClInclude Include="docView\templates\docViewDataToolFile.h" />
@@ -412,6 +424,7 @@
     <ClInclude Include="schema\studio\webAddress.h" />
     <ClInclude Include="schema\workspace\allFunctions.h" />
     <ClInclude Include="schema\workspace\debugging.h" />
+    <ClInclude Include="schema\testing\scenarios.h" />
     <ClInclude Include="schema\workspace\sections.h" />
     <ClInclude Include="settings\formSettings.h" />
     <ClInclude Include="visualView\controlCtor.h" />

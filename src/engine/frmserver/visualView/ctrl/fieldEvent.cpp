@@ -1,4 +1,5 @@
 #include "field.h"
+#include "form.h"   // DispatchEvent — the door a client's act comes in by
 #include "core/serialize/dataBuilder.h"   // ibDataNode — an event's arguments
 
 //*******************************************************************
@@ -10,6 +11,17 @@
 bool ibValueField::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	return m_provider->OnClientEvent(event, args) || ibValueWindow::OnClientEvent(event, args);
+}
+
+bool ibValueField::Enter(const ibValue& value)
+{
+	ibValueForm* const form = GetOwnerForm();
+	if (form == nullptr || IsReadOnly())
+		return false;
+	ibDataNode args;
+	WriteEntered(value, args);
+	return form->DispatchEvent(EnsureControlId(), GetView() == ibFieldView::ibFieldView_Flag ? ibProtocol::ibEvent::ibKind::Toggle
+		: ibProtocol::ibEvent::ibKind::Change, args);
 }
 
 bool ibValueField::IsSubscribed(ibProtocol::ibEvent::ibKind event) const

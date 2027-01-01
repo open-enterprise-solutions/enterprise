@@ -67,6 +67,12 @@ public:
 
 	virtual ibBackendValueForm* GetBackendForm() const { return nullptr; }
 
+	// WHAT A PERSON DOES WITH IT, done by code (a scenario's: ibValueModuleRuntimeManagerExternalScenario) by the same door as a
+	// client's act: pressed — itself, or the command so called of its bar; or given a value as if it were typed. False — it was not
+	// offered: the form is not open, the control hidden, disabled or read-only, or it has no such command.
+	virtual bool Press(const ibString& command) { return false; }
+	virtual bool Enter(const ibValue& value) { return false; }
+
 	// Get reference class
 	virtual ibClassId GetClassType() const = 0;
 

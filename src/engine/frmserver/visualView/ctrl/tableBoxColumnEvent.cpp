@@ -1,10 +1,25 @@
 #include "tableBox.h"
 #include "form.h"
+#include "core/serialize/dataBuilder.h"
 
 // The view's — what the person did in a cell of this column, handed by the table.
 bool ibValueModelTableBoxColumn::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args)
 {
 	return m_provider->OnClientEvent(event, args);
+}
+
+bool ibValueModelTableBoxColumn::Enter(const ibValue& value)
+{
+	const ibValueModel::ibValueModelReturnLine* const line = GetCurrentLine();
+	if (m_formOwner == nullptr || line == nullptr || !IsCellEditable(line->GetLineItem()))
+		return false;
+	ibDataNode args;
+	WriteEntered(value, args);
+	if (!m_formOwner->DispatchEvent(EnsureControlId(), GetView() == ibColumnView::ibColumnView_Flag ? ibProtocol::ibEvent::ibKind::Toggle
+		: ibProtocol::ibEvent::ibKind::Change, args))
+		return false;
+	OnEditingDone();
+	return true;
 }
 
 bool ibValueModelTableBoxColumn::IsSubscribed(ibProtocol::ibEvent::ibKind event) const

@@ -35,6 +35,8 @@
 #include "backend/session/session.h"          // app_close — the session's Close, the person's [X]
 #include "backend/session/sessionRegistry.h"  // who is in the base — a started application is ready when somebody is
 #include "backend/session/sessionSnapshot.h"
+#include "backend/scenarioInfo.h"             // …the scenario it runs, and whom as
+#include "backend/userInfo.h"
 #include "protocol/protocolStudio.h"          // ibRequest::ibLaunch — what the studio is asked
 
 #include <chrono>
@@ -61,8 +63,24 @@ const ibArg& ArgDebug()
 const ibArg& ArgProgram()
 {
 	static const ibArg s_a(ibT("program"), ibArg::Kind::Text,
-		ibMcpText("Which one. Default is the thin client."),
-			/*required*/ false, { ibT("appworkspace"), ibT("webserver") });
+		ibMcpText("Which one. Default is the thin client. `apptesting` runs the scenarios attached to the base: with `scenario` it "
+		  "runs that one as it comes up, so a breakpoint in the scenario, or in what it calls, is stopped at."),
+			/*required*/ false, { ibT("appworkspace"), ibT("webserver"), ibT("apptesting") });
+	return s_a;
+}
+
+const ibArg& ArgScenario()
+{
+	static const ibArg s_a(ibT("scenario"), ibArg::Kind::Text,
+		ibMcpText("`apptesting` only: the scenario it runs at once, by its name. Everything it writes is taken back, and how each "
+		  "test came out is in the registration journal (journal_read, source `testing`). To run without a debugger use "
+		  "scenario_run, which answers the outcomes itself."));
+	return s_a;
+}
+const ibArg& ArgPerson()
+{
+	static const ibArg s_a(ibT("run_as"), ibArg::Kind::Text,
+		ibMcpText("Whose roles that scenario is run under, a name of user_list; default - whoever the application comes up as."));
 	return s_a;
 }
 
@@ -99,6 +117,14 @@ const ibArg& ArgPassword()
 	static const ibArg s_a(ibT("password"), ibArg::Kind::Text,
 		ibMcpText("That account's password, handed to the application on its input and never on its command line. "
 		  "Omit for an account with none."));
+	return s_a;
+}
+const ibArg& ArgProfile()
+{
+	static const ibArg s_a(ibT("profile"), ibArg::Kind::Flag,
+		ibMcpText("Measure it from the start: a performance measurement is begun as the debugger is attached, before the "
+		  "application's start - or the scenario - has run a line, and profile_stop answers which lines, procedures and "
+		  "queries took the time. Needs the debugger."));
 	return s_a;
 }
 const ibArg& ArgForce()
@@ -182,7 +208,7 @@ std::set<ibString> GetWorkspaceSessions()
 	if (const ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry(appData)) {
 		const ibSessionSnapshot sessions = registry->GetClusterSnapshot();
 		for (unsigned int idx = 0; idx < sessions.GetSessionCount(); ++idx) {
-			if (sessions.GetSessionKind(idx) == static_cast<int>(ibSessionKind::Workspace))
+			if (IsWorkspaceSessionKind(static_cast<ibSessionKind>(sessions.GetSessionKind(idx))))
 				found.insert(sessions.GetSession(idx));
 		}
 	}
@@ -274,14 +300,22 @@ public:
 
 	ibString GetActivity(const ibDataNode& params) const override
 	{
+		// A scenario is said by its name, and by whom it is run as: the person sees what of their base is about to be tried.
+		if (const ibString scenario = ArgScenario().Text(params); !scenario.IsEmpty()) {
+			const ibString person = ArgPerson().Text(params);
+			return person.IsEmpty() ? ibString::Format(ibMcpText("testing: the scenario %s"), scenario)
+				: ibString::Format(ibMcpText("testing: the scenario %s, as %s"), scenario, person);
+		}
 		const ibString what = ArgProgram().Text(params);
 		return ibString::Format(ibMcpText("starting %s"), what.IsEmpty() ? ibMcpText("the application") : what);
 	}
 
 	ibString GetDescription() const override
 	{
-		return ibMcpText("Start the application on this base - the thin client or the web server, with or "
-			"without the debugger attached, as this studio's account or the one `user` names. The same launch the "
+		return ibMcpText("Start the application on this base - the thin client, the web server or the testing application, with or "
+			"without the debugger attached, as this studio's account or the one `user` names. With program: apptesting and `scenario` "
+			"the person watches that scenario run, and a breakpoint set before it (debug_breakpoint, in the scenario or in what it calls) "
+			"stops it there; with nobody to watch, scenario_run. The same launch the "
 			"studio's Debug menu performs, so connection flags and the debug port are handled. Answers once somebody is in "
 			"it (`ready`), so code_run may follow at once; the web server answers its "
 			"page's address in `page` - no browser is opened. Refuses when the "
@@ -294,7 +328,8 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgProgram(), ArgDebug(), ArgRestart(), ArgUser(), ArgPassword() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgProgram(), ArgDebug(), ArgRestart(), ArgUser(), ArgPassword(),
+			ArgScenario(), ArgPerson(), ArgProfile() };
 		return s_arguments;
 	}
 
@@ -321,14 +356,32 @@ public:
 		const ibString useWeb = program.Lower();
 		const bool manifest = useWeb.IsSameAs(ibT("webserver"));
 
+		const bool testing = useWeb.IsSameAs(ibT("apptesting"));
+		if (!testing && (params.Has(ArgScenario().Name()) || params.Has(ArgPerson().Name()))) {
+			refusal = ibMcpText("`scenario` and `run_as` are for program: apptesting.");
+			return false;
+		}
+
 		struct ibAccount {
 			ibString m_user, m_password, m_refusal;
+			ibString m_scenario, m_person;   // what the testing application runs as it comes up, and as whom - by their guids
 		};
 		const std::shared_ptr<ibAccount> account = std::make_shared<ibAccount>();   // …let in, or why not
 		account->m_user = ArgUser().Text(params);
 		account->m_password = ArgPassword().Text(params);
-		if (!ibMcpExecuteInSession([account, manifest]() {
-				account->m_refusal = GetLaunchRefusal(manifest, account->m_user, account->m_password); }, refusal))
+		const ibString scenario = ArgScenario().Text(params), person = ArgPerson().Text(params);
+		if (!ibMcpExecuteInSession([account, manifest, scenario, person]() {
+				account->m_refusal = GetLaunchRefusal(manifest, account->m_user, account->m_password);
+				if (account->m_refusal.IsEmpty() && !scenario.IsEmpty()) {
+					account->m_scenario = ibScenarioInfo::Read(scenario).m_strScenarioGuid;
+					if (account->m_scenario.IsEmpty())
+						account->m_refusal = ibString::Format(ibMcpText("There is no scenario '%s'."), scenario);
+				}
+				if (account->m_refusal.IsEmpty() && !person.IsEmpty()) {
+					account->m_person = ibUserInfo::Read(person).m_strUserGuid;
+					if (account->m_person.IsEmpty())
+						account->m_refusal = ibString::Format(ibMcpText("There is no user '%s'."), person);
+				} }, refusal))
 			return false;
 		if (!account->m_refusal.IsEmpty()) {
 			refusal = account->m_refusal;
@@ -363,7 +416,12 @@ public:
 
 		ibDataNode request, response;
 		request.SetValue(ibLaunch::Act, static_cast<std::int32_t>(ibLaunch::ibAct::Start));
-		request.SetValue(ibLaunch::Program, static_cast<std::int32_t>(manifest ? ibLaunch::ibProgram::WebServer : ibLaunch::ibProgram::Workspace));
+		request.SetValue(ibLaunch::Program, static_cast<std::int32_t>(manifest ? ibLaunch::ibProgram::WebServer
+			: testing ? ibLaunch::ibProgram::Testing : ibLaunch::ibProgram::Workspace));
+		if (!account->m_scenario.IsEmpty()) {
+			request.SetValue(ibLaunch::Scenario, account->m_scenario);
+			request.SetValue(ibLaunch::Person, account->m_person);
+		}
 		request.SetValue(ibLaunch::User, account->m_user);
 		request.SetValue(ibLaunch::Password, account->m_password);
 		request.SetValue(ibLaunch::Debug, withDebug);
@@ -379,10 +437,15 @@ public:
 		const bool debugged = response.GetValue<bool>(ibLaunch::Debug);
 		if (debugged)
 			AttachDebugger(manifest);
+		bool measured = false;
+		if (ibMcpDebugBridge* const bridge = ibMcpDebug(); debugged && bridge != nullptr && ArgProfile().Flag(params))
+			measured = bridge->GetStop().m_connected && bridge->StartProfile();
 
 		result.SetValue(ibT("started"), program);
 		result.AddField(ibT("pid"), ibDataValue::Int((std::int64_t)pid));
 		result.AddField(ibT("debug"), ibDataValue::Bool(debugged));
+		if (ArgProfile().Flag(params))
+			result.AddField(ibT("profile"), ibDataValue::Bool(measured));
 		if (ended)
 			result.AddField(ibT("endedPrevious"), ibDataValue::Bool(true));
 

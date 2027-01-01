@@ -62,5 +62,7 @@ mail.Logoff();
 ## Where it stops
 
 - Sending only. No reading of a mailbox.
+- Code that is only being tried - a scenario's test, the debugger's sandbox - sends nothing: `Send` is refused there, since a
+  letter is not taken back. `TestingMode()` tells such a run ([testing.md](testing.md)).
 - Login by PLAIN and LOGIN; no CRAM-MD5, no OAuth (XOAUTH2).
 - An address that is not ASCII needs a server that offers SMTPUTF8; otherwise it is refused.

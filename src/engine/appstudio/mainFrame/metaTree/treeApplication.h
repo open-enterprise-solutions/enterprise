@@ -50,7 +50,7 @@ public:
 
 	// THE MODULE, SHOWN — the desktop's (ibApplicationTree::EditModule), by the address a runtime stopped or failed
 	// at: its editor opened by the server (Open {Module}; File — the external data tool's or report's it is in, none: the
-	// application's), the line put before the person — the run line (setRunLine) or a failure's.
+	// application's), the line put before the person — the run line (setRunLine: a stop, which refuses nothing aloud) or a failure's.
 	void EditModule(const wxString& fileName, const ibGuid& moduleName, int line, bool setRunLine = true);
 
 protected:

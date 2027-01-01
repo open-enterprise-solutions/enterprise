@@ -85,6 +85,15 @@
     <ClCompile Include="client\clientFrameWorkspace.cpp">
       <Filter>client</Filter>
     </ClCompile>
+    <ClCompile Include="client\clientFrameTesting.cpp">
+      <Filter>client</Filter>
+    </ClCompile>
+    <ClCompile Include="client\clientFrameScenario.cpp">
+      <Filter>client</Filter>
+    </ClCompile>
+    <ClCompile Include="client\scenarioRuns.cpp">
+      <Filter>client</Filter>
+    </ClCompile>
     <ClCompile Include="client\clientHost.cpp">
       <Filter>client</Filter>
     </ClCompile>
@@ -118,10 +127,16 @@
     <ClCompile Include="docView\docManagerWorkspace.cpp">
       <Filter>docView</Filter>
     </ClCompile>
+    <ClCompile Include="docView\docManagerTesting.cpp">
+      <Filter>docView</Filter>
+    </ClCompile>
     <ClCompile Include="docView\docView.cpp">
       <Filter>docView</Filter>
     </ClCompile>
     <ClCompile Include="docView\templates\docViewAuditLog.cpp">
+      <Filter>docView\templates</Filter>
+    </ClCompile>
+    <ClCompile Include="docView\templates\docViewScenarios.cpp">
       <Filter>docView\templates</Filter>
     </ClCompile>
     <ClCompile Include="docView\templates\docViewDataToolFile.cpp">
@@ -307,6 +322,9 @@
     <ClCompile Include="mcp\tools\studio\mcpToolRunCode.cpp">
       <Filter>mcp\tools\studio</Filter>
     </ClCompile>
+    <ClCompile Include="mcp\tools\testing\mcpToolScenario.cpp">
+      <Filter>mcp\tools\studio</Filter>
+    </ClCompile>
     <ClCompile Include="mcp\tools\studio\mcpToolSchema.cpp">
       <Filter>mcp\tools\studio</Filter>
     </ClCompile>
@@ -398,6 +416,9 @@
       <Filter>schema\workspace</Filter>
     </ClCompile>
     <ClCompile Include="schema\workspace\debugging.cpp">
+      <Filter>schema\workspace</Filter>
+    </ClCompile>
+    <ClCompile Include="schema\testing\scenarios.cpp">
       <Filter>schema\workspace</Filter>
     </ClCompile>
     <ClCompile Include="schema\workspace\sections.cpp">
@@ -689,6 +710,15 @@
     <ClInclude Include="client\clientFrameWorkspace.h">
       <Filter>client</Filter>
     </ClInclude>
+    <ClInclude Include="client\clientFrameTesting.h">
+      <Filter>client</Filter>
+    </ClInclude>
+    <ClInclude Include="client\clientFrameScenario.h">
+      <Filter>client</Filter>
+    </ClInclude>
+    <ClInclude Include="client\scenarioRuns.h">
+      <Filter>client</Filter>
+    </ClInclude>
     <ClInclude Include="client\clientHost.h">
       <Filter>client</Filter>
     </ClInclude>
@@ -728,10 +758,16 @@
     <ClInclude Include="docView\docManagerWorkspace.h">
       <Filter>docView</Filter>
     </ClInclude>
+    <ClInclude Include="docView\docManagerTesting.h">
+      <Filter>docView</Filter>
+    </ClInclude>
     <ClInclude Include="docView\docView.h">
       <Filter>docView</Filter>
     </ClInclude>
     <ClInclude Include="docView\templates\docViewAuditLog.h">
+      <Filter>docView\templates</Filter>
+    </ClInclude>
+    <ClInclude Include="docView\templates\docViewScenarios.h">
       <Filter>docView\templates</Filter>
     </ClInclude>
     <ClInclude Include="docView\templates\docViewDataToolFile.h">
@@ -882,6 +918,9 @@
       <Filter>schema\workspace</Filter>
     </ClInclude>
     <ClInclude Include="schema\workspace\debugging.h">
+      <Filter>schema\workspace</Filter>
+    </ClInclude>
+    <ClInclude Include="schema\testing\scenarios.h">
       <Filter>schema\workspace</Filter>
     </ClInclude>
     <ClInclude Include="schema\workspace\sections.h">

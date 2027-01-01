@@ -36,6 +36,7 @@ set(APPSTUDIO_SOURCES
     docManager/templates/docViewInterface.cpp
     docManager/templates/docViewRole.cpp
     docManager/templates/docViewProfile.cpp
+    docManager/templates/docViewScenarios.cpp
     docManager/templates/docViewApplicationCompare.cpp
     docManager/templates/docViewMetaFile.cpp
     mainFrame/applicationCompare/applicationCompareModel.cpp

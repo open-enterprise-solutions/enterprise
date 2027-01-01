@@ -27,6 +27,8 @@
 #include <utility>   // std::exchange — Replace
 
 #include "core/fileSystem.h"             // ibPathOf
+#include "backend/backend_diagnostic.h"   // what a scenario an update leaves behind says
+#include "backend/metadataScenario.h"     // …those attached to the base
 #include "backend/backend_exception.h"   // catch ibBackendException at the LoadRootTree boundary
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot / ibSchemaTable — ContributeTables drives data dump
 #include "backend/query/provider/database/structure/dataMover.h" // ibDataMover::Dump / Restore (L3-3 row mover)
@@ -915,6 +917,10 @@ bool ibMetaDataApplicationBase::ApplyApplication(ibString& refusal,
 			return false;
 		}
 
+		// …AND THE SCENARIOS IT LEAVES BEHIND, looked for before the base is held: written apart from the application, one that names
+		// what this application has no more is run by nobody until somebody runs it. Said in the ledger below.
+		const std::vector<ibDiagnostic> behind = ibMetaDataScenario::CheckAttached();
+
 		// 2 — open the apply, AND SAY SO. Whoever asked for this knows already; whoever did NOT is the
 		// reason the signal exists — the schema is about to move under them.
 		//
@@ -946,6 +952,10 @@ bool ibMetaDataApplicationBase::ApplyApplication(ibString& refusal,
 
 		// 3 — do it; the restructure ledger fills here
 		const bool saved = OnSaveDatabase(saveApplicationFlag);
+		for (size_t i = 0; i < behind.size(); ++i)
+			if (i == 0 || behind[i].m_moduleName != behind[i - 1].m_moduleName)   // the first thing each says; it holds nothing up
+				GetRestructureInfo().AppendWarning(ibString::Format(_("The scenario '%s' does not compile any more: line %u, %s"),
+					behind[i].m_moduleName, behind[i].m_line, behind[i].m_message));
 
 		// 4 — ⭐ THE ONE MOMENT "NO" IS FREE, and it belongs to WHOEVER CALLED. The ledger is
 		// complete and the transaction is still open, which is why the studio can show it and be

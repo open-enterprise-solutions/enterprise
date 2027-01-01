@@ -156,6 +156,14 @@ void ClearInRow(ibValueForm* form, ibChoiceHolder& line, const ibSourceDescripti
 
 } // namespace
 
+void ibTypeControlFactory::WriteEntered(const ibValue& value, ibDataNode& args) const
+{
+	if (GetTypeValueDesc().ContainType(value.GetClassType()))
+		ibSerializeValue(value, args.Child(ibProtocol::ibEvent::Value));
+	args.SetValue(ibProtocol::ibEvent::Text, value.GetString());
+	args.SetValue(ibProtocol::ibEvent::Checked, value.GetBoolean());
+}
+
 void ibTypeControlFactory::ClearLinked(ibControlFrame* changed, const ibValue& before) const
 {
 	ibValueForm* const form = changed->GetOwnerForm();

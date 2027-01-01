@@ -198,6 +198,7 @@
     <ClInclude Include="metaCollection\metaScheduledJobObject.h" />
     <ClInclude Include="metaCollection\metaHttpServiceObject.h" />
     <ClInclude Include="metaCollection\metaEventHandlerObject.h" />
+    <ClInclude Include="metaCollection\metaScenarioObject.h" />
     <ClInclude Include="metaCollection\metaSessionParameterObject.h" />
     <ClInclude Include="metaCollection\metaFeatureOptionObject.h" />
     <ClInclude Include="featureOption\featureOptionGate.h" />
@@ -333,11 +334,14 @@
     <ClInclude Include="metadataApplication.h" />
     <ClInclude Include="metadataSerialization.h" />
     <ClInclude Include="metadataDataTool.h" />
+    <ClInclude Include="metadataScenario.h" />
+    <ClInclude Include="scenarioInfo.h" />
     <ClInclude Include="metadataReport.h" />
     <ClInclude Include="moduleInfo.h" />
     <ClInclude Include="moduleManager\metaObjectCollection.h" />
     <ClInclude Include="moduleManager\moduleManager.h" />
     <ClInclude Include="moduleManager\moduleManagerExt.h" />
+    <ClInclude Include="moduleManager\moduleManagerScenario.h" />
     <ClInclude Include="objCtor.h" />
     <ClInclude Include="propertyManager\propertyManager.h" />
     <ClInclude Include="propertyManager\propertyObject.h" />
@@ -655,6 +659,8 @@
     <ClCompile Include="metaCollection\metaScheduledJobObject_res.cpp" />
     <ClCompile Include="metaCollection\metaHttpServiceObject_res.cpp" />
     <ClCompile Include="metaCollection\metaEventHandlerObject.cpp" />
+    <ClCompile Include="metaCollection\metaScenarioObject.cpp" />
+    <ClCompile Include="metaCollection\metaScenarioObject_res.cpp" />
     <ClCompile Include="metaCollection\metaEventHandlerObjectMenu.cpp" />
     <ClCompile Include="metaCollection\metaEventHandlerObject_res.cpp" />
     <ClCompile Include="metaCollection\metaSectionObjectMenu.cpp" />
@@ -883,7 +889,10 @@
     <ClCompile Include="metadataApplication.cpp" />
     <ClCompile Include="metadataApplicationQuery.cpp" />
     <ClCompile Include="metadataDataTool.cpp" />
+    <ClCompile Include="metadataScenario.cpp" />
+    <ClCompile Include="scenarioInfo.cpp" />
     <ClCompile Include="metadataDataToolFactory.cpp" />
+    <ClCompile Include="metadataScenarioFactory.cpp" />
     <ClCompile Include="metadataFactory.cpp" />
     <ClCompile Include="metadataReport.cpp" />
     <ClCompile Include="metadataReportFactory.cpp" />
@@ -892,6 +901,7 @@
     <ClCompile Include="moduleManager\moduleManager.cpp" />
     <ClCompile Include="moduleManager\moduleManagerEvent.cpp" />
     <ClCompile Include="moduleManager\moduleManagerExt.cpp" />
+    <ClCompile Include="moduleManager\moduleManagerScenario.cpp" />
     <ClCompile Include="moduleManager\moduleManagerMetadataUnit.cpp" />
     <ClCompile Include="moduleManager\moduleManagerDataUnit.cpp" />
     <ClCompile Include="moduleManager\moduleManagerPictureLibUnit.cpp" />

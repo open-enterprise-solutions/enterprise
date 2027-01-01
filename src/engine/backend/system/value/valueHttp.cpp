@@ -2,6 +2,7 @@
 
 #include "backend/backend_exception.h"
 #include "backend/compiler/enumUnit.h"            // ConvertToEnumValue<> is declared in value.h and DEFINED here
+#include "backend/session/session.h"              // ibSession::Local - the hosts it may ask out of a sandbox
 #include "backend/system/systemManagerEnum.h"
 #include "backend/system/value/valueBinaryData.h"
 #include "backend/system/value/valueTextFile.h"   // ibCodePageOf - a TextEncoding as the rules it is spelled by
@@ -12,6 +13,7 @@
 
 #include "core/fileSystem.h"                       // ibPathOf - a certificate file's name as the system reads it
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -189,6 +191,25 @@ bool ibHttpReadPem(const ibString& path, std::string& text)
 	text.resize(static_cast<size_t>(length));
 	return length == 0 || in.read(&text[0], static_cast<std::streamsize>(text.size()));
 }
+
+// A host as the resolver takes it and nothing beside it - an address, a port, a name not in ASCII are raised.
+void CheckHost(const ibString& host)
+{
+	if (host.empty() || host.Contains(ibT("://")) || host.Contains(ibT("/")) || host.Contains(ibT("\\")) || host.Contains(ibT("@"))
+		|| host.Contains(ibT("?")) || host.Contains(ibT("#")) || host.Contains(ibT(" ")) || ibHttpHoldsControl(host))
+		ibBackendRuntimeException::Error(_("HTTPConnection: the host is a name - 'api.example' - not an address: the path goes into the request's ResourceAddress, and 'https' is the SecureConnection property: '%s'"), host);
+	if (!ibHttpIsAscii(host))
+		ibBackendRuntimeException::Error(_("HTTPConnection: a host name is given in its ASCII form - an international name as its punycode (xn--...): '%s'"), host);
+	// A ':' is a port unless the host is an IPv6 address, which has at least two; the brackets an address
+	// wears in a URL are the URL's, not the name's (the library puts them on the Host header itself).
+	if (host.Contains(ibT("[")) || host.Contains(ibT("]")) || host.Freq(ibT(':')) == 1)
+		ibBackendRuntimeException::Error(_("HTTPConnection: the port is the second argument, not a part of the host, and an IPv6 address is given bare - '::1', not '[::1]': '%s'"), host);
+}
+
+// The hosts the session may ask out of a sandbox (ibValueHttpConnection::AllowHost).
+struct ibAllowedHosts {
+	std::vector<ibString> m_names;
+};
 
 } // namespace
 
@@ -437,15 +458,7 @@ bool ibValueHttpConnection::Init(ibValue** paParams, const long lSizeArray)
 
 void ibValueHttpConnection::Open(const ibString& host, int port, const ibString& user, const ibString& password, int timeoutSeconds, bool portGiven)
 {
-	if (host.empty() || host.Contains(ibT("://")) || host.Contains(ibT("/")) || host.Contains(ibT("\\")) || host.Contains(ibT("@"))
-		|| host.Contains(ibT("?")) || host.Contains(ibT("#")) || host.Contains(ibT(" ")) || ibHttpHoldsControl(host))
-		ibBackendRuntimeException::Error(_("HTTPConnection: the host is a name - 'api.example' - not an address: the path goes into the request's ResourceAddress, and 'https' is the SecureConnection property: '%s'"), host);
-	if (!ibHttpIsAscii(host))
-		ibBackendRuntimeException::Error(_("HTTPConnection: a host name is given in its ASCII form - an international name as its punycode (xn--...): '%s'"), host);
-	// A ':' is a port unless the host is an IPv6 address, which has at least two; the brackets an address
-	// wears in a URL are the URL's, not the name's (the library puts them on the Host header itself).
-	if (host.Contains(ibT("[")) || host.Contains(ibT("]")) || host.Freq(ibT(':')) == 1)
-		ibBackendRuntimeException::Error(_("HTTPConnection: the port is the second argument, not a part of the host, and an IPv6 address is given bare - '::1', not '[::1]': '%s'"), host);
+	CheckHost(host);
 	if (user.Contains(ibT(":")))
 		ibBackendRuntimeException::Error(_("HTTPConnection: a user name for Basic authorization cannot hold ':' - that is what parts it from the password"));
 	if (port < 1 || port > 65535)
@@ -463,6 +476,12 @@ void ibValueHttpConnection::Open(const ibString& host, int port, const ibString&
 int ibValueHttpConnection::Port() const
 {
 	return m_portGiven ? m_port : (m_secure != nullptr ? kDefaultSecurePort : kDefaultPort);
+}
+
+void ibValueHttpConnection::AllowHost(const ibString& host)
+{
+	CheckHost(host);
+	ibSession::Current()->Local<ibAllowedHosts>()->m_names.push_back(host);
 }
 
 void ibValueHttpConnection::SetSecureConnection(const ibValue& value)
@@ -553,6 +572,13 @@ ibValue ibValueHttpConnection::Send(ibHttpMethod method, const ibValueHttpReques
 		|| m_transport->m_client_certificate != certificatePath || m_transport->m_client_password != certificatePassword
 		|| m_transport->m_trusted != trustedPath))
 		m_transport.reset();                                   // it was built to a shape nobody asks for any more
+
+	if (ibBackendException::IsEvalSandbox()) {
+		const std::shared_ptr<ibAllowedHosts> allowed = ibSession::Current()->Local<ibAllowedHosts>();
+		if (std::none_of(allowed->m_names.begin(), allowed->m_names.end(), [&](const ibString& host) { return host.IsSameAs(m_host, false); }))
+			ibBackendSandboxException::Error(ibString::Format(_("A request to %s"), m_host),
+				ibString::Format(_("A scenario says what it may ask all the same: AllowRequests(\"%s\")"), m_host));
+	}
 
 	if (!m_transport) {
 		std::unique_ptr<ibTransport> made(new ibTransport(ibHttpUtf8(m_host), static_cast<std::uint16_t>(Port())));

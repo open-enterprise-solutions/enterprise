@@ -53,8 +53,8 @@ void ibModuleTextView::OnDraw(ibDataNode& frame)
 	// The module's address the debugger knows it by — its breakpoints' key, the place a runtime stops at.
 	state.SetValue(ibProtocol::ibView::ibModule::Module, creator->GetDocPath());
 	// ⭐ THE TEXT RIDES THE FRAME THAT OPENS THE TAB — once: the client draws the module without asking for it (fetch).
-	// Only a module's own tab: a form's editor reads its Code page's text when the page is shown.
-	if (!m_textDrawn && typeid(*this) == typeid(ibModuleTextView)) {
+	// But for a form's editor, which reads its Code page's text when the page is shown.
+	if (!m_textDrawn && GetViewKind() != ibProtocol::ibView::ibKind::FormDesigner) {
 		state.SetValue(ibProtocol::ibView::ibModule::Text, creator->GetModuleText());
 		m_textDrawn = true;
 	}
@@ -653,11 +653,10 @@ bool ibModuleTextView::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ib
 
 	// The check reads the module, and is asked of one that may not be edited too (the desktop's toolbar had it there).
 	if (event == ibProtocol::ibEvent::ibKind::Command) {
-		const ibModuleTextDocument* const moduleDocument = dynamic_cast<const ibModuleTextDocument*>(document);
-		if (moduleDocument == nullptr
+		if (document->GetMetaObject() == nullptr
 			|| static_cast<ibProtocol::ibView::ibModule::ibCommand>(args.GetValue<std::int32_t>(ibProtocol::ibView::ibModule::Id)) != ibProtocol::ibView::ibModule::ibCommand::SyntaxControl)
 			return false;
-		moduleDocument->SyntaxControl(true);
+		ibModuleTextDocument::SyntaxControl(document->GetMetaObject(), true);
 		return true;
 	}
 
@@ -709,7 +708,7 @@ bool ibModuleTextDocument::CanSave() const
 {
 	// One that takes edits compiled first, as the desktop's Save did (ibModuleDocument::Save).
 	const ibValueMetaObject* const metaObject = GetMetaObject();
-	return metaObject == nullptr || !metaObject->IsEditable() || SyntaxControl(false);
+	return metaObject == nullptr || !metaObject->IsEditable() || SyntaxControl(metaObject, false);
 }
 
 bool ibModuleTextDocument::Save()
@@ -717,9 +716,8 @@ bool ibModuleTextDocument::Save()
 	return CanSave() && ibMetaDocument::Save();
 }
 
-bool ibModuleTextDocument::SyntaxControl(bool throwMessage) const
+bool ibModuleTextDocument::SyntaxControl(const ibValueMetaObject* metaObject, bool throwMessage)
 {
-	const ibValueMetaObject* metaObject = GetMetaObject();
 	ibASSERT(metaObject);
 
 	// ⭐ THE CHECK'S OWN ROAD (scriptCheck.h), the one module_write and app_check answer by: the button and an

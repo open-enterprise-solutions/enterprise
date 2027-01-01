@@ -187,7 +187,7 @@ constexpr const char* kFrozenMetaclasses[] = {
     "MD_ENM", "MD_ENUM", "MD_ERPT", "MD_FOPT", "MD_FRM", "MD_HTTPM", "MD_HTTPS", "MD_HTTPT", "MD_INFR", "MD_LANG",
     "MD_MNGR", "MD_MOD", "MD_MTD", "MD_OCMD", "MD_PICTR", "MD_PJOB", "MD_RESS", "MD_ROLE", "MD_RPT", "MD_SATC",
     "MD_SATT", "MD_SCMD", "MD_SEQN", "MD_SFRM", "MD_SJOB", "MD_SKTB", "MD_SMOD", "MD_SPRM", "MD_SSYST", "MD_STMP",
-    "MD_TBL", "MD_TBLR", "MD_TMPL", "ConstantColumn", "AccumulationRegisterTotals",
+    "MD_TBL", "MD_TBLR", "MD_TMPL", "ConstantColumn", "AccumulationRegisterTotals", "MD_SCEN",
 };
 constexpr const char* kFrozenReferenceOf[] = { "MD_CAT", "MD_DOC", "MD_ENM", "MD_CHRC", "MD_CHOA", "MD_CHCL" };
 constexpr const char* kFrozenObjectOf[] = { "MD_CAT", "MD_DOC", "MD_CHRC", "MD_CHOA", "MD_CHCL", "MD_DTL", "MD_RPT",

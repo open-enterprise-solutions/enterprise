@@ -76,7 +76,7 @@ as written; taken by another process, it is refused, never moved off.
 | Port | Whose | Kept in |
 |---|---|---|
 | 7373 | the cluster: every client, its tray and its console | `server.conf` `Port` |
-| 7374, 7375 | the assistant access (MCP), on the person's own machine: their client listens, the studio on the first, the workspace on the second | their settings on that machine, one set for each |
+| 7374, 7375, 7376 | the assistant access (MCP), on the person's own machine: their client listens, the studio on the first, the workspace on the second, the testing application on the third | their settings on that machine, one set for each |
 | 7500-7599 | the cluster's servers, as many a base as its `Processes`, on `127.0.0.1`: the first free one | - |
 | 7700-7709 | the debugger: the first free one, the studio looks in all | - |
 | 8080 / 443 | the web server: HTTP / HTTPS, when `web.conf` names a certificate | `web.conf` `HttpPort`, `HttpsPort` |

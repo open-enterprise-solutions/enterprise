@@ -19,9 +19,11 @@ namespace ibPort {
 	// THE COORDINATOR'S — the application cluster's, kept in server.conf (Port): every client comes in by it, the tray
 	// too, and the cluster hands each client to the server of its base inside.
 	inline constexpr ibPortRange Clients       { 7373, 1 };
-	// The assistant access (MCP) — on the person's own machine: their client listens, the studio on the first, the
-	// application on the last, unless they set another.
-	inline constexpr ibPortRange Assistant     { 7374, 2 };
+	// The assistant access (MCP) — on the person's own machine: their client listens, each program on its own, unless they
+	// set another. The studio, the workspace and the testing application run side by side, an assistant at each.
+	inline constexpr ibPortRange AssistantStudio    { 7374, 1 };
+	inline constexpr ibPortRange AssistantWorkspace { 7375, 1 };
+	inline constexpr ibPortRange AssistantTesting   { 7376, 1 };
 
 	// THE SERVERS' — the cluster's, one process a base (appserver --worker), on this machine alone: each the first free
 	// one, said to the cluster as it starts serving.

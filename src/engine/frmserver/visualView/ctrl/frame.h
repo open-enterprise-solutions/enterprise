@@ -263,6 +263,8 @@ public:
 	// only through the form's door (ibValueForm::DispatchEvent), which has already refused a control that is not
 	// enabled or not shown.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args);
+	// …and one done by code (ibBackendControlFrame), through that same door.
+	virtual bool Press(const ibString& command) override;
 	// …and the events it is subscribed to: something here runs on them (its State's Subscribed). A state event
 	// (ibProtocol::ibEvent::IsStateEvent) the client then sends at once — any other one waits for its next call; an event
 	// done it leaves to the server's answer rather than acting on it first (a table's Open). Asked at each frame, so a

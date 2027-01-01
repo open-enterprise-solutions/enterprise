@@ -210,6 +210,44 @@ bool ibValueFrame::OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibData
 	return true;
 }
 
+bool ibValueFrame::Press(const ibString& command)
+{
+	ibValueForm* const form = GetOwnerForm();
+	if (form == nullptr)
+		return false;
+	ibDataNode args;
+	if (command.IsEmpty())
+		return form->DispatchEvent(EnsureControlId(), ibProtocol::ibEvent::ibKind::Press, args);
+	if (!HasCommandBar())
+		return false;
+	// The entry as the bar stands now, in a menu of it at any depth: by its name. What is written on it is another word in every
+	// language.
+	const ibStandardCommandSet actions = GetStandardCommands(GetTypeForm());
+	ibString offered;
+	const std::function<const ibCommandEntry*(const std::vector<ibCommandEntry>&)> find =
+		[&](const std::vector<ibCommandEntry>& entries) -> const ibCommandEntry* {
+			for (const ibCommandEntry& entry : entries) {
+				if (entry.id == ibNOT_FOUND)
+					continue;
+				const ibString name = entry.item != nullptr ? entry.item->GetName() : actions.GetNameById(entry.id);
+				if (command.IsSameAs(name, false))
+					return &entry;
+				if (!name.IsEmpty())
+					offered << (offered.IsEmpty() ? ibT("") : ibT(", ")) << name;
+				if (const ibCommandEntry* const within = find(entry.members))
+					return within;
+			}
+			return nullptr;
+		};
+	const ibCommandEntry* const entry = find(GetCommandBar()->BuildCommands());
+	if (entry == nullptr)
+		ibFrmServerException::Error(_("The command bar has no command '%s' - it has %s"), command, offered);
+	if (!entry->enabled)
+		return false;
+	args.SetValue(ibProtocol::ibEvent::Id, entry->id);
+	return form->DispatchEvent(EnsureControlId(), ibProtocol::ibEvent::ibKind::Command, args);
+}
+
 // COPY / PASTE node — the control's OWN copy-paste serialization (routed to from SaveControl / LoadControl while the
 // form's metaobject is marked). It mirrors SaveNode / LoadNode but drives every property AND event through the
 // Copy / PasteNodeValue pair: default == Write / ReadNodeValue, so a plain control round-trips unchanged, while a

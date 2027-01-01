@@ -139,6 +139,9 @@ namespace ibProtocol {
 			inline constexpr const char* Page     = "Page";       // …the web server's, once it said it
 			inline constexpr const char* Pid      = "Pid";        // none — nothing was started
 			inline constexpr const char* Running  = "Running";
+			inline constexpr const char* Scenario = "Scenario";   // …the testing application's: the scenario it runs as it comes up, by
+			                                                      // its guid — none: its window, and nobody runs anything
+			inline constexpr const char* Person   = "Person";     // …as whom, by the user's guid; none — whoever came in
 
 			enum class ibAct : int {
 				State = 1,
@@ -152,6 +155,7 @@ namespace ibProtocol {
 			enum class ibProgram : int {
 				Workspace = 1,   // the thin client
 				WebServer = 2,
+				Testing   = 3,   // the scenarios attached to the base
 			};
 
 		}
@@ -510,6 +514,7 @@ namespace ibProtocol {
 			inline constexpr const char* Help     = "Help";
 			inline constexpr const char* Args     = "Args";
 			inline constexpr const char* Id       = "Id";
+			inline constexpr const char* Scenario = "Scenario"; // a scenario's: which of those attached to the base; none — of a file
 			// …a Change's edit that moved the lines:
 			inline constexpr const char* Line        = "Line";          // the line it was at, from 0
 			inline constexpr const char* Offset      = "Offset";        // the lines it added (removed, below 0)

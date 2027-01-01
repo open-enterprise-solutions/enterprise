@@ -955,9 +955,12 @@ ibMetaDocument* ibDocManager::FindOpenDocument(ibValueMetaObject* metaObject) co
     if ( metaObject == nullptr )
         return nullptr;
 
-    return dynamic_cast<ibMetaDocument*>(
-        FindOpenDocument(metaObject->GetGuid(),
-                         FindMetaDataDocument(metaObject->GetMetaData())));
+    ibMetaDataDocument* const docParent = FindMetaDataDocument(metaObject->GetMetaData());
+    // …the document of the whole, where that object is what it shows: a scenario is its module.
+    if ( docParent != nullptr && docParent->GetMetaObject() == metaObject )
+        return docParent;
+
+    return dynamic_cast<ibMetaDocument*>(FindOpenDocument(metaObject->GetGuid(), docParent));
 }
 
 ibDocument *ibDocManager::CreateDocument(const ibString& path, long flags)

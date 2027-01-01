@@ -422,8 +422,8 @@ bool ibMcpWriteModule(ibValueMetaObjectModuleBase* module, const ibString& text,
 	// restart alone brought the OLD text up with nothing said (measured 2026-09-11). The path is two calls.
 	result.SetValue(ibT("toRun"),
 		ibMcpText("Written here, not where it runs. An application's module runs after "
-		  "app_apply (a module's text needs no single-user mode) and a restart - app_run restart: true. An "
-		  "external's: the bytes external_data_tool_save / external_report_save hands back are what the "
+		  "app_apply (a module's text needs no single-user mode) and a restart - app_run restart: true. A "
+		  "scenario is saved into the base by scenario_save and run by scenario_run. An external's: the bytes external_data_tool_save / external_report_save hands back are what the "
 		  "application runs (external_data_tool_open / external_report_open there)."));
 	return true;
 }

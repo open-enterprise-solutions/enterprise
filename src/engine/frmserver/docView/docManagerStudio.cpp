@@ -11,6 +11,7 @@
 #include "frmserver/schema/studio/types.h"
 #include "frmserver/schema/studio/userList.h"
 #include "frmserver/schema/studio/webAddress.h"
+#include "frmserver/schema/testing/scenarios.h"
 
 //files
 #include "frmserver/docView/templates/studio/docViewDataToolEdit.h"
@@ -25,6 +26,7 @@
 #include "frmserver/docView/templates/studio/docViewModuleEdit.h"
 #include "frmserver/docView/templates/studio/docViewProfile.h"
 #include "frmserver/docView/templates/studio/docViewRoleEdit.h"
+#include "frmserver/docView/templates/docViewScenarios.h"
 #include "frmserver/docView/templates/studio/docViewSpreadsheetEdit.h"
 
 #include "core/fileKind.h"   // extensions live in one table, not at each call site
@@ -63,6 +65,12 @@ ibDocManagerStudio::ibDocManagerStudio()
 		_("Profile Doc"), _("Profile View"),
 		ibTEMPLATE_INVISIBLE);
 
+	// The scenarios attached to the base: their list — invisible to File → New, as the measurement is — and one scenario, of the list
+	// or of a file, opened as its module.
+	AddDocTemplate<ibScenarioListDocument, ibScenariosView>(g_metaScenarioCLSID,
+		ibTRANSLATE("Testing"), ibEmptyString, ibEmptyString, _("Scenarios Doc"), _("Scenarios View"), ibTEMPLATE_INVISIBLE);
+	AddDocTemplate<ibScenarioEditDocument, ibScenarioTextView>(g_metaScenarioCLSID, ibTRANSLATE("External scenario"), ibFileMask(ibFileKind::Scenario), ibFileExtension(ibFileKind::Scenario), _("Scenario Doc"), _("Scenario View"), ibTEMPLATE_VISIBLE);
+
 	// The application tree — its doors; the rows are the frame's (ibClientFrameStudio).
 	RegisterSchema(ibProtocol::ibSchema::ibKind::MetaData, std::make_unique<ibSchemaMetaData>());
 	// …and its predefined values editor — what an object declares, and its edits.
@@ -84,4 +92,6 @@ ibDocManagerStudio::ibDocManagerStudio()
 	RegisterSchema(ibProtocol::ibSchema::ibKind::ApplicationCompare, std::make_unique<ibSchemaApplicationCompare>());
 	// The syntax helper's names that have no article.
 	RegisterSchema(ibProtocol::ibSchema::ibKind::Types, std::make_unique<ibSchemaTypes>());
+	// The scenarios attached to the base: their tab, and what is done in it. They are run by a program of their own.
+	RegisterSchema(ibProtocol::ibSchema::ibKind::Scenarios, std::make_unique<ibSchemaScenarios>());
 }

@@ -248,8 +248,8 @@ const ibMcpTool::ibMcpArgument& ibMcpLanguageArgument()
 const ibMcpTool::ibMcpArgument& ibMcpMetaDataArgument()
 {
 	static const ibMcpTool::ibMcpArgument s_metaData(ibT("metadata"), ibMcpTool::ibMcpArgument::Kind::Text,
-		ibMcpText("Which metadata to work on: the file name of an external data tool or report open in the "
-		  "studio - the `file` external_data_tool_open / external_report_open answered with. Its NodeIds are its "
+		ibMcpText("Which metadata to work on: the file name of an external data tool, report or scenario open in the "
+		  "studio - the `file` external_data_tool_open / external_report_open / scenario_open answered with. Its NodeIds are its "
 		  "own - take them from metadata_tree with the same `metadata`. Omitted, the application."));
 	return s_metaData;
 }
@@ -296,7 +296,16 @@ bool ibIsMcpToolOffered(const ibMcpTool* tool)
 
 	if (ibSession::Current() == nullptr)
 		return false;
-	return ibIsMcpInApplication() == (mode == ibMcpToolMode::Workspace);
+	const bool testing = ibIsMcpInTesting();
+	if (mode == ibMcpToolMode::Testing)
+		return testing || !ibIsMcpInApplication();
+	return !testing && ibIsMcpInApplication() == (mode == ibMcpToolMode::Workspace);
+}
+
+bool ibIsMcpInTesting()
+{
+	const ibSession* const session = ibSession::Current();
+	return session != nullptr && session->GetKind() == ibSessionKind::Testing;
 }
 
 bool ibIsMcpInApplication()
@@ -308,7 +317,7 @@ bool ibIsMcpInApplication()
 bool ibIsMcpWatched()
 {
 	const ibSession* const session = ibSession::Current();
-	return session == nullptr || session->GetKind() != ibSessionKind::Assistant;
+	return session == nullptr || (session->GetKind() != ibSessionKind::Assistant && !ibIsMcpInTesting());
 }
 
 std::vector<ibString> ibMcpRoleNames(const ibUserInfo& who)
@@ -2181,7 +2190,7 @@ ibMetaData* ibMcpMetaDataNamed(const ibDataNode& params, ibString& refusal)
 	ibMetaDataDocument* const document = ibMcpExternalNamed(external);
 	if (document == nullptr || document->GetMetaData() == nullptr) {
 		refusal = ibString::Format(ibMcpText("'%s' is not open in the studio - external_data_tool_open or "
-			"external_report_open opens it. A tab closed takes with it what was not saved."), external);
+			"external_report_open opens it, and scenario_open a scenario. A tab closed takes with it what was not saved."), external);
 		return nullptr;
 	}
 	return document->GetMetaData();

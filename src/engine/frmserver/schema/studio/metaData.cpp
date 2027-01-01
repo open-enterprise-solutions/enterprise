@@ -9,9 +9,11 @@
 #include "backend/propertyManager/property/variant/variantTemplate.h"   // ibVariantTemplate — the kinds of a template
 #include "backend/session/session.h"
 #include "backend/temp/tempStorage.h"
+#include "core/fileKind.h"
 #include "core/memory/memoryStream.h"   // ibWriterMemory / ibReaderMemory — a copy's payload
 #include "core/serialize/dataBuilder.h"
 
+#include "frmserver/docView/templates/docViewScenarios.h"
 #include "frmserver/docView/docView.h"   // docManager — the client's, where its editors open
 #include "frmserver/docView/templates/studio/docViewMetaFile.h"   // the base's application browsed — Browse
 #include "frmserver/client/clientChildFrame.h"
@@ -213,6 +215,9 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			ibMetaData* const owner = file.IsEmpty() ? metaData
 				: frame != nullptr ? frame->FindMetadataByPath(file) : nullptr;
 			if (owner == nullptr) {
+				// …a scenario of the base's list, called by its guid while it runs: opened from there.
+				if (const ibScenarioInfo scenario = ibScenarioInfo::Read(ibGuid(file)); scenario.IsOk())
+					return [scenario]() { ibScenarioEditDocument::Show(scenario); };
 				refusal = ibProtocol::ibRefusal::NotFound;
 				error = ibString::Format(ibT("the file %s is not open"), file);
 				return nullptr;

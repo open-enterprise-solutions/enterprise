@@ -51,8 +51,10 @@ bool ibClientInstance::CreateSession()
 	// until the login settles — under the instance's own id, one identifier for the client, the registry's
 	// session and the row. A wrong password lets the frame go, and the holder with it, which removes the row.
 	// ITS KIND IS THE CLIENT'S MODE: the runtime's a thin client; the studio's a studio — a studio as the
-	// desktop's is (no runtime, the one studio of the base), whatever process hosts it.
-	const ibSessionKind kind = m_mode == ibProtocol::ibLogin::ibMode::Studio ? ibSessionKind::Studio : ibSessionKind::Workspace;
+	// desktop's is (no runtime, the one studio of the base), whatever process hosts it; the testing application's one that
+	// keeps nothing.
+	const ibSessionKind kind = m_mode == ibProtocol::ibLogin::ibMode::Studio ? ibSessionKind::Studio
+		: m_mode == ibProtocol::ibLogin::ibMode::Testing ? ibSessionKind::Testing : ibSessionKind::Workspace;
 	// …REFUSED BEFORE ANY LOGIN — another studio at work (ibStudioExclusivePolicy): thrown on, its reason the person's
 	// to read. Turned into false here, it reached the client as a wrong password, and the login window asked for a name
 	// that was never the question (2026-10-20).
@@ -65,7 +67,7 @@ bool ibClientInstance::CreateSession()
 	// reaches all of it through the frame. Its menus and the studio's debugger come with the start (OnCreate): they
 	// read the rights and the application the login brings.
 	m_session = ibSessionWatch(holder);
-	m_frame = ibClientFrame::Create(m_mode, std::move(holder), this);
+	m_frame = CreateFrame(std::move(holder));
 	if (m_frame == nullptr) {
 		// Nobody took the holder: it goes with this call, and the session ends here.
 		ibJournalWarning(ibT("client"), ibT("client %s refused: no mode %d"), m_id, static_cast<int>(m_mode));
@@ -73,6 +75,11 @@ bool ibClientInstance::CreateSession()
 		return false;
 	}
 	return true;
+}
+
+std::unique_ptr<ibClientFrame> ibClientInstance::CreateFrame(ibSessionHolder&& holder)
+{
+	return ibClientFrame::Create(m_mode, std::move(holder), this);
 }
 
 ibSession::OpenResult ibClientInstance::Open(const ibString& user, const ibString& password)

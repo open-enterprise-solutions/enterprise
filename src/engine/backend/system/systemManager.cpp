@@ -106,6 +106,7 @@ enum
 	enUserName,
 	enUserPassword,
 	enSingleUserMode,
+	enTestingMode,
 	enSetSingleUserMode,
 	enGeneralLanguage,
 	enEndJob,
@@ -264,6 +265,7 @@ void ibValueSystemFunction_BindNames(ibValue::ibMemberTable& helper, const ibVal
 	helper.AppendFunc(ibT("UserName"), ibT("UserName()"));
 	helper.AppendFunc(ibT("UserPassword"), ibT("UserPassword()"));
 	helper.AppendFunc(ibT("SingleUserMode"), ibT("SingleUserMode()"));
+	helper.AppendFunc(ibT("TestingMode"), ibT("TestingMode()"));
 	helper.AppendProc(ibT("SetSingleUserMode"), 1, ibT("SetSingleUserMode(on : boolean)"));
 	helper.AppendFunc(ibT("GeneralLanguage"), ibT("GeneralLanguage()"));
 	helper.AppendFunc(ibT("EndJob"), 1, ibT("EndJob(force : boolean)"));
@@ -489,6 +491,7 @@ bool ibValueSystemFunction::CallAsFunc(const long lMethodNum, ibValue& pvarRetVa
 		case enUserName: pvarRetValue = UserName(); return true;
 		case enUserPassword: pvarRetValue = UserPassword(); return true;
 		case enSingleUserMode: pvarRetValue = SingleUserMode(); return true;
+		case enTestingMode: pvarRetValue = TestingMode(); return true;
 		case enGeneralLanguage: pvarRetValue = GeneralLanguage(); return true;
 		case enEndJob: EndJob(paParams[0]->GetInteger()); return true;
 		case enUserInterruptProcessing: UserInterruptProcessing(); return true;

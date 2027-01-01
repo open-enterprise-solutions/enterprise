@@ -189,10 +189,9 @@ ibMcpDebugBridge* Bridge(ibString& refusal)
 // object being renamed.
 ibString ModuleDocPath(const ibDataNode& params, ibString& moduleName, ibString& refusal)
 {
-	if (activeMetaData == nullptr || !activeMetaData->IsOpen()) {
-		refusal = ibMcpText("No application is open.");
+	ibMetaData* const metaData = ibMcpMetaDataNamed(params, refusal);
+	if (metaData == nullptr)
 		return ibEmptyString;
-	}
 
 	const ibAppMetaId id(ArgModule().Whole(params));
 	if (!id.IsOk()) {
@@ -200,7 +199,7 @@ ibString ModuleDocPath(const ibDataNode& params, ibString& moduleName, ibString&
 		return ibEmptyString;
 	}
 
-	ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, id);
+	ibValueMetaObject* object = ibFindMetaObjectById(metaData, id);
 	if (object == nullptr) {
 		refusal = ibString::Format(ibMcpText("Nothing in this application has id %lld."), static_cast<long long>(id));
 		return ibEmptyString;
@@ -275,7 +274,7 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgModule(), ArgLine(), ArgCondition(), ArgRemove(), ArgAll() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgModule(), ArgLine(), ArgCondition(), ArgRemove(), ibMcpMetaDataArgument(), ArgAll() };
 		return s_arguments;
 	}
 

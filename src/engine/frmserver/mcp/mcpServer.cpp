@@ -1370,10 +1370,12 @@ ibString BuildApplicationOrientation(const ibApplicationInstance* applicationIns
 
 	// Somebody at it — or an assistant from outside, signed in, in a session of its own: no window, nobody to greet.
 	const bool watched = ibIsMcpWatched();
+	const bool testing = ibIsMcpInTesting();
 
-	out << ibT("You are connected to a running OES Enterprise APPLICATION (build ")
+	out << (testing ? ibT("You are connected to the TESTING APPLICATION of an OES Enterprise base (build ")
+			: ibT("You are connected to a running OES Enterprise APPLICATION (build "))
 		<< (unsigned)GetBuildId()
-		<< (watched ? ibT("), in the session of the person at it, with exactly their rights.\n")
+		<< (watched || testing ? ibT("), in the session of the person at it, with exactly their rights.\n")
 			: ibT("), signed in from outside in a session of your own, with exactly the rights of the account you signed ")
 			ibT("in as.\n"));
 
@@ -1382,6 +1384,11 @@ ibString BuildApplicationOrientation(const ibApplicationInstance* applicationIns
 
 	out << ibT("\nTHIS IS NOT THE STUDIO: objects, forms, modules and reports are changed there, and those tools ")
 		<< ibT("are not offered here - when the person asks for such a change, say it is the studio's work.\n\n");
+
+	if (testing)
+		out << ibT("NOTHING WRITTEN HERE IS KEPT: `scenario_run` runs a test attached to the base, or the code you give it, for ")
+			<< ibT("real - documents are posted, forms open, reports come out - in a transaction taken back at the end. ")
+			<< ibT("`scenario_list` says what is attached; `pattern_read` on `scenarios` how one is written.\n\n");
 
 	const ibMetaDataApplicationBase* const metaData = ibApplicationInstance::GetActiveMetaData();
 	if (metaData == nullptr || !metaData->IsOpen()) {

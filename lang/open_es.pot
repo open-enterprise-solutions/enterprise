@@ -2279,6 +2279,12 @@ msgid "The program was stopped by the user!"
 msgstr ""
 
 #: src/engine/backend/backend_exception.h:232
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The scenario '%s' does not compile any more: line %u, %s"
+msgstr ""
+
+#: src/engine/backend/backend_exception.h:232
 #: src/engine/backend/metadataApplication.cpp:600
 msgid "Not enough access rights for this user!"
 msgstr ""
@@ -15340,6 +15346,17 @@ msgstr ""
 msgid "totals level name"
 msgstr ""
 
+#: src/engine/backend/system/value/valueHttp.cpp:600
+msgid "A request to %s"
+msgstr ""
+
+#: src/engine/backend/system/value/valueHttp.cpp:600
+msgid "A scenario says what it may ask all the same: AllowRequests(\"%s\")"
+msgstr ""
+
+msgid "%s may ask %s: what is asked there stays there"
+msgstr ""
+
 msgid "Only a testing session works under roles named to it"
 msgstr ""
 
@@ -17776,6 +17793,14 @@ msgstr ""
 msgid "The form attribute the table shows: a dynamic list, a value table or tree, or a tabular section of the form's object. The table's columns are bound to its fields, and its command bar gets the source's commands."
 msgstr ""
 
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "Single row"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h
+msgid "Several rows"
+msgstr ""
+
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:435
 msgid "Row selection mode"
 msgstr ""
@@ -17790,6 +17815,10 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:442
 msgid "Choice mode"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:553
+msgid "Whether the table's rows are shown but not edited. Off by default. On, a cell is entered as a field only viewed: its text can be read whole and copied and what it refers to opened, and nothing in it is changed; the commands that change the rows - Add, Copy, Edit, Delete, moving a row - are greyed on its bar and in its context menu. For rows the program fills by itself."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:443
@@ -17985,6 +18014,10 @@ msgstr ""
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:862
 #: src/engine/frmserver/visualView/ctrl/widgets.h:389
 msgid "Open button"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/tableBox.h:863
+msgid "Whether the cell editor shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:863
@@ -20843,11 +20876,88 @@ msgid "'%s' does not take the value '%s' of the type %s"
 msgstr ""
 
 #: src/engine/docViewScenarios.cpp
+msgid "Create..."
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Add from file..."
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
 msgid "Save to file..."
 msgstr ""
 
 #: src/engine/docViewScenarios.cpp
+msgid "Load from folder..."
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Save all to folder..."
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Run..."
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "These scenarios are in the list already and will be replaced:"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
 msgid "Testing"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "The scenario's name:"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+#, c-format
+msgid "Delete the scenario '%s'?"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Add scenarios"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Save the scenario"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "The folder the scenarios are in"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "There are no scenarios in this folder."
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "The folder to save every scenario to"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "These files are in the folder already and will be replaced:"
+msgstr ""
+
+#: src/engine/mainApp.cpp
+msgid "OES Application Testing - startup error"
+msgstr ""
+
+#: src/engine/mainFrameTesting.h
+msgid "OES Application Testing"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Scenarios"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Run as"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Run"
 msgstr ""
 
 #: src/engine/queryConstructor.cpp
@@ -20916,6 +21026,76 @@ msgstr ""
 msgid "'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"
 msgstr ""
 
+#: src/engine/scenariosWindow.cpp
+msgid "Nothing has been run yet"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "At once:"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Times each:"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Runs now"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Seconds"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Waiting their turn: %d"
+msgstr ""
+
+#: src/engine/frmserver/schema/testing/scenarios.cpp
+#, c-format
+msgid "The sheet was not written into '%s'"
+msgstr ""
+
+#: src/engine/frmserver/schema/testing/scenarios.cpp
+msgid "The scenarios are run already - stop them first"
+msgstr ""
+
+#: src/engine/backend/moduleManager/moduleManagerExt.cpp
+msgid "WaitFor: nobody left '%s' in %d s"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Test"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Scenario"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "What was said"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Whoever is here"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Passed"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Skipped"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+msgid "Stopped"
+msgstr ""
+
+#: src/engine/scenariosWindow.cpp
+#, c-format
+msgid "Passed: %d, failed: %d, skipped: %d"
+msgstr ""
+
 #: src/engine/databaseLayer.cpp
 msgid "Cannot commit: this code is only being tried, and nothing it writes is kept"
 msgstr ""
@@ -20931,6 +21111,102 @@ msgstr ""
 
 #: src/engine/jobRunByteCode.cpp
 msgid "Running code: this is the testing application, and nothing written in it is kept - send it as a trial"
+msgstr ""
+
+#: src/engine/metaScenarioObject.cpp
+msgid "Open scenario module"
+msgstr ""
+
+#: src/engine/metaScenarioObject.h
+msgid "Scenario module"
+msgstr ""
+
+#: src/engine/metaScenarioObject.h
+msgid "The tests: each a name and a function, said one after another"
+msgstr ""
+
+#: src/engine/metadataScenario.cpp
+msgid "This build cannot read it: it is no scenario, or a different build wrote it. Nothing was loaded."
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "Test: '%s' is said twice, and an outcome is told by its test's name"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+msgid "SkipTest is said inside a test"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%sexpected '%s', and it is '%s'"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+msgid "expected True, and it is False"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+msgid "expected a refusal, and there was none"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "expected a refusal with '%s', and there was none"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "expected a refusal with '%s', and it was: %s"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "'%s' is no control of a form"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "Press: a person is not offered '%s' now - its form is not open, or it is hidden, disabled or not there"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "Enter: a person cannot change '%s' now - its form is not open, or it is hidden, disabled or read-only"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "it is for %s"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+msgid "the test answered False"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%s: %s - passed, %d ms"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%s: %s - FAILED. %s"
+msgstr ""
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%s: %s - skipped: %s"
+msgstr ""
+
+#: src/engine/scenarioInfo.cpp
+msgid "A scenario must have a name."
+msgstr ""
+
+#: src/engine/scenarioInfo.cpp
+#, c-format
+msgid "A scenario named \"%s\" already exists."
 msgstr ""
 
 #: src/engine/session.cpp
@@ -20950,4 +21226,179 @@ msgstr ""
 #: src/engine/app.h
 #, c-format
 msgid "Cannot start %s - no infobase specified.\n\nProvide one of:\n  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n  --file=<folder>        (a file base)"
+msgstr ""
+
+
+#: src/engine/clientFrameTesting.cpp
+msgid "The scenarios are run by whoever may administer the data: they work as other people of the base."
+msgstr ""
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenarios Doc"
+msgstr ""
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenarios View"
+msgstr ""
+
+#: src/engine/docManagerStudio.cpp
+msgid "External scenario"
+msgstr ""
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenario Doc"
+msgstr ""
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenario View"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+#, c-format
+msgid "The scenario '%s' could not be opened"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+#, c-format
+msgid "Scenario: %s"
+msgstr ""
+
+#: src/engine/scenarios.cpp
+#, c-format
+msgid "%s is run as '%s', without the password; nothing it writes is kept"
+msgstr ""
+
+#: src/engine/scenarios.cpp
+msgid "The session of the run could not be made"
+msgstr ""
+
+#: src/engine/scenarios.cpp
+msgid "The person was not let in"
+msgstr ""
+
+#: src/engine/scenarios.cpp
+#, c-format
+msgid "The scenario '%s' is open - close its tab first"
+msgstr ""
+
+#: src/engine/field.h
+msgid "Whether the field shows the Open button, which opens the value: a referenced object's form, any other value in a small window. On by default."
+msgstr ""
+
+#: src/engine
+#, c-format
+msgid "%s - testing"
+msgstr ""
+
+#: src/engine
+msgid "nobody in particular"
+msgstr ""
+
+#: src/engine
+#, c-format
+msgid "The command bar has no command '%s' - it has %s"
+msgstr ""
+
+#: src/engine
+msgid "Not passed"
+msgstr ""
+
+#: src/engine
+msgid "Run this scenario"
+msgstr ""
+
+#: src/engine
+msgid "Tick this one alone"
+msgstr ""
+
+#: src/engine
+msgid "Tick all"
+msgstr ""
+
+#: src/engine
+msgid "Untick all"
+msgstr ""
+
+#: src/engine
+msgid "Put out by the scenario:"
+msgstr ""
+
+#: src/engine
+msgid "The roles together, as one person's"
+msgstr ""
+
+#: src/engine
+#, c-format
+msgid "The application has no role '%s'"
+msgstr ""
+
+#: src/engine
+msgid "Test as users"
+msgstr ""
+
+#: src/engine
+msgid "Test under roles"
+msgstr ""
+
+#: src/engine
+msgid "How the scenarios came out. Tests: %d, passed: %d, failed: %d, skipped: %d"
+msgstr ""
+
+#: src/engine
+msgid "Milliseconds"
+msgstr ""
+
+#: src/engine
+msgid "Without the skipped"
+msgstr ""
+
+#: src/engine
+msgid "What did not pass"
+msgstr ""
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "Tests: %d, passed: %d, failed: %d, skipped: %d"
+msgstr ""
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "There is no user '%s'."
+msgstr ""
+
+#: src/engine/apptesting/unattendedRun.cpp
+msgid "No scenario is attached to this base."
+msgstr ""
+
+#: src/engine/apptesting/unattendedRun.cpp
+msgid "There is no such scenario."
+msgstr ""
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "Attached to the base and not in the folder, not run: %s"
+msgstr ""
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "The file '%s' was not sent: %s"
+msgstr ""
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+#, c-format
+msgid "The tests took %.1f s"
+msgstr ""
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+#, c-format
+msgid "%lld ms"
+msgstr ""
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+msgid "Pick a line above: all it said and put out is read here."
+msgstr ""
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+#, c-format
+msgid "Scenarios run: %d of %d"
 msgstr ""

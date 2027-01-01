@@ -46,7 +46,16 @@ const ibChar* const kReadersFunctions =
 	ibT("Function DetachIdleHandler(Name) Public { return 0; }\n")
 	ibT("Function CheckFilling() Public { return True; }\n")
 	ibT("Function PointInTime() Public { return 0; }\n")
-	ibT("Function FindByAttribute(Name, Value) Public { return 0; }\n");
+	ibT("Function FindByAttribute(Name, Value) Public { return 0; }\n")
+	// …and a scenario's own words, which its root module has and no other.
+	ibT("Function Test(Name, Body, Roles = \"\") Public { return 0; }\n")
+	ibT("Function SkipTest(Reason) Public { return 0; }\n")
+	ibT("Function AllowRequests(Host) Public { return 0; }\n")
+	ibT("Function ExpectEqual(Actual, Expected, Text = \"\") Public { return 0; }\n")
+	ibT("Function ExpectTrue(Condition, Text = \"\") Public { return 0; }\n")
+	ibT("Function ExpectError(Body, Word = \"\") Public { return 0; }\n")
+	ibT("Function Press(Control, Command = \"\") Public { return 0; }\n")
+	ibT("Function Enter(Control, Value) Public { return 0; }\n");
 
 // Their SQL is the DBMS's own, handed to its driver as it is (DatabaseLayer): no query of the language.
 const std::set<ibString> kSqlArticles = { ibT("cls.DatabasePreparedStatement"), ibT("cls.DatabaseResultSet") };

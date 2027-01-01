@@ -49,7 +49,8 @@ Add a row to the group it belongs to when you add a document, so this folder can
 | [event-handlers.md](event-handlers.md) | Event handlers: one event of many objects handled in one module, the call order, the composite rule, the manager events |
 | [feature-options.md](feature-options.md) | Feature options: a constant that decides what is shown, membership kept on the member, the one rule, where it stops |
 | [registers.md](registers.md) | The four registers: what each keeps and how it is read, a recorder's set, totals kept by the database, what a balance guarantees |
-| [reports.md](reports.md) | Reports and the data composer: a declared schema rendered to query text, composing as a background read, the reader's settings and variants |
+| [reports.md](reports.md) | Reports and the data composer: a declared schema rendered to query text, the reader's settings and variants; a report built by code, read into a table and mailed |
+| [testing.md](testing.md) | Testing an application: the first scenario, written, attached and run as three people; its words, what a run guarantees, where it stops |
 | [translations.md](translations.md) | The engine's own translations: one dictionary per language, chosen per thread by the base it works for; the base's locale; a language's name |
 
 ### What a script works with

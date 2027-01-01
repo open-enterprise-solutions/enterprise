@@ -742,8 +742,9 @@ FRMSERVER_API const std::vector<ibString>& ibMcpGreetingVerbs();
 // would not be built yet when the first registrar runs.
 // Who may be offered a tool, said by how it is registered: anybody the assistant is given to (MCP_TOOL_REGISTER); the
 // studio alone (MCP_TOOL_REGISTER_STUDIO); the application alone, for what acts in a person's window
-// (MCP_TOOL_REGISTER_WORKSPACE). Whether the data may be touched is the tool's own word: ibMcpTool::IsDataAssistant.
-enum class ibMcpToolMode { Common, Studio, Workspace };
+// (MCP_TOOL_REGISTER_WORKSPACE); where scenarios are - the testing application, which runs them, and the studio, where they are
+// written (MCP_TOOL_REGISTER_TESTING): what these run is run in a sandbox, and the data stays as it was. Whether the data may be touched is the tool's own word: ibMcpTool::IsDataAssistant.
+enum class ibMcpToolMode { Common, Studio, Workspace, Testing };
 
 FRMSERVER_API void ibRegisterMcpTool(const ibMcpTool* tool, ibMcpToolMode mode);
 FRMSERVER_API ibMcpToolMode ibGetMcpToolMode(const ibMcpTool* tool);
@@ -753,8 +754,10 @@ FRMSERVER_API ibMcpToolMode ibGetMcpToolMode(const ibMcpTool* tool);
 FRMSERVER_API bool ibIsMcpToolOffered(const ibMcpTool* tool);
 // In an application's session — its person's roles answer, and what is the studio's alone is refused.
 FRMSERVER_API bool ibIsMcpInApplication();
-// …and somebody sits at it — every session but an assistant's from outside (ibSessionKind::Assistant): there is no
-// window there, nobody to greet and nobody reading what is said.
+// …in the testing application's (ibSessionKind::Testing): the application is there, and nothing written in it is kept.
+FRMSERVER_API bool ibIsMcpInTesting();
+// …and somebody sits at it and reads what is said — every session but an assistant's from outside (ibSessionKind::Assistant), which
+// has no window, and the testing application's, which has no assistant's in it: there is nobody to greet there.
 FRMSERVER_API bool ibIsMcpWatched();
 
 // What an account's roles and language are called, asked of the session's application: the account's record keeps their
@@ -780,6 +783,7 @@ FRMSERVER_API void ibMcpLanguageTypes(const ibString& query, std::vector<ibDataV
 #define MCP_TOOL_REGISTER(tool_class)          MCP_TOOL_REGISTER_AS(tool_class, ibMcpToolMode::Common)
 #define MCP_TOOL_REGISTER_STUDIO(tool_class) MCP_TOOL_REGISTER_AS(tool_class, ibMcpToolMode::Studio)
 #define MCP_TOOL_REGISTER_WORKSPACE(tool_class)  MCP_TOOL_REGISTER_AS(tool_class, ibMcpToolMode::Workspace)
+#define MCP_TOOL_REGISTER_TESTING(tool_class)  MCP_TOOL_REGISTER_AS(tool_class, ibMcpToolMode::Testing)
 
 //     MCP_AUDIT_REGISTER(ibMcpAuditForms);   — the same idiom, for a check rather than a verb
 #define MCP_AUDIT_REGISTER(audit_class)                                      \

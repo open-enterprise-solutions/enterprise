@@ -6360,6 +6360,37 @@ TEST_F(ClosingForms, AnEventIsRefusedByWhatIsHiddenOrDisabled) {
 	}
 }
 
+// WHAT A PERSON DOES, DONE BY CODE (a scenario's Press and Enter) goes by the door their client's act comes in by: a bar's command
+// by its name, a field's value with what it runs — and what they are not offered is refused.
+TEST_F(ClosingForms, AControlIsPressedAndEnteredAsAPersonDoes) {
+	const ibValuePtr<ibValueForm> form = Open();
+	ibValueFrame* const field = form->CreateControl(ibT("Field"), static_cast<ibValueForm*>(form));
+	ASSERT_NE(field, nullptr);
+	EXPECT_FALSE(field->Enter(ibValue(ibString(ibT("Acme"))))) << "a field of nothing is not shown";
+	ASSERT_NE(form->AddAttribute(ibT("Partner"), g_valueStringCLSID, ibValue(ibString())), nullptr);
+	ASSERT_TRUE(field->SetPropVal(field->FindProp(ibT("Source")), ibValue(ibString(ibT("Partner")))));
+	ASSERT_TRUE(form->HasCommandBar());
+	const auto entered = [field]() {
+		ibValue value;
+		field->GetPropVal(field->FindProp(ibT("Value")), value);
+		return value.GetString().ToStdString();
+	};
+
+	EXPECT_TRUE(field->Enter(ibValue(ibString(ibT("Acme")))));
+	EXPECT_EQ(entered(), "Acme");
+	EXPECT_TRUE(ibPropertyGate::SetValue(field, field->GetProperty(ibString(ibT("Enabled"))), ibVariant(false)));
+	EXPECT_FALSE(field->Enter(ibValue(ibString(ibT("Apex"))))) << "disabled";
+	EXPECT_EQ(entered(), "Acme");
+	EXPECT_FALSE(form->Enter(ibValue(5))) << "a form holds no value";
+	EXPECT_FALSE(field->Press(ibString())) << "a field is no button";
+
+	EXPECT_THROW(form->Press(ibT("NoSuchCommand")), ibCoreException) << "and it says what there is";
+	EXPECT_TRUE(form->Press(ibT("close")));
+	m_frame->DrainPendingCloses();
+	EXPECT_EQ(m_frame->TabCount(), 0u);
+	EXPECT_FALSE(form->Press(ibT("Close"))) << "it is shown no more";
+}
+
 // A SHEET GIVEN TO THE ATTRIBUTE OF AN OPEN FORM IS THE ONE SHOWN: the box took the attribute's as the form opened and
 // never again, so a window of several papers went on showing the first (2026-12-30). The same sheet is not read again.
 TEST_F(TileForm, ASheetGivenToTheAttributeOfAnOpenFormIsTheOneShown) {

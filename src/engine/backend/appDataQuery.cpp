@@ -134,6 +134,21 @@ void ibApplicationInstance::CreateTableUser()
 	}
 }
 
+// sys_scenario — the scenarios attached to the base, a row each (ibScenarioInfo).
+void ibApplicationInstance::CreateTableScenario()
+{
+	ibDatabaseQueryBuilder q;
+	if (!q.TableExists(scenario_table)) {
+		q.Execute(ibCreateTable(scenario_table, {
+			{ ibT("guid"),       ibTypeString(36),  /*notNull*/false, /*pk*/true,  nullptr },
+			{ ibT("name"),       ibTypeString(128), /*notNull*/true,  /*pk*/false, nullptr },
+			{ ibT("changed"),    ibTypeDate(),      /*notNull*/true,  /*pk*/false, nullptr },
+			{ ibT("dataSize"),   ibTypeInteger(),   /*notNull*/true,  /*pk*/false, nullptr },
+			{ ibT("binaryData"), ibTypeBlob(),      /*notNull*/true,  /*pk*/false, nullptr },
+		}));
+	}
+}
+
 void ibApplicationInstance::CreateTableSession()
 {
 	ibDatabaseQueryBuilder q;

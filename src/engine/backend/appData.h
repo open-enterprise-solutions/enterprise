@@ -409,6 +409,9 @@ private:
 	friend struct JobSchemaAccess;    // the job runtime test writes job settings into a base it made
 	friend struct FileSchemaAccess;   // the file request test keeps a session's files in a base it made
 #endif
+	// sys_scenario — the scenarios attached to the base, beside its users. See scenarioInfo.h.
+	static void CreateTableScenario();
+	friend struct ibScenarioInfo;   // …a base made before there were any gets it with the first one attached (Save)
 	// sys_job — the shared last-run clock for scheduled jobs and their settings (active / schedule).
 	static void CreateTableJob();
 	// sys_settings — one row per saved setting, addressed by category + object + name + user. See
@@ -686,6 +689,7 @@ private:
 // sys_format — the base's format, one row: what its stored shapes answer to and who wrote it (UpgradeFormat).
 #define format_table			ibT("sys_format")
 #define user_table				ibT("sys_user")
+#define scenario_table			ibT("sys_scenario")
 #define session_table			ibT("sys_session")
 #define sequence_table			ibT("sys_sequence")
 #define bytecode_cache_table	ibT("sys_bytecode_cache")

@@ -34,6 +34,17 @@ wxString SettingsGroup()
 	return appData->StudioMode() ? wxT("/Assistant/Designer/") : wxT("/Assistant/Application/");
 }
 
+// The port unless the person said another — a program's own: the three are open on one machine side by side.
+std::uint16_t DefaultPort()
+{
+	const ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
+	switch (frame != nullptr ? frame->GetMode() : ibProtocol::ibLogin::ibMode::Workspace) {
+	case ibProtocol::ibLogin::ibMode::Studio:  return ibPort::AssistantStudio.m_first;
+	case ibProtocol::ibLogin::ibMode::Testing: return ibPort::AssistantTesting.m_first;
+	default:                                   return ibPort::AssistantWorkspace.m_first;
+	}
+}
+
 // The bottom bar's lamp. The endpoint, not just the word: when an assistant cannot connect, the first question is always
 // which address and port it should have used, and the answer is then already on screen. Empty when it is off — its
 // absence says the same thing.
@@ -435,8 +446,7 @@ ibMcpSettings ibMcpServer::GetSettings() const
 	ibMcpSettings settings;
 	settings.m_enabled = config->ReadBool(group + wxT("Enabled"), settings.m_enabled);
 	settings.m_address = config->Read(group + wxT("Address"), wxString(settings.m_address));
-	settings.m_port = static_cast<unsigned short>(config->ReadLong(group + wxT("Port"),
-		appData->StudioMode() ? ibPort::Assistant.m_first : ibPort::Assistant.Last()));
+	settings.m_port = static_cast<unsigned short>(config->ReadLong(group + wxT("Port"), DefaultPort()));
 	settings.m_token = config->Read(group + wxT("Token"), wxString());
 
 	// …BUT THE PORT THIS RUN WAS STARTED WITH (--mcp-port) — the settings are the program's, one for every base it opens:

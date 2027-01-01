@@ -98,10 +98,8 @@ void ibDebuggerClientBridgeStudio::OnEnterLoop(const ibDebugLineData& data)
 		m_runLine->Retake();
 
 	// Empty file name: the open application, whose tree is the main form's navigator.
-	// ⚠ A file name — an external data tool or report — is not asked for here: the server finds only a file open in a
-	// tab (Open {File, Module}), and one that is not would be refused out loud at every step. A message's line opens it.
-	if (data.m_fileName.IsEmpty() && mainFrame != nullptr && mainFrame->GetMetaWindow() != nullptr)
-		mainFrame->GetMetaWindow()->EditModule(wxString(), ibGuid(data.m_moduleName), data.m_line, true);
+	if (mainFrame != nullptr && mainFrame->GetMetaWindow() != nullptr)
+		mainFrame->GetMetaWindow()->EditModule(data.m_fileName, ibGuid(data.m_moduleName), data.m_line, true);
 
 	if (mainFrame != nullptr) mainFrame->Debugger_OnStateChanged();
 }
@@ -134,9 +132,9 @@ void ibDebuggerClientBridgeStudio::OnMessageFromServer(const ibDebugLineData& da
 	// SAYS never comes down this road — it goes to whoever asked for the run, by the eval channel.
 	if (mainFrame != nullptr) mainFrame->RaiseFrame();
 
-	// A REPORTED ERROR HAS A PLACE — shown without marking it as the RUN line (an external file's: see OnEnterLoop).
-	if (data.m_fileName.IsEmpty() && mainFrame != nullptr && mainFrame->GetMetaWindow() != nullptr)
-		mainFrame->GetMetaWindow()->EditModule(wxString(), ibGuid(data.m_moduleName), data.m_line, false);
+	// A REPORTED ERROR HAS A PLACE — shown without marking it as the RUN line.
+	if (mainFrame != nullptr && mainFrame->GetMetaWindow() != nullptr)
+		mainFrame->GetMetaWindow()->EditModule(data.m_fileName, ibGuid(data.m_moduleName), data.m_line, false);
 
 	// …and the message keeps it: its lines, double-clicked, open the module there — an external file's too.
 	if (mainFrame != nullptr && mainFrame->GetOutputWindow() != nullptr)

@@ -19,10 +19,12 @@ public:
 	// given the base this one opened (the fields below; `--debug` when `searchDebug`). Its pid; 0 — not started.
 	// `useManifest` — the web server (ibStartWebServer) publishing this base; `page` is given its address, and opening it
 	// is the caller's. ⚠ The debugger's search for it is the caller's too.
-	long RunApplication(const ibString& strAppName, bool searchDebug = true, bool useManifest = false, ibString* page = nullptr) const;
+	// `options` — the program's own, written after the base's.
+	long RunApplication(const ibString& strAppName, bool searchDebug = true, bool useManifest = false, ibString* page = nullptr,
+		const ibString& options = ibEmptyString) const;
 	// …let in as another account than this one's.
 	long RunApplication(const ibString& strAppName, const ibString& strUserName, const ibString& strUserPassword,
-		bool searchDebug = true, bool useManifest = false, ibString* page = nullptr) const;
+		bool searchDebug = true, bool useManifest = false, ibString* page = nullptr, const ibString& options = ibEmptyString) const;
 
 	// The code of a client started from here runs on this computer, where the debugger looks for it. Over an application
 	// server's address it runs in the server, which brings no debug server up.
@@ -41,6 +43,7 @@ private:
 	// (ibFrontendMainFrame::Show — a launch carries them). And the assistant's server, whose port for this run is below.
 	friend class ibAppClient;
 	friend class ibAppStudio;
+	friend class ibAppTesting;
 	friend class ibAppWorkspace;
 	friend class ibFrontendMainFrame;
 	friend class ibMcpServer;

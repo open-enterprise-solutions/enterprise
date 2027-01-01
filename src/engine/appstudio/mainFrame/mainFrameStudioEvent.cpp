@@ -109,22 +109,42 @@ void ibFrontendMainFrameStudio::OnStartDebugWithoutDebugWeb(wxCommandEvent& WXUN
 	LaunchWebDebug(this, /*withDebug=*/false);
 }
 
+// The testing application over this base, started as the workspace is: the base brought up to the application first, the debugger
+// joined to it - a scenario stops at a breakpoint, and is measured as anything else is.
+void ibFrontendMainFrameStudio::StartTesting(bool searchDebug, const wxString& scenario)
+{
+	if (!UpdateBeforeChildLaunch(this, m_metaWindow))
+		return;
+	const ibString options = scenario.IsEmpty() ? ibString() : ibT("--scenario=\"") + ibString(scenario) + ibT("\"");
+	if (appData->RunApplication(wxT("apptesting"), searchDebug, false, nullptr, options) != 0 && searchDebug)
+		debugClient->SearchServer(true);
+}
+
 void ibFrontendMainFrameStudio::AnswerLaunch(const ibProtocolNode& request, ibProtocolNode& response)
 {
 	namespace ibLaunch = ibProtocol::ibRequest::ibLaunch;
 
 	switch (static_cast<ibLaunch::ibAct>(request.GetInt(ibLaunch::Act))) {
 	case ibLaunch::ibAct::Start: {
-		const bool webServer = static_cast<ibLaunch::ibProgram>(request.GetInt(ibLaunch::Program)) == ibLaunch::ibProgram::WebServer;
-		const ibString program = webServer ? ibT("webserver") : ibT("appworkspace");
+		const ibLaunch::ibProgram which = static_cast<ibLaunch::ibProgram>(request.GetInt(ibLaunch::Program));
+		const bool webServer = which == ibLaunch::ibProgram::WebServer;
+		const bool testing = which == ibLaunch::ibProgram::Testing;
+		const ibString program = webServer ? ibT("webserver") : testing ? ibT("apptesting") : ibT("appworkspace");
+		// …two guids, read as such: the command line is not for the server's words.
+		ibString options;
+		if (const ibGuid scenario(request.GetString(ibLaunch::Scenario)); testing && scenario.isValid()) {
+			options << ibT("--scenario=") << scenario.str();
+			if (const ibGuid person(request.GetString(ibLaunch::Person)); person.isValid())
+				options << ibT(" --person=") << person.str();
+		}
 		const ibString user = request.GetString(ibLaunch::User);
 		const bool debug = request.GetBool(ibLaunch::Debug);
 		// The web server is waited for till it says its page, and the server refuses every other call till this one is
 		// answered: nothing is pressed meanwhile.
 		const wxWindowDisabler waiting(webServer);
 		ibString page;
-		m_launchedPid = user.IsEmpty() ? appData->RunApplication(program, debug, webServer, &page)
-			: appData->RunApplication(program, user, request.GetString(ibLaunch::Password), debug, webServer, &page);
+		m_launchedPid = user.IsEmpty() ? appData->RunApplication(program, debug, webServer, &page, options)
+			: appData->RunApplication(program, user, request.GetString(ibLaunch::Password), debug, webServer, &page, options);
 		response.SetValue(ibLaunch::Debug, m_launchedPid != 0 && debug && appData->CanDebug());
 		response.SetValue(ibLaunch::Page, page);
 		break;

@@ -194,6 +194,9 @@ public:
 	static ibString UserName();
 	static ibString UserPassword();
 	static bool SingleUserMode();
+	// Whether what runs now is only tried and nothing it writes is kept (ibBackendException::IsEvalSandbox): a scenario, code sent as a
+	// trial, the debugger's sandbox.
+	static bool TestingMode();
 	static void SetSingleUserMode(bool on);
 	static ibString GeneralLanguage();
 	static void EndJob(bool force = false);

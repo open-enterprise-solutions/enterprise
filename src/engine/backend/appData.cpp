@@ -28,6 +28,7 @@
 #include "backend/logger/logger.h"
 #include "backend/logger/loggerSweep.h"
 #include "backend/lock/lockManager.h"
+#include "backend/scenarioInfo.h"          // the scenarios attached to the base: their table, their part of its archive
 #include "backend/job/jobManager.h"           // ibJobManager (owned via GetJobManager)
 #include "backend/job/platformJobs.h"         // the engine's own jobs, declared when a database opens
 #include "backend/settings/settingsStorage.h" // ibSettingsStorage (owned via GetSettingsStorage)
@@ -942,6 +943,7 @@ ibApplicationInstance* ibApplicationInstance::Open(std::unique_ptr<ibApplication
 			CreateTableFormat(ibFormatStamp(kBaseFormatVersion));   // sys_format — born in the format this platform writes
 			CreateTableSession();
 			CreateTableUser();
+			CreateTableScenario();        // sys_scenario — the scenarios attached to the base
 			CreateTableJob();             // sys_job — the shared last-run clock and the jobs' settings
 			CreateTableSettings();         // sys_settings — what people saved on their forms and their lists
 			CreateTableFile();             // sys_file — the sessions' temporary files
@@ -1238,6 +1240,10 @@ bool BufferWalks(const ibMemoryBuffer& buffer)
 // the base restores its archive. An archive written before it was said holds none: the first format.
 constexpr const ibChar* kArchiveFormat = ibT("format");
 
+// THE SCENARIOS ATTACHED TO THE BASE (ibScenarioInfo) — a member of their own as well: an archive written before there were any
+// holds none, and a base restored from it keeps the ones it has.
+constexpr const ibChar* kArchiveScenarios = ibT("scenarios");
+
 } // namespace
 
 bool ibApplicationInstance::LoadDatabase(const ibString& strFullPath)
@@ -1266,6 +1272,8 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 	ibMemoryBuffer application;
 	ibMemoryBuffer user;
 	ibMemoryBuffer data;
+	ibMemoryBuffer scenarios;
+	bool sawScenarios = false;
 	bool sawFormat = false;
 	bool sawApplication = false;
 	bool sawUser = false;
@@ -1278,7 +1286,8 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 		const bool isApplication = name == ibT("application");
 		const bool isUser = name == ibT("user");
 		const bool isData = name == ibT("data");
-		if (!isFormat && !isApplication && !isUser && !isData)
+		const bool isScenarios = name == kArchiveScenarios;
+		if (!isFormat && !isApplication && !isUser && !isData && !isScenarios)
 			continue;
 
 		ibMemoryBuffer buffer;
@@ -1302,6 +1311,11 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 			user = buffer;
 			sawUser = true;
 		}
+		else if (isScenarios) {
+			duplicate = duplicate || sawScenarios;
+			scenarios = buffer;
+			sawScenarios = true;
+		}
 		else {
 			duplicate = duplicate || sawData;
 			if (!sawApplication)
@@ -1312,7 +1326,7 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 	}
 
 	if (duplicate) {
-		ibJournalError(ibT("appdata"), "The archive repeats its format, application, user or data. Nothing was cleared.");
+		ibJournalError(ibT("appdata"), "The archive repeats its format, application, user, data or scenarios. Nothing was cleared.");
 		return false;
 	}
 
@@ -1343,8 +1357,8 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 		return false;
 	}
 
-	if (!BufferWalks(user) || !BufferWalks(data)) {
-		ibJournalError(ibT("appdata"), "The archive's user or data entry is truncated. Nothing was cleared.");
+	if (!BufferWalks(user) || !BufferWalks(data) || !BufferWalks(scenarios)) {
+		ibJournalError(ibT("appdata"), "The archive's user, data or scenarios entry is truncated. Nothing was cleared.");
 		return false;
 	}
 
@@ -1394,6 +1408,9 @@ bool ibApplicationInstance::LoadDatabase(std::istream& stream)
 
 	if (!activeMetaData->RestoreDataFromBuffer(data))
 		return false;
+
+	if (sawScenarios)
+		ibScenarioInfo::LoadFromBuffer(scenarios);
 
 	return true;
 }
@@ -1464,6 +1481,11 @@ bool ibApplicationInstance::SaveDatabase(std::ostream& out)
 	if (!activeMetaData->DumpDataToBuffer(bufferData))
 		return false;
 	if (!zip.PutNextEntry(ibT("data")) || !zip.Write(bufferData.GetData(), bufferData.GetDataLen()))
+		return false;
+
+	ibMemoryBuffer bufferScenarios;
+	ibScenarioInfo::SaveToBuffer(bufferScenarios);
+	if (!zip.PutNextEntry(kArchiveScenarios) || !zip.Write(bufferScenarios.GetData(), bufferScenarios.GetDataLen()))
 		return false;
 
 	// The central directory: an archive without it is a file that exists and is not a zip.

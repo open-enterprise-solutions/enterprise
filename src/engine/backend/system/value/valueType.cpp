@@ -148,11 +148,11 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 		// untyped, and a ledger balance split one item into two rows over a currency stored empty in two ways
 		// (TypedEmpty tests, 2026-09-26). The metadata answers for its own image and falls through to the
 		// value registry itself.
-		//
-		// ⭐ AND IT IS WHAT THE CLASS MAKES, NOT INITIALISED: that is `New`'s, and `New Guid` is an identifier just made — every
-		// document entered would hold one nobody gave it (ibMetaData::CreateObject).
-		const ibMetaData* const owner = (metaData != nullptr) ? metaData : activeMetaData;
-		const ibCtorAbstractType* const typeCtor = owner != nullptr ? owner->GetAvailableCtor(clsid) : ibValue::GetAvailableCtor(clsid);
+		if (const ibMetaData* const owner = (metaData != nullptr) ? metaData : activeMetaData)
+			return owner->IsRegisterCtor(clsid) ? owner->CreateObject(clsid) : ibValue();   // …given nothing, the empty value of the type
+
+		// …and with no application, what the class makes, not initialised: that is `New`'s, and `New Guid` is an identifier just made.
+		const ibCtorAbstractType* const typeCtor = ibValue::GetAvailableCtor(clsid);
 		return typeCtor != nullptr ? typeCtor->CreateObject() : ibValue();
 	}
 

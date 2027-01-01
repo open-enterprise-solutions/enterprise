@@ -341,16 +341,15 @@ public:
 
 	const std::vector<ibMcpArgument>& Arguments() const override
 	{
-		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgText(), ArgPosition() };
+		static const std::vector<ibMcpArgument> s_arguments = { ArgId(), ArgText(), ArgPosition(), ibMcpMetaDataArgument() };
 		return s_arguments;
 	}
 
 	bool Call(const ibDataNode& params, ibDataNode& result, ibString& refusal) const override
 	{
-		if (activeMetaData == nullptr || !activeMetaData->IsOpen()) {
-			refusal = ibMcpText("No application is open.");
+		ibMetaData* const metaData = ibMcpMetaDataNamed(params, refusal);
+		if (metaData == nullptr)
 			return false;
-		}
 
 		// ⭐⭐ EVERYTHING THIS CALL RUNS, RUNS AS A COMPLETION. Answering takes real execution — a
 		// module is registered and compiled to reach the application, values are constructed,
@@ -379,7 +378,7 @@ public:
 
 		auto id = params.FindField(ArgId().Name());
 		if (id && id->Kind() == ibDataKind::Number) {
-			ibValueMetaObject* object = ibFindMetaObjectById(activeMetaData, id->AsInt());
+			ibValueMetaObject* object = ibFindMetaObjectById(metaData, id->AsInt());
 			module = ibMcpModuleOf(object, refusal);
 			if (module == nullptr)
 				return false;

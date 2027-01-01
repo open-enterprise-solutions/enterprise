@@ -38,7 +38,7 @@ foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
 }
 
 $required = @(
-    'appworkspace.exe', 'appstudio.exe', 'launcher.exe', 'coderunner.exe', 'appserver.exe',
+    'appworkspace.exe', 'appstudio.exe', 'apptesting.exe', 'launcher.exe', 'coderunner.exe', 'appserver.exe',
     'appcluster.exe', 'appcluster-tray.exe', 'appcluster-console.exe', 'webserver.exe', 'web\www.wpk',
     'core.dll', 'backend.dll', 'protocol.dll', 'deskgui.dll', 'frmclient.dll', 'frmserver.dll', 'fileserver.dll',
     'backend.conf',

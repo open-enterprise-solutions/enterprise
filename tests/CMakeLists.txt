@@ -110,6 +110,7 @@ add_executable(oes_tests
     test_dataExchange.cpp
     test_choiceDataFilter.cpp
     test_beforeWriteMode.cpp
+    test_scenario.cpp
     test_documentMovements.cpp
     test_formRead.cpp
     test_constantWrite.cpp

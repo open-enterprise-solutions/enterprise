@@ -92,6 +92,10 @@ public:
 
 protected:
 
+	// A value given by code, as the client's event brings one a person gave (ibProtocol::ibEvent): with its type where this holds such
+	// a one, as the text typed, as a check box's state - its view takes what is its own.
+	void WriteEntered(const ibValue& value, ibDataNode& args) const;
+
 	// ⭐ …AND WHAT A WRITE THROUGH THIS CONTROL LEAVES STALE (#616): `changed` — the control itself, its own `this` (an
 	// implicit upcast, as ibValueControl::AutoBindNewSource takes its factory) — showed `before`, and if it shows anything
 	// else now, every control of its form whose OWN links name this field — a link by type, or a row that does not say

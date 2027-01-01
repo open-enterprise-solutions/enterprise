@@ -92,7 +92,7 @@ for app in "$stage"/*.app; do
   codesign --force --deep --sign - "$app"
 done
 
-required=(appworkspace.app appstudio.app launcher.app coderunner appserver
+required=(appworkspace.app appstudio.app apptesting.app launcher.app coderunner appserver
           appcluster appcluster-tray appcluster-console.app webserver web/www.wpk
           libcore.dylib libbackend.dylib libprotocol.dylib libdeskgui.dylib libfrmclient.dylib libfrmserver.dylib libfileserver.dylib
           backend.conf help/en.hlk lang/ru/open_es.po fonts/LiberationSans-Regular.ttf

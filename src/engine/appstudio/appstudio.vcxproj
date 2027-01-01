@@ -220,6 +220,7 @@
     <ClCompile Include="docManager\templates\docViewInterface.cpp" />
     <ClCompile Include="docManager\templates\docViewRole.cpp" />
     <ClCompile Include="docManager\templates\docViewProfile.cpp" />
+    <ClCompile Include="docManager\templates\docViewScenarios.cpp" />
     <ClCompile Include="docManager\templates\docViewApplicationCompare.cpp" />
     <ClCompile Include="docManager\templates\docViewMetaFile.cpp" />
     <ClCompile Include="mainFrame\applicationCompare\applicationCompareModel.cpp" />
@@ -282,6 +283,7 @@
     <ClInclude Include="docManager\templates\docViewInterface.h" />
     <ClInclude Include="docManager\templates\docViewRole.h" />
     <ClInclude Include="docManager\templates\docViewProfile.h" />
+    <ClInclude Include="docManager\templates\docViewScenarios.h" />
     <ClInclude Include="docManager\templates\docViewApplicationCompare.h" />
     <ClInclude Include="docManager\templates\docViewMetaFile.h" />
     <ClInclude Include="mainFrame\applicationCompare\applicationCompareModel.h" />

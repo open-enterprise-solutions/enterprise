@@ -52,7 +52,7 @@ jobs = BackgroundJobs.GetBackgroundJobs(New Structure("Key, State", "upload", Ba
 ## What it guarantees
 
 - **Only what the caller does not own crosses.** Numbers, strings, dates, references, arrays,
-  structures, maps and value tables go to the job. A loaded object, a record set, a tabular section, a
+  structures, maps, value tables and value trees go to the job, each a copy with all it holds. A loaded object, a record set, a tabular section, a
   manager, a form, a lambda or an iterator is refused at the call, naming the argument: copy the data out
   (`Unload`) or pass the reference, which the job reads again under its own rights.
 - **One run across the servers.** The jobs start with the base, not with its first user. Several servers
@@ -73,6 +73,8 @@ jobs = BackgroundJobs.GetBackgroundJobs(New Structure("Key, State", "upload", Ba
 - A scheduled job runs as nobody: no row filter is built, and it sees every row. Work that must see what
   one user sees is started by that user, as a background job.
 - A run cannot be started under another user's name.
+- Code that is only being tried - a scenario's test, the debugger's sandbox - starts none: a run beside it would neither see
+  what is written there nor be taken back with it ([testing.md](testing.md)).
 - `Cancel` is a request. A run blocked inside the database does not reach its next loop boundary and is
   not interrupted by it.
 - One schedule has one time window a day; two windows are two jobs.

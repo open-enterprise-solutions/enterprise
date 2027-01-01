@@ -176,6 +176,10 @@ public:
 	int Port() const;
 	ibValue Send(ibHttpMethod method, const ibValueHttpRequest& request);
 
+	// A request is what stays when the rest is taken back, so out of a sandbox (ibBackendException::IsEvalSandbox) none goes - but to the
+	// hosts named here, for as long as the current session lives: a scenario's AllowRequests. Raises what is no host's name.
+	static void AllowHost(const ibString& host);
+
 private:
 	struct ibTransport;                                      // the client, in the .cpp
 	std::unique_ptr<ibTransport> m_transport;                // made on the first request, dropped on any failure

@@ -233,6 +233,9 @@
     <ClCompile Include="docManager\templates\docViewProfile.cpp">
       <Filter>docManager\templates</Filter>
     </ClCompile>
+    <ClCompile Include="docManager\templates\docViewScenarios.cpp">
+      <Filter>docManager\templates</Filter>
+    </ClCompile>
     <ClCompile Include="docManager\templates\docViewApplicationCompare.cpp">
       <Filter>docManager\templates</Filter>
     </ClCompile>
@@ -387,6 +390,9 @@
       <Filter>docManager\templates</Filter>
     </ClInclude>
     <ClInclude Include="docManager\templates\docViewProfile.h">
+      <Filter>docManager\templates</Filter>
+    </ClInclude>
+    <ClInclude Include="docManager\templates\docViewScenarios.h">
       <Filter>docManager\templates</Filter>
     </ClInclude>
     <ClInclude Include="docManager\templates\docViewApplicationCompare.h">

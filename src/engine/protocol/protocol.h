@@ -244,6 +244,7 @@ namespace ibProtocol {
 		enum class ibMode : int {
 			Workspace = 1,  // the application, as the workspace runs it
 			Studio    = 2,  // the application, as the studio edits it
+			Testing   = 3,  // the application's scenarios, run (protocolTesting.h)
 		};
 
 	}
@@ -1008,6 +1009,7 @@ namespace ibProtocol {
 			                     // 2026-11-24: "nothing is kept on the backend, the client decides as it starts"). The
 			                     // server places it in Tools and answers nothing of it: a client shows its own window
 			WebAddress   = 21,   // ibWebAddress (protocolStudio.h) — the studio's: what the base answers on a web server
+			Scenarios    = 23,   // ibScenarios (protocolTesting.h) — the testing application's: the scenarios, run as whom
 		};
 
 		// A schema's own commands — `schema {Schema, Command, Args}`. All functions and Sections take the one: Open
@@ -1182,6 +1184,8 @@ namespace ibProtocol {
 			Application      = 15,   // an application file (or the database's copy) browsed read-only: MetaData
 			HomePage         = 16,   // ibHomePage: the start page — the forms the application places on it
 			Profile          = 17,   // ibProfile: what a measurement measured — the tab its end opens
+			ScenarioList     = 18,   // the scenarios attached to the base (protocolTesting.h) — read by the schema, nothing drawn
+			Scenario         = 19,   // ibModule: the studio's of one scenario — its module, and {Scenario}: run from there
 		};
 
 		// Text, ReadOnly; what was typed handed back as event {Tab, Event: Change, Args: {Text}}.

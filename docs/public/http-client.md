@@ -52,6 +52,8 @@ is text or bytes. JSON in it is read and written by [JSONReader / JSONWriter](js
   `Content-Encoding` saying how: nothing unpacks it.
 - A body is held in memory. A response is not written to a file while it arrives.
 - No proxy.
+- Code that is only being tried - a scenario's test, the debugger's sandbox - sends no request: it is refused there, since what
+  the other system did is not taken back. `TestingMode()` tells such a run ([testing.md](testing.md)).
 - Outbound calls are not restricted by role. A script may call any address the machine can reach.
 
 ## Underneath

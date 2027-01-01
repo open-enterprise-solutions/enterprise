@@ -122,6 +122,8 @@ public:
 	// The view's.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;
 	virtual bool IsSubscribed(ibProtocol::ibEvent::ibKind event) const override;
+	// A value given to it by code as a person gives one: written and its OnChange run, by the view.
+	virtual bool Enter(const ibValue& value) override;
 
 	virtual ibPicture GetIcon() const;
 

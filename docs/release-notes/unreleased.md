@@ -23,6 +23,18 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **An application starts under its own logo and stands under its own icon.** The root has two pictures more, *Logo* and *Icon*:
   the first is shown while the application starts, in place of the platform's, the second is in the window's title, on the taskbar
   and on the browser's tab. An SVG is drawn sharp at every size. Empty, the platform's stay.
+- **An application has tests of its own.** A *scenario* is a module that says its tests - `Test("A sale takes the goods off the shelf",
+  function () { … })` - and in each what it expects: `ExpectEqual`, `ExpectTrue`, `ExpectError`; `Press` and `Enter` work in an open form
+  as a person does. Each test is a transaction rolled back at its end, the numbers given out with it, and begins from what `OnStart`
+  prepares for it. It is run as each user chosen, under their roles; a test for a role is skipped for whoever has none of them.
+  Scenarios are attached to the base (*Administration → Testing* in the studio), kept beside its users and moved as `.osc` files; the
+  new program `apptesting` runs them - one after another, or several beside each other, each a session of its own, so that they meet at the
+  same rows as people do; what runs now is seen in its window. Code sent by the assistant as a trial runs in the same sandbox now: a letter, a request or a
+  background job is refused there. `apptesting --run` runs them with no window - those of a folder's files with `--folder` -, writes the
+  outcomes into a sheet (`--report`) and answers by its exit code. An update names the attached scenarios that do not compile any more.
+  An exchange with another system is tested against that system's test server: `AllowRequests("sandbox.example.com")` lets a
+  scenario's requests there out of the sandbox, and there alone. In the studio a scenario, attached or opened from a file, is run from the
+  bar of its own text. See [testing.md](../public/testing.md).
 
 ## Script language
 
@@ -80,6 +92,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   name and asked with `Find(name)`, which answers Undefined for a name that is not there. A field says its `Type`, and every object its
   `FullName`, the name a query's `FROM` takes, a section's too. `Metadata.FindByType(TypeOf(value))` and
   `Metadata.FindByFullName("Document.Sale.Goods")` find an object. Until now an object told only its own properties.
+- **The testing application has an assistant's port of its own**, 7376, and a key of its own, beside the studio's 7374 and the workspace's
+  7375: an assistant may be at all three at once.
+- **The testing application shows the active users**, the runs of scenarios among them, and the locks they hold.
 
 ## Forms
 
@@ -266,3 +281,7 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   leaves the rest, so Git sees the files that changed.
 - **The syntax helper names a type's members** with its article (`syntax_get`), a line each: `Array` said what an array is and not that an
   element is taken out by `Remove`.
+- **Code run by `Execute` inside a scenario's test stays inside it.** A text run that way was ordinary work again: a letter sent by it
+  would have gone.
+- **Scenarios run beside each other wait their turn for a row** one of them writes, such as the constants', instead of being refused after
+  30 seconds.

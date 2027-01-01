@@ -22,6 +22,7 @@
 
 #include "clientChildFrame.h"
 #include "clientFrameStudio.h"
+#include "clientFrameTesting.h"
 #include "clientFrameWorkspace.h"
 #include "clientHost.h"      // NotifyChanged — the client told its frame changed by itself
 #include "propertyInspector.h"   // ShowProperties — an object's rows, as the inspector writes them
@@ -111,6 +112,8 @@ std::unique_ptr<ibClientFrame> ibClientFrame::Create(ibProtocol::ibLogin::ibMode
 		return std::unique_ptr<ibClientFrame>(new ibClientFrameWorkspace(std::move(holder), clientInstance));
 	case ibProtocol::ibLogin::ibMode::Studio:
 		return std::unique_ptr<ibClientFrame>(new ibClientFrameStudio(std::move(holder), clientInstance));
+	case ibProtocol::ibLogin::ibMode::Testing:
+		return std::unique_ptr<ibClientFrame>(new ibClientFrameTesting(std::move(holder), clientInstance));
 	}
 	return nullptr;
 }

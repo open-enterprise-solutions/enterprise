@@ -988,6 +988,8 @@ public:
 	// no width set, Chars: the characters its type needs (GetWidthFromColumn), which a client turns into pixels. A view
 	// the column does not take gives way to Input first.
 	virtual void OnUpdate(ibDataNode& state, ibVisualHost* host) override;
+	// A value given by code to its cell of the current row, as a person gives one (ibBackendControlFrame).
+	virtual bool Enter(const ibValue& value) override;
 	// WHAT THE PERSON DID IN A CELL of this column — on the table's current row, which the client made current first.
 	// The table receives the events (a column gets none of its own) and hands a cell's here: its view's.
 	virtual bool OnClientEvent(ibProtocol::ibEvent::ibKind event, const ibDataNode& args) override;

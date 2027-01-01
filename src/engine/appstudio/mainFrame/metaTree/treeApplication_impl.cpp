@@ -421,7 +421,14 @@ void ibMetaTreeBase::EditModule(const wxString& fileName, const ibGuid& moduleNa
 	args.SetValue(ibProtocol::ibSchema::ibMetaData::Module, moduleName.str());
 	if (!fileName.IsEmpty())
 		args.SetValue(ibProtocol::ibSchema::ibMetaData::File, fileName);
-	if (!Command(ibProtocol::ibSchema::ibMetaData::ibCommand::Open, args))
+	ibFrontendMainFrame* const frame = ibFrontendMainFrame::GetFrame();
+	const ibProtocolNode params = GetParams(ibProtocol::ibSchema::ibMetaData::ibCommand::Open, args);
+	ibProtocolNode answer;
+	// Whose module it is the server finds out. One it cannot open is refused to whoever asked; nobody asked for a stop, and the stack
+	// names its place at every step.
+	ibProtocol::ibRefusal refusal = ibProtocol::ibRefusal::None;
+	ibString error;
+	if (!(setRunLine ? frame->Call(ibProtocol::ibMethod::Schema, params, answer, refusal, error) : frame->Call(ibProtocol::ibMethod::Schema, params, answer)))
 		return;
 
 	// The tab is drawn by now — the frame came with the answer; its module found by the address its State says.

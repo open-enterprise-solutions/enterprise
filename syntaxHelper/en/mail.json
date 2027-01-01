@@ -406,7 +406,7 @@
         "mail"
       ],
       "signature": "Mail.Send(message : InternetMailMessage)",
-      "description": "Sends one message - TO EVERY RECIPIENT OR TO NONE: a recipient the server refuses ends it before the message goes, and the refusal names that recipient with the server's code. Sent before Logon, or after a connection was lost, it is refused: \"InternetMail: not logged on - Logon(profile) first\". A message larger than the server says it takes is refused before anything is sent.",
+      "description": "Sends one message - TO EVERY RECIPIENT OR TO NONE: a recipient the server refuses ends it before the message goes, and the refusal names that recipient with the server's code. Sent before Logon, or after a connection was lost, it is refused: \"InternetMail: not logged on - Logon(profile) first\". A message larger than the server says it takes is refused before anything is sent.\n\nRefused in code that is only being tried - a scenario's test, the debugger's sandbox: a letter sent would stay when the rest is taken back. TestingMode() tells such a run.",
       "syntax_block": "Mail.Send(Message);",
       "parameters": "message - what goes and to whom.",
       "return_descr": "",
@@ -414,7 +414,8 @@
       "availability": "Client, Server",
       "see_also": [
         "cls.InternetMail",
-        "cls.InternetMailMessage"
+        "cls.InternetMailMessage",
+        "fn.TestingMode"
       ],
       "reviewed": false
     },

@@ -152,6 +152,7 @@ constexpr ibClassId g_metaDocumentJournalCLSID = metadata_to_clsid("MD_DJRN");
 // EXTERNAL
 constexpr ibClassId g_metaExternalDataToolCLSID = metadata_to_clsid("MD_EDTL");
 constexpr ibClassId g_metaExternalReportCLSID = metadata_to_clsid("MD_ERPT");
+constexpr ibClassId g_metaScenarioCLSID = metadata_to_clsid("MD_SCEN");   // always one of its own (metaScenarioObject.h)
 
 //*******************************************************************************
 //*                             ibValueMetaObject                                *

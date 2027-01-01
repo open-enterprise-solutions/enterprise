@@ -2276,6 +2276,12 @@ msgid "The program was stopped by the user!"
 msgstr "Програма зупинена користувачем!"
 
 #: src/engine/backend/backend_exception.h:232
+#: src/engine/backend/metadataApplication.cpp
+#, c-format
+msgid "The scenario '%s' does not compile any more: line %u, %s"
+msgstr "Сценарій «%s» більше не збирається: рядок %u, %s"
+
+#: src/engine/backend/backend_exception.h:232
 #: src/engine/backend/metadataApplication.cpp:600
 msgid "Not enough access rights for this user!"
 msgstr "Недостатньо прав доступу для цього користувача!"
@@ -15323,6 +15329,17 @@ msgstr ""
 msgid "totals level name"
 msgstr "ім'я рівня підсумків"
 
+#: src/engine/backend/system/value/valueHttp.cpp:600
+msgid "A request to %s"
+msgstr "Запит до %s"
+
+#: src/engine/backend/system/value/valueHttp.cpp:600
+msgid "A scenario says what it may ask all the same: AllowRequests(\"%s\")"
+msgstr "Сценарій називає, до чого йому все ж можна звертатися: AllowRequests(\"%s\")"
+
+msgid "%s may ask %s: what is asked there stays there"
+msgstr "%s може запитувати %s: що там запитано, там і лишається"
+
 msgid "Only a testing session works under roles named to it"
 msgstr "Під названими ролями працює лише сеанс тестування"
 
@@ -21252,13 +21269,90 @@ msgstr ""
 "Записати й продовжити?"
 
 #: src/engine/docViewScenarios.cpp
+msgid "Create..."
+msgstr "Створити..."
+
+#: src/engine/docViewScenarios.cpp
+msgid "Add from file..."
+msgstr "Додати з файлу..."
+
+#: src/engine/docViewScenarios.cpp
 msgid "Save to file..."
 msgstr "Зберегти у файл..."
+
+#: src/engine/docViewScenarios.cpp
+msgid "Load from folder..."
+msgstr "Завантажити з папки..."
+
+#: src/engine/docViewScenarios.cpp
+msgid "Save all to folder..."
+msgstr "Вивантажити всі в папку..."
+
+#: src/engine/docViewScenarios.cpp
+msgid "Run..."
+msgstr "Перевірити..."
+
+#: src/engine/docViewScenarios.cpp
+msgid "These scenarios are in the list already and will be replaced:"
+msgstr "Ці сценарії вже є у списку і будуть замінені:"
 
 
 #: src/engine/docViewScenarios.cpp
 msgid "Testing"
 msgstr "Тестування"
+
+#: src/engine/docViewScenarios.cpp
+msgid "The scenario's name:"
+msgstr "Ім'я сценарію:"
+
+#: src/engine/docViewScenarios.cpp
+#, c-format
+msgid "Delete the scenario '%s'?"
+msgstr "Видалити сценарій «%s»?"
+
+#: src/engine/docViewScenarios.cpp
+msgid "Add scenarios"
+msgstr "Додавання сценаріїв"
+
+#: src/engine/docViewScenarios.cpp
+msgid "Save the scenario"
+msgstr "Збереження сценарію"
+
+#: src/engine/docViewScenarios.cpp
+msgid "The folder the scenarios are in"
+msgstr "Папка, у якій лежать сценарії"
+
+#: src/engine/docViewScenarios.cpp
+msgid "There are no scenarios in this folder."
+msgstr "У цій папці немає сценаріїв."
+
+#: src/engine/docViewScenarios.cpp
+msgid "The folder to save every scenario to"
+msgstr "Папка, у яку вивантажити всі сценарії"
+
+#: src/engine/docViewScenarios.cpp
+msgid "These files are in the folder already and will be replaced:"
+msgstr "Ці файли вже є в папці і будуть замінені:"
+
+#: src/engine/mainApp.cpp
+msgid "OES Application Testing - startup error"
+msgstr "Тестування застосунку OES - помилка запуску"
+
+#: src/engine/mainFrameTesting.h
+msgid "OES Application Testing"
+msgstr "Тестування застосунку OES"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Scenarios"
+msgstr "Сценарії"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Run as"
+msgstr "Від імені"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Run"
+msgstr "Перевірити"
 
 #: src/engine/queryConstructor.cpp
 msgid "Add a grouping"
@@ -21326,6 +21420,76 @@ msgstr "після OVER очікується поле, кілька полів �
 msgid "'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"
 msgstr "«%s» не функція мови запитів. Номер рядка - RECORDAUTONUMBER(Поле), його місце - RANK(Поле DESC)"
 
+#: src/engine/scenariosWindow.cpp
+msgid "Nothing has been run yet"
+msgstr "Ще нічого не перевірялося"
+
+#: src/engine/scenariosWindow.cpp
+msgid "At once:"
+msgstr "Одночасно:"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Times each:"
+msgstr "Повторів:"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Runs now"
+msgstr "Зараз виконується"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Seconds"
+msgstr "Секунд"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Waiting their turn: %d"
+msgstr "Чекають черги: %d"
+
+#: src/engine/frmserver/schema/testing/scenarios.cpp
+#, c-format
+msgid "The sheet was not written into '%s'"
+msgstr "Аркуш не записано в «%s»"
+
+#: src/engine/frmserver/schema/testing/scenarios.cpp
+msgid "The scenarios are run already - stop them first"
+msgstr "Сценарії вже виконуються: спершу зупиніть їх"
+
+#: src/engine/backend/moduleManager/moduleManagerExt.cpp
+msgid "WaitFor: nobody left '%s' in %d s"
+msgstr "WaitFor: ніхто не залишив «%s» за %d с"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Test"
+msgstr "Перевірка"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Scenario"
+msgstr "Сценарій"
+
+#: src/engine/scenariosWindow.cpp
+msgid "What was said"
+msgstr "Пояснення"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Whoever is here"
+msgstr "Хто увійшов"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Passed"
+msgstr "Пройшла"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Skipped"
+msgstr "Пропущена"
+
+#: src/engine/scenariosWindow.cpp
+msgid "Stopped"
+msgstr "Зупинено"
+
+#: src/engine/scenariosWindow.cpp
+#, c-format
+msgid "Passed: %d, failed: %d, skipped: %d"
+msgstr "Пройшло: %d, не пройшло: %d, пропущено: %d"
+
 #: src/engine/databaseLayer.cpp
 msgid "Cannot commit: this code is only being tried, and nothing it writes is kept"
 msgstr "Не можна зафіксувати: цей код лише пробують, і нічого із записаного не зберігається"
@@ -21342,6 +21506,102 @@ msgstr "Фонове завдання"
 #: src/engine/jobRunByteCode.cpp
 msgid "Running code: this is the testing application, and nothing written in it is kept - send it as a trial"
 msgstr "Виконання коду: це програма тестування, записане в ній не зберігається - надішліть код як пробний"
+
+#: src/engine/metaScenarioObject.cpp
+msgid "Open scenario module"
+msgstr "Відкрити модуль сценарію"
+
+#: src/engine/metaScenarioObject.h
+msgid "Scenario module"
+msgstr "Модуль сценарію"
+
+#: src/engine/metaScenarioObject.h
+msgid "The tests: each a name and a function, said one after another"
+msgstr "Перевірки: у кожної ім'я та функція, одна за одною"
+
+#: src/engine/metadataScenario.cpp
+msgid "This build cannot read it: it is no scenario, or a different build wrote it. Nothing was loaded."
+msgstr "Ця збірка цього не читає: це не сценарій, або його записала інша збірка. Нічого не завантажено."
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "Test: '%s' is said twice, and an outcome is told by its test's name"
+msgstr "Test: «%s» оголошено двічі, а підсумок називається за ім'ям перевірки"
+
+#: src/engine/moduleManagerExt.cpp
+msgid "SkipTest is said inside a test"
+msgstr "SkipTest кажуть усередині перевірки"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%sexpected '%s', and it is '%s'"
+msgstr "%sочікувалося «%s», а виявилося «%s»"
+
+#: src/engine/moduleManagerExt.cpp
+msgid "expected True, and it is False"
+msgstr "очікувалося True, а виявилося False"
+
+#: src/engine/moduleManagerExt.cpp
+msgid "expected a refusal, and there was none"
+msgstr "очікувалася відмова, а її не було"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "expected a refusal with '%s', and there was none"
+msgstr "очікувалася відмова зі словами «%s», а її не було"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "expected a refusal with '%s', and it was: %s"
+msgstr "очікувалася відмова зі словами «%s», а було: %s"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "'%s' is no control of a form"
+msgstr "«%s» - не елемент форми"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "Press: a person is not offered '%s' now - its form is not open, or it is hidden, disabled or not there"
+msgstr "Press: людині зараз не запропоновано «%s» - форма не відкрита, або це приховано, недоступно чи відсутнє"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "Enter: a person cannot change '%s' now - its form is not open, or it is hidden, disabled or read-only"
+msgstr "Enter: людина зараз не може змінити «%s» - форма не відкрита, або поле приховане, недоступне чи лише для читання"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "it is for %s"
+msgstr "вона для %s"
+
+#: src/engine/moduleManagerExt.cpp
+msgid "the test answered False"
+msgstr "перевірка відповіла False"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%s: %s - passed, %d ms"
+msgstr "%s: %s - пройшла, %d мс"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%s: %s - FAILED. %s"
+msgstr "%s: %s - НЕ ПРОЙШЛА. %s"
+
+#: src/engine/moduleManagerExt.cpp
+#, c-format
+msgid "%s: %s - skipped: %s"
+msgstr "%s: %s - пропущена: %s"
+
+#: src/engine/scenarioInfo.cpp
+msgid "A scenario must have a name."
+msgstr "У сценарію має бути ім'я."
+
+#: src/engine/scenarioInfo.cpp
+#, c-format
+msgid "A scenario named \"%s\" already exists."
+msgstr "Сценарій з ім'ям «%s» уже є."
 
 #: src/engine/session.cpp
 msgid "There is no connection to the base, so there is nothing to try this over and no transaction to undo it with"
@@ -21361,3 +21621,174 @@ msgstr "Файли сценаріїв"
 #, c-format
 msgid "Cannot start %s - no infobase specified.\n\nProvide one of:\n  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n  --file=<folder>        (a file base)"
 msgstr "Не вдалося запустити %s - не вказано інформаційну базу.\n\nВкажіть один із варіантів:\n  --address=oes://<server>[:port]/<base>   (сервер застосунків; oess:// через TLS)\n  --address=http(s)://<server>[:port]/<base>/   (публікація веб-сервера, її посилання)\n  --file=<folder>        (файлова база)"
+
+
+#: src/engine/clientFrameTesting.cpp
+msgid "The scenarios are run by whoever may administer the data: they work as other people of the base."
+msgstr "Сценарії запускає той, кому дозволено адмініструвати дані: вони працюють від імені інших користувачів бази."
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenarios Doc"
+msgstr "Сценарії"
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenarios View"
+msgstr "Сценарії"
+
+#: src/engine/docManagerStudio.cpp
+msgid "External scenario"
+msgstr "Зовнішній сценарій"
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenario Doc"
+msgstr "Сценарій"
+
+#: src/engine/docManagerStudio.cpp
+msgid "Scenario View"
+msgstr "Сценарій"
+
+#: src/engine/docViewScenarios.cpp
+#, c-format
+msgid "The scenario '%s' could not be opened"
+msgstr "Сценарій «%s» не вдалося відкрити"
+
+#: src/engine/docViewScenarios.cpp
+#, c-format
+msgid "Scenario: %s"
+msgstr "Сценарій: %s"
+
+#: src/engine/scenarios.cpp
+#, c-format
+msgid "%s is run as '%s', without the password; nothing it writes is kept"
+msgstr "%s виконується від імені «%s», без пароля; записане не зберігається"
+
+#: src/engine/scenarios.cpp
+msgid "The session of the run could not be made"
+msgstr "Не вдалося створити сеанс перевірки"
+
+#: src/engine/scenarios.cpp
+msgid "The person was not let in"
+msgstr "Користувача не впустили"
+
+#: src/engine/scenarios.cpp
+#, c-format
+msgid "The scenario '%s' is open - close its tab first"
+msgstr "Сценарій «%s» відкрито - спочатку закрийте його вкладку"
+
+#: src/engine
+#, c-format
+msgid "%s - testing"
+msgstr "%s - тестування"
+
+#: src/engine
+msgid "nobody in particular"
+msgstr "нікого певного"
+
+#: src/engine
+#, c-format
+msgid "The command bar has no command '%s' - it has %s"
+msgstr "У командній панелі немає команди «%s» - у ній є %s"
+
+#: src/engine
+msgid "Not passed"
+msgstr "Не пройшла"
+
+#: src/engine
+msgid "Run this scenario"
+msgstr "Перевірити цей сценарій"
+
+#: src/engine
+msgid "Tick this one alone"
+msgstr "Позначити лише цей"
+
+#: src/engine
+msgid "Tick all"
+msgstr "Позначити всі"
+
+#: src/engine
+msgid "Untick all"
+msgstr "Зняти всі"
+
+#: src/engine
+msgid "Put out by the scenario:"
+msgstr "Вивів сценарій:"
+
+#: src/engine
+msgid "The roles together, as one person's"
+msgstr "Ролі разом, як в однієї людини"
+
+#: src/engine
+#, c-format
+msgid "The application has no role '%s'"
+msgstr "У застосунку немає ролі «%s»"
+
+#: src/engine
+msgid "Test as users"
+msgstr "Перевіряти від імені користувачів"
+
+#: src/engine
+msgid "Test under roles"
+msgstr "Перевіряти під ролями"
+
+#: src/engine
+msgid "How the scenarios came out. Tests: %d, passed: %d, failed: %d, skipped: %d"
+msgstr "Підсумки сценаріїв. Перевірок: %d, пройдено: %d, не пройдено: %d, пропущено: %d"
+
+#: src/engine
+msgid "Milliseconds"
+msgstr "Мілісекунди"
+
+#: src/engine
+msgid "Without the skipped"
+msgstr "Без пропущених"
+
+#: src/engine
+msgid "What did not pass"
+msgstr "Лише ті, що не пройшли"
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "Tests: %d, passed: %d, failed: %d, skipped: %d"
+msgstr "Перевірок: %d, пройдено: %d, не пройдено: %d, пропущено: %d"
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "There is no user '%s'."
+msgstr "Користувача «%s» немає."
+
+#: src/engine/apptesting/unattendedRun.cpp
+msgid "No scenario is attached to this base."
+msgstr "До цієї бази не прикріплено жодного сценарію."
+
+#: src/engine/apptesting/unattendedRun.cpp
+msgid "There is no such scenario."
+msgstr "Такого сценарію немає."
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "Attached to the base and not in the folder, not run: %s"
+msgstr "Прикріплено до бази, але в теці його немає — не прогнано: %s"
+
+#: src/engine/apptesting/unattendedRun.cpp
+#, c-format
+msgid "The file '%s' was not sent: %s"
+msgstr "Файл «%s» не надіслано: %s"
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+#, c-format
+msgid "The tests took %.1f s"
+msgstr "Перевірки зайняли %.1f с"
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+#, c-format
+msgid "%lld ms"
+msgstr "%lld мс"
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+msgid "Pick a line above: all it said and put out is read here."
+msgstr "Станьте на рядок вище: тут буде весь його текст і все, що він вивів."
+
+#: src/engine/apptesting/mainFrame/scenariosWindow.cpp
+#, c-format
+msgid "Scenarios run: %d of %d"
+msgstr "Прогнано сценаріїв: %d з %d"

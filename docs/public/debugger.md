@@ -37,7 +37,8 @@ debugger is the platform's, not the studio's: the engine carries it, and the stu
 - **The sandbox changes nothing either.** Whole statements run in the stopped session, inside a
   transaction that is rolled back - a commit the code makes itself included - so an assistant can read
   real data and try a write without keeping it. What the code prints, alerts or asks comes back as text
-  to whoever asked.
+  to whoever asked. What no rollback takes back - a letter, a request to another server, a program, a
+  background job - is refused there. A scenario's test runs in the same one ([testing.md](testing.md)).
 - **Answers reach whoever asked.** Each listener stamps its questions, and an answer goes only to the
   one that carries its stamp.
 

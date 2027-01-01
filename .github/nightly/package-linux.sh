@@ -45,7 +45,7 @@ while IFS= read -r -d '' f; do
   fi
 done < <(find "$stage" -type f -print0)
 
-required=(appworkspace appstudio launcher coderunner appserver
+required=(appworkspace appstudio apptesting launcher coderunner appserver
           appcluster appcluster-tray appcluster-console webserver web/www.wpk
           libcore.so libbackend.so libprotocol.so libdeskgui.so libfrmclient.so libfrmserver.so libfileserver.so
           backend.conf help/en.hlk lang/ru/open_es.po fonts/LiberationSans-Regular.ttf
@@ -56,7 +56,7 @@ done
 
 # Resolve, from a clean environment, what our own files need.
 unresolved=0
-for f in "$stage"/appworkspace "$stage"/appstudio "$stage"/launcher "$stage"/coderunner "$stage"/appserver \
+for f in "$stage"/appworkspace "$stage"/appstudio "$stage"/apptesting "$stage"/launcher "$stage"/coderunner "$stage"/appserver \
          "$stage"/appcluster "$stage"/appcluster-tray "$stage"/appcluster-console "$stage"/webserver \
          "$stage"/libcore.so "$stage"/libbackend.so "$stage"/libprotocol.so "$stage"/libdeskgui.so "$stage"/libfrmclient.so \
          "$stage"/libfrmserver.so "$stage"/libfileserver.so "$stage"/_fb/lib/libfbclient.so.2 "$stage"/_fb/plugins/libEngine13.so "$stage"/_fb/intl/fbintl; do

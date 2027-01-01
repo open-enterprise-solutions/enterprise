@@ -20,13 +20,14 @@ bool ibApplicationData::StudioMode() const
 	return frame != nullptr && frame->GetMode() == ibProtocol::ibLogin::ibMode::Studio;
 }
 
-long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDebug, bool useManifest, ibString* page) const
+long ibApplicationData::RunApplication(const ibString& strAppName, bool searchDebug, bool useManifest, ibString* page,
+	const ibString& options) const
 {
-	return RunApplication(strAppName, m_strIBUser, m_strIBPassword, searchDebug, useManifest, page);
+	return RunApplication(strAppName, m_strIBUser, m_strIBPassword, searchDebug, useManifest, page, options);
 }
 
 long ibApplicationData::RunApplication(const ibString& strAppName, const ibString& strUserName, const ibString& strUserPassword,
-	bool searchDebug, bool useManifest, ibString* page) const
+	bool searchDebug, bool useManifest, ibString* page, const ibString& options) const
 {
 	// Resolve the binary next to this one, as the engine's (ibExecutablePath): a bare name is looked up on PATH and in the
 	// working directory, and it is in neither; on macOS it is inside its bundle. Quoted because a resolved path can
@@ -84,6 +85,9 @@ long ibApplicationData::RunApplication(const ibString& strAppName, const ibStrin
 
 	if (!locale.IsEmpty())
 		executeCmd += ibString::Format(ibT(" --locale=%s"), locale);
+
+	if (!options.IsEmpty())
+		executeCmd += ibT(' ') + options;
 
 	return ibStartProcess(executeCmd, secrets);
 }

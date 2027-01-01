@@ -494,6 +494,9 @@
     <ClInclude Include="moduleManager\moduleManagerExt.h">
       <Filter>moduleManager</Filter>
     </ClInclude>
+    <ClInclude Include="moduleManager\moduleManagerScenario.h">
+      <Filter>moduleManager</Filter>
+    </ClInclude>
     <ClInclude Include="metaCollection\attribute\metaAttributeObjectEnum.h">
       <Filter>metaCollection\attribute</Filter>
     </ClInclude>
@@ -752,6 +755,9 @@
     <ClInclude Include="metaCollection\metaEventHandlerObject.h">
       <Filter>metaCollection</Filter>
     </ClInclude>
+    <ClInclude Include="metaCollection\metaScenarioObject.h">
+      <Filter>metaCollection</Filter>
+    </ClInclude>
     <ClInclude Include="metaCollection\metaSessionParameterObject.h">
       <Filter>metaCollection</Filter>
     </ClInclude>
@@ -771,6 +777,8 @@
       <Filter>metaCollection</Filter>
     </ClInclude>
     <ClInclude Include="metadataDataTool.h" />
+    <ClInclude Include="metadataScenario.h" />
+    <ClInclude Include="scenarioInfo.h" />
     <ClInclude Include="metadataReport.h" />
     <ClInclude Include="propertyManager\property\variant\variantAction.h">
       <Filter>propertyManager\property\variant</Filter>
@@ -1813,6 +1821,9 @@
     <ClCompile Include="moduleManager\moduleManagerExt.cpp">
       <Filter>moduleManager</Filter>
     </ClCompile>
+    <ClCompile Include="moduleManager\moduleManagerScenario.cpp">
+      <Filter>moduleManager</Filter>
+    </ClCompile>
     <ClCompile Include="metaCollection\partial\informationRegisterEnum.cpp">
       <Filter>metaCollection\partial</Filter>
     </ClCompile>
@@ -2120,6 +2131,9 @@
     <ClCompile Include="metaCollection\metaEventHandlerObject.cpp">
       <Filter>metaCollection</Filter>
     </ClCompile>
+    <ClCompile Include="metaCollection\metaScenarioObject.cpp">
+      <Filter>metaCollection</Filter>
+    </ClCompile>
     <ClCompile Include="metaCollection\metaEventHandlerObjectMenu.cpp">
       <Filter>metaCollection</Filter>
     </ClCompile>
@@ -2130,9 +2144,12 @@
       <Filter>metaCollection</Filter>
     </ClCompile>
     <ClCompile Include="metadataDataToolFactory.cpp" />
+    <ClCompile Include="metadataScenarioFactory.cpp" />
     <ClCompile Include="metadataReport.cpp" />
     <ClCompile Include="metadataReportFactory.cpp" />
     <ClCompile Include="metadataDataTool.cpp" />
+    <ClCompile Include="metadataScenario.cpp" />
+    <ClCompile Include="scenarioInfo.cpp" />
     <ClCompile Include="propertyManager\property\variant\variantAction.cpp">
       <Filter>propertyManager\property\variant</Filter>
     </ClCompile>
@@ -2192,6 +2209,9 @@
     </ClCompile>
     <ClCompile Include="backend_picture.cpp" />
     <ClCompile Include="metaCollection\metaLanguageObject_res.cpp">
+      <Filter>metaCollection</Filter>
+    </ClCompile>
+    <ClCompile Include="metaCollection\metaScenarioObject_res.cpp">
       <Filter>metaCollection</Filter>
     </ClCompile>
     <ClCompile Include="metaCollection\metaLanguageObject.cpp">

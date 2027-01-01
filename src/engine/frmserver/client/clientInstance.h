@@ -34,7 +34,7 @@ public:
 	// application's frame the client gets (ibClientFrame::Create).
 	ibClientInstance(ibApplicationInstance* applicationInstance, const ibString& id, const ibString& address,
 		ibProtocol::ibLogin::ibMode mode);
-	~ibClientInstance();
+	virtual ~ibClientInstance();
 
 	// ⭐ THE SESSION AND ITS FRAME FIRST, before any login: the session made in the base (its row shows "logging in"),
 	// and at once the frame of the client's mode — the session's way to the person, there before anything of the login
@@ -69,6 +69,11 @@ public:
 	// When the client was last heard from — what an idle instance is dropped by.
 	std::int64_t LastActiveMs() const;
 	void         Touch();
+
+protected:
+
+	// The frame the session gets as it is made — of the client's mode.
+	virtual std::unique_ptr<ibClientFrame> CreateFrame(ibSessionHolder&& holder);
 
 private:
 

@@ -64,6 +64,11 @@ enum {
 	// …and the measurement of the attached runtime, begun and ended by one checked item (ibDebuggerClient::StartProfile).
 	wxID_STUDIO_DEBUG_PROFILE,
 
+
+	// …and the testing application (StartTesting).
+	wxID_STUDIO_DEBUG_START_TESTING,
+	wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_TESTING,
+
 	wxID_STUDIO_END
 };
 
@@ -132,6 +137,10 @@ public:
 	// The debugger's state changed (attached, detached, stopped, running): the Debug menu asks again
 	// (OnUpdateDebugCommand) - it does not carry a state of its own.
 	void Debugger_OnStateChanged();
+
+	// The testing application over this base, started as the workspace is - from the menu and from the tab of the scenarios, with
+	// the debugger or without; `scenario` - by its guid, or a file's path - run as soon as the window is there.
+	void StartTesting(bool searchDebug = true, const wxString& scenario = wxEmptyString);
 
 	// …and the debugger's own connection, the window's doors to it (ibCommunicator::ListenDebug, Debug): the server's
 	// debugger heard — `told` on that connection's thread — and asked, answered at once beside the window's call.

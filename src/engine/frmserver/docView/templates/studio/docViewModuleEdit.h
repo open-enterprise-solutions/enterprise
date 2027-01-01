@@ -52,7 +52,7 @@ public:
 	// THE DESKTOP EDITOR'S CHECK (ibCodeEditor::SyntaxControl), where the module is compiled — the session's
 	// application: true when it compiles, or when the person goes on past its errors (throwMessage false — asked);
 	// throwMessage true says "no errors" too.
-	bool SyntaxControl(bool throwMessage) const;
+	static bool SyntaxControl(const ibValueMetaObject* metaObject, bool throwMessage);
 
 private:
 

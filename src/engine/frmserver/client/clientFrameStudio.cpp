@@ -69,6 +69,8 @@ void ibClientFrameStudio::InitializeDefaultMenu()
 	administration.AppendSeparator();
 	administration.Append(ibProtocol::ibSchema::ibKind::WebAddress, _("Web addresses"));
 	administration.AppendSeparator();
+	administration.Append(ibProtocol::ibSchema::ibKind::Scenarios, ibProtocol::ibSchema::ibCommand::Open, _("Testing"));
+	administration.AppendSeparator();
 	administration.Append(ibProtocol::ibSchema::ibKind::Database, ibProtocol::ibSchema::ibCommand::Load, _("Restore database"));
 	administration.Append(ibProtocol::ibSchema::ibKind::Database, ibProtocol::ibSchema::ibCommand::Save, _("Dump database"));
 	administration.AppendSeparator();

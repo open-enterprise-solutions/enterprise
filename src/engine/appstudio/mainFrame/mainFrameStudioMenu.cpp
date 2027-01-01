@@ -49,12 +49,14 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	ibMenu* subStart = new ibMenu;
 	debugPicture(subStart->Append(wxID_STUDIO_DEBUG_START, _("Workspace (GUI)")), wxART_DEBUG_START);
 	subStart->Append(wxID_STUDIO_DEBUG_START_WEB, _("Workspace (Web)"));
+	subStart->Append(wxID_STUDIO_DEBUG_START_TESTING, _("Testing"));
 	debugPicture(m_menuDebug->AppendSubMenu(subStart, _("Start debugging")), wxART_DEBUG_START);
 
 	// "Start without debugging" → the same two
 	ibMenu* subStartNoDebug = new ibMenu;
 	debugPicture(subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING, _("Workspace (GUI)")), wxART_DEBUG_START_WITHOUT_DEBUGGING);
 	subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_WEB, _("Workspace (Web)"));
+	subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_TESTING, _("Testing"));
 	debugPicture(m_menuDebug->AppendSubMenu(subStartNoDebug, _("Start without debugging")), wxART_DEBUG_START_WITHOUT_DEBUGGING);
 
 	debugPicture(m_menuDebug->Append(wxID_STUDIO_DEBUG_ATTACH_FOR_DEBUGGING, _("Attach for debugging...")), wxART_DEBUG_ATTACH);
@@ -136,6 +138,8 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnStartDebugWithoutDebug, this, wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING);
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnStartDebugWeb, this, wxID_STUDIO_DEBUG_START_WEB);
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnStartDebugWithoutDebugWeb, this, wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_WEB);
+	Bind(wxEVT_MENU, [this](wxCommandEvent&) { StartTesting(); }, wxID_STUDIO_DEBUG_START_TESTING);
+	Bind(wxEVT_MENU, [this](wxCommandEvent&) { StartTesting(false); }, wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_TESTING);
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnAttachForDebugging, this, wxID_STUDIO_DEBUG_ATTACH_FOR_DEBUGGING);
 
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnRunDebugCommand, this, wxID_STUDIO_DEBUG_EDIT_POINT, wxID_STUDIO_DEBUG_REMOVE_ALL_DEBUGPOINTS);

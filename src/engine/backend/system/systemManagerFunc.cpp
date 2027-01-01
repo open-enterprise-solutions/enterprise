@@ -1241,6 +1241,10 @@ bool ibValueSystemFunction::SingleUserMode() {
 	return appData->SingleUserMode();
 }
 
+bool ibValueSystemFunction::TestingMode() {
+	return ibBackendException::IsEvalSandbox();
+}
+
 void ibValueSystemFunction::SetSingleUserMode(bool on) {
 	// Acquire/release single-user mode for the calling session. Throws
 	// ibBackendRuntimeException with a localized reason on rejection — the
