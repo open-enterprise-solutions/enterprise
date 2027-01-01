@@ -41,8 +41,8 @@ public:
 	};
 
 	Item& Append(ibDocCommand command);
-	Item& Append(ibProtocol::ibSchema::ibKind schema, const ibString& title);
-	Item& Append(ibProtocol::ibSchema::ibKind schema, ibProtocol::ibSchema::ibCommand command, const ibString& title);
+	Item& Append(ibProtocol::ibSchema::ibKind schema, const ibString& title, ibPictureId picture = 0);
+	Item& Append(ibProtocol::ibSchema::ibKind schema, ibProtocol::ibSchema::ibCommand command, const ibString& title, ibPictureId picture = 0);
 	Item& AppendSubMenu(const ibClientMenu& menu, const ibString& title);
 	void  AppendSeparator();
 

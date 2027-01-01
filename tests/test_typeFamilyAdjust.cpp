@@ -226,3 +226,27 @@ TEST(TypeFamilyAdjust, TheReferenceFilterOffersTheFamiliesAndAnyRef)
 	ASSERT_FALSE(offered.empty());
 	EXPECT_EQ(offered.back(), anyRef->GetClassType()) << "AnyRef closes the list";
 }
+
+// ⭐ A SAMPLE ANSWERS FOR ITSELF. The check and the completion of a module make a value of a type with nothing behind it and ask it what it
+// holds; a type that reads through what it has not been given takes the studio down with it (2027-01-01: a node of a report's structure).
+TEST(TypeSample, EveryTypeCodeMakesAnswersItsPropertiesWithNothingBehindIt)
+{
+	const auto read = [](const auto& self, const ibValue& sample, const std::string& path, int depth) -> void {
+		for (long i = 0; i < sample.GetNProps(); ++i) {
+			const std::string name = path + "." + sample.GetPropName(i).ToStdString();
+			SCOPED_TRACE(name);
+			ibValue held = sample;
+			ibValue member;
+			try {
+				if (held.IsPropReadable(i) && held.GetPropVal(i, member) && depth > 0)
+					self(self, member, name, depth - 1);
+			}
+			catch (const ibCoreException&) {
+				// refused in words: an answer as good as any
+			}
+		}
+	};
+	// …the types code may write New of: the others are met behind these, each with its owner.
+	for (const ibCtorAbstractType* ctor : ibValue::GetListCtorsByType(ibCtorObjectType_object_value))
+		read(read, ctor->CreateObject(), ctor->GetClassName().ToStdString(), 3);
+}

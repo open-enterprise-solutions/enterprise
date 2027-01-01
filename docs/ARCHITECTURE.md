@@ -21,7 +21,8 @@
 
 ```
   TOOLS                        THIN CLIENTS                              SERVERS
-  coderunner                   appstudio · appworkspace           appserver
+  coderunner                   appstudio · appworkspace ·          appserver
+                               apptesting
             │                            │                                       │
             │                            ▼                                       ▼
             │                  ┌───────────────────┐  client protocol  ┌───────────────────┐
@@ -70,6 +71,7 @@ engine into their process; the launcher links `deskgui` + `protocol` and holds n
 | `launcher.exe` | — | — | Connection chooser: a file base, a base of the server cluster (`server[:port]` and its name), a web server's publication by its link; starts the two clients on it |
 | `appstudio.exe` | its host's | `Studio` (on the server) | The studio as a thin client: an application server's base by its address (`oes://host:port/base`, `oess://` over TLS) or a web server's publication by its link (`https://host/base/`), or a file base opened in its own process |
 | `appworkspace.exe` | its host's | `Workspace` (on the server) | The workspace as a thin client, by the same two roads; holds no base of its own and runs no code |
+| `apptesting.exe` | its host's | `Testing` (on the server) | Runs the scenarios of a base: each in a session of its own, as the person or the role asked, several beside each other, and everything it wrote taken back ([testing.md](public/testing.md)); started by the studio with its debugger, or by itself |
 | `appserver.exe` | `eSERVER_MODE` | `Service` | The application server: serves one base of its server folder for the cluster, headless; protocol clients are `Workspace` / `Studio` |
 | `appcluster.exe` | — | — | The application cluster: a console program — or a service of the system — on `core.dll` alone; `appserver --worker=<base> --route=<n>` for each base of its folder, as many as its `Processes`, started again when one falls; holds the clients' port and carries each socket on to the server its session lives in |
 | `appcluster-tray.exe` | — | — | The cluster's tray, on `core.dll` alone: shows the cluster's servers and steers them over its control socket; starts the cluster — its service, or the program — when none runs |

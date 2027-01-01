@@ -2,7 +2,7 @@
 
 **What.** The desktop client that runs nothing of the application: a window, its document/view skeleton and its
 editors, talking to a base through the [client protocol](client-protocol.md). The workspace is `appworkspace`, the
-studio `appstudio`.
+studio `appstudio`, the application's tests are run by `apptesting` ([testing.md](testing.md)).
 
 **Why.** The application's code runs on the server only, so one platform serves many clients. The client keeps the
 routine the desktop window always kept — menus, toolbars, what may be pressed, file dialogs, recent files, print
@@ -29,8 +29,9 @@ protocol between them; neither half is called a frontend.
 | `fileserver` | a file base in the client's process — the engine loaded beside the window |
 | `appworkspace` | the runtime's window and its document manager |
 | `appstudio` | the studio's window and its document manager |
+| `apptesting` | the testing application's: the scenarios, whom they are run as, and what came out ([testing.md](testing.md)) |
 
-Chain: core → backend → frmserver ⇄ protocol ⇄ frmclient → appworkspace; `fileserver` = backend + frmserver in the
+Chain: core → backend → frmserver ⇄ protocol ⇄ frmclient → appworkspace, appstudio, apptesting; `fileserver` = backend + frmserver in the
 client's process. `protocol` links `core` for the journal, which is one per process; `protocol.h` itself depends on
 nothing.
 

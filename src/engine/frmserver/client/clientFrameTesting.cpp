@@ -1,5 +1,8 @@
 #include "clientFrameTesting.h"
 
+#include "backend/metaCollection/metaObject.h"   // the scenarios' picture
+#include "core/picturePredefined.h"
+
 #include "frmserver/docView/docManagerTesting.h"
 #include "frmserver/docView/templates/docViewScenarios.h"
 
@@ -14,22 +17,22 @@ void ibClientFrameTesting::OnCreate()
 	SetTitle(ibString::Format(_("%s - testing"), GetTitle()));
 
 	ibClientMenu administration;
-	administration.Append(ibProtocol::ibSchema::ibKind::Scenarios, ibProtocol::ibSchema::ibCommand::Open, _("Testing"));
+	administration.Append(ibProtocol::ibSchema::ibKind::Scenarios, ibProtocol::ibSchema::ibCommand::Open, _("Testing"), g_metaScenarioCLSID);
 	// …who is in the base while it is tested - the runs among them, each as the person it is run as - and what has been written down.
 	if (IsSchemaAllowed(ibProtocol::ibSchema::ibKind::ActiveUser)) {
-		administration.Append(ibProtocol::ibSchema::ibKind::ActiveUser, _("Active users"));
-		administration.Append(ibProtocol::ibSchema::ibKind::AuditLog, _("Registration journal"));
+		administration.Append(ibProtocol::ibSchema::ibKind::ActiveUser, _("Active users"), g_picUserActiveCLSID);
+		administration.Append(ibProtocol::ibSchema::ibKind::AuditLog, _("Registration journal"), g_picReportViewCLSID);
 	}
 	m_menu.AppendSubMenu(administration, _("Administration"));
 
 	ibClientMenu tools;
 	if (IsSchemaAllowed(ibProtocol::ibSchema::ibKind::McpServer))
-		tools.Append(ibProtocol::ibSchema::ibKind::McpServer, _("Options..."));
-	tools.Append(ibProtocol::ibSchema::ibKind::Style, _("Theme..."));   // the client's own window: nothing asked here
+		tools.Append(ibProtocol::ibSchema::ibKind::McpServer, _("Options..."), g_picComposerSettingsCLSID);
+	tools.Append(ibProtocol::ibSchema::ibKind::Style, _("Theme..."), g_picParametersCLSID);   // the client's own window: nothing asked here
 	m_menu.AppendSubMenu(tools, _("Tools"));
 
 	ibClientMenu help;
-	help.Append(ibProtocol::ibSchema::ibKind::About, _("About"));
+	help.Append(ibProtocol::ibSchema::ibKind::About, _("About"), g_picInformationCLSID);
 	m_menu.AppendSubMenu(help, _("Help"));
 }
 

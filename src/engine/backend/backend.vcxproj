@@ -452,7 +452,6 @@
     <ClInclude Include="choiceRequest.h" />
     <ClInclude Include="fileRequest.h" />
     <ClInclude Include="uniqueKey.h" />
-    <ClInclude Include="vcs\gitService.h" />
     <ClInclude Include="plugin\pluginApi.h" />
     <ClInclude Include="plugin\pluginHost.h" />
     <ClInclude Include="plugin\pluginManager.h" />
@@ -1020,7 +1019,6 @@
     <ClCompile Include="uniqueKey.cpp" />
     <ClCompile Include="valueInfo.cpp" />
     <ClCompile Include="compiler\typeAny.cpp" />
-    <ClCompile Include="vcs\gitService.cpp" />
     <ClCompile Include="plugin\pluginManager.cpp" />
     <ClCompile Include="plugin\pluginHost.cpp" />
     <ClCompile Include="utils\dataVersion.cpp" />

@@ -127,8 +127,16 @@ builds this application from an empty base.
   in an ahead-of-time cache so a module compiles once per application version and engine.
 - **Studio** — metadata tree, form designer (drag a field onto a form and a bound control
   appears), code editor with IntelliSense, a query constructor that edits the query inside the
-  literal the caret is in, a spreadsheet template editor, application compare, and a git panel.
+  literal the caret is in, a spreadsheet template editor, and application compare.
   Every property carries its own help text.
+- **Several people on one application** — *Group development*, a pane of the studio: each works in a base of their own, and their
+  changes meet in a git repository — a folder on the office network, GitHub, any git host. Two lists say what I have changed and what
+  the others have put, with a button under each; where both changed one place, it asks whose stays
+  ([application files](docs/public/application-files.md#several-people-on-one-application)).
+- **Tests of an application** — `apptesting` runs its scenarios over a real base: a test posts documents, opens forms and presses their
+  buttons, compares the figures, and everything it wrote is taken back. As any user or under any role, one after another or several
+  at once, which is how people work; with no window for a build. Written in the studio, debugged and measured there as any code is, by a
+  person or by an assistant ([testing](docs/public/testing.md)).
 - **Debugger** — remote, over a WebSocket (ports 7700–7709): breakpoints with conditions, stepping, watches,
   evaluation in the stopped frame. The studio attaches to the process that holds the file base: a
   workspace, or a web server's publication with debugging on.
@@ -142,10 +150,10 @@ builds this application from an empty base.
 - **Jobs** — scheduled and background jobs in sessions of their own, with a cross-process claim so a
   job runs once across a cluster; the platform's own housekeeping (totals folding and verification,
   Firebird sweep and backup) runs on the same manager.
-- **AI access over MCP** — an assistant's port in the studio and in the workspace, the tools in
+- **AI access over MCP** — an assistant's port in the studio, in the workspace and in the testing application, the tools in
   the engine (one MCP server per client, on the file base's or the application server's side); an assistant from outside, a
   claude.ai connector among them, signs in as one of the base's users. About 150 tools across the platform: read and edit metadata and modules; apply the application with a rehearsal; run code on the
-  application; ask the data questions and compose reports; drive the debugger; read and write the
+  application; write its tests and run them; ask the data questions and compose reports; drive the debugger; read and write the
   registration journal. Protected by a token, listening on the person's own machine; every call is
   journalled.
 - **Application server** — `appserver` serves one base of the server folder (Firebird and PostgreSQL
@@ -165,7 +173,7 @@ builds this application from an empty base.
   its forms and documents, the client draws what it is answered and sends what the person did. One
   [client protocol](docs/public/client-protocol.md) — binary OES-RPC packets over WebSocket, or JSON-RPC
   over HTTP, to an application server; a file base is the same protocol in the client's own process. The
-  studio, `appstudio`, works on the same protocol. See [thin-client.md](docs/public/thin-client.md).
+  studio, `appstudio`, and the testing application, `apptesting`, work on the same protocol. See [thin-client.md](docs/public/thin-client.md).
 - **Databases** — Firebird 5 (embedded, shipped with the distribution) and PostgreSQL for production;
   ODBC; SQLite for tests and logging.
 - **Integration** — an application answers HTTP requests of its own ([HTTP services](docs/public/http-services.md))
@@ -214,11 +222,11 @@ On a 40 000-employee payroll base (Release, x86): a month's payroll reposted in 
 ## How it is built
 
 ```
-  appstudio (studio)     appworkspace (workspace)            browser
-            └─────── frmclient ───────┘                         │ HTTP(S)
-              draws what it is answered                     webserver
-                         │                                      │
-                         └────────── client protocol ───────────┘
+  appstudio (studio)   appworkspace (workspace)   apptesting (tests)    browser
+          └──────────────────── frmclient ────────────────┘                │ HTTP(S)
+                       draws what it is answered                       webserver
+                                   │                                       │
+                                   └─────────── client protocol ───────────┘
                                           │
                     ┌─────────────────────┴─────────────────────┐
                     ▼                                           ▼
@@ -234,7 +242,7 @@ On a 40 000-employee payroll base (Release, x86): a month's payroll reposted in 
 ```
 
 - **The client runs no application code.** The server holds the session, its forms and documents; a client draws
-  what it is answered and sends back what the person did. The studio, the workspace and the browser reach a
+  what it is answered and sends back what the person did. The studio, the workspace, the testing application and the browser reach a
   base through the same [client protocol](docs/public/client-protocol.md) — binary packets over WebSocket, or
   JSON-RPC over HTTP — and an assistant's messages travel inside it.
 - **Each base has processes of its own.** A file base lives in the program that opens it; a server base in the
@@ -277,7 +285,8 @@ the interface translations. On Linux the desktop programs need GTK 3 (`libgtk-3-
 5. Build the solution (`Ctrl+Shift+B`). Binaries are placed in `bin\<Platform>\<Configuration>\`
    (`Win32` or `Win64`).
 6. Run `appstudio.exe` to build an application, `appworkspace.exe` to work in it — or
-   `launcher.exe` to pick a base first (it starts the same two programs). `appcluster.exe` serves the bases of a server folder with no
+   `launcher.exe` to pick a base first (it starts the same two programs). `apptesting.exe` runs the application's tests; the studio starts it
+   too (*Debug → Start debugging → Testing*). `appcluster.exe` serves the bases of a server folder with no
    window, an `appserver.exe` process per base (`appcluster-tray.exe` shows and steers it, `appcluster-console.exe` adds its bases); both
    clients work in a base it serves, or in a file base.
 
@@ -457,6 +466,7 @@ enterprise/
         ├── fileserver/       # A file base in the thin client's process
         ├── appworkspace/     # The workspace: the application, where a base is worked in
         ├── appstudio/        # The studio: where the application is built
+        ├── apptesting/       # The application testing: a base's scenarios run
         ├── webserver/        # The bases' transport for browsers and the browser client (www/); links protocol + core
         ├── launcher/         # Launcher (connection chooser)
         ├── appserver/        # The application server

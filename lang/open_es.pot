@@ -2284,7 +2284,6 @@ msgstr ""
 msgid "The scenario '%s' does not compile any more: line %u, %s"
 msgstr ""
 
-#: src/engine/backend/backend_exception.h:232
 #: src/engine/backend/metadataApplication.cpp:600
 msgid "Not enough access rights for this user!"
 msgstr ""
@@ -3025,6 +3024,12 @@ msgstr ""
 msgid ""
 "%s\n"
 "The statement was: %s"
+msgstr ""
+
+#, c-format
+msgid ""
+"%s\n"
+"The statement, %u characters long, is in the journal (query.sql)."
 msgstr ""
 
 #: src/engine/backend/databaseLayer/databaseQueryBuilder.cpp:315
@@ -8183,11 +8188,6 @@ msgstr ""
 #: src/engine/backend/query/queryLowering.cpp:8966
 #, c-format
 msgid "TOTALS names the resource \"%s\", and a grouping level or another resource already answers to that name: give one of them another alias"
-msgstr ""
-
-#: src/engine/backend/query/queryLowering.cpp:8966
-#, c-format
-msgid "TOTALS names the resource \"%s\", and a grouping level already answers to that name: give one of them another alias"
 msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:9029
@@ -15360,6 +15360,49 @@ msgstr ""
 msgid "Only a testing session works under roles named to it"
 msgstr ""
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Several people write one application together. Each works in a base of their own. What one has changed goes into a shared repository, and the others take it from there."
+msgstr ""
+
+msgid "Shared folder..."
+msgstr ""
+
+msgid "A folder everybody sees. An empty one becomes the repository, and your application is the first in it"
+msgstr ""
+
+msgid "Repository's address..."
+msgstr ""
+
+msgid "A Git repository - on GitHub or a server of your own"
+msgstr ""
+
+msgid "The folder everybody sees"
+msgstr ""
+
+msgid "The repository's address:"
+msgstr ""
+
+msgid "The branch: a line of work of its own in the repository"
+msgstr ""
+
+msgid "Double-click - what is changed in it"
+msgstr ""
+
+msgid "What have you done? The others read it"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "The others' changes taken"
+msgstr ""
+
+msgid "The repository holds an application already. It takes the place of the one edited in this base; what the base runs, and its data, are not touched until it is updated. Connect?"
+msgstr ""
+
+msgid "The application was not saved in the base"
+msgstr ""
+
 msgid "A variant is given as one of the schema's Variants, not as %s: report.Schema.Variants.Find(\"Name\")"
 msgstr ""
 
@@ -15378,7 +15421,59 @@ msgstr ""
 msgid "Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
 msgstr ""
 
+msgid "Read my changes again, and ask the repository what the others have put since"
+msgstr ""
+
+msgid "A line of work of its own, your changes with it"
+msgstr ""
+
+msgid "The application and the repository stay as they are"
+msgstr ""
+
 msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
+msgstr ""
+
+msgid "The working copy could not be written"
+msgstr ""
+
+msgid "Ask the repository what the others have put since"
+msgstr ""
+
+msgid "Take them"
+msgstr ""
+
+msgid "My changes at %s: %d"
+msgstr ""
+
+msgid "My changes are written down here, and not in the repository yet"
+msgstr ""
+
+msgid "My changes at %s: none, everything is in the repository"
+msgstr ""
+
+msgid "The others' changes at %s: none"
+msgstr ""
+
+msgid "The others' changes at %s: %d"
+msgstr ""
+
+#: src/engine
+msgid "The others' changes: the repository does not answer"
+msgstr ""
+
+msgid "Who put what..."
+msgstr ""
+
+msgid "Who put what"
+msgstr ""
+
+msgid "The repository and your application stay as they are; what has not been put into the repository is known to nobody else. Disconnect?"
+msgstr ""
+
+msgid "You and the others changed the same place:%s\n\nYes - yours stays there. No - theirs. Cancel - nothing is taken now."
+msgstr ""
+
+msgid "The others have put changes into the repository since. Take them into your application, and put yours after them?"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
@@ -17448,6 +17543,10 @@ msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/notebook.h:74
 msgid "Pages"
+msgstr ""
+
+#: src/engine/frmserver/visualView/ctrl/frame.h
+msgid "Text area"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/frame.h
@@ -19930,6 +20029,18 @@ msgstr ""
 msgid "Barcode: the type and the text are said when the object is built - New Barcode(BarcodeType.EAN13, \"4820000000017\")"
 msgstr ""
 
+msgid "Low (7 %)"
+msgstr ""
+
+msgid "Medium (15 %)"
+msgstr ""
+
+msgid "Quartile (25 %)"
+msgstr ""
+
+msgid "High (30 %)"
+msgstr ""
+
 #: src/engine/appcluster-console/clusterList.cpp:52
 #, c-format
 msgid "'%s' is not the address of a cluster: server[:port], over TLS, or oes://localhost[:port] on this machine."
@@ -20628,6 +20739,18 @@ msgstr ""
 msgid "SerialPort: %s does not take it: %s"
 msgstr ""
 
+#: src/engine/backend/system/value/valueConnection.h
+msgid "No parity"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.h
+msgid "Odd"
+msgstr ""
+
+#: src/engine/backend/system/value/valueConnection.h
+msgid "Even"
+msgstr ""
+
 #: src/engine/backend/metaCollection/partial/commonObjectAction.cpp
 #, c-format
 msgid "Do you really want to delete %s? It cannot be brought back."
@@ -20669,6 +20792,22 @@ msgid ""
 "Write it and go on?"
 msgstr ""
 
+#: src/engine/appstudio/mainFrame/mainFrameStudioParts.cpp
+msgid "Group development"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Connect..."
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "New branch..."
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Put..."
+msgstr ""
+
 #: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
 msgid "Get"
 msgstr ""
@@ -20678,7 +20817,56 @@ msgid "Part"
 msgstr ""
 
 #: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Author"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Added"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
 msgid "Deleted"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The application is in no repository"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+#, c-format
+msgid "changed %d, to send %d, to get %d"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The working copy is removed, with what has been put and not sent. The repository and the application stay as they are. Disconnect?"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The repository's address, or a folder everybody sees. An empty folder becomes a repository; an application that stands there is read in place of the one edited here:"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "What has been changed:"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Put into the repository"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get the others' changes"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get, my side where both changed one place"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get, their side where both changed one place"
+msgstr ""
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The new branch's name:"
 msgstr ""
 
 #: src/engine/backend/metaCollection/metaCommandObject.cpp
@@ -20738,6 +20926,18 @@ msgid "'%s' of this line does not take the value '%s' of the type %s"
 msgstr ""
 
 #: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "The levels of a report lie one under another: the next one is added to the same rows"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Only a table of a report has columns: it is added by AddTable"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "An output of a report groups by nothing itself: its levels do, added to its Rows"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
 msgid "For the user"
 msgstr ""
 
@@ -20754,6 +20954,68 @@ msgstr ""
 #: src/engine/backend/system/value/valueDataComposition.cpp
 #, c-format
 msgid "A schema is given as CompositionSchema, not as %s"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "Git refused it: %s"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "There is no Git on this computer: install it, and connect again"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The application edited in this base is another one than the repository's. Disconnect, and connect this one to a repository of its own"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "Say the repository's address, or a folder everybody sees"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "The application is connected to a repository already: %s"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The application as it was connected"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "The working copy was not removed: %s"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "Say what has been changed: it is what the others will read"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "Nothing has been changed since the last put"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The others have put changes of their own: get them first, then send yours"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "Put your own changes first: %d of them are not in the repository"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "You and the others changed the same place, and nothing has been taken. Take your side or theirs:\n%s"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "Both sides added a part under the same number, and nothing has been taken. Whoever has not sent theirs yet makes theirs again after taking the others':\n%s"
+msgstr ""
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The application in the repository could not be read"
 msgstr ""
 
 #: src/engine/backend/composition/composeEvaluate.cpp
@@ -20775,7 +21037,6 @@ msgstr ""
 msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. Off by default."
 msgstr ""
 
-
 #: src/engine/backend/query/lowering/queryLowering.cpp
 #, c-format
 msgid "no table is given for '&%s' yet, and SELECT * does not say which fields it has: name the ones the query reads"
@@ -20789,7 +21050,6 @@ msgstr ""
 #: src/engine/backend/query/lowering/queryLowering.cpp
 msgid "TOTALS and ORDER BY over SELECT DISTINCT or a UNION may name only the fields the query selects"
 msgstr ""
-
 
 #: src/engine/backend/system/value/composition/valueComposerSettings.cpp
 msgid "From"
@@ -21217,17 +21477,14 @@ msgstr ""
 msgid "Application Testing"
 msgstr ""
 
-
 #: src/engine/fileKind.cpp
 msgid "Scenario files"
 msgstr ""
-
 
 #: src/engine/app.h
 #, c-format
 msgid "Cannot start %s - no infobase specified.\n\nProvide one of:\n  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n  --file=<folder>        (a file base)"
 msgstr ""
-
 
 #: src/engine/clientFrameTesting.cpp
 msgid "The scenarios are run by whoever may administer the data: they work as other people of the base."
@@ -21321,6 +21578,10 @@ msgstr ""
 
 #: src/engine
 msgid "Put out by the scenario:"
+msgstr ""
+
+#: src/engine
+msgid "Under a role"
 msgstr ""
 
 #: src/engine

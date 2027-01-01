@@ -2421,24 +2421,6 @@ bool ibDialogComposerSettings::ShowRestoreSettings(wxWindow* parent, ibDataCompo
 		category, objectKey, metaData);
 }
 
-// WHAT THE QUESTION SHOWS — the setting, the composition it arranges, as the server wrote it, and which of the fields' types are
-// references, and to what (the [+] a field gets): the fields themselves the panel reads as the desktop's does, by its query
-// (ibQueryFieldsOfText answers with the question's Fields).
-static void ReadQuestion(const ibProtocolNode& request, ibSettingsDescription& settings, ibCompositionDescription& composition)
-{
-	ibDataNode written;
-	ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibListSettings::Settings), written);
-	settings = ibSettingsDescription();
-	ibSettingsDescriptionMemory::ReadNode(written, settings);
-
-	written = ibDataNode();
-	ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibComposerSettings::Composition), written);
-	composition = ibCompositionDescription();
-	ibCompositionDescriptionMemory::ReadNode(written, composition);
-
-	ibValueReferenceDataObject::ReadReferences(request.FindChild(ibProtocol::ibRequest::ibListSettings::References));
-}
-
 bool ibDialogComposerSettings::ShowUserSettings(wxWindow* parent, const ibProtocolNode& request, ibProtocolNode& response)
 {
 	wxWindow* top = parent != nullptr ? parent
@@ -2448,6 +2430,11 @@ bool ibDialogComposerSettings::ShowUserSettings(wxWindow* parent, const ibProtoc
 	// THE COPY — what Cancel drops, and what OK becomes: the setting in force, the one the server sent (the model's
 	// GetCurrentSettingsDesc there, after the composition resolved itself).
 	ibSettingsDescription edited;
+	{
+		ibDataNode settings;
+		ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibListSettings::Settings), settings);
+		ibSettingsDescriptionMemory::ReadNode(settings, edited);
+	}
 
 	// 🛑 AND THE SCHEMA IS NOT HANDED OVER TO BE EDITED. It used to go in as a NON-CONST reference on
 	// this road, and the panel edits a description in place — so a reader switching, renaming, adding
@@ -2461,8 +2448,17 @@ bool ibDialogComposerSettings::ShowUserSettings(wxWindow* parent, const ibProtoc
 	// (The variants in this copy are NOT what the window edits and are never read back from: on a
 	//  reader's road the panel stands over `edited` and nothing else. The copy is here because the
 	//  panel's other pages — the query text, the resources — take a description.)
+	// …the composition's, as the server wrote it (Composition).
 	ibCompositionDescription shown;
-	ReadQuestion(request, edited, shown);
+	{
+		ibDataNode composition;
+		ibReadProtocolNode(request.FindChild(ibProtocol::ibRequest::ibComposerSettings::Composition), composition);
+		ibCompositionDescriptionMemory::ReadNode(composition, shown);
+	}
+
+	// …and which of the fields' types are references, and to what (the [+] a field gets) — the fields themselves the
+	// panel reads as the desktop's does, by its query (ibQueryFieldsOfText answers with the question's Fields).
+	ibValueReferenceDataObject::ReadReferences(request.FindChild(ibProtocol::ibRequest::ibListSettings::References));
 
 	// A setting the server refused comes back with why — said before the window opens on it again.
 	const wxString error = request.GetString(ibProtocol::ibRequest::ibListSettings::Error);
@@ -2517,8 +2513,9 @@ bool ibDialogComposerSettings::ShowComposerSettings(wxWindow* parent, ibComposit
 ibDialogComposerSettings::ibDialogComposerSettings(wxWindow* parent, ibCompositionDescription& desc,
 	const ibMetaData* metaData, ibSettingsDescription& settings)
 	: ibDialog(parent, wxID_ANY, _("Data composer settings"), wxDefaultPosition, wxSize(900, 620),
-		wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER), m_composition(desc), m_settings(&settings), m_metaData(metaData)
+		wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
+	m_panel = new ibComposerSettingsPanel(this, desc, metaData, settings);
 	BuildAround();
 }
 
@@ -2526,28 +2523,19 @@ ibDialogComposerSettings::ibDialogComposerSettings(wxWindow* parent, ibCompositi
 ibDialogComposerSettings::ibDialogComposerSettings(wxWindow* parent, ibCompositionDescription& desc,
 	const ibMetaData* metaData)
 	: ibDialog(parent, wxID_ANY, _("Data composer settings"), wxDefaultPosition, wxSize(900, 620),
-		wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER), m_composition(desc), m_settings(nullptr), m_metaData(metaData)
+		wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
+	m_panel = new ibComposerSettingsPanel(this, desc, metaData);
 	BuildAround();
 }
 
-// The frame around the panel — the two ctors differ in whose setting it edits, and in nothing else.
+// The frame around whichever panel was built — the two ctors differ in the panel and in nothing else.
 void ibDialogComposerSettings::BuildAround()
 {
 	wxBoxSizer* mainSizer = new wxBoxSizer(wxVERTICAL);
+	mainSizer->Add(m_panel, 1, wxALL | wxEXPAND, FromDIP(6));
+	mainSizer->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALL | wxALIGN_RIGHT, FromDIP(6));
 	SetSizer(mainSizer);
-	CreatePanel();
-
-	wxBoxSizer* const buttons = new wxBoxSizer(wxHORIZONTAL);
-	if (m_settings != nullptr) {
-		buttons->Add(new ibButton(this, wxID_SAVEAS, _("Save to file...")), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
-		buttons->Add(new ibButton(this, wxID_OPEN, _("Load from file...")), 0, wxALIGN_CENTER_VERTICAL);
-		Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SaveToFile(); }, wxID_SAVEAS);
-		Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { LoadFromFile(); }, wxID_OPEN);
-	}
-	buttons->AddStretchSpacer();
-	buttons->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALIGN_CENTER_VERTICAL);
-	mainSizer->Add(buttons, 0, wxALL | wxEXPAND, FromDIP(6));
 
 	Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
 		if (m_panel != nullptr && !m_panel->Commit())
@@ -2556,46 +2544,6 @@ void ibDialogComposerSettings::BuildAround()
 	}, wxID_OK);
 
 	// (NO CANCEL HANDLER. Dropping the copy IS the cancel — see the note where RestoreOpenState was.)
-}
-
-void ibDialogComposerSettings::CreatePanel()
-{
-	ibComposerSettingsPanel* const panel = m_settings != nullptr
-		? new ibComposerSettingsPanel(this, m_composition, m_metaData, *m_settings)
-		: new ibComposerSettingsPanel(this, m_composition, m_metaData);
-	if (m_panel == nullptr)
-		GetSizer()->Add(panel, 1, wxALL | wxEXPAND, FromDIP(6));
-	else {
-		GetSizer()->Replace(m_panel, panel);
-		m_panel->Destroy();
-	}
-	m_panel = panel;
-	Layout();
-}
-
-void ibDialogComposerSettings::SaveToFile()
-{
-	if (!m_panel->Commit())
-		return;   // the panel objected and said so
-	ibDataNode settings;
-	ibSettingsDescriptionMemory::WriteNode(settings, *m_settings);
-	ibProtocolNode act;
-	act.SetValue(ibProtocol::ibRequest::ibListSettings::Act, static_cast<long long>(ibProtocol::ibRequest::ibListSettings::ibAct::Save));
-	ibWriteProtocolNode(settings, act.Child(ibProtocol::ibRequest::ibListSettings::Settings));
-	mainFrame->Respond(act);
-}
-
-void ibDialogComposerSettings::LoadFromFile()
-{
-	ibProtocolNode act;
-	act.SetValue(ibProtocol::ibRequest::ibListSettings::Act, static_cast<long long>(ibProtocol::ibRequest::ibListSettings::ibAct::Load));
-	if (!mainFrame->Respond(act))
-		return;
-	const ibProtocolNode asked = mainFrame->GetRequest();
-	if (!asked.GetBool(ibProtocol::ibRequest::ibComposerSettings::Loaded))
-		return;   // none was chosen, or it held no schema: the person has been told, and the window is as it was
-	ReadQuestion(asked, *m_settings, m_composition);
-	CreatePanel();
 }
 
 // ---------------------------------------------------------------------------

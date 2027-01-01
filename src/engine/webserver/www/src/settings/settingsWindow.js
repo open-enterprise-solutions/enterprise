@@ -22,7 +22,7 @@ import { SettingsFieldTree } from './fieldTree.js';
 /** @typedef {import('./fieldTree.js').Field} Field */
 
 // What the window asks on the way (ibListSettings::ibAct).
-const Act = Object.freeze({ Expand: 1, Choose: 2, Save: 3, Load: 4 });
+const Act = Object.freeze({ Expand: 1, Choose: 2 });
 
 // Said by what a window holds: done with, as OK pressed — a field double-clicked in the tree it is chosen from.
 export const doneEvent = 'done';
@@ -55,8 +55,6 @@ export class SettingsWindow {
 		this.dialog = null;
 		/** @type {any} */
 		this.ok = null;
-		/** @type {any[]} the window's own buttons, on the other side from OK */
-		this.tools = [];
 	}
 
 	/**
@@ -97,9 +95,7 @@ export class SettingsWindow {
 		const cancel = button(captions[1], () => this.close());
 		for (const button of [this.ok, cancel])
 			button.slot = 'footer';
-		for (const tool of this.tools)
-			tool.slot = 'footer';
-		dialog.append(this.content(), ...this.tools, this.ok, cancel);
+		dialog.append(this.content(), this.ok, cancel);
 		dialog.addEventListener(doneEvent, () => this.ok.click());
 		dialog.addEventListener('wa-hide', (/** @type {Event} */ event) => {
 			if (event.target !== dialog || dialog.answered || this.aside)
@@ -181,16 +177,6 @@ export class SettingsWindow {
 		});
 	}
 
-	/**
-	 * Save to file and Load from file, the thin client's (ibDialogComposerSettings): the server writes the whole composition into a
-	 * file of the person's, and reads one; what it read comes as a question Loaded, which Questions puts up anew.
-	 * @returns {HTMLElement[]}
-	 */
-	fileButtons() {
-		return [button(_('Save to file...'), () => this.act({ act: Act.Save }, { Settings: this.written() })),
-			button(_('Load from file...'), () => this.act({ act: Act.Load }, {}))];
-	}
-
 	/** The window closed — answered with no setting. */
 	close() {
 		this.questions.answer(this.dialog, this.request, {});
@@ -198,8 +184,7 @@ export class SettingsWindow {
 
 	/** Nothing pressed while an act is answered. */
 	enable() {
-		for (const one of [this.ok, ...this.tools])
-			one.disabled = this.waiting !== null;
+		this.ok.disabled = this.waiting !== null;
 	}
 }
 

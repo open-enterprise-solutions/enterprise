@@ -141,6 +141,7 @@ enterprise/
         ├── appworkspace/    # appworkspace.exe (thin client)
         ├── webserver/       # webserver.exe (the bases' transport for browsers: the site + the client protocol)
         ├── appstudio/       # appstudio.exe (studio)
+        ├── apptesting/      # apptesting.exe (the application testing: a base's scenarios run, all of it taken back)
         ├── launcher/        # launcher.exe  (connection chooser)
         ├── appserver/       # appserver.exe (the application server)
         ├── appcluster/      # appcluster.exe (servers per base, the port and routing, restarts; console or a service)

@@ -2281,7 +2281,6 @@ msgstr "Програма зупинена користувачем!"
 msgid "The scenario '%s' does not compile any more: line %u, %s"
 msgstr "Сценарій «%s» більше не збирається: рядок %u, %s"
 
-#: src/engine/backend/backend_exception.h:232
 #: src/engine/backend/metadataApplication.cpp:600
 msgid "Not enough access rights for this user!"
 msgstr "Недостатньо прав доступу для цього користувача!"
@@ -8188,11 +8187,6 @@ msgstr "TOTALS очікує агрегатні функції (SUM/COUNT/MIN/MAX
 #, c-format
 msgid "TOTALS names the resource \"%s\", and a grouping level or another resource already answers to that name: give one of them another alias"
 msgstr "TOTALS називає ресурс \"%s\", а це ім'я вже має рівень групування або інший ресурс: задайте одному з них інший псевдонім"
-
-#: src/engine/backend/query/queryLowering.cpp:8966
-#, c-format
-msgid "TOTALS names the resource \"%s\", and a grouping level already answers to that name: give one of them another alias"
-msgstr "TOTALS називає ресурс \"%s\", а рівень групування вже має це ім'я: задайте одному з них інший псевдонім"
 
 #: src/engine/backend/query/queryLowering.cpp:9029
 msgid "a TOTALS query's field is read from the statement one level down, as a plain field"
@@ -15343,6 +15337,49 @@ msgstr "%s може запитувати %s: що там запитано, та�
 msgid "Only a testing session works under roles named to it"
 msgstr "Під названими ролями працює лише сеанс тестування"
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Several people write one application together. Each works in a base of their own. What one has changed goes into a shared repository, and the others take it from there."
+msgstr "Один застосунок пишуть кілька людей. Кожен працює у своїй базі. Що один змінив, іде до спільного сховища, а решта забирає це звідти."
+
+msgid "Shared folder..."
+msgstr "Спільна папка..."
+
+msgid "A folder everybody sees. An empty one becomes the repository, and your application is the first in it"
+msgstr "Папка, яку бачать усі. Порожня стане сховищем, і ваш застосунок буде в ньому першим"
+
+msgid "Repository's address..."
+msgstr "Адреса сховища..."
+
+msgid "A Git repository - on GitHub or a server of your own"
+msgstr "Сховище Git - на GitHub або на власному сервері"
+
+msgid "The folder everybody sees"
+msgstr "Папка, яку бачать усі"
+
+msgid "The repository's address:"
+msgstr "Адреса сховища:"
+
+msgid "The branch: a line of work of its own in the repository"
+msgstr "Гілка: окрема лінія роботи у сховищі"
+
+msgid "Double-click - what is changed in it"
+msgstr "Подвійне клацання - що в ній змінено"
+
+msgid "What have you done? The others read it"
+msgstr "Що ви зробили? Це прочитають інші"
+
+msgid "History"
+msgstr "Історія"
+
+msgid "The others' changes taken"
+msgstr "Забрано зміни інших"
+
+msgid "The repository holds an application already. It takes the place of the one edited in this base; what the base runs, and its data, are not touched until it is updated. Connect?"
+msgstr "У сховищі вже є застосунок. Він стане на місце того, що редагується в цій базі; те, на чому база працює, і її дані не зачіпаються, доки її не оновлено. Підключити?"
+
+msgid "The application was not saved in the base"
+msgstr "Застосунок не збережено в базі"
+
 msgid "A variant is given as one of the schema's Variants, not as %s: report.Schema.Variants.Find(\"Name\")"
 msgstr "Варіант задається одним із Variants схеми, а не як %s: report.Schema.Variants.Find(\"Name\")"
 
@@ -15361,8 +15398,54 @@ msgstr "Звіт має %d виводів, а таблиця приймає од
 msgid "Compose is given an output, and the output its target: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
 msgstr "Compose отримує вивід, а вивід - свою ціль: New CompositionSpreadsheetOutput(sheet), New CompositionTableOutput(table)"
 
+msgid "Read my changes again, and ask the repository what the others have put since"
+msgstr "Перечитати мої зміни і запитати сховище, що інші помістили відтоді"
+
+msgid "A line of work of its own, your changes with it"
+msgstr "Окрема лінія роботи, ваші зміни переходять у неї"
+
+msgid "The application and the repository stay as they are"
+msgstr "Застосунок і сховище лишаються як є"
+
 msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
 msgstr "'%s' і '%s' мають один номер, %d: на частину посилаються за ним, і двом він належати не може"
+
+msgid "The working copy could not be written"
+msgstr "Робочу копію не вдалося записати"
+
+msgid "Take them"
+msgstr "Забрати собі"
+
+msgid "My changes at %s: %d"
+msgstr "Мої зміни на %s: %d"
+
+msgid "My changes are written down here, and not in the repository yet"
+msgstr "Мої зміни записано тут, але у сховищі їх ще немає"
+
+msgid "My changes at %s: none, everything is in the repository"
+msgstr "Моїх змін на %s немає, усе вже у сховищі"
+
+msgid "The others' changes at %s: none"
+msgstr "Змін інших на %s немає"
+
+msgid "The others' changes at %s: %d"
+msgstr "Зміни інших на %s: %d"
+
+#: src/engine
+msgid "The others' changes: the repository does not answer"
+msgstr "Зміни інших: сховище не відповідає"
+
+msgid "Who put what"
+msgstr "Хто що помістив"
+
+msgid "The repository and your application stay as they are; what has not been put into the repository is known to nobody else. Disconnect?"
+msgstr "Сховище і ваш застосунок лишаться як є. Про те, чого ви не помістили у сховище, більше ніхто не знає. Відключити?"
+
+msgid "You and the others changed the same place:%s\n\nYes - yours stays there. No - theirs. Cancel - nothing is taken now."
+msgstr "Ви й інші змінили те саме місце:%s\n\nТак - там лишиться ваше. Ні - їхнє. Скасувати - зараз нічого не забирати."
+
+msgid "The others have put changes into the repository since. Take them into your application, and put yours after them?"
+msgstr "Відтоді інші помістили у сховище свої зміни. Забрати їх у ваш застосунок і помістити ваші після них?"
 
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
@@ -18500,6 +18583,23 @@ msgstr "Кластер теки %s не запущено."
 msgid "Start brings it up, if it is not running."
 msgstr "«Запустити» підніме його, якщо він не працює."
 
+
+#: src/engine/appstudio/mainFrame/mainFrameStudioParts.cpp
+msgid "Group development"
+msgstr "Групова розробка"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Connect..."
+msgstr "Підключити..."
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "New branch..."
+msgstr "Нова гілка..."
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Put..."
+msgstr "Помістити..."
+
 #: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
 msgid "Get"
 msgstr "Отримати"
@@ -18509,8 +18609,57 @@ msgid "Part"
 msgstr "Частина"
 
 #: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Author"
+msgstr "Автор"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Added"
+msgstr "Додано"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
 msgid "Deleted"
 msgstr "Вилучено"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The application is in no repository"
+msgstr "Застосунок не підключено до сховища"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+#, c-format
+msgid "changed %d, to send %d, to get %d"
+msgstr "змінено %d, надіслати %d, отримати %d"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The working copy is removed, with what has been put and not sent. The repository and the application stay as they are. Disconnect?"
+msgstr "Робочу копію буде вилучено разом із тим, що поміщено й не надіслано. Сховище та застосунок лишаться як є. Відключити?"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The repository's address, or a folder everybody sees. An empty folder becomes a repository; an application that stands there is read in place of the one edited here:"
+msgstr "Адреса сховища або тека, яку бачать усі. Порожня тека стане сховищем; застосунок, який там уже є, прочитається замість редагованого тут:"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "What has been changed:"
+msgstr "Що змінено:"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Put into the repository"
+msgstr "Помістити до сховища"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get the others' changes"
+msgstr "Отримати зміни інших"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get, my side where both changed one place"
+msgstr "Отримати, де змінили обоє - моє"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get, their side where both changed one place"
+msgstr "Отримати, де змінили обоє - їхнє"
+
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "The new branch's name:"
+msgstr "Назва нової гілки:"
 
 #: src/engine/backend/metaCollection/metaCommandObject.cpp
 #, c-format
@@ -18569,6 +18718,18 @@ msgid "'%s' of this line does not take the value '%s' of the type %s"
 msgstr "'%s' цього рядка не приймає значення '%s' типу %s"
 
 #: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "The levels of a report lie one under another: the next one is added to the same rows"
+msgstr "Рівні звіту лежать один під одним: наступний додається до тих самих рядків"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "Only a table of a report has columns: it is added by AddTable"
+msgstr "Колонки має лише таблиця звіту: її додає AddTable"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
+msgid "An output of a report groups by nothing itself: its levels do, added to its Rows"
+msgstr "Сам вивід звіту ні за чим не групує: групують його рівні, додані до Rows"
+
+#: src/engine/backend/system/value/composition/valueComposerStructure.cpp
 msgid "For the user"
 msgstr "Для користувача"
 
@@ -18586,6 +18747,65 @@ msgstr "У звіті немає варіанта '%s'; є: %s"
 #, c-format
 msgid "A schema is given as CompositionSchema, not as %s"
 msgstr "Схема задається значенням CompositionSchema, а не %s"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "Git refused it: %s"
+msgstr "Git відмовив: %s"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "There is no Git on this computer: install it, and connect again"
+msgstr "На цьому комп’ютері немає Git: установіть його й під’єднайтеся ще раз"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The application edited in this base is another one than the repository's. Disconnect, and connect this one to a repository of its own"
+msgstr "У цій базі редагується інший застосунок, ніж у сховищі. Від’єднайтеся й під’єднайте цей до окремого сховища"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "Say the repository's address, or a folder everybody sees"
+msgstr "Вкажіть адресу сховища або теку, яку бачать усі"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "The application is connected to a repository already: %s"
+msgstr "Застосунок уже підключено до сховища: %s"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The application as it was connected"
+msgstr "Застосунок на момент підключення"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "The working copy was not removed: %s"
+msgstr "Робочу копію не вилучено: %s"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "Say what has been changed: it is what the others will read"
+msgstr "Напишіть, що змінено: це прочитають інші"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "Nothing has been changed since the last put"
+msgstr "Від минулого поміщення нічого не змінено"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The others have put changes of their own: get them first, then send yours"
+msgstr "Інші помістили свої зміни: спершу отримайте їх, потім надішліть свої"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "Put your own changes first: %d of them are not in the repository"
+msgstr "Спершу помістіть свої зміни: не у сховищі їх %d"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+msgid "You and the others changed the same place, and nothing has been taken. Take your side or theirs:\n%s"
+msgstr "Ви та інші змінили те саме місце, і нічого не отримано. Візьміть свій бік або їхній:\n%s"
+
+#: src/engine/backend/vcs/applicationRepository.cpp
+#, c-format
+#: src/engine/backend/vcs/applicationRepository.cpp
+msgid "The application in the repository could not be read"
+msgstr "Застосунок зі сховища не прочитано"
 
 
 #: src/engine/backend/system/value/composition/valueComposerSettings.cpp
@@ -21296,7 +21516,6 @@ msgstr "Перевірити..."
 msgid "These scenarios are in the list already and will be replaced:"
 msgstr "Ці сценарії вже є у списку і будуть замінені:"
 
-
 #: src/engine/docViewScenarios.cpp
 msgid "Testing"
 msgstr "Тестування"
@@ -21611,17 +21830,14 @@ msgstr "Немає з'єднання з базою: пробувати нема 
 msgid "Application Testing"
 msgstr "Тестування застосунку"
 
-
 #: src/engine/fileKind.cpp
 msgid "Scenario files"
 msgstr "Файли сценаріїв"
-
 
 #: src/engine/app.h
 #, c-format
 msgid "Cannot start %s - no infobase specified.\n\nProvide one of:\n  --address=oes://<server>[:port]/<base>   (an application server; oess:// over TLS)\n  --address=http(s)://<server>[:port]/<base>/   (a web server's publication, its link)\n  --file=<folder>        (a file base)"
 msgstr "Не вдалося запустити %s - не вказано інформаційну базу.\n\nВкажіть один із варіантів:\n  --address=oes://<server>[:port]/<base>   (сервер застосунків; oess:// через TLS)\n  --address=http(s)://<server>[:port]/<base>/   (публікація веб-сервера, її посилання)\n  --file=<folder>        (файлова база)"
-
 
 #: src/engine/clientFrameTesting.cpp
 msgid "The scenarios are run by whoever may administer the data: they work as other people of the base."
@@ -21714,6 +21930,10 @@ msgid "Put out by the scenario:"
 msgstr "Вивів сценарій:"
 
 #: src/engine
+msgid "Under a role"
+msgstr "Під роллю"
+
+#: src/engine
 msgid "The roles together, as one person's"
 msgstr "Ролі разом, як в однієї людини"
 
@@ -21792,3 +22012,4 @@ msgstr "Станьте на рядок вище: тут буде весь йог
 #, c-format
 msgid "Scenarios run: %d of %d"
 msgstr "Прогнано сценаріїв: %d з %d"
+

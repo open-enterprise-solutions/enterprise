@@ -52,9 +52,8 @@ reproduced by pasting its text into `New Query`.
 - **A schema is kept as text, whole**: its query, fields, parameters, resources and variants. `JSONString(schema)` writes it,
   `JSONValue(text)` gives the schema back, and `XMLString` and `XMLValue` do the same; the schema of a report that stands is
   `Reports.Sales.Create().Main.Schema`. Over the schema's window in the studio *Save to file* and *Load from file* keep the same text
-  (`.ocs`), so a file made by either opens in the other. What was loaded in the window is an edit like any other. The same two
-  buttons stand at the foot of a report's settings in the application: the file holds the whole report, the settings on show its
-  default ones, and a report loaded from one is taken by *OK* - until then, and by *Cancel*, nothing has changed.
+  (`.ocs`), so a file made by either opens in the other. What was loaded in the window is an edit like any other. A reader arranges a report and
+  keeps the setting under a name; the report itself, its query with it, is the developer's, and the application has no such buttons.
 - **Compose is given an output, and the output what it writes into** - as it is made, or by a verb: `SetDocument(sheet)`, `SetTable(table)`, `SetOutput(array)`. `New CompositionSpreadsheetOutput(sheet)` prints the report onto a
   `SpreadsheetDocument`; `New CompositionTableOutput(target)` writes its figures: into a `ValueTable` - the lowest lines, the
   groupings above a line in its own columns, so a column added up is the report's figure; into a `ValueTree` - all of the lines, by
@@ -111,9 +110,9 @@ words and printed into a PDF for its attachment. The module is a shared one, cal
 // What is read and counted, and how it is shown: the same for everybody.
 Function SalesSchema() {
 	schema = New CompositionSchema;
-	schema.SetQueryText("SELECT S.Item AS Item, S.Manager AS Manager, S.AmountTurnover AS Amount, "
-		+ "S.AmountTurnover - S.CostTurnover AS Profit "
-		+ "FROM AccumulationRegister.Sales.Turnovers(&From, &To) AS S");
+	schema.SetQueryText("SELECT S.Item AS Item, S.Manager AS Manager, S.AmountTurnover AS Amount,
+		|S.AmountTurnover - S.CostTurnover AS Profit
+		|FROM AccumulationRegister.Sales.Turnovers(&From, &To) AS S");
 	schema.Fields.Find("Profit").Title = "Gross profit";
 	schema.Resources.Add("Amount");
 	schema.Resources.Add("Profit");

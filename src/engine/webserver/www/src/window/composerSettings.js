@@ -82,7 +82,6 @@ export class ComposerSettings extends SettingsWindow {
 		this.header.className = 'settings-header';
 		this.pages = document.createElement('div');
 		this.pages.className = 'settings-node';
-		this.tools = this.fileButtons();
 		this.open(_('Data composer settings'), 'composer-settings');
 		this.take(this.taken);
 	}

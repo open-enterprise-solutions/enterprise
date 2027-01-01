@@ -133,8 +133,6 @@ public:
 	// Re-apply source + query onto the composer (the query constructor calls this
 	// after editing the text — SetValue does not fire OnPropertyChanged).
 	void ApplySource() { RebuildSource(); }
-	// …and a composition taken whole, and read at once: a schema a script gives, one a person loads from a file.
-	void ApplyCompositionDesc(const ibCompositionDescription& desc);
 
 	// ⭐ ARRANGING IS ASKING TOO. Reading a description stores what a composition IS and works out
 	// nothing, so before the first Compose the composer had never been shown the query - and the
@@ -432,6 +430,9 @@ public:
 	void SetParameter(const ibString& name, const ibValue& value);
 
 private:
+
+	// A composition taken whole, and read at once: a schema a script gives.
+	void ApplyCompositionDesc(const ibCompositionDescription& desc);
 
 	class ibReportSettings;   // the setting in force, as the parts of it are read and written (ibSettingsHolder)
 	class ibReportFixedSettings;        // …and what the program fixed

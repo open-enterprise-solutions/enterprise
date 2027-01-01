@@ -1779,6 +1779,17 @@ TEST(RuntimeTest, AMemberTheValueHasNot_NamesItsTypeAndTheSimilarOnes) {
 	EXPECT_TRUE(why.Contains(wxT("a member with a similar name: Amount"))) << why.ToStdString();
 }
 
+// A PROCEDURE ASKED FOR A VALUE IS NAMED: the refusal stood as "Use procedure as function (%s)", its place for the name unfilled.
+TEST(RuntimeTest, AProcedureUsedAsAFunctionIsNamed) {
+	ibCompileCode cc(wxT("test"), wxT("memory"), false);
+	ASSERT_TRUE(TryCompile(cc, wxT("var s = New SpreadsheetDocument();\nvar x;\nx = s.Clear();\n")));
+	const auto puHolder = std::make_shared<ibProcUnit>();
+	ibProcUnit& pu = *puHolder;
+	ibString why;
+	EXPECT_FALSE(RunBound(cc, pu, why));
+	EXPECT_TRUE(why.Contains(wxT("(Clear)"))) << why.ToStdString();
+}
+
 // ⭐ A NAME THE VALUE HAS, OF THE OTHER KIND, IS SAID AS SUCH (2026-12-09). A property asked of a value whose METHOD
 // bears the name was refused "'Write' is not a member of … - a member with a similar name: Write" - the refusal
 // offering the very name it refused.

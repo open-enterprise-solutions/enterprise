@@ -172,6 +172,60 @@ TEST_F(SharedModuleCheck, ApplicationCheckReportsABrokenModuleAndOneThatWasNever
 	EXPECT_TRUE(empty->Kind() == ibDataKind::Array && empty->AsArray().empty());
 }
 
+// ⭐ A REPORT WRITTEN IN CODE IS CHECKED AS IT IS WRITTEN: every member of a setting is asked of a sample, which has no setting behind it. The
+// rows of a cross-table asked theirs all the same, and the studio fell while the line was being typed (2027-01-01).
+TEST_F(SharedModuleCheck, EveryPartOfAReportInCodeIsReadWithNoReportBehindIt)
+{
+	CodeStyleRestore style;
+	ibSessionRegistry* const registry = ibApplicationInstance::GetSessionRegistry();
+	ASSERT_NE(registry, nullptr);
+	ibSessionHolder holder = registry->MintUnlisted(
+		std::make_shared<ibSession>(wxT("global-module-check"), ibSessionKind::Studio));
+	ibSession* const session = holder.Get();
+	ASSERT_NE(session, nullptr);
+	ibSessionScope scope(session);
+
+	registry->NotifyAuthenticated(session);
+	struct Leave {
+		ibSessionRegistry* m_registry;
+		ibSession* m_session;
+		~Leave() { m_registry->NotifyDisconnect(m_session); }
+	} leave{ registry, session };
+
+	ibMetaDataApplicationBase* cfg = session->GetMetaData();
+	ASSERT_NE(cfg, nullptr);
+	if (cfg->IsOpen()) {
+		ASSERT_TRUE(cfg->CloseDatabase(ibRuntimeRequest(forceCloseFlag)));
+	}
+
+	ibValueMetaObjectApplication* root = cfg->GetRootMetaObject();
+	ASSERT_NE(root, nullptr);
+
+	auto* const module = dynamic_cast<ibValueMetaObjectSharedModule*>(cfg->CreateMetaObject(g_metaSharedModuleCLSID, root, false));
+	ASSERT_NE(module, nullptr);
+	module->SetModuleText(wxT("Function Report() Public {\n")
+		wxT("\tschema = New CompositionSchema;\n")
+		wxT("\tshare = schema.Resources.Add(\"SUM(A)\", , \"Share\");\n\tshare.Appearance.Format = \"NFD=1\";\n")
+		wxT("\tsettings = schema.Variants.Add(\"Matrix\", \"Matrix\").Settings;\n")
+		wxT("\tmatrix = settings.Structure.Add(CompositionNodeKind.Table);\n")
+		wxT("\tmatrix.Rows.Add(CompositionNodeKind.Grouping, \"Customer\").Settings.Sort.Add(\"A\", SortDirection.Descending);\n")
+		wxT("\tmatrix.Columns.Add(CompositionNodeKind.Grouping, \"Warehouse\");\n")
+		wxT("\tnode = settings.Structure.Add(CompositionNodeKind.Grouping, \"Customer\");\n")
+		wxT("\tnode.Settings.Structure.Add(CompositionNodeKind.DetailRecords);\n")
+		wxT("\tnode.Settings.Filter.AddGroup(FilterGroupKind.Or).Rows.Add(\"A\", ComparisonKind.Greater, 1);\n")
+		wxT("\tnode.Settings.SelectedFields.Add(\"A\");\n")
+		wxT("\trule = settings.ConditionalAppearance.Add(\"A\");\n\trule.Filter.Add(\"A\", ComparisonKind.Less, 0);\n\trule.Appearance.Format = \"NFD=2\";\n")
+		wxT("\treport = New DataComposition(schema);\n\treport.Variant = report.Schema.Variants.Find(\"Matrix\");\n")
+		wxT("\treport.FixedSettings.Parameters.Add(\"From\", 1);\n\treport.Settings.Structure.Add(CompositionNodeKind.Table).Rows.Add(CompositionNodeKind.Grouping, \"B\");\n")
+		wxT("\tfigures = New CompositionTableOutput;\n\treport.Compose(figures);\n\treturn figures.Table;\n}\n"));
+	ASSERT_TRUE(cfg->RunDatabase());
+
+	const ibScriptCheckAnswer checked = ibCheckModule(module);
+	EXPECT_EQ(checked.m_outcome, ibScriptCheckOutcome::Checked);
+	EXPECT_TRUE(checked.m_diagnostics.empty())
+		<< (checked.m_diagnostics.empty() ? std::string() : checked.m_diagnostics.front().m_message.ToStdString());
+}
+
 // A global module is a bind of the module manager, in the studio as in a running application: a text sees its names,
 // a broken line of it is reported under its own name, and removing it takes the names away.
 TEST_F(SharedModuleCheck, AGlobalModuleIsReadWithTheTextThatBindsIt)

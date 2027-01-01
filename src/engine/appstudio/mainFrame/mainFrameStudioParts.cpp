@@ -25,43 +25,12 @@ void ibFrontendMainFrameStudio::CreateMetadataPane()
 	m_mgr.AddPane(m_metaWindow, paneInfo);
 }
 
-#include "frmclient/backend/appData.h"
-#include "appstudio/mainFrame/vcs/gitPanel.h"
-
-#include <wx/filename.h>
-
-void ibFrontendMainFrameStudio::CreateGitPane()
-{
-	if (m_mgr.GetPane(wxT("gitPane")).IsOk())
-		return;
-
-	m_gitPanel = new ibGitPanel(this);
-
-	// Bind to the application working copy — the directory of the file-mode
-	// application/db path. In server mode there is no local working copy, so the
-	// pane simply shows "(no repository)".
-	if (appData != nullptr) {
-		const wxString file = appData->GetFile();
-		if (!file.empty())
-			m_gitPanel->SetWorkdir(wxFileName(file).GetPath());
-	}
-
-	ibAuiPaneInfo paneInfo;
-	paneInfo.Name(wxT("gitPane"));
-	paneInfo.Caption(_("Version control"));
-	paneInfo.Right();
-	paneInfo.MinSize(280, 0);
-	paneInfo.Float();
-	paneInfo.Hide();   // opens hidden; user reveals via the AUI pane list
-
-	m_mgr.AddPane(m_gitPanel, paneInfo);
-}
-
 #include "deskgui/artProvider.h"
 #include "deskgui/univ/ctrl/floatingNotebook.h"
 #include "deskgui/univ/aui/auibook.h"
 #include "frmclient/mainFrame/output/outputWindow.h"
 #include "appstudio/mainFrame/local/localWindow.h"
+#include "appstudio/mainFrame/repository/repositoryWindow.h"
 #include "appstudio/mainFrame/stack/stackWindow.h"
 #include "appstudio/mainFrame/watch/watchWindow.h"
 #include "appstudio/mainFrame/welcome/welcomeWindowStudio.h"
@@ -191,6 +160,35 @@ void ibFrontendMainFrameStudio::ToggleHelpPane()
 	// on subsequent invocations.
 	if (!firstCreate) pane.Show(!pane.IsShown());
 	m_mgr.Update();
+}
+
+void ibFrontendMainFrameStudio::ToggleRepositoryPane()
+{
+	if (m_repositoryWindow != nullptr) {
+		ibAuiPaneInfo& pane = m_mgr.GetPane(m_repositoryWindow);
+		pane.Show(!pane.IsShown());
+		m_mgr.Update();
+		return;
+	}
+
+	m_repositoryWindow = new ibRepositoryWindow(this, m_fullName);
+
+	ibAuiPaneInfo paneInfo;
+	paneInfo.Name(wxT("repositoryWindow"));
+	paneInfo.Caption(_("Group development"));
+	paneInfo.Right();
+	paneInfo.Layer(1);
+	paneInfo.MinSize(FromDIP(wxSize(320, 240)));
+	paneInfo.BestSize(FromDIP(wxSize(420, 600)));
+	paneInfo.CloseButton(true);
+	paneInfo.MaximizeButton(false);
+	paneInfo.MinimizeButton(false);
+
+	m_mgr.AddPane(m_repositoryWindow, paneInfo);
+	m_mgr.Update();
+
+	// Asked once it is drawn: the whole application is compared with the repository's, and the pane is there meanwhile.
+	m_repositoryWindow->CallAfter(&ibRepositoryWindow::RefreshRepository);
 }
 
 #include "appstudio/syntaxHelper/helpChooserDialog.h"

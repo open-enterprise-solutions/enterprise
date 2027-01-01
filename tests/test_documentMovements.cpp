@@ -273,6 +273,30 @@ TEST_F(DocumentMovements, PostedAgainByTheSameObject_WritesTheSameMovements)
 	EXPECT_EQ(Stored(), 2);
 }
 
+// ⭐ A COPY IS A DOCUMENT OF ITS OWN: not posted, whatever it was made of, nor marked for deletion. The marks came over with the rest, and a
+// copy of a posted document written plainly stood in the base posted, over no movements at all (2027-01-01).
+TEST_F(DocumentMovements, ACopyOfAPostedDocumentIsNotPosted)
+{
+	ibSessionScope bound(session.get());
+	const ibValue document = Call(Manager(delivery), wxT("CreateDocument"));
+	ASSERT_EQ(Write(document, ibDocumentWriteMode_Posting), std::string());
+	ASSERT_TRUE(Get(document, wxT("Posted")).GetBoolean());
+
+	const ibValue copy = Call(document, wxT("Copy"));
+	EXPECT_FALSE(Get(copy, wxT("Posted")).GetBoolean());
+	EXPECT_FALSE(Get(copy, wxT("DeletionMark")).GetBoolean());
+	ASSERT_EQ(Write(copy, ibDocumentWriteMode_Write), std::string());
+	EXPECT_FALSE(Get(copy, wxT("Posted")).GetBoolean());
+	EXPECT_EQ(Stored(), 2) << "the first one's alone";
+	ASSERT_EQ(Write(copy, ibDocumentWriteMode_Posting), std::string());
+	EXPECT_EQ(Stored(), 4);
+
+	// …a plain write of a posted document leaves it posted, its movements as they are.
+	ASSERT_EQ(Write(document, ibDocumentWriteMode_Write), std::string());
+	EXPECT_TRUE(Get(document, wxT("Posted")).GetBoolean());
+	EXPECT_EQ(Stored(), 4);
+}
+
 // A new document is dated as it is made, and that is no change of the person's: closed untouched, it asks nothing (2026-12-30).
 TEST_F(DocumentMovements, ANewDocumentIsDatedAsItIsMade)
 {

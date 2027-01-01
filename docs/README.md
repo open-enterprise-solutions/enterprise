@@ -16,6 +16,11 @@ CI. Then **[writing-code.md](writing-code.md)**, how the code itself is written.
 | [public/](public/) | Design documents anyone may read — how a subsystem works, and why it is shaped that way |
 | [release-notes/](release-notes/) | What each release changed |
 
+Building an application, start with [reports.md](public/reports.md), [testing.md](public/testing.md),
+[application-description.md](public/application-description.md) (what an application says of itself, read by a module) and
+[application-files.md](public/application-files.md) (an application in a repository, several people on it); every other one is listed in
+[public/README.md](public/README.md).
+
 Outside this folder: [the user's guide](https://open-es.github.io/guide/)
 (installing, first steps, the studio, metadata, forms, the language — in English, Russian and Ukrainian),
 [readme.md](../readme.md) (what OES is, quick start, platforms, tests and CI),

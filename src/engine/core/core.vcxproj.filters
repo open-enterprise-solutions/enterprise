@@ -88,6 +88,9 @@
     <Filter Include="pdf">
       <UniqueIdentifier>{a154d774-7fd5-4c8a-818f-43be5af6a6cf}</UniqueIdentifier>
     </Filter>
+    <Filter Include="vcs">
+      <UniqueIdentifier>{7c1d3b52-9a4e-4c0f-8f26-51e0b7a9d3c4}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="build.cpp" />
@@ -309,6 +312,12 @@
     <ClCompile Include="pictureRegistry.cpp" />
     <ClCompile Include="launchTicket.cpp" />
     <ClCompile Include="startProcess.cpp" />
+    <ClCompile Include="vcs\applicationRepository.cpp">
+      <Filter>vcs</Filter>
+    </ClCompile>
+    <ClCompile Include="vcs\gitService.cpp">
+      <Filter>vcs</Filter>
+    </ClCompile>
     <ClCompile Include="regEx.cpp" />
     <ClCompile Include="system.cpp" />
     <ClCompile Include="style\style.cpp">
@@ -647,6 +656,12 @@
     <ClInclude Include="scopeGuard.h" />
     <ClInclude Include="selectorDataType.h" />
     <ClInclude Include="startProcess.h" />
+    <ClInclude Include="vcs\applicationRepository.h">
+      <Filter>vcs</Filter>
+    </ClInclude>
+    <ClInclude Include="vcs\gitService.h">
+      <Filter>vcs</Filter>
+    </ClInclude>
     <ClInclude Include="system.h" />
     <ClInclude Include="typeName.h" />
     <ClInclude Include="variant.h" />

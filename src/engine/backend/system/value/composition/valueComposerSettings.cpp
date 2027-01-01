@@ -971,7 +971,7 @@ ibValueModelFilter::ibValueModelFilter(ibValueModel* owner)
 }
 
 ibValueModelFilter::ibValueModelFilter(ibValue* owner, std::shared_ptr<ibSettingsHolder> holder)
-	: ibValueModelSettings(owner, std::move(holder), new ibValueModelSettingsColumnCollection({
+	: ibValueModelSettings(owner, holder, new ibValueModelSettingsColumnCollection({
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eUse, ibT("Use"), _("Use"),
 			ibTypeDescription(g_valueBooleanCLSID)),
 		new ibValueModelSettingsColumnCollection::ibValueModelSettingsColumnInfo(eLeftValue, ibT("LeftValue"), _("Left value"),

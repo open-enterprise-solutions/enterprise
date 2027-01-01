@@ -890,9 +890,6 @@
       <Filter>propertyManager\property</Filter>
     </ClInclude>
     <ClInclude Include="characteristicCtor.h" />
-    <ClInclude Include="vcs\gitService.h">
-      <Filter>vcs</Filter>
-    </ClInclude>
     <ClInclude Include="plugin\pluginApi.h">
       <Filter>plugin</Filter>
     </ClInclude>
@@ -2287,9 +2284,6 @@
       <Filter>propertyManager\property</Filter>
     </ClCompile>
     <ClCompile Include="characteristicCtor.cpp" />
-    <ClCompile Include="vcs\gitService.cpp">
-      <Filter>vcs</Filter>
-    </ClCompile>
     <ClCompile Include="plugin\pluginManager.cpp">
       <Filter>plugin</Filter>
     </ClCompile>
@@ -2564,9 +2558,6 @@
     </Filter>
     <Filter Include="plugin">
       <UniqueIdentifier>{6b3a8c2e-1f5d-4f4d-9c2a-9f5b1a3d4e6f}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="vcs">
-      <UniqueIdentifier>{7b1f4d92-3c65-4a18-9d4e-8f2a6c07b311}</UniqueIdentifier>
     </Filter>
     <Filter Include="session">
       <UniqueIdentifier>{d4f2a1b8-3e9c-4b5a-8d7f-1c2e3a4b5c6d}</UniqueIdentifier>

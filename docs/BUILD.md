@@ -222,6 +222,7 @@ bin\
       fileserver.dll
       appworkspace.exe
       appstudio.exe
+      apptesting.exe
       launcher.exe
       appserver.exe
       appcluster.exe
@@ -367,6 +368,7 @@ The root `CMakeLists.txt` adds sixteen engine subdirectories, each with its own
 | webserver | executable (console) — the web server |
 | appworkspace | executable (GUI) — the workspace |
 | appstudio | executable (GUI) — the studio |
+| apptesting | executable (GUI) — the application testing: its scenarios run |
 | launcher | executable (GUI) — links `core`, `deskgui`, `protocol` and wx; no `backend`, it holds no base |
 | coderunner | executable (GUI) — links `backend`, `deskgui` and wx |
 | simple-plugin | shared lib (plugin example) |
@@ -509,6 +511,9 @@ cheap: the libraries are already built by the steps above it. On Linux (under Xv
 job then starts `coderunner`, `launcher`, `appstudio` and `appworkspace`, the last two on a file base
 over the Firebird kit, takes a picture of each screen (the `look-*` artifact, 14 days) and asks each
 to stop; one that fell leaves its stack in the log.
+
+A job whose tests failed names them on the check's own page, each with what it expected (`.github/name-failures.sh`): the log, which
+asks for a login, is for what that does not say.
 
 State on 2026-08-03, the day the matrix first agreed (job logs): **all four jobs green.** Linux
 **919/919** (96.6 s, job ~33 min), Windows **919/919** (132 s, ~37 min), macOS arm64 **919/919**

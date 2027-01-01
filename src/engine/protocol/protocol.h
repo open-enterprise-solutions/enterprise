@@ -850,9 +850,6 @@ namespace ibProtocol {
 				              // like any other, in the studio its declared values (ibPredefinedSelector); what is chosen
 				              // comes back in the window's question as Chosen (Choice, and Value with its Presentation
 				              // beside {t, v}), whenever it is
-				Save   = 3,   // a report's alone — the whole composition put into a file of the person's, Settings — as the window has
-				              // them now — its default ones
-				Load   = 4,   // …and read from one: asked again as it was, or with Loaded (ibComposerSettings)
 			};
 
 		}
@@ -896,8 +893,6 @@ namespace ibProtocol {
 		namespace ibComposerSettings {
 
 			inline constexpr const char* Composition = "Composition";
-			inline constexpr const char* Loaded      = "Loaded";   // the composition, and the setting beside it, are a file's, read just
-			                                                       // now: the window shows them in place of its own, and OK takes them
 
 		}
 

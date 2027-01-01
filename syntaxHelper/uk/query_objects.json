@@ -62,7 +62,7 @@
       "syntax_block": "Results = Q.ExecuteBatch();\nResult = Results[1];",
       "parameters": "Немає.",
       "return_descr": "Array — QueryResult або Undefined на кожен оператор.",
-      "example": "Q = New Query(\n    \"SELECT L.Item AS Item, SUM(L.Quantity) AS Qty INTO Folded FROM AccumulationRegister.Lots AS L GROUP BY L.Item; \" +\n    \"SELECT f.Item AS Item, f.Qty AS Qty FROM Folded AS f\");\nResults = Q.ExecuteBatch();\nTable = Results[1].Unload();   // [0] — кількість записів оператора INTO",
+      "example": "Q = New Query(\n    \"SELECT L.Item AS Item, SUM(L.Quantity) AS Qty INTO Folded FROM AccumulationRegister.Lots AS L GROUP BY L.Item;\n    |SELECT f.Item AS Item, f.Qty AS Qty FROM Folded AS f\");\nResults = Q.ExecuteBatch();\nTable = Results[1].Unload();   // [0] — кількість записів оператора INTO",
       "availability": "Клієнт, Сервер",
       "see_also": ["q.Package", "cls.Query.Execute", "cls.Query.TempDataManager"],
       "reviewed": false

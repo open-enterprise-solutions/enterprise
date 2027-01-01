@@ -4,15 +4,17 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Breaking changes
 
+- **A command a role may not use does not run.** The right *Use* of a shared command was declared and asked by nobody: a section
+  showed the command and a button ran it, whatever the role said. Now it is refused, by its name, on every road, and a section does
+  not list what may not be opened. A role that relied on it has to be given the right.
+
+- **`Compose` of a report takes an output, and not the sheet itself**: `report.Compose(New CompositionSpreadsheetOutput(sheet))`.
+  `report.Compose(sheet)` is refused, with the spelling that takes its place.
+
 - **A window is written in the query language's own words.** `SUM(Amount) OVER Buyer`, `OVER (Buyer, Item)`, `OVER OVERALL`,
   `SUM(Amount) OVER (Buyer ORDER BY Date)`; a row's place is `RANK(Amount DESC)` and `RANK(Amount DESC) OVER Buyer`, its number
   `RECORDAUTONUMBER()`. `PARTITION BY`, `ROWS`, `RANGE`, `ROW_NUMBER` and `DENSE_RANK` are not read any more: a query that has them
   is refused on the word, with the spelling that takes its place.
-- **A command a role may not use does not run.** The right *Use* of a shared command was declared and asked by nobody: a section
-  showed the command and a button ran it, whatever the role said. Now it is refused, by its name, on every road, and a section does
-  not list what may not be opened. A role that relied on it has to be given the right.
-- **`Compose` of a report takes an output, and not the sheet itself**: `report.Compose(New CompositionSpreadsheetOutput(sheet))`.
-  `report.Compose(sheet)` is refused, with the spelling that takes its place.
 
 ## Application
 
@@ -23,6 +25,7 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **An application starts under its own logo and stands under its own icon.** The root has two pictures more, *Logo* and *Icon*:
   the first is shown while the application starts, in place of the platform's, the second is in the window's title, on the taskbar
   and on the browser's tab. An SVG is drawn sharp at every size. Empty, the platform's stay.
+
 - **An application has tests of its own.** A *scenario* is a module that says its tests - `Test("A sale takes the goods off the shelf",
   function () { … })` - and in each what it expects: `ExpectEqual`, `ExpectTrue`, `ExpectError`; `Press` and `Enter` work in an open form
   as a person does. Each test is a transaction rolled back at its end, the numbers given out with it, and begins from what `OnStart`
@@ -38,25 +41,11 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Script language
 
-- `LIKE` knows a class of characters: `[0-9]`, `[^A-Z]`. It used to look for the brackets and find nothing.
-- `EXISTS` is refused with what to write instead, and not as a text after the query.
-- An enumeration is walked by its own name, in the order its values stand in: `foreach (rate In Enumerations.VatRates)`.
-- A measurement names the statements that join a table for every kind of a reference (`joins`), and the corpus says what to write instead.
-- An assistant that writes a module is told of a shared module's name taken for a variable (`namesTaken`), and which of its lines ask the base inside a loop, through a routine too
-  (`queriesInLoops`), and the corpus says how to ask once: `asking-once`, `sets-from-a-query`.
-- **`RECORDAUTONUMBER()` numbers the rows of a query as they are shown**, by its own `ORDER BY`; `RECORDAUTONUMBER(Date, Number) OVER
-  Buyer` by fields of its own, within each buyer. The word was read before and ran nowhere.
-- **The place of a group, and its share, are asked of the query that groups**: `RANK(SUM(Amount) DESC)` and
-  `SUM(Amount) * 100 / SUM(SUM(Amount)) OVER OVERALL` beside `GROUP BY Buyer`. They were refused, and the groups had to be a nested
-  query.
-- **One query groups the same rows several ways**: `GROUP BY GROUPING SETS ((Item, Warehouse), (Item), ())` is the details, the
-  subtotal by item and the total one under another, on every database. A field a set goes without is `NULL` there, and
-  `GROUPING(Warehouse)` says 1 of such a row.
-- **A call the query language does not have is refused by its name**; it was read as a field, and the complaint was about the bracket.
-- **A register's record has its moment.** `PointInTime` of a movement and of an entry - its period together with the document that wrote
-  it - is read, compared and sorted by in a query, as a document's and a sequence's are.
-- **A refused reading of a register's balance, turnovers or slice names the register**, as people know it; it named the table in the base,
-  `AccumulationRegister1435_Balance`.
+- **An object is written as text and read back.** `JSONString(document)` and `XMLString(document)` write a document, an item of a
+  catalog, any object of the base, with its tabular sections; `JSONValue(text)` answers the object of the same identity - the one that
+  stands in the base, with what the text says over it, or a new one - and `Write()` keeps it. An object of the metadata is written by the
+  same functions, as its file is.
+
 - **A report is built and arranged from code**, whole. `New CompositionSchema` takes the query by `SetQueryText`, which reads its fields
   and its parameters at once and refuses one that does not hold up; its `Fields`, `Parameters`, `Resources` (a field folded, or a
   formula over folds) and `Variants` are lines that are added, found, walked and changed. A variant, a report and every node of a
@@ -71,6 +60,11 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   has a column for every value. For a mailing's own text, a check, a further calculation.
 - **What the program fixed in a report stands whatever setting is in force**: `report.FixedSettings.Filter` and
   `report.FixedSettings.Parameters`. A condition code added to `Settings` went away with the next variant the reader picked.
+- **A refused reading of a register's balance, turnovers or slice names the register**, as people know it; it named the table in the base,
+  `AccumulationRegister1435_Balance`.
+- **The testing application has an assistant's port of its own**, 7376, and a key of its own, beside the studio's 7374 and the workspace's
+  7375: an assistant may be at all three at once.
+- **The testing application shows the active users**, the runs of scenarios among them, and the locks they hold.
 - **A cell's details open on the reader's parameters.** They opened on the author's: the details of a figure of March, the period
   having been given by the reader, showed the default period and did not add up to it.
 - **A search in a table whose filter is joined by "or" narrows it** - what was searched for was one more alternative, and rows that did not
@@ -83,18 +77,30 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **`Abs(number)`** - the number without its sign.
 - **A setting is a value**: `Settings` of a report or a list, taken whole and given back, and `Schema` of a report. `SaveSettings(name,
   value)` keeps any value for the person under a name, `RestoreSettings(name)` answers it.
-- **An object is written as text and read back.** `JSONString(document)` and `XMLString(document)` write a document, an item of a
-  catalog, any object of the base, with its tabular sections; `JSONValue(text)` answers the object of the same identity - the one that
-  stands in the base, with what the text says over it, or a new one - and `Write()` keeps it. An object of the metadata is written by the
-  same functions, as its file is.
 - **An object tells a module what it consists of.** `Metadata.Documents.Sale.Attributes`, `.PredefinedAttributes` and
   `.TabularSections`, a register's `.Dimensions` and `.Resources`, an enumeration's `.Values`: each a list walked with Foreach, read by
   name and asked with `Find(name)`, which answers Undefined for a name that is not there. A field says its `Type`, and every object its
   `FullName`, the name a query's `FROM` takes, a section's too. `Metadata.FindByType(TypeOf(value))` and
   `Metadata.FindByFullName("Document.Sale.Goods")` find an object. Until now an object told only its own properties.
-- **The testing application has an assistant's port of its own**, 7376, and a key of its own, beside the studio's 7374 and the workspace's
-  7375: an assistant may be at all three at once.
-- **The testing application shows the active users**, the runs of scenarios among them, and the locks they hold.
+- `LIKE` knows a class of characters: `[0-9]`, `[^A-Z]`. It used to look for the brackets and find nothing.
+- `EXISTS` is refused with what to write instead, and not as a text after the query.
+- An enumeration is walked by its own name, in the order its values stand in: `foreach (rate In Enumerations.VatRates)`.
+- A measurement names the statements that join a table for every kind of a reference (`joins`), and the corpus says what to write instead.
+- An assistant that writes a module is told of a shared module's name taken for a variable (`namesTaken`), and which of its lines ask the base inside a loop, through a routine too
+  (`queriesInLoops`), and the corpus says how to ask once: `asking-once`, `sets-from-a-query`.
+
+- **`RECORDAUTONUMBER()` numbers the rows of a query as they are shown**, by its own `ORDER BY`; `RECORDAUTONUMBER(Date, Number) OVER
+  Buyer` by fields of its own, within each buyer. The word was read before and ran nowhere.
+- **The place of a group, and its share, are asked of the query that groups**: `RANK(SUM(Amount) DESC)` and
+  `SUM(Amount) * 100 / SUM(SUM(Amount)) OVER OVERALL` beside `GROUP BY Buyer`. They were refused, and the groups had to be a nested
+  query.
+- **One query groups the same rows several ways**: `GROUP BY GROUPING SETS ((Item, Warehouse), (Item), ())` is the details, the
+  subtotal by item and the total one under another, on every database. A field a set goes without is `NULL` there, and
+  `GROUPING(Warehouse)` says 1 of such a row.
+- **A call the query language does not have is refused by its name**; it was read as a field, and the complaint was about the bracket.
+
+- **A register's record has its moment.** `PointInTime` of a movement and of an entry - its period together with the document that wrote
+  it - is read, compared and sorted by in a query, as a document's and a sequence's are.
 
 ## Forms
 
@@ -109,14 +115,18 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Studio
 
+- **Several people develop one application** through a git repository, from a pane of the studio, *Application → Group development*:
+  a shared folder or an address, and then two lists - what I have changed, with one button that puts it into the repository, and what the
+  others have, with one that takes it. Whose stays is asked where both changed one place, and nowhere else. Git and the working copy are
+  the developer's own, on the computer the studio runs on, with their own access; a folder on the office network does for a repository
+  ([application files](../public/application-files.md)).
 - **The query constructor works a grouping out itself.** A function chosen for one field groups by the others, a field added later joins
   them, one taken out of the query leaves them: a query that folds is no longer refused for a field nobody grouped. *Add a grouping*
   asks the same rows several ways. Beside a figure stand *Computed over* and *By order*: a share, a running total, a place and a row's
   number are picked with the mouse. In an expression a function picked from the list leaves the caret inside its brackets, so the field
   picked next is its argument; the words of a window are in the list as well, and a share in per cent is written from it.
-- **A report's schema is kept in a file**: *Save to file* and *Load from file* over the schema's window in the studio, and at the
-  foot of a report's settings in the application, where the settings on show go with it. It is the text `JSONString(schema)` writes,
-  so a file made by any of them opens in the others.
+- **A report's schema is kept in a file**: *Save to file* and *Load from file* over the schema's window in the studio. It is the text
+  `JSONString(schema)` writes, so a file made by either opens in the other.
 
 ## Metadata
 
@@ -129,16 +139,86 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 - **Two people may set two constants at once in a base where none was set yet.** All of them stand in one row, and the first write made
   it: two at the same moment both tried, and the second was refused over a key. The row comes with the update of the database now.
+- **Code run by `Execute` inside a scenario's test stays inside it.** A text run that way was ordinary work again: a letter sent by it
+  would have gone.
+- **A window ordered by a reference goes by its kind's order.** `SUM(Amount) OVER (ORDER BY Document)` walked the documents in the order they were
+  entered, while `ORDER BY Document` of a query sorts them by date: a running total over lots came out wrong, with nothing said, once a
+  document was entered with an earlier date.
+- **A window keeps rows apart, and sorts them, by the whole of a field**: a field of several types was kept apart by the first of them
+  alone, and a point in time was sorted by its date without the document.
+- **A column a window computed is a number wherever it is read.** In a temporary table it had no type, and arithmetic over it in an `ON`
+  found no rows at all.
+- **Two references are compared in the order a sort puts them.** `B.Ref < A.Ref` between two fields compared the bare keys, which
+  stand in no order: of the pairs of documents dated one before the other it gave about half, with nothing said. It goes by the
+  date and then by the reference now, items by their description, an empty reference before every other — in a `WHERE`, a `CASE`,
+  a link and an outer join alike, as `ORDER BY`, a window and a comparison with a parameter already did.
 - **A copy of an object keeps its shared attributes and its options,** as it kept its sections and its roles.
+- **A report or a data tool that is a page of an object is not told it stands in no section.**
+- **An application kept as files is a sixth of the files it was.** Every object wrote four empty binary files beside itself — its
+  sections, roles, shared attributes and options, naming nothing. A set that names nothing is not written; an application of a
+  hundred documents is 7 676 files instead of 47 769. An export into a folder that already holds one writes what differs and
+  leaves the rest, so Git sees the files that changed.
+- **UNDEFINED in a field of several types is equal to itself between two columns.** `= UNDEFINED` found such a row and a `UNION` laid
+  two of them into one, while a join by the field, `IN` a subquery and a register's condition by it lost the row: its key was written
+  as `NULL`. It is written as an empty key now, so `IS NULL` does not find it any more, and the empty references of two types are not
+  equal to each other in a join. Rows written before keep their `NULL` until they are written again.
+- **An analytic kept in a temporary table is linked by its value.** A field that takes its types from a chart of characteristic
+  types — an account dimension, a payment's analytic — went into a temporary table typed by the chart rather than by what it
+  holds, and a join by it, or a comparison with another field, was refused with *Column unknown*.
+- **A walk through a reference of several kinds looks one table through, not each.** A register's recorder may be any of its documents, and a
+  sort by it, or a field through it, joined them all by the key alone: 6 271 entries of a ledger with 107 kinds of document took 10.5
+  seconds to sort, and take a tenth of one.
+- **A value table and a value tree are written down with their rows**, as an array is: given to a report's parameter, copied for `Val`, sent to a
+  background job, turned into JSON. Each of those was refused, and a report took the table and failed as it was composed.
+- **A report whose parameter is worked out by an expression is composed by the code of a module**, as it is from its window. In a form's
+  code, a background job or a mailing it was refused: *Outer frame not bound*.
+- **A condition added by code compares with 0, `False` and `""`.** `Filter.Add("Amount", ComparisonKind.Greater, 0)` took the zero for a value
+  not given.
+- **A share in a report's resource is a share.** In `SUM(Amount) * 100 / SUM(Amount) OVER Product` the level was the whole figure's, and every
+  line showed 100. `OVER` belongs to the call it stands after, as in a selection; a whole figure takes a level after brackets round it:
+  `(SUM(Accrued) - SUM(Deducted)) OVER Employee` (an older text without them means something else now). `OVER OVERALL` is the whole report:
+  the constructor and the composer offer it in *Computed over*.
+- **A resource computed over a level is folded by the database** with the report's other figures. A share, a level's total beside each line
+  (*Computed over*) brought every record to the application: over two million accruals a report took 2.3 seconds without a share and 22 with
+  one, and takes 2.3 with it now.
+- **A resource is computed over a level whose field is not selected.** The report was refused: "no such grouping". A share in per cent was
+  divided by zero on the report's own line.
+- **Two figures over one field agree about what is not there.** `COUNT(Amount)` beside `SUM(Amount)` counted the records without an
+  amount, and the least of them was 0.
+- **A report nothing was found for is an empty report.** With a share among its resources (`SUM(Profit) * 100 / SUM(Amount)`) it was refused as
+  a division by zero.
+- **A query is sorted by what it computes, under the name it gave it**: `SELECT ISNULL(S.Kind, 0) AS K, COUNT(*) … GROUP BY ISNULL(S.Kind, 0)
+  ORDER BY K` ended in an error of the database, and beside a join every such sort was refused.
+- **A fold through a reference of several kinds stands beside a join**: `SUM(S.Recorder.Amount)` grouped by a field of the joined table was
+  refused.
+- **A table unloaded from a query is read back by its columns' own types.** `T.Name + "!"` over such a table, handed to the next query as a
+  parameter, answered 0.
+- **A window inside an expression counts the rows the whole `WHERE` kept.** `RECORDAUTONUMBER(Date) + 1` beside a condition over two tables
+  (`WHERE A.Amount + B.Amount > 100`), or one over a presentation, numbered the rows before that condition, with nothing said.
+- **A condition over a presentation inside a nested query no longer takes seconds.** `SELECT T.R, RECORDAUTONUMBER(T.Date) … FROM (SELECT …
+  WHERE PRESENTATION(S.Ref) > "K") AS T` thought for 14 seconds over 36 rows: the query was described round and round until the stack ran out.
 - **A cell with a list is written as soon as it is left**, whatever it is left for. In the query constructor it stood open over the lines, and
   closing later it put back what it had held, over what had been done meanwhile.
 - **Two writes of one row say what has happened**: *Somebody else is writing the same data and has not finished yet. Try again*, before the
   server's own words.
+- **Scenarios run beside each other wait their turn for a row** one of them writes, such as the constants', instead of being refused after
+  30 seconds.
 - **A refusal to read a JSON or an XML names the place in the text** and no class of the platform: *JSON: malformed at byte 10*.
+- **A query is sorted by a window**: `SELECT …, RANK(Amount DESC) AS N … ORDER BY N` was refused.
+- **A condition of an `INNER JOIN` over fields of both tables is asked.** `ON X.N = Y.N AND X.A + Y.B > 1` was refused in words about
+  `SELECT *` and references the query had neither of, while the same condition ran in `WHERE`.
+- **A report composed by code is shown.** `Object.Main.Refresh()` from the form's own module composed the report, and the window went on
+  showing the sheet before it.
+- **A report's heading says a group of conditions**, `(this Or that)` in one line; it named the conditions standing alone, and a report run
+  by a group was headed as one with no condition.
+- **The first variant's own values of the parameters are in force** as soon as the report is opened, not once somebody has picked the variant.
 - **A section offers no Create for a register a document writes** - an information register subordinate to a recorder, a calculation register.
-- **A list that shows a field through a reference turns its pages without repeating a row or passing one over.** `T.Recorder.Number`
-  beside a sort by the recorder: documents of two kinds and one second were sorted by their keys alone, and the next page was asked for
-  by the kind first.
+- **The syntax helper names a type's members** with its article (`syntax_get`), a line each: `Array` said what an array is and not that an
+  element is taken out by `Remove`.
+- **What a privileged module read does not open to the rest of the session.** A reference it had read answered its fields to any
+  code after it, and a source it had handed out (`Data.Catalogs.Goods`) was read later without a question. A reference is read again
+  under the rights of whoever asks, and a source under the rights of whoever runs it.
+
 - **A walk through two references of several types finds a field any of them has.** `Batch.Basis.Opened`, both references
   to any document, was refused with "none of the types 'Basis' may hold has it" when the first document that has a `Basis`
   allows no document with `Opened` there, though another does.
@@ -164,6 +244,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **Two documents of one second stand in one order: by their kind, then by their key.** The sort of a query, a condition past a
   moment, a balance at a document and a sequence's border each told documents of different kinds apart in their own way. A sequence stopped short of its end, a slice at a
   document left out those of other kinds, and two moments' columns were compared by their dates alone.
+- **A list that shows a field through a reference turns its pages without repeating a row or passing one over.** `T.Recorder.Number`
+  beside a sort by the recorder: documents of two kinds and one second were sorted by their keys alone, and the next page was asked for
+  by the kind first.
 - **Of two documents of one kind and one second the one entered first stands first.** They are told apart by their keys, and the
   keys were random: two receipts, both dated the start of a day, were posted in either order. The key of a new
   object is above those of the objects made before it. What a base already holds keeps its keys and its order.
@@ -172,8 +255,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   changed when a join was written beside it. The same of an object that is gone and of a kind that has no such field. A module that took
   the `0` writes `ISNULL(Item.Parent.Price, 0)`. In code, `Item.Parent.Price` of an empty reference is as it was. A list
   grouped by such a field shows two headings with nothing on them: the documents whose warehouse is empty, and those that have none.
-- **A share of the whole is written where it is read.** `Amount * 100 / SUM(Amount) OVER (PARTITION BY Buyer)`, a `CASE` over
-  `RANK() OVER (…)`: a window stands inside a value. It was refused, and the window had to be selected in a nested query first.
+- **A share of the whole is written where it is read.** `Amount * 100 / SUM(Amount) OVER Buyer`, a `CASE` over
+  `RANK(Amount DESC)`: a window stands inside a value. It was refused, and the window had to be selected in a nested query first.
 - **A value read out of a nested query keeps its decimals.** Beside a whole number - `ISNULL(DaysOver, Volume)`, the branches of a
   `UNION`, a field two kinds of document keep differently - 8137.5 was read as 8138: the first one's precision was taken for all.
 - **The end of a day is its last second.** `ENDOFPERIOD` of a field kept without its time gave the day's beginning, and a condition up to
@@ -211,77 +294,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **`NOT … IN HIERARCHY` walks the hierarchy once.** Over a large table it was walked anew for each of its rows: five seconds
   over a ledger of 174 000 lines and a chart of accounts. And a query or a register's records read inside another query are not
   sorted by their keys on the way: nothing asks for an order there.
-- **A window ordered by a reference goes by its kind's order.** `SUM(Amount) OVER (ORDER BY Document)` walked the documents in the order they were
-  entered, while `ORDER BY Document` of a query sorts them by date: a running total over lots came out wrong, with nothing said, once a
-  document was entered with an earlier date.
-- **A window keeps rows apart, and sorts them, by the whole of a field**: a field of several types was kept apart by the first of them
-  alone, and a point in time was sorted by its date without the document.
-- **A column a window computed is a number wherever it is read.** In a temporary table it had no type, and arithmetic over it in an `ON`
-  found no rows at all.
-- **Two references are compared in the order a sort puts them.** `B.Ref < A.Ref` between two fields compared the bare keys, which
-  stand in no order: of the pairs of documents dated one before the other it gave about half, with nothing said. It goes by the
-  date and then by the reference now, items by their description, an empty reference before every other — in a `WHERE`, a `CASE`,
-  a link and an outer join alike, as `ORDER BY`, a window and a comparison with a parameter already did.
-- **UNDEFINED in a field of several types is equal to itself between two columns.** `= UNDEFINED` found such a row and a `UNION` laid
-  two of them into one, while a join by the field, `IN` a subquery and a register's condition by it lost the row: its key was written
-  as `NULL`. It is written as an empty key now, so `IS NULL` does not find it any more, and the empty references of two types are not
-  equal to each other in a join. Rows written before keep their `NULL` until they are written again.
-- **An analytic kept in a temporary table is linked by its value.** A field that takes its types from a chart of characteristic
-  types — an account dimension, a payment's analytic — went into a temporary table typed by the chart rather than by what it
-  holds, and a join by it, or a comparison with another field, was refused with *Column unknown*.
-- **A walk through a reference of several kinds looks one table through, not each.** A register's recorder may be any of its documents, and a
-  sort by it, or a field through it, joined them all by the key alone: 6 271 entries of a ledger with 107 kinds of document took 10.5
-  seconds to sort, and take a tenth of one.
-- **Two figures over one field agree about what is not there.** `COUNT(Amount)` beside `SUM(Amount)` counted the records without an
-  amount, and the least of them was 0.
-- **A report nothing was found for is an empty report.** With a share among its resources (`SUM(Profit) * 100 / SUM(Amount)`) it was refused as
-  a division by zero.
-- **A query is sorted by what it computes, under the name it gave it**: `SELECT ISNULL(S.Kind, 0) AS K, COUNT(*) … GROUP BY ISNULL(S.Kind, 0)
-  ORDER BY K` ended in an error of the database, and beside a join every such sort was refused.
-- **A fold through a reference of several kinds stands beside a join**: `SUM(S.Recorder.Amount)` grouped by a field of the joined table was
-  refused.
-- **A table unloaded from a query is read back by its columns' own types.** `T.Name + "!"` over such a table, handed to the next query as a
-  parameter, answered 0.
-- **A window inside an expression counts the rows the whole `WHERE` kept.** `RECORDAUTONUMBER(Date) + 1` beside a condition over two tables
-  (`WHERE A.Amount + B.Amount > 100`), or one over a presentation, numbered the rows before that condition, with nothing said.
-- **A condition over a presentation inside a nested query no longer takes seconds.** `SELECT T.R, RECORDAUTONUMBER(T.Date) … FROM (SELECT …
-  WHERE PRESENTATION(S.Ref) > "K") AS T` thought for 14 seconds over 36 rows: the query was described round and round until the stack ran out.
-- **A query is sorted by a window**: `SELECT …, RANK(Amount DESC) AS N … ORDER BY N` was refused.
-- **A condition of an `INNER JOIN` over fields of both tables is asked.** `ON X.N = Y.N AND X.A + Y.B > 1` was refused in words about
-  `SELECT *` and references the query had neither of, while the same condition ran in `WHERE`.
-- **A share of the whole is written where it is read.** `Amount * 100 / SUM(Amount) OVER Buyer`, a `CASE` over
-  `RANK(Amount DESC)`: a window stands inside a value. It was refused, and the window had to be selected in a nested query first.
-- **What a privileged module read does not open to the rest of the session.** A reference it had read answered its fields to any
-  code after it, and a source it had handed out (`Data.Catalogs.Goods`) was read later without a question. A reference is read again
-  under the rights of whoever asks, and a source under the rights of whoever runs it.
-- **A report whose parameter is worked out by an expression is composed by the code of a module**, as it is from its window. In a form's
-  code, a background job or a mailing it was refused: *Outer frame not bound*.
-- **A value table and a value tree are written down with their rows**, as an array is: given to a report's parameter, copied for `Val`, sent to a
-  background job, turned into JSON. Each of those was refused, and a report took the table and failed as it was composed.
-- **A condition added by code compares with 0, `False` and `""`.** `Filter.Add("Amount", ComparisonKind.Greater, 0)` took the zero for a value
-  not given.
-- **A share in a report's resource is a share.** In `SUM(Amount) * 100 / SUM(Amount) OVER Product` the level was the whole figure's, and every
-  line showed 100. `OVER` belongs to the call it stands after, as in a selection; a whole figure takes a level after brackets round it:
-  `(SUM(Accrued) - SUM(Deducted)) OVER Employee` (an older text without them means something else now). `OVER OVERALL` is the whole report:
-  the constructor and the composer offer it in *Computed over*.
-- **A resource computed over a level is folded by the database** with the report's other figures. A share, a level's total beside each line
-  (*Computed over*) brought every record to the application: over two million accruals a report took 2.3 seconds without a share and 22 with
-  one, and takes 2.3 with it now.
-- **A resource is computed over a level whose field is not selected.** The report was refused: "no such grouping". A share in per cent was
-  divided by zero on the report's own line.
-- **A report composed by code is shown.** `Object.Main.Refresh()` from the form's own module composed the report, and the window went on
-  showing the sheet before it.
-- **A report's heading says a group of conditions**, `(this Or that)` in one line; it named the conditions standing alone, and a report run
-  by a group was headed as one with no condition.
-- **The first variant's own values of the parameters are in force** as soon as the report is opened, not once somebody has picked the variant.
-- **A report or a data tool that is a page of an object is not told it stands in no section.**
-- **An application kept as files is a sixth of the files it was.** Every object wrote four empty binary files beside itself — its
-  sections, roles, shared attributes and options, naming nothing. A set that names nothing is not written; an application of a
-  hundred documents is 7 676 files instead of 47 769. An export into a folder that already holds one writes what differs and
-  leaves the rest, so Git sees the files that changed.
-- **The syntax helper names a type's members** with its article (`syntax_get`), a line each: `Array` said what an array is and not that an
-  element is taken out by `Remove`.
-- **Code run by `Execute` inside a scenario's test stays inside it.** A text run that way was ordinary work again: a letter sent by it
-  would have gone.
-- **Scenarios run beside each other wait their turn for a row** one of them writes, such as the constants', instead of being refused after
-  30 seconds.
+- **A copy of a document is not posted, and a copy is not marked for deletion.** Both marks came over with the rest: a copy of a
+  posted document, written plainly, stood in the base as posted with no movements behind it. A plain write of a posted document
+  still leaves it posted, its movements as they were.
+- **The studio does not fall while a cross-table of a report is being written in a module.** Checking and completing
+  `matrix.Rows.Add(…)` asked a part of the report for settings it did not have yet.

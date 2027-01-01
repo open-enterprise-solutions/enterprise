@@ -61,7 +61,7 @@ clear does not cross a network.
   checking the certificate's name - it is let in by the folder's token. So does the clusters' console on this machine; to
   a cluster of another machine it comes as a client does, the certificate checked against the system's store or the PEM
   file named for that cluster, and is let in by an administrator's login.
-- **The client** - `appworkspace`, `appstudio`, the web server's publication of a server's base -
+- **The client** - `appworkspace`, `appstudio`, `apptesting`, the web server's publication of a server's base -
   checks the server's certificate: its chain against the system's store, or against the authorities of a
   PEM file it is given (`--trusted=<file>`; web.conf's `Trusted=`), and its name against the address's
   host. A self-signed certificate is trusted by naming itself. Refused, the client says which of the two.

@@ -64,6 +64,7 @@ enum {
 	// …and the measurement of the attached runtime, begun and ended by one checked item (ibDebuggerClient::StartProfile).
 	wxID_STUDIO_DEBUG_PROFILE,
 
+	wxID_STUDIO_REPOSITORY,
 
 	// …and the testing application (StartTesting).
 	wxID_STUDIO_DEBUG_START_TESTING,
@@ -185,8 +186,6 @@ private:
 
 	// The application's tree's pane — the desktop's.
 	void CreateMetadataPane();
-	// …and version control's, the desktop's: hidden, floating on the right, over the working copy beside the file base.
-	void CreateGitPane();
 	// The debug commands as buttons, beside the main toolbar. They are the Debug menu's own commands
 	// (same ids, same handlers, same OnUpdateDebugCommand for enabling) - a button is a second way to
 	// press a menu item, not a second implementation of it.
@@ -195,6 +194,8 @@ private:
 	// THE SYNTAX HELPER — the desktop's pane on the right, made the first time it is asked for.
 	void EnsureHelpPane();
 	void ToggleHelpPane();
+	// GROUP DEVELOPMENT — the application in a repository, a pane on the right as the helper is: made the first time it is asked for.
+	void ToggleRepositoryPane();
 	// …and `identifier`, the word at an editor's caret, looked up in it: one article shown, several offered to choose from.
 	void OpenHelpForCursor(const wxString& identifier);
 
@@ -219,7 +220,7 @@ private:
 	void OnConnection(wxCommandEvent& event);
 
 	ibApplicationTree* m_metaWindow = nullptr;
-	class ibGitPanel* m_gitPanel = nullptr;
+	class ibRepositoryWindow* m_repositoryWindow = nullptr;
 	class ibHelpPaneView* m_helpPane = nullptr;
 
 	// THE DEBUGGER — the engine's client, the studio's own (appstudio/backend/debugger): its sockets go straight to

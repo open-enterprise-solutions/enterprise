@@ -191,6 +191,10 @@ jobs:
         working-directory: build/linux-debug
         run: xvfb-run -a -s "-screen 0 1280x800x24" ctest --output-on-failure --timeout 300 -E "oes_pg_dialect_test"
 
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/linux-debug/Testing/Temporary/LastTest.log
+
       # ⭐ THE TECHNOLOGY JOURNAL OF THE FAILING RUN. ctest tells you WHICH test failed and what it
       # expected; the journal tells you what the engine was doing while it did — which query it ran,
       # which road the fold took, what a source refused to read. Without this the file dies with the
@@ -444,6 +448,10 @@ jobs:
         working-directory: build/windows-x64-debug
         run: ctest --output-on-failure --timeout 300 -E "oes_pg_dialect_test"
 
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/windows-x64-debug/Testing/Temporary/LastTest.log
+
       # See the note in the Linux job — the journal of the run that failed.
       - name: Journal on failure
         if: failure()
@@ -550,7 +558,13 @@ jobs:
           OES_PG_DB: oes_test
           OES_PG_USER: postgres
           OES_PG_PASSWORD: postgres
-        run: ./bin/Debug/oes_pg_dialect_test --gtest_color=no
+        run: |
+          set -o pipefail
+          ./bin/Debug/oes_pg_dialect_test --gtest_color=no | tee postgres.txt
+
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/linux-debug/postgres.txt
 
       - name: Compiler cache statistics
         if: always()
@@ -641,6 +655,10 @@ jobs:
             echo "::error::a protocol test skipped - the Firebird kit did not load"
             exit 1
           fi
+
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/linux-debug/firebird.txt build/linux-debug/protocol.txt
 
       - name: Firebird log on failure
         if: failure()
@@ -746,6 +764,10 @@ jobs:
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/.github/lsan-suppressions.txt
         run: xvfb-run -a -s "-screen 0 1280x800x24" ctest --output-on-failure --timeout 600 -E "oes_pg_dialect_test"
 
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/linux-debug/Testing/Temporary/LastTest.log
+
       - name: Journal on failure
         if: failure()
         uses: actions/upload-artifact@v6
@@ -847,6 +869,7 @@ jobs:
         env:
           TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1:suppressions=${{ github.workspace }}/.github/tsan-suppressions.txt
         run: |
+          set -o pipefail
           suites=(
             'WorkerPool*' 'Fiber*' 'SessionHolder.*' 'SessionDbLayer.*' 'ConnectionPool.*' 'SocketLockFix.*'
             'JobManager.*' 'JobSchedule.*'
@@ -856,7 +879,11 @@ jobs:
             'Logger*' 'HttpClient.*' 'HttpValues.*' 'HttpSecure*'
             'SqliteLockRace.*' 'ModelFetchDoor.*' 'MultiBaseFix.*' 'OneBaseFix.*' 'IbString.SharedAcrossThreads'
           )
-          ./bin/Debug/oes_tests --gtest_filter="$(IFS=:; echo "${suites[*]}")"
+          ./bin/Debug/oes_tests --gtest_filter="$(IFS=:; echo "${suites[*]}")" --gtest_color=no | tee tsan.txt
+
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/linux-debug/tsan.txt
 
       - name: Journal on failure
         if: failure()
@@ -961,6 +988,10 @@ jobs:
       - name: Run
         working-directory: build/macos-debug
         run: ctest --output-on-failure --timeout 300 -E "oes_pg_dialect_test"
+
+      - name: Name the failures
+        if: failure()
+        run: bash .github/name-failures.sh build/macos-debug/Testing/Temporary/LastTest.log
 
       # See the note in the Linux job — the journal of the run that failed.
       - name: Journal on failure

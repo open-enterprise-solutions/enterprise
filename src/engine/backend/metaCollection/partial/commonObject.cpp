@@ -2404,6 +2404,7 @@ bool ibValueRecordDataObjectRef::InitializeObject(const ibGuid& copyGuid)
 				ibValueMetaObjectAttributeBase* codeAttribute = m_metaObject->GetAttributeForCode();
 				ibASSERT(codeAttribute);
 				SetObjectValue(codeAttribute->GetAppMetaId(), codeAttribute->CreateValue());
+				SetObjectValue(m_metaObject->GetDataDeletionMark()->GetAppMetaId(), false);   // …what it is made of may be on its way out, and it is not
 			}
 			m_objModified = true;
 		}
@@ -2709,6 +2710,7 @@ void ibValueRecordDataObjectRef::PrepareEmptyObject(const ibValueRecordDataObjec
 	}
 
 	SetObjectValue(codeAttribute->GetAppMetaId(), codeAttribute->CreateValue());
+	SetObjectValue(m_metaObject->GetDataDeletionMark()->GetAppMetaId(), false);   // …what it is made of may be on its way out, and it is not
 
 	// table is collection values 
 	for (const auto object : m_metaObject->GetGenericTableArrayObject()) {
@@ -2888,6 +2890,7 @@ void ibValueRecordDataObjectHierarchyRef::PrepareEmptyObject(const ibValueRecord
 			SetObjectValue(object->GetAppMetaId(), value);
 		}
 	}
+	SetObjectValue(m_metaObject->GetDataDeletionMark()->GetAppMetaId(), false);   // …what it is made of may be on its way out, and it is not
 	const ibValueMetaObjectRecordDataHierarchyMutableRef* metaFolder = GetMetaObject();
 	ibASSERT(metaFolder);
 	// IsFolder only where the arrangement lists it (FillArrayObjectByPredefinedAttribute)
@@ -3354,6 +3357,10 @@ bool ibValueRecordDataObjectRecorderRef::InitializeObject(const ibGuid& copyGuid
 	BindExportVariable(ibT("Sequences"), sequenceSet);
 	if (!ibValueRecordDataObjectRef::InitializeObject(copyGuid))
 		return false;
+	// ⭐ A NEW DOCUMENT IS NOT POSTED, whatever it was made of: a copy took the mark with the rest, and written it stood posted over no
+	// movements at all.
+	if (m_newObject)
+		SetPosted(false);
 	// A new document is dated last, as its write would date it: its module, and its Filling below, had their say first and
 	// may take the date of the basis for an empty one.
 	const ibAppMetaId date = GetMetaObject()->GetDocumentDate()->GetAppMetaId();
@@ -3371,6 +3378,8 @@ bool ibValueRecordDataObjectRecorderRef::InitializeObject(ibValueRecordDataObjec
 	BindExportVariable(ibT("Sequences"), sequenceSet);
 	if (!ibValueRecordDataObjectRef::InitializeObject(source, generate))
 		return false;
+	if (m_newObject)
+		SetPosted(false);   // …a copy is not posted either (above)
 	const ibAppMetaId date = GetMetaObject()->GetDocumentDate()->GetAppMetaId();
 	if (m_newObject && GetObjectValue(date).IsEmpty())
 		SetObjectValue(date, ibValueSystemFunction::CurrentDate());

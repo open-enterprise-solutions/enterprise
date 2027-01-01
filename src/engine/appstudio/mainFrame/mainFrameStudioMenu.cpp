@@ -48,15 +48,15 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	// (2026-11-13, Max: "Thin client" says nothing - everything is thin)
 	ibMenu* subStart = new ibMenu;
 	debugPicture(subStart->Append(wxID_STUDIO_DEBUG_START, _("Workspace (GUI)")), wxART_DEBUG_START);
-	subStart->Append(wxID_STUDIO_DEBUG_START_WEB, _("Workspace (Web)"));
-	subStart->Append(wxID_STUDIO_DEBUG_START_TESTING, _("Testing"));
+	debugPicture(subStart->Append(wxID_STUDIO_DEBUG_START_WEB, _("Workspace (Web)")), wxART_DEBUG_START);
+	debugPicture(subStart->Append(wxID_STUDIO_DEBUG_START_TESTING, _("Testing")), wxART_DEBUG_START);
 	debugPicture(m_menuDebug->AppendSubMenu(subStart, _("Start debugging")), wxART_DEBUG_START);
 
 	// "Start without debugging" → the same two
 	ibMenu* subStartNoDebug = new ibMenu;
 	debugPicture(subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING, _("Workspace (GUI)")), wxART_DEBUG_START_WITHOUT_DEBUGGING);
-	subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_WEB, _("Workspace (Web)"));
-	subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_TESTING, _("Testing"));
+	debugPicture(subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_WEB, _("Workspace (Web)")), wxART_DEBUG_START_WITHOUT_DEBUGGING);
+	debugPicture(subStartNoDebug->Append(wxID_STUDIO_DEBUG_START_WITHOUT_DEBUGGING_TESTING, _("Testing")), wxART_DEBUG_START_WITHOUT_DEBUGGING);
 	debugPicture(m_menuDebug->AppendSubMenu(subStartNoDebug, _("Start without debugging")), wxART_DEBUG_START_WITHOUT_DEBUGGING);
 
 	debugPicture(m_menuDebug->Append(wxID_STUDIO_DEBUG_ATTACH_FOR_DEBUGGING, _("Attach for debugging...")), wxART_DEBUG_ATTACH);
@@ -76,32 +76,26 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	m_menuDebug->AppendSeparator();
 	debugPicture(m_menuDebug->Append(wxID_STUDIO_DEBUG_REMOVE_ALL_DEBUGPOINTS, _("Remove all breakpoints")), wxART_DEBUG_REMOVE_ALL_BREAKPOINTS);
 
-	wxMenuItem* menuItem = nullptr;
-
 	// ⚠ WHAT THE PERSON MAY DO IS THE SERVER'S TO SAY — its MetaData doors are refused without the right to the base, and
 	// the refusal is said; the desktop's items greyed by that right stand here. Open the database's application and the
 	// comparisons are the desktop's windows (docViewMetaFile, docViewApplicationCompare): the first is MetaData's Browse,
 	// Walk/Merge go through schema ApplicationCompare.
 	m_menuApplication = new ibMenu;
 
-	menuItem = m_menuApplication->Append(wxID_STUDIO_APPLICATION_OPEN_DATABASE, _("Open the database's application"));
-	menuItem->SetBitmap(wxArtProvider::GetBitmapBundle(wxART_DATABASE, wxART_FRONTEND, wxSize(16, 16)));
-	menuItem = m_menuApplication->Append(wxID_STUDIO_APPLICATION_ROLLBACK_DATABASE, _("Revert to the database's application"));
-	menuItem->SetBitmap(wxArtProvider::GetBitmapBundle(wxART_DATABASE_ROOLBACK, wxART_FRONTEND, wxSize(16, 16)));
-
-	menuItem = m_menuApplication->Append(wxID_STUDIO_APPLICATION_UPDATE_DATABASE, _("Update database"));
-	menuItem->SetBitmap(wxArtProvider::GetBitmapBundle(wxART_DATABASE_APPLY, wxART_FRONTEND, wxSize(16, 16)));
-
-	m_menuApplication->AppendSeparator();
-
-	m_menuApplication->Append(wxID_STUDIO_APPLICATION_LOAD_FROM_FILE, _("Load application"));
-	m_menuApplication->Append(wxID_STUDIO_APPLICATION_SAVE_TO_FILE, _("Save application"));
+	const auto picture = [](wxMenuItem* item, const wxArtID& art) {
+		item->SetBitmap(wxArtProvider::GetBitmapBundle(art, wxART_FRONTEND, wxSize(16, 16)));
+	};
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_OPEN_DATABASE, _("Open the database's application")), wxART_DATABASE);
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_ROLLBACK_DATABASE, _("Revert to the database's application")), wxART_DATABASE_ROOLBACK);
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_UPDATE_DATABASE, _("Update database")), wxART_DATABASE_APPLY);
 
 	m_menuApplication->AppendSeparator();
 
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_LOAD_FROM_FILE, _("Load application")), wxART_FILE_OPEN);
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_SAVE_TO_FILE, _("Save application")), wxART_FILE_SAVE_AS);
 	// …and as a directory of files, one a part — for a repository and its diffs.
-	m_menuApplication->Append(wxID_STUDIO_APPLICATION_LOAD_FROM_FILES, _("Load application from files..."));
-	m_menuApplication->Append(wxID_STUDIO_APPLICATION_SAVE_TO_FILES, _("Save application to files..."));
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_LOAD_FROM_FILES, _("Load application from files...")), wxART_FILE_OPEN);
+	picture(m_menuApplication->Append(wxID_STUDIO_APPLICATION_SAVE_TO_FILES, _("Save application to files...")), wxART_FILE_SAVE_AS);
 
 	m_menuApplication->AppendSeparator();
 
@@ -114,15 +108,14 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	menuCompare->Append(wxID_STUDIO_APPLICATION_COMPARE_DB, _("With the database's application"));
 	menuCompare->Append(wxID_STUDIO_APPLICATION_COMPARE_TWO_FILES, _("Two files..."));
 
-	m_menuApplication->AppendSubMenu(menuCompare, _("Compare applications"));
+	picture(m_menuApplication->AppendSubMenu(menuCompare, _("Compare applications")), wxART_LINKS);
+	picture(m_menuApplication->Append(wxID_STUDIO_REPOSITORY, _("Group development")), wxART_COMMON_FOLDER);
 
 	m_menuHelp = new ibMenu;
 	// Syntax helper pane toggle. RawCtrl forces the literal Control key on
 	// every platform (wxWidgets maps "Ctrl" to Cmd on macOS).
-	m_menuHelp->Append(wxID_FRONTEND_SYNTAX_HELPER,
-	                   _("Syntax Helper\tRawCtrl+Alt+F1"));
-	m_menuHelp->AppendSeparator();
-	m_menuHelp->Append(wxID_STUDIO_ABOUT, _("About"));
+	picture(m_menuHelp->Append(wxID_FRONTEND_SYNTAX_HELPER, _("Syntax Helper\tRawCtrl+Alt+F1")), wxART_HELP_BOOK);
+	picture(m_menuHelp->Append(wxID_STUDIO_ABOUT, _("About")), wxART_INFORMATION);
 
 	ibFrontendMainFrame::InitializeDefaultMenu();
 
@@ -147,6 +140,8 @@ void ibFrontendMainFrameStudio::InitializeDefaultMenu()
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnRunDebugCommand, this, wxID_STUDIO_DEBUG_PROFILE);
 	Bind(wxEVT_UPDATE_UI, &ibFrontendMainFrameStudio::OnUpdateDebugCommand, this, wxID_STUDIO_DEBUG_PROFILE);
 	Bind(wxEVT_MENU, &ibFrontendMainFrameStudio::OnConnection, this, wxID_APPLICATION_CONNECTION);
+
+	Bind(wxEVT_MENU, [this](wxCommandEvent&) { ToggleRepositoryPane(); }, wxID_STUDIO_REPOSITORY);
 
 	// Syntax helper — lambda bindings, no member fn to lose to the
 	// studio header.

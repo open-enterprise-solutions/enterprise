@@ -192,7 +192,6 @@
     <ClCompile Include="backend\debugger\debugClientAsync.cpp" />
     <ClCompile Include="backend\debugger\debugClientBridge.cpp" />
     <ClCompile Include="backend\debugger\debugClientQuery.cpp" />
-    <ClCompile Include="backend\vcs\gitService.cpp" />
     <ClCompile Include="mainFrame\debugger\debugClientImpl.cpp" />
     <ClCompile Include="win\editor\codeEditor\codeEditorStudio.cpp" />
     <ClCompile Include="win\editor\sharedAttributeEditor\sharedAttributeEditor.cpp" />
@@ -239,7 +238,7 @@
     <ClCompile Include="mainFrame\metaTree\treeDataReportEvent.cpp" />
     <ClCompile Include="mainFrame\metaTree\treeDataReport_impl.cpp" />
     <ClCompile Include="mainFrame\stack\stackWindow.cpp" />
-    <ClCompile Include="mainFrame\vcs\gitPanel.cpp" />
+    <ClCompile Include="mainFrame\repository\repositoryWindow.cpp" />
     <ClCompile Include="mainFrame\watch\watchWindow.cpp" />
     <ClCompile Include="mainFrame\welcome\welcomeWindowStudio.cpp" />
     <ClCompile Include="syntaxHelper\helpChooserDialog.cpp" />
@@ -260,7 +259,6 @@
     <ClInclude Include="backend\debugger\debugClient.h" />
     <ClInclude Include="backend\debugger\debugClientBridge.h" />
     <ClInclude Include="backend\metaCollection\metaDiff.h" />
-    <ClInclude Include="backend\vcs\gitService.h" />
     <ClInclude Include="mainFrame\debugger\debugClientImpl.h" />
     <ClInclude Include="win\editor\codeEditor\codeEditorStudio.h" />
     <ClInclude Include="win\editor\sharedAttributeEditor\sharedAttributeEditor.h" />
@@ -294,7 +292,7 @@
     <ClInclude Include="mainFrame\metaTree\treeDataTool.h" />
     <ClInclude Include="mainFrame\metaTree\treeDataReport.h" />
     <ClInclude Include="mainFrame\stack\stackWindow.h" />
-    <ClInclude Include="mainFrame\vcs\gitPanel.h" />
+    <ClInclude Include="mainFrame\repository\repositoryWindow.h" />
     <ClInclude Include="mainFrame\watch\watchWindow.h" />
     <ClInclude Include="mainFrame\welcome\welcomeWindowStudio.h" />
     <ClInclude Include="syntaxHelper\helpChooserDialog.h" />

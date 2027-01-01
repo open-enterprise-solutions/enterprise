@@ -304,11 +304,11 @@ void ibChooseSettingsValue(const ibDataNode& act, const ibMetaData* metaData, ib
 	ibTypeControlFactory::ChooseValue(choosing);
 }
 
-ibSettingsAnswer ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited, const ibMetaData* metaData)
+bool ibRequestSettings(const ibDataNode& question, ibSettingsDescription& edited, const ibMetaData* metaData)
 {
 	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
 	if (frame == nullptr)
-		return ibSettingsAnswer::Cancelled;
+		return false;
 
 	// A setting refused is asked again AS IT WAS GIVEN, with why — the person's edits stay in the window.
 	ibSettingsDescription shown = edited;
@@ -321,32 +321,26 @@ ibSettingsAnswer ibRequestSettings(const ibDataNode& question, ibSettingsDescrip
 	for (;;) {
 		ibDataNode response;
 		if (!frame->Request(request, response))
-			return ibSettingsAnswer::Cancelled;
-		ibSettingsAnswer answer = ibSettingsAnswer::Accepted;
+			return false;
 
 		// ON THE WAY — a reference field opened: the fields of its targets, and the window asked again with them; a cell's
 		// value to choose: chosen, and the window asked again — with it, when the choice was made at once.
 		if (response.Has(ibProtocol::ibRequest::ibListSettings::Act)) {
 			const ibProtocol::ibRequest::ibListSettings::ibAct act = static_cast<ibProtocol::ibRequest::ibListSettings::ibAct>(response.GetValue<std::int32_t>(ibProtocol::ibRequest::ibListSettings::Act));
-			if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Load)
-				return ibSettingsAnswer::Load;
 			request = SettingsRequest(question, shown, error);
-			if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Save)
-				answer = ibSettingsAnswer::Save;
-			else if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Expand)
+			if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Expand)
 				WriteExpanded(response, request, metaData);
 			else if (act == ibProtocol::ibRequest::ibListSettings::ibAct::Choose) {
 				ibChooseSettingsValue(response, metaData, choosing.m_choice);
 				if (choosing.m_choice != nullptr)
 					choosing.m_choice->WriteChosen(request);
 			}
-			if (answer != ibSettingsAnswer::Save)
-				continue;
+			continue;
 		}
 
 		const auto settings = response.FindChild(ibProtocol::ibRequest::ibListSettings::Settings);
 		if (!settings)
-			return ibSettingsAnswer::Cancelled;   // …and Cancel leaves the composer exactly as it was: the copy is dropped
+			return false;   // …and Cancel leaves the composer exactly as it was: the copy is dropped
 
 		// What the window gave back — its values stay packed, restored by whoever runs them (backend_composition.h) — and
 		// refused as the desktop's window refuses it: said, and the window stays open.
@@ -362,7 +356,7 @@ ibSettingsAnswer ibRequestSettings(const ibDataNode& question, ibSettingsDescrip
 			continue;
 		}
 		edited = given;
-		return answer;
+		return true;
 	}
 }
 

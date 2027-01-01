@@ -9,7 +9,6 @@ set(APPSTUDIO_SOURCES
     backend/debugger/debugClientAsync.cpp
     backend/debugger/debugClientBridge.cpp
     backend/debugger/debugClientQuery.cpp
-    backend/vcs/gitService.cpp
     mainFrame/debugger/debugClientImpl.cpp
     win/editor/codeEditor/codeEditorStudio.cpp
     win/editor/sharedAttributeEditor/sharedAttributeEditor.cpp
@@ -55,7 +54,7 @@ set(APPSTUDIO_SOURCES
     mainFrame/metaTree/treeDataReportEvent.cpp
     mainFrame/metaTree/treeDataReport_impl.cpp
     mainFrame/stack/stackWindow.cpp
-    mainFrame/vcs/gitPanel.cpp
+    mainFrame/repository/repositoryWindow.cpp
     mainFrame/watch/watchWindow.cpp
     mainFrame/welcome/welcomeWindowStudio.cpp
     syntaxHelper/helpChooserDialog.cpp

@@ -377,6 +377,7 @@ TEST_F(SessionFailover, TheApplicationsLogoComesBeforeTheLogin)
 		params.SetValue(ibProtocol::ibLogin::Protocol, ibProtocol::Version).SetValue(ibProtocol::ibLogin::Mode, static_cast<int>(mode));
 		const Rpc made = g_base->Call(Request(id, "connect", params), &connection);
 		EXPECT_TRUE(made.ok) << made.message;
+		g_base->host->Disconnect(&connection);   // …nobody logs in by it: a studio left connected keeps the next one out
 		const std::optional<ibDataValue> came = made.result.GetBody()->FindField(ibProtocol::ibLogin::Logo);
 		return came ? ibPicture(came->AsBinary()).GetSize() : ibSize(0, 0);
 	};

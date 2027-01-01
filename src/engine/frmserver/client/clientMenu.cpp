@@ -8,18 +8,19 @@ ibClientMenu::Item& ibClientMenu::Append(ibDocCommand command)
 	return m_items.emplace_back(std::move(item));
 }
 
-ibClientMenu::Item& ibClientMenu::Append(ibProtocol::ibSchema::ibKind schema, const ibString& title)
+ibClientMenu::Item& ibClientMenu::Append(ibProtocol::ibSchema::ibKind schema, const ibString& title, ibPictureId picture)
 {
 	Item item;
 	item.kind = ibClientMenuItemKind::Schema;
 	item.schema = schema;
 	item.title = title;
+	item.picture = picture;
 	return m_items.emplace_back(std::move(item));
 }
 
-ibClientMenu::Item& ibClientMenu::Append(ibProtocol::ibSchema::ibKind schema, ibProtocol::ibSchema::ibCommand command, const ibString& title)
+ibClientMenu::Item& ibClientMenu::Append(ibProtocol::ibSchema::ibKind schema, ibProtocol::ibSchema::ibCommand command, const ibString& title, ibPictureId picture)
 {
-	Item& item = Append(schema, title);
+	Item& item = Append(schema, title, picture);
 	item.schemaCommand = command;
 	return item;
 }

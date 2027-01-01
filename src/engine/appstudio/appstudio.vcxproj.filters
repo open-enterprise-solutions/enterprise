@@ -70,13 +70,10 @@
     <Filter Include="backend\metaCollection">
       <UniqueIdentifier>{5f0e7a2c-1b3d-4e6f-8a9b-0c1d2e3f7a1b}</UniqueIdentifier>
     </Filter>
-    <Filter Include="backend\vcs">
-      <UniqueIdentifier>{5f0e7a2c-1b3d-4e6f-8a9b-0c1d2e3f7a1c}</UniqueIdentifier>
-    </Filter>
     <Filter Include="mainFrame\applicationCompare">
       <UniqueIdentifier>{5f0e7a2c-1b3d-4e6f-8a9b-0c1d2e3f7a1d}</UniqueIdentifier>
     </Filter>
-    <Filter Include="mainFrame\vcs">
+    <Filter Include="mainFrame\repository">
       <UniqueIdentifier>{5f0e7a2c-1b3d-4e6f-8a9b-0c1d2e3f7a1e}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
@@ -94,9 +91,6 @@
     </ClCompile>
     <ClCompile Include="backend\debugger\debugClientQuery.cpp">
       <Filter>backend\debugger</Filter>
-    </ClCompile>
-    <ClCompile Include="backend\vcs\gitService.cpp">
-      <Filter>backend\vcs</Filter>
     </ClCompile>
     <ClCompile Include="mainFrame\debugger\debugClientImpl.cpp">
       <Filter>mainFrame\debugger</Filter>
@@ -191,8 +185,8 @@
     <ClCompile Include="mainFrame\stack\stackWindow.cpp">
       <Filter>mainFrame\stack</Filter>
     </ClCompile>
-    <ClCompile Include="mainFrame\vcs\gitPanel.cpp">
-      <Filter>mainFrame\vcs</Filter>
+    <ClCompile Include="mainFrame\repository\repositoryWindow.cpp">
+      <Filter>mainFrame\repository</Filter>
     </ClCompile>
     <ClCompile Include="mainFrame\applicationCompare\applicationCompareModel.cpp">
       <Filter>mainFrame\applicationCompare</Filter>
@@ -290,9 +284,6 @@
     <ClInclude Include="backend\metaCollection\metaDiff.h">
       <Filter>backend\metaCollection</Filter>
     </ClInclude>
-    <ClInclude Include="backend\vcs\gitService.h">
-      <Filter>backend\vcs</Filter>
-    </ClInclude>
     <ClInclude Include="mainFrame\debugger\debugClientImpl.h">
       <Filter>mainFrame\debugger</Filter>
     </ClInclude>
@@ -350,8 +341,8 @@
     <ClInclude Include="mainFrame\stack\stackWindow.h">
       <Filter>mainFrame\stack</Filter>
     </ClInclude>
-    <ClInclude Include="mainFrame\vcs\gitPanel.h">
-      <Filter>mainFrame\vcs</Filter>
+    <ClInclude Include="mainFrame\repository\repositoryWindow.h">
+      <Filter>mainFrame\repository</Filter>
     </ClInclude>
     <ClInclude Include="mainFrame\applicationCompare\applicationCompareModel.h">
       <Filter>mainFrame\applicationCompare</Filter>

@@ -41,7 +41,7 @@ embedded by default; PostgreSQL also supported for production, ODBC as the MSSQL
             │  → OES script modules
             ▼
    Architect (human) — reviews via Application Compare,
-                       runs against test data,
+                       runs its scenarios (apptesting.exe, public/testing.md),
                        merges to develop
             │
             ▼
@@ -569,7 +569,7 @@ Mapping common ERP / business-application concepts to their OES form:
 | Document date | `document.Date` | `ibDateTime` type |
 | Data-composition / pivot system | L5 data composer | Declarative filter/sort/grouping rendered into a query; see `docs/private/data-composer.md` |
 | Form model | Form / VisualHost | Single form layer, on the server (`frmserver.dll`); the same form is drawn by the thin client and the browser |
-| Client tier | Thin client / browser client | `frmclient.dll` under `appworkspace` / `appstudio`; the browser client served by `webserver` — both over the client protocol |
+| Client tier | Thin client / browser client | `frmclient.dll` under `appworkspace` / `appstudio` / `apptesting`; the browser client served by `webserver` — both over the client protocol |
 
 ---
 
@@ -639,10 +639,15 @@ Before declaring "done", verify your generated application:
        Press F5 to start the workspace (appworkspace.exe) against the same DB; run
        postings / reports there against test data.
 
-4. (If accounting touched) — verify Balance / Turnovers in
+4. apptesting.exe --file=<application-path>
+     — the application's own tests, over real data, all of it taken back:
+       a scenario of each rule you wrote, run as the people it is for
+       (public/testing.md; `scenario_run` over MCP).
+
+5. (If accounting touched) — verify Balance / Turnovers in
    the workspace before claiming "complete".
 
-5. (If a calculation register touched) — post the documents in
+6. (If a calculation register touched) — post the documents in
    the workspace, then read CalculationRegister.<Reg>.ActualActionPeriod
    (a displaced record comes back as several pieces), GetBase for a
    dependent type, and the recalculation after correcting a leading

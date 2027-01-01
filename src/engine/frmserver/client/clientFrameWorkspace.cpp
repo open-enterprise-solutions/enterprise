@@ -4,7 +4,7 @@
 #include "backend/metadataApplication.h"   // the application the start page is the metaobject's of
 #include "backend/moduleManager/moduleManager.h"
 #include "backend/session/session.h"
-#include "core/picturePredefined.h"   // the assistant's picture
+#include "core/picturePredefined.h"   // the items' pictures
 
 #include "frmserver/docView/docManagerWorkspace.h"
 #include "frmserver/docView/templates/docViewHomePage.h"
@@ -36,27 +36,23 @@ void ibClientFrameWorkspace::InitializeDefaultMenu()
 	if (activeUserAllowed || assistantAllowed) {
 		ibClientMenu administration;
 		if (activeUserAllowed) {
-			administration.Append(ibProtocol::ibSchema::ibKind::ActiveUser, _("Active users"));
-			administration.AppendSeparator();
-			administration.Append(ibProtocol::ibSchema::ibKind::AuditLog, _("Registration journal"));
+			administration.Append(ibProtocol::ibSchema::ibKind::ActiveUser, _("Active users"), g_picUserActiveCLSID);
+			administration.Append(ibProtocol::ibSchema::ibKind::AuditLog, _("Registration journal"), g_picReportViewCLSID);
 		}
 		if (activeUserAllowed && assistantAllowed)
 			administration.AppendSeparator();
-		if (assistantAllowed) {
-			ibClientMenu::Item& assistant = administration.Append(ibProtocol::ibSchema::ibKind::Assistant, ibProtocol::ibSchema::ibCommand::Open,
-				_("Assistant window"));
-			assistant.picture = g_picAssistantCLSID;
-		}
+		if (assistantAllowed)
+			administration.Append(ibProtocol::ibSchema::ibKind::Assistant, ibProtocol::ibSchema::ibCommand::Open, _("Assistant window"), g_picAssistantCLSID);
 		m_menu.AppendSubMenu(administration, _("Administration"));
 	}
 
 	ibClientMenu tools;
-	tools.Append(ibProtocol::ibSchema::ibKind::Debugging, _("Options..."));
-	tools.Append(ibProtocol::ibSchema::ibKind::Style, _("Theme..."));   // the client's own window: nothing asked here
+	tools.Append(ibProtocol::ibSchema::ibKind::Debugging, _("Options..."), g_picComposerSettingsCLSID);
+	tools.Append(ibProtocol::ibSchema::ibKind::Style, _("Theme..."), g_picParametersCLSID);   // the client's own window: nothing asked here
 	m_menu.AppendSubMenu(tools, _("Tools"));
 
 	ibClientMenu help;
-	help.Append(ibProtocol::ibSchema::ibKind::About, _("About"));
+	help.Append(ibProtocol::ibSchema::ibKind::About, _("About"), g_picInformationCLSID);
 	m_menu.AppendSubMenu(help, _("Help"));
 }
 

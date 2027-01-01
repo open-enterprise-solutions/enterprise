@@ -143,7 +143,8 @@ public:
 		if (!m_structure->FollowLine(m_place))
 			ibBackendRuntimeException::Error(_("The line has been deleted from the setting"));
 		ibLinePlace under = m_place;
-		if (const ibOutputDescription* const output = OutputOf(m_structure->GetSettingsDesc()->m_structure, m_place.m_path)) {
+		const ibSettingsDescription* const settings = m_structure->GetSettingsDesc();
+		if (const ibOutputDescription* const output = settings != nullptr ? OutputOf(settings->m_structure, m_place.m_path) : nullptr) {
 			if (output->m_kind == ibCompositionOutputKind::Table)
 				ibBackendRuntimeException::Error(_("A table groups down and across: what stands in it is added to its Rows and its Columns"));
 			under.m_path.push_back(eAxisRows);
@@ -259,8 +260,10 @@ bool ibValueModelStructure::GetLinePropVal(const ibLinePlace& place, std::int64_
 	}
 	if (prop != ePropRows && prop != ePropColumns)
 		return ibValueModelSettings::GetLinePropVal(place, prop, result);
-	const ibOutputDescription* const output = OutputOf(GetSettingsDesc()->m_structure, place.m_path);
-	if (output == nullptr || output->m_kind != ibCompositionOutputKind::Table)
+	// No setting behind it - a line an editor only asks what it would have: of one not there any more the line itself is refused before.
+	const ibSettingsDescription* const settings = GetSettingsDesc();
+	const ibOutputDescription* const output = settings != nullptr ? OutputOf(settings->m_structure, place.m_path) : nullptr;
+	if (settings != nullptr && (output == nullptr || output->m_kind != ibCompositionOutputKind::Table))
 		ibBackendRuntimeException::Error(_("Only a table has Rows and Columns: what stands under a grouping is the Structure of its Settings"));
 	ibLinePlace axis = place;
 	axis.m_path.push_back(prop == ePropRows ? eAxisRows : eAxisColumns);

@@ -91,6 +91,7 @@ add_executable(oes_tests
     test_logger.cpp
     test_dbTaxonomy.cpp
     test_gitService.cpp
+    test_applicationRepository.cpp
     test_metadataSerialize.cpp
     test_metadataPasteIdentity.cpp
     test_propertySerialized.cpp

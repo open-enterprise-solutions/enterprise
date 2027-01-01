@@ -7853,6 +7853,13 @@ const std::vector<ibMcpPattern>& Patterns()
 	  ibMcpText("How accounting queries are actually written - the constructs and why those and not others."),
 	  ibMcpText("THE HABITS OF A WORKING QUERY, counted in a real application rather than guessed.\n"
 		"\n"
+		"KEY: A TEXT OF SEVERAL LINES GOES ON WITH A BAR, and reads far better so. One literal, each of its next lines begun with `|`:\n"
+		" `query = New Query(\"SELECT S.Item AS Item, SUM(S.AmountTurnover) AS Amount\n"
+		" |FROM AccumulationRegister.Sales.Turnovers(&From, &To) AS S\n"
+		" |GROUP BY S.Item\");`\n"
+		"The query constructor opens the literal the caret stands in, so the person has the whole query in it with the mouse.\n"
+		"Pieces are glued with a plus where the code puts the query together as it runs: a table's name, a condition more.\n"
+		"\n"
 		"STOP: A DIVISOR THAT MAY BE ZERO IS GUARDED WHERE IT IS WRITTEN. A division by zero is refused - `Divide by zero` - and nothing\n"
 		"is put in its place: in a query, in a report's resource, over nothing found as well. What stands there then is the author's\n"
 		"to say, by CASE:\n"

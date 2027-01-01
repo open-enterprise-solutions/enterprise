@@ -3,14 +3,16 @@
 //	`git` is not on PATH (so it never red-fails a CI box without git).
 ////////////////////////////////////////////////////////////////////////////
 #include <gtest/gtest.h>
-#include "backend/vcs/gitService.h"
+#include "core/vcs/gitService.h"
 
 #include <wx/filename.h>
 #include <wx/stdpaths.h>
 #include <wx/file.h>
 #include <wx/dir.h>
-#include <wx/utils.h>   // wxExecute, wxEXEC_SYNC, wxGetProcessId
+#include <wx/utils.h>   // wxGetProcessId
 #include "core/fileSystem.h"   // ibFILE_SEP_PATH
+
+#include <algorithm>
 
 namespace {
 
@@ -46,66 +48,69 @@ protected:
 	ibString m_dir;
 };
 
-TEST_F(GitServiceTest, NonRepoDirIsNotRepo) {
-	ibGitService g(m_dir);
-	EXPECT_FALSE(g.IsRepo());
+// A repository here, somebody in it, and what is in the folder written down.
+bool Init(const ibGitService& git) {
+	return git.Run({ wxT("init") }).ok && git.Run({ wxT("config"), wxT("user.email"), wxT("t@oes.local") }).ok
+		&& git.Run({ wxT("config"), wxT("user.name"), wxT("OES") }).ok;
+}
+bool CommitAll(const ibGitService& git, const ibString& message) {
+	return git.Run({ wxT("add"), wxT("-A") }).ok && git.Run({ wxT("commit"), wxT("-m"), message }).ok;
 }
 
-TEST_F(GitServiceTest, InitMakesRepo) {
-	ibGitService g(m_dir);
-	const ibGitResult r = g.Init();
-	ASSERT_TRUE(r.ok) << r.error.ToStdString();
-	EXPECT_TRUE(g.IsRepo());
+TEST_F(GitServiceTest, NothingIsSaidOfAFolderThatIsNoRepository) {
+	const ibGitService g(m_dir);
+	EXPECT_FALSE(g.Run({ wxT("rev-parse"), wxT("--is-inside-work-tree") }).ok);
+	EXPECT_TRUE(g.Status().empty());
+	EXPECT_TRUE(g.CurrentBranch().empty());
 }
 
 TEST_F(GitServiceTest, UntrackedFileShowsInStatus) {
-	ibGitService g(m_dir);
-	ASSERT_TRUE(g.Init().ok);
+	const ibGitService g(m_dir);
+	ASSERT_TRUE(Init(g));
 	WriteFile(m_dir, wxT("Catalog.xml"), wxT("<meta/>"));
 	const auto st = g.Status();
 	ASSERT_EQ(st.size(), 1u);
 	EXPECT_EQ(st[0].path, wxT("Catalog.xml"));
-	EXPECT_TRUE(st[0].untracked);
+	EXPECT_EQ(st[0].xy, wxT("??"));
 }
 
-TEST_F(GitServiceTest, CommitAllClearsStatusAndAppearsInLog) {
-	ibGitService g(m_dir);
-	ASSERT_TRUE(g.Init().ok);
-	// local identity so commit doesn't fail on an unconfigured box
-	wxExecute(wxT("git -C ") + m_dir + wxT(" config user.email t@oes.local"), wxEXEC_SYNC);
-	wxExecute(wxT("git -C ") + m_dir + wxT(" config user.name OES"), wxEXEC_SYNC);
-
+// Words with quotes in them, of several lines and ending with a backslash reach git as they were written.
+TEST_F(GitServiceTest, WhatIsPutDownIsInTheLogAsItWasWritten) {
+	const ibGitService g(m_dir);
+	ASSERT_TRUE(Init(g));
 	WriteFile(m_dir, wxT("Document.json"), wxT("{}"));
-	const ibGitResult c = g.CommitAll(wxT("add Document"));
-	ASSERT_TRUE(c.ok) << c.error.ToStdString();
-
+	ASSERT_TRUE(CommitAll(g, wxT("add \"Document\" to C:\\")));
 	EXPECT_TRUE(g.Status().empty());                 // working tree clean
 
-	const auto log = g.Log();
+	const auto log = g.Log(10);
 	ASSERT_EQ(log.size(), 1u);
-	EXPECT_EQ(log[0].subject, wxT("add Document"));
+	EXPECT_EQ(log[0].subject, wxT("add \"Document\" to C:\\"));
+	EXPECT_EQ(log[0].author, wxT("OES"));
 }
 
-TEST_F(GitServiceTest, BranchCreateCheckoutRoundTrips) {
-	ibGitService g(m_dir);
-	ASSERT_TRUE(g.Init().ok);
-	wxExecute(wxT("git -C ") + m_dir + wxT(" config user.email t@oes.local"), wxEXEC_SYNC);
-	wxExecute(wxT("git -C ") + m_dir + wxT(" config user.name OES"), wxEXEC_SYNC);
-	WriteFile(m_dir, wxT("a.txt"), wxT("x"));
-	ASSERT_TRUE(g.CommitAll(wxT("init")).ok);
-
+TEST_F(GitServiceTest, TheBranchesAndTheOneItStandsOn) {
+	const ibGitService g(m_dir);
+	ASSERT_TRUE(Init(g));
 	const ibString start = g.CurrentBranch();
-	ASSERT_FALSE(start.empty());
-
-	ASSERT_TRUE(g.CreateBranch(wxT("feature/x"), /*checkout*/true).ok);
-	EXPECT_EQ(g.CurrentBranch(), wxT("feature/x"));
-
-	const wxArrayString branches = g.Branches();
-	EXPECT_NE(branches.Index(wxT("feature/x")), wxNOT_FOUND);
-	EXPECT_NE(branches.Index(start), wxNOT_FOUND);
-
-	ASSERT_TRUE(g.Checkout(start).ok);
+	ASSERT_FALSE(start.empty()) << "nothing is put yet, and it stands on a branch all the same";
+	WriteFile(m_dir, wxT("a.txt"), wxT("x"));
+	ASSERT_TRUE(CommitAll(g, wxT("init")));
 	EXPECT_EQ(g.CurrentBranch(), start);
+
+	ASSERT_TRUE(g.Run({ wxT("checkout"), wxT("-b"), wxT("feature/x") }).ok);
+	EXPECT_EQ(g.CurrentBranch(), wxT("feature/x"));
+	const std::vector<ibString> branches = g.Branches();
+	EXPECT_EQ(std::count(branches.begin(), branches.end(), ibString(wxT("feature/x"))), 1);
+	EXPECT_EQ(std::count(branches.begin(), branches.end(), start), 1);
+}
+
+// The caller is told that git is still at work, so that a window paints - and gets the same answer.
+TEST_F(GitServiceTest, WhoeverWaitsIsCalledMeanwhile) {
+	int called = 0;
+	const ibGitService g(m_dir, [&called]() { ++called; });
+	ASSERT_TRUE(Init(g));
+	EXPECT_GT(called, 0);
+	EXPECT_FALSE(g.CurrentBranch().empty());
 }
 
 } // namespace

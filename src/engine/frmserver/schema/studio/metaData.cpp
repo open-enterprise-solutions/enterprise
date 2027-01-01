@@ -360,7 +360,10 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			error = ibT("an external file is saved by its tab");
 			return nullptr;
 		}
-		return [application]() { application->SaveDatabase(); };
+		return [application]() {
+			if (!application->SaveDatabase())
+				ibBackendException::Error(_("The application was not saved in the base"));
+		};
 	}
 	// THE APPLICATION'S OWN — the desktop's Application menu (designer/mainFrame, OnOpenApplication,
 	// OnRollbackApplication, OnUpdateApplication, OnApplication), each the engine's verb. Each that replaces the
@@ -501,9 +504,7 @@ std::function<void()> ibSchemaMetaData::Command(const ibSession& session, std::i
 			if (asFiles ? ibBinaryProvider().Read(bytes, files) && application->LoadApplicationFromFiles(files)
 					: application->LoadApplicationFromBuffer(bytes))
 				return;
-			if (ibBackendDocFrame* const frame = ibSession::CurrentFrame())
-				frame->ShowModalMessage(BackendErrorChain(_("The application could not be read from the file.")),
-					ibString(), style::OK | style::Centre | style::IconError);
+			ibBackendException::Error(ibT("%s"), BackendErrorChain(_("The application could not be read from the file.")));
 		};
 	}
 	case ibProtocol::ibSchema::ibMetaData::ibCommand::Unload:

@@ -1827,14 +1827,14 @@ start_label:
 						const ibValue* pNextVariable2 = &cvariable2;
 						lCodeLine--;
 						if (static_cast<const ibValue*>(pRetValue) == pNextVariable2)
-							Raise(ibScriptError_UseProcedureAsFunction, funcName, funcName);
+							Raise(ibScriptError_UseProcedureAsFunction, funcName);
 					}
 					else if (cByteCode.m_listCode[lCodeLine + 1].m_numOper == OPER_RET) {
 						lCodeLine++;
 						const ibValue* pNextVariable1 = &cvariable1;
 						lCodeLine--;
 						if (static_cast<const ibValue*>(pRetValue) == pNextVariable1)
-							Raise(ibScriptError_UseProcedureAsFunction, funcName, funcName);
+							Raise(ibScriptError_UseProcedureAsFunction, funcName);
 					}
 					// ⭐ A PROCEDURE THE VALUE DID NOT CARRY OUT IS REFUSED, not passed over: false is how a value says
 					// it did nothing, and the module went on as if it had (backend_exception.cpp says where).
