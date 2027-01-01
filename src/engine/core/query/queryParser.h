@@ -76,13 +76,15 @@ public:
 	// LANGUAGE instead of picking out the part it recognises, so nothing a query may say is lost by
 	// passing through the form.
 	ibQueryTotalField ParseTotalsField(const ibString& fieldText);
+	// …AND ONE FIGURE OF TOTALS — `SUM(Amount) * 100 / SUM(Amount) OVER Item`: OVER names a level in it, where ParseExpression reads a
+	// window. Without a name: what it is called is said beside it.
+	ibQueryTotalAggregate ParseTotalsFigure(const ibString& figureText);
 
 private:
 	std::vector<ibQueryToken> m_toks;
 	size_t                    m_pos = 0;
-	// True while a TOTALS figure is read: a call inside it takes no window, because `OVER` there names the
-	// figure's AREA (`OVER (Item, Warehouse)` reads like a window's partition and is not one), and the area is
-	// read once, after the whole figure (ParseTotals).
+	// True while a TOTALS figure is read: `OVER` after a call names the LEVEL it is computed over and no window
+	// (`OVER (Item, Warehouse)` reads like a window's partition and is not one).
 	bool                      m_overNamesArea = false;
 
 	// --- token cursor ----------------------------------------------------
@@ -116,8 +118,10 @@ private:
 	ibQueryProjection          ParseProjection();
 	ibQuerySource              ParseSource();
 	void                       ParseJoins(ibQuerySelect& sel);
+	void                       ParseGroupBy(ibQuerySelect& sel);
 	void                       ParseOrderBy(ibQuerySelect& sel);
 	void                       ParseTotals(ibQuerySelect& sel);
+	ibQueryTotalAggregate      ParseTotalFigure();  // one figure + the level it is computed over
 	ibQueryTotalField          ParseTotalField();   // one field + how it is read (unfold / PERIODS)
 	// `firstMayBeKeyword` — the caller has ALREADY consumed a dot, so this path is a CONTINUATION and
 	// its first segment obeys the after-a-dot rule like every later one (CAST(x AS T).Order).
@@ -136,14 +140,12 @@ private:
 	ibQueryAstExprPtr             ParseAddSubFrom(ibQueryAstExprPtr lhs);
 	ibQueryAstExprPtr             ParseMulDivFrom(ibQueryAstExprPtr lhs);
 	ibQueryAstExprPtr             ParsePrimary();
-	// SUM/COUNT/... ( ... ) [OVER (...)]
-	//
-	// ⭐ `allowWindow` — WHICH STOREY IS ASKING. In the SELECTION a call may carry a window over rows,
-	// and `OVER (` opens it. In TOTALS the same word means the figure's AREA — a level of the ladder —
-	// and is read by whoever parses the totals; swallowing it here would leave them nothing.
-	ibQueryAstExprPtr             ParseAggregate(bool allowWindow = true);
-	ibQueryAstExprPtr             ParseRanking();     // ROW_NUMBER/RANK/DENSE_RANK () OVER ( ... )
-	void                          ParseWindowSuffix(ibQueryAstExpr& call);   // the optional OVER (...) after a call
+	// SUM/COUNT/... ( ... ) [OVER ...]. In TOTALS the same word names a level (m_overNamesArea).
+	ibQueryAstExprPtr             ParseAggregate();
+	void                          ParseArea(const ibQueryAstExprPtr& over);   // the optional OVER <level> there: of a call, of every call in brackets
+	ibQueryAstExprPtr             ParseRanking();     // RANK / RECORDAUTONUMBER ( fields ) [OVER ...]
+	void                          ParseWindowSuffix(ibQueryAstExpr& call);   // the optional OVER ... after a call
+	std::vector<ibQueryOrderItem> ParseSortKeys();    // field [ASC|DESC] {, ...} - of an OVER and of a place's argument
 	ibQueryAstExprPtr             ParseValueConstant();// VALUE( <Kind>.<Name>.<Member> ) — literal reference constant
 	// CAST( <expr> AS <Kind>.<Name> ) [ . field ... ] - narrow a composite reference so the walk a
 	// composite forbids becomes possible. A trailing path makes the result a COLUMN rooted on the cast.

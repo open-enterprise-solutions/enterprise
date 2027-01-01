@@ -107,6 +107,10 @@ ibString OutputNameFor(const ibQuerySelect& select, const ibQueryProjection& p, 
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::vector<ibSourceBinding>& sources);
 ibQuerySelectPtr WithStarsSpelled(const ibQuerySelect& sel, const std::map<ibString, ibValue>& params);
 bool IsComposite(const ibQuerySelect& sel, const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);
+std::vector<ibQueryAstExprPtr> SortedBy(const ibQuerySelect& sel, const ibQueryAstExpr& e, const std::map<ibString, ibValue>& params);
+std::vector<std::pair<ibQueryAstExprPtr, ibQueryAstExprPtr>> ComparedBy(const ibQuerySelect& sel, const ibQueryAstExpr& lhs,
+	const ibQueryAstExpr& rhs, const std::map<ibString, ibValue>& params);
+ibQuerySelectPtr WithSetsSpelled(const ibQuerySelect& sel);
 ibQuerySelectPtr WithFilterPlaced(const ibQuerySelect& sel);
 ibQuerySelectPtr WithEveryColumn(const ibQuerySelect& sel);
 ibQuerySelectPtr WithAutoDecided(const ibQuerySelect& sel);

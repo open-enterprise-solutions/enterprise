@@ -225,9 +225,9 @@ struct ibTypeDescription {
 	void AppendMetaType(const ibClassId& clsid) {
 
 		if (clsid == g_valueAnyCLSID) return;
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) m_typeData.SetNumber(10, 0);
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) m_typeData.SetString(10);
+		if (clsid == g_valueNumberCLSID) m_typeData.SetNumber(10, 0);
+		if (clsid == g_valueDateCLSID) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
+		if (clsid == g_valueStringCLSID) m_typeData.SetString(10);
 
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(), clsid);
 		if (iterator == m_listTypeClass.end()) m_listTypeClass.emplace_back(clsid);
@@ -236,15 +236,15 @@ struct ibTypeDescription {
 	void AppendMetaType(const ibClassId& clsid, const ibTypeDescription::ibTypeData& descr) {
 
 		if (clsid == g_valueAnyCLSID) return;
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) {
+		if (clsid == g_valueNumberCLSID) {
 			m_typeData.SetNumber(descr.GetPrecision(), descr.GetScale(), descr.IsNonNegative());
 		}
 
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) {
+		if (clsid == g_valueDateCLSID) {
 			m_typeData.SetDate(descr.GetDateFraction());
 		}
 
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) {
+		if (clsid == g_valueStringCLSID) {
 			m_typeData.SetString(descr.GetLength(), descr.GetAllowedLength());
 		}
 
@@ -254,11 +254,11 @@ struct ibTypeDescription {
 
 	void AppendMetaType(const std::vector<ibClassId>& array) {
 
-		auto iterator_number = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_NUMBER));
+		auto iterator_number = std::find(array.begin(), array.end(), g_valueNumberCLSID);
 		if (iterator_number != array.end()) m_typeData.SetNumber(10, 0);
-		auto iterator_date = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_DATE));
+		auto iterator_date = std::find(array.begin(), array.end(), g_valueDateCLSID);
 		if (iterator_date != array.end()) m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
-		auto iterator_string = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_STRING));
+		auto iterator_string = std::find(array.begin(), array.end(), g_valueStringCLSID);
 		if (iterator_string != array.end()) m_typeData.SetString(10);
 
 		for (auto clsid : array) {
@@ -269,11 +269,11 @@ struct ibTypeDescription {
 
 	void AppendMetaType(const std::vector<ibClassId>& array, const ibTypeDescription::ibTypeData& descr) {
 
-		auto iterator_number = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_NUMBER));
+		auto iterator_number = std::find(array.begin(), array.end(), g_valueNumberCLSID);
 		if (iterator_number != array.end()) m_typeData.SetNumber(descr.GetPrecision(), descr.GetScale(), descr.IsNonNegative());
-		auto iterator_date = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_DATE));
+		auto iterator_date = std::find(array.begin(), array.end(), g_valueDateCLSID);
 		if (iterator_date != array.end()) m_typeData.SetDate(descr.GetDateFraction());
-		auto iterator_string = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_STRING));
+		auto iterator_string = std::find(array.begin(), array.end(), g_valueStringCLSID);
 		if (iterator_string != array.end()) m_typeData.SetString(descr.GetLength(), descr.GetAllowedLength());
 
 		for (auto clsid : array) {
@@ -285,11 +285,11 @@ struct ibTypeDescription {
 	void AppendMetaType(const std::vector<ibClassId>& array,
 		const ibQualifierNumber& qNumber, const ibQualifierDate& qDate, const ibQualifierString& qString) {
 
-		auto iterator_number = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_NUMBER));
+		auto iterator_number = std::find(array.begin(), array.end(), g_valueNumberCLSID);
 		if (iterator_number != array.end()) m_typeData.SetNumber(qNumber.m_precision, qNumber.m_scale);
-		auto iterator_date = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_DATE));
+		auto iterator_date = std::find(array.begin(), array.end(), g_valueDateCLSID);
 		if (iterator_date != array.end()) m_typeData.SetDate(qDate.m_dateTime);
-		auto iterator_string = std::find(array.begin(), array.end(), GetIdByVT(ibValueTypes::TYPE_STRING));
+		auto iterator_string = std::find(array.begin(), array.end(), g_valueStringCLSID);
 		if (iterator_string != array.end()) m_typeData.SetString(qString.m_length);
 
 		for (auto clsid : array) {
@@ -315,15 +315,15 @@ struct ibTypeDescription {
 
 	void ClearMetaType(const ibClassId& clsid) {
 
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) {
+		if (clsid == g_valueNumberCLSID) {
 			m_typeData.SetNumber(10, 0);
 		}
 
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) {
+		if (clsid == g_valueDateCLSID) {
 			m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
 		}
 
-		if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) {
+		if (clsid == g_valueStringCLSID) {
 			m_typeData.SetString(10);
 		}
 
@@ -334,13 +334,13 @@ struct ibTypeDescription {
 
 		for (const auto clsid : array) {
 
-			if (clsid == GetIdByVT(ibValueTypes::TYPE_NUMBER)) {
+			if (clsid == g_valueNumberCLSID) {
 				m_typeData.SetNumber(10, 0);
 			}
-			if (clsid == GetIdByVT(ibValueTypes::TYPE_DATE)) {
+			if (clsid == g_valueDateCLSID) {
 				m_typeData.SetDate(ibDateFractions::ibDateFractions_DateTime);
 			}
-			if (clsid == GetIdByVT(ibValueTypes::TYPE_STRING)) {
+			if (clsid == g_valueStringCLSID) {
 				m_typeData.SetString(10);
 			}
 
@@ -357,25 +357,25 @@ struct ibTypeDescription {
 
 	void SetNumber(unsigned char precision, unsigned char scale, bool nonNegative = false) {
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(),
-			GetIdByVT(ibValueTypes::TYPE_NUMBER));
+			g_valueNumberCLSID);
 		if (iterator == m_listTypeClass.end())
-			m_listTypeClass.emplace_back(GetIdByVT(ibValueTypes::TYPE_NUMBER));
+			m_listTypeClass.emplace_back(g_valueNumberCLSID);
 		m_typeData.SetNumber(precision, scale, nonNegative);
 	}
 
 	void SetDate(ibDateFractions dateTime) {
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(),
-			GetIdByVT(ibValueTypes::TYPE_DATE));
+			g_valueDateCLSID);
 		if (iterator == m_listTypeClass.end())
-			m_listTypeClass.emplace_back(GetIdByVT(ibValueTypes::TYPE_DATE));
+			m_listTypeClass.emplace_back(g_valueDateCLSID);
 		m_typeData.SetDate(dateTime);
 	}
 
 	void SetString(unsigned short length, ibAllowedLength allowedLength = ibAllowedLength::ibAllowedLength_Variable) {
 		auto iterator = std::find(m_listTypeClass.begin(), m_listTypeClass.end(),
-			GetIdByVT(ibValueTypes::TYPE_STRING));
+			g_valueStringCLSID);
 		if (iterator == m_listTypeClass.end())
-			m_listTypeClass.emplace_back(GetIdByVT(ibValueTypes::TYPE_STRING));
+			m_listTypeClass.emplace_back(g_valueStringCLSID);
 		m_typeData.SetString(length, allowedLength);
 	}
 

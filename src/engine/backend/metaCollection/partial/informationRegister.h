@@ -275,6 +275,9 @@ private:
 		return true;
 	}
 
+	// What its write mode and its periodicity switch off (the flag an accounting register puts on an account's unused side).
+	void ApplyWriteMode();
+
 	ibValueMetaObjectRecordManager* m_metaRecordManager;
 
 	ibPropertyInnerModule<ibValueMetaObjectModule>* m_propertyObjectModule = ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectModule>>(m_categoryContext, ibT("RecordSetModule"), _("Record set module"), _("Code that runs with a record set of the register: its BeforeWrite and OnWrite handlers, and the procedures they call - for a set written by a document, by the record form or by a script."));

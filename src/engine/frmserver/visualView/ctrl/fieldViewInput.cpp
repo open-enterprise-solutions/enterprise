@@ -79,8 +79,8 @@ void ibFieldViewInput::OnUpdate(ibDataNode& state, ibVisualHost* host)
 		ibValueField::GetFormatFromColumn(!format.IsEmpty() ? format : GetSourceFormat(), field->GetTypeDesc()).Apply(value, text);
 	else if (value.GetType() == ibValueTypes::TYPE_STRING)
 		text = mask.Apply(value.GetString());   // a string shows through its mask: `5551234567` as `+1 (555) 123-45-67`
-	else if (value.GetType() != ibValueTypes::TYPE_DATE || !value.IsEmpty()) {
-		// (an empty date shows no text: the client draws the mask's skeleton in place of 01.01.0001)
+	else if (value.GetType() == ibValueTypes::TYPE_NUMBER || !value.IsEmpty()) {
+		// (an empty date shows no text, nor an empty identifier: the client draws the mask's skeleton in place of 01.01.0001)
 		ibValueField::GetFormatFromColumn(!format.IsEmpty() ? format : GetSourceFormat(), field->GetTypeDesc()).Apply(value, text);
 		// …and where that is not the text the mask is typed over (a long date, digit groups), the one the editor starts
 		// from: the value through the format its type gives.
@@ -235,7 +235,8 @@ bool ibFieldViewInput::TextProcessing(const ibString& typed)
 		else {
 			// A number or a date its type cannot read — a 30th of February — is said: the field shows the value it had
 			// again, and nothing else would tell why.
-			if (newValue.GetType() == ibValueTypes::TYPE_NUMBER || newValue.GetType() == ibValueTypes::TYPE_DATE)
+			if (newValue.GetType() == ibValueTypes::TYPE_NUMBER || newValue.GetType() == ibValueTypes::TYPE_DATE
+				|| newValue.GetClassType() == g_valueGuidCLSID)
 				ibValueSystemFunction::Message(ibString::Format(_("The value typed cannot be read: %s"), strData),
 					ibStatusMessage::ibStatusMessage_Warning);
 			return false;

@@ -531,11 +531,16 @@ TEST(QueryRoundTripProperty, TheGeneratorReallyProducesTheAwkwardShapes)
 TEST(QueryRoundTripProperty, WindowsSurviveTheTrip)
 {
 	const wxChar* queries[] = {
-		wxT("SELECT SUM(Amount) OVER (PARTITION BY Region) FROM Document.Sales"),
-		wxT("SELECT SUM(Amount) OVER (PARTITION BY Region ORDER BY Period RANGE) FROM Document.Sales"),
-		wxT("SELECT SUM(Amount) OVER (ORDER BY Period DESC ROWS) FROM Document.Sales"),
-		wxT("SELECT ROW_NUMBER() OVER (PARTITION BY Region ORDER BY Amount DESC) FROM Document.Sales"),
-		wxT("SELECT DENSE_RANK() OVER (ORDER BY Amount) FROM Document.Sales"),
+		wxT("SELECT SUM(Amount) OVER Region FROM Document.Sales"),
+		wxT("SELECT SUM(Amount) OVER (Region, Item) FROM Document.Sales"),
+		wxT("SELECT SUM(Amount) OVER (Region ORDER BY Period, Number DESC) FROM Document.Sales"),
+		wxT("SELECT SUM(Amount) OVER (ORDER BY Period DESC) FROM Document.Sales"),
+		wxT("SELECT Amount / SUM(Amount) OVER OVERALL FROM Document.Sales"),
+		wxT("SELECT RANK(Amount DESC, Period) OVER Region, RANK(SUM(Amount) DESC) FROM Document.Sales"),
+		wxT("SELECT RECORDAUTONUMBER(), RECORDAUTONUMBER(Period) OVER (YEAR(Period), Region) FROM Document.Sales"),
+		// …and a grouping by several sets, which has a list of its own beside the keys.
+		wxT("SELECT Region, Item, SUM(Amount) FROM Document.Sales GROUP BY GROUPING SETS ((Region, Item), (Region), ())"),
+		wxT("SELECT YEAR(Period), SUM(Amount) FROM Document.Sales GROUP BY GROUPING SETS ((YEAR(Period)), (Item, YEAR(Period))) HAVING SUM(Amount) > 0"),
 	};
 
 	for (const wxChar* text : queries) {

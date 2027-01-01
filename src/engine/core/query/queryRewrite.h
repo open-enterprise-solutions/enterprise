@@ -51,6 +51,11 @@ public:
 		std::function<ibQuerySelectPtr(const ibQuerySelect&)> m_spelled;   // the select, its stars written out; null — not known
 		// …and whether what an expression of it answers with takes several fields: a reference, a value of one of several types.
 		std::function<bool(const ibQuerySelect&, const ibQueryAstExpr&)> m_isComposite;
+		// …and what a reference is sorted by before it is sorted by itself: a document by its date, an item by its description.
+		std::function<std::vector<ibQueryAstExprPtr>(const ibQuerySelect&, const ibQueryAstExpr&)> m_sortedBy;
+		// …and what two references of it are put in order by before themselves, a pair after a pair: what each is sorted by.
+		std::function<std::vector<std::pair<ibQueryAstExprPtr, ibQueryAstExprPtr>>(const ibQuerySelect&,
+			const ibQueryAstExpr&, const ibQueryAstExpr&)> m_comparedBy;
 		// …and told what was done with the query, a step a line — where somebody keeps its plan (ibQueryProfiler::AddPlanStep).
 		std::function<void(const ibString& step)>  m_tell;
 	};
@@ -171,11 +176,28 @@ CORE_API void ibQuerySortConditionsByFold(ibQuerySelect& select);
 // ibQueryFlattenAnd's note gives.
 CORE_API bool ibQueryMentionsAggregate(const ibQueryAstExprPtr& expr);
 
+// …AND THE CALLS THEMSELVES, one by one: `SUM(a) * 100 / SUM(a) OVER Item` holds two. What stands inside a call is its argument and no
+// call of this expression.
+template <class Fn>
+void ibQueryForEachCall(const ibQueryAstExprPtr& expr, Fn visit)
+{
+	if (!expr)
+		return;
+	if (expr->m_kind == ibQueryAstExprKind::Func)
+		visit(expr);
+	else
+		ibQueryForEachChild(std::as_const(*expr), [&visit](const ibQueryAstExprPtr& child) { ibQueryForEachCall<Fn&>(child, visit); });
+}
+
+// DOES THE SELECT FOLD ITS ROWS — an aggregate among its outputs or in its HAVING, a window's own fields included:
+// `RANK(SUM(Amount) DESC)` is the place of a group. What its GROUP BY says is the caller's to read beside it.
+CORE_API bool ibQueryFoldsRows(const ibQuerySelect& select);
+
 // ⭐ WHICH COLUMNS A PROJECTION FOLDS, AND WHICH IT READS FREE — one walk, both halves of the grouping rule: a column
 // under a GROUP aggregate is accounted for, a column outside every aggregate has to be a group key. The lowering asks
 // it to refuse (CheckNames) and to complete a grouping (UngroupedProjections); the constructor asks it what not to
 // offer — the desktop's and the thin client's, so it is written here, once.
-//   · a WINDOW aggregate (`SUM(x) OVER (…)`) folds nothing, and its PARTITION BY / ORDER BY keys obey the same rule;
+//   · a WINDOW aggregate (`SUM(x) OVER Item`) folds nothing, and its fields and its order obey the same rule;
 //   · `groupedExprs` — the COMPUTED group keys, as the text the execution matches them by: a subtree that is one reads
 //     nothing free (`BEGINOFPERIOD(Date, Month)` grouped fixes `Date` for its group).
 CORE_API void ibQueryCollectFoldedAndFree(const ibQueryAstExprPtr& expr, bool insideAggregate,

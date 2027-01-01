@@ -20,6 +20,9 @@ class BACKEND_API ibValueGuid : public ibValue {
 		return m_guid.str();
 	}
 
+	// A text typed into a field of this type: the identifier it spells, and nothing for any other.
+	virtual bool FindValue(const ibString& input, const class ibChoiceCondition& condition, std::vector<ibValue>& out) const override;
+
 	//check is empty
 	virtual bool IsEmpty() const { 
 		return !m_guid.isValid(); 
@@ -34,6 +37,10 @@ class BACKEND_API ibValueGuid : public ibValue {
 	virtual bool CompareValueNE(const ibVariant &cParam) const {
 		return m_guid != ibGuid(cParam.GetString());
 	}
+
+	// …their order, and the hash that agrees with it: an identifier among identifiers, by its bytes.
+	virtual int CompareValueLS(const ibVariant& cParam) const override;
+	virtual size_t GetValueHash() const override;
 
 	// ⭐ A PACKED FORM — the guid (its 16 bytes), the nil guid's included; read back from its text too, where a text
 	// form carried it, and refused when that text is no guid.

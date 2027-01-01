@@ -40,6 +40,7 @@ ibString ibRecalculationQueryable::GetQueryName() const { return m_reg->GetRecal
 ibQueryId ibRecalculationQueryable::GetQueryTableId() const { return m_reg->GetRecalculationObject()->GetAppMetaId(); }
 const ibMetaData* ibRecalculationQueryable::GetMetaData() const { return m_reg->GetMetaData(); }
 ibClassId ibRecalculationQueryable::GetClassType() const { return m_reg->GetQueryable()->GetClassType(); }
+ibString ibRecalculationQueryable::GetQuerySynonym() const { return m_reg->GetSynonym(); }
 bool ibRecalculationQueryable::CanRead() const { return m_reg->GetQueryable()->CanRead(); }
 
 //***********************************************************************

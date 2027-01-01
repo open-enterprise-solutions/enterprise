@@ -102,11 +102,11 @@ struct ibAggregateItem { ibAggregateFn m_fn; std::shared_ptr<const ibBackendQuer
                          bool m_distinct = false;
                          // ⭐⭐ THE AREA THIS FIGURE IS COMPUTED OVER — `TOTALS SUM(x) OVER Item`.
                          //
-                         // Zero = the ordinary aggregate, whose area is the LADDER: it means one
+                         // Negative = the ordinary aggregate, whose area is the LADDER: it means one
                          // thing on each heading and follows the reader's grouping. Set = the figure
                          // belongs to ONE level and is constant inside it, which is what a share's
                          // denominator is, and what other systems reach through an expression
-                         // evaluated "in the context of a grouping".
+                         // evaluated "in the context of a grouping". Zero is the root: the whole result.
                          //
                          // ⚠ NOT a window over rows. TOTALS folds NODES (it runs after the ladder),
                          // so `COUNT(x) OVER Item` counts an item's WAREHOUSES. A window over rows
@@ -115,11 +115,7 @@ struct ibAggregateItem { ibAggregateFn m_fn; std::shared_ptr<const ibBackendQuer
                          // The branch is part of the address: the same depth in two branches is two
                          // different places. Null branch = the common ladder.
                          std::shared_ptr<struct ibTotalBranch> m_scopeBranch;
-                         int m_scopeDepth = 0;
-                         // …and the column the figure is read back through when the SERVER computed
-                         // it (a window projected under an alias of its own) — m_col is then this one.
-                         // Set, the figure needs no slot of its own (AggNeedsOwnSlot).
-                         std::shared_ptr<const ibBackendQueryColumn> m_receiver;
+                         int m_scopeDepth = -1;
                          // ⭐⭐ A BALANCE — `TOTALS SUM(x)` over a field that is `ROLE OPENING` / `ROLE CLOSING`.
                          //
                          // None = the ordinary figure. Set, a group does not add the rows up: for each
@@ -567,9 +563,20 @@ inline ibJoinCompareOp ibMirrorJoinOp(ibJoinCompareOp op)
 // ⚠ THERE IS NO FOURTH CASE ANY MORE. "All null and not cross" used to mean an auto-join by
 // reference, worked out from the metadata — which made one query text mean different things as the
 // metadata changed. Nothing produces that shape now; an ON is written or the join is a product.
-struct ibJoinOn {
-	std::shared_ptr<const ibBackendQueryColumn> m_colL;   // explicit key columns
+struct ibJoinKeyPart {
+	std::shared_ptr<const ibBackendQueryColumn> m_colL;    // explicit key columns
 	std::shared_ptr<const ibBackendQueryColumn> m_colR;
+	ibJoinCompareOp             m_op   = ibJoinCompareOp::Eq;  // Eq -> equi; non-Eq -> theta
+	ibQueryColumnExprPtr        m_exprL;                       // computed LEFT side (instead of m_colL)
+	ibQueryColumnExprPtr        m_exprR;                       // computed RIGHT side (instead of m_colR)
+	// ⭐ WHAT THE TWO SIDES ARE COMPARED BY FIRST, a pair after a pair: this one decides where all of these are equal. What
+	// two references are sorted by, for a comparison that puts them in order — `ON B.Ref < A.Ref` is the documents dated
+	// before, and of one date the ones entered so (2026-12-31).
+	std::vector<ibJoinKeyPart>  m_before;
+};
+
+// …the first pair, and what stands beside it.
+struct ibJoinOn : ibJoinKeyPart {
 	// ⭐⭐ …AND THE REST OF A COMPOSITE KEY. A stock statement matches on WAREHOUSE **and** ITEM —
 	// two balances of the same register meet on both or they do not meet at all — so `ON T.Goods =
 	// B.Goods AND T.Warehouse = B.Warehouse` is the ordinary sentence, not an exotic one.
@@ -596,17 +603,7 @@ struct ibJoinOn {
 	// `B.Item = A.Item AND B.Period = DATEADD(A.Period, MONTH, -1)`: the second part compares the two
 	// sides as surely as the first, and an equality of computed sides is as good a key as one of
 	// columns. Held as the first pair holds it — `m_exprL` / `m_exprR` in place of the columns.
-	struct ibJoinKeyPart {
-		std::shared_ptr<const ibBackendQueryColumn> m_colL;
-		std::shared_ptr<const ibBackendQueryColumn> m_colR;
-		ibJoinCompareOp             m_op   = ibJoinCompareOp::Eq;
-		ibQueryColumnExprPtr        m_exprL;                       // computed LEFT side (instead of m_colL)
-		ibQueryColumnExprPtr        m_exprR;                       // computed RIGHT side (instead of m_colR)
-	};
-	std::vector<ibJoinKeyPart> m_alsoOn;
-	ibJoinCompareOp              m_op    = ibJoinCompareOp::Eq;   // the FIRST pair's comparison: Eq -> equi; non-Eq -> theta
-	ibQueryColumnExprPtr         m_exprL;                         // computed ON: LEFT-side expr
-	ibQueryColumnExprPtr         m_exprR;                         // computed ON: RIGHT-side expr
+	std::vector<ibJoinKeyPart>   m_alsoOn;
 	bool                         m_cross = false;                 // CROSS / ON TRUE — keyless cartesian
 };
 
@@ -851,16 +848,13 @@ public:
 	                         const std::shared_ptr<const ibBackendQueryColumn>& onLeft, const std::shared_ptr<const ibBackendQueryColumn>& onRight,
 	                         ibJoinCompareOp onOp,
 	                         ibQueryJoinKind kind = ibQueryJoinKind::Inner,
-	                         const ibString& alias = ibEmptyString,
-	                         // …and the rest of a COMPOSITE key (`AND a.z = b.w`), written into the
-	                         // statement's ON. See ibJoinOn::m_alsoOn.
-	                         const std::vector<ibJoinOn::ibJoinKeyPart>& alsoOn = {});   // explicit on-cols + comparison (theta when != Eq)
-	ibDataQueryBuilder& Join(const std::shared_ptr<const ibBackendQueryable>& queryable,
-	                         const ibQueryColumnExprPtr& onExprL, const ibQueryColumnExprPtr& onExprR,
-	                         ibJoinCompareOp onOp,
+	                         const ibString& alias = ibEmptyString);                            // explicit on-cols + comparison (theta when != Eq)
+	// …and the whole condition: a COMPOSITE key (`AND a.z = b.w`), computed sides (`a.x + 1 <op> b.y`). ⚠ A computed side is not
+	// turned round: which source an expression reads is known to the caller, who writes the left over the sources joined so far
+	// and the right over this one.
+	ibDataQueryBuilder& Join(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibJoinOn& on,
 	                         ibQueryJoinKind kind = ibQueryJoinKind::Inner,
-	                         const ibString& alias = ibEmptyString,
-	                         const std::vector<ibJoinOn::ibJoinKeyPart>& alsoOn = {});   // computed ON (a.x+1 <op> b.y)
+	                         const ibString& alias = ibEmptyString);
 	ibDataQueryBuilder& CrossJoin(const std::shared_ptr<const ibBackendQueryable>& queryable,
 	                              ibQueryJoinKind kind = ibQueryJoinKind::Inner,
 	                              const ibString& alias = ibEmptyString);                        // CROSS / ON TRUE — cartesian
@@ -985,20 +979,15 @@ public:
 	// all three would have said the same thing in three places. Addressed BY ALIAS, which is the name
 	// the figure is read back under and therefore the one thing every overload agrees on.
 	//
-	// depth = the level's rung (1 = the first level of the ladder), branch = which ladder — null is
-	// the common one. Together they are an ADDRESS, and the fields it stands for are derivable from
-	// it, which is what leaves the push-down road open (the same address is `PARTITION BY <prefix>`).
+	// depth = the level's rung (1 = the first level of the ladder, 0 = the whole result), branch = which ladder — null is
+	// the common one. Together they are an ADDRESS: the figure is folded as any other, by whoever folds
+	// the levels, and the finished tree keeps it there (ApplyScopedAggregates).
 	ibDataQueryBuilder& AggregateOver(const ibString& alias, std::shared_ptr<ibTotalBranch> branch, int depth);
 	// …AND THAT AN ALREADY-DECLARED AGGREGATE IS A BALANCE (its field's role — OPENING / CLOSING), stated the same
 	// way and for the same reason: the edge, the moment and the keys are properties of the figure, not of
 	// how its input was spelled. Addressed by alias.
 	ibDataQueryBuilder& AggregateAsBalance(const ibString& alias, ibBalanceRole edge,
 		std::vector<std::shared_ptr<const ibBackendQueryColumn>> moments, std::vector<std::shared_ptr<const ibBackendQueryColumn>> keys);
-
-	// …AND THE COLUMN THE FIGURE IS READ BACK THROUGH, when the SERVER computed it. The window is
-	// projected under an alias of its own, so the value must not land on the column it was computed
-	// FROM — this hands the aggregate a receiver, and the fold then reads it there.
-	ibDataQueryBuilder& AggregateReceiver(const ibString& alias, const std::shared_ptr<const ibBackendQueryColumn>& receiver);
 
 	// …AND A FIGURE MADE OF THE OTHERS — `SUM(Accrued) - SUM(Deducted) AS ToPay` (ibDerivedAggregate). Its calls
 	// are declared first, by Aggregate, under names of their own; `expr` reads them through OutputRef. Totals only:
@@ -1319,6 +1308,8 @@ public:
 	// Pass nullptr for a TRUSTED / internal read that must bypass enforcement — e.g.
 	// a policy's own set-computation query (this is what dissolves re-entrancy).
 	ibDataQueryBuilder& WithAccessPolicy(const ibAccessPolicy* policy) { m_policy = policy; return *this; }
+	// …and that of whoever reads now, as one made now has: a builder kept is read by somebody else than it was made for.
+	ibDataQueryBuilder& WithAccessPolicy();
 	// Hold what this read or write touches, in `mode`, until the transaction it runs in ends — a read the values its
 	// conditions name, a write each row it writes, a delete each row it deletes. The caller says how; how it is held is
 	// the source's provider's (ExecuteLock). Outside a transaction nothing is held: a statement is whole by itself.

@@ -165,8 +165,7 @@ ibDialogQueryExpression::ibDialogQueryExpression(wxWindow* parent, const wxStrin
 		const int position = m_text->PositionFromPoint(wxPoint(x, y));
 		if (position >= 0)
 			m_text->GotoPos(position);
-		m_text->ReplaceSelection(text);
-		m_text->SetFocus();
+		InsertAtCaret(text);
 		return true;
 	}));
 	sizer->Add(m_text, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(6));
@@ -297,6 +296,16 @@ void ibDialogQueryExpression::FillLanguageTree()
 		}
 	};
 
+	// ⭐ …AND WHAT COMPUTES OVER OTHER ROWS WITHOUT FOLDING THEM: a place, a number, and the words that say over which rows a fold
+	// goes — put after its brackets. A figure by itself is picked in the Grouping tab; inside an expression, a share in per cent
+	// (`SUM(Amount) * 100 / SUM(SUM(Amount)) OVER Company`), it is written here, and was typed by hand.
+	const wxTreeItemId windows = m_language->AppendItem(functions, _("Window functions"));
+	const wxString over = Kw(ibQueryKeyword::Over), ordered = Kw(ibQueryKeyword::Order) + wxT(" ") + Kw(ibQueryKeyword::By);
+	for (const wxString& text : { Kw(ibQueryKeyword::Rank) + wxT("( ") + Kw(ibQueryKeyword::Desc) + wxT(")"),
+	                              Kw(ibQueryKeyword::RecordAutoNumber) + wxT("()"), over + wxT(" "),
+	                              over + wxT(" ") + Kw(ibQueryKeyword::Overall), over + wxT(" ( ") + ordered + wxT(" )") })
+		leaf(windows, text, text);
+
 	const wxTreeItemId dates = m_language->AppendItem(functions, _("Date functions"));
 	callGroup(dates, { ibQueryScalarFn::Year, ibQueryScalarFn::Quarter, ibQueryScalarFn::Month,
 	                   ibQueryScalarFn::DayOfYear, ibQueryScalarFn::Day, ibQueryScalarFn::Week,
@@ -309,7 +318,7 @@ void ibDialogQueryExpression::FillLanguageTree()
 
 	const wxTreeItemId others = m_language->AppendItem(functions, _("Other functions"));
 	callGroup(others, { ibQueryScalarFn::ValueType, ibQueryScalarFn::Presentation,
-	                    ibQueryScalarFn::RefPresentation });
+	                    ibQueryScalarFn::RefPresentation, ibQueryScalarFn::Grouping });
 
 	const wxTreeItemId operators = group(_("Operators"));
 	// Comparison glyphs are punctuation — the lexer reads them from characters, not a table, so
@@ -379,11 +388,30 @@ void ibDialogQueryExpression::FillLanguageTree()
 	m_language->Expand(operators);
 }
 
-void ibDialogQueryExpression::InsertAtCaret(const wxString& text)
+// The first place a word of the palette leaves to be written in: `SUM()`, `SUM(DISTINCT )`, `ISNULL(, )`, `CAST( AS )`.
+static size_t EmptyPlaceOf(const wxString& text)
 {
-	if (m_readOnly || text.IsEmpty())
+	for (size_t at = 1; at < text.length(); ++at)
+		if ((text[at - 1] == wxT('(') || text[at - 1] == wxT(' ')) && (text[at] == wxT(')') || text[at] == wxT(',') || text[at] == wxT(' ')))
+			return at;
+	return wxString::npos;
+}
+
+// ⭐ THE CARET GOES WHERE THE WRITING CONTINUES: into the place the word leaves, so the field chosen next is its argument and the
+// mouse alone writes `MONTH(Period)`; what was selected becomes that argument. Left after the brackets, the field stood beside the
+// function (2027-01-01). A word keeps off the one before it: a field and then AND.
+void ibDialogQueryExpression::InsertAtCaret(const wxString& word)
+{
+	if (m_readOnly || word.IsEmpty())
 		return;
-	m_text->ReplaceSelection(text);   // replaces the selection, leaves the caret after it
+	const int from = m_text->GetSelectionStart(), before = from > 0 ? m_text->GetCharAt(from - 1) : wxT(' ');
+	const bool isApart = wxString(wxT(" \t\r\n(,.")).Find(static_cast<wxChar>(before)) != wxNOT_FOUND || !(wxIsalpha(word[0]) || word[0] == wxT('&'));
+	const wxString text = isApart ? word : wxT(" ") + word;
+	const size_t place = EmptyPlaceOf(text);
+	const wxString selected = place != wxString::npos ? m_text->GetSelectedText() : wxString();
+	m_text->ReplaceSelection(place != wxString::npos ? text.Left(place) + selected + text.Mid(place) : text);
+	if (place != wxString::npos && selected.IsEmpty())
+		m_text->GotoPos(from + static_cast<int>(place));
 	m_text->SetFocus();
 }
 

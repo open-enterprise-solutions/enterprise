@@ -8212,8 +8212,8 @@ const std::vector<ibMcpPattern>& Patterns()
 		"describes for SQL, arriving by the other road.") },
 
 	{ ibT("query-windows"),
-	  ibMcpText("What a row is among the others - its share of the whole, its place in its group, a running total: a window "
-		"(SUM ... OVER, RANK, ROW_NUMBER) instead of a loop that keeps a sum."),
+	  ibMcpText("What a row is among the others - its share of the whole, its place in its group, its number, a running total: a window "
+		"(SUM ... OVER Item, RANK, RECORDAUTONUMBER) instead of a loop that keeps a sum. And the same rows grouped several ways."),
 	  ibMcpText(		"WHAT A ROW IS AMONG THE OTHERS IS ASKED OF THE QUERY, NOT COUNTED IN A LOOP: its share of the whole, its place in its group,\n"
 		"the figure up to it. A fold (`GROUP BY`) leaves one row of many; a WINDOW leaves every row and puts the fold beside it.\n"
 		"\n"
@@ -9596,6 +9596,11 @@ const std::vector<ibMcpPattern>& Patterns()
 		"* THE EXCEPTION IS A MIRROR: when the second base must be a copy rather than a partner,\n"
 		"everything goes - registers included. Deciding which of the two you are building is the\n"
 		"first question, and it decides all the rest.\n"
+		"\n"
+		"KEY: WHAT ANOTHER SYSTEM KNOWS IT BY IS AN ATTRIBUTE OF ITS OWN, of the type `Guid` where the\n"
+		"other side names things by identifiers: kept as sixteen bytes, found and linked by the base,\n"
+		"typed through a mask. Not a string of 36 - two spellings of one identifier are two strings.\n"
+		"Its empty value is empty; `New Guid` makes one.\n"
 		"\n"
 		"KEY: BETWEEN ALWAYS AND NEVER SITS A THIRD ANSWER - SEND IT ONLY TO WHOEVER ALREADY HAS IT.\n"
 		"Why would a branch hold two hundred thousand counterparties when it trades with forty? The\n"

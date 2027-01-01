@@ -186,6 +186,8 @@ bool ibValueMetaObjectInformationRegister::OnReloadMetaObject()
 
 bool ibValueMetaObjectInformationRegister::OnBeforeRunMetaObject(int flags)
 {
+	ApplyWriteMode();
+
 	if (!(*m_propertyManagerModule)->OnBeforeRunMetaObject(flags))
 		return false;
 

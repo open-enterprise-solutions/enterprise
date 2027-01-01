@@ -120,7 +120,7 @@ static const ibValueMetaObjectAttributeBase* ibFindByAttributeNamed(const ibValu
 		ibBackendRuntimeException::Error(_("'%s' has no attribute '%s'"), meta->GetName(), name.GetString());
 	const ibTypeDescription& type = attribute->GetTypeDesc();
 	const std::vector<ibClassId>& types = type.GetClsidList();
-	if (type.GetLength() == 0 && std::find(types.begin(), types.end(), GetIdByVT(ibValueTypes::TYPE_STRING)) != types.end())
+	if (type.GetLength() == 0 && std::find(types.begin(), types.end(), g_valueStringCLSID) != types.end())
 		ibBackendRuntimeException::Error(_("'%s' of '%s' is a string of no length, which is not looked for"), attribute->GetName(), meta->GetName());
 	return attribute;
 }

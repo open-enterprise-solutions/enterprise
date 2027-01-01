@@ -76,6 +76,7 @@
 #include "backend/restructureInfo.h"
 #include "backend/session/session.h"   // a set's module runs in one
 #include "backend/system/value/valueMap.h"   // ibValueStructure - a filter of Select
+#include "backend/system/value/valuePointInTime.h"   // an entry's moment
 
 #include "activeMetaDataAccess.h"
 #include "queryAnswer.h"
@@ -513,6 +514,19 @@ ibString Day(const ibValue& period)
 }
 
 } // namespace
+
+// AN ENTRY STANDS AT A MOMENT, as any movement does: its period together with the document that wrote it.
+TEST_F(AccountingReadings, AnEntryStandsAtItsPeriodAndItsRecorder)
+{
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("Owes us"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("We owe"), 40));
+	const std::vector<std::map<ibString, ibValue>> entries = Rows(
+		wxT("SELECT L.PointInTime AS P, L.Period AS D, L.Recorder AS R FROM AccountingRegister.Ledger AS L ORDER BY L.PointInTime"), { wxT("P"), wxT("D"), wxT("R") });
+	ASSERT_EQ(entries.size(), 2u);
+	for (const std::map<ibString, ibValue>& entry : entries)
+		EXPECT_TRUE(ibValue(new ibValuePointInTime(entry.at(wxT("D")).GetDate(), entry.at(wxT("R")))).CompareValueEQ(entry.at(wxT("P"))));
+	EXPECT_LT(entries[0].at(wxT("D")).GetDate(), entries[1].at(wxT("D")).GetDate());
+}
 
 // ⭐ A MODULE'S QUERIES ARE HELD TO THE APPLICATION AS THE MODULE IS WRITTEN: a text whole in quotes that names what is not there compiled clean
 // and failed only when the line ran. One put together of parts, a table given as a parameter and a caption are nobody's to refuse.
@@ -1740,4 +1754,24 @@ TEST_F(AccountingCorrespondence, Turnovers_NeitherAccountNamed_FoldWithoutTheCor
 	ASSERT_EQ(named.size(), 3u);
 	ExpectSides({ named[0].at(wxT("Dr")).GetNumber(), named[0].at(wxT("Cr")).GetNumber() }, 140, 0, "A");
 	ExpectSides({ named[2].at(wxT("Dr")).GetNumber(), named[2].at(wxT("Cr")).GetNumber() }, 0, 40, "C");
+}
+
+// ⭐ A TEMPORARY TABLE KEEPS WHAT AN ANALYTIC HOLDS, not what it declares: a characteristic is a class no value carries, and a
+// column typed by it had no field a link could compare ("Column unknown: oes_copy_1.F", 2026-12-31).
+TEST_F(AccountingReadings, AnAnalyticKeptInATemporaryTableIsLinkedByItsValue)
+{
+	if (!ready) return;
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("A"), 100));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eDebit, wxT("A"), 10));
+	ASSERT_NO_FATAL_FAILURE(Post(ibAccountingRecordType::eCredit, wxT("B"), 40));
+
+	const ibString kept = wxT("SELECT R.AccountDimension1 AS F INTO Kept FROM AccountingRegister.Ledger AS R; ");
+	const auto count = [this](const ibString& text) {
+		const std::vector<std::map<ibString, ibValue>> rows = Rows(text, { wxT("N") });
+		return rows.size() == 1u ? rows[0].at(wxT("N")).GetInteger() : -1;
+	};
+	EXPECT_EQ(count(wxT("SELECT COUNT(*) AS N FROM AccountingRegister.Ledger AS A INNER JOIN AccountingRegister.Ledger AS B ON A.AccountDimension1 = B.AccountDimension1")), 5);
+	EXPECT_EQ(count(kept + wxT("SELECT COUNT(*) AS N FROM Kept AS A INNER JOIN Kept AS B ON A.F = B.F")), 5);
+	EXPECT_EQ(count(kept + wxT("SELECT COUNT(*) AS N FROM Kept AS A INNER JOIN AccountingRegister.Ledger AS B ON A.F = B.AccountDimension1")), 5);
+	EXPECT_EQ(count(kept + wxT("SELECT COUNT(*) AS N FROM Kept AS A WHERE A.F = A.F")), 3);
 }

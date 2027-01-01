@@ -36,6 +36,8 @@ public:
 	// Build from a pre-filled RAM table — an ibValue wrapping a model whose rows are in memory (ibValueModelStorage: a
 	// table of values, a tree, a value list): derive the generic columns from its collection (name / id / type), each
 	// keyed by the SAME id the rows are stored at — so the RAM source reads every column by GetColumnId().
+	// ⭐ NULL IS NOT A TYPE OF A COLUMN HERE: any field a query reads may be NULL. An unloaded table names it beside each column's own
+	// type (UnloadedTypeOf), and kept, it made a text a value of two types: `T.Name + "!"` over such a table was 0 (2026-12-31).
 	// `metaData` — the application its references belong to (see GetMetaData).
 	explicit ibTempTableQueryable(ibValue table, const ibMetaData* metaData = nullptr, ibTempTableMode mode = ibTempTableMode::Base)
 		: m_table(std::move(table)), m_metaData(metaData), m_mode(mode)
@@ -46,10 +48,12 @@ public:
 			if (cols != nullptr)
 				for (unsigned int i = 0; i < cols->GetColumnCount(); ++i) {
 					auto* info = cols->GetColumnInfo(i);
-					if (info != nullptr)
-						m_columns.push_back(std::make_shared<ibTempColumn>(
-							info->GetColumnName(), info->GetColumnType(),
-							static_cast<ibQueryId>(info->GetColumnId()), metaData));
+					if (info == nullptr)
+						continue;
+					ibTypeDescription type = info->GetColumnType();
+					type.ClearMetaType(g_valueNullCLSID);
+					m_columns.push_back(std::make_shared<ibTempColumn>(info->GetColumnName(), type,
+						static_cast<ibQueryId>(info->GetColumnId()), metaData));
 				}
 		}
 	}

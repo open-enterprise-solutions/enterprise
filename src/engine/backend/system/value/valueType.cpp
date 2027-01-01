@@ -4,6 +4,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "valueType.h"
+#include "valueGuid.h"   // ibValueGuid — an identifier's empty value, and its text
 #include "valueArray.h"
 
 //////////////////////////////////////////////////////////////////////
@@ -151,7 +152,14 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 		if (!(owner != nullptr ? owner->IsRegisterCtor(clsid) : ibValue::IsRegisterCtor(clsid)))
 			return ibValue();
 
-		return (owner != nullptr) ? owner->CreateObject(clsid) : ibValue::CreateObject(clsid);
+		// ⭐ THE EMPTY IDENTIFIER IS NOT ONE MADE. Made by its class, as `New Guid` makes one, it is a new one every time - and every
+		// document entered would hold an identifier nobody gave it.
+		if (clsid == g_valueGuidCLSID)
+			return new ibValueGuid();
+
+		// …made by the value registry where it knows the class - the application, asked, would send it back here
+		// (ibMetaData::CreateObject) - and by the application where it is one of its own.
+		return owner == nullptr || ibValue::IsRegisterCtor(clsid) ? ibValue::CreateObject(clsid) : owner->CreateObject(clsid);
 	}
 
 	return ibEmptyValue;
@@ -236,10 +244,11 @@ ibValue ibValueTypeDescription::AdjustValue(const ibTypeDescription& typeDescrip
 					return ibValue(varValue.GetBoolean());
 				}
 			}
+			// …and an identifier its text, one that spells none refused as a figure's is (GuidOf).
+			else if (typeDescription.GetFirstClsid() == g_valueGuidCLSID && varValue.GetType() == ibValueTypes::TYPE_STRING)
+				return new ibValueGuid(GuidOf(varValue));
 
-			return source != nullptr
-				? source->CreateObject(typeDescription.GetFirstClsid())
-				: ibValue::CreateObject(typeDescription.GetFirstClsid());
+			return AdjustValue(typeDescription, source);   // nothing of it fits: the empty value of what is declared
 		}
 	}
 	return ibEmptyValue;

@@ -5,6 +5,7 @@
 #include "frmclient/win/dlgs/settings/settingsFieldTree.h"   // ibReadSettingsFields — a field as the server writes it
 #include "protocol/protocol.h"
 #include "protocol/protocolStudio.h"   // ibProtocol::ibView::ibQueryConstructor
+#include "core/query/queryParser.h"   // ibQueryParser - what the engine said is missing, read as an expression
 #include "core/query/queryRender.h"   // ibRenderQueryPackage — the package, as the server is asked about it
 #include "core/core_exception.h"           // ibCoreException — the engine's verdict, in its words
 #include "core/guid.h"                // an application picture's name
@@ -340,9 +341,9 @@ std::vector<ibQueryAstExprPtr> ibQueryConstructorModel::UngroupedProjections(con
 	std::vector<ibQueryAstExprPtr> out;
 	if (m_metaData == nullptr || !m_metaData->Fetch(request, answer))
 		return out;
+	ibQueryParser parser;
 	for (const ibProtocolNode& missing : answer.GetList(qc::UngroupedProjections))
-		if (ibQueryAstExprPtr column = ibQueryColumnFromPath(missing.AsString()))
-			out.push_back(std::move(column));
+		out.push_back(parser.ParseExpression(missing.AsString()));   // a field, or a computed one whole: as the engine wrote it
 	return out;
 }
 

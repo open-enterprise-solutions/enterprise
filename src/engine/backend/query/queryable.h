@@ -435,18 +435,16 @@ enum class ibQueryColumnExprKind { Column, Const, Arith, Case, PeriodTrunc, Peri
 enum class ibQueryValueAsk { Presentation, RefPresentation, ValueType, AsType };
 
 // ⭐ THE CALL A WINDOW MAKES — named as a CONCEPT here, spelled by the provider, exactly as
-// ibTotalsPeriod is. The five folds and the three ranking calls sit in one enum because they differ
+// ibTotalsPeriod is. The five folds and the two places sit in one enum because they differ
 // only in whether they take an input, which the expression already says by having one or not.
-enum class ibQueryWindowFn { Sum, Count, Min, Max, Avg, RowNumber, Rank, DenseRank };
+enum class ibQueryWindowFn { Sum, Count, Min, Max, Avg, RowNumber, Rank };
 
-// …AND WHICH ROWS OF THE PARTITION IT FOLDS. Three answers and no more — the grammar offers exactly
-// these, and inventing a fourth here would promise what the engines are not asked for.
+// …AND WHICH ROWS IT FOLDS:
 //
-//   Whole   — the partition entire: the denominator of a share.
-//   Rows    — from its start through THIS row, counted one by one: a running total.
-//   Range   — the same, but every row sharing this one's sort key contributes, so three movements
+//   Whole   — all that share its fields: the denominator of a share.
+//   Range   — of those, through THIS row and every row that shares its sort key: a running total, where three movements
 //             stamped with one period are one period's worth of stock, in any order.
-enum class ibQueryWindowFrame { Whole, Rows, Range };
+enum class ibQueryWindowFrame { Whole, Range };
 // Concat is a '+' the lowering typed a string (TypeOfExpr): Firebird dialect 3 refuses '+' on VARCHAR.
 enum class ibQueryColumnArithOp { Add, Concat, Sub, Mul, Div, Mod };
 
@@ -913,6 +911,10 @@ public:
 	// fold (ibQueryReadColumns::m_restriction). The access policy then lays none over it: the column it names may not
 	// be published any more. False (the default): the policy lays it, as over any table. (Appended last.)
 	virtual bool IsRestricted() const { return false; }
+
+	// …AND WHAT A PERSON KNOWS IT BY, as a column's GetSynonym: the synonym of the object whose table it is, a section's under its
+	// object's, a register's reading - its register's. Its name (the default): no person was told of it. (Appended last.)
+	virtual ibString GetQuerySynonym() const { return GetQueryName(); }
 };
 
 // ==========================================================================
@@ -1158,6 +1160,7 @@ public:
 	virtual const ibUniqueKey& GetQueryTableGuid()     const override { return m_origin->GetQueryTableGuid(); }
 	virtual ibQueryId  GetQueryTableId()                const override { return m_origin->GetQueryTableId(); }
 	virtual ibString  GetQueryName()                   const override { return m_origin->GetQueryName(); }
+	virtual ibString  GetQuerySynonym()                const override { return m_origin->GetQuerySynonym(); }
 	virtual const ibMetaData* GetMetaData()            const override { return m_origin->GetMetaData(); }
 	virtual const class ibValueMetaObjectGenericData* GetSourceMetaObject() const override { return m_origin->GetSourceMetaObject(); }
 	virtual ibClassId GetClassType()                   const override { return m_origin->GetClassType(); }
@@ -1257,6 +1260,7 @@ public:
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override { return NavigationSource()->GetQueryColumns(); }
 	virtual ibString GetQueryTableName() const override { return NavigationSource()->GetQueryTableName(); }
 	virtual ibString GetQueryName()       const override { return NavigationSource()->GetQueryName(); }
+	virtual ibString GetQuerySynonym()    const override { return m_reg->GetQueryable()->GetQuerySynonym(); }
 	virtual const ibMetaData* GetMetaData() const override { return m_reg->GetQueryable()->GetMetaData(); }
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override { return NavigationSource()->GetPrimaryKeyColumns(); }
 	// Its rows are the register's folded: they are of the register's type, and read as the register's are.

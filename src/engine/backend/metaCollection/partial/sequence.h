@@ -76,26 +76,6 @@ BACKEND_API std::vector<ibValue> ibSequencePendingRecorders(const ibValueMetaObj
 BACKEND_API size_t ibSequenceRestore(const ibValueMetaObjectSequence* seq, const ibValue& boundary,
 	const ibSequenceKeyFilter& filter);
 
-// ⭐⭐ THE REGISTRATIONS' READING SURFACE — the register's, and the MOMENT beside it.
-//
-// The same shape the document takes, and for the same reason: a metaobject holds what it DECLARES,
-// and everything it declares is physical. The moment is CONSTRUCTED, so it belongs where the reading
-// is — `ibRecorderQueryable` stands over the record queryable exactly so (commonObject.h).
-//
-// ⚠ AND IT IS LISTED INSTEAD OF THE ATTRIBUTE. `PointInTime` is the name of the predefined attribute that
-// TYPES the moment and stores nothing; asked of the attributes, the register's surface answered with
-// a column over fields no table has — the value read back empty and an ORDER BY had nothing to sort
-// (2026-09-18).
-class BACKEND_API ibSequenceQueryable : public ibRegisterDataQueryable {
-public:
-	explicit ibSequenceQueryable(const ibValueMetaObjectSequence* seq);
-
-	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override;
-
-private:
-	const ibValueMetaObjectSequence* m_seq;
-};
-
 // `Sequence.<Name>.Borders` — A ROW PER KEY: the dimensions, and the moment that key has got to.
 //
 // The moment is said the way a registration says it — the recorder and its date — because that is
@@ -110,6 +90,7 @@ public:
 	virtual ibString GetQueryTableName() const override;
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;
 	virtual ibString GetQueryName() const override;
+	virtual ibString GetQuerySynonym() const override;   // its sequence's
 	virtual ibQueryId GetQueryTableId() const override;
 	virtual const ibMetaData* GetMetaData() const override;
 	// ONE BORDER PER KEY — the dimensions are the whole key, and the moment is what the row says
@@ -245,9 +226,6 @@ public:
 	virtual bool OnBeforeCloseMetaObject() override;
 	virtual bool OnAfterCloseMetaObject() override;
 
-	// …and everything that reads the registrations meets the surface that knows about the moment.
-	virtual std::shared_ptr<const ibBackendQueryable> GetQueryable() const override { return m_sequenceSource.GetQueryable(); }
-
 	// ⭐ AND THE FIELD TREE OFFERS IT TOO. What a query can RESOLVE and what the tree SHOWS are two
 	// readers of one surface; taken from anywhere else they drift, and the moment was already
 	// readable while `Sequence.<Name>` still listed only the stored columns (Max saw it in the tree,
@@ -295,12 +273,6 @@ public:
 		return true;
 	}
 
-	// The moment, as the selection sees it — named and typed here, built out of the period and the
-	// recorder by the document's moment column. Declared the way the document declares its own: a special
-	// type, registered like an attribute, stored nowhere.
-	ibValueMetaObjectAttributePredefined* GetPointInTime() const { return m_propertyAttributePointInTime->GetMetaObject(); }
-	std::shared_ptr<const ibRecorderQueryable::ibBackendColumnPointInTime> GetMomentColumn() const { return m_momentColumn; }
-
 private:
 	ibPropertyCategory* m_categoryData = ibPropertyObject::CreatePropertyCategory(ibT("Data"), _("Data"));
 
@@ -320,27 +292,6 @@ private:
 		m_categoryContext, ibT("ManagerModule"), _("Manager module"),
 		_("Code of the sequence as a whole rather than of one set: its exported procedures and functions are called on "
 		  "the manager, as Sequences.<Name>.<Function>() - beside GetBorder and SetBorder."));
-
-	ibPropertyPredefined<>* m_propertyAttributePointInTime = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(
-		m_categoryPredefined, ibValueMetaObjectCompositeData::CreateSpecialType(ibT("PointInTime"), _("Point in time"),
-			_("The registration's moment: the period it carries together with the document that registered it, so two "
-			  "registrations of one period are still ordered. Not stored - built from the two; a border is compared and "
-			  "sorted by it."), value_to_clsid(ibT("PointInTime"))));
-
-	// ⭐⭐ THE MOMENT OF A REGISTRATION, AS A COLUMN OF THE SELECTION — its period together with the
-	// document that registered it, so two registrations of one period are still ordered, and a border
-	// is COMPARED and SORTED by one thing rather than by a date with a tie-break written out at every
-	// caller (Max, 2026-09-18: "the moment has to be in the selection itself"). The document's own moment
-	// column, given the sequence's three attributes: the PointInTime that names and types it, and the
-	// period and the recorder it lies in.
-	std::shared_ptr<ibRecorderQueryable::ibBackendColumnPointInTime> m_momentColumn =
-		std::make_shared<ibRecorderQueryable::ibBackendColumnPointInTime>(GetPointInTime(), GetRegisterPeriod(), GetRegisterRecorder());
-
-	// ⭐ THIS KIND'S OWN READING SURFACE, and the reason it exists: only the descriptor of the kind
-	// that BUILDS a column can hand it out. Registered in OnAfterRun after the register base has
-	// registered its own — sources are kept by (namespace, name), so the later registration is the
-	// one that answers, and every reader then meets the surface that knows about the moment.
-	ibMetaCommandDescriptor<ibSequenceQueryable, ibValueMetaObjectSequence> m_sequenceSource{ this };
 
 	ibValuePtr<ibValueMetaObjectRegisterTotals> m_borders{
 		CreateMetaObjectAndSetParent<ibValueMetaObjectRegisterTotals>(ibT("Borders"), _("Borders")) };

@@ -77,12 +77,8 @@ static const ibQueryKeyWordEntry s_queryKeyWordsEN[] =
 	{ ibQueryKeyword::Value,    ibT("VALUE")    },
 	{ ibQueryKeyword::Cast,     ibT("CAST")     },
 	{ ibQueryKeyword::Over,      ibT("OVER")       },
-	{ ibQueryKeyword::Partition, ibT("PARTITION")  },
-	{ ibQueryKeyword::Rows,      ibT("ROWS")       },
-	{ ibQueryKeyword::Range,     ibT("RANGE")      },
-	{ ibQueryKeyword::RowNumber, ibT("ROW_NUMBER") },
+	{ ibQueryKeyword::RecordAutoNumber, ibT("RECORDAUTONUMBER") },
 	{ ibQueryKeyword::Rank,      ibT("RANK")       },
-	{ ibQueryKeyword::DenseRank, ibT("DENSE_RANK") },
 };
 
 // THE SCALAR CALLS, in the same shape and beside the keywords they are deliberately NOT part of
@@ -126,7 +122,6 @@ const ibQueryScalarFnEntry s_queryScalarFnsEN[] =
 	{ ibQueryScalarFn::Presentation,    ibT("PRESENTATION"),    1, 1, 0 },
 	{ ibQueryScalarFn::RefPresentation, ibT("REFPRESENTATION"), 1, 1, 0 },
 	{ ibQueryScalarFn::Grouping,        ibT("GROUPING"),        1, 1, 0 },
-	{ ibQueryScalarFn::RecordAutoNumber,ibT("RECORDAUTONUMBER"),0, 0, 0 },
 };
 
 const ibQueryScalarFnEntry* ScalarEntry(ibQueryScalarFn fn)
@@ -252,9 +247,8 @@ bool ibIsAggregateKeyword(ibQueryKeyword kw)
 bool ibIsRankingKeyword(ibQueryKeyword kw)
 {
 	switch (kw) {
-	case ibQueryKeyword::RowNumber:
+	case ibQueryKeyword::RecordAutoNumber:
 	case ibQueryKeyword::Rank:
-	case ibQueryKeyword::DenseRank:
 		return true;
 	default:
 		return false;

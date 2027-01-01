@@ -11447,7 +11447,7 @@ msgid "expected a grouping name after the branch name in OVER"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:955
-msgid "OVER is the area of the whole TOTALS figure and is written after it: SUM(a) - SUM(b) OVER Level"
+msgid "OVER in TOTALS is written after a call, or after the brackets round several: (SUM(a) - SUM(b)) OVER Level"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:1072
@@ -11495,18 +11495,6 @@ msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:1575
 msgid "COUNT(DISTINCT *) has no meaning: name the field whose different values to count"
-msgstr ""
-
-#: src/engine/core/query/queryParser.cpp:1638
-msgid "a ranking function takes no ROWS / RANGE: it numbers rows, it does not fold them"
-msgstr ""
-
-#: src/engine/core/query/queryParser.cpp:1640
-msgid "a ranking function needs the field its place is measured by: RANK(Field DESC), or an ORDER BY inside OVER"
-msgstr ""
-
-#: src/engine/core/query/queryParser.cpp:1714
-msgid "ROWS / RANGE needs an ORDER BY inside the OVER: a frame is a position in an order"
 msgstr ""
 
 #: src/engine/core/query/queryParser.cpp:1772
@@ -15295,6 +15283,10 @@ msgstr ""
 msgid "totals level name"
 msgstr ""
 
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
+msgid "totals field name"
+msgstr ""
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:1837
 #, c-format
 msgid ""
@@ -15643,6 +15635,10 @@ msgstr ""
 
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryExpressionDialog.cpp:264
 msgid "Functions"
+msgstr ""
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryExpressionDialog.cpp
+msgid "Window functions"
 msgstr ""
 
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryExpressionDialog.cpp:300
@@ -20553,4 +20549,19 @@ msgstr ""
 msgid ""
 "%s has changes that are not written, and the command runs on what is written.\n"
 "Write it and go on?"
+msgstr ""
+
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "no table is given for '&%s' yet, and SELECT * does not say which fields it has: name the ones the query reads"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+#, c-format
+msgid "'&%s' is read as a table, and there is none in it: nothing was given, or what was given has no columns"
+msgstr ""
+
+#: src/engine/backend/query/lowering/queryLowering.cpp
+msgid "TOTALS and ORDER BY over SELECT DISTINCT or a UNION may name only the fields the query selects"
 msgstr ""

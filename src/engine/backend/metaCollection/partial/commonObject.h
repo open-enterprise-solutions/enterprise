@@ -477,6 +477,7 @@ public:
 
 	virtual ibString GetQueryTableName() const override { return m_meta->GetPhysicalTableName(); }
 	virtual ibString GetQueryName()      const override { return m_meta->GetName(); }
+	virtual ibString GetQuerySynonym()   const override { return m_meta->GetSynonym(); }
 	virtual const ibMetaData* GetMetaData() const override { return m_meta->GetMetaData(); }
 
 	// The uniqueness key (UPSERT match + dot-walk self-reference + row identity) — the data-reference
@@ -1690,6 +1691,7 @@ public:
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override;   // identity (recorder+line / period) ++ dims ++ generic attrs
 	virtual ibString GetQueryTableName() const override;
 	virtual ibString GetQueryName() const override;   // the metaobject's user-facing name (change ledger)
+	virtual ibString GetQuerySynonym() const override;
 	virtual const ibMetaData* GetMetaData() const override;                      // metadata context for column-based value reads
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetPrimaryKeyColumns() const override;   // recorder+line+period / period+dims
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;   // = m_meta (body in .cpp — the metaobject type is complete there)
@@ -1759,6 +1761,11 @@ public:
 	bool IsRegisterRecorder(const ibAppMetaId& id) const { return id == (*m_propertyAttributeRecorder)->GetAppMetaId(); }
 	ibValueMetaObjectAttributePredefined* GetRegisterLineNumber() const { return m_propertyAttributeLineNumber->GetMetaObject(); }
 	bool IsRegisterLineNumber(const ibAppMetaId& id) const { return id == (*m_propertyAttributeLineNumber)->GetAppMetaId(); }
+
+	// THE MOMENT A MOVEMENT STANDS AT — its period together with the document that wrote it, so that two of one period are still
+	// ordered. The attribute names and types it and stores nothing: it is in no list of the register's, and a query reads the column.
+	ibValueMetaObjectAttributePredefined* GetPointInTime() const { return m_propertyAttributePointInTime->GetMetaObject(); }
+	std::shared_ptr<const ibRecorderQueryable::ibBackendColumnPointInTime> GetMomentColumn() const { return m_momentColumn; }
 
 	// (The register's uniqueness key — recorder+line+period / period+dimensions — is vended by
 	// its queryable, ibRegisterDataQueryable::GetPrimaryKeyColumns, not a per-attribute flag.)
@@ -2024,6 +2031,11 @@ protected:
 	ibPropertyPredefined<>* m_propertyAttributePeriod = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateDate(ibT("Period"), _("Period"), _("The moment the record belongs to: the date of its recorder for a register written by documents, the date of the value for a periodic information register. Totals, balances and slices are read as of it."), ibDateFractions::ibDateFractions_DateTime, true));
 	ibPropertyPredefined<>* m_propertyAttributeRecorder = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateEmptyType(ibT("Recorder"), _("Recorder"), _("The document the record was written by. A register subordinate to recorders is written and cleared by recorder: the document's record set holds exactly its own records, and posting it again replaces them.")));
 	ibPropertyPredefined<>* m_propertyAttributeLineNumber = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateNumber(ibT("LineNumber"), _("No."), _("The record's number inside its recorder's record set, from 1, in the order the lines were added. With the recorder it identifies a record."), 15, 0));
+	ibPropertyPredefined<>* m_propertyAttributePointInTime = ibPropertyObject::CreateProperty<ibPropertyPredefined<>>(m_categoryPredefined, ibValueMetaObjectCompositeData::CreateSpecialType(ibT("PointInTime"), _("Point in time"), _("The record's moment: its period together with the document that wrote it, so two records of one period are still ordered. Not stored - built from the two; a query compares and sorts by it."), value_to_clsid(ibT("PointInTime"))));
+
+	// …the document's own moment column, given the register's three: what names and types it, the period and the recorder it lies in.
+	std::shared_ptr<ibRecorderQueryable::ibBackendColumnPointInTime> m_momentColumn =
+		std::make_shared<ibRecorderQueryable::ibBackendColumnPointInTime>(GetPointInTime(), GetRegisterPeriod(), GetRegisterRecorder());
 
 	// the BASE L4 source descriptor — CONTAINS the register's main (records) queryable and is
 	// registered with the factory on run / close; GetQueryable() forwards to it. The register

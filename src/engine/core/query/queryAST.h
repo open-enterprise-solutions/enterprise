@@ -142,6 +142,10 @@ struct ibQueryAstExpr
 	// the same reason m_distinctArg is one, and mirroring how L2-1 carries it (ibQueryExpr::m_over).
 	// Null = an ordinary call. Defined below, beside the sort item it holds.
 	std::shared_ptr<struct ibQueryAstWindow> m_over;
+	// …and inside a TOTALS figure the LEVEL this call is computed over, where it has one of its own: `SUM(Amount) * 100 / SUM(Amount) OVER
+	// Product`, a share. Names of levels and not of fields, so nothing that walks the fields reads it; one area of every call is the
+	// figure's own (ibQueryTotalAggregate::m_scope).
+	ibString              m_scope;
 
 	ibQueryCompareOp      m_cmp = ibQueryCompareOp::Eq;   // Compare
 	ibQueryArithOp        m_arith = ibQueryArithOp::Add;  // Arith
@@ -324,27 +328,14 @@ struct ibQueryOrderItem
 	bool           m_ascending = true;
 };
 
-// The frame a windowed AGGREGATE folds over — written as ONE word, never as SQL's full boundary
-// clause, because the engine below offers exactly these two and a grammar should not accept a
-// sentence nothing can carry out.
-//
-// Its own enum rather than L2-1's ibQueryFrame: this header is deliberately free of L2 and L3 (the
-// same rule ibQueryDimUnfold follows). The lowering maps one to the other, in one place.
-enum class ibQueryAstFrame
-{
-	Unstated,   // no frame word written — a ranking call, or an unordered partition (the whole of it)
-	Rows,       // this row and every row before it, counted one by one
-	Range       // …and every row sharing this one's sort key, so ties fold together
-};
-
-// `OVER (PARTITION BY … ORDER BY … [ROWS|RANGE])`. Empty partition = the whole result is one
-// partition; empty order = the call folds the partition unordered, which is what the denominator
-// of a share-of-total is.
+// `OVER Item`, `OVER (Item ORDER BY Date)`, `OVER OVERALL` — the rows a windowed call looks at. No fields = the whole
+// result. An order makes a fold a running one: through this row and every row that stands beside it in that order, so rows
+// of one date answer with one figure in whatever order they were entered. Of a RANK or a RECORDAUTONUMBER the order is the
+// call's argument.
 struct ibQueryAstWindow
 {
 	std::vector<ibQueryAstExprPtr> m_partitionBy;
 	std::vector<ibQueryOrderItem>  m_orderBy;
-	ibQueryAstFrame                m_frame = ibQueryAstFrame::Unstated;
 };
 
 // (ibQueryDimUnfold — the three unfold words — is declared above the expression node, which now
@@ -420,7 +411,7 @@ struct ibQueryTotalAggregate
 	// levels, so an aggregate here folds NODES: `COUNT(x) OVER Item` answers "how many warehouses
 	// has this item", not "how many rows" — a question the row storey cannot even ask, having no
 	// nodes yet. That is why the area names a LEVEL and not a list of fields (fields describe an
-	// area one storey down, in the selection, where `OVER (PARTITION BY …)` lives).
+	// area one storey down, in the selection, where a window lives).
 	//
 	// A branch QUALIFIES the level (`ByCharacteristic.Characteristic`) where two branches carry
 	// levels of the same name — the role a table name plays before a column. A branch alone is not
@@ -515,6 +506,10 @@ struct ibQuerySelect
 	// asked for at all, though a register's table would be cut by it. Never written in a text.
 	bool                              m_picked = false;
 	std::vector<ibQueryAstExprPtr>    m_groupBy;              // column-path expressions (flat GROUP BY)
+	// SEVERAL GROUPINGS OF THE SAME ROWS — `GROUP BY GROUPING SETS ((Item, Warehouse), (Item), ())`. Each names its keys by
+	// their place in m_groupBy, which holds every key of every set once; empty — the one grouping by all of them. A key is
+	// taken away by ibQueryEraseGroupKeys, which keeps the two of one mind.
+	std::vector<std::vector<size_t>>  m_groupingSets;
 	ibQueryAstExprPtr                 m_having;                // null = none
 	std::vector<ibQueryOrderItem>  m_orderBy;
 
@@ -559,6 +554,22 @@ struct ibQuerySelect
 };
 
 using ibQuerySelectPtr = std::shared_ptr<ibQuerySelect>;
+
+// Takes away the keys a GROUP BY is not to have, out of its sets as well; what is left answers to its new places.
+template <std::predicate<const ibQueryAstExprPtr&> Fn>
+void ibQueryEraseGroupKeys(ibQuerySelect& select, Fn gone)
+{
+	for (size_t at = select.m_groupBy.size(); at-- > 0; ) {
+		if (!gone(select.m_groupBy[at]))
+			continue;
+		select.m_groupBy.erase(select.m_groupBy.begin() + static_cast<std::ptrdiff_t>(at));
+		for (std::vector<size_t>& set : select.m_groupingSets) {
+			std::erase(set, at);
+			for (size_t& key : set)
+				key -= key > at ? 1 : 0;
+		}
+	}
+}
 
 // ==========================================================================
 // ⭐⭐ LOCK — THE PACKAGE'S FIFTH OPERATOR (Max, 2026-11-26): INTO makes, DROP releases, ONTO names, LINK relates,

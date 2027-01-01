@@ -95,11 +95,11 @@ public:
 		bool                        m_available = true;
 
 		// ⭐ WHAT IT HOLDS, ASKED HERE — not worked out by each reader: m_type where the query states one (a
-		// fold's is the fold's — TypeOfFold), else the column it is read from; empty = unknown. A report, a
+		// fold's is the fold's — TypeOfFold), else what the column it is read from holds; empty = unknown. A report, a
 		// field picker and a temp table's snapshot all ask it. Read off m_col alone, a resource is typed as
 		// what it FOLDS — COUNT(Amount) as an amount.
 		const ibTypeDescription& GetTypeDesc() const {
-			return m_type.IsOk() || m_col == nullptr ? m_type : m_col->GetTypeDesc();
+			return m_type.IsOk() || m_col == nullptr ? m_type : m_col->GetTypeValueDesc();
 		}
 
 		// ⭐ …AND WHAT IT IS IN A BALANCE, ASKED HERE for the same reason: the query's own `ROLE` where it said

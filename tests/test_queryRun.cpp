@@ -73,7 +73,9 @@
 #include "backend/query/queryable.h"            // ibSourceMetaDataScope — the application a query resolves its sources in
 #include "backend/query/queryLowering.h"        // ibQueryLowering::DescribeOutput — the outputs, without the read
 #include "core/query/queryParser.h"             // ibQueryParser — the text a list describes
+#include "backend/system/value/valueGuid.h"          // ibValueGuid - an identifier a field keeps
 #include "backend/system/value/valuePointInTime.h"   // ibValuePointInTime - a document's moment
+#include "core/inputMask.h"                          // ibInputMask - what a field of its type lets be typed
 #include "backend/system/value/valueQuery.h"    // ibValueQueryExec, ibValueQueryResult, ibValueQuerySelect
 #include "backend/system/value/valueTable.h"    // ibValueModelTable — a result, unloaded
 #include "backend/system/value/valueTree.h"     // ibValueModelTree — a result, unloaded by groups
@@ -2017,6 +2019,21 @@ TEST_F(QueryGoodsFix, AWalkThatReachedNothingIsNullWhoeverReadsIt) {
 	EXPECT_EQ(Told(wxT("SELECT T.Parent.Parent.Description AS D FROM &T AS T"), { { wxT("T"), table } }), ibString(wxT("NULL NULL")));
 }
 
+// ⭐ A TABLE A QUERY UNLOADED ANSWERS THE NEXT ONE AS THE QUERY DID: NULL stands beside the type of each of its columns, and a text was
+// taken for a value of two types - a plus over it counted, and answered 0.
+TEST_F(QueryGoodsFix, AnUnloadedTableHandedInIsReadByItsColumnsOwnTypes) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibString fields = wxT("SELECT S.Description + \"!\" AS D, S.Parent.Description + \"!\" AS W FROM ");
+	ibValue table;
+	ibValue answer = Executed(wxT("SELECT G.Description AS Description, G.Parent AS Parent FROM Catalog.Goods AS G"));
+	ASSERT_TRUE(answer.CallAsFunc(answer.FindMethod(wxT("Unload")), table, nullptr, 0));
+	for (const wxChar* column : { wxT("D"), wxT("W") }) {
+		const ibString base = Told(fields + wxT("Catalog.Goods AS S ORDER BY S.Description"), {}, column);
+		EXPECT_FALSE(base.IsEmpty()) << column;
+		EXPECT_EQ(Told(fields + wxT("&T AS S ORDER BY S.Description"), { { wxT("T"), table } }, column), base) << column;
+	}
+}
+
 // A LIST'S HEADING OF NO VALUE OPENS ONTO THE ROWS THAT HAVE NONE, and the one of an empty value onto those that hold it: the scope of a
 // NULL key is IS NULL, through one reference and in a filter's line alike.
 TEST_F(QueryGoodsFix, AHeadingOfNoValueHoldsTheRowsThatHaveNone) {
@@ -2097,6 +2114,187 @@ TEST_F(QueryGoodsFix, ADayInAnExpressionIsTheMomentItBegins) {
 	EXPECT_EQ(one(wxT("DATEADD(DATETIME(1, 1, 1), Month, 1)")), ibDateTime(1, 2, 1));
 }
 
+namespace {
+
+// …and a sale carries a mark: a text or a good, or nothing at all.
+struct QueryMarkFix : QueryGoodsFix {
+	ibValueMetaObjectAttribute* mark = nullptr;
+	void FillApplication(ibValueMetaObjectApplication* root) override {
+		QueryGoodsFix::FillApplication(root);
+		mark = Attribute(sale, wxT("Mark"), g_valueStringCLSID);
+		mark->GetTypeDesc().AppendMetaType(reference_to_clsid(goods->GetAppMetaId(), clsid_metaclass(goods->GetClassType())));
+	}
+	void NewMarked(int number, const ibValue& on, const ibValue& marked) {
+		ibDataQueryBuilder q;
+		q.From(sale->GetQueryable());
+		q.SetValue(sale->GetDataReference()->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(cfg.get(), sale->GetAppMetaId(), ibGuid(ibGuid::newGuid()))));
+		q.SetValue(sale->GetDocumentDate()->GetQueryColumn(), ibValue(ibDateTime(2025, 9, number - 30, 12, 0, 0)));
+		q.SetValue(sale->GetDocumentNumber()->GetQueryColumn(), ibValue(ibNumber(number)));
+		q.SetValue(good[0]->GetQueryColumn(), item[wxT("Coffee")]);
+		q.SetValue(basis->GetQueryColumn(), on);
+		q.SetValue(mark->GetQueryColumn(), marked);
+		EXPECT_TRUE(q.Insert()) << number;
+	}
+};
+
+} // namespace
+
+// ⭐ UNDEFINED IS A VALUE, AND EQUAL TO ITSELF between two columns as beside a constant: written with a NULL key it met no row,
+// its own among them, while `= UNDEFINED` found it and a UNION laid two such rows into one. An empty reference of a type is
+// another value, of any other type and of UNDEFINED alike.
+TEST_F(QueryMarkFix, UndefinedMeetsItselfBetweenTwoColumns) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue noReceipt(ibValueReferenceDataObject::Create(cfg.get(), receipt->GetAppMetaId()));
+	const ibValue noSale(ibValueReferenceDataObject::Create(cfg.get(), sale->GetAppMetaId()));
+	const ibValue noGood(ibValueReferenceDataObject::Create(cfg.get(), goods->GetAppMetaId()));
+	NewMarked(31, ibValue(), ibValue());
+	NewMarked(32, noReceipt, ibValue(ibString(wxT("x"))));
+	NewMarked(33, noSale, ibValue(ibString()));
+	NewMarked(34, paper[wxT("R1")], noGood);
+	NewMarked(35, paper[wxT("S1")], item[wxT("Tea")]);
+
+	const ibString all = wxT("31 32 33 34 35");
+	for (const ibString& field : { ibString(wxT("Basis")), ibString(wxT("Mark")) }) {
+		const ibString own = wxT("S.") + field + wxT(" = O.") + field;
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S INNER JOIN Document.Sale AS O ON ") + own
+			+ wxT(" WHERE S.Number > 30 AND O.Number > 30 ORDER BY D")), all) << field;
+		EXPECT_EQ(Told(wxT("SELECT O.Number AS D FROM Document.Sale AS S LEFT JOIN Document.Sale AS O ON S.Number = O.Number AND ") + own
+			+ wxT(" WHERE S.Number > 30 ORDER BY S.Number")), all) << field;
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND S.") + field + wxT(" = S.") + field + wxT(" ORDER BY D")), all) << field;
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S INNER JOIN Document.Sale AS O ON S.Number < O.Number AND ") + own
+			+ wxT(" WHERE S.Number > 30 ORDER BY D")), ibString()) << field;
+		const ibString later = wxT("(SELECT O.") + field + wxT(" FROM Document.Sale AS O WHERE O.Number > 32)");
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND S.") + field + wxT(" IN ") + later + wxT(" ORDER BY D")),
+			ibString(wxT("33 34 35"))) << field;
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND NOT S.") + field + wxT(" IN ") + later + wxT(" ORDER BY D")),
+			ibString(wxT("31 32"))) << field;
+		// …a value, so no NULL, and asked for by its name.
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND S.") + field + wxT(" IS NULL")), ibString()) << field;
+		EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND S.") + field + wxT(" = UNDEFINED")), ibString(wxT("31"))) << field;
+	}
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND S.Basis = VALUE(Document.Receipt.EmptyRef)")), ibString(wxT("32")));
+	EXPECT_EQ(Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 AND S.Mark = VALUE(Catalog.Goods.EmptyRef)")), ibString(wxT("34")));
+}
+
+// ⭐ TWO REFERENCES ARE PUT IN ORDER AS A SORT PUTS THEM, field against field as field against a parameter: documents by their dates,
+// goods by their descriptions, an empty reference before every other. Compared by the bare keys they stood in no order at all, and
+// half the pairs were missing with nothing said. (Nine documents entered against their dates: keys are random, and few of them
+// agree with the dates by luck.)
+TEST_F(QueryMarkFix, TwoReferencesAreComparedAsTheyAreSorted) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const ibValue noSale(ibValueReferenceDataObject::Create(cfg.get(), sale->GetAppMetaId()));
+	for (int number = 39; number >= 31; --number)
+		NewMarked(number, number == 35 ? noSale : paper[number % 2 ? wxT("S1") : wxT("S3")], item[number < 35 ? wxT("Tea") : wxT("Mug")]);
+
+	const ibString sales = wxT(" FROM Document.Sale AS A "), other = wxT("Document.Sale AS B"), late = wxT("(SELECT S.Ref AS Ref, S.Number AS Number FROM Document.Sale AS S WHERE S.Number > 30)");
+	const ibString counted = wxT("SELECT COUNT(*) AS D FROM ") + late + wxT(" AS A ");
+	const auto one = [](int rows) { return ibString::Format(wxT("%d"), rows); };
+	// Of nine, 36 pairs stand one before the other - whichever clause says it, and whichever way round.
+	EXPECT_EQ(Told(counted + wxT("INNER JOIN ") + late + wxT(" AS B ON B.Ref < A.Ref")), one(36));
+	EXPECT_EQ(Told(counted + wxT("INNER JOIN ") + late + wxT(" AS B ON B.Ref <= A.Ref")), one(45));
+	EXPECT_EQ(Told(counted + wxT("INNER JOIN ") + late + wxT(" AS B ON A.Ref > B.Ref AND A.Number >= B.Number")), one(36));
+	EXPECT_EQ(Told(counted + wxT("INNER JOIN ") + late + wxT(" AS B ON A.Ref > B.Ref AND A.Number <= B.Number")), one(0));
+	EXPECT_EQ(Told(counted + wxT(", ") + late + wxT(" AS B WHERE B.Ref < A.Ref")), one(36));
+	EXPECT_EQ(Told(counted + wxT(", ") + late + wxT(" AS B WHERE NOT B.Ref >= A.Ref")), one(36));
+	EXPECT_EQ(Told(wxT("SELECT SUM(CASE WHEN B.Ref < A.Ref THEN 1 ELSE 0 END) AS D FROM ") + late + wxT(" AS A, ") + late + wxT(" AS B")), one(36));
+	// …an outer join keeps the first of them, which nothing stands before.
+	EXPECT_EQ(Told(counted + wxT("LEFT JOIN ") + late + wxT(" AS B ON B.Ref < A.Ref")), one(37));
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS D FROM ") + late + wxT(" AS A LEFT JOIN ") + late + wxT(" AS B ON B.Ref < A.Ref WHERE B.Ref IS NULL")), one(31));
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS D FROM ") + late + wxT(" AS A LEFT JOIN ") + late + wxT(" AS B ON A.Number <> B.Number AND A.Ref < B.Ref WHERE B.Ref IS NULL")), one(39));
+
+	// Through a reference: every basis is dated before the sale that names it, and none is before them all.
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS D") + sales + wxT("WHERE A.Number > 30 AND A.Basis < A.Ref ORDER BY D")), ibString(wxT("31 32 33 34 35 36 37 38 39")));
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS D") + sales + wxT("WHERE A.Number > 30 AND A.Ref <= A.Basis")), ibString());
+	EXPECT_EQ(Told(wxT("SELECT COUNT(*) AS D") + sales + wxT("LEFT JOIN ") + other + wxT(" ON B.Number = A.Number AND B.Basis < A.Ref WHERE A.Number > 30 AND B.Ref IS NULL")), one(0));
+	EXPECT_EQ(Told(wxT("SELECT COUNT(*) AS D") + sales + wxT("LEFT JOIN ") + other + wxT(" ON B.Number = A.Number AND B.Basis > A.Ref WHERE A.Number > 30 AND B.Ref IS NULL")), one(9));
+	// (S1 is dated before S3, and none before S1.)
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS N, B.Number AS D") + sales + wxT("INNER JOIN ") + other
+		+ wxT(" ON A.Basis < B.Basis WHERE A.Number IN (31, 35) AND B.Number IN (32, 33, 35) ORDER BY N, D")), ibString(wxT("32 32 33")));
+
+	// Goods, by what they are called.
+	EXPECT_EQ(Told(wxT("SELECT B.Description AS D FROM Catalog.Goods AS A INNER JOIN Catalog.Goods AS B ON B.Ref > A.Ref WHERE A.Description = \"Cups\" ORDER BY D")),
+		ibString(wxT("Drinks Mug Tea")));
+	// Written out by hand it is that already, and a comparison with a parameter agrees.
+	EXPECT_EQ(Told(wxT("SELECT COUNT(*) AS D") + sales + wxT(", ") + other + wxT(" WHERE A.Number > 30 AND B.Number > 30 AND (B.Date < A.Date OR (B.Date = A.Date AND B.Ref < A.Ref))")), one(36));
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS D") + sales + wxT("WHERE A.Ref < &S3 AND A.Number > 20 ORDER BY D"), { { wxT("S3"), paper[wxT("S3")] } }), ibString(wxT("21 22")));
+}
+
+namespace {
+
+// …and a sale keeps an identifier another system gave it, beside a field that is one or a number.
+struct QueryGuidFix : QueryGoodsFix {
+	ibValueMetaObjectAttribute* key = nullptr;
+	ibValueMetaObjectAttribute* mixed = nullptr;
+	void FillApplication(ibValueMetaObjectApplication* root) override {
+		QueryGoodsFix::FillApplication(root);
+		key = Attribute(sale, wxT("Key"), g_valueGuidCLSID);
+		mixed = Attribute(sale, wxT("Mixed"), g_valueGuidCLSID);
+		mixed->GetTypeDesc().AppendMetaType(g_valueNumberCLSID);
+	}
+	void NewKeyed(int number, const ibValue& given, const ibValue& either) {
+		ibDataQueryBuilder q;
+		q.From(sale->GetQueryable());
+		q.SetValue(sale->GetDataReference()->GetQueryColumn(), ibValue(ibValueReferenceDataObject::Create(cfg.get(), sale->GetAppMetaId(), ibGuid(ibGuid::newGuid()))));
+		q.SetValue(sale->GetDocumentDate()->GetQueryColumn(), ibValue(ibDateTime(2025, 9, number - 30, 12, 0, 0)));
+		q.SetValue(sale->GetDocumentNumber()->GetQueryColumn(), ibValue(ibNumber(number)));
+		q.SetValue(good[0]->GetQueryColumn(), item[wxT("Coffee")]);
+		q.SetValue(key->GetQueryColumn(), given);
+		q.SetValue(mixed->GetQueryColumn(), either);
+		EXPECT_TRUE(q.Insert()) << number;
+	}
+};
+
+} // namespace
+
+// ⭐ AN IDENTIFIER IS A FIELD'S OWN VALUE: kept as sixteen bytes, found, linked, sorted and grouped by the base, and read back the
+// identifier it is. An empty one is empty, never one somebody made.
+TEST_F(QueryGuidFix, AnIdentifierIsKeptFoundAndSorted) {
+	const ibSourceMetaDataScope application(cfg.get());
+	const wxChar* const texts[] = { wxT("30000000-0000-0000-0000-0000000000aa"), wxT("10000000-0000-0000-0000-0000000000bb"), wxT("20000000-0000-0000-0000-0000000000cc") };
+	const auto guid = [](const ibString& text) { return ibValue(new ibValueGuid(ibGuid(text))); };
+	const ibValue none(new ibValueGuid());
+	NewKeyed(31, guid(texts[0]), guid(texts[1]));
+	NewKeyed(32, guid(texts[1]), ibValue(ibNumber(7)));
+	NewKeyed(33, guid(texts[2]), guid(texts[2]));
+	NewKeyed(34, none, ibValue());
+
+	const std::map<ibString, ibValue> given = { { wxT("A"), guid(texts[0]) }, { wxT("B"), guid(texts[1]) }, { wxT("None"), none } };
+	const auto told = [&](const ibString& rest) { return Told(wxT("SELECT S.Number AS D FROM Document.Sale AS S WHERE S.Number > 30 ") + rest, given); };
+	EXPECT_EQ(told(wxT("AND S.Key = &A")), ibString(wxT("31")));
+	EXPECT_EQ(told(wxT("AND S.Key <> &A ORDER BY D")), ibString(wxT("32 33 34")));
+	EXPECT_EQ(told(wxT("AND S.Key IN (&A, &B) ORDER BY D")), ibString(wxT("31 32")));
+	EXPECT_EQ(told(wxT("AND S.Key = &None")), ibString(wxT("34")));
+	EXPECT_EQ(told(wxT("ORDER BY S.Key")), ibString(wxT("34 32 33 31")));
+	EXPECT_EQ(told(wxT("AND S.Mixed = &B")), ibString(wxT("31")));
+	EXPECT_EQ(told(wxT("AND S.Mixed = 7")), ibString(wxT("32")));
+	EXPECT_EQ(Told(wxT("SELECT A.Number AS D FROM Document.Sale AS A INNER JOIN Document.Sale AS B ON A.Key = B.Mixed WHERE A.Number > 30 AND B.Number > 30 ORDER BY D")), ibString(wxT("32 33")));
+	EXPECT_EQ(Told(wxT("SELECT COUNT(DISTINCT S.Key) AS D FROM Document.Sale AS S WHERE S.Number > 30")), ibString(wxT("4")));
+	// Read back whole, from the base and from a table filled of it.
+	for (const wxChar* text : { wxT("SELECT S.Key AS D FROM Document.Sale AS S WHERE S.Number = 31"),
+			wxT("SELECT S.Key AS K INTO T FROM Document.Sale AS S WHERE S.Number = 31; SELECT T.K AS D FROM T AS T") }) {
+		const std::vector<std::map<ibString, ibValue>> rows = Walked(Executed(text), { wxT("D") });
+		ASSERT_EQ(rows.size(), 1u) << text;
+		EXPECT_EQ(rows[0].at(wxT("D")).GetClassType(), g_valueGuidCLSID) << text;
+		EXPECT_EQ(rows[0].at(wxT("D")).GetString(), ibString(texts[0])) << text;
+	}
+
+	// The empty value of the type, a text brought to it, and what a field lets be typed.
+	EXPECT_TRUE(key->CreateValue().IsEmpty());
+	EXPECT_EQ(key->CreateValue().GetClassType(), g_valueGuidCLSID);
+	// …and whoever asks the application for a value of the type gets the empty one, where a script's `New Guid` gets one just made.
+	EXPECT_TRUE(key->GetMetaData()->CreateObject(g_valueGuidCLSID).IsEmpty());
+	EXPECT_FALSE(ibValue::CreateObject(g_valueGuidCLSID).IsEmpty());
+	EXPECT_TRUE(key->AdjustValue(ibValue()).IsEmpty());
+	EXPECT_EQ(key->AdjustValue(ibValue(ibString(texts[2]))).GetString(), ibString(texts[2]));
+	EXPECT_THROW(key->AdjustValue(ibValue(ibString(wxT("no identifier")))), ibCoreException);
+	ibInputMask mask;
+	ASSERT_TRUE(ibInputMask::FromTypeDesc(key->GetTypeDesc(), mask));
+	EXPECT_EQ(mask.Apply(texts[1]), ibString(texts[1]));
+	std::vector<ibValue> found;
+	EXPECT_TRUE(none.FindValue(texts[1], ibChoiceCondition(), found));
+	EXPECT_FALSE(none.FindValue(wxT("zz000000-0000-0000-0000-000000000000"), ibChoiceCondition(), found));
+}
+
 // THE REFERENCE ITSELF IS A FIELD OF ANY REFERENCE, whichever document the row holds (#1034); a column of a temporary table filled
 // by a CASE over references is walked as the reference it is (#1002); and a level whose key is computed to an empty reference
 // is headed by that reference, not by NULL (#1032).
@@ -2136,6 +2334,9 @@ TEST_F(QueryRunFix, WhatRunsIsDescribed) {
 		wxT("SELECT S.Number AS N, CASE WHEN T.Total > S.Number - 1 THEN 1 ELSE 0 END AS X") + joined,
 		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S ")
 		wxT("INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = G.Number"),
+		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number + S.Number > 1"),
+		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Number + S.Number > 1"),
+		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Number - G.Number = 0"),
 		wxT("SELECT S.Number AS N, G.Number AS X FROM Document.Sale AS S LEFT JOIN Document.Sale AS G ON (TRUE = TRUE)"),
 		wxT("SELECT S.Number AS N, S.Posted AS X FROM Document.Sale AS S WHERE CASE WHEN S.Posted THEN TRUE ELSE FALSE END"),
 	};

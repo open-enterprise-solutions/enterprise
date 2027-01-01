@@ -17,6 +17,7 @@
 // to text (ONTO is written where INTO is), and an include that arrives 200 lines later is not
 // visible to it. MSBuild does not compile tests, so this only ever fails in the CMake tree.
 #include "core/query/queryRender.h"
+#include "core/query/queryRewrite.h"   // ibQueryForEachCall
 
 namespace {
 
@@ -729,6 +730,7 @@ TEST(QueryL4Parser, UnionAll_FlagPerBranch)
 // ===========================================================================
 
 #include "core/query/queryRender.h"
+#include "core/query/queryRewrite.h"   // ibQueryForEachCall
 
 namespace {
 
@@ -1326,112 +1328,93 @@ TEST(QueryRender, InHierarchyRoundTrips) {
 	ExpectRoundTrip(wxT("SELECT Ref FROM Catalog.Products WHERE Parent IN (&A, &B)"));
 }
 
-// --- windows: `<call> OVER (…)` ---------------------------------------------
-//
-// The grammar reads them; the lowering does not run them yet (it refuses, loudly). These pin the
-// SHAPE the parser produces, so the road that executes it later is built against a fixed target —
-// and pin the four refusals, each of which exists because the silent alternative is worse.
+// --- windows: `SUM(x) OVER Item`, `RANK(x DESC)`, `RECORDAUTONUMBER()` --------
 
-TEST(QueryL4Parser, Window_PartitionOrderAndFrame)
+TEST(QueryL4Parser, Window_NamesItsFieldsStraightAfterOver)
 {
-	auto sel = Parse(wxT("SELECT Region, SUM(Amount) OVER (PARTITION BY Region ORDER BY Period DESC RANGE) AS Running "
-	                     "FROM Document.Sales"));
+	auto sel = Parse(wxT("SELECT SUM(Amount) OVER Region, SUM(Amount) OVER (Region, Item), SUM(Amount) OVER OVERALL, SUM(Amount) FROM Document.Sales"));
 	ASSERT_TRUE(sel != nullptr);
-	ASSERT_EQ(sel->m_projections.size(), 2u);
-
-	const ibQueryAstExpr& call = *sel->m_projections[1].m_expr;
-	ASSERT_EQ(call.m_kind, ibQueryAstExprKind::Func);
-	ASSERT_TRUE(call.m_over != nullptr);
-	ASSERT_EQ(call.m_over->m_partitionBy.size(), 1u);
-	ASSERT_EQ(call.m_over->m_orderBy.size(), 1u);
-	EXPECT_FALSE(call.m_over->m_orderBy[0].m_ascending);          // DESC carried
-	EXPECT_EQ(call.m_over->m_frame, ibQueryAstFrame::Range);
-	EXPECT_EQ(sel->m_projections[1].m_alias, wxT("Running"));
+	ASSERT_EQ(sel->m_projections.size(), 4u);
+	const auto over = [&sel](size_t at) { return sel->m_projections[at].m_expr->m_over; };
+	ASSERT_TRUE(over(0) != nullptr && over(1) != nullptr && over(2) != nullptr);
+	EXPECT_EQ(over(0)->m_partitionBy.size(), 1u);
+	EXPECT_EQ(over(1)->m_partitionBy.size(), 2u);
+	EXPECT_TRUE(over(2)->m_partitionBy.empty());   // everything: the denominator of a share
+	EXPECT_TRUE(over(0)->m_orderBy.empty());
+	EXPECT_TRUE(over(3) == nullptr);               // no OVER: an ordinary fold
 }
 
-// No OVER at all = an ordinary aggregate. The common case must stay untouched by the suffix parser.
-TEST(QueryL4Parser, Window_AbsentLeavesAPlainAggregate)
+TEST(QueryL4Parser, Window_AnOrderMakesAFigureARunningOne)
 {
-	auto sel = Parse(wxT("SELECT SUM(Amount) FROM Document.Sales"));
-	ASSERT_TRUE(sel != nullptr);
-	ASSERT_EQ(sel->m_projections.size(), 1u);
-	EXPECT_TRUE(sel->m_projections[0].m_expr->m_over == nullptr);
-}
-
-// An unordered partition is legal and frameless — it is the denominator of a share-of-total.
-TEST(QueryL4Parser, Window_PartitionOnlyIsTheGroupTotal)
-{
-	auto sel = Parse(wxT("SELECT SUM(Amount) OVER (PARTITION BY Region) FROM Document.Sales"));
+	auto sel = Parse(wxT("SELECT SUM(Amount) OVER (Region ORDER BY Period DESC) AS Running, COUNT(*) OVER (ORDER BY Period) FROM Document.Sales"));
 	ASSERT_TRUE(sel != nullptr);
 	const ibQueryAstExpr& call = *sel->m_projections[0].m_expr;
 	ASSERT_TRUE(call.m_over != nullptr);
-	EXPECT_TRUE(call.m_over->m_orderBy.empty());
-	EXPECT_EQ(call.m_over->m_frame, ibQueryAstFrame::Unstated);
-}
-
-TEST(QueryL4Parser, Window_RankingCall)
-{
-	auto sel = Parse(wxT("SELECT ROW_NUMBER() OVER (PARTITION BY Region ORDER BY Amount DESC) AS rn "
-	                     "FROM Document.Sales"));
-	ASSERT_TRUE(sel != nullptr);
-	const ibQueryAstExpr& call = *sel->m_projections[0].m_expr;
-	EXPECT_EQ(call.m_func, ibQueryKeyword::RowNumber);
-	EXPECT_FALSE(call.m_star);                                    // no argument, and no star either
-	ASSERT_TRUE(call.m_over != nullptr);
-	EXPECT_EQ(call.m_over->m_frame, ibQueryAstFrame::Unstated);   // a ranking call has no frame
-}
-
-// A ranking call without OVER numbers rows within nothing — refused where the rule lives, not two
-// layers down as "cannot prepare statement".
-TEST(QueryL4Parser, Window_RankingWithoutOverIsRefused)
-{
-	EXPECT_THROW(Parse(wxT("SELECT ROW_NUMBER() FROM Document.Sales")), ibQueryRefusal);
-}
-
-// ⭐⭐ THE ARGUMENT OF A RANKING CALL IS ITS KEY — `RANK(Amount DESC)` (Max, 2026-08-27: *"can we do
-// without OVER and ORDER BY altogether?"*). A rank needs an order or it is first at nothing; written
-// the SQL way that order lives inside `OVER (…)` and the author spells two clauses to say one thing,
-// while the AREA is already stated beside the cell. So the short form says the key and the engine
-// assembles the window out of the two halves.
-//
-// ⛔ THIS TEST PINNED THE OPPOSITE — that an argument is REFUSED — which was the rule until the short
-// form was built, later the same day. It went on asserting the old one and CI failed on the arc that
-// changed the language. A test that survives the rule it was written for is not a regression guard;
-// it is a second opinion about what the language says.
-TEST(QueryL4Parser, Window_RankingTakesItsKeyAsTheArgument)
-{
-	auto sel = Parse(wxT("SELECT RANK(Amount DESC) FROM Document.Sales"));
-	ASSERT_TRUE(sel != nullptr);
-	const ibQueryAstExpr& call = *sel->m_projections[0].m_expr;
-	EXPECT_EQ(call.m_func, ibQueryKeyword::Rank);
-	ASSERT_TRUE(call.m_over != nullptr);
+	EXPECT_EQ(call.m_over->m_partitionBy.size(), 1u);
 	ASSERT_EQ(call.m_over->m_orderBy.size(), 1u);
 	EXPECT_FALSE(call.m_over->m_orderBy[0].m_ascending);
-	EXPECT_EQ(call.m_over->m_frame, ibQueryAstFrame::Unstated);   // a ranking call has no frame
-
-	// …AND THE LONG FORM STILL COMPOSES WITH IT: an explicit OVER may add the partition, and when it
-	// states no order of its own the argument's key is kept.
-	auto both = Parse(wxT("SELECT RANK(Amount) OVER (PARTITION BY Region) FROM Document.Sales"));
-	ASSERT_TRUE(both != nullptr);
-	const ibQueryAstExpr& call2 = *both->m_projections[0].m_expr;
-	ASSERT_TRUE(call2.m_over != nullptr);
-	ASSERT_EQ(call2.m_over->m_orderBy.size(), 1u);
-	EXPECT_EQ(call2.m_over->m_partitionBy.size(), 1u);
+	EXPECT_EQ(sel->m_projections[0].m_alias, wxT("Running"));
+	EXPECT_TRUE(sel->m_projections[1].m_expr->m_over->m_partitionBy.empty());
 }
 
-// …and what a ranking call still refuses: a FRAME. It numbers rows, it does not fold them.
-TEST(QueryL4Parser, Window_RankingWithAFrameIsRefused)
+// ⭐⭐ WHAT A PLACE IS MEASURED BY IS THE ARGUMENT — `RANK(Amount DESC)` (Max, 2026-08-27: *"can we do without OVER and ORDER BY
+// altogether?"*) — and it is said there alone: one thought, one spelling.
+TEST(QueryL4Parser, Window_APlaceIsMeasuredByItsArgument)
 {
-	EXPECT_THROW(Parse(wxT("SELECT RANK(Amount) OVER (ORDER BY Amount ROWS) FROM Document.Sales")),
-	             ibQueryRefusal);
+	auto sel = Parse(wxT("SELECT RANK(Amount DESC), RANK(Amount) OVER Region, RECORDAUTONUMBER(), RECORDAUTONUMBER(Period, Number) OVER Region FROM Document.Sales"));
+	ASSERT_TRUE(sel != nullptr);
+	const auto call = [&sel](size_t at) -> const ibQueryAstExpr& { return *sel->m_projections[at].m_expr; };
+	EXPECT_EQ(call(0).m_func, ibQueryKeyword::Rank);
+	ASSERT_EQ(call(0).m_over->m_orderBy.size(), 1u);
+	EXPECT_FALSE(call(0).m_over->m_orderBy[0].m_ascending);
+	EXPECT_EQ(call(1).m_over->m_partitionBy.size(), 1u);
+	EXPECT_EQ(call(1).m_over->m_orderBy.size(), 1u);
+	EXPECT_EQ(call(2).m_func, ibQueryKeyword::RecordAutoNumber);
+	EXPECT_TRUE(call(2).m_over->m_orderBy.empty());   // by the order of the statement
+	EXPECT_EQ(call(3).m_over->m_orderBy.size(), 2u);
+
+	EXPECT_THROW(Parse(wxT("SELECT RANK() FROM Document.Sales")), ibQueryRefusal) << "first at nothing";
+	EXPECT_THROW(Parse(wxT("SELECT RANK() OVER (Region ORDER BY Amount) FROM Document.Sales")), ibQueryRefusal);
+	EXPECT_THROW(Parse(wxT("SELECT RANK(Amount) OVER (ORDER BY Amount) FROM Document.Sales")), ibQueryRefusal);
 }
 
-// A frame is a position in an ORDER; without one it is about nothing, and quietly ignoring it is how
-// a reader comes to believe the query says something it does not.
-TEST(QueryL4Parser, Window_FrameWithoutOrderIsRefused)
+// WHAT SOMEBODY ARRIVING FROM SQL WRITES is refused where it stands, in words that say how it is written here.
+TEST(QueryL4Parser, Window_TheSqlSpellingIsToldHowToSayIt)
 {
-	EXPECT_THROW(Parse(wxT("SELECT SUM(Amount) OVER (PARTITION BY Region ROWS) FROM Document.Sales")),
-	             ibQueryRefusal);
+	const auto told = [](const wxChar* text) -> ibString {
+		try { Parse(text); }
+		catch (const ibQueryRefusal& refusal) { return refusal.GetErrorDescription(); }
+		return ibString();
+	};
+	EXPECT_TRUE(told(wxT("SELECT SUM(Amount) OVER (PARTITION BY Region) FROM Document.Sales")).Contains(wxT("OVER Item")));
+	EXPECT_TRUE(told(wxT("SELECT ROW_NUMBER() OVER (ORDER BY Amount) FROM Document.Sales")).Contains(wxT("RECORDAUTONUMBER")));
+	EXPECT_FALSE(told(wxT("SELECT SUM(Amount) OVER (ORDER BY Period ROWS) FROM Document.Sales")).IsEmpty());
+}
+
+// --- a grouping by several sets ---------------------------------------------
+
+TEST(QueryL4Parser, GroupingSets_EachNamesItsKeysOnce)
+{
+	auto sel = Parse(wxT("SELECT Region, Item, SUM(Amount) FROM Document.Sales GROUP BY GROUPING SETS ((Region, Item), (region), ()) ORDER BY Region"));
+	ASSERT_TRUE(sel != nullptr);
+	EXPECT_EQ(sel->m_groupBy.size(), 2u);
+	ASSERT_EQ(sel->m_groupingSets.size(), 3u);
+	EXPECT_EQ((std::vector<size_t>{ 0, 1 }), sel->m_groupingSets[0]);
+	EXPECT_EQ((std::vector<size_t>{ 0 }), sel->m_groupingSets[1]);
+	EXPECT_TRUE(sel->m_groupingSets[2].empty());
+	EXPECT_EQ(sel->m_orderBy.size(), 1u);
+
+	// A key taken away goes from every set, and the others answer to their new places.
+	ibQueryEraseGroupKeys(*sel, [](const ibQueryAstExprPtr& key) { return key->m_path.back().IsSameAs(wxT("Region"), false); });
+	ASSERT_EQ(sel->m_groupBy.size(), 1u);
+	EXPECT_EQ((std::vector<size_t>{ 0 }), sel->m_groupingSets[0]);
+	EXPECT_TRUE(sel->m_groupingSets[1].empty());
+
+	// The words are read by their place: a field may be called either.
+	auto plain = Parse(wxT("SELECT Grouping, Sets FROM Document.Sales GROUP BY Grouping, Sets"));
+	EXPECT_EQ(plain->m_groupBy.size(), 2u);
+	EXPECT_TRUE(plain->m_groupingSets.empty());
+	EXPECT_THROW(Parse(wxT("SELECT Region FROM Document.Sales GROUP BY GROUPING SETS (Region, Item)")), ibQueryRefusal);
 }
 
 // ===========================================================================
@@ -1743,13 +1726,13 @@ TEST(QueryL4Parser, TotalsAggregateOverRoundTrips)
 	EXPECT_EQ(ibRenderQuery(*again), written);   // a second trip changes nothing
 }
 
-// ⭐ A FIGURE MADE OF FIGURES — the arithmetic between the calls is the figure, read whole; the area written after
-// it is the whole figure's, and the name is the field it answers to. The constructor edits what the render
+// ⭐ A FIGURE MADE OF FIGURES — the arithmetic between the calls is the figure, read whole; the area written after the
+// brackets round it is the whole figure's, and the name is the field it answers to. The constructor edits what the render
 // writes, so all three survive the text.
 TEST(QueryL4Parser, TotalsFigureMadeOfFigures)
 {
 	auto sel = Parse(wxT("SELECT Employee, Accrued, Deducted, Accrued - Deducted AS ToPay FROM Document.Payroll "
-	                     "TOTALS SUM(Accrued), SUM(Accrued) - SUM(Deducted) OVER Employee AS ToPay BY Employee"));
+	                     "TOTALS SUM(Accrued), (SUM(Accrued) - SUM(Deducted)) OVER Employee AS ToPay BY Employee"));
 	ASSERT_EQ(sel->m_totalsAggregates.size(), 2u);
 	const ibQueryTotalAggregate& figure = sel->m_totalsAggregates[1];
 	ASSERT_TRUE(figure.m_expr);
@@ -1769,22 +1752,52 @@ TEST(QueryL4Parser, TotalsFigureMadeOfFigures)
 	EXPECT_EQ(ibRenderQuery(*again), written) << written.ToStdString();   // a second trip changes nothing
 }
 
-// …AND ONE FIGURE HAS ONE AREA: an OVER inside it is refused where it stands, not as "expected BY" about the
-// operator after it. A figure that folds nothing is not a figure.
+// ⭐⭐ OVER IS THE CALL'S IT STANDS AFTER, as a window's is in the selection: a share says the same in both. It was the whole figure's, and
+// a share was 100 on every line (2027-01-01). Brackets give one area to every call in them that has none.
+TEST(QueryL4Parser, TotalsShareOfALevel)
+{
+	const auto areas = [](const ibString& figure) {
+		auto sel = Parse(wxT("SELECT Item, Amount, Qty FROM Document.Sales TOTALS ") + figure + wxT(" AS Figure BY Item"));
+		const ibString written = ibRenderQuery(*sel);
+		EXPECT_EQ(ibRenderQuery(*Parse(written)), written) << written;   // …through the text and back
+		const ibQueryTotalAggregate& read = sel->m_totalsAggregates.front();
+		ibString told = read.m_scope + wxT("|");
+		ibQueryForEachCall(read.m_expr, [&told](const ibQueryAstExprPtr& call) { told += call->m_scope + wxT("|"); });
+		return told;
+	};
+	EXPECT_EQ(areas(wxT("SUM(Amount) * 100 / SUM(Amount) OVER Item")), wxT("||Item|"));
+	EXPECT_EQ(areas(wxT("SUM(Amount) * 100 / SUM(Amount) OVER OVERALL")), wxT("||OVERALL|"));
+	EXPECT_EQ(areas(wxT("SUM(Amount) OVER Item / SUM(Qty)")), wxT("|Item||"));
+	EXPECT_EQ(areas(wxT("SUM(Amount) / (SUM(Qty) + COUNT(*)) OVER (Item, Warehouse)")), wxT("||Item, Warehouse|Item, Warehouse|"));
+	EXPECT_EQ(areas(wxT("(SUM(Amount) OVER OVERALL - SUM(Qty)) OVER Item")), wxT("|OVERALL|Item|"));
+	EXPECT_EQ(areas(wxT("(SUM(Amount) - SUM(Qty)) OVER Item")), wxT("Item|||"));
+	EXPECT_EQ(areas(wxT("SUM(Amount) OVER Item")), wxT("Item||"));
+}
+
+// …and a figure typed by itself, in a cell of the constructor, reads as it does in the query.
+TEST(QueryL4Parser, TotalsFigureFromText)
+{
+	const ibQueryTotalAggregate share = ibQueryParser().ParseTotalsFigure(wxT("(SUM(Amount) * 100) / SUM(Amount) OVER Item"));
+	EXPECT_TRUE(share.m_scope.IsEmpty());
+	EXPECT_EQ(ibRenderQueryExpr(*share.m_expr), wxT("(SUM(Amount) * 100) / SUM(Amount) OVER Item"));
+	EXPECT_EQ(ibQueryParser().ParseTotalsFigure(wxT("SUM(Amount) OVER Item")).m_scope, wxT("Item"));
+	EXPECT_THROW(ibQueryParser().ParseTotalsFigure(wxT("SUM(Amount) AS Named")), ibQueryRefusal);
+}
+
+// …AND IT STANDS AFTER WHAT FOLDS. A figure that folds nothing is not a figure.
 TEST(QueryL4Parser, TotalsFigureRefusals)
 {
 	EXPECT_THROW(Parse(wxT("SELECT Item, Amount, Qty FROM Document.Sales "
-	                       "TOTALS SUM(Amount) OVER Item / SUM(Qty) AS Price BY Item")), ibQueryRefusal);
+	                       "TOTALS SUM(Amount) * 2 OVER Item AS Price BY Item")), ibQueryRefusal);
 	EXPECT_THROW(Parse(wxT("SELECT Item, Amount FROM Document.Sales TOTALS Amount * 2 AS Twice BY Item")), ibQueryRefusal);
 }
 
-// ⚠ `OVER` HERE TAKES A NAME, NEVER A BRACKET. A window partitions ROWS and lives in the SELECT;
-// TOTALS runs after the ladder and folds NODES, so what follows is the name of a level. Refused
+// ⚠ `OVER` HERE NAMES LEVELS, and a level has no order of rows: a window is computed in the SELECT, TOTALS after the ladder. Refused
 // where it is written rather than lowered into something plausible.
 TEST(QueryL4Parser, TotalsAggregateOverAPartitionIsRefused)
 {
 	EXPECT_THROW(Parse(wxT("SELECT Item, Amount FROM Document.Sales "
-	                       "TOTALS SUM(Amount) OVER (PARTITION BY Item) BY Item")),
+	                       "TOTALS SUM(Amount) OVER (Item ORDER BY Amount) BY Item")),
 	             ibQueryRefusal);
 }
 

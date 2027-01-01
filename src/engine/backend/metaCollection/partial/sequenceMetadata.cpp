@@ -45,7 +45,6 @@ ibValueMetaObjectSequence::~ibValueMetaObjectSequence()
 bool ibValueMetaObjectSequence::OnCreateMetaObject(ibMetaData* metaData, int flags)
 {
 	return ibValueMetaObjectRegisterData::OnCreateMetaObject(metaData, flags)
-		&& (*m_propertyAttributePointInTime)->OnCreateMetaObject(metaData, flags)
 		&& m_borders->OnCreateMetaObject(metaData, flags)
 		&& (*m_propertyManagerModule)->OnCreateMetaObject(metaData, flags)
 		&& (*m_propertyObjectModule)->OnCreateMetaObject(metaData, flags);
@@ -55,7 +54,6 @@ bool ibValueMetaObjectSequence::OnLoadMetaObject(ibMetaData* metaData)
 {
 	if (!(*m_propertyManagerModule)->OnLoadMetaObject(metaData)) return false;
 	if (!(*m_propertyObjectModule)->OnLoadMetaObject(metaData)) return false;
-	if (!(*m_propertyAttributePointInTime)->OnLoadMetaObject(metaData)) return false;
 	if (!m_borders->OnLoadMetaObject(metaData)) return false;
 
 	return ibValueMetaObjectRegisterData::OnLoadMetaObject(metaData);
@@ -65,7 +63,6 @@ bool ibValueMetaObjectSequence::OnSaveMetaObject(int flags)
 {
 	if (!(*m_propertyManagerModule)->OnSaveMetaObject(flags)) return false;
 	if (!(*m_propertyObjectModule)->OnSaveMetaObject(flags)) return false;
-	if (!(*m_propertyAttributePointInTime)->OnSaveMetaObject(flags)) return false;
 	if (!m_borders->OnSaveMetaObject(flags)) return false;
 
 	return ibValueMetaObjectRegisterData::OnSaveMetaObject(flags);
@@ -75,7 +72,6 @@ bool ibValueMetaObjectSequence::OnDeleteMetaObject()
 {
 	if (!(*m_propertyManagerModule)->OnDeleteMetaObject()) return false;
 	if (!(*m_propertyObjectModule)->OnDeleteMetaObject()) return false;
-	if (!(*m_propertyAttributePointInTime)->OnDeleteMetaObject()) return false;
 	if (!m_borders->OnDeleteMetaObject()) return false;
 
 	return ibValueMetaObjectRegisterData::OnDeleteMetaObject();
@@ -88,12 +84,11 @@ bool ibValueMetaObjectSequence::OnDeleteMetaObject()
 // written and handed to nobody. The manager module never reached the studio's module manager or a
 // session's, and the record set module was never put in the compile cache, so neither had anything to be
 // edited or compiled against (reported 2026-09-21). Driven here as the accumulation register drives its
-// own - the two modules, the moment, and the selection the manager's Select() hands out.
+// own - the two modules, and the selection the manager's Select() hands out.
 bool ibValueMetaObjectSequence::OnBeforeRunMetaObject(int flags)
 {
 	if (!(*m_propertyManagerModule)->OnBeforeRunMetaObject(flags)) return false;
 	if (!(*m_propertyObjectModule)->OnBeforeRunMetaObject(flags)) return false;
-	if (!(*m_propertyAttributePointInTime)->OnBeforeRunMetaObject(flags)) return false;
 
 	registerSelection();
 
@@ -106,14 +101,9 @@ bool ibValueMetaObjectSequence::OnAfterRunMetaObject(int flags)
 {
 	if (!(*m_propertyManagerModule)->OnAfterRunMetaObject(flags)) return false;
 	if (!(*m_propertyObjectModule)->OnAfterRunMetaObject(flags)) return false;
-	if (!(*m_propertyAttributePointInTime)->OnAfterRunMetaObject(flags)) return false;
 
 	if (!ibValueMetaObjectRegisterData::OnAfterRunMetaObject(flags))
 		return false;
-	// …and the registrations answer through THIS kind's surface, which vends the moment beside the
-	// stored columns. The base has just registered its own under the same (namespace, name); a source
-	// is kept in a map by that pair, so registering here — after it — is what puts ours in its place.
-	m_metaData->RegisterSource(&m_sequenceSource);
 	if (HasBorders())
 		m_metaData->RegisterSource(&m_bordersSource);
 
@@ -126,11 +116,9 @@ bool ibValueMetaObjectSequence::OnAfterRunMetaObject(int flags)
 bool ibValueMetaObjectSequence::OnBeforeCloseMetaObject()
 {
 	m_metaData->UnregisterSource(&m_bordersSource);   // mirror of the run's RegisterSource
-	m_metaData->UnregisterSource(&m_sequenceSource);
 
 	if (!(*m_propertyManagerModule)->OnBeforeCloseMetaObject()) return false;
 	if (!(*m_propertyObjectModule)->OnBeforeCloseMetaObject()) return false;
-	if (!(*m_propertyAttributePointInTime)->OnBeforeCloseMetaObject()) return false;
 
 	if (!ibValueMetaObjectRegisterData::OnBeforeCloseMetaObject())
 		return false;
@@ -143,7 +131,6 @@ bool ibValueMetaObjectSequence::OnAfterCloseMetaObject()
 {
 	if (!(*m_propertyManagerModule)->OnAfterCloseMetaObject()) return false;
 	if (!(*m_propertyObjectModule)->OnAfterCloseMetaObject()) return false;
-	if (!(*m_propertyAttributePointInTime)->OnAfterCloseMetaObject()) return false;
 
 	unregisterSelection();
 
@@ -227,7 +214,6 @@ ibValuePtr<ibValueRecordSetObject> ibValueMetaObjectSequence::CreateRecordSetObj
 bool ibValueMetaObjectSequence::WriteData(ibDataNode& node) const
 {
 	node.SetProperty(m_propertyAutomaticBorder->GetName(), m_propertyAutomaticBorder->GetNodeValue());
-	node.SetProperty(m_propertyAttributePointInTime->GetName(), m_propertyAttributePointInTime->GetNodeValue());
 	m_borders->SaveNode(node.Child(m_borders->GetName()));
 
 	node.SetProperty(m_propertyObjectModule->GetName(), m_propertyObjectModule->GetNodeValue());
@@ -239,7 +225,6 @@ bool ibValueMetaObjectSequence::WriteData(ibDataNode& node) const
 bool ibValueMetaObjectSequence::ReadData(const ibDataNode& node)
 {
 	m_propertyAutomaticBorder->SetNodeValue(node.GetProperty(m_propertyAutomaticBorder->GetName()));
-	m_propertyAttributePointInTime->SetNodeValue(node.GetProperty(m_propertyAttributePointInTime->GetName()));
 	if (auto saved = node.FindChild(m_borders->GetName()))
 		m_borders->LoadNode(*saved);
 

@@ -8,27 +8,6 @@
 #include "backend/query/provider/database/structure/schemaSnapshot.h" // ibSchemaSnapshot / ibDeclareLookupIndex
 #include "backend/metaCollection/dimension/metaDimensionObject.h"     // the dimensions the key leads with
 
-//***********************************************************************
-//*                        ibSequenceQueryable                          *
-//***********************************************************************
-
-ibSequenceQueryable::ibSequenceQueryable(const ibValueMetaObjectSequence* seq)
-	: ibRegisterDataQueryable(seq), m_seq(seq)
-{
-}
-
-// THE MOMENT IS PROJECTED beside the stored columns, so `SELECT *`, the composer's default fields and a
-// name carry it. Its name is the predefined attribute's — that attribute TYPES it and stores nothing,
-// and it is in no list (FillArrayObjectByPredefinedAttribute), so the name finds this column and not a
-// column over fields no table has.
-std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibSequenceQueryable::GetQueryColumns() const
-{
-	std::vector<std::shared_ptr<const ibBackendQueryColumn>> columns = ibRegisterDataQueryable::GetQueryColumns();
-	if (std::shared_ptr<const ibBackendQueryColumn> moment = m_seq->GetMomentColumn())
-		columns.push_back(std::move(moment));
-	return columns;
-}
-
 // ⭐ WHAT A REGISTRATION IS ASKED ABOUT: the key it stands under, the moment it stands at, and what
 // describes it — the recorder, the period, the dimensions and the attributes.
 //
@@ -80,6 +59,7 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibSequenceBordersQuerya
 ibString ibSequenceBordersQueryable::GetQueryTableName() const { return m_seq->GetBordersTableName(); }
 const ibUniqueKey& ibSequenceBordersQueryable::GetQueryTableGuid() const { return m_seq->GetBordersObject()->GetGuid(); }
 ibString ibSequenceBordersQueryable::GetQueryName() const { return m_seq->GetBordersObject()->GetName(); }
+ibString ibSequenceBordersQueryable::GetQuerySynonym() const { return m_seq->GetSynonym(); }
 ibQueryId ibSequenceBordersQueryable::GetQueryTableId() const { return m_seq->GetBordersObject()->GetAppMetaId(); }
 const ibMetaData* ibSequenceBordersQueryable::GetMetaData() const { return m_seq->GetMetaData(); }
 ibClassId ibSequenceBordersQueryable::GetClassType() const { return m_seq->GetQueryable()->GetClassType(); }

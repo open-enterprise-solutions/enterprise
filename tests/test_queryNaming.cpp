@@ -509,8 +509,7 @@ TEST(QueryGrouping, AWindowAggregateDoesNotTurnTheSelectIntoAGroup)
 
 	ibQueryParser parser;
 	const ibQueryPackage package = parser.ParsePackage(
-		wxT("SELECT S.Region, S.Period, SUM(S.Amount) OVER (")
-		wxT("PARTITION BY S.Region ORDER BY S.Period ROWS) AS RunningAmount ")
+		wxT("SELECT S.Region, S.Period, SUM(S.Amount) OVER (S.Region ORDER BY S.Period) AS RunningAmount ")
 		wxT("FROM Document.Sales AS S"));
 
 	EXPECT_NO_THROW(ibQueryLowering::CheckNames(package, {}));
@@ -527,10 +526,30 @@ TEST(QueryGrouping, AWindowArgumentStillObeysAnOrdinaryGroupBesideIt)
 	ibQueryParser parser;
 	const ibQueryPackage package = parser.ParsePackage(
 		wxT("SELECT S.Region, SUM(S.Amount) AS Total, ")
-		wxT("SUM(S.Amount) OVER (PARTITION BY S.Region) AS RegionalAmount ")
+		wxT("SUM(S.Amount) OVER S.Region AS RegionalAmount ")
 		wxT("FROM Document.Sales AS S GROUP BY S.Region"));
 
 	EXPECT_THROW(ibQueryLowering::CheckNames(package, {}), ibBackendException);
+}
+
+// ⭐ A COMPUTED FIELD IS GROUPED BY WHOLE: a month beside a sum lacks the month, not its date - which made a group of every day.
+TEST(QueryGrouping, AComputedFieldIsMissedWhole)
+{
+	WindowSales sales;
+	OpenApplication cfg;
+	ASSERT_NE(nullptr, cfg.GetSourceFactory());
+	cfg.RegisterSource(&sales);
+	const ibSourceMetaDataScope scope(&cfg);
+	const auto missed = [](const ibString& text) {
+		ibString out;
+		for (const ibQueryAstExprPtr& one : ibQueryLowering::UngroupedProjections(*ibQueryParser().Parse(text), {}))
+			out << (out.IsEmpty() ? wxT("") : wxT("; ")) << ibRenderQueryExpr(*one);
+		return out;
+	};
+	EXPECT_EQ(ibString(wxT("S.Region; S.Amount * 2")), missed(wxT("SELECT S.Region, S.Amount * 2 AS Twice, COUNT(*) AS N FROM Document.Sales AS S")));
+	EXPECT_EQ(ibString(), missed(wxT("SELECT S.Amount * 2 AS Twice, COUNT(*) AS N FROM Document.Sales AS S GROUP BY S.Amount * 2")));
+	EXPECT_EQ(ibString(), missed(wxT("SELECT S.Amount * 2 AS Twice, COUNT(*) AS N FROM Document.Sales AS S GROUP BY S.Amount")));
+	EXPECT_EQ(ibString(wxT("S.Region")), missed(wxT("SELECT PRESENTATION(S.Region) AS Said, COUNT(*) AS N FROM Document.Sales AS S"))) << "two of one name are two groups";
 }
 
 TEST(QueryGrouping, ARunQueryIsRefusedAsTheCheckRefusesIt)

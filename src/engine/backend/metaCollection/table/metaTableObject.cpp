@@ -38,6 +38,12 @@ ibString ibTabularSourceDescriptor::GetName() const
 	return parent != nullptr ? (parent->GetName() + ibT(".") + m_meta->GetName()) : m_meta->GetName();
 }
 
+ibString ibTabularQueryable::GetQuerySynonym() const
+{
+	const ibValueMetaObject* const parent = m_meta->GetParent();
+	return parent != nullptr ? parent->GetSynonym() + ibT(".") + m_meta->GetSynonym() : m_meta->GetSynonym();
+}
+
 // The object the section belongs to: its table is the one the section lives in.
 std::shared_ptr<const ibBackendQueryable> ibTabularSourceDescriptor::GetOwnerQueryable() const
 {

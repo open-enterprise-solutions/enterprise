@@ -99,7 +99,7 @@ ibValue ibBackendTypeFactory::CreateValue() const
 				return ibEmptyValue;
 			}
 			try {
-				return ibValue::CreateObject(so->GetClassType());
+				return ibValueTypeDescription::AdjustValue(typeDesc);
 			}
 			catch (...) {
 				return ibEmptyValue;
@@ -325,22 +325,23 @@ void ibBackendTypeApplicationFactory::GetTypesByFilter(ibSelectorDataType filter
 	// The primitives. A reference shape carries them too: a characteristic may be a number or a
 	// string just as well as a reference to something.
 	if (anyType || filterDataType == ibSelectorDataType::ibSelectorDataType_reference) {
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_BOOLEAN));
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_DATE));
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
+		out.push_back(g_valueBooleanCLSID);
+		out.push_back(g_valueNumberCLSID);
+		out.push_back(g_valueDateCLSID);
+		out.push_back(g_valueStringCLSID);
 		out.push_back(g_valueBinaryDataCLSID);   // a photo, a scan, a file attached
+		out.push_back(g_valueGuidCLSID);         // an identifier of its own: another system's, a device's
 	}
 	else if (filterDataType == ibSelectorDataType::ibSelectorDataType_boolean) {
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_BOOLEAN));
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
+		out.push_back(g_valueBooleanCLSID);
+		out.push_back(g_valueNumberCLSID);
 	}
 	else if (filterDataType == ibSelectorDataType::ibSelectorDataType_resource) {
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NUMBER));
+		out.push_back(g_valueNumberCLSID);
 	}
 
 	if (anyType)
-		out.push_back(ibValue::GetIdByVT(ibValueTypes::TYPE_NULL));
+		out.push_back(g_valueNullCLSID);
 
 	// ⭐ THE CONTAINER KINDS — what a field may BE when it holds ROWS rather than one value: a table, a
 	// dynamic list, a data composition. They need no metadata: they are registered value types, not
@@ -473,6 +474,8 @@ unsigned int ibBackendTypeApplicationFactory::GetWidthFromColumn(const ibFormatS
 			const unsigned int length = type.GetLength();
 			width = length == 0 ? unboundedText : std::clamp(length + 1, stringLeast, stringMost);
 		}
+		else if (clsid == g_valueGuidCLSID)
+			width = 36;
 		else if (clsid == g_valueNumberCLSID) {
 			// Its widest figure, all nines, the sign unless it holds none — printed, so the format's separators count.
 			const unsigned int precision = type.GetPrecision(), scale = type.GetScale();

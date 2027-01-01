@@ -793,7 +793,7 @@ TEST_F(ComputedServerFix, Equal_AnEmptyValueIsTheSpellingItIsWritten)
 	EXPECT_EQ(ReferenceSetFix::CountOf(isFalse, wxT(" IS NULL")), 0) << isFalse;
 	EXPECT_EQ(ReferenceSetFix::CountOf(isFalse, wxT(" OR ")), 0) << isFalse;
 
-	// …and UNDEFINED in a composite is the tag 0 it is written as (beside a NULL key), which the column reads back as
+	// …and UNDEFINED in a composite is the tag 0 it is written as (beside the zero key), which the column reads back as
 	// Undefined: asked of the key, a ledger's unused dimension opened at its heading found nothing (2026-11-19).
 	ibTypeDescription both(reference_to_clsid(f.items->GetAppMetaId(), clsid_metaclass(f.items->GetClassType())));
 	both.AppendMetaType(reference_to_clsid(f.units->GetAppMetaId(), clsid_metaclass(f.units->GetClassType())));

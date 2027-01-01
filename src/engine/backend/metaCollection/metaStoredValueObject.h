@@ -29,6 +29,7 @@ public:
 	explicit ibConstantQueryable(const ibValueMetaObjectStoredValue* meta) : m_meta(meta) {}
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override;            // { the value column } — SELECT *, the constructor, a name
 	virtual ibString GetQueryTableName() const override;
+	virtual ibString GetQuerySynonym() const override;
 	virtual const ibMetaData* GetMetaData() const override;                      // metadata context for column-based value reads
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;   // = m_meta
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;   // …its key and number, off the same m_meta

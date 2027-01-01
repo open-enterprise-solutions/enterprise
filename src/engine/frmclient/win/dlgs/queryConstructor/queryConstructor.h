@@ -258,6 +258,9 @@ private:
 	void FillTables();
 	void FillLinks();
 	void FillGrouping();
+	// A GROUPING COMPLETES ITSELF: every field selected as it is, in a query that folds something, is a field it is grouped by —
+	// there is no other reading of it. Called before each fill, so neither a field added later nor a function chosen asks for it.
+	void CompleteGrouping();
 	void FillConditions();
 	void FillOrder();
 	void FillIndex();
@@ -341,6 +344,14 @@ private:
 	// them. Opened by the cell's "..." — a flat list can spell `Splitter1.Level` but cannot show
 	// where that level lives.
 	bool PickTotalsScope(wxString& text);
+	// A figure of the grouping tab computed over other rows than its group's, or over its group's again (null).
+	void SetWindow(ibQuerySelect& select, size_t projection, const std::shared_ptr<ibQueryAstWindow>& window);
+	// WHAT A CALL CAN BE COMPUTED OVER, in the selection: the whole result, or the fields its rows go by.
+	wxArrayString WindowFieldChoices() const;
+	// …what a row's place, or a running figure, can go by: the same fields and the figures, each of them down as well.
+	wxArrayString WindowOrderChoices() const;
+	// A list of fields in a cell, ticked — the cell's "..." where the fields stand one beside another.
+	bool PickFields(const wxArrayString& offered, wxString& text);
 	// ADD A LINK BY HAND. Until now a link existed only because a table was added — so joining a
 	// table already in the query, or writing a second condition between the same pair, had no verb.
 	void OnAddLink(wxCommandEvent&);
@@ -380,6 +391,8 @@ private:
 
 	void OnAddGrouping(wxCommandEvent&);
 	void OnRemoveGrouping(wxCommandEvent&);
+	void OnAddGroupingSet(wxCommandEvent&);      // one more grouping of the same rows — a subtotal beside the details
+	void OnRemoveGroupingSet(wxCommandEvent&);
 	void OnAddAggregate(wxCommandEvent&);
 	void OnRemoveAggregate(wxCommandEvent&);
 
@@ -713,7 +726,9 @@ private:
 
 	class ibDataViewCtrl* m_grouping      = nullptr;   // Grouping field
 	wxObjectDataPtr<class ibQueryGridModel> m_groupingModel;
-	class ibDataViewCtrl* m_aggregates    = nullptr;   // Summed field | Function
+	class ibDataViewCtrl* m_groupingSets  = nullptr;   // Groupings — one line each, the fields it goes by
+	wxObjectDataPtr<class ibQueryGridModel> m_groupingSetModel;
+	class ibDataViewCtrl* m_aggregates    = nullptr;   // Summed field | Function | Computed over | By order
 	wxObjectDataPtr<class ibQueryGridModel> m_aggregateModel;
 	class ibDataViewCtrl*         m_conditions     = nullptr;   // # | Arbitrary | Condition
 	wxObjectDataPtr<class ibQueryConditionModel> m_conditionModel;   // its model over the WHERE chain

@@ -165,7 +165,7 @@ std::vector<ibColumnSlot> ibBackendQueryColumn::DescribeLayout() const
 	};
 
 	// ⭐ THE FIELDS NO WRITE LEAVES NULL ARE NOT NULL — the tag, every primitive (an absent one binds its placeholder,
-	// BindAbsentPrimitive) and the class; each is created holding what the column's write puts there for a fresh row
+	// BindAbsent) and the class; each is created holding what the column's write puts there for a fresh row
 	// (structureBatch.cpp). The key is not: a composite binds none for what is no reference, and a column
 	// widened from one reference to more keeps its field as it was created.
 
@@ -189,6 +189,8 @@ std::vector<ibColumnSlot> ibBackendQueryColumn::DescribeLayout() const
 	pushPrim(ibValueTypes::TYPE_DATE,    ibColumnRole::Date);
 	pushPrim(ibValueTypes::TYPE_STRING,  ibColumnRole::String);
 	pushPrim(ibValueTypes::TYPE_ENUM,    ibColumnRole::Enum);
+	if (td.ContainType(g_valueGuidCLSID))
+		slots.push_back(makeSlot(ibColumnRole::Guid, ibTypeBinary(reference_size_t), false));
 
 	// _SCH — a schedule, serialised whole. A BLOB rather than fourteen columns: what people actually
 	// filter on is WHEN THIS RUNS NEXT, and that is a date column of its own on the job row

@@ -161,6 +161,13 @@ static void MarkPlacedWords(ibStyledTextCtrl* text)
 			mark(token);
 			continue;
 		}
+		// GROUPING SETS — two words together are the form of a grouping, and names apart.
+		if (token.m_kind == ibQueryTokenKind::Ident && i + 1 < tokens.size() && tokens[i + 1].m_kind == ibQueryTokenKind::Ident
+		    && token.m_text.IsSameAs(wxT("GROUPING"), false) && tokens[i + 1].m_text.IsSameAs(wxT("SETS"), false)) {
+			mark(token);
+			mark(tokens[++i]);
+			continue;
+		}
 		// A TYPE — what follows the AS of a CAST: its dotted name, and the words among its qualifiers.
 		if (token.IsKeyword(ibQueryKeyword::As) && !castBracket.empty() && castBracket.back()) {
 			size_t j = i + 1;
@@ -243,6 +250,10 @@ void ibDialogQueryConstructor::AddTool(ibAuiToolBar* bar, const wxString& label,
 	if (!bitmap.IsOk())
 		bitmap = wxArtProvider::GetBitmapBundle(artId, wxASCII_STR(wxART_MENU), size);
 
+	// A BAR TAKES NO FOCUS, so a cell still open is written before its verb: one over a line that Delete took away stayed on the screen
+	// with nothing under it, and was written into the line that came in its place (2027-01-01).
+	const auto verb = [this, handler](wxCommandEvent& event) { FinishCellEditing(); handler(event); };
+
 	const int id = wxWindow::NewControlId();
 	// AND IF THERE IS STILL NO PICTURE, SHOW THE WORD. A verb that cannot draw itself must not
 	// become an invisible button — the label is the fallback, not the empty rectangle.
@@ -253,11 +264,11 @@ void ibDialogQueryConstructor::AddTool(ibAuiToolBar* bar, const wxString& label,
 		bar->SetWindowStyle(bar->GetWindowStyle() | ibAUI_TB_TEXT);
 		bar->AddTool(id, label, wxBitmapBundle(), label);
 	}
-	bar->Bind(wxEVT_TOOL, handler, id);
+	bar->Bind(wxEVT_TOOL, verb, id);
 
 	// …AND THE BAR REMEMBERS ITS VERBS. That is what lets the right-click offer the same ones without
 	// a second list written by hand — see AttachContextMenu.
-	m_barVerbs[bar].push_back({ label, bitmap, handler });
+	m_barVerbs[bar].push_back({ label, bitmap, verb });
 }
 
 // THE RIGHT-CLICK OFFERS WHAT THE TOOLBAR OFFERS — the same verbs, in the same order, from the SAME
@@ -366,7 +377,7 @@ bool ibDialogQueryConstructor::IsMetaDataReadOnly(const ibMetaData* metaData)
 // Split on the commas that are OUTSIDE brackets and outside a literal, so a call in the list
 // (`SUBSTRING(Name, 1, 3)`) stays one field. Both quote characters are honoured, since which one a
 // literal uses is the lexer's business and this only has to avoid cutting inside one.
-static std::vector<wxString> ibSplitLevelFields(const wxString& text)
+std::vector<wxString> queryctor::ibSplitLevelFields(const wxString& text)
 {
 	std::vector<wxString> parts;
 	wxString current;
@@ -389,6 +400,14 @@ static std::vector<wxString> ibSplitLevelFields(const wxString& text)
 	for (wxString& part : parts)
 		part.Trim(true).Trim(false);
 	return parts;
+}
+
+wxString queryctor::ibJoinLevelFields(const std::vector<wxString>& fields)
+{
+	wxString text;
+	for (const wxString& field : fields)
+		text += (text.IsEmpty() ? wxString() : wxString(wxT(", "))) + field;
+	return text;
 }
 
 static void ibDropTotalsFromPackage(ibQueryPackage& package)
@@ -1098,6 +1117,37 @@ wxWindow* ibDialogQueryConstructor::BuildSelectionLinksPage(wxWindow* parent)
 	return page;
 }
 
+// WHAT A CALL IS COMPUTED OVER, as its cell says it: OVERALL, or the fields its rows go by. Empty — it is no window.
+static wxString WindowFieldsOf(const ibQueryAstExpr& call)
+{
+	if (!call.m_over)
+		return wxEmptyString;
+	std::vector<wxString> fields;
+	for (const ibQueryAstExprPtr& field : call.m_over->m_partitionBy)
+		fields.push_back(ibRenderQueryExpr(*field));
+	return fields.empty() ? wxString(ibQueryKeywordText(ibQueryKeyword::Overall)) : ibJoinLevelFields(fields);
+}
+
+// …and the order it goes by.
+static wxString WindowOrderOf(const ibQueryAstExpr& call)
+{
+	std::vector<wxString> keys;
+	if (call.m_over)
+		for (const ibQueryOrderItem& key : call.m_over->m_orderBy)
+			keys.push_back(ibRenderQueryExpr(*key.m_expr) + (key.m_ascending ? wxString() : wxT(" ") + wxString(ibQueryKeywordText(ibQueryKeyword::Desc))));
+	return ibJoinLevelFields(keys);
+}
+
+// THE WINDOW ITS TWO CELLS SAY — read by the language, as a call over them is.
+static std::shared_ptr<ibQueryAstWindow> ReadWindow(const wxString& fields, const wxString& order)
+{
+	wxString over = fields.IsSameAs(ibQueryKeywordText(ibQueryKeyword::Overall), false) ? wxString() : fields;
+	if (!order.IsEmpty())
+		over += wxT(" ") + wxString(ibQueryKeywordText(ibQueryKeyword::Order)) + wxT(" ") + wxString(ibQueryKeywordText(ibQueryKeyword::By)) + wxT(" ") + order;
+	ibQueryParser parser;
+	return parser.ParseExpression(ibQueryKeywordText(ibQueryKeyword::Count) + wxT("(*) ") + wxString(ibQueryKeywordText(ibQueryKeyword::Over)) + wxT(" (") + over + wxT(")"))->m_over;
+}
+
 // A pane that is a titled list with its own verb band above it — the shape every two-list tab in
 // this window uses, written once so the tabs cannot drift apart in spacing or in behaviour.
 // THE FIELDS YOU CAN GROUP BY ARE SHOWN, not remembered. A tab that only lists what has already
@@ -1172,10 +1222,67 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 		return select != nullptr && row < select->m_groupBy.size()
 			? IconOfExpr(select->m_groupBy[row]) : wxNullIcon;
 	});
-	m_grouping->GetRootColumnGroup()->AppendColumn(IconColumn(_("Grouping field"), kGridCol1, FromDIP(420)));
+	m_grouping->GetRootColumnGroup()->AppendColumn(IconColumn(_("Grouping field"), kGridCol1, FromDIP(300)));
 	m_grouping->SetDropTarget(new ibCallbackDropTarget([this] { wxCommandEvent e; OnAddGrouping(e); }));
 	keys->Add(m_grouping, 1, wxEXPAND | wxALL, FromDIP(3));
 	keysRow->Add(keys, 1, wxEXPAND);
+
+	// …AND THE SAME ROWS GROUPED SEVERAL WAYS AT ONCE — the details, the subtotals and the total of one query, a line each. None
+	// is the ordinary case: one grouping, by every field beside it.
+	wxBoxSizer* sets = new wxBoxSizer(wxVERTICAL);
+	ibAuiToolBar* setsBar = MakeToolBar(keysPane);
+	AddTool(setsBar, _("Add a grouping"), wxART_ADD,    [this](wxCommandEvent& e) { OnAddGroupingSet(e); });
+	AddTool(setsBar, _("Delete"),         wxART_DELETE, [this](wxCommandEvent& e) { OnRemoveGroupingSet(e); });
+	setsBar->Realize();
+	sets->Add(setsBar, 0, wxEXPAND);
+	m_groupingSetModel = new ibQueryGridModel();
+	m_groupingSetModel->SetReader([this](unsigned int row, unsigned int) -> wxString {
+		const ibQuerySelectPtr select = Current();
+		if (select == nullptr || row >= select->m_groupingSets.size())
+			return wxEmptyString;
+		std::vector<wxString> fields;
+		for (const size_t key : select->m_groupingSets[row])
+			fields.push_back(ibRenderQueryExpr(*select->m_groupBy[key]));
+		return fields.empty() ? wxString(ibQueryKeywordText(ibQueryKeyword::Overall)) : ibJoinLevelFields(fields);
+	});
+	m_groupingSetModel->SetWriter([this](unsigned int row, unsigned int, const wxString& text) -> bool {
+		const ibQuerySelectPtr select = Current();
+		if (!CanEdit() || select == nullptr || row >= select->m_groupingSets.size())
+			return false;
+		std::vector<size_t> set;
+		if (!text.IsSameAs(ibQueryKeywordText(ibQueryKeyword::Overall), false))
+			for (const wxString& field : ibSplitLevelFields(text)) {
+				const auto key = std::find_if(select->m_groupBy.begin(), select->m_groupBy.end(),
+					[&field](const ibQueryAstExprPtr& known) { return ibRenderQueryExpr(*known).IsSameAs(field, false); });
+				if (key == select->m_groupBy.end()) {
+					ShowEngineError(ibString::Format(_("'%s' is not one of the grouping fields"), field));
+					return false;
+				}
+				set.push_back(static_cast<size_t>(key - select->m_groupBy.begin()));
+			}
+		select->m_groupingSets[row] = std::move(set);
+		return true;
+	});
+	m_groupingSets = MakeGrid(keysPane, m_groupingSetModel.get(), [this] { FillAll(); });
+	AttachContextMenu(m_groupingSets, setsBar);
+	const auto keyTexts = [this] {
+		wxArrayString fields;
+		if (const ibQuerySelectPtr select = Current())
+			for (const ibQueryAstExprPtr& key : select->m_groupBy)
+				fields.Add(ibRenderQueryExpr(*key));
+		return fields;
+	};
+	m_groupingSets->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Groupings"),
+		new ibExpressionCellRenderer([keyTexts] {
+				wxArrayString fields = keyTexts();
+				fields.Insert(ibQueryKeywordText(ibQueryKeyword::Overall), 0);
+				return fields;
+			},
+			[this, keyTexts](wxString& text) { return PickFields(keyTexts(), text); },
+			m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
+		kGridCol1, FromDIP(260), wxAlignment::wxALIGN_LEFT));
+	sets->Add(m_groupingSets, 1, wxEXPAND | wxALL, FromDIP(3));
+	keysRow->Add(sets, 1, wxEXPAND);
 	keysPane->SetSizer(keysRow);
 
 	// The aggregates are PROJECTIONS whose expression is an aggregate call — the same list the
@@ -1212,19 +1319,12 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 				: (projection.m_expr->m_arg ? ibRenderQueryExpr(*projection.m_expr->m_arg) : ibString());
 		// ⭐⭐ …AND OVER WHAT IT IS COMPUTED. Here the grouping is the QUERY's own (GROUP BY), so this
 		// is a window in the plainest sense: the DBMS folds the rows, then computes this over the
-		// folded ones. `RANK() OVER (ORDER BY SUM(x) DESC)` — the place of a group — is an ordinary
+		// folded ones. `RANK(SUM(x) DESC)` — the place of a group — is an ordinary
 		// query on the server, no tree involved.
-		if (col == kGridCol3) {
-			if (!projection.m_expr->m_over)
-				return wxEmptyString;
-			wxString over;
-			for (const ibQueryAstExprPtr& key : projection.m_expr->m_over->m_partitionBy) {
-				if (!key) continue;
-				if (!over.IsEmpty()) over += wxT(", ");
-				over += ibRenderQueryExpr(*key);
-			}
-			return over;
-		}
+		if (col == kGridCol3)
+			return WindowFieldsOf(*projection.m_expr);
+		if (col == kGridCol4)
+			return WindowOrderOf(*projection.m_expr);
 		// The MODIFIER IS PART OF WHAT THIS CELL SAYS. Showing the bare word over
 		// `COUNT(DISTINCT Board)` would let the row read as a plain count — and picking any value in
 		// the dropdown would then quietly agree with the lie.
@@ -1261,16 +1361,69 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 				word = word.Left(word.length() - distinctMark.length());
 
 			const ibQueryKeyword chosen = ibFindQueryKeyword(word.Trim());
-			if (!ibIsAggregateKeyword(chosen))
-				return false;   // not an aggregate: the cell keeps what it had
+			if (!ibIsAggregateKeyword(chosen) && !ibIsRankingKeyword(chosen))
+				return false;   // no function of these rows: the cell keeps what it had
 
-			projection.m_expr->m_func = chosen;
+			// THE FIELD FOLLOWS THE FUNCTION. What was summed is what a place is measured by, the greatest first — the sum itself
+			// where it was the group's — and what a place was measured by is what is summed.
+			ibQueryAstExpr& call = *projection.m_expr;
+			if (ibIsRankingKeyword(chosen) && !ibIsRankingKeyword(call.m_func)) {
+				const auto window = std::make_shared<ibQueryAstWindow>();
+				ibQueryOrderItem by;
+				by.m_ascending = false;
+				if (call.m_over) {
+					window->m_partitionBy = call.m_over->m_partitionBy;
+					by.m_expr = call.m_arg;
+				}
+				else
+					by.m_expr = std::make_shared<ibQueryAstExpr>(call);
+				if (by.m_expr)
+					window->m_orderBy.push_back(by);
+				else if (chosen == ibQueryKeyword::Rank)
+					return false;
+				call.m_over = window;
+				call.m_arg  = nullptr;
+				call.m_star = false;
+			}
+			else if (ibIsAggregateKeyword(chosen) && ibIsRankingKeyword(call.m_func)) {
+				const ibQueryAstExprPtr by = call.m_over->m_orderBy.empty() ? nullptr : call.m_over->m_orderBy.front().m_expr;
+				if (by == nullptr && chosen != ibQueryKeyword::Count)
+					return false;   // nothing to fold: a number that went by nothing
+				const bool measuredByFold = by != nullptr && by->m_kind == ibQueryAstExprKind::Func && !by->m_over;
+				call.m_arg  = measuredByFold ? by->m_arg : by;
+				call.m_star = by == nullptr || (measuredByFold && by->m_star);
+				call.m_over->m_orderBy.clear();
+				if (call.m_over->m_partitionBy.empty())
+					call.m_over = nullptr;
+			}
+			call.m_func = chosen;
 			// ⚠ ALWAYS WRITTEN, both ways. Assigning it only when true left `COUNT (DISTINCT)`
 			// stuck on a row after the author picked plain `COUNT` — the word changed and the query
 			// did not.
 			projection.m_expr->m_distinctArg = distinct;
 			return true;
 		}
+
+		// OVER WHAT, AND BY WHICH ORDER — one window, said in two cells: the one typed into, and the other as it stands.
+		if (col == kGridCol3 || col == kGridCol4) {
+			ibQueryAstExpr& call = *projection.m_expr;
+			wxString fields = col == kGridCol3 ? text : WindowFieldsOf(call);
+			wxString order  = col == kGridCol4 ? text : WindowOrderOf(call);
+			fields.Trim(true).Trim(false);
+			order.Trim(true).Trim(false);
+			if (order.IsEmpty() && call.m_func == ibQueryKeyword::Rank)
+				return false;   // a place is measured by something
+			try {
+				SetWindow(*select, rows[row], fields.IsEmpty() && order.IsEmpty() && !ibIsRankingKeyword(call.m_func) ? nullptr : ReadWindow(fields, order));
+			}
+			catch (const ibCoreException& error) {
+				ShowEngineError(error.GetErrorDescription());
+				return false;
+			}
+			return true;
+		}
+		if (ibIsRankingKeyword(projection.m_expr->m_func))
+			return false;   // it folds no field: what it goes by is in the order beside it
 
 		// The ARGUMENT is an expression, so it IS read by the engine — the same parser the runtime
 		// uses, and its complaint is what the author is shown.
@@ -1295,7 +1448,7 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 		const ibQueryAstExprPtr& expr = select->m_projections[rows[row]].m_expr;
 		return expr ? IconOfExpr(expr->m_arg) : wxNullIcon;
 	});
-	m_aggregates->GetRootColumnGroup()->AppendColumn(IconColumn(_("Summed field"), kGridCol1, FromDIP(320)));
+	m_aggregates->GetRootColumnGroup()->AppendColumn(IconColumn(_("Summed field"), kGridCol1, FromDIP(210)));
 	// ⭐ THE AGGREGATES THAT FIT THIS ROW'S FIELD — asked of the engine, per row. A string field
 	// offers Count / Min / Max and no Sum, because there is no sum of strings; a number offers all
 	// five. The same list CheckNames refuses by, so the cell cannot offer what the query rejects.
@@ -1327,9 +1480,32 @@ wxWindow* ibDialogQueryConstructor::BuildGroupingPage(wxWindow* parent)
 					words.Add(ibQueryKeywordText(keyword) + wxT(" (")
 						+ ibQueryKeywordText(ibQueryKeyword::Distinct) + wxT(")"));
 			}
+			// …and the two that give a row its place instead of folding.
+			words.Add(ibQueryKeywordText(ibQueryKeyword::Rank));
+			words.Add(ibQueryKeywordText(ibQueryKeyword::RecordAutoNumber));
 			return words;
 		}, m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
 		kGridCol2, FromDIP(140), wxAlignment::wxALIGN_LEFT));
+	// ⭐ OVER WHAT IT IS COMPUTED, AND BY WHICH ORDER — empty, both, for a figure of the group. A field there keeps every row and
+	// gives each the figure of the rows that share it; an order makes the figure a running one.
+	m_aggregates->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("Computed over"),
+		new ibExpressionCellRenderer([this] { return WindowFieldChoices(); },
+			[this](wxString& text) {
+				wxArrayString fields = WindowFieldChoices();
+				fields.RemoveAt(0, 2);   // nothing, and all of it: neither is a field to tick
+				return PickFields(fields, text);
+			},
+			m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
+		kGridCol3, FromDIP(150), wxAlignment::wxALIGN_LEFT));
+	m_aggregates->GetRootColumnGroup()->AppendColumn(new ibDataViewColumn(_("By order"),
+		new ibExpressionCellRenderer([this] { return WindowOrderChoices(); },
+			[this](wxString& text) {
+				wxArrayString fields = WindowOrderChoices();
+				fields.RemoveAt(0);
+				return PickFields(fields, text);
+			},
+			m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
+		kGridCol4, FromDIP(150), wxAlignment::wxALIGN_LEFT));
 	m_aggregates->SetDropTarget(new ibCallbackDropTarget([this] { wxCommandEvent e; OnAddAggregate(e); }));
 	agg->Add(m_aggregates, 1, wxEXPAND | wxALL, FromDIP(3));
 	aggRow->Add(agg, 1, wxEXPAND);
@@ -2212,6 +2388,8 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 		// ordinary answer ("the area comes from the groupings"), not an unfilled setting.
 		if (col == kGridCol3)
 			return resource.m_scope;
+		if (col == kGridCol4)
+			return ibQueryTotalsFieldName(resource);
 		if (col == kGridCol2)
 			return ibRenderQueryExpr(expr);
 		// The field the total is OVER — the argument, which is what a person looks down this column for.
@@ -2231,6 +2409,21 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 			wxString scope = text;
 			scope.Trim(true).Trim(false);
 			select->m_totalsAggregates[row].m_scope = scope;
+			return true;
+		}
+		// What the figure is read back by. Its field's own name is no alias, as of a level above; emptied, it is that one again.
+		if (col == kGridCol4) {
+			ibQueryTotalAggregate named = select->m_totalsAggregates[row];
+			named.m_alias.clear();
+			const wxString natural = ibQueryTotalsFieldName(named);
+			wxString name = text;
+			name.Trim(true).Trim(false);
+			if (name.IsEmpty() ? natural.IsEmpty() : !AcceptName(name, _("totals field name")))
+				return false;
+			if (!name.IsSameAs(natural, false))
+				named.m_alias = name;
+			select->m_totalsAggregates[row] = named;
+			ibQueryNameTotalsFigure(*select, row);
 			return true;
 		}
 		// Typing over the FIELD keeps the function that was there; typing over the EXPRESSION replaces
@@ -2253,8 +2446,8 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 			source = ibQueryKeywordText(func) + wxT("(") + text + wxT(")");
 		}
 		try {
-			ibQueryParser parser;
-			ibQuerySetTotalsExpression(select->m_totalsAggregates[row], parser.ParseExpression(source));
+			ibQuerySetTotalsExpression(select->m_totalsAggregates[row], source);
+			ibQueryNameTotalsFigure(*select, row);
 		}
 		catch (const ibCoreException& error) {
 			ShowEngineError(error.GetErrorDescription());
@@ -2362,6 +2555,8 @@ wxWindow* ibDialogQueryConstructor::BuildTotalsPage(wxWindow* parent)
 			[this](wxString& text) { return PickTotalsScope(text); },
 			m_readOnly ? wxDATAVIEW_CELL_INERT : wxDATAVIEW_CELL_EDITABLE),
 		kGridCol3, FromDIP(150), wxAlignment::wxALIGN_LEFT));
+	// …and what it is read back by, as of a level above: two figures of one field are told apart by nothing else.
+	m_totalsAggregates->GetRootColumnGroup()->AppendColumn(TextColumn(_("Alias"), kGridCol4, FromDIP(150), true));
 	// …AND THE WAY OUT OF THE LIST IS THE "...", not the double-click.
 	//
 	// ⚠ THIS BINDING USED TO OPEN THE DIALOG, and that is why the "..." could not be reached: MakeGrid

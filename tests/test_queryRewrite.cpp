@@ -330,7 +330,7 @@ TEST(QueryRewrite, PassDown_KeepsWhatAConditionBelowWouldAnswerDifferently)
 	const ibString joined = wxT(" FROM Catalog.Products AS P INNER JOIN Catalog.Units AS U ON U.Ref = P.Unit");
 	for (const ibString& text : {
 	         wxT("SELECT T.Code FROM (SELECT TOP 10 P.Code AS Code") + joined + wxT(") AS T WHERE T.Code = 5"),
-	         wxT("SELECT T.Code FROM (SELECT P.Code AS Code, SUM(P.Price) OVER (PARTITION BY U.Name) AS Running") + joined +
+	         wxT("SELECT T.Code FROM (SELECT P.Code AS Code, SUM(P.Price) OVER U.Name AS Running") + joined +
 	             wxT(") AS T WHERE T.Code = 5"),
 	         ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" WHERE T.Code IN (SELECT O.Code FROM Catalog.Owners AS O)"),
 	         ibString(wxT("SELECT T.Code FROM ")) + kJoinedGoods + wxT(" WHERE T.Weight > 5"),
@@ -689,14 +689,14 @@ TEST(QueryRewrite, AWalkInsideAnExpression_ReadsTheRowsOneLevelDown)
 TEST(QueryRewrite, AWalkInAWindow_ReadsTheRowsOneLevelDown)
 {
 	// What it folds, keeps apart by and is ordered by alike; a window over plain fields stays where it was written.
-	for (const wxChar* window : { wxT("SUM(T.Item.Price) OVER (PARTITION BY T.Qty)"), wxT("SUM(T.Qty) OVER (PARTITION BY T.Item.Price)"),
+	for (const wxChar* window : { wxT("SUM(T.Item.Price) OVER T.Qty"), wxT("SUM(T.Qty) OVER T.Item.Price"),
 	                              wxT("SUM(T.Qty) OVER (ORDER BY T.Item.Price)") }) {
 		auto sel = ParseAndRewrite(ibString(wxT("SELECT ")) + window + wxT(" AS S FROM Document.Sale.Goods AS T"));
 		ASSERT_TRUE(sel->m_from.m_subquery != nullptr) << wxString(window).ToStdString();
 		EXPECT_TRUE(Carries(*sel, wxT("T.Item.Price"))) << wxString(window).ToStdString();
 		EXPECT_TRUE(Carries(*sel, wxT("T.Qty"))) << wxString(window).ToStdString();
 	}
-	EXPECT_TRUE(ParseAndRewrite(wxT("SELECT SUM(T.Qty) OVER (PARTITION BY T.Item) AS S FROM Document.Sale.Goods AS T"))->m_from.m_subquery == nullptr);
+	EXPECT_TRUE(ParseAndRewrite(wxT("SELECT SUM(T.Qty) OVER T.Item AS S FROM Document.Sale.Goods AS T"))->m_from.m_subquery == nullptr);
 }
 
 // What an ORDER BY names: an output by its alias, a walk on from one — and a source of the select before either.
@@ -860,6 +860,26 @@ TEST(QueryRewrite, ASortThroughAWalk_IsComputedOneLevelFurtherDown)
 	EXPECT_TRUE(Carries(middle, wxT("T.Item.Price")));
 }
 
+// A statement is rewritten more than once - described, and run as a nested read of another: what the rules made, they leave as it is.
+// A condition lifted off the rows was passed down into them again and lifted again, a level more each time.
+TEST(QueryRewrite, WhatIsRewrittenAlready_IsLeftAsItIs)
+{
+	const wxChar* const texts[] = {
+		wxT("SELECT S.Ref AS R, S.Code AS O FROM Catalog.Goods AS S WHERE PRESENTATION(S.Ref) > \"K\""),
+		wxT("SELECT S.Ref AS R, PRESENTATION(S.Ref) AS P FROM Catalog.Goods AS S WHERE PRESENTATION(S.Ref) > \"K\" AND S.Code > 1"),
+		wxT("SELECT T.R AS R FROM (SELECT S.Ref AS R FROM Catalog.Goods AS S WHERE PRESENTATION(S.Ref) > \"K\") AS T WHERE T.R <> &None"),
+		wxT("SELECT S.Ref AS R FROM Document.Sale AS S INNER JOIN Document.Sale AS B ON B.Ref = S.Ref WHERE PRESENTATION(S.Ref) > \"K\""),
+		wxT("SELECT T.Qty AS Qty FROM Document.Sale.Goods AS T WHERE T.Qty * T.Item.Price > 10"),
+		wxT("SELECT T.Qty AS Qty FROM Document.Sale.Goods AS T ORDER BY T.Qty * T.Item.Price"),
+		wxT("SELECT RANK(T.Qty DESC) + 0 AS N FROM Document.Sale.Goods AS T WHERE PRESENTATION(T.Item) > \"K\""),
+	};
+	for (const wxChar* text : texts) {
+		const ibQuerySelectPtr once = ParseAndRewrite(text);
+		const ibString first = ibRenderQuery(*once);
+		EXPECT_EQ(ibRenderQuery(*ibQueryRewrite::Rewrite(*once)).ToStdString(), first.ToStdString()) << ibString(text).ToStdString();
+	}
+}
+
 TEST(QueryRewrite, WhatTheRowRoadComputesItself_StaysWhereItWasWritten)
 {
 	const wxChar* const standing[] = {
@@ -914,7 +934,6 @@ TEST(QueryRewrite, AnInnerJoinsFilterGoesToTheWhere)
 	const wxChar* const standing[] = {
 		wxT("SELECT S.Number FROM Document.Sale AS S LEFT JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = 1"),   // an outer join's own
 		wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND Number = 1"),    // names no table
-		wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Number = 1"),                    // nothing would link
 		wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Ref = S.Ref AND G.Number = 1 ")
 		wxT("FULL JOIN Document.Sale AS H ON H.Ref = S.Ref"),                                                             // padded later
 	};
@@ -922,6 +941,20 @@ TEST(QueryRewrite, AnInnerJoinsFilterGoesToTheWhere)
 		auto kept = ParseAndRewrite(text);
 		EXPECT_TRUE(kept->m_where == nullptr) << ibString(text).ToStdString();
 	}
+
+	// What compares no table joined with one before it links nothing: it goes too, and with no link beside it the join is TRUE.
+	for (const wxChar* text : { wxT("G.Number = 1"), wxT("G.Number + S.Number > 1"), wxT("G.Number - G.Total > 1"), wxT("G.Number > S.Number + G.Total") }) {
+		auto alone = ParseAndRewrite(ibString(wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON ")) + text);
+		const ibQuerySelect& rows = alone->m_from.m_subquery ? *alone->m_from.m_subquery : *alone;   // read one level down, where it computes
+		ASSERT_EQ(rows.m_joins.size(), 1u) << ibString(text).ToStdString();
+		EXPECT_TRUE(ibQueryIsTrueLiteral(rows.m_joins[0].m_on)) << ibString(text).ToStdString();
+		ASSERT_TRUE(alone->m_where != nullptr) << ibString(text).ToStdString();
+		EXPECT_EQ(alone->m_where->m_kind, ibQueryAstExprKind::Compare) << ibString(text).ToStdString();
+	}
+	// …and what does stays, computed or not.
+	auto linked = ParseAndRewrite(wxT("SELECT S.Number FROM Document.Sale AS S INNER JOIN Document.Sale AS G ON G.Number = S.Number + 1"));
+	EXPECT_TRUE(linked->m_where == nullptr);
+	EXPECT_EQ(linked->m_joins[0].m_on->m_kind, ibQueryAstExprKind::Compare);
 }
 
 // ⭐ WHAT A JOIN SAYS IS EQUAL CARRIES A TEST ACROSS IT, whatever the test is: the nested query takes a copy over its own

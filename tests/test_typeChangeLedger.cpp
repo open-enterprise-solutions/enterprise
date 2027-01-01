@@ -212,7 +212,7 @@ TEST_P(TypeChangeLedger, ARemovedTypeIsCountedAndExactlyThoseRowsReadEmpty)
 	was.type.AppendMetaType(ibValueTypes::TYPE_STRING);
 	was.type.AppendMetaType(ibValueTypes::TYPE_NUMBER);
 	StoredColumn next = was;
-	next.type.ClearMetaType(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
+	next.type.ClearMetaType(g_valueStringCLSID);
 
 	Create(was);
 	const ibString typeCol = FieldOf(was, ibColumnRole::Discriminator);
@@ -292,7 +292,7 @@ TEST_P(TypeChangeLedger, AThousandIsGrouped)
 	was.type.AppendMetaType(ibValueTypes::TYPE_STRING);
 	was.type.AppendMetaType(ibValueTypes::TYPE_NUMBER);
 	StoredColumn next = was;
-	next.type.ClearMetaType(ibValue::GetIdByVT(ibValueTypes::TYPE_STRING));
+	next.type.ClearMetaType(g_valueStringCLSID);
 
 	Create(was);
 	const ibString typeCol = FieldOf(was, ibColumnRole::Discriminator);

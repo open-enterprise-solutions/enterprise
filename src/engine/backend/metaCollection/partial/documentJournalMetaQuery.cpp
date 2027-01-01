@@ -178,6 +178,7 @@ ibString ibDocumentJournalQueryable::GetQueryTableName() const
 
 const ibUniqueKey& ibDocumentJournalQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }
 ibString ibDocumentJournalQueryable::GetQueryName() const { return m_meta->GetName(); }
+ibString ibDocumentJournalQueryable::GetQuerySynonym() const { return m_meta->GetSynonym(); }
 ibQueryId ibDocumentJournalQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 const ibMetaData* ibDocumentJournalQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
 const ibValueMetaObjectGenericData* ibDocumentJournalQueryable::GetSourceMetaObject() const { return m_meta; }

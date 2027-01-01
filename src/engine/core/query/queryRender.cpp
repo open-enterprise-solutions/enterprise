@@ -20,6 +20,15 @@ ibString Kw(ibQueryKeyword kw)
 }
 
 ibString RenderExpr(const ibQueryAstExpr& expr);
+
+// `OVER <level>` after what it is the area of: several ticked groupings in BRACKETS, which is what says they are ONE area rather than the
+// first of them followed by something else; a single name keeps the bare spelling, which is the common case. None - nothing.
+ibString AreaText(const ibString& scope)
+{
+	if (scope.IsEmpty())
+		return ibString();
+	return ibT(" ") + Kw(ibQueryKeyword::Over) + ibT(" ") + (scope.Contains(ibT(",")) ? ibT("(") + scope + ibT(")") : scope);
+}
 ibString RenderSelect(const ibQuerySelect& select, int indent);
 
 // ⭐ A NESTED QUERY IS SHIFTED ONE STEP. Rendered flush against its parent it reads as a second
@@ -199,46 +208,39 @@ ibString RenderExpr(const ibQueryAstExpr& expr)
 
 	case ibQueryAstExprKind::Func:
 	{
-		// A RANKING call has no argument at all — `ROW_NUMBER()`, not `ROW_NUMBER(*)`. Rendering the
-		// star here would produce text the parser refuses, which is the worst kind of round trip: the
-		// query survives being read and dies being read BACK.
+		const auto sortKeys = [](const std::vector<ibQueryOrderItem>& keys) {
+			ibString text;
+			for (const ibQueryOrderItem& key : keys)
+				text += (text.IsEmpty() ? ibString() : ibString(ibT(", "))) + RenderExpr(*key.m_expr)
+					+ (key.m_ascending ? ibString() : ibT(" ") + Kw(ibQueryKeyword::Desc));
+			return text;
+		};
+		// A place is measured by its argument, and the tree keeps that as the order of its window (ParseRanking).
 		const bool ranking = ibIsRankingKeyword(expr.m_func);
-		const ibString arg = ranking ? ibString()
+		const ibString arg = ranking ? (expr.m_over ? sortKeys(expr.m_over->m_orderBy) : ibString())
 			: (expr.m_star ? ibString(ibT("*")) : RenderExpr(*expr.m_arg));
 		const ibString distinct = expr.m_distinctArg ? Kw(ibQueryKeyword::Distinct) + ibT(" ") : ibString();
 
-		ibString out = Kw(expr.m_func) + ibT("(") + distinct + arg + ibT(")");
+		ibString out = Kw(expr.m_func) + ibT("(") + distinct + arg + ibT(")") + AreaText(expr.m_scope);
+		if (!expr.m_over)
+			return out;
 
-		// …and the window, when the call carries one. Written back exactly as it is read — the whole
-		// point of a renderer that feeds a PARSER (the constructor's nine tabs round-trip through it).
-		if (expr.m_over) {
-			out += ibT(" ") + Kw(ibQueryKeyword::Over) + ibT(" (");
-			bool first = true;
-			if (!expr.m_over->m_partitionBy.empty()) {
-				out += Kw(ibQueryKeyword::Partition) + ibT(" ") + Kw(ibQueryKeyword::By) + ibT(" ");
-				for (size_t i = 0; i < expr.m_over->m_partitionBy.size(); ++i) {
-					if (i) out += ibT(", ");
-					out += RenderExpr(*expr.m_over->m_partitionBy[i]);
-				}
-				first = false;
-			}
-			if (!expr.m_over->m_orderBy.empty()) {
-				if (!first) out += ibT(" ");
-				out += Kw(ibQueryKeyword::Order) + ibT(" ") + Kw(ibQueryKeyword::By) + ibT(" ");
-				for (size_t i = 0; i < expr.m_over->m_orderBy.size(); ++i) {
-					if (i) out += ibT(", ");
-					out += RenderExpr(*expr.m_over->m_orderBy[i].m_expr);
-					if (!expr.m_over->m_orderBy[i].m_ascending)
-						out += ibT(" ") + Kw(ibQueryKeyword::Desc);
-				}
-				first = false;
-			}
-			if (expr.m_over->m_frame == ibQueryAstFrame::Rows)
-				out += (first ? ibString() : ibString(ibT(" "))) + Kw(ibQueryKeyword::Rows);
-			else if (expr.m_over->m_frame == ibQueryAstFrame::Range)
-				out += (first ? ibString() : ibString(ibT(" "))) + Kw(ibQueryKeyword::Range);
-			out += ibT(")");
-		}
+		// …and the window, written back exactly as it is read — the whole point of a renderer that feeds a PARSER.
+		const std::vector<ibQueryAstExprPtr>& fields = expr.m_over->m_partitionBy;
+		const ibString order = ranking ? ibString() : sortKeys(expr.m_over->m_orderBy);
+		if (ranking && fields.empty())
+			return out;
+		out += ibT(" ") + Kw(ibQueryKeyword::Over) + ibT(" ");
+		if (fields.empty() && order.IsEmpty())
+			return out + Kw(ibQueryKeyword::Overall);
+		if (fields.size() == 1 && order.IsEmpty() && fields.front()->m_kind == ibQueryAstExprKind::Column && !fields.front()->m_arg)
+			return out + RenderExpr(*fields.front());
+		ibString inside;
+		for (const ibQueryAstExprPtr& field : fields)
+			inside += (inside.IsEmpty() ? ibString() : ibString(ibT(", "))) + RenderExpr(*field);
+		if (!order.IsEmpty())
+			inside += (inside.IsEmpty() ? ibString() : ibString(ibT(" "))) + Kw(ibQueryKeyword::Order) + ibT(" ") + Kw(ibQueryKeyword::By) + ibT(" ") + order;
+		out += ibT("(") + inside + ibT(")");
 		return out;
 	}
 
@@ -481,13 +483,24 @@ ibString RenderSelect(const ibQuerySelect& select, int indent)
 	if (select.m_where)
 		out += ibT("\n") + pad + Kw(ibQueryKeyword::Where) + ibT("\n") + item + RenderExpr(*select.m_where);
 
-	if (!select.m_groupBy.empty()) {
+	if (!select.m_groupBy.empty() || !select.m_groupingSets.empty()) {
 		std::vector<ibString> keys;
 		keys.reserve(select.m_groupBy.size());
 		for (const auto& key : select.m_groupBy)
 			if (key) keys.push_back(RenderExpr(*key));
-		out += ibT("\n") + pad + Kw(ibQueryKeyword::Group) + ibT(" ") + Kw(ibQueryKeyword::By)
-			+ ibT("\n") + item + Join(keys, itemSep);
+		out += ibT("\n") + pad + Kw(ibQueryKeyword::Group) + ibT(" ") + Kw(ibQueryKeyword::By);
+		if (select.m_groupingSets.empty())
+			out += ibT("\n") + item + Join(keys, itemSep);
+		else {
+			std::vector<ibString> sets;
+			for (const std::vector<size_t>& set : select.m_groupingSets) {
+				std::vector<ibString> named;
+				for (const size_t key : set)
+					named.push_back(RenderExpr(*select.m_groupBy[key]));
+				sets.push_back(ibT("(") + Join(named, ibT(", ")) + ibT(")"));
+			}
+			out += ibT(" ") + ibQueryScalarFnText(ibQueryScalarFn::Grouping) + ibT(" SETS (\n") + item + Join(sets, itemSep) + ibT(")");
+		}
 	}
 
 	if (select.m_having)
@@ -528,16 +541,12 @@ ibString RenderSelect(const ibQuerySelect& select, int indent)
 			// and the report reading `res["Qty"]` would find nothing.
 			ibString written = RenderExpr(*aggregate.m_expr);
 			// …AND WHAT IT IS COMPUTED OVER, written back in the same place it was read: after the
-			// call, before the name. Dropped here, a query that made a round trip through text would
-			// come back with every figure folded by the ladder — running, and answering a different
-			// question than the one that was asked.
-			// Several ticked groupings are written in BRACKETS — `OVER (Item, Warehouse)` — which is
-			// what says they are ONE area rather than the first of them followed by something else.
-			// A single name keeps the bare spelling, which is the common case.
+			// call, or after the brackets round several, before the name. Dropped here, a query that made
+			// a round trip through text would come back with every figure folded by the ladder — running,
+			// and answering a different question than the one that was asked.
 			if (!aggregate.m_scope.IsEmpty())
-				written += ibT(" ") + Kw(ibQueryKeyword::Over) + ibT(" ")
-				         + (aggregate.m_scope.Contains(ibT(",")) ? ibT("(") + aggregate.m_scope + ibT(")")
-				                                                 : aggregate.m_scope);
+				written = (aggregate.m_expr->m_kind == ibQueryAstExprKind::Func ? written : ibT("(") + written + ibT(")"))
+				        + AreaText(aggregate.m_scope);
 			if (!aggregate.m_alias.IsEmpty())
 				written += ibT(" ") + Kw(ibQueryKeyword::As) + ibT(" ") + aggregate.m_alias;
 			aggregates.push_back(written);

@@ -45,6 +45,7 @@ enum class ibColumnRole : uint8_t {
 	Date,            // _D
 	String,          // _S
 	Enum,            // _E
+	Guid,            // _G     — an identifier: sixteen bytes, as a reference's key keeps them
 	ReferenceType,   // _RTRef — the reference target's clsid (BIGINT)
 	ReferenceId,     // _RRRef — the reference value (pure guid blob; type is _RTRef)
 	Schedule,        // _SCH   — a JobSchedule, serialised whole (blob); see ibFieldTypes_Schedule
@@ -102,6 +103,8 @@ enum ibFieldTypes {
 	// A VALUE KEPT AS ITS NODE in the _V field of a column that declares no type — one with no field of its own there
 	// (ibColumnRole::Value) — or an object no column has a field for (TagForValue). Appended, as above.
 	ibFieldTypes_Value,
+	// AN IDENTIFIER — a field's own, that no reference points by: sixteen bytes, compared and sorted by the base. Appended, as above.
+	ibFieldTypes_Guid,
 };
 
 // (ibSQLField — the structured "_TYPE + per-type field" projection — is REMOVED. Its analog is the

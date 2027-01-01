@@ -119,7 +119,10 @@ void ibQueryDropTotals(ibQuerySelect& select);
 // name is the only thing that says whose it is. Empty = it answers to nothing yet.
 wxString ibQueryTotalsFieldName(const ibQueryTotalAggregate& figure);
 // …AND A NEW EXPRESSION KEEPS IT: the name the row had is written down when what it now holds no longer says it.
-void ibQuerySetTotalsExpression(ibQueryTotalAggregate& figure, ibQueryAstExprPtr expr);
+void ibQuerySetTotalsExpression(ibQueryTotalAggregate& figure, const wxString& text);
+// …AND THE NAME IS ITS OWN: two figures that answer to one field are refused by the query, so the later of them is called by the field
+// and a number - `SUM(Amount), SUM(Amount) OVER Item AS Amount1`.
+void ibQueryNameTotalsFigure(ibQuerySelect& select, size_t index);
 
 // ⭐⭐ A UNION IS PADDED, NOT REFUSED. Every branch ends up selecting the same fields, in the same
 // order; a branch that has no column for one of them selects an EMPTY value under that name.
@@ -138,6 +141,13 @@ inline bool IsAggregateProjection(const ibQueryProjection& projection)
 {
 	return projection.m_expr && projection.m_expr->m_kind == ibQueryAstExprKind::Func;
 }
+
+// THE FIELDS OF A CELL THAT HOLDS SEVERAL — a totals level, a grouping, what a call is computed over: cut at the commas that
+// stand outside brackets, so `DATEADD(Date, Day, 1), Item` is two of them.
+std::vector<wxString> ibSplitLevelFields(const wxString& text);
+
+// …and back: the fields by their texts, one after another.
+wxString ibJoinLevelFields(const std::vector<wxString>& fields);
 
 // ARROWS BUILT FROM CODE POINTS, never written as literals in this source. The file is UTF-8
 // WITHOUT a BOM and MSVC then reads it in the system codepage — a literal ↑ came out as mojibake
@@ -269,7 +279,7 @@ public:
 
 	ibExpressionCellRenderer(Choices choices, Expand expand, ibDataViewCellMode mode,
 	                         Freeform freeform = nullptr)
-		: ibDataViewCustomRenderer(wxT("string"), mode, wxALIGN_LEFT)
+		: ibDataViewCustomRenderer(wxT("string"), mode, wxALIGN_LEFT | wxALIGN_CENTRE_VERTICAL)   // …on the line the cells beside it are on
 		, m_choices(std::move(choices)), m_expand(std::move(expand))
 		, m_freeform(std::move(freeform)) {}
 
@@ -322,6 +332,17 @@ public:
 			});
 			row->Add(more, 0, wxEXPAND);
 		}
+
+		// ⭐ LEFT FOR ANOTHER PLACE OF THIS WINDOW, THE CELL IS WRITTEN — as a cell of one control is. The grid hears the focus leave the
+		// editor itself, and here it leaves a part of it: the box stood open over the lines an arrow had refilled, with what the line
+		// held before. The list it drops and the window "..." opens are not a leaving.
+		for (wxWindow* part : host->GetChildren())
+			part->Bind(wxEVT_KILL_FOCUS, [this, host](wxFocusEvent& event) {
+				event.Skip();
+				wxWindow* const next = event.GetWindow();
+				if (next != nullptr && !host->IsDescendant(next) && wxGetTopLevelParent(next) == wxGetTopLevelParent(host))
+					FinishEditing();
+			});
 
 		host->SetSizer(row);
 		host->Layout();

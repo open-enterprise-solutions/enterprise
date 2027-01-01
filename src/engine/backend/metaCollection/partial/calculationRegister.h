@@ -137,6 +137,7 @@ public:
 	virtual ibString GetQueryTableName() const override;
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;
 	virtual ibString GetQueryName() const override;
+	virtual ibString GetQuerySynonym() const override;   // its register's
 	virtual ibQueryId GetQueryTableId() const override;
 	virtual const ibMetaData* GetMetaData() const override;
 	// What a mark is found by, and a clear deletes by: the recorder, the type, the dimensions, the month. All of them

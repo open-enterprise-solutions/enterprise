@@ -520,9 +520,7 @@ ibQuerySelectPtr ibQueryParser::ParseSelectCore()
 
 	if (AcceptKw(ibQueryKeyword::Group)) {
 		ExpectKw(ibQueryKeyword::By, ibT("BY"));
-		// A KEY IS AN EXPRESSION, as a window's PARTITION BY key already is: `GROUP BY Price * Qty` is
-		// what the renderer writes for a computed key, and a primary stopped at the `*`.
-		do { sel->m_groupBy.push_back(ParseAddSub()); } while (AcceptPunct(ibT(',')));
+		ParseGroupBy(*sel);
 	}
 
 	// ⚠ HAVING IS ITS OWN CLAUSE, not a tail of GROUP BY. Nested inside it, `SELECT … FROM …
@@ -869,6 +867,40 @@ void ibQueryParser::ParseJoins(ibQuerySelect& sel)
 	}
 }
 
+// GROUP BY field, … | GROUP BY GROUPING SETS ((field, …), (field), ()). A key is an expression: `GROUP BY Price * Qty` is what
+// the renderer writes for a computed one. The two words are read by their place, as a call is: neither is taken from an
+// application's fields.
+void ibQueryParser::ParseGroupBy(ibQuerySelect& sel)
+{
+	const bool severalSets = Cur().m_kind == ibQueryTokenKind::Ident && Cur().m_text.IsSameAs(ibQueryScalarFnText(ibQueryScalarFn::Grouping), false)
+		&& Peek().m_kind == ibQueryTokenKind::Ident && Peek().m_text.IsSameAs(ibT("SETS"), false);
+	if (!severalSets) {
+		do { sel.m_groupBy.push_back(ParseAddSub()); } while (AcceptPunct(ibT(',')));
+		return;
+	}
+
+	m_pos += 2;
+	ExpectPunct(ibT('('), ibT("'(' after GROUPING SETS"));
+	do {
+		std::vector<size_t> set;
+		ExpectPunct(ibT('('), ibT("'(' of a set: GROUPING SETS ((Item, Warehouse), (Item), ())"));
+		if (!Cur().IsPunct(ibT(')')))
+			do {
+				const ibQueryAstExprPtr key = ParseAddSub();
+				const ibString written = ibRenderQueryExpr(*key);
+				const size_t at = static_cast<size_t>(std::find_if(sel.m_groupBy.begin(), sel.m_groupBy.end(), [&written](const ibQueryAstExprPtr& known) {
+					return ibRenderQueryExpr(*known).IsSameAs(written, false); }) - sel.m_groupBy.begin());
+				if (at == sel.m_groupBy.size())
+					sel.m_groupBy.push_back(key);
+				if (std::find(set.begin(), set.end(), at) == set.end())
+					set.push_back(at);
+			} while (AcceptPunct(ibT(',')));
+		ExpectPunct(ibT(')'), ibT("')' closing a set"));
+		sel.m_groupingSets.push_back(std::move(set));
+	} while (AcceptPunct(ibT(',')));
+	ExpectPunct(ibT(')'), ibT("')' closing GROUPING SETS"));
+}
+
 void ibQueryParser::ParseOrderBy(ibQuerySelect& sel)
 {
 	do {
@@ -1008,6 +1040,50 @@ ibQueryTotalField ibQueryParser::ParseTotalsField(const ibString& fieldText)
 	return f;
 }
 
+ibQueryTotalAggregate ibQueryParser::ParseTotalsFigure(const ibString& figureText)
+{
+	ibQueryLexer lexer;
+	m_toks = lexer.Tokenize(figureText);
+	m_pos  = 0;
+
+	ibQueryTotalAggregate figure = ParseTotalFigure();
+	if (!Cur().IsEnd())
+		ThrowQueryException(Cur(), _("unexpected text after the expression"));
+	return figure;
+}
+
+ibQueryTotalAggregate ibQueryParser::ParseTotalFigure()
+{
+	// ⭐⭐ A FIGURE IS AN EXPRESSION OVER FOLDS — `SUM(Qty)`, and as well `SUM(Accrued) - SUM(Deducted)` or
+	// `100 * SUM(Margin) / SUM(Revenue)`. The shape used to be decided by the first token: the call was
+	// read, and the minus after it came back as "expected BY in TOTALS" — the hole SELECT had
+	// (ParseProjection), in the clause a report's resources are written into (2026-10-30). The arithmetic
+	// between the calls is worked out at every node after the fold (ApplyDerivedAggregates). A figure is a
+	// number, so it is read at the arithmetic level.
+	const ibQueryToken at = Cur();
+	ibQueryTotalAggregate figure;
+	{
+		struct Restore { bool& m_flag; ~Restore() { m_flag = false; } } restore{ m_overNamesArea };
+		m_overNamesArea = true;   // OVER here names a level (ParseArea)
+		figure.m_expr = ParseAddSub();
+	}
+	if (!ibQueryMentionsAggregate(figure.m_expr))
+		ThrowQueryException(at, _("expected an aggregate function (SUM/COUNT/MIN/MAX/AVG) or BY in TOTALS"));
+	if (Cur().IsKeyword(ibQueryKeyword::Over))   // …after a number, a field: what it stands after computes nothing
+		ThrowQueryException(Cur(), _("OVER in TOTALS is written after a call, or after the brackets round several: (SUM(a) - SUM(b)) OVER Level"));
+	// ⭐ ONE AREA OF EVERY CALL IS THE FIGURE'S OWN — what the windows show as "Computed over" and the render writes after the
+	// brackets. Calls of different areas keep each its own.
+	std::vector<ibQueryAstExprPtr> calls;
+	ibQueryForEachCall(figure.m_expr, [&calls](const ibQueryAstExprPtr& call) { calls.push_back(call); });
+	if (!calls.empty() && std::all_of(calls.begin(), calls.end(),
+			[&calls](const ibQueryAstExprPtr& call) { return call->m_scope.IsSameAs(calls.front()->m_scope, false); })) {
+		figure.m_scope = calls.front()->m_scope;
+		for (const ibQueryAstExprPtr& call : calls)
+			call->m_scope.clear();
+	}
+	return figure;
+}
+
 void ibQueryParser::ParseTotals(ibQuerySelect& sel)
 {
 	// TOTALS [aggregate {',' aggregate}] BY totalDim {',' totalDim}
@@ -1018,71 +1094,7 @@ void ibQueryParser::ParseTotals(ibQuerySelect& sel)
 
 	if (!AcceptKw(ibQueryKeyword::By)) {
 		do {
-			// ⭐⭐ A FIGURE IS AN EXPRESSION OVER FOLDS — `SUM(Qty)`, and as well `SUM(Accrued) - SUM(Deducted)` or
-			// `100 * SUM(Margin) / SUM(Revenue)`. The shape used to be decided by the first token: the call was
-			// read, and the minus after it came back as "expected BY in TOTALS" — the hole SELECT had
-			// (ParseProjection), in the clause a report's resources are written into (2026-10-30). The arithmetic
-			// between the calls is worked out at every node after the fold (ApplyDerivedAggregates). A figure is a
-			// number, so it is read at the arithmetic level.
-			const ibQueryToken at = Cur();
-			ibQueryTotalAggregate resource;
-			{
-				struct Restore { bool& m_flag; ~Restore() { m_flag = false; } } restore{ m_overNamesArea };
-				m_overNamesArea = true;   // OVER here names the AREA — read below, once, for the whole figure
-				resource.m_expr = ParseAddSub();
-			}
-			if (!ibQueryMentionsAggregate(resource.m_expr))
-				ThrowQueryException(at, _("expected an aggregate function (SUM/COUNT/MIN/MAX/AVG) or BY in TOTALS"));
-			// ⭐⭐ `OVER <level>` — over WHAT this figure is computed, read right after the figure and
-			// before the name, because it is part of what the figure IS rather than of what it is
-			// called. A level of a branch is addressed through it: `OVER ByCharacteristic.Series`.
-			//
-			// ⚠ NOT the `OVER (…)` of a window: that one is a modifier of a call in the SELECTION and
-			// partitions ROWS. Here we are past the ladder, among NODES, so what follows is the name
-			// of a level — never a list of fields. Told apart by the very next token: a bracket is a
-			// window, a name is a level, and a window is not legal in this position at all.
-			// ⭐ ONE NAME, OR SEVERAL IN BRACKETS. The window in the constructor ticks groupings, and a
-			// person may tick more than one — `OVER (Item, Warehouse)` is then the area, read exactly
-			// as it is written. A single name needs no brackets, which is the common case and stays
-			// short.
-			if (AcceptKw(ibQueryKeyword::Over)) {
-				const bool bracketed = AcceptPunct(ibT('('));
-				// ⭐ A GROUPING MAY BE NAMED AFTER A KEYWORD — the same rule, and the same reason, as
-				// a totals FIELD (see ParseTotalField): a constant's attribute is literally `Value`,
-				// and `VALUE` is a word of this language. An area names a grouping, so it inherits the
-				// rule; `OVER (Posted, Value)` died as "expected a name" without it (Max, live,
-				// 2026-08-27). The words that structure the clause here are `AS` and `BY`.
-				const auto nameHere = [this]() -> ibString {
-					if (Cur().m_kind == ibQueryTokenKind::Ident)
-						return Next().m_text;
-					if (Cur().m_kind == ibQueryTokenKind::Keyword
-					    && Cur().m_keyword != ibQueryKeyword::As && Cur().m_keyword != ibQueryKeyword::By)
-						return Next().m_text;
-					return ibString();
-				};
-				do {
-					ibString one = nameHere();
-					if (one.IsEmpty())
-						ThrowQueryException(Cur(), _("expected a grouping name after OVER: the level this figure is computed over"));
-					if (AcceptPunct(ibT('.'))) {      // <branch>.<level> — the branch qualifies the level
-						const ibString level = nameHere();
-						if (level.IsEmpty())
-							ThrowQueryException(Cur(), _("expected a grouping name after the branch name in OVER"));
-						one += ibT(".") + level;
-					}
-					if (!resource.m_scope.IsEmpty())
-						resource.m_scope += ibT(", ");
-					resource.m_scope += one;
-				} while (bracketed && AcceptPunct(ibT(',')));
-				if (bracketed)
-					ExpectPunct(ibT(')'), ibT("')' closing the OVER list"));
-				// ⚠ …AFTER THE WHOLE FIGURE, never inside it: the area is the figure's, so `SUM(a) OVER Item / SUM(b)`
-				// would be one figure with two areas, which this clause has no way to state. Said here, by name,
-				// instead of "expected BY" about the operator that follows.
-				for (const ibChar op : { ibT('+'), ibT('-'), ibT('*'), ibT('/'), ibT('%') })
-					if (Cur().IsPunct(op))
-						ThrowQueryException(Cur(), _("OVER is the area of the whole TOTALS figure and is written after it: SUM(a) - SUM(b) OVER Level"));
-			}
+			ibQueryTotalAggregate resource = ParseTotalFigure();
 			// [AS] alias — the name the FIGURE answers to, written exactly where a level writes its
 			// own (see the BY loop below): after the thing it names, with AS optional. One rule for
 			// both halves of a TOTALS, because both are columns of the same result.
@@ -1587,6 +1599,8 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 			e = row;
 		}
 		ExpectPunct(ibT(')'), ibT("')'"));
+		if (m_overNamesArea)
+			ParseArea(e);
 		return e;
 	}
 
@@ -1610,7 +1624,7 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 	if (IsAggregateKw(tk) && PeekIsPunct(1, ibT('(')))
 		return ParseAggregate();
 
-	// ranking function — ROW_NUMBER() / RANK() / DENSE_RANK() OVER (…)
+	// a row's place — RANK(…) / RECORDAUTONUMBER(…)
 	if (tk.m_kind == ibQueryTokenKind::Keyword && ibIsRankingKeyword(tk.m_keyword))
 		return ParseRanking();
 
@@ -1669,6 +1683,7 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 		const ibQueryScalarFn fn = ibFindQueryScalarFn(tk.m_text.Upper());
 		if (fn != ibQueryScalarFn::None)
 			return ParseScalarCall(fn);
+		ThrowQueryException(tk, ibString::Format(_("'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"), tk.m_text));
 	}
 
 	// column path
@@ -1722,7 +1737,7 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 	return nullptr;   // unreachable — Fail always throws
 }
 
-ibQueryAstExprPtr ibQueryParser::ParseAggregate(bool allowWindow)
+ibQueryAstExprPtr ibQueryParser::ParseAggregate()
 {
 	const ibQueryToken& tk = Cur();
 	const ibQueryKeyword fn = tk.m_keyword;
@@ -1752,15 +1767,84 @@ ibQueryAstExprPtr ibQueryParser::ParseAggregate(bool allowWindow)
 	}
 
 	ExpectPunct(ibT(')'), ibT("')'"));
-	if (allowWindow && !m_overNamesArea)
-		ParseWindowSuffix(*e);   // …OVER (…) — the call folds a PARTITION instead of a group
+	if (m_overNamesArea)
+		ParseArea(e);
+	else
+		ParseWindowSuffix(*e);   // …OVER … — the call folds the rows that share its fields instead of a group
 	return e;
 }
 
-// ROW_NUMBER() / RANK() / DENSE_RANK() OVER ( … ) — a call that numbers rows rather than folding
-// them. Three rules, all of them consequences of what such a call IS, and all three enforced here
-// so the error names the rule rather than the SQL the engine would have failed to prepare:
-// no argument, an OVER is mandatory, and no frame (there is nothing to fold over).
+// ⭐⭐ `OVER <level>` — over WHAT a figure of TOTALS is computed, bound as a window's OVER is in the selection: to the call it stands after,
+// so a share is `SUM(Amount) * 100 / SUM(Amount) OVER Product` in both. Of several calls at once it is written after the brackets round
+// them: `(SUM(Accrued) - SUM(Deducted)) OVER Employee`. A level of a branch is addressed through it: `OVER ByCharacteristic.Series`;
+// the whole of the report is OVERALL.
+//
+// It was the area of the whole figure wherever it stood, and a share written as in the selection was 100 on every line (2027-01-01).
+//
+// ⚠ NOT the `OVER (…)` of a window: that one partitions ROWS. Here we are past the ladder, among NODES, so what follows names levels,
+// never fields. ⭐ ONE NAME, OR SEVERAL IN BRACKETS: the window in the constructor ticks groupings, and a person may tick more than one.
+void ibQueryParser::ParseArea(const ibQueryAstExprPtr& over)
+{
+	const ibQueryToken at = Cur();
+	if (!AcceptKw(ibQueryKeyword::Over))
+		return;
+	const bool bracketed = AcceptPunct(ibT('('));
+	// ⭐ A GROUPING MAY BE NAMED AFTER A KEYWORD — the same rule, and the same reason, as a totals FIELD (see ParseTotalField): a
+	// constant's attribute is literally `Value`, and `VALUE` is a word of this language. `OVER (Posted, Value)` died as "expected a
+	// name" without it (Max, live, 2026-08-27). The words that structure the clause here are `AS` and `BY`.
+	const auto nameHere = [this]() -> ibString {
+		if (Cur().m_kind == ibQueryTokenKind::Ident)
+			return Next().m_text;
+		if (Cur().m_kind == ibQueryTokenKind::Keyword
+		    && Cur().m_keyword != ibQueryKeyword::As && Cur().m_keyword != ibQueryKeyword::By)
+			return Next().m_text;
+		return ibString();
+	};
+	ibString area;
+	do {
+		ibString one = nameHere();
+		if (one.IsEmpty())
+			ThrowQueryException(Cur(), _("expected a grouping name after OVER: the level this figure is computed over"));
+		if (AcceptPunct(ibT('.'))) {      // <branch>.<level> — the branch qualifies the level
+			const ibString level = nameHere();
+			if (level.IsEmpty())
+				ThrowQueryException(Cur(), _("expected a grouping name after the branch name in OVER"));
+			one += ibT(".") + level;
+		}
+		if (!area.IsEmpty())
+			area += ibT(", ");
+		area += one;
+	} while (bracketed && AcceptPunct(ibT(',')));
+	if (bracketed)
+		ExpectPunct(ibT(')'), ibT("')' closing the OVER list"));
+
+	// …to the call itself, or to each of those in the brackets that has none of its own.
+	bool taken = false;
+	ibQueryForEachCall(over, [&](const ibQueryAstExprPtr& call) {
+		if (call->m_scope.IsEmpty())
+			call->m_scope = area;
+		taken = true;
+	});
+	if (!taken)
+		ThrowQueryException(at, _("OVER in TOTALS is written after a call, or after the brackets round several: (SUM(a) - SUM(b)) OVER Level"));
+}
+
+std::vector<ibQueryOrderItem> ibQueryParser::ParseSortKeys()
+{
+	std::vector<ibQueryOrderItem> keys;
+	do {
+		ibQueryOrderItem key;
+		key.m_expr = ParseAddSub();
+		if (AcceptKw(ibQueryKeyword::Desc))     key.m_ascending = false;
+		else if (AcceptKw(ibQueryKeyword::Asc)) key.m_ascending = true;
+		keys.push_back(key);
+	} while (AcceptPunct(ibT(',')));
+	return keys;
+}
+
+// ⭐⭐ RANK(Turnover DESC) [OVER Item] and RECORDAUTONUMBER([Date, Number]) [OVER Item] — a row's place. What it is measured by
+// is the ARGUMENT, so the call is filled in as any other: the field in one cell, over what in the next (Max, 2026-08-27: "can we
+// do without OVER and ORDER BY altogether?"). A number asked by nothing goes by the order of the rows it is asked of.
 ibQueryAstExprPtr ibQueryParser::ParseRanking()
 {
 	const ibQueryToken& tk = Cur();
@@ -1772,120 +1856,56 @@ ibQueryAstExprPtr ibQueryParser::ParseRanking()
 	auto e = ibQueryAstExpr::Make(ibQueryAstExprKind::Func);
 	e->m_func = fn; e->m_line = tk.m_line; e->m_col = tk.m_col;
 
-	// ⭐⭐ THE KEY MAY BE THE ARGUMENT — `RANK(Turnover DESC)`.
-	//
-	// A rank needs an ORDER: without one there is nothing to be first at. Written the SQL way that
-	// order lives inside `OVER (…)`, and the author has to spell two clauses to say one thing — while
-	// the AREA is already said beside the cell, in "computed over". So the argument names what the
-	// place is measured by, and the engine assembles the window out of the two halves (Max,
-	// 2026-08-27: "can we do without OVER and ORDER BY altogether?").
-	//
-	// The long form still parses — `RANK() OVER (Item ORDER BY Turnover DESC)` — and is what a
-	// hand-written query, a frame, or an order of several keys needs.
-	if (!Cur().IsPunct(ibT(')'))) {
-		auto window = std::make_shared<ibQueryAstWindow>();
-		do {
-			ibQueryOrderItem key;
-			key.m_expr = ParseAddSub();
-			if (AcceptKw(ibQueryKeyword::Desc))     key.m_ascending = false;
-			else if (AcceptKw(ibQueryKeyword::Asc)) key.m_ascending = true;
-			window->m_orderBy.push_back(key);
-		} while (AcceptPunct(ibT(',')));
-		e->m_over = window;   // the partition, if any, arrives from the area beside it
-	}
+	std::vector<ibQueryOrderItem> keys;
+	if (!Cur().IsPunct(ibT(')')))
+		keys = ParseSortKeys();
+	else if (fn == ibQueryKeyword::Rank)
+		ThrowQueryException(tk, _("RANK needs the field its place is measured by: RANK(Field DESC)"));
 	ExpectPunct(ibT(')'), ibT("')'"));
 
-	// …AND THE LONG FORM, where it is written. It may add the partition (and, written by hand, the
-	// order this call did not carry in its brackets).
-	if (Cur().IsKeyword(ibQueryKeyword::Over)) {
-		const std::vector<ibQueryOrderItem> already = e->m_over ? e->m_over->m_orderBy
-		                                                        : std::vector<ibQueryOrderItem>();
-		e->m_over.reset();
+	if (m_overNamesArea)
+		ParseArea(e);
+	else
 		ParseWindowSuffix(*e);
-		if (e->m_over && e->m_over->m_orderBy.empty())
-			e->m_over->m_orderBy = already;      // the argument's key, kept when OVER states none
-	}
-
-	if (e->m_over && e->m_over->m_frame != ibQueryAstFrame::Unstated)
-		ThrowQueryException(tk, _("a ranking function takes no ROWS / RANGE: it numbers rows, it does not fold them"));
-	if (!e->m_over || e->m_over->m_orderBy.empty())
-		ThrowQueryException(tk, _("a ranking function needs the field its place is measured by: RANK(Field DESC), or an ORDER BY inside OVER"));
+	if (!e->m_over)
+		e->m_over = std::make_shared<ibQueryAstWindow>();
+	if (!e->m_over->m_orderBy.empty())
+		ThrowQueryException(tk, _("what a place is measured by is written in its own brackets: RANK(Field DESC) OVER Item"));
+	e->m_over->m_orderBy = std::move(keys);
 	return e;
 }
 
-// The OVER suffix, shared by both kinds of call. Absent = an ordinary aggregate, and that is the
-// common case — so this reads one token and leaves.
+// …OVER <field> | OVER ( [field, …] [ORDER BY field [ASC|DESC], …] ) | OVER OVERALL, shared by both kinds of call. Absent =
+// an ordinary aggregate, and that is the common case — so this reads one token and leaves.
 //
-//   OVER ( [PARTITION BY expr, …] [ORDER BY expr [ASC|DESC], …] [ROWS|RANGE] )
-//
-// ⚠ THE FRAME IS ONE WORD. SQL writes the boundaries out (`ROWS BETWEEN UNBOUNDED PRECEDING AND
-// CURRENT ROW`) and this grammar does not, because the engine offers those two frames and no
-// others; accepting the long form would let someone write boundaries that quietly become different
-// ones. What ROWS and RANGE mean is stated once, in queryKeywords.h.
+// The same shapes TOTALS reads its area in, and read there on its own account (ParseArea): an area names levels, this names
+// fields of the rows.
 void ibQueryParser::ParseWindowSuffix(ibQueryAstExpr& call)
 {
-	// ⭐⭐ `OVER` MEANS TWO DIFFERENT THINGS, AND THE NEXT TOKEN SAYS WHICH.
-	//
-	// A BRACKET opens a window over ROWS — this suffix, a modifier of a call in the selection. A NAME
-	// is the AREA of a TOTALS figure (`TOTALS SUM(x) OVER Item`), which is read one storey up, among
-	// nodes, by whoever is parsing the totals.
-	//
-	// So a name is not ours and must be left where it stands: swallowing the word here and then
-	// demanding a bracket refused the very query the constructor writes (Max, live, 2026-08-27:
-	// "expected '(' after OVER" on `COUNT(Number) OVER Posted`).
-	if (!Cur().IsKeyword(ibQueryKeyword::Over))
+	if (!AcceptKw(ibQueryKeyword::Over))
 		return;
-	// ⚠ AND THE STOREY IS SETTLED BY THE CALLER, not guessed from what follows: this suffix is only
-	// reached from the SELECTION (ParseAggregate's `allowWindow`), where `OVER` always opens a window.
-	// In TOTALS the same word names the figure's AREA and is read there.
-	if (!Peek().IsPunct(ibT('(')))
-		return;                                  // `OVER <name>` is not a window — leave the word alone
-	Next();                                      // …and only now is the word ours
-
-	const ibQueryToken& open = Cur();
-	ExpectPunct(ibT('('), ibT("'(' after OVER"));
 
 	auto window = std::make_shared<ibQueryAstWindow>();
-
-	// ⭐⭐ `PARTITION BY` IS OPTIONAL — everything before `ORDER BY` inside the bracket IS the
-	// partition, and saying so twice adds nothing:
-	//
-	//     SUM(Amount) OVER (Item)                      -- the share's denominator
-	//     RANK()      OVER (Item ORDER BY Amount DESC) -- the place within an item
-	//     SUM(Amount) OVER (Item ORDER BY Date ROWS)   -- running, within an item
-	//
-	// The full SQL spelling still parses — somebody arriving from SQL writes what they know and gets
-	// the same query. This is the same economy the totals' area already makes: the words that carry
-	// no meaning of their own are the ones to drop.
-	if (AcceptKw(ibQueryKeyword::Partition)) {
-		ExpectKw(ibQueryKeyword::By, ibT("BY after PARTITION"));
-		do { window->m_partitionBy.push_back(ParseAddSub()); } while (AcceptPunct(ibT(',')));
+	if (AcceptPunct(ibT('('))) {
+		if (Cur().m_kind == ibQueryTokenKind::Ident && Cur().m_text.IsSameAs(ibT("PARTITION"), false) && Peek().IsKeyword(ibQueryKeyword::By))
+			ThrowQueryException(Cur(), _("the fields are named straight after OVER: SUM(Amount) OVER Item, or SUM(Amount) OVER (Item ORDER BY Date)"));
+		if (!Cur().IsKeyword(ibQueryKeyword::Order) && !Cur().IsPunct(ibT(')')))
+			do { window->m_partitionBy.push_back(ParseAddSub()); } while (AcceptPunct(ibT(',')));
+		if (AcceptKw(ibQueryKeyword::Order)) {
+			ExpectKw(ibQueryKeyword::By, ibT("BY after ORDER"));
+			window->m_orderBy = ParseSortKeys();
+		}
+		ExpectPunct(ibT(')'), ibT("')' closing OVER"));
 	}
-	else if (!Cur().IsKeyword(ibQueryKeyword::Order) && !Cur().IsPunct(ibT(')'))) {
-		// A bare list — the short form. `OVER ()` stays legitimate and means the whole result.
-		do { window->m_partitionBy.push_back(ParseAddSub()); } while (AcceptPunct(ibT(',')));
+	else if (!AcceptKw(ibQueryKeyword::Overall)) {
+		const ibQueryToken& at = Cur();
+		if (at.m_kind != ibQueryTokenKind::Ident && at.m_kind != ibQueryTokenKind::Keyword)
+			ThrowQueryException(at, _("expected a field after OVER, several of them in brackets, or OVERALL"));
+		auto field = ibQueryAstExpr::Make(ibQueryAstExprKind::Column);
+		field->m_line = at.m_line; field->m_col = at.m_col;
+		field->m_path = ParseDottedName(/*firstMayBeKeyword*/true);
+		window->m_partitionBy.push_back(field);
 	}
-
-	if (AcceptKw(ibQueryKeyword::Order)) {
-		ExpectKw(ibQueryKeyword::By, ibT("BY after ORDER"));
-		do {
-			ibQueryOrderItem item;
-			item.m_expr = ParseAddSub();
-			if (AcceptKw(ibQueryKeyword::Desc))     item.m_ascending = false;
-			else if (AcceptKw(ibQueryKeyword::Asc)) item.m_ascending = true;
-			window->m_orderBy.push_back(item);
-		} while (AcceptPunct(ibT(',')));
-	}
-
-	if (AcceptKw(ibQueryKeyword::Rows))       window->m_frame = ibQueryAstFrame::Rows;
-	else if (AcceptKw(ibQueryKeyword::Range)) window->m_frame = ibQueryAstFrame::Range;
-
-	// A FRAME WITHOUT AN ORDER IS ABOUT NOTHING, and silently ignoring it is how a reader comes to
-	// believe a query says something it does not.
-	if (window->m_frame != ibQueryAstFrame::Unstated && window->m_orderBy.empty())
-		ThrowQueryException(open, _("ROWS / RANGE needs an ORDER BY inside the OVER: a frame is a position in an order"));
-
-	ExpectPunct(ibT(')'), ibT("')' closing OVER"));
 	call.m_over = window;
 }
 

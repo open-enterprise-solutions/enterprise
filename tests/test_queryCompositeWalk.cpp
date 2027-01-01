@@ -43,6 +43,7 @@
 #include "backend/query/provider/database/structure/schemaSnapshot.h"
 #include "backend/session/session.h"
 #include "backend/system/value/valueDynamicList.h"
+#include "backend/system/value/valuePointInTime.h"   // a movement's moment
 #include "backend/system/value/valueQuery.h"
 #include "backend/system/value/valueTable.h"
 #include "core/clsid.h"
@@ -512,7 +513,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	// …walked as `kind` says — Select(QueryResultIteration.ByGroups) reads a TOTALS result's overall row first.
 	std::vector<ibString> Column(const ibString& text, const ibString& column,
 	                             const std::map<ibString, ibValue>& parameters = {},
-	                             ibSelectKind kind = ibSelectKind::ibSelectKind_Direct) const {
+	                             ibSelectKind kind = ibSelectKind::ibSelectKind_Direct, int levels = 1) const {
 		std::vector<ibString> keys;
 		// A query resolves its sources in the application it runs on behalf of.
 		const ibSourceMetaDataScope application(cfg.get());
@@ -542,16 +543,23 @@ struct QueryCompositeWalk : ::testing::Test {
 			ADD_FAILURE() << "Select answered no QuerySelect";
 			return keys;
 		}
-		const long next = cursor->FindMethod(wxT("Next"));
-		for (;;) {
-			ibValue more;
-			EXPECT_TRUE(cursor->CallAsFunc(next, more, nullptr, 0));
-			if (!more.GetBoolean())
-				break;
-			ibValue keyValue;
-			EXPECT_TRUE(cursor->GetPropVal(cursor->FindProp(column), keyValue));
-			keys.push_back(keyValue.GetString());
-		}
+		// …each group with the ones under it, `levels` deep.
+		const std::function<void(ibValueQuerySelect&, int)> read = [&](ibValueQuerySelect& of, int left) {
+			for (;;) {
+				ibValue more;
+				EXPECT_TRUE(of.CallAsFunc(of.FindMethod(wxT("Next")), more, nullptr, 0));
+				if (!more.GetBoolean())
+					break;
+				ibValue keyValue;
+				EXPECT_TRUE(of.GetPropVal(of.FindProp(column), keyValue));
+				keys.push_back(keyValue.GetString());
+				ibValue below;
+				ibValueQuerySelect* groups = nullptr;
+				if (left > 1 && of.CallAsFunc(of.FindMethod(wxT("Select")), below, walk, 1) && below.ConvertToValue(groups) && groups != nullptr)
+					read(*groups, left - 1);
+			}
+		};
+		read(*cursor, levels);
 		return keys;
 	}
 
@@ -641,6 +649,20 @@ TEST_F(QueryCompositeWalk, GroupAndFilterByAFieldOfACompositeReferenceOverAJoin)
 		Keys(wxT("SELECT T.Key AS Key") + joined + wxT(" WHERE T.Doc.Number = \"A-1\"")));
 	EXPECT_EQ(std::vector<ibString>{ wxT("receipt") },
 		Keys(wxT("SELECT T.Key AS Key") + joined + wxT(" WHERE T.Doc.Ref REFS Document.Receipt")));
+	// …and folded: by a field of the other table, by an expression over one, and by a condition of the groups.
+	const ibString folded = wxT(", MAX(T.Doc.Number) AS N") + joined;
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("B-1") }),
+		Column(wxT("SELECT U.Key AS K") + folded + wxT(" GROUP BY U.Key ORDER BY K"), wxT("N")));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("B-1") }),
+		Column(wxT("SELECT ISNULL(U.Key, \"\") AS K") + folded + wxT(" GROUP BY ISNULL(U.Key, \"\") ORDER BY K"), wxT("N")));
+	EXPECT_EQ(std::vector<ibString>{ wxT("B-1") },
+		Column(wxT("SELECT U.Key AS K") + folded + wxT(" GROUP BY U.Key HAVING MAX(T.Doc.Number) > \"A-1\""), wxT("N")));
+	// A computed key is sorted by as it is named, over a join and over one table, and so is a computed output of rows.
+	const std::vector<ibString> down{ wxT("receipt!"), wxT("invoice!") };
+	EXPECT_EQ(down, Column(wxT("SELECT U.Key + \"!\" AS K, COUNT(*) AS C") + joined + wxT(" GROUP BY U.Key + \"!\" ORDER BY K DESC"), wxT("K")));
+	EXPECT_EQ(down, Column(wxT("SELECT U.Key + \"!\" AS K, T.Doc AS D") + joined + wxT(" ORDER BY K DESC"), wxT("K")));
+	EXPECT_EQ(down, Column(wxT("SELECT T.Key + \"!\" AS K, COUNT(*) AS C FROM InformationRegister.Payments AS T GROUP BY T.Key + \"!\" ORDER BY K DESC"), wxT("K")));
+	EXPECT_EQ(down, Column(wxT("SELECT T.Key + \"!\" AS K, COUNT(*) AS C FROM InformationRegister.Payments AS T GROUP BY T.Key + \"!\" ORDER BY T.Key + \"!\" DESC"), wxT("K")));
 }
 
 // …and SORTED by over the join, through a reference of ONE type: the key's leaf is joined and grouped by as a column, and the
@@ -928,7 +950,30 @@ TEST_F(QueryCompositeWalk, AWalkThroughAColumnHoldingADateToo_JoinsOnTheReferenc
 		wxT("WHERE T.Doc.Contract.Counterparty = \"Beta\""), wxT("N")));
 }
 
-// A LIST OF A REGISTER'S MOVEMENTS THAT SHOWS A FIELD THROUGH THE RECORDER IS READ BY PAGES, EACH ROW ONCE. Two kinds of document at one
+// ⭐ A MOVEMENT STANDS AT A MOMENT - its period together with the document that wrote it: read, sorted and compared as a document's own.
+TEST_F(QueryCompositeWalk, AMovementStandsAtItsPeriodAndItsRecorder)
+{
+	recordedByBoth = true;
+	BuildSettlements();
+	const ibDateTime noon(2026, 3, 10, 12, 0, 0);
+	const ibValue invoice = NewDocument(docA, noon, wxT("A-1"), NewContract(wxT("Acme"))), receipt = NewDocument(docB, noon, wxT("B-1"));
+	Settle(invoice, 1, invoice, 10, wxT("Acme"), noon);
+	Settle(receipt, 1, invoice, 5, wxT("Acme"), noon);
+	Settle(receipt, 2, invoice, 1, wxT("Acme"), ibDateTime(2026, 3, 11));
+	const ibString movements = wxT("SELECT T.Recorder.Number AS N, T.PointInTime AS P FROM AccumulationRegister.Settlements AS T ");
+	const std::map<ibString, ibValue> at{ { wxT("At"), ibValue(new ibValuePointInTime(noon, invoice)) } };
+
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1") }), Column(movements + wxT("WHERE T.PointInTime = &At"), wxT("N"), at));
+	// Of one instant the kind decides, and only then the key: the receipt is after the invoice whatever their keys, and so is the later day.
+	EXPECT_EQ(std::vector<ibString>{}, Column(movements + wxT("WHERE T.PointInTime < &At"), wxT("N"), at));
+	EXPECT_EQ((std::vector<ibString>{ wxT("B-1"), wxT("B-1") }), Column(movements + wxT("WHERE T.PointInTime > &At"), wxT("N"), at));
+	EXPECT_EQ((std::vector<ibString>{ wxT("A-1"), wxT("B-1"), wxT("B-1") }), Column(movements + wxT("ORDER BY T.PointInTime"), wxT("N")));
+	// …and it is the moment of the document itself, in the document's own order.
+	EXPECT_EQ(Column(wxT("SELECT D.PointInTime AS P FROM Document.Invoice AS D"), wxT("P")), Column(movements + wxT("WHERE T.PointInTime = &At"), wxT("P"), at));
+	EXPECT_EQ(Column(movements + wxT("ORDER BY T.PointInTime"), wxT("P")), Column(movements + wxT("ORDER BY T.Period, T.Recorder"), wxT("P")));
+}
+
+// …AND A LIST OF THEM THAT SHOWS A FIELD THROUGH THE RECORDER IS READ BY PAGES, EACH ROW ONCE. Two kinds of document at one
 // instant: the rows were sorted by the recorder's key alone and the next page asked for by its kind first, so a page could begin
 // with a row already shown and pass over another.
 TEST_F(QueryCompositeWalk, MovementsOfOneInstantByTwoKinds_AreReadByPagesEachOnce)
@@ -973,6 +1018,23 @@ TEST_F(QueryCompositeWalk, MovementsOfOneInstantByTwoKinds_AreReadByPagesEachOnc
 	ASSERT_EQ(reached.size(), 2u * each);
 	for (size_t at = 1; at < reached.size(); ++at)
 		EXPECT_LT(reached[at - 1].CompareValueLS(reached[at]), 0) << at;   // in the references' own order, so none of them twice
+}
+
+// …AND A REGISTER NO DOCUMENT WRITES HAS ITS MOMENT SWITCHED OFF, as its recorder is, and keeps its number: read so, and as its
+// write mode is changed in the studio.
+TEST_F(QueryCompositeWalk, ARegisterNoDocumentWrites_HasItsMomentSwitchedOff)
+{
+	Build(ibPeriodicity::eWithinDay, ibWriteRegisterMode::eIndependent);
+	const auto told = [this] {
+		return std::make_tuple(reg->GetRegisterRecorder()->IsEnabled(), reg->GetPointInTime()->IsEnabled(),
+			reg->GetQueryable()->ResolveColumnByName(wxT("PointInTime")) != nullptr);
+	};
+	const ibModelId number = reg->GetPointInTime()->GetMetaId();
+	EXPECT_NE(number, 0);
+	EXPECT_EQ(told(), std::make_tuple(false, false, false));
+	EXPECT_TRUE(ibPropertyGate::SetValue(reg, reg->GetProperty(ibT("WriteMode")), ibVariant(static_cast<long>(ibWriteRegisterMode::eSubordinateRecorder)), nullptr));
+	EXPECT_EQ(told(), std::make_tuple(true, true, true));
+	EXPECT_EQ(reg->GetPointInTime()->GetMetaId(), number);
 }
 
 // …AND A COLUMN THAT IS ITS KEY WHOLE IS LEFT BY THAT FIELD. A section's `Ref` keeps the invoice's key in a field of its
@@ -1833,8 +1895,109 @@ TEST_F(QueryCompositeWalk, AWindowReadsAFieldOfAReference)
 		wxT("SELECT T.Doc.Number AS N, SUM(T.Amount) OVER (ORDER BY T.Doc.Date) AS S ")
 		wxT("FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date"), wxT("S")));
 	EXPECT_EQ((std::vector<ibString>{ wxT("7"), wxT("10"), wxT("5") }), Column(
-		wxT("SELECT T.Doc.Number AS N, SUM(T.Amount) OVER (PARTITION BY T.Doc.Number) AS S ")
+		wxT("SELECT T.Doc.Number AS N, SUM(T.Amount) OVER T.Doc.Number AS S ")
 		wxT("FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc.Date DESC"), wxT("S")));
+}
+
+// ⭐ A WINDOW GOES THROUGH ITS ROWS AS A SORT BY ITS KEY DOES: a document by its date, an item by its description, then the reference
+// itself. The key went to the server bare, and a running total walked the documents as they were entered (2026-12-31).
+TEST_F(QueryCompositeWalk, AWindowOrderedByAReferenceGoesByItsKindsOrder)
+{
+	withItem = true;
+	BuildSettlements();
+	const ibValue gamma = NewContract(wxT("Acme"), wxT("Gamma"));
+	const ibValue alpha = NewContract(wxT("Acme"), wxT("Alpha"));
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"));   // entered first, and dated second
+	const ibValue receipt = NewDocument(docB, ibDateTime(2026, 3, 1), wxT("B-1"));
+	const ibValue foreign = NewDocument(docA, ibDateTime(2026, 2, 3), wxT("A-2"));   // …entered last, and dated first
+	Settle(invoice, 1, invoice, 10, wxT("i"), ibDateTime(2026, 3, 10), gamma);
+	Settle(invoice, 2, receipt, 5, wxT("r"), ibDateTime(2026, 3, 10), alpha);
+	Settle(foreign, 3, foreign, 7, wxT("f"), ibDateTime(2026, 3, 10), alpha);
+	const auto numbered = [this](const ibString& select, const ibString& by) {
+		return Column(wxT("SELECT N.Who AS Who FROM (SELECT ") + select + wxT(") AS N ORDER BY N.Place") + by, wxT("Who"));
+	};
+	using Rows = std::vector<ibString>;
+	const ibString moved = wxT(" AS Place FROM AccumulationRegister.Settlements AS T");
+	EXPECT_EQ((Rows{ wxT("f"), wxT("r"), wxT("i") }), numbered(wxT("T.Counterparty AS Who, RECORDAUTONUMBER(T.Doc)") + moved, wxT("")));
+	EXPECT_EQ((Rows{ wxT("i"), wxT("r"), wxT("f") }), numbered(wxT("T.Counterparty AS Who, RECORDAUTONUMBER(T.Doc DESC)") + moved, wxT("")));
+	EXPECT_EQ((Rows{ wxT("A-2"), wxT("A-1") }), numbered(wxT("I.Number AS Who, RECORDAUTONUMBER(I.Ref) AS Place FROM Document.Invoice AS I"), wxT("")));
+	EXPECT_EQ((Rows{ wxT("7"), wxT("12"), wxT("22") }), Column(
+		wxT("SELECT T.Doc.Date AS D, SUM(T.Amount) OVER (ORDER BY T.Doc) AS S FROM AccumulationRegister.Settlements AS T ORDER BY D"), wxT("S")));
+	// …items by what they are called; two rows of one item are peers, whatever stands before the reference.
+	EXPECT_EQ((Rows{ wxT("1"), wxT("1"), wxT("3") }), Column(
+		wxT("SELECT RANK(T.Item) AS Place FROM AccumulationRegister.Settlements AS T ORDER BY Place"), wxT("Place")));
+	EXPECT_EQ((Rows{ wxT("i") }), Column(wxT("SELECT N.Who AS Who FROM (SELECT T.Counterparty AS Who, RANK(T.Item)") + moved
+		+ wxT(") AS N WHERE N.Place = 3"), wxT("Who")));
+	// …and of rows a temporary table holds, of a nested query, of a join.
+	EXPECT_EQ((Rows{ wxT("f"), wxT("r"), wxT("i") }), Column(wxT("SELECT T.Counterparty AS Who, T.Doc AS Doc INTO TT FROM AccumulationRegister.Settlements AS T; ")
+		wxT("SELECT TT.Who AS Who, RECORDAUTONUMBER(TT.Doc) AS Place INTO TN FROM TT AS TT; SELECT TN.Who AS Who FROM TN AS TN ORDER BY TN.Place"), wxT("Who")));
+	EXPECT_EQ((Rows{ wxT("f"), wxT("r"), wxT("i") }), numbered(wxT("A.Counterparty AS Who, RECORDAUTONUMBER(A.Doc) AS Place ")
+		wxT("FROM AccumulationRegister.Settlements AS A INNER JOIN AccumulationRegister.Settlements AS B ON A.Doc = B.Doc"), wxT("")));
+	// …of a query one level down that gives the reference alone, its own table's or another's: the date is not among its columns.
+	// (Entered in the order opposite to their dates, and enough of them: keys are random, and two agree with the dates every other time.)
+	Rows byDate;
+	for (int nth = 3; nth <= 9; ++nth) {
+		const ibString number = ibString::Format(wxT("A-%d"), nth);
+		const ibValue earlier = NewDocument(docA, ibDateTime(2026, 1, 20 - nth), number);
+		Settle(earlier, 1, earlier, 1, number, ibDateTime(2026, 3, 10), alpha);
+		byDate.insert(byDate.begin(), number);
+	}
+	byDate.insert(byDate.end(), { wxT("A-2"), wxT("A-1") });
+	for (const wxChar* rows : { wxT("SELECT I.Ref AS R FROM Document.Invoice AS I"), wxT("SELECT DISTINCT I.Ref AS R FROM Document.Invoice AS I"),
+		wxT("SELECT T.Doc AS R FROM AccumulationRegister.Settlements AS T WHERE T.Doc REFS Document.Invoice") })
+		EXPECT_EQ(byDate, numbered(wxT("Q.R.Number AS Who, RECORDAUTONUMBER(Q.R) AS Place FROM (") + ibString(rows) + wxT(") AS Q"), wxT(""))) << rows;
+}
+
+// …KEPT APART BY ALL A FIELD LIES IN, as a GROUP BY of it: a field that may hold a Boolean too was kept apart by the Boolean alone.
+TEST_F(QueryCompositeWalk, AWindowKeepsApartTheValuesOfAFieldOfSeveralTypes)
+{
+	heldBeside = ibValueTypes::TYPE_BOOLEAN;
+	FillSettlements();
+	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("7"), wxT("10") }), Column(
+		wxT("SELECT SUM(T.Amount) OVER T.Doc AS S FROM AccumulationRegister.Settlements AS T ORDER BY S"), wxT("S")));
+}
+
+// ⭐ A WINDOW IS COMPUTED OVER THE ROWS THE WHOLE WHERE KEPT, whatever stands around it, and a query is sorted by it as by any output.
+// With a condition over two tables the rows are read one level down and the condition stays above: a window inside an expression went
+// down with the rows and numbered what the condition was about to drop, with nothing said.
+TEST_F(QueryCompositeWalk, AWindowIsOfTheRowsTheConditionKeptAndSortsThem)
+{
+	BuildSettlements();
+	const ibValue invoice = NewDocument(docA, ibDateTime(2026, 3, 2), wxT("A-1"));
+	Settle(invoice, 1, invoice, 10, wxT("i"), ibDateTime(2026, 3, 10));
+	Settle(invoice, 2, invoice, 5, wxT("r"), ibDateTime(2026, 3, 10));
+	Settle(invoice, 3, invoice, 7, wxT("f"), ibDateTime(2026, 3, 10));
+	using Rows = std::vector<ibString>;
+	const ibString twice = wxT(" FROM AccumulationRegister.Settlements AS A INNER JOIN AccumulationRegister.Settlements AS B ON A.Counterparty = B.Counterparty ")
+		wxT("WHERE A.Amount + B.Amount > 12");   // the 7 and the 10
+	for (const wxChar* window : { wxT("RECORDAUTONUMBER(A.Amount)"), wxT("RECORDAUTONUMBER(A.Amount) + 0"), wxT("COUNT(*) OVER (ORDER BY A.Amount) * 1") }) {
+		const ibString select = ibString(wxT("SELECT A.Counterparty AS Who, ")) + window + wxT(" AS N") + twice;
+		EXPECT_EQ((Rows{ wxT("1"), wxT("2") }), Column(select + wxT(" ORDER BY N"), wxT("N"))) << window;
+		EXPECT_EQ((Rows{ wxT("i"), wxT("f") }), Column(select + wxT(" ORDER BY N DESC"), wxT("Who"))) << window;
+	}
+	const ibString one = wxT(" FROM AccumulationRegister.Settlements AS T ORDER BY ");
+	EXPECT_EQ((Rows{ wxT("i"), wxT("f"), wxT("r") }), Column(wxT("SELECT T.Counterparty AS Who, RECORDAUTONUMBER(T.Amount DESC) AS N") + one + wxT("N"), wxT("Who")));
+	EXPECT_EQ((Rows{ wxT("i"), wxT("f") }), Column(wxT("SELECT FIRST 2 T.Counterparty AS Who, RECORDAUTONUMBER(T.Amount DESC) AS N") + one + wxT("N"), wxT("Who")));
+	EXPECT_EQ((Rows{ wxT("r"), wxT("f"), wxT("i") }), Column(wxT("SELECT T.Counterparty AS Who") + one + wxT("RECORDAUTONUMBER(T.Amount DESC) DESC"), wxT("Who")));
+}
+
+// ⭐ WHAT A WINDOW COMPUTED IS A NUMBER WHEREVER IT IS READ: in arithmetic of a link, over a temporary table and over a nested query.
+// The column had no type, so a temporary table kept it as a value of any, and the arithmetic read a field that held nothing.
+TEST_F(QueryCompositeWalk, AWindowsColumnIsComputedOverInALink)
+{
+	FillSettlements();
+	const auto met = [this](const ibString& window, const ibString& link) {
+		const ibString made = wxT("SELECT T.Amount AS A, ") + window + wxT(" AS W");
+		const ibString rows = wxT(" FROM AccumulationRegister.Settlements AS T");
+		const std::vector<ibString> kept = Column(made + wxT(" INTO Q") + rows + wxT("; SELECT X.A AS A FROM Q AS X INNER JOIN Q AS Y ON ") + link + wxT(" ORDER BY X.A"), wxT("A"));
+		EXPECT_EQ(kept, Column(wxT("SELECT X.A AS A FROM (") + made + rows + wxT(") AS X INNER JOIN (") + made + rows + wxT(") AS Y ON ") + link + wxT(" ORDER BY X.A"), wxT("A"))) << window;
+		return kept;
+	};
+	const std::vector<ibString> every{ wxT("5"), wxT("7"), wxT("10") };
+	for (const wxChar* const window : { wxT("SUM(T.Amount) OVER OVERALL"), wxT("MAX(T.Amount) OVER OVERALL"), wxT("COUNT(*) OVER OVERALL"), wxT("RECORDAUTONUMBER(T.Amount)") })
+		EXPECT_EQ(every, met(window, wxT("X.A = Y.A AND X.W > Y.W - 1"))) << window;
+	// …neighbours by their number.
+	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("7") }), met(wxT("RECORDAUTONUMBER(T.Amount)"), wxT("Y.W = X.W + 1")));
 }
 
 // A SHARE OF THE WHOLE — a window among the operands of a value: of a register, over its groups, inside a CASE, kept apart by a field of
@@ -1847,14 +2010,69 @@ TEST_F(QueryCompositeWalk, AWindowIsAnOperandLikeAnyOther)
 	};
 	const ibString moved = wxT("AccumulationRegister.Settlements AS T");
 	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("10"), wxT("7") }),
-		told(wxT("T.Amount * 22 / SUM(T.Amount) OVER ()"), moved, wxT("T.Doc.Date")));
+		told(wxT("T.Amount * 22 / SUM(T.Amount) OVER OVERALL"), moved, wxT("T.Doc.Date")));
 	EXPECT_EQ((std::vector<ibString>{ wxT("0"), wxT("1"), wxT("0") }),
-		told(wxT("CASE WHEN RANK() OVER (ORDER BY T.Amount DESC) = 1 THEN 1 ELSE 0 END"), moved, wxT("T.Doc.Date")));
+		told(wxT("CASE WHEN RANK(T.Amount DESC) = 1 THEN 1 ELSE 0 END"), moved, wxT("T.Doc.Date")));
 	EXPECT_EQ((std::vector<ibString>{ wxT("10"), wxT("10"), wxT("10") }),
-		told(wxT("T.Amount * 10 / SUM(T.Amount) OVER (PARTITION BY T.Doc.Number)"), moved, wxT("T.Doc.Date")));
+		told(wxT("T.Amount * 10 / SUM(T.Amount) OVER T.Doc.Number"), moved, wxT("T.Doc.Date")));
 	EXPECT_EQ((std::vector<ibString>{ wxT("5"), wxT("7"), wxT("10") }),
-		told(wxT("G.A * 22 / SUM(G.A) OVER ()"),
+		told(wxT("G.A * 22 / SUM(G.A) OVER OVERALL"),
 			wxT("(SELECT T.Doc AS D, SUM(T.Amount) AS A FROM AccumulationRegister.Settlements AS T GROUP BY T.Doc) AS G"), wxT("G.A")));
+}
+
+// ⭐ RECORDAUTONUMBER() NUMBERS THE ROWS AS THEY ARE SHOWN: with no field of its own it goes by the statement's ORDER BY, an output
+// named there read as what it is made of. A field of its own wins, whatever the rows are sorted by.
+TEST_F(QueryCompositeWalk, ANumberOfARowGoesByTheOrderOfTheStatement)
+{
+	FillSettlements();
+	const auto told = [&](const ibString& number, const ibString& order, const ibString& column) {
+		return Column(wxT("SELECT T.Doc.Number AS N, ") + number + wxT(" AS Place FROM AccumulationRegister.Settlements AS T ORDER BY ") + order, column);
+	};
+	using Rows = std::vector<ibString>;
+	EXPECT_EQ((Rows{ wxT("1"), wxT("2"), wxT("3") }), told(wxT("RECORDAUTONUMBER()"), wxT("T.Amount DESC"), wxT("Place")));
+	EXPECT_EQ((Rows{ wxT("A-1"), wxT("A-2"), wxT("B-1") }), told(wxT("RECORDAUTONUMBER()"), wxT("T.Amount DESC"), wxT("N")));
+	EXPECT_EQ((Rows{ wxT("1"), wxT("2"), wxT("3") }), told(wxT("RECORDAUTONUMBER()"), wxT("N DESC"), wxT("Place")));
+	EXPECT_EQ((Rows{ wxT("3"), wxT("2"), wxT("1") }), told(wxT("RECORDAUTONUMBER(T.Amount)"), wxT("T.Amount DESC"), wxT("Place")));
+	EXPECT_EQ((Rows{ wxT("1"), wxT("1"), wxT("2") }), told(wxT("RECORDAUTONUMBER(T.Amount) OVER (SUBSTRING(T.Doc.Number, 1, 1))"), wxT("T.Amount"), wxT("Place")));
+}
+
+// ⭐ OF A QUERY THAT GROUPS, A WINDOW'S ROWS ARE ITS GROUPS: the place of a group by its sum, its share of them all, and the number of it
+// as the groups are shown. It is what the constructor writes when a figure of the grouping tab is given a place.
+TEST_F(QueryCompositeWalk, AWindowOfAGroupedQueryReadsItsGroups)
+{
+	FillSettlements();
+	using Rows = std::vector<ibString>;
+	const auto told = [&](const ibString& window) {
+		return Column(wxT("SELECT T.Doc.Number AS N, SUM(T.Amount) AS S, ") + window
+			+ wxT(" AS W FROM AccumulationRegister.Settlements AS T GROUP BY T.Doc.Number ORDER BY S"), wxT("W"));
+	};
+	EXPECT_EQ((Rows{ wxT("3"), wxT("2"), wxT("1") }), told(wxT("RANK(SUM(T.Amount) DESC)")));
+	EXPECT_EQ((Rows{ wxT("22"), wxT("22"), wxT("22") }), told(wxT("SUM(SUM(T.Amount)) OVER OVERALL")));
+	EXPECT_EQ((Rows{ wxT("1"), wxT("2"), wxT("3") }), told(wxT("RECORDAUTONUMBER()")));
+	EXPECT_EQ((Rows{ wxT("3"), wxT("2"), wxT("1") }), told(wxT("RECORDAUTONUMBER(T.Doc.Number)"))) << "by a field of its own, whatever the groups are shown by";
+}
+
+// ⭐ SEVERAL GROUPINGS OF THE SAME ROWS stand one under another: a key a set goes without is NULL there, and GROUPING says which rows
+// are subtotals. What is laid on top of them meets them as rows, and does not narrow what they were folded of.
+TEST_F(QueryCompositeWalk, SeveralGroupingsStandOneUnderAnother)
+{
+	FillSettlements();
+	using Rows = std::vector<ibString>;
+	const ibString grouped = wxT("SELECT T.Counterparty AS Who, T.Doc.Number AS N, SUM(T.Amount) AS S, GROUPING(T.Doc.Number) AS Total ")
+		wxT("FROM AccumulationRegister.Settlements AS T GROUP BY GROUPING SETS ((T.Counterparty, T.Doc.Number), (T.Counterparty), ())");
+	EXPECT_EQ((Rows{ wxT("5"), wxT("7"), wxT("10"), wxT("22"), wxT("22") }), Column(grouped + wxT(" ORDER BY S"), wxT("S")));
+	EXPECT_EQ((Rows{ wxT("0"), wxT("0"), wxT("0"), wxT("1"), wxT("1") }), Column(grouped + wxT(" ORDER BY SUM(T.Amount)"), wxT("Total")));
+	EXPECT_EQ((Rows{ wxT("10") }), Column(wxT("SELECT Q.S AS S FROM (") + grouped + wxT(") AS Q WHERE Q.N = \"A-1\""), wxT("S")));
+	EXPECT_EQ((Rows{ wxT("22"), wxT("22") }), Column(wxT("SELECT Q.S AS S FROM (") + grouped + wxT(") AS Q WHERE Q.Total = 1"), wxT("S")));
+	// …sets with nothing in common, each by a field the other goes without: three documents, and the one counterparty.
+	const ibString apart = wxT("SELECT T.Doc.Number AS N, T.Counterparty AS Who, SUM(T.Amount) AS S, GROUPING(T.Doc.Number) AS G ")
+		wxT("FROM AccumulationRegister.Settlements AS T GROUP BY GROUPING SETS ((T.Doc.Number), (T.Counterparty)) ORDER BY S");
+	EXPECT_EQ((Rows{ wxT("5"), wxT("7"), wxT("10"), wxT("22") }), Column(apart, wxT("S")));
+	EXPECT_EQ((Rows{ wxT("0"), wxT("0"), wxT("0"), wxT("1") }), Column(apart, wxT("G")));
+	// …folding nothing, everything together is one row still; and a condition on the figures is asked of every set.
+	EXPECT_EQ(2u, Column(wxT("SELECT T.Counterparty AS Who FROM AccumulationRegister.Settlements AS T GROUP BY GROUPING SETS ((T.Counterparty), ())"), wxT("Who")).size());
+	EXPECT_EQ((Rows{ wxT("10"), wxT("22") }), Column(wxT("SELECT T.Doc AS D, SUM(T.Amount) AS S FROM AccumulationRegister.Settlements AS T ")
+		wxT("GROUP BY GROUPING SETS ((T.Doc), ()) HAVING SUM(T.Amount) > 7 ORDER BY S"), wxT("S")));
 }
 
 // ⭐ A PERIODICITY THE READER GIVES (docs/private/query-builder.md § 4.4): described, the table has every column it may
@@ -2032,6 +2250,19 @@ TEST_F(QueryCompositeWalk, AWalkThroughTwoCompositesJoinsATableOnceAHop)
 
 // A field the walk's end has in one kind of basis only is found whichever document is asked first: an invoice is based on
 // a receipt alone, a receipt has no contract, and the walk was refused for it though a receipt's basis may be an invoice.
+TEST_F(QueryCompositeWalk, AWalkThroughAReferenceOfSeveralKindsEntersTheTableOfItsKind)
+{
+	FillSettlements();
+	std::vector<ibString> numbers;
+	const SentToDatabase sent = MeasureSent([&] {
+		numbers = Column(wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ORDER BY T.Doc"), wxT("N")); });
+	EXPECT_EQ(numbers.size(), 3u);
+	for (const ibString& number : numbers)
+		EXPECT_FALSE(number.IsEmpty());
+	// The register's own field says the kind in the join of each of the two documents: a row looks one table through, not both.
+	EXPECT_EQ(Mentions(sent, ibString(settled->GetPhysicalName()) + wxT("_RTRef = ")), 2u) << sent;
+}
+
 TEST_F(QueryCompositeWalk, AWalkGoesOnWhereOneOfTheTypesCarriesAllOfIt)
 {
 	withBasis = true;

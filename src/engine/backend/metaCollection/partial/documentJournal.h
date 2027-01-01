@@ -58,6 +58,7 @@ public:
 	virtual ibString GetQueryTableName() const override;
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;
 	virtual ibString GetQueryName() const override;
+	virtual ibString GetQuerySynonym() const override;
 	virtual ibQueryId GetQueryTableId() const override;
 	virtual const ibMetaData* GetMetaData() const override;
 	virtual const ibValueMetaObjectGenericData* GetSourceMetaObject() const override;

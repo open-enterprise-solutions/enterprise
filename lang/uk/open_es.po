@@ -11439,8 +11439,8 @@ msgid "expected a grouping name after the branch name in OVER"
 msgstr "в OVER після імені гілки очікується ім'я групування"
 
 #: src/engine/core/query/queryParser.cpp:955
-msgid "OVER is the area of the whole TOTALS figure and is written after it: SUM(a) - SUM(b) OVER Level"
-msgstr "OVER — область усього показника TOTALS і пишеться після нього: SUM(a) - SUM(b) OVER Рівень"
+msgid "OVER in TOTALS is written after a call, or after the brackets round several: (SUM(a) - SUM(b)) OVER Level"
+msgstr "OVER у TOTALS пишеться після виклику або після дужок навколо кількох: (SUM(a) - SUM(b)) OVER Рівень"
 
 #: src/engine/core/query/queryParser.cpp:1072
 msgid "expected a name"
@@ -11488,18 +11488,6 @@ msgstr "'*' допустимий лише як COUNT(*)"
 #: src/engine/core/query/queryParser.cpp:1575
 msgid "COUNT(DISTINCT *) has no meaning: name the field whose different values to count"
 msgstr "COUNT(DISTINCT *) не має сенсу: вкажіть поле, різні значення якого треба порахувати"
-
-#: src/engine/core/query/queryParser.cpp:1638
-msgid "a ranking function takes no ROWS / RANGE: it numbers rows, it does not fold them"
-msgstr "ранжувальна функція не приймає ROWS / RANGE: вона нумерує рядки, а не згортає їх"
-
-#: src/engine/core/query/queryParser.cpp:1640
-msgid "a ranking function needs the field its place is measured by: RANK(Field DESC), or an ORDER BY inside OVER"
-msgstr "ранжувальній функції потрібне поле, за яким визначається місце: RANK(Field DESC) або ORDER BY всередині OVER"
-
-#: src/engine/core/query/queryParser.cpp:1714
-msgid "ROWS / RANGE needs an ORDER BY inside the OVER: a frame is a position in an order"
-msgstr "ROWS / RANGE потребує ORDER BY всередині OVER: рамка - це положення в порядку"
 
 #: src/engine/core/query/queryParser.cpp:1772
 msgid "expected a number or a word qualifying the cast type"
@@ -15282,6 +15270,10 @@ msgstr ""
 msgid "totals level name"
 msgstr "ім'я рівня підсумків"
 
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
+msgid "totals field name"
+msgstr "ім'я підсумкового поля"
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:1837
 #, c-format
 msgid ""
@@ -15648,6 +15640,10 @@ msgstr "Роль..."
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryExpressionDialog.cpp:264
 msgid "Functions"
 msgstr "Функції"
+
+#: src/engine/frmclient/win/dlgs/queryConstructor/queryExpressionDialog.cpp
+msgid "Window functions"
+msgstr "Віконні функції"
 
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryExpressionDialog.cpp:300
 msgid "Date functions"

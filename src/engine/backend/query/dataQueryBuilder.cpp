@@ -32,12 +32,16 @@
 // ==========================================================================
 
 ibDataQueryBuilder::ibDataQueryBuilder()
-	:
-	// Pull the RLS policy from the SAME session the holder comes from — no new
-	// runtime include; the door still sees only the ibAccessPolicy interface.
-	m_policy(ibSession::Current() != nullptr ? ibSession::Current()->GetAccessPolicy() : nullptr)
 {
 	m_spec.m_holder = ibSession::Current() != nullptr ? ibSession::Current()->Holder() : nullptr;
+	WithAccessPolicy();
+}
+
+ibDataQueryBuilder& ibDataQueryBuilder::WithAccessPolicy()
+{
+	// From the SAME session the holder comes from — no new runtime include; the door still sees only the ibAccessPolicy interface.
+	const ibSession* const session = ibSession::Current();
+	return WithAccessPolicy(session != nullptr ? session->GetAccessPolicy() : nullptr);
 }
 
 ibDataQueryBuilder::ibDataQueryBuilder(ibDatabaseConnectionHolder* holder)
@@ -149,21 +153,24 @@ ibDataQueryBuilder& ibDataQueryBuilder::JoinNode(const std::shared_ptr<const ibB
 	// source first, so the pair is turned round here — and `>` read from the other side is `<`. Left
 	// as written it says the opposite of what the author wrote, with the SAME number of rows, which
 	// is why it reads as correct: "the next rate of this currency" answers with the previous one.
-	auto putSidesRight = [queryable](std::shared_ptr<const ibBackendQueryColumn>& left,
-	                                 std::shared_ptr<const ibBackendQueryColumn>& right, ibJoinCompareOp& op) {
-		if (left == nullptr || right == nullptr || queryable == nullptr)
+	auto putSidesRight = [queryable](ibJoinKeyPart& part) {
+		if (part.m_colL == nullptr || part.m_colR == nullptr || queryable == nullptr)
 			return;
-		if (queryable->ContainColumn(left) && !queryable->ContainColumn(right)) {
-			std::swap(left, right);
-			op = ibMirrorJoinOp(op);
+		if (queryable->ContainColumn(part.m_colL) && !queryable->ContainColumn(part.m_colR)) {
+			std::swap(part.m_colL, part.m_colR);
+			part.m_op = ibMirrorJoinOp(part.m_op);
+			for (ibJoinKeyPart& before : part.m_before) {
+				std::swap(before.m_colL, before.m_colR);
+				std::swap(before.m_exprL, before.m_exprR);
+			}
 		}
 	};
-	putSidesRight(node->m_on.m_colL, node->m_on.m_colR, node->m_on.m_op);
+	putSidesRight(node->m_on);
 	// …and every further pair of a composite key, each judged on its own: an author writing
 	// `ON T.Goods = B.Goods AND B.Warehouse = T.Warehouse` has written one of them each way round,
 	// which is neither wrong nor unusual — and each carries its OWN comparison, so each mirrors its own.
 	for (auto& part : node->m_on.m_alsoOn)
-		putSidesRight(part.m_colL, part.m_colR, part.m_op);
+		putSidesRight(part);
 
 	m_spec.m_root = node;
 	return *this;
@@ -171,24 +178,15 @@ ibDataQueryBuilder& ibDataQueryBuilder::JoinNode(const std::shared_ptr<const ibB
 
 ibDataQueryBuilder& ibDataQueryBuilder::Join(const std::shared_ptr<const ibBackendQueryable>& queryable,
 	const std::shared_ptr<const ibBackendQueryColumn>& onLeft, const std::shared_ptr<const ibBackendQueryColumn>& onRight,
-	ibJoinCompareOp onOp, ibQueryJoinKind kind, const ibString& alias,
-	const std::vector<ibJoinOn::ibJoinKeyPart>& alsoOn)
+	ibJoinCompareOp onOp, ibQueryJoinKind kind, const ibString& alias)
 {
 	ibJoinOn on; on.m_colL = onLeft; on.m_colR = onRight; on.m_op = onOp;   // onOp != Eq -> theta (RAM nested-loop)
-	on.m_alsoOn = alsoOn;                                                  // the rest of a composite key
 	return JoinNode(queryable, kind, alias, on);
 }
 
-ibDataQueryBuilder& ibDataQueryBuilder::Join(const std::shared_ptr<const ibBackendQueryable>& queryable,
-	const ibQueryColumnExprPtr& onExprL, const ibQueryColumnExprPtr& onExprR,
-	ibJoinCompareOp onOp, ibQueryJoinKind kind, const ibString& alias,
-	const std::vector<ibJoinOn::ibJoinKeyPart>& alsoOn)
+ibDataQueryBuilder& ibDataQueryBuilder::Join(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibJoinOn& on,
+	ibQueryJoinKind kind, const ibString& alias)
 {
-	// Computed ON (a.x+1 <op> b.y): no key columns -- both sides are exprs evaluated per row (RAM).
-	// ⚠ A computed side is not turned round here: which source an expression reads is known to the
-	// lowering, which writes `onExprL` over the sources joined so far and `onExprR` over this one.
-	ibJoinOn on; on.m_exprL = onExprL; on.m_exprR = onExprR; on.m_op = onOp;
-	on.m_alsoOn = alsoOn;                                                  // the rest of a composite key
 	return JoinNode(queryable, kind, alias, on);
 }
 
@@ -641,20 +639,6 @@ ibDataQueryBuilder& ibDataQueryBuilder::AggregateAsBalance(const ibString& alias
 			it->m_balance        = edge;
 			it->m_balanceMoments = std::move(moments);
 			it->m_balanceKeys    = std::move(keys);
-			break;
-		}
-	return *this;
-}
-
-ibDataQueryBuilder& ibDataQueryBuilder::AggregateReceiver(const ibString& alias,
-	const std::shared_ptr<const ibBackendQueryColumn>& receiver)
-{
-	std::vector<AggregateItem>& into = m_aggInTotals ? m_spec.m_totalAggregates : m_spec.m_aggregates;
-	for (auto it = into.rbegin(); it != into.rend(); ++it)
-		if (it->m_alias.IsSameAs(alias, false)) {
-			it->m_col      = receiver;
-			it->m_receiver = receiver;
-			it->m_fn       = AggregateFn::Min;   // constant inside the area, so MIN of it IS it
 			break;
 		}
 	return *this;

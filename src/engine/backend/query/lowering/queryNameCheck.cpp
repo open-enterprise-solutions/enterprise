@@ -171,14 +171,12 @@ std::vector<ibQueryAstExprPtr> CollectUngrouped(const ibQuerySelect& ast,
 	// DOES IT GROUP AT ALL? A GROUP BY says so outright; so does an aggregate ANYWHERE in the
 	// projection list, because one aggregate makes the whole SELECT a fold. Anywhere, not at the
 	// top: `SUM(Qty) / COUNT(*)` is as much a fold as `SUM(Qty)` is.
-	// ⚠ WALKED ONCE. Each projection's tree is read a single time and both answers kept — the sweep
-	// for "does it group at all" used to walk every projection, and the loop below walked them all
-	// again. Two identical passes over the same trees, on a check that runs on every keystroke.
 	//
 	// THE COLUMNS A PROJECTION READS FREE are the ones outside every aggregate. For `Qty` that is Qty
 	// itself; for `SUM(Qty)` there are none; for `SUM(Qty) / Price` it is Price alone — exactly the
 	// field that has to be a group key, and the one the old shape never looked at.
-	bool grouping = !ast.m_groupBy.empty();
+	// (Asked of the core: `COUNT(*)` folds the rows and names no column, and looked for among the columns it was no fold.)
+	const bool grouping = !ast.m_groupBy.empty() || ibQueryFoldsRows(ast);
 	// The COMPUTED keys, in the text the execution matches them by (see ibQueryCollectFoldedAndFree).
 	std::vector<ibString> groupedExprs;
 	for (const ibQueryAstExprPtr& key : ast.m_groupBy)
@@ -186,17 +184,20 @@ std::vector<ibQueryAstExprPtr> CollectUngrouped(const ibQuerySelect& ast,
 			groupedExprs.push_back(ibRenderQueryExpr(*key));
 	std::vector<std::vector<ibQueryAstExprPtr>> freePerProjection;
 	freePerProjection.reserve(ast.m_projections.size());
+	// ⭐ A COMPUTED FIELD IS GROUPED BY WHOLE: `BEGINOFPERIOD(S.Date, Month)` beside a sum is a month, and the date named as what it
+	// lacks made a group of every day (2027-01-01). Not one asked of the value (PRESENTATION, a CAST): of two items with one
+	// name there are two groups.
+	const std::function<bool(const ibQueryAstExpr&)> isOfItsFields = [&isOfItsFields](const ibQueryAstExpr& e) {
+		bool own = e.m_kind != ibQueryAstExprKind::Func && e.m_kind != ibQueryAstExprKind::Cast && !(e.m_kind == ibQueryAstExprKind::ScalarCall
+			&& (e.m_scalar == ibQueryScalarFn::Presentation || e.m_scalar == ibQueryScalarFn::RefPresentation || e.m_scalar == ibQueryScalarFn::ValueType));
+		ibQueryForEachOperand(e, [&](const ibQueryAstExprPtr& operand) { own = own && (!operand || isOfItsFields(*operand)); });
+		return own;
+	};
 	for (const ibQueryProjection& projection : ast.m_projections) {
 		std::vector<ibQueryAstExprPtr> folded, free;
 		ibQueryCollectFoldedAndFree(projection.m_expr, false, folded, free, &groupedExprs);
-		if (!folded.empty())
-			grouping = true;
 		freePerProjection.push_back(std::move(free));
 	}
-	// …and a HAVING that folds groups it, as the lowering reads it (PopulateBuilder): `SELECT N … HAVING SUM(N) > 6` is
-	// one group, and N beside it is neither grouped nor folded. Not asked, N was read row by row and no refusal said.
-	if (ibQueryMentionsAggregate(ast.m_having))
-		grouping = true;
 	if (!grouping || ast.m_selectAll)
 		return out;   // not a grouping query, or one whose columns are not written out to judge
 
@@ -207,8 +208,9 @@ std::vector<ibQueryAstExprPtr> CollectUngrouped(const ibQuerySelect& ast,
 		keyCols.push_back(key && key->m_kind == ibQueryAstExprKind::Column && !key->m_path.empty()
 			? ResolvePath(sources, *key) : std::vector<std::shared_ptr<const ibBackendQueryColumn>>());
 
-	for (const std::vector<ibQueryAstExprPtr>& free : freePerProjection) {
-		for (const ibQueryAstExprPtr& column : free) {
+	for (size_t at = 0; at < freePerProjection.size(); ++at) {
+		std::vector<ibQueryAstExprPtr> missing;
+		for (const ibQueryAstExprPtr& column : freePerProjection[at]) {
 			if (column == nullptr || column->m_path.empty())
 				continue;
 			const std::vector<std::shared_ptr<const ibBackendQueryColumn>> projCols = ResolvePath(sources, *column);
@@ -245,8 +247,12 @@ std::vector<ibQueryAstExprPtr> CollectUngrouped(const ibQuerySelect& ast,
 				grouped = same;
 			}
 			if (!grouped)
-				out.push_back(ibQueryColumnCopy(*column));
+				missing.push_back(ibQueryColumnCopy(*column));
 		}
+		const ibQueryAstExprPtr& written = ast.m_projections[at].m_expr;
+		if (!missing.empty() && IsComputedExprAst(*written) && isOfItsFields(*written))
+			missing = { written };
+		out.insert(out.end(), missing.begin(), missing.end());
 	}
 	return out;
 }
@@ -262,7 +268,7 @@ void RefuseUngrouped(const ibQuerySelect& ast, const std::vector<ibSourceBinding
 	const ibQueryAstExprPtr& first = ungrouped.front();
 	ThrowQueryException(first->m_line, first->m_col, ibString::Format(
 		_("'%s' is neither grouped nor aggregated: add it to GROUP BY, or wrap it in an aggregate"),
-		first->m_path.back()));
+		first->m_kind == ibQueryAstExprKind::Column ? first->m_path.back() : ibRenderQueryExpr(*first)));
 }
 
 // ⭐⭐ A STRING OF UNLIMITED LENGTH IS COMPARED ONLY CAST TO A LENGTH — `CAST(Comment AS String(100))`, its first
@@ -509,10 +515,15 @@ void CheckTotalsScopeNames(const ibQuerySelect& ast)
 				known.push_back(node.m_name + ibT(".") + name);
 		}
 
+	known.push_back(ibQueryKeywordText(ibQueryKeyword::Overall));   // the whole result
+	// …of the figure, and of each call in it.
+	std::vector<ibString> scopes;
 	for (const ibQueryTotalAggregate& resource : ast.m_totalsAggregates) {
-		if (resource.m_scope.IsEmpty())
-			continue;
-		ibStringTokenizer names(resource.m_scope, ibT(","));
+		scopes.push_back(resource.m_scope);
+		ibQueryForEachCall(resource.m_expr, [&scopes](const ibQueryAstExprPtr& call) { scopes.push_back(call->m_scope); });
+	}
+	for (const ibString& scope : scopes) {
+		ibStringTokenizer names(scope, ibT(","));
 		while (names.HasMoreTokens()) {
 			ibString one = names.GetNextToken();
 			one.Trim(true).Trim(false);
@@ -625,9 +636,11 @@ void CheckSelectNames(const ibQuerySelect& astAsTyped, const std::map<ibString, 
 	// Only that one rule is applied, and the field no table holds that it spells (a reference's Presentation as the
 	// call — ibQueryRewrite::SpellPresentations). The rest of the optimizer rephrases the query, and a check must
 	// not judge a rephrasing the author cannot see.
-	const ibQuerySelectPtr every   = WithEveryColumn(astAsTyped);   // a periodicity a parameter gives may be any
-	const ibQuerySelectPtr decided = WithAutoDecided(every ? *every : astAsTyped);   // what Auto is, by what the query reads
-	const ibQuerySelect& astAsWritten = decided ? *decided : every ? *every : astAsTyped;
+	const ibQuerySelectPtr sets    = WithSetsSpelled(astAsTyped);   // each grouping of several is judged as the select it is
+	const ibQuerySelect& whole     = sets ? *sets : astAsTyped;
+	const ibQuerySelectPtr every   = WithEveryColumn(whole);   // a periodicity a parameter gives may be any
+	const ibQuerySelectPtr decided = WithAutoDecided(every ? *every : whole);   // what Auto is, by what the query reads
+	const ibQuerySelect& astAsWritten = decided ? *decided : every ? *every : whole;
 	const ibQuerySelectPtr ordered = ibQueryRewrite::SpellPresentations(astAsWritten.m_joins.size() > 1
 		? *ibQueryRewrite::ReorderJoins(astAsWritten) : astAsWritten);
 	const ibQuerySelect& ast = *ordered;
@@ -928,8 +941,7 @@ int PruneSelect(ibQuerySelect& ast, const std::map<ibString, ibValue>& params)
 	std::erase_if(ast.m_projections,   // `T.*` stands for whatever its source has now, and its source resolved
 		[&](const ibQueryProjection& p) { return gone(p.m_star || StillResolves(sources, p.m_expr)); });
 
-	std::erase_if(ast.m_groupBy,
-		[&](const ibQueryAstExprPtr& e) { return gone(StillResolves(sources, e)); });
+	ibQueryEraseGroupKeys(ast, [&](const ibQueryAstExprPtr& e) { return gone(StillResolves(sources, e)); });
 
 	std::erase_if(ast.m_orderBy,
 		[&](const ibQueryOrderItem& o) { return gone(StillResolves(sources, ibQuerySortTarget(ast, o.m_expr))); });

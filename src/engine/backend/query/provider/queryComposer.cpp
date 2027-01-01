@@ -988,6 +988,17 @@ static ibQueryColumnExprPtr ExprOver(const ibQueryColumnExprPtr& e, const ibColu
 	return out;
 }
 
+// …a pair of a join's sides, with what they are compared by first.
+static void PartOver(ibJoinKeyPart& part, const ibColumnOver& over)
+{
+	part.m_colL  = ColumnOver(part.m_colL, over);
+	part.m_colR  = ColumnOver(part.m_colR, over);
+	part.m_exprL = ExprOver(part.m_exprL, over);
+	part.m_exprR = ExprOver(part.m_exprR, over);
+	for (ibJoinKeyPart& before : part.m_before)
+		PartOver(before, over);
+}
+
 static ibQueryCondition ConditionOver(const ibQueryCondition& c, const ibColumnOver& over)
 {
 	ibQueryCondition out = c;
@@ -1026,8 +1037,7 @@ static void AggregatesOver(std::vector<ibAggregateItem>& aggregates, const ibCol
 		// target's order (m_orderPath) — its head is the source's column, the rest the target's.
 		if (!a.m_orderPath.empty())
 			a.m_orderPath.front() = ColumnOver(a.m_orderPath.front(), over);
-		a.m_expr     = ExprOver(a.m_expr, over);
-		a.m_receiver = ColumnOver(a.m_receiver, over);
+		a.m_expr = ExprOver(a.m_expr, over);
 		for (std::shared_ptr<const ibBackendQueryColumn>& moment : a.m_balanceMoments)
 			moment = ColumnOver(moment, over);
 		for (std::shared_ptr<const ibBackendQueryColumn>& key : a.m_balanceKeys)
@@ -1097,16 +1107,10 @@ static void JoinColumnsOf(const std::shared_ptr<ibQueryNode>& node, std::vector<
 		return col;
 	};
 	if (node->m_kind == ibQueryNode::Kind::Join) {
-		ColumnOver(node->m_on.m_colL, keep);
-		ColumnOver(node->m_on.m_colR, keep);
-		ExprOver(node->m_on.m_exprL, keep);
-		ExprOver(node->m_on.m_exprR, keep);
-		for (const ibJoinOn::ibJoinKeyPart& part : node->m_on.m_alsoOn) {
-			ColumnOver(part.m_colL, keep);
-			ColumnOver(part.m_colR, keep);
-			ExprOver(part.m_exprL, keep);
-			ExprOver(part.m_exprR, keep);
-		}
+		ibJoinOn read = node->m_on;
+		PartOver(read, keep);
+		for (ibJoinKeyPart& part : read.m_alsoOn)
+			PartOver(part, keep);
 	}
 	JoinColumnsOf(node->m_left, named);
 	JoinColumnsOf(node->m_right, named);
@@ -1210,16 +1214,9 @@ ibDataQuerySpec ComposedOver(const ibDataQuerySpec& spec, std::shared_ptr<ibMemo
 		out->m_left  = node->m_left  != nullptr && node->m_left->m_kind  == ibQueryNode::Kind::Union ? ownComposite(node->m_left)  : flatten(node->m_left);
 		out->m_right = node->m_right != nullptr && node->m_right->m_kind == ibQueryNode::Kind::Union ? ownComposite(node->m_right) : flatten(node->m_right);
 		// …and what the join compares moves into the composites its sides became.
-		out->m_on.m_colL  = ColumnOver(node->m_on.m_colL, throughInner);
-		out->m_on.m_colR  = ColumnOver(node->m_on.m_colR, throughInner);
-		out->m_on.m_exprL = ExprOver(node->m_on.m_exprL, throughInner);
-		out->m_on.m_exprR = ExprOver(node->m_on.m_exprR, throughInner);
-		for (ibJoinOn::ibJoinKeyPart& part : out->m_on.m_alsoOn) {
-			part.m_colL  = ColumnOver(part.m_colL, throughInner);
-			part.m_colR  = ColumnOver(part.m_colR, throughInner);
-			part.m_exprL = ExprOver(part.m_exprL, throughInner);
-			part.m_exprR = ExprOver(part.m_exprR, throughInner);
-		}
+		PartOver(out->m_on, throughInner);
+		for (ibJoinKeyPart& part : out->m_on.m_alsoOn)
+			PartOver(part, throughInner);
 		return out;
 	};
 
@@ -2619,22 +2616,17 @@ ibValue AggregateOne(const ibDataQueryBuilder::AggregateItem& a, const ibQueryRa
 // Two reasons, and they are the same reason seen twice: THERE IS NOTHING TO ROLL IN PLACE INTO.
 //
 //   * COUNT(*) has no source column at all;
-//   * an aggregate with an AREA that did not get a receiver — folded here rather than by the server.
+//   * an aggregate with an AREA (OVER).
 //     Its figure is NOT the column's roll-up: ApplyScopedAggregates keeps it at the named level and
 //     CARRIES IT DOWN, so writing it in place overwrites the column under the whole area. A detail
 //     row then shows its item's 30 where its own 15 belongs (CI, 2026-08-27), and if a ladder
 //     aggregate names that column too, its every subtotal goes the same way.
 //
-// ⚠ The lowering already re-projects a repeated column so two aggregates do not share a slot — but
-// only when it is SCALAR (a reference cannot be re-projected as one column), and only through that
-// one road: this seam is public and takes the items it is handed. The rule belongs where the slot is
-// decided, not with whoever happened to build the list.
-//
 // ⚠ ASKED ONCE, so the slot and the COLUMN declared for it (AddSyntheticAggColumns) cannot disagree:
 // a figure declared under one name and written under another reads back as nothing at all.
 bool AggNeedsOwnSlot(const ibDataQueryBuilder::AggregateItem& agg)
 {
-	return agg.m_col == nullptr || (agg.m_scopeDepth > 0 && agg.m_receiver == nullptr);
+	return agg.m_col == nullptr || agg.m_scopeDepth >= 0;
 }
 
 // WHERE AN AGGREGATE'S FIGURE LANDS — its OWN column when it rolls in place, its synthetic receiver
@@ -2675,13 +2667,12 @@ void ApplyAggregates(ibSelectorTree::Node& node, const ibQueryRamTable& TC, cons
 //     would be a lie. ⚠ Erased, NOT zeroed: a zero joins sums as an addend and divides as a
 //     denominator, while an absent value reads back as the runtime's NULL — "no such figure here".
 //
-// Done after the fold, so both roads (streaming and snapshot) get it from one place, and so a tree
-// the DBMS folded would be treated the same the day the push-down learns to bring one.
+// Done after the fold, so every road - streamed, read whole, folded by the DBMS - gets it from one place.
 void ApplyScopedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryBuilder::AggregateItem>& aggs)
 {
 	for (size_t i = 0; i < aggs.size(); ++i) {
 		const ibDataQueryBuilder::AggregateItem& agg = aggs[i];
-		if (agg.m_scopeDepth <= 0)
+		if (agg.m_scopeDepth < 0)
 			continue;                                   // area comes from the ladder — nothing to fix up
 		const ibQueryId slot = AggSlotId(aggs, i);
 		const ibString branch = agg.m_scopeBranch ? agg.m_scopeBranch->m_name : ibString();
@@ -2690,14 +2681,14 @@ void ApplyScopedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryBu
 		const std::function<void(ibSelectorTree::Node&, const ibValue*)> walk =
 			[&](ibSelectorTree::Node& node, const ibValue* carried) {
 				const ibValue* pass = carried;
-				if (carried != nullptr) {
-					node.m_values[slot] = *carried;     // below the area — the area's own figure
-				}
-				else if (node.m_level == agg.m_scopeDepth && node.m_branch.IsSameAs(branch, false)
-				         && node.m_kind != ibSelectorNodeKind::Branch) {
+				if (node.m_level == agg.m_scopeDepth && node.m_branch.IsSameAs(branch, false)
+				    && node.m_kind == ibSelectorNodeKind::Group) {
 					const auto it = node.m_values.find(slot);
 					if (it != node.m_values.end())
-						pass = &it->second;             // this IS the area — keep it, hand it down
+						pass = &it->second;             // this IS the area — keep it, hand it down; an item under its folder too
+				}
+				else if (carried != nullptr) {
+					node.m_values[slot] = *carried;     // below the area — the area's own figure
 				}
 				else {
 					node.m_values.erase(slot);          // above it, or another branch: no such figure
@@ -2711,7 +2702,7 @@ void ApplyScopedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryBu
 }
 
 // Add the synthetic receiver COLUMNS to a tree — one for every aggregate that does not roll into a
-// column of its own (AggNeedsOwnSlot: a COUNT(*), or an area folded here for want of windows). An
+// column of its own (AggNeedsOwnSlot: a COUNT(*), or a figure over one level). An
 // aggregate that DOES roll in place needs none: its column is already present. Read by GetColumn(alias).
 void AddSyntheticAggColumns(ibSelectorTree& tree, const std::vector<ibDataQueryBuilder::AggregateItem>& aggs)
 {
@@ -2727,9 +2718,11 @@ class ibTreeNodeRow : public ibQueryRow {
 public:
 	ibTreeNodeRow(const ibSelectorTree::Node& node, const std::vector<ibDataQueryBuilder::AggregateItem>& aggs)
 		: m_node(node), m_aggs(aggs) {}
+	// What the node has none of is NULL: above an area its figure is erased, and read as nothing in particular it was a zero - a share
+	// said as one figure, `SUM(x) * 100 / SUM(x) OVER Item`, divided by it at the grand total and took the report with it (2027-01-01).
 	ibValue Get(ibQueryId id) const override {
 		const auto it = m_node.m_values.find(id);
-		return it != m_node.m_values.end() ? it->second : ibValue();
+		return it != m_node.m_values.end() ? it->second : RamNullValue();
 	}
 	// …and a figure by its name, from the slot it was folded into — the same slot every road writes (AggSlotId).
 	ibValue Get(const ibString& name) const override {
@@ -3926,7 +3919,7 @@ bool CanFoldByKeysFirst(const std::vector<ibTotalLevel>& levels,
 	}
 	for (size_t i = 0; i < aggregates.size(); ++i) {
 		const ibDataQueryBuilder::AggregateItem& a = aggregates[i];
-		if (a.m_distinct || a.m_scopeDepth > 0 || a.m_balance != ibBalanceRole::None)
+		if (a.m_distinct || a.m_scopeDepth >= 0 || a.m_balance != ibBalanceRole::None)
 			return false;
 		const ibQueryId slot = AggSlotId(aggregates, i);
 		if (std::find(taken.begin(), taken.end(), slot) != taken.end())
@@ -4087,13 +4080,14 @@ void ibQueryComposer::FinishLevels(ibSelectorTree& tree, const std::vector<ibTot
 			continue;
 		PadLevel(tree.Root(), static_cast<int>(li), levels[li].m_fields.front(), aggregates);
 	}
+	ApplyScopedAggregates(tree, aggregates);   // …the padded periods with the rest
 }
 
 // ⭐ A FIGURE OVER FIGURES — `SUM(Accrued) - SUM(Deducted) AS ToPay`. Every road folds its own
 // figures (the DBMS, the stream, the snapshot, the hierarchy), and the expression between them is
 // computed here, on the finished tree, so there is one statement of it whichever road built the tree.
 void ApplyDerivedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates,
-                            const std::vector<ibDerivedAggregate>& derived)
+                            const std::vector<ibDerivedAggregate>& derived, bool ofNoRows)
 {
 	for (size_t j = 0; j < derived.size(); ++j) {
 		// The selected field's own column — or a slot past every aggregate's own, of the same kind, so it is clear
@@ -4113,7 +4107,7 @@ void ApplyDerivedAggregates(ibSelectorTree& tree, const std::vector<ibDataQueryB
 		// would be one over readings. The row shows the selected field's own value, or nothing.
 		const std::function<void(ibSelectorTree::Node&)> walk = [&](ibSelectorTree::Node& node) {
 			if (node.m_kind == ibSelectorNodeKind::Group)
-				node.m_values[slot] = EvalColumnExprRow(derived[j].m_expr, ibTreeNodeRow(node, aggregates));
+				node.m_values[slot] = ofNoRows ? RamNullValue() : EvalColumnExprRow(derived[j].m_expr, ibTreeNodeRow(node, aggregates));
 			for (const std::unique_ptr<ibSelectorTree::Node>& child : node.m_children)
 				if (child != nullptr)
 					walk(*child);
@@ -5080,7 +5074,6 @@ ibSelectorTree BuildDimensionTree(ibQueryRowCursor& rows,
 	finish.Resume();
 	fold.Finish();
 	ibQueryComposer::FinishLevels(tree, levels, aggregates);   // the quiet months, which no fold can produce
-	ApplyScopedAggregates(tree, aggregates);     // …and the figures that belong to ONE level (OVER)
 	finish.Pause();
 	ibJournalInfo(ibT("query.road"), ibT("STREAM: folded %ld rows into %ld nodes (%u levels); ")
 	              ibT("fetch %lld ms, feed %lld ms, finish %lld ms"),
@@ -5119,7 +5112,6 @@ ibSelectorTree BuildDimensionTree(const ibQueryRamTable& snapshot,
 	tree.Root().m_hasChildren = !tree.Root().m_children.empty();
 	ApplyAggregates(tree.Root(), snapshot, all, aggregates);   // grand total in-place
 	ibQueryComposer::FinishLevels(tree, levels, aggregates);                    // …and the periods nothing happened in
-	ApplyScopedAggregates(tree, aggregates);                   // …and the figures that belong to ONE level
 	return tree;
 }
 

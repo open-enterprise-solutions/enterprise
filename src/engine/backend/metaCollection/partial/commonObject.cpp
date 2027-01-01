@@ -1402,6 +1402,7 @@ bool ibValueMetaObjectRegisterData::ReadData(const ibDataNode& node)
 	m_propertyAttributePeriod->SetNodeValue(node.GetProperty(m_propertyAttributePeriod->GetName()));
 	m_propertyAttributeRecorder->SetNodeValue(node.GetProperty(m_propertyAttributeRecorder->GetName()));
 	m_propertyAttributeLineNumber->SetNodeValue(node.GetProperty(m_propertyAttributeLineNumber->GetName()));
+	m_propertyAttributePointInTime->SetNodeValue(node.GetProperty(m_propertyAttributePointInTime->GetName()));
 	return true;
 }
 
@@ -1411,6 +1412,7 @@ bool ibValueMetaObjectRegisterData::WriteData(ibDataNode& node) const
 	node.SetProperty(m_propertyAttributePeriod->GetName(), m_propertyAttributePeriod->GetNodeValue());
 	node.SetProperty(m_propertyAttributeRecorder->GetName(), m_propertyAttributeRecorder->GetNodeValue());
 	node.SetProperty(m_propertyAttributeLineNumber->GetName(), m_propertyAttributeLineNumber->GetNodeValue());
+	node.SetProperty(m_propertyAttributePointInTime->GetName(), m_propertyAttributePointInTime->GetNodeValue());
 	return true;
 }
 
@@ -1426,7 +1428,8 @@ bool ibValueMetaObjectRegisterData::OnCreateMetaObject(ibMetaData* metaData, int
 	return (*m_propertyAttributeLineActive)->OnCreateMetaObject(metaData, flags) &&
 		(*m_propertyAttributePeriod)->OnCreateMetaObject(metaData, flags) &&
 		(*m_propertyAttributeRecorder)->OnCreateMetaObject(metaData, flags) &&
-		(*m_propertyAttributeLineNumber)->OnCreateMetaObject(metaData, flags);
+		(*m_propertyAttributeLineNumber)->OnCreateMetaObject(metaData, flags) &&
+		(*m_propertyAttributePointInTime)->OnCreateMetaObject(metaData, flags);
 }
 
 bool ibValueMetaObjectRegisterData::OnLoadMetaObject(ibMetaData* metaData)
@@ -1441,6 +1444,9 @@ bool ibValueMetaObjectRegisterData::OnLoadMetaObject(ibMetaData* metaData)
 		return false;
 
 	if (!(*m_propertyAttributeLineNumber)->OnLoadMetaObject(metaData))
+		return false;
+
+	if (!(*m_propertyAttributePointInTime)->OnLoadMetaObject(metaData))
 		return false;
 
 	return ibValueMetaObject::OnLoadMetaObject(metaData);
@@ -1498,6 +1504,9 @@ bool ibValueMetaObjectRegisterData::OnSaveMetaObject(int flags)
 	if (!(*m_propertyAttributeLineNumber)->OnSaveMetaObject(flags))
 		return false;
 
+	if (!(*m_propertyAttributePointInTime)->OnSaveMetaObject(flags))
+		return false;
+
 	return ibValueMetaObject::OnSaveMetaObject(flags);
 }
 
@@ -1515,6 +1524,9 @@ bool ibValueMetaObjectRegisterData::OnDeleteMetaObject()
 	if (!(*m_propertyAttributeLineNumber)->OnDeleteMetaObject())
 		return false;
 
+	if (!(*m_propertyAttributePointInTime)->OnDeleteMetaObject())
+		return false;
+
 	return ibValueMetaObject::OnDeleteMetaObject();
 }
 
@@ -1530,6 +1542,12 @@ bool ibValueMetaObjectRegisterData::OnBeforeRunMetaObject(int flags)
 		return false;
 
 	if (!(*m_propertyAttributeLineNumber)->OnBeforeRunMetaObject(flags))
+		return false;
+
+	// An application saved before a record had its moment: numbered as it is run, never as it is read (ibMetaData::GenerateNewId).
+	if ((*m_propertyAttributePointInTime)->GetMetaId() == 0)
+		(*m_propertyAttributePointInTime)->ResetId();
+	if (!(*m_propertyAttributePointInTime)->OnBeforeRunMetaObject(flags))
 		return false;
 
 	registerManager();
@@ -1572,6 +1590,9 @@ bool ibValueMetaObjectRegisterData::OnAfterCloseMetaObject()
 		return false;
 
 	if (!(*m_propertyAttributeLineNumber)->OnAfterCloseMetaObject())
+		return false;
+
+	if (!(*m_propertyAttributePointInTime)->OnAfterCloseMetaObject())
 		return false;
 
 	unregisterManager();

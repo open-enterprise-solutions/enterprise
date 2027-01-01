@@ -32,7 +32,7 @@
 // it: a number here is never moved and never given to another kind; a new kind takes the next free one, 11.
 static_assert(ibFieldTypes_Empty == 0 && ibFieldTypes_Boolean == 1 && ibFieldTypes_Number == 2 && ibFieldTypes_Date == 3
 	&& ibFieldTypes_String == 4 && ibFieldTypes_Null == 5 && ibFieldTypes_Enum == 6 && ibFieldTypes_Reference == 7
-	&& ibFieldTypes_Schedule == 8 && ibFieldTypes_TypeDescription == 9 && ibFieldTypes_Value == 10,
+	&& ibFieldTypes_Schedule == 8 && ibFieldTypes_TypeDescription == 9 && ibFieldTypes_Value == 10 && ibFieldTypes_Guid == 11,
 	"a composite column's _TYPE is a stored number");
 
 // ==========================================================================
@@ -115,15 +115,15 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 		cValue.ConvertToValue(moment);
 
 	// Reference payload — resolved once, bound at the _RTRef/_RRRef slots. A non-reference value
-	// (or an unconvertible reffer) leaves it empty, so the pair binds 0 / NULL.
+	// (or an unconvertible reffer), and a moment of no document, leave it empty: no type and the zero key.
 	ibClassId                  refClsid = 0;
-	std::optional<ibReference> refKey;
+	ibReference                refKey{ ibGuidImpl{} };
 	if (tag == ibFieldTypes_Reference || moment != nullptr) {   // the tag said it by the class's kind (TagForValue)
 		const ibValue& reference = moment != nullptr ? moment->m_reference : cValue;
 		ibValueReferenceDataObject* refData = nullptr;
 		if (reference.ConvertToValue(refData) && refData != nullptr) {
 			refClsid = reference.GetClassType();
-			refKey   = refData->GetReferenceData();
+			refKey   = refData->GetReferenceData().value_or(refKey);
 		}
 	}
 
@@ -135,6 +135,11 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 			case ibColumnRole::Date:    statement->SetParamDate(p++, moment != nullptr ? moment->m_date : cValue.GetDate()); break;
 			case ibColumnRole::String:  statement->SetParamString(p++, cValue.GetString()); break;
 			case ibColumnRole::Enum:    statement->SetParamInt(p++, cValue.GetInteger()); break;
+			case ibColumnRole::Guid: {
+				const ibReference key{ GuidOf(cValue) };   // as a row's key is kept: the two are compared byte for byte
+				statement->SetParamBlob(p++, &key, sizeof(ibReference));
+				break;
+			}
 			case ibColumnRole::Schedule:   // active only under the schedule's tag, which made the buffer
 				statement->SetParamBlob(p++, scheduleBlob->GetData(), scheduleBlob->GetDataLen());
 				break;
@@ -154,8 +159,7 @@ void ibColumnCodec::WriteValue(const ibBackendQueryColumn& col, const ibMetaData
 		},
 		[&](ibColumnRole role, int& p) {   // reference pair (_RTRef clsid, _RRRef blob)
 			if (role == ibColumnRole::ReferenceType)      statement->SetParamNumber(p++, refClsid);
-			else if (refKey)                              statement->SetParamBlob(p++, &*refKey, sizeof(ibReference));
-			else                                          statement->SetParamNull(p++);
+			else                                          statement->SetParamBlob(p++, &refKey, sizeof(ibReference));
 		});
 }
 
@@ -236,6 +240,14 @@ bool ReadFieldOf(ibCellFields& cell, ibColumnRole valueRole, int fieldType,
 	case ibFieldTypes_String:
 		retValue = result.GetResultString(cell.Field(valueRole));
 		return true;
+	case ibFieldTypes_Guid:
+	{
+		ibMemoryBuffer bytes(0);
+		result.GetResultBlob(cell.Field(valueRole), bytes);
+		retValue = new ibValueGuid(bytes.GetDataLen() < sizeof(ibReference) ? ibGuid()
+			: ibGuid(static_cast<const ibReference*>(bytes.GetData())->m_guid));
+		return true;
+	}
 	case ibFieldTypes_Null:
 		retValue = ibValue(ibValueTypes::TYPE_NULL);   // fresh NULL — releases any prior reffer/string in the slot (operator=(ibValueTypes) would leak it)
 		return true;
@@ -324,7 +336,7 @@ bool ReadFieldOf(ibCellFields& cell, ibColumnRole valueRole, int fieldType,
 		// allocates a kilobyte first only to drop it — once per reference cell of every row read.
 		ibMemoryBuffer bufferData(0);
 		result.GetResultBlob(cell.Field(ibColumnRole::ReferenceId), bufferData);
-		if (!bufferData.IsEmpty()) {
+		if (refType > 0 && !bufferData.IsEmpty()) {   // a key of no type is nobody's: a moment of no document
 
 			// Reading the row is what `createData` asks for here — it never meant "settle it", which is
 			// why the reference stays unlatched and a later use may read it again. This used to be an
@@ -400,6 +412,7 @@ static bool TagFitsColumn(const ibBackendQueryColumn& col, ibFieldTypes tag)
 	case ibFieldTypes_Date:            return any || td.ContainType(ibValueTypes::TYPE_DATE);
 	case ibFieldTypes_String:          return any || td.ContainType(ibValueTypes::TYPE_STRING);
 	case ibFieldTypes_Enum:            return td.ContainType(ibValueTypes::TYPE_ENUM);
+	case ibFieldTypes_Guid:            return td.ContainType(g_valueGuidCLSID);
 	case ibFieldTypes_Schedule:        return td.ContainType(g_valueScheduleCLSID);
 	case ibFieldTypes_TypeDescription: return td.ContainType(g_valueTypeDescriptionCLSID);
 	case ibFieldTypes_Reference:       return ibColumnCodec::HasReference(col);
@@ -514,6 +527,8 @@ bool ibColumnCodec::ReadTaggedValue(const ibString& fieldName,
 		return ReadFieldOf(cell, ibColumnRole::TypeDescription, ibFieldTypes_TypeDescription, col, metaData, retValue, createData);
 	case ibFieldTypes_Enum:
 		return ReadFieldOf(cell, ibColumnRole::Enum, ibFieldTypes_Enum, col, metaData, retValue, createData);
+	case ibFieldTypes_Guid:
+		return ReadFieldOf(cell, ibColumnRole::Guid, ibFieldTypes_Guid, col, metaData, retValue, createData);
 	case ibFieldTypes_Reference:
 		return ReadFieldOf(cell, ibColumnRole::Raw, ibFieldTypes_Reference, col, metaData, retValue, createData);
 	case ibFieldTypes_Value:
@@ -586,6 +601,13 @@ void ibBackendQueryColumn::BindValue(ibQueryStatement& statement, const ibMetaDa
 bool ibBackendColumnRawDB::ReadValue(const ibString& fieldName, const ibMetaData* metaData,
                                      ibValue& retValue, ibQueryResult& result, bool /*createData*/) const
 {
+	// ⭐ WHAT A STATEMENT PROJECTED AND CAME BACK NULL IS NULL, as every computed output is (ibColumnCodec::ReadValue). Read as its
+	// type's empty, a second figure over one field took what is not there for a zero: `TOTALS SUM(x), COUNT(x)` counted the rows with
+	// no x, and the least of them was 0 (2027-01-01).
+	if (IsSyntheticId(GetColumnId()) && result.IsResultNull(fieldName)) {
+		retValue = ibValue(ibValueTypes::TYPE_NULL);
+		return true;
+	}
 	switch (GetRawType()) {
 	case ibBackendColumnRawDB::RawType::String:  retValue = ibValue(result.GetResultString(fieldName)); return true;
 	case ibBackendColumnRawDB::RawType::Number:  retValue = ibValue(result.GetResultNumber(fieldName)); return true;

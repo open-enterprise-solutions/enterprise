@@ -41,7 +41,8 @@ namespace {
 ibColumnType WidenForTemp(ibColumnRole role)
 {
 	switch (role) {
-	case ibColumnRole::ReferenceId: return ibTypeBlob();
+	case ibColumnRole::ReferenceId:
+	case ibColumnRole::Guid:        return ibTypeBlob();
 	case ibColumnRole::Number:      return ibTypeNumber(38, 10);
 	case ibColumnRole::Date:        return ibTypeDate();
 	case ibColumnRole::Boolean:     return ibTypeBoolean();

@@ -37,6 +37,14 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   multiplied. `UNION` and `UNION ALL` stack selects of the same width, the columns named by the first and
   holding the values of every one of them; the `ORDER BY`
   after the last sorts them all, by anything the first selects and by a field of a reference it selects.
+- **References in order.** `<`, `<=`, `>`, `>=` put two references as `ORDER BY` does: documents by their date, items by
+  their description, and of one date by the reference itself; an empty reference stands before every other. The same between two
+  fields, a field and a parameter, in a `WHERE` and in a link.
+- **UNDEFINED** is a value a field of several types may hold, and it is equal to itself: in a `WHERE`, in a link
+  between two columns, in `IN` a subquery, in `GROUP BY` and in `UNION`. It is not `NULL`, and it is not an
+  empty reference; the empty references of two types are two values.
+- **An identifier.** A field of the type `Guid` holds one another system gave, sixteen bytes: compared with a parameter that is a
+  `Guid`, found by `IN`, linked, sorted, grouped and counted apart as any value is. One nobody filled in is the empty one.
 - **Expressions.** `CASE`, whose arms may be of different kinds, `NULL` and `UNDEFINED` among them, `CAST` (a narrowing - a composite to one kind, a number to a precision - not
   a conversion), `ISNULL`, `LIKE` (`%` any run, `_` one character, `[0-9]` one of a class, `[^0-9]` one out of it, the case aside), `BETWEEN`, `IN` a list or a subquery, several fields at once too
   (`(Item, Warehouse) IN (SELECT …)`); date parts `YEAR` … `SECOND`,
@@ -45,15 +53,31 @@ a script, a report, a list - is one place for rights, row restrictions, locks an
   `PRESENTATION`, `REFPRESENTATION`.
 - **Grouping and windows.** `SUM`, `COUNT`, `MIN`, `MAX`, `AVG`, over `DISTINCT` values too; `GROUP BY`;
   `HAVING`, which takes the conditions `WHERE` takes, over the groups' figures (`SUM(A) + SUM(B) <> 0`);
-  `DISTINCT`; `FIRST n` (the row limit; `TOP n` is read too); window functions over
-  `OVER (PARTITION BY … ORDER BY … ROWS | RANGE)`, `ROW_NUMBER`, `RANK`, `DENSE_RANK`, alone or inside a value:
-  `Amount * 100 / SUM(Amount) OVER (PARTITION BY Buyer)` is a row's share of its buyer's whole.
+  `DISTINCT`; `FIRST n` (the row limit; `TOP n` is read too).
+- **The same rows grouped several ways.** `GROUP BY GROUPING SETS ((Item, Warehouse), (Item), ())`: the details, the subtotal by
+  item and the total, one under another in one flat result. A field a set goes without is `NULL` there, and `GROUPING(Warehouse)`
+  is 1 on such a row, 0 on the others. A tree of subtotals, as a report draws one, is `TOTALS`.
+- **A moment is one field.** `PointInTime` of a document, of a sequence's registration and of a register's record that a document
+  wrote is its date together with the document: `WHERE M.PointInTime < &Moment ORDER BY M.PointInTime` tells two documents of one
+  second apart, which the period alone does not. It is stored nowhere, so it costs no field.
+- **Windows - what a row is among the others.** `OVER` after a fold names the fields its rows go by, and every row stays:
+  `SUM(Amount) OVER Buyer` is the whole of the buyer on each of its rows, `Amount * 100 / SUM(Amount) OVER OVERALL` the row's share
+  of everything, `SUM(Amount) OVER (Buyer, Item)` by two fields, `SUM(Amount) OVER (Buyer ORDER BY Date)` a running total - through
+  this row and those that stand beside it in that order, so the rows of one date answer with one figure.
+- **A row's place.** `RANK(Amount DESC)`, and `RANK(Amount DESC) OVER Buyer` within the buyer: what it is measured by is the argument;
+  equals share a place. `RECORDAUTONUMBER()` numbers the rows as they are shown, by the query's `ORDER BY`;
+  `RECORDAUTONUMBER(Date, Number) OVER Buyer` by fields of its own, within each buyer. Any of them may stand inside a value,
+  and in a query that groups they are of its groups: `RANK(SUM(Amount) DESC)` beside `GROUP BY Buyer` is the buyer's place. A window
+  ordered by a reference goes through its rows as an `ORDER BY` of the query does: documents by their date, items by their
+  description.
 - **Totals.** `TOTALS SUM(Amount) BY Product HIERARCHY, (Partner, Contract), Period PERIODS(Month, &From,
   &To)` turns the result into a tree of subtotals: `OVERALL` for the grand total, a bracketed level keyed
   by several fields, a level that fills its calendar, and `SPLIT` to fold the same rows several ways
   beside the main tree. The groups stand as `ORDER BY` first meets them; a level's field written first there comes first
-  (`ORDER BY Product, Period`). A figure may be worked out of figures (`SUM(Accrued) - SUM(Deducted) AS ToPay`) and
-  computed over a named level (`SUM(Amount) OVER Product`), a share's denominator.
+  (`ORDER BY Product, Period`). A figure may be worked out of figures (`SUM(Accrued) - SUM(Deducted) AS ToPay`).
+  `OVER` after a call names the level it is computed over, as it names fields in a selection: `SUM(Amount) OVER Product` is the
+  product's whole, `SUM(Amount) * 100 / SUM(Amount) OVER Product` a line's share of it, `OVER OVERALL` the whole result; several calls
+  take a level after brackets round them, `(SUM(Accrued) - SUM(Deducted)) OVER Employee`. The database folds it with the rest.
 - **Balances by period.** A period's opening is its first day's and its closing its last day's, never the
   days added up. A register's `BalanceAndTurnovers` says which of its fields is which; over another source the
   select says it: `ROLE PERIOD | DIMENSION | OPENING | CLOSING`.

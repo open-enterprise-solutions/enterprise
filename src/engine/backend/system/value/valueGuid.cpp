@@ -34,6 +34,28 @@ bool ibValueGuid::Init(ibValue** paParams, const long lSizeArray)
 	return false;
 }
 
+bool ibValueGuid::FindValue(const ibString& input, const ibChoiceCondition& /*condition*/, std::vector<ibValue>& out) const
+{
+	ibGuid read;
+	if (!ibGuid::parse(input, read))
+		return false;
+	out.push_back(new ibValueGuid(read));
+	return true;
+}
+
+int ibValueGuid::CompareValueLS(const ibVariant& cParam) const
+{
+	ibValueGuid* other = nullptr;
+	if (!cParam.ConvertToValue(other) || other == nullptr)
+		return ibValue::CompareValueLS(cParam);
+	return m_guid == other->m_guid ? 0 : m_guid < other->m_guid ? -1 : 1;
+}
+
+size_t ibValueGuid::GetValueHash() const
+{
+	return ibValue(m_guid.str()).GetValueHash();
+}
+
 ibGuid GuidOf(const ibValue& value)
 {
 	if (const ibValueGuid* const guidValue = dynamic_cast<const ibValueGuid*>(value.GetRef()))
@@ -75,4 +97,4 @@ bool ibValueGuid::DoDeserialize(const ibDataNode& node)
 //*                       Runtime register                             *
 //**********************************************************************
 
-VALUE_TYPE_REGISTER(ibValueGuid, "Guid", value_to_clsid("VL_GUID"));
+VALUE_TYPE_REGISTER(ibValueGuid, "Guid", g_valueGuidCLSID);

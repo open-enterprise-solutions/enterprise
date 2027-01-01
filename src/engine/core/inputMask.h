@@ -77,7 +77,8 @@ public:
 	// it is what the number is read back with (ibNumber knows no other), and `,` typed is the point as well. A date:
 	// the generated format's pattern — `!dd.MM.yyyy`, `!HH:mm:ss`, `!dd.MM.yyyy HH:mm:ss`; the time beside a date may
 	// be left out (a document's date typed alone is its midnight, as before). False for a number nobody bounded
-	// (precision 0) and for any other type, a composite one among them: no mask. The description is its owner's.
+	// (precision 0) and for any other type, a composite one among them: no mask. An identifier: its five groups of letters
+	// and digits, the dashes between them where they stand. The description is its owner's.
 	template <class TypeDesc>
 	static bool FromTypeDesc(const TypeDesc& type, ibInputMask& mask) {
 		if (type.GetClsidCount() != 1)
@@ -103,6 +104,11 @@ public:
 				break;
 			}
 			mask = Parse(ibString(ibT("!")) + ibFormatString::PresetPattern(preset));
+			return true;
+		}
+
+		if (type.ContainType(g_valueGuidCLSID)) {
+			mask = Parse(ibString(ibT("<AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA;1;_")));
 			return true;
 		}
 

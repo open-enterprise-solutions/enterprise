@@ -168,7 +168,8 @@ bool ibColumnViewInput::TextProcessing(const ibString& typed)
 		}
 		else {
 			// …and a number or a date its type cannot read is said, as a field says it.
-			if (newValue.GetType() == ibValueTypes::TYPE_NUMBER || newValue.GetType() == ibValueTypes::TYPE_DATE)
+			if (newValue.GetType() == ibValueTypes::TYPE_NUMBER || newValue.GetType() == ibValueTypes::TYPE_DATE
+				|| newValue.GetClassType() == g_valueGuidCLSID)
 				ibValueSystemFunction::Message(ibString::Format(_("The value typed cannot be read: %s"), strData),
 					ibStatusMessage::ibStatusMessage_Warning);
 			return false;

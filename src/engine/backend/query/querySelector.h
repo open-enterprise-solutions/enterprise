@@ -73,10 +73,11 @@ BACKEND_API ibSelectorTree BuildDimensionTree(const ibQueryRamTable& snapshot,
                                               const std::shared_ptr<const ibBackendQueryable>& source);
 // ⭐ …AND THE FIGURES MADE OF FIGURES — `SUM(Accrued) - SUM(Deducted) AS ToPay` (ibDerivedAggregate), worked out
 // at every node from the figures already folded there, and published under their names. Called where every
-// road's tree comes out (ibSelector::Build), so a DBMS's tree and ours get them the same way.
+// road's tree comes out (ibSelector::Build), so a DBMS's tree and ours get them the same way. `ofNoRows` — nothing was read: the
+// sums of it are zero on purpose, and a figure made of them is none — a share would divide by that zero.
 BACKEND_API void ApplyDerivedAggregates(ibSelectorTree& tree,
                                         const std::vector<ibDataQueryBuilder::AggregateItem>& aggregates,
-                                        const std::vector<ibDerivedAggregate>& derived);
+                                        const std::vector<ibDerivedAggregate>& derived, bool ofNoRows = false);
 
 // ⭐⭐ THE ORDER ONE LEVEL COMES IN — and it belongs HERE because a selection is what holds a level.
 //
@@ -199,7 +200,7 @@ public:
 		ibSelectorTree tree = Fold();
 		// …a flat walk excepted: its nodes are the rows as they were read (BuildFlat), and a row has no figure to work out.
 		if (m_readyTree || m_kind != ibSelectKind::ibSelectKind_Direct)
-			ApplyDerivedAggregates(tree, m_aggregates, m_derived);
+			ApplyDerivedAggregates(tree, m_aggregates, m_derived, !m_totalLevels.empty() && tree.Root().m_children.empty());
 		return tree;
 	}
 

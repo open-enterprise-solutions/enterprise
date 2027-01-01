@@ -4,6 +4,11 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Breaking changes
 
+- **A window is written in the query language's own words.** `SUM(Amount) OVER Buyer`, `OVER (Buyer, Item)`, `OVER OVERALL`,
+  `SUM(Amount) OVER (Buyer ORDER BY Date)`; a row's place is `RANK(Amount DESC)` and `RANK(Amount DESC) OVER Buyer`, its number
+  `RECORDAUTONUMBER()`. `PARTITION BY`, `ROWS`, `RANGE`, `ROW_NUMBER` and `DENSE_RANK` are not read any more: a query that has them
+  is refused on the word, with the spelling that takes its place.
+
 ## Application
 
 ## Script language
@@ -14,6 +19,17 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - A measurement names the statements that join a table for every kind of a reference (`joins`), and the corpus says what to write instead.
 - An assistant that writes a module is told of a shared module's name taken for a variable (`namesTaken`), and which of its lines ask the base inside a loop, through a routine too
   (`queriesInLoops`), and the corpus says how to ask once: `asking-once`, `sets-from-a-query`.
+- **`RECORDAUTONUMBER()` numbers the rows of a query as they are shown**, by its own `ORDER BY`; `RECORDAUTONUMBER(Date, Number) OVER
+  Buyer` by fields of its own, within each buyer. The word was read before and ran nowhere.
+- **The place of a group, and its share, are asked of the query that groups**: `RANK(SUM(Amount) DESC)` and
+  `SUM(Amount) * 100 / SUM(SUM(Amount)) OVER OVERALL` beside `GROUP BY Buyer`. They were refused, and the groups had to be a nested
+  query.
+- **One query groups the same rows several ways**: `GROUP BY GROUPING SETS ((Item, Warehouse), (Item), ())` is the details, the
+  subtotal by item and the total one under another, on every database. A field a set goes without is `NULL` there, and
+  `GROUPING(Warehouse)` says 1 of such a row.
+- **A call the query language does not have is refused by its name**; it was read as a field, and the complaint was about the bracket.
+- **A register's record has its moment.** `PointInTime` of a movement and of an entry - its period together with the document that wrote
+  it - is read, compared and sorted by in a query, as a document's and a sequence's are.
 
 ## Forms
 
@@ -21,10 +37,25 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   line selected it and nothing more.
 - **The arrows left and right go along the cells of a row** on the desktop, in a table and in a list. They were taken and did
   nothing: the table asked whether a row has one value by the columns' places and not by their numbers, and heard yes.
+- **A cell that takes no editor opens none.** A double click, Enter or F2 on it opened the row's first cell that takes one and took the
+  cursor there. A row picked whole and the Edit command still open its first.
 
 ## The browser client
 
+## Studio
+
+- **The query constructor works a grouping out itself.** A function chosen for one field groups by the others, a field added later joins
+  them, one taken out of the query leaves them: a query that folds is no longer refused for a field nobody grouped. *Add a grouping*
+  asks the same rows several ways. Beside a figure stand *Computed over* and *By order*: a share, a running total, a place and a row's
+  number are picked with the mouse. In an expression a function picked from the list leaves the caret inside its brackets, so the field
+  picked next is its argument; the words of a window are in the list as well, and a share in per cent is written from it.
+
 ## Metadata
+
+- **An attribute may be an identifier.** The type `Guid` stands in the list of types beside the string and the date: an attribute, a
+  dimension, a characteristic holds an identifier another system or a device gave. It is kept as sixteen bytes, found, linked,
+  sorted and grouped by the base; a field lets it be typed through a mask of its five groups; an empty one is empty, and
+  `New Guid` makes one.
 
 ## Fixes
 
@@ -112,3 +143,43 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **`NOT … IN HIERARCHY` walks the hierarchy once.** Over a large table it was walked anew for each of its rows: five seconds
   over a ledger of 174 000 lines and a chart of accounts. And a query or a register's records read inside another query are not
   sorted by their keys on the way: nothing asks for an order there.
+- **A window ordered by a reference goes by its kind's order.** `SUM(Amount) OVER (ORDER BY Document)` walked the documents in the order they were
+  entered, while `ORDER BY Document` of a query sorts them by date: a running total over lots came out wrong, with nothing said, once a
+  document was entered with an earlier date.
+- **A window keeps rows apart, and sorts them, by the whole of a field**: a field of several types was kept apart by the first of them
+  alone, and a point in time was sorted by its date without the document.
+- **A column a window computed is a number wherever it is read.** In a temporary table it had no type, and arithmetic over it in an `ON`
+  found no rows at all.
+- **Two references are compared in the order a sort puts them.** `B.Ref < A.Ref` between two fields compared the bare keys, which
+  stand in no order: of the pairs of documents dated one before the other it gave about half, with nothing said. It goes by the
+  date and then by the reference now, items by their description, an empty reference before every other — in a `WHERE`, a `CASE`,
+  a link and an outer join alike, as `ORDER BY`, a window and a comparison with a parameter already did.
+- **UNDEFINED in a field of several types is equal to itself between two columns.** `= UNDEFINED` found such a row and a `UNION` laid
+  two of them into one, while a join by the field, `IN` a subquery and a register's condition by it lost the row: its key was written
+  as `NULL`. It is written as an empty key now, so `IS NULL` does not find it any more, and the empty references of two types are not
+  equal to each other in a join. Rows written before keep their `NULL` until they are written again.
+- **An analytic kept in a temporary table is linked by its value.** A field that takes its types from a chart of characteristic
+  types — an account dimension, a payment's analytic — went into a temporary table typed by the chart rather than by what it
+  holds, and a join by it, or a comparison with another field, was refused with *Column unknown*.
+- **A walk through a reference of several kinds looks one table through, not each.** A register's recorder may be any of its documents, and a
+  sort by it, or a field through it, joined them all by the key alone: 6 271 entries of a ledger with 107 kinds of document took 10.5
+  seconds to sort, and take a tenth of one.
+- **Two figures over one field agree about what is not there.** `COUNT(Amount)` beside `SUM(Amount)` counted the records without an
+  amount, and the least of them was 0.
+- **A report nothing was found for is an empty report.** With a share among its resources (`SUM(Profit) * 100 / SUM(Amount)`) it was refused as
+  a division by zero.
+- **A query is sorted by what it computes, under the name it gave it**: `SELECT ISNULL(S.Kind, 0) AS K, COUNT(*) … GROUP BY ISNULL(S.Kind, 0)
+  ORDER BY K` ended in an error of the database, and beside a join every such sort was refused.
+- **A fold through a reference of several kinds stands beside a join**: `SUM(S.Recorder.Amount)` grouped by a field of the joined table was
+  refused.
+- **A table unloaded from a query is read back by its columns' own types.** `T.Name + "!"` over such a table, handed to the next query as a
+  parameter, answered 0.
+- **A window inside an expression counts the rows the whole `WHERE` kept.** `RECORDAUTONUMBER(Date) + 1` beside a condition over two tables
+  (`WHERE A.Amount + B.Amount > 100`), or one over a presentation, numbered the rows before that condition, with nothing said.
+- **A condition over a presentation inside a nested query no longer takes seconds.** `SELECT T.R, RECORDAUTONUMBER(T.Date) … FROM (SELECT …
+  WHERE PRESENTATION(S.Ref) > "K") AS T` thought for 14 seconds over 36 rows: the query was described round and round until the stack ran out.
+- **A query is sorted by a window**: `SELECT …, RANK(Amount DESC) AS N … ORDER BY N` was refused.
+- **A condition of an `INNER JOIN` over fields of both tables is asked.** `ON X.N = Y.N AND X.A + Y.B > 1` was refused in words about
+  `SELECT *` and references the query had neither of, while the same condition ran in `WHERE`.
+- **A share of the whole is written where it is read.** `Amount * 100 / SUM(Amount) OVER Buyer`, a `CASE` over
+  `RANK(Amount DESC)`: a window stands inside a value. It was refused, and the window had to be selected in a nested query first.

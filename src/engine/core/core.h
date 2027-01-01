@@ -25,6 +25,9 @@ constexpr ibClassId g_valueStringCLSID = primitive_to_clsid("VL_STRI");
 
 constexpr ibClassId g_valueNullCLSID = primitive_to_clsid("VL_NULL");
 
+// …and an identifier's — a value a field may hold of its own, typed through a mask on both sides (inputMask.h).
+constexpr ibClassId g_valueGuidCLSID = value_to_clsid("VL_GUID");
+
 // …and the value table's — the one table a type selector offers (ibSelectorDataType_table), on both sides.
 constexpr ibClassId g_valueTableCLSID = value_to_clsid("VL_TABL");
 // …and the value tree's — rows that know their parent, offered beside the table, on both sides.

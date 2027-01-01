@@ -391,6 +391,12 @@ void ibDataMover::BinaryToStatement(const ibBackendQueryColumn& col, const ibMet
 			case ibColumnRole::Date:   statement->SetParamDate(p++, ibDateTime(static_cast<long long>(reader.r_u64()))); break;
 			case ibColumnRole::String: statement->SetParamString(p++, reader.r_stringZ()); break;
 			case ibColumnRole::Enum:   statement->SetParamInt(p++, reader.r_s32()); break;
+			case ibColumnRole::Guid: {
+				ibMemoryBuffer guidBuffer;
+				reader.r_chunk(rt_ref_chunk, guidBuffer);
+				statement->SetParamBlob(p++, guidBuffer.GetData(), guidBuffer.GetDataLen());
+				break;
+			}
 			case ibColumnRole::Schedule: {
 				// The schedule travels as its own blob chunk, the same shape the reference pair
 				// uses below — one chunk, one cell, so a truncated stream is caught by the reader
@@ -417,19 +423,13 @@ void ibDataMover::BinaryToStatement(const ibBackendQueryColumn& col, const ibMet
 			default:                                                                  break;
 			}
 		},
-		[&](ibColumnRole role, int& p) {   // reference pair — consumed off the wire only when the value IS a reference
-			if (tag == ibFieldTypes_Reference) {
-				if (role == ibColumnRole::ReferenceType) {
-					statement->SetParamNumber(p++, reader.r_u64());
-				} else {
-					ibMemoryBuffer typeRRBuffer;
-					reader.r_chunk(rt_ref_chunk, typeRRBuffer);
-					statement->SetParamBlob(p++, typeRRBuffer.GetData(), typeRRBuffer.GetDataLen());
-				}
-			} else if (role == ibColumnRole::ReferenceType) {
-				statement->SetParamNumber(p++, 0);
+		[&](ibColumnRole role, int& p) {   // reference pair — on the wire only when the value IS a reference
+			if (role == ibColumnRole::ReferenceType) {
+				statement->SetParamNumber(p++, reader.r_u64());
 			} else {
-				statement->SetParamNull(p++);
+				ibMemoryBuffer typeRRBuffer;
+				reader.r_chunk(rt_ref_chunk, typeRRBuffer);
+				statement->SetParamBlob(p++, typeRRBuffer.GetData(), typeRRBuffer.GetDataLen());
 			}
 		});
 }
@@ -481,6 +481,13 @@ void ibDataMover::BinaryFromResult(const ibBackendQueryColumn& col, const ibMeta
 		writer.w_s32(td.ContainType(ibValueTypes::TYPE_ENUM)
 		             ? result.GetResultInt(f + ibFieldSuffix(ibColumnRole::Enum)) : ibNOT_FOUND);
 		break;
+	case ibFieldTypes_Guid: {   // as a reference's key travels
+		ibMemoryBuffer guidBuffer;
+		if (td.ContainType(g_valueGuidCLSID))
+			result.GetResultBlob(f + ibFieldSuffix(ibColumnRole::Guid), guidBuffer);
+		writer.w_chunk(rt_ref_chunk, guidBuffer);
+		break;
+	}
 	case ibFieldTypes_Schedule: {
 		ibMemoryBuffer scheduleBuffer;
 		if (td.ContainType(g_valueScheduleCLSID))

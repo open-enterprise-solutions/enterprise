@@ -474,10 +474,14 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterDataQueryable
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols;
 	for (const ibValueMetaObjectAttributeBase* a : m_meta->GetGenericAttributeArrayObject())
 		if (a != nullptr) cols.push_back(a->GetQueryColumn());
+	// …and the moment, built out of two of them: a register written by no document has it switched off.
+	if (m_meta->GetPointInTime()->IsEnabled())
+		cols.push_back(m_meta->GetMomentColumn());
 	return cols;
 }
 ibString ibRegisterDataQueryable::GetQueryTableName() const { return m_meta->GetPhysicalTableName(); }
 ibString ibRegisterDataQueryable::GetQueryName()      const { return m_meta->GetName(); }
+ibString ibRegisterDataQueryable::GetQuerySynonym()   const { return m_meta->GetSynonym(); }
 const ibMetaData* ibRegisterDataQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
 const ibValueMetaObjectGenericData* ibRegisterDataQueryable::GetSourceMetaObject() const { return m_meta; }   // the metaobject behind the source (front reads its icon)
 const ibUniqueKey& ibRegisterDataQueryable::GetQueryTableGuid() const { return m_meta->GetGuid(); }       // …its key and number, off the same m_meta

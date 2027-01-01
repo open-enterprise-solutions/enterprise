@@ -83,6 +83,22 @@ ibQueryRewrite::ibAsks RewriteAsks(const std::map<ibString, ibValue>& params)
 		try { return IsComposite(select, e, params); }
 		catch (const ibCoreException&) { return false; }   // no source, no value yet: said where it is needed
 	};
+	asks.m_sortedBy = [&params](const ibQuerySelect& select, const ibQueryAstExpr& e) -> std::vector<ibQueryAstExprPtr> {
+		try { return SortedBy(select, e, params); }
+		catch ([[maybe_unused]] const ibCoreException& error) {   // a name nobody knows: said where it is read
+			ibJournalInfo(ibT("query.order"), ibT("what '%s' is ordered by is not known: %s"), ibRenderQueryExpr(e), error.GetErrorDescription());
+			return {};
+		}
+	};
+	asks.m_comparedBy = [&params](const ibQuerySelect& select, const ibQueryAstExpr& lhs, const ibQueryAstExpr& rhs)
+		-> std::vector<std::pair<ibQueryAstExprPtr, ibQueryAstExprPtr>> {
+		try { return ComparedBy(select, lhs, rhs, params); }
+		catch ([[maybe_unused]] const ibCoreException& error) {
+			ibJournalInfo(ibT("query.order"), ibT("what '%s' and '%s' are put in order by is not known: %s"), ibRenderQueryExpr(lhs),
+				ibRenderQueryExpr(rhs), error.GetErrorDescription());
+			return {};
+		}
+	};
 	if (ibQueryProfiler::IsRunning())
 		asks.m_tell = &ibQueryProfiler::AddPlanStep;
 	return asks;
@@ -354,9 +370,11 @@ void PlaceFilter(ibQueryPackage& package)
 // periodicity given leaves out of it, and what its Auto comes to, is settled here.
 ibQuerySelectPtr AsNamedResult(const ibQuerySelectPtr& select, const std::map<ibString, ibValue>& params)
 {
-	const ibQuerySelectPtr present = WithAbsentColumnsEmpty(*select, params);
-	const ibQuerySelectPtr decided = WithAutoDecided(present ? *present : *select);
-	return decided ? decided : present ? present : select;
+	const ibQuerySelectPtr sets    = WithSetsSpelled(*select);
+	const ibQuerySelectPtr& whole  = sets ? sets : select;
+	const ibQuerySelectPtr present = WithAbsentColumnsEmpty(*whole, params);
+	const ibQuerySelectPtr decided = WithAutoDecided(present ? *present : *whole);
+	return decided ? decided : present ? present : whole;
 }
 
 } // namespace
@@ -380,6 +398,10 @@ ibQueryPackage ibQueryLowering::NarrowPackage(const ibQueryPackage& package, con
 {
 	const ibQueryRewrite::ibAsks asks = RewriteAsks(params);
 	ibQueryPackage settled = package;
+	for (ibQueryAstStatement& statement : settled.m_statements)
+		if (statement.m_select)
+			if (const ibQuerySelectPtr by = WithSetsSpelled(*statement.m_select))
+				statement.m_select = by;
 	PlaceFilter(settled);
 	for (ibQueryAstStatement& statement : settled.m_statements)
 		if (statement.m_select)

@@ -11,6 +11,7 @@
 #include "backend/query/columnLayout.h"                  // ibColumnRole / ibPersistedTypeTag
 #include "backend/query/provider/database/columnCodec.h" // ibColumnCodec::HasReference / ibQueryStatement
 #include "backend/backend_core.h"          // ibDateTime, emptyEnum
+#include "backend/valueInfo.h"             // ibReference — the zero key
 #include "backend/compiler/value.h"        // ibValueTypes
 #include "backend/system/value/valueBinaryData.h"   // g_valueBinaryDataCLSID — bytes, kept as a value's node
 #include "backend/system/value/valuePointInTime.h"   // g_valuePointInTimeCLSID — a date and a reference
@@ -48,6 +49,8 @@ inline ibFieldTypes TagForValue(const ibValue& value)
 	// "not a primitive, therefore a reference" arm, and it is neither.
 	if (value.GetClassType() == g_valueTypeDescriptionCLSID)
 		return ibFieldTypes_TypeDescription;
+	if (value.GetClassType() == g_valueGuidCLSID)   // …and an identifier, which has a field to be compared by
+		return ibFieldTypes_Guid;
 	// ⭐ AN ENUMERATION IS ONE BY ITS CLSID KIND, not by which of its two shapes it happens to be in.
 	// A chosen member is an ibValueEnumerationVariant (TYPE_ENUM); an unset one is the enumeration
 	// OWNER, whose value type is TYPE_VALUE — so it fell into the "not a primitive, therefore a
@@ -73,12 +76,23 @@ inline ibFieldTypes TagForValue(const ibValue& value)
 	return tag == ibFieldTypes_Reference && !IsReference(value.GetClassType()) ? ibFieldTypes_Value : tag;
 }
 
-// Bind a primitive slot's PLACEHOLDER — the value it carries when it is NOT the active type
+// Bind a slot's PLACEHOLDER — the value it carries when it is NOT the active type
 // (false / 0 / the empty date / "" / ibNOT_FOUND). Keyed by role, one place for the constants the old
 // hand-rolled spreads repeated per branch.
-inline void BindAbsentPrimitive(ibQueryStatement* st, ibColumnRole role, int& pos)
+//
+// ⭐ …A REFERENCE'S TOO: no type and the zero key, as an empty reference holds. Its key was SQL NULL, which equals nothing,
+// itself among them: UNDEFINED in a field of several types was a value to `= UNDEFINED` and to a UNION, and met no row
+// of its own in `ON X.Lot = Y.Lot` (2026-12-31). A NULL in a cell is a NULL value's and nobody else's (DriveSpread).
+inline void BindAbsent(ibQueryStatement* st, ibColumnRole role, int& pos)
 {
 	switch (role) {
+	case ibColumnRole::ReferenceType: st->SetParamNumber(pos++, 0);         break;
+	case ibColumnRole::Guid:
+	case ibColumnRole::ReferenceId: {
+		const ibReference zero{ ibGuidImpl{} };
+		st->SetParamBlob(pos++, &zero, sizeof(ibReference));
+		break;
+	}
 	case ibColumnRole::Boolean: st->SetParamBool(pos++, false);             break;
 	case ibColumnRole::Number:  st->SetParamNumber(pos++, 0);               break;
 	case ibColumnRole::Date:    st->SetParamDate(pos++, ibDateTime());      break;
@@ -91,7 +105,7 @@ inline void BindAbsentPrimitive(ibQueryStatement* st, ibColumnRole role, int& po
 // The ONE physical-spread driver. Walks the column's roles in the LOAD-BEARING order — identical to
 // DescribeColumnLayout (kept in lock-step; that order is the keyset anchor) — binding the _TYPE tag,
 // then for each PRESENT primitive the ACTIVE value (via bindActive) when its role matches `tag`, else
-// the absent placeholder, then the reference pair (via bindRef). No slot vector is materialised: this
+// the absent placeholder, then the reference pair (via bindRef where the cell holds one). No slot vector is materialised: this
 // runs on a per-cell write hot path, so it stays allocation-free — which slots the column has is
 // answered in one pass over its classes, each answer the one DescribeColumnLayout gets from ContainType
 // and its reference test, so the field SET and ORDER are byte-identical to the layout (and thus to the DDL).
@@ -108,7 +122,7 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 	// fields, and what has none there — a member of an enumeration, a schedule, a type description — goes into _V as its
 	// node, under the Value tag.
 	const bool any = td.GetClsidCount() == 0;
-	if (any && (tag == ibFieldTypes_Enum || tag == ibFieldTypes_Schedule || tag == ibFieldTypes_TypeDescription))
+	if (any && (tag == ibFieldTypes_Enum || tag == ibFieldTypes_Schedule || tag == ibFieldTypes_TypeDescription || tag == ibFieldTypes_Guid))
 		tag = ibFieldTypes_Value;
 	st->SetParamInt(pos++, tag);   // _TYPE discriminator
 
@@ -117,12 +131,13 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 	// seven searches of the list per cell, this was a share of writing a register line of its own (stack
 	// samples 2026-09-14, Debug).
 	bool hasBoolean = any, hasNumber = any, hasDate = any, hasString = any, hasEnum = false;
-	bool hasSchedule = false, hasTypeDescription = false, hasReference = any, hasValue = any, hasMoment = false;
+	bool hasGuid = false, hasSchedule = false, hasTypeDescription = false, hasReference = any, hasValue = any, hasMoment = false;
 	for (const ibClassId& clsid : td.GetClsidList()) {
 		if      (clsid == g_valueBooleanCLSID)         hasBoolean = true;
 		else if (clsid == g_valueNumberCLSID)          hasNumber = true;
 		else if (clsid == g_valueDateCLSID)            hasDate = true;
 		else if (clsid == g_valueStringCLSID)          hasString = true;
+		else if (clsid == g_valueGuidCLSID)            hasGuid = true;
 		else if (clsid == g_valueScheduleCLSID)        hasSchedule = true;
 		else if (clsid == g_valueTypeDescriptionCLSID) hasTypeDescription = true;
 		else if (clsid == g_valueBinaryDataCLSID)      hasValue = true;
@@ -144,13 +159,14 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 		if (null)                                 st->SetParamNull(pos++);
 		else if (ibPersistedTypeTag(role) == tag
 			|| (hasMoment && tag == ibFieldTypes_Value && role == ibColumnRole::Date)) bindActive(role, pos);
-		else                                      BindAbsentPrimitive(st, role, pos);
+		else                                      BindAbsent(st, role, pos);
 	};
 	primitive(hasBoolean, ibColumnRole::Boolean);
 	primitive(hasNumber,  ibColumnRole::Number);
 	primitive(hasDate,    ibColumnRole::Date);
 	primitive(hasString,  ibColumnRole::String);
 	primitive(hasEnum,    ibColumnRole::Enum);
+	primitive(hasGuid,    ibColumnRole::Guid);
 
 	// The schedule slot sits between the primitives and the reference pair — the same place
 	// DescribeColumnLayout puts it, and that order is the keyset anchor, so the two must be read
@@ -176,9 +192,13 @@ void DriveSpread(const ibBackendQueryColumn& col, int tag,
 		st->SetParamNull(pos++);
 		st->SetParamNull(pos++);
 	}
-	else if (hasReference) {
+	else if (hasReference && (tag == ibFieldTypes_Reference || (hasMoment && tag == ibFieldTypes_Value))) {
 		bindRef(ibColumnRole::ReferenceType, pos);
 		bindRef(ibColumnRole::ReferenceId,   pos);
+	}
+	else if (hasReference) {
+		BindAbsent(st, ibColumnRole::ReferenceType, pos);
+		BindAbsent(st, ibColumnRole::ReferenceId,   pos);
 	}
 
 	// _V last, where DescribeLayout puts it.

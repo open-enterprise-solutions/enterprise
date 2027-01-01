@@ -111,7 +111,7 @@ private:
 	// The language's own words, as a tree: Functions / Operators / Other. Every leaf's TEXT comes
 	// from the keyword table, so this is a view of the language rather than a copy of it.
 	void FillLanguageTree();
-	void InsertAtCaret(const wxString& text);
+	void InsertAtCaret(const wxString& word);
 
 	// ⭐ WHAT THE EXPRESSION NAMES, CHECKED AGAINST WHAT THE QUERY HAS — run on OK, after the text
 	// parses. A parser answers "is this a sentence"; it cannot answer "is there such a field", and

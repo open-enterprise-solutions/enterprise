@@ -199,7 +199,7 @@ wxString ibDialogQueryConstructor::ChooseField(const wxString& title)
 // open cell of (FinishCellEditing). A grid added tomorrow joins both by joining this.
 std::vector<ibDataViewCtrl*> ibDialogQueryConstructor::Grids() const
 {
-	return { m_fields, m_links, m_conditions, m_grouping, m_aggregates, m_order,
+	return { m_fields, m_links, m_conditions, m_grouping, m_groupingSets, m_aggregates, m_order,
 	         m_indexFields, m_totalsAggregates, m_totalsDimensions, m_unions, m_unionFields,
 	         m_selectionLinks };
 }
@@ -217,6 +217,8 @@ void ibDialogQueryConstructor::FinishCellEditing()
 
 void ibDialogQueryConstructor::FillAll()
 {
+	CompleteGrouping();
+
 	// ONE FRAME. Every edit refills every tab — that is what keeps the views from drifting — but
 	// without this the user watches nine lists empty and refill one after another, and the window
 	// looks like it is thinking rather than answering. Freeze holds the paint until it is all done.
@@ -689,12 +691,36 @@ wxString queryctor::ibQueryTotalsFieldName(const ibQueryTotalAggregate& figure)
 	return wxString();
 }
 
-void queryctor::ibQuerySetTotalsExpression(ibQueryTotalAggregate& figure, ibQueryAstExprPtr expr)
+void queryctor::ibQuerySetTotalsExpression(ibQueryTotalAggregate& figure, const wxString& text)
 {
 	const wxString field = ibQueryTotalsFieldName(figure);
-	figure.m_expr = std::move(expr);
+	const ibQueryTotalAggregate read = ibQueryParser().ParseTotalsFigure(text);
+	// A level typed with the figure is what it is computed over; typed without one, it keeps the one of its own cell.
+	bool named = !read.m_scope.IsEmpty();
+	ibQueryForEachCall(read.m_expr, [&named](const ibQueryAstExprPtr& call) { named = named || !call->m_scope.IsEmpty(); });
+	if (named)
+		figure.m_scope = read.m_scope;
+	figure.m_expr = read.m_expr;
 	if (figure.m_alias.IsEmpty() && figure.m_expr && figure.m_expr->m_kind != ibQueryAstExprKind::Func)
 		figure.m_alias = field;
+}
+
+void queryctor::ibQueryNameTotalsFigure(ibQuerySelect& select, size_t index)
+{
+	std::vector<ibQueryTotalAggregate>& figures = select.m_totalsAggregates;
+	const auto isTaken = [&](const wxString& name) {
+		for (size_t other = 0; other < figures.size(); ++other)
+			if (other != index && ibQueryTotalsFieldName(figures[other]).IsSameAs(name, false))
+				return true;
+		return false;
+	};
+	const wxString field = ibQueryTotalsFieldName(figures[index]);
+	if (field.IsEmpty() || !isTaken(field))
+		return;
+	wxString name;
+	for (int number = 1; name.IsEmpty() || isTaken(name); ++number)
+		name = wxString::Format(wxT("%s%d"), field, number);
+	figures[index].m_alias = name;
 }
 
 // ⭐⭐ EVERY BRANCH SELECTS THE SAME FIELDS — the dialog makes that true rather than complaining.
@@ -1528,6 +1554,8 @@ void ibDialogQueryConstructor::FillGrouping()
 	const ibQuerySelectPtr select = Current();
 	if (m_groupingModel != nullptr)
 		m_groupingModel->SetRowCount(select == nullptr ? 0u : static_cast<unsigned int>(select->m_groupBy.size()));
+	if (m_groupingSetModel != nullptr)
+		m_groupingSetModel->SetRowCount(select == nullptr ? 0u : static_cast<unsigned int>(select->m_groupingSets.size()));
 	if (m_aggregateModel != nullptr)
 		m_aggregateModel->SetRowCount(static_cast<unsigned int>(AggregateRows().size()));
 }

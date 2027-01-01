@@ -158,6 +158,9 @@ public:
 
 class BACKEND_API ibValueQuerySelect;
 
+// ⭐ WHAT AN UNLOADED COLUMN HOLDS, of the type it was read in — a table's and a tree's, a query's and a report's: that type and NULL.
+BACKEND_API ibTypeDescription ibUnloadedType(ibTypeDescription type);
+
 // What Execute() returns: the raw result + its output schema. res.Select(kind?) consumes it into a
 // QuerySelect (the walkable selection) — flat cursor for a plain query, a folded ibSelector for TOTALS.
 class BACKEND_API ibValueQueryResult : public ibValueDynamicMembers
@@ -254,7 +257,7 @@ public:
 	                ibValue** paParams, const long lSizeArray) override;                              // Next/Reset/HasChildren/Select/Total/Level/Count
 	// ⭐ THE ROWS FROM HERE ON, AS A VALUE TABLE - what QueryResult.Unload() returns. Walks the selection to its end
 	// (a forward cursor is spent by it) and copies every row out: one table column per output column, typed as the
-	// query types it and admitting the NULL a walk reads (UnloadedTypeOf, valueQuery.cpp; ibQueryRamTable::ToValueTable
+	// query types it and admitting the NULL a walk reads (ibUnloadedType; ibQueryRamTable::ToValueTable
 	// says why an unknown type stays untyped).
 	ibValue ToTable();
 	// ⭐ …AND AS A VALUE TREE - what QueryResult.Unload(ByGroups / ByGroupsHierarchy) returns. The same rows from

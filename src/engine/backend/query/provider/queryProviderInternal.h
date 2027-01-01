@@ -12,6 +12,7 @@
 #include "backend/query/queryProvider.h"            // ibDataQuerySpec / ibDataQueryResult (+ dataQueryBuilder.h, queryable.h)
 #include "backend/query/queryRamTable.h"            // ibQueryRamTable — the rows a fold reads
 #include "backend/query/queryRowCursor.h"           // ibQueryRow — what an expression is evaluated over
+#include "backend/query/querySelectorTree.h"        // ibSelectorTree — the tree the figures land on
 
 #include <memory>
 #include <vector>
@@ -42,6 +43,11 @@ ibDataQuerySpec WithSubtreesResolved(const ibDataQuerySpec& spec, const std::vec
 // evaluation reads the current row and nothing else, so it names nothing bigger. A window is no value of one row —
 // the statement folds it (OVER), on either executor.
 ibValue EvalColumnExprRow(const ibQueryColumnExprPtr& e, const ibQueryRow& row);
+
+// ⭐ WHERE A FIGURE LANDS ON A NODE — its own column, or a slot of its own where it has none (COUNT(*), a figure over one level) —
+// and the columns such slots are read by. Every fold writes through these, the server's too; bodies in queryComposer.cpp.
+ibQueryId AggSlotId(const std::vector<ibDataQueryBuilder::AggregateItem>& aggs, size_t i);
+void AddSyntheticAggColumns(ibSelectorTree& tree, const std::vector<ibDataQueryBuilder::AggregateItem>& aggs);
 
 } // namespace ibProvider
 

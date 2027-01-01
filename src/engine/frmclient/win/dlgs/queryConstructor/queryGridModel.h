@@ -34,7 +34,7 @@ enum ibQueryGridColumn {
 	kGridCol1 = 1,
 	kGridCol2,
 	kGridCol3,
-	kGridCol4,   // the totals aggregates' fourth: over which grouping the figure is computed
+	kGridCol4,   // a window's order; what a totals figure is read back by
 };
 
 class ibQueryGridModel : public ibDataViewVirtualListModel
@@ -97,7 +97,8 @@ public:
 
 	bool SetValueByRow(const ibVariant& variant, unsigned row, unsigned col) override
 	{
-		if (!m_writer || !m_writer(row, col, variant.GetString()))
+		// A CELL LEFT AS IT WAS WRITES NOTHING: every write refills the window, and what the cell was left for was chosen in it.
+		if (!m_writer || (m_reader && m_reader(row, col) == variant.GetString()) || !m_writer(row, col, variant.GetString()))
 			return false;
 		if (m_onChanged)
 			m_onChanged();

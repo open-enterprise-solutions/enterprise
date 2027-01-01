@@ -18,6 +18,7 @@ namespace {
 // A type description as FromTypeDesc asks it — the engine's and the client's answer the same five questions.
 struct FakeType {
 	ibValueTypes    m_kind = ibValueTypes::TYPE_STRING;
+	ibClassId       m_clsid = 0;   // a type of no primitive kind: an identifier
 	unsigned int    m_count = 1;
 	unsigned char   m_precision = 0;
 	unsigned char   m_scale = 0;
@@ -26,6 +27,7 @@ struct FakeType {
 
 	unsigned int GetClsidCount() const { return m_count; }
 	bool ContainType(ibValueTypes kind) const { return kind == m_kind; }
+	bool ContainType(const ibClassId& clsid) const { return clsid == m_clsid; }
 	unsigned char GetPrecision() const { return m_precision; }
 	unsigned char GetScale() const { return m_scale; }
 	bool IsNonNegative() const { return m_nonNegative; }
@@ -527,6 +529,14 @@ TEST(InputMask, ADateGivesItsPattern)
 	EXPECT_EQ(ibString(ibT("!dd.MM.yyyy")), FromType(Date(ibDateFractions::ibDateFractions_Date)).Render());
 	EXPECT_EQ(ibString(ibT("!HH:mm:ss")), FromType(Date(ibDateFractions::ibDateFractions_Time)).Render());
 	EXPECT_EQ(ibString(ibT("!dd.MM.yyyy HH:mm:ss")), FromType(Date(ibDateFractions::ibDateFractions_DateTime)).Render());
+}
+
+TEST(InputMask, AnIdentifierIsGivenItsGroups)
+{
+	FakeType identifier;
+	identifier.m_kind = ibValueTypes::TYPE_VALUE;
+	identifier.m_clsid = g_valueGuidCLSID;
+	EXPECT_EQ(ibString(ibT("<AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA;1;_")), FromType(identifier).Render());
 }
 
 TEST(InputMask, AnyOtherTypeGivesNone)

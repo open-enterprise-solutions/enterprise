@@ -23,6 +23,7 @@ public:
 	virtual std::vector<std::shared_ptr<const ibBackendQueryColumn>> GetQueryColumns() const override;                   // the owner Ref + the section's own attributes
 	virtual ibString GetQueryTableName() const override;
 	virtual ibString GetQueryName() const override;   // the section's user-facing name (change ledger)
+	virtual ibString GetQuerySynonym() const override;   // …under its object's, as its descriptor's GetName
 	virtual const ibMetaData* GetMetaData() const override;                  // metadata context for column-based value reads
 	virtual const ibUniqueKey& GetQueryTableGuid() const override;    // stated, not derived — see the body (its metaobject is a composite)
 	virtual ibQueryId GetQueryTableId() const override;

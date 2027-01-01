@@ -33,6 +33,7 @@ const ibUniqueKey& ibConstantQueryable::GetQueryTableGuid() const { return m_met
 ibQueryId ibConstantQueryable::GetQueryTableId() const { return m_meta->GetAppMetaId(); }
 
 ibString ibConstantQueryable::GetQueryTableName() const { return m_meta->GetPhysicalTableName(); }
+ibString ibConstantQueryable::GetQuerySynonym() const { return m_meta->GetSynonym(); }
 const ibMetaData* ibConstantQueryable::GetMetaData() const { return m_meta->GetMetaData(); }
 std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibConstantQueryable::GetPrimaryKeyColumns() const {
 	// The single-row sys_const key (UPSERT match) — a RAW column, no metadata translation.

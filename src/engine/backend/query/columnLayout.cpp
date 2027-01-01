@@ -19,7 +19,7 @@ const ibString& ibFieldSuffix(ibColumnRole role)
 	static const ibString s_empty;
 	static const ibString s_type(ibT("_TYPE")), s_bool(ibT("_B")), s_number(ibT("_N")), s_date(ibT("_D")),
 		s_string(ibT("_S")), s_enum(ibT("_E")), s_refType(ibT("_RTRef")), s_refId(ibT("_RRRef")),
-		s_schedule(ibT("_SCH")), s_typeDesc(ibT("_TD")), s_value(ibT("_V"));
+		s_schedule(ibT("_SCH")), s_typeDesc(ibT("_TD")), s_value(ibT("_V")), s_guid(ibT("_G"));
 	switch (role) {
 	case ibColumnRole::Discriminator:   return s_type;
 	case ibColumnRole::Boolean:         return s_bool;
@@ -27,6 +27,7 @@ const ibString& ibFieldSuffix(ibColumnRole role)
 	case ibColumnRole::Date:            return s_date;
 	case ibColumnRole::String:          return s_string;
 	case ibColumnRole::Enum:            return s_enum;
+	case ibColumnRole::Guid:            return s_guid;
 	case ibColumnRole::ReferenceType:   return s_refType;
 	case ibColumnRole::ReferenceId:     return s_refId;
 	case ibColumnRole::Schedule:        return s_schedule;
@@ -132,6 +133,7 @@ int ibPersistedTypeTag(ibColumnRole role)
 	case ibColumnRole::Date:          return ibFieldTypes_Date;
 	case ibColumnRole::String:        return ibFieldTypes_String;
 	case ibColumnRole::Enum:          return ibFieldTypes_Enum;
+	case ibColumnRole::Guid:          return ibFieldTypes_Guid;
 	case ibColumnRole::ReferenceType: return ibFieldTypes_Reference;
 	case ibColumnRole::ReferenceId:   return ibFieldTypes_Reference;
 	case ibColumnRole::Schedule:      return ibFieldTypes_Schedule;
