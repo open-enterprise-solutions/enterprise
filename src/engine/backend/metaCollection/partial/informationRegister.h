@@ -220,8 +220,11 @@ protected:
 	//create object data with meta form
 	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
-	//get command section 
-	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Combined; }
+	//get command section — its list, and Create where a person writes a record: a recorder's records are written by it alone
+	virtual ibInterfaceCommandSection GetCommandSection() const {
+		return GetWriteRegisterMode() == ibWriteRegisterMode::eSubordinateRecorder
+			? ibInterfaceCommandSection::ibInterfaceCommandSection_Default : ibInterfaceCommandSection::ibInterfaceCommandSection_Combined;
+	}
 
 	//load & save metaData from DB
 

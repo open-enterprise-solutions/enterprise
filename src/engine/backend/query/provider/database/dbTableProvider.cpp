@@ -6775,41 +6775,22 @@ ibQueryIR ibDbTableProvider::BuildPageIR(const ibDataQuerySpec& spec, const ibRe
 		if (hasAnchor)
 			q.Where(ibMetaIRBuilder::BuildAnchorPredicate(queryable, effective, req.m_anchorSortValues, req.m_direction, mainQual));
 
-		if (hasDotWalk) {
-			// Emit sort keys in effective ORDER, interleaving plain (main-table) and dot-walk (joined) sorts.
-			for (const ibQuerySortItem& s : effective) {
-				if (s.m_expr) {   // computed sort (ORDER BY <expression>) — lower the L3 expr to L2-1, sort on it
-					ibQuerySortKey k;
-					k.m_expr = ibMetaIRBuilder::BuildColumnExpr(queryable, s.m_expr, mainQual);
-					k.m_dir  = (req.m_reverseSort ? !s.m_ascending : s.m_ascending) ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
-					q.AddSortKey(std::move(k));
-					continue;
-				}
-				if (s.m_col == nullptr) continue;
-				const bool asc = req.m_reverseSort ? !s.m_ascending : s.m_ascending;
-				if (!s.m_path.empty()) {
-					const auto it = sortFields.find(&s);
-					if (it == sortFields.end()) continue;   // unresolvable path -> skip (matches projection's skip)
-					for (const ibQueryExprPtr& e : it->second) {
-						ibQuerySortKey k;
-						k.m_expr = e;
-						k.m_dir  = asc ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
-						q.AddSortKey(std::move(k));
-					}
-				}
-				else {
-					for (const ibString& name : ColumnValueFields(*s.m_col)) {
-						ibQuerySortKey k;
-						k.m_expr = ibCol(mainQual, name);
-						k.m_dir  = asc ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
-						q.AddSortKey(std::move(k));
-					}
-				}
+		// The keys in their order: a walk's are what its path was resolved to above, every other's are BuildSortKeys' - the fields the
+		// anchor is compared on. (A read that walked spelled its own out of the value fields, without a reference's type: documents of
+		// two kinds and one instant stood by their keys alone, and the next page was asked for by the type first, 2027-01-01.)
+		for (const ibQuerySortItem& s : effective) {
+			const auto walked = sortFields.find(&s);
+			if (walked == sortFields.end()) {
+				for (const ibQuerySortKey& key : ibMetaIRBuilder::BuildSortKeys(queryable, { s }, req.m_reverseSort, mainQual))
+					q.AddSortKey(key);
+				continue;
 			}
-		}
-		else {
-			for (const ibQuerySortKey& key : ibMetaIRBuilder::BuildSortKeys(queryable, effective, req.m_reverseSort, mainQual))
-				q.AddSortKey(key);
+			for (const ibQueryExprPtr& field : walked->second) {
+				ibQuerySortKey key;
+				key.m_expr = field;
+				key.m_dir  = s.m_ascending != req.m_reverseSort ? ibQuerySortDir::Asc : ibQuerySortDir::Desc;
+				q.AddSortKey(std::move(key));
+			}
 		}
 
 		if (req.m_count > 0) q.Limit(req.m_count);   // count <= 0 = unbounded (full scan, e.g. FindValue)

@@ -2962,6 +2962,10 @@ msgstr ""
 msgid "INSERT ... SELECT gives a different number of columns than it fills"
 msgstr ""
 
+#: src/engine/backend/databaseLayer/databaseErrorReporter.cpp
+msgid "Somebody else is writing the same data and has not finished yet. Try again."
+msgstr ""
+
 #: src/engine/backend/databaseLayer/databaseLayer.cpp:61
 msgid "Cannot commit: this transaction has already been rolled back at an inner level (a write that failed and whose error was caught). Nothing of it can be kept - roll it back."
 msgstr ""
@@ -11681,101 +11685,101 @@ msgstr ""
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:339
 #, c-format
-msgid "ibJsonProvider: the JSON is nested deeper than %d levels at byte %d"
+msgid "JSON: nested deeper than %d levels at byte %d"
 msgstr ""
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:342
-msgid "ibJsonProvider: the JSON is nested deeper than the stack allows"
+msgid "JSON: nested deeper than the stack allows"
 msgstr ""
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:533
 #, c-format
-msgid "ibJsonProvider: malformed JSON at byte %d"
+msgid "JSON: malformed at byte %d"
 msgstr ""
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:549
 #, c-format
-msgid "ibJsonProvider: malformed JSON at character %d"
+msgid "JSON: malformed at character %d"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:21
 #, c-format
-msgid "ibXmlProvider: nesting deeper than %d, line %llu"
+msgid "XML: nesting deeper than %d, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:138
 #, c-format
-msgid "ibXmlProvider: a date in the year %d has no text that reads back"
+msgid "XML: a date in the year %d has no text that reads back"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:380
-msgid "ibXmlProvider: the document holds no Node"
+msgid "XML: the document holds no Node"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:412
 #, c-format
-msgid "ibXmlProvider: '%s' does not belong in %s, line %llu"
+msgid "XML: '%s' does not belong in %s, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:433
 #, c-format
-msgid "ibXmlProvider: Id '%s' is no number, line %llu"
+msgid "XML: Id '%s' is no number, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:464
 #, c-format
-msgid "ibXmlProvider: a Field with no Name, line %llu"
+msgid "XML: a Field with no Name, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:470
 #, c-format
-msgid "ibXmlProvider: Raw is no base64, line %llu"
+msgid "XML: Raw is no base64, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:493
 #, c-format
-msgid "ibXmlProvider: a node that is xsi:nil holds nothing and has no xsi:type, line %llu"
+msgid "XML: a node that is xsi:nil holds nothing and has no xsi:type, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:498
 #, c-format
-msgid "ibXmlProvider: xsi:nil '%s' is no boolean, line %llu"
+msgid "XML: xsi:nil '%s' is no boolean, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:507
 #, c-format
-msgid "ibXmlProvider: the prefix of the type '%s' does not stand for XML Schema, line %llu"
+msgid "XML: the prefix of the type '%s' does not stand for XML Schema, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:515
 #, c-format
-msgid "ibXmlProvider: the XML Schema type '%s' is not one a value is read as, line %llu"
+msgid "XML: the XML Schema type '%s' is not one a value is read as, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:525
 #, c-format
-msgid "ibXmlProvider: no type is called '%s', line %llu"
+msgid "XML: no type is called '%s', line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:538
 #, c-format
-msgid "ibXmlProvider: %s, line %llu"
+msgid "XML: %s, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:546
 #, c-format
-msgid "ibXmlProvider: the prefix 'xsi' does not stand for XML Schema instance, line %llu"
+msgid "XML: the prefix 'xsi' does not stand for XML Schema instance, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:575
 #: src/engine/core/serialize/provider/xmlProvider.cpp:656
 #, c-format
-msgid "ibXmlProvider: '%s' is no %s, line %llu"
+msgid "XML: '%s' is no %s, line %llu"
 msgstr ""
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:704
 #, c-format
-msgid "ibXmlProvider: no kind is called '%s', line %llu"
+msgid "XML: no kind is called '%s', line %llu"
 msgstr ""
 
 #: src/engine/core/server/listener.cpp:42

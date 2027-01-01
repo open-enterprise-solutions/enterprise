@@ -3954,12 +3954,10 @@ ibDataViewCtrl::FindColumnForEditing(const ibDataViewItem& item, ibDataViewCellM
 
 	if (candidate && !IsCellEditableInMode(item, candidate, mode))
 	{
-		if (m_currentColSetByKeyboard)
+		if (HasCurrentCell())
 		{
-			// If current column was set by keyboard to something not editable (in
-			// 'mode') and the user pressed Space/F2 then do not edit anything
-			// because focus is visually on that column and editing
-			// something else would be surprising.
+			// The focus is visually on that cell, so nothing is edited: opening
+			// another one would be surprising.
 			return NULL;
 		}
 		else
@@ -4089,16 +4087,18 @@ bool ibDataViewCtrl::TryAdvanceCurrentColumn(ibDataViewTreeNode* node, wxKeyEven
 	if (GetColumnCount() == 0)
 		return false;
 
-	if (!m_useCellFocus)
-		return false;
-
 	const bool wrapAround = event.GetKeyCode() == WXK_TAB;
 
 	// navigation shouldn't work in nodes with fewer than two columns
 	if (node && IsItemSingleValued(node->GetItem()))
 		return false;
 
-	if (m_currentCol == NULL || !m_currentColSetByKeyboard)
+	// A table picked cell by cell has the cursor on a cell always: on the row's first before another is picked.
+	const bool cellByCell = m_selectionMode == ibDataViewSelectionMode::ibDataViewSelectCell;
+	if (cellByCell && m_currentCol == NULL)
+		m_currentCol = node ? FindFirstColumnWithValue(node->GetItem()) : GetColumn(0);
+
+	if (!HasCurrentCell())
 	{
 		if (forward)
 		{
@@ -4166,13 +4166,13 @@ bool ibDataViewCtrl::TryAdvanceCurrentColumn(ibDataViewTreeNode* node, wxKeyEven
 				return false;
 			}
 		}
-		if (!GetColumn(idx)->IsHidden() && (!node || GetModel()->HasValue(node->GetItem(), i)))
+		if (!GetColumn(idx)->IsHidden() && (!node || GetModel()->HasValue(node->GetItem(), GetColumn(idx)->GetModelColumn())))
 			break;
 	}
 
 	EnsureVisibleRowCol(m_currentRow, idx);
 
-	if (idx < 1)
+	if (idx < 1 && !cellByCell)
 	{
 		// We are going to the left of the second column. Reset to whole-row
 		// focus (which means first column would be edited).
@@ -4601,7 +4601,6 @@ void ibDataViewCtrl::Init()
 	// TODO: user better initial values/nothing selected
 	m_currentCol = NULL;
 	m_currentColSetByKeyboard = false;
-	m_useCellFocus = false;
 	m_currentRow = (unsigned)-1;
 	m_lineHeight = 0;   // the window's own font's, once it is one (Create)
 
@@ -5956,21 +5955,18 @@ void ibDataViewCtrl::OnColumnsCountChanged()
 	// A column arrived or left: every position in the row moves, so the cached geometry goes.
 	InvalidateColumnLayout();
 
-	int editableCount = 0;
-
-	const unsigned cols = GetColumnCount();
-	for (unsigned i = 0; i < cols; i++)
-	{
-		ibDataViewColumn* c = GetColumn(i);
-		if (c->IsHidden())
-			continue;
-		if (c->GetRenderer()->GetMode() != wxDATAVIEW_CELL_INERT)
-			editableCount++;
-	}
-
-	m_useCellFocus = (editableCount > 0);
-
 	UpdateDisplay();
+}
+
+bool ibDataViewCtrl::HasEditableColumn() const
+{
+	for (unsigned int i = 0; i < GetColumnCount(); i++)
+	{
+		const ibDataViewColumn* const c = GetColumn(i);
+		if (!c->IsHidden() && c->GetRenderer()->GetMode() != wxDATAVIEW_CELL_INERT)
+			return true;
+	}
+	return false;
 }
 
 void ibDataViewCtrl::DoSetExpanderColumn()
@@ -7318,7 +7314,8 @@ void ibDataViewCtrl::DrawTableContent(wxDC& dc, ibDataViewMainWindow* tableWindo
 			// draw keyboard focus rect if applicable
 			if (item == m_currentRow && m_hasFocus)
 			{
-				if (m_useCellFocus && m_currentCol && m_currentColSetByKeyboard)
+				// (Picked cell by cell, the cell is marked with the selection, below - one mark, whatever put the cursor there.)
+				if (HasCurrentCell() && m_selectionMode != ibDataViewSelectionMode::ibDataViewSelectCell)
 				{
 					renderColumnFocus = true;
 
@@ -8027,9 +8024,10 @@ void ibDataViewCtrl::ProcessTableCharHookEvent(wxKeyEvent& event, ibDataViewMain
 			return;
 		}
 	}
-	else if (m_useCellFocus)
+	else if (event.GetKeyCode() == WXK_TAB && !event.HasModifiers())
 	{
-		if (event.GetKeyCode() == WXK_TAB && !event.HasModifiers())
+		// Along the cells in a table something is typed into; in any other Tab goes on to the next control.
+		if (HasEditableColumn())
 		{
 			if (event.ShiftDown())
 				ProcessTableCharLeftKeyEvent(event);

@@ -354,8 +354,7 @@ bool ibValueRecordDataObjectConstant::SetConstValue(const ibValue& cValue)
 
 	scope.SafeBeginTransaction();
 
-	// DB row-lock on this constant's singleton row. Concurrent writes to different constants don't
-	// conflict (each constant has its own table); concurrent writes to THIS constant serialize on the
+	// DB row-lock on the one row every constant lies in (CreateConstantRow): the writes of constants go one after another, on the
 	// RECORD_KEY='6' row via the dialect's row-lock clause (FOR UPDATE / WITH LOCK). The L2 door runs
 	// it on the session's bound conn — the SAME TX as the scope above — via q(session holder).
 	// See docs/private/record-locks.md.

@@ -100,6 +100,15 @@ bool ibComboCtrl::Create(wxWindow *parent,
             event.Skip();
     });
 
+    // ...and the focus it loses is the combo's: a cell it edits is written once it is left (ibDataViewEditorCtrlEvtHandler)
+    m_text->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
+        event.Skip();
+        wxFocusEvent lost(wxEVT_KILL_FOCUS, GetId());
+        lost.SetEventObject(this);
+        lost.SetWindow(event.GetWindow());
+        ProcessWindowEvent(lost);
+    });
+
     if ( style & wxCB_READONLY )
     {
         // a click on the read-only value - the strip of its picture too - opens the drop-down, as the ▾ does

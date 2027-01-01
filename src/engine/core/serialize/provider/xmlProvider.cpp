@@ -18,7 +18,7 @@ const ibChar* const kWho = ibT("ibXmlProvider");
 void CheckDepth(int depth, unsigned long long line)
 {
 	if (depth > ibXmlProvider::kMaxNesting)
-		ibCoreException::Error(_("ibXmlProvider: nesting deeper than %d, line %llu"), ibXmlProvider::kMaxNesting, line);
+		ibCoreException::Error(_("XML: nesting deeper than %d, line %llu"), ibXmlProvider::kMaxNesting, line);
 }
 
 // What XML 1.0 holds as a character: a tab, the line breaks, and the rest from U+0020 — not U+FFFE / U+FFFF, not a
@@ -135,7 +135,7 @@ ibDateTimeParts PartsOfDate(const ibDateTime& date)
 	ibDateTimeParts p;
 	date.ToParts(p);
 	if (p.m_year < 1 || p.m_year > 9999)
-		ibCoreException::Error(_("ibXmlProvider: a date in the year %d has no text that reads back"), p.m_year);
+		ibCoreException::Error(_("XML: a date in the year %d has no text that reads back"), p.m_year);
 	return p;
 }
 
@@ -377,7 +377,7 @@ public:
 	{
 		const ibXmlNode* const start = xml.GetRoot();
 		if (start == nullptr)
-			ibCoreException::Error(_("ibXmlProvider: the document holds no Node"));
+			ibCoreException::Error(_("XML: the document holds no Node"));
 		if (start->GetName() != ibT("Node"))
 			Misplaced(*start, ibT("the document"));
 		return ReadNode(*start, 1);
@@ -409,7 +409,7 @@ private:
 
 	[[noreturn]] static void Misplaced(const ibXmlNode& node, const ibString& where)
 	{
-		ibCoreException::Error(_("ibXmlProvider: '%s' does not belong in %s, line %llu"),
+		ibCoreException::Error(_("XML: '%s' does not belong in %s, line %llu"),
 			node.GetType() == ibXmlNodeType_StartElement ? node.GetName() : node.GetContent(), where, node.GetLine());
 	}
 
@@ -430,7 +430,7 @@ private:
 		if (AttributeOf(start, m_idName, id)) {
 			long long number = 0;
 			if (!id.ToLongLong(&number))
-				ibCoreException::Error(_("ibXmlProvider: Id '%s' is no number, line %llu"), id, start.GetLine());
+				ibCoreException::Error(_("XML: Id '%s' is no number, line %llu"), id, start.GetLine());
 			metaId = number;
 		}
 
@@ -461,13 +461,13 @@ private:
 			if (item->GetName() == ibT("Field")) {
 				ibString name;
 				if (!AttributeOf(*item, m_fieldName, name))
-					ibCoreException::Error(_("ibXmlProvider: a Field with no Name, line %llu"), item->GetLine());
+					ibCoreException::Error(_("XML: a Field with no Name, line %llu"), item->GetLine());
 				node.AddField(name, ReadValue(*item, depth + 1));
 			}
 			else if (item->GetName() == ibT("Raw")) {
 				ibMemoryBuffer raw;
 				if (!ibBase64::Read(ReadText(*item), raw))
-					ibCoreException::Error(_("ibXmlProvider: Raw is no base64, line %llu"), item->GetLine());
+					ibCoreException::Error(_("XML: Raw is no base64, line %llu"), item->GetLine());
 				node.SetRawData(raw);
 			}
 			else if (item->GetName() == ibT("Children") && !children) {
@@ -490,12 +490,12 @@ private:
 			if (word == ibT("true") || word == ibT("1")) {
 				// A Null is its type alone: nothing else said of it, nothing inside it.
 				if (start.HasAttribute(m_xsiTypeName) || HoldsElements(start) || !IsBlank(ReadText(start)))
-					ibCoreException::Error(_("ibXmlProvider: a node that is xsi:nil holds nothing and has no xsi:type, line %llu"),
+					ibCoreException::Error(_("XML: a node that is xsi:nil holds nothing and has no xsi:type, line %llu"),
 						start.GetLine());
 				return g_valueNullCLSID;
 			}
 			if (word != ibT("false") && word != ibT("0"))
-				ibCoreException::Error(_("ibXmlProvider: xsi:nil '%s' is no boolean, line %llu"), word, start.GetLine());
+				ibCoreException::Error(_("XML: xsi:nil '%s' is no boolean, line %llu"), word, start.GetLine());
 		}
 		if (!AttributeOf(start, m_xsiTypeName, word))
 			return 0;
@@ -504,7 +504,7 @@ private:
 		if (colon >= 0) {
 			const ibString prefix = word.Left(colon), local = word.Mid(colon + 1);
 			if (NamespaceOf(start, prefix) != kXsdUri)
-				ibCoreException::Error(_("ibXmlProvider: the prefix of the type '%s' does not stand for XML Schema, line %llu"),
+				ibCoreException::Error(_("XML: the prefix of the type '%s' does not stand for XML Schema, line %llu"),
 					word, start.GetLine());
 			for (const ibSchemaType& type : kSchemaTypeArray) {
 				if (local == type.m_local) {
@@ -512,7 +512,7 @@ private:
 					return type.m_clsid;
 				}
 			}
-			ibCoreException::Error(_("ibXmlProvider: the XML Schema type '%s' is not one a value is read as, line %llu"),
+			ibCoreException::Error(_("XML: the XML Schema type '%s' is not one a value is read as, line %llu"),
 				word, start.GetLine());
 		}
 		// A number as the writer writes one - its digits and nothing else - or a name.
@@ -522,7 +522,7 @@ private:
 			return static_cast<ibClassId>(number);
 		const ibClassId clsid = LookUp(word, start.GetLine());
 		if (clsid == 0)
-			ibCoreException::Error(_("ibXmlProvider: no type is called '%s', line %llu"), word, start.GetLine());
+			ibCoreException::Error(_("XML: no type is called '%s', line %llu"), word, start.GetLine());
 		return clsid;
 	}
 
@@ -535,7 +535,7 @@ private:
 			return m_lookupType(name);
 		}
 		catch (const ibCoreException& error) {
-			ibCoreException::Error(_("ibXmlProvider: %s, line %llu"), error.GetErrorDescription(), line);
+			ibCoreException::Error(_("XML: %s, line %llu"), error.GetErrorDescription(), line);
 		}
 	}
 
@@ -543,7 +543,7 @@ private:
 	void CheckXsi(const ibXmlNode& start) const
 	{
 		if (NamespaceOf(start, ibT("xsi")) != kXsiUri)
-			ibCoreException::Error(_("ibXmlProvider: the prefix 'xsi' does not stand for XML Schema instance, line %llu"),
+			ibCoreException::Error(_("XML: the prefix 'xsi' does not stand for XML Schema instance, line %llu"),
 				start.GetLine());
 	}
 
@@ -572,7 +572,7 @@ private:
 	{
 		const ibString text = ReadText(start);
 		const auto refuse = [&]() {
-			ibCoreException::Error(_("ibXmlProvider: '%s' is no %s, line %llu"), text,
+			ibCoreException::Error(_("XML: '%s' is no %s, line %llu"), text,
 				ibString(ibT("xs:")) + schema.m_local, start.GetLine());
 		};
 		switch (schema.m_kind) {
@@ -653,7 +653,7 @@ private:
 		}
 
 		const auto refuse = [&](const ibString& what) {
-			ibCoreException::Error(_("ibXmlProvider: '%s' is no %s, line %llu"), text, what, start.GetLine());
+			ibCoreException::Error(_("XML: '%s' is no %s, line %llu"), text, what, start.GetLine());
 		};
 		if (list || child != nullptr) {
 			if (!IsBlank(text))
@@ -701,7 +701,7 @@ private:
 				refuse(ibT("base64"));
 			return ibDataValue::Binary(bytes);
 		}
-		ibCoreException::Error(_("ibXmlProvider: no kind is called '%s', line %llu"), kind, start.GetLine());
+		ibCoreException::Error(_("XML: no kind is called '%s', line %llu"), kind, start.GetLine());
 	}
 
 	const std::function<ibClassId(const ibString&)>& m_lookupType;

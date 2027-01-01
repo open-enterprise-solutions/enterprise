@@ -420,6 +420,9 @@ bool ibMetaDataApplicationStorage::OnAfterSaveDatabase(bool roolback, int flags)
 	if (roolback)
 		return true;   // rolled back — nothing committed, nothing to re-read, and no failure to report
 
+	if ((flags & saveApplicationFlag) != 0)
+		ibValueMetaObjectStoredValue::CreateConstantRow();
+
 	// Metadata-side post-commit: reload the just-committed application in a FRESH transaction (the builder
 	// already committed the restructuring one).
 	//

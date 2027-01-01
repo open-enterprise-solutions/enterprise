@@ -2974,6 +2974,10 @@ msgstr "Таблица %s уже существует"
 msgid "INSERT ... SELECT gives a different number of columns than it fills"
 msgstr "INSERT ... SELECT даёт другое количество колонок, чем заполняет"
 
+#: src/engine/backend/databaseLayer/databaseErrorReporter.cpp
+msgid "Somebody else is writing the same data and has not finished yet. Try again."
+msgstr "Эти же данные сейчас записывает кто-то другой и ещё не закончил. Повторите попытку."
+
 #: src/engine/backend/databaseLayer/databaseLayer.cpp:61
 msgid "Cannot commit: this transaction has already been rolled back at an inner level (a write that failed and whose error was caught). Nothing of it can be kept - roll it back."
 msgstr "Невозможно зафиксировать транзакцию: она уже отменена на внутреннем уровне (запись завершилась ошибкой, и эта ошибка была перехвачена). Из неё ничего нельзя сохранить - отмените её."
@@ -11671,102 +11675,102 @@ msgstr "в папке есть '%s', который не входит в выг�
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:339
 #, c-format
-msgid "ibJsonProvider: the JSON is nested deeper than %d levels at byte %d"
-msgstr "ibJsonProvider: вложенность JSON глубже %d уровней в байте %d"
+msgid "JSON: nested deeper than %d levels at byte %d"
+msgstr "JSON: вложенность глубже %d уровней в байте %d"
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:342
-msgid "ibJsonProvider: the JSON is nested deeper than the stack allows"
-msgstr "ibJsonProvider: вложенность JSON глубже, чем позволяет стек"
+msgid "JSON: nested deeper than the stack allows"
+msgstr "JSON: вложенность глубже, чем позволяет стек"
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:533
 #, c-format
-msgid "ibJsonProvider: malformed JSON at byte %d"
-msgstr "ibJsonProvider: некорректный JSON в байте %d"
+msgid "JSON: malformed at byte %d"
+msgstr "JSON: ошибка в байте %d"
 
 #: src/engine/core/serialize/provider/jsonProvider.cpp:549
 #, c-format
-msgid "ibJsonProvider: malformed JSON at character %d"
-msgstr "ibJsonProvider: некорректный JSON в символе %d"
+msgid "JSON: malformed at character %d"
+msgstr "JSON: ошибка в символе %d"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:21
 #, c-format
-msgid "ibXmlProvider: nesting deeper than %d, line %llu"
-msgstr "ibXmlProvider: вложенность глубже %d, строка %llu"
+msgid "XML: nesting deeper than %d, line %llu"
+msgstr "XML: вложенность глубже %d, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:138
 #, c-format
-msgid "ibXmlProvider: a date in the year %d has no text that reads back"
-msgstr "ibXmlProvider: у даты в году %d нет текста, который читается обратно"
+msgid "XML: a date in the year %d has no text that reads back"
+msgstr "XML: у даты в году %d нет текста, который читается обратно"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:380
-msgid "ibXmlProvider: the document holds no Node"
-msgstr "ibXmlProvider: в документе нет Node"
+msgid "XML: the document holds no Node"
+msgstr "XML: в документе нет Node"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:412
 #, c-format
-msgid "ibXmlProvider: '%s' does not belong in %s, line %llu"
-msgstr "ibXmlProvider: '%s' не на своём месте в %s, строка %llu"
+msgid "XML: '%s' does not belong in %s, line %llu"
+msgstr "XML: '%s' не на своём месте в %s, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:433
 #, c-format
-msgid "ibXmlProvider: Id '%s' is no number, line %llu"
-msgstr "ibXmlProvider: Id '%s' — не число, строка %llu"
+msgid "XML: Id '%s' is no number, line %llu"
+msgstr "XML: Id '%s' — не число, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:464
 #, c-format
-msgid "ibXmlProvider: a Field with no Name, line %llu"
-msgstr "ibXmlProvider: Field без Name, строка %llu"
+msgid "XML: a Field with no Name, line %llu"
+msgstr "XML: Field без Name, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:470
 #, c-format
-msgid "ibXmlProvider: Raw is no base64, line %llu"
-msgstr "ibXmlProvider: Raw — не base64, строка %llu"
+msgid "XML: Raw is no base64, line %llu"
+msgstr "XML: Raw — не base64, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:493
 #, c-format
-msgid "ibXmlProvider: a node that is xsi:nil holds nothing and has no xsi:type, line %llu"
-msgstr "ibXmlProvider: узел с xsi:nil ничего не содержит и не имеет xsi:type, строка %llu"
+msgid "XML: a node that is xsi:nil holds nothing and has no xsi:type, line %llu"
+msgstr "XML: узел с xsi:nil ничего не содержит и не имеет xsi:type, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:498
 #, c-format
-msgid "ibXmlProvider: xsi:nil '%s' is no boolean, line %llu"
-msgstr "ibXmlProvider: xsi:nil '%s' — не булево значение, строка %llu"
+msgid "XML: xsi:nil '%s' is no boolean, line %llu"
+msgstr "XML: xsi:nil '%s' — не булево значение, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:507
 #, c-format
-msgid "ibXmlProvider: the prefix of the type '%s' does not stand for XML Schema, line %llu"
-msgstr "ibXmlProvider: префикс типа '%s' не означает XML Schema, строка %llu"
+msgid "XML: the prefix of the type '%s' does not stand for XML Schema, line %llu"
+msgstr "XML: префикс типа '%s' не означает XML Schema, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:515
 #, c-format
-msgid "ibXmlProvider: the XML Schema type '%s' is not one a value is read as, line %llu"
-msgstr "ibXmlProvider: значение не читается как тип XML Schema '%s', строка %llu"
+msgid "XML: the XML Schema type '%s' is not one a value is read as, line %llu"
+msgstr "XML: значение не читается как тип XML Schema '%s', строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:525
 #, c-format
-msgid "ibXmlProvider: no type is called '%s', line %llu"
-msgstr "ibXmlProvider: нет типа с именем '%s', строка %llu"
+msgid "XML: no type is called '%s', line %llu"
+msgstr "XML: нет типа с именем '%s', строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:538
 #, c-format
-msgid "ibXmlProvider: %s, line %llu"
-msgstr "ibXmlProvider: %s, строка %llu"
+msgid "XML: %s, line %llu"
+msgstr "XML: %s, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:546
 #, c-format
-msgid "ibXmlProvider: the prefix 'xsi' does not stand for XML Schema instance, line %llu"
-msgstr "ibXmlProvider: префикс 'xsi' не означает XML Schema instance, строка %llu"
+msgid "XML: the prefix 'xsi' does not stand for XML Schema instance, line %llu"
+msgstr "XML: префикс 'xsi' не означает XML Schema instance, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:575
 #: src/engine/core/serialize/provider/xmlProvider.cpp:656
 #, c-format
-msgid "ibXmlProvider: '%s' is no %s, line %llu"
-msgstr "ibXmlProvider: '%s' — не %s, строка %llu"
+msgid "XML: '%s' is no %s, line %llu"
+msgstr "XML: '%s' — не %s, строка %llu"
 
 #: src/engine/core/serialize/provider/xmlProvider.cpp:704
 #, c-format
-msgid "ibXmlProvider: no kind is called '%s', line %llu"
-msgstr "ibXmlProvider: нет вида с именем '%s', строка %llu"
+msgid "XML: no kind is called '%s', line %llu"
+msgstr "XML: нет вида с именем '%s', строка %llu"
 
 #: src/engine/core/server/listener.cpp:42
 #: src/engine/core/server/listener.cpp:47

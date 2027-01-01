@@ -655,14 +655,14 @@ class Table extends Control {
 	}
 
 	/**
-	 * The desktop's ActivateRow, a double click's and Enter's: the row's current or first cell that may be edited opens its
-	 * editor, and with none the server opens one if it will. What else activating it is the server decides — the row's
-	 * object opened, a choice made. The server opens the editor too while the form answers the activation first (its
+	 * The desktop's ActivateRow, a double click's and Enter's: the cell the cursor stands on opens its editor
+	 * (editCurrentCell), and with none the server opens one if it will. What else activating it is the server decides — the
+	 * row's object opened, a choice made. The server opens the editor too while the form answers the activation first (its
 	 * Selection — subscribed to Open): the handler may leave the row as it is (#883).
 	 * @param {number} handle
 	 */
 	activateRow(handle) {
-		if (this.isSubscribed(EventKind.Open) || !this.editCurrentRow())
+		if (this.isSubscribed(EventKind.Open) || !this.editCurrentCell())
 			this.awaitEdit = '';
 		this.send(EventKind.Open, { Row: handle });
 	}
@@ -934,7 +934,7 @@ class Table extends Control {
 			return true;
 		case 'F2':
 		case ' ':
-			this.editCurrentRow();
+			this.editCurrentCell();
 			return true;
 		default:
 			return false;
@@ -1240,18 +1240,28 @@ class Table extends Control {
 	 * (the desktop's EditCurrentRow); false when none may.
 	 */
 	editCurrentRow() {
-		const row = this.rowOf(this.currentRow);
-		if (row === null)
-			return false;
-		const cells = row.getCells();
-		const current = cells.find((cell) => columnsOf(cell).includes(this.currentColumn)
-			&& mayEdit(cell, this.currentColumn));
-		if (current !== undefined) {
-			this.editIn(current, this.currentColumn);
-			return true;
-		}
+		const cells = this.rowOf(this.currentRow)?.getCells() ?? [];
+		return this.editAmong(cells, (column) => column === this.currentColumn) || this.editAmong(cells, () => true);
+	}
+
+	/**
+	 * The editor of the cell the cursor stands on, and no other when it takes none: opening the row's first one would move
+	 * the person off the cell they picked. With no cell picked - a row picked whole - the row's.
+	 */
+	editCurrentCell() {
+		const cells = this.rowOf(this.currentRow)?.getCells() ?? [];
+		const picked = (this.cellMode || this.columnByKeys) && cells.some((cell) => columnsOf(cell).includes(this.currentColumn));
+		return picked ? this.editAmong(cells, (column) => column === this.currentColumn) : this.editCurrentRow();
+	}
+
+	/**
+	 * The first of the cells that may be edited, of the columns asked for; false when none may.
+	 * @param {any[]} cells
+	 * @param {(column: number) => boolean} asked
+	 */
+	editAmong(cells, asked) {
 		for (const cell of cells) {
-			const column = columnsOf(cell).find((one) => mayEdit(cell, one));
+			const column = columnsOf(cell).find((one) => asked(one) && mayEdit(cell, one));
 			if (column !== undefined) {
 				this.editIn(cell, column);
 				return true;

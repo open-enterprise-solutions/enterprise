@@ -3506,6 +3506,12 @@ void ibListMainWindow::OnMouse( wxMouseEvent &event )
         event.Skip();
     }
 
+    // SEAM vs wx: a right button is let through, its down and its up, and the context menu's event is the system's, wherever in
+    // the list it was pressed (WM_CONTEXTMENU follows an up let through, as in the property grid; elsewhere it follows the down).
+    // wx sent one of its own beside the lines and ate the up over a line, so a menu came everywhere but on a line.
+    if ( event.RightDown() || event.RightUp() )
+        event.Skip();
+
     // Pretend that the event happened in wxListCtrl itself.
     wxMouseEvent me(event);
     me.SetEventObject( GetParent() );
@@ -3523,15 +3529,7 @@ void ibListMainWindow::OnMouse( wxMouseEvent &event )
     if ( !HasCurrent() || IsEmpty() )
     {
         if (event.RightDown())
-        {
             SendNotify( (size_t)-1, wxEVT_LIST_ITEM_RIGHT_CLICK, event.GetPosition() );
-
-            wxContextMenuEvent evtCtx(wxEVT_CONTEXT_MENU,
-                                      GetParent()->GetId(),
-                                      ClientToScreen(event.GetPosition()));
-            evtCtx.SetEventObject(GetParent());
-            GetParent()->GetEventHandler()->ProcessEvent(evtCtx);
-        }
 
         if ( IsEmpty() )
             return;
@@ -3591,16 +3589,7 @@ void ibListMainWindow::OnMouse( wxMouseEvent &event )
     if ( !hitResult )
     {
         // outside of any item
-        if (event.RightDown())
-        {
-            wxContextMenuEvent evtCtx(
-                wxEVT_CONTEXT_MENU,
-                GetParent()->GetId(),
-                ClientToScreen(event.GetPosition()));
-            evtCtx.SetEventObject(GetParent());
-            GetParent()->GetEventHandler()->ProcessEvent(evtCtx);
-        }
-        else if (event.LeftDown())
+        if (event.LeftDown())
         {
             // reset the selection in multi-selection mode only when Ctrl and
             // Shift keys are not pressed to mimic MSW behaviour
@@ -3719,9 +3708,6 @@ void ibListMainWindow::OnMouse( wxMouseEvent &event )
         }
 
         SendNotify( current, wxEVT_LIST_ITEM_RIGHT_CLICK, event.GetPosition() );
-
-        // Allow generation of context menu event
-        event.Skip();
     }
     else if (event.MiddleDown())
     {

@@ -23,6 +23,7 @@
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/metaObject.h"
 #include "backend/metaCollection/metaSectionObject.h"
+#include "backend/metaCollection/partial/informationRegister.h"
 #include "backend/metaCollection/metaCommandGroupObject.h"
 
 namespace {
@@ -71,6 +72,24 @@ TEST(SectionInterfaceItems, ACatalog_IsAnsweredForBothTheDefaultAndTheCreateArea
 
 	EXPECT_EQ(1u, Occurrences(defaults, catalog));
 	EXPECT_EQ(1u, Occurrences(creates, catalog)) << "a combined object answers the Create area too";
+}
+
+// …AND WHAT A DOCUMENT WRITES NOBODY CREATES: a register subordinate to a recorder shows its list alone, an independent one offers
+// Create too. The section offered to create a record of the first, and the command failed as it was pressed (2026-12-31).
+TEST(SectionInterfaceItems, ARegisterARecorderWrites_OffersNoCreate)
+{
+	SectionFix f;
+	ASSERT_NE(nullptr, f.section);
+	const auto offered = [&f](ibWriteRegisterMode mode) {
+		ibValueMetaObject* const reg = f.Include(g_metaInformationRegisterCLSID, mode == ibWriteRegisterMode::eIndependent ? wxT("Rates") : wxT("Movements"));
+		reg->GetProperty(ibT("WriteMode"))->SetValue(ibVariant(static_cast<long>(mode)));
+		std::vector<ibValueMetaObject*> defaults, creates;
+		f.section->GetInterfaceItemArrayObject(ibInterfaceCommandSection_Default, defaults);
+		f.section->GetInterfaceItemArrayObject(ibInterfaceCommandSection_Create, creates);
+		return std::make_pair(Occurrences(defaults, reg), Occurrences(creates, reg));
+	};
+	EXPECT_EQ(offered(ibWriteRegisterMode::eIndependent), std::make_pair(size_t(1), size_t(1)));
+	EXPECT_EQ(offered(ibWriteRegisterMode::eSubordinateRecorder), std::make_pair(size_t(1), size_t(0)));
 }
 
 // The defect: the four areas asked into one array hold the catalog twice.

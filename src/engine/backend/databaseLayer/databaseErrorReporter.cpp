@@ -78,10 +78,14 @@ void ibDatabaseErrorReporter::ThrowDatabaseException()
 	if (m_nErrorCode == DATABASE_LAYER_QUERY_CANCELLED)
 		ibBackendInterruptException::Error();
 
+	// The server's words for a row somebody else is writing ("deadlock, update conflicts with concurrent update") are its own: said
+	// first is what happened and what to do about it.
 	ibDatabaseLayerException::Throw(
 		m_errorKind,
 		m_nErrorCode,
 		GetSqlState(),
-		m_strErrorMessage);
+		m_errorKind == ibDatabaseLayerException::Kind::Deadlock
+			? _("Somebody else is writing the same data and has not finished yet. Try again.") + ibT("\n") + m_strErrorMessage
+			: m_strErrorMessage);
 }
 

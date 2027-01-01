@@ -17,12 +17,29 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 
 ## Forms
 
+- **A context menu comes over a line of a list**, not only beside the lines: in every list of the desktop's windows the right button over a
+  line selected it and nothing more.
+- **The arrows left and right go along the cells of a row** on the desktop, in a table and in a list. They were taken and did
+  nothing: the table asked whether a row has one value by the columns' places and not by their numbers, and heard yes.
+
 ## The browser client
 
 ## Metadata
 
 ## Fixes
 
+- **Two people may set two constants at once in a base where none was set yet.** All of them stand in one row, and the first write made
+  it: two at the same moment both tried, and the second was refused over a key. The row comes with the update of the database now.
+- **A copy of an object keeps its shared attributes and its options,** as it kept its sections and its roles.
+- **A cell with a list is written as soon as it is left**, whatever it is left for. In the query constructor it stood open over the lines, and
+  closing later it put back what it had held, over what had been done meanwhile.
+- **Two writes of one row say what has happened**: *Somebody else is writing the same data and has not finished yet. Try again*, before the
+  server's own words.
+- **A refusal to read a JSON or an XML names the place in the text** and no class of the platform: *JSON: malformed at byte 10*.
+- **A section offers no Create for a register a document writes** - an information register subordinate to a recorder, a calculation register.
+- **A list that shows a field through a reference turns its pages without repeating a row or passing one over.** `T.Recorder.Number`
+  beside a sort by the recorder: documents of two kinds and one second were sorted by their keys alone, and the next page was asked for
+  by the kind first.
 - **A walk through two references of several types finds a field any of them has.** `Batch.Basis.Opened`, both references
   to any document, was refused with "none of the types 'Basis' may hold has it" when the first document that has a `Basis`
   allows no document with `Opened` there, though another does.

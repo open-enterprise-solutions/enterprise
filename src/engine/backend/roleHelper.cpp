@@ -137,10 +137,11 @@ ibRole* ibAccessObject::GetRole(unsigned int idx) const
 
 bool ibAccessObject::LoadRole(ibReaderMemory& dataReader)
 {
+	m_valRoles.clear();
 	ibMemoryBuffer buf;
 	if (dataReader.r_chunk(roleBlock, buf)) {
 		std::shared_ptr<ibReaderMemory> dataRoleReader(new ibReaderMemory(buf));
-		unsigned int countRole = dataRoleReader->r_u32(); m_valRoles.clear();
+		unsigned int countRole = dataRoleReader->r_u32();
 		for (unsigned int idx = 0; idx < countRole; idx++) {
 			unsigned int countData = dataRoleReader->r_u32();
 			const ibRoleId id(dataRoleReader->r_s64());
@@ -150,15 +151,16 @@ bool ibAccessObject::LoadRole(ibReaderMemory& dataReader)
 				m_valRoles[id].insert_or_assign(roleName, roleValue);
 			}
 		}
-
-		return true;
 	}
 
-	return false;
+	// An absent chunk is no word said of any role (SaveRole).
+	return true;
 }
 
 bool ibAccessObject::SaveRole(ibWriterMemory& dataWritter) const
 {
+	if (m_valRoles.empty())
+		return true;
 	ibWriterMemory dataRoleWritter;
 	dataRoleWritter.w_u32(m_valRoles.size());
 	for (auto role_id : m_valRoles) {

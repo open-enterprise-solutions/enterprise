@@ -224,6 +224,8 @@ public:
 	//create constant table
 	static bool CreateConstantSQLTable();
 	static bool DeleteConstantSQLTable();
+	// …and its one row, which every constant lies in: made by the update once the table is committed, before any constant is written.
+	static void CreateConstantRow();
 
 	//get command section
 	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Create; }

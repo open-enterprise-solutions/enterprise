@@ -643,6 +643,7 @@ void ibMetaData::UpgradeFormat(unsigned int formatVersion, ibDataNode& root)
 #define	headerBlock 0x002330
 #define	dataBlock 0x002350
 #define	childBlock 0x002370
+#define	propertyBlock 0x002390
 
 bool ibMetaData::CopyMetaObject(const ibValueMetaObject* object, ibWriterMemory& writer) const
 {
@@ -724,13 +725,19 @@ bool ibMetaData::CopyMetaObject(const ibValueMetaObject* object, ibWriterMemory&
 			ibDataBuilder properties;
 			if (!copyObject->CopyProperty(properties.Root()))
 				return false;
-			if (!properties.Save(ibBinaryProvider(), writerDataMemory))
+			// …a block of its own: a set that names nothing is not written after it, and what looks for one goes from block to block.
+			ibWriterMemory writerPropertyMemory;
+			if (!properties.Save(ibBinaryProvider(), writerPropertyMemory))
 				return false;
+			writerDataMemory.w_chunk(propertyBlock, writerPropertyMemory.buffer());
 
 			if (!copyObject->SaveInterface(writerDataMemory))
 				return false;
 
 			if (!copyObject->SaveRole(writerDataMemory))
+				return false;
+
+			if (!copyObject->SaveComposition(writerDataMemory) || !copyObject->SaveFeatureOptions(writerDataMemory))
 				return false;
 
 			writer.w_chunk(dataBlock, writerDataMemory.pointer(), writerDataMemory.size());
@@ -775,21 +782,30 @@ ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassId& clsid,
 			if (!pasteObject->OnBeforeRunMetaObject(pasteObjectFlag))
 				return false;
 
-			std::shared_ptr <ibReaderMemory>readerDataMemory(reader.open_chunk(dataBlock));
-
-			ibDataBuilder properties;
-			if (!properties.Load(ibBinaryProvider(), *readerDataMemory) || !pasteObject->PasteProperty(properties.Root()))
+			if (!PasteData(pasteObject, reader))
 				return false;
-
-			pasteObject->BuildNewName();
-
-			pasteObject->LoadInterface(*readerDataMemory);
-			pasteObject->LoadRole(*readerDataMemory);
 
 			if (!pasteObject->OnAfterRunMetaObject(pasteObjectFlag))
 				return false;
 
 			return PasteChildren(pasteObject, reader, metaData);
+		}
+
+		// The object's own data, read the same way by both entries below: its properties under a new name, its sections, its roles, the
+		// shared attributes and the options it goes by.
+		static bool PasteData(ibValueMetaObject* pasteObject, ibReaderMemory& reader)
+		{
+			std::shared_ptr <ibReaderMemory>readerDataMemory(reader.open_chunk(dataBlock));
+			std::shared_ptr <ibReaderMemory>readerPropertyMemory(readerDataMemory != nullptr ? readerDataMemory->open_chunk(propertyBlock) : nullptr);
+
+			ibDataBuilder properties;
+			if (readerPropertyMemory == nullptr || !properties.Load(ibBinaryProvider(), *readerPropertyMemory)
+				|| !pasteObject->PasteProperty(properties.Root()))
+				return false;
+
+			pasteObject->BuildNewName();
+			return pasteObject->LoadInterface(*readerDataMemory) && pasteObject->LoadRole(*readerDataMemory)
+				&& pasteObject->LoadComposition(*readerDataMemory) && pasteObject->LoadFeatureOptions(*readerDataMemory);
 		}
 
 		// The child block, read the same way by both entries below — it was written out twice, and
@@ -884,16 +900,8 @@ ibValueMetaObject* ibMetaData::PasteMetaObject(const ibClassId& clsid,
 			if (!pasteObject->OnBeforeRunMetaObject(pasteObjectFlag))
 				return false;
 
-			std::shared_ptr <ibReaderMemory>readerDataMemory(reader.open_chunk(dataBlock));
-
-			ibDataBuilder properties;
-			if (!properties.Load(ibBinaryProvider(), *readerDataMemory) || !pasteObject->PasteProperty(properties.Root()))
+			if (!PasteData(pasteObject, reader))
 				return false;
-
-			pasteObject->BuildNewName();
-
-			pasteObject->LoadInterface(*readerDataMemory);
-			pasteObject->LoadRole(*readerDataMemory);
 
 			if (!pasteObject->OnAfterRunMetaObject(pasteObjectFlag))
 				return false;

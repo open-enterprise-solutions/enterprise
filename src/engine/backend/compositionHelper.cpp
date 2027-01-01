@@ -7,23 +7,25 @@
 
 bool ibCompositionObject::LoadComposition(ibReaderMemory& dataReader)
 {
+	m_compositions.clear();
 	ibMemoryBuffer buf;
 	if (dataReader.r_chunk(compositionBlock, buf)) {
 		std::shared_ptr<ibReaderMemory> dataCompositionReader(new ibReaderMemory(buf));
-		unsigned int countComposition = dataCompositionReader->r_u32(); m_compositions.clear();
+		unsigned int countComposition = dataCompositionReader->r_u32();
 		for (unsigned int idx = 0; idx < countComposition; idx++) {
 			m_compositions.emplace(dataCompositionReader->r_s64());
 		}
 		return true;
 	}
 
-	// An absent chunk is not an error: applications written before this mechanism
-	// existed simply have no compositions.
+	// An absent chunk is an empty set (SaveComposition).
 	return true;
 }
 
 bool ibCompositionObject::SaveComposition(ibWriterMemory& dataWritter) const
 {
+	if (m_compositions.empty())
+		return true;
 	ibWriterMemory dataCompositionWritter;
 	dataCompositionWritter.w_u32(m_compositions.size());
 	for (auto id : m_compositions) {

@@ -27,11 +27,20 @@ bool ibValueMetaObjectStoredValue::CreateConstantSQLTable()
 		q.Execute(ibCreateTable(ibValueMetaObjectStoredValue::GetPhysicalTableName(), {
 				{ ibT("RECORD_KEY"), ibTypeChar(1), /*notNull*/false, /*pk*/true, ibConst(ibValue(ibT("6"))) },
 			}));
-		// The single '6' key row is created on demand by the data restore's UPSERT (the L3-3 mover keys
-		// sys_const on its RECORD_KEY primary key) — no up-front seed row needed.
+		// Its row comes after the commit (CreateConstantRow): Firebird takes no row into a table its own transaction made.
 	}
 
 	return q.IsOpen();
+}
+
+// Made by the first constant written, it was made twice where two people wrote two constants at once: neither saw the other's, and
+// the second was refused by the key. The lock a write takes on it (SetConstValue) held nothing for the same reason (2027-01-01).
+void ibValueMetaObjectStoredValue::CreateConstantRow()
+{
+	ibDatabaseQueryBuilder q;
+	const bool there = q.ExecuteIR(ibQueryIR(ibProject(ibScan(GetPhysicalTableName()), { { ibCol(ibT("RECORD_KEY")), ibEmptyString } }))).Next();
+	if (!there)
+		q.Execute(ibInsert(GetPhysicalTableName(), { { ibT("RECORD_KEY"), ibConst(ibValue(ibString(ibT("6")))) } }));
 }
 
 bool ibValueMetaObjectStoredValue::DeleteConstantSQLTable()
@@ -51,7 +60,7 @@ bool ibValueMetaObjectStoredValue::DeleteConstantSQLTable()
 
 // (Constant dump & restore are GONE — sys_const is just another ibSchemaTable in the application snapshot;
 //  the L3-3 mover's EXTERNAL single-row mode UPDATEs its constant columns in place (the '6' key row is
-//  pre-seeded by CreateConstantSQLTable). One source of truth: ContributeTables drives DDL AND data.)
+//  there before it, CreateConstantRow). One source of truth: ContributeTables drives DDL AND data.)
 
 #include "backend/objCtor.h"
 

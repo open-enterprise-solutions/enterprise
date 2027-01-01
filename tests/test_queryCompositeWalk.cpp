@@ -125,6 +125,7 @@ struct QueryCompositeWalk : ::testing::Test {
 	std::map<const ibValueMetaObjectRecordDataRecorderRef*, ibValueMetaObjectAttribute*> basisOf;   // …what either document is based on, either of them, when a test asks for it (withBasis)
 	bool withBasis = false;
 	bool invoiceOnReceipt = false;   // …the invoice on a receipt alone
+	bool recordedByBoth = false;     // …and the settlements written by either document, where a test asks for it: else by the invoice
 	ibValueMetaObjectRecordDataRef* contracts = nullptr;
 	ibValueMetaObjectAttribute* contractOf = nullptr;
 	ibValueMetaObjectAttribute* contractCounterparty = nullptr;
@@ -269,6 +270,9 @@ struct QueryCompositeWalk : ::testing::Test {
 			settled->GetTypeDesc().AppendMetaType(heldBeside);
 		settlements->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
 			reference_to_clsid(docA->GetAppMetaId(), clsid_metaclass(docA->GetClassType())));
+		if (recordedByBoth)
+			settlements->GetRegisterRecorder()->GetTypeDesc().AppendMetaType(
+				reference_to_clsid(docB->GetAppMetaId(), clsid_metaclass(docB->GetClassType())));
 		ASSERT_TRUE(cfg->RunDatabase());
 
 		const ibSchemaSnapshot snapshot = cfg->BuildSchemaSnapshot();
@@ -922,6 +926,53 @@ TEST_F(QueryCompositeWalk, AWalkThroughAColumnHoldingADateToo_JoinsOnTheReferenc
 	EXPECT_EQ((std::vector<ibString>{ wxT("A-2") }), Column(
 		wxT("SELECT T.Doc.Number AS N FROM AccumulationRegister.Settlements AS T ")
 		wxT("WHERE T.Doc.Contract.Counterparty = \"Beta\""), wxT("N")));
+}
+
+// A LIST OF A REGISTER'S MOVEMENTS THAT SHOWS A FIELD THROUGH THE RECORDER IS READ BY PAGES, EACH ROW ONCE. Two kinds of document at one
+// instant: the rows were sorted by the recorder's key alone and the next page asked for by its kind first, so a page could begin
+// with a row already shown and pass over another.
+TEST_F(QueryCompositeWalk, MovementsOfOneInstantByTwoKinds_AreReadByPagesEachOnce)
+{
+	recordedByBoth = true;
+	BuildSettlements();
+	const ibDateTime noon(2026, 3, 10, 12, 0, 0);
+	const int each = 5;
+	for (int number = 1; number <= each; ++number) {
+		const ibValue invoice = NewDocument(docA, noon, ibString::Format(wxT("A-%d"), number));
+		const ibValue receipt = NewDocument(docB, noon, ibString::Format(wxT("B-%d"), number));
+		Settle(invoice, 1, invoice, number, wxT("Acme"), noon);
+		Settle(receipt, 1, invoice, number, wxT("Acme"), noon);
+	}
+	const ibSourceMetaDataScope application(cfg.get());
+	ibValueDynamicList list(settlements->GetQueryable());
+	ibCompositionDescription description;
+	description.m_arbitraryQuery = true;
+	description.SetQuery(wxT("SELECT T.Period, T.Recorder, T.LineNumber, T.Recorder.Number AS N FROM AccumulationRegister.Settlements AS T"));
+	description.m_mainTable = list.GetCompositionDesc().m_mainTable;
+	description.m_variants.resize(1);
+	description.m_variants.front().m_settings.m_sort.Append(wxT("Period"), true);
+	description.m_variants.front().m_settings.m_sort.Append(wxT("Recorder"), true);
+	list.SetCompositionDesc(description);
+	list.OnChildChanged();
+
+	std::vector<ibValue> reached;
+	ibDataViewItem last;
+	for (int page = 0; page < 4 * each; ++page) {
+		ibDataViewItemArray rows;
+		list.RunComposerPage(s_constIgnoreParent, last, 2, last.IsOk() ? ibFetchDirection::Forward : ibFetchDirection::Reset, rows);
+		if (rows.empty())
+			break;
+		for (const ibDataViewItem& item : rows) {
+			const ibValueModel::ibComposerNode* const node = list.GetViewData<ibValueModel::ibComposerNode>(item);
+			ASSERT_NE(node, nullptr);
+			ASSERT_FALSE(node->GetRowKey().empty());
+			reached.push_back(node->GetRowKey().front());
+			last = item;
+		}
+	}
+	ASSERT_EQ(reached.size(), 2u * each);
+	for (size_t at = 1; at < reached.size(); ++at)
+		EXPECT_LT(reached[at - 1].CompareValueLS(reached[at]), 0) << at;   // in the references' own order, so none of them twice
 }
 
 // …AND A COLUMN THAT IS ITS KEY WHOLE IS LEFT BY THAT FIELD. A section's `Ref` keeps the invoice's key in a field of its

@@ -646,7 +646,10 @@ void ibValueModelTableBox::OnItemActivated(ibDataViewEvent& event)
 	// editor in the column it has current, and a move across one row was never said (Row is sent when the row changes).
 	// The server opens it too while the form answers the activation first (its Selection — subscribed to Open): the
 	// handler may leave the row as it is, and an editor opened here would already stand (#883).
-	if (IsSubscribed(ibProtocol::ibEvent::ibKind::Open) || !EditCurrentRow(event.GetItem())) {
+	// A cell picked that takes no editor opens none, not the row's first that does (the server's ActivateRow).
+	const bool shut = column != nullptr && m_dataView->HasCurrentCell()
+		&& !ibViewTableModel::CanEnterCell(event.GetItem(), column->GetModelColumn());
+	if (IsSubscribed(ibProtocol::ibEvent::ibKind::Open) || shut || !EditCurrentRow(event.GetItem())) {
 		if (column != nullptr) {
 			ibProtocolNode cell;
 			cell.SetValue(ibProtocol::ibForm::ibTable::Row, handle).SetValue(ibProtocol::ibForm::ibTable::Column, m_currentColumn);

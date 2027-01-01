@@ -1508,6 +1508,15 @@ public:
 	{
 		return FindColumnForEditing(item, wxDATAVIEW_CELL_EDITABLE) != NULL;
 	}
+	bool HasEditableColumn() const;   // …of any row: the table has a column to type in
+
+	// Is the cursor on a CELL, and not on the row whole: the arrows put it on one, and so does a click where the table is
+	// picked cell by cell.
+	bool HasCurrentCell() const
+	{
+		return m_currentCol != NULL
+			&& (m_currentColSetByKeyboard || m_selectionMode == ibDataViewSelectionMode::ibDataViewSelectCell);
+	}
 
 private:
 
@@ -1565,7 +1574,8 @@ private:
 		const ibDataViewModel* const model = GetModel();
 		for (unsigned int i = 0; i < cols; i++)
 		{
-			if (model->HasValue(item, i))
+			// The model knows a column by its own number, not by its place among those shown.
+			if (!GetColumn(i)->IsHidden() && model->HasValue(item, GetColumn(i)->GetModelColumn()))
 			{
 				if (hadColumnWithValue)
 					return false;
@@ -1583,7 +1593,7 @@ private:
 		const ibDataViewModel* const model = GetModel();
 		for (unsigned int i = 0; i < cols; i++)
 		{
-			if (model->HasValue(item, i))
+			if (!GetColumn(i)->IsHidden() && model->HasValue(item, GetColumn(i)->GetModelColumn()))
 				return GetColumn(i);
 		}
 
@@ -1609,7 +1619,6 @@ private:
 	bool                        m_lastOnSame;
 
 	bool                        m_hasFocus;
-	bool                        m_useCellFocus;
 	bool                        m_currentColSetByKeyboard;
 
 	class HeightCache* m_rowHeightCache;

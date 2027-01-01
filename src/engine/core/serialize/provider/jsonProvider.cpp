@@ -336,10 +336,10 @@ private:
 			: m_reader(reader)
 		{
 			if (m_reader.m_depth >= ibJsonProvider::kMaxNesting)
-				ibCoreException::Error(_("ibJsonProvider: the JSON is nested deeper than %d levels at byte %d"),
+				ibCoreException::Error(_("JSON: nested deeper than %d levels at byte %d"),
 					ibJsonProvider::kMaxNesting, (int)m_reader.Offset());
 			if (ibFiber::StackLow())
-				ibCoreException::Error(_("ibJsonProvider: the JSON is nested deeper than the stack allows"));
+				ibCoreException::Error(_("JSON: nested deeper than the stack allows"));
 			++m_reader.m_depth;
 		}
 		~Depth() { --m_reader.m_depth; }
@@ -530,7 +530,7 @@ bool ibJsonProvider::Read(ibReaderMemory& reader, ibDataNode& root) const
 	const char* text = static_cast<const char*>(reader.pointer());
 	ibJsonReader<char> parser(*this, text, (size_t)size);
 	if (!parser.ParseNode(root)) {
-		ibCoreException::Error(_("ibJsonProvider: malformed JSON at byte %d"),
+		ibCoreException::Error(_("JSON: malformed at byte %d"),
 			(int)parser.Offset());
 		return false;   // not reached — Error throws
 	}
@@ -546,7 +546,7 @@ bool ibJsonProvider::Read(const ibString& text, ibDataNode& root) const
 
 	ibJsonReader<ibChar> parser(*this, text.c_str(), text.length());
 	if (!parser.ParseNode(root)) {
-		ibCoreException::Error(_("ibJsonProvider: malformed JSON at character %d"),
+		ibCoreException::Error(_("JSON: malformed at character %d"),
 			(int)parser.Offset());
 		return false;   // not reached — Error throws
 	}

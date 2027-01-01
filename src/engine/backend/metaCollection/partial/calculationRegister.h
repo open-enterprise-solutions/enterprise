@@ -394,9 +394,6 @@ protected:
 	//create object data with meta form
 	virtual ibSourcePtr<ibSourceDataObject> CreateSourceObject(const ibCreateRequest& request, const ibFormType& form_id) const;
 
-	//get command section
-	virtual ibInterfaceCommandSection GetCommandSection() const { return ibInterfaceCommandSection::ibInterfaceCommandSection_Combined; }
-
 	//load & save metaData from DB
 
 	virtual bool ReadData(const ibDataNode& node) override;

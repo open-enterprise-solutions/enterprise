@@ -6,23 +6,25 @@
 
 bool ibFeatureOptionObject::LoadFeatureOptions(ibReaderMemory& dataReader)
 {
+	m_featureOptions.clear();
 	ibMemoryBuffer buf;
 	if (dataReader.r_chunk(featureOptionBlock, buf)) {
 		std::shared_ptr<ibReaderMemory> dataOptionReader(new ibReaderMemory(buf));
-		unsigned int countOption = dataOptionReader->r_u32(); m_featureOptions.clear();
+		unsigned int countOption = dataOptionReader->r_u32();
 		for (unsigned int idx = 0; idx < countOption; idx++) {
 			m_featureOptions.emplace(dataOptionReader->r_s64());
 		}
 		return true;
 	}
 
-	// An absent chunk is not an error: applications written before this mechanism
-	// existed simply belong to no option.
+	// An absent chunk is an empty set (SaveFeatureOptions).
 	return true;
 }
 
 bool ibFeatureOptionObject::SaveFeatureOptions(ibWriterMemory& dataWritter) const
 {
+	if (m_featureOptions.empty())
+		return true;
 	ibWriterMemory dataOptionWritter;
 	dataOptionWritter.w_u32(m_featureOptions.size());
 	for (auto id : m_featureOptions) {

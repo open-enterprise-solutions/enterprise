@@ -223,6 +223,27 @@ TEST_F(ConstantWriteFix, TheRecordShowsItsValueAfterADot)
 	EXPECT_EQ(seen.GetString().ToStdString(), "five");
 }
 
+// ⭐ EVERY CONSTANT LIES IN ONE ROW, AND IT IS THERE BEFORE ANY IS WRITTEN. Made by the first write, it was made by two at once in a base where
+// none was set yet, and one of them was refused by the key (2027-01-01). Asked for again, it is not made again.
+TEST_F(ConstantWriteFix, TheRowOfTheConstantsIsMadeOnce)
+{
+	ibSessionScope bound(session.get());
+	const auto rows = [this] {
+		ibDatabaseResultSet* found = db->RunQueryWithResults(wxT("%s"), wxT("SELECT COUNT(*) AS N FROM ") + rate->GetQueryable()->GetQueryTableName());
+		const int count = found != nullptr && found->Next() ? found->GetResultInt(1) : -1;
+		if (found != nullptr)
+			db->CloseResultSet(found);
+		return count;
+	};
+	ASSERT_EQ(rows(), 0);
+	ibValueMetaObjectStoredValue::CreateConstantRow();
+	ibValueMetaObjectStoredValue::CreateConstantRow();
+	EXPECT_EQ(rows(), 1);
+	ASSERT_EQ(Set(wxT("five")), std::string());
+	EXPECT_EQ(rows(), 1);
+	EXPECT_EQ(Stored(), "five");
+}
+
 TEST_F(ConstantWriteFix, BeforeWrite_MeetsTheValueBeingWritten)
 {
 	ibSessionScope bound(session.get());
