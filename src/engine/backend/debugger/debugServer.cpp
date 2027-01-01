@@ -6,6 +6,7 @@
 #include "debugServer.h"
 
 #include <chrono>                             // steady_clock — how long a sandbox run actually took
+#include <optional>
 #include <future>                             // packaged_task — the debugger's work, run by the stopped thread
 #include <system_error>                       // std::system_error — a thread the system would not start
 
@@ -106,7 +107,7 @@ std::shared_ptr<ibSession> DebuggedSession(ibString& refusal)
 	std::shared_ptr<ibSession> person;
 	unsigned int people = 0;
 	for (unsigned int idx = 0; idx < sessions.GetSessionCount(); ++idx) {
-		if (sessions.GetSessionKind(idx) != static_cast<int>(ibSessionKind::Workspace))
+		if (!IsWorkspaceSessionKind(static_cast<ibSessionKind>(sessions.GetSessionKind(idx))))
 			continue;
 		if (std::shared_ptr<ibSession> found = reg->Find(sessions.GetSession(idx)).Share()) {
 			person = std::move(found);
@@ -954,11 +955,11 @@ void ibDebuggerServer::SendStack()
 		if (byteCode->m_bExpressionOnly)
 			continue;
 
-		const long lCurLine = runContext->m_lCurLine;
-		if (lCurLine < 0 || lCurLine > (long)byteCode->m_listCode.size())
+		const unsigned int line = runContext->GetLineNumber();
+		if (line == 0)
 			continue;
 
-		const ibByteSource& source = byteCode->GetSource(byteCode->m_listCode[lCurLine]);
+		const ibByteSource& source = byteCode->GetSource(byteCode->m_listCode[runContext->m_lCurLine]);
 		ibString strFullName = source.m_strModuleName;
 		strFullName += ibT(".");
 
@@ -996,7 +997,7 @@ void ibDebuggerServer::SendStack()
 		}
 		frames.w_stringZ(source.m_strDocPath);
 		frames.w_stringZ(strFullName);
-		frames.w_u32(byteCode->m_listCode[lCurLine].m_numLine + 1);
+		frames.w_u32(line);
 		written++;
 	}
 
@@ -1721,31 +1722,11 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 			//
 			// All of it runs on the stopped thread (RunInParkedSession): `Current()` there is that session.
 			RunInParkedSession(sid, [&](ibRunContext* runContext) {
-				std::shared_ptr<ibDatabaseLayer> layer;
-
-				try {
-					ibSession* parked = ibSession::Current();
-					if (parked != nullptr)
-						layer = parked->EnsureConnection();
-				}
-				catch (...) {
-					layer = nullptr;
-				}
-
-				if (layer == nullptr) {
-					answer = _("The parked session has no open connection, so there is nothing to run the "
-						"code against and no transaction to undo it with. Nothing was run.");
-					return;
-				}
-
-				// ⚠ THE ROLLBACK IS OUTSIDE EVERY EXIT. A throw is the LIKELY end of a piece of code
-				// somebody is testing, and a transaction left open by a failed experiment would hold
-				// locks on a live base until the application closed.
-				layer->BeginTransaction();
-
+				std::optional<ibSandboxScope> tried;   // closed as this is left: everything the code wrote is taken back
 				const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
 
 				try {
+					tried.emplace(ibSession::Current());
 					ibValue vResult;
 
 					// (⛔ NOTHING IS COLLECTED HERE. What the code prints goes up the debug channel
@@ -1799,14 +1780,6 @@ void ibDebuggerServer::ibDebuggerServerConnection::RecvCommand(void* pointer, un
 				// is timed too — how long something took before it gave up is exactly the question
 				// when the thing being investigated is a timeout.
 				elapsed = std::chrono::steady_clock::now() - began;
-
-				try {
-					layer->RollBack();
-				}
-				catch (...) {
-					// A rollback that cannot run is not something the caller can act on, and saying
-					// nothing about the RESULT because of it would be worse.
-				}
 
 				// (⛔ NO LOCALS ARE RE-SENT. The frame's variables travel with the stop and the
 				//  watch window keeps them; the code's OWN variables live in the eval's shim frame

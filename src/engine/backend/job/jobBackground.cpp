@@ -381,6 +381,10 @@ std::shared_ptr<ibBackgroundRun> ibJobManager::Launch(ibBackgroundBody body, con
 {
 	if (!body)
 		ibBackendException::Error(_("Background job: nothing to run"));
+	// A run beside a sandbox has a connection of its own: it neither sees what is written there nor is taken back with it. A read
+	// rented for a report is then done in place, as whenever nothing can be rented - and reads the sandbox's own data.
+	if (ibBackendException::IsEvalSandbox())
+		ibBackendSandboxException::Error(_("A background job"));
 
 	// The run works in this manager's base — its registry, its pool — not in the base the calling thread
 	// happens to stand in.

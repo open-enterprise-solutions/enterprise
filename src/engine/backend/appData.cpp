@@ -10,6 +10,7 @@
 #include <thread>
 #include <chrono>
 #include <algorithm>
+#include <optional>
 #include <cstdlib>   // getenv — the person's own folder
 #include <fstream>   // infobase.conf — written for a new base
 #include <sstream>
@@ -175,6 +176,7 @@ ibString DescribeSessionKind(ibSessionKind k) {
 	case ibSessionKind::Studio:        return ibT("Studio");
 	case ibSessionKind::HttpService:   return ibT("HttpService");
 	case ibSessionKind::Assistant:     return ibT("Assistant");
+	case ibSessionKind::Testing:       return ibT("Testing");
 	case ibSessionKind::Unknown:       return ibT("Unknown");
 	}
 	return ibT("Unknown");
@@ -309,7 +311,7 @@ bool ibApplicationInstance::StudioMode() const
 	if (const ibSession* const session = ibSession::Current()) {
 		if (session->GetKind() == ibSessionKind::Studio)
 			return true;
-		if (session->GetKind() == ibSessionKind::Workspace)
+		if (IsWorkspaceSessionKind(session->GetKind()))
 			return false;
 		if (const std::shared_ptr<ibSession> host = session->Server()) {
 			if (host->GetKind() == ibSessionKind::Studio)
@@ -329,7 +331,7 @@ bool ibApplicationInstance::StudioMode() const
 bool ibApplicationInstance::WorkspaceMode() const
 {
 	if (const ibSession* const session = ibSession::Current()) {
-		if (session->GetKind() == ibSessionKind::Workspace)
+		if (IsWorkspaceSessionKind(session->GetKind()))
 			return true;
 		if (session->GetKind() == ibSessionKind::Studio)
 			return false;
@@ -554,6 +556,10 @@ void ibApplicationInstance::WireSessionEvents()
 			// CompileRoot folds compile + AttachRuntime.
 			// No-op when there's no root mm (Studio). AttachRuntime self-gates by
 			// session kind, so no explicit runMode check needed here.
+			// …and a session that keeps nothing starts so: the session module may write, as any code may.
+			std::optional<ibSandboxScope> tried;
+			if (s->GetKind() == ibSessionKind::Testing)
+				tried.emplace(s);
 			s->CompileRoot();
 		}
 	});

@@ -156,10 +156,10 @@ void ibClientInstance::OnExit()
 			session->Submit([this, &session]() {
 				// Whatever is still open goes down unconditionally, as the desktop's main window closed its
 				// documents: the frame closes each one — its views told (OnClosingDocument), its form let go.
-				if (m_frame != nullptr)
+				if (m_frame != nullptr) {
 					m_frame->CloseDocuments();
-				if (ibValueModuleManagerRuntimeApplication* const manager = session->GetManagerModule())
-					manager->ExitMainModule();
+					m_frame->AllowClose();
+				}
 				session->ClearRoot();
 			}).get();
 		}

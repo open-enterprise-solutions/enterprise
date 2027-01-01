@@ -1091,7 +1091,7 @@ ibValue ibValueSystemFunction::Evaluate(const ibString& strExpression)
 		return retValue;
 
 	// In the kind of run that asked: ordinary work writes, a watch stays a watch. A failure is an error, not a value.
-	if (!ibProcUnit::Evaluate(strExpression, nullptr, retValue, false, ibBackendException::IsEvalMode()))
+	if (!ibProcUnit::Evaluate(strExpression, nullptr, retValue, false, ibBackendException::GetEvalMode()))
 		ibBackendException::Error(ibT("%s"), retValue.GetString());
 	return retValue;
 }
@@ -1104,7 +1104,7 @@ void ibValueSystemFunction::Execute(const ibString& strExpression)
 	// ⭐ ORDINARY WORK, NOT A WATCH: left to Evaluate's default the scope was a watch's, where a write answers false and
 	// changes nothing. A failure is an error.
 	ibValue retValue;
-	if (!ibProcUnit::Evaluate(strExpression, nullptr, retValue, true, eval_none))
+	if (!ibProcUnit::Evaluate(strExpression, nullptr, retValue, true, ibBackendException::GetEvalMode()))   // a test's stays a test's
 		ibBackendException::Error(ibT("%s"), retValue.GetString());
 }
 
@@ -1196,6 +1196,8 @@ void ibValueSystemFunction::RunApp(const ibString& sCommand)//RunApp
 {
 	if (ibBackendException::IsEvalMode())
 		return;
+	if (ibBackendException::IsEvalSandbox())
+		ibBackendSandboxException::Error(ibT("RunApp"));
 	ibStartProcess(sCommand);
 }
 

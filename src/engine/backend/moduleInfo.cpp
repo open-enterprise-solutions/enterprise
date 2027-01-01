@@ -394,7 +394,7 @@ bool ibRuntimeModuleDataObject::Compile()
 	// where it goes stale (OnSaveMetaObject drops it on saveApplicationFlag; the key retires
 	// every row of a previous application digest), and this branch may then trust what it
 	// gets (Max, 2026-09-04: a stale cache must be THROWN AWAY, not worked around).
-	const bool ordinary = ibBackendException::IsEvalMode() == eval_none;
+	const bool ordinary = !ibBackendException::IsEvalMode();
 	if (storage != nullptr)
 		m_byteCode = ordinary ? storage->Load(meta->GetGuid(), parent, compile) : storage->Load(meta->GetGuid(), parent);
 	if (storage == nullptr || (!ordinary && m_byteCode == nullptr)) {

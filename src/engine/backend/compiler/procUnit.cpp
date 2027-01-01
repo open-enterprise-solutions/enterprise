@@ -434,14 +434,7 @@ IB_NOINLINE void RaiseWithCallStack(ibProcUnitState* state, const ibString& reas
 		const ibByteCodeConstPtr& stackByteCode = stackContext->GetByteCode();
 		ibASSERT(stackByteCode);
 
-		// Same rule as the diagnostic's stack walk: a position outside its own bytecode prints as
-		// line 0 — the message about a runaway must not itself read past the array.
-		const long curLine = stackContext->m_lCurLine;
-		const ibString frame = ibString::Format(ibT("%s (#line %d)"),
-			stackByteCode->m_strModuleName,
-			(curLine >= 0 && (size_t)curLine < stackByteCode->m_listCode.size())
-				? (int)stackByteCode->m_listCode[curLine].m_numLine + 1 : 0
-		);
+		const ibString frame = ibString::Format(ibT("%s (#line %u)"), stackByteCode->m_strModuleName, stackContext->GetLineNumber());
 
 		if (frame == previous) {
 			repeats++;
@@ -2300,7 +2293,12 @@ start_label:
 					// by its KIND, which a function's frame, a lambda's, an eval block's and what a lambda took
 					// are not. The FIRST one found wins: walking further would reach a parent module, whose
 					// variables this lambda reaches by name through the bytecode chain, not by frame depth.
-					if (p->GetLifetime() == ibRunLifetime::Retained) {
+					//
+					// ⭐ …BUT AN EXPRESSION'S FRAME IS A RUNG, though it is retained as a module's is (a watch keeps it): the compiler
+					// counts it, a step before the frame the expression stands in. Passed over, a function made in one read every
+					// name one frame short, and a report whose parameter is worked out by an expression could not be composed by
+					// any code of a module — "Outer frame not bound at depth 4" (2026-12-31).
+					if (p->GetLifetime() == ibRunLifetime::Retained && !p->IsExpressionOnly()) {
 						if (newFn->m_moduleFrame == nullptr)
 							newFn->m_moduleFrame = p;
 						continue;
@@ -3214,7 +3212,7 @@ bool ibProcUnit::Evaluate(const ibString& strExpression, ibRunContext* pRunConte
 	//
 	// ⚠ KEPT BY THE TEXT AS IT IS WRITTEN. The key was case-folded, and `Goods("a")` answered with what `Goods("A")` had
 	// been compiled to.
-	const bool reusable = evalMode != eval_sandbox && evalMode != eval_none;
+	const bool reusable = evalMode == eval_watch;
 
 	auto iterator = reusable
 		? std::find_if(pRunContext->m_listEval.begin(), pRunContext->m_listEval.end(),

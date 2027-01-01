@@ -346,11 +346,7 @@ ibString ibBackendException::ProcessExceptionError(const ibString& strFileName,
 			ibASSERT(stackByteCode);
 			ibDiagnostic::Frame frame;
 			frame.m_module = stackByteCode->m_strModuleName;
-			// The report of one failure must not become a second one: a frame whose position is
-			// outside its own bytecode is printed with line 0 rather than read past the array.
-			const long curLine = stackContext->m_lCurLine;
-			frame.m_line = (curLine >= 0 && (size_t)curLine < stackByteCode->m_listCode.size())
-				? stackByteCode->m_listCode[curLine].m_numLine + 1 : 0;
+			frame.m_line = stackContext->GetLineNumber();
 			diagnostic.m_stack.push_back(std::move(frame));
 		}
 	}
@@ -447,10 +443,16 @@ void ibBackendException::SetEvalMode(ibEvalMode mode)
 		sess->SetEvalMode(mode);
 }
 
-ibEvalMode ibBackendException::IsEvalMode()
+ibEvalMode ibBackendException::GetEvalMode()
 {
 	auto* sess = ibSession::Current();
-	return sess != nullptr ? sess->IsEvalMode() : eval_none;
+	return sess != nullptr ? sess->GetEvalMode() : eval_none;
+}
+
+bool ibBackendException::IsEvalMode()
+{
+	auto* sess = ibSession::Current();
+	return sess != nullptr && sess->IsEvalMode();
 }
 
 bool ibBackendException::IsEvalSandbox()
@@ -561,6 +563,11 @@ void ibBackendInterruptException::Error()
 void ibBackendAccessException::Error(const ibString& subject)
 {
 	throw ibBackendAccessException(subject);
+}
+
+void ibBackendSandboxException::Error(const ibString& what, const ibString& advice)
+{
+	throw ibBackendSandboxException(what, advice);
 }
 
 void ibBackendFormException::Error(const ibString& subject)

@@ -302,6 +302,9 @@
     <ClInclude Include="metaCollection\metaRoleObject.h">
       <Filter>metaCollection</Filter>
     </ClInclude>
+    <ClInclude Include="moduleManager\runtimeAccessPolicy.h">
+      <Filter>moduleManager</Filter>
+    </ClInclude>
     <ClInclude Include="metaCollection\metaFormObject.h">
       <Filter>metaCollection</Filter>
     </ClInclude>
@@ -1275,6 +1278,9 @@
     </ClCompile>
     <ClCompile Include="metaCollection\metaRoleObject_res.cpp">
       <Filter>metaCollection</Filter>
+    </ClCompile>
+    <ClCompile Include="moduleManager\runtimeAccessPolicy.cpp">
+      <Filter>moduleManager</Filter>
     </ClCompile>
     <ClCompile Include="metaCollection\metaRoleObjectMenu.cpp">
       <Filter>metaCollection</Filter>

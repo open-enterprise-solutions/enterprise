@@ -36,8 +36,10 @@
 #include "backend/databaseLayer/sqllite/sqliteDatabaseLayer.h"
 #include "backend/metadataApplication.h"
 #include "backend/metaCollection/attribute/metaAttributeObject.h"
+#include "backend/metaCollection/metaCommandObject.h"
 #include "backend/metaCollection/metaRoleObject.h"
 #include "backend/metaCollection/partial/commonObject.h"
+#include "backend/metaCollection/partial/reference/reference.h"
 #include "backend/query/queryLowering.h"
 #include "backend/query/dataQueryBuilder.h"
 #include "backend/query/queryException.h"
@@ -47,6 +49,7 @@
 #include "backend/restructureInfo.h"
 #include "backend/session/session.h"
 #include "backend/session/sessionRegistry.h"
+#include "backend/system/value/valueQueryable.h"
 #include "backend/userInfo.h"
 
 #include "activeMetaDataAccess.h"
@@ -342,4 +345,77 @@ TEST_F(RightsUnderJoin, ARestrictionByAJoinStandsBesideAFold)
 	EXPECT_EQ(Ask(wxT("SELECT S.Description AS Who, T.Lines AS What FROM Catalog.Stores AS S ")
 	              wxT("LEFT JOIN (SELECT G.Ref AS Ref, COUNT(*) AS Lines FROM Catalog.Stores.Goods AS G GROUP BY G.Ref) AS T ON T.Ref = S.Ref")),
 		(ibRows{ "Open:1" }));
+}
+
+// ⭐ A READING IS OF WHOEVER READS IT. A privileged module begins one with nobody's rights and hands it out; run outside, it is
+// run with the reader's - it stayed without any for good, and a join put any table the caller named into it (2026-12-31).
+TEST_F(RightsUnderJoin, AReadingBegunInATrustedWindowIsRunWithTheReadersRights)
+{
+	if (!ready) return;
+	ASSERT_TRUE(SessionOfAClerk());
+	ibSessionScope bound(session.get());
+	const auto countOf = [](ibValue& reading) {
+		ibValue count;
+		reading.DispatchLinqMethod(ibValue::ibLinqMethod::Count, count, nullptr, 0);
+		return count.GetInteger();
+	};
+	ibValue begun;
+	{
+		const ibAccessTrustScope trusted(session.get());
+		begun = new ibValueQueryable(stores->GetQueryable(), wxT("Catalog.Stores"));
+		EXPECT_EQ(countOf(begun), 2) << "a privileged module reads it whole";
+	}
+	EXPECT_EQ(countOf(begun), 1) << "the store the clerk is kept from is counted outside of it";
+}
+
+// …AND SO IS WHAT A REFERENCE TELLS. One reference serves the whole session: read by a privileged module, it told its row to
+// anybody who asked it next. Outside the window it is read again, with the rights of whoever asks; inside, the row their
+// rights hid is found.
+TEST_F(RightsUnderJoin, AReferenceReadInATrustedWindowKeepsItsRowToIt)
+{
+	if (!ready) return;
+	ASSERT_TRUE(SessionOfAClerk());
+	ibSessionScope bound(session.get());
+	const ibAppMetaId description = stores->GetDataDescription()->GetAppMetaId();
+	ibValue hidden;
+	{
+		const ibAccessTrustScope trusted(session.get());
+		const std::shared_ptr<const ibBackendQueryable> table = stores->GetQueryable();
+		ibDataQueryBuilder query;
+		query.From(table).Select(table->GetPrimaryKeyColumns().front(), wxT("Ref"));
+		ibDataQueryResult rows = query.Execute(ibReadPageRequest());
+		while (rows.Next())
+			if (ibValue one = rows.GetValue(table->GetPrimaryKeyColumns().front()); one.GetString() == wxT("Hidden"))
+				hidden = one;
+	}
+	ibValueReferenceDataObject* reference = nullptr;
+	ASSERT_TRUE(hidden.ConvertToValue(reference));
+	const auto told = [reference, &description]() {
+		ibValue value;
+		reference->GetValueByMetaId(description, value);
+		return value.GetString();
+	};
+	for (int turn = 0; turn < 2; ++turn) {
+		{
+			const ibAccessTrustScope trusted(session.get());
+			EXPECT_EQ(hidden.GetString(), ibString(wxT("Hidden")));
+			EXPECT_EQ(told(), ibString(wxT("Hidden")));
+		}
+		EXPECT_NE(hidden.GetString(), ibString(wxT("Hidden"))) << "the name of a row the clerk may not see";
+		EXPECT_NE(told(), ibString(wxT("Hidden"))) << "a field of it";
+	}
+}
+
+// A command's Use is asked where every road to its handler comes, and a command that may not be used is not offered.
+TEST_F(RightsUnderJoin, ACommandARoleMayNotUseDoesNotRun)
+{
+	if (!ready) return;
+	auto* command = dynamic_cast<ibValueMetaObjectCommand*>(cfg->CreateMetaObject(g_metaSharedCommandCLSID, cfg->GetRootMetaObject(), false));
+	ASSERT_NE(command, nullptr);
+	command->SetName(wxT("Fire"));
+	ASSERT_TRUE(command->SetRight(wxT("Use"), role->GetAppMetaId(), false));
+	ASSERT_TRUE(SessionOfAClerk());
+	ibSessionScope bound(session.get());
+	EXPECT_FALSE(command->AccessRight_Show());
+	EXPECT_THROW(command->Execute(ibInterfaceCommandType::ibInterfaceCommandType_Default, nullptr, nullptr), ibBackendAccessException);
 }

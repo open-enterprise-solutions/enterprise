@@ -16,6 +16,8 @@ public:
 
 	// The application's start — BeforeStart may refuse the client, OnStart may open forms and ask the person.
 	virtual bool AllowRun() override;
+	// …and its exit — BeforeExit, OnExit.
+	virtual bool AllowClose() override;
 
 	// The start page — after the start-up script, as the desktop window makes it: a script that vetoes the start
 	// never gets a home page built for nothing, and being first does not depend on being created first (the

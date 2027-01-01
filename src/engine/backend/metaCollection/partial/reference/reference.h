@@ -324,12 +324,16 @@ private:
 	void ReadPresentation(const class ibValueMetaObjectAttributeBase* first, const class ibValueMetaObjectAttributeBase* second,
 		const class ibDataQueryResult& row);
 
+	// Was what it read, read with the rights it is asked with now?
+	bool IsReadForAccess() const;
+
 protected:
 
 	ibReferenceState m_state = ibReferenceState::Raw;
 
 	ibClassMetaclass m_metaclass = ibClassMetaclass_None;   // the family m_metaObject is of — asked of it once; GetClassType composes the id
 	bool m_foundedRef = false;
+	bool m_accessTrusted = false;   // read inside a trusted window (ibAccessTrustScope), where nobody's rights are asked — IsReadForAccess
 
 	const ibValueMetaObjectRecordDataRef* m_metaObject = nullptr;
 

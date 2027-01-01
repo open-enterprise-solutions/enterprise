@@ -8132,6 +8132,11 @@ msgstr "TOTALS очікує агрегатні функції (SUM/COUNT/MIN/MAX
 
 #: src/engine/backend/query/queryLowering.cpp:8966
 #, c-format
+msgid "TOTALS names the resource \"%s\", and a grouping level or another resource already answers to that name: give one of them another alias"
+msgstr "TOTALS називає ресурс \"%s\", а це ім'я вже має рівень групування або інший ресурс: задайте одному з них інший псевдонім"
+
+#: src/engine/backend/query/queryLowering.cpp:8966
+#, c-format
 msgid "TOTALS names the resource \"%s\", and a grouping level already answers to that name: give one of them another alias"
 msgstr "TOTALS називає ресурс \"%s\", а рівень групування вже має це ім'я: задайте одному з них інший псевдонім"
 
@@ -15270,6 +15275,9 @@ msgstr ""
 msgid "totals level name"
 msgstr "ім'я рівня підсумків"
 
+msgid "Only a testing session works under roles named to it"
+msgstr "Під названими ролями працює лише сеанс тестування"
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
 msgstr "ім'я підсумкового поля"
@@ -18406,6 +18414,24 @@ msgstr "Кластер теки %s не запущено."
 msgid "Start brings it up, if it is not running."
 msgstr "«Запустити» підніме його, якщо він не працює."
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get"
+msgstr "Отримати"
+
+#: src/engine/backend/metaCollection/metaCommandObject.cpp
+#, c-format
+msgid "running command '%s'"
+msgstr "виконання команди '%s'"
+
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "From"
+msgstr "З"
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "To"
+msgstr "До"
+
 #~ msgid "Client (GUI)"
 #~ msgstr "Клієнт (GUI)"
 #~ msgid "Client (Studio)"
@@ -21001,3 +21027,75 @@ msgid ""
 msgstr ""
 "«%s»: є незаписані зміни, а команда виконується за записаним.\n"
 "Записати й продовжити?"
+
+
+#: src/engine/docViewScenarios.cpp
+msgid "Testing"
+msgstr "Тестування"
+
+#: src/engine/queryConstructor.cpp
+msgid "Add a grouping"
+msgstr "Додати групування"
+
+#: src/engine/queryConstructor.cpp
+msgid "Groupings"
+msgstr "Групування"
+
+#: src/engine/queryConstructor.cpp
+msgid "By order"
+msgstr "За порядком"
+
+#: src/engine/queryConstructor.cpp
+#, c-format
+msgid "'%s' is not one of the grouping fields"
+msgstr "«%s» немає серед полів групування"
+
+#: src/engine/queryConstructor.cpp
+msgid "Choose the fields to group by first: a grouping is made of them"
+msgstr "Спочатку виберіть поля групування: групування складаються з них"
+
+#: src/engine/queryConstructor.cpp
+msgid "RANK needs the field its place is measured by: RANK(Field DESC)"
+msgstr "Для RANK потрібне поле, за яким визначається місце: RANK(Поле DESC)"
+
+#: src/engine/queryConstructor.cpp
+msgid "what a place is measured by is written in its own brackets: RANK(Field DESC) OVER Item"
+msgstr "те, за чим визначається місце, пишеться в дужках самого виклику: RANK(Поле DESC) OVER Товар"
+
+#: src/engine/queryConstructor.cpp
+msgid "the fields are named straight after OVER: SUM(Amount) OVER Item, or SUM(Amount) OVER (Item ORDER BY Date)"
+msgstr "поля називаються одразу після OVER: SUM(Сума) OVER Товар або SUM(Сума) OVER (Товар ORDER BY Дата)"
+
+#: src/engine/queryConstructor.cpp
+msgid "expected a field after OVER, several of them in brackets, or OVERALL"
+msgstr "після OVER очікується поле, кілька полів у дужках або OVERALL"
+
+#: src/engine/queryConstructor.cpp
+#, c-format
+msgid "'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"
+msgstr "«%s» не функція мови запитів. Номер рядка - RECORDAUTONUMBER(Поле), його місце - RANK(Поле DESC)"
+
+#: src/engine/databaseLayer.cpp
+msgid "Cannot commit: this code is only being tried, and nothing it writes is kept"
+msgstr "Не можна зафіксувати: цей код лише пробують, і нічого із записаного не зберігається"
+
+#: src/engine/jobBackground.cpp
+#, c-format
+msgid "%s is not done here: this code is only being tried, and it would stay when the rest is taken back"
+msgstr "%s тут не виконується: цей код лише пробують, а це лишилося б, коли все інше скасується"
+
+#: src/engine/jobBackground.cpp
+msgid "A background job"
+msgstr "Фонове завдання"
+
+#: src/engine/jobRunByteCode.cpp
+msgid "Running code: this is the testing application, and nothing written in it is kept - send it as a trial"
+msgstr "Виконання коду: це програма тестування, записане в ній не зберігається - надішліть код як пробний"
+
+#: src/engine/session.cpp
+msgid "There is no connection to the base, so there is nothing to try this over and no transaction to undo it with"
+msgstr "Немає з'єднання з базою: пробувати нема на чому і немає транзакції, якою це скасувати"
+
+#: src/engine/sessionSnapshot.cpp
+msgid "Application Testing"
+msgstr "Тестування застосунку"

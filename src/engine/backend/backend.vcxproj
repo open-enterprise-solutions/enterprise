@@ -215,6 +215,7 @@
     <ClInclude Include="metaCollection\metaObjectEnum.h" />
     <ClInclude Include="metaCollection\metaObjectMetadataEnum.h" />
     <ClInclude Include="metaCollection\metaRoleObject.h" />
+    <ClInclude Include="moduleManager\runtimeAccessPolicy.h" />
     <ClInclude Include="metaCollection\partial\accumulationRegister.h" />
     <ClInclude Include="metaCollection\partial\accumulationRegisterEnum.h" />
     <ClInclude Include="metaCollection\partial\accumulationRegisterManager.h" />
@@ -672,6 +673,7 @@
     <ClCompile Include="metaCollection\metaRoleObject.cpp" />
     <ClCompile Include="metaCollection\metaRoleObjectMenu.cpp" />
     <ClCompile Include="metaCollection\metaRoleObject_res.cpp" />
+    <ClCompile Include="moduleManager\runtimeAccessPolicy.cpp" />
     <ClCompile Include="metaCollection\metaObjectComposite.cpp" />
     <ClCompile Include="metaCollection\partial\accumulationRegisterEnum.cpp" />
     <ClCompile Include="metaCollection\partial\accumulationRegisterManager.cpp" />

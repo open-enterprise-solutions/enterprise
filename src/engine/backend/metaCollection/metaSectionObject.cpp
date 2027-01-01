@@ -30,6 +30,14 @@ static const ibValueMetaObjectCommandGroup* DeclaredGroupOf(const ibValueMetaObj
 	return static_cast<const ibValueMetaObjectCommand*>(object)->GetCommandGroup();
 }
 
+// Whether a section leads to it. A part this base does not use is not offered: the object itself stays — a form of it still
+// opens from a reference that points at it. Nor is what the person may not open: it stood on the page as a link that refused.
+static bool IsOffered(const ibValueMetaObject* object)
+{
+	ibBackendCommandItem* item = nullptr;
+	return ibFeatureOptionGate::IsAvailable(object) && (!object->ConvertToValue(item) || item->AccessRight_Show());
+}
+
 bool ibValueMetaObjectSection::GetInterfaceItemArrayObject(ibInterfaceCommandSection cmdSection,
 	std::vector<ibValueMetaObject*>& array) const
 {
@@ -40,9 +48,7 @@ bool ibValueMetaObjectSection::GetInterfaceItemArrayObject(ibInterfaceCommandSec
 		// Filed under a group of its own, so in no platform area — the overload below takes it.
 		if (DeclaredGroupOf(object) != nullptr)
 			continue;
-		// Not used in this base: not offered. The object itself stays — a form of it still opens from a
-		// reference that points at it; only the section does not lead there.
-		if (!ibFeatureOptionGate::IsAvailable(object))
+		if (!IsOffered(object))
 			continue;
 
 		const ibInterfaceCommandSection& object_type = object->GetCommandSection();
@@ -65,7 +71,7 @@ bool ibValueMetaObjectSection::GetInterfaceItemArrayObject(const ibValueMetaObje
 		return false;
 
 	for (const auto object : m_metaData->GetAnyArrayObject()) {
-		if (object->IsSetInterface(GetAppMetaId()) && DeclaredGroupOf(object) == group && ibFeatureOptionGate::IsAvailable(object))
+		if (object->IsSetInterface(GetAppMetaId()) && DeclaredGroupOf(object) == group && IsOffered(object))
 			array.emplace_back(object);
 	}
 

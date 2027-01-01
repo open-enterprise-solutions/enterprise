@@ -8,6 +8,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   `SUM(Amount) OVER (Buyer ORDER BY Date)`; a row's place is `RANK(Amount DESC)` and `RANK(Amount DESC) OVER Buyer`, its number
   `RECORDAUTONUMBER()`. `PARTITION BY`, `ROWS`, `RANGE`, `ROW_NUMBER` and `DENSE_RANK` are not read any more: a query that has them
   is refused on the word, with the spelling that takes its place.
+- **A command a role may not use does not run.** The right *Use* of a shared command was declared and asked by nobody: a section
+  showed the command and a button ran it, whatever the role said. Now it is refused, by its name, on every road, and a section does
+  not list what may not be opened. A role that relied on it has to be given the right.
 
 ## Application
 
@@ -30,6 +33,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **A call the query language does not have is refused by its name**; it was read as a field, and the complaint was about the bracket.
 - **A register's record has its moment.** `PointInTime` of a movement and of an entry - its period together with the document that wrote
   it - is read, compared and sorted by in a query, as a document's and a sequence's are.
+- **A refused reading of a register's balance, turnovers or slice names the register**, as people know it; it named the table in the base,
+  `AccumulationRegister1435_Balance`.
 
 ## Forms
 
@@ -183,3 +188,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   `SELECT *` and references the query had neither of, while the same condition ran in `WHERE`.
 - **A share of the whole is written where it is read.** `Amount * 100 / SUM(Amount) OVER Buyer`, a `CASE` over
   `RANK(Amount DESC)`: a window stands inside a value. It was refused, and the window had to be selected in a nested query first.
+- **What a privileged module read does not open to the rest of the session.** A reference it had read answered its fields to any
+  code after it, and a source it had handed out (`Data.Catalogs.Goods`) was read later without a question. A reference is read again
+  under the rights of whoever asks, and a source under the rights of whoever runs it.
+- **A report whose parameter is worked out by an expression is composed by the code of a module**, as it is from its window. In a form's
+  code, a background job or a mailing it was refused: *Outer frame not bound*.

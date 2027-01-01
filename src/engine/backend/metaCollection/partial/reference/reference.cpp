@@ -427,6 +427,8 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 {
 	ibASSERT(m_metaObject != nullptr);
 
+	if (!IsReadForAccess())
+		InvalidateData();
 	if (m_state == ibReferenceState::Full)
 		return;
 
@@ -510,6 +512,7 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 		// Break self / cyclic references: read this identity only if it is not already
 		// being read up the stack (otherwise leave it lazy — no infinite recursion).
 		ibRefReadGuard guard(m_metaObject->GetAppMetaId(), m_objGuid);
+		m_accessTrusted = ibSession::IsCurrentAccessTrusted();
 		if (!guard.Cycle() && ibValueReferenceDataObject::ReadData(createData)) {
 			m_foundedRef = true; m_newObject = false;
 		}
@@ -519,6 +522,19 @@ void ibValueReferenceDataObject::PrepareRef(bool createData)
 		m_state = ibReferenceState::Full;
 	}
 	// Name surface is lazy (FillMembers built on first GetPMethods).
+}
+
+// ⭐ WHAT A PRIVILEGED MODULE READ IS NOT EVERYBODY'S. One reference serves the whole session, and inside a trusted window it is
+// read past the person's rights: asked outside of it, it is read again with them — it told the salary of a row the person
+// may not see, once any privileged function had looked at it (2026-12-31). And a row their rights hid is looked for again
+// where they are not asked. A row read with the person's own rights — nearly every one — is passed by at once.
+bool ibValueReferenceDataObject::IsReadForAccess() const
+{
+	const bool told = m_foundedRef || m_state == ibReferenceState::Presentation;
+	if (m_state == ibReferenceState::Raw || (told ? !m_accessTrusted : ibValueReferenceDataObject::IsEmpty()))
+		return true;
+	const bool trusted = ibSession::IsCurrentAccessTrusted();
+	return trusted == m_accessTrusted || (trusted && told);
 }
 
 void ibValueReferenceDataObject::InvalidateData()
@@ -813,7 +829,7 @@ bool ibValueReferenceDataObject::GetValueByMetaId(const ibAppMetaId& id, ibValue
 
 	// A reference told what it says holds the fields its kind is said by (ReadBatch) — those answer
 	// without reading the rest, which is what lets GetString say it by the kind's own rule.
-	if (m_state == ibReferenceState::Presentation) {
+	if (m_state == ibReferenceState::Presentation && IsReadForAccess()) {
 		if (ibValueDataObject::GetValueByMetaId(id, pvarMetaVal))
 			return true;
 	}

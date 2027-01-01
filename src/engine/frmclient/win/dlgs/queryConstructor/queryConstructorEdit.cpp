@@ -19,6 +19,7 @@
 #include "deskgui/univ/menu.h"
 #include "deskgui/univ/messageDialog.h"
 #include "deskgui/univ/choiceDialog.h"    // ibMultiChoiceDialog — the fields of a cell, ticked
+#include <numeric>   // std::iota — every key of a grouping, by its number
 
 using namespace queryctor;
 

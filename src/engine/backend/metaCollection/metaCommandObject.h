@@ -38,7 +38,13 @@ public:
 
 	ibValueMetaObjectCommand(const ibString& name = ibEmptyString, const ibString& synonym = ibEmptyString, const ibString& comment = ibEmptyString);
 
+#pragma region access_generic
+	virtual bool AccessRight_Show() const override { return AccessRight_Use(); }
+#pragma endregion
+
+#pragma region access
 	bool AccessRight_Use() const { return IsFullAccess() || AccessRight(m_roleUse); }
+#pragma endregion
 
 	// ibBackendCommandSender — a GROUP command hops INTO its sub-commands (a section resolves its own inner ids),
 	// so the command path climbs uniformly. A plain leaf command has none and the walk terminates on it.
@@ -173,7 +179,9 @@ private:
 		ibPropertyObject::CreateProperty<ibPropertyInnerModule<ibValueMetaObjectManagerModule>>(
 			m_categoryContext, ibT("CommandModule"), _("Command module"), _("The command's code: CommandProcessing(CommandParameter, ExecuteParameters) runs when the command is invoked, with the typed command's reference as the parameter. Compiled with the session's modules."));
 
+#pragma region role
 	ibRole* m_roleUse = ibValueMetaObject::CreateRole(ibT("Use"), ibGETTEXT_IN_CONTEXT("access right", "Use"));
+#pragma endregion
 
 	friend class ibMetaData;
 };

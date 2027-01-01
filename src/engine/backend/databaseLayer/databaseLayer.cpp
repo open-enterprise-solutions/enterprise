@@ -79,6 +79,7 @@ void ibDatabaseLayer::BeginTransaction(const ibTxOptions& opts)
 		MeasuredStep(this, ibT("START TRANSACTION"), [&] { DoBeginTransaction(opts); });   // may throw — depth stays 0, state clean
 		m_txAborted = false;
 		m_txAbortedBy.Clear();
+		m_txRollbackOnly = opts.rollbackOnly;
 		// Pin this conn for the whole TX, in its own pool (m_pool — the
 		// base the TX runs in): to the calling thread's db_query channel
 		// when that is free, else to its own holder. While set, db_query
@@ -119,6 +120,11 @@ void ibDatabaseLayer::Commit()
 		--m_txDepth;                 // nested inner commit — count down, defer
 		return;
 	}
+
+	// ⭐ BEGUN TO BE ROLLED BACK, and code tried out in it may commit a transaction it never began: refused, as above.
+	if (m_txRollbackOnly)
+		ibBackendDatabaseException::Throw(ibBackendDatabaseException::Kind::RolledBack,
+			_("Cannot commit: this code is only being tried, and nothing it writes is kept"));
 
 	// Outermost level — resolve to the driver. A REFUSAL LEAVES THE TRANSACTION OPEN, depth and pin
 	// included, and travels to the owner, whose catch rolls it back (the same rule as above).

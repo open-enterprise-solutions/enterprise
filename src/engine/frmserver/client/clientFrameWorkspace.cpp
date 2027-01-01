@@ -66,6 +66,12 @@ bool ibClientFrameWorkspace::AllowRun()
 	return manager != nullptr && manager->StartMainModule();
 }
 
+bool ibClientFrameWorkspace::AllowClose()
+{
+	ibValueModuleManagerRuntimeApplication* const manager = GetSession()->GetManagerModule();
+	return manager == nullptr || manager->ExitMainModule();
+}
+
 void ibClientFrameWorkspace::CreateStartupPage()
 {
 	// WHAT OnStart OPENED STAYS IN FRONT: the page takes its place ahead of it among the tabs, and the person stands where the

@@ -34,19 +34,21 @@
 ibDataQueryBuilder::ibDataQueryBuilder()
 {
 	m_spec.m_holder = ibSession::Current() != nullptr ? ibSession::Current()->Holder() : nullptr;
-	WithAccessPolicy();
 }
 
-ibDataQueryBuilder& ibDataQueryBuilder::WithAccessPolicy()
-{
-	// From the SAME session the holder comes from — no new runtime include; the door still sees only the ibAccessPolicy interface.
-	const ibSession* const session = ibSession::Current();
-	return WithAccessPolicy(session != nullptr ? session->GetAccessPolicy() : nullptr);
-}
-
+// Over a connection handed to it, it reads for the platform: nobody's rights are asked.
 ibDataQueryBuilder::ibDataQueryBuilder(ibDatabaseConnectionHolder* holder)
 {
 	m_spec.m_holder = holder;
+	WithAccessPolicy(nullptr);
+}
+
+const ibAccessPolicy* ibDataQueryBuilder::GetAccessPolicy() const
+{
+	if (m_policy)
+		return *m_policy;
+	const ibSession* const session = ibSession::Current();
+	return session != nullptr ? session->GetAccessPolicy() : nullptr;
 }
 
 ibDataQueryBuilder& ibDataQueryBuilder::From(const std::shared_ptr<const ibBackendQueryable>& queryable, const ibString& alias)
@@ -75,7 +77,7 @@ static ibQueryPredicatePtr NoRowOf(const std::shared_ptr<const ibBackendQueryabl
 // read of no row — a union's branch the reader may not read is empty and the others are read (Max, 2026-11-24).
 void ibDataQueryBuilder::FoldPolicy()
 {
-	const ibAccessPolicy* const policy = m_policy;
+	const ibAccessPolicy* const policy = GetAccessPolicy();
 	m_policy = nullptr;
 	if (policy == nullptr || policy->CheckSelect(*this, ibAccessStage::Table))
 		return;
@@ -973,7 +975,7 @@ private:
 ibDataQueryResult ibDataQueryBuilder::Execute(const ibReadPageRequest& req) const
 {
 	const ibProfiledQuery profiled(*this, ibT("Select"));
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;                   // the restricted query carries no policy (no re-entrancy)
 		// The policy folds its restriction and lets us through, or refuses — and a refusal is
@@ -982,7 +984,7 @@ ibDataQueryResult ibDataQueryBuilder::Execute(const ibReadPageRequest& req) cons
 		//
 		// UNLESS the author wrote SELECT ALLOWED, which is exactly the sentence "show me what I
 		// may see": the refusal then becomes an empty read and the query carries on.
-		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table)) {
+		if (!policy->CheckSelect(guarded, ibAccessStage::Table)) {
 			if (m_allowed)
 				return ibMakeEmptyQueryResult(m_spec.m_queryable);
 			ibBackendAccessException::Error(_("reading"));
@@ -1000,7 +1002,7 @@ ibQueryRelPtr ibDataQueryBuilder::BuildRelation() const
 	// copy's: what goes into somebody else's FROM carries its reader's rights, so nothing is joined past them (FoldPolicy).
 	// It answered null under a policy, and every reader that wanted a relation turned the policy off and asked the rights
 	// by hand (the journal of documents did).
-	if (m_policy != nullptr)
+	if (GetAccessPolicy() != nullptr)
 		return ibGuardedDataQueryBuilder(*this).BuildRelation();
 	if (m_spec.m_queryable == nullptr)
 		return nullptr;
@@ -1042,10 +1044,10 @@ ibDataQueryResult ibDataQueryBuilder::Execute(const ibReadPageRequest& req,
                                              const ibPageSignature& signature) const
 {
 	const ibProfiledQuery profiled(*this, ibT("Select"));
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table)) {        // the list / paging path lands here too
+		if (!policy->CheckSelect(guarded, ibAccessStage::Table)) {        // the list / paging path lands here too
 			if (m_allowed)
 				return ibMakeEmptyQueryResult(m_spec.m_queryable);
 			ibBackendAccessException::Error(_("reading"));
@@ -1090,10 +1092,10 @@ static ibDataQueryResult MakeZeroAggregateResult(const std::vector<ibAggregateIt
 ibDataQueryResult ibDataQueryBuilder::SelectAggregate() const
 {
 	const ibProfiledQuery profiled(*this, ibT("Aggregate"));
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table)) {
+		if (!policy->CheckSelect(guarded, ibAccessStage::Table)) {
 			if (m_allowed)
 				return m_spec.m_groupBy.empty() && m_spec.m_groupExprs.empty()
 					? MakeZeroAggregateResult(m_spec.m_aggregates, m_spec.m_queryable)
@@ -1125,7 +1127,7 @@ bool ibDataQueryBuilder::TryTotalsPushdown(const ibReadPageRequest& page, ibData
 {
 	const ibProfiledQuery profiled(*this, ibT("Totals"));
 	paged = false;
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		// ⭐⭐ A POLICY DECIDES WHAT MAY BE READ, NEVER WHICH ROAD READS IT.
 		//
 		// This used to answer `false` on the mere PRESENCE of one — and the door's default ctor pulls
@@ -1141,7 +1143,7 @@ bool ibDataQueryBuilder::TryTotalsPushdown(const ibReadPageRequest& page, ibData
 		// query must not re-enter the policy that restricted it.
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table))
+		if (!policy->CheckSelect(guarded, ibAccessStage::Table))
 			return false;   // not allowed — the ordinary detail read raises it, as it always did
 		return guarded.TryTotalsPushdown(page, out, paged);
 	}
@@ -1168,10 +1170,10 @@ bool ibDataQueryBuilder::TryTotalsPushdown(const ibReadPageRequest& page, ibData
 ibSelectorTree ibDataQueryBuilder::SelectTotals() const
 {
 	const ibProfiledQuery profiled(*this, ibT("Totals"));
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckSelect(guarded, ibAccessStage::Table)) {
+		if (!policy->CheckSelect(guarded, ibAccessStage::Table)) {
 			// A TOTALS TREE has no empty form to hand back that is not a lie about its shape, so
 			// ALLOWED cannot soften this one: an empty tree and a tree of zeros say different
 			// things, and neither is "you may not read this".
@@ -1195,13 +1197,13 @@ bool ibDataQueryBuilder::Insert() const
 	const ibProfiledQuery profiled(*this, ibT("Insert"));
 	// CREATE. The policy is asked before (the right, plus any check it folds onto the row being
 	// made) and again after, with what the statement actually did.
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckCreate(guarded, ibAccessStage::Table))
+		if (!policy->CheckCreate(guarded, ibAccessStage::Table))
 			ibBackendAccessException::Error(_("creating a record"));
 		const long affected = guarded.ExecuteWrite(WriteKind::Insert);
-		if (!m_policy->CheckCreate(guarded, ibAccessStage::Value, affected))
+		if (!policy->CheckCreate(guarded, ibAccessStage::Value, affected))
 			ibBackendAccessException::Error(_("creating a record"));
 		return affected >= 0;
 	}
@@ -1215,13 +1217,13 @@ bool ibDataQueryBuilder::Upsert() const
 	// create-vs-rewrite event (constants). Row-restricted objects / documents / registers use Insert
 	// (create) or Update (rewrite), so this path never carries an RLS predicate to enforce. One native
 	// UPDATE-OR-INSERT statement, closed by the dialect.
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckUpdate(guarded, ibAccessStage::Table))
+		if (!policy->CheckUpdate(guarded, ibAccessStage::Table))
 			ibBackendAccessException::Error(_("changing a record"));
 		const long affected = guarded.ExecuteWrite(WriteKind::Upsert);
-		if (!m_policy->CheckUpdate(guarded, ibAccessStage::Value, affected))
+		if (!policy->CheckUpdate(guarded, ibAccessStage::Value, affected))
 			ibBackendAccessException::Error(_("changing a record"));
 		return affected >= 0;
 	}
@@ -1283,17 +1285,17 @@ bool ibDataQueryBuilder::Update() const
 	// predicate. Under a policy 0 rows affected = the row is not one this role may write (the row filter
 	// excluded it) -> ACCESS DENIED (fail-closed, mirrors Delete). This is what makes a write Restrict BITE
 	// on the object main row — a plain UPSERT (UPDATE OR INSERT, no WHERE) folds the predicate but ignores it.
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckUpdate(guarded, ibAccessStage::Table))   // the right on the table, plus the folded restriction
+		if (!policy->CheckUpdate(guarded, ibAccessStage::Table))   // the right on the table, plus the folded restriction
 			ibBackendAccessException::Error(_("changing a record"));
 		const long affected = guarded.ExecuteWrite(WriteKind::Update);
 		// The SECOND question, the one only the result can answer: did the rewrite happen? Where
 		// the right controls a row, nothing rewritten means the filter kept the statement off a row
 		// that exists — the policy says so and this returns false or throws. Where it controls a
 		// table, the count means nothing and the policy waves it through.
-		if (!m_policy->CheckUpdate(guarded, ibAccessStage::Value, affected))
+		if (!policy->CheckUpdate(guarded, ibAccessStage::Value, affected))
 			ibBackendAccessException::Error(_("changing a record"));
 		RaiseIfKeyedRewriteMissed(affected);
 		return affected >= 0;
@@ -1306,17 +1308,17 @@ bool ibDataQueryBuilder::Update() const
 bool ibDataQueryBuilder::Delete() const
 {
 	const ibProfiledQuery profiled(*this, ibT("Delete"));
-	if (m_policy != nullptr) {
+	if (const ibAccessPolicy* const policy = GetAccessPolicy()) {
 		ibDataQueryBuilder guarded(*this);
 		guarded.m_policy = nullptr;
-		if (!m_policy->CheckDelete(guarded, ibAccessStage::Table))   // the right on the table, plus the folded restriction
+		if (!policy->CheckDelete(guarded, ibAccessStage::Table))   // the right on the table, plus the folded restriction
 			ibBackendAccessException::Error(_("deleting a record"));
 		const long affected = guarded.ExecuteWrite(WriteKind::Delete);
 		// The door does not interpret this number — it hands it back. Deleting rows that are not
 		// there is ordinary for a register set; for a row-controlled record it is the filter having
 		// kept the statement off a row that exists. Which of the two it is, the policy knows.
 		// -1 = the write itself threw (a DB error, not a denial).
-		if (!m_policy->CheckDelete(guarded, ibAccessStage::Value, affected))
+		if (!policy->CheckDelete(guarded, ibAccessStage::Value, affected))
 			ibBackendAccessException::Error(_("deleting a record"));
 		return affected >= 0;
 	}

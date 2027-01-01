@@ -662,8 +662,8 @@ struct ibQueryNode
 // --- Access policy (RLS) — the L3-side INTERFACE only ----------------------
 // The door is metadata- AND runtime-blind: access enforcement is injected as an
 // OPAQUE policy. The runtime builds the concrete implementation on the SESSION
-// side; the default ctor pulls it via session->GetAccessPolicy() (same place it
-// pulls the holder — no new runtime include leaks into L3). The door only CALLS
+// side, and the builder asks the session for it as it is run (GetAccessPolicy — no
+// new runtime include leaks into L3). The door only CALLS
 // it — it never resolves roles / modules / metadata itself. Null = no
 // enforcement (migration-safe; trusted / internal read paths pass none).
 class BACKEND_API ibAccessPolicy
@@ -1304,12 +1304,10 @@ public:
 	// statement that joins its sources must be written on (CanJoinOn).
 	ibDatabaseConnectionHolder* GetHolder() const { return m_spec.m_holder; }
 
-	// Override the RLS policy (the default ctor already pulls it from the session).
-	// Pass nullptr for a TRUSTED / internal read that must bypass enforcement — e.g.
+	// THE RLS POLICY STATED FOR THIS QUERY, in place of the reader's own: with none stated the rights are those of whoever
+	// runs it, asked as it is run. Pass nullptr for a TRUSTED / internal read that must bypass enforcement — e.g.
 	// a policy's own set-computation query (this is what dissolves re-entrancy).
 	ibDataQueryBuilder& WithAccessPolicy(const ibAccessPolicy* policy) { m_policy = policy; return *this; }
-	// …and that of whoever reads now, as one made now has: a builder kept is read by somebody else than it was made for.
-	ibDataQueryBuilder& WithAccessPolicy();
 	// Hold what this read or write touches, in `mode`, until the transaction it runs in ends — a read the values its
 	// conditions name, a write each row it writes, a delete each row it deletes. The caller says how; how it is held is
 	// the source's provider's (ExecuteLock). Outside a transaction nothing is held: a statement is whole by itself.
@@ -1358,6 +1356,11 @@ protected:
 	void FoldPolicy();
 
 private:
+	// The policy it is run under: the one stated, or the session's that runs it. ⭐ ASKED AS IT IS RUN AND NOT KEPT FROM WHEN IT WAS
+	// MADE: a source begun in a privileged module is made with nobody's rights asked, and handed out of it, it stayed so for good
+	// (2026-12-31).
+	const ibAccessPolicy* GetAccessPolicy() const;
+
 	// The ONE point that appends a left-deep JOIN node carrying `on`; the public Join / CrossJoin overloads
 	// assemble an ibJoinOn and route here (no per-overload node-building dance).
 	ibDataQueryBuilder& JoinNode(const std::shared_ptr<const ibBackendQueryable>& queryable, ibQueryJoinKind kind,
@@ -1372,7 +1375,7 @@ private:
 	// pointers into fields kept here, rebuilt by every terminal (BuildSpec), and a provider that narrowed
 	// one pointed it at locals it had to keep alive beside it.
 	ibDataQuerySpec               m_spec;
-	const ibAccessPolicy*        m_policy = nullptr; // RLS — pulled from the session in the default ctor; null = no enforcement
+	std::optional<const ibAccessPolicy*> m_policy;   // RLS — the one stated, null among them (no enforcement); none stated — GetAccessPolicy
 	std::vector<ibDerivedAggregate> m_totalDerived; // .AggregateDerived() — the figures made of those
 	bool                          m_totalsOverall = false;   // .TotalsOverall() — the level above every dimension
 	bool                          m_aggInTotals = false;  // routing flag: .Aggregate → totals set when Totals() active

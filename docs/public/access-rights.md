@@ -42,6 +42,11 @@ show why.
   register's base adds up only the base records its reader may read; `GetBase` in a script adds up every one.
 - **A read made for a user is that user's.** A list's next page, a report composed over MCP - read on a
   connection of their own - carry the rights and restrictions of the user they are read for.
+- **What a privileged module reads is its own.** A reference it has read is read again, under the rights of
+  whoever asks it for a field next; a source it hands out (`Data.Catalogs.Goods`) is read under the rights of
+  whoever runs it. A value it returns is a value: what it must not say, it does not return.
+- **A command is asked for `Use` as it runs**, whichever road leads to it - a section, a button, an address -
+  and a section does not list what may not be opened.
 
 ## Row restrictions
 

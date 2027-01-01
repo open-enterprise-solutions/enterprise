@@ -775,6 +775,7 @@ struct ibDbTxOptions {
 	bool noWait = false;
 	bool readOnly = false;
 	bool snapshot = false;
+	bool rollbackOnly = false;   // what is written in it is only tried (ibSandboxScope): its commit is refused, whoever asks
 };
 
 class BACKEND_API ibDatabaseLayer
@@ -1144,6 +1145,9 @@ protected:
 	ibString m_txAbortedBy;
 	/// What lives until the transaction ends (AddTicket) — let go after the outermost Commit / RollBack.
 	std::vector<std::shared_ptr<ibTransactionTicket>> m_txTickets;
+
+	/// It was begun to be rolled back (ibDbTxOptions::rollbackOnly).
+	bool m_txRollbackOnly = false;
 
 	/// Back-pointer to the holder that has this layer reserved for an
 	/// active TX. Maintained exclusively by ibConnectionPool — see

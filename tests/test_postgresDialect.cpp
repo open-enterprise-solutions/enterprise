@@ -60,6 +60,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <thread>
 
 namespace {
 
@@ -431,6 +432,49 @@ TEST_F(PostgresDialect, NoWaitDoesNotWaitForAHeldRow)
 	EXPECT_EQ(wxT("55P03"), state)
 		<< "a noWait transaction must be refused for the lock, not cancelled: " << state.utf8_str();
 	EXPECT_LT(waited, 1000) << "waited " << waited << " ms";
+}
+
+// …and what is only tried (rollbackOnly) waits its turn, however short a wait the server sets for others, and is not committed by
+// whoever asks: two scenarios beside each other write one row, and the second is not refused for the first.
+TEST_F(PostgresDialect, WhatIsOnlyTriedWaitsAndIsNotKept)
+{
+	s_db->RunQuery(wxT("DROP TABLE IF EXISTS oes_dialect_tried"));
+	s_db->RunQuery(wxT("CREATE TABLE oes_dialect_tried (id INTEGER PRIMARY KEY, n INTEGER)"));
+	s_db->RunQuery(wxT("INSERT INTO oes_dialect_tried (id, n) VALUES (1, 0)"));
+
+	const auto holder = OpenFresh();
+	const auto waiter = OpenFresh();
+	ASSERT_TRUE(holder);
+	ASSERT_TRUE(waiter);
+	waiter->RunQuery(wxT("SET lock_timeout = '100ms'"));
+
+	ibDatabaseLayer::ibTxOptions tried;
+	tried.rollbackOnly = true;
+	holder->BeginTransaction(tried);
+	holder->RunQuery(wxT("UPDATE oes_dialect_tried SET n = 1 WHERE id = 1"));
+	std::thread first([&holder] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(600));
+		holder->RollBack();
+	});
+
+	waiter->BeginTransaction(tried);
+	const auto started = std::chrono::steady_clock::now();
+	EXPECT_NO_THROW(waiter->RunQuery(wxT("UPDATE oes_dialect_tried SET n = 2 WHERE id = 1")));
+	const auto waited = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+	first.join();
+	EXPECT_GT(waited, 300) << "the row was held, and the wait the server sets is 100 ms";
+
+	EXPECT_THROW(waiter->Commit(), ibBackendDatabaseException);
+	EXPECT_TRUE(waiter->IsActiveTransaction()) << "refused, it is still its owner's to take back";
+	waiter->RollBack();
+	{
+		ibResultSetGuard kept(s_db, s_db->RunQueryWithResults(wxT("SELECT n FROM oes_dialect_tried WHERE id = 1")));
+		ASSERT_TRUE(kept && kept->Next());
+		EXPECT_EQ(kept->GetResultInt(wxT("n")), 0);
+	}
+	waiter->Close();
+	holder->Close();
+	s_db->RunQuery(wxT("DROP TABLE IF EXISTS oes_dialect_tried"));
 }
 
 // =============================================================================

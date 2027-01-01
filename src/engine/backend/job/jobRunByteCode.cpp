@@ -173,6 +173,13 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 		return false;
 	}
 
+	// The testing application keeps nothing, whoever asks.
+	if (const ibSession* const asking = ibSession::Current(); request.m_commit && asking != nullptr
+		&& asking->GetKind() == ibSessionKind::Testing) {
+		state.m_refusal = _("Running code: this is the testing application, and nothing written in it is kept - send it as a trial");
+		return false;
+	}
+
 	ibJobManager* const jobs = ibApplicationInstance::GetJobManager();
 	if (jobs == nullptr) {
 		state.m_refusal = _("Running code: the application is not running");
@@ -251,6 +258,10 @@ bool ibJobRunByteCode::Start(const ibJobRunRequest& request, ibJobRunByteCodeSta
 				  "written against."));
 
 		ibValue answer;
+		// Not to be kept, it runs in a sandbox: it all happens, none of it is kept, and what would stay — a letter, a request — is refused.
+		std::optional<ibSandboxScope> tried;
+		if (!commit)
+			tried.emplace(session);
 		layer->BeginTransaction();
 		try {
 			// 🛑⭐⭐ THE FRAME HAS TO BE PARENTED THE SAME WAY THE CODE IS. `ibProcUnit::Execute`

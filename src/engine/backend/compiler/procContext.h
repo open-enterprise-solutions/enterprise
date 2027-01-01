@@ -172,6 +172,10 @@ struct ibRunContext : ibRunContextSmall {
 	// variable moved out from under a pointer the body still holds would split in two.
 	void Capture(const std::vector<ibParamRunUnit>& captured);
 
+	// The line of its module it stands on, from 1; 0 - its position is no instruction of that module, or it has none: who tells of a
+	// failure reads it, and must not fail itself.
+	unsigned int GetLineNumber() const;
+
 	// Bytecode-driven derived getters. Each frame's metadata is
 	// reconstructable from m_currentFunction (when inside a function)
 	// or from GetByteCode()->m_bExpressionOnly (eval block) — runtime

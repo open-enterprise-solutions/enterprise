@@ -1346,7 +1346,12 @@ TEST_F(AccumulationUnderRole, ABalanceIsRefusedToWhoMayNotReadTheRegister)
 	ibDataQueryBuilder q(ibConnectionPool::ThreadHolder());
 	q.WithAccessPolicy(session->GetAccessPolicy()).From(balance);
 	q.Select(MustColumn(balance, wxT("QuantityBalance")), wxT("q"));
-	EXPECT_THROW((void)q.Execute(ibReadPageRequest{}), ibBackendAccessException);
+	// …and it is told by the register, as people know it: it was the name of the table in the base.
+	ibString said;
+	try { (void)q.Execute(ibReadPageRequest{}); }
+	catch (const ibBackendAccessException& refused) { said = refused.GetErrorDescription(); }
+	EXPECT_NE(said.Find(reg->GetSynonym()), ibNOT_FOUND) << said;
+	EXPECT_EQ(said.Find(balance->GetQueryTableName()), ibNOT_FOUND) << said;
 }
 
 // …AND UNDER THE ROLE'S RESTRICTION: the handler is asked for the balance as for the register — `Source.Type` is the

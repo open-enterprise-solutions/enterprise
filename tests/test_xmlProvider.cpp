@@ -415,7 +415,7 @@ TEST(XmlProvider, Read_ALookupThatRefusesANameIsRefusedAtItsLine)
 		FAIL() << "the lookup's refusal did not reach the caller";
 	}
 	catch (const ibCoreException& error) {
-		EXPECT_EQ(error.GetErrorDescription(), ibString(ibT("ibXmlProvider: Object 'Gone' is not exist, line 2")));
+		EXPECT_EQ(error.GetErrorDescription(), ibString(ibT("XML: Object 'Gone' is not exist, line 2")));
 	}
 }
 
@@ -521,7 +521,7 @@ TEST(XmlProvider, Read_AValuesTypeThatCannotBeRead_Refuses)
 		ADD_FAILURE() << "an unknown Type was read";
 	}
 	catch (const ibCoreException& error) {
-		EXPECT_EQ(error.GetErrorDescription(), ibString(ibT("ibXmlProvider: Object 'Gone' is not exist, line 1")));
+		EXPECT_EQ(error.GetErrorDescription(), ibString(ibT("XML: Object 'Gone' is not exist, line 1")));
 	}
 	EXPECT_NE(refusal(ibT("<Node ") + declared + ibT(" xsi:nil=\"maybe\"/>")).Find(ibT("xsi:nil 'maybe'")), wxNOT_FOUND);
 	// A Null is its type alone.

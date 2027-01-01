@@ -179,11 +179,7 @@ bool ApplyAccount(const ibDataNode& params, ibUserInfo& info, ibString& refusal)
 			if (std::any_of(info.m_roleArray.begin(), info.m_roleArray.end(),
 				[&guid](const ibUserInfo::ibUserRole& held) { return held.m_strRoleGuid == guid; }))
 				continue;
-			ibUserInfo::ibUserRole& entry = info.m_roleArray.emplace_back();
-			entry.m_strRoleGuid = guid;
-			entry.m_strRoleName = (*found)->GetName();
-			entry.m_miRoleId = (*found)->GetAppMetaId();
-			entry.m_mode = (*found)->GetRoleCompositionMode();
+			info.m_roleArray.emplace_back(guid, (*found)->GetName(), (*found)->GetAppMetaId(), (*found)->GetRoleCompositionMode());
 		}
 	}
 

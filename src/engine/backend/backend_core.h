@@ -121,6 +121,11 @@ typedef ibRowValues<ibQueryId, class ibValue> ibRowMetaValues;
 enum ibEvalMode : unsigned char {
 	eval_none = 0,   // ordinary execution — work the person's own actions started
 
+	// ⭐ NO EVALUATION: the work itself, run as any is — its messages said, its handlers fired — and ALL OF IT TAKEN BACK at the end
+	// (ibSandboxScope): a scenario's test, code tried by an assistant. It shares one answer with the debugger's sandbox,
+	// IsEvalSandbox: what a rollback would not take back is not done.
+	eval_testing,
+
 	// --- on something running ---------------------------------------------
 	eval_watch,      // a watch, a tooltip: reads, changes nothing, and answers about THIS run
 	eval_sandbox,    // the debugger's sandbox: writes and fires handlers, inside a rolled-back transaction

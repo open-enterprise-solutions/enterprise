@@ -653,13 +653,14 @@ void ibDatabaseLayerPostgres::DoBeginTransaction(const ibTxOptions& opts)
 		                 : ibT("BEGIN ISOLATION LEVEL REPEATABLE READ"))
 		: ibT("BEGIN"), false);
 
-	// lock_timeout of 0 means wait forever. A noWait transaction has to fail
-	// the moment a lock is held, on every statement, not only one that spells
-	// NOWAIT. If the SET itself fails, the transaction is already aborted:
-	// roll it back and let that error out, or the connection stays unusable.
-	if (opts.noWait) {
+	// A noWait transaction has to fail the moment a lock is held, on every statement, not only one that spells
+	// NOWAIT. What is only tried waits its turn, however long, whatever the server or the role sets for others (0 -
+	// without end): a scenario holds what it writes until it ends, and those beside it are not refused for that. If
+	// the SET itself fails, the transaction is already aborted: roll it back and let that error out, or the connection
+	// stays unusable.
+	if (opts.noWait || opts.rollbackOnly) {
 		try {
-			DoRunQuery(ibT("SET LOCAL lock_timeout = '1ms'"), false);
+			DoRunQuery(opts.noWait ? ibT("SET LOCAL lock_timeout = '1ms'") : ibT("SET LOCAL lock_timeout = 0"), false);
 		}
 		catch (...) {
 			try { DoRollBack(); }

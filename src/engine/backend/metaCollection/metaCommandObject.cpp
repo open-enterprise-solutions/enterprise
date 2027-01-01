@@ -95,6 +95,11 @@ bool ibValueMetaObjectCommand::OnAfterCloseMetaObject()
 
 bool ibValueMetaObjectCommand::Execute(ibInterfaceCommandType /*cmdType*/, ibBackendValueForm* srcForm, ibValue* commandParameter) const
 {
+	// The right to use it is asked here, where every road to the handler comes: a section, a form's button, an address, an
+	// id a client sent. It was declared on the role and asked by nobody.
+	if (!AccessRight_Use())
+		ibBackendAccessException::Error(ibString::Format(_("running command '%s'"), GetSynonym()));
+
 	// The handler runs in the command's module as the session has it — a manager module, registered and compiled with
 	// the session's modules and held by its manager (the road a job's module takes, RunScheduledJobBody). Not a module
 	// made for the one call: a lambda the handler gives away is called after it returns, on this module (#837).

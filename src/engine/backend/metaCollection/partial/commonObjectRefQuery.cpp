@@ -646,8 +646,10 @@ ibValue ibValueRecordDataObjectRef::GenerateNextIdentifier(ibValueMetaObjectAttr
 	ibDatabaseQueryBuilder q;
 	ibSingleConnectionHolder own;
 	bool apart = false;
+	// …and a sandbox counts in its own transaction: a number given out apart would stay when the rest is taken back, a gap in the
+	// numbers of the base.
 	try {
-		apart = own.EnsureConnection(kCounterWait) != nullptr;
+		apart = !ibBackendException::IsEvalSandbox() && own.EnsureConnection(kCounterWait) != nullptr;
 	}
 	catch (const ibCoreException&) { /* the pool is full — counted in the writer's transaction */ }
 	ibDatabaseQueryBuilder counter = apart ? ibDatabaseQueryBuilder(&own) : ibDatabaseQueryBuilder();

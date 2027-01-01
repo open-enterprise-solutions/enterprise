@@ -49,14 +49,14 @@ namespace {
 // The mode a PERSON posts a document in — asked before the posting opens its transaction. A document dated
 // today may be posted in real time, taking the moment it is posted as its date, or regularly, keeping the
 // date it has: Yes is real time, No is regular, Cancel posts nothing. A document of another day is posted
-// regularly — that is how one is posted back-dated — and so is one posted where there is no window to ask in,
-// as the "save changes?" question of a closing form answers itself (docView.cpp).
+// regularly — that is how one is posted back-dated — and so is one posted where there is nobody to ask: no window, as the "save
+// changes?" question of a closing form answers itself (docView.cpp), or code that is only being tried — a test pressing Post.
 std::optional<ibDocumentPostingMode> TryPostingMode(const ibValueRecordDataObjectDocument& document)
 {
 	const ibDateTime date = document.GetValueByMetaId(document.GetMetaObject()->GetDocumentDate()->GetAppMetaId()).GetDate();
 	const ibDateTime now = ibValueSystemFunction::CurrentDate().GetDate();
 	ibBackendDocFrame* const frame = ibSession::CurrentFrame();
-	if (frame == nullptr || date.BeginOfPeriod(ibTotalsPeriod::Day) != now.BeginOfPeriod(ibTotalsPeriod::Day))
+	if (frame == nullptr || ibBackendException::IsEvalSandbox() || date.BeginOfPeriod(ibTotalsPeriod::Day) != now.BeginOfPeriod(ibTotalsPeriod::Day))
 		return ibDocumentPostingMode::ibDocumentPostingMode_Regular;
 
 	namespace style = ibProtocol::ibRequest::ibMessage::ibStyle;

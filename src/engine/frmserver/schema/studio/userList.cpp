@@ -164,13 +164,8 @@ std::function<void()> ibSchemaUserList::Command(const ibSession& session, std::i
 			}
 
 			for (const auto object : metaData->GetAnyArrayObject<ibValueMetaObjectRole>(g_metaRoleCLSID)) {
-				if (std::find(checked.begin(), checked.end(), object->GetDocPath()) == checked.end())
-					continue;
-				auto& entry = userInfo.m_roleArray.emplace_back();
-				entry.m_strRoleGuid = object->GetDocPath();
-				entry.m_strRoleName = object->GetName();
-				entry.m_miRoleId = object->GetAppMetaId();
-				entry.m_mode = object->GetRoleCompositionMode();
+				if (std::find(checked.begin(), checked.end(), object->GetDocPath()) != checked.end())
+					userInfo.m_roleArray.emplace_back(object->GetDocPath(), object->GetName(), object->GetAppMetaId(), object->GetRoleCompositionMode());
 			}
 
 			// A password the item sent — absent: it kept the stored one.

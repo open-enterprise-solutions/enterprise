@@ -186,6 +186,10 @@ public:
 	bool SaveApplicationToFiles(const ibString& directory);
 	bool SaveApplicationToFiles(ibDataNode& files);
 
+	// The Locale of the language of this code (GetLangCode): what the platform speaks in beside its texts. Empty — no such language, or
+	// it names none.
+	ibString GetLangLocale(const ibString& strLangCode) const;
+
 public:
 
 	// Called by the appData fabric right after construction (OnInitialize)

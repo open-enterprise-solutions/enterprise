@@ -8128,6 +8128,11 @@ msgstr ""
 
 #: src/engine/backend/query/queryLowering.cpp:8966
 #, c-format
+msgid "TOTALS names the resource \"%s\", and a grouping level or another resource already answers to that name: give one of them another alias"
+msgstr ""
+
+#: src/engine/backend/query/queryLowering.cpp:8966
+#, c-format
 msgid "TOTALS names the resource \"%s\", and a grouping level already answers to that name: give one of them another alias"
 msgstr ""
 
@@ -15283,6 +15288,9 @@ msgstr ""
 msgid "totals level name"
 msgstr ""
 
+msgid "Only a testing session works under roles named to it"
+msgstr ""
+
 #: src/engine/frmclient/win/dlgs/queryConstructor/queryConstructor.cpp:2420
 msgid "totals field name"
 msgstr ""
@@ -20551,6 +20559,24 @@ msgid ""
 "Write it and go on?"
 msgstr ""
 
+#: src/engine/appstudio/mainFrame/repository/repositoryWindow.cpp
+msgid "Get"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaCommandObject.cpp
+#, c-format
+msgid "running command '%s'"
+msgstr ""
+
+#: src/engine/backend/composition/composeEvaluate.cpp
+#, c-format
+msgid "'%s' holds '%s', and a value of type '%s' does not fit it"
+msgstr ""
+
+#: src/engine/backend/metaCollection/metaCommandObject.h
+msgid "Whether running the command changes data: a form open only for viewing greys it out, on a button and on a command bar. Off by default."
+msgstr ""
+
 
 #: src/engine/backend/query/lowering/queryLowering.cpp
 #, c-format
@@ -20564,4 +20590,84 @@ msgstr ""
 
 #: src/engine/backend/query/lowering/queryLowering.cpp
 msgid "TOTALS and ORDER BY over SELECT DISTINCT or a UNION may name only the fields the query selects"
+msgstr ""
+
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "From"
+msgstr ""
+
+#: src/engine/backend/system/value/composition/valueComposerSettings.cpp
+msgid "To"
+msgstr ""
+
+#: src/engine/docViewScenarios.cpp
+msgid "Testing"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Add a grouping"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Groupings"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "By order"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+#, c-format
+msgid "'%s' is not one of the grouping fields"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "Choose the fields to group by first: a grouping is made of them"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "RANK needs the field its place is measured by: RANK(Field DESC)"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "what a place is measured by is written in its own brackets: RANK(Field DESC) OVER Item"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "the fields are named straight after OVER: SUM(Amount) OVER Item, or SUM(Amount) OVER (Item ORDER BY Date)"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+msgid "expected a field after OVER, several of them in brackets, or OVERALL"
+msgstr ""
+
+#: src/engine/queryConstructor.cpp
+#, c-format
+msgid "'%s' is not a function of the query language. A row's number is RECORDAUTONUMBER(Field), its place is RANK(Field DESC)"
+msgstr ""
+
+#: src/engine/databaseLayer.cpp
+msgid "Cannot commit: this code is only being tried, and nothing it writes is kept"
+msgstr ""
+
+#: src/engine/jobBackground.cpp
+#, c-format
+msgid "%s is not done here: this code is only being tried, and it would stay when the rest is taken back"
+msgstr ""
+
+#: src/engine/jobBackground.cpp
+msgid "A background job"
+msgstr ""
+
+#: src/engine/jobRunByteCode.cpp
+msgid "Running code: this is the testing application, and nothing written in it is kept - send it as a trial"
+msgstr ""
+
+#: src/engine/session.cpp
+msgid "There is no connection to the base, so there is nothing to try this over and no transaction to undo it with"
+msgstr ""
+
+#: src/engine/sessionSnapshot.cpp
+msgid "Application Testing"
 msgstr ""

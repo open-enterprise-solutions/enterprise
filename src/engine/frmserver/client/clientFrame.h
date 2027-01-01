@@ -60,6 +60,8 @@ public:
 	// THE MODE'S VETO POINT — the runtime runs the application's start, the studio asks for the right to
 	// edit it. False: the client is refused, and the frame goes with its session.
 	virtual bool AllowRun() = 0;
+	// …AND THE MODE'S END — the runtime ends the application it started. Its answer is the application's: the client goes all the same.
+	virtual bool AllowClose() { return true; }
 
 	// The mode's own tabs, after the start — the runtime's start page.
 	virtual void CreateStartupPage() {}

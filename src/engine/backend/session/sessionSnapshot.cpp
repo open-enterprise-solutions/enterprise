@@ -50,6 +50,7 @@ ibString ibSessionSnapshot::GetProgram(unsigned int idx) const {
 	case static_cast<int>(ibSessionKind::Service):       return _("Application server");
 	case static_cast<int>(ibSessionKind::HttpService):   return _("HTTP service");
 	case static_cast<int>(ibSessionKind::Assistant):     return _("Assistant");
+	case static_cast<int>(ibSessionKind::Testing):       return _("Application Testing");
 	default: break;
 	}
 	return appData->GetRunModeDescr(row.m_runMode);

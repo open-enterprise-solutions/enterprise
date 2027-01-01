@@ -186,8 +186,8 @@ protected:
 		m_pool->Await(m_role, [this] { return m_answered->load(); });
 		// Await's pause has put the asker's flags back. Still inside
 		// SetSessionParameters, so both are open again.
-		m_trustedAfter->store(m_role->AccessTrusted());
-		m_windowAfter->store(m_role->SessionParametersOpen());
+		m_trustedAfter->store(m_role->IsAccessTrusted());
+		m_windowAfter->store(m_role->IsSessionParametersOpen());
 		return wxYES;
 	}
 
@@ -476,7 +476,7 @@ TEST(FiberTrust, SetSessionParametersPausesTrustWhileItAsks)
 	std::atomic<bool> sawTrusted { true };
 	std::atomic<bool> wroteParameter { true };
 	std::future<void> during = pool.Submit(session.get(), [&] {
-		sawTrusted.store(session->AccessTrusted());
+		sawTrusted.store(session->IsAccessTrusted());
 		try {
 			session->SetSessionParameter(wxT("Org"), ibValue(true));
 			wroteParameter.store(true);

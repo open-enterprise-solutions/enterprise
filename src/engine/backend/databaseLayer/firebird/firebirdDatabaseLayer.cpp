@@ -1269,6 +1269,12 @@ void ibDatabaseLayerFirebird::DoBeginTransaction(const ibTxOptions& opts)
 	static const std::string isc_tpb_nowaitMode = {
 		isc_tpb_version3, isc_tpb_write, isc_tpb_nowait, isc_tpb_read_committed, isc_tpb_no_rec_version
 	};
+	// WHAT IS ONLY TRIED WAITS ITS TURN, however long (ibDbTxOptions::rollbackOnly): a scenario holds what it writes until it ends, and
+	// those beside it were refused after 30 seconds of their own test's neighbour (2027-01-01). Cancelled, it stops waiting; two that
+	// wait for each other the server finds itself.
+	static const std::string isc_tpb_triedMode = {
+		isc_tpb_version3, isc_tpb_write, isc_tpb_wait, isc_tpb_read_committed, isc_tpb_no_rec_version
+	};
 	// (Read-only mode — isc_tpb_readOnlyMode above, a reading's of its own too.)
 	// Snapshot mode: concurrency — ONE committed state for the whole transaction, not per statement.
 	// This is the mode the table above calls ISOLATION_REPEATABLE_READ, and until 2026-08-22 it was
@@ -1301,6 +1307,7 @@ void ibDatabaseLayerFirebird::DoBeginTransaction(const ibTxOptions& opts)
 		                 opts.noWait   ? isc_tpb_snapshotNoWaitMode : isc_tpb_snapshotMode) :
 		opts.noWait   ? isc_tpb_nowaitMode :
 		opts.readOnly ? isc_tpb_readOnlyMode :
+		opts.rollbackOnly ? isc_tpb_triedMode :
 		                isc_tpb_waitMode;
 
 	isc_db_handle pDatabase = m_pDatabase;

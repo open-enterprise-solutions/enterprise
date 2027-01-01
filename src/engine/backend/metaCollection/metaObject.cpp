@@ -8,7 +8,7 @@
 #include "backend/metadataApplication.h"   // ibMetaDataApplicationBase::GetRestructureInfo (the static ledger accessor)
 
 #include "backend/metaData.h"
-#include "backend/session/session.h"       // AccessTrusted — the trusted window lets every right through
+#include "backend/session/session.h"       // IsAccessTrusted — the trusted window lets every right through
 #include "core/serialize/dataBuilder.h"    // ibDataValue — a property compared as it is written
 #include "core/diagnostics/debugTrace.h"   // ibDebugTraceEnabled — per-object id tracing is opt-in
 #include "backend/databaseLayer/databaseErrorCodes.h"
@@ -142,15 +142,14 @@ void ibValueMetaObject::DoSetRight(const ibRole* role, const bool& val)
 
 bool ibValueMetaObject::IsFullAccess() const
 {
-	if (appData->StudioMode())
-		return true;
+	if (appData == nullptr || appData->StudioMode())
+		return true;   // (…and where no application runs there is nobody to keep out)
 
 	// The trusted window — a privileged module's call, a role handler, the session parameters' handler —
 	// checks no right, as it applies no RLS (ibAccessTrustScope). The script's AccessRight and IsInRole do
 	// not ask here, so inside the window they still answer what the user may.
-	if (const ibSession* const session = ibSession::Current())
-		if (session->AccessTrusted())
-			return true;
+	if (ibSession::IsCurrentAccessTrusted())
+		return true;
 
 	return m_metaData->IsFullAccess();
 }

@@ -188,6 +188,13 @@ void ibRunContext::Capture(const std::vector<ibParamRunUnit>& captured)
 	}
 }
 
+unsigned int ibRunContext::GetLineNumber() const
+{
+	const ibByteCodeConstPtr& code = GetByteCode();
+	return code != nullptr && m_lCurLine >= 0 && static_cast<size_t>(m_lCurLine) < code->m_listCode.size()
+		? code->m_listCode[m_lCurLine].m_numLine + 1 : 0;
+}
+
 //*************************************************************************************************
 //*                                     RunCaptureContext                                         *
 //*************************************************************************************************

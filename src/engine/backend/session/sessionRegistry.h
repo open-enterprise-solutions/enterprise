@@ -285,8 +285,9 @@ public:
 	// (an assistant's grant, a job's run-as user, a background run's).
 	bool Attach(ibSession* session, const ibGuid& user);
 	
-	// As the session that started it — whoever that session works as (none — nobody): a background run's.
-	bool Attach(ibSession* session, const ibSession& initiator);
+	// As the session that started it — whoever that session works as (none — nobody): a background run's. With `roles`, under those in
+	// place of that person's own: of a testing session alone, where nothing is kept (ibSessionKind::Testing), and refused to any other.
+	bool Attach(ibSession* session, const ibSession& initiator, const std::vector<ibUserInfo::ibUserRole>& roles = {});
 
 	// ---- Unified entry-point ----
 	// Submit Add, block until the session settles or timeout. On success

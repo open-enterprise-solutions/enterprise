@@ -98,7 +98,8 @@ class BACKEND_API ibValueMetaObjectGenericData
 public:
 
 #pragma region access_generic
-	virtual bool AccessRight_Show() const { return true; }
+	// SHOW right — may it be opened, viewed: what a section and every other command item asks (ibBackendCommandItem).
+	virtual bool AccessRight_Show() const override { return true; }
 	// MODIFY right — the GENERIC "can change this" predicate, the write-side twin of AccessRight_Show (which
 	// generalises "can view": a shared form maps it to Use, a catalog to Read). Each object maps Modify to its
 	// own concrete right — a record / register / constant to its Write role — so a read-only role denies it.

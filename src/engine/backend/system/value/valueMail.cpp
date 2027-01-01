@@ -532,6 +532,8 @@ void ibValueInternetMail::Logon(const ibValueInternetMailProfile& profile)
 // the next Logon, rather than spoken over a socket nobody holds.
 void ibValueInternetMail::Send(const ibValueInternetMailMessage& message)
 {
+	if (ibBackendException::IsEvalSandbox())
+		ibBackendSandboxException::Error(ibT("InternetMail"));
 	if (!m_client || !m_client->IsLoggedOn()) {
 		m_client.reset();
 		ibBackendRuntimeException::Error(_("InternetMail: not logged on - Logon(profile) first"));

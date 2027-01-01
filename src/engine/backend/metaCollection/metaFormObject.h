@@ -20,6 +20,10 @@ public:
 
 	virtual ~ibBackendCommandItem() {}
 
+	// May the person open it - each kind by the right of its own: a catalog's reading, a form's or a command's use. What
+	// may not be opened is not offered either (ibValueMetaObjectSection).
+	virtual bool AccessRight_Show() const { return true; }
+
 	// THE single execution entry (nav sites call it directly): show a form OR run the command's own code. Each
 	// metaobject PREDEFINES its behaviour by OVERRIDING this — a form/data metaobject uses the default below (opens
 	// its form via GetFormByCommandType); a command OVERRIDES Execute to run its runtime handler instead. srcForm /

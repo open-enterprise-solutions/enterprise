@@ -79,13 +79,14 @@ public:
 		const ibString& strCodeLineError, const int codeError, const ibString& strErrorDesc // error code from compile module
 	);
 
-	// ⭐ THE KIND, NOT A YES/NO. `eval_none` is zero, so `if (IsEvalMode())` keeps its old meaning
-	// while a caller that needs to know WHICH kind can ask the same question (backend_core.h).
+	// THE KIND of what runs now (backend_core.h)…
 	static void SetEvalMode(ibEvalMode mode);
-	static ibEvalMode IsEvalMode();
+	static ibEvalMode GetEvalMode();
+	// …whether it is an evaluation - a watch, the debugger's sandbox, a completion - and not the work itself…
+	static bool IsEvalMode();
 
-	// …and the one question the WRITE gates ask, read off that kind: a watch reads, a sandbox
-	// writes and is rolled back.
+	// …and the one question the WRITE gates ask, and whatever would stay when the rest is taken back - a letter, a number given out
+	// apart, a program started: it writes, and all of it is rolled back.
 	static bool IsEvalSandbox();
 
 	// …and the finer one, asked by the few places that ANSWER differently. `IsEvalMode()` still
@@ -103,14 +104,14 @@ public:
 		// meant. The previous kind is restored on the way out, so a sandbox opened inside a watch
 		// leaves the watch exactly as it found it.
 		explicit ibEvalModeScope(ibEvalMode newMode = eval_watch)
-			: m_previous(ibBackendException::IsEvalMode())
+			: m_previous(ibBackendException::GetEvalMode())
 		{
 			if (m_previous != newMode)
 				ibBackendException::SetEvalMode(newMode);
 		}
 
 		~ibEvalModeScope() {
-			if (ibBackendException::IsEvalMode() != m_previous)
+			if (ibBackendException::GetEvalMode() != m_previous)
 				ibBackendException::SetEvalMode(m_previous);
 		}
 
@@ -242,6 +243,18 @@ public:
 	// which object in the chain closed the door, so gates that know pass it. The type does not
 	// change, so every catch site (the web door's "forbidden" mapping included) keeps matching.
 	static void Error(const ibString& subject = ibEmptyString);
+};
+
+// CODE THAT IS ONLY BEING TRIED ASKED FOR WHAT WOULD STAY when the rest is taken back (ibBackendException::IsEvalSandbox) — a letter, a
+// program, a background job, a request to another system. Its own type, as the rights' is: the code is at no fault, it is the place.
+class BACKEND_API ibBackendSandboxException : public ibBackendException {
+	ibBackendSandboxException(const ibString& what, const ibString& advice)
+		: ibBackendException(ibString::Format(
+			_("%s is not done here: this code is only being tried, and it would stay when the rest is taken back"), what)
+			+ (advice.IsEmpty() ? ibString() : ibT(". ") + advice)) {}
+public:
+	// `what` names what was asked for, `advice` - the way to have it done all the same, where there is one.
+	static void Error(const ibString& what, const ibString& advice = ibEmptyString);
 };
 
 // The locks' own family (ibBackendLockException) lives in backend/lock/lockException.h, beside the lock manager.

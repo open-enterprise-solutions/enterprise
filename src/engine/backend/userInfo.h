@@ -25,6 +25,11 @@ class ibWriterMemory;
 struct BACKEND_API ibUserInfo {
 
 	struct ibUserRole {
+		ibUserRole() = default;
+		ibUserRole(const ibString& strRoleGuid, const ibString& strRoleName, const ibRoleId& roleId, ibRoleCompositionMode mode)
+			: m_strRoleGuid(strRoleGuid), m_strRoleName(strRoleName), m_miRoleId(roleId), m_mode(mode) {
+		}
+
 		ibString m_strRoleGuid;
 		ibString m_strRoleName;
 		ibRoleId m_miRoleId;

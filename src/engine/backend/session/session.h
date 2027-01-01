@@ -117,6 +117,9 @@ enum class ibSessionKind : int {
 	// AN ASSISTANT FROM OUTSIDE, signed in at the base's assistant address (OAuth, backend/served/oauthServer.h): the
 	// session its grant works in, under the account it signed in as, ended when it falls idle. Nobody sits at it either.
 	Assistant     = 107,
+	// THE TESTING APPLICATION, and each run of a scenario it makes (frmserver/schema/testing/scenarios.h): the application is there
+	// and its runtime, and NOTHING IS KEPT — its own start is run in a sandbox (ibSandboxScope), and so is every test.
+	Testing       = 108,
 
 };
 
@@ -129,6 +132,12 @@ inline bool IsJobSessionKind(ibSessionKind k) {
 	return k == ibSessionKind::BackgroundJob
 	    || k == ibSessionKind::ScheduledJob
 	    || k == ibSessionKind::SystemJob;
+}
+
+// …DOES SOMEBODY WORK IN THE APPLICATION HERE — the workspace, and the testing application, which runs the same and keeps nothing.
+inline bool IsWorkspaceSessionKind(ibSessionKind k) {
+	return k == ibSessionKind::Workspace
+	    || k == ibSessionKind::Testing;
 }
 
 // ------------------------------------------------------------------
@@ -288,8 +297,8 @@ public:
 
 	// The trusted window (no RLS, no rights on objects) and the session-parameter
 	// write window. Await clears both for the tasks it runs and puts them back after.
-	bool AccessTrusted() const { return m_accessTrusted; }
-	bool SessionParametersOpen() const { return m_sessionParametersOpen; }
+	bool IsAccessTrusted() const { return m_accessTrusted; }
+	bool IsSessionParametersOpen() const { return m_sessionParametersOpen; }
 
 	// Who may not ask the user, refused before the frame asks — its two doors call this (ShowModalMessage, Request).
 	// A role handler (OnAccessRead / OnAccessWrite); SetSessionParameters is not one and may ask. And a script while
@@ -482,11 +491,10 @@ public:
 	// of eval independently — a debug-watch on tab 1 must not silence
 	// tab 2's regular OnWrite. Replaces the thread_local gs_evalMode in
 	// backend_exception.cpp.
-	// ⭐ ONE ANSWER, NOT A PAIR. This returns the KIND (backend_core.h) and `eval_none` is zero, so
-	// the old `if (IsEvalMode())` reads exactly as before while a caller that cares WHICH kind can
-	// compare. A separate Get/Is pair would be two names for one fact, and they drift.
-	ibEvalMode IsEvalMode()  const { return m_evalMode.load(std::memory_order_acquire); }
+	// ONE VALUE, THE KIND (backend_core.h), and questions read off it: this one - is it an evaluation, and not the work itself.
+	ibEvalMode GetEvalMode() const { return m_evalMode.load(std::memory_order_acquire); }
 	void SetEvalMode(ibEvalMode m) { m_evalMode.store(m, std::memory_order_release); }
+	bool IsEvalMode() const { const ibEvalMode mode = GetEvalMode(); return mode != eval_none && mode != eval_testing; }
 
 	// ⭐⭐ …AND WHETHER THIS EVALUATION MAY CHANGE ANYTHING — the question the WRITE gates ask.
 	//
@@ -498,11 +506,11 @@ public:
 	//
 	// The safety that remains is the real one: a sandbox runs inside a transaction that is always
 	// rolled back.
-	bool IsEvalSandbox() const { return IsEvalMode() == eval_sandbox; }
+	bool IsEvalSandbox() const { const ibEvalMode mode = GetEvalMode(); return mode == eval_sandbox || mode == eval_testing; }
 
 	// …and the finer degree of the same kind, asked by whoever decides what to ANSWER rather than
 	// what to write. See eval_complete (backend_core.h).
-	bool IsEvalComplete() const { return IsEvalMode() == eval_complete; }
+	bool IsEvalComplete() const { return GetEvalMode() == eval_complete; }
 
 	// Processing-backend-error flag — re-entrancy guard for
 	// ibBackendException::ProcessError so a logging path can't re-throw
@@ -524,14 +532,14 @@ public:
 	const ibString& GetLanguageCode() const { return m_translateState.m_resolvedLanguageCode; }
 	void            SetLanguageCode(const ibString& code) {
 		m_translateState.m_languageCode = code;
-		m_translateState.Resolve();
+		ResolveLanguage();
 	}
 
 	// THE LANGUAGE THE ENGINE SPEAKS TO THIS SESSION — its own words (_()) and the calendar's names (Format's MMMM): the
 	// Locale of the application's language the session reads its texts in (GetLanguageCode), when it has one; else the
 	// base's (its regional setting); null when neither names one, and the thread speaks the process's — the machine's
 	// (Max, 2026-12-17: an English user on a Ukrainian machine read «січень» in an English report). Asked on every _()
-	// of the session's threads: one pointer read, kept ready by the translate state (ibTranslateState::Resolve).
+	// of the session's threads: one pointer read, kept ready as the language is settled (ResolveLanguage).
 	const class ibDictionary* GetDictionary() const;
 
 	// …and its name: the dictionary's language, else the base's (ibApplicationInstance::GetLocale — the process's when the
@@ -740,6 +748,12 @@ public:
 		return s != nullptr && s->IsForceExit();
 	}
 
+	// …and whether the code that runs now is inside a trusted window, where nobody's rights are asked (ibAccessTrustScope).
+	static bool IsCurrentAccessTrusted() {
+		auto* s = Current();
+		return s != nullptr && s->IsAccessTrusted();
+	}
+
 private:
 	friend class ibSessionScope;
 	friend class ibSessionRegistry;
@@ -841,6 +855,10 @@ private:
 	// session working in an application the base has replaced closes it here, on the thread that takes it down.
 	void ReleaseMetaData();
 
+	// The language it speaks, settled anew: the code of its texts (ibTranslateState::Resolve) and the dictionary of the Locale
+	// its application gives that language.
+	void ResolveLanguage();
+
 	// Identity / sys_session-row tracking. Identity is filled in by the
 	// registry as the session moves through Add → Attach; the inserted
 	// flag tracks whether a sys_session row has actually been INSERTed
@@ -858,7 +876,7 @@ private:
 		// The new user's preferred language — under an explicit
 		// SetLanguageCode override, over the application's.
 		m_translateState.m_userLanguageCode = info.m_strLanguageCode;
-		m_translateState.Resolve();
+		ResolveLanguage();
 	}
 
 public:
@@ -1083,8 +1101,9 @@ private:
 	// The compiler's — see GetCompileState().
 	ibCompileState            m_compileState;
 
-	// Translation's — see GetTranslateState().
+	// Translation's — see GetTranslateState() — and the set the engine speaks it in, see GetDictionary().
 	ibTranslateState          m_translateState;
+	const class ibDictionary* m_dictionary = nullptr;
 
 	// Single-user mode — see SetSingleUser(). True only on the session that
 	// currently holds monopoly. Atomic for lock-free IsSingleUser() reads
@@ -1227,6 +1246,24 @@ private:
 	ibSession*       m_session;
 	ibString         m_name;
 	const ibString*  m_prev;
+};
+
+// A SANDBOX: the work under it is done over the base as any work is (eval_testing) and reads what it wrote, and everything it wrote is
+// taken back when the window closes, however it is left. The debugger's (CommandId_RunSandbox), a trial's (jobRunByteCode.cpp), a
+// scenario's test, the start of a testing session. Opened inside a transaction already begun it takes back its own level, and that
+// transaction can no longer be kept. Throws where there is no connection: nothing would be taken back.
+class BACKEND_API ibSandboxScope {
+public:
+	explicit ibSandboxScope(ibSession* session);
+	~ibSandboxScope();
+
+	ibSandboxScope(const ibSandboxScope&)            = delete;
+	ibSandboxScope& operator=(const ibSandboxScope&) = delete;
+
+private:
+	const std::shared_ptr<ibDatabaseLayer>      m_layer;
+	bool                                        m_within = false;   // opened inside a transaction already begun
+	const ibBackendException::ibEvalModeScope   m_tried;
 };
 
 // The write window SetSessionParameters opens around the one call that may

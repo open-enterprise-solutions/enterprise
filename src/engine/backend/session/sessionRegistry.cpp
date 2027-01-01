@@ -1068,10 +1068,15 @@ bool ibSessionRegistry::Attach(ibSession* session, const ibGuid& user)
 	});
 }
 
-bool ibSessionRegistry::Attach(ibSession* session, const ibSession& initiator)
+bool ibSessionRegistry::Attach(ibSession* session, const ibSession& initiator, const std::vector<ibUserInfo::ibUserRole>& roles)
 {
 	return Attach(session, [&](ibUserInfo& found) {
 		found = initiator.GetUserInfo();
+		if (!roles.empty()) {
+			if (session->GetKind() != ibSessionKind::Testing)
+				ibBackendSessionException::Throw(ibBackendSessionException::Kind::RegistryRefused, _("Only a testing session works under roles named to it"));
+			found.m_roleArray = roles;
+		}
 		return true;
 	});
 }

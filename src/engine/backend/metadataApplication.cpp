@@ -264,6 +264,14 @@ ibString ibMetaDataApplicationFile::GetLangCode() const
 	return ibT("");
 }
 
+ibString ibMetaDataApplicationBase::GetLangLocale(const ibString& strLangCode) const
+{
+	for (const ibValueMetaObjectLanguage* language : GetAnyArrayObject<ibValueMetaObjectLanguage>(g_metaLanguageCLSID))
+		if (stringUtils::IsSameAs(strLangCode, language->GetLangCode()))
+			return language->GetLangLocale();
+	return ibString();
+}
+
 bool ibMetaDataApplicationFile::IsFullAccess() const
 {
 	// THE ADMINISTRATOR FIRST. The session's few roles answer it, and whether the application declares any is a walk over every object it

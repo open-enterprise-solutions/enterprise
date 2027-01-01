@@ -180,6 +180,7 @@ void ibValueReferenceDataObject::ReadPresentation(const ibValueMetaObjectAttribu
 	SetObjectValue(first->GetAppMetaId(), row.GetValue(first->GetQueryColumn()));
 	if (second != nullptr)
 		SetObjectValue(second->GetAppMetaId(), row.GetValue(second->GetQueryColumn()));
+	m_accessTrusted = ibSession::IsCurrentAccessTrusted();
 	m_state = ibReferenceState::Presentation;
 }
 
