@@ -79,6 +79,7 @@
 #include "backend/system/value/valueQuery.h"    // ibValueQueryExec, ibValueQueryResult, ibValueQuerySelect
 #include "backend/system/value/valueTable.h"    // ibValueModelTable — a result, unloaded
 #include "backend/system/value/valueTree.h"     // ibValueModelTree — a result, unloaded by groups
+#include "threadSpeaks.h"   // ThreadSpeaks - the language a number is read in
 
 namespace {
 
@@ -1992,6 +1993,7 @@ TEST_F(QueryGoodsFix, DocumentsOfTwoKindsAreComparedByTheirMoment) {
 // down and over rows handed in. A selection padded it with the field's empty value and the others did not: one field was `= ""`
 // and IS NULL at once (2026-12-31).
 TEST_F(QueryGoodsFix, AWalkThatReachedNothingIsNullWhoeverReadsIt) {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	const ibSourceMetaDataScope application(cfg.get());
 	const ibString from = wxT(" FROM Catalog.Goods AS G"), roots = wxT(" WHERE G.Parent = VALUE(Catalog.Goods.EmptyRef)");
 	EXPECT_EQ(Told(wxT("SELECT G.Parent.Description AS D") + from + roots), ibString(wxT("NULL NULL")));
@@ -2064,6 +2066,7 @@ TEST_F(QueryGoodsFix, AHeadingOfNoValueHoldsTheRowsThatHaveNone) {
 // A VALUE KEEPS ITS DECIMALS BESIDE A WHOLE NUMBER, whichever stands first and however far down it is read: 8137.5 beside a count of
 // days came up from a nested query as 8138 (2026-12-31). …And a day beside a moment, its time.
 TEST_F(QueryGoodsFix, AValueKeepsItsDecimalsBesideAWholeNumber) {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	const ibSourceMetaDataScope application(cfg.get());
 	const ibString sold = wxT(" FROM Document.Sale AS S WHERE S.Number > 20"), prices = wxT("21.5 22.5 23.5");
 	for (const ibString& expr : { ibString(wxT("CASE WHEN S.Number = 0 THEN S.Number ELSE S.Price END")), ibString(wxT("ISNULL(S.Price, S.Number)")),

@@ -447,20 +447,17 @@ bool ibFormatString::Apply(const ibVariant& value, ibString& result) const
 		ibNumber::Format numFmt;
 		if (m_number.m_fractionDigits)   numFmt.fracDigits = *m_number.m_fractionDigits;
 		if (m_number.m_digits)           numFmt.precision  = *m_number.m_digits;
-		// ⭐ A NUMBER IS PRESENTED IN DIGIT GROUPS — thousands, a no-break space between them, `1 234 567.89` — unless the
-		// format says otherwise: NGS names the separator, NG the size, `NG=0` none at all (Max, 2026-11-25). The one
-		// default: a value's own text is this with nothing written (ibVariant::GetString), and a number read from a
-		// text takes the groups back (ibNumber::FromString).
-		// L names the language whose separators stand instead (numberSeparator.h): `1 234,5` in Russian; NDS and NGS
-		// written win over them.
+		// ⭐ A NUMBER IS PRESENTED IN DIGIT GROUPS — thousands — unless the format says otherwise: NGS names the separator,
+		// NG the size, `NG=0` none at all (Max, 2026-11-25). The one default: a value's own text is this with nothing
+		// written (ibVariant::GetString), and is read back as it is written (ibNumberFromString).
+		// The separators are the language's (numberSeparator.h) - the one L names, else the one the thread speaks, as a
+		// date's names are, below: `1,234.5` in English, `1 234,5` in Ukrainian (#955). NDS and NGS written win over them.
 		const ibString* const language = m_date.m_language && !m_date.m_language->IsEmpty() ? &*m_date.m_language : nullptr;
-		// With neither, the decimal one is the language the thread speaks - as a date's names are, below: `500,00` in a
-		// Ukrainian session (#955). The group's stays the no-break space, a language's or not.
 		if (m_number.m_decimalSeparator) numFmt.decimalSep = *m_number.m_decimalSeparator;
 		else if (language != nullptr)    numFmt.decimalSep = ibDecimalSeparator(*language);
-		else                             numFmt.decimalSep = ibThreadDecimalSeparator();
+		else                             numFmt.decimalSep = ibDecimalSeparator();
 		numFmt.groupSep  = m_number.m_groupSeparator ? *m_number.m_groupSeparator
-			: language != nullptr ? ibGroupSeparator(*language) : static_cast<ibChar>(0x00A0);
+			: language != nullptr ? ibGroupSeparator(*language) : ibGroupSeparator();
 		numFmt.groupSize = m_number.m_groupSize.value_or(3);
 		// NLZ: the whole part padded with zeros to the digits ND leaves it (ND - NFD) — by the number itself, before its
 		// groups, so the zeros are grouped as digits are (`00 042`) and the sign stays outside them. Padded after,

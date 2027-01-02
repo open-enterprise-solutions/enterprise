@@ -45,10 +45,18 @@ rounding.
 
 - **Text.** `FromString` reads `123`, `-1.5`, `1.2e3`, with a dot and in any locale; a text is a number
   only when nothing but blanks is left after it. `ToString` writes the digits with a dot and no grouping.
-- **Digit groups.** A number's text in a script is its presentation: `String(1234567.5)`, a number joined to a
-  string, a field and `Format` with no group code print `1 234 567.5` (a no-break space between groups of
-  three). `Format(n, "NG=0")` gives the bare digits - for a code, a file name, a URL, a text another program
-  reads. The reading takes the groups back: `Number("1 234")` is 1234, `Number("1 2")` is refused.
+- **The presentation.** A number's text in a script is how it is shown: `String(1234567.5)`, a number joined to a
+  string, a field and `Format` with no code of its own print it in groups of three with the separators of a language:
+  `1,234,567.5` in English, `1 234 567,5` in Ukrainian, a no-break space between the groups.
+- **Whose language.** The base's, one for everybody who works in it, whatever language they read the application in: the
+  Locale of the base's regional setting, else of the application's main language, else the process's. So one line of a
+  module gives one answer, whoever runs it. `Format(n, "L=de")` writes a number in another.
+- **A text read as a number** (`Number()`, a search, a field) is read whole or refused. As that language writes one: its
+  group separator is passed over wherever it stands but at the end, its decimal one is the point. Else as a literal, with a
+  point. So `Number("12,5")` is 12.5 in a Ukrainian base and 125 in an English one, `Number("12.5")` is 12.5 in both, and
+  `Number("1 234")` with a plain space is refused; a field passes over the spaces typed in it.
+- **The bare digits** - for a code, a file name, a URL, a text another program reads - are `Format(n, "NDS=.; NG=0")`,
+  the same in every base.
 - **Machine text stays bare.** A number bound to a query parameter or a column goes as a number; the query
   text, JSON, XML, an HTTP header and an Excel cell get its digits.
 - **A `double`.** Taken by its seventeen significant digits; `NaN` and the infinities become zero. A

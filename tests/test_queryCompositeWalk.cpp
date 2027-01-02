@@ -52,6 +52,7 @@
 
 #include "activeMetaDataAccess.h"
 #include "queryRoad.h"   // MeasureSent — the road a query took
+#include "threadSpeaks.h"   // ThreadSpeaks - the language a number is read in
 
 namespace {
 
@@ -1277,6 +1278,7 @@ TEST_F(QueryCompositeWalk, TotalsOverBalancesFoldedByRecorderTakeTheFirstAndTheL
 // average beside it sends them, which groups do not add up to. Every node with its own figure and its area's.
 TEST_F(QueryCompositeWalk, AFigureOverALevelIsTheSameFoldedByTheServer)
 {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	BuildSettlements();
 	const ibValue first = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1")), second = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"));
 	const ibValue by = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"));
@@ -1313,6 +1315,7 @@ TEST_F(QueryCompositeWalk, AFigureOverALevelIsTheSameFoldedByTheServer)
 // costs no more than the sum it is made of. It brought every record here (2027-01-01: 2.3 s without a share, 22 s with one, of two million; 2.3 s now).
 TEST_F(QueryCompositeWalk, AReportWithAShareReadsItsGroups)
 {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	BuildSettlements();
 	const ibValue first = NewDocument(docA, ibDateTime(2026, 3, 1), wxT("A-1")), second = NewDocument(docB, ibDateTime(2026, 3, 2), wxT("B-1"));
 	const ibValue by = NewDocument(docA, ibDateTime(2026, 3, 3), wxT("A-2"));

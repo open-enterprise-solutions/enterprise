@@ -547,6 +547,12 @@ public:
 	// language beside the platform's.
 	ibString GetLocale() const;
 
+	// ⭐ THE LANGUAGE THE SESSION'S NUMBERS ARE WRITTEN AND READ IN (ibSetNumberSource) — the base's, one for everybody in it, and
+	// neither the person's nor the script's choice: the Locale of its regional setting, else of its application's main
+	// language, else the process's. One line of a module gives one answer, whoever runs it (Max, 2027-01-02: `Number("12,5")`
+	// was 12.5 for a Ukrainian and 125 for an English user of one base).
+	const class ibDictionary* GetNumberDictionary() const { return m_numberDictionary; }
+
 protected:
 	// "This session is closing" — the one event, and it is about the
 	// SESSION, not about a window. Not every session has a window: a
@@ -855,8 +861,8 @@ private:
 	// session working in an application the base has replaced closes it here, on the thread that takes it down.
 	void ReleaseMetaData();
 
-	// The language it speaks, settled anew: the code of its texts (ibTranslateState::Resolve) and the dictionary of the Locale
-	// its application gives that language.
+	// The language it speaks, settled anew: the code of its texts (ibTranslateState::Resolve), the dictionary of the Locale
+	// its application gives that language, and the one its numbers take.
 	void ResolveLanguage();
 
 	// Identity / sys_session-row tracking. Identity is filled in by the
@@ -1109,9 +1115,11 @@ private:
 	// The compiler's — see GetCompileState().
 	ibCompileState            m_compileState;
 
-	// Translation's — see GetTranslateState() — and the set the engine speaks it in, see GetDictionary().
+	// Translation's — see GetTranslateState() — and the set the engine speaks it in, see GetDictionary(), with the one its
+	// numbers take, see GetNumberDictionary().
 	ibTranslateState          m_translateState;
 	const class ibDictionary* m_dictionary = nullptr;
+	const class ibDictionary* m_numberDictionary = nullptr;
 
 	// Single-user mode — see SetSingleUser(). True only on the session that
 	// currently holds monopoly. Atomic for lock-free IsSingleUser() reads

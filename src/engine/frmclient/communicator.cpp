@@ -778,7 +778,7 @@ void ibCommunicator::TakeLocked(const ibProtocolNode& answer)
 		// the login's own, the events (Messages, Clear, Exit, Properties — DrawFrame's `events`) and the method's own
 		// result beside it.
 		m_frame = answer.Clone({ ibProtocol::ibFrame::Title, ibProtocol::ibFrame::Status, ibProtocol::ibFrame::Language,
-			ibProtocol::ibFrame::ActiveTab, ibProtocol::ibFrame::Schemas, ibProtocol::ibFrame::Templates,
+			ibProtocol::ibFrame::NumberLocale, ibProtocol::ibFrame::ActiveTab, ibProtocol::ibFrame::Schemas, ibProtocol::ibFrame::Templates,
 			ibProtocol::ibFrame::Menu, ibProtocol::ibFrame::MetaData, ibProtocol::ibFrame::View, ibProtocol::ibFrame::Tabs,
 			ibProtocol::ibFrame::Request, ibProtocol::ibFrame::Version, ibProtocol::ibFrame::Platform });
 		m_views.clear();

@@ -5,6 +5,7 @@
 #include "core/serialize/dataBuilder.h"   // ibDataNode — a value written, and read back
 
 #include "core/localization/dictionary.h"   // _() — the refusals' words
+#include "core/localization/numberSeparator.h"   // ibNumberFromString — a number's text read back as it is shown
 
 // THE RUNTIME'S VALUE WITHOUT ITS RUNTIME — backend/compiler/value.cpp as it is, the lifecycle and the readings; what
 // needs the factory (a class's name, an object made of a node) is the side's.
@@ -451,7 +452,8 @@ void ibVariant::SetData(const ibVariant& varValue)
 		SetBoolean(varValue.GetString());
 		return;
 	case ibValueTypes::TYPE_NUMBER:
-		SetNumber(varValue.GetString());
+		if (!ibNumberFromString(varValue.GetString(), m_fData))   // as GetString writes it, and not as a literal (SetNumber)
+			Reset();
 		return;
 	case ibValueTypes::TYPE_STRING:
 		SetString(varValue.GetString());
@@ -504,14 +506,9 @@ ibNumber ibVariant::GetNumber() const
 	case ibValueTypes::TYPE_STRING: {
 		// ⭐ THE WHOLE TEXT IS THE NUMBER, OR IT IS NONE. The parse reads the number a text begins with, so
 		// "234,8" was 234 and "12x" was 12, without a word (#646): a figure that does not add up has to be
-		// refused where it is read, not found later in a total.
-		ibString strVal = m_sData;
-		strVal.Trim(true);
-		strVal.Trim(false);
-		strVal.MakeUpper();
+		// refused where it is read, not found later in a total. What its comma is, the base's language says.
 		ibNumber number;
-		size_t length = 0;
-		if (!number.FromString(strVal, length) || length != strVal.length())
+		if (!ibNumberFromString(m_sData, number))
 			ibCoreException::Error(_("'%s' is not a number"), m_sData);
 		return number;
 	}
@@ -535,14 +532,11 @@ ibString ibVariant::GetString() const
 	case ibValueTypes::TYPE_BOOLEAN:
 		return m_bData.ToString();
 	case ibValueTypes::TYPE_NUMBER: {
-		// ⭐ A NUMBER'S TEXT IS ITS PRESENTATION, in digit groups — `1 234 567.89` — the format with nothing written
-		// (ibFormatString::Apply): one text for a script's String(), a cell, a message. A query, a file, another
-		// program take the number's own (GetNumber().ToString()); a number read from either takes the groups back
-		// (ibNumber::FromString). Max, 2026-11-25.
-		// …WITH THE POINT, whatever the language: a field, a column, a report write a number through their format with
-		// the decimal separator of the language spoken (#955), but this text is read back as a number (SetNumber, a
-		// script's Number()), and the reader takes a point.
-		static const ibFormatString s_presented = ibFormatString::Parse(ibT("NDS=."));
+		// ⭐ A NUMBER'S TEXT IS ITS PRESENTATION, in digit groups and as the base's language writes it — `1,234,567.89`, in
+		// Ukrainian `1 234 567,89` — the format with nothing written (ibFormatString::Apply): one text for a script's
+		// String(), a cell, a message. A query, a file, another program take the number's own (GetNumber().ToString()).
+		// GetNumber of such a text reads it back (ibNumberFromString). Max, 2026-11-25.
+		static const ibFormatString s_presented;
 		ibString text;
 		s_presented.Apply(*this, text);
 		return text;

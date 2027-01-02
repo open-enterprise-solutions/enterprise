@@ -2,14 +2,13 @@
 
 #include "deskgui/univ/numFormatter.h"
 
-#include "core/localization/dictionary.h"        // ibDictionary::GetProcessLanguage - the language the client speaks
-#include "core/localization/numberSeparator.h"   // ibDecimalSeparator, ibGroupSeparator - its separators, CLDR's
+#include "core/localization/numberSeparator.h"   // ibDecimalSeparator, ibGroupSeparator - the separators its numbers take
 
 namespace {
 
 wxChar GroupSeparator()
 {
-	return static_cast<wxChar>(ibGroupSeparator(ibDictionary::GetProcessLanguage()));
+	return static_cast<wxChar>(ibGroupSeparator());
 }
 
 // The groups of three digits of the whole part, after a sign; nothing for a number in an exponent's form.
@@ -151,5 +150,5 @@ bool ibNumberFormatter::FromString(wxString s, double* val)
 
 wxChar ibNumberFormatter::GetDecimalSeparator()
 {
-	return static_cast<wxChar>(ibDecimalSeparator(ibDictionary::GetProcessLanguage()));
+	return static_cast<wxChar>(ibDecimalSeparator());
 }

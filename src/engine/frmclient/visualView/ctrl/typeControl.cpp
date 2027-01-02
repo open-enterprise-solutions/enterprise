@@ -11,6 +11,7 @@
 #include "deskgui/univ/colourScheme.h"   // wxTHEME_COLOUR
 
 #include "core/clsid.h"                       // a family (`AnyRef`) — no type a cell stands on by itself
+#include "core/localization/numberSeparator.h"   // ibDecimalSeparator — the calculator's point
 #include "frmclient/mainFrame/mainFrame.h"   // ibFrontendMainFrame::ChooseValue — a value of the server's type
 #include "frmclient/visualView/ctrl/frame.h"
 #include "deskgui/univ/ctrl/control.h"         // ibControl — where a quick choice drops down from, beside its title
@@ -166,7 +167,7 @@ bool ibTypeControlFactory::SimpleChoice(ibControlFrame* ownerValue, const ibClas
 					key(OperatorSign(op), [this, op] { Operator(op); });
 				}
 				key(wxT("0"), [this] { Digit(0); });
-				key(wxT("."), [this] { Point(); });
+				key(wxString(static_cast<wxChar>(ibDecimalSeparator())), [this] { Point(); });
 				key(wxT("="), [this] { Equals(); });
 
 				ibButton* OKButton = new ibButton(this, wxID_OK, wxEmptyString, wxDefaultPosition, keySize);
@@ -339,6 +340,9 @@ bool ibTypeControlFactory::SimpleChoice(ibControlFrame* ownerValue, const ibClas
 					if (text.empty() || text == wxT("-0"))
 						text = wxT("0");
 				}
+				// Counted with a point, shown with the separator of the base's language, as the field is.
+				if (m_state != ibCalcState_Error)
+					text.Replace(wxT("."), wxString(static_cast<wxChar>(ibDecimalSeparator())));
 				m_display->SetLabel(text);
 				m_operation->SetLabel(OperatorSign(m_pending));
 			}

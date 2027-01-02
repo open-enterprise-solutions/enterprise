@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 #include "core/inputMask.h"
+#include "threadSpeaks.h"   // ThreadSpeaks — the language a type's mask is made in
 
 namespace {
 
@@ -402,7 +403,8 @@ TEST(InputMask, AShownNumberIsLaidIntoItsMask)
 {
 	const ibInputMask mask = FromType(Number(10, 3));
 	EXPECT_EQ(ibString(ibT("1234.500")), mask.Apply(ibT("1234.500")));
-	EXPECT_EQ(ibString(ibT("1234.500")), mask.Apply(ibT("1 234,500")));   // a group's space is no part of a number
+	EXPECT_EQ(ibString(ibT("1234.500")), mask.Apply(ibT("1,234.500")));   // a group's separator is no part of a number
+	EXPECT_EQ(ibString(ibT("1234.500")), mask.Apply(ibT("1 234.500")));
 	EXPECT_EQ(ibString(ibT("-1234.500")), mask.Apply(ibT("-1234.500")));
 	EXPECT_EQ(ibString(ibT("1234567")), mask.Apply(ibT("123456789")));   // what does not fit is dropped
 }
@@ -472,6 +474,58 @@ TEST(InputMask, ANumberReadsBackAsANumber)
 	EXPECT_EQ(ibString(ibT("12")), text);
 	EXPECT_TRUE(number.Strip(ibT("-"), text));   // no digit: the empty value
 	EXPECT_TRUE(text.IsEmpty());
+}
+
+// THE POINT IS DRAWN AS THE LANGUAGE WRITES IT (#955), so a field does not turn `500,00` into `500.00` as it is entered;
+// either key types it, and the value's text is the language's too, as it is read (ibNumberFromString).
+TEST(InputMask, ANumbersPointIsTheLanguages)
+{
+	ThreadSpeaks ukrainian{ ibString(ibT("uk")) };
+	const ibInputMask mask = FromType(Number(10, 3));
+	EXPECT_EQ(ibString(ibT("!#9999999.999")), mask.Render()) << "the mask itself is one in every language";
+	EXPECT_EQ(ibString(ibT("1234,500")), mask.Apply(ibT("1 234,500")));
+	EXPECT_EQ(ibString(ibT("1234,500")), mask.Apply(ibT("1234.500")));
+
+	ibString masked;
+	size_t caret = 0;
+	Type(mask, masked, caret, ibT("12.5"));
+	EXPECT_EQ(ibString(ibT("12,5")), masked);
+
+	size_t first = 0, last = 0;
+	EXPECT_TRUE(mask.GetRun(ibT("-1234,500"), 7, first, last));
+	EXPECT_EQ(6u, first);
+	EXPECT_EQ(8u, last);
+
+	ibString text;
+	EXPECT_TRUE(mask.Strip(ibT("-1234,500"), text));
+	EXPECT_EQ(ibString(ibT("-1234,500")), text);
+	EXPECT_TRUE(mask.Strip(ibT(",5"), text));
+	EXPECT_EQ(ibString(ibT("0,5")), text);
+	EXPECT_TRUE(mask.Strip(ibT("12,"), text));
+	EXPECT_EQ(ibString(ibT("12")), text);
+}
+
+// A SHOWN NUMBER LAID IN WHOLE - put into the field, pasted - keeps its point and loses its groups, as the language writes
+// them: a whole number under a mask with a fraction is not taken for one with a fraction (`1,234` was 1.23).
+TEST(InputMask, AGroupSeparatorIsNoPoint)
+{
+	{
+		ThreadSpeaks german{ ibString(ibT("de")) };
+		const ibInputMask mask = FromType(Number(10, 2));
+		EXPECT_EQ(ibString(ibT("1234,50")), mask.Apply(ibT("1.234,50")));
+		EXPECT_EQ(ibString(ibT("1234")), mask.Apply(ibT("1.234")));
+		EXPECT_EQ(ibString(ibT("1234,50")), mask.Apply(mask.Apply(ibT("1.234,50")))) << "what it gave stays as it is";
+	}
+	ThreadSpeaks english{ ibString(ibT("en")) };
+	const ibInputMask mask = FromType(Number(10, 2));
+	EXPECT_EQ(ibString(ibT("1234.50")), mask.Apply(ibT("1,234.50")));
+	EXPECT_EQ(ibString(ibT("1234")), mask.Apply(ibT("1,234")));
+	EXPECT_EQ(ibString(ibT("1234567")), mask.Apply(ibT("1,234,567")));
+
+	ibString masked;
+	size_t caret = 0;
+	EXPECT_TRUE(mask.Replace(masked, 0, 0, ibT("1,234.50"), caret));
+	EXPECT_EQ(ibString(ibT("1234.50")), masked);
 }
 
 // ------------------------------- a double click -----------------------------

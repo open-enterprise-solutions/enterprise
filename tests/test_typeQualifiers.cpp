@@ -21,6 +21,7 @@
 #include "backend/compiler/value.h"
 #include "backend/system/value/valueType.h"
 #include "backend/backend_exception.h"
+#include "threadSpeaks.h"   // ThreadSpeaks - the language a number is read in
 
 namespace {
 
@@ -33,6 +34,7 @@ ibValue AdjustedTo(const ibTypeDescription& type, const ibValue& value)
 
 TEST(TypeQualifiers, NoQualifierLimitsNothing)
 {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	const ibTypeDescription::ibTypeData none = ibValueTypeDescription::Unqualified();
 	EXPECT_EQ(none.GetPrecision(), 0) << "precision 0 is no limit, as a string's length 0 is";
 	EXPECT_EQ(none.GetLength(), 0);
@@ -67,6 +69,7 @@ TEST(TypeQualifiers, TheStudiosDefaultsStillMeanWhatTheyDid)
 
 TEST(TypeQualifiers, AQualifierTakesItsArguments)
 {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	ibValuePtr<ibValueQualifierNumber> number(new ibValueQualifierNumber());
 	ibValue precision(15), scale(2);
 	ibValue* numberArgs[] = { &precision, &scale };

@@ -97,6 +97,7 @@
 			return {
 				Frame: ++this.frame,
 				Title: this.title,
+				...(scenario.numberLocale !== undefined ? { NumberLocale: scenario.numberLocale } : {}),
 				Status: 'Ready',
 				Menu: scenario.menu ?? {},
 				// The schemas this server offers (ibFrame::Schemas): a scenario names them, when one is asked for by its number.

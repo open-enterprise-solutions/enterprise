@@ -32,6 +32,7 @@
 
 
 #include "core/core_exception.h"   // ibCoreException — the engine's exception a fetch was refused with
+#include "core/localization/numberSeparator.h"   // ibSetProcessNumberLanguage — the language its base's numbers take
 #include "frmclient/backend/appData.h"
 #include "frmclient/backend/mcp/mcpServer.h"   // the assistant's port, up and down with the window
 #include "deskgui/docview/docManager.h"
@@ -1205,6 +1206,8 @@ void ibFrontendMainFrame::Draw(const ibProtocolNode& answer)
 	// whole (a property's Synonym) reads in it, as the desktop's read in its application's.
 	if (whole || patch.Has(ibProtocol::ibFrame::Language))
 		ibBackendLocalization::SetUserLanguage(frame.GetString(ibProtocol::ibFrame::Language));
+	if (whole || patch.Has(ibProtocol::ibFrame::NumberLocale))
+		ibSetProcessNumberLanguage(frame.GetString(ibProtocol::ibFrame::NumberLocale));   // …and its numbers, the base's
 
 	if (whole || patch.Has(ibProtocol::ibFrame::Title)) {
 		const wxString title = frame.GetString(ibProtocol::ibFrame::Title);

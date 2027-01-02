@@ -4,6 +4,7 @@
 
 #include "core/inputMask.h"
 #include "core/localization/dictionary.h"   // _() — the refusal Strip gives
+#include "core/localization/numberSeparator.h"   // ibDecimalSeparator, ibGroupSeparator — a number as the language writes it
 
 #include <algorithm>
 
@@ -18,6 +19,19 @@ bool IsDecimalDigit(ibChar c)
 bool IsPoint(ibChar c)
 {
 	return c == ibT('.') || c == ibT(',');
+}
+
+// Where the point of a number laid in whole stands: the `.` or the `,` that does not divide the digits in the language
+// spoken (`1,234.50` in English, `1.234,50` in German), the last and the only one of its kind.
+size_t FindPoint(const ibString& text)
+{
+	const ibChar group = ibGroupSeparator();
+	size_t at = ibString::npos;
+	for (size_t i = 0; i < text.length(); ++i) {
+		if (IsPoint(text[i]) && text[i] != group)
+			at = i;
+	}
+	return at != ibString::npos && text.find(text[at]) == at ? at : ibString::npos;
 }
 
 // The digits of a date pattern and what of the date each is (formatString.cpp's DateLetter, the digits of them).
@@ -80,6 +94,8 @@ ibInputMask ibInputMask::Parse(const ibString& text)
 		from = 1;
 		ibNumberShape number;
 		if (ReadNumberShape(section.Mid(1), number.m_whole, number.m_fraction, number.m_signed)) {
+			if (const ibChar separator = ibDecimalSeparator(); IsPoint(separator))
+				number.m_point = separator;
 			mask.m_number = number;
 			from = end;
 		}
@@ -208,8 +224,9 @@ bool ibInputMask::Replace(ibString& masked, size_t from, size_t to, const ibStri
 				return false;
 		}
 		size_t at = from;
+		const size_t point = text.length() == 1 ? 0 : FindPoint(text);   // a key: either types the point
 		for (size_t i = 0; i < text.length(); ++i) {
-			if (text[i] != m_blank)
+			if (text[i] != m_blank && (!IsPoint(text[i]) || i == point))
 				m_number->Type(edited, at, text[i]);   // a character the number does not take is dropped
 		}
 		if (edited == shaped && at == caretBefore)
@@ -282,10 +299,10 @@ bool ibInputMask::Strip(const ibString& masked, ibString& text, ibString* refusa
 		if (std::none_of(shaped.begin(), shaped.end(), IsDecimalDigit))
 			return true;   // nothing typed: the empty value
 		text = shaped;
-		if (!text.IsEmpty() && text.Last() == ibT('.'))
+		if (!text.IsEmpty() && text.Last() == m_number->m_point)
 			text.RemoveLast();
 		const size_t sign = !text.IsEmpty() && text[0] == ibT('-') ? 1 : 0;
-		if (sign < text.length() && text[sign] == ibT('.'))
+		if (sign < text.length() && text[sign] == m_number->m_point)
 			text.insert(sign, 1, ibT('0'));
 		return true;
 	}
@@ -325,7 +342,7 @@ bool ibInputMask::GetRun(const ibString& masked, size_t position, size_t& first,
 	if (m_number) {
 		const ibString shaped = m_number->Apply(masked);
 		const size_t sign = !shaped.IsEmpty() && shaped[0] == ibT('-') ? 1 : 0;
-		const size_t point = shaped.find(ibT('.'));
+		const size_t point = shaped.find(m_number->m_point);
 		if (point == ibString::npos || position <= point) {
 			first = sign;
 			last = point == ibString::npos ? shaped.length() : point;   // one past, for now
@@ -523,6 +540,7 @@ ibString ibInputMask::ibNumberShape::Apply(const ibString& text) const
 	ibString number;
 	bool negative = false, point = false, digits = false;
 	ibString wholePart, fractionPart;
+	const size_t pointAt = FindPoint(text);
 	for (size_t i = 0; i < text.length(); ++i) {
 		const ibChar c = text[i];
 		if (IsDecimalDigit(c)) {
@@ -534,15 +552,15 @@ ibString ibInputMask::ibNumberShape::Apply(const ibString& text) const
 		}
 		else if (c == ibT('-') && m_signed && !digits && !point)
 			negative = true;
-		else if (IsPoint(c) && m_fraction > 0 && !point)
+		else if (i == pointAt && m_fraction > 0)
 			point = true;
-		// anything else — a group's space, a blank, a letter — is no part of a number
+		// anything else — a group's separator, a blank, a letter — is no part of a number
 	}
 	if (negative)
 		number.Append(ibT('-'));
 	number += wholePart;
 	if (point) {
-		number.Append(ibT('.'));
+		number.Append(m_point);
 		number += fractionPart;
 	}
 	return number;
@@ -551,7 +569,7 @@ ibString ibInputMask::ibNumberShape::Apply(const ibString& text) const
 bool ibInputMask::ibNumberShape::Type(ibString& text, size_t& caret, ibChar c) const
 {
 	const size_t sign = !text.IsEmpty() && text[0] == ibT('-') ? 1 : 0;
-	const size_t point = text.find(ibT('.'));
+	const size_t point = text.find(m_point);
 	caret = std::min(caret, text.length());
 
 	// The sign: `-` puts it before the number or takes it away, `+` takes it away.
@@ -583,7 +601,7 @@ bool ibInputMask::ibNumberShape::Type(ibString& text, size_t& caret, ibChar c) c
 		}
 		if (text.length() - caret > m_fraction)
 			return false;
-		text.insert(caret, 1, ibT('.'));
+		text.insert(caret, 1, m_point);
 		++caret;
 		return true;
 	}

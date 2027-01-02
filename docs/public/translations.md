@@ -38,6 +38,10 @@ language names no Locale, on a Ukrainian machine, reads «Січень» in a re
 text begins with begins with a capital — `MMMM yyyy` is «Січень 2026», `dddd, d MMMM` «Неділя, 3 травня» — and inside
 it stands as the language writes it: «15 січня 2026».
 
+A number's separators do **not** follow it: they are the base's, one for everybody in it
+([number-model.md](number-model.md), `ibSession::GetNumberDictionary`) - its regional setting, else the Locale of the
+application's main language, else the process's language.
+
 ## The base's locale
 
 - A shared row of `sys_settings`: category `Regional`, a fixed object, no user. It is read once, when

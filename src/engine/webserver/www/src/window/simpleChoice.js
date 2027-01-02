@@ -2,7 +2,7 @@
 // typeControl.cpp, ibTypeControlFactory::SimpleChoice), dropped under the field pressed. The server asks it from the
 // field's Select (question 12, SimpleChoice) and takes the value chosen; the page only draws it.
 
-import { _, labelText, language } from '../localization.js';
+import { _, labelText, language, numberSeparators } from '../localization.js';
 import { choice, numberInput } from './inputs.js';
 
 // The weeks a month can spread over.
@@ -152,7 +152,8 @@ const signs = { '+': '+', '-': '−', '*': '×', '/': '÷' };
  * A number's pocket calculator: the field's value on the display, a figure keyed in or worked out, OK puts the result
  * into the field. It counts in exact decimals, as the thin client's ibNumber does — 0.1 + 0.2 is 0.3 — left to right
  * like any pocket calculator ("12 + 3 *" finishes 12 + 3 first), a result cut at ten places. Keys typed work as the
- * ones pressed; Enter finishes an open operation first, and only then takes the result.
+ * ones pressed; Enter finishes an open operation first, and only then takes the result. The point is the person's
+ * language's on the display and on its key, and `.` in the texts given and taken.
  * @param {string} value the field's number, as text
  * @param {(chosen: string) => void} take called with the result, as text
  * @returns {HTMLElement}
@@ -263,8 +264,9 @@ export function calculator(value, take) {
 			return;   // 12 / 0 is not a value to put into the field
 		take(text(accumulator));
 	};
+	const separator = numberSeparators().decimal;
 	const show = () => {
-		display.value = state === 'error' ? _('Error') : state === 'typing' ? (entry || '0') : text(accumulator);
+		display.value = state === 'error' ? _('Error') : (state === 'typing' ? (entry || '0') : text(accumulator)).replace('.', separator);
 		operation.textContent = pending === '' ? '\u00a0' : signs[pending];
 	};
 
@@ -298,7 +300,7 @@ export function calculator(value, take) {
 		key(signs[op], () => operator(op));
 	}
 	key('0', () => digitKey(0));
-	key('.', point);
+	key(separator, point);
 	key('=', equals);
 	key(labelText('&OK'), ok).className = 'ok';
 

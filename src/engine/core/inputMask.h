@@ -17,8 +17,8 @@
 // ⚠ `!` IS NOT DELPHI'S. There it only decides where unfilled positions are stored; here, written first, it says
 // the mask after it is a VALUE'S SHAPE rather than positions (Max, 2026-11-23):
 //  - digits with a point — `!#9999999.999` — a NUMBER, typed as a number is: no positions and no blanks, the digits
-//    where the caret stands, no more of them before the point and after it than the mask has `9`s, `.` or `,` the
-//    point, `-` the sign where a `#` leads;
+//    where the caret stands, no more of them before the point and after it than the mask has `9`s, `-` the sign where a
+//    `#` leads; the point, `.` in the mask, is typed by `.` or `,` and drawn as the base's language writes it;
 //  - a date pattern — `!dd.MM.yyyy HH:mm:ss` — a DATE: its letters are digit positions, and a digit that makes no day,
 //    month, hour, minute or second is not taken (a day past 31, a month past 12); the time beside a date may be left
 //    out. Which day a month has is the server's to say, reading the value.
@@ -43,7 +43,7 @@ public:
 	// the positions in order, as typing them would — a literal typed steps past its place, a blank takes none, a
 	// character no position takes is dropped. The empty text gives the SKELETON: the literals and the blanks.
 	// What an editor starts from, and what a field with nothing in it shows. A number's is the number's own text:
-	// `1 234,500` is `1234.500`, digits past the shape dropped; the empty text is empty.
+	// `1,234.500` is `1234.500` in English, digits past the shape dropped; the empty text is empty.
 	ibString Apply(const ibString& text) const;
 
 	// ⭐ THE EDIT — the editor's own Replace(from, to, text), done to the masked text: the positions in [from, to)
@@ -57,8 +57,8 @@ public:
 	// The value's text out of a masked one: the blanks dropped, the literals kept or dropped as the second section
 	// says — none after the last character typed (`23.11.2026` out of `23.11.2026   :  :  `). A wholly blank text is
 	// the empty value — the field was cleared. False, with the reason, when a required position is blank in a text that
-	// is not. A number's is its text, a whole part written where none was typed (`.5` is `0.5`), a point with nothing
-	// after it dropped; one with no digit is the empty value.
+	// is not. A number's is its text, as the language writes it (read back by ibNumberFromString), a whole part written
+	// where none was typed (`.5` is `0.5`), a point with nothing after it dropped; one with no digit is the empty value.
 	bool Strip(const ibString& masked, ibString& text, ibString* refusal = nullptr) const;
 
 	// THE RUN AT `position` of a masked text — the positions between two literals that the caret there stands in or
@@ -73,8 +73,7 @@ public:
 
 	// ⭐ THE MASK A TYPE DESCRIPTION GIVES, as ibFormatString::FromTypeDesc gives the format — for a type of ONE
 	// kind. A number: its shape — as many digits before the point as its type keeps, a sign unless the type is
-	// NonNegative, as many after it as the type keeps: `Number(10,3)` gives `!#9999999.999`. The point is always `.`:
-	// it is what the number is read back with (ibNumber knows no other), and `,` typed is the point as well. A date:
+	// NonNegative, as many after it as the type keeps: `Number(10,3)` gives `!#9999999.999`. A date:
 	// the generated format's pattern — `!dd.MM.yyyy`, `!HH:mm:ss`, `!dd.MM.yyyy HH:mm:ss`; the time beside a date may
 	// be left out (a document's date typed alone is its midnight, as before). False for a number nobody bounded
 	// (precision 0) and for any other type, a composite one among them: no mask. An identifier: its five groups of letters
@@ -157,6 +156,7 @@ private:
 		size_t m_whole = 0;        // the digits before the point, at most
 		size_t m_fraction = 0;     // …and after it
 		bool   m_signed = false;   // a `#` leads: `-` may be typed
+		ibChar m_point = ibT('.');   // the point as the base's language writes it: `.` or `,`
 
 		// A text made the number's: a sign, the digits, the point — what does not fit dropped.
 		ibString Apply(const ibString& text) const;

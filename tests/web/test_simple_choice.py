@@ -10,8 +10,8 @@ DATE, NUMBER = '1001', '1002'
 
 
 class SimpleChoice(PageTest):
-    def ask(self, type_id, value, locale='en_US'):
-        page = self.start({'tabs': [tab()], 'locale': locale,
+    def ask(self, type_id, value, number_locale='en_US'):
+        page = self.start({'tabs': [tab()], 'locale': 'en_US', 'numberLocale': number_locale,
                            'request': {'Id': 50, 'Kind': SIMPLE_CHOICE, 'Value': {'t': type_id, 'v': value}}})
         page.locator('.simple-choice').wait_for()
         return page
@@ -67,6 +67,17 @@ class SimpleChoice(PageTest):
         page.locator('.calculator .display', has_text='15').wait_for()
         page.keyboard.press('Enter')
         self.assertEqual(self.answered(), 15)
+
+    def test_the_point_is_the_base_s_and_not_the_person_s(self):
+        page = self.ask(NUMBER, 12.5, 'uk_UA')
+        expect(page.locator('.calculator .display')).to_have_text('12,5')
+        for key in '+0.25':
+            page.keyboard.press(key)
+        expect(page.locator('.calculator .display')).to_have_text('0,25')
+        page.keyboard.press('Enter')
+        expect(page.locator('.calculator .display')).to_have_text('12,75')
+        page.keyboard.press('Enter')
+        self.assertEqual(self.answered(), 12.75)
 
 
 if __name__ == '__main__':

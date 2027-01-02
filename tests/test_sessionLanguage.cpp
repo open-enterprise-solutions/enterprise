@@ -19,6 +19,7 @@
 #include "backend/userInfo.h"
 #include "core/fdatetime.h"
 #include "core/localization/dictionary.h"
+#include "core/localization/numberSeparator.h"
 
 namespace {
 
@@ -137,6 +138,36 @@ TEST_F(SessionLanguage, AnotherThreadsSessionChangesNoWord)
 	ASSERT_EQ(ibString(ibT("январь")), ibDateTime::MonthName(1));
 	std::thread([] { const ibSessionScope another(nullptr); }).join();
 	EXPECT_EQ(ibString(ibT("январь")), ibDateTime::MonthName(1));
+}
+
+// A NUMBER IS THE BASE'S, and not the person's: one line of a module reads and writes it in one way for everybody - as the
+// application's main language does, here English. By the person's, `12,5` was 12.5 for one of them and 125 for another.
+TEST_F(SessionLanguage, ANumberIsWrittenAndReadInOneWayForEverybody)
+{
+	for (const ibChar* const language : { ibT("en"), ibT("ru"), ibT("de") }) {
+		LogIn(language);
+		EXPECT_EQ(ibString(ibT("1,234.5")), ibVariant(ibNumber(ibT("1234.5"))).GetString()) << ibString(language).ToUTF8();
+		ibNumber read;
+		EXPECT_TRUE(ibNumberFromString(ibT("1,234.5"), read)) << ibString(language).ToUTF8();
+		EXPECT_EQ(ibNumber(ibT("1234.5")), read) << ibString(language).ToUTF8();
+	}
+	m_holder.Get()->SetLanguageCode(ibT("ru"));   // ...nor the script's choice
+	EXPECT_EQ(ibString(ibT("1,234.5")), ibVariant(ibNumber(ibT("1234.5"))).GetString());
+}
+
+// ...and as the main language's Locale says, when that is another one; with none, as the base's.
+TEST_F(SessionLanguage, TheMainLanguagesLocaleNamesTheNumbers)
+{
+	ibValueMetaObjectLanguage* const english = LanguageOf(ibT("en"));
+	ASSERT_NE(english, nullptr);
+	english->SetLangLocale(ibT("de_DE"));
+	LogIn(ibT("ru"));
+	EXPECT_EQ(ibString(ibT("1.234,5")), ibVariant(ibNumber(ibT("1234.5"))).GetString());
+	english->SetLangLocale(ibString());
+	LogIn(ibT("ru"));
+	const ibString locale = ibApplicationInstance::Get()->GetLocale();
+	EXPECT_EQ(ibDecimalSeparator(locale), ibDecimalSeparator()) << locale.ToUTF8();
+	EXPECT_EQ(ibGroupSeparator(locale), ibGroupSeparator()) << locale.ToUTF8();
 }
 
 // The script's choice of language (CurrentLanguage) is the session's language too: the platform follows it.

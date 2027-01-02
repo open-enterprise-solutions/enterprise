@@ -9,12 +9,14 @@
 // number is — its text the number's own, no positions; a date pattern a DATE, whose digits make no impossible day,
 // month, hour, minute or second.
 
+import { numberSeparators } from '../localization.js';
+
 const Kind = Object.freeze({ Literal: 0, Digit: 1, DigitOrSign: 2, Letter: 3, LetterOrDigit: 4, Any: 5 });
 const Case = Object.freeze({ AsTyped: 0, Upper: 1, Lower: 2 });
 const Part = Object.freeze({ None: 0, Day: 1, Month: 2, Year: 3, Hour: 4, Hour12: 5, Minute: 6, Second: 7 });
 
 /** @typedef {{kind: number, literal: string, required: boolean, case: number, part: number}} Slot */
-/** @typedef {{whole: number, fraction: number, signed: boolean}} NumberShape */
+/** @typedef {{whole: number, fraction: number, signed: boolean, point: string}} NumberShape the point as the person's language writes it */
 
 export class InputMask {
 	constructor() {
@@ -49,7 +51,8 @@ export class InputMask {
 			from = 1;
 			const shape = /^(#?)(9+)(?:\.(9+))?$/.exec(section.slice(1));
 			if (shape !== null) {
-				mask.number = { whole: shape[2].length, fraction: shape[3]?.length ?? 0, signed: shape[1] === '#' };
+				const { decimal } = numberSeparators();
+				mask.number = { whole: shape[2].length, fraction: shape[3]?.length ?? 0, signed: shape[1] === '#', point: isPoint(decimal) ? decimal : '.' };
 				from = end;
 			}
 			else
@@ -172,8 +175,9 @@ export class InputMask {
 					return null;
 			}
 			const at = { text: edited, caret: from };
+			const point = text.length === 1 ? 0 : findPoint(text);   // a key: either types the point
 			for (let i = 0; i < text.length; ++i) {
-				if (text[i] !== this.blank)
+				if (text[i] !== this.blank && (!isPoint(text[i]) || i === point))
 					typeNumber(shape, at, text[i]);   // a character the number does not take is dropped
 			}
 			return at.text === shaped && at.caret === caretBefore ? null : { masked: at.text, caret: at.caret };
@@ -240,7 +244,7 @@ export class InputMask {
 		if (this.number !== null) {
 			const shaped = applyNumber(this.number, masked);
 			const sign = shaped[0] === '-' ? 1 : 0;
-			const point = shaped.indexOf('.');
+			const point = shaped.indexOf(this.number.point);
 			const [first, end] = point < 0 || position <= point ? [sign, point < 0 ? shaped.length : point]
 				: [point + 1, shaped.length];
 			return first < end ? { first, last: end - 1 } : null;
@@ -414,13 +418,25 @@ function isPoint(c) {
 	return c === '.' || c === ',';
 }
 
+/**
+ * Where the point of a number laid in whole stands: the `.` or the `,` that does not divide the digits in the person's
+ * language (`1,234.50` in `en`, `1.234,50` in `de`), the last and the only one of its kind; -1 for none.
+ * @param {string} text
+ */
+function findPoint(text) {
+	const { group } = numberSeparators();
+	const at = Math.max(...['.', ','].filter((c) => c !== group).map((c) => text.lastIndexOf(c)));
+	return at >= 0 && text.indexOf(text[at]) === at ? at : -1;
+}
+
 /** @param {string} c */
 function isDigit(c) {
 	return c >= '0' && c <= '9';
 }
 
 /**
- * A text made the number's: a sign, the digits, the point — what does not fit dropped (`1 234,500` is `1234.500`).
+ * A text made the number's: a sign, the digits, the point as the language writes it — what does not fit dropped
+ * (`1,234.500` is `1234.500`).
  * @param {NumberShape} shape
  * @param {string} text
  */
@@ -430,7 +446,9 @@ function applyNumber(shape, text) {
 	let digits = false;
 	let whole = '';
 	let fraction = '';
-	for (const c of text) {
+	const pointAt = findPoint(text);
+	for (let i = 0; i < text.length; ++i) {
+		const c = text[i];
 		if (isDigit(c)) {
 			digits = true;
 			if (!point && whole.length < shape.whole)
@@ -440,11 +458,11 @@ function applyNumber(shape, text) {
 		}
 		else if (c === '-' && shape.signed && !digits && !point)
 			negative = true;
-		else if (isPoint(c) && shape.fraction > 0 && !point)
+		else if (i === pointAt && shape.fraction > 0)
 			point = true;
-		// anything else — a group's space, a blank, a letter — is no part of a number
+		// anything else — a group's separator, a blank, a letter — is no part of a number
 	}
-	return (negative ? '-' : '') + whole + (point ? '.' + fraction : '');
+	return (negative ? '-' : '') + whole + (point ? shape.point + fraction : '');
 }
 
 /**
@@ -456,7 +474,7 @@ function applyNumber(shape, text) {
 function typeNumber(shape, at, c) {
 	const text = at.text;
 	const sign = text[0] === '-' ? 1 : 0;
-	const point = text.indexOf('.');
+	const point = text.indexOf(shape.point);
 	let caret = Math.min(at.caret, text.length);
 
 	// The sign: `-` puts it before the number or takes it away, `+` takes it away.
@@ -488,7 +506,7 @@ function typeNumber(shape, at, c) {
 		}
 		if (text.length - caret > shape.fraction)
 			return false;
-		at.text = text.slice(0, caret) + '.' + text.slice(caret);
+		at.text = text.slice(0, caret) + shape.point + text.slice(caret);
 		at.caret = caret + 1;
 		return true;
 	}

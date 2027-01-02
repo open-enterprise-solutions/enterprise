@@ -72,6 +72,25 @@ export function setLanguage(code) {
 	reading = code;
 }
 
+/** the characters a number is written with: between the whole and the fraction, and between the groups of digits */
+let separators = { decimal: '.', group: ',' };
+
+/**
+ * The Locale numbers are written and typed in — the base's, as the frame names it, one for everybody in it and not the
+ * person's (the core's ibSetProcessNumberLanguage): `,` and a no-break space in `uk_UA`, `.` and `,` in `en_US`.
+ * @param {string} code
+ */
+export function setNumberLocale(code) {
+	const parts = new Intl.NumberFormat(code.replace('_', '-') || 'en', { numberingSystem: 'latn' }).formatToParts(1234567.5);
+	const one = (/** @type {string} */ type, /** @type {string} */ none) => parts.find((part) => part.type === type)?.value ?? none;
+	separators = { decimal: one('decimal', '.'), group: one('group', '') };
+}
+
+/** The characters a number is written with (the core's ibDecimalSeparator and ibGroupSeparator). */
+export function numberSeparators() {
+	return separators;
+}
+
 /**
  * A word of the page as the person reads it — the thin client's `_()`; with a context, the one the dictionary keeps
  * under it (ibGetTranslation's): «Mon» as a weekday's short name.

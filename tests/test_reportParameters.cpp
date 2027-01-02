@@ -21,6 +21,7 @@
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "framedSession.h"                       // KeyFrame, FramedSession - the frame a form is born against
 #include "frmserver/visualView/ctrl/gridBox.h"   // ibValueGridBox - the box a report is shown in
+#include "threadSpeaks.h"   // ThreadSpeaks - the language a number is read in
 
 #include <future>
 #include <memory>
@@ -538,6 +539,7 @@ TEST_F(ReportParameters, AReportIsBuiltInCode) {
 // ⭐ THE SCHEMA IS BUILT IN CODE WHOLE: a query read at once, a formula over folds, a default setting and named variants — each with
 // levels, conditions, an order and a value of a parameter of its own, a table across the page, what stands out (Max, 2026-12-31).
 TEST_F(ReportParameters, ASchemaIsBuiltInCodeWithItsVariants) {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	const ibString opened = Built(wxT("Opened"));
 	EXPECT_TRUE(Says(opened, wxT("Tea|400|200|50\n"))) << opened;
 	EXPECT_TRUE(Says(opened, wxT("Gross profit"))) << "a field is called as the schema calls it: " << opened;
@@ -648,6 +650,7 @@ TEST_F(ReportParameters, AScopeNarrowsAFilterJoinedByOr) {
 
 // A FORMULA IS TITLED AND FORMATTED ON ITS OWN LINE - by the name it goes by, as a field is; a resource that folds a field shows the field's.
 TEST_F(ReportParameters, AFormulaHasATitleAndAFormat) {
+	ThreadSpeaks english{ ibString() };   // whatever the machine speaks
 	EXPECT_EQ(Call(wxT("ReadTitled")).GetString(), ibString(wxT("Amount;Gross profit;Share, %")));
 	const ibString sheet = Built(wxT("Titled"));
 	EXPECT_TRUE(Says(sheet, wxT("Tea|400|200|50.0\n"))) << sheet;

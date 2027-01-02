@@ -385,6 +385,8 @@ anew, and what was typed into it is let go uncommitted. A client that does not k
 | Field | Holds |
 |---|---|
 | `Title`, `Status` | the client's window |
+| `Language` | the code of the language the session reads the application's texts in: a text written in several (`uk = '…'; en = '…';`) is read in it |
+| `NumberLocale` | the Locale numbers are written and typed in (`uk_UA`) — the base's, one for everybody in it, and not the person's: a mask, a calculator and a cell's editor draw its decimal separator |
 | `Schemas` | the schemas its application offers |
 | `Templates` | the documents it opens from a file and makes anew — the client offers these and no others: `Title`, `Mask`, `Extension` (`open` without a file names it), `Picture` (by its id), `OnlyOpen` (it makes no new one) |
 | `Menu` | the application's menus, as a tree — beside the client's own File and Edit |

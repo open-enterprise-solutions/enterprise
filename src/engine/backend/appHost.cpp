@@ -5,6 +5,7 @@
 #include "backend/appHost.h"
 #include "core/diagnostics/journal.h"   // the journal's context, a limit the process could not take, said
 #include "core/localization/locale.h"   // ibSetProcessLocale - the process's language, settled by the first base
+#include "core/localization/numberSeparator.h"   // ibSetNumberSource - the language its bases' numbers take
 
 #include <algorithm>
 #include <cstdint>
@@ -81,16 +82,17 @@ struct ibRegisterAppHostLocal {
 // else the base's (ibSession::GetDictionary); with no session, the dictionary of the base it works for - the base the
 // thread is bound to, else the base whose service runs on it - and null for a thread that works for no base, or for a
 // base that names no locale: the process's language then. _() is said a dozen times per control made, on every thread, and
-// Current() answers it from the thread's own copy of its binding.
+// Current() answers it from the thread's own copy of its binding. Its numbers' language is asked by the same road, of the
+// session's other answer (GetNumberDictionary): `getDictionary` names which.
 // ⚠ NOT CurrentCached(): it answers nothing once any thread has changed its binding, and the word went to the base's
 // language instead of the person's - "Ready" in English under a Ukrainian menu (#956), and any other said first after it.
-const ibDictionary* DictionaryOfThisThread()
+const ibDictionary* DictionaryOfThisThread(const ibDictionary* (ibSession::*getDictionary)() const)
 {
 	if (ibApplicationHost::IsEmpty())
 		return nullptr;
 	const ibSession* const session = ibSession::Current();
 	if (session != nullptr && session->GetApplicationInstance() != nullptr)
-		return session->GetDictionary();
+		return (session->*getDictionary)();
 	const ibApplicationInstance* base = t_instance;
 	if (base == nullptr)
 		base = t_owner;
@@ -174,7 +176,8 @@ ibApplicationHost* ibApplicationHost::Ensure(ibRunMode runMode)
 	if (s_applicationHost == nullptr) {
 		s_applicationHost.reset(new ibApplicationHost());
 		ibTechJournal::SetContext(&ibApplicationHost::GetJournalContext);
-		ibDictionary::SetSource(&DictionaryOfThisThread);
+		ibDictionary::SetSource([] { return DictionaryOfThisThread(&ibSession::GetDictionary); });
+		ibSetNumberSource([] { return DictionaryOfThisThread(&ibSession::GetNumberDictionary); });
 	}
 
 	// …WITH ROOM FOR ONE MORE — as many bases as its config allows (backend.conf, Bases). Refused out loud and
@@ -300,6 +303,7 @@ void ibApplicationHost::CloseAll()
 
 	ibTechJournal::SetContext(nullptr);
 	ibDictionary::SetSource(nullptr);   // core outlives this library; its _() must not call back into it
+	ibSetNumberSource(nullptr);         // …nor its numbers
 	s_applicationHost.reset();
 }
 

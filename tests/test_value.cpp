@@ -16,7 +16,8 @@
 #include "backend/system/systemManager.h"      // ibValueSystemFunction::Date — the script's door to a date
 #include "core/serialize/dataBuilder.h"     // ibDataNode — a date packed and unpacked
 #include "core/formatString.h"            // ibFormatString — a number presented in a language
-#include "core/localization/dictionary.h"  // the language a thread speaks
+#include "core/core_exception.h"          // ibCoreException — a text that is no number
+#include "threadSpeaks.h"                 // ThreadSpeaks — the language a thread speaks
 
 #include <tuple>     // std::make_tuple — a date's place in its week and year, asked at once
 #include <utility>   // std::move — the ValueMove cases
@@ -126,29 +127,19 @@ TEST(ValueTest, ABooleanIsFoundByItsWordAndNothingElse) {
     EXPECT_TRUE(found.empty());
 }
 
-// ⭐ A NUMBER IS WRITTEN WITH ITS LANGUAGE'S DECIMAL SEPARATOR, AND READ BACK WITH IT (#955). A format that names neither
-// NDS nor L takes the separator of the language the thread speaks - its session's, else the process's - as a date's
-// names already were: `500,00` in Ukrainian, where every field, column and report read `500.00`. What a field shows is
-// what is typed into it: `500,5` is read in Ukrainian. NDS and L written still win; in English nothing changes, and a
-// comma there is never a decimal one.
-namespace {
-struct ThreadSpeaks {
-	ibString m_processLanguage = ibDictionary::GetProcessLanguage();
-	ibDictionary::Source m_source = ibDictionary::SetSource(nullptr);   // no session's language over the process's
-	explicit ThreadSpeaks(const ibString& language) { ibDictionary::SetProcessLanguage(language); }
-	~ThreadSpeaks() {
-		ibDictionary::SetSource(m_source);
-		ibDictionary::SetProcessLanguage(m_processLanguage);
-	}
-};
-}
-
-TEST(ValueTest, ANumberIsWrittenWithTheDecimalSeparatorOfTheThreadsLanguage) {
+// ⭐ A NUMBER IS WRITTEN WITH ITS LANGUAGE'S SEPARATORS, AND READ BACK WITH THEM (#955). A format that names neither
+// NDS, NGS nor L takes those of the language the thread's numbers take - its base's, else the one it speaks - as a date's
+// names already were: `500,00` in Ukrainian, where every field, column and report read `500.00`. A value's own text
+// (a script's String(), a message) is the same one. What is shown is what is typed: `500,5` is read in Ukrainian. What
+// a format names still wins.
+TEST(ValueTest, ANumberIsWrittenWithTheSeparatorsOfTheThreadsLanguage) {
 	const ibVariant number(ibNumber(ibString(ibT("1234.5"))));
 	const ibString nbsp(static_cast<ibChar>(0x00A0));
 	{
 		ThreadSpeaks english{ ibString() };
-		EXPECT_EQ(ibString(ibT("1")) + nbsp + ibT("234.50"), ibFormatString::Parse(ibT("NFD=2")).Apply(number));
+		EXPECT_EQ(ibString(ibT("1,234.50")), ibFormatString::Parse(ibT("NFD=2")).Apply(number));
+		EXPECT_EQ(ibString(ibT("1,234.5")), ibVariant(number).GetString());
+		EXPECT_EQ(ibString(ibT("1234.5")), ibFormatString::Parse(ibT("NDS=.; NG=0")).Apply(number)) << "the bare digits";
 	}
 	{
 		ThreadSpeaks ukrainian{ ibString(ibT("uk")) };
@@ -157,12 +148,30 @@ TEST(ValueTest, ANumberIsWrittenWithTheDecimalSeparatorOfTheThreadsLanguage) {
 		EXPECT_EQ(ibString(ibT("1234.50")), ibFormatString::Parse(ibT("NFD=2; NDS=.; NG=0")).Apply(number))
 			<< "NDS written wins";
 		EXPECT_EQ(ibString(ibT("1,234.50")), ibFormatString::Parse(ibT("NFD=2; L=en")).Apply(number)) << "and L does";
-		EXPECT_EQ(ibString(ibT("1")) + nbsp + ibT("234.5"), ibVariant(number).GetString())
-			<< "a value's own text keeps the point: it is read back as a number";
+		EXPECT_EQ(ibString(ibT("1234.5")), ibFormatString::Parse(ibT("NDS=.; NG=0")).Apply(number)) << "the bare digits";
+		EXPECT_EQ(ibString(ibT("1")) + nbsp + ibT("234,5"), ibVariant(number).GetString()) << "a value's own text too";
+		EXPECT_EQ(ibString(ibT("1234.5")), ibVariant(number).GetPString()) << "but never a machine's";
 	}
 }
 
-TEST(ValueTest, ANumberIsReadWithTheDecimalSeparatorOfTheThreadsLanguage) {
+// ...WHICH IS NOT THE ONE ITS WORDS ARE SAID IN: a client speaks its person's language and writes its base's numbers, and
+// a thread that works for a base is asked first.
+TEST(ValueTest, ANumbersLanguageIsNotTheOneSpoken) {
+	ThreadSpeaks english{ ibString(ibT("en")) };
+	const ibVariant number(ibNumber(ibString(ibT("1234.5"))));
+	ibSetProcessNumberLanguage(ibT("uk_UA"));
+	EXPECT_EQ(ibT(','), ibDecimalSeparator());
+	ibNumber read;
+	EXPECT_TRUE(ibNumberFromString(ibT("12,5"), read));
+	EXPECT_EQ(ibNumber(ibString(ibT("12.5"))), read);
+	ibSetNumberSource([] { return ibDictionary::ForLanguage(ibT("de_DE")); });
+	EXPECT_EQ(ibString(ibT("1.234,5")), number.GetString());
+	ibSetNumberSource(nullptr);
+	ibSetProcessNumberLanguage(ibString());
+	EXPECT_EQ(ibString(ibT("1,234.5")), number.GetString()) << "none named: the one spoken";
+}
+
+TEST(ValueTest, ANumberIsTypedWithTheSeparatorsOfTheThreadsLanguage) {
 	const ibValue number(ibNumber(0));
 	std::vector<ibValue> found;
 	{
@@ -177,11 +186,51 @@ TEST(ValueTest, ANumberIsReadWithTheDecimalSeparatorOfTheThreadsLanguage) {
 	found.clear();
 	{
 		ThreadSpeaks english{ ibString() };
-		if (number.FindValue(ibT("1,234"), ibChoiceCondition(), found)) {
-			ASSERT_EQ(found.size(), 1u);
-			EXPECT_NE(found[0].GetNumber(), ibNumber(ibString(ibT("1.234")))) << "in English a comma is no decimal one";
-		}
+		ASSERT_TRUE(number.FindValue(ibT("1,234.5"), ibChoiceCondition(), found)) << "in English a comma divides the digits";
+		ASSERT_EQ(found.size(), 1u);
+		EXPECT_EQ(found[0].GetNumber(), ibNumber(ibString(ibT("1234.5"))));
+		found.clear();
+		EXPECT_FALSE(number.FindValue(ibT("12x"), ibChoiceCondition(), found)) << "the whole of it, or no number";
 	}
+}
+
+// …AND SO IS A TEXT TURNED INTO A NUMBER (a script's Number()): as the language writes one - its group separator passed over
+// wherever it stands but at the end - else as a literal, with a point; the whole of it, or a refusal. `_` is a no-break space.
+TEST(ValueTest, ATextIsTheNumberItShowsInTheThreadsLanguage) {
+	const auto read = [](ibString text) -> std::string {
+		text.Replace(ibT("_"), ibString(static_cast<ibChar>(0x00A0)));
+		try {
+			return ibValue(text).GetNumber().ToString().ToStdString();
+		}
+		catch (const ibCoreException&) {
+			return "refused";
+		}
+	};
+	struct Case { const ibChar* m_text; const char* m_ukrainian; const char* m_russian; const char* m_english; const char* m_german; };
+	const Case cases[] = {
+		{ ibT("12,5"), "12.5", "12.5", "125", "12.5" },           { ibT("12.5"), "12.5", "12.5", "12.5", "125" },
+		{ ibT("1,234"), "1.234", "1.234", "1234", "1.234" },      { ibT("1.234"), "1.234", "1.234", "1.234", "1234" },
+		{ ibT("1_234,5"), "1234.5", "1234.5", "refused", "refused" }, { ibT("1_234.5"), "refused", "refused", "refused", "refused" },
+		{ ibT("1,234.5"), "refused", "refused", "1234.5", "1.2345" }, { ibT("1.234,5"), "refused", "refused", "1.2345", "1234.5" },
+		{ ibT("1,2,3"), "refused", "refused", "123", "refused" },  { ibT("1_2"), "12", "12", "refused", "refused" },
+		{ ibT("1 234,5"), "refused", "refused", "refused", "refused" }, { ibT("1 2"), "refused", "refused", "refused", "refused" },
+		{ ibT("5,"), "5", "5", "refused", "5" },                  { ibT("5."), "5", "5", "5", "5" },
+		{ ibT(",5"), "0.5", "0.5", "5", "0.5" },                  { ibT(".5"), "0.5", "0.5", "0.5", "5" },
+		{ ibT(" 12,5 "), "12.5", "12.5", "125", "12.5" },         { ibT("_12"), "12", "12", "12", "12" },
+		{ ibT("-12,5"), "-12.5", "-12.5", "-125", "-12.5" },      { ibT("1E3"), "1000", "1000", "1000", "1000" },
+		{ ibT("12x"), "refused", "refused", "refused", "refused" }, { ibT(""), "refused", "refused", "refused", "refused" },
+	};
+	const ibNumber shown(ibString(ibT("-1234567.891")));
+	const std::pair<const ibChar*, const char* Case::*> languages[] = {
+		{ ibT("uk"), &Case::m_ukrainian }, { ibT("ru"), &Case::m_russian }, { ibT("en"), &Case::m_english }, { ibT("de"), &Case::m_german } };
+	for (const auto& [language, answer] : languages) {
+		ThreadSpeaks speaks{ ibString(language) };
+		for (const Case& one : cases)
+			EXPECT_EQ(std::string(one.*answer), read(ibString(one.m_text))) << ibString(language).ToStdString() << ": " << ibString(one.m_text).ToStdString();
+		EXPECT_EQ(shown, ibValue(ibValue(shown).GetString()).GetNumber()) << "what it shows is what it reads back as";
+	}
+	ThreadSpeaks none{ ibString() };   // no language: the engine's own English
+	EXPECT_EQ("125", read(ibT("12,5")));
 }
 
 // A DATE, A NUMBER ARE READ OUT OF THE TEXT — and a text that is none is refused, as a flag's is. Its failed read was an
@@ -203,8 +252,8 @@ TEST(ValueTest, ADateOrANumberTheTextIsNotIsRefused) {
     EXPECT_TRUE(found.empty());
 }
 
-// A NUMBER IS TYPED OVER THE TEXT IT WAS SHOWN AS — its presentation's digit groups (`82 912.87`, a no-break space or
-// a plain one) are read back as the number they group (ibNumber::FromString).
+// A NUMBER IS TYPED OVER THE TEXT IT WAS SHOWN AS — a space typed in it, a no-break one or a plain one (`82 912.87`), is
+// passed over, as a number's mask passes it over.
 TEST(ValueTest, ANumberIsReadWithItsDigitGroupsDropped) {
     ibString grouped(ibT("-82"));
     grouped.append(1, static_cast<ibChar>(0x00A0)).append(ibT("912.87"));

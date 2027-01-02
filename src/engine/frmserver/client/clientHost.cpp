@@ -2761,6 +2761,9 @@ void ibClientHost::DrawFrame(ibClientFrame* frame, ibDataNode& state, ibDataNode
 	// The language the session reads text in — drawn on its worker, so its own: a caption sent whole (an inspector's
 	// Synonym) is read by the client in it, as the desktop's grid read it in the application's.
 	state.SetValue(ibProtocol::ibFrame::Language, ibBackendLocalization::GetUserLanguage());
+	// …and the one its numbers take: a mask, a calculator and a cell's editor draw the point the server writes and reads.
+	const ibDictionary* const numbers = frame->GetSession()->GetNumberDictionary();
+	state.SetValue(ibProtocol::ibFrame::NumberLocale, numbers != nullptr ? numbers->GetLanguage() : ibString());
 	// The active tab by its id, as every tab is named on the wire; 0 — none.
 	const ibClientChildFrame* const active = frame->Tab(frame->ActiveTab());
 	state.SetValue(ibProtocol::ibFrame::ActiveTab, active != nullptr ? active->GetId() : 0);

@@ -8,7 +8,7 @@
 import { matchesShortcut } from '../controls/commandBar.js';
 import { Control, commandsEvent, componentsDrawn } from '../controls/control.js';
 import { Command, createDocument } from '../docView/tabDocument.js';
-import { _, format, labelText, setLanguage } from '../localization.js';
+import { _, format, labelText, setLanguage, setNumberLocale } from '../localization.js';
 import { Refusal } from '../protocol/connection.js';
 import { Picture } from '../protocol/pictures.js';
 import { zooms } from '../spreadsheet/sheetCommands.js';
@@ -259,6 +259,7 @@ export class ClientWindow {
 	async draw(frame) {
 		// The language a translated text is read in — the session's, before anything is drawn (as the thin's frame).
 		setLanguage(String(frame.Language ?? ''));
+		setNumberLocale(String(frame.NumberLocale ?? ''));
 		await this.pictures.fetchFor({ Tabs: frame.Tabs, View: frame.View, Menu: frame.Menu, Own: Object.values(Picture)
 			.map((id) => ({ Picture: id })) }).catch(() => {});
 		// …the browser's tab and a message with no caption of its own say it too, as the thin client's window title.

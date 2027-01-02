@@ -284,6 +284,7 @@ namespace ibProtocol {
 		// for a cell no window asked for, event Select, as that window's question carries it: Choice, Value.)
 
 		inline constexpr const char* Language   = "Language";
+		inline constexpr const char* NumberLocale = "NumberLocale";   // the Locale numbers are written and typed in — the base's
 		inline constexpr const char* Tab        = "Tab";        // activate, close: the tab's id
 		inline constexpr const char* Command    = "Command";    // command: ibCommand
 		inline constexpr const char* Name       = "Name";       // …SaveAs: the file's name

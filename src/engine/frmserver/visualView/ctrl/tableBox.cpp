@@ -16,6 +16,7 @@
 #include "core/query/queryConstructorField.h"           // ibQueryConstructorField — what the walk ends in
 #include "core/formatString.h"                       // ibFormatString — a column's format, found once per fetch
 #include "core/inputMask.h"                          // ibInputMask — …and its mask, the same way
+#include "core/localization/numberSeparator.h"       // ibNumberFromString — a number looked for, typed as it is shown
 #include "formAttribute.h"                              // the attribute this box is bound to — its source IS the address
 #include "backend/srcDataObject.h"                      // …and the source answers with the guid of what it reads
 #include "backend/appData.h"
@@ -1719,8 +1720,7 @@ void ibValueModelTableBox::Search(const ibString& text)
 	const ibString looked = ibString(text).Trim(true).Trim(false);
 	if (!looked.IsEmpty()) {
 		ibNumber number;
-		size_t length = 0;
-		const bool isNumber = number.FromString(looked, length) && length == looked.length();
+		const bool isNumber = ibNumberFromString(looked, number);
 		ibDateTime date;
 		const bool dated = date.FromString(looked);
 		const bool isMoment = dated && date.ToString() == looked,

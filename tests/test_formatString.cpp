@@ -25,7 +25,7 @@ ibValue Number(const ibString& text)
 	return value;
 }
 
-// The text as a type's digit groups write it: each space a no-break one.
+// The text as Russian and Ukrainian write its digit groups: each space a no-break one.
 ibString NoBreak(const ibString& text)
 {
 	ibString result;
@@ -126,7 +126,7 @@ TEST(FormatString, SemicolonAndEqualsCannotBeWritten)
 // The help's own examples — Format runs exactly this now.
 TEST(FormatString, TheHelpExamplesPrintWhatTheHelpSays)
 {
-	EXPECT_EQ(NoBreak(wxT("1 250.50")), ibFormatString::Parse(wxT("NFD=2")).Apply(Number(wxT("1250.5"))));
+	EXPECT_EQ(wxT("1,250.50"), ibFormatString::Parse(wxT("NFD=2")).Apply(Number(wxT("1250.5"))));
 	EXPECT_EQ(wxT("-"), ibFormatString::Parse(wxT("NZ=-")).Apply(ibValue(0)));
 	EXPECT_EQ(wxT("yes"), ibFormatString::Parse(wxT("BT=yes; BF=no")).Apply(ibValue(true)));
 	EXPECT_EQ(wxT("no"), ibFormatString::Parse(wxT("BT=yes; BF=no")).Apply(ibValue(false)));
@@ -140,7 +140,7 @@ TEST(FormatString, AGroupSeparatorGroupsByThreeUnlessToldOtherwise)
 }
 
 // L names the language whose separators a number is written with, CLDR's (core/localization/numberSeparator.h); NDS and
-// NGS written win over them, and with no L the number's own stand - a point and a no-break space.
+// NGS written win over them, and with no L the language the thread's numbers take gives its own (test_value.cpp).
 TEST(FormatString, LGivesANumberTheLanguagesSeparators)
 {
 	const ibValue number = Number(wxT("1234567.5"));
@@ -150,7 +150,7 @@ TEST(FormatString, LGivesANumberTheLanguagesSeparators)
 	EXPECT_EQ(NoBreak(wxT("1 234 567.5")), ibFormatString::Parse(wxT("L=ru; NDS=.")).Apply(number));
 	EXPECT_EQ(wxT("1_234_567,5"), ibFormatString::Parse(wxT("L=ru; NGS=_")).Apply(number));
 	EXPECT_EQ(wxT("1234567,5"), ibFormatString::Parse(wxT("L=ru; NG=0")).Apply(number));
-	EXPECT_EQ(NoBreak(wxT("1 234 567.5")), ibFormatString::Parse(wxT("NFD=1")).Apply(number)) << "no L, the number's own";
+	EXPECT_EQ(wxT("1,234,567.5"), ibFormatString::Parse(wxT("NFD=1")).Apply(number)) << "no L, English here";
 	EXPECT_THROW(ibFormatString::Parse(wxT("L=qx")).Apply(number), ibCoreException) << "a language ICU has no data for";
 }
 
@@ -255,11 +255,11 @@ TEST(FormatString, TheNamesAreTheLanguageLNames)
 // NLZ pads the whole part to ND - NFD digits — in digit groups, as every number is presented, unless NG=0 says none.
 TEST(FormatString, LeadingZeros)
 {
-	EXPECT_EQ(NoBreak(wxT("00 042")), ibFormatString::Parse(wxT("ND=5; NLZ=")).Apply(Number(wxT("42"))));
-	EXPECT_EQ(NoBreak(wxT("-0 042.50")), ibFormatString::Parse(wxT("ND=6; NFD=2; NLZ=")).Apply(Number(wxT("-42.5"))));
+	EXPECT_EQ(wxT("00,042"), ibFormatString::Parse(wxT("ND=5; NLZ=")).Apply(Number(wxT("42"))));
+	EXPECT_EQ(wxT("-0,042.50"), ibFormatString::Parse(wxT("ND=6; NFD=2; NLZ=")).Apply(Number(wxT("-42.5"))));
 	EXPECT_EQ(wxT("00042"), ibFormatString::Parse(wxT("ND=5; NLZ=; NG=0")).Apply(Number(wxT("42"))));
-	// The zeros come before the groups, not after the first of them (`00000012 345`).
-	EXPECT_EQ(NoBreak(wxT("00 012 345")), ibFormatString::Parse(wxT("ND=8; NLZ=")).Apply(Number(wxT("12345"))));
+	// The zeros come before the groups, not after the first of them (`00000012,345`).
+	EXPECT_EQ(wxT("00,012,345"), ibFormatString::Parse(wxT("ND=8; NLZ=")).Apply(Number(wxT("12345"))));
 }
 
 // The out-argument form writes the same text over whatever the string held, and says whether there is any.
@@ -280,24 +280,24 @@ TEST(FormatString, AStringIsNotFormatted)
 
 // -------------------------------- presented ---------------------------------
 
-// A NUMBER IS PRESENTED IN DIGIT GROUPS where the format says nothing of them — thousands, a no-break space between —
+// A NUMBER IS PRESENTED IN DIGIT GROUPS where the format says nothing of them — thousands, a comma between in English —
 // its own text (GetString) and the format its type gives alike: an amount, a line's number, a figure nobody bounded.
 // NG=0 writes none; NGS names another separator.
 TEST(FormatString, ANumberIsPresentedInDigitGroups)
 {
-	EXPECT_EQ(NoBreak(wxT("1 234 567.891")), ibFormatString().Apply(Number(wxT("1234567.891"))));
-	EXPECT_EQ(NoBreak(wxT("1 234 567.891")), Number(wxT("1234567.891")).GetString());
-	EXPECT_EQ(NoBreak(wxT("-1 000")), Number(wxT("-1000")).GetString());
+	EXPECT_EQ(wxT("1,234,567.891"), ibFormatString().Apply(Number(wxT("1234567.891"))));
+	EXPECT_EQ(wxT("1,234,567.891"), Number(wxT("1234567.891")).GetString());
+	EXPECT_EQ(wxT("-1,000"), Number(wxT("-1000")).GetString());
 	EXPECT_EQ(wxT("999"), Number(wxT("999")).GetString());
 
 	const ibTypeDescription amount(g_valueNumberCLSID, ibTypeDescription::ibTypeData(15, 2));
-	EXPECT_EQ(NoBreak(wxT("450 000.00")), ShownByType(amount, Number(wxT("450000"))));
-	EXPECT_EQ(NoBreak(wxT("-1 234 567.50")), ShownByType(amount, Number(wxT("-1234567.5"))));
+	EXPECT_EQ(wxT("450,000.00"), ShownByType(amount, Number(wxT("450000"))));
+	EXPECT_EQ(wxT("-1,234,567.50"), ShownByType(amount, Number(wxT("-1234567.5"))));
 	EXPECT_EQ(wxT("19.000"), ShownByType(ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(15, 3)),
 		Number(wxT("19"))));
-	EXPECT_EQ(NoBreak(wxT("1 234")), ShownByType(ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(6, 0, true)),
+	EXPECT_EQ(wxT("1,234"), ShownByType(ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(6, 0, true)),
 		Number(wxT("1234"))));
-	EXPECT_EQ(NoBreak(wxT("82 912.87")), ShownByType(ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(0, 0)),
+	EXPECT_EQ(wxT("82,912.87"), ShownByType(ibTypeDescription(g_valueNumberCLSID, ibTypeDescription::ibTypeData(0, 0)),
 		Number(wxT("82912.87"))));
 
 	EXPECT_EQ(wxT("1234567"), ibFormatString::Parse(wxT("NG=0")).Apply(Number(wxT("1234567"))));
@@ -316,7 +316,7 @@ TEST(FormatString, ANumberIsWrittenWithoutTheZerosThatSayNothing)
 	EXPECT_EQ(wxT("-0.3"), ibFormatString().Apply(product(ibT("-0.15"), ibT("2"))));
 	EXPECT_EQ(wxT("100"), ibFormatString().Apply(product(ibT("12.5"), ibT("8"))));
 	EXPECT_EQ(wxT("3.00"), ibFormatString::Parse(wxT("NFD=2")).Apply(product(ibT("1.5"), ibT("2")))) << "a count asked for is given";
-	EXPECT_EQ(NoBreak(wxT("246 913 578 024 691 357 802 469 135 781")),
+	EXPECT_EQ(wxT("246,913,578,024,691,357,802,469,135,781"),
 		ibFormatString().Apply(product(ibT("123456789012345678901234567890.5"), ibT("2"))));
 }
 

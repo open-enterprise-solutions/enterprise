@@ -18,6 +18,7 @@
 #include "core/spreadsheet/spreadsheetObject.h"
 #include "core/core_exception.h"
 #include "core/fnumber.h"
+#include "threadSpeaks.h"   // ThreadSpeaks - the language a sheet's figures are written in
 
 namespace {
 
@@ -194,6 +195,46 @@ TEST(SheetFormatXlsxRead, AFigureInDigitGroupsIsWrittenAsANumber)
 	EXPECT_EQ(ibNumber(figure), ibNumber(ibString(ibT("-450000.5"))));
 	EXPECT_EQ(CellText(read, 0, 1), ibString(ibT("1 2")));
 	EXPECT_EQ(CellText(read, 0, 2), ibString(ibT("007")));
+}
+
+// …and so does a figure with its language's separators (#955): a report's sums are added up in Excel. In English too, where
+// a list of codes is no number though Number() would read it.
+TEST(SheetFormatXlsxRead, AnEnglishFigureIsWrittenAsANumber)
+{
+	ThreadSpeaks english{ ibString(ibT("en")) };
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, ibT("-450,000.50"));
+	sheet.SetCellValue(0, 1, ibT("1,2,3"));
+	sheet.SetCellValue(0, 2, ibT("12,5"));
+
+	std::ostringstream out(std::ios::binary);
+	ASSERT_TRUE(ibSheetFormatXlsx().Write(out, sheet));
+	std::istringstream in(out.str(), std::ios::binary);
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSheetFormatXlsx().Read(in, read));
+	EXPECT_EQ(CellText(read, 0, 0), ibString(ibT("-450000.5")));
+	EXPECT_EQ(CellText(read, 0, 1), ibString(ibT("1,2,3")));
+	EXPECT_EQ(CellText(read, 0, 2), ibString(ibT("12,5")));
+}
+
+TEST(SheetFormatXlsxRead, AFigureWithItsLanguagesSeparatorIsWrittenAsANumber)
+{
+	ThreadSpeaks ukrainian{ ibString(ibT("uk")) };
+	ibString grouped(ibT("-450"));
+	grouped.append(1, static_cast<ibChar>(0x00A0)).append(ibT("000,50"));
+	ibSpreadsheetDescription sheet;
+	sheet.SetCellValue(0, 0, grouped);
+	sheet.SetCellValue(0, 1, ibT("0,5"));
+	sheet.SetCellValue(0, 2, ibT("1,2,3"));
+
+	std::ostringstream out(std::ios::binary);
+	ASSERT_TRUE(ibSheetFormatXlsx().Write(out, sheet));
+	std::istringstream in(out.str(), std::ios::binary);
+	ibSpreadsheetDescription read;
+	ASSERT_TRUE(ibSheetFormatXlsx().Read(in, read));
+	EXPECT_EQ(CellText(read, 0, 0), ibString(ibT("-450000.5"))) << "written as <v>, the number's own text";
+	EXPECT_EQ(CellText(read, 0, 1), ibString(ibT("0.5")));
+	EXPECT_EQ(CellText(read, 0, 2), ibString(ibT("1,2,3")));
 }
 
 // A PAGE STARTS AT A WORKBOOK'S BREAK AND AT OURS (2026-11-26): `id` is the first line of the new page, and so is our

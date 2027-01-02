@@ -20,6 +20,7 @@
 #include "backend/backend_localization.h"   // a caption goes out in one language
 
 #include "core/fnumber.h"                    // ibNumber - a cell's text read as a number
+#include "core/localization/numberSeparator.h"   // ibGroupSeparator, ibDecimalSeparator - as its language writes one
 #include "core/zip/zip.h"                    // ibZipWriter - the package
 #include "core/spreadsheet/spreadsheetObject.h"   // a document written whole — its sheet, and how it goes on paper
 
@@ -86,10 +87,11 @@ ibString DecimalOf(double value, int places)
 
 // ⚠ IS THIS TEXT A NUMBER — asked so a number reaches Excel AS a number, which is
 // what makes it summable there; `number` is the text written for it, the number's own
-// (ibNumber::ToString). Read as the engine reads any number out of a text
-// (ibNumber::FromString) — its digit groups taken back, `450 000.00` as a number is
-// presented — and answered "no" for anything with a stray character, so "1 2" or "12%"
-// stay text rather than becoming a silently different value.
+// (ibNumber::ToString). A cell holds a text of any kind, so it is a number only in the
+// shape a number is shown in: the language's separators put as ibNumber::FromString
+// knows them, a group's space before three digits and a point — `450,000.00`,
+// `450 000,00` — or a literal. "1 2", "1,2,3" or "12%" stay text rather than becoming
+// a silently different value: not ibNumberFromString, which is asked for a number.
 bool NumberOf(const ibString& text, ibString& number)
 {
 	if (text.IsEmpty())
@@ -109,8 +111,14 @@ bool NumberOf(const ibString& text, ibString& number)
 		return false;
 
 	ibNumber read;
-	size_t length = 0;
-	if (!read.FromString(text, length) || length != text.length())
+	const auto isNumber = [&read](const ibString& written) {
+		size_t length = 0;
+		return read.FromString(written, length) && length == written.length();
+	};
+	ibString shown = text;
+	shown.Replace(ibString(ibGroupSeparator()), ibString(static_cast<ibChar>(0x00A0)));
+	shown.Replace(ibString(ibDecimalSeparator()), ibT("."));
+	if (!isNumber(shown) && !isNumber(text))
 		return false;
 	number = read.ToString();
 	return true;

@@ -956,15 +956,27 @@ ibTranslateState* ibSession::TranslateStateOf(ibSession* session)
 	return &ts_fallbackTranslateState;
 }
 
+// The words of a Locale a language or a base names; null where it names none, or one ICU has no data for: a month's name in it
+// is a refusal (ibCalendarName).
+static const ibDictionary* DictionaryOfLocale(const ibString& locale)
+{
+	return ibLanguageOf(locale).IsEmpty() ? nullptr : ibDictionary::ForLanguage(locale);
+}
+
 void ibSession::ResolveLanguage()
 {
 	m_translateState.Resolve();
 	// ⭐ THE CODE BINDS THE APPLICATION'S TEXTS, THE LOCALE THE PLATFORM'S (Max, 2026-12-17): the engine speaks to the session in
-	// the Locale of the language whose texts it reads — uk_UA for a Ukrainian, en_US for an English one. One ICU has no data
-	// for is none: a month's name in it is a refusal (ibCalendarName).
+	// the Locale of the language whose texts it reads — uk_UA for a Ukrainian, en_US for an English one.
 	const ibMetaDataApplicationBase* const metaData = GetMetaData();
-	const ibString locale = metaData != nullptr ? metaData->GetLangLocale(GetLanguageCode()) : ibString();
-	m_dictionary = ibLanguageOf(locale).IsEmpty() ? nullptr : ibDictionary::ForLanguage(locale);
+	m_dictionary = metaData != nullptr ? DictionaryOfLocale(metaData->GetLangLocale(GetLanguageCode())) : nullptr;
+
+	const ibApplicationInstance* const base = GetApplicationInstance();
+	m_numberDictionary = base != nullptr ? base->GetDictionary() : nullptr;
+	if (m_numberDictionary == nullptr && metaData != nullptr)
+		m_numberDictionary = DictionaryOfLocale(metaData->GetLangLocale(metaData->GetLangCode()));
+	if (m_numberDictionary == nullptr && base != nullptr)
+		m_numberDictionary = DictionaryOfLocale(base->GetLocale());
 }
 
 const ibDictionary* ibSession::GetDictionary() const

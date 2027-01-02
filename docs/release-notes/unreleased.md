@@ -17,14 +17,17 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   is refused on the word, with the spelling that takes its place.
 - **A background job is named by its `Guid`**, as every other value of that type: `BackgroundJob.Guid` and `BackgroundJobs.FindByGuid(guid)` stand
   in place of `UUID` and `FindByUUID`, and a filter of `GetBackgroundJobs` by it is written `Guid`.
-
-- **A command a role may not use does not run.** The right *Use* of a shared command was declared and asked by nobody: a section
-  showed the command and a button ran it, whatever the role said. Now it is refused, by its name, on every road, and a section does
-  not list what may not be opened. A role that relied on it has to be given the right.
-- **`Compose` of a report takes an output, and not the sheet itself**: `report.Compose(New CompositionSpreadsheetOutput(sheet))`.
-  `report.Compose(sheet)` is refused, with the spelling that takes its place.
 - **`BeforeDeleteRow` of a table comes before the deletion, from a person's action alone.** It came when the row was gone, for a row deleted
   by code as well, and `Cancel` only kept `OnDeleteRow` from coming. A handler that listened to deletions made by code listens to `OnDeleteRow`.
+- **A number is written and read with the separators of the base's language.** A field, a column, a report, a message, `String()` and
+  `Format()` write `1 234,50` in a Ukrainian or a Russian base and `1,234.50` in an English one; they wrote `1 234.50` in every one.
+  The language is that of the base's regional setting, else the application's main one - of its Locale - and one for everybody in the
+  base, whatever language they read the application in. `Number()` reads a text the same way, or as a literal with a point:
+  `Number("12,5")` is 12.5 in a Ukrainian base and 125 in an English one, where a comma divides the digits and was refused; a plain space
+  between the digits, `"1 234"`, is no number now. A search reads as `Number()` does, a field passes spaces over; an input mask and the
+  calculator show the same point, and a report's figures go to Excel as numbers. What a format names - `NDS`, `NGS`, `L` - wins. **A
+  text another program reads** - a file, a URL - is `Format(number, "NDS=.; NG=0")`: with `NG=0` alone it has the language's decimal
+  separator (#955).
 
 ## Application
 
@@ -260,16 +263,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **What a privileged module read does not open to the rest of the session.** A reference it had read answered its fields to any
   code after it, and a source it had handed out (`Data.Catalogs.Goods`) was read later without a question. A reference is read again
   under the rights of whoever asks, and a source under the rights of whoever runs it.
-
 - **A number series goes on from its greatest number**, not from the code that sorts last. Records loaded with
   codes of another width (`A-000067` beside `A-0000068`) sent the series back to a number already taken, and a
   document with unique numbers was refused on every write; codes of a longer prefix no longer count either.
-
-- **A number is written with its language's decimal separator.** A field, a table column, a report and `Format()`
-  wrote every number with a point, `500.00`, in a Ukrainian or Russian session too, unless the format named `L` or
-  `NDS`. A number is now written with the decimal separator of the language spoken, `500,00`, as its dates already were
-  in that language, and a number typed with it is read. `NDS` and `L` written still win; `String()` keeps the point, as
-  its text is read back as a number.
 - **A walk through two references of several types finds a field any of them has.** `Batch.Basis.Opened`, both references
   to any document, was refused with "none of the types 'Basis' may hold has it" when the first document that has a `Basis`
   allows no document with `Opened` there, though another does.

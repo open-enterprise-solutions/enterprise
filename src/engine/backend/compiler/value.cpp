@@ -8,7 +8,7 @@
 #include "backend/backend_mainFrame.h"   // ibBackendDocFrame::ShowModalMessage - a value with no window of its own, shown
 #include "backend/session/session.h"
 #include "protocol/protocol.h"           // ibStyle - that window's button
-#include "core/localization/numberSeparator.h"   // ibThreadDecimalSeparator - a number typed as it is shown
+#include "core/localization/numberSeparator.h"   // ibNumberFromString - a number typed as it is shown
 
 
 //**********************************************************************
@@ -114,15 +114,20 @@ bool ibValue::FindValue(const ibString& input, const ibChoiceCondition& conditio
 		else if (m_typeClass == ibValueTypes::TYPE_NUMBER || m_typeClass == ibValueTypes::TYPE_DATE) {
 			// A text that is no number, no date is refused, as a flag's is: its failed read is an EMPTY value, which
 			// went into the field as found — a date typed `99.10.2026` emptied it.
-			// …A NUMBER TYPED AS IT IS SHOWN: with the decimal separator of the language the thread speaks, a comma in
-			// Ukrainian (ibFormatString::Apply), as well as with the point (#955). Only where that separator is not the
-			// point, and only in a text with no point of its own: in English `1,234` is never read as one and a quarter.
-			ibString typed = input;
-			const ibChar separator = m_typeClass == ibValueTypes::TYPE_NUMBER ? ibThreadDecimalSeparator() : ibT('.');
-			if (separator != ibT('.') && typed.find(ibT('.')) == ibString::npos)
-				typed.Replace(ibString(separator), ibString(ibT(".")), false);
 			ibValue& read = out.emplace_back();
-			const bool taken = m_typeClass == ibValueTypes::TYPE_NUMBER ? read.SetNumber(typed) : read.SetDate(input);
+			bool taken = false;
+			if (m_typeClass == ibValueTypes::TYPE_NUMBER) {
+				// Typed as it is shown (ibNumberFromString); a space is passed over, as a number's mask passes it over.
+				ibString typed = input;
+				typed.Replace(ibT(" "), ibEmptyString);
+				typed.Replace(ibString(static_cast<ibChar>(0x00A0)), ibEmptyString);
+				ibNumber number;
+				taken = ibNumberFromString(typed, number);
+				if (taken)
+					read = ibValue(number);
+			}
+			else
+				taken = read.SetDate(input);
 			if (!taken && !input.IsEmpty()) {
 				out.pop_back();
 				return false;

@@ -4,6 +4,7 @@
 // a description as it is written ({Types [{TypeId}], Precision, Scale, NonNegative, DateFraction}); the value is packed
 // ({t, v}).
 
+import { numberSeparators } from '../localization.js';
 import { Type, emptyDate } from './fieldTree.js';
 
 // The patterns a date's fractions keep (ibDateFractions: the date, both, the time).
@@ -56,7 +57,8 @@ export function textOf(type, value) {
 		return yyyy === undefined ? String(value.v) : datePattern(type).replace(/yyyy|MM|dd|HH|mm|ss/g, (part) => (/** @type {any} */ ({ yyyy, MM, dd, HH, mm, ss })[part]));
 	}
 	case Type.Number:
-		return type.Precision > 0 ? Number(value.v).toFixed(type.Scale ?? 0) : numberText(Number(value.v));
+		return (type.Precision > 0 ? Number(value.v).toFixed(type.Scale ?? 0) : numberText(Number(value.v)))
+			.replace('.', numberSeparators().decimal);
 	default:
 		return String(value.v);
 	}
@@ -92,7 +94,7 @@ export function valueOf(type, text) {
 }
 
 /**
- * A number in plain digits, never with an exponent.
+ * A number in plain digits with a point, never with an exponent - what a calculator is given, not what is shown.
  * @param {number} number
  */
 export function numberText(number) {
