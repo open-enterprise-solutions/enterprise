@@ -101,7 +101,7 @@ jobs:
       # which the default target also builds and nothing here loads. fileserver is named: the thin client
       # loads it when a file base is opened, so nothing links it and no other target builds it.
       - name: Build
-        run: cmake --build --preset windows-x64-release --target appworkspace apptesting fileserver appstudio launcher coderunner appserver appcluster appcluster-tray appcluster-console webserver simple-plugin
+        run: cmake --build --preset windows-x64-release --target programs
 
       - name: Package
         shell: pwsh
@@ -153,7 +153,7 @@ jobs:
         run: cmake --preset linux-release -DOES_USE_FIREBIRD=ON -DOES_USE_POSTGRESQL=ON
 
       - name: Build
-        run: cmake --build --preset linux-release --target appworkspace apptesting fileserver appstudio launcher coderunner appserver appcluster appcluster-tray appcluster-console webserver simple-plugin
+        run: cmake --build --preset linux-release --target programs
 
       # ⭐ FIREBIRD 5 GOES INTO THE PACKAGE, as the Windows kit does: a file base is an embedded Firebird, and
       # no Linux distribution ships version 5 (Ubuntu 22.04 and Debian 12 have 3, which cannot open these
@@ -208,7 +208,7 @@ jobs:
         run: cmake --preset macos-release -DOES_USE_FIREBIRD=ON -DOES_USE_POSTGRESQL=ON
 
       - name: Build
-        run: cmake --build --preset macos-release --target appworkspace apptesting fileserver appstudio launcher coderunner appserver appcluster appcluster-tray appcluster-console webserver simple-plugin
+        run: cmake --build --preset macos-release --target programs
 
       # ⭐ FIREBIRD 5 GOES INTO THE PACKAGE — the official macOS build, PINNED, unpacked without installing
       # anything (.github/firebird-kit-macos.sh — the CI's look of the desktop lays out the same kit). Its

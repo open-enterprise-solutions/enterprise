@@ -965,6 +965,14 @@ add_subdirectory("${OES_ENGINE_DIR}/launcher")
 add_subdirectory("${OES_ENGINE_DIR}/coderunner")
 add_subdirectory("${OES_ENGINE_DIR}/simple-plugin")
 
+# ⭐ WHAT A PACKAGE IS MADE OF (.github/nightly/package-*): the programs, and the libraries no target links - fileserver is loaded as a file
+# base is opened. Named here, beside them, and built by this one name: the night reads its recipe from `master` and builds `develop`, so
+# a program added to the second was not in the list of the first, and the package was refused for it (apptesting, 2027-01-02).
+add_custom_target(programs DEPENDS
+    appworkspace appstudio apptesting launcher coderunner
+    appserver appcluster appcluster-tray appcluster-console webserver
+    fileserver simple-plugin)
+
 # ⭐ EACH OF OUR LIBRARIES AND PROGRAMS ANSWERS FOR ITS OWN SYMBOLS (ELF: Linux, the BSDs). A file base loads fileserver into the
 # client (dlopen, protocol/connectionFile.cpp), backend and frmserver with it, over the client's libraries already
 # in the process - and 75 classes are exported under one name on both sides (ibMetaData, ibValueMetaObject,
