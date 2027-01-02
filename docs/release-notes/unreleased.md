@@ -250,6 +250,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   code after it, and a source it had handed out (`Data.Catalogs.Goods`) was read later without a question. A reference is read again
   under the rights of whoever asks, and a source under the rights of whoever runs it.
 
+- **A number series goes on from its greatest number**, not from the code that sorts last. Records loaded with
+  codes of another width (`A-000067` beside `A-0000068`) sent the series back to a number already taken, and a
+  document with unique numbers was refused on every write; codes of a longer prefix no longer count either.
 - **A walk through two references of several types finds a field any of them has.** `Batch.Basis.Opened`, both references
   to any document, was refused with "none of the types 'Basis' may hold has it" when the first document that has a `Basis`
   allows no document with `Opened` there, though another does.

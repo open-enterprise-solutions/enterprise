@@ -694,34 +694,38 @@ ibValue ibValueRecordDataObjectRef::GenerateNextIdentifier(ibValueMetaObjectAttr
 	// scan the actual data table for the highest existing counter value
 	// matching strPrefix so the first-ever sequence INSERT doesn't
 	// collide with imported / migrated records. Returns 0 on empty.
+	//
+	// ⚠ THE GREATEST NUMBER, NOT THE GREATEST TEXT. MAX over the codes compares them letter by letter, and rows
+	// brought in from elsewhere are padded to a width of their own: `A-000067` stands above `A-0000068`, so the
+	// series went back to 68 on every write, and every write was refused. Read off each code instead — once per
+	// series, when its counter is made or has fallen behind. A code that is not a whole number after the prefix is
+	// no counter and is passed over (as NextPredefinedCode does), a longer prefix's own series among them.
 	auto scanDataMax = [&]() -> ibNumber {
 		ibNumber maxFound = 0;
 		if (field.IsEmpty())
 			return maxFound;
 
-		// SELECT MAX(<field>) FROM <series rows>. Aggregate with no group keys = one row.
 		ibQueryIR ir;
-		ir.m_root = ibAggregate(seriesRows(),
-			{ { ibFunc(ibT("MAX"), { ibCol(field) }), ibT("maxValue") } }, {});
-
-		ibQueryResult rs = q.ExecuteIR(ir);
-		if (!rs.Next())
-			return maxFound;
-
-		const ibValue maxValue = rs.GetValue(1);
-		if (maxValue.IsNull())
-			return maxFound;    // empty table — start from zero
-
-		if (isNumber)
-			return maxValue.GetNumber();
-
-		const ibString maxCode = maxValue.GetString();
-		if (maxCode.length() > strPrefix.length()) {
-			long parsed = 0;
-			maxCode.Mid(strPrefix.length()).ToLong(&parsed);
-			if (parsed > 0) maxFound = parsed;
+		if (isNumber) {
+			// SELECT MAX(<field>) FROM <series rows>. Aggregate with no group keys = one row.
+			ir.m_root = ibAggregate(seriesRows(),
+				{ { ibFunc(ibT("MAX"), { ibCol(field) }), ibT("maxValue") } }, {});
+			ibQueryResult rs = q.ExecuteIR(ir);
+			if (!rs.Next())
+				return maxFound;
+			const ibValue maxValue = rs.GetValue(1);
+			return maxValue.IsNull() ? maxFound : maxValue.GetNumber();   // NULL: an empty table — start from zero
 		}
-		return maxFound;
+
+		ir.m_root = ibProject(seriesRows(), { { ibCol(field), ibT("code") } });
+		long long greatest = 0;
+		ibQueryResult rs = q.ExecuteIR(ir);
+		while (rs.Next()) {
+			long long number = 0;
+			if (rs.GetValue(1).GetString().Mid(strPrefix.length()).ToLongLong(&number) && number > greatest)
+				greatest = number;
+		}
+		return ibNumber(greatest);
 	};
 
 	// The value the attribute stores for counter `n` — spelled by the metaobject, as a predefined item's code is.
