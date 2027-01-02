@@ -942,7 +942,7 @@ TEST(PredefinedCells, ALinkByTypeReachesTheKindsOfAnAccount) {
 	ibString why;
 	ASSERT_TRUE(ibPropertyGate::SetValue(chart, chart->GetChartOfCharacteristicTypes(), bound, &why)) << why.ToStdString();
 
-	ibValueMetaObject* entries = cfg->CreateMetaObject(g_metaCatalogCLSID, cfg->GetRootMetaObject(), false);
+	ibValueMetaObject* entries = cfg->CreateMetaObject(g_metaDataToolCLSID, cfg->GetRootMetaObject(), false);   // its record asks for no session
 	ASSERT_NE(entries, nullptr);
 	entries->SetName(wxT("Entries"));
 	const auto attribute = [&](const ibString& name, const ibClassId& clsid) {

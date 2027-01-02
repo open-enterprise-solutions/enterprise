@@ -376,6 +376,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   fields belong beside it, of which type and how each is tied to the account; a table of more
   than ten columns side by side, that columns of one meaning are stacked in a group. The pattern corpus says both
   (`accounts-by-rule`, `form-sizes`).
+- **What a document wrote into the registers is read as text:** `document_records`, a tool of the running application - every entry
+  with its accounts, their analytics and the sum, under the roles of the person whose session it is. The studio has none: it holds
+  an application and not what its people keep.
 - **The mouse may leave a menu past its open submenu.** Taken from there to another menu of the bar it stopped the desktop client with
   "where is our open submenu?"; the item whose submenu is open stays marked now.
 - **A report's own form composes it when a parameter is worked out by a shared module.** It was refused, "Outer frame not bound at depth
