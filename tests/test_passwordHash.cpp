@@ -90,6 +90,25 @@ TEST(PasswordToStore, NewUserWithAnEmptyBox_StoresNoPassword) {
 }
 
 // ---------------------------------------------------------------------------
+// Known answers — a hash stored by any build is read by every other
+// ---------------------------------------------------------------------------
+
+TEST(PasswordHash, VerifiesKnownAnswers) {
+    // RFC 7914, section 11: PBKDF2-HMAC-SHA256 with 64 bytes asked for, two blocks of output.
+    EXPECT_TRUE(ibPasswordHash::Verify(wxT("passwd"), wxT("$pbkdf2-sha256$1$c2FsdA==$")
+        wxT("VawEblbjCJ/sFpHCJUS2BflBhSFt3gRl5oudV8INrLxJypzM8Xm2RZkWZLOdd+8xfHG4RbHjC9UJESBB06GXgw==")));
+    EXPECT_TRUE(ibPasswordHash::Verify(wxT("Password"), wxT("$pbkdf2-sha256$80000$TmFDbA==$")
+        wxT("TdzY9guYviGDDO5e8icB+WQaRBjQTAQUrv8Ih2s0q1ah1CWhIlgzVJrbhBtRybMXaicr3ruh0HhHj2Kzl/M8jQ==")));
+}
+
+TEST(PasswordHash, VerifiesAPasswordLongerThanABlock) {
+    // HMAC hashes a key longer than its 64-byte block first. The answer is Python's hashlib.pbkdf2_hmac.
+    const ibString stored = wxT("$pbkdf2-sha256$1000$MDEyMzQ1Njc4OWFiY2RlZg==$YgGd7QqcAgyevSLKrC7Sm3fE1cM6SqcNTAOG/UD4xBQ=");
+    EXPECT_TRUE(ibPasswordHash::Verify(ibString(ibT('k'), 100), stored));
+    EXPECT_FALSE(ibPasswordHash::Verify(ibString(ibT('k'), 99), stored));
+}
+
+// ---------------------------------------------------------------------------
 // Salt — same password hashes to different strings each time
 // ---------------------------------------------------------------------------
 

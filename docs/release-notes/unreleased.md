@@ -41,6 +41,9 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   scenario's requests there out of the sandbox, and there alone. In the studio a scenario, attached or opened from a file, is run from the
   bar of its own text. See [testing.md](../public/testing.md).
 
+- **Checking a password costs half.** The two blocks the key makes are hashed once, not at each of the 600 000 rounds.
+  A request to an HTTP service signs in each time, so it is answered sooner by as much. Stored passwords are read as before.
+
 ## Script language
 
 - **An object is written as text and read back.** `JSONString(document)` and `XMLString(document)` write a document, an item of a
