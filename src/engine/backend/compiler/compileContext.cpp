@@ -267,14 +267,15 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 			// chain to walk). Non-lambda case starts at m_parent — own
 			// scope was already covered by FindVariable on `this` at
 			// the top of GetVariable.
-			ibByteCodeConstPtr startBc = isLambdaFunction
+			const bool isExpression = m_compileModule->IsExpressionOnly();
+			ibByteCodeConstPtr startBc = isLambdaFunction && !isExpression
 				? m_compileModule->m_cByteCode
 				: m_compileModule->m_cByteCode->m_parent;
 
 			// The frames an expression runs over — the expressions' it is nested in, its host's current frame and the
 			// host's module — are the expression's own parent contexts (ibCompileEval), searched in step 1 as a line
-			// of the host searches them: the walk here starts above the host.
-			if (!isLambdaFunction && m_compileModule->IsExpressionOnly()) {
+			// of the host searches them, a lambda's of it too: the walk here starts above the host.
+			if (isExpression) {
 				while (startBc != nullptr && startBc->m_bExpressionOnly)
 					startBc = startBc->m_parent;
 				if (startBc != nullptr)
@@ -289,8 +290,15 @@ ibParamUnit ibCompileContext::GetVariable(const ibString& strVarName, bool bFind
 				// every intermediate ancestor — lambda body sees only
 				// root-level Context bindings, not its definition site's
 				// module-level vars.
-				if (isLambdaFunction && pCurByteCode->m_parent != nullptr)
+				// ⭐ …BUT A MODULE ABOVE AN EXPRESSION'S HOST IS A FRAME ALL THE SAME, and is counted: the module of a report
+				// stands between its form and the root. Passed over uncounted, a function an expression of the form makes
+				// read every name of the root one frame short — a report whose parameter is worked out by a shared module
+				// was not composed by its own form, "Outer frame not bound at depth 4" (2027-01-02).
+				if (isLambdaFunction && pCurByteCode->m_parent != nullptr) {
+					if (isExpression)
+						numParent++;
 					continue;
+				}
 
 				numParent++;
 				guardRecursion();

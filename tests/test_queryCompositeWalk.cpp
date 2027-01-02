@@ -1023,20 +1023,19 @@ TEST_F(QueryCompositeWalk, MovementsOfOneInstantByTwoKinds_AreReadByPagesEachOnc
 		EXPECT_LT(reached[at - 1].CompareValueLS(reached[at]), 0) << at;   // in the references' own order, so none of them twice
 }
 
-// …AND A REGISTER NO DOCUMENT WRITES HAS ITS MOMENT SWITCHED OFF, as its recorder is, and keeps its number: read so, and as its
-// write mode is changed in the studio.
-TEST_F(QueryCompositeWalk, ARegisterNoDocumentWrites_HasItsMomentSwitchedOff)
+// …AND A REGISTER NO DOCUMENT WRITES OFFERS NO MOMENT, as it has no recorder, and keeps its number: read so, and as its write mode
+// is changed in the studio.
+TEST_F(QueryCompositeWalk, ARegisterNoDocumentWrites_OffersNoMoment)
 {
 	Build(ibPeriodicity::eWithinDay, ibWriteRegisterMode::eIndependent);
 	const auto told = [this] {
-		return std::make_tuple(reg->GetRegisterRecorder()->IsEnabled(), reg->GetPointInTime()->IsEnabled(),
-			reg->GetQueryable()->ResolveColumnByName(wxT("PointInTime")) != nullptr);
+		return std::make_pair(reg->GetRegisterRecorder()->IsEnabled(), reg->GetQueryable()->ResolveColumnByName(wxT("PointInTime")) != nullptr);
 	};
 	const ibModelId number = reg->GetPointInTime()->GetMetaId();
 	EXPECT_NE(number, 0);
-	EXPECT_EQ(told(), std::make_tuple(false, false, false));
+	EXPECT_EQ(told(), std::make_pair(false, false));
 	EXPECT_TRUE(ibPropertyGate::SetValue(reg, reg->GetProperty(ibT("WriteMode")), ibVariant(static_cast<long>(ibWriteRegisterMode::eSubordinateRecorder)), nullptr));
-	EXPECT_EQ(told(), std::make_tuple(true, true, true));
+	EXPECT_EQ(told(), std::make_pair(true, true));
 	EXPECT_EQ(reg->GetPointInTime()->GetMetaId(), number);
 }
 

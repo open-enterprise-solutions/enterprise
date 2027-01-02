@@ -178,6 +178,24 @@ TEST(QueryL4Parser, AggregateGroupByHaving)
 	EXPECT_EQ(sel->m_having->m_lhs->m_kind, ibQueryAstExprKind::Func);
 }
 
+// A COLUMN MAY BE CALLED BY A WORD OF THE LANGUAGE, and so may what TOTALS makes of it: a report over `Left`, `Over` and `Rank` is
+// composed into TOTALS SUM(Left) AS Left, and was refused by the parser its composer writes for (2027-01-02).
+TEST(QueryL4Parser, AWordOfTheLanguageAfterAsIsANameEverywhere)
+{
+	auto sel = Parse(wxT("SELECT T.Left AS Left, T.Over AS Over, Rank FROM &Lines AS Order ")
+		wxT("TOTALS SUM(Left) AS Left, SUM(Over) AS Over BY OVERALL, Rank AS Group"));
+	ASSERT_TRUE(sel != nullptr);
+	ASSERT_EQ(sel->m_projections.size(), 3u);
+	EXPECT_EQ(sel->m_projections[2].m_expr->m_kind, ibQueryAstExprKind::Column);
+	EXPECT_EQ(sel->m_projections[2].m_expr->m_path[0], wxT("Rank"));
+	EXPECT_EQ(sel->m_from.m_alias, wxT("Order"));
+	ASSERT_EQ(sel->m_totalsAggregates.size(), 2u);
+	EXPECT_EQ(sel->m_totalsAggregates[0].m_alias, wxT("Left"));
+	EXPECT_EQ(sel->m_totalsAggregates[1].m_alias, wxT("Over"));
+	ASSERT_EQ(sel->m_totalsBy.size(), 1u);
+	EXPECT_EQ(sel->m_totalsBy[0].m_alias, wxT("Group"));
+}
+
 TEST(QueryL4Parser, AnAggregateNameWithoutACallIsAColumn)
 {
 	// THE SAME RULE AS `OrderByStillReadsAKeywordAsAName`, ARRIVING AT THE AGGREGATES. A document

@@ -1029,35 +1029,14 @@ void ibPopupMenuWindow::OnMouseLeave(wxMouseEvent& event)
     // due to the artefact of mouse events generation under MSW, we actually
     // may get the mouse leave event after the menu had been already dismissed
     // and calling ChangeCurrent() would then assert, so don't do it
-    if ( IsShown() )
+    //
+    // SEAM vs univ: an item whose submenu is open stays the current one wherever the mouse goes, as Windows keeps it. The
+    // submenu is closed by another item taken (ChangeCurrent) or with this menu (Dismiss), and both find it by that item.
+    // univ let it go unless the mouse was in the submenu and left the submenu open: the mouse taken past it to the menu
+    // bar met the assert of Dismiss, "where is our open submenu?" (2027-01-02)
+    if ( IsShown() && !HasOpenSubmenu() )
     {
-        // we shouldn't change the current them if our submenu is opened and
-        // mouse moved there, in this case the submenu is responsable for
-        // handling it
-        bool resetCurrent;
-        if ( HasOpenSubmenu() )
-        {
-            ibMenuItem *item = GetCurrentItem();
-            wxCHECK_RET( CanOpen(item), wxT("where is our open submenu?") );
-
-            ibPopupMenuWindow *win = ibSub(item->GetSubMenu())->m_popupMenu;
-            wxCHECK_RET( win, wxT("submenu is opened but not shown?") );
-
-            // only handle this event if the mouse is not inside the submenu
-            wxPoint pt = ClientToScreen(event.GetPosition());
-            resetCurrent =
-                win->HitTest(win->ScreenToClient(pt)) == wxHT_WINDOW_OUTSIDE;
-        }
-        else
-        {
-            // this menu is the last opened
-            resetCurrent = true;
-        }
-
-        if ( resetCurrent )
-        {
-            ChangeCurrent(ibMenuItemIter());
-        }
+        ChangeCurrent(ibMenuItemIter());
     }
 
     event.Skip();

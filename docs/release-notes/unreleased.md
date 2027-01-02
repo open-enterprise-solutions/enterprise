@@ -353,5 +353,13 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   of its rows. `LineNumber` in code is the row's place in the section, rows come in the order they are stored, and `Sort` orders
   the hidden ones with the rest. The same for a table of values and a record set; the form shows and numbers what it did, so
   under a filter the number on the screen is not the one in code (#1071).
+- **A document that writes a calculation register is posted again** - a payroll, a sick leave. Since a register's record has its moment
+  the register read it from a period its records do not keep, and was refused with "Field ... not found in the resultset".
+- **A report's column may be called by a word of the query language** - `Left`, `Over`, `Rank`. A query took such a name after `AS`
+  in a column and not in TOTALS, which the report writes itself, and the report was refused with "expected an alias name after AS".
+- **The mouse may leave a menu past its open submenu.** Taken from there to another menu of the bar it stopped the desktop client with
+  "where is our open submenu?"; the item whose submenu is open stays marked now.
+- **A report's own form composes it when a parameter is worked out by a shared module.** It was refused, "Outer frame not bound at depth
+  4": composed by any other module, or by the window's button, the same report came out.
 - **`foreach` over a dynamic list gives its rows when it has no filter and no sort.** It gave none. It reads them from the base to the
   end, page by page: over a large table a query is the better way.

@@ -713,8 +713,13 @@ ibQueryProjection ibQueryParser::ParseProjection()
 				}
 	}
 
-	// AS alias, or an implicit bare-identifier alias (SELECT Code c)
-	//
+	p.m_alias = ParseAlias();
+	return p;
+}
+
+// [AS] NAME — of a column, a source, a figure of TOTALS, a level of it: the one place a name is given. Empty — none written.
+ibString ibQueryParser::ParseAlias()
+{
 	// ⭐ AFTER AN EXPLICIT `AS`, A KEYWORD IS A NAME — the same rule the dotted path already lives by
 	// (`Document.Order`: after the dot, a word is a name whatever the table says). `AS` makes the
 	// alias MANDATORY, so whatever follows it is being used as one, and there is nothing for the
@@ -726,15 +731,15 @@ ibQueryProjection ibQueryParser::ParseProjection()
 	//
 	// WITHOUT the `AS` the rule cannot hold: the alias is optional there, so a keyword after the
 	// expression is the NEXT CLAUSE (`SELECT Code FROM …`), and reading it as a name would swallow it.
+	//
+	// (The rule stood in a column alone, and TOTALS took an identifier only: a report with a column `Left` or `Over` was composed
+	// into `TOTALS SUM(Left) AS Left` and refused by the parser its own composer writes for, 2027-01-02.)
 	if (AcceptKw(ibQueryKeyword::As)) {
 		if (Cur().m_kind != ibQueryTokenKind::Ident && Cur().m_kind != ibQueryTokenKind::Keyword)
 			ThrowQueryException(Cur(), _("expected an alias name after AS"));
-		p.m_alias = Next().m_text;
+		return Next().m_text;
 	}
-	else if (Cur().m_kind == ibQueryTokenKind::Ident) {
-		p.m_alias = Next().m_text;
-	}
-	return p;
+	return Cur().m_kind == ibQueryTokenKind::Ident ? Next().m_text : ibString();
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -810,14 +815,7 @@ ibQuerySource ibQueryParser::ParseSource()
 		}
 	}
 
-	if (AcceptKw(ibQueryKeyword::As)) {
-		if (Cur().m_kind != ibQueryTokenKind::Ident)
-			ThrowQueryException(Cur(), _("expected an alias name after AS"));
-		s.m_alias = Next().m_text;
-	}
-	else if (Cur().m_kind == ibQueryTokenKind::Ident) {
-		s.m_alias = Next().m_text;
-	}
+	s.m_alias = ParseAlias();
 	return s;
 }
 
@@ -1125,14 +1123,7 @@ void ibQueryParser::ParseTotals(ibQuerySelect& sel)
 			// [AS] alias — the name the FIGURE answers to, written exactly where a level writes its
 			// own (see the BY loop below): after the thing it names, with AS optional. One rule for
 			// both halves of a TOTALS, because both are columns of the same result.
-			if (AcceptKw(ibQueryKeyword::As)) {
-				if (Cur().m_kind != ibQueryTokenKind::Ident)
-					ThrowQueryException(Cur(), _("expected an alias name after AS"));
-				resource.m_alias = Next().m_text;
-			}
-			else if (Cur().m_kind == ibQueryTokenKind::Ident) {
-				resource.m_alias = Next().m_text;
-			}
+			resource.m_alias = ParseAlias();
 			sel.m_totalsAggregates.push_back(std::move(resource));
 		} while (AcceptPunct(ibT(',')));
 
@@ -1209,14 +1200,7 @@ void ibQueryParser::ParseTotals(ibQuerySelect& sel)
 
 		// [AS] alias — the name this LEVEL answers to. Written after the fields, because the unfold
 		// belongs to a dimension and the alias belongs to the level they produce together.
-		if (AcceptKw(ibQueryKeyword::As)) {
-			if (Cur().m_kind != ibQueryTokenKind::Ident)
-				ThrowQueryException(Cur(), _("expected an alias name after AS"));
-			d.m_alias = Next().m_text;
-		}
-		else if (Cur().m_kind == ibQueryTokenKind::Ident) {
-			d.m_alias = Next().m_text;
-		}
+		d.m_alias = ParseAlias();
 		// ONTO THE NODE IN HAND — the visible one if a SPLIT opened it, the hidden one otherwise.
 		if (nodeAt != ibNOT_FOUND) sel.m_totalsSplits[nodeAt].m_levels.push_back(std::move(d));
 		else                       sel.m_totalsBy.push_back(std::move(d));
@@ -1651,8 +1635,8 @@ ibQueryAstExprPtr ibQueryParser::ParsePrimary()
 	if (IsAggregateKw(tk) && PeekIsPunct(1, ibT('(')))
 		return ParseAggregate();
 
-	// a row's place — RANK(…) / RECORDAUTONUMBER(…)
-	if (tk.m_kind == ibQueryTokenKind::Keyword && ibIsRankingKeyword(tk.m_keyword))
+	// a row's place — RANK(…) / RECORDAUTONUMBER(…); without a `(` a COLUMN, by the same rule: a soldier's `Rank`
+	if (tk.m_kind == ibQueryTokenKind::Keyword && ibIsRankingKeyword(tk.m_keyword) && PeekIsPunct(1, ibT('(')))
 		return ParseRanking();
 
 	// value(<Kind>.<Name>.<Member>) — a literal reference constant (empty ref / predefined), resolved at lowering.

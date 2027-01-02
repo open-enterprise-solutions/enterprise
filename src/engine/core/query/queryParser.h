@@ -127,6 +127,7 @@ private:
 	// `firstMayBeKeyword` — the caller has ALREADY consumed a dot, so this path is a CONTINUATION and
 	// its first segment obeys the after-a-dot rule like every later one (CAST(x AS T).Order).
 	std::vector<ibString>      ParseDottedName(bool firstMayBeKeyword = false);
+	ibString                   ParseAlias();        // [AS] name; empty - none written
 
 	ibQueryAstExprPtr             ParsePredicate();   // OR level
 	ibQueryAstExprPtr             ParseAnd();

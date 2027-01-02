@@ -474,8 +474,10 @@ std::vector<std::shared_ptr<const ibBackendQueryColumn>> ibRegisterDataQueryable
 	std::vector<std::shared_ptr<const ibBackendQueryColumn>> cols;
 	for (const ibValueMetaObjectAttributeBase* a : m_meta->GetGenericAttributeArrayObject())
 		if (a != nullptr) cols.push_back(a->GetQueryColumn());
-	// …and the moment, built out of two of them: a register written by no document has it switched off.
-	if (m_meta->GetPointInTime()->IsEnabled())
+	// …and the moment, built out of two of them, where the record has both: a calculation register keeps no period, and a register
+	// written by no document has no document.
+	const auto has = [&cols](const ibValueMetaObjectAttributeBase* part) { return std::find(cols.begin(), cols.end(), part->GetQueryColumn()) != cols.end(); };
+	if (has(m_meta->GetRegisterPeriod()) && has(m_meta->GetRegisterRecorder()))
 		cols.push_back(m_meta->GetMomentColumn());
 	return cols;
 }

@@ -425,6 +425,20 @@ TEST_F(CalcBaseReading, EveryColumnOfTheBaseHasFieldsOfItsOwn)
 			EXPECT_TRUE(fields.insert(field).second) << column->GetName().ToStdString() << ": " << field.ToStdString();
 }
 
+// A COLUMN A REGISTER OFFERS IS ONE ITS RECORDS HAVE. A record's moment is its period with its document, and a calculation's record
+// keeps no period: offered all the same, it was read from a field the table has not got, and no set of the register was written
+// - a payroll could not be posted (2027-01-02).
+TEST_F(CalcBaseReading, ACalculationsRecordHasNoMoment)
+{
+	if (!ready) return;
+	std::set<ibString> names;
+	for (const std::shared_ptr<const ibBackendQueryColumn>& column : reg->GetQueryable()->GetQueryColumns())
+		names.insert(column->GetName());
+	EXPECT_TRUE(names.contains(wxT("RegistrationPeriod")));
+	EXPECT_FALSE(names.contains(wxT("Period")));
+	EXPECT_FALSE(names.contains(wxT("PointInTime")));
+}
+
 // The people, the type, and then a DATE: without one in the index a month's base read every record its people ever had.
 TEST_F(CalcBaseReading, TheLookupIndexEndsWithTheDayTheRecordsAreAskedBy)
 {

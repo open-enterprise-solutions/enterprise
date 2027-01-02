@@ -570,6 +570,36 @@ TEST_F(ReportParameters, AModuleComposesAReportWhoseParameterIsWorkedOut) {
 	EXPECT_GT(Call(wxT("ComposedByEvaluate")).GetInteger(), 4);
 }
 
+// …AND BY ITS OWN FORM, whose module stands under the report's, and that one under the application: the module between is a frame too,
+// and was passed over uncounted — every report a form composes, its parameter worked out by a shared module, was refused (2027-01-02).
+TEST_F(ReportParameters, AFormUnderTheReportsModuleComposesIt) {
+	const std::shared_ptr<ibProcUnit> root = m_session->GetManagerModule()->GetProcUnit();
+	ASSERT_NE(root, nullptr);
+	ibCompileCode ofReport(wxT("report"), wxT("memory"), false);
+	ofReport.SetParent(root->GetByteCode());
+	ASSERT_TRUE(ofReport.Compile(wxT("var kept Public; kept = 1;")));
+	ibCompileCode ofForm(wxT("form"), wxT("memory"), false);
+	ofForm.SetParent(ofReport.m_cByteCode);
+	ASSERT_TRUE(ofForm.Compile(wxT("var begins; var ends;\n")
+		wxT("function Give() { var r = Maker.Report(); var d = New SpreadsheetDocument(); r.Compose(New CompositionSpreadsheetOutput(d)); return d.TableHeight; }\n")
+		wxT("function Opened() Public { return Give(); }\n")));
+
+	const auto report = std::make_shared<ibProcUnit>(), form = std::make_shared<ibProcUnit>();
+	report->SetParent(root.get());
+	form->SetParent(report.get());
+	ibValue height;
+	try {
+		ibByteBinder reportBinder = ofReport.CreateBinder(), formBinder = ofForm.CreateBinder();
+		report->Execute(ofReport.m_cByteCode, reportBinder);
+		form->Execute(ofForm.m_cByteCode, formBinder);
+		ASSERT_TRUE(form->CallAsFunc(wxT("Opened"), height));
+	}
+	catch (const ibCoreException& error) {
+		FAIL() << error.GetErrorDescription();
+	}
+	EXPECT_GT(height.GetInteger(), 3);
+}
+
 // A WORD COMPLETED AFTER A LINE A VERB ANSWERED WITH — the editor is told what the line has, and nothing is added for its sake:
 // `node = settings.Structure.Add(…)` and `node.` offered nothing, so a grouping under a grouping was written from memory.
 TEST_F(ReportParameters, ALineAVerbAnswersWithIsKnownToTheEditor) {
