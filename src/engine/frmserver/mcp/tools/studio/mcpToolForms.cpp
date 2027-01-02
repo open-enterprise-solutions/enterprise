@@ -49,6 +49,7 @@
 #include "frmserver/visualView/ctrl/formCommand.h"     // …and what the form can DO
 #include "frmserver/visualView/layers/commandBar.h"    // ibValueCommandBar — a form's or a table's bar and its entries
 #include "frmserver/visualView/visualHost.h"           // ibFormVisualDocument — the pages beside an object's form
+#include "frmserver/visualView/ctrl/tableBox.h"   // ibColumnGroupHorizontal — which way a group of columns runs
 
 #include <functional>   // std::function — a bar's names gathered to any depth, for a refusal (EntryNamed)
 #include <set>          // the columns a form_set's entries took, each once
@@ -335,6 +336,24 @@ ibValuePtr<ibValueForm> OpenObjectForm(const ibDataNode& params, ibString& refus
 	return form;
 }
 
+// HOW MANY COLUMNS STAND SIDE BY SIDE in a table or a group of its columns: a group stacked, or merged in a cell, takes the place
+// of its widest member.
+unsigned int ColumnsAcross(ibValueFrame* holder)
+{
+	const ibProperty* const grouping = holder->GetProperty(ibT("Grouping"));   // a group's alone: a table's columns stand side by side
+	const bool sideBySide = grouping == nullptr || grouping->GetValue().GetInteger() == ibColumnGroupHorizontal;
+	unsigned int across = 0;
+	for (unsigned int index = 0; index < holder->GetChildCount(); ++index) {
+		ibValueFrame* const child = holder->GetChild(index);
+		if (child == nullptr)
+			continue;
+		const unsigned int taken = child->GetClassType() == g_controlTableBoxColumnGroupCLSID ? ColumnsAcross(child)
+			: child->GetClassType() == g_controlTableBoxColumnCLSID ? 1 : 0;
+		across = sideBySide ? across + taken : std::max(across, taken);
+	}
+	return across;
+}
+
 // ⭐ THE ONE PLACE THAT SAYS A CONTROL — the twin of ibMcpSayObject for the other tree with
 // properties on it. The tree walk said it one way and the three verbs that answer about a single
 // control each said it their own: `controlId` here and nowhere else, `class` without `kind`, a
@@ -360,6 +379,17 @@ void SayControl(ibValueFrame* control, ibDataNode& node)
 	// what may go inside, and a caller reading only class names cannot tell a
 	// container from a leaf.
 	node.SetValue(ibT("kind"), control->GetObjectTypeName());
+
+	// ⭐ A TABLE TOO WIDE TO BE SEEN WHOLE SAYS SO WHERE IT IS READ AND MADE. The rule stood in the corpus and was met only by who asked
+	// for it: an entry of sixteen columns was laid in one row, and its sum was behind the edge (Max, 2027-01-02). A word, not a
+	// refusal: the days of a month stand side by side.
+	constexpr unsigned int kSeenWhole = 10;
+	const unsigned int across = control->GetClassType() == g_controlTableBoxCLSID ? ColumnsAcross(control) : 0;
+	if (across > kSeenWhole)
+		node.SetValue(ibT("note"), ibString::Format(ibMcpText("%u columns side by side - a person sees about %u and scrolls for the rest. "
+			"Put the ones of one meaning one under another: an account's analytics, what was over what became, the cost in the books over the "
+			"cost for tax, a beginning over its end, a quantity over its currency. form_add a ColumnLayout into the table, form_set its Grouping "
+			"Vertical, form_move the columns into it. Why and which: pattern_read {name: \"form-sizes\"}."), across, kSeenWhole));
 }
 
 // ⭐ AND THE EVENTS of any part — a control's, a form command's Action. Each carries the ARGUMENTS its handler is

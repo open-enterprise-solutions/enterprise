@@ -37,6 +37,7 @@
 #include "backend/choiceHolder.h"                                           // …and the fields they may name
 #include "backend/choiceLinkResolver.h"               // choice_preview asks the resolver a control asks
 #include "backend/metaCollection/partial/commonObject.h"   // …of a record made new: an object, a register's record
+#include "backend/metaCollection/partial/chartOfAccounts.h"   // …and how many analytics an account of a chart may have
 #include "backend/metaCollection/table/metaTableObject.h"  // …or a row of a tabular section
 #include "backend/system/value/valueDynamicList.h"    // …and opens the list a choice form opens
 #include "backend/restructureInfo.h"                  // the ledger an object complains into
@@ -461,6 +462,51 @@ void SayPatterns(const ibValueMetaObject* created, ibDataNode& result)
 		"attributes: pattern_read {name}. Which shape a value takes is decided there (a value with a history "
 		"is a register, a total of rows is its section's `Total<Column>`, a field of what a row points at is a column "
 		"through the reference), and it costs least to change now."));
+}
+
+// ⭐ AND THE ANALYTICS OF AN ACCOUNT A DOCUMENT NAMES - said as the account is given its type, with the words to add them by.
+// An accounting application of 178 documents let a person name an account in 28 and had the analytics beside it in 6 (Max,
+// 2027-01-02: "the platform is to tell you"). Of a document alone: a card and a rule hold an account for others to take.
+// Silent where they stand already.
+void SayAnalytics(const ibMetaData* metaData, const ibValueMetaObject* account, const ibTypeDescription& type, ibDataNode& result)
+{
+	const ibValueMetaObject* const holder = account->GetParent();
+	const ibValueMetaObject* document = holder;
+	while (document != nullptr && document->GetClassType() != g_metaDocumentCLSID)
+		document = document->GetParent();
+	if (document == nullptr || type.GetClsidCount() != 1)
+		return;
+
+	const ibCtorMetaValueType* const typeCtor = metaData->GetTypeCtor(type.GetFirstClsid());
+	const ibValueMetaObjectChartOfAccounts* chart = nullptr;
+	if (typeCtor == nullptr || typeCtor->GetMetaObject() == nullptr || !typeCtor->GetMetaObject()->ConvertToValue(chart))
+		return;
+
+	const ibMetaDescription& kinds = chart->GetChartOfCharacteristicTypes()->GetValueAsMetaDesc();
+	const ibValueMetaObject* const chartOfKinds = kinds.GetTypeCount() != 0 ? metaData->FindAnyObjectByFilter(kinds.GetByIdx(0)) : nullptr;
+	const ibCtorMetaValueType* const analytics = chartOfKinds != nullptr
+		? metaData->GetTypeCtor(chartOfKinds, ibCtorObjectMetaType::ibCtorObjectMetaType_Characteristic) : nullptr;
+	if (analytics == nullptr)
+		return;
+
+	unsigned int accounts = 0, beside = 0;
+	for (const ibValueMetaObjectAttributeBase* attribute : holder->GetAnyArrayObject<ibValueMetaObjectAttributeBase>()) {
+		if (attribute->GetTypeDesc().ContainType(type.GetFirstClsid()))
+			accounts++;
+		if (attribute->GetTypeDesc().ContainType(analytics->GetClassType()))
+			beside++;
+	}
+	if (beside >= accounts * chart->GetMaxAccountDimensionCount())
+		return;
+
+	result.SetValue(ibT("note"), ibString::Format(ibMcpText("FIRST: an account of income, of cost or of stocks is no field of a document. "
+		"A sale names its SCHEME - a catalog whose card holds those accounts with their analytics - and what a thing is kept on comes by a "
+		"register of rules: pattern_read {name: \"accounts-by-rule\", topic: \"A SALE SCHEME\"}, before going on. Any other account "
+		"a person names wants its analytics beside it: an account of %s has up to %u, and '%s' holds %u fields for them. Add them as attributes of the type %s and tie each to its place on the form - "
+		"form_set {form, control, property: \"TypeLink\", value: \"%s.AccountDimensionKind1\"} - so that the account says which "
+		"list each opens. The default from a rule, the analytics an account has not got and the posting are in pattern_read "
+		"{name: \"accounts-by-rule\", topic: \"A PERSON MAY NAME ANOTHER\"}."),
+		chart->GetName(), chart->GetMaxAccountDimensionCount(), holder->GetName(), beside, analytics->GetClassName(), account->GetName()));
 }
 
 class ibMcpToolMetadataCreate : public ibMcpTool {
@@ -1905,6 +1951,7 @@ public:
 			return false;
 		}
 		result.AddField(ibT("type"), described);
+		SayAnalytics(metaData, object, now, result);
 
 		// …and whether the OWNER is content now. A type set on an attribute can
 		// leave the object it belongs to still unstorable, and that is knowable
@@ -2136,6 +2183,8 @@ class ibMcpToolMetadataSetChoice : public ibMcpTool {
 				"it declares, a field holding a type description gives that, and any other field gives the type of "
 				"the value standing in it. Every field beside this one that holds anything is offered: the link is "
 				"the choice of the COLUMN the type is pulled from, and what is pulled is that column's own answer. "
+				"An ACCOUNT gives no type, the kinds of its analytics do, each offered by its place: the first analytics "
+				"beside an account is tied to `AccountDr.AccountDimensionKind1`, the second to `...Kind2`. "
 				"From a column of a tabular section the object's own fields are named through its reference, "
 				"`Ref.<Field>`. An empty string takes the link off. Omitted, the link is left as it is."));
 		return a;
