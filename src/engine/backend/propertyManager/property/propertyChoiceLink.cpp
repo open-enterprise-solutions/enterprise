@@ -162,7 +162,6 @@ bool ibPropertyChoiceParameters::WriteNodeValue(ibDataValue& value) const
 #include "protocol/protocolStudio.h"         // ibProtocol::ibSchema::ibProperties — the row's keys
 #include "backend/backend_picture.h"   // ibBackendPicture::SendPicture — a type's, a field's picture, by its id
 #include "backend/metaData.h"          // GetIdObjectFromMetaId — the class a target's reference is registered under
-#include "backend/choiceLinkResolver.h" // CanGovern — which fields beside it may govern a link
 #include "backend/backend_type.h"       // ibBackendTypeDescriptionMemory — a parameter's type, as the window reads it
 #include "backend/propertyManager/property/propertyChoices.h"       // ibAppendChoiceValues — what a parameter's type lists
 #include "backend/system/value/valueType.h"    // ibValueTypeDescription::AdjustValue — a parameter's type's empty value
@@ -314,8 +313,7 @@ void AppendDeepSources(ibDataNode& sources, ibMetaId& id, const ibPropertyObject
 
 } // namespace
 
-// The link's Sources are the fields that may govern it — what its list offers, by the resolver's own rule (CanGovern),
-// each with the path it stores.
+// The link's Sources are the fields that may govern it — its own list (GetValueList), each with the path it stores.
 bool ibPropertyChoiceLink::GetProtocolValue(ibDataNode& row, ibReader reader)
 {
 	if (!ibProperty::GetProtocolValue(row, reader))
@@ -326,10 +324,12 @@ bool ibPropertyChoiceLink::GetProtocolValue(ibDataNode& row, ibReader reader)
 
 	auto sources = std::make_shared<ibDataNode>();
 	sources->SetValue(ibProtocol::ibSchema::ibProperties::Title, ibChoiceHolderName(m_owner));
-	ibMetaId id = 0;
-	for (const ibChoiceHolderField& field : ibChoiceHolderFields(m_owner)) {
-		if (ibChoiceLinkResolver::CanGovern(field.m_column->GetTypeDesc()))
-			AppendSource(*sources, ++id, field, metaData);
+	ibPropertyChoiceList fields;
+	GetValueList(fields);
+	for (unsigned int idx = 0; idx < fields.GetCount(); ++idx) {
+		ibDataValue path;
+		ibSourceDescriptionMemory::WriteNode(path, find_cell_variant<ibVariantChoiceLink>(fields.GetValue(idx))->GetLinkDesc().m_source);
+		AppendItem(*sources, fields, idx, metaData).AddField(ibProtocol::ibSchema::ibProperties::Value, path);
 	}
 	row.SetProperty(ibProtocol::ibSchema::ibProperties::Sources, ibDataValue::Child(sources));
 	return true;

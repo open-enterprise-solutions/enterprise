@@ -293,16 +293,24 @@ bool ibChoiceLinkResolver::IsLinked(const ibChoiceTypeLinkDescription& link, con
 	return false;
 }
 
-// The parameters that read the edited field, resolved as the choice resolves them: the value stays while its list would still
-// show it. A link by type settles no such thing, and where nothing narrows nobody says the value is still its own.
+// What reads the edited field, resolved as the choice resolves it: the value stays while what stands there now gives it the type it
+// has, and while its list would still show it. Where nothing narrows nobody says the value is still its own.
 bool ibChoiceLinkResolver::IsChosenWithin(const ibChoiceHolder& holder, const ibChoiceTypeLinkDescription& link,
 	const ibChoiceParameterLinksDescription& params, const ibSourceDescription& edited, const ibValue& value)
 {
-	if (value.IsEmpty() || IsReadThrough(link.m_source, edited))
+	if (value.IsEmpty())
+		return false;
+	// ⭐ THE LINK BY TYPE KEEPS ITS OWN TOO: a counterparty under one account is a counterparty under the next, where its first
+	// analytics takes one as well, and was emptied all the same (2027-01-02). Taken as it is, or not its own.
+	const bool typed = IsReadThrough(link.m_source, edited);
+	ibValue adjusted;
+	if (typed && !(Adjust(holder, link, value, adjusted) && adjusted.GetClassType() == value.GetClassType() && adjusted == value))
 		return false;
 	ibChoiceParameterLinksDescription read;
 	std::copy_if(params.m_rows.begin(), params.m_rows.end(), std::back_inserter(read.m_rows),
 		[&edited](const ibChoiceParameterLinkDescription& row) { return IsReadThrough(row.m_source, edited); });
+	if (read.m_rows.empty())
+		return typed;
 	ibChoiceCondition within;
 	return ResolveParameters(read, holder, ibTypeDescription(value.GetClassType()), within) && within.Matches(value);
 }

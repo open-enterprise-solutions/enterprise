@@ -69,6 +69,13 @@ ibString FirstThree(const std::vector<Row>& rows, Say&& say)
 //*                                   The link by type                                            *
 //*************************************************************************************************
 
+// A field of this type holds a KIND of characteristic and nothing else — an item that declares the type of a value.
+static bool IsKind(const ibTypeDescription& type)
+{
+	return type.GetClsidCount() == 1 && IsReference(type.GetFirstClsid())
+		&& clsid_metaclass(type.GetFirstClsid()) == clsid_metaclass(g_metaChartOfCharacteristicTypesCLSID);
+}
+
 // What is gone is asked with the questions already here — a source by its neighbour's name, empty only when the field
 // is genuinely gone. A field standing in no holder has no neighbours to ask about, and is left as it is.
 void ibVariantChoiceLink::RefreshLinkDesc() const
@@ -115,12 +122,12 @@ ibPropertyChoiceMode ibVariantChoiceLink::GetValueList(ibPropertyChoiceList& lis
 		return ibPropertyChoiceMode::None;
 
 	long row = 0;
-	for (const ibChoiceHolderField& field : ibChoiceHolderFields(owner)) {
+	const auto offer = [&](const ibChoiceHolderField& field) {
 		// ⭐ THE SAME ANSWER THE RESOLVER READS BY. Which fields can give a type is said ONCE, beside the
 		// reading itself (ibChoiceLinkResolver::CanGovern) — a second rule here is a studio that offers
 		// a field the runtime cannot read, and the drift would be silent.
 		if (!ibChoiceLinkResolver::CanGovern(field.m_column->GetTypeDesc()))
-			continue;
+			return;
 
 		ibChoiceTypeLinkDescription linkDesc;
 		linkDesc.m_source = field.m_path;
@@ -128,6 +135,20 @@ ibPropertyChoiceMode ibVariantChoiceLink::GetValueList(ibPropertyChoiceList& lis
 		list.Add(++row, field.m_spelled, field.m_column->GetSynonym(),
 			ibVariant(new ibVariantChoiceLink(owner, linkDesc)),
 			field.m_column->GetColumnPicture());
+	};
+	for (const ibChoiceHolderField& field : ibChoiceHolderFields(owner)) {
+		offer(field);
+		if (IsKind(field.m_column->GetTypeDesc()))
+			continue;   // it gives the type itself
+
+		// ⭐ …AND THE KINDS IT LEADS TO: an account gives no type, the kinds of its analytics do, each by its place —
+		// `AccountDr.AccountDimensionKind1` for the first. An entry's analytics could not be tied to its account without
+		// them (Max, 2027-01-02). Nothing else of what it refers to is offered: the list would be every field of everything.
+		std::vector<ibValue> held;
+		for (const ibChoiceHolderField& through : ibChoiceHolderFields(owner, field, held)) {
+			if (IsKind(through.m_column->GetTypeDesc()))
+				offer(through);
+		}
 	}
 
 	return ibPropertyChoiceMode::Single;

@@ -5565,6 +5565,7 @@ TEST_F(FormRuntime, ATableDeletesTheRowsPickedOut) {
 		wxT("Procedure Bind(Table)\n")
 		wxT("  ThisForm.Attributes.Add(\"Prices\", New TypeDescription(\"ValueTable\"));\n")
 		wxT("  ThisForm.Prices.Columns.AddColumn(\"Price\", New TypeDescription(\"Number\"));\n")
+		wxT("  ThisForm.Prices.Columns.AddColumn(\"Kind\", New TypeDescription(\"Number, String\"));\n")
 		wxT("  For I = 1 To 5 Do\n")
 		wxT("    ThisForm.Prices.Add().Price = I;\n")
 		wxT("  EndDo;\n")
@@ -5652,6 +5653,19 @@ TEST_F(FormRuntime, ATableDeletesTheRowsPickedOut) {
 		if (actions.GetNameById(actions.GetId(idx)) == ibString(ibT("Delete")))
 			remove = actions.GetId(idx);
 	ASSERT_NE(remove, ibNOT_FOUND);
+
+	// A CELL WITH NOTHING IN IT YET IS TYPED INTO AS ANY OTHER: its value goes to the client, by which a client knows a cell
+	// it may edit - a column of several types stands undefined until the person says which. Without it an entry's analytics
+	// could not be entered, and its editor opened in the row's first column (2027-01-02).
+	ibDataNode whole, typed;
+	whole.SetValue(ibProtocol::ibForm::ibTable::Count, static_cast<std::int32_t>(100));
+	ASSERT_TRUE(table->Fetch(whole, typed));
+	EXPECT_EQ(typed.Children().size(), 5u);
+	for (const ibDataNode& row : typed.Children()) {
+		EXPECT_GE(row.Children().size(), 2u);
+		for (const ibDataNode& cell : row.Children())
+			EXPECT_TRUE(cell.Has(ibProtocol::ibForm::ibTable::Value));
+	}
 
 	// SET READ-ONLY, the table takes no command that changes its rows, whatever its client asks, and no cell of it an edit -
 	// the form beside it does.

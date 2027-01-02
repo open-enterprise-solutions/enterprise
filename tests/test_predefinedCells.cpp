@@ -28,6 +28,7 @@
 #include "activeMetaDataAccess.h"
 
 #include <wx/init.h>
+#include <map>
 
 namespace {
 
@@ -915,6 +916,62 @@ TEST(PredefinedCells, AnAccountsAnalyticsAreLinesItOwns) {
 	EXPECT_FALSE(accounts->m_beforeChange(nullptr, &report));
 	ASSERT_TRUE(report.HasErrors());
 	EXPECT_TRUE(report.At(0).descr.Contains(wxT("Settlements"))) << report.At(0).descr.ToStdString();
+}
+
+// ⭐ AN ACCOUNT IN A FIELD GIVES ITS ANALYTICS THEIR TYPES, EACH BY ITS PLACE: a link by type is offered the kinds of the account
+// beside the field (`Account.AccountDimensionKind1`) and nothing else of what it refers to, and is named so once set.
+TEST(PredefinedCells, ALinkByTypeReachesTheKindsOfAnAccount) {
+	wxInitializer wx;
+	if (!wx.IsOk())
+		GTEST_SKIP() << "wxBase init failed (no wxApp host)";
+	ActiveApplication active;
+	if (!active.m_ok)
+		GTEST_SKIP() << "appData env unavailable headless";
+	ibMetaDataApplicationFile* cfg = active.m_cfg.get();
+
+	auto* analytics = dynamic_cast<ibValueMetaObjectChartOfCharacteristicTypes*>(
+		cfg->CreateMetaObject(g_metaChartOfCharacteristicTypesCLSID, cfg->GetRootMetaObject(), false));
+	ASSERT_NE(analytics, nullptr);
+	analytics->SetName(wxT("Analytics"));
+	auto* chart = dynamic_cast<ibValueMetaObjectChartOfAccounts*>(
+		cfg->CreateMetaObject(g_metaChartOfAccountsCLSID, cfg->GetRootMetaObject(), false));
+	ASSERT_NE(chart, nullptr);
+	chart->SetName(wxT("Balance"));
+	ibDataValue bound;
+	ASSERT_TRUE(ibBackendMetaDescriptionMemory::WriteNode(bound, ibMetaDescription(analytics->GetAppMetaId()), cfg));
+	ibString why;
+	ASSERT_TRUE(ibPropertyGate::SetValue(chart, chart->GetChartOfCharacteristicTypes(), bound, &why)) << why.ToStdString();
+
+	ibValueMetaObject* entries = cfg->CreateMetaObject(g_metaCatalogCLSID, cfg->GetRootMetaObject(), false);
+	ASSERT_NE(entries, nullptr);
+	entries->SetName(wxT("Entries"));
+	const auto attribute = [&](const ibString& name, const ibClassId& clsid) {
+		auto* made = dynamic_cast<ibValueMetaObjectAttribute*>(cfg->CreateMetaObject(g_metaAttributeCLSID, entries, false));
+		if (made != nullptr) {
+			made->SetName(name);
+			made->GetTypeDesc().SetDefaultMetaType(clsid);
+		}
+		return made;
+	};
+	ASSERT_NE(attribute(wxT("Account"), reference_to_clsid(chart->GetAppMetaId(), clsid_metaclass(chart->GetClassType()))), nullptr);
+	auto* first = attribute(wxT("First"), characteristic_to_clsid(analytics->GetAppMetaId(), clsid_metaclass(analytics->GetClassType())));
+	ASSERT_NE(first, nullptr);
+	ASSERT_TRUE(cfg->RunDatabase());
+
+	ibProperty* const link = first->GetProperty(ibT("TypeLink"));
+	ASSERT_NE(link, nullptr);
+	ibPropertyChoiceList fields;
+	link->GetValueList(fields);
+	std::map<ibString, unsigned int> offered;
+	for (unsigned int idx = 0; idx < fields.GetCount(); idx++)
+		offered[fields.GetName(idx)] = idx;
+	EXPECT_TRUE(offered.contains(wxT("Account")));
+	EXPECT_TRUE(offered.contains(wxT("Account.AccountDimensionKind3")));
+	EXPECT_FALSE(offered.contains(wxT("Account.Code")));
+	ASSERT_TRUE(offered.contains(wxT("Account.AccountDimensionKind1")));
+
+	ASSERT_TRUE(ibPropertyGate::SetValue(first, link, fields.GetValue(offered[wxT("Account.AccountDimensionKind1")]), &why)) << why.ToStdString();
+	EXPECT_EQ(link->GetValue().GetString(), ibString(wxT("Account.AccountDimensionKind1")));
 }
 
 // A type description travels packed, as any other value does.

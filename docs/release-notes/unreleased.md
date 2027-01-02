@@ -357,6 +357,25 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   the register read it from a period its records do not keep, and was refused with "Field ... not found in the resultset".
 - **A report's column may be called by a word of the query language** - `Left`, `Over`, `Rank`. A query took such a name after `AS`
   in a column and not in TOTALS, which the report writes itself, and the report was refused with "expected an alias name after AS".
+- **An empty cell of a column of several types is typed into** - an entry's analytics, a characteristic's value. Its editor did not open,
+  and Edit opened the first column of the row instead. The type is asked first, among those the column takes, then the value.
+- **An entry's analytics are typed by its account.** A link by type may name the kinds of an account's analytics, each by its place -
+  `AccountDr.AccountDimensionKind1` for the first - beside the fields standing next to it: the account is chosen, and the choice
+  opens the catalog its first analytics is kept by, in a row written before the link as well. A kind of several types -
+  bank accounts and cash desks - is asked between them alone. No account, or none in that place: the type is asked, as without a link.
+- **A value linked by type is kept while its type is the same.** The field that governs it changed, it was emptied whatever came: a
+  counterparty chosen under one account was lost under the next, kept by counterparties too. It is emptied where the type is another
+  one, and where nothing gives a type - the account cleared.
+- **A form's attribute holding a characteristic is dragged onto the form** - and one of several simple types, a number or a string. The
+  studio asked what such an attribute declares and not what its value may be, and the drag did not begin.
+- **A characteristic does not open in a form's trees.** The tree of attributes had a plus beside it and the window a source is chosen
+  in had none; no binding goes on through a characteristic, and now neither offers it. A query, a report and a list's settings open
+  it, as they did: they join every type it may hold.
+- **The assistant is told of an account's analytics, and of a table too wide to be seen whole.** A document's attribute typed by a chart
+  of accounts answers that the accounts of a sale are its scheme's and those of stocks a rule's, and for any other how many analytics
+  fields belong beside it, of which type and how each is tied to the account; a table of more
+  than ten columns side by side, that columns of one meaning are stacked in a group. The pattern corpus says both
+  (`accounts-by-rule`, `form-sizes`).
 - **The mouse may leave a menu past its open submenu.** Taken from there to another menu of the bar it stopped the desktop client with
   "where is our open submenu?"; the item whose submenu is open stays marked now.
 - **A report's own form composes it when a parameter is worked out by a shared module.** It was refused, "Outer frame not bound at depth

@@ -35,8 +35,9 @@ ibString ClsidText(const ibClassId& clsid)
 // for ONE node: table / section -> Table, a primitive or a reference -> Field. A composite OBJECT container (a
 // non-table, non-reference metaobject: e.g. the main object attribute) has no single control -> not draggable; drag
 // its fields instead. Returns the CLSID (kind-typed), not a class name: it is only the draggable gate now — the drop
-// side re-resolves the class from the path.
-ibClassId DropControlClass(bool isTable, const std::vector<ibAppMetaId>& refTypes, const ibTypeDescription& typeDesc)
+// side re-resolves the class from the path. `typeDesc` is what a value of the node may BE (GetTypeValueDesc): a
+// characteristic declares one class no value carries.
+ibClassId DropControlClass(bool isTable, const ibTypeDescription& typeDesc)
 {
 	if (isTable)
 		return g_controlTableBoxCLSID;
@@ -45,13 +46,7 @@ ibClassId DropControlClass(bool isTable, const std::vector<ibAppMetaId>& refType
 	if (typeDesc.GetClsidCount() == 1 &&
 		(typeDesc.ContainType(g_valueDataCompositionCLSID) || typeDesc.ContainType(g_valueSpreadsheetCLSID)))
 		return g_controlGridBoxCLSID;
-	if (typeDesc.GetClsidCount() == 1 &&
-		(typeDesc.ContainType(ibValueTypes::TYPE_BOOLEAN)
-			|| typeDesc.ContainType(ibValueTypes::TYPE_STRING)
-			|| typeDesc.ContainType(ibValueTypes::TYPE_NUMBER)
-			|| typeDesc.ContainType(ibValueTypes::TYPE_DATE)))
-		return g_controlFieldCLSID;
-	if (!refTypes.empty())              // reference (incl. composite) -> a field with the Select button
+	if (typeDesc.ContainKind(ibClassKind_Primitive) || typeDesc.ContainKind(ibClassKind_Reference))   // a composite as well: a field asks the type first
 		return g_controlFieldCLSID;
 	return 0;                           // composite object container -> not a single control
 }
@@ -123,9 +118,10 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 			continue;
 		std::vector<ibSourceHop> childPath = prefix;
 		childPath.push_back({ col->GetSourceId() });   // this column's hop (scalar — a reference pins its branch when ITS children descend)
-		// Branches come from what a value may BE, not from what is declared: a characteristic declares
-		// one class no value carries, and its branches are the chart's own references.
-		const std::vector<ibAppMetaId> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(col->GetTypeValueDesc().GetClsidList(), metaData);
+		// Branches come from what is DECLARED, here and in the source window (propertySource.cpp): a characteristic is one
+		// field on a form and does not open - its value is of one type at a time, and no binding goes on through it
+		// (Max, 2027-01-02). A query opens it: there every type is joined at once.
+		const std::vector<ibAppMetaId> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(col->GetTypeDesc().GetClsidList(), metaData);
 		// The tree node is the column's IDENTITY — show its NAME, not its Caption/synonym (a control's
 		// header takes the synonym; the attribute tree stays name-keyed so a column is findable by name).
 		const ibString base = col->GetSourceName();
@@ -134,7 +130,7 @@ void AppendComposition(ibDataNode& parent, const std::vector<ibSourceHop>& prefi
 		// tablebox bound to the SAME source it appends a bound column (CreateBoundControl's tablebox branch);
 		// dropped anywhere else it is declined (ResolveDropControlClass rejects a table column) so no broken
 		// scalar is created. Object / reference fields (parentIsList == false) still drop as scalar controls.
-		const ibClassId dropControl = DropControlClass(col->IsTableSection(), refTypes, col->GetTypeDesc());
+		const ibClassId dropControl = DropControlClass(col->IsTableSection(), col->GetTypeValueDesc());
 		// …and a FIELD under it (a column's total) is no column of its rows: it drops as a scalar control.
 		ibDataNode& child = AppendRow(parent, ibFormId(), label, childPath, refTypes, col->IsTableSection(), dropControl,
 			parentIsList && !col->IsField());
@@ -170,7 +166,7 @@ void ibFormDesignView::FillAttributeTree(ibDataNode& node) const
 		const std::vector<ibAppMetaId> refTypes = ibValueReferenceDataObject::ConvertToMetaIds(entry->GetTypeDesc().GetClsidList(), metaData);
 		const ibSourceDataObject* src = entry->GetSourceValue();
 		const bool isTable = src != nullptr && src->IsTableSource();   // list-typed attribute -> a tablebox
-		const ibClassId dropControl = DropControlClass(isTable, refTypes, entry->GetTypeDesc());
+		const ibClassId dropControl = DropControlClass(isTable, entry->GetTypeValueDesc());
 		ibDataNode& row = AppendRow(node, attrId, entry->GetName(), std::vector<ibSourceHop>{ { attrId } }, refTypes, isTable,
 			dropControl, false);   // ROOT: holder + head-of-path
 		if (entry->IsMain())

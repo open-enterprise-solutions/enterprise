@@ -77,6 +77,14 @@ Answer AskRowFirst(const ibChoiceHolder& holder, const Ask& ask, const Said& sai
 
 }
 
+const ibChoiceTypeLinkDescription& ibChoiceHolder::GetTypeLink(const ibSourceId& id) const
+{
+	static const ibChoiceTypeLinkDescription s_none;
+	return AskRowFirst<const ibChoiceTypeLinkDescription&>(*this,
+		[&id](const auto& level) -> const ibChoiceTypeLinkDescription& { return level.GetTypeLink(id); },
+		[](const ibChoiceTypeLinkDescription& link) { return link.IsOk(); }, s_none);
+}
+
 const ibChoiceParameterLinksDescription& ibChoiceHolder::GetChoiceParameterLinks(const ibSourceId& id) const
 {
 	static const ibChoiceParameterLinksDescription s_none;
@@ -396,6 +404,18 @@ std::vector<ibChoiceHolderField> ibChoiceHolderFields(const ibPropertyObject* ow
 	// (2026-12-16, `Warehouse` was offered beside itself).
 	if (self.IsOk())
 		std::erase_if(out, [&self](const ibChoiceHolderField& field) { return field.m_path == self; });
+	return out;
+}
+
+std::vector<ibChoiceHolderField> ibChoiceHolderFields(const ibPropertyObject* owner, const ibChoiceHolderField& field,
+	std::vector<ibValue>& held)
+{
+	std::vector<ibChoiceHolderField> out;
+	for (const ibClassId& clsid : field.m_column->GetTypeDesc().GetClsidList()) {
+		ibValue ref;
+		AppendFields(FieldsOf(owner->GetMetaData(), clsid, ref), field.m_path, field.m_spelled, out);
+		held.push_back(ref);
+	}
 	return out;
 }
 

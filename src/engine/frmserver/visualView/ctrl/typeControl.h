@@ -53,6 +53,10 @@ public:
 	// table column add their own rows over them, read in the form.
 	virtual ibChoiceCondition GetChoiceCondition() const;
 
+	// ⭐ A VALUE BROUGHT TO THIS FIELD'S TYPE — the one settled by what governs it, then the one declared: by the bound field's
+	// link by type, as its record's write reads it; a field and a table column put their own link over it.
+	virtual ibValue AdjustValue(const ibValue& varValue) const override;
+
 	// GetSourceList is NOT implemented here — each concrete control overrides
 	// ibBackendTypeSourceFactory::GetSourceList(out) using its own GetOwnerForm()
 	// + GetFilterSourceDataType() (no cross-cast). See widgets / tableBox.

@@ -402,11 +402,6 @@ void ibValueModelTableBoxColumn::UpdateCell(const ibDataViewItem& item, ibDataNo
 		model->GetValue(read, item, modelColumn);
 	const ibVariant& value = walked ? resolved : read;
 
-	if (value.GetType() == ibValueTypes::TYPE_EMPTY) {
-		cell.SetValue(ibProtocol::ibForm::ibTable::Text, ibString());
-		return;
-	}
-
 	// Everything below is asked of the value itself, through the format of the column — a string through its mask, as
 	// a field shows one; an empty date under a mask is a blank cell, not 01.01.0001.
 	ibString text;
@@ -419,8 +414,9 @@ void ibValueModelTableBoxColumn::UpdateCell(const ibDataViewItem& item, ibDataNo
 	else
 		text = value.GetString();
 	cell.SetValue(ibProtocol::ibForm::ibTable::Text, text);
-	// …and, in a cell the client may edit, the value with its type (ibValue::Serialize) — the field's way. A list's
-	// cells, never edited, carry their text alone and stay as light as they were.
+	// …and, in a cell the client may edit, the value with its type (ibValue::Serialize) — the field's way, an undefined one
+	// too: by it a client knows the cell may be edited, and there its type is asked first (ChooseValue). A list's cells,
+	// never edited, carry their text alone and stay as light as they were.
 	if (!readOnly && model->EditableLine(item, modelColumn)) {
 		if (value.IsTransferable())
 			value.Serialize(cell.Child(ibProtocol::ibForm::ibTable::Value));
@@ -473,12 +469,8 @@ bool ibValueModelTableBoxColumn::SetControlValue(const ibValue& varControlVal)
 	if (owner != nullptr && (owner->IsPathColumn(this) || owner->IsForeignColumn(this)))
 		return false;
 
-	// Written into the CURRENT ROW's cell; the client reads it back with the next fetch of that row — narrowed first by
-	// the column's own link by type (#616), as a form field's is (ibValueField::SetControlValue).
-	ibValue value = varControlVal;
-	ibValue adjusted;
-	if (ibChoiceLinkResolver::Adjust(GetChoiceHolder(), GetTypeLink(), varControlVal, adjusted))
-		value = adjusted;
+	// Written into the CURRENT ROW's cell; the client reads it back with the next fetch of that row.
+	const ibValue value = AdjustValue(varControlVal);
 
 	ibValue before;
 	GetControlValue(before);
@@ -544,13 +536,19 @@ ibChoiceCondition ibValueModelTableBoxColumn::GetChoiceCondition() const
 bool ibValueModelTableBoxColumn::GetControlValue(ibValue& pvarControlVal) const
 {
 	ibValueModel::ibValueModelReturnLine* currentLine = GetCurrentLine();
-	if (currentLine != nullptr) {
-		return currentLine->GetValueByMetaId(
-			GetModelColumn(), pvarControlVal
-		);
-	}
+	if (currentLine == nullptr || !currentLine->GetValueByMetaId(GetModelColumn(), pvarControlVal))
+		return false;
 
-	return false;
+	if (pvarControlVal.GetType() == ibValueTypes::TYPE_EMPTY)
+		pvarControlVal = AdjustValue(pvarControlVal);   // as a field's (ibValueField::GetControlValue): a row's analytics under its account
+	return true;
+}
+
+ibValue ibValueModelTableBoxColumn::AdjustValue(const ibValue& varValue) const
+{
+	ibValue adjusted;
+	return ibTypeControlFactory::AdjustValue(
+		ibChoiceLinkResolver::Adjust(GetChoiceHolder(), GetTypeLink(), varValue, adjusted) ? adjusted : varValue);
 }
 
 //*******************************************************************

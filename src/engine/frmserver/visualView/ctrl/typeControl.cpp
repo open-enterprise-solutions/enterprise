@@ -47,8 +47,21 @@ bool ibTypeControlFactory::ChooseValue(ibControlFrame* ownerValue, const ibValue
 		if (appData->StudioMode() && ibShowPredefinedSelector(ownerValue, factory->GetTypeDesc(), metaData))
 			return true;
 
-		const ibClassId settled = ShowSelectType(metaData, factory->GetTypeValueDesc());
-		if (settled == 0 || metaData == nullptr || !metaData->IsRegisterCtor(settled))
+		if (metaData == nullptr)
+			return false;
+
+		// ⭐ WHAT IT MAY BE, AS WHAT GOVERNS IT LEAVES IT — each type asked by its empty value, which comes back as it went in where
+		// it is admitted (AdjustValue): money is kept by bank accounts and by cash desks, and its account asks between the
+		// two, not among all a characteristic may be (Max, 2027-01-02).
+		std::vector<ibClassId> admitted;
+		for (const ibClassId& clsid : ibOpenBarriers(factory->GetTypeValueDesc(), metaData).GetClsidList()) {
+			if (metaData->IsRegisterCtor(clsid) && factory->AdjustValue(metaData->CreateObject(clsid)).GetClassType() == clsid)
+				admitted.push_back(clsid);
+		}
+		ibTypeDescription offered;
+		offered.SetDefaultMetaType(admitted);
+		const ibClassId settled = ShowSelectType(metaData, offered);
+		if (settled == 0 || !metaData->IsRegisterCtor(settled))
 			return false;   // the person closed the type choice
 		current = metaData->CreateObject(settled);
 		ownerValue->SetControlValue(current);   // the cell now stands on its settled type
@@ -380,6 +393,14 @@ ibSelectMode ibTypeControlFactory::GetChoiceSelectMode() const
 ibChoiceCondition ibTypeControlFactory::GetChoiceCondition() const
 {
 	return ibChoiceLinkResolver::Resolve(GetChoiceHolder(), GetSourceDesc().GetLeaf(), GetTypeDesc());
+}
+
+ibValue ibTypeControlFactory::AdjustValue(const ibValue& varValue) const
+{
+	const ibChoiceHolder holder = GetChoiceHolder();
+	ibValue adjusted;
+	return ibChoiceLinkResolver::Adjust(holder, holder.GetTypeLink(GetSourceDesc().GetLeaf()), varValue, adjusted)
+		? adjusted : ibBackendTypeSourceFactory::AdjustValue(varValue);
 }
 
 ibClassId ibTypeControlFactory::ShowSelectType(const ibMetaData* metaData, const ibTypeDescription& typeDescription)

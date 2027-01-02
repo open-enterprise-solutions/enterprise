@@ -151,6 +151,7 @@ public:
 	virtual const ibChoiceParameterLinksDescription& GetChoiceParameterLinks() const override;
 	virtual const ibChoiceParametersDescription& GetChoiceParameters() const override;
 	virtual ibChoiceCondition GetChoiceCondition() const override;
+	virtual ibValue AdjustValue(const ibValue& varValue) const override;   // by its own link by type first (#616)
 	virtual void ChoiceProcessing(ibValue& vSelected);
 
 	// Bound by the form's builder — and of the view its type gives.

@@ -56,6 +56,8 @@ struct ChoiceLinkClear : ::testing::Test {
 	ibValueMetaObjectRecordData*  invoice        = nullptr;
 	ibValueMetaObjectAttribute*   counterparty   = nullptr;   // header
 	ibValueMetaObjectAttribute*   comment        = nullptr;   // header, governs nothing in the lines
+	ibValueMetaObjectAttribute*   sample         = nullptr;   // header, a number or a string: gives Figure its type
+	ibValueMetaObjectAttribute*   figure         = nullptr;   // header, linked by type to Sample
 	ibValueMetaObject*            goods          = nullptr;   // tabular section
 	ibValueMetaObjectAttribute*   contract       = nullptr;   // column: Owner from the header's Counterparty, Clear
 	ibValueMetaObjectAttribute*   contractOwner  = nullptr;   // a contract's Counterparty: a reference to data
@@ -128,6 +130,18 @@ struct ChoiceLinkClear : ::testing::Test {
 		ASSERT_NE(comment, nullptr);
 		counterparty->GetTypeDesc().SetDefaultMetaType(ReferenceTo(counterparties));
 		comment->GetTypeDesc().SetDefaultMetaType(ibValueTypes::TYPE_STRING);
+
+		sample = Attribute(invoice, wxT("Sample"));
+		figure = Attribute(invoice, wxT("Figure"));
+		ASSERT_NE(sample, nullptr);
+		ASSERT_NE(figure, nullptr);
+		for (ibValueMetaObjectAttribute* const either : { sample, figure })
+			either->GetTypeDesc().SetDefaultMetaType(std::vector<ibClassId>{ g_valueNumberCLSID, g_valueStringCLSID });
+		ibChoiceTypeLinkDescription typed;
+		typed.m_source.AppendSource(sample->GetMetaId());
+		ibDataValue link;
+		ASSERT_TRUE(ibChoiceLinkDescriptionMemory::WriteNode(link, typed));
+		ASSERT_TRUE(figure->GetProperty(wxT("TypeLink"))->SetNodeValue(link));
 
 		goods = cfg->CreateMetaObject(g_metaTableCLSID, invoice, false);
 		ASSERT_NE(goods, nullptr);
@@ -230,6 +244,31 @@ TEST_F(ChoiceLinkClear, SameValueWrittenAgain_ColumnIsLeftAlone)
 }
 
 namespace {
+
+// A VALUE LINKED BY TYPE IS KEPT WHILE WHAT GOVERNS IT GIVES THE TYPE IT HAS - a counterparty under one account is one under the
+// next - and is emptied with the type gone or with nothing to give one (2027-01-02).
+TEST_F(ChoiceLinkClear, TheGoverningFieldChanged_AValueOfTheSameTypeIsKept)
+{
+	const auto figureNow = [this] {
+		ibValue value;
+		EXPECT_TRUE(object->GetValueByMetaId(figure->GetAppMetaId(), value));
+		return value;
+	};
+	ASSERT_TRUE(object->SetValueByMetaId(sample->GetAppMetaId(), ibValue(1)));
+	ASSERT_TRUE(object->SetValueByMetaId(figure->GetAppMetaId(), ibValue(5)));
+	ASSERT_EQ(figureNow().GetInteger(), 5);
+
+	ASSERT_TRUE(object->SetValueByMetaId(sample->GetAppMetaId(), ibValue(2)));
+	EXPECT_EQ(figureNow().GetInteger(), 5) << "a number still";
+
+	ASSERT_TRUE(object->SetValueByMetaId(sample->GetAppMetaId(), ibValue(ibString(wxT("words")))));
+	EXPECT_TRUE(figureNow().IsEmpty()) << "a string now, and the number is none";
+
+	ASSERT_TRUE(object->SetValueByMetaId(figure->GetAppMetaId(), ibValue(ibString(wxT("said")))));
+	ASSERT_EQ(figureNow().GetString(), ibString(wxT("said")));
+	ASSERT_TRUE(object->SetValueByMetaId(sample->GetAppMetaId(), ibValue()));
+	EXPECT_TRUE(figureNow().IsEmpty()) << "nothing gives it a type";
+}
 
 // A tool's arguments, as the server reads them off the wire.
 ibDataNode Arguments(const char* json)

@@ -223,29 +223,32 @@ bool ibValueField::GetControlValue(ibValue& pvarControlVal) const
 {
 	if (!m_propertySource->IsEmptyProperty() && m_formOwner != nullptr &&
 		m_formOwner->GetValueByAttributePath(m_propertySource->GetValueAsSourceDesc(), pvarControlVal)) {
+		if (pvarControlVal.GetType() == ibValueTypes::TYPE_EMPTY)
+			pvarControlVal = AdjustValue(pvarControlVal);   // undefined as it is kept, read empty of the type it is settled on
 		return true;   // attribute-table / dotted path -> read-only walk
 	}
 
-	pvarControlVal = ibTypeControlFactory::AdjustValue(m_selValue);
+	pvarControlVal = AdjustValue(m_selValue);
 	return true;
+}
+
+ibValue ibValueField::AdjustValue(const ibValue& varValue) const
+{
+	// ⭐ THE FIELD'S OWN LINK BY TYPE FIRST (#616), whatever the view, the form being its source: its paths are the form's. It is an
+	// exception to "where the data is, not where the window is" (choiceLinkResolver.h), and only because the link is the field's: a
+	// field reached through the dot has no attribute to carry it, so no other write knows of it.
+	ibValue adjusted;
+	return ibTypeControlFactory::AdjustValue(
+		ibChoiceLinkResolver::Adjust(ibChoiceHolder(m_formOwner), GetTypeLink(), varValue, adjusted) ? adjusted : varValue);
 }
 
 bool ibValueField::SetControlValue(const ibValue& varControlVal)
 {
-	// ⭐ THE FIELD'S OWN LINK BY TYPE NARROWS THE VALUE FIRST (#616), whatever the view — the one verb a holder writes
-	// through (ibChoiceLinkResolver::Adjust), the form being its source: its paths are the form's. It is an exception to "where the data is, not
-	// where the window is" (choiceLinkResolver.h), and only because the link is the field's: a field reached through the
-	// dot has no attribute to carry it, so no other write knows of it.
-	ibValue value = varControlVal;
-	ibValue adjusted;
-	if (ibChoiceLinkResolver::Adjust(ibChoiceHolder(m_formOwner), GetTypeLink(), varControlVal, adjusted))
-		value = adjusted;
-
 	ibValue before;
 	GetControlValue(before);
 
 	// What the field shows is what its source is given: an empty value written in is the empty value of its type.
-	m_selValue = ibTypeControlFactory::AdjustValue(value);
+	m_selValue = AdjustValue(varControlVal);
 	const ibBackendSourceColumn* column = !m_propertySource->IsEmptyProperty()
 		? WalkSource(GetSourceDesc()) : nullptr;
 	if (column != nullptr && m_formOwner != nullptr)

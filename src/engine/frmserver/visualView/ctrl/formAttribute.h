@@ -209,6 +209,7 @@ public:
 	ibSourceDataType GetSourceDataType() const override { return m_attribute->GetSourceDataType(); }
 	bool     IsMain() const override { return m_attribute->IsMain(); }
 	ibTypeDescription& GetTypeDesc() const override { return m_attribute->GetTypeDesc(); }
+	ibTypeDescription& GetTypeValueDesc() const override { return m_attribute->GetTypeValueDesc(); }
 
 	// …and, past the interface: whether the module added it (ibValueForm::AddAttribute(name, typeDesc)), and what it
 	// asks of its filling — read by the form's own pass (ibValueForm::CheckFilling).

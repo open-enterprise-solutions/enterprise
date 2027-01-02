@@ -56,6 +56,7 @@ struct BACKEND_API ibChoiceHolder {
 	// a column is the row's, and a column may also be bound to a field of the object above it. The source
 	// answers for its own fields (ibSourceDataObject::GetChoiceParameterLinks) and says nothing of one it has
 	// not; ids are the application's own, so a row saying nothing is a row not having the field.
+	const ibChoiceTypeLinkDescription& GetTypeLink(const ibSourceId& id) const;
 	const ibChoiceParameterLinksDescription& GetChoiceParameterLinks(const ibSourceId& id) const;
 	const ibChoiceParametersDescription& GetChoiceParameters(const ibSourceId& id) const;
 	const ibTranslateString& GetFormat(const ibSourceId& id) const;
@@ -84,6 +85,10 @@ struct ibChoiceHolderField {
 // field that CARRIES a type, a parameter needs a VALUE, and any field has one. Narrowing this would refuse the ordinary
 // case of a date or a number standing in a condition.
 BACKEND_API std::vector<ibChoiceHolderField> ibChoiceHolderFields(const class ibPropertyObject* owner);
+// …and those one step THROUGH `field`: the fields of what it refers to, by the dot (`Account.Code`). What the step made is
+// kept in `held` while the caller reads the columns.
+BACKEND_API std::vector<ibChoiceHolderField> ibChoiceHolderFields(const class ibPropertyObject* owner, const ibChoiceHolderField& field,
+	std::vector<ibValue>& held);
 
 // ⭐ WHAT THIS FIELD STANDS IN — the object or the tabular section whose other fields are its
 // neighbours. The editor names its two lists by what they hold, and this is the name of the second:
