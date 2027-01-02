@@ -343,8 +343,7 @@ public:
 	virtual ibString GetClassName() const;
 	virtual ibString GetString() const;
 
-	// Iterator runtime path lives on ibValueModel (cursor over Get*Fetch
-	// → BuildVisibleView for filter+sort consistency with the GUI).
+	// Iterator runtime path lives on ibValueModelStorage (the rows as they are stored).
 	// GetEmptyRow yields the typed skeleton for IntelliSense type hint.
 	virtual ibValue GetEmptyRow() override {
 		return new ibValueTabularSectionDataObjectReturnLine(this, ibDataViewItem(nullptr));
@@ -355,7 +354,7 @@ protected:
 	bool m_readOnly;
 
 	// The display order, as of the view generation it was read at and the tree scopes it was read under (a table's
-	// search: its fetch reads under it, a script's walk does not) — see DisplayNumberOf.
+	// search: its fetch reads under it) — see DisplayNumberOf.
 	mutable std::vector<long> m_displayOrder;
 	mutable uint32_t          m_displayOrderGeneration = 0;
 	mutable size_t            m_displayOrderScopes = 0;

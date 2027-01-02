@@ -447,12 +447,15 @@ bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool asce
 	// SIT in this order, and a read-order left on top would go on answering over them.
 	//
 	// L5-2 says WHAT the order is — nothing here compares — and the rows are then placed into it with the
-	// storage's own move. Sorting lives on L5, not in a loop.
+	// storage's own move. Sorting lives on L5, not in a loop. It is asked of a composer with this order alone: the
+	// model's own carries what the form shows, and a row its filter hides has a place among the rows too.
 	m_composer.ClearSorts();
-	m_composer.Sort(column.m_name, ascending);
 	m_storage.SetColumns(GetColumnCollection());
-	const std::vector<long> order = m_composer.ComputeOrder();
-	m_composer.ClearSorts();
+	ibDataRamComposer sorted;
+	sorted.FromStorage(&m_storage);
+	sorted.SetMetaData(m_composer.GetMetaData());
+	sorted.Sort(column.m_name, ascending);
+	const std::vector<long> order = sorted.ComputeOrder();
 
 	// The rows given in their new sequence, taken BEFORE anything moves — every move shifts the indices under it.
 	std::unordered_set<const ibComposerNode*> given;
@@ -468,13 +471,6 @@ bool ibValueModelStorage::SortRows(const ibDataViewColumnItem& column, bool asce
 	seated.reserve(given.size());
 	for (const long index : order) {
 		ibComposerNode* const node = m_storage.GetNode(index);
-		if (node != nullptr && given.erase(node) != 0)
-			seated.push_back(node);
-	}
-	// ⚠ Rows a FILTER hides are not in the order, so they come to rest AFTER the sorted ones, keeping their
-	// own relative order among themselves. Sorting what is shown cannot avoid saying something about what is not.
-	for (const ibDataViewItem& item : rows) {
-		ibComposerNode* const node = GetViewData<ibComposerNode>(item);
 		if (node != nullptr && given.erase(node) != 0)
 			seated.push_back(node);
 	}
@@ -586,10 +582,10 @@ namespace {
 // Cursor-paginated iteration over any flat paged model. Drives the
 // model's GetFirstFetch / GetNextFetch surface in fixed-size batches
 // and wraps each item via GetRowAt — the same factory the GUI uses to
-// turn an ibDataViewItem into a script-visible ReturnLine. RAM-paged
-// children pick up filter+sort consistency for free (their Get*Fetch
-// slices BuildVisibleView). DB-paged lists become script-iterable
-// without any per-class override.
+// turn an ibDataViewItem into a script-visible ReturnLine. For a model
+// that READS its rows: a list is what its composer reads, filter and
+// order included. A model that HOLDS its rows is walked by them
+// (ibValueModelStorage::CreateIterator).
 //
 // ⭐ EVERY ROW, NOT ONE LEVEL — the pages are asked with the flat-scan sentinel, as a List view asks: a walk over a
 // list is its rows in the current order, and the empty parent a Tree view asks with is the TOP level of a source
@@ -664,14 +660,12 @@ private:
 	bool m_exhausted;
 };
 
-// ⭐⭐ A TABLE NOBODY HAS FILTERED, SORTED OR GROUPED IS WALKED IN PLACE — the display order IS the
-// storage order, so there is nothing to compute and nothing to look for.
+// ⭐⭐ A TABLE THAT HOLDS ITS ROWS IS WALKED IN PLACE, in the order they are stored.
 //
-// The paged state above exists because a list is a WINDOW onto something arranged: filtered, sorted,
-// possibly grouped, possibly a database away. Every batch of it asks the composer for the order of
-// the whole table (ComputeOrder), finds the anchor by scanning the rows for it, then scans the order
-// for that index — three passes over everything, once per 64 rows. Over a table that arrangement
-// does not apply to, all of it computes the sequence 0, 1, 2, …
+// The paged state above exists because a list is a WINDOW onto something arranged, possibly a database
+// away. Over rows held here every batch of it asks the composer for the order of the whole table
+// (ComputeOrder), finds the anchor by scanning the rows for it, then scans the order for that index —
+// three passes over everything, once per 64 rows.
 //
 // Measured on this base, 2026-09-08: a 20 000-row answer took ELEVEN SECONDS to count and twelve to
 // walk, while building it took under one. That is the quadratic reading a query pays for its own
@@ -864,18 +858,17 @@ std::shared_ptr<ibValueIteratorState> ibValueModel::CreateIterator()
 	// Every ibValueModel is paged (fetch is uniform through RunComposerPage), so iteration drives the Get*Fetch
 	// cursor — UNLESS the composer currently GROUPS, in which case it is shaped as a TREE (ANY list with grouping
 	// is a tree — Max) and the flat iterator would walk only one level.
-	const ibDataComposer& composer = GetModelComposer();
-
-	// ⭐ NOTHING IS ARRANGED — so walk the rows where they are. No filter, no sort, no grouping means
-	// the paged fetch would compute the order of the whole table per batch and hand back exactly the
-	// rows in storage order; this is that answer, at the price it should cost. Any arrangement at
-	// all, and the question goes back to the composer, which is the only thing that can answer it.
-	if (!composer.IsArranged())
-		return std::make_shared<ibValueModelRowWalk>(this);
-
-	if (composer.GroupCount() == 0)
+	if (GetModelComposer().GroupCount() == 0)
 		return std::make_shared<ibValueModelPagedIteratorState>(this);
 	return ibValue::CreateIterator();
+}
+
+// ⭐ THE ROWS ARE THE DATA, AND AN ARRANGEMENT IS HOW A FORM SHOWS THEM. The composer here is the one the person's
+// filter, sort and grouping are kept in, and the same object is what the code of a document holds: walked through the
+// composer, a document written under a filter added up and posted the rows shown, and not the others (#1071).
+std::shared_ptr<ibValueIteratorState> ibValueModelStorage::CreateIterator()
+{
+	return std::make_shared<ibValueModelRowWalk>(this);
 }
 
 #include "core/picturePredefined.h"   // g_pic*CLSID — the standard command icons

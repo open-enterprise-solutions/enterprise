@@ -346,3 +346,7 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   still leaves it posted, its movements as they were.
 - **The studio does not fall while a cross-table of a report is being written in a module.** Checking and completing
   `matrix.Rows.Add(…)` asked a part of the report for settings it did not have yet.
+- **The code of an object sees every row of its tabular section, whatever its form shows.** With a filter set in *Configure
+  list*, `foreach` over the section and `Count()` met only the rows shown, so a document could be added up and posted by a part
+  of its rows. `LineNumber` in code is the row's place in the section, rows come in the order they are stored, and `Sort` orders
+  the hidden ones with the rest. The same for a table of values and a record set; the form shows and numbers what it did.

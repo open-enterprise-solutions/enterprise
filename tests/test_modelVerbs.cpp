@@ -34,6 +34,7 @@
 #include "backend/metaCollection/partial/tabularSection/tabularSection.h"
 #include "backend/system/value/valueArray.h"
 #include "backend/system/value/valueMap.h"
+#include "backend/system/value/valueTable.h"
 
 #include <utility>
 #include <vector>
@@ -164,6 +165,39 @@ struct ModelVerbs : ::testing::Test {
 		ibValue result;
 		EXPECT_TRUE(target.CallAsFunc(number, result, pointers.data(), static_cast<long>(pointers.size()))) << method.ToStdString();
 		return result;
+	}
+
+	// A person's setting over `model`, as "Configure list" leaves it: the rows whose `column` holds `value` are shown.
+	static void Show(ibValueModelStorage* model, const ibString& column, const ibValue& value) {
+		ibSettingsDescription settings = model->GetModelComposer().GetCurrentSettingsDesc();
+		ibFilterNodeDescription line;
+		line.m_left.m_path = column;
+		line.m_comparison = ibComparisonKind_Equal;
+		line.m_right.m_value = ibStoreValue(value);
+		settings.m_filter.m_nodes.push_back(line);
+		model->GetModelComposer().SetUserSettingsDesc(settings);
+		model->RefetchAll();
+	}
+
+	// The numbers of `column` in the rows a form is given to show, and in the rows a script's foreach meets.
+	static std::vector<int> Shown(const ibValueModel* model, const ibString& column) {
+		ibDataViewItemArray rows;
+		model->GetFirstFetch(ibDataViewItem(), ibDataViewItem(), 100, rows);
+		std::vector<int> out;
+		for (const ibDataViewItem& row : rows) {
+			ibValue cell;
+			model->GetValueByMetaId(row, model->GetColumnIdByName(column), cell);
+			out.push_back(cell.GetNumber().ToInt());
+		}
+		return out;
+	}
+	static std::vector<int> Walked(ibValue model, const ibString& column) {
+		std::vector<int> out;
+		const std::shared_ptr<ibValueIteratorState> walk = model.CreateIterator();
+		ibValue row;
+		while (walk != nullptr && walk->MoveNext(row))
+			out.push_back(Field(row, column).GetNumber().ToInt());
+		return out;
 	}
 
 	static ibValue Filter(const std::vector<std::pair<ibString, ibValue>>& terms) {
@@ -334,6 +368,107 @@ TEST_F(ModelVerbs, TabularSection_Unload_HasEveryColumnButTheRowNumber)
 	EXPECT_EQ(columns->GetColumnByName(ibString(wxT("LineNumber"))), nullptr) << "the row number is the section's own";
 	EXPECT_EQ(table->GetRowCount(), 3);
 	EXPECT_EQ(Call(unloaded, wxT("Total"), { ibValue(ibString(wxT("Qty"))) }).GetNumber().ToInt(), 10);
+}
+
+// ------------------------- what a form shows, and what the code sees -------------------------
+
+// A person's filter says which rows a form shows. The object's code holds the same section, and walks, counts, finds and
+// unloads every row of it: a document written under a filter added up the shown rows alone (#1071).
+TEST_F(ModelVerbs, TabularSection_UnderAPersonsFilter_TheCodeSeesEveryRow)
+{
+	Fill();   // Paper 2, Ink 5, Paper 3
+	Show(lines, wxT("Qty"), ibValue(5.0));
+	const ibString qtyName = wxT("Qty");
+	ASSERT_EQ(Shown(lines, qtyName), (std::vector<int>{ 5 })) << "the form shows the filtered rows";
+
+	EXPECT_EQ(Walked(Lines(), qtyName), (std::vector<int>{ 2, 5, 3 }));
+	EXPECT_EQ(Call(Lines(), wxT("Count"), {}).GetNumber().ToInt(), 3);
+	EXPECT_EQ(Call(Lines(), wxT("Total"), { ibValue(qtyName) }).GetNumber().ToInt(), 10);
+	EXPECT_EQ(Items(Call(Lines(), wxT("UnloadColumn"), { ibValue(qtyName) })).size(), 3u);
+	EXPECT_EQ(Walked(Call(Lines(), wxT("Unload"), {}), qtyName), (std::vector<int>{ 2, 5, 3 }));
+	EXPECT_EQ(Items(Call(Lines(), wxT("FindRows"), { Filter({ { wxT("Item"), ibValue(ibString(wxT("Paper"))) } }) })).size(), 2u);
+	ibValue first;
+	ASSERT_TRUE(lines->GetAt(ibValue(0.0), first));
+	EXPECT_EQ(Field(first, qtyName).GetNumber().ToInt(), 2) << "the place is the section's";
+
+	Call(Lines(), wxT("Delete"), { first });
+	EXPECT_EQ(Walked(Lines(), qtyName), (std::vector<int>{ 5, 3 })) << "the row given, hidden or not";
+	EXPECT_EQ(Shown(lines, qtyName), (std::vector<int>{ 5 }));
+}
+
+// The number of a line is its place in the section, the one it is written under; a line outside the filter had none.
+TEST_F(ModelVerbs, TabularSection_UnderAPersonsFilter_ALineKeepsItsNumber)
+{
+	Fill();
+	const ibString number = wxT("LineNumber");
+	Show(lines, wxT("Qty"), ibValue(3.0));
+	EXPECT_EQ(Walked(Lines(), number), (std::vector<int>{ 1, 2, 3 }));
+	const std::vector<ibValue> third = Items(Call(Lines(), wxT("FindRows"), { Filter({ { number, ibValue(3.0) } }) }));
+	ASSERT_EQ(third.size(), 1u);
+	EXPECT_EQ(Field(third[0], wxT("Qty")).GetNumber().ToInt(), 3);
+
+	// What a person reads is the line's place among those shown, as before.
+	EXPECT_EQ(lines->DisplayNumberOf(lines->GetItem(2)), 1);
+	EXPECT_EQ(lines->DisplayNumberOf(lines->GetItem(0)), 0) << "shown nowhere";
+}
+
+// A person's order and grouping are the form's too: the code meets the rows as they are stored.
+TEST_F(ModelVerbs, TabularSection_UnderAPersonsSortOrGrouping_TheCodeWalksTheStoredOrder)
+{
+	Fill();
+	const ibString qtyName = wxT("Qty");
+	lines->GetModelComposer().Sort(qtyName, false);
+	lines->RefetchAll();
+	ASSERT_EQ(Shown(lines, qtyName), (std::vector<int>{ 5, 3, 2 }));
+	EXPECT_EQ(Walked(Lines(), qtyName), (std::vector<int>{ 2, 5, 3 }));
+	EXPECT_EQ(Walked(Lines(), wxT("LineNumber")), (std::vector<int>{ 1, 2, 3 }));
+
+	ibSettingsDescription settings;
+	ibGroupLineDescription rung;
+	rung.m_path = wxT("Item");
+	settings.m_group.m_lines.push_back(rung);
+	lines->GetModelComposer().SetUserSettingsDesc(settings);
+	lines->RefetchAll();
+	ASSERT_TRUE(lines->IsGroupedModel());
+	EXPECT_EQ(Walked(Lines(), qtyName), (std::vector<int>{ 2, 5, 3 })) << "a grouping left nothing to walk";
+}
+
+// Sort(column) puts every row in the order, the hidden ones too; they came to rest after the shown.
+TEST_F(ModelVerbs, TabularSection_SortUnderAPersonsFilter_OrdersEveryRow)
+{
+	Fill();
+	const ibString qtyName = wxT("Qty");
+	Show(lines, qtyName, ibValue(5.0));
+	Call(Lines(), wxT("Sort"), { ibValue(qtyName), ibValue(true) });
+	EXPECT_EQ(Walked(Lines(), qtyName), (std::vector<int>{ 2, 3, 5 }));
+	EXPECT_EQ(Shown(lines, qtyName), (std::vector<int>{ 5 })) << "the filter stands";
+}
+
+TEST_F(ModelVerbs, RecordSet_UnderAPersonsFilter_TheCodeSeesEveryRow)
+{
+	Fill();
+	ibValueRecordSetObject* const records = set;
+	Show(records, wxT("Value"), ibValue(5.0));
+	ASSERT_EQ(Shown(records, wxT("Value")), (std::vector<int>{ 5 }));
+	EXPECT_EQ(Walked(Set(), wxT("Value")), (std::vector<int>{ 2, 5, 3 }));
+	EXPECT_EQ(Call(Set(), wxT("Count"), {}).GetNumber().ToInt(), 3);
+}
+
+// A table of values on a form holds its rows as a section does.
+TEST_F(ModelVerbs, ValueTable_UnderAPersonsFilter_TheCodeSeesEveryRow)
+{
+	Fill();
+	const ibString qtyName = wxT("Qty");
+	const ibValue unloaded = Call(Lines(), wxT("Unload"), {});
+	ibValueModelTable* const table = unloaded.ConvertToType<ibValueModelTable>();
+	ASSERT_NE(table, nullptr);
+	Show(table, qtyName, ibValue(5.0));
+	ASSERT_EQ(Shown(table, qtyName), (std::vector<int>{ 5 }));
+	EXPECT_EQ(Walked(unloaded, qtyName), (std::vector<int>{ 2, 5, 3 }));
+	EXPECT_EQ(Call(unloaded, wxT("Count"), {}).GetNumber().ToInt(), 3);
+	Call(unloaded, wxT("Sort"), { ibValue(qtyName), ibValue(false) });
+	EXPECT_EQ(Walked(unloaded, qtyName), (std::vector<int>{ 5, 3, 2 }));
+	EXPECT_EQ(Shown(table, qtyName), (std::vector<int>{ 5 }));
 }
 
 // ----------------------------------- record set -----------------------------------

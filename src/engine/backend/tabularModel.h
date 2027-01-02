@@ -608,6 +608,7 @@ public:
 	// Script-side iteration. Every ibValueModel is paged (IsPagedModel() == true) and fetches through
 	// RunComposerPage, so iteration drives Get*Fetch in batches — UNLESS the composer currently GROUPS (a tree;
 	// a flat walk over a grouped model would surprise users), which falls through to the base (no iteration).
+	// A model that holds its rows is walked by them (ibValueModelStorage).
 	virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;
 
 	// IntelliSense type-hint factory — returns an empty (skeleton) row
@@ -1860,6 +1861,9 @@ public:
 		return n != nullptr ? m_storage.IndexOf(n) : ibNOT_FOUND;
 	}
 	ibDataViewItem GetItem(long row) const override { return m_storage.GetItem(row); }
+
+	// A script walks the rows held, every one and in their order, whatever the form over them shows.
+	virtual std::shared_ptr<ibValueIteratorState> CreateIterator() override;
 
 	// The RAM mutation API the value-table / tabular-section / record-set call (inherited via the alias) —
 	// thin delegators to the storage (which does the notify through this model).

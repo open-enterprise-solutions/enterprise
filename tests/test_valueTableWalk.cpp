@@ -7,11 +7,9 @@
 // top. That is O(n²) for a walk, and it showed — 20 000 rows took eleven seconds
 // to read, in a language where reading a table is the ordinary thing to do.
 //
-// A table with NO filter, NO sort and NO grouping has nothing to arrange: the
-// display order IS the storage order, so the walk reads the rows where they
-// stand (`ibValueModelRowWalk`, backend/tabularModel.cpp). Any arrangement at
-// all and the question goes back to the composer, which is the only thing that
-// can answer it.
+// A table holds its rows, so the walk reads them where they stand
+// (`ibValueModelRowWalk`, backend/tabularModel.cpp), whatever arrangement a form
+// shows them in (test_modelVerbs.cpp, #1071).
 //
 // These tests pin what makes that trustworthy rather than merely fast:
 //

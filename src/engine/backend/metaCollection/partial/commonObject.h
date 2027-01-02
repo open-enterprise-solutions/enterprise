@@ -3319,7 +3319,7 @@ public:
 	virtual ibString GetClassName() const override;
 	virtual ibString GetString() const override;
 
-	// Iterator runtime path lives on ibValueModel (the paged Get*Fetch cursor over RunComposerPage).
+	// Iterator runtime path lives on ibValueModelStorage (the rows as they are stored).
 	// GetEmptyRow yields the typed skeleton that the iterator state surfaces as IntelliSense type hint.
 	virtual ibValue GetEmptyRow() override {
 		return new ibValueRecordSetObjectRegisterReturnLine(this, ibDataViewItem());

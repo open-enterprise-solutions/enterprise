@@ -22,7 +22,7 @@ long ibValueTabularSectionDataObjectBase::DisplayNumberOf(const ibDataViewItem& 
 		return 0;   // not a row of this table
 
 	// A line's number while its table is searched is its place among the rows found (the fetch reads under the search);
-	// the same line asked by a script outside it is numbered among all of them — two orders, neither the other's.
+	// painted outside it, among all that are shown — two orders, neither the other's.
 	const size_t scopes = GetModelComposer().MarkScope().nod;
 	if (!m_displayOrderRead || m_displayOrderGeneration != GetViewGeneration() || m_displayOrderScopes != scopes) {
 		Storage().SetColumns(GetColumnCollection());   // let the composer resolve field names → column ids
