@@ -198,6 +198,8 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
   date and then by the reference now, items by their description, an empty reference before every other — in a `WHERE`, a `CASE`,
   a link and an outer join alike, as `ORDER BY`, a window and a comparison with a parameter already did.
 - **A copy of an object keeps its shared attributes and its options,** as it kept its sections and its roles.
+- **A merge with an application from a file takes what was chosen,** its forms with what is in them. The window closed, and nothing had changed.
+- **The folder selection form chosen for a catalog by default is kept:** it was forgotten with the next opening of the application.
 - **A report or a data tool that is a page of an object is not told it stands in no section.**
 - **An application kept as files is a sixth of the files it was.** Every object wrote four empty binary files beside itself — its
   sections, roles, shared attributes and options, naming nothing. A set that names nothing is not written; an application of a

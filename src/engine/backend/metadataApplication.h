@@ -256,6 +256,9 @@ public:
 	//Check is full access 
 	virtual bool IsFullAccess() const;
 
+	// One opened in a studio has live forms, as an external data tool's has (ibMetaDataDataTool): a form is copied as it is built.
+	virtual std::unique_ptr<ibCompileValueCache> CreateStudioCache() override;
+
 	//run/close
 	virtual bool RunDatabase(const ibRuntimeRequest& request = ibRuntimeRequest());
 	virtual bool CloseDatabase(const ibRuntimeRequest& request = ibRuntimeRequest());

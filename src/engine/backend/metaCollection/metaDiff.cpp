@@ -307,14 +307,14 @@ void ibMetaDiffWalker::WalkGroup(
 	if (leftParent != nullptr) {
 		for (unsigned int i = 0; i < leftParent->GetChildCount(); ++i) {
 			ibValueMetaObject* lc = leftParent->GetChild(i);
-			if (lc != nullptr && lc->GetClassType() == clsid)
+			if (lc != nullptr && lc->GetClassType() == clsid && lc->IsAcceptedByParent())   // one deleted stays in the tree until it is written
 				leftKids.push_back(lc);
 		}
 	}
 	if (rightParent != nullptr) {
 		for (unsigned int j = 0; j < rightParent->GetChildCount(); ++j) {
 			ibValueMetaObject* rc = rightParent->GetChild(j);
-			if (rc != nullptr && rc->GetClassType() == clsid)
+			if (rc != nullptr && rc->GetClassType() == clsid && rc->IsAcceptedByParent())
 				rightKids.push_back(rc);
 		}
 	}

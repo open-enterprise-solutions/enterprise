@@ -286,6 +286,16 @@ bool ibMetaDataApplicationFile::IsFullAccess() const
 
 ////////////////////////////////////////////////////////////////////
 
+std::unique_ptr<ibCompileValueCache> ibMetaDataApplicationFile::CreateStudioCache()
+{
+	const ibApplicationInstance* const application = ibApplicationInstance::Get(false);   // an application of no base has no studio
+	if (application == nullptr || !application->StudioMode())
+		return nullptr;
+	auto cache = std::make_unique<ibCompileValueCache>();
+	cache->SetModuleManager(new ibValueModuleManagerStudio(this, GetRootMetaObject()));
+	return cache;
+}
+
 bool ibMetaDataApplicationFile::RunDatabase(const ibRuntimeRequest& request)
 {
 

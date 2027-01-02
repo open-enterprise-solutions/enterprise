@@ -15412,6 +15412,9 @@ msgstr "Окрема лінія роботи, ваші зміни переход
 msgid "The application and the repository stay as they are"
 msgstr "Застосунок і сховище лишаються як є"
 
+msgid "The form '%s' cannot be copied: it cannot be built in this application"
+msgstr "Форму '%s' не можна скопіювати: у цьому застосунку її не побудувати"
+
 msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
 msgstr "'%s' і '%s' мають один номер, %d: на частину посилаються за ним, і двом він належати не може"
 

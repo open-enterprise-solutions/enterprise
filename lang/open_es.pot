@@ -15435,6 +15435,9 @@ msgstr ""
 msgid "The application and the repository stay as they are"
 msgstr ""
 
+msgid "The form '%s' cannot be copied: it cannot be built in this application"
+msgstr ""
+
 msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
 msgstr ""
 

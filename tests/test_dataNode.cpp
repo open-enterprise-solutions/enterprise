@@ -305,3 +305,10 @@ TEST(DataNode, NamedFields_OptimisticCursor_ReorderedAndMissing) {
 	EXPECT_TRUE(n.GetValue<ibString>(ibT("zzz")).IsEmpty());
 }
 
+// A list shorter than it is read is a file put together by hand: what is not there is empty, as an absent field is.
+TEST(DataNode, PastTheEndOfAList_ThereIsNone) {
+	const ibDataValue list = ibDataValue::Array({ ibDataValue::Int(7) });
+	EXPECT_EQ(list.AsArray()[0].AsInt(), 7);
+	EXPECT_EQ(list.AsArray()[1].Kind(), ibDataKind::Empty);
+	EXPECT_EQ(ibDataValue::Array({}).AsArray()[3].Kind(), ibDataKind::Empty);
+}

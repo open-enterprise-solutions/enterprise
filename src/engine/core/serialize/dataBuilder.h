@@ -89,8 +89,10 @@ public:
 
 	Item front() const { return *begin(); }
 	Item back() const { return (*this)[m_count - 1]; }
-	// The item at its place — the ones before it jumped past.
+	// The item at its place — the ones before it jumped past. Past the end there is none, an empty one, as a field that is absent.
 	Item operator[](std::size_t index) const {
+		if (index >= m_count)
+			return Item();
 		iterator at = begin();
 		while (index-- != 0)
 			++at;

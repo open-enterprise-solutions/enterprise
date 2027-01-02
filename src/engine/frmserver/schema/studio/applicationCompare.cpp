@@ -54,7 +54,9 @@ std::shared_ptr<ibMetaDataApplicationFile> LoadFileConfig(const ibString& fileId
 	if (refusal != ibProtocol::ibRefusal::None)
 		return nullptr;
 	auto holder = ibMetaData::MakeShared<ibMetaDataApplicationFile>();
-	if (!holder->LoadApplicationFromBuffer(bytes)) {
+	// Open, as the one beside it is: an object of an application that is not is found by nobody, and a merge with a file took nothing
+	// of it (2027-01-02).
+	if (!holder->LoadApplicationFromBuffer(bytes) || !holder->RunDatabase(ibRuntimeRequest(onlyLoadFlag))) {
 		refusal = ibProtocol::ibRefusal::Failed;
 		error = ibT("the application could not be read from the file");
 		return nullptr;

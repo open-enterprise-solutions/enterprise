@@ -15415,6 +15415,9 @@ msgstr "Отдельная линия работы, ваши изменения 
 msgid "The application and the repository stay as they are"
 msgstr "Приложение и хранилище остаются как есть"
 
+msgid "The form '%s' cannot be copied: it cannot be built in this application"
+msgstr "Форму '%s' нельзя скопировать: в этом приложении её не построить"
+
 msgid "'%s' and '%s' have one number, %d: a part is referred to by it, and no two may share one"
 msgstr "'%s' и '%s' имеют один номер, %d: на часть ссылаются по нему, и двум он принадлежать не может"
 

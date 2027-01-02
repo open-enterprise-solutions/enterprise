@@ -3001,7 +3001,7 @@ void ibProcUnit::CallAsProc(const long lCodeLine, ibValue** ppParams, const long
 	// m_currentFunction set by OPER_FUNC handler in Execute (tape-driven).
 
 	//load parameters
-	memcpy(&cRunContext.m_pRefLocVars[0], &ppParams[0], std::min(lSizeArray, cRunContext.m_lParamCount) * sizeof(ibValue*));
+	std::copy_n(ppParams, std::min(lSizeArray, cRunContext.m_lParamCount), cRunContext.m_pRefLocVars);   // (a call with no parameters hands null)
 	// The tail the caller had nothing for — the entry opcode fills it (ibRunContext::Enter).
 	for (long i = lSizeArray; i < cRunContext.m_lParamCount; i++)
 		cRunContext.m_pRefLocVars[i] = nullptr;
@@ -3040,7 +3040,7 @@ void ibProcUnit::CallAsFunc(const long lCodeLine, ibValue& pvarRetValue, ibValue
 	// m_currentFunction set by OPER_FUNC handler in Execute (tape-driven).
 
 	//load parameters
-	memcpy(&cRunContext.m_pRefLocVars[0], &ppParams[0], std::min(lSizeArray, cRunContext.m_lParamCount) * sizeof(ibValue*));
+	std::copy_n(ppParams, std::min(lSizeArray, cRunContext.m_lParamCount), cRunContext.m_pRefLocVars);   // (a call with no parameters hands null)
 	// The tail the caller had nothing for — the entry opcode fills it (ibRunContext::Enter).
 	for (long i = lSizeArray; i < cRunContext.m_lParamCount; i++)
 		cRunContext.m_pRefLocVars[i] = nullptr;

@@ -79,8 +79,12 @@ bool ibPropertyForm::CopyNodeValue(ibDataValue& value) const
 {
 	ibValueMetaObjectFormBase* metaForm = dynamic_cast<ibValueMetaObjectFormBase*>(m_owner);
 	if (metaForm == nullptr) return false;
+	// A form that is kept and cannot be made live refuses: copied as it is, it was an empty form, and nobody was told (2027-01-02).
+	const ibDataValue layout = metaForm->CopyFormData();
+	if (layout.IsEmpty() && !GetValueAsMemoryBuffer().IsEmpty())
+		ibBackendException::Error(_("The form '%s' cannot be copied: it cannot be built in this application"), metaForm->GetName());
 	auto root = std::make_shared<ibDataNode>();
-	root->SetProperty(ibT("Layout"), metaForm->CopyFormData());
+	root->SetProperty(ibT("Layout"), layout);
 	root->SetValue(ibT("Module"),    GetValueAsString());
 	value = ibDataValue::Child(root);
 	return true;

@@ -1007,7 +1007,7 @@ bool ibMetaData::RemoveMetaObject(ibValueMetaObject* object, ibValueMetaObject* 
 
 			for (unsigned int idx = 0; idx < object->GetChildCount(); idx++) {
 				auto child = object->GetChild(idx);
-				if (!object->FilterChild(child->GetClassType()))
+				if (!object->FilterChild(child->GetClassType()) || child->IsDeleted())   // one taken out already has closed
 					continue;
 				RemoveMetaObject(child, object);
 			}
