@@ -103,7 +103,7 @@ ibValueModelTableBox::ibStandardCommandSet ibValueModelTableBox::GetStandardComm
 			actionData.AddSeparator();
 		else
 			actionData.AddAction(c.m_name, c.m_caption, c.m_pictureDescription, c.m_pictureAndText, c.m_actionId)
-				.SetKind(c.m_kind).SetModify(c.m_modifiesData).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
+				.SetKind(c.m_kind).SetModify(c.m_modifiesData).SetRowAction(c.m_rowAction).SetDefault(c.m_default).SetShortcut(c.m_shortcut);
 	}
 
 	// 3) The standard view-state band — the search, the shelf, Output list, ViewMode, Configure list — never changes
@@ -190,6 +190,11 @@ void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendV
 	case enTableSettingsSave:    Command_ShowSavedSettings(/*restore*/false); break;
 	case enTableFilter:         Command_ShowListSettings();          break;   // direct → the settings window
 	default: {
+		// THE FORM IS ASKED BEFORE A ROW IS ADDED OR TAKEN AWAY (#1068) - here, where every road of a person's comes: the
+		// bar, the context menu, a key, the form's own bar. A script adds and deletes past it, at the model.
+		if (!CallBeforeRowAction(GetStandardCommands(GetTypeForm()).GetRowActionById(lNumAction), ctx))
+			break;
+
 		// The model runs its command against the rows as-is (its Edit id has the eStartEditingFlag bit baked
 		// in, so its own `case eEditValue` matches — a list opens the object form, a value-table does nothing there).
 		m_tableModel->CallAsCommand(lNumAction, ctx, srcForm);
@@ -210,6 +215,41 @@ void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendV
 		break;
 	}
 	}
+}
+
+// Asked when there is something to do: a copy of no row, a deletion of none does nothing, and a handler reading the
+// current row would find none. Once for all the rows picked out - the handler reads SelectedRows. The rows were read
+// before it (ctx), and those are the ones deleted: a handler that deleted the row itself leaves its neighbour the
+// current one, and nobody was asked about that.
+bool ibValueModelTableBox::CallBeforeRowAction(ibRowAction action, const ibDataViewCommandContext& ctx)
+{
+	ibValue cancel = false;
+	switch (action) {
+	case ibRowAction::None:
+		return true;
+	case ibRowAction::Copy:
+		if (!ctx.m_selection.IsOk())
+			return true;
+		[[fallthrough]];
+	case ibRowAction::Add:
+	case ibRowAction::AddFolder:
+		CallAsEvent(m_eventBeforeAddRow,
+			GetValue(), // control
+			cancel, // cancel
+			ibValue(action == ibRowAction::Copy), // clone
+			ibValue(action == ibRowAction::AddFolder) // folder
+		);
+		break;
+	case ibRowAction::Delete:
+		if (ctx.m_selectedItemArray.empty())
+			return true;
+		CallAsEvent(m_eventBeforeDeleteRow,
+			GetValue(), // control
+			cancel // cancel
+		);
+		break;
+	}
+	return !cancel.GetBoolean();
 }
 
 // WHERE A NEW ELEMENT IS CREATED, per view mode:

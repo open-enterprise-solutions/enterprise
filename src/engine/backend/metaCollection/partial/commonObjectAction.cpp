@@ -206,10 +206,10 @@ void ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(const ibFormTyp
 	// ⭐ THE KEYS, the same in every list (Max, 2026-11-30): Insert adds, F9 copies, F2 changes, Delete takes the row away
 	// — here by MARKING it, which can be taken back: pressed on a marked one, it takes the mark off. The record goes for good
 	// only with Shift+Delete.
-	commands.emplace_back(eAddValue,     ibT("Add"),          _("Add"),           g_picAddCLSID,          ibT("Insert"), true);
-	commands.emplace_back(eCopyValue,    ibT("Copy"),         _("Copy"),          g_picCopyCLSID,         ibT("F9"));
+	commands.emplace_back(eAddValue,     ibT("Add"),          _("Add"),           g_picAddCLSID,          ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eCopyValue,    ibT("Copy"),         _("Copy"),          g_picCopyCLSID,         ibT("F9")).SetRowAction(ibRowAction::Copy);
 	commands.emplace_back(eEditValue,    ibT("Edit"),         _("Edit"),          g_picEditCLSID,         ibT("F2"));
-	commands.emplace_back(eDeleteValue,  ibT("Delete"),       _("Delete"),        g_picDeleteCLSID,       ibT("Shift+Delete"));
+	commands.emplace_back(eDeleteValue,  ibT("Delete"),       _("Delete"),        g_picDeleteCLSID,       ibT("Shift+Delete")).SetRowAction(ibRowAction::Delete);
 	commands.emplace_back(eMarkAsDeleteValue, ibT("MarkAsDelete"), _("Mark as delete"), g_picMarkAsDeleteCLSID, ibT("Delete"));
 
 	// …and what is entered on the basis of the current row — the menu its object's own form has.
@@ -370,7 +370,7 @@ void ibValueMetaObjectRecordDataHierarchyMutableRef::GetCommandCollection(const 
 	// there is no second kind of node to create. The DECLARATION is what is asked; the IsFolder attribute
 	// follows it (ApplyHierarchyType disables it where there are no folders).
 	if (HasFolders() && GetDataIsFolder() != nullptr)
-		commands.emplace_back(eAddFolder, ibT("AddFolder"), _("Add folder"), g_picAddFolderCLSID, ibT("Ctrl+F9"), true);
+		commands.emplace_back(eAddFolder, ibT("AddFolder"), _("Add folder"), g_picAddFolderCLSID, ibT("Ctrl+F9"), true).SetRowAction(ibRowAction::AddFolder);
 	ibValueMetaObjectRecordDataMutableRef::GetCommandCollection(formType, commands);   // Add/Copy/Edit/Delete/MarkAsDelete
 }
 
@@ -430,10 +430,10 @@ void ibValueMetaObjectRegisterData::GetCommandCollection(const ibFormType& /*for
 {
 	if (HasRecorder())   // recorder-based register (document movements) — no independent commands
 		return;
-	commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true);
-	commands.emplace_back(eCopyValue,   ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9"));
+	commands.emplace_back(eAddValue,    ibT("Add"),    _("Add"),    g_picAddCLSID,    ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eCopyValue,   ibT("Copy"),   _("Copy"),   g_picCopyCLSID,   ibT("F9")).SetRowAction(ibRowAction::Copy);
 	commands.emplace_back(eEditValue,   ibT("Edit"),   _("Edit"),   g_picEditCLSID,   ibT("F2"));
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));   // no mark: its only delete
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete")).SetRowAction(ibRowAction::Delete);   // no mark: its only delete
 }
 
 void ibValueMetaObjectRegisterData::CallAsCommand(ibActionId id, const ibUniqueKey& /*anchor*/, const ibUniqueKey& key, const std::vector<ibUniqueKey>& selected, ibBackendValueForm* srcForm) const

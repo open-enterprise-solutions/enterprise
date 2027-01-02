@@ -616,6 +616,22 @@ TEST_F(DocumentJournalFix, AListsCommandsComeWithTheirKeys) {
 	EXPECT_FALSE(captionedOf[ibT("Edit")]);
 }
 
+// WHAT EACH OF THEM DOES TO THE ROWS is said with it, and by it the table asks its form before (BeforeAddRow,
+// BeforeDeleteRow, #1068). A mark of deletion leaves the row where it is.
+TEST_F(DocumentJournalFix, AListsCommandsSayWhatTheyDoToItsRows) {
+	std::vector<ibCommandItem> commands;
+	invoice->GetCommandCollection(ibValueMetaObjectDocumentJournal::eFormList, commands);
+
+	std::map<ibString, ibRowAction> actionOf;
+	for (const ibCommandItem& command : commands)
+		actionOf[command.m_name] = command.m_rowAction;
+	EXPECT_EQ(actionOf[ibT("Add")], ibRowAction::Add);
+	EXPECT_EQ(actionOf[ibT("Copy")], ibRowAction::Copy);
+	EXPECT_EQ(actionOf[ibT("Delete")], ibRowAction::Delete);
+	EXPECT_EQ(actionOf[ibT("Edit")], ibRowAction::None);
+	EXPECT_EQ(actionOf[ibT("MarkAsDelete")], ibRowAction::None);
+}
+
 TEST_F(DocumentJournalFix, AJournalOfNothingIsNotSaved) {
 	ibRestructureInfo& ledger = ibMetaDataApplicationBase::GetRestructureInfo();
 	ledger.Clear();

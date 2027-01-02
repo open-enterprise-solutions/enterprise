@@ -989,10 +989,10 @@ ibValueModelFilter::ibValueModelFilter(ibValue* owner, std::shared_ptr<ibSetting
 void ibValueModelFilter::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's bar, word for word and key for key (settingsFilterEditor.cpp).
-	commands.emplace_back(eAddValue, ibT("Add"), _("New item"), g_picAddCLSID, ibT("Insert"), true);
-	commands.emplace_back(eAddGroup, ibT("AddGroup"), _("New group"), g_picAddFolderCLSID, ibT("Ctrl+F9"));
-	commands.emplace_back(eCopyValue, ibT("Copy"), _("Copy"), g_picCopyCLSID, ibT("F9"));
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
+	commands.emplace_back(eAddValue, ibT("Add"), _("New item"), g_picAddCLSID, ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eAddGroup, ibT("AddGroup"), _("New group"), g_picAddFolderCLSID, ibT("Ctrl+F9")).SetRowAction(ibRowAction::AddFolder);
+	commands.emplace_back(eCopyValue, ibT("Copy"), _("Copy"), g_picCopyCLSID, ibT("F9")).SetRowAction(ibRowAction::Copy);
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete")).SetRowAction(ibRowAction::Delete);
 	commands.emplace_back();
 	commands.emplace_back(eMoveUpValue, ibT("MoveUp"), _("Move up"), g_picMoveUpCLSID, ibT("Ctrl+Shift+Up"));
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID, ibT("Ctrl+Shift+Down"));
@@ -1303,8 +1303,8 @@ ibValueModelSort::ibValueModelSort(ibValue* owner, std::shared_ptr<ibSettingsHol
 void ibValueModelSort::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's bar (settingsSortEditor.cpp).
-	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
+	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete")).SetRowAction(ibRowAction::Delete);
 	commands.emplace_back();
 	commands.emplace_back(eMoveUpValue, ibT("MoveUp"), _("Move up"), g_picMoveUpCLSID, ibT("Ctrl+Shift+Up"));
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID, ibT("Ctrl+Shift+Down"));
@@ -1408,8 +1408,8 @@ ibValueModelGrouping::ibValueModelGrouping(ibValue* owner, std::shared_ptr<ibSet
 void ibValueModelGrouping::GetCommandCollection(const ibFormType& /*formType*/, std::vector<ibCommandItem>& commands) const
 {
 	// The settings window's grouping bar (listSettings.cpp).
-	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true);
-	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete"));
+	commands.emplace_back(eAddValue, ibT("Add"), _("Add"), g_picAddCLSID, ibT("Insert"), true).SetRowAction(ibRowAction::Add);
+	commands.emplace_back(eDeleteValue, ibT("Delete"), _("Delete"), g_picDeleteCLSID, ibT("Delete")).SetRowAction(ibRowAction::Delete);
 	commands.emplace_back();
 	commands.emplace_back(eMoveUpValue, ibT("MoveUp"), _("Move up"), g_picMoveUpCLSID, ibT("Ctrl+Shift+Up"));
 	commands.emplace_back(eMoveDownValue, ibT("MoveDown"), _("Move down"), g_picMoveDownCLSID, ibT("Ctrl+Shift+Down"));

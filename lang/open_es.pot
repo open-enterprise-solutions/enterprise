@@ -17946,7 +17946,7 @@ msgid "Before add row"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:448
-msgid "When row addition mode is called"
+msgid "When a person adds a row - by the bar, the context menu or a key - and before there is one; in a list, before the new item's form opens. Cancel = True: nothing is added. Clone: it is a copy of the current row. Folder: it is a folder or a group. A row added by code does not raise it."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:449
@@ -17954,7 +17954,7 @@ msgid "Before delete row"
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:449
-msgid "When row deletion is called"
+msgid "When a person deletes rows, and before they are gone: CurrentRow and SelectedRows are the ones to be deleted. It comes once for all of them. Cancel = True: they stay. A row marked for deletion or deleted by code does not raise it."
 msgstr ""
 
 #: src/engine/frmserver/visualView/ctrl/tableBox.h:453

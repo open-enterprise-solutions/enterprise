@@ -885,19 +885,12 @@ void ibValueModelTableBox::OnRowDeleted(const ibDataViewItem& item)
 	if (!item.IsOk())
 		return;
 
-	// The model says so once the row is out of it, so a Cancel keeps nothing here — it withholds
-	// OnDeleteRow, as the window's veto only kept the row on its own screen.
-	ibValue cancel = false;
-	CallAsEvent(m_eventBeforeDeleteRow,
-		GetValue(), // control
-		cancel //cancel
-	);
-
 	if (m_formOwner != nullptr)
 		m_formOwner->RefreshForm();
 
-	// Symmetric to OnAddRow — fire OnDeleteRow with the row that was removed, still resolvable here.
-	if (!cancel.GetBoolean() && m_eventOnDeleteRow != nullptr && m_tableModel != nullptr) {
+	// Symmetric to OnAddRow — fire OnDeleteRow with the row that was removed, still resolvable here. Whether it may be was
+	// asked before the command ran (CallBeforeRowAction).
+	if (m_eventOnDeleteRow != nullptr && m_tableModel != nullptr) {
 		CallAsEvent(m_eventOnDeleteRow,
 			GetValue(),
 			ibValue(m_tableModel->GetRowAt(item)));
