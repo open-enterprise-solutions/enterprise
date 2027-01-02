@@ -5820,6 +5820,12 @@ struct RowEventsForm : FormRuntime {
 			wxT("Procedure ListenWithThree()\n")
 			wxT("  Box.Events.BeforeAddRow = Procedure(Control, Cancel, Clone) Seen = Seen + \"three;\"; Cancel = True; EndProcedure;\n")
 			wxT("EndProcedure\n")
+			// …and one that gives the table other rows.
+			wxT("var Other public;\n")
+			wxT("Procedure ListenAndReplace()\n")
+			wxT("  Box.Events.BeforeAddRow = Procedure(Control, Cancel, Clone, Folder) Other = New ValueTable; Control.Value = Other; EndProcedure;\n")
+			wxT("EndProcedure\n")
+			wxT("Function OtherCount() Return Other.Count(); EndFunction\n")
 			wxT("Procedure RefuseAll() Refuse = True; EndProcedure\n")
 			wxT("Procedure DoItself(Value) Itself = Value; EndProcedure\n")
 			wxT("Procedure AddByCode() Lines.Add().Qty = 9; EndProcedure\n")
@@ -5991,6 +5997,17 @@ TEST_F(RowEventsForm, NothingIsAskedOfAnEmptyTable) {
 	EXPECT_EQ(Ask(ibT("Heard")), "");
 	Press(ibT("Add"));
 	EXPECT_EQ(Ask(ibT("Heard")), "add at 0;added;");
+}
+
+// A HANDLER THAT GIVES THE TABLE OTHER ROWS has answered: what was asked about is not in them, and nothing is added to them.
+TEST_F(RowEventsForm, NothingIsDoneToATableItsHandlerReplaced) {
+	const ibValuePtr<ibValueModelTable> table(new ibValueModelTable());
+	table->GetColumnCollection()->AddColumn(ibT("Qty"), ibTypeDescription(g_valueNumberCLSID), ibT("Qty"));
+	ASSERT_NO_FATAL_FAILURE(Show(ibValue(static_cast<ibValue*>(static_cast<ibValueModelTable*>(table)))));
+	Do(ibT("ListenAndReplace"));
+	Press(ibT("Add"));
+	EXPECT_EQ(Ask(ibT("OtherCount")), "0");
+	EXPECT_EQ(Ask(ibT("Rows")), "");
 }
 
 // A FORM'S ATTRIBUTE IS ITS MEMBER THROUGH THE DOT WHEN THE FORM HAS A MODULE - `ThisForm.Debt` in the form's own module

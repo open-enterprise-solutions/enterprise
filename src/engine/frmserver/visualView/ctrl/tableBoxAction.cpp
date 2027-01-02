@@ -191,8 +191,10 @@ void ibValueModelTableBox::CallAsAction(const ibActionId& lNumAction, ibBackendV
 	case enTableFilter:         Command_ShowListSettings();          break;   // direct → the settings window
 	default: {
 		// THE FORM IS ASKED BEFORE A ROW IS ADDED OR TAKEN AWAY (#1068) - here, where every road of a person's comes: the
-		// bar, the context menu, a key, the form's own bar. A script adds and deletes past it, at the model.
-		if (!CallBeforeRowAction(GetStandardCommands(GetTypeForm()).GetRowActionById(lNumAction), ctx))
+		// bar, the context menu, a key, the form's own bar. A script adds and deletes past it, at the model. A handler that
+		// gave the table other rows (`Controls.Goods.Value = …`) has answered too: the rows asked about are not among them.
+		const ibValuePtr<ibValueModel> asked = m_tableModel;
+		if (!CallBeforeRowAction(GetStandardCommands(GetTypeForm()).GetRowActionById(lNumAction), ctx) || m_tableModel != asked)
 			break;
 
 		// The model runs its command against the rows as-is (its Edit id has the eStartEditingFlag bit baked
