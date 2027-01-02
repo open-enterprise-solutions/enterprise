@@ -349,4 +349,7 @@ Since [v2.0.0-preview.2](v2.0.0-preview.2.md).
 - **The code of an object sees every row of its tabular section, whatever its form shows.** With a filter set in *Configure
   list*, `foreach` over the section and `Count()` met only the rows shown, so a document could be added up and posted by a part
   of its rows. `LineNumber` in code is the row's place in the section, rows come in the order they are stored, and `Sort` orders
-  the hidden ones with the rest. The same for a table of values and a record set; the form shows and numbers what it did.
+  the hidden ones with the rest. The same for a table of values and a record set; the form shows and numbers what it did, so
+  under a filter the number on the screen is not the one in code (#1071).
+- **`foreach` over a dynamic list gives its rows when it has no filter and no sort.** It gave none. It reads them from the base to the
+  end, page by page: over a large table a query is the better way.

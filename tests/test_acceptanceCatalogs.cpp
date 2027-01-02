@@ -1074,6 +1074,53 @@ TEST_F(AcceptanceCatalogs, AListOverAGroupingQueryIsReadByPagesEachGroupOnce)
 	EXPECT_EQ(itemOf(again.front()), forward[5]) << "after a re-read the row stood on is found by its values, not as the first";
 }
 
+// A MODULE WALKS A LIST AS THE LIST READS IT: every row it gives, page after page, in its order. A list holds no rows of its
+// own, and one with no setting at all was walked as if it did: `foreach` met none (#1071).
+TEST_F(AcceptanceCatalogs, AListIsWalkedByAModuleAsItReads)
+{
+	if (!ready) return;
+	const ibSourceMetaDataScope application(cfg.get());
+	std::set<ibString> codes;
+	for (const auto& node : fixture["goods"]["nodes"])
+		codes.insert(AsWx(node["code"]));
+	for (int more = 0; more < 130; ++more) {   // more than two pages of the walk
+		const std::string code = "W" + std::to_string(1000 + more);
+		InsertRow(goods, NewRef(goods), nlohmann::json{ { "code", code }, { "deletion_mark", false }, { "folder", false }, { "predefined", "" } },
+			ibValue(), ibValue());
+		codes.insert(ibString::FromUTF8(code));
+	}
+	const ibValuePtr<ibValueDynamicList> list(new ibValueDynamicList(goods->GetQueryable()));
+	const auto walked = [&list] {
+		std::vector<ibString> met;
+		const std::shared_ptr<ibValueIteratorState> walk = list->CreateIterator();
+		ibValue row, code;
+		while (walk != nullptr && walk->MoveNext(row)) {
+			EXPECT_TRUE(row.GetPropVal(row.FindProp(wxT("Code")), code));
+			met.push_back(code.GetString());
+		}
+		return met;
+	};
+
+	const std::vector<ibString> plain = walked();
+	EXPECT_EQ(plain.size(), codes.size()) << "a list nobody has filtered or sorted";
+	EXPECT_EQ(std::set<ibString>(plain.begin(), plain.end()), codes);
+
+	list->GetModelComposer().Sort(wxT("Code"), true);
+	list->RefetchAll();
+	std::vector<ibString> ascending = walked();
+	ASSERT_EQ(ascending.size(), codes.size());
+	list->GetModelComposer().ClearSorts();
+	list->GetModelComposer().Sort(wxT("Code"), false);
+	list->RefetchAll();
+	std::reverse(ascending.begin(), ascending.end());
+	EXPECT_EQ(walked(), ascending);
+
+	const ibValuePtr<ibValueDynamicList> empty(new ibValueDynamicList());
+	const std::shared_ptr<ibValueIteratorState> nothing = empty->CreateIterator();
+	ibValue row;
+	EXPECT_TRUE(nothing == nullptr || !nothing->MoveNext(row)) << "a list of no table";
+}
+
 // ⭐ A LIST'S HEADINGS STAND IN THEIR OWN ORDER, AND A PAGE OF THEM IS A PAGE (Max, 2026-12-23). Ordered by what the rows are
 // sorted by, forty-two headings cost the fold of every record; by name they are read off the table they point into - each
 // once, forward and back, the one nobody names not at all, and those that lead nowhere (no owner, an owner that is gone)
